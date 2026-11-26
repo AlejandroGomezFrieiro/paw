@@ -68,8 +68,9 @@ The rules:
   reported (the module is checked when the declarations load, before the
   global exists). In a module that `paw.d.tl` does not name, it is a shadowed
   `paw`: use the typed global there (see the pitfalls).
-- The build (`crates/paw-core/build.rs`) stops on errors only, and `cyan gen`
-  in `tools/dev-runtime.sh` makes the Lua only. Neither is the check.
+- The build (`crates/paw-core/build.rs`) and `tools/dev-runtime.sh` (the
+  same compiler, run by LuaJIT) stop on errors only and make the Lua.
+  Neither is the strict check: `tools/tlcheck.sh` is.
 - The files that cerulean cannot format are listed once, with the reason, in
   `tools/fmtcheck.sh`.
 
