@@ -214,6 +214,8 @@ local record contracts
   --- `per` columns a beat, shown between `lo` and `hi`. `spans` are where
   --- a terminal draws its line, `spans_at(x)` those at another column, and
   --- `jumps` (`{ from, to, width }` each) the time folds it waits on.
+  --- `cap` false places its cap with the spans, for a view whose ruler has
+  --- a label at the playhead's column.
   record PlayheadMark is MarkProps
     at: number
     from: number
@@ -223,6 +225,7 @@ local record contracts
     spans: {PlayheadSpan}
     spans_at: function(x: integer): {PlayheadSpan}
     jumps: {{number, number, number}}
+    cap: boolean
   end
 
   -- Painting in pixels ---------------------------------------------------------

@@ -103,6 +103,8 @@ role("keyboard", {
 --- (`{ from, to, width }` each, in order: the time folds of the view, each
 --- drawn `width` beats wide), `from` is a place in the view's beats, and
 --- the playhead waits on a fold's column while the song plays through it.
+--- `cap` false places the cap with the spans, for a view whose ruler has
+--- a label at the playhead's column (paw/views/arrange.tl).
 role("playhead", {
   props = {
     at = "beat",
@@ -112,6 +114,7 @@ role("playhead", {
     hi = "beat",
     spans = "list",
     jumps = "list",
+    cap = "boolean",
   },
   bound = { "at" },
   cells = function(buf, p)
@@ -140,7 +143,7 @@ role("playhead", {
     else
       buf:fill(x, 1, 1, buf.height - 1, g.playhead, "Playhead")
     end
-    buf:text(x, 0, g.cap, "RulerPlayhead")
+    if p.cap ~= false then buf:text(x, 0, g.cap, "RulerPlayhead") end
   end,
 })
 

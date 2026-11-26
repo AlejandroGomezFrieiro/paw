@@ -67,6 +67,11 @@ time (`to`) colors the background of its stretch.
   it can take another style there (`restyle`), as the bar numbers in the
   loop do.
 
+The cursor and the playhead draw after every row, and they move no mark.
+The playhead keeps its cap off a label: where a label is in the column of
+the playhead, the label keeps its cell and takes the colors of the
+playhead.
+
 `K` with the cursor between clips lists each mark of the ruler in the
 column of the cursor, on each row, and it says what has no room to show:
 

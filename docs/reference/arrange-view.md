@@ -8,7 +8,7 @@ The arrange view shows the parts as rows and the time as columns, and it is the 
 
 - A rule between the part headers and the timeline.
 - The ruler, with bar numbers and beat ticks. The playback loop shows as a bright band on the ruler and a shade over the lanes while looping is on. With looping off, the band stays on the ruler in dim colors (`RulerLoopOff`), so that you see the range that `gL` brings back.
-- A thin amber playhead. Over the body of a clip, the playhead shades its column instead, so the notes or the waveform under it stay in view.
+- A thin amber playhead. Over the body of a clip or over a lane's curve, the playhead shades its column instead, so the notes, the waveform or the automation points under it stay in view. On the ruler it keeps off the bar numbers and the other labels: where a label is in its column, the label stays and takes the colors of the playhead.
 - The part headers. Each has the chips `M` `S` `R` `I` (mute, solo, arm, monitor). If there are enough rows, a header also shows the level and volume and the pan. It can also show the devices, the output (`→ Bus`), the sends (`↗ Reverb -9`) and the input.
 - A letter before the name of a part of a kind that an extension defines.
 - A muted clip has `⊘` before its name (`x` with `paw.opt.ascii`) and a faint body, as in `⊘ riff`.

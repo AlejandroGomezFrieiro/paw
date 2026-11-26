@@ -89,3 +89,23 @@ test("paw.ruler.route: a route that is not row: or over: gives a clear message",
   T.eq(ok, false, "refused")
   T.eq(tostring(err):find('a route is "row:<row>" or "over:<row>", not 5', 1, true) ~= nil, true, tostring(err))
 end)
+
+test("ruler-everything: the playhead on bar 2 leaves the number of the bar on the ruler", function()
+  everything(T)
+  -- At zoom 2 a bar's number is one cell, the cell that the playhead's cap
+  -- takes when the playhead stands on the bar. Without the relative counts,
+  -- bar 2 shows "2" there.
+  paw.opt.relativebar = false
+  paw.opt.zoom = 2
+  T.keys("0Wgp")
+  T.eq(paw.cursor.beat, 4, "the cursor on bar 2")
+  T.settle()
+  T.expect_screen("playhead_on_bar", 120, 18, { rows = { 1, 2 }, styles = false })
+  -- Between two bars the column has no label, and the cap shows there.
+  T.keys("l")
+  T.eq(paw.cursor.beat, 5, "the cursor a grid step after bar 2")
+  T.keys("gp")
+  T.settle()
+  local ruler_row = T.screen(120, 18):match("^[^\n]*")
+  T.eq(ruler_row:find("▼", 1, true) ~= nil, true, "the cap, where the column has no label:\n" .. ruler_row)
+end)
