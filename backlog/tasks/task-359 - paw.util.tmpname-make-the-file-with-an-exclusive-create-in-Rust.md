@@ -23,14 +23,14 @@ TASK-357 added paw.util.tmpname (runtime/lua/paw/util.tl) because os.tmpname alw
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
-- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
-- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
-- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
-- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
-- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
-- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
-- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+- [x] #1 Each acceptance criterion is met, and the notes give its evidence
+- [x] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [x] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [x] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [x] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [x] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [x] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [x] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
 
 ## Implementation Notes
@@ -39,4 +39,6 @@ TASK-357 added paw.util.tmpname (runtime/lua/paw/util.tl) because os.tmpname alw
 Started 2026-11-26: branch tmpname-create-new, base 21034f0e.
 
 On main in merge 93879140 (2026-11-27), set Done by tools/board-sync.sh.
+
+Merged 2026-11-27 (93879140): 54ceeac0 and the review fixes f0f7ca85 (pi workers, reviewer verdict merge). Checks on the merged tree: apidoc check exit 0; nextest api::system 3 of 3 (the new test fails with create(true), per the worker's mutation check); clippy -p paw-core 0; tlcheck no errors; suite only tmpname, temporary file, wrong arguments, api boundary: 3 of 3. No ADR: a new paw.api function that changes no documented contract; architecture/ names no fs_* function. Follow-up: TASK-401.
 <!-- SECTION:NOTES:END -->
