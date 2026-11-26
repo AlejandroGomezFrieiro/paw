@@ -4,7 +4,7 @@ title: Report cyan 0.4.1 output fault upstream
 status: Done
 assignee: []
 created_date: '2026-11-22T06:42:00Z'
-updated_date: '2026-11-26T21:03:00Z'
+updated_date: '2026-11-26T21:24:00Z'
 labels:
   - teal
   - tooling
@@ -43,4 +43,6 @@ cyan check stops printing after the first file with an error (exit code still ri
 
 <!-- SECTION:NOTES:BEGIN -->
 Owner 2026-11-26: the owner files the issue with teal-language/cyan. Repro verified on the unpatched nixpkgs cyan 0.4.1: cyan check a.tl b.tl, each with a type error, prints only a.tl, exit 1. The fault is still on cyan main (src/cyan/tlcommon.tl:312). Keep the patch in nix/lua-tools.nix until a cyan release with the fix is in nixpkgs.
+
+Owner 2026-11-26: the cyan maintainer accepts no code that an LLM wrote, so paw does not send the fix upstream and does not keep a fork. The one-line patch in nix/lua-tools.nix stays until paw drops cyan: see the follow-up ticket for dev-runtime.sh.
 <!-- SECTION:NOTES:END -->
