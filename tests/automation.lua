@@ -188,3 +188,18 @@ test("automation applies the same when playback starts in the middle", function(
     )
   end
 end)
+
+test("a lane point at a bar line keeps its cell where the playhead is", function()
+  fresh()
+  local part = paw.add_part({ name = "Keys" })
+  api.lane_add(part.id, { target = "volume", points = { { 4.375, -6 }, { 13, -3 } } })
+  paw.lanes.open(part.id, true)
+  -- At zoom 2 the point of beat 4.375 is in the cell of the bar line of
+  -- beat 4, where the playhead stands.
+  paw.opt.zoom = 2
+  T.keys("Wgp")
+  T.eq(paw.cursor.beat, 4, "the cursor on bar 2")
+  T.settle()
+  T.expect_screen("point_on_bar_line", 60, 20, { rows = { 5, 6 }, styles = false })
+  T.expect_screen("point_on_bar_line_shade", 60, 20, { rows = { 5, 6 }, cols = { 18, 28 } })
+end)

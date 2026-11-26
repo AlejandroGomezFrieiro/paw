@@ -352,7 +352,8 @@ function view:render(buf, ctx)
     local i = E.cell(t.position - c.start, step) - self.scroll
     if i >= 0 and i < cells then
       local cx = namew + i * CW
-      buf:text(cx, ry, g.cap, "RulerPlayhead")
+      local cap, style = paw.draw.playhead_cap()
+      buf:text(cx, ry, cap, style)
       for r = 0, math.min(body, #rows - self.first + 1) - 1 do
         buf:fill(cx, head + r, 1, 1, nil, "PlayheadShade")
       end

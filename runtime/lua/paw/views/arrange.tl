@@ -2263,22 +2263,43 @@ local function draw_layers(self: Arrange, F: Frame)
 end
 
 --- The playhead: a mark on the ruler and a thin line on the beat's left
---- edge. Over a clip's body it shades its column and keeps what the cells
---- show, so that the notes or the sound under it stay in view: a clip
---- shows all of its time, its first cell too. A window moves it as the
---- song plays, and so does a terminal, which asks for the spans at the
---- column it moves it to.
+--- edge. Over a clip's body or a lane's curve it shades its column and
+--- keeps what the cells show, so that the notes, the sound or the points
+--- under it stay in view: a clip shows all of its time, its first cell
+--- too. Its cap keeps off a label of the ruler: where one of the label's
+--- cells is its column, the label stays and takes the cap's style. A window
+--- moves it as the song plays, and so does a terminal, which asks for the
+--- spans at the column it moves it to.
 local function draw_playhead(self: Arrange, F: Frame)
   local L, t = F.L, F.t
+  local ruler = self.geometry.ruler
   -- The spans of the column the playhead was at last: a live frame asks
   -- again for the same column until the playhead moves on.
   local last_px: integer
   local last_spans: {contracts.PlayheadSpan}
+  --- Whether a label of the ruler takes the column `px`. The sign of a mark
+  --- takes the mark's own column, and its label the cells after it.
+  local function label_takes(px: integer): boolean
+    local shown = paw.ruler.at(ruler, 0, px)
+    if not (shown and shown.label) then
+      return false
+    end
+    if shown.top then
+      return px >= shown.x + 1
+    end
+    return px >= shown.x0
+  end
   local function spans_at(px: integer): {contracts.PlayheadSpan}
     if px == last_px then
       return last_spans
     end
     local spans: {contracts.PlayheadSpan} = {}
+    local cap, cap_style = draw.playhead_cap()
+    if label_takes(px) then
+      spans[#spans + 1] = {0, 1, cap_style, false}
+    else
+      spans[#spans + 1] = {0, 1, cap_style, cap}
+    end
     for _, row in ipairs(L.rows) do
       local on_clip, on_name = false, false
       for _, s in ipairs(F.covered[row] or NONE) do
@@ -2294,6 +2315,8 @@ local function draw_playhead(self: Arrange, F: Frame)
       if on_name then
         -- A take's name keeps its letter, in the playhead's colour.
         spans[#spans + 1] = {row.y, 1, "PlayheadClip", false}
+      elseif row.kind == "lane" then
+        spans[#spans + 1] = {row.y, row.h, "PlayheadShade", false}
       elseif on_clip then
         -- Under the clip's name only, so the name row reads unbroken: a
         -- shade that keeps the notes or the waveform of the column.
@@ -2328,6 +2351,7 @@ local function draw_playhead(self: Arrange, F: Frame)
     hi = 1e12,
     spans = spans_at(ax:x_of(F.here(t.position))),
     spans_at = spans_at,
+    cap = false,
     bind = "position",
   }
   F.buf:mark("playhead", L.hw, 0, L.tw, L.master.y, playhead)

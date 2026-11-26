@@ -1,4 +1,4 @@
- Song                   │▼  ╭─ Fold  Piano, Pad 9-24 ──────────────────────────────────────────────╮
+ Song                   │1  ╭─ Fold  Piano, Pad 9-24 ──────────────────────────────────────────────╮
  cur 9.1                │▏In│   Song › Piano, Pad 9-24 · bars 1-16 (song @9-24) · 4/4 · 2 parts ·  │
  1 ▾▌ Drums        MSRI │▏━━│   folded                                                             │
    │▌in ─────────── 0.0 │▏  │   za opens it · znn enters it · zd deletes it                        │
