@@ -204,12 +204,13 @@
         # The Rust tests that need no display, audio device or Lua
         # suite: those of the libraries and the engine's own, and the
         # harness of the Lua suite's own unit tests. Some read
-        # the sound files in tests/fixtures, and paw-mcp's the manual.
+        # the sound files in tests/fixtures, paw-mcp's the manual, and the
+        # kernel's the tool of the dev runtime (tools/dev-runtime.lua).
         tests = craneLib.cargoNextest (withDeps
           // {
             src = lib.fileset.toSource {
               root = ./.;
-              fileset = lib.fileset.unions [cargoFiles ./tests/fixtures ./docs];
+              fileset = lib.fileset.unions [cargoFiles ./tests/fixtures ./docs ./tools/dev-runtime.lua];
             };
             cargoNextestExtraArgs = "--workspace --exclude paw-gui -E 'not (package(paw-gui) | binary_id(paw-lua-suite::lua) | binary(remote) | binary(safety))'";
             # A snapshot (insta) that is new or changed and not committed
