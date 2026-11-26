@@ -59,6 +59,7 @@ local SHAPES = {
   sock_listen = { restore = function(id) api.sock_close(id) end },
   measure_start = { restore = function(id) api.measure_cancel(id) end },
   engine_hold = { restore = function(_, args) api.engine_hold(args[1], nil) end },
+  fs_tmpname = { restore = function(path) os.remove(path) end },
   -- Each folder that the call took, also one that is not there.
   plugins_add_dir = {
     restore = function(found, args) api.plugins_remove_dir(args[1], found and found.kinds or {}) end,

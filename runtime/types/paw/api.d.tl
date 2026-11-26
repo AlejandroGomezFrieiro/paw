@@ -133,6 +133,7 @@ local record api
    fs_sound: function(path: string): types.SoundFormat
    fs_space: function(path: string): types.DiskSpace
    fs_stat: function(path: string): types.FileStat
+   fs_tmpname: function(): string
    fs_trash: function(path: string): string
    grid_fill: function(x: number, y: number, w: number, h: number, fill?: string, style: integer | string | types.CellStyle, cx: number, cy: number, cw: number, ch: number)
    grid_image: function(key: string, x: number, y: number, w: number, h: number, cx: number, cy: number, cw: number, ch: number): boolean

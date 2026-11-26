@@ -10739,8 +10739,10 @@ function paw.util.round(v, step) end
 function paw.util.tilde(path) end
 
 --- The path of a new empty file in the temporary folder: `$TMPDIR`, or
---- `/tmp` when it is not set. Lua's `os.tmpname` always uses `/tmp`, which a
---- program that runs in a sandbox can not write. The caller removes the file.
+--- `/tmp` when it is not set. The kernel makes the file in one exclusive
+--- step, so two callers never get the same one. Lua's `os.tmpname` always
+--- uses `/tmp`, which a program that runs in a sandbox can not write. The
+--- caller removes the file.
 function paw.util.tmpname() end
 
 --- Break text into lines of at most `width` columns, at spaces. A word
@@ -11606,6 +11608,11 @@ function paw.api.fs_space(path) end
 --- and `dir` is true if it leads to a directory.
 ---@param path string
 function paw.api.fs_stat(path) end
+
+--- The path of a new empty file in the temporary folder: `$TMPDIR`, or
+--- `/tmp` when it is not set. It is made with an exclusive create, so
+--- two callers never get the same name. The caller removes the file.
+function paw.api.fs_tmpname() end
 
 --- Put a file or directory in the freedesktop trash; returns where it is.
 ---@param path string

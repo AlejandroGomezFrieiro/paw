@@ -1,8 +1,9 @@
 //! `paw.api`: sound files, programs, the file system, the environment and kept state.
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use mlua::{Lua, Table, Value as LuaValue};
 use serde_json::Value;
@@ -26,6 +27,31 @@ const BUILD_FEATURES: &[&str] = &["processes", "network"];
 /// A folder as the Lua side sees it.
 fn lua_path(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+/// The names a temporary file tries before it gives up: another process took
+/// each of them.
+const TMPNAME_TRIES: u32 = 64;
+
+static TMPNAME_COUNT: AtomicU64 = AtomicU64::new(0);
+
+/// Make a new empty file in `folder` and give its path. The create is
+/// exclusive, so two callers never get the same file. The name holds the
+/// process id, a count of the calls and the number of the try, so a name that
+/// another process took gets the next one.
+fn make_tmpname(folder: &Path) -> std::io::Result<PathBuf> {
+    let pid = std::process::id();
+    let mut taken = std::io::Error::other("every name is taken");
+    for attempt in 0..TMPNAME_TRIES {
+        let count = TMPNAME_COUNT.fetch_add(1, Ordering::Relaxed);
+        let path = folder.join(format!("paw-{pid}-{count}-{attempt}"));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(_file) => return Ok(path),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => taken = e,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(taken)
 }
 
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
@@ -78,6 +104,16 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             t.set("free", st.f_bavail as f64 * st.f_frsize as f64)?;
             t.set("total", st.f_blocks as f64 * st.f_frsize as f64)?;
             Ok(t)
+        }
+        // The path of a new empty file in the temporary folder: `$TMPDIR`, or
+        // `/tmp` when it is not set. It is made with an exclusive create, so
+        // two callers never get the same name. The caller removes the file.
+        // @return string
+        fn fs_tmpname(_, _sh, () => ()) {
+            let folder = std::env::temp_dir();
+            make_tmpname(&folder)
+                .map(|path| lua_path(&path))
+                .map_err(|e| mlua::Error::runtime(format!("{}: {e}", lua_path(&folder))))
         }
         // True when a file or directory is there (a link that leads nowhere is not).
         // @return boolean
@@ -184,4 +220,28 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_call_gives_its_own_empty_file() {
+        let folder = tempfile::tempdir().expect("a scratch folder");
+        let first = make_tmpname(folder.path()).expect("a first name");
+        let second = make_tmpname(folder.path()).expect("a second name");
+        assert_ne!(first, second, "a name is never given two times");
+        for path in [first, second] {
+            assert!(path.is_file(), "{} is a file", path.display());
+            assert_eq!(std::fs::metadata(&path).expect("the size of the file").len(), 0, "{} is empty", path.display());
+        }
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_written_gives_the_reason() {
+        let folder = tempfile::tempdir().expect("a scratch folder");
+        let reason = make_tmpname(&folder.path().join("gone")).expect_err("a folder that is not there");
+        assert_eq!(reason.kind(), std::io::ErrorKind::NotFound, "{reason}");
+    }
 }

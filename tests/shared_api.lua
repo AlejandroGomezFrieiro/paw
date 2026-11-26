@@ -26,6 +26,23 @@ test(
   end
 )
 
+test("paw.util.tmpname gives a new empty file in the temporary folder, and each call its own", function()
+  local dir = (os.getenv("TMPDIR") or "/tmp"):gsub("/+$", "")
+  local first = paw.util.tmpname()
+  local second = paw.util.tmpname()
+  T.after(function()
+    os.remove(first)
+    os.remove(second)
+  end)
+  eq(first:sub(1, #dir + 1), dir .. "/", "the file is in the temporary folder")
+  eq(first ~= second, true, "a second call gives another path")
+  for _, path in ipairs({ first, second }) do
+    local file = assert(io.open(path, "r"), path .. " is there")
+    eq(file:read("*a"), "", path .. " is empty")
+    file:close()
+  end
+end)
+
 test(
   "a button of a painted view takes a press of the pointer; what is not on a place goes to the view's pointer",
   function()
