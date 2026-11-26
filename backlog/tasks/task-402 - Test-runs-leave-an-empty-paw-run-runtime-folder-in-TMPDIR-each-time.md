@@ -1,10 +1,10 @@
 ---
 id: TASK-402
 title: Test runs leave an empty paw-run-* runtime folder in TMPDIR each time
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-26T22:10:00Z'
-updated_date: '2026-11-26T22:10:00Z'
+updated_date: '2026-11-26T22:28:00Z'
 labels:
   - tests
   - tooling
@@ -50,4 +50,6 @@ tests/tools/env.sh:30 makes XDG_RUNTIME_DIR=${TMPDIR:-/tmp}/paw-run-<cksum of $S
 
 <!-- SECTION:NOTES:BEGIN -->
 Started 2026-11-27: branch runtime-dir-leak, base 6f5094ef.
+
+On main in merge 93622d64 (2026-11-27), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
