@@ -28,15 +28,18 @@ test(
 
 test("paw.util.tmpname gives a new empty file in the temporary folder, and each call its own", function()
   local dir = (os.getenv("TMPDIR") or "/tmp"):gsub("/+$", "")
-  local first = paw.util.tmpname()
-  local second = paw.util.tmpname()
+  local made = {}
   T.after(function()
-    os.remove(first)
-    os.remove(second)
+    for _, path in ipairs(made) do
+      os.remove(path)
+    end
   end)
+  made[#made + 1] = paw.util.tmpname()
+  made[#made + 1] = paw.util.tmpname()
+  local first, second = made[1], made[2]
   eq(first:sub(1, #dir + 1), dir .. "/", "the file is in the temporary folder")
   eq(first ~= second, true, "a second call gives another path")
-  for _, path in ipairs({ first, second }) do
+  for _, path in ipairs(made) do
     local file = assert(io.open(path, "r"), path .. " is there")
     eq(file:read("*a"), "", path .. " is empty")
     file:close()

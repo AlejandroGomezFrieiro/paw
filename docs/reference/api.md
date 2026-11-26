@@ -2680,7 +2680,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.util.merge(base, extra)`: Shallow copy with the fields of `extra` laid over it.
 - `paw.util.round(v, step)`: `v` rounded to the nearest multiple of `step` (1).
 - `paw.util.tilde(path)`: A path with the home folder as `~` at its start, for a message: the other way of `expand_path`.
-- `paw.util.tmpname()`: The path of a new empty file in the temporary folder: `$TMPDIR`, or `/tmp` when it is not set. The kernel makes the file in one exclusive step, so two callers never get the same one. Lua's `os.tmpname` always uses `/tmp`, which a program that runs in a sandbox can not write. The caller removes the file.
+- `paw.util.tmpname()`: The path of a new empty file in the temporary folder: `$TMPDIR`, or `/tmp` when it is not set. The kernel makes the file in one exclusive step, so two callers never get the same one. An error comes back when the folder cannot be written, and its message names the folder and the reason. Lua's `os.tmpname` always uses `/tmp`, which a program that runs in a sandbox can not write. The caller removes the file.
 - `paw.util.wrap(text, width)`: Break text into lines of at most `width` columns, at spaces. A word wider than `width` gets a line of its own. Empty text gives one empty line.
 
 ## Module paw.vca
@@ -2858,7 +2858,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.fs_sound(path)`: The format a sound file's header says: `{ rate, channels, seconds }` (`seconds` nil when the header does not say); an error for a file that is not one.
 - `paw.api.fs_space(path)`: The space of the disk that holds a path: `{ free, total }` in bytes (free: what a program that is not root can use).
 - `paw.api.fs_stat(path)`: `{ kind = "file" | "dir" | "link", dir, size, mtime }`, or nil when nothing is there. A link is looked at, not followed, for its kind, and `dir` is true if it leads to a directory.
-- `paw.api.fs_tmpname()`: The path of a new empty file in the temporary folder: `$TMPDIR`, or `/tmp` when it is not set. It is made with an exclusive create, so two callers never get the same name. The caller removes the file.
+- `paw.api.fs_tmpname()`: The path of a new empty file in the temporary folder: `$TMPDIR`, or `/tmp` when it is not set. It is made with an exclusive create, so two callers never get the same name. An error comes back when the folder cannot be written, and it names the folder and the reason. The caller removes the file.
 - `paw.api.fs_trash(path)`: Put a file or directory in the freedesktop trash; returns where it is.
 - `paw.api.grid_fill(x, y, w, h, fill, style, cx, cy, cw, ch)`: Restyle the area `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, in `style` as `grid_text` takes it, and overwrite its characters when `fill` is given.
 - `paw.api.grid_image(key, x, y, w, h, cx, cy, cw, ch)`: Draw the picture of pixels kept under `key` over the cells `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, two pixels a cell in half blocks (`▀`): what a terminal that shows no images shows of it. False for a key not kept (any more).

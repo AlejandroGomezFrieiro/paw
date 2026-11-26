@@ -37,13 +37,12 @@ static TMPNAME_COUNT: AtomicU64 = AtomicU64::new(0);
 
 /// Make a new empty file in `folder` and give its path. The create is
 /// exclusive, so two callers never get the same file. The name holds the
-/// process id, a count of the calls and the number of the try, so a name that
-/// another process took gets the next one.
-fn make_tmpname(folder: &Path) -> std::io::Result<PathBuf> {
+/// process id, `count` and the number of the try, so a name that another
+/// process took gets the next one.
+fn make_tmpname_in(folder: &Path, count: u64) -> std::io::Result<PathBuf> {
     let pid = std::process::id();
     let mut taken = std::io::Error::other("every name is taken");
     for attempt in 0..TMPNAME_TRIES {
-        let count = TMPNAME_COUNT.fetch_add(1, Ordering::Relaxed);
         let path = folder.join(format!("paw-{pid}-{count}-{attempt}"));
         match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(_file) => return Ok(path),
@@ -52,6 +51,12 @@ fn make_tmpname(folder: &Path) -> std::io::Result<PathBuf> {
         }
     }
     Err(taken)
+}
+
+/// `make_tmpname_in` with the next count of this process, so that a caller
+/// never takes the names of another caller.
+fn make_tmpname(folder: &Path) -> std::io::Result<PathBuf> {
+    make_tmpname_in(folder, TMPNAME_COUNT.fetch_add(1, Ordering::Relaxed))
 }
 
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
@@ -107,7 +112,9 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         }
         // The path of a new empty file in the temporary folder: `$TMPDIR`, or
         // `/tmp` when it is not set. It is made with an exclusive create, so
-        // two callers never get the same name. The caller removes the file.
+        // two callers never get the same name. An error comes back when the
+        // folder cannot be written, and it names the folder and the reason.
+        // The caller removes the file.
         // @return string
         fn fs_tmpname(_, _sh, () => ()) {
             let folder = std::env::temp_dir();
@@ -239,9 +246,26 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_that_cannot_be_written_gives_the_reason() {
+    fn a_folder_that_is_not_there_gives_the_reason() {
         let folder = tempfile::tempdir().expect("a scratch folder");
         let reason = make_tmpname(&folder.path().join("gone")).expect_err("a folder that is not there");
         assert_eq!(reason.kind(), std::io::ErrorKind::NotFound, "{reason}");
+    }
+
+    #[test]
+    fn a_count_whose_names_are_all_taken_gives_an_error_and_keeps_each_file() {
+        let folder = tempfile::tempdir().expect("a scratch folder");
+        let count = TMPNAME_COUNT.fetch_add(1, Ordering::Relaxed);
+        let pid = std::process::id();
+        let written: Vec<PathBuf> =
+            (0..TMPNAME_TRIES).map(|attempt| folder.path().join(format!("paw-{pid}-{count}-{attempt}"))).collect();
+        for path in &written {
+            std::fs::write(path, "kept").expect("a file with the name that another caller took");
+        }
+        let error = make_tmpname_in(folder.path(), count).expect_err("every name of the count is taken");
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{error}");
+        for path in &written {
+            assert_eq!(std::fs::read_to_string(path).expect("a file that the name holds"), "kept", "{} is not overwritten", path.display());
+        }
     }
 }

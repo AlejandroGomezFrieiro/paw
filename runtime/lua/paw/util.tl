@@ -119,9 +119,10 @@ end
 
 --- The path of a new empty file in the temporary folder: `$TMPDIR`, or
 --- `/tmp` when it is not set. The kernel makes the file in one exclusive
---- step, so two callers never get the same one. Lua's `os.tmpname` always
---- uses `/tmp`, which a program that runs in a sandbox can not write. The
---- caller removes the file.
+--- step, so two callers never get the same one. An error comes back when
+--- the folder cannot be written, and its message names the folder and the
+--- reason. Lua's `os.tmpname` always uses `/tmp`, which a program that runs
+--- in a sandbox can not write. The caller removes the file.
 function M.tmpname(): string
   local ok, path = pcall(api.fs_tmpname) as (boolean, string)
   if not ok then
