@@ -1,10 +1,10 @@
 ---
 id: TASK-359
 title: 'paw.util.tmpname: make the file with an exclusive create in Rust'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-24T11:59:00Z'
-updated_date: '2026-11-26T21:07:00Z'
+updated_date: '2026-11-26T22:06:00Z'
 labels:
   - agent:worker
   - rust
@@ -37,4 +37,6 @@ TASK-357 added paw.util.tmpname (runtime/lua/paw/util.tl) because os.tmpname alw
 
 <!-- SECTION:NOTES:BEGIN -->
 Started 2026-11-26: branch tmpname-create-new, base 21034f0e.
+
+On main in merge 93879140 (2026-11-27), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
