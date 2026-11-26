@@ -3,10 +3,10 @@ id: TASK-332
 title: >-
   Arrange ruler and lanes: the playhead cap keeps the bar number visible, and
   lane points draw over grid lines
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T20:18:00Z'
-updated_date: '2026-11-26T21:07:00Z'
+updated_date: '2026-11-26T22:28:00Z'
 labels:
   - agent:worker
 milestone: m-15
@@ -43,4 +43,6 @@ Found by TASK-325: the playhead cap on the ruler hides the bar number when the p
 
 <!-- SECTION:NOTES:BEGIN -->
 Started 2026-11-26: branch ruler-cap-lane-points, base 6da74083.
+
+On main in merge eaf35535 (2026-11-27), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
