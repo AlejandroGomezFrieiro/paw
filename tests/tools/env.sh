@@ -25,11 +25,27 @@ export WINEPREFIX=$SCRATCH/wine
 export USER=paw-test LOGNAME=paw-test GIT_CONFIG_NOSYSTEM=1
 # A paw that is not told where to listen opens its control socket in the
 # runtime folder, where the owner's paw listens: the tests get their own.
-# It is short, for a socket path must fit in 108 bytes, and one checkout
-# always gets the same one.
-XDG_RUNTIME_DIR=${TMPDIR:-/tmp}/paw-run-$(printf %s "$SCRATCH" | cksum | cut -d' ' -f1)
-mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
-export XDG_RUNTIME_DIR
+# It is short, for a socket path must fit in 108 bytes. Each run makes a new
+# one, and it goes when the run ends. A run holds the write end of a pipe
+# (fd 9, which each child inherits). A small watcher waits for the end of
+# the pipe, which comes when the last holder has ended, and then removes the
+# folder. So the clean-up survives an `exec`, a script that sets its own
+# trap, and a kill that the trap of this script does not see. The trap
+# removes the folder at once when this script ends. A script that this run starts
+# finds the folder in PAW_TEST_RUNTIME and uses it.
+if [ -z "${PAW_TEST_RUNTIME:-}" ] || [ ! -d "$PAW_TEST_RUNTIME" ]; then
+  PAW_TEST_RUNTIME=$(mktemp -d "${TMPDIR:-/tmp}/paw-run.XXXXXX") || exit 1
+  chmod 700 "$PAW_TEST_RUNTIME"
+  mkfifo "$PAW_TEST_RUNTIME/.holders"
+  (read -r _ < "$PAW_TEST_RUNTIME/.holders"; rm -rf "$PAW_TEST_RUNTIME") > /dev/null 2>&1 &
+  exec 9> "$PAW_TEST_RUNTIME/.holders"
+  trap 'rm -rf "$PAW_TEST_RUNTIME"' EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  export PAW_TEST_RUNTIME
+fi
+export XDG_RUNTIME_DIR=$PAW_TEST_RUNTIME
 # tests/suite.lua refuses to run without this: only these scripts (and
 # the sealed::seal helper of the Rust tests) give the environment above.
 export PAW_TEST_ENV=1

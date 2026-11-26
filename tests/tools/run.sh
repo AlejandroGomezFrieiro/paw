@@ -9,4 +9,4 @@
 . "$(dirname "$0")/env.sh"
 cd "$ROOT" || exit 1
 paw_ready || exit 1
-exec "$BIN/paw" "$@"
+"$BIN/paw" "$@"
