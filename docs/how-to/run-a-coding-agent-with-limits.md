@@ -207,3 +207,10 @@ output of commands in the same way as the RTK hooks of Claude Code.
 Pi has no sandbox. The limits of `nix run .#agent` apply to Claude Code
 only, and a command of Pi can read and write each file of your account.
 Run Pi in a container when the work needs that limit.
+
+A container or sandbox for Pi must share `/tmp/paw-suite-locks` with the
+rest of the machine. The folder holds the queue for builds and the slots
+of the test suite. With `bwrap`, create the folder first and add
+`--bind /tmp/paw-suite-locks /tmp/paw-suite-locks` after `--tmpfs /tmp`.
+When Pi's sandbox sets `PI_SANDBOXED` and the folder is private,
+`tools/bin/cargo` and `tests/tools/suite.sh` refuse to start.

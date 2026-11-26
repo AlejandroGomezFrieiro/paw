@@ -42,6 +42,8 @@ if [ -n "$PAW_TEST_IN_SUITE" ]; then
   echo "suite.sh: the suite does not start inside a run of the suite" >&2
   exit 2
 fi
+. "$ROOT/tools/queue-defaults.sh"
+paw_locks_shared suite.sh || exit 2
 jobs=
 while :; do
   case "$1" in
