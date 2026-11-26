@@ -8,6 +8,10 @@
 # The style packages come from Nix ($PAW_VALE_STYLES, set by the dev shell);
 # the project's own (STE) and its vocabulary are in .vale/styles. Vale takes
 # one styles folder, so this joins the two in target/vale-styles.
+#
+# The text of skills copied from other projects (each has a SOURCE file) is
+# not checked: it keeps the upstream style. paw's own pages in those skills
+# (rust-skills/paw-crates.md, plain-writing/PAW.md) are checked.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -36,8 +40,15 @@ opts=()
 for a in "$@"; do
   # .vale.ini chooses the styles by the path relative to the root (README.md,
   # docs/**), so a path in the repository becomes relative.
-  case "$a" in -*) opts+=("$a") ;; "$root"/*) files+=("${a#"$root"/}") ;; *) files+=("$a") ;; esac
+  case "$a" in -*) opts+=("$a") ;; *) given=1 ;; esac
+  case "$a" in -*) continue ;; "$root"/*) a=${a#"$root"/} ;; esac
+  case "$a" in
+    .claude/skills/rust-skills/README.md | .claude/skills/rust-skills/SKILL.md | .claude/skills/rust-skills/rules/*.md) continue ;;
+    .claude/skills/plain-writing/SKILL.md | .claude/skills/prune-tests/SKILL.md | .claude/skills/untangle-codebase/SKILL.md) continue ;;
+  esac
+  files+=("$a")
 done
+[ -n "${given:-}" ] && [ ${#files[@]} -eq 0 ] && exit 0
 if [ ${#files[@]} -eq 0 ]; then
   # bench/RESULTS.md is not checked: it is a dated log of measurements.
   files=(README.md AGENTS.md CODING_STANDARDS.md docs crates/*/README.md extensions/*/README.md extensions/*/doc web/*/README.md bench/README.md bench/DAWS.md)
