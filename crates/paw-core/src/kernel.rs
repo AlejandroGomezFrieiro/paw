@@ -542,6 +542,27 @@ fn told(err: &mlua::Error) -> String {
 mod tests {
     use super::*;
 
+    /// The Lua that tools/dev-runtime.lua makes of each Teal module is the Lua
+    /// that build.rs put in the program, so a dev runtime and a build agree.
+    #[test]
+    fn the_dev_runtime_compiles_teal_as_the_build_does() {
+        let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let script = std::fs::read(top.join("tools/dev-runtime.lua")).unwrap();
+        let lua = Lua::new();
+        let tool: mlua::Table = lua.load(&script[..]).call("module").unwrap();
+        let compile: Function = tool.get("compile").unwrap();
+        let root = top.join("runtime/lua").display().to_string();
+        let types = top.join("runtime/types").display().to_string();
+        let (compiled, errors): (mlua::Table, mlua::Table) = compile.call((root, types)).unwrap();
+        assert_eq!(errors.raw_len(), 0, "the runtime's Teal has no errors");
+        let made: Vec<String> = compiled.pairs::<String, String>().map(|p| p.unwrap().0).collect();
+        assert_eq!(made.len(), bytecode::TEAL.len(), "one Lua module for each Teal module");
+        for (rel, built) in bytecode::TEAL {
+            let code: String = compiled.get(*rel).unwrap();
+            assert!(code == *built, "{rel}: the dev runtime makes other Lua than the build");
+        }
+    }
+
     /// Every module of the runtime is in the program as bytecode too, and
     /// the bytecode loads: otherwise each start parses its source again.
     #[test]

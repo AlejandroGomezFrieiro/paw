@@ -815,7 +815,7 @@
           # tools/mcpscore.sh uses uvx to fetch its pinned version.
           packages = with pkgs;
             [xvfb openbox xdotool imagemagick tesseract vale curl luajitPackages.tl mdbook luajit uv git gh alejandra (callPackage ./nix/heavy.nix {})]
-            ++ (with luaTools pkgs; [cyan teal-language-server cerulean])
+            ++ (with luaTools pkgs; [teal-language-server cerulean])
             ++ [pkgs.lua-language-server pkgs.stylua pkgs.luajitPackages.luacheck];
 
           PAW_VALE_STYLES = "${valeStyles pkgs}";

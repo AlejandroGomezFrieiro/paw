@@ -2,28 +2,12 @@
 # with a fault. Each one runs on the Teal of nixpkgs (0.24.8, the version
 # runtime/lua/tl.lua is) and on LuaJIT, like paw's own code.
 #
-#   cyan                  `cyan check` type-checks every Teal file in one
-#                         process (tools/tlcheck.sh)
 #   teal-language-server  completion, hover and errors in an editor
 #   cerulean              the formatter of Teal files (`ceru`)
 #
 # docs/explanation/about-teal.md tells what each one is for in paw.
 { lib, stdenvNoCC, fetchFromGitHub, luajit, luajitPackages, makeBinaryWrapper }:
 {
-  # cyan 0.4.1 stops reporting after the first file with an error (`ok = ok
-  # and report(...)` does not call `report` once `ok` is false): the exit
-  # status is right, but the errors of the other files are not printed.
-  # Report every file, then combine.
-  cyan = luajitPackages.cyan.overrideAttrs (old: {
-    postInstall = (old.postInstall or "") + ''
-      for f in $out/share/lua/5.1/cyan/tlcommon.lua $out/share/lua/5.1/cyan/tlcommon.tl; do
-        substituteInPlace "$f" --replace-fail \
-          'ok = ok and common.report_result(res, cfg)' \
-          'ok = common.report_result(res, cfg) and ok'
-      done
-    '';
-  });
-
   # nixpkgs has teal-language-server 0.1.3, which neither hovers nor
   # reports errors on paw's files; 0.3.0 does, with the same Teal.
   teal-language-server = luajitPackages.teal-language-server.overrideAttrs (old: rec {

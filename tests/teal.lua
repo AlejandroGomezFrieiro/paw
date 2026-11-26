@@ -179,3 +179,21 @@ test("teal: any language with a compiler joins the registry; require finds its m
   eq(require("tealtest.twice").twice(21), 42, "a module in the added language")
   eq(require("tealtest.half").half(42), 21, "a module in Teal")
 end)
+
+test("teal: the dev runtime compiler reports each file with an error, and makes Lua when there is none", function()
+  local compile = assert(loadfile("tools/dev-runtime.lua"))("module").compile
+  local root = T.scratch .. "/devruntime"
+  os.execute("mkdir -p '" .. root .. "' && cp -a runtime/lua/. '" .. root .. "'")
+  write(root .. "/first.tl", 'local a: integer = "x"\nreturn a\n')
+  write(root .. "/second.tl", "local b: string = 2\nreturn b\n")
+  local compiled, errors = compile(root, "runtime/types")
+  eq(next(compiled), nil, "no Lua while a file has an error")
+  eq(#errors, 2, "one error in each file")
+  eq(errors[1]:find("runtime/lua/first.tl:1:", 1, true), 1, "the first file, with its line")
+  eq(errors[2]:find("runtime/lua/second.tl:1:", 1, true), 1, "the second file, with its line")
+  os.remove(root .. "/first.tl")
+  os.remove(root .. "/second.tl")
+  compiled, errors = compile(root, "runtime/types")
+  eq(#errors, 0, "no errors")
+  eq(compiled["paw/util.tl"]:find("local record", 1, true), nil, "the types are gone from the Lua of a module")
+end)
