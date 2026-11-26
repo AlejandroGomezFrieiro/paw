@@ -117,28 +117,18 @@ function M.tilde(path: string): string
   return path
 end
 
-local tmp_count = 0
-
 --- The path of a new empty file in the temporary folder: `$TMPDIR`, or
---- `/tmp` when it is not set. Lua's `os.tmpname` always uses `/tmp`, which a
---- program that runs in a sandbox can not write. The caller removes the file.
+--- `/tmp` when it is not set. The kernel makes the file in one exclusive
+--- step, so two callers never get the same one. An error comes back when
+--- the folder cannot be written, and its message names the folder and the
+--- reason. Lua's `os.tmpname` always uses `/tmp`, which a program that runs
+--- in a sandbox can not write. The caller removes the file.
 function M.tmpname(): string
-  local dir = os.getenv("TMPDIR") or "/tmp"
-  local path: string
-  repeat
-    tmp_count = tmp_count + 1
-    path = string.format("%s/paw-%d-%d-%d", dir, os.time(), math.floor(os.clock() * 1000000), tmp_count)
-    local taken = io.open(path, "r")
-    if taken then
-      taken:close()
-      path = nil
-    end
-  until path
-  local made, err = io.open(path, "w")
-  if not made then
-    error("cannot make a temporary file in " .. dir .. ": " .. tostring(err), 2)
+  local ok, path = pcall(api.fs_tmpname) as (boolean, string)
+  if not ok then
+    local why = (tostring(path):match("^[^\n]*"):gsub("^runtime error: ", ""))
+    error("cannot make a temporary file in " .. why, 2)
   end
-  made:close()
   return path
 end
 
