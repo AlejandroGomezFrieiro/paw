@@ -415,6 +415,12 @@ function M.use_glyphs()
   end
 end
 
+--- The cap that a playhead shows on a ruler: its character, as
+--- `paw.opt.ascii` gives it, and the style that it takes.
+function M.playhead_cap(): (string, string)
+  return M.g.cap, "RulerPlayhead"
+end
+
 -- Shades of a colour ----------------------------------------------------------
 
 local hues: {string: Hue} = {}

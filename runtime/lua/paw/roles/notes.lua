@@ -143,7 +143,10 @@ role("playhead", {
     else
       buf:fill(x, 1, 1, buf.height - 1, g.playhead, "Playhead")
     end
-    if p.cap ~= false then buf:text(x, 0, g.cap, "RulerPlayhead") end
+    if p.cap ~= false then
+      local cap, style = paw.draw.playhead_cap()
+      buf:text(x, 0, cap, style)
+    end
   end,
 })
 

@@ -2266,10 +2266,10 @@ end
 --- edge. Over a clip's body or a lane's curve it shades its column and
 --- keeps what the cells show, so that the notes, the sound or the points
 --- under it stay in view: a clip shows all of its time, its first cell
---- too. Its cap keeps off a label of the ruler: where one shows at its
---- column, the label stays and takes the cap's style. A window moves it as
---- the song plays, and so does a terminal, which asks for the spans at the
---- column it moves it to.
+--- too. Its cap keeps off a label of the ruler: where one of the label's
+--- cells is its column, the label stays and takes the cap's style. A window
+--- moves it as the song plays, and so does a terminal, which asks for the
+--- spans at the column it moves it to.
 local function draw_playhead(self: Arrange, F: Frame)
   local L, t = F.L, F.t
   local ruler = self.geometry.ruler
@@ -2277,16 +2277,28 @@ local function draw_playhead(self: Arrange, F: Frame)
   -- again for the same column until the playhead moves on.
   local last_px: integer
   local last_spans: {contracts.PlayheadSpan}
+  --- Whether a label of the ruler takes the column `px`. The sign of a mark
+  --- takes the mark's own column, and its label the cells after it.
+  local function label_takes(px: integer): boolean
+    local shown = paw.ruler.at(ruler, 0, px)
+    if not (shown and shown.label) then
+      return false
+    end
+    if shown.top then
+      return px >= shown.x + 1
+    end
+    return px >= shown.x0
+  end
   local function spans_at(px: integer): {contracts.PlayheadSpan}
     if px == last_px then
       return last_spans
     end
     local spans: {contracts.PlayheadSpan} = {}
-    local shown = paw.ruler.at(ruler, 0, px)
-    if shown and shown.label then
-      spans[#spans + 1] = {0, 1, "RulerPlayhead", false}
+    local cap, cap_style = draw.playhead_cap()
+    if label_takes(px) then
+      spans[#spans + 1] = {0, 1, cap_style, false}
     else
-      spans[#spans + 1] = {0, 1, "RulerPlayhead", draw.g.cap}
+      spans[#spans + 1] = {0, 1, cap_style, cap}
     end
     for _, row in ipairs(L.rows) do
       local on_clip, on_name = false, false

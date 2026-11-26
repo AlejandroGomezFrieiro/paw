@@ -201,4 +201,5 @@ test("a lane point at a bar line keeps its cell where the playhead is", function
   T.eq(paw.cursor.beat, 4, "the cursor on bar 2")
   T.settle()
   T.expect_screen("point_on_bar_line", 60, 20, { rows = { 5, 6 }, styles = false })
+  T.expect_screen("point_on_bar_line_shade", 60, 20, { rows = { 5, 6 }, cols = { 18, 28 } })
 end)
