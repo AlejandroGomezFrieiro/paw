@@ -9,8 +9,7 @@ PAW_HEAVY=${PAW_HEAVY:-heavy}
 
 paw_locks_shared() {
   [ -n "${PI_SANDBOXED:-}" ] || return 0
-  command -v mountpoint > /dev/null || return 0
-  mountpoint -q "$PAW_CARGO_LOCKS" && return 0
+  grep -q " $PAW_CARGO_LOCKS " /proc/self/mountinfo 2> /dev/null && return 0
   echo "$1: $PAW_CARGO_LOCKS is private to this pi sandbox, so this run would not wait for the builds and tests of the other agents." >&2
   echo "Bind it into the sandbox (bwrap --bind $PAW_CARGO_LOCKS $PAW_CARGO_LOCKS) and start pi again." >&2
   return 1
