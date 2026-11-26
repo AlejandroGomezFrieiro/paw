@@ -1,9 +1,10 @@
 ---
 id: TASK-402
 title: Test runs leave an empty paw-run-* runtime folder in TMPDIR each time
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-26T22:10:00Z'
+updated_date: '2026-11-26T22:10:00Z'
 labels:
   - tests
   - tooling
@@ -44,3 +45,9 @@ tests/tools/env.sh:30 makes XDG_RUNTIME_DIR=${TMPDIR:-/tmp}/paw-run-<cksum of $S
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Started 2026-11-27: branch runtime-dir-leak, base 6f5094ef.
+<!-- SECTION:NOTES:END -->
