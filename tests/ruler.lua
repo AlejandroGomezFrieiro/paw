@@ -7,6 +7,26 @@ local T = ...
 local test = T.test
 local everything = dofile("tests/fixtures/ruler_everything.lua")
 
+--- The ruler's row, one glyph for each cell, and the screen column of the
+--- timeline's first cell.
+local function ruler_cells()
+  local row = T.screen(120, 18):match("^[^\n]*")
+  local cells = {}
+  for ch in row:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    cells[#cells + 1] = ch
+  end
+  for i, ch in ipairs(cells) do
+    if ch == "│" then return cells, i + 1 end
+  end
+  error("no rule before the timeline: " .. row)
+end
+
+--- The screen column of the cell of `beat` in the arrange view's timeline.
+local function column_of(beat)
+  local cells, first = ruler_cells()
+  return cells, first + paw.ui.views:get("arrange").axis:x_of(beat)
+end
+
 --- The ruler and the first part rows, with a time selection made with the keys.
 local function screen(name, w)
   T.keys("v4l")
@@ -88,4 +108,35 @@ test("paw.ruler.route: a route that is not row: or over: gives a clear message",
   local ok, err = pcall(paw.ruler.route, "paw.cues", 5)
   T.eq(ok, false, "refused")
   T.eq(tostring(err):find('a route is "row:<row>" or "over:<row>", not 5', 1, true) ~= nil, true, tostring(err))
+end)
+
+test("ruler-everything: the playhead on bar 2 leaves the number of the bar on the ruler", function()
+  everything(T)
+  -- At zoom 2 a bar's number is one cell, the cell that the playhead's cap
+  -- takes when the playhead stands on the bar. Without the relative counts,
+  -- bar 2 shows "2" there.
+  paw.opt.relativebar = false
+  paw.opt.zoom = 2
+  T.keys("0Wgp")
+  T.eq(paw.cursor.beat, 4, "the cursor on bar 2")
+  T.settle()
+  T.expect_screen("playhead_on_bar", 120, 18, { rows = { 1, 2 }, styles = false })
+  -- Between two bars the column has no label, and the cap shows there.
+  T.keys("l")
+  T.eq(paw.cursor.beat, 5, "the cursor a grid step after bar 2")
+  T.keys("gp")
+  T.settle()
+  local cells, column = column_of(5)
+  T.eq(cells[column], "▼", "the cap in the playhead's column:\n" .. table.concat(cells))
+end)
+
+test("ruler-everything: the playhead on a tempo mark shows its cap and keeps the value", function()
+  everything(T)
+  paw.opt.zoom = 2
+  T.keys("0WWWgp")
+  T.eq(paw.cursor.beat, 12, "the cursor on the tempo change of beat 12")
+  T.settle()
+  local cells, column = column_of(12)
+  T.eq(cells[column], "▼", "the cap on the sign's column:\n" .. table.concat(cells))
+  T.eq(table.concat(cells, "", column + 1, column + 2), "90", "the value next to it")
 end)

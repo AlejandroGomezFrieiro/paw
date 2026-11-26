@@ -2914,6 +2914,10 @@ function paw.draw.part_peak(id) end
 ---@param part any
 function paw.draw.piano_key(buf, row, pitch, cursor, width, name, part) end
 
+--- The cap that a playhead shows on a ruler: its character, as
+--- `paw.opt.ascii` gives it, and the style that it takes.
+function paw.draw.playhead_cap() end
+
 --- Forget the shades made until now. Call it after the palette changes.
 function paw.draw.reset() end
 

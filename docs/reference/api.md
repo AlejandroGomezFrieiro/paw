@@ -683,6 +683,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.draw.part_hue(part, index)`: The hue of the color of a part, from 0 to 360.
 - `paw.draw.part_peak(id)`: The meter of a part as the mixer shows it, in a terminal and in a window (`scene.live`). It gives the two sides and the loudest recent peak. It also tells if the part reached full scale after the last `clear_peak` for it.
 - `paw.draw.piano_key(buf, row, pitch, cursor, width, name, part)`: One row of a keyboard on its side, `width` cells wide, for the left edge of a piano roll. Black keys are short. The Cs have their names, and the pitch of the cursor has its name too. A key taller than a row shows its names on its first row and its line on its last (`part`).
+- `paw.draw.playhead_cap()`: The cap that a playhead shows on a ruler: its character, as `paw.opt.ascii` gives it, and the style that it takes.
 - `paw.draw.reset()`: Forget the shades made until now. Call it after the palette changes.
 - `paw.draw.sextant(bits)`: The character for a set of sextants (U+1FB00 to U+1FB3B, two columns by three rows): bits 1 to 32 are top left, top right, middle left, middle right, bottom left, bottom right. The patterns that are not in that block are a space, the left half, the right half and the full block.
 - `paw.draw.slider(buf, x, y, width, fraction, on, off)`: A slider `width` cells wide with its knob `fraction` of the way along.
