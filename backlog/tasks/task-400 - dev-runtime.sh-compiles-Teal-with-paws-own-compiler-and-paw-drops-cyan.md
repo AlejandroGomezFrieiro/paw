@@ -1,10 +1,10 @@
 ---
 id: TASK-400
 title: dev-runtime.sh compiles Teal with paw's own compiler, and paw drops cyan
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-26T21:24:00Z'
-updated_date: '2026-11-26T21:24:00Z'
+updated_date: '2026-11-26T21:46:00Z'
 labels:
   - teal
   - tooling
@@ -52,4 +52,6 @@ Compile with the Teal compiler that the runtime contains (runtime/lua/tl.lua), w
 
 <!-- SECTION:NOTES:BEGIN -->
 Started 2026-11-26: branch drop-cyan, base c5023250.
+
+On main in merge de142238 (2026-11-26), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
