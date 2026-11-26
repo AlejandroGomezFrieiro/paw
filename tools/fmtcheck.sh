@@ -9,7 +9,7 @@
 # cerulean's output is not valid Teal for limit.tl, pick.tl and ui.tl: it
 # skips them, and so does this check. Generated files are left out.
 cd "$(dirname "$0")/.." || exit 1
-# cerulean reads its settings from tlconfig.lua, which cyan checks for
+# cerulean reads its settings from tlconfig.lua, which the Teal tools check for
 # unknown keys: they are flags here.
 ceru_flags="--indent 2 --line-length 120 --no-sort-requires"
 teal_files() {

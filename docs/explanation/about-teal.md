@@ -282,9 +282,11 @@ the same check, so the three agree: each error and each warning fails,
 for example a local that is not used or a name declared again. For the
 source tree, it takes 4 seconds.
 
-Before, `tools/tlcheck.sh` ran `cyan check`, which took 13 seconds and let
-a warning pass that the suite refused. `cyan` still makes the Lua of
-`tools/dev-runtime.sh` (`cyan gen`). The program `tl check` checks one file at a time, and it checks again each
+`tools/dev-runtime.sh` makes the Lua of a checkout for the tests with the
+same compiler, `runtime/lua/tl.lua`, run by LuaJIT, with the options that
+`crates/paw-core/build.rs` uses. It reports each file that has an error. A
+test of `paw-core` checks that its Lua is the Lua that the build puts in the
+program. The program `tl check` checks one file at a time, and it checks again each
 module that the file uses. `tl` also compiles one file, e.g., to look at
 the Lua that Teal makes (`tl gen`).
 
@@ -1068,9 +1070,9 @@ writer writes the type in its own notation, so `LuaString` is `string` in
 Teal and `any` for LuaLS, as before. A reader of a description that Rust
 makes can fill the same model later.
 
-Two checks of the Teal files had different rules. `tools/tlcheck.sh` ran
-`cyan check` and let a warning pass, such as a local that is not used. The
-check of the suite failed on it. Now the two run the same check.
+Two checks of the Teal files had different rules. `tools/tlcheck.sh` let a
+warning pass, such as a local that is not used. The check of the suite
+failed on it. Now the two run the same check.
 
 ## What the checker found in the runtime services
 
