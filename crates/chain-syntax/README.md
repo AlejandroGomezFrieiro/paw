@@ -57,6 +57,7 @@ The crate gives you these functions:
 
 - `parse` reads a text into a tree. It goes on after each error, so it finds each error of the text, and each diagnostic has a line and a column.
 - `check` and `check_text` check a tree against a schema and an optional context. They find unknown kinds and parameters (with a "did you mean"), values of the wrong type, unit or range, ids used twice, and references to later nodes. They also find links out of their container, splits with the wrong number of branches, and wires between ports whose streams do not meet.
+- `lint` and `lint_text` find what is allowed but often a mistake, as warnings and hints with the codes L001 to L010, after a check finds no error. Many have a fix: edits of the text, which `Fix::apply` makes. A comment `-- allow L004` turns a code off on its line, or in the whole text when it is in the header. Some lints need the traits of a kind, or the context: the [schema page](https://github.com/AlejandroGomezFrieiro/custom_daw/blob/main/docs/reference/chain-schema.md) tells which.
 - `print` writes a tree as text. A parse of the printed text gives the same tree.
 - `format` writes a text in its one layout and keeps the comments. `format_with` also writes the fields in the order of the schema and leaves out the fields at their defaults.
 - `complete`, `hover` and `definition` answer an editor about a place in a text.
