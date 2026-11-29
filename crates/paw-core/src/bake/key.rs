@@ -162,7 +162,7 @@ pub(crate) struct StretchParams {
 #[serde(deny_unknown_fields)]
 pub(crate) struct PeaksParams {
     /// The frames of each point of the overview.
-    pub block: u32,
+    pub block: usize,
 }
 
 /// Everything a bake needs, and nothing else: the key is the hash of this.

@@ -443,6 +443,9 @@ struct Shelf {
     path: Option<PathBuf>,
     /// The states of its undo tree that are still only in its undo file.
     lazy: undo_file::Lazy,
+    /// The gate of the bakes was open: it opens again when the project
+    /// comes back.
+    bakes_open: bool,
 }
 
 /// The rest of what [`Session::audio_use`] can change: the sound system

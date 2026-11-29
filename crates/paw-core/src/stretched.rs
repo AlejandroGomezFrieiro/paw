@@ -62,7 +62,14 @@ pub(crate) struct Upkeep {
     pub closed_at: Option<u64>,
     /// A project opened in this turn: the changes that the handlers of its
     /// events make are part of the opening (`Session::opening_ends`).
+    /// While it is set, the gate stays closed.
     pub opening: bool,
+    /// How many turns inside each other run the handlers of their events
+    /// now (a handler that calls `settle` runs a turn inside its own).
+    pub turn_depth: u32,
+    /// The count of changes, the count of the gate and the depth of the
+    /// turn that ends the opening, once it began.
+    pub opening_from: Option<(u64, u64, u32)>,
     /// The versions whose kept result was made from bytes that their file
     /// no longer has: they show as stale until they are made again.
     pub stale: std::collections::HashSet<Key>,
@@ -122,6 +129,9 @@ pub(crate) struct Key {
 impl Key {
     /// What `clip` plays at `rate` with the song's tempo `map`, if it is an
     /// audio clip stretched, warped or shifted, or with an edit list.
+    /// While its file is hashed again, it names no source: its record may
+    /// name bytes that are gone, so the preview plays until the hash is
+    /// known.
     pub(crate) fn of(clip: &Clip, rate: u32, map: &TempoMap, sources: &Sources) -> Option<Self> {
         let Some(ClipContent::Audio { file, edits, .. }) = clip.playable() else {
             return None;
@@ -141,8 +151,6 @@ impl Key {
             formants: !plain && clip.formants && clip.pitch != 0.0,
             edits: if edits.is_empty() { String::new() } else { crate::edits::text(edits) },
             plain,
-            // While the file is hashed again, its record may name bytes
-            // that are gone: the preview plays until the hash is known.
             source: if sources.is_hashing(file) { None } else { sources.record(file).map(|r| r.hash) },
         })
     }
@@ -254,7 +262,6 @@ impl Stretch {
         let params = key.params();
         let source = &*self.source;
         let frames = stretch::length(source.frames(), source.sample_rate, &params.warp);
-        // Into the entry whatever its size: each version is kept.
         let store = writer.as_ref().map(|w| sound_store(w.file(""), 0));
         let sink = Sink::growing(frames, source.sample_rate, store.as_ref().map(|s| (s, SOUND.to_string())))?;
         task.partial(Arc::new(sink.playing().expect("a growing sink")));

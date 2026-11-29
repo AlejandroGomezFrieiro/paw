@@ -49,13 +49,23 @@ test("opening a project starts no bake until the first edit, and :bakes says why
     ":bakes shows the held bake and why it waits"
   )
   T.keys("q")
-  paw.add_part({ name = "edit" })
+  T.keys(":t1 mute<CR>")
+  eq(paw.parts()[1].mute, true, "the first edit, by its keys")
   T.advance_until(
     function() return not api.clip_get(clip.id).stretching end,
     "the first edit lets the stretch start, and it is made",
     5000
   )
-  eq(states(), { "ready playing stretching source.wav" }, "the bake is made, as the clip after the cursor")
+  eq(paw.bakes.list()[1].state, "ready", "the bake is made")
+end)
+
+test("an edit of the user in the same turn as the open lets the bakes start", function()
+  local dir = stretched_project("same", 83, true)
+  paw.project.load(dir)
+  paw.parts()[1].name = "renamed"
+  paw.flush()
+  T.settle()
+  eq(paw.bakes.list()[1].state ~= "held", true, "the edit is the user's, so the stretch may start")
 end)
 
 test("a held bake that the song plays starts at once", function()
@@ -133,6 +143,44 @@ test("an edit that a handler makes as the project loads does not let the bakes s
   T.advance(1000)
   eq(paw.parts()[1].name, "fixed", "the handler fixed the project as it loaded")
   eq(states(), { "held background stretching source.wav" }, "the fix is not an edit of the user")
+end)
+
+test("a handler that settles as the project loads counts its fixes once, and the bakes stay held", function()
+  local dir = stretched_project("nested", 86, true)
+  local id = paw.on("project.loaded", function()
+    paw.parts()[1].name = "fixed"
+    api.settle()
+    paw.parts()[1].name = "fixed again"
+  end)
+  T.after(function() paw.off(id) end)
+  paw.project.load(dir)
+  T.settle()
+  T.advance(1000)
+  eq(paw.parts()[1].name, "fixed again", "the handler fixed the project twice, with a turn between")
+  eq(states(), { "held background stretching source.wav" }, "the fixes are not edits of the user")
+end)
+
+test("recovering a safety copy does not let the bakes start", function()
+  local dir = stretched_project("recover", 84, true)
+  paw.project.load(dir)
+  local copy = T.scratch .. "/recover-copy.json"
+  api.project_backup(copy, { path = dir .. "/project.toml", time = 1, pid = 999999999 })
+  T.fresh()
+  T.settle()
+  api.project_recover(copy)
+  T.settle()
+  T.advance(1000)
+  eq(states(), { "held background stretching source.wav" }, "a recovered copy opens as a project does")
+end)
+
+test("a project put aside and brought back keeps its open gate", function()
+  local dir = stretched_project("shelved", 85, true)
+  paw.project.load(dir)
+  T.settle()
+  eq(paw.bakes.run(), 1, "the held stretch may start")
+  api.project_shelve()
+  api.project_unshelve()
+  eq(paw.bakes.list()[1].state, "waiting", "the gate is open again, so the stretch is not held")
 end)
 
 test("the key of a bake's job is the hash that the kernel gives the same job", function()

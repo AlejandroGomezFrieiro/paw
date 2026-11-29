@@ -73,10 +73,9 @@ impl Priority {
 }
 
 /// Which waiting bakes may start.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Gate {
     /// All of them.
-    #[default]
     Open,
     /// Only those that an action of the user waits for: what the song
     /// plays now ([`Priority::Playing`]) and what a render waits for

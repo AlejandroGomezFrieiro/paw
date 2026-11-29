@@ -1891,6 +1891,7 @@ impl super::Session {
         // It differs from what is on disk: the project file is damaged.
         self.doc.undo.touched = true;
         self.doc.undo.edits += 1;
+        self.count_as_opening();
         Ok(Value::Null)
     }
 

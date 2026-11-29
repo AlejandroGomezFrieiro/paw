@@ -46,7 +46,12 @@ themselves, see [Stretched and repeating clips](stretch.md).
   no action of yours waits for, and they wait in the state `held`.
 - The first edit after the project opens lets the held bakes start. A
   change that an extension makes as the project loads, such as a fix of
-  old clips, is not an edit of yours and starts nothing.
+  old clips, is not an edit of yours and starts nothing. Nor is the
+  recovery of a safety copy.
+- An import, such as of a MIDI file or a DAWproject file, is an action
+  of yours, so its bakes start at once.
+- A project that paw puts aside for a moment, for example for a check of
+  the sound card, comes back with its bakes held or not, as before.
 - A bake that the song plays starts at once, also before the first
   edit, and so does a bake that a render waits for.
 - `:bakes run` lets the held bakes start with no edit.
@@ -73,7 +78,7 @@ bake:
 
 | Why | Meaning |
 | --- | --- |
-| the song plays it next | The playhead reaches it in the next 10 seconds, or it is after the cursor while the song is stopped. |
+| the song plays it next | The playhead reaches it in the next 10 seconds. After the first edit, also a bake after the cursor while the song is stopped. |
 | a window shows it | You see it in a window of the arrange view. |
 | a render waits for it | A render needs it before it can write its file. |
 | the rest of the project | No action waits for it. |
@@ -93,11 +98,11 @@ are `stretch` and `edit`, whose `params` are `warp`, `pitch`, `mode`,
 `formants` and `edits`, and `peaks`, whose `params` are `block`. A value
 that the operation does not have is an error.
 
-An input is a
-whole file by its hash (`{ source = "b3:..." }`), a range of one stream
-of a file (`{ hash, stream, from, to, reverse }`), or what another bake
-made (`{ key = "..." }`). The output is `{ stream = "sound", rate = 48000 }`,
-`picture` or `data`, with a `format` for data. The same job always has
+An input is a whole file by its hash (`{ source = "b3:..." }`), a range
+of one stream of a file (`{ hash, stream, from, to, reverse }`), or what
+another bake made (`{ key = "..." }`). The output is
+`{ stream = "sound", rate = 48000 }`, `picture` or `data`, with a
+`format` for data. The same job always has
 the same key, and a change of any value of the job gives a new key. So
 a result that paw keeps with the key of its job is up to date while its
 key is the key of the job of today, and is stale when the key differs.

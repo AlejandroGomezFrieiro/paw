@@ -2073,24 +2073,39 @@ local record types
     stale: boolean
   end
 
-  --- One input of a bake's job (`bake::Input`): a whole file by its hash
-  --- (`source`); a range of frames of one stream of a file (`hash`,
-  --- `stream`, `from`, `to`, `reverse`); or what another bake made, by the
-  --- key of its job (`key`).
-  record BakeInput
+  --- A whole file as the input of a bake, by the hash of its bytes.
+  record FileInput where self.source ~= nil
     source: string
+  end
+
+  --- A range of frames of one stream of a file as the input of a bake.
+  record RangeInput where self.hash ~= nil
     hash: string
     stream: integer
     from: integer
     to: integer
     reverse: boolean
+  end
+
+  --- What another bake made as the input of a bake, by the key of its job.
+  record ChainedInput where self.key ~= nil
     key: string
   end
 
-  --- What a bake makes (`bake::Output`): `sound`, `picture` or `data`,
-  --- with its frames a second, or the form of its data.
+  --- One input of a bake's job (`bake::Input`).
+  type BakeInput = FileInput | RangeInput | ChainedInput
+
+  --- What a bake makes (`bake::Stream`).
+  enum BakeStream
+    "sound"
+    "picture"
+    "data"
+  end
+
+  --- What a bake makes (`bake::Output`): its stream, with its frames a
+  --- second, or the form of its data.
   record BakeOutput
-    stream: string
+    stream: BakeStream
     rate: integer
     format: string
   end

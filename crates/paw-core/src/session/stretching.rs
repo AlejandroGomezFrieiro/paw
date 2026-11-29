@@ -500,24 +500,67 @@ impl Session {
         self.audio.renders.set_gate(Gate::Closed);
         self.audio.upkeep.closed_at = Some(self.doc.changes());
         self.audio.upkeep.opening = true;
+        self.audio.upkeep.opening_from = None;
     }
 
-    /// Before the handlers of the turn's events run: the count of changes
-    /// then, when a project opened in this turn.
-    pub(crate) fn opening_mark(&self) -> Option<u64> {
-        self.audio.upkeep.opening.then(|| self.doc.changes())
-    }
-
-    /// After the handlers of the turn's events ran: the changes they made
-    /// since `mark` ([`opening_mark`](Self::opening_mark)) fix the project
-    /// that opened (a kind of clip that migrates its clips), and are not an
-    /// action of the user. They do not open the gate.
-    pub(crate) fn opening_ends(&mut self, mark: Option<u64>) {
+    /// The handlers of the turn's events start to run. The first such turn
+    /// after a project opened is the end of the opening: the changes from
+    /// now until it ends are part of the opening.
+    pub(crate) fn opening_begins(&mut self) {
+        let changes = self.doc.changes();
         let upkeep = &mut self.audio.upkeep;
-        upkeep.opening = false;
-        if let (Some(before), Some(at)) = (mark, upkeep.closed_at.as_mut()) {
-            *at += self.doc.changes().saturating_sub(before);
+        upkeep.turn_depth += 1;
+        if upkeep.opening && upkeep.opening_from.is_none() {
+            upkeep.opening_from = upkeep.closed_at.map(|at| (changes, at, upkeep.turn_depth));
         }
+    }
+
+    /// The handlers of the turn's events ran. The changes they made since
+    /// [`opening_begins`](Self::opening_begins) fix the project that opened
+    /// (a kind of clip that migrates its clips), and are not an action of
+    /// the user: they do not open the gate. A turn inside the handlers
+    /// (`settle`) is part of the turn around it, and the opening ends with
+    /// that turn.
+    pub(crate) fn opening_ends(&mut self) {
+        let changes = self.doc.changes();
+        let upkeep = &mut self.audio.upkeep;
+        let depth = upkeep.turn_depth;
+        upkeep.turn_depth = depth.saturating_sub(1);
+        let Some((before, base, level)) = upkeep.opening_from else {
+            return;
+        };
+        if level != depth {
+            return;
+        }
+        upkeep.opening = false;
+        upkeep.opening_from = None;
+        if let Some(at) = upkeep.closed_at.as_mut() {
+            *at = (*at).max(base + changes.saturating_sub(before));
+        }
+        self.open_bakes_after_an_edit();
+    }
+
+    /// Open the gate when the user changed the project since it opened.
+    fn open_bakes_after_an_edit(&mut self) {
+        let upkeep = &self.audio.upkeep;
+        if !upkeep.opening && upkeep.closed_at.is_some_and(|at| at != self.doc.changes()) {
+            self.open_bakes();
+        }
+    }
+
+    /// The changes made until now in the turn that opened the project (a
+    /// recovered safety copy counts as changed) are part of the opening,
+    /// not an action of the user.
+    pub(super) fn count_as_opening(&mut self) {
+        if self.audio.upkeep.opening {
+            self.audio.upkeep.closed_at = Some(self.doc.changes());
+        }
+    }
+
+    /// Whether the gate lets every bake start: kept over a project put
+    /// aside and brought back.
+    pub(super) fn bakes_open(&self) -> bool {
+        self.audio.renders.gate() == Gate::Open
     }
 
     /// Note the versions of `project` whose kept result was made from the
@@ -544,10 +587,11 @@ impl Session {
         held
     }
 
-    fn open_bakes(&mut self) {
+    pub(super) fn open_bakes(&mut self) {
         self.audio.renders.set_gate(Gate::Open);
         self.audio.upkeep.closed_at = None;
         self.audio.upkeep.opening = false;
+        self.audio.upkeep.opening_from = None;
     }
 
     /// Forget the bakes that failed: the clips that play them ask for them
@@ -586,9 +630,7 @@ impl Session {
     /// tidy ended, or a bake has sound to play: the news that they ring
     /// for.
     pub(super) fn poll_bakes(&mut self) -> bool {
-        if self.audio.upkeep.closed_at.is_some_and(|at| at != self.doc.changes()) {
-            self.open_bakes();
-        }
+        self.open_bakes_after_an_edit();
         let renders = &self.audio.renders;
         self.audio.upkeep.stale.retain(|key| renders.status(key) != Status::Ready);
         let tidied = self.poll_tidy();

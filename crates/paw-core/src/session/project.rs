@@ -63,6 +63,7 @@ impl Session {
             position: self.position(),
             path: self.path.clone(),
             lazy: self.undo_file_swap(Default::default()),
+            bakes_open: self.bakes_open(),
         });
         self.replace_project(fresh, Transport::default(), None);
         Ok(())
@@ -88,6 +89,9 @@ impl Session {
         self.undo_file_swap(shelf.lazy);
         self.doc.undo.history.set_limits(limits.0, limits.1);
         self.put_project(shelf.project, shelf.transport, shelf.path, Some(shelf.touched));
+        if shelf.bakes_open {
+            self.open_bakes();
+        }
         self.seek(shelf.position);
         Ok(())
     }
@@ -273,6 +277,7 @@ impl Session {
         // It differs from what is on disk, if anything is.
         self.doc.undo.touched = true;
         self.doc.undo.edits += 1;
+        self.count_as_opening();
         Ok(note)
     }
 

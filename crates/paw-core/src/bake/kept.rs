@@ -28,8 +28,8 @@ pub(crate) fn entry(store: Option<&Store>, job: Option<&BakeJob>, tool: &str) ->
     store.and(job).map(|job| EntryKey::new(job, tool))
 }
 
-/// Whether the result of `job` is kept in `store`: one `stat`, for the
-/// kernel thread. The bake checks the entry whole when it runs.
+/// Whether the result of `job` is kept in `store`, as [`find`] finds it:
+/// one read of a small file, for the kernel thread.
 pub(crate) fn is_kept(store: Option<&Store>, job: Option<&BakeJob>, tool: &str) -> bool {
     store.zip(entry(store, job, tool)).is_some_and(|(store, key)| store.has(&key))
 }

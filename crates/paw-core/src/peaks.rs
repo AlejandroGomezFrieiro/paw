@@ -102,7 +102,7 @@ pub(crate) const FILE: &str = "peaks.bin";
 /// its key.
 pub(crate) fn bake(source: SourceHash) -> (BakeJob, EntryKey) {
     let job = BakeJob {
-        operation: Operation::Peaks(PeaksParams { block: BLOCK as u32 }),
+        operation: Operation::Peaks(PeaksParams { block: BLOCK }),
         version: 1,
         inputs: vec![Input::File { source }],
         output: Output {
