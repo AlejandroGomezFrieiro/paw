@@ -26,6 +26,23 @@ on a note at the middle of the clip. Load average 9 to 10.
 | note lane: `w` in the pitch bend lane | 15 | 15.8 | 15.5 | 29.8 |
 | note lane: `w`, `+` then `-` on a move of the note | 75 | 118.2 | 108.2 | 146.9 |
 
+A second run after the review fixes (one pass over the notes and moves
+of each key in `carry`, owners from the kernel), load average 14 to 16,
+so each time is about twice that of the run above. A note edit on the
+clip with a bend on each note:
+
+| Key | Budget ms | median ms | min | max |
+| --- | --- | --- | --- | --- |
+| `+` then `-` with no lanes and no moves (for comparison) | 60 | 44.3 | 31.2 | 68.0 |
+| a bend on each note: `+` then `-` on a note, which carries its bend | 60 | 121.1 | 99.1 | 191.6 |
+| a bend on each note: `]` then `[` on a note (its velocity) | 60 | 47.1 | 41.2 | 81.4 |
+| note lane: `w` in the pitch bend lane | 15 | 16.4 | 15.5 | 25.2 |
+| note lane: `w`, `+` then `-` on a move of the note | 75 | 191.3 | 166.4 | 217.7 |
+
+A velocity edit moves no note, so `carry` stops at once. An edit that
+moves a note changes the moves, so the next frame reads all 27 500 moves
+and their owners again.
+
 The first measure gave 56 ms for `w` and 485 ms for `w`, `+`, `-`, and
 311 ms for `l` in a controller lane once each note had a bend. These
 changes brought them down:

@@ -113,7 +113,7 @@ The velocity lane draws the tallest bar in each column, and the bar of the note 
 
 ### The data of a note
 
-A note has data of its own, besides its pitch, start, length and velocity. It can have a lyric, an attribute (for example pizzicato), and controllers of its own, as MIDI 2.0 gives each note: its own pitch bend, its own pressure and its own controllers. The clip keeps these moves with the key of the note, and a move belongs to the note on that key that sounds when the move comes.
+A note has data of its own, besides its pitch, start, length and velocity. It can have a lyric, an attribute (for example pizzicato), and controllers of its own, as MIDI 2.0 gives each note: its own pitch bend, its own pressure and its own controllers. The clip keeps these moves with the key of the note, and a move belongs to the note on that key that sounds when the move comes. When two notes on one key sound then, the move belongs to the note that started last.
 
 Every edit of notes takes the data of a note with it. When you move a note with `H` `L`, `+` `-` or `>`, quantize it with `=`, copy and paste it, or delete it and put it back with `p`, its lyric, its attribute and its own moves go with it, to the new time and the new key. A delete takes the moves of the note away, and `u` puts them back with the note.
 

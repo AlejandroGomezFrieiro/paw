@@ -90,7 +90,7 @@ Earlier versions of paw called a part a track. The keys kept their letters when 
 | Device panel | `gc` the curve | `gC`, `Enter` |
 | Piano roll | `J` `K` an octave | `Ctrl-d` `Ctrl-u` |
 | Piano roll | `+` `-` length | `Alt-l` `Alt-h`. `+` `-` the pitch |
-| Piano roll | `gc` the lane of the controller, `gC` the curve of the note | `gC`, `gX` |
+| Piano roll | `gc` the lane of the controller, `gC` the curve of the note | `gC`, and `gX` then `Ctrl-w f` |
 | Piano roll, drum grid, virtual inputs, vocal editor | `Esc` back to the window before, after it ends a take | `Ctrl-w p`. `Esc` stays |
 | Doctor | `Esc` closes the page when nothing runs | `q`. `Esc` stops a run |
 | Curve editor | `J` `K` ten steps | `Ctrl-d` `Ctrl-u` |
