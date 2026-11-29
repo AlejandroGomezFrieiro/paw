@@ -66,7 +66,7 @@ test("Ctrl-= makes every part taller and Ctrl-0 fits them again; on a selection 
   eq(api.project_get().edits, edits, "no edit of the project: no undo step")
 end)
 
-test("z+ z- z= are the same keys for terminals that do not send Ctrl-=", function()
+test("z+ z- z= do what Ctrl-= Ctrl-- Ctrl-0 do", function()
   local ids = band()
   local th = heights()[ids[1]]
   keys("z+z+")
@@ -129,4 +129,44 @@ test("in the piano roll Ctrl-= gives two rows to a key: the note fills both, the
   keys("<C-0>")
   api.ui_view_snapshot("pianoroll", 100, 30)
   eq(roll.geometry.per, 1, "Ctrl-0: one row a key")
+end)
+
+test("a count and . work with z+ and z-: in the arrange view the count picks parts, . repeats", function()
+  local ids = band()
+  local th = heights()[ids[1]]
+  local function shape()
+    local h = heights()
+    return table.concat({ h[ids[1]], h[ids[2]], h[ids[3]], h[ids[4]] }, " ")
+  end
+  keys("2z+")
+  eq(shape(), table.concat({ th + 1, th + 1, th, th }, " "), "2z+: two parts")
+  keys("j.")
+  eq(shape(), table.concat({ th + 1, th + 2, th + 1, th }, " "), ". repeats 2z+ from the next part")
+  keys("2z-")
+  eq(shape(), table.concat({ th + 1, th + 1, th, th }, " "), "2z- makes the two parts shorter")
+end)
+
+test("in the piano roll 2z+ gives two more rows a key and . repeats the last z-", function()
+  fresh()
+  reset()
+  T.after(function()
+    paw.ui.hide("pianoroll")
+    reset()
+  end)
+  local t = paw.add_part({ name = "keys" })
+  local clip = t:add_clip({ name = "riff", start = 0, length = 8, notes = { { pitch = 60, start = 0, length = 2 } } })
+  roll:edit(clip)
+  roll.top, roll.scroll, roll.pitch, roll.beat = 72, 0, 60, 0
+  local function rows_per_key()
+    api.ui_view_snapshot("pianoroll", 100, 30)
+    return roll.geometry.per
+  end
+  keys("z+")
+  eq(rows_per_key(), 2, "z+")
+  keys("z-")
+  eq(rows_per_key(), 1, "z-")
+  keys("2z+")
+  eq(rows_per_key(), 3, "2z+: two steps")
+  keys("z-.")
+  eq(rows_per_key(), 1, "z- then . repeats z-")
 end)

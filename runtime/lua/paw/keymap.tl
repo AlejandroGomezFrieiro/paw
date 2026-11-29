@@ -196,12 +196,14 @@ local record Op
 end
 
 --- The command being typed: its keys, the count of edits of the project
---- and of text changes when it began, and whether `.` leaves it out.
+--- and of text changes when it began, and whether `.` leaves it out or
+--- must keep it though it changed nothing.
 local record Command
   keys: {string}
   edits: integer
   texts: integer
   norepeat: boolean
+  force_repeat: boolean
 end
 
 --- A key that ran at once though longer mappings start with it (`nowait`),
@@ -686,7 +688,8 @@ end
 ---
 --- `linewise = true` is for a motion across rows. `jump = true` keeps the
 --- position of the cursor for `<C-o>`. With `repeatable = false`, `.` does
---- not repeat the mapping. `nowait = true` makes a key that also starts
+--- not repeat the mapping. With `repeatable = true`, `.` repeats it though
+--- it changes nothing in the project, as a mapping of view state does. `nowait = true` makes a key that also starts
 --- longer mappings run at once, without the wait for more keys.
 ---
 --- Each key with `role` "second+" or "second-" (the `[` and `]` of a view)
@@ -1522,6 +1525,8 @@ local function run(map: Map, char?: string)
   stop_timer()
   if map.norepeat then
     command.norepeat = true
+  elseif map.repeatable then
+    command.force_repeat = true
   end
   -- Only an operator in normal mode waits (for its motion).
   if not map.operator or M.mode == "o" or M.mode == "x" then
@@ -1655,7 +1660,7 @@ local function finish_command()
   if edited then
     marks.push_change()
   end
-  local changed = command.keys and (edited or text_changes ~= command.texts)
+  local changed = command.keys and (edited or text_changes ~= command.texts or command.force_repeat)
   if changed and not command.norepeat and not replaying then
     last_change = command.keys
   end
