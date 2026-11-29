@@ -166,7 +166,7 @@ impl Session {
         } else {
             f64::from(if info.buffer_size > 0 { info.buffer_size } else { shared.period() }) / rate
         };
-        Delays { devices: f64::from(shared.latency()) / rate, output, input: f64::from(shared.input_latency()) }
+        Delays { devices: f64::from(self.engine.map.latency) / rate, output, input: f64::from(shared.input_latency()) }
     }
 
     /// The engine as `paw.api.engine_get` gives it: typed, so that Lua gets

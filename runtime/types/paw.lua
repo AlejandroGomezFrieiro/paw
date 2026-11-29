@@ -3013,8 +3013,8 @@ function paw.draw.wave_reach(a) end
 --- "clip" is for a column that reaches full scale, and `clipflip` for both.
 --- With `halves`, `peaks` has two pairs for each column, its left and right
 --- half. A column whose sound starts in its right half, or ends in its left
---- half, draws only that half (not in ASCII), so that a sound starts and
---- ends to the half cell.
+--- half, draws only that half where the wave covers three eighths of a row
+--- or more (not in ASCII), so that a sound starts and ends to the half cell.
 ---@param peaks any
 ---@param rows any
 ---@param halves any

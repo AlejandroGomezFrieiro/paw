@@ -827,8 +827,8 @@ local wave_reach = M.wave_reach
 --- "clip" is for a column that reaches full scale, and `clipflip` for both.
 --- With `halves`, `peaks` has two pairs for each column, its left and right
 --- half. A column whose sound starts in its right half, or ends in its left
---- half, draws only that half (not in ASCII), so that a sound starts and
---- ends to the half cell.
+--- half, draws only that half where the wave covers three eighths of a row
+--- or more (not in ASCII), so that a sound starts and ends to the half cell.
 function M.waveform(peaks: {{number}}, rows: integer, halves?: boolean): {string}, {{WaveRun}}
   local g = M.g
   local plain = opt.ascii
@@ -887,9 +887,9 @@ function M.waveform(peaks: {{number}}, rows: integer, halves?: boolean): {string
         end
       end
       local blocks = half_blocks[sides[i]]
-      if blocks and cell ~= " " then
+      if blocks and cell ~= " " and to - from >= 3 then
         local mid = (from + to) / 2
-        cell, flip = (from == 0 and to == 8) and blocks[1] or mid >= 4 and blocks[2] or blocks[3], false
+        cell, flip = to - from >= 6 and blocks[1] or mid >= 4 and blocks[2] or blocks[3], false
       end
       cells[row][i], flips[row][i] = cell, flip
     end
