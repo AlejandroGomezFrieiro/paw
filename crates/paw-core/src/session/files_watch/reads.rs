@@ -113,3 +113,42 @@ fn part_reads(part: &Part) -> PartReads {
     files.dedup_by(|later, first| later.0 == first.0);
     files
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const SHARED: &str = "/song/shared.json";
+
+    /// A part whose chain is kept in `chain` (a file paw writes) and whose
+    /// one audio clip plays `sound` (a file paw only reads).
+    fn part(id: u64, chain: Option<&str>, sound: &str) -> Arc<Part> {
+        let clip = json!({ "id": id * 10, "name": "", "start": 0.0, "length": 1.0, "muted": false,
+            "content": { "kind": "audio", "file": sound, "offset": 0.0, "gain": 0.0 } });
+        Arc::new(
+            serde_json::from_value(json!({ "id": id, "name": "", "volume": 0.0, "pan": 0.0, "mute": false,
+                "solo": false, "armed": false, "output": null, "sends": [], "color": null,
+                "devices": [], "clips": [clip], "chain_source": chain }))
+            .unwrap(),
+        )
+    }
+
+    fn access(parts: Vec<Arc<Part>>) -> Option<Access> {
+        let mut project = Project::default();
+        project.parts = parts;
+        let mut reads = ReadFiles::default();
+        reads.follow(&project);
+        reads.access(Path::new(SHARED))
+    }
+
+    #[test]
+    fn a_file_that_paw_writes_for_one_part_and_only_reads_for_another_counts_as_written() {
+        let writes = part(1, Some(SHARED), "/song/a.wav");
+        let reads = part(2, None, SHARED);
+        assert_eq!(access(vec![writes.clone(), reads.clone()]), Some(Access::Written), "the writer first");
+        assert_eq!(access(vec![reads, writes]), Some(Access::Written), "the reader first");
+        assert_eq!(access(vec![part(3, Some(SHARED), SHARED)]), Some(Access::Written), "both in one part");
+        assert_eq!(access(vec![part(4, None, SHARED)]), Some(Access::Read), "only read");
+    }
+}

@@ -91,6 +91,7 @@ impl Sources {
     pub(crate) fn open(&mut self, recorded: MediaTable) {
         self.table = recorded;
         self.pending.clear();
+        self.later.clear();
     }
 
     /// Check each file against the index, by one `stat`: a file this machine
@@ -194,6 +195,15 @@ impl Sources {
         changed
     }
 
+    /// Wait for the worker to finish what it has, and keep what it learned
+    /// for the next [`poll`](Self::poll), as if it had answered before that
+    /// poll (for tests).
+    #[cfg(test)]
+    pub(crate) fn finish_later(&mut self) {
+        let changed = self.finish();
+        self.later.extend(changed);
+    }
+
     fn settle(&mut self) {
         // The index is only a shortcut: one that cannot be written is
         // made again by hashing.
@@ -288,6 +298,19 @@ impl Sources {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_told_later_comes_with_the_next_poll_but_not_after_an_open() {
+        let changed = || vec![Changed { path: "/song/a.wav".into(), was: SourceHash::from_bytes([7; 32]) }];
+        let mut sources = Sources::default();
+        assert_eq!(sources.poll(), None, "nothing to tell");
+        sources.tell_later(changed());
+        assert_eq!(sources.poll(), Some(changed()), "told by the next poll");
+        assert_eq!(sources.poll(), None, "once");
+        sources.tell_later(changed());
+        sources.open(MediaTable::default());
+        assert_eq!(sources.poll(), None, "not to the project opened next");
+    }
 
     #[test]
     fn a_file_changed_under_the_project_is_followed_and_told_once() {

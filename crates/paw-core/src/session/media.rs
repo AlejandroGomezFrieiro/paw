@@ -613,22 +613,27 @@ impl Session {
 
     /// [`tell_changed`](Self::tell_changed) for `project`, which may not be
     /// the open one yet (a project being opened). A file that the watch
-    /// read again is not told of twice.
+    /// read again already plays its new bytes: it is not told of nor read
+    /// again a second time, only its stale bakes are noted.
     fn tell_changed_in(&mut self, project: &Project, changed: Vec<Changed>) {
         if changed.is_empty() {
             return;
         }
         self.note_stale(project, &changed);
-        let paths: Vec<PathBuf> = changed.into_iter().map(|Changed { path, .. }| path).collect();
+        let paths: Vec<PathBuf> = changed
+            .into_iter()
+            .map(|Changed { path, .. }| path)
+            .filter(|path| !self.files_watch.read_again.remove(path))
+            .collect();
         for path in &paths {
-            if !self.files_watch.read_again.remove(path) {
-                self.doc.warnings.push(format!(
-                    "{} changed since the project was saved: its clips play the new file",
-                    some_names(std::slice::from_ref(path))
-                ));
-            }
+            self.doc.warnings.push(format!(
+                "{} changed since the project was saved: its clips play the new file",
+                some_names(std::slice::from_ref(path))
+            ));
         }
-        self.play_new_files(&paths);
+        if !paths.is_empty() {
+            self.play_new_files(&paths);
+        }
     }
 
     /// Make the clips and the frozen parts that play one of `files` play

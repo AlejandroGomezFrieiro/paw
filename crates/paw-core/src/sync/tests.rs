@@ -289,6 +289,56 @@ fn tone_wav(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     (dir, file)
 }
 
+/// A part that plays a file (frozen in the project, or held from a file by
+/// the session) is sent again after its file is replayed, and only then:
+/// the part itself did not change.
+#[test]
+fn a_part_that_plays_a_file_is_sent_again_once_the_file_is_replayed() {
+    let (dir, file) = tone_wav("replay");
+    let other = dir.join("other.wav");
+    std::fs::copy(&file, &other).unwrap();
+    let mut project = project(0);
+    let frozen = project.part_mut(1).unwrap();
+    frozen.clips = Vec::new().into();
+    frozen.meta.insert("frozen".into(), json!({ "file": file }));
+    let mut held = frozen.clone();
+    held.id = 2;
+    held.meta.clear();
+    project.parts.push(Arc::new(held));
+    let registry = Registry::with_builtins();
+    let sources = crate::media::Sources::default();
+    let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
+    let mut map = Mapper::new();
+    map.held_files.insert(2, other.clone());
+    let empty = Project::default();
+    let mut sends = |map: &mut Mapper, old: &Project| {
+        let mut ctx = SyncCtx {
+            registry: &registry,
+            sources: &sources,
+            audio: &mut audio,
+            live: &mut live,
+            sample_rate: 48000.0,
+            warnings: &mut warnings,
+            offline: true,
+            waker: Default::default(),
+            bell: paw_engine::Bell::none(),
+            now: crate::clock::ScheduleTime::ZERO,
+            kinds: &crate::model::chain::SplitKinds::builtin(),
+            modifiers: &crate::model::modifiers::builtin_kinds(),
+        };
+        let mut sent = 0;
+        sync(old, &project, map, &mut ctx, &mut |msg| sent += usize::from(matches!(msg, Msg::SetClips { .. })), &mut Vec::new());
+        sent
+    };
+    sends(&mut map, &empty);
+    assert_eq!(sends(&mut map, &project), 0, "nothing changed");
+    map.replay_files(std::slice::from_ref(&file));
+    assert_eq!(sends(&mut map, &project), 1, "the frozen part");
+    map.replay_files(std::slice::from_ref(&other));
+    assert_eq!(sends(&mut map, &project), 1, "the part held from a file");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A file forgotten after its bytes changed takes its copy at the engine's
 /// rate and the shifted version of its clip with it, and leaves those of
 /// another file.

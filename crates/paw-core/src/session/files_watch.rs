@@ -47,6 +47,10 @@ const SETTLE: Duration = Duration::from_millis(300);
 /// render takes it: a render can wait in the queue behind another.
 const RESERVED: Duration = Duration::from_secs(600);
 
+/// How often a folder of files that the project reads, which was removed,
+/// is looked for again: nothing in it tells when it comes back.
+const LOOK_AGAIN: Duration = Duration::from_millis(500);
+
 /// The most paths that [`Session::media_new_path`] keeps at once: a new
 /// one lets go of the oldest.
 const RESERVED_MAX: usize = 64;
@@ -89,6 +93,9 @@ pub(super) struct FileWatch {
     /// until the media table learns their new bytes: they are not told of
     /// twice.
     pub(super) read_again: HashSet<PathBuf>,
+    /// When the folders of `read_dirs` that were removed were last looked
+    /// for.
+    looked: ScheduleTime,
     /// New files that [`super::Session::media_new_path`] gave out, until a
     /// render takes them or [`RESERVED`] after.
     reserved: Vec<(OwnFile, ScheduleTime)>,
@@ -115,6 +122,7 @@ impl Default for FileWatch {
             held: BTreeSet::new(),
             changed: BTreeSet::new(),
             read_again: HashSet::new(),
+            looked: ScheduleTime::ZERO,
             reserved: Vec::new(),
             #[cfg(test)]
             before_listing: None,
@@ -288,9 +296,14 @@ impl FileWatch {
     }
 
     /// Watch again each folder of `read_dirs` that lost its watch, because
-    /// it was removed, once it is there again. What it holds then counts
-    /// as changed, as in [`Self::follow_new_folder`].
+    /// it was removed, once it is there again: looked for every
+    /// [`LOOK_AGAIN`]. What it holds then counts as changed, as in
+    /// [`Self::follow_new_folder`].
     fn watch_returned_read_dirs(&mut self, now: ScheduleTime) {
+        if now < self.looked + LOOK_AGAIN {
+            return;
+        }
+        self.looked = now;
         let lost: Vec<PathBuf> = self.read_dirs.iter().filter(|dir| !self.by_dir.contains_key(*dir)).cloned().collect();
         for dir in lost {
             self.add_watch(dir.clone());
@@ -977,6 +990,25 @@ mod tests {
         settled(&mut session);
         std::fs::write(&kick, b"RIFF edited in another program").unwrap();
         assert_eq!(settled(&mut session), vec![kick]);
+    }
+
+    #[test]
+    fn a_change_that_a_query_learns_is_told_by_the_next_poll_of_the_hashes() {
+        let home = tempfile::tempdir().unwrap();
+        let kick = home.path().join("song/stems/kick.wav");
+        let (mut session, _) = saved_with(home.path(), &kick);
+        session.audio.load(&kick).unwrap();
+        std::fs::write(&kick, b"RIFF edited in another program").unwrap();
+        session.sources.check([kick.as_path()]);
+        session.sources.finish_later();
+        session.doc.warnings.clear();
+        session.project_files().unwrap();
+        assert_eq!(session.doc.warnings, Vec::<String>::new(), "the query tells nothing");
+        assert!(session.audio.on_disk(&kick).is_some(), "and forgets nothing");
+        assert!(session.poll_hashes(), "the hashes have news");
+        let said = session.doc.warnings.join(" | ");
+        assert!(said.contains("kick.wav changed since the project was saved"), "{said}");
+        assert!(session.audio.on_disk(&kick).is_none(), "the clips play the new file");
     }
 
     #[test]
