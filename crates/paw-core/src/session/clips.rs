@@ -157,6 +157,17 @@ impl Session {
         Ok(beats_to_end(clip, &map, length).unwrap_or(0.0))
     }
 
+    /// How many beats after its start the notes of clip `id` play: to the
+    /// end of its run of joined pieces of a comp, else its length
+    /// ([`crate::model::comps::notes_reach`]). A clip off the timeline
+    /// plays them to its end.
+    pub(crate) fn clip_notes_reach(&self, id: Id) -> Result<f64> {
+        let project = &self.doc.project;
+        let clip = project.clip(id).with_context(|| format!("no clip {id}"))?;
+        let part = project.find_clip(id).and_then(|(part, _)| project.part(part));
+        Ok(part.map_or(clip.length, |part| crate::model::comps::notes_reach(&part.clips, clip)))
+    }
+
     /// Change clip `id` by a patch, one field after the other in the order
     /// of their keys ([`ClipPatch::changes`]).
     pub(crate) fn clip_patch(&mut self, id: Id, patch: ClipPatch) -> Result<()> {

@@ -1,10 +1,10 @@
 ---
 id: TASK-312.2
 title: 'MX-2: the sync plans the slots from the composed graph'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-29T20:48:00Z'
+updated_date: '2026-11-29T20:54:00Z'
 labels:
   - agent:builder
   - mix
@@ -84,4 +84,6 @@ Deepening (DP1, DP2) folded in on 2026-11-29, owner: do it inside this bundle, b
 2026-11-29: the stems test failed only because it read the screen and a long TMPDIR cut the plan line at 120 columns (it fails on main the same way); it now reads paw.export.plan (926b84d5); the product code is unchanged. MX-2 merges after marks B frees the merge tree.
 
 2026-11-29: merged into the merge tree on top of marks B (ff0bd6bc); merge checks run again.
+
+On main in merge ff0bd6bc (2026-11-29), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

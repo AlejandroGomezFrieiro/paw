@@ -13,8 +13,9 @@ use paw_engine::{AutoLane, AutoTarget, Automation, Msg, StateChange, StateLane};
 
 use super::SyncCtx;
 use super::devices::{is_host, param_value};
-use super::mapper::Mapper;
-use crate::model::{Id, Lane, Project, Target, Part};
+use super::compose::ProjectGraph;
+use super::mapper::Ledger;
+use crate::model::{Id, Lane, Part, Target};
 
 /// Whether a lane moves its target: it is on and has somewhere to take it.
 pub(crate) fn is_active(lane: &Lane) -> bool {
@@ -23,14 +24,14 @@ pub(crate) fn is_active(lane: &Lane) -> bool {
 
 pub(super) fn build_automation(
     part: &Part,
-    project: &Project,
-    map: &mut Mapper,
+    graph: &ProjectGraph,
+    map: &mut Ledger,
     ctx: &mut SyncCtx,
 ) -> Automation {
     let mut set = Automation::default();
     // A part whose automation is off keeps its lanes and plays none.
     let on = part.automation != crate::model::AutoMode::Off;
-    let vca = vca_volume_lane(part, project);
+    let vca = vca_volume_lane(part, graph);
     if let Some(points) = &vca {
         set.lanes.push(AutoLane::new(AutoTarget::Volume, points.clone()));
     }
@@ -84,7 +85,7 @@ pub(super) fn build_automation(
 /// thread (parameters, a program change, a request the device's controller
 /// prepares as a message), and in `map.state_main` which states also need
 /// the main thread.
-pub(super) fn state_lane(lane: &Lane, device: Id, map: &mut Mapper, ctx: &mut SyncCtx) -> Option<StateLane> {
+pub(super) fn state_lane(lane: &Lane, device: Id, map: &mut Ledger, ctx: &mut SyncCtx) -> Option<StateLane> {
     let &slot = map.devices.get(&device)?;
     let live = ctx.live.get_mut(&device);
     let (params, mut controller) = match live {
@@ -139,28 +140,6 @@ pub(super) fn state_lane(lane: &Lane, device: Id, map: &mut Mapper, ctx: &mut Sy
 /// A lane's points: beats and values.
 type Points = [(f64, f64)];
 
-/// Whether a part is a VCA: a fader, mute and solo that belong to other
-/// parts and carry no audio of their own. The runtime marks it in its meta.
-pub(super) fn is_vca(part: &Part) -> bool {
-    part.meta.get("vca").and_then(|v| v.as_bool()) == Some(true)
-}
-
-/// The VCAs a part is assigned to (named in its meta) that exist.
-pub(super) fn vcas_of<'a>(part: &Part, project: &'a Project) -> Vec<&'a Part> {
-    let Some(ids) = part.meta.get("vcas").and_then(|v| v.as_array()) else {
-        return Vec::new();
-    };
-    if is_vca(part) {
-        return Vec::new();
-    }
-    project
-        .parts
-        .iter()
-        .filter(|t| is_vca(t) && ids.iter().any(|id| id.as_u64() == Some(t.id)))
-        .map(|t| &**t)
-        .collect()
-}
-
 /// A fader's lane on its own: its points in dB, or `None` where the fader
 /// is still (or its automation is off).
 pub(super) fn fader_points(part: &Part) -> Option<&[(f64, f64)]> {
@@ -179,8 +158,10 @@ pub(super) fn fader_points(part: &Part) -> Option<&[(f64, f64)]> {
 /// value. Lanes are straight lines between points, so the sum is too, with
 /// a point wherever one of them has one: the engine plays it as any lane,
 /// sample by sample, and a render hears the same.
-pub(super) fn vca_volume_lane(part: &Part, project: &Project) -> Option<Vec<(f64, f64)>> {
-    let vcas = vcas_of(part, project);
+pub(super) fn vca_volume_lane(part: &Part, graph: &ProjectGraph) -> Option<Vec<(f64, f64)>> {
+    let head = graph.slot_head(part.id)?;
+    let vcas: Vec<&Part> =
+        graph.vcas_of(head).iter().filter_map(|vca| graph.part(graph.part_of(*vca)?)).map(|p| &**p).collect();
     if vcas.is_empty() {
         return None;
     }
@@ -231,7 +212,7 @@ pub(super) fn value_before(points: &[(f64, f64)], beat: f64) -> f64 {
 pub(super) fn release_targets(
     old: &Part,
     new: &Part,
-    map: &mut Mapper,
+    map: &mut Ledger,
     ctx: &mut SyncCtx,
     send: &mut dyn FnMut(Msg),
 ) {
@@ -244,9 +225,7 @@ pub(super) fn release_targets(
     {
         match &lane.target {
             // Forget what the engine was last told, so that the mix is sent again.
-            Target::Volume | Target::Pan => {
-                map.mix.remove(&new.id);
-            }
+            Target::Volume | Target::Pan => map.remix.push(new.id),
             // The engine puts each macro back at its value when the lanes
             // of the part change.
             Target::Macro { .. } => {}

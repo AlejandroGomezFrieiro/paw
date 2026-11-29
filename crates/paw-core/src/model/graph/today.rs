@@ -35,7 +35,7 @@ use super::{
     default_feed, gain_param,
 };
 use crate::model::ids::NodeId;
-use crate::model::{Id, MASTER_ID, Part, Project};
+use crate::model::{DeviceInst, Id, MASTER_ID, Part, Project};
 
 /// The ids of the nodes that the converter makes: the top bit, then the id
 /// of the part, then the place of the node in the part.
@@ -213,9 +213,11 @@ impl<'p> Today<'p> {
     }
 
     /// The side-chain of each device of the part, from the head of its
-    /// source.
+    /// source. A device that a tap of the chain feeds hears the tap, not
+    /// its side-chain.
     fn keys(&self, part: &Part, graph: &mut PartGraph) {
-        for device in &part.devices {
+        let tapped = |device: &DeviceInst| part.chain.as_ref().is_some_and(|c| c.tap_of(device.id.into()).is_some());
+        for device in part.devices.iter().filter(|d| !tapped(d)) {
             let Some(source) = device.sidechain.filter(|s| self.exists(*s) && *s != part.id && *s != MASTER_ID) else {
                 continue;
             };
@@ -281,18 +283,48 @@ fn live(from: PortRef, to: PortRef) -> Wire {
 
 /// The part graph of each part of `project`, in the order of the parts.
 /// A graph equal to the one that `was` gives for the same part is that
-/// one, so that a graph that did not change keeps its `Arc`.
+/// one, so that a graph that did not change keeps its `Arc`. The graph of
+/// a part reads of the other parts their ids, roles, parents, names and
+/// nests, and the wires that they put into it: while none of these
+/// changed since `before`, a part that did not change keeps its graph
+/// with no conversion.
 pub(crate) fn graphs<'p, 'w>(
     project: &'p Project,
-    was: impl Fn(Id) -> Option<&'w Arc<PartGraph>>,
-) -> Vec<(&'p Arc<Part>, Arc<PartGraph>)> {
+    was: impl Fn(Id) -> Option<(&'w Arc<Part>, &'w Arc<PartGraph>)>,
+    before: Option<&Context>,
+) -> (Graphs<'p>, Context) {
     let today = Today::of(project);
-    project
+    let read_the_same = |old: &Part, new: &Part| {
+        old.parent == new.parent && old.name == new.name && old.nest == new.nest
+    };
+    let same_context = before.is_some_and(|b| b.roles == today.roles)
+        && project.all_parts().all(|part| was(part.id).is_some_and(|(old, _)| Arc::ptr_eq(old, part) || read_the_same(old, part)));
+    let graphs = project
         .all_parts()
         .map(|part| {
+            let old = was(part.id);
+            let unchanged = same_context
+                && old.is_some_and(|(old, _)| Arc::ptr_eq(old, part))
+                && before.is_some_and(|b| b.incoming.get(&part.id) == today.incoming.get(&part.id));
+            if let (true, Some((_, graph))) = (unchanged, old) {
+                return (part, graph.clone());
+            }
             let graph = today.graph(part);
-            let kept = was(part.id).filter(|old| ***old == graph).cloned();
+            let kept = old.map(|(_, g)| g).filter(|old| ***old == graph).cloned();
             (part, kept.unwrap_or_else(|| Arc::new(graph)))
         })
-        .collect()
+        .collect();
+    let Today { roles, incoming, .. } = today;
+    (graphs, Context { roles, incoming })
+}
+
+/// The graph of each part, beside the part.
+pub(crate) type Graphs<'p> = Vec<(&'p Arc<Part>, Arc<PartGraph>)>;
+
+/// What the graph of each part reads of the other parts, kept between two
+/// conversions: the role of each head, and the wires that end in each part.
+#[derive(Debug, Default)]
+pub(crate) struct Context {
+    roles: HashMap<Id, Role>,
+    incoming: HashMap<Id, Vec<Wire>>,
 }

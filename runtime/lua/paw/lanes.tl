@@ -26,9 +26,11 @@ local type PartRef = integer | contracts.PartHandle
 --- A lane: its id, or the lane as `paw.api.lane_get` gives it.
 local type LaneRef = integer | types.Lane
 
---- A row of the arrange view: a part, or a lane shown under it.
+--- A row of the arrange view: a part, one of its take lanes (`take`, the
+--- number of the take), or an automation lane shown under it (`lane`).
 local record Row
   part: integer
+  take: integer
   lane: integer
 end
 
@@ -48,10 +50,17 @@ end
 local record Frontend
   format_value: function(param: types.ParamInfo, value: number): string
 end
+--- paw/takes.tl, as far as this module calls it: takes is the higher
+--- module, and names the types of this one.
+local record Takes
+  lane_count: function(part: integer): integer
+  any_lanes_shown: function(): boolean
+end
 local record Paw is partial.Paw
   draw: Draw
   groups: Groups
   frontend: Frontend
+  takes: Takes
 end
 local paw = (_G as {string: Paw}).paw
 
@@ -129,9 +138,10 @@ function M.toggle(part: PartRef): boolean
   return M.is_open(part)
 end
 
---- True if a part has its lanes open.
+--- True if a part shows rows under it: its automation lanes or its take
+--- lanes.
 function M.any_open(): boolean
-  return next(open) ~= nil
+  return next(open) ~= nil or (paw.takes ~= nil and paw.takes.any_lanes_shown())
 end
 
 --- The lanes shown under a part: none when they are closed.
@@ -144,12 +154,15 @@ function M.shown(part: PartRef): {types.Lane}
   return ok and list or {}
 end
 
---- Every row of the arrange view in order: each part drawn, then its lanes
---- when they are open.
+--- Every row of the arrange view in order: each part drawn, then its take
+--- lanes when they show, then its automation lanes when they are open.
 function M.lines(): {Row}
   local out: {Row} = {}
   for _, id in ipairs(paw.groups.rows()) do
     out[#out + 1] = {part = id}
+    for k = 1, paw.takes and paw.takes.lane_count(id) or 0 do
+      out[#out + 1] = {part = id, take = k}
+    end
     for _, lane in ipairs(M.shown(id)) do
       out[#out + 1] = {part = id, lane = lane.id}
     end

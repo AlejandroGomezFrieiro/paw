@@ -14,9 +14,9 @@
 //!    the mix again: the gain of each slot with its VCAs, and what a solo
 //!    leaves audible.
 //!
-//! The sync still plans the engine from `routing.rs` and its `mix()`. The
-//! property tests prove that the composed edges, order and gains agree
-//! with them.
+//! The sync plans the slots, the mix and the schedule of the engine from
+//! the graph. The property tests prove that the composed edges, order and
+//! gains agree with the routing of today (`compose/tests.rs`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -30,6 +30,8 @@ use crate::model::{Id, MASTER_ID, NestId, Part, Project};
 mod props;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod reference;
 
 /// The project graph: the piece of each part, the edges between the
 /// nodes that have a slot, their order, and the mix.
@@ -39,11 +41,19 @@ pub(crate) struct ProjectGraph {
     /// The parts in the order of the screen, the master of the song last.
     screen: Arc<[Id]>,
     placements: Placements,
+    index: Arc<Index>,
+    /// What the converter read of the whole project, so that the next
+    /// compose converts again only the parts that it changes.
+    context: Arc<today::Context>,
     edges: Arc<[Edge]>,
     /// The nodes that have a slot, each after the nodes that feed it, the
     /// master of the song last.
     order: Arc<[NodeId]>,
     mix: Arc<BTreeMap<NodeId, Mix>>,
+    /// The parts whose piece was read again, in the order of the screen.
+    changed: Vec<Id>,
+    /// The parts of `was` that the project does not have any more.
+    removed: Vec<Id>,
     stats: ComposeStats,
 }
 
@@ -247,33 +257,78 @@ impl ProjectGraph {
         self.stats
     }
 
-    pub(crate) fn edges(&self) -> &[Edge] {
+    pub(crate) fn edges(&self) -> &Arc<[Edge]> {
         &self.edges
     }
 
-    pub(crate) fn order(&self) -> &[NodeId] {
+    pub(crate) fn order(&self) -> &Arc<[NodeId]> {
         &self.order
     }
 
-    pub(crate) fn mix(&self) -> &BTreeMap<NodeId, Mix> {
+    pub(crate) fn mix(&self) -> &Arc<BTreeMap<NodeId, Mix>> {
         &self.mix
     }
 
-    /// The part that owns node `node`.
+    /// The parts whose piece this compose read again.
+    pub(crate) fn changed(&self) -> &[Id] {
+        &self.changed
+    }
+
+    /// The parts of the graph before that the project does not have.
+    pub(crate) fn removed(&self) -> &[Id] {
+        &self.removed
+    }
+
+    /// The part that owns node `node`, when the node has a slot or is a
+    /// VCA.
     pub(crate) fn part_of(&self, node: NodeId) -> Option<Id> {
-        self.pieces.values().find(|p| p.graph.nodes.contains_key(&node)).map(|p| p.part.id)
+        self.index.roles.get(&node).map(|(part, _)| *part)
+    }
+
+    /// The part `part`, as this graph read it.
+    pub(crate) fn part(&self, part: Id) -> Option<&Arc<Part>> {
+        self.pieces.get(&part).map(|p| &p.part)
     }
 
     /// The head node of part `part`.
     pub(crate) fn head_of(&self, part: Id) -> Option<NodeId> {
         self.pieces.get(&part).and_then(|p| p.graph.head)
     }
+
+    /// The head node of part `part`, when the head has a slot.
+    pub(crate) fn slot_head(&self, part: Id) -> Option<NodeId> {
+        let (head, role) = self.pieces.get(&part)?.read.shape.head?;
+        role.has_slot().then_some(head)
+    }
+
+    /// The VCA nodes whose fader node `member` follows, in the order of
+    /// their parts.
+    pub(crate) fn vcas_of(&self, member: NodeId) -> &[NodeId] {
+        self.index.vcas.get(&member).map_or(&[], Vec::as_slice)
+    }
+
+    /// The nodes that the VCA node `vca` controls.
+    pub(crate) fn members_of(&self, vca: NodeId) -> &[NodeId] {
+        self.index.members.get(&vca).map_or(&[], Vec::as_slice)
+    }
+
+    /// The parts in the order of the screen, the master of the song last.
+    pub(crate) fn screen(&self) -> &[Id] {
+        &self.screen
+    }
+
+    /// With the nodes of `soloed` heard alone, the nodes that still sound
+    /// (the rule of a solo in place).
+    pub(crate) fn audible(&self, soloed: &HashSet<NodeId>) -> HashSet<NodeId> {
+        audible(soloed, &self.edges)
+    }
 }
 
 /// Compose the project graph of `project`, and keep what did not change
 /// since `was`.
 pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectGraph {
-    let graphs = today::graphs(project, |id| was.and_then(|w| w.pieces.get(&id)).map(|p| &p.graph));
+    let (graphs, context) =
+        today::graphs(project, |id| was.and_then(|w| w.pieces.get(&id)).map(|p| (&p.part, &p.graph)), was.map(|w| &*w.context));
     let screen: Arc<[Id]> = graphs.iter().map(|(part, _)| part.id).collect();
     let placements = Placements::of(project);
     let mut stats = ComposeStats::default();
@@ -281,12 +336,14 @@ pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectG
     let mut sends_changed = false;
     let mut faders_changed = false;
     let mut pieces = BTreeMap::new();
+    let mut changed = Vec::new();
     for (part, graph) in graphs {
         let old = was.and_then(|w| w.pieces.get(&part.id));
         let piece = match old {
             Some(old) if Arc::ptr_eq(&old.part, part) && Arc::ptr_eq(&old.graph, &graph) => old.clone(),
             _ => {
                 stats.parts += 1;
+                changed.push(part.id);
                 let read = Read::of(part, &graph);
                 let before = old.map(|o| &*o.read);
                 shape_changed |= before.is_none_or(|b| b.shape != read.shape);
@@ -297,36 +354,43 @@ pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectG
         };
         pieces.insert(part.id, piece);
     }
-    if let Some(w) = was.filter(|_| !shape_changed && !sends_changed && !faders_changed) {
-        let (edges, order, mix) = (w.edges.clone(), w.order.clone(), w.mix.clone());
-        return ProjectGraph { pieces, screen, placements, edges, order, mix, stats };
-    }
-    let resolver = Resolver::new(&pieces, &screen, &placements);
-    let (edges, order) = match was {
-        Some(w) if !shape_changed && !sends_changed => (w.edges.clone(), w.order.clone()),
-        Some(w) if !shape_changed => (resolver.edges(), w.order.clone()),
+    let removed: Vec<Id> = was.map_or_else(Vec::new, |w| w.pieces.keys().copied().filter(|id| !pieces.contains_key(id)).collect());
+    let index = match was {
+        Some(w) if !shape_changed => w.index.clone(),
+        _ => Arc::new(Index::of(&pieces, &screen)),
+    };
+    let resolved = match was {
+        Some(w) if !shape_changed && !sends_changed && !faders_changed => (w.edges.clone(), w.order.clone(), w.mix.clone()),
         _ => {
-            stats.order = true;
-            let edges = resolver.edges();
-            let order = resolver.order(&edges);
-            (edges, order)
+            let resolver = Resolver { pieces: &pieces, placements: &placements, index: &index };
+            let (edges, order) = match was {
+                Some(w) if !shape_changed && !sends_changed => (w.edges.clone(), w.order.clone()),
+                Some(w) if !shape_changed => (resolver.edges(), w.order.clone()),
+                _ => {
+                    stats.order = true;
+                    let edges = resolver.edges();
+                    let order = resolver.order(&edges);
+                    (edges, order)
+                }
+            };
+            let mix = match was {
+                Some(w) if !shape_changed && !faders_changed => w.mix.clone(),
+                _ => {
+                    stats.mix = true;
+                    Arc::new(resolver.mix(&edges))
+                }
+            };
+            (edges, order, mix)
         }
     };
-    let mix = match was {
-        Some(w) if !shape_changed && !faders_changed => w.mix.clone(),
-        _ => {
-            stats.mix = true;
-            Arc::new(resolver.mix(&edges))
-        }
-    };
-    ProjectGraph { pieces, screen, placements, edges, order, mix, stats }
+    let (edges, order, mix) = resolved;
+    ProjectGraph { pieces, screen, placements, index, context: Arc::new(context), edges, order, mix, changed, removed, stats }
 }
 
-/// The indexes over all pieces that the edges, the order and the mix are
-/// resolved with.
-struct Resolver<'g> {
-    pieces: &'g BTreeMap<Id, Piece>,
-    placements: &'g Placements,
+/// The indexes over all pieces that depend only on their shapes, kept
+/// while no shape changes.
+#[derive(Debug, Default)]
+struct Index {
     /// The place of each part on the screen.
     places: HashMap<Id, usize>,
     /// The part and the role of each node that has a slot, and of each VCA.
@@ -337,39 +401,43 @@ struct Resolver<'g> {
     devices: HashMap<NodeId, (NodeId, usize)>,
     /// The master of each nest, and of the song (`None`).
     masters: HashMap<Option<NestId>, Id>,
+    /// The VCAs of each node that has a slot, once each, in the place of
+    /// their parts.
+    vcas: HashMap<NodeId, Vec<NodeId>>,
+    /// The members of each VCA, in the place of their parts.
+    members: HashMap<NodeId, Vec<NodeId>>,
 }
 
-impl<'g> Resolver<'g> {
-    fn new(pieces: &'g BTreeMap<Id, Piece>, screen: &'g [Id], placements: &'g Placements) -> Self {
-        let mut resolver = Self {
-            pieces,
-            placements,
-            places: screen.iter().enumerate().map(|(i, id)| (*id, i)).collect(),
-            roles: HashMap::new(),
-            sends: HashMap::new(),
-            devices: HashMap::new(),
-            masters: HashMap::new(),
-        };
+impl Index {
+    fn of(pieces: &BTreeMap<Id, Piece>, screen: &[Id]) -> Self {
+        let mut index = Self { places: screen.iter().enumerate().map(|(i, id)| (*id, i)).collect(), ..Self::default() };
         for (id, piece) in pieces {
             let shape = &piece.read.shape;
-            resolver.roles.extend(shape.nodes.iter().map(|(node, role)| (*node, (*id, *role))));
-            resolver.sends.extend(shape.sends.iter().map(|node| (*node, *id)));
+            index.roles.extend(shape.nodes.iter().map(|(node, role)| (*node, (*id, *role))));
+            index.sends.extend(shape.sends.iter().map(|node| (*node, *id)));
             let mut place: HashMap<NodeId, usize> = HashMap::new();
             for (device, strip) in &shape.devices {
                 let at = place.entry(*strip).or_default();
-                resolver.devices.insert(*device, (*strip, *at));
+                index.devices.insert(*device, (*strip, *at));
                 *at += 1;
             }
             if let Some((_, Role::Master)) = shape.head {
                 let nest = if *id == MASTER_ID { None } else { shape.nest };
-                resolver.masters.entry(nest).or_insert(*id);
+                index.masters.entry(nest).or_insert(*id);
             }
         }
-        resolver
-    }
-
-    fn piece(&self, part: Id) -> Option<&'g Piece> {
-        self.pieces.get(&part)
+        index.vcas = index.vcas_of(pieces);
+        for (member, vcas) in &index.vcas {
+            for vca in vcas {
+                index.members.entry(*vca).or_default().push(*member);
+            }
+        }
+        let mut members = std::mem::take(&mut index.members);
+        for list in members.values_mut() {
+            list.sort_by_key(|member| index.place(*member));
+        }
+        index.members = members;
+        index
     }
 
     fn role(&self, node: NodeId) -> Option<Role> {
@@ -380,12 +448,6 @@ impl<'g> Resolver<'g> {
         self.role(node).is_some_and(Role::has_slot)
     }
 
-    /// The head of part `part`, when it has a slot.
-    fn slot_head(&self, part: Id) -> Option<NodeId> {
-        let (head, role) = self.piece(part)?.read.shape.head?;
-        role.has_slot().then_some(head)
-    }
-
     /// The order of a node among the others: the place of its part on the
     /// screen, then its id.
     fn place(&self, node: NodeId) -> (usize, NodeId) {
@@ -393,10 +455,52 @@ impl<'g> Resolver<'g> {
         (part.and_then(|p| self.places.get(&p).copied()).unwrap_or(usize::MAX), node)
     }
 
+    /// The VCAs of each node that has a slot, once each, in the place of
+    /// their parts: the control wires to its gain.
+    fn vcas_of(&self, pieces: &BTreeMap<Id, Piece>) -> HashMap<NodeId, Vec<NodeId>> {
+        let gain = gain_param();
+        let mut vcas: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
+        for piece in pieces.values() {
+            for wire in &piece.read.shape.wires {
+                let (End::Node(vca), End::Param(member, param)) = (&wire.from.end, &wire.to.end) else { continue };
+                if *param == gain && self.role(*vca) == Some(Role::Vca) && self.has_slot(*member) {
+                    let list = vcas.entry(*member).or_default();
+                    if !list.contains(vca) {
+                        list.push(*vca);
+                    }
+                }
+            }
+        }
+        for list in vcas.values_mut() {
+            list.sort_by_key(|vca| self.place(*vca));
+        }
+        vcas
+    }
+}
+
+/// The edges, the order and the mix, resolved from the pieces and their
+/// index.
+struct Resolver<'g> {
+    pieces: &'g BTreeMap<Id, Piece>,
+    placements: &'g Placements,
+    index: &'g Index,
+}
+
+impl<'g> Resolver<'g> {
+    fn piece(&self, part: Id) -> Option<&'g Piece> {
+        self.pieces.get(&part)
+    }
+
+    /// The head of part `part`, when it has a slot.
+    fn slot_head(&self, part: Id) -> Option<NodeId> {
+        let (head, role) = self.piece(part)?.read.shape.head?;
+        role.has_slot().then_some(head)
+    }
+
     /// The root part of the place of `part`: the master of its nest, or of
     /// the song.
     fn root_of(&self, part: &Piece) -> Id {
-        part.read.shape.nest.and_then(|n| self.masters.get(&Some(n)).copied()).unwrap_or(MASTER_ID)
+        part.read.shape.nest.and_then(|n| self.index.masters.get(&Some(n)).copied()).unwrap_or(MASTER_ID)
     }
 
     /// Where the node `node` of `piece` goes: the row of the stem that the
@@ -434,23 +538,23 @@ impl<'g> Resolver<'g> {
                 let (End::Node(from), End::Node(to)) = (&wire.from.end, &wire.to.end) else { continue };
                 let (from, to) = (*from, *to);
                 match (wire.from.port, wire.to.port) {
-                    (None, None) if self.has_slot(from) && self.sends.contains_key(&to) => {
+                    (None, None) if self.index.has_slot(from) && self.index.sends.contains_key(&to) => {
                         send_from.insert(to, from);
                     }
-                    (None, None) if self.sends.contains_key(&from) && self.has_slot(to) => {
+                    (None, None) if self.index.sends.contains_key(&from) && self.index.has_slot(to) => {
                         send_to.insert(from, to);
                     }
-                    (None, None) if self.has_slot(from) && self.has_slot(to) && from != to => {
+                    (None, None) if self.index.has_slot(from) && self.index.has_slot(to) && from != to => {
                         outputs.entry(from).or_insert(to);
                     }
-                    (None | Some(Port::Pre), Some(Port::Key)) if self.has_slot(from) => {
-                        if let Some(&(strip, place)) = self.devices.get(&to) {
+                    (None | Some(Port::Pre), Some(Port::Key)) if self.index.has_slot(from) => {
+                        if let Some(&(strip, place)) = self.index.devices.get(&to) {
                             let pre = wire.from.port.is_some();
-                            keys.push(((self.place(strip), place), Edge::Key { from, device: to, to: strip, pre }));
+                            keys.push(((self.index.place(strip), place), Edge::Key { from, device: to, to: strip, pre }));
                         }
                     }
-                    (Some(Port::Pair(pair)), None) if self.has_slot(to) => {
-                        if let Some(&(strip, place)) = self.devices.get(&from) {
+                    (Some(Port::Pair(pair)), None) if self.index.has_slot(to) => {
+                        if let Some(&(strip, place)) = self.index.devices.get(&from) {
                             outs.push(((place, pair), Edge::Out { from: strip, device: from, pair, to }));
                         }
                     }
@@ -474,7 +578,7 @@ impl<'g> Resolver<'g> {
         outs.sort_by_key(|(place, _)| *place);
         edges.extend(keys.into_iter().map(|(_, edge)| edge));
         edges.extend(outs.into_iter().map(|(_, edge)| edge));
-        edges.sort_by_key(|edge| self.place(edge.from()));
+        edges.sort_by_key(|edge| self.index.place(edge.from()));
         edges.into()
     }
 
@@ -483,12 +587,13 @@ impl<'g> Resolver<'g> {
     /// place of each source. The master of the song comes last.
     fn order(&self, edges: &[Edge]) -> Arc<[NodeId]> {
         let mut sources: Vec<NodeId> = self
+            .index
             .roles
             .iter()
             .filter(|(_, (part, role))| role.has_slot() && *part != MASTER_ID)
             .map(|(node, _)| *node)
             .collect();
-        sources.sort_by_key(|node| self.place(*node));
+        sources.sort_by_key(|node| self.index.place(*node));
         let mut feeders: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
         for edge in edges {
             if let Some(to) = edge.to() {
@@ -509,10 +614,10 @@ impl<'g> Resolver<'g> {
     fn mix(&self, edges: &[Edge]) -> BTreeMap<NodeId, Mix> {
         let faders: HashMap<NodeId, Fader> =
             self.pieces.values().flat_map(|p| p.read.faders.iter().copied()).collect();
-        let vcas = self.vcas();
+        let vcas = &self.index.vcas;
         let in_vcas = |node: NodeId| vcas.get(&node).into_iter().flatten().filter_map(|v| faders.get(v));
         let song_master = self.slot_head(MASTER_ID);
-        let slots: Vec<NodeId> = self.roles.iter().filter(|(_, (_, r))| r.has_slot()).map(|(n, _)| *n).collect();
+        let slots: Vec<NodeId> = self.index.roles.iter().filter(|(_, (_, r))| r.has_slot()).map(|(n, _)| *n).collect();
         let soloed: HashSet<NodeId> = slots
             .iter()
             .copied()
@@ -533,28 +638,6 @@ impl<'g> Resolver<'g> {
                 Some((*node, mix))
             })
             .collect()
-    }
-
-    /// The VCAs of each node that has a slot, once each, in the place of
-    /// their parts: the control wires to its gain.
-    fn vcas(&self) -> HashMap<NodeId, Vec<NodeId>> {
-        let gain = gain_param();
-        let mut vcas: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
-        for piece in self.pieces.values() {
-            for wire in &piece.read.shape.wires {
-                let (End::Node(vca), End::Param(member, param)) = (&wire.from.end, &wire.to.end) else { continue };
-                if *param == gain && self.role(*vca) == Some(Role::Vca) && self.has_slot(*member) {
-                    let list = vcas.entry(*member).or_default();
-                    if !list.contains(vca) {
-                        list.push(*vca);
-                    }
-                }
-            }
-        }
-        for list in vcas.values_mut() {
-            list.sort_by_key(|vca| self.place(*vca));
-        }
-        vcas
     }
 }
 

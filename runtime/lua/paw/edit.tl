@@ -153,24 +153,33 @@ local function with<T>(t: T, changes: {string: Value}): T
 end
 
 --- The part of a clip between two beats as a snapshot, or nil if there is none.
+--- A piece of a clip with takes keeps each note whole past the cut, and
+--- the comp of the clip: the pieces of a comp decide where a note stops
+--- (`paw.notes.as_played`).
 local function piece(c: types.Clip, notes: {types.Note}, from: number, to: number): ClipSnapshot
   local a, b = math.max(c.start, from), math.min(c.start + c.length, to)
   if b - a <= EPS then
     return nil
   end
-  local snap: ClipSnapshot = {name = c.name, start = a, length = b - a, kind = c.kind, muted = c.muted}
+  local keeps_end = c.start + c.length - b < EPS
+  local snap: ClipSnapshot = {
+    name = c.name,
+    start = a,
+    length = b - a,
+    kind = c.kind,
+    muted = c.muted,
+    comp = c.comp,
+  }
   -- It plays as the clip does: stretched, shifted, looped from where it begins.
   local moved = paw.stretch.carry(c, snap, a - c.start)
+  -- Its takes: every piece keeps them, lined up.
+  local takes = paw.takes.piece(c, a, b, c.loop and moved.shift)
   -- What extensions keep with a clip describes the whole of it, so it goes
   -- with a whole copy and not with a part.
-  if a - c.start < EPS and c.start + c.length - b < EPS and c.meta and next(c.meta) then
+  if a - c.start < EPS and keeps_end and c.meta and next(c.meta) then
     snap.meta = c.meta
-  else
-    -- Its takes are another matter: every piece keeps them, lined up.
-    local takes = paw.takes.piece(c, a, b, c.loop and moved.shift)
-    if takes then
-      snap.meta = {takes = takes}
-    end
+  elseif takes then
+    snap.meta = {takes = takes}
   end
   if c.kind == "midi" and c.loop then
     -- A looped piece keeps everything it repeats, wherever it begins.
@@ -193,7 +202,11 @@ local function piece(c: types.Clip, notes: {types.Note}, from: number, to: numbe
       local start = c.start + n.start
       if start >= a - EPS and start < b - EPS then
         snap.notes[#snap.notes + 1] = with(
-          n, {start = (start - a) as Value, length = math.min(n.length, b - start) as Value}
+          n,
+          {
+            start = (start - a) as Value,
+            length = ((takes ~= nil or c.comp ~= nil) and n.length or math.min(n.length, b - start)) as Value,
+          }
         )
       end
     end
@@ -247,8 +260,7 @@ function A.clear(part: integer, from: number, to: number, only?: {integer: boole
       if not keep then
         api.clip_remove(c.id)
       else
-        api.clip_set(c.id, {start = keep.start})
-        api.clip_set(c.id, {length = keep.length})
+        api.clip_set(c.id, {start = keep.start, length = keep.length})
         if keep.loop_start then
           api.clip_set(c.id, {loop_start = keep.loop_start})
         end
@@ -380,6 +392,22 @@ local function edits(): integer
   return (api.project_get as function(string): integer)("edits")
 end
 
+--- Put the clips of one row of a register on a part from beat `at`. The
+--- copies of the pieces of one comp are a comp of their own, so that a note
+--- of the comp does not play on into a copy beside it.
+local function paste_clips(clips: {ClipSnapshot}, at: number, part: integer)
+  local comps: {integer: integer} = {}
+  for _, snap in ipairs(clips) do
+    local copy = with(snap, {start = (at + snap.start) as Value})
+    copy.comp = nil
+    local clip = paw.restore_clip(copy, part)
+    if snap.comp then
+      comps[snap.comp] = comps[snap.comp] or clip.id
+      api.clip_set(clip.id, {comp = comps[snap.comp]})
+    end
+  end
+end
+
 --- Put a register's value at the cursor, `count` times one after another.
 --- Parts go below the cursor's part, or above it with `before`. A stretch
 --- of time goes after the clip under the cursor, or right at the cursor with
@@ -439,9 +467,7 @@ function A.paste(value: Yanked, before?: boolean, count?: integer)
         else
           A.clear(part, at, at + value.length)
         end
-        for _, snap in ipairs(clips) do
-          paw.restore_clip(with(snap, {start = (at + snap.start) as Value}), part)
-        end
+        paste_clips(clips, at, part)
       end
     end
     at = at + value.length

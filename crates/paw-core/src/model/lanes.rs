@@ -108,6 +108,18 @@ impl Part {
         self.clip_lanes.iter().map(|l| &**l).find(|l| l.has_take(take))
     }
 
+    /// Whether `clip` plays: it is on the playing take of its lane, or on
+    /// no lane of this part.
+    pub(crate) fn plays(&self, clip: &Clip) -> bool {
+        let Some(take) = clip.take else { return true };
+        self.lane_of_take(take).is_none_or(|lane| lane.active == take)
+    }
+
+    /// The playing take of each lane, in the order of the lanes.
+    pub(crate) fn playing_takes(&self) -> impl Iterator<Item = TakeId> + '_ {
+        self.clip_lanes.iter().map(|lane| lane.active)
+    }
+
     /// The lane `id` of this part.
     pub(crate) fn clip_lane(&self, id: LaneId) -> Option<&ClipLane> {
         self.clip_lanes.iter().map(|l| &**l).find(|l| l.id == id)

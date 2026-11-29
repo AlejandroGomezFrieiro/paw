@@ -246,6 +246,30 @@ test("sections: duplicate, delete closing the gap, insert elsewhere", function()
   eq(layout(b), "pad@4+24 pad@36+4", "the copy holds the part of the pad that was in the intro")
 end)
 
+test("sections: a copy of a section keeps a note whole across an inner edge of a comp", function()
+  local _, a = song()
+  local clip = a:clips()[1]
+  clip:set_notes({ { pitch = 60, start = 1, length = 2 } })
+  paw.takes.new(clip.id)
+  clip:set_notes({ { pitch = 72, start = 0, length = 8 } })
+  paw.takes.comp(a.id, 1, 0, 2)
+  api.undo_checkpoint()
+  paw.cursor.set_beat(1)
+  keys("<localleader>S&")
+  for _, start in ipairs({ 0, 8 }) do
+    for _, c in ipairs(a:clips()) do
+      if c.start == start then
+        local n = paw.notes.as_played(c:notes(), c:get())[1]
+        eq(
+          n.pitch .. "@" .. n.start .. "+" .. n.length,
+          "60@1+2",
+          "the note of take 1 plays whole in the piece at " .. start
+        )
+      end
+    end
+  end
+end)
+
 test("sections: commands and keys to add, rename, remove and go to", function()
   local S = song()
   paw.cursor.set_beat(28)

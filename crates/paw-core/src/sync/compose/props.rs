@@ -1,6 +1,7 @@
 //! Property tests of compose: on random projects it agrees with today's
 //! routing, schedule and faders, and a compose that keeps the pieces of
 //! `was` gives the graph that a compose from nothing gives.
+#![expect(clippy::struct_excessive_bools, reason = "debt: pay down")]
 
 use std::sync::Arc;
 

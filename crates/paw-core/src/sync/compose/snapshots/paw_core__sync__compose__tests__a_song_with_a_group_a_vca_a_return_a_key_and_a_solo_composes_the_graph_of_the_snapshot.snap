@@ -1,0 +1,30 @@
+---
+source: crates/paw-core/src/sync/compose/tests.rs
+expression: graph_text(&graph)
+---
+order
+  Kit
+  Toms
+  Drums
+  Bass
+  Reverb
+  Pad
+  Master
+edges
+  Drums -> Master
+  Kit -> Drums
+  Kit -> Pad key of device 20
+  Kit -> Toms pair 2 of device 10
+  Toms -> Drums
+  Bass -> Master
+  Bass -> Reverb send -12 dB pre
+  Reverb -> Master
+  Pad -> Master
+faders
+  Master 0 dB pan 0
+  Drums -2 dB pan 0 quiet
+  Kit 0 dB pan 0 quiet
+  Toms -6 dB pan 0 quiet
+  Bass -7 dB pan 0 quiet
+  Reverb 0 dB pan 0 quiet
+  Pad 0 dB pan 0

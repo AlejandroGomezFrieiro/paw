@@ -124,7 +124,7 @@ impl Session {
         // are the files that played its parts. A held id could name a
         // part of the new project.
         self.audition.trial = None;
-        self.engine.map.held_files.clear();
+        self.engine.mirror.map.held_files.clear();
         self.stop();
         // A take that closes belongs to this project, not the next one.
         self.finish_takes_now();

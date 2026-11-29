@@ -41,6 +41,7 @@ use std::sync::Arc;
 
 use rustc_hash::FxHasher;
 
+use super::domains::{Domain, Turn};
 use crate::model::nest::{Timing, timed_lane};
 use crate::model::{Clip, ClipContent, Clips, Id, NestId, NestPlay, Project, Part};
 
@@ -234,6 +235,43 @@ impl Local {
     }
 }
 
+/// The domain of the time that the devices of each nest part see, sent
+/// when it changes.
+#[derive(Default)]
+pub(super) struct LocalTimes {
+    /// The time each nest part's devices were last told.
+    sent: HashMap<Id, Local>,
+}
+
+impl Domain for LocalTimes {
+    fn reconcile(&mut self, turn: &mut Turn<'_, '_, '_>) {
+        let new = turn.new;
+        if new.nests.is_empty() && self.sent.is_empty() {
+            return;
+        }
+        let mut now: HashMap<Id, Local> = HashMap::new();
+        for t in &new.parts {
+            if let Some(local) = t.nest.and_then(|n| Local::of(new, n, t.id, turn.placed)) {
+                now.insert(t.id, local);
+            }
+        }
+        for (id, local) in &now {
+            if self.sent.get(id) == Some(local) {
+                continue;
+            }
+            if let Some(&part) = turn.map.parts.get(id) {
+                (turn.send)(paw_engine::Msg::SetLocalTime { part, time: Some(Box::new(local.time())) });
+            }
+        }
+        for id in self.sent.keys().filter(|id| !now.contains_key(id)) {
+            if let Some(&part) = turn.map.parts.get(id) {
+                (turn.send)(paw_engine::Msg::SetLocalTime { part, time: None });
+            }
+        }
+        self.sent = now;
+    }
+}
+
 /// The one part of its nest that a block plays (a stem), or None for all.
 fn stem_of(play: NestPlay) -> Option<Id> {
     match play {
@@ -390,7 +428,8 @@ fn copy_id(instance: &Instance, clip: Id) -> Id {
 /// A clip of a nest part placed in the song for one instance, cut at its
 /// window (see [`crate::model::nest::placed_clip`]). A block of a nest
 /// inside places its nest's clips itself; a frozen one is placed as its
-/// sound.
+/// sound. A piece of a comp is a piece of a comp of this instance only, so
+/// that a note does not play on into the next block ([`crate::model::comps::reach`]).
 fn place(clip: &Clip, instance: &Instance, id: Id) -> Option<Clip> {
     let sound = crate::freeze::block_sound(clip);
     let clip = match (&clip.content, &sound) {
@@ -398,5 +437,7 @@ fn place(clip: &Clip, instance: &Instance, id: Id) -> Option<Clip> {
         (ClipContent::Nest { .. }, None) => return None,
         _ => clip,
     };
-    instance.timing.place_clip(clip, instance.from, instance.to, id)
+    let mut copy = instance.timing.place_clip(clip, instance.from, instance.to, id)?;
+    copy.comp = clip.comp.map(|comp| copy_id(instance, comp));
+    Some(copy)
 }

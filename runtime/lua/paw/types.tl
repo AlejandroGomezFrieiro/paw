@@ -793,6 +793,8 @@ local record types
   --- its kind is left out.
   record Clip
     bent: boolean
+    --- The comp that a MIDI clip is a piece of.
+    comp: integer
     control_count: integer
     --- The same for the controller moves.
     control_stamp: integer
@@ -849,6 +851,9 @@ local record types
   --- default (`clip_set(id, "loop_length", nil)`), and is refused for the
   --- others.
   record ClipChanges
+    --- The comp that a MIDI clip is a piece of: the id of the clip that
+    --- the comp cut. Nil for a clip of no comp.
+    comp: integer
     --- Beats an audio clip fades in over.
     fade_in: number
     --- Beats an audio clip fades out over.
@@ -1571,6 +1576,7 @@ local record types
     source_tempo: number
     warp: {WarpMarker}
     formants: boolean
+    comp: integer
     loop: boolean
     loop_length: number
     loop_start: number
@@ -2187,6 +2193,7 @@ local record types
     loop: boolean
     loop_length: number
     loop_start: number
+    comp: integer
     meta: Meta
     source: string
     origin: string
