@@ -329,7 +329,9 @@ folder, with the same rules:
 - A part folder (a folder with a `part.json`, for example
   `~/library/parts/Lead` in a different project) gives a part that
   refers to the folder. `project.toml` names the folder in its list of
-  parts, and a save writes nothing of the part. Its clips refer to
+  parts with the id of the part, for example
+  `{ folder = "~/library/parts/Lead", id = 12 }`, and a save writes
+  nothing else of the part. Its clips refer to
   their files in the same way. When the chain of the part links a rack,
   paw reads the definition from the `racks.json` of the song that holds
   the part folder. Without it, `:import` of the part says which rack is
@@ -341,10 +343,14 @@ folder, with the same rules:
 - The first edit of the part, or of the chain, makes it the project's
   own, and paw says so once: "the part Lead is now this
   project's own copy (was ~/library/parts/Lead)". A part takes its
-  clips from that folder with it.
-- A part from outside keeps its ids, and gets new ones only where the
-  project has them. A part from outside plays into the master, with no
-  sends.
+  clips from that folder with it. An edit of a rack that only parts
+  from outside link makes those parts the project's own in the same
+  way, so that the next save keeps the rack.
+- A part from outside has the same id each time the project opens, so
+  the sends, groups and VCAs of other parts that name it stay. Its
+  devices, clips and lanes can get new ids when the project opens. A
+  part from outside plays into
+  the master, with no sends, no group and no VCAs.
 - `K` and `:info` show the folder or the file, and where a copy came from.
 
 | Command | Effect |

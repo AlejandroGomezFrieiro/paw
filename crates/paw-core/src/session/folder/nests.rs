@@ -217,7 +217,7 @@ pub(super) fn read_heads(
             references.push(Reference { id: NestId(id), name: name.to_string(), source: source.into() });
             continue;
         }
-        let order: Vec<String> = match map.remove("parts") {
+        let order: Vec<PartListEntry> = match map.remove("parts") {
             Some(v) => serde_json::from_value(v)
                 .with_context(|| format!("{}: parts is a list of folder names", path.display()))?,
             None => Vec::new(),
@@ -239,6 +239,7 @@ pub(super) fn read_heads(
             outside: false,
             nest: Some(id),
             master: true,
+            id: None,
         });
         out.heads.push(head);
     }
