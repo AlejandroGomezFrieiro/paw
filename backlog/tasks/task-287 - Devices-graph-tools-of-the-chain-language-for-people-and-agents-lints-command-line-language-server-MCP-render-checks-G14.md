@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-29T22:32:00Z'
+updated_date: '2026-11-29T22:47:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -73,4 +73,6 @@ Reuse from CL2 (05b4a95e), do not write again: chain_syntax::check(doc, schema, 
 2026-11-30 report: criteria 1-6 and 9 done (lints L001-L010 with fixes; paw chain print/check/lint/fmt/test/apply with --json; render checks; rev as a hash, stale rev refused unless force; MCP chain_read/check/apply; three bundled chain templates; standalone chain binary with no paw dependency). 8 and 11 partly done (quick fixes in chain-lsp; no go to definition, there is no linked-rack syntax; no real-key quick-fix test, chain files are not paw buffers). 7 not done (no tree-sitter CLI here). ADR 0071 proposed. Owner questions: chain templates in the bundled layer now or after linked racks; gain measured as power dB, not LUFS. An opus review runs.
 
 2026-11-30 review: send back, two hard findings: an apply of the printed text reports a false change when a param is stored at its default (an empty undo step, and paw chain apply saves); paw chain test checks non-finite samples only when a gain or peak check renders, so a NaN chain with only a latency check passes. Soft: plan inside chain_edit (no next_id leak, new_id back to pub(super)), clean the test parts on error, the LCG period, clip length by tempo, three ADR points. The same builder fixes.
+
+2026-11-30 fix round in: the apply compare fills schema defaults on both sides (switches and choices too), with a real-key test; paw chain test always renders pink noise once, and the render result gains invalid (the devices the engine silenced for NaN), so a NaN chain fails; the plan runs inside chain_edit (no ids used on a dry run); the soft points and the ADR points are done. A short opus review runs.
 <!-- SECTION:NOTES:END -->
