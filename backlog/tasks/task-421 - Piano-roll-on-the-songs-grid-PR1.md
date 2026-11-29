@@ -1,9 +1,10 @@
 ---
 id: TASK-421
 title: Piano roll on the song's grid (PR1)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
+updated_date: '2026-11-29T12:48:00Z'
 labels:
   - agent:builder
   - ux
@@ -43,3 +44,9 @@ Bundle PR1 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged on main 2026-11-29 (dc926bae). Review: MERGE. The soft findings are in the notes of TASK-422.
+<!-- SECTION:NOTES:END -->
