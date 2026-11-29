@@ -195,7 +195,7 @@ test("R in insert mode asks for the name of the rack, and the insert goes on in 
   open(t)
   keys("iR")
   eq(message(), "Rack name (Enter keeps Rack 1): ", "R asks for a name")
-  keys("Dr")
+  keys("Old name<C-w><C-w>Dr")
   keys("x<BS>ums<CR>")
   eq(paw.keymap.mode, "i", "insert mode goes on")
   keys("c<Esc>")

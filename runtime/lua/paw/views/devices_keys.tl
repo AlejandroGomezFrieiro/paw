@@ -1822,8 +1822,10 @@ local kinds = paw.insert.view_kinds("devices")
 
 --- Ask for the name of the rack `id` on the message line. `Enter` keeps
 --- the name typed, or `first` when none is typed, and `Esc` keeps `first`.
---- The keys go to a grabber, so insert mode goes on and the name is in the
---- undo step of the insert.
+--- `Backspace` takes back a character, `Ctrl-w` a word and `Ctrl-u` all.
+--- The keys go to a grabber, not to the command line: the command line is
+--- a mode of its own, and leaving insert mode for it would end the insert,
+--- its caret and its one undo step.
 local function ask_rack_name(id: integer, first: string)
   local typed = ""
   local function show()
@@ -1840,6 +1842,10 @@ local function ask_rack_name(id: integer, first: string)
       return
     elseif key == "<BS>" then
       typed = typed:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
+    elseif key == "<C-w>" then
+      typed = typed:gsub("%S*%s*$", "")
+    elseif key == "<C-u>" then
+      typed = ""
     elseif key == "<Space>" then
       typed = typed .. " "
     elseif not key:match("^<.+>$") then
