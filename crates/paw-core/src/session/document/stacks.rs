@@ -25,7 +25,7 @@ impl Document {
     /// `stack`, checked against the kinds of modifier, with the values of
     /// each built-in kind as a file writes them.
     pub(crate) fn check_stack(&self, stack: Stack) -> Result<Stack> {
-        Ok(modifiers::check(&self.modifier_kinds, stack)?)
+        Ok(modifiers::check(&self.kinds.modifiers, stack)?)
     }
 
     /// Render the first `count` entries of the stack of the MIDI clip `id`
@@ -54,7 +54,7 @@ impl Document {
         let before = input.notes.len();
         let mut skipped = Vec::new();
         let key = input.source_key();
-        let result = match modifiers::evaluate(&self.modifier_kinds, &clip.stack.0, 0..count, key, input, &mut skipped) {
+        let result = match modifiers::evaluate(&self.kinds.modifiers, &clip.stack.0, 0..count, key, input, &mut skipped) {
             Progress::Done { result, .. } => result,
             Progress::Needs(job) => bail!("modifier {} ({}) runs in an extension: it cannot render yet", job.rest.start, job.entry.kind),
         };

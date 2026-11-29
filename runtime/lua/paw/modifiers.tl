@@ -10,16 +10,12 @@
 -- with no stack has no entries (nil), and each function accepts nil.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local api = require("paw.api")
 local type types = require("paw.types")
 
-local record M
-  --- A built-in kind: the name of its one value, and its words.
-  record Builtin
-    main: string
-    short: function(value: integer): string
-    long: function(value: integer): string
-  end
+local type Stack = {types.Modifier}
 
+local record M
   --- What the top of a stack does: the semitones up, and the velocity
   --- changes in the order of the entries.
   record Prefix
@@ -27,49 +23,90 @@ local record M
     velocities: {integer}
   end
 
-  --- The built-in kinds, by name.
-  builtin: {string: Builtin}
+  key: function(stack: Stack): string
 end
-
-local type Stack = {types.Modifier}
-
-M.builtin = {
-  transpose = {
-    main = "semitones",
-    short = function(n: integer): string return string.format("%+d", n) end,
-    long = function(n: integer): string return string.format("transpose %+d", n) end,
-  } as M.Builtin,
-  velocity = {
-    main = "add",
-    short = function(n: integer): string return string.format("v%+d", n) end,
-    long = function(n: integer): string return string.format("velocity %+d", n) end,
-  } as M.Builtin,
-}
 
 --- More entries than this show as `ƒN` in the label of a clip.
 local LABEL_ENTRIES = 3
 
---- The one value of a built-in entry, or nil for another kind.
-function M.value(m: types.Modifier): integer
-  local kind = M.builtin[m.kind]
-  if not kind then
-    return nil
+--- The built-in kinds by name, as the kernel lists them, with their main
+--- value and its default. The kernel's kinds do not change while paw runs.
+local builtin: {string: types.KindInfo}
+
+local function builtins(): {string: types.KindInfo}
+  if not builtin then
+    builtin = {}
+    for _, info in ipairs(api.kinds_list("modifier")) do
+      if info.owner == "paw.modifiers" then
+        builtin[info.name] = info
+      end
+    end
   end
-  return math.floor(tonumber((m.params or {})[kind.main]) or 0)
+  return builtin
 end
 
---- The entry in words, as `transpose +3` or `velocity -10`. A kind that paw
---- doesn't have yet shows as its name and a `?`, and it waits for its
---- extension.
+--- The name of the main value of the kind `kind`, which `+ -` change, or
+--- nil for a kind that paw doesn't have.
+function M.main(kind: string): string
+  local info = builtins()[kind]
+  return info and info.main
+end
+
+--- The names of the built-in kinds, sorted.
+function M.kinds(): {string}
+  local names: {string} = {}
+  for name in pairs(builtins()) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  return names
+end
+
+--- The main value of a built-in entry, or its default when the entry
+--- doesn't give it. Nil for another kind.
+function M.value(m: types.Modifier): number
+  local info = builtins()[m.kind]
+  if not info then
+    return nil
+  end
+  local given = tonumber((m.params or {})[info.main])
+  if given then
+    return given
+  end
+  local schema = info.schema and info.schema[info.main]
+  return schema and tonumber(schema.default) or 0
+end
+
+--- The words of each entry, by the key of the entry: the kernel's words
+--- do not change for one entry.
+local words: {string: types.ModifierWords | boolean} = {}
+
+--- The words of a built-in entry, or nil.
+local function words_of(m: types.Modifier): types.ModifierWords
+  if not builtins()[m.kind] then
+    return nil
+  end
+  local key = M.key({m})
+  local cached = words[key]
+  if cached == nil then
+    cached = api.modifier_words(m) or false
+    words[key] = cached
+  end
+  return cached ~= false and cached as types.ModifierWords or nil
+end
+
+--- The entry in words, as `transpose +3` or `quantize 1/16 60%`. A kind
+--- that paw doesn't have yet shows as its name and a `?`, and it waits for
+--- its extension.
 function M.describe(m: types.Modifier): string
-  local kind = M.builtin[m.kind]
-  local text = kind and kind.long(M.value(m)) or (m.kind .. " ?")
+  local w = words_of(m)
+  local text = w and w.long or (m.kind .. " ?")
   return m.off and (text .. " (off)") or text
 end
 
---- The label of a stack, as `+3 v-10`, with the short form of each entry
---- that is on. A kind that waits for its extension shows as `?`, and more
---- than three entries show as `ƒ4`. Gives nil when no entry is on.
+--- The label of a stack, as `+3 v-10 q16`, with the short form of each
+--- entry that is on. A kind that waits for its extension shows as `?`, and
+--- more than three entries show as `ƒ4`. Gives nil when no entry is on.
 function M.label(stack: Stack): string
   local on: Stack = {}
   for _, m in ipairs(stack or {}) do
@@ -85,8 +122,8 @@ function M.label(stack: Stack): string
   end
   local parts: {string} = {}
   for _, m in ipairs(on) do
-    local kind = M.builtin[m.kind]
-    parts[#parts + 1] = kind and kind.short(M.value(m)) or "?"
+    local w = words_of(m)
+    parts[#parts + 1] = w and w.short or "?"
   end
   return table.concat(parts, " ")
 end
@@ -103,22 +140,43 @@ function M.text(stack: Stack): string
   return #parts > 0 and table.concat(parts, ", ") or nil
 end
 
+--- True when the entry is in the top of a stack: a `transpose`, or a
+--- `velocity` that only adds, for all of the clip.
+local function in_top(m: types.Modifier): boolean
+  if m.scope then
+    return false
+  end
+  if m.kind == "transpose" then
+    return true
+  end
+  if m.kind ~= "velocity" then
+    return false
+  end
+  for name in pairs(m.params or {}) do
+    if name ~= "add" then
+      return false
+    end
+  end
+  return true
+end
+
 --- What the top of a stack does to the notes. The top is the entries at
---- the start of the stack that are a `transpose` or a `velocity` for all
---- of the clip, and an entry that is off doesn't end it. The piano roll
---- shows the notes after the top, and the export of a MIDI file and the
---- chord names read the notes through it.
+--- the start of the stack that are a `transpose` or a `velocity` that only
+--- adds, for all of the clip, and an entry that is off doesn't end it. The
+--- piano roll shows the notes after the top, and the export of a MIDI file
+--- and the chord names read the notes through it.
 function M.prefix(stack: Stack): M.Prefix
   local out: M.Prefix = {transpose = 0, velocities = {}}
   for _, m in ipairs(stack or {}) do
     if not m.off then
-      if m.scope or not M.builtin[m.kind] then
+      if not in_top(m) then
         break
       end
+      local value = math.floor(M.value(m))
       if m.kind == "transpose" then
-        out.transpose = out.transpose + M.value(m)
+        out.transpose = out.transpose + value
       else
-        out.velocities[#out.velocities + 1] = M.value(m)
+        out.velocities[#out.velocities + 1] = value
       end
     end
   end
@@ -126,10 +184,10 @@ function M.prefix(stack: Stack): M.Prefix
 end
 
 --- Whether the top of the stack is all of it, so that each entry that is
---- on is a `transpose` or a `velocity` for all of the clip.
+--- on is a `transpose` or a `velocity` that only adds, for all of the clip.
 function M.reversible(stack: Stack): boolean
   for _, m in ipairs(stack or {}) do
-    if not m.off and (m.scope or not M.builtin[m.kind]) then
+    if not m.off and not in_top(m) then
       return false
     end
   end

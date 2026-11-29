@@ -452,10 +452,10 @@ command("clip.override", function(ctx)
     if value == 0 then
       if at then table.remove(stack, at) end
     elseif value and m then
-      m.params[paw.modifiers.builtin[kind].main] = value
+      m.params[paw.modifiers.main(kind)] = value
       top = at + 1
     elseif value then
-      table.insert(stack, top, { kind = kind, params = { [paw.modifiers.builtin[kind].main] = value } })
+      table.insert(stack, top, { kind = kind, params = { [paw.modifiers.main(kind)] = value } })
       top = top + 1
     end
   end
@@ -477,9 +477,9 @@ local function stack_params(kind, args, first)
   end
   local bare = args[first]
   if bare ~= nil then
-    local builtin = paw.modifiers.builtin[kind]
-    if not builtin then error(kind .. " takes name=value pairs, not " .. tostring(bare), 0) end
-    params[builtin.main] = tonumber(bare) or bare
+    local main = paw.modifiers.main(kind)
+    if not main then error(kind .. " takes name=value pairs, not " .. tostring(bare), 0) end
+    params[main] = tonumber(bare) or bare
   end
   return params
 end
@@ -542,7 +542,7 @@ end, {
   desc = "Show or change the clip's modifiers: `clip.stack add transpose 3`, `clip.stack off 1`, `clip.stack move 2 1`",
   complete = function(_, info)
     if info.index == 1 then return { "add", "set", "on", "off", "move", "rm" } end
-    if info.index == 2 and info.words[1] == "add" then return { "transpose", "velocity" } end
+    if info.index == 2 and info.words[1] == "add" then return paw.modifiers.kinds() end
     return {}
   end,
 })

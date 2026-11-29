@@ -227,6 +227,37 @@ test(":clip.stack add, off, move and rm change the stack, each in one undo step"
   eq(stack(copy), "velocity -20, transpose +5 (off)", "u puts the removed entry back")
 end)
 
+test(
+  ":clip.stack add takes a built-in kind with its main value, and the list, the label and :clip.render follow it",
+  function()
+    local _, _, copy = linked()
+    keys("<Space>cu")
+    keys(":clip.stack add delay 0.5<CR>")
+    keys(":clip.stack add quantize grid=0.5 swing=0.5<CR>")
+    eq(stack(copy), "delay +0.5 beats, quantize 1/8 swing 50%", "the words of each entry")
+    eq(paw.modifiers.label(copy.modifiers), "d+0.5 q8", "the label of the clip")
+    T.expect_error("grid is a number from 0.015625 to 16, not 30")
+    keys(":clip.stack add quantize grid=30<CR>")
+    eq(said():find("quantize: grid is a number from 0.015625 to 16, not 30", 1, true) ~= nil, true, said())
+    keys(":clip.render 1<CR>")
+    local starts = {}
+    for i, n in ipairs(api.clip_notes(copy.id)) do
+      starts[i] = n.start
+    end
+    eq(table.concat(starts, " "), "0.5 1.5 2.5 3.5", "the delay is in the notes")
+    local mains = {}
+    for _, info in ipairs(paw.kinds.list("modifier")) do
+      mains[#mains + 1] = info.name .. "=" .. info.main
+    end
+    eq(
+      table.concat(mains, " "),
+      "arpeggiate=step chance=percent delay=beats humanize=time length=factor quantize=strength range=low "
+        .. "transpose=semitones velocity=add",
+      "the kernel lists each built-in kind with its main value"
+    )
+  end
+)
+
 test(":clip.render 1 puts the transpose into the notes and keeps the velocity entry; u takes it back", function()
   local _, riff, copy = linked()
   keys("<Space>cu")

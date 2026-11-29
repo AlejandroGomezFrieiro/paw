@@ -1630,15 +1630,17 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.modifiers
 
 - `paw.modifiers.copy(stack)`: A copy of the entries, to change and give to `clip_set`.
-- `paw.modifiers.describe(m)`: The entry in words, as `transpose +3` or `velocity -10`. A kind that paw doesn't have yet shows as its name and a `?`, and it waits for its extension.
+- `paw.modifiers.describe(m)`: The entry in words, as `transpose +3` or `quantize 1/16 60%`. A kind that paw doesn't have yet shows as its name and a `?`, and it waits for its extension.
 - `paw.modifiers.find(stack, kind)`: The first entry of `kind` in `stack`, and its place.
 - `paw.modifiers.key(stack)`: The stack as one line of text, which is the same for the same stack, for the key of a cache. It names each value, also of a kind that paw doesn't know.
-- `paw.modifiers.label(stack)`: The label of a stack, as `+3 v-10`, with the short form of each entry that is on. A kind that waits for its extension shows as `?`, and more than three entries show as `ƒ4`. Gives nil when no entry is on.
-- `paw.modifiers.prefix(stack)`: What the top of a stack does to the notes. The top is the entries at the start of the stack that are a `transpose` or a `velocity` for all of the clip, and an entry that is off doesn't end it. The piano roll shows the notes after the top, and the export of a MIDI file and the chord names read the notes through it.
-- `paw.modifiers.reversible(stack)`: Whether the top of the stack is all of it, so that each entry that is on is a `transpose` or a `velocity` for all of the clip.
+- `paw.modifiers.kinds()`: The names of the built-in kinds, sorted.
+- `paw.modifiers.label(stack)`: The label of a stack, as `+3 v-10 q16`, with the short form of each entry that is on. A kind that waits for its extension shows as `?`, and more than three entries show as `ƒ4`. Gives nil when no entry is on.
+- `paw.modifiers.main(kind)`: The name of the main value of the kind `kind`, which `+ -` change, or nil for a kind that paw doesn't have.
+- `paw.modifiers.prefix(stack)`: What the top of a stack does to the notes. The top is the entries at the start of the stack that are a `transpose` or a `velocity` that only adds, for all of the clip, and an entry that is off doesn't end it. The piano roll shows the notes after the top, and the export of a MIDI file and the chord names read the notes through it.
+- `paw.modifiers.reversible(stack)`: Whether the top of the stack is all of it, so that each entry that is on is a `transpose` or a `velocity` that only adds, for all of the clip.
 - `paw.modifiers.shift(stack)`: The semitones that the top of the stack moves the notes, which is what `Clip:shifted` takes.
 - `paw.modifiers.text(stack)`: The entries that are on, in words, as `transpose +3, velocity -10`. Gives nil when no entry is on.
-- `paw.modifiers.value(m)`: The one value of a built-in entry, or nil for another kind.
+- `paw.modifiers.value(m)`: The main value of a built-in entry, or its default when the entry doesn't give it. Nil for another kind.
 - `paw.modifiers.velocity(stack, velocity)`: The `velocity` of a note after the velocity changes at the top of the stack. Each change keeps it in 1 to 127, as the kernel does.
 
 ## Module paw.motion
@@ -1721,8 +1723,11 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.notes
 
-- `paw.notes.quantize(notes, opts)`: Snap the starts of the notes to a grid. `opts.strength` says how far a note moves, `opts.swing` moves every second grid line later, and `opts.lengths` snaps the lengths too. With `opts.within`, a note stays inside a clip of that length. No start goes below 0.
-- `paw.notes.snap(start, opts)`: The start that `quantize` gives a note that starts at `start`, with the same options (`lengths` changes no start). It makes no copy of a note, for code that snaps thousands of notes and keeps only their starts.
+- `paw.notes.arpeggiate(notes, opts)`: Play each chord (notes that start within `opts.together` beats of its first note) as a broken chord: a note each `opts.step` beats while the chord lasts, each `opts.gate` of a step long, in the order of `opts.mode`. A lone note stays as it is. The notes come back in order of start, then pitch.
+- `paw.notes.humanize(notes, opts)`: Move the notes as a player would, by numbers from a seed: each start moves by up to `opts.time` beats either way, each velocity by up to `opts.velocity`, each length by up to the fraction `opts.length`. The same seed gives the same notes on each machine. The notes come back in order of start, then pitch. No start goes below 0.
+- `paw.notes.quantize(notes, opts)`: Snap the starts of the notes to a grid. `opts.strength` says how far a note moves, `opts.swing` moves every second grid line later, and `opts.lengths` snaps the lengths too. With `opts.within`, a note stays inside a clip of that length. No start goes below 0. The notes stay in their order.
+- `paw.notes.snap(start, opts)`: The start that `quantize` gives a note that starts at `start`, with the same options (`lengths` changes no start).
+- `paw.notes.snap_all(starts, offsets, opts)`: The starts that `quantize` gives notes that start at `starts`, each with its own offset on the grid in `offsets`. It makes no copy of a note, for code that snaps thousands of notes of many clips and keeps only their starts.
 
 ## Module paw.option
 
@@ -2959,6 +2964,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.midi_send(part, event)`: Send a MIDI message to one part's devices right now, outside the timeline.
 - `paw.api.midi_test_ports(ports)`: The MIDI ports the null backend lists, as if plugged in.
 - `paw.api.midi_ump(event)`: What an event is as a MIDI 2.0 packet: two 32-bit words.
+- `paw.api.modifier_run(kind, params, columns)`: Run the built-in modifier kind `kind` with `params` over notes given as columns: `start`, `length`, `pitch` and `velocity`, one number for each note. Gives the notes after it as columns, with `from`: for each note, the place of the note that it comes from. `paw.notes.quantize`, `humanize` and `arpeggiate` call it, so that a key and a stack move the notes by one rule.
+- `paw.api.modifier_words(entry)`: --- modifiers --- The entry `entry` of a modifier stack in words, when its kind is built in: `short` for the label of a clip (`q16`), `long` for `K` and `:clip.stack` (`quantize 1/16 60%`). Nil for a kind of an extension, or for values that the kind doesn't take.
 - `paw.api.nest_add(opts)`: Make a subproject with its master part and no other part, as one undo step, for example `{ name = "Bridge", length = 32 }`. The length is in beats, and 32 when you leave it out. Add its parts with `part_add({ nest = id })`. Returns its id.
 - `paw.api.nest_beat(clip, beat)`: The subproject's beat of the song's beat `beat`, for block `clip`.
 - `paw.api.nest_export(id, dir)`: Write a subproject as a project folder of its own at `dir`, a new or empty folder. Its parts become the project's parts and its master the master. A subproject that follows the song's tempo or meter gets the song's from its first block. Its media are copied into `media/`. The song does not change. Returns `path` (the new `project.toml`), `parts`, `media` (the files copied), `missing` and `changes`.
@@ -2984,6 +2991,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.nest_unique(clip)`: Make the block `clip` a subproject of its own, as one undo step: a copy of its subproject (parts, devices, lanes and clips) named `Ballad 2`, which the block and the stems of the same block then play. The other blocks keep the subproject. Returns the copy's id.
 - `paw.api.note_off(part, pitch)`
 - `paw.api.note_on(part, pitch, velocity, attr)`: Play a note on a part, with a MIDI 2.0 attribute if one is given.
+- `paw.api.notes_quantize(columns, opts)`: Quantize notes given as columns of `start` and `length`, by the rule of the `quantize` modifier: `opts` has its values (`grid`, `strength`, `swing`, `lengths`), `offset` (beats to add to a start to find its place on the grid) and `within` (the length of the clip that the notes stay inside). An `offset` column gives each note its own offset. Gives the new starts and lengths.
 - `paw.api.notes_set(columns)`: Many notes of many clips at once, as one edit, given as lists of the same length: `{ clip = { 4, 4, 7 }, place = { 1, 2, 1 }, start = { 0, 0.5, 2 } }`. Entry i is about the note at place `place[i]` of clip `clip[i]`, its place before the call. A list left out of `start`, `length`, `pitch` and `velocity` keeps that value of each note.
 - `paw.api.now()`: The schedule time in milliseconds since paw started: the time that timers, delays and throttles wait for. In a test that runs with `paw --clock manual`, it moves only when the test waits. To measure how long work takes, use `real_ms`.
 - `paw.api.part_add(opts)`

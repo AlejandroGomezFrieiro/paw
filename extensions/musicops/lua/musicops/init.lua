@@ -145,16 +145,14 @@ end
 --- fraction (default 0). The same `seed` (default 1) gives the same result.
 function M.humanize(notes, opts)
   opts = opts or {}
-  local timing, velocity, length = opts.timing or 0.02, opts.velocity or 8, opts.length or 0
-  local rng = M.random(opts.seed or 1)
-  local out = sorted(notes)
-  for _, n in ipairs(out) do
-    local dt, dv, dl = rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1
-    n.start = n.start + dt * timing
-    n.velocity = n.velocity + round(dv * velocity)
-    n.length = n.length * (1 + dl * length)
-  end
-  return finish(out)
+  -- The rule is the core's `humanize` modifier (`paw.notes.humanize`), so
+  -- that a key of musicops and a modifier of a clip move a note alike.
+  return finish(paw.notes.humanize(sorted(notes), {
+    time = opts.timing or 0.02,
+    velocity = opts.velocity or 8,
+    length = opts.length or 0,
+    seed = opts.seed or 1,
+  }))
 end
 
 --- Snap starts to a grid of `grid` beats (default 0.25). `strength` from 0
@@ -268,36 +266,6 @@ function M.strum(notes, opts)
   return finish(out)
 end
 
-local function arp_order(chord, mode)
-  local seq = {}
-  if mode == "played" then
-    for i, n in ipairs(chord) do
-      seq[i] = n
-    end
-    return seq
-  end
-  local asc = {}
-  for i, n in ipairs(chord) do
-    asc[i] = n
-  end
-  table.sort(asc, function(a, b) return a.pitch < b.pitch end)
-  if mode == "down" then
-    for i = #asc, 1, -1 do
-      seq[#seq + 1] = asc[i]
-    end
-  elseif mode == "updown" then
-    for _, n in ipairs(asc) do
-      seq[#seq + 1] = n
-    end
-    for i = #asc - 1, 2, -1 do
-      seq[#seq + 1] = asc[i]
-    end
-  else
-    seq = asc
-  end
-  return seq
-end
-
 --- Play each chord as a broken chord: one note every `step` beats (default
 --- 0.25) for as long as the chord lasts, each `gate` of a step long (default
 --- 1). `mode` is "up" (the default), "down", "updown" (up, then down without
@@ -305,27 +273,15 @@ end
 --- chord began, as they were played). A lone note stays as it is.
 function M.arpeggiate(notes, opts)
   opts = opts or {}
-  local step, gate, mode = opts.step or 0.25, opts.gate or 1, opts.mode or "up"
-  local out = {}
-  for _, chord in ipairs(M.chords(notes, opts.tolerance)) do
-    if #chord < 2 then
-      out[#out + 1] = chord[1]
-    else
-      local finish_at = -math.huge
-      for _, n in ipairs(chord) do
-        finish_at = math.max(finish_at, n.start + n.length)
-      end
-      local seq = arp_order(chord, mode)
-      local i, t = 0, chord.start
-      while t < finish_at - EPS do
-        local src = seq[i % #seq + 1]
-        local n = copy(src)
-        n.meta = deep(src.meta)
-        n.start, n.length = t, math.min(step * gate, finish_at - t)
-        out[#out + 1] = n
-        i, t = i + 1, chord.start + (i + 1) * step
-      end
-    end
+  -- The rule is the core's `arpeggiate` modifier (`paw.notes.arpeggiate`).
+  local out = paw.notes.arpeggiate(notes, {
+    step = opts.step or 0.25,
+    gate = opts.gate or 1,
+    mode = opts.mode or "up",
+    together = opts.tolerance or 1 / 16,
+  })
+  for _, n in ipairs(out) do
+    n.meta = deep(n.meta)
   end
   return finish(out)
 end

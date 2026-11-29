@@ -82,9 +82,6 @@ pub(crate) struct Document {
     /// The kinds of split, with those that extensions defined
     /// (`paw.chain.define_kind`). Not part of the project.
     pub(super) split_kinds: crate::model::chain::SplitKinds,
-    /// The kinds of modifier of a stack (`model/modifiers.rs`). Not part
-    /// of the project.
-    pub(super) modifier_kinds: crate::model::modifiers::ModKinds,
     /// Change notifications waiting to be delivered to Lua.
     pub events: Vec<ModelEvent>,
     pub warnings: Vec<String>,
@@ -113,7 +110,6 @@ impl Document {
             next_id: MASTER_ID + 1,
             kinds: KindBook::default(),
             split_kinds: crate::model::chain::SplitKinds::builtin(),
-            modifier_kinds: crate::model::modifiers::builtin_kinds(),
             events: Vec::new(),
             warnings: Vec::new(),
         }

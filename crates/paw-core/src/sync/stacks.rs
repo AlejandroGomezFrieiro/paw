@@ -44,7 +44,7 @@ impl Results {
         let mut keys = Vec::with_capacity(clip.stack.0.len());
         let mut key = first;
         for (at, entry) in clip.stack.0.iter().enumerate().filter(|(_, m)| m.is_on()) {
-            key = key.then(entry);
+            key = key.then(entry, kinds);
             keys.push((at, key));
         }
         // Start after the last entry whose result is kept.

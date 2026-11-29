@@ -1021,11 +1021,18 @@
     "description": "One kind as `paw.api.kinds_list` gives it.",
     "properties": {
       "family": {
-        "description": "The family: `stream`, `clip`, `part` or `meta`.",
+        "description": "The family: `stream`, `clip`, `part`, `meta` or `modifier`.",
         "type": "string"
       },
       "gives": {
         "description": "The stream that the clips of a clip kind give to their lane.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "main": {
+        "description": "The value of a modifier kind that `+ -` change.",
         "type": [
           "string",
           "null"
@@ -1052,7 +1059,7 @@
         "type": "string"
       },
       "version": {
-        "description": "The version of the data of a `meta` key.",
+        "description": "The version of the data of a `meta` key or of a modifier kind.",
         "format": "uint32",
         "minimum": 0,
         "type": [
@@ -1265,7 +1272,7 @@
     "description": "One modifier of a clip's stack: its kind, its values, whether it is off,\nthe beats that it changes, and the version of its values.",
     "properties": {
       "kind": {
-        "description": "`transpose`, `velocity`, or a kind of an extension.",
+        "description": "A built-in kind (`transpose`, `velocity`, `quantize`, `length`,\n`humanize`, `range`, `delay`, `chance`, `arpeggiate`), or a kind of\nan extension.",
         "type": "string"
       },
       "off": {

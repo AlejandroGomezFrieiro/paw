@@ -210,11 +210,24 @@ The clips of a link share their notes and their controller moves, so an edit of 
 
 ### Modifiers of a clip
 
-A MIDI clip has a list of modifiers that change what it plays without a change of its notes. The list is the stack of the clip, and paw runs its entries from the first to the last, each on what the entry before it gives. Each clip of a link has its own stack, so one copy of a riff can play it a third higher while all the copies keep one set of notes. paw has two kinds of modifier, `transpose` and `velocity`, and an extension can add more.
+A MIDI clip has a list of modifiers that change what it plays without a change of its notes. The list is the stack of the clip, and paw runs its entries from the first to the last, each on what the entry before it gives. Each clip of a link has its own stack, so one copy of a riff can play it a third higher while all the copies keep one set of notes. paw has the kinds of modifier in the table below, and an extension can add more.
 
-- `transpose` moves each note by `semitones`, and a note that it takes below 0 or above 127 does not play.
-- `velocity` adds `add` to the velocity of each note, and the velocity stays in 1 to 127.
-- Each value is a whole number from -127 to 127.
+Each kind has values with a name. The first value in the table is the main value, which `:clip.stack add quantize 0.5` sets when you give one bare value. A value that you leave out has its default, which is in parentheses.
+
+| Kind | Values | Effect |
+| --- | --- | --- |
+| `transpose` | `semitones` (0), a whole number from -127 to 127 | Moves each note. A note that it takes below 0 or above 127 doesn't play. |
+| `velocity` | `add` (0) from -127 to 127, `scale` (100) in percent from 0 to 400, `curve` (0) from -100 to 100, `fixed` (0) from 0 to 127 | With `fixed` above 0, each note has that velocity. Else the velocity goes through the curve, then the scale, and then `add` is added. A curve above 0 makes the soft notes louder. The velocity stays in 1 to 127. |
+| `quantize` | `strength` (1) from 0 to 1, `grid` (0.25) in beats, `swing` (0) from 0 to 1, `lengths` (false) | Moves each start toward the grid, as `:quantize` does. `swing` makes every second line of the grid later by that part of a step, and `lengths` puts the lengths on the grid too. |
+| `length` | `factor` (1) from 0.01 to 16, `legato` (false) | Multiplies each length. With `legato`, each note is first held until the next note starts. |
+| `humanize` | `time` (0.02) in beats, `velocity` (8), `length` (0) as a part of the length, `seed` (1) | Moves each start, velocity and length by a random amount up to the value, either way. The same seed gives the same notes each time. |
+| `range` | `low` (0), `high` (127), `mode` (`fold`) | Keeps the notes from `low` to `high`. `fold` moves the other notes by octaves into the range, and `drop` doesn't play them. |
+| `delay` | `beats` (0) from -16 to 16 | Moves the notes and the controller moves later, or earlier below 0. |
+| `chance` | `percent` (100), `seed` (1) | Plays each note with that chance. The same seed plays the same notes each time. |
+| `arpeggiate` | `step` (0.25) in beats, `mode` (`up`), `gate` (1), `together` (1/16) in beats | Plays each chord as a broken chord, a note each step while the chord lasts, each note `gate` of a step long. `mode` is `up`, `down`, `updown` or `played`. A chord is the notes that start within `together` of its first note, and a note alone stays as it is. |
+
+A value outside its range, or a name that the kind doesn't have, is refused with a message that says what the kind takes.
+
 - An entry that is off changes nothing, and it stays in the stack.
 - An entry of a kind that no loaded extension defines lets the notes through as they are, and paw says so in a message. It plays again when you load the extension.
 
@@ -235,8 +248,8 @@ The commands work on the clip under the cursor, and each one is one undo step th
 
 `:clip.render` takes the entries from the top of the stack. It refuses a range that doesn't start at 1, and the message asks you to move the entry to the top with `:clip.stack move`. It also refuses a linked clip, because the notes of a link are shared, and an entry of a kind that can't run.
 
-- The modifiers change what plays: the sound and `:export` to a sound file. `:export` to a MIDI file, the chord names and the piano roll read the notes through the `transpose` and `velocity` entries at the top of the stack. An entry that is off doesn't end that top part.
-- The label of the clip shows the entries that are on after its name, as in `riff ≡ +3 v-10`. A kind of an extension shows as `?`, and more than three entries show as `ƒ4`. `K` says them, for example `plays with transpose +3, velocity -10`.
+- The modifiers change what plays: the sound and `:export` to a sound file. `:export` to a MIDI file, the chord names and the piano roll read the notes through the `transpose` entries and the `velocity` entries that only `add` at the top of the stack. An entry that is off doesn't end that top part.
+- The label of the clip shows the entries that are on after its name, as in `riff ≡ +3 v-10 q16`. A kind of an extension shows as `?`, and more than three entries show as `ƒ4`. `K` says them, for example `plays with transpose +3, quantize 1/16 swing 20%`.
 - The piano roll shows the notes of the clip at the pitches they play. See [The piano roll](piano-roll.md#what-the-view-shows).
 - `&`, `y`, `p` and `S` keep the stack in the copy and in each half. `J` keeps the sound of the joined clips, because it moves the notes of a clip with another stack than the first clip by the difference. It refuses a clip whose stack has a kind of an extension, and the message asks you to render that clip first.
 - The stack is in the entry of the clip in the `take.json` of its lane, as `"modifiers": [{ "kind": "transpose", "params": { "semitones": 3 } }]`. See [Project files](project-files.md#the-project-folder).

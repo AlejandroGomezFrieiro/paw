@@ -6,6 +6,7 @@ use mlua::{Lua, Table, Value as LuaValue};
 use serde_json::Value;
 
 use super::{LuaResult, Shared, from_lua, to_lua};
+use crate::model::modifiers::{Builtin, Columns, ModImpl, ModKind, Modifier, Placed, QuantizeOptions, quantize, run};
 
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
     define! { lua, api, shared;
@@ -23,6 +24,51 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @return {types.KindInfo}
         fn kinds_list(lua, sh, family => Option<String>) {
             to_lua(lua, &sh.session.borrow().doc.kinds.list(family.as_deref()).lua()?)
+        }
+        // --- modifiers ---
+        // The entry `entry` of a modifier stack in words, when its kind is
+        // built in: `short` for the label of a clip (`q16`), `long` for `K`
+        // and `:clip.stack` (`quantize 1/16 60%`). Nil for a kind of an
+        // extension, or for values that the kind doesn't take.
+        // @type function(entry: types.Modifier): types.ModifierWords
+        fn modifier_words(lua, sh, entry => LuaValue) {
+            let entry: Modifier = from_lua(lua, entry)?;
+            let session = sh.session.borrow();
+            let Some(ModImpl::Builtin(which)) = session.doc.kinds.modifiers.get(&entry.kind) else {
+                return Ok(LuaValue::Nil);
+            };
+            match Builtin::read(*which, &entry.params) {
+                Ok(builtin) => to_lua(lua, &serde_json::json!({ "short": builtin.short(), "long": builtin.long() })),
+                Err(_) => Ok(LuaValue::Nil),
+            }
+        }
+        // Run the built-in modifier kind `kind` with `params` over notes
+        // given as columns: `start`, `length`, `pitch` and `velocity`, one
+        // number for each note. Gives the notes after it as columns, with
+        // `from`: for each note, the place of the note that it comes from.
+        // `paw.notes.quantize`, `humanize` and `arpeggiate` call it, so that
+        // a key and a stack move the notes by one rule.
+        // @type function(kind: string, params: types.Meta, columns: types.ModifierColumns): types.ModifierColumns
+        fn modifier_run(lua, sh, (kind, params, columns) => (String, LuaValue, LuaValue)) {
+            let kind: ModKind = kind.parse().map_err(anyhow::Error::from).lua()?;
+            let params: Value = if params.is_nil() { Value::Null } else { from_lua(lua, params)? };
+            let columns: Columns = from_lua(lua, columns)?;
+            let Some(ModImpl::Builtin(which)) = sh.session.borrow().doc.kinds.modifiers.get(&kind).cloned() else {
+                return Err(mlua::Error::runtime(format!("`{kind}` is not a built-in kind of modifier")));
+            };
+            to_lua(lua, &run(which, &params, &columns).map_err(anyhow::Error::from).lua()?)
+        }
+        // Quantize notes given as columns of `start` and `length`, by the
+        // rule of the `quantize` modifier: `opts` has its values (`grid`,
+        // `strength`, `swing`, `lengths`), `offset` (beats to add to a start
+        // to find its place on the grid) and `within` (the length of the
+        // clip that the notes stay inside). An `offset` column gives each
+        // note its own offset. Gives the new starts and lengths.
+        // @type function(columns: types.PlacedColumns, opts?: types.Meta): types.PlacedColumns
+        fn notes_quantize(lua, _sh, (columns, opts) => (LuaValue, LuaValue)) {
+            let placed: Placed = from_lua(lua, columns)?;
+            let opts: QuantizeOptions = if opts.is_nil() { QuantizeOptions::default() } else { from_lua(lua, opts)? };
+            to_lua(lua, &quantize(&placed, opts).map_err(anyhow::Error::from).lua()?)
         }
         // Check a stream type `{ base, props }` against its stream kind. The
         // error names a property that the kind does not take.

@@ -225,6 +225,8 @@ local record api
    midi_send: function(part: integer, event: types.MidiEvent)
    midi_test_ports: function(ports: {string})
    midi_ump: function(event: types.MidiEvent): {integer}
+   modifier_run: function(kind: string, params: types.Meta, columns: types.ModifierColumns): types.ModifierColumns
+   modifier_words: function(entry: types.Modifier): types.ModifierWords
    nest_add: function(opts?: types.NestOptions): integer
    nest_beat: function(clip: integer, beat: number): number
    nest_export: function(id: integer, dir: string): types.NestExported
@@ -251,6 +253,7 @@ local record api
    nest_unique: function(clip: integer): integer
    note_off: function(part: integer, pitch?: integer)
    note_on: function(part: integer, pitch: integer, velocity?: number, attr?: types.NoteAttr)
+   notes_quantize: function(columns: types.PlacedColumns, opts?: types.Meta): types.PlacedColumns
    notes_set: function(columns: types.NoteColumns)
    now: function(): number
    part_add: function(opts?: types.PartOptions): integer
