@@ -2561,15 +2561,21 @@ paw.command(
     if not (place and place.device and from and to) then
       return paw.notify("usage: :mod.bake [from to] in beats, on a device; with no beats, the loop", "warn")
     end
-    local baked = 0
+    local baked, params, order = 0, {}, {}
     for _, source in ipairs(paw.chain.sources(owner())) do
       for _, link in ipairs(source.split.links or {}) do
         if link.source == source.id and link.device == place.node.id then
-          if not try(function() paw.chain.bake(owner(), source.id, link.device, link.param, from, to) end) then
-            return
-          end
           baked = baked + 1
+          if not params[link.param] then
+            params[link.param] = true
+            order[#order + 1] = link.param
+          end
         end
+      end
+    end
+    for _, param in ipairs(order) do
+      if not try(function() paw.chain.bake(owner(), place.node.id, param, from, to) end) then
+        return
       end
     end
     if baked == 0 then

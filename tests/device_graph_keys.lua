@@ -1087,11 +1087,9 @@ end
 
 --- The values of the lane `lane` at the beats `beats`, at 64 points a beat.
 local function lane_at(lane, beats)
-  local points, out = api.lane_points(lane), {}
+  local out = {}
   for i, beat in ipairs(beats) do
-    local point = points[beat * 64 + 1]
-    eq(point[1], beat, "a point at beat " .. beat)
-    out[i] = math.floor(point[2] * 1000 + 0.5) / 1000
+    out[i] = math.floor(api.lane_value_at(lane, beat) * 1000 + 0.5) / 1000
   end
   return out
 end
@@ -1123,4 +1121,60 @@ test(":mod.bake of two sources on one parameter writes their sum, and one u take
   eq(lane_at(lane, { 0, 0.25, 0.5 }), { 9.6, 18.6, 9.6 }, "6 dB, plus 3.6 dB of the macro, plus 9 dB of LFO at its top")
   keys("u")
   eq({ #root_of(t).links, #api.lane_list(t.id), api.device_get(device).params.drive }, { 2, 0, 6 }, "one u brings both links back")
+end)
+
+test(":mod.bake leaves a smooth or a held lane as it played outside the stretch", function()
+  for _, shape in ipairs({ "smooth", "hold" }) do
+    T.start()
+    local t, device, lfo = drive_with_lfo("Lead " .. shape)
+    local lane = api.lane_add(t.id, {
+      target = "param",
+      device = device,
+      param = "drive",
+      points = { { 0, 0 }, { 5, 18 }, { 8, 36 } },
+    })
+    api.lane_set_shapes(lane, { { beat = 0, shape = shape, tension = 0 }, { beat = 5, shape = shape, tension = 0 } })
+    api.chain_link({ part = t.id }, lfo, device, "drive", 0.25)
+    local outside = { 1, 2, 3, 3.9, 6.1, 7, 7.9 }
+    local before = {}
+    for i, beat in ipairs(outside) do
+      before[i] = api.lane_value_at(lane, beat)
+    end
+    open(t)
+    keys(":mod.bake 4 6<CR>")
+    for i, beat in ipairs(outside) do
+      T.near(api.lane_value_at(lane, beat), before[i], 1e-9, "a " .. shape .. " lane at beat " .. beat)
+    end
+  end
+end)
+
+test(":mod.bake sums the links of a parameter before it keeps the sum in its range, as the song plays", function()
+  T.start()
+  local t = part_with("Bass", { "saturation" })
+  local h = { part = t.id }
+  local device = api.part_get(t.id).devices[1]
+  api.lane_add(t.id, { target = "param", device = device, param = "drive", points = { { 0, 35 }, { 8, 35 } } })
+  for _, depth in ipairs({ 5 / 36, -5 / 36 }) do
+    local macro = api.chain_macro_add(h, nil, "Macro")
+    api.chain_set(h, macro, { value = 1 })
+    api.chain_link(h, macro, device, "drive", depth)
+  end
+  open(t)
+  keys(":mod.bake 0 4<CR>")
+  local lane = api.lane_list(t.id)[1].id
+  for _, beat in ipairs({ 0, 2, 4 }) do
+    T.near(api.lane_value_at(lane, beat), 35, 1e-9, "35 dB, plus 5 dB, less 5 dB at beat " .. beat)
+  end
+end)
+
+test(":mod.bake refuses a lane that is off, and says why", function()
+  T.start()
+  local t, device, lfo = drive_with_lfo("Keys")
+  local lane = api.lane_add(t.id, { target = "param", device = device, param = "drive", points = { { 0, 6 } } })
+  api.lane_set(lane, { enabled = false })
+  api.chain_link({ part = t.id }, lfo, device, "drive", 0.25)
+  open(t)
+  keys(":mod.bake 0 4<CR>")
+  eq(message(), "the lane of `drive` is off: turn it on or remove it, then bake", "the message says what to do")
+  eq(#root_of(t).links, 1, "and the link stays")
 end)

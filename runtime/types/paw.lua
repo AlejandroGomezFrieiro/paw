@@ -1702,16 +1702,18 @@ function paw.chain.add_modulator(h, split, kind, values) end
 ---@param split any
 function paw.chain.apply_rack(h, split) end
 
---- Write the link of the source `source` to `param` of `device` into an
---- automation lane from beat `from` to beat `to`, and remove the link, as
---- one undo step. A follower and a MIDI source are refused.
+--- Write the links to `param` of `device` into its automation lane from
+--- beat `from` to beat `to`, and remove them, as one undo step: each link
+--- to the parameter, or only the link of `source`. The links add to what
+--- the lane plays, and their sum stays in the range of the parameter. A
+--- follower and a MIDI source are refused.
 ---@param h any
----@param source any
 ---@param device any
 ---@param param any
 ---@param from any
 ---@param to any
-function paw.chain.bake(h, source, device, param, from, to) end
+---@param source any
+function paw.chain.bake(h, device, param, from, to, source) end
 
 --- Let a chain have a split of a new kind, for an extension: `spec` gives
 --- the fewest (`min`) and the most (`max`) branches, and how many a new
@@ -11181,17 +11183,20 @@ function paw.api.chain_macro_add(owner, split, name) end
 ---@param owner any
 function paw.api.chain_meters(owner) end
 
---- Write the link of a macro, an LFO or a random source to a parameter
---- into an automation lane of the parameter from beat `from` to beat
---- `to`, and remove the link, as one undo step. A follower and a MIDI
---- source move with what plays, so they are refused.
+--- Write the links of macros, LFOs and random sources to the parameter
+--- `param` of `device` into its automation lane from beat `from` to
+--- beat `to`, and remove them, as one undo step: each link to the
+--- parameter, or only the link of `source`. The links add to what the
+--- lane plays, and their sum stays in the range of the parameter, as
+--- while the song plays. A follower and a MIDI source move with what
+--- plays, so they are refused, and so is a lane that is off.
 ---@param owner any
----@param source integer
 ---@param device integer
 ---@param param string
 ---@param from number
 ---@param to number
-function paw.api.chain_mod_bake(owner, source, device, param, from, to) end
+---@param source integer?
+function paw.api.chain_mod_bake(owner, device, param, from, to, source) end
 
 --- Add a modulator of `kind` to a split, or (nil) to the root of the
 --- chain, as one undo step: `lfo`, `follower`, `midi`, `random`, or

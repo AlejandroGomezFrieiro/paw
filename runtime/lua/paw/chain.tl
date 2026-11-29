@@ -293,12 +293,15 @@ function Chain.sources(h: types.ChainOwner): {Chain.Source}
   return out
 end
 
---- Write the link of the source `source` to `param` of `device` into an
---- automation lane from beat `from` to beat `to`, and remove the link, as
---- one undo step. A follower and a MIDI source are refused.
-function Chain.bake(h: types.ChainOwner, source: integer, device: integer, param: string, from: number, to: number): Chain.Done
-  api.chain_mod_bake(h, source, device, param, from, to)
-  return done(string.format("baked %s into the lane of %s.%s", name_of(h, source), name_of(h, device), param))
+--- Write the links to `param` of `device` into its automation lane from
+--- beat `from` to beat `to`, and remove them, as one undo step: each link
+--- to the parameter, or only the link of `source`. The links add to what
+--- the lane plays, and their sum stays in the range of the parameter. A
+--- follower and a MIDI source are refused.
+function Chain.bake(h: types.ChainOwner, device: integer, param: string, from: number, to: number, source?: integer): Chain.Done
+  api.chain_mod_bake(h, device, param, from, to, source)
+  local what = source and name_of(h, source) or "the links"
+  return done(string.format("baked %s into the lane of %s.%s", what, name_of(h, device), param))
 end
 
 --- Link the macro or the modulator `macro` to the parameter `param` of

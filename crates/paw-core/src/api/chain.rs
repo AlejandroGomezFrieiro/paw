@@ -199,16 +199,20 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let name = opts.name.unwrap_or_default();
             sh.session.borrow_mut().doc.chain_modulator_add(owner, split.map(node), &kind, &name, values).map(NodeId::get).lua()
         }
-        // Write the link of a macro, an LFO or a random source to a parameter
-        // into an automation lane of the parameter from beat `from` to beat
-        // `to`, and remove the link, as one undo step. A follower and a MIDI
-        // source move with what plays, so they are refused.
+        // Write the links of macros, LFOs and random sources to the parameter
+        // `param` of `device` into its automation lane from beat `from` to
+        // beat `to`, and remove them, as one undo step: each link to the
+        // parameter, or only the link of `source`. The links add to what the
+        // lane plays, and their sum stays in the range of the parameter, as
+        // while the song plays. A follower and a MIDI source move with what
+        // plays, so they are refused, and so is a lane that is off.
         // @param owner types.ChainOwner
+        // @param source? integer
         // @return nil
-        fn chain_mod_bake(lua, sh, (owner, source, device, param, from, to) => (LuaValue, Id, Id, String, f64, f64)) {
+        fn chain_mod_bake(lua, sh, (owner, device, param, from, to, source) => (LuaValue, Id, String, f64, f64, Option<Id>)) {
             let owner = owner_of(lua, owner)?;
             let mut session = sh.session.borrow_mut();
-            session.mod_bake(owner, node(source), device.into(), &param, from, to).lua()
+            session.mod_bake(owner, device.into(), &param, (from, to), source.map(node)).lua()
         }
         // Link a macro or a modulator to a parameter of a device in its
         // split, with a depth from -1 to 1; no depth removes the link. One
