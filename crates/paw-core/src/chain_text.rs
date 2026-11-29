@@ -226,7 +226,7 @@ impl Session {
     /// The chain of `owner` as a document, with the `rev` in its header.
     fn chain_document(&self, owner: OwnerRef, schema: &Schema) -> Result<Document> {
         let part = self.doc.project.owner(owner).with_context(|| format!("no {owner}"))?;
-        let mut document = print::document(&part.name, part.chain.as_deref().map(|chain| &chain.root), &part.devices, schema);
+        let mut document = print::document(&part.name, part.chain().map(|chain| &chain.root), part.devices(), schema);
         let rev = rev(&document);
         document.header.fields.push(print::field("rev", Value::Text(rev)));
         Ok(document)
@@ -279,8 +279,8 @@ impl Session {
             return Ok(report);
         }
         let part = self.doc.project.owner(owner).with_context(|| format!("no {owner}"))?;
-        let devices = part.devices.clone();
-        let (chain, ids) = (part.chain.clone(), part.device_ids());
+        let devices = part.devices().to_vec();
+        let (chain, ids) = (part.chain().cloned(), part.device_ids());
         let doc = &mut self.doc;
         let chain_now = match chain {
             Some(chain) => (*chain).clone(),
