@@ -25,6 +25,8 @@ mod audio;
 mod automation;
 mod chains;
 mod clips;
+#[cfg(test)]
+mod compose;
 mod devices;
 mod items;
 mod mapper;

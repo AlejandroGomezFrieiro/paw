@@ -25,6 +25,8 @@ use serde_json::{Map, Value};
 mod clips;
 pub mod chain;
 mod custom;
+#[cfg(test)]
+pub(crate) mod graph;
 pub mod ids;
 pub(crate) use ids::{LaneId, TakeId};
 mod lanes;
