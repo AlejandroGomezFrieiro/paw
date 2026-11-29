@@ -333,6 +333,20 @@ impl Kernel {
         crate::chain_schema::json(&self.shared.session.borrow())
     }
 
+    /// Run a verb of `paw chain` that needs the kernel (`print`, `lint`,
+    /// `apply`, ...) for `request`, the JSON that `paw.chain_cli` reads.
+    /// Gives the text to print and the exit code.
+    pub fn chain_tool(&mut self, request: &str) -> Result<(String, i32)> {
+        self.reactor().begin(self.shared.clock.now());
+        let result = self
+            .lua
+            .load("return require('paw.chain_cli').run(...)")
+            .set_name("=paw chain")
+            .call::<(String, i32)>(request.to_owned());
+        self.close_turn();
+        result.map_err(lua_error)
+    }
+
     /// Run a Lua file with `...` set to `args`.
     pub fn run_file(&mut self, path: &Path, args: Vec<String>) -> Result<()> {
         let code =

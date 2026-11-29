@@ -366,7 +366,7 @@ mods
 
 ### `checks`
 
-`checks` holds claims about the sound of the chain, which a host can measure. It goes at the top level, after the chain.
+`checks` holds claims about the sound of the chain, which a host can measure. It goes at the top level, after the chain. paw measures them with `paw chain test` (see [the programs and their options](programs.md#the-checks-that-paw-measures)).
 
 ```chain
 chain 1
@@ -609,8 +609,32 @@ A diagnostic gives the line and the column of the problem, its code, and a messa
 | `E216` | Error | Two store wires into one lane. |
 | `E217` | Error | Wires that make a cycle. |
 | `E218` | Error | A port or a parameter that the kind of the node does not have, such as `#3.side` when node 3 has no output `side`. |
-| `W301` | Warning | A kind with an open prefix that the schema does not have, such as a plugin that is not installed. |
 | `W302` | Warning | A lane or an outside end that the context does not have, or a text with no context. Its type is not checked. |
+
+## Lints
+
+A lint finds a text that is allowed but is often a mistake. Lints run only on a text with no error, and each one is a warning or a hint. Many have a fix, a change of the text that a tool can make for you. The traits, the fills and the branch levels of the [schema](chain-schema.md) and the silent ends of the context tell the lints what each kind does.
+
+| Code | Severity | Problem | Fix |
+| --- | --- | --- | --- |
+| `L001` | Warning | A split with one branch, which a rack says the same as. | Make it the split kind of one branch of the schema, when the split and its branch set no field. |
+| `L002` | Warning | A container with nothing in it. | Remove it. |
+| `L003` | Warning | Two or more branches of a split that adds its branches, each at 0 dB, so the sum is louder than each branch. | Set the level of each branch so that the sum stays as loud as one branch: `-6dB` for two branches. |
+| `L004` | Hint | A field at the default of its parameter. The formatter leaves it out too. | Remove the field. |
+| `L005` | Warning | A gate after a distortion, with no key, so it opens on the noise of the distortion. | Set the key of the gate to `@in`. |
+| `L006` | Hint | A limiter with nodes after it in its chain, which can raise the peaks again. | None. |
+| `L007` | Warning | A key from an outside end that gives no sound now. | None. |
+| `L008` | Warning | A parameter that its kind must have, such as an input of a template, with no value. | None. |
+| `L009` | Warning | A kind with an open prefix that the schema does not have, such as a plugin that is not installed. Its fields stay as they are written, with no check. | None. |
+| `L010` | Hint | A device that looks ahead in one branch of a split. Each branch then waits for it. | None. |
+
+A comment `-- allow` with one or more codes turns lints off. At the end of the line of an item, or on a comment line just before it, it turns them off for that line. On the header line, it turns them off for the whole text.
+
+```chain
+chain 1 -- allow L006
+limiter #1 ceiling=-2dB
+compressor #2 ratio=4 -- allow L004
+```
 
 A diagnostic looks like this:
 

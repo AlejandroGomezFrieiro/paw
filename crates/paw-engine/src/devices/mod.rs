@@ -57,13 +57,14 @@ pub fn register(registry: &mut Registry) {
         |_| Box::new(fx::Gain::new()),
     );
     // The mixing effects: each with a face that answers scripts.
-    effect(registry, "eq", "EQ", eq::params(), eq::make);
+    effect(registry, "eq", "EQ", eq::params(), eq::make, &[]);
     effect(
         registry,
         "meter",
         "Meter",
         meter::meter_params(),
         meter::meter,
+        &[],
     );
     effect(
         registry,
@@ -71,6 +72,7 @@ pub fn register(registry: &mut Registry) {
         "Tuner",
         meter::tuner_params(),
         meter::tuner,
+        &[],
     );
     effect(
         registry,
@@ -78,6 +80,7 @@ pub fn register(registry: &mut Registry) {
         "Delay",
         modulation::delay_params(),
         modulation::delay,
+        &[],
     );
     effect(
         registry,
@@ -85,6 +88,7 @@ pub fn register(registry: &mut Registry) {
         "Chorus",
         modulation::chorus_params(),
         modulation::chorus,
+        &[],
     );
     effect(
         registry,
@@ -92,6 +96,7 @@ pub fn register(registry: &mut Registry) {
         "Flanger",
         modulation::flanger_params(),
         modulation::flanger,
+        &[],
     );
     effect(
         registry,
@@ -99,6 +104,7 @@ pub fn register(registry: &mut Registry) {
         "Phaser",
         modulation::phaser_params(),
         modulation::phaser,
+        &[],
     );
     effect(
         registry,
@@ -106,14 +112,16 @@ pub fn register(registry: &mut Registry) {
         "Tremolo",
         modulation::tremolo_params(),
         modulation::tremolo,
+        &[],
     );
-    effect(registry, "reverb", "Reverb", reverb::params(), reverb::make);
+    effect(registry, "reverb", "Reverb", reverb::params(), reverb::make, &[]);
     effect(
         registry,
         "utility",
         "Utility",
         utility::utility_params(),
         utility::utility,
+        &[],
     );
     effect(
         registry,
@@ -121,6 +129,7 @@ pub fn register(registry: &mut Registry) {
         "Saturation",
         utility::saturation_params(),
         utility::saturation,
+        &["audio-effect", "distortion"],
     );
     effect(
         registry,
@@ -128,6 +137,7 @@ pub fn register(registry: &mut Registry) {
         "Limiter",
         limiter::params(),
         limiter::make,
+        &["audio-effect", "limiter", "lookahead"],
     );
     effect(
         registry,
@@ -135,6 +145,7 @@ pub fn register(registry: &mut Registry) {
         "Compressor",
         dynamics::compressor_params(),
         dynamics::compressor,
+        &["audio-effect", "compressor"],
     );
     effect(
         registry,
@@ -142,19 +153,23 @@ pub fn register(registry: &mut Registry) {
         "Gate",
         dynamics::gate_params(),
         dynamics::gate,
+        &["audio-effect", "gate"],
     );
 }
 
-/// Register a built-in effect made with its [`panel::Face`].
+/// Register a built-in effect made with its [`panel::Face`], with the
+/// features that tell its job: CLAP's words, and `lookahead` for an effect
+/// that delays the sound to read it first.
 fn effect(
     registry: &mut Registry,
     kind: &str,
     name: &str,
     params: Vec<ParamInfo>,
     make: fn(f32) -> panel::Pair,
+    features: &[&str],
 ) {
     registry.register(Rc::new(panel::Factory {
-        info: DeviceInfo::builtin(kind, name, Category::Effect, params),
+        info: DeviceInfo::builtin(kind, name, Category::Effect, params).with_features(features),
         make,
     }));
 }

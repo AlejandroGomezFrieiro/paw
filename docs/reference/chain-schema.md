@@ -115,7 +115,7 @@ A host can also give a context for one text, which is a second JSON file. The co
 | `modulators` | A list of kinds | The kinds of modulator, which go in a `mods` block. |
 | `producers` | A list of kinds | The kinds of a `producer` line. A producer of tier `live` can also be an insert. |
 | `io` | A list of kinds | The kinds of an `io` line: the inputs and outputs of the host. |
-| `open_prefixes` | A list of texts | Prefixes of kinds that may be missing from the schema, such as the plugins of a format that are not installed. A missing kind with one of these prefixes gives the warning `W301`, and its fields are not checked. A missing kind without one gives the error `E201`. |
+| `open_prefixes` | A list of texts | Prefixes of kinds that may be missing from the schema, such as the plugins of a format that are not installed. A missing kind with one of these prefixes gives the warning `L009`, and its fields are not checked. A missing kind without one gives the error `E201`. |
 
 Each field but `chain_schema` can be left out, and it is then empty.
 
@@ -143,6 +143,8 @@ A kind of device, modulator, producer and input or output, and a role in `nodes`
 | `ports` | A list of ports | The inputs and outputs. When it is left out, the kind has the `default_ports` of the schema. |
 | `tier` | `live`, `kernel` or `bake` | When the kind runs: `live` as the host plays, `kernel` in the host as its source changes, or `bake` in a job whose result a lane keeps. The default is `live`. |
 | `converts` | `true` or `false` | A producer with one input and one output that turns one type of stream into another. The check accepts a wire between two types that a converter joins, because the host puts the converter on the wire. The default is `false`. |
+| `traits` | A list of texts | What the kind does to the sound, for the lints: `gate`, `distortion`, `limiter` and `lookahead`. A reader skips a word that it does not know. The default is an empty list. |
+| `fill` | A list of texts | The keys of the parameters that a line of the kind must set to work, such as the inputs of a template. A line that leaves one out gets the lint `L008`. |
 
 ## A port
 
@@ -163,6 +165,7 @@ A kind of device, modulator, producer and input or output, and a role in `nodes`
 | `branches` | `{ "min": n, "max": n }` | How many branches the split takes. A split with nodes and no `|` line has one branch. |
 | `params` | A list of parameters | The parameters of the split itself. |
 | `branch_params` | A list of parameters | The parameters of each branch, on its `|` line. |
+| `sum` | A text | The key of the branch parameter that sets the level of a branch, for a split that adds its branches together, such as `gain`. The lint `L003` reads it. Leave it out for a split that does not add its branches. |
 
 ## A parameter
 
@@ -215,7 +218,7 @@ The context of a text tells the check the type of each lane and outside end that
 | --- | --- | --- |
 | `chain_context` | A number | The version of the format, `2`. A reader refuses a version that it does not know. |
 | `lanes` | A list of lanes | The lanes of the part. Each has a `name`, which a wire writes in quotes, a `stream`, and the values of the properties of the stream in `props`. |
-| `outside` | A list of outside ends | The lanes and nodes of other parts. Each has a `path`, which a text writes after `@`. A lane has a `stream` and `props`. A node has `node`, its role, and `kind` for a producer or an input or output, and its ports come from the schema. |
+| `outside` | A list of outside ends | The lanes and nodes of other parts. Each has a `path`, which a text writes after `@`. A lane has a `stream` and `props`. A node has `node`, its role, and `kind` for a producer or an input or output, and its ports come from the schema. `silent` is `true` when the end gives no sound now, because its part is muted or nothing plays in it, and a key from it gets the lint `L007`. |
 
 ## Versions
 

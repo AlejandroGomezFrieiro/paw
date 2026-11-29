@@ -45,5 +45,9 @@ pub(crate) fn definitions() -> Map<String, Value> {
     // The words of a parameter of a Lua device (`dsp.lua`) and of a kind
     // of the chain language.
     generator.subschema_for::<chain_syntax::ParamSchema>();
+    // The tools of the chain language: a lint, an apply.
+    generator.subschema_for::<crate::chain_text::ChainLinted>();
+    generator.subschema_for::<crate::chain_text::ChainApplied>();
+    generator.subschema_for::<crate::chain_text::ChainApplyOptions>();
     generator.take_definitions(true)
 }

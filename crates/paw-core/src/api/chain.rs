@@ -380,6 +380,50 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 .collect();
             to_lua(lua, &list)
         }
+
+        // --- the text of a chain ---
+
+        // The chain of an owner as a text of the chain language (version 1,
+        // the inserts of its strip), with its `rev` in the header.
+        // @param owner types.ChainOwner
+        // @return string
+        fn chain_text(lua, sh, owner => LuaValue) {
+            let owner = owner_of(lua, owner)?;
+            sh.session.borrow().chain_text(owner).lua()
+        }
+        // Check and lint a text with paw's schema: its diagnostics, and its
+        // nodes for the lints of extensions (none when it has an error).
+        // @param text string
+        // @return types.ChainLinted
+        fn chain_lint(lua, sh, text => String) {
+            to_lua(lua, &sh.session.borrow().chain_lint(&text))
+        }
+        // A text in its one layout, with the fields in the order of paw's
+        // schema and no field at its default; nil and the diagnostics when
+        // the text has an error.
+        // @param text string
+        // @return string, {types.ChainDiagnostic}
+        fn chain_format(lua, sh, text => String) {
+            let schema = sh.session.borrow().chain_schema();
+            match chain_syntax::format_with(&text, &schema) {
+                Ok(formatted) => Ok((LuaValue::String(lua.create_string(&formatted)?), LuaValue::Nil)),
+                Err(found) => Ok((LuaValue::Nil, to_lua(lua, &crate::chain_text::diagnostics(&text, &found))?)),
+            }
+        }
+        // Apply a text to the chain of an owner as one undo step, and say
+        // what changed. A text with an error changes nothing. A text whose
+        // `rev` is not the chain now changes nothing unless `opts.force`.
+        // `opts.dry_run` says what would change and changes nothing.
+        // @param owner types.ChainOwner
+        // @param text string
+        // @param opts? types.ChainApplyOptions
+        // @return types.ChainApplied
+        fn chain_apply(lua, sh, (owner, text, opts) => (LuaValue, String, LuaValue)) {
+            let owner = owner_of(lua, owner)?;
+            let opts: crate::chain_text::ChainApplyOptions = options(lua, opts)?;
+            let applied = sh.session.borrow_mut().chain_apply(owner, &text, opts).lua()?;
+            to_lua(lua, &applied)
+        }
     }
     Ok(())
 }

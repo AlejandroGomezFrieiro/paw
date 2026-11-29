@@ -137,6 +137,7 @@ paw.registry = require("paw.registry")
 paw.kinds = require("paw.kinds")
 paw.meta = require("paw.meta")
 paw.store = require("paw.store")
+require("paw.chain_templates").provide()
 paw.ext = require("paw.ext")
 -- The part graph of a part: its head node, roles and wires (paw/graph.tl).
 paw.graph = require("paw.graph")

@@ -20,6 +20,18 @@ pub struct Span {
 pub enum Severity {
     Error,
     Warning,
+    /// A note that a tool shows less loudly than a warning.
+    Hint,
+}
+
+impl Severity {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warning => "warning",
+            Self::Hint => "hint",
+        }
+    }
 }
 
 /// The kind of a diagnostic. The code is stable: tools and tests match on
@@ -90,14 +102,34 @@ pub enum Code {
     /// A lane or a stream outside the text that the context of the host
     /// does not have, or no context: its type is not checked.
     UnknownOutside,
+    // The lints: the text is allowed, but it is often a mistake.
+    /// A split with one branch: a rack says the same.
+    OneBranch,
+    /// A container with nothing in it.
+    EmptyContainer,
+    /// The branches of a split that adds them all have a gain of 0 dB.
+    LoudSum,
+    /// A parameter set to its default.
+    DefaultValue,
+    /// A gate after a distortion, with no key.
+    GateAfterDistortion,
+    /// A limiter that is not the last node of its chain.
+    LimiterNotLast,
+    /// A key from an outside end that gives no sound.
+    SilentKey,
+    /// A parameter that the kind needs, such as an input of a template,
+    /// has no value.
+    NotFilled,
     /// A kind of plugin that the schema does not have: its fields stay as
     /// they are written, with no check.
     UnknownPlugin,
+    /// A device with look-ahead in one branch of a split.
+    LookaheadInBranch,
 }
 
 impl Code {
     /// Each code, in the order of the reference page.
-    pub const ALL: [Code; 29] = [
+    pub const ALL: [Code; 38] = [
         Self::MissingHeader,
         Self::Version,
         Self::Tab,
@@ -125,8 +157,17 @@ impl Code {
         Self::TwoStores,
         Self::Cycle,
         Self::UnknownPort,
-        Self::UnknownPlugin,
         Self::UnknownOutside,
+        Self::OneBranch,
+        Self::EmptyContainer,
+        Self::LoudSum,
+        Self::DefaultValue,
+        Self::GateAfterDistortion,
+        Self::LimiterNotLast,
+        Self::SilentKey,
+        Self::NotFilled,
+        Self::UnknownPlugin,
+        Self::LookaheadInBranch,
     ];
 
     /// The code as the diagnostics and the reference page write it.
@@ -159,26 +200,84 @@ impl Code {
             Self::TwoStores => "E216",
             Self::Cycle => "E217",
             Self::UnknownPort => "E218",
-            Self::UnknownPlugin => "W301",
             Self::UnknownOutside => "W302",
+            Self::OneBranch => "L001",
+            Self::EmptyContainer => "L002",
+            Self::LoudSum => "L003",
+            Self::DefaultValue => "L004",
+            Self::GateAfterDistortion => "L005",
+            Self::LimiterNotLast => "L006",
+            Self::SilentKey => "L007",
+            Self::NotFilled => "L008",
+            Self::UnknownPlugin => "L009",
+            Self::LookaheadInBranch => "L010",
         }
+    }
+
+    /// The code that `as_str` writes as `text`.
+    pub fn from_code(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|code| code.as_str() == text)
     }
 
     /// The severity of each diagnostic of this code.
     pub const fn severity(self) -> Severity {
         match self {
-            Self::UnknownPlugin | Self::UnknownOutside => Severity::Warning,
+            Self::DefaultValue | Self::LimiterNotLast | Self::LookaheadInBranch => Severity::Hint,
+            Self::UnknownOutside
+            | Self::OneBranch
+            | Self::EmptyContainer
+            | Self::LoudSum
+            | Self::GateAfterDistortion
+            | Self::SilentKey
+            | Self::NotFilled
+            | Self::UnknownPlugin => Severity::Warning,
             _ => Severity::Error,
         }
     }
 }
 
-/// One problem of a text, at its place.
+/// One problem of a text, at its place, and a change of the text that
+/// solves it when the crate knows one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Diagnostic {
     pub code: Code,
     pub message: String,
     pub span: Span,
+    pub fix: Option<Fix>,
+}
+
+/// A change of the text that solves a diagnostic: its title for a menu,
+/// and its edits. The edits do not overlap, and each one is a range of
+/// bytes of the text that the diagnostic came from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fix {
+    pub title: String,
+    pub edits: Vec<Edit>,
+}
+
+/// Puts `text` in place of the bytes `start..end`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Edit {
+    pub start: usize,
+    pub end: usize,
+    pub text: String,
+}
+
+impl Fix {
+    /// The text after the edits of the fix.
+    pub fn apply(&self, text: &str) -> String {
+        let mut edits: Vec<&Edit> = self.edits.iter().collect();
+        edits.sort_by_key(|edit| edit.start);
+        let mut out = String::with_capacity(text.len());
+        let mut at = 0;
+        for edit in edits {
+            out.push_str(&text[at..edit.start]);
+            out.push_str(&edit.text);
+            at = edit.end;
+        }
+        out.push_str(&text[at..]);
+        out
+    }
 }
 
 impl Diagnostic {
@@ -187,7 +286,13 @@ impl Diagnostic {
             code,
             message: message.into(),
             span,
+            fix: None,
         }
+    }
+
+    pub(crate) fn with_fix(mut self, title: impl Into<String>, edits: Vec<Edit>) -> Self {
+        self.fix = Some(Fix { title: title.into(), edits });
+        self
     }
 
     pub fn severity(&self) -> Severity {
@@ -202,10 +307,7 @@ impl Diagnostic {
 /// `line:column: error E202: message`, one diagnostic on one line.
 impl fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let severity = match self.severity() {
-            Severity::Error => "error",
-            Severity::Warning => "warning",
-        };
+        let severity = self.severity().as_str();
         write!(
             f,
             "{}:{}: {severity} {}: {}",

@@ -46,6 +46,10 @@ pub struct Outside {
     pub path: String,
     #[serde(flatten)]
     pub end: OutsideEnd,
+    /// The end gives no sound now: its part is muted, or nothing plays in
+    /// it. A key from it gets the lint L007.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
 }
 
 /// What an outside path names.

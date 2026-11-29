@@ -2,7 +2,7 @@
 
 <!-- tags: chain-lsp chain-language language-server neovim -->
 
-The guide shows you how to edit files of the [chain language](../reference/chain-language.md) in Neovim with `chain-lsp`, the language server of the language. The editor then shows the errors as you type, formats the file, completes the kinds and the parameters, and shows the range and the unit of a parameter. The guide assumes Neovim 0.11 or later. Another editor that speaks the Language Server Protocol takes the same command.
+The guide shows you how to edit files of the [chain language](../reference/chain-language.md) in Neovim with `chain-lsp`, the language server of the language. The editor then shows the errors and the lints as you type, offers the fixes of the lints, formats the file, completes the kinds and the parameters, and shows the range and the unit of a parameter. The guide assumes Neovim 0.11 or later. Another editor that speaks the Language Server Protocol takes the same command.
 
 1. Install the server. With Nix, run `nix build github:AlejandroGomezFrieiro/custom_daw#chain-lsp` and put `result/bin` on your `PATH`. With cargo, run `cargo install --path crates/chain-lsp` in a checkout of paw.
 2. Save the schema of your host in a file. The schema tells the server the kinds of device and their parameters. For paw, run the following command:
@@ -35,6 +35,7 @@ The guide shows you how to edit files of the [chain language](../reference/chain
    - `K` on a kind or a parameter shows what it takes.
    - `Ctrl-x Ctrl-o` in insert mode completes a kind, a parameter or a value.
    - `Ctrl-]` on `@1` or on `#1.ratio` goes to the line with `#1`.
+   - `gra` on a line with a warning or a hint offers the fix of its lint, for example "Remove the field" for a value at its default.
    - `:lua vim.lsp.buf.format()` writes the file in its one layout.
 
 ## Variations

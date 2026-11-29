@@ -116,7 +116,7 @@ fn fields(fields: &mut Vec<Field>, params: &[Param]) {
 }
 
 /// The default of a parameter, as a value of the language.
-fn default(param: &Param) -> Option<Value> {
+pub(crate) fn default(param: &Param) -> Option<Value> {
     match &param.value {
         ParamValue::Number { unit, default, .. } => {
             let value = (*default)?;

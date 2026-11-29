@@ -437,7 +437,7 @@ enum Start {
 }
 
 /// Why the kernel starts.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Purpose {
     /// A session, or a script (`-l`).
     Session,
@@ -445,6 +445,9 @@ enum Purpose {
     Doctor,
     /// `paw chain schema`: the kinds of device after the start, then exit.
     ChainSchema,
+    /// A verb of `paw chain` that `paw.chain_cli` runs after the start,
+    /// with the project open: the JSON of its request.
+    ChainTool(String),
 }
 
 /// Run the subcommands that need no kernel, or pick the options to start one.
@@ -466,6 +469,7 @@ fn dispatch(cli: Cli) -> Result<Start> {
         Some(Command::Chain { command: ChainCommand::Schema(schema) }) => {
             Start::Kernel(Box::new(schema.run), Purpose::ChainSchema)
         }
+        Some(Command::Chain { command }) => chain_tool(command)?,
         Some(Command::Ctl(call)) => {
             ctl(call)?;
             Start::Done(0)
@@ -703,12 +707,84 @@ fn open_and_feed(args: &args::Run, kernel: &mut Kernel) -> Result<()> {
     Ok(())
 }
 
+/// What a verb of `paw chain` that needs the kernel works on.
+#[derive(Default)]
+struct Tool {
+    verb: &'static str,
+    file: Option<PathBuf>,
+    project: Option<PathBuf>,
+    part: Option<String>,
+    check: bool,
+    force: bool,
+    dry_run: bool,
+}
+
+/// The start of a verb of `paw chain` that needs the kernel: the options
+/// of the kernel, and the request that `paw.chain_cli` reads.
+fn chain_tool(command: ChainCommand) -> Result<Start> {
+    let read = |file: &Path| -> Result<String> {
+        if file == Path::new("-") {
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
+            Ok(text)
+        } else {
+            std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))
+        }
+    };
+    let (tool, kernel) = match command {
+        ChainCommand::Schema(_) => unreachable!("dispatch starts the schema"),
+        ChainCommand::Print(c) => {
+            (Tool { verb: "print", project: Some(c.project), part: Some(c.part), ..Tool::default() }, c.kernel)
+        }
+        ChainCommand::Check(c) => (Tool { verb: "check", file: Some(c.file), ..Tool::default() }, c.kernel),
+        ChainCommand::Lint(c) => (Tool { verb: "lint", file: Some(c.file), ..Tool::default() }, c.kernel),
+        ChainCommand::Test(c) => (Tool { verb: "test", file: Some(c.file), ..Tool::default() }, c.kernel),
+        ChainCommand::Fmt(c) => (Tool { verb: "fmt", file: Some(c.file), check: c.check, ..Tool::default() }, c.kernel),
+        ChainCommand::Apply(c) => {
+            let tool = Tool {
+                verb: "apply",
+                file: Some(c.file),
+                project: Some(c.project),
+                part: Some(c.part),
+                force: c.force,
+                dry_run: c.dry_run,
+                ..Tool::default()
+            };
+            (tool, c.kernel)
+        }
+    };
+    let Tool { verb, file, project, part, check, force, dry_run } = tool;
+    let text = file.as_deref().map(read).transpose()?.unwrap_or_default();
+    let request = serde_json::json!({
+        "verb": verb,
+        "text": text,
+        "file": file.as_deref().map_or_else(String::new, |file| file.display().to_string()),
+        "part": part,
+        "json": kernel.json,
+        "check": check,
+        "force": force,
+        "dry_run": dry_run,
+    });
+    let run = args::Run {
+        project,
+        clean: kernel.clean,
+        no_plugins: kernel.no_plugins,
+        config: kernel.config,
+        ..args::Run::default()
+    };
+    Ok(Start::Kernel(Box::new(run), Purpose::ChainTool(request.to_string())))
+}
+
 fn run() -> Result<i32> {
     let (args, purpose) = match dispatch(Cli::parse())? {
         Start::Done(code) => return Ok(code),
         Start::Kernel(args, purpose) => (*args, purpose),
     };
     let schema_only = purpose == Purpose::ChainSchema;
+    let tool = match &purpose {
+        Purpose::ChainTool(request) => Some(request.clone()),
+        _ => None,
+    };
     if let Some(file) = &args.startuptime {
         startuptime::start(file);
     }
@@ -720,7 +796,7 @@ fn run() -> Result<i32> {
     let script = args.script_path();
     let script_args = args.script_args();
     // The schema needs no terminal, socket or sound: it starts as a script does.
-    let scripted = script.is_some() || schema_only;
+    let scripted = script.is_some() || schema_only || tool.is_some();
     if join_running(&args, scripted)? {
         return Ok(0);
     }
@@ -803,6 +879,9 @@ fn run() -> Result<i32> {
         // The rest of the start header: what only the runtime knows.
         kernel.eval("require('paw.logfile').header()", &[])?;
     }
+    if let Some(request) = &tool {
+        return run_tool(&args, &mut kernel, request);
+    }
     let _server = serve_listeners(&args, scripted, &mut kernel)?;
     startuptime::event("plugin notes, control socket");
     open_and_feed(&args, &mut kernel)?;
@@ -812,6 +891,17 @@ fn run() -> Result<i32> {
         return Ok(kernel.exit_code().unwrap_or(0));
     }
     kernel.run()
+}
+
+/// Run a verb of `paw chain` in the kernel, with the project of `args`
+/// open, and print what it gives.
+fn run_tool(args: &args::Run, kernel: &mut Kernel, request: &str) -> Result<i32> {
+    if args.project.is_some() {
+        open_and_feed(args, kernel)?;
+    }
+    let (out, code) = kernel.chain_tool(request)?;
+    print!("{out}");
+    Ok(code)
 }
 
 fn main() -> ExitCode {

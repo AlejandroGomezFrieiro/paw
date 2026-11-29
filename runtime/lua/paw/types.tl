@@ -607,6 +607,13 @@ local record types
     "off"
   end
 
+  --- How bad a diagnostic is: an error stops an apply.
+  enum ChainSeverity
+    "error"
+    "warning"
+    "hint"
+  end
+
   enum ControlType
     "cc"
     "bend"
@@ -700,6 +707,123 @@ local record types
     "s"
     "%"
     "st"
+  end
+
+  --- What `paw.api.chain_apply` did.
+  record ChainApplied
+    --- True when the chain changed.
+    applied: boolean
+    --- Each change, in words: `added compressor #24`, `changed #5 ratio 4 to 6`.
+    changes: {string}
+    --- The diagnostics of the text. An error stops the apply.
+    diagnostics: {ChainDiagnostic}
+    --- What the apply did, or why it changed nothing, in one line.
+    message: string
+    --- True when paw refused the text: it has an error, the `rev` of an
+    --- older chain, or a change that paw cannot make. Nothing changed.
+    refused: boolean
+    --- The `rev` of the chain after the apply.
+    rev: string
+    --- The text names a `rev` that is not the chain now: someone changed
+    --- the chain after the text was read.
+    stale: boolean
+  end
+
+  --- How `paw.api.chain_apply` applies a text.
+  record ChainApplyOptions
+    --- Say what would change, and change nothing.
+    dry_run: boolean
+    --- Apply even when the `rev` of the text is not the chain now.
+    force: boolean
+    --- Make each node of the text new, in place of the chain now: for a
+    --- text of another project, such as a template. Its `#id`s only name
+    --- the nodes for its links.
+    fresh: boolean
+  end
+
+  --- One line of the `checks` block: `gain pink -20dB = 0dB +- 1dB`.
+  record ChainCheck
+    --- `<`, `<=`, `=`, `>=` or `>`.
+    compare: string
+    expected: ChainCheckValue
+    line: integer
+    --- What is measured: each word and value before the comparison, as
+    --- the text writes it (`gain`, `pink`, `-20dB`).
+    subject: {string}
+    --- The line as the text writes it, without its comment.
+    text: string
+    tolerance: ChainCheckValue
+  end
+
+  --- A number of a check in its base unit (seconds for a time, decibels for
+  --- a gain), with the dimension of its unit, if it has one.
+  record ChainCheckValue
+    --- `gain`, `time`, `frequency`, `percent` or `pitch`.
+    dimension: string
+    value: number
+  end
+
+  --- One diagnostic of a text, as `paw.chain` and the command line give it.
+  --- Lines and columns count from 1, and a column counts characters.
+  record ChainDiagnostic
+    --- `E202`, `L004`, or the code of a lint of an extension.
+    code: string
+    column: integer
+    end_column: integer
+    end_line: integer
+    fix: ChainFix
+    line: integer
+    message: string
+    severity: ChainSeverity
+  end
+
+  --- Puts `text` in place of the text from `line`:`column` to
+  --- `end_line`:`end_column`, which are also the bytes `start` to `end`
+  --- (from 0).
+  record ChainEdit
+    column: integer
+    ["end"]: integer
+    end_column: integer
+    end_line: integer
+    line: integer
+    start: integer
+    text: string
+  end
+
+  --- A change of the text that solves a diagnostic.
+  record ChainFix
+    edits: {ChainEdit}
+    title: string
+  end
+
+  --- One node line of a text, as a lint of an extension reads it.
+  record ChainLintNode
+    --- The codes that `-- allow` turns off on the line of the node.
+    allow: {string}
+    column: integer
+    --- How many splits or strips hold the node: 0 at the top.
+    depth: integer
+    --- Each field of the line, its value as the text writes it.
+    fields: {string: string}
+    id: string
+    --- The kind of a device or a split, or the role word of a node line of
+    --- version 2 (`strip`, `bus`).
+    kind: string
+    line: integer
+    name: string
+    --- The index (from 1) of the node that holds it, if any.
+    parent: integer
+  end
+
+  --- What `paw.api.chain_lint` gives: the diagnostics of a text, and its
+  --- nodes for the lints of extensions. The nodes are empty when the text has
+  --- an error.
+  record ChainLinted
+    --- The lines of the `checks` block, for `paw chain test`. Empty when
+    --- the text has an error.
+    checks: {ChainCheck}
+    diagnostics: {ChainDiagnostic}
+    nodes: {ChainLintNode}
   end
 
   --- `paw.api.clip_get(id)` and each entry of `clip_list`, without the notes.
@@ -2482,7 +2606,8 @@ local record types
 
   --- What a render wrote (`render.rs`): `gain` in dB, `loudness` in LUFS,
   --- `elapsed` and `processing` in milliseconds; `left_out` names devices
-  --- that stopped during it, and modifiers that it played unchanged.
+  --- that stopped during it, and modifiers that it played unchanged;
+  --- `silenced` holds the devices that the engine silenced during it.
   record RenderResult
     path: string
     frames: integer
@@ -2502,6 +2627,20 @@ local record types
     device_runs: integer
     device_sleeps: integer
     left_out: {string}
+    silenced: {RenderSilenced}
+  end
+
+  --- Why the engine silenced a device in a render: it panicked, or it put
+  --- out NaN or infinity.
+  enum SilenceReason
+    "panicked"
+    "not_finite"
+  end
+
+  --- A device that the engine silenced in a render, and why.
+  record RenderSilenced
+    device: integer
+    reason: SilenceReason
   end
 
   enum RenderStage

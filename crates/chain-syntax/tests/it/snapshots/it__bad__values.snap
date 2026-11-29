@@ -19,7 +19,7 @@ expression: "annotate(&text, &parsed.diagnostics)"
     |          ^ 6:10: error E203: `time` takes a note value such as `1/4`, not `4`
     |                 ^ 6:17: error E203: `pingpong` is a switch: write `on` or `off`, not `yes`
   7 | clap:org.example.amp #6 gain=3dB
-    | ^ 7:1: warning W301: `clap:org.example.amp` is not installed: its fields stay as they are written, with no check
+    | ^ 7:1: warning L009: `clap:org.example.amp` is not installed: its fields stay as they are written, with no check
   8 | eq #2
     | ^ 8:1: error E206: two items have the id `#2`
   9 | eq #in

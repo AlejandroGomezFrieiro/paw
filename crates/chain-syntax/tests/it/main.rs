@@ -4,6 +4,7 @@
 mod assist;
 mod bad;
 mod language;
+mod lint;
 
 use chain_syntax::{Context, Schema};
 

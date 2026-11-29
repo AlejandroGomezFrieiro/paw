@@ -7,8 +7,9 @@
 //!
 //! Each tool is one entry of [`table`]: its name, description and schema
 //! together with its code. The entries live by area: [`read`], [`write`],
-//! [`session`], [`listen`] and [`escape`].
+//! [`chain`], [`session`], [`listen`] and [`escape`].
 
+mod chain;
 mod escape;
 mod listen;
 mod read;
@@ -74,10 +75,10 @@ fn err<T>(msg: impl Into<String>) -> Result<T, ToolError> {
 
 /// Lists that Lua may hand over as an empty table, which is not an array
 /// until it is made one.
-const LISTS: [&str; 26] = [
+const LISTS: [&str; 28] = [
     "parts", "clips", "devices", "lanes", "sends", "notes", "marks", "regions", "key_changes", "params", "messages",
     "results", "findings", "published", "history", "redoable", "steps", "found", "param_info",
-    "points", "removed", "skipped", "stems", "keys_used", "choices", "tempo_changes",
+    "points", "removed", "skipped", "stems", "keys_used", "choices", "tempo_changes", "changes", "diagnostics",
 ];
 
 /// The data a result carries for a program: empty lists as lists, and where
@@ -201,7 +202,7 @@ impl Tool {
 /// Every tool, in the order `tools/list` gives them.
 pub(crate) fn table() -> &'static [Tool] {
     static TABLE: LazyLock<Vec<Tool>> = LazyLock::new(|| {
-        [read::tools(), write::tools(), session::tools(), listen::tools(), escape::tools()]
+        [read::tools(), write::tools(), chain::tools(), session::tools(), listen::tools(), escape::tools()]
             .into_iter()
             .flatten()
             .collect()
