@@ -310,6 +310,14 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.axis.cell(x)`: The cell that a place `x` (in fractions of a cell) is in: the rule of rounding of each axis. Roles that place beats in cells use it too.
 - `paw.axis.new(scroll, zoom, spans)`: A new axis: `scroll` the beat at the left edge, `zoom` the cells a beat, `spans` the time folds in order of their beats (optional).
 
+## Module paw.bakes
+
+- `paw.bakes.key(job)`: The key of a bake's job, as 64 hexadecimal digits. The same job always has the same key, so a result kept with the key of its job is up to date while the key of the job is the same.
+- `paw.bakes.line(bake)`: One line of `:bakes`: the state, what the bake makes, and why.
+- `paw.bakes.list()`: Each bake that paw makes or keeps: what it makes, its state, why it is wanted, how far it is and the key of its job. The ones at work first.
+- `paw.bakes.retry()`: Make again the bakes that failed. Returns how many failed.
+- `paw.bakes.run()`: Let the bakes that wait for the first edit start now. Returns how many waited.
+
 ## Module paw.bounce
 
 - `paw.bounce.describe(clip)`: What `K` says of a clip that a bounce muted: the part that plays it now. Nil for another clip.
@@ -2744,6 +2752,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.audio_use(opts)`: Open other devices, and remember them for the next run.
 - `paw.api.audio_watch(opts)`: With `{ auto = false }`, paw does not open again a device that returns by itself. `period` is the interval between checks, in milliseconds.
 - `paw.api.automation_hold(part, target, device, param, on)`: A control is held (a fader under the pointer) or let go: in touch mode it writes automation for as long as it is held. The control is named as a lane's target is.
+- `paw.api.bake_key(job)`: The key of a bake's job, `{ op, version, params, inputs, output }`, as 64 hexadecimal digits: the same job always has the same key.
+- `paw.api.bakes_list()`: --- bakes --- Each bake that paw makes or keeps: what it makes, its state (`running`, `waiting`, `held`, `failed`, `ready`), why it is wanted (`playing`, `visible`, `export`, `background`), how far it is, why it failed, and the key of its job. The ones at work come first.
+- `paw.api.bakes_retry()`: Forget the bakes that failed, so that paw makes them again. Returns how many failed.
+- `paw.api.bakes_run()`: Let the bakes that wait for the first edit start now. Returns how many waited.
 - `paw.api.base64_decode(text)`: The bytes of base64 text, either alphabet, with or without its padding; spaces and line ends are left out. Nil and the reason when it is not base64.
 - `paw.api.base64_encode(data, opts)`: Base64 of bytes. `opts.url` uses the URL alphabet (`-_`), and `opts.pad = false` leaves out the `=` at the end.
 - `paw.api.block_beat(path, beat)`: The beat of the place of the last block of `path` (a `block_path`) at the song's beat `beat`: the inverse of `block_song_beat`.

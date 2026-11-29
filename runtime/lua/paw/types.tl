@@ -2035,6 +2035,72 @@ local record types
     dir: string
   end
 
+  -- Bakes (bake/, session/stretching.rs) ----------------------------------------
+
+  --- Where a bake is: being made, waiting for its moment or for room,
+  --- held until the first edit, failed, or made.
+  enum BakeState
+    "running"
+    "waiting"
+    "held"
+    "failed"
+    "ready"
+  end
+
+  --- Why a bake is wanted, most first: the song plays it next, a window
+  --- shows it, a render waits for it, or the rest of the project.
+  enum BakeWhy
+    "playing"
+    "visible"
+    "export"
+    "background"
+  end
+
+  --- One bake of `bakes_list` (`BakeRow`, session/stretching.rs).
+  --- `progress` is 0 to 1, `error` says why it failed, and `key` is the
+  --- key of its job (`bake_key`), nil until paw has read its file.
+  record Bake
+    what: string
+    state: BakeState
+    why: BakeWhy
+    progress: number
+    error: string
+    key: string
+  end
+
+  --- One input of a bake's job (`bake::Input`): a whole file by its hash
+  --- (`source`); a range of frames of one stream of a file (`hash`,
+  --- `stream`, `from`, `to`, `reverse`); or what another bake made, by the
+  --- key of its job (`key`).
+  record BakeInput
+    source: string
+    hash: string
+    stream: integer
+    from: integer
+    to: integer
+    reverse: boolean
+    key: string
+  end
+
+  --- What a bake makes (`bake::Output`): `sound`, `picture` or `data`,
+  --- with its frames a second, or the form of its data.
+  record BakeOutput
+    stream: string
+    rate: integer
+    format: string
+  end
+
+  --- All that a bake needs (`bake::BakeJob`), and nothing else: its key
+  --- (`bake_key`) is a hash of it. `params` are the operation's own
+  --- values, plain data.
+  record BakeJob
+    op: string
+    version: integer
+    params: {string: any}
+    inputs: {BakeInput}
+    output: BakeOutput
+  end
+
   --- `{ min, max }` of a stretch of an audio clip, or `{ min, max, rms }`
   --- of a sound file's (`media_peaks`).
   type Peak = {number}

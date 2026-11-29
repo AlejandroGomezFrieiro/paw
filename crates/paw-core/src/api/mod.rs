@@ -576,6 +576,7 @@ mod project;
 mod parts;
 mod devices;
 mod clips;
+mod bakes;
 mod kind_data;
 mod automation;
 mod transport;
@@ -605,6 +606,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     devices::install(lua, &api, shared)?;
     chain::install(lua, &api, shared)?;
     clips::install(lua, &api, shared)?;
+    bakes::install(lua, &api, shared)?;
     automation::install(lua, &api, shared)?;
     transport::install(lua, &api, shared)?;
     midi::install(lua, &api, shared)?;

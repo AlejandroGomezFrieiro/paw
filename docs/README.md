@@ -224,6 +224,7 @@ groups below link the main ones.
 - [MIDI controllers](reference/learn.md): bind knobs, faders and pads to controls
 - [Media files and audio clips](reference/media.md): paths, relink, sample rates, long files, fades, clip operations
 - [Stretched and repeating clips](reference/stretch.md): stretch, pitch, warp markers, tempo, repeats
+- [Bakes](reference/bakes.md): the sound paw makes ahead of time, its order, `:bakes`, `paw.bakes`
 - [Harmony](reference/harmony.md): the chords and keys that paw reads, providers, theory functions, voicings, ranges
 
 ### Mix, devices and plugins

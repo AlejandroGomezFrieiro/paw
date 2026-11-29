@@ -27,7 +27,7 @@ use super::document::{ClipChange, check_pitch, check_ratio, check_tempo, check_w
 use super::{Change as _, ClipKind, MAX_PEAKS, Session};
 use crate::model::{Clip, ClipContent, Id, Project, Timebase, WarpMarker};
 use crate::peaks;
-use crate::bake::scheduler::{Busy, Priority, Status};
+use crate::bake::scheduler::{Busy, Gate, Priority, Status};
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
 use crate::events::{BakeProgress, KernelEvent as E};
@@ -66,6 +66,45 @@ fn wanted(project: &Project, rate: u32, sources: &Sources) -> HashSet<Key> {
         .flat_map(|t| t.clips.iter().chain(&t.cues))
         .filter_map(|c| Key::of(c, rate, map, sources))
         .collect()
+}
+
+/// One bake, as `paw.api.bakes_list` gives it.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct BakeRow {
+    pub what: String,
+    /// `running`, `waiting`, `held`, `failed` or `ready`.
+    pub state: &'static str,
+    /// `playing`, `visible`, `export` or `background`.
+    pub why: &'static str,
+    pub progress: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// The input key of its job (`bake::BakeJob::input_key`), in hex.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+}
+
+/// The place of a state in the list of the bakes: the ones at work first.
+fn rank(status: Status) -> u8 {
+    match status {
+        Status::Running => 0,
+        Status::Waiting => 1,
+        Status::Held => 2,
+        Status::Failed => 3,
+        Status::Ready => 4,
+        Status::Unknown => 5,
+    }
+}
+
+fn state_name(status: Status) -> &'static str {
+    match status {
+        Status::Running => "running",
+        Status::Waiting => "waiting",
+        Status::Held => "held",
+        Status::Failed => "failed",
+        Status::Ready => "ready",
+        Status::Unknown => "unknown",
+    }
 }
 
 impl Session {
@@ -168,12 +207,12 @@ impl Session {
                 Status::Unknown if self.audio.upkeep.unhashed.contains(&key.file) => Status::Waiting,
                 status => status,
             };
-            if matches!(status, Status::Waiting | Status::Running) {
+            if matches!(status, Status::Waiting | Status::Held | Status::Running) {
                 // Played as far as it is made: how far that is.
                 view.stretching = Some(true);
                 view.made = Some(self.audio.renders.progress(key));
             }
-            if status == Status::Waiting {
+            if matches!(status, Status::Waiting | Status::Held) {
                 view.preview = Some(true);
             }
         }
@@ -321,12 +360,15 @@ impl Session {
     /// What the bakes of stretched clips are wanted for: those the
     /// playhead (or, stopped, the cursor) reaches in the next seconds
     /// first, then those a window shows, then those a running render
-    /// waits for, then the rest.
+    /// waits for, then the rest. While the gate of the bakes is closed,
+    /// the cursor of a stopped song wants nothing first: only a song that
+    /// plays is an action that waits for its bakes.
     fn bake_wants(&self) -> HashMap<Key, Priority> {
         let rate = self.engine.handle.sample_rate as u32;
         let map = self.doc.project.tempo_map();
         let from = self.position();
-        let to = map.beat(map.seconds(from) + AHEAD);
+        let ahead = self.play.playing || self.audio.renders.gate() == Gate::Open;
+        let to = if ahead { map.beat(map.seconds(from) + AHEAD) } else { from };
         let mut wants: HashMap<Key, Priority> = HashMap::new();
         let mut want = |key: Key, priority: Priority| {
             let was = wants.entry(key).or_default();
@@ -439,8 +481,55 @@ impl Session {
             return;
         }
         upkeep.reported = Some((self.now, busy));
-        let Busy { running, waiting, fraction } = busy;
-        self.doc.emit(E::BakeProgress(BakeProgress { running, waiting, fraction }));
+        let Busy { running, waiting, held, fraction } = busy;
+        self.doc.emit(E::BakeProgress(BakeProgress { running, waiting, held, fraction }));
+    }
+
+    /// A project opened: from now until its first edit, no bake starts
+    /// that no action of the user waits for ([`Gate::Closed`]).
+    pub(super) fn close_bakes(&mut self) {
+        self.audio.renders.set_gate(Gate::Closed);
+        self.audio.upkeep.closed_at = Some(self.doc.changes());
+    }
+
+    /// Let every bake start (`:bakes run`), as the first edit does. Gives
+    /// how many the gate held.
+    pub(crate) fn bakes_run(&mut self) -> usize {
+        let held = self.audio.renders.summary().held;
+        self.open_bakes();
+        held
+    }
+
+    fn open_bakes(&mut self) {
+        self.audio.renders.set_gate(Gate::Open);
+        self.audio.upkeep.closed_at = None;
+    }
+
+    /// Forget the bakes that failed: the clips that play them ask for them
+    /// again (`:bakes retry`). Gives how many.
+    pub(crate) fn bakes_retry(&mut self) -> usize {
+        self.audio.renders.retry()
+    }
+
+    /// Each bake that is wanted or kept: what it makes, its state, why it
+    /// is wanted, how far it is, and the input key of its job once its file
+    /// has a hash. The ones at work first, then the ones that wait, are
+    /// held, failed and made; each group by how much it is wanted.
+    pub(crate) fn bakes_list(&self) -> Vec<BakeRow> {
+        let mut rows: Vec<_> = self.audio.renders.rows().collect();
+        rows.sort_by(|a, b| {
+            rank(a.status).cmp(&rank(b.status)).then(b.priority.cmp(&a.priority)).then(a.what.cmp(b.what))
+        });
+        rows.into_iter()
+            .map(|row| BakeRow {
+                what: row.what.to_owned(),
+                state: state_name(row.status),
+                why: row.priority.why(),
+                progress: row.progress,
+                error: row.error.map(str::to_owned),
+                key: row.key.job().map(|job| job.input_key().to_string()),
+            })
+            .collect()
     }
 
     /// Take in the bakes that ended or started, start those that have
@@ -450,6 +539,9 @@ impl Session {
     /// tidy ended, or a bake has sound to play: the news that they ring
     /// for.
     pub(super) fn poll_bakes(&mut self) -> bool {
+        if self.audio.upkeep.closed_at.is_some_and(|at| at != self.doc.changes()) {
+            self.open_bakes();
+        }
         let tidied = self.poll_tidy();
         if self.render_job.is_none() {
             self.audio.upkeep.exporting.clear();

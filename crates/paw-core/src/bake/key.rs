@@ -10,11 +10,11 @@
 //! the entry ("paw.peaks/1"): a new baker is a new entry, never a wrong one.
 //!
 //! `H` is [`Hasher`], BLAKE3 (`media::hash`), the hash that names sources.
-#![expect(clippy::allow_attributes, reason = "debt: pay down")]
 
 use std::fmt;
+use std::str::FromStr;
 
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::media::{SourceHash, hash};
@@ -69,32 +69,50 @@ impl Serialize for Digest {
     }
 }
 
+/// Why a text is not a [`Digest`].
+#[derive(Debug, thiserror::Error)]
+#[error("{0:?} is not the key of a bake (64 hexadecimal digits)")]
+pub(crate) struct BadDigest(String);
+
+impl FromStr for Digest {
+    type Err = BadDigest;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        blake3::Hash::from_hex(text).map(|hash| Self(*hash.as_bytes())).map_err(|_| BadDigest(text.to_owned()))
+    }
+}
+
+impl<'de> Deserialize<'de> for Digest {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d)?.parse().map_err(serde::de::Error::custom)
+    }
+}
+
 /// The kind of output of a bake.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Stream {
     Sound,
-    #[allow(dead_code, reason = "no bake makes pictures yet (video proxies)")]
     Picture,
     Data,
 }
 
 /// What a bake makes.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Output {
     pub stream: Stream,
     /// Frames a second of sound or picture.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate: Option<u32>,
     /// The form of a data output ("peaks"), or of a helper's file.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
 }
 
 /// One input of a bake.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(untagged)]
-#[allow(dead_code, reason = "no bake takes a range or the output of another bake yet")]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
 pub(crate) enum Input {
     /// A whole source file, by the hash of its bytes.
     File { source: SourceHash },
@@ -111,7 +129,8 @@ pub(crate) enum Input {
 }
 
 /// Everything a bake needs, and nothing else: the key is the hash of this.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct BakeJob {
     /// "peaks", "stretch", "video.proxy".
     pub op: String,
@@ -205,6 +224,17 @@ mod tests {
         let key = EntryKey::new(&job, "paw.stretch/3");
         assert_eq!(key.input.to_string(), GOLDEN_INPUT);
         assert_eq!(key.id(), GOLDEN_ENTRY);
+    }
+
+    #[test]
+    fn a_job_read_from_its_json_has_the_same_key_and_a_bad_key_is_refused() {
+        let text = serde_json::to_string(&job()).expect("a job is plain data");
+        let read: BakeJob = serde_json::from_str(&text).expect("the job reads back");
+        assert_eq!(read.input_key().to_string(), GOLDEN_INPUT);
+        let chained: Input = serde_json::from_value(serde_json::json!({ "key": GOLDEN_INPUT })).expect("a chained input");
+        assert_eq!(chained, Input::Bake { key: GOLDEN_INPUT.parse().expect("a key") });
+        let bad = serde_json::from_value::<Input>(serde_json::json!({ "key": "5b85" }));
+        assert!(bad.is_err(), "a key of 4 digits is no key");
     }
 
     const GOLDEN_INPUT: &str = "5b857ed715d64e01e00bd80b88e59ddfadeb410d0461c27a7fe100e137503a52";

@@ -248,6 +248,7 @@ function K.startup()
   paw.fx.setup()
   paw.routes.setup()
   paw.media = require("paw.media")
+  paw.bakes = require("paw.bakes")
   paw.external = require("paw.external")
   -- Rendering: `paw.render(path, opts)` renders the project to a file, and
   -- the module has the tags and the render that runs in the background

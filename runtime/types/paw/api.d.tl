@@ -15,6 +15,10 @@ local record api
    audio_use: function(opts?: types.AudioUseOptions)
    audio_watch: function(opts?: types.AudioWatchOptions)
    automation_hold: function(part: integer, target: string, device?: integer, param?: string, on: boolean)
+   bake_key: function(job: types.BakeJob): string
+   bakes_list: function(): {types.Bake}
+   bakes_retry: function(): integer
+   bakes_run: function(): integer
    base64_decode: function(text: string): string, string
    base64_encode: function(data: string, opts?: types.Base64Options): string
    block_beat: function(path: {integer}, beat: number): number

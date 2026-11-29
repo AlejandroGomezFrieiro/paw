@@ -52,6 +52,10 @@ pub(crate) struct Upkeep {
     pub tidy_again: bool,
     /// The pinned bakes alone were over the cache's limit, and that was told.
     pub told_over: bool,
+    /// While the gate of the bakes is closed after a project opened: the
+    /// count of changes to the project then (`Document::changes`). A
+    /// change since opens the gate.
+    pub closed_at: Option<u64>,
     /// What the windows on screen show, as the views told it last
     /// (`api.view_ranges_set`): the bakes of the clips there come before
     /// the rest. Empty when no window shows the timeline.
@@ -181,7 +185,8 @@ pub(crate) struct Stretch {
 
 impl Stretch {
     pub(crate) fn what(&self) -> String {
-        format!("stretching {}", self.key.file.display())
+        let file = self.key.file.file_name().unwrap_or(self.key.file.as_os_str());
+        format!("stretching {}", file.to_string_lossy())
     }
 
     /// Find the version in the cache, or make it: its sound plays from its

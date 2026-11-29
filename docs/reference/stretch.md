@@ -86,6 +86,10 @@ A stretched clip has a label before its name, in both frontends:
   just before that point, is silent, and fades in where the ready part reaches.
 - A render waits until all of the sound is ready, so a render gives the same
   file at any time.
+- Opening a project starts no stretch until the first edit, except for
+  the clips that the song plays and that a render waits for. Until then
+  the other clips play their rough preview. `:bakes` lists the stretches,
+  and `:bakes run` starts them without an edit. See [Bakes](bakes.md).
 - paw keeps each stretched version by the bytes of its file, warp
   markers, shift, method, formants and sample rate. A large version goes
   in the bake cache, and paw finds it there in later runs and for other
