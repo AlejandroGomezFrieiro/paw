@@ -21,7 +21,7 @@ references:
   - architecture/decisions/0015-plugins-in-helper-processes.md
   - architecture/decisions/0025-render-with-provenance.md
 priority: medium
-ordinal: 386000
+ordinal: 577000
 ---
 
 ## Description

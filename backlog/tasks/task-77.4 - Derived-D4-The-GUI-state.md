@@ -13,7 +13,7 @@ dependencies:
   - TASK-77.1
 parent_task_id: TASK-77
 priority: low
-ordinal: 123000
+ordinal: 622000
 ---
 
 ## Description

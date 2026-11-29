@@ -16,7 +16,7 @@ references:
   - architecture/decisions/0027-mix-as-graph-nodes.md
   - backlog/docs/designs/architecture-plan.md
 priority: low
-ordinal: 371000
+ordinal: 682000
 ---
 
 ## Description

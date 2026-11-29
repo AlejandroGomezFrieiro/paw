@@ -14,7 +14,7 @@ dependencies:
 references:
   - architecture/decisions/0018-parts-and-typed-lanes.md
 priority: low
-ordinal: 23000
+ordinal: 603000
 ---
 
 ## Description

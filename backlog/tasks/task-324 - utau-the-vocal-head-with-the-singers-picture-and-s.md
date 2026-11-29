@@ -13,7 +13,7 @@ dependencies:
 references:
   - backlog/docs/designs/lane-heads.md
 priority: low
-ordinal: 393000
+ordinal: 684000
 ---
 
 ## Description

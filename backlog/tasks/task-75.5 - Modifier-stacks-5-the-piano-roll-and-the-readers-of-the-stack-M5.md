@@ -19,7 +19,7 @@ references:
   - architecture/decisions/0022-modifier-stack-ux.md
 parent_task_id: TASK-75
 priority: medium
-ordinal: 388000
+ordinal: 543000
 ---
 
 ## Description

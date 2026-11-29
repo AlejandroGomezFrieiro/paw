@@ -23,7 +23,7 @@ references:
   - architecture/decisions/0012-generic-chain-language.md
 parent_task_id: TASK-75
 priority: medium
-ordinal: 376000
+ordinal: 542000
 ---
 
 ## Description

@@ -14,7 +14,7 @@ references:
   - architecture/decisions/0029-outside-programs-in-bake-jobs.md
   - backlog/docs/designs/architecture-plan.md
 priority: medium
-ordinal: 10000
+ordinal: 530000
 ---
 
 ## Description

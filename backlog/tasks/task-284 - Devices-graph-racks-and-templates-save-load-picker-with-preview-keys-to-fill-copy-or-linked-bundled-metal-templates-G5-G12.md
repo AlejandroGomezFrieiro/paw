@@ -19,7 +19,7 @@ references:
 documentation:
   - backlog/docs/designs/devices-graph.md
 priority: medium
-ordinal: 346000
+ordinal: 565000
 ---
 
 ## Description

@@ -16,7 +16,7 @@ references:
   - architecture/decisions/0032-project-folder-of-parts-and-lanes.md
   - architecture/decisions/0014-generic-modifier.md
 priority: medium
-ordinal: 378000
+ordinal: 571000
 ---
 
 ## Description

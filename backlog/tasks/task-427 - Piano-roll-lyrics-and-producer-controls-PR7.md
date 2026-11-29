@@ -14,7 +14,7 @@ dependencies:
   - TASK-424
   - TASK-316
 priority: high
-ordinal: 496000
+ordinal: 520000
 ---
 
 ## Description
