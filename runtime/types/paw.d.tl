@@ -35,6 +35,7 @@ local type EventsModule = require("paw.events")
 local type ExModule = require("paw.ex")
 local type ExportModule = require("paw.export")
 local type ExternalModule = require("paw.external")
+local type ExtmarksModule = require("paw.extmarks")
 local type FoldsModule = require("paw.folds")
 local type FormatsModule = require("paw.formats")
 local type FreezeBlockModule = require("paw.freeze_block")
@@ -57,7 +58,6 @@ local type LoadingModule = require("paw.loading")
 local type LspModule = require("paw.lsp")
 local type LuadevModule = require("paw.luadev")
 local type MarkdownModule = require("paw.markdown")
-local type MarkersModule = require("paw.markers")
 local type MarksModule = require("paw.marks")
 local type MediaModule = require("paw.media")
 local type MessagesModule = require("paw.messages")
@@ -84,6 +84,7 @@ local type QueryModule = require("paw.query")
 local type RecentModule = require("paw.recent")
 local type ReconnectModule = require("paw.reconnect")
 local type RegexModule = require("paw.regex")
+local type RegionsModule = require("paw.regions")
 local type RegistryModule = require("paw.registry")
 local type RemoteModule = require("paw.remote")
 local type RenderModule = require("paw.render")
@@ -162,6 +163,7 @@ global record paw
    export: ExportModule
    ext: Partial.Ext
    external: ExternalModule
+   extmarks: ExtmarksModule
    failure: function(err: string): string
    files: Partial.Files
    flush: function()
@@ -198,7 +200,6 @@ global record paw
    lsp: LspModule
    luadev: LuadevModule
    markdown: MarkdownModule
-   markers: MarkersModule
    marks: MarksModule
    master: ObjectsModule.Part
    media: MediaModule
@@ -240,6 +241,7 @@ global record paw
    reconnect: ReconnectModule
    redo: function(): boolean
    regex: RegexModule
+   regions: RegionsModule
    registry: RegistryModule
    remote: RemoteModule
    render: RenderModule

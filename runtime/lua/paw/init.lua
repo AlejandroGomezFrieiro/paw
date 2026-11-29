@@ -149,7 +149,7 @@ paw.lanes = require("paw.lanes")
 paw.partcolumn = require("paw.partcolumn")
 -- The heads of the arrange view's rows, by name (paw/heads.tl).
 paw.heads = require("paw.heads")
-paw.marks = require("paw.marks")
+paw.extmarks = require("paw.extmarks")
 paw.ruler = require("paw.ruler")
 paw.tempolane = require("paw.tempolane")
 paw.frontend = require("paw.frontend")
@@ -277,7 +277,9 @@ function K.startup()
   paw.bounce = require("paw.bounce")
   paw.scope = require("paw.scope")
   paw.pick.sources:put("scopes", paw.scope.source)
-  paw.markers = require("paw.markers")
+  -- The marks of the song and the regions (paw/marks.tl, paw/regions.tl).
+  paw.marks = require("paw.marks")
+  paw.regions = require("paw.regions")
   -- The rows and the marks that paw puts on the ruler (paw/ruler_builtin.tl).
   require("paw.ruler_builtin")
   -- The chain of a part's devices: splits, branches, linked racks (paw/chain.tl).
@@ -289,6 +291,8 @@ function K.startup()
   -- paw.nest is below this module (tools/layers.txt): it gets paw.flush here.
   paw.nest.flush = paw.flush
   paw.pick.sources:put("nests", paw.nest.source)
+  -- The keys and commands of the marks: they enter subprojects (paw/marks/keys.tl).
+  require("paw.marks.keys")
   -- Workspaces: a named screen for each task (paw/workspace.tl). It
   -- follows paw.layout.setup, so that a project's screen is back before
   -- the project's workspace opens.

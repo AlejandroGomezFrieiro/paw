@@ -188,30 +188,43 @@ pub(crate) fn project(p: &Value) -> String {
         part(&mut out, t, &meter, false);
     }
     part(&mut out, &p["master"], &meter, false);
-    let markers = items(&p["markers"]);
-    if !markers.is_empty() {
-        let _ = writeln!(out, "Markers and regions ({}):", markers.len());
-        for m in markers {
-            let _ = writeln!(out, "  {}", marker_line(m, &meter));
+    places(&mut out, p, &meter);
+    let keys = items(&p["key_changes"]);
+    if !keys.is_empty() {
+        let _ = writeln!(out, "Key changes ({}):", keys.len());
+        for k in keys {
+            let _ = writeln!(out, "  {} at {}", s(&k["key"]), at(f(&k["beat"]), &meter));
         }
     }
     out
 }
 
-/// `[id 2] region "Chorus" at 9.1, 8 beats = 2 bars, to 11.1`.
-pub(crate) fn marker_line(m: &Value, meter: &Meter) -> String {
+/// The marks, then the regions, of a result that has them, each a line.
+pub(crate) fn places(out: &mut String, r: &Value, meter: &Meter) {
+    for (key, title) in [("marks", "Marks"), ("regions", "Regions")] {
+        let list = items(&r[key]);
+        if !list.is_empty() {
+            let _ = writeln!(out, "{title} ({}):", list.len());
+            for m in list {
+                let _ = writeln!(out, "  {}", place_line(m, meter));
+            }
+        }
+    }
+}
+
+/// `[id 2] region "Chorus" at 9.1, 8 beats = 2 bars, to 11.1`, or
+/// `[id 3] mark "Hit" at 12.1, kind sync, held at 22.000 s`.
+pub(crate) fn place_line(m: &Value, meter: &Meter) -> String {
     let beat = f(&m["beat"]);
-    let mut line = format!(
-        "[id {}] {} \"{}\" at {}",
-        f(&m["id"]),
-        if m["region"].as_bool() == Some(true) {
-            "region"
-        } else {
-            "marker"
-        },
-        s(&m["name"]),
-        at(beat, meter)
-    );
+    let region = m["region"].as_bool() == Some(true);
+    let mut line = format!("[id {}] {}", f(&m["id"]), if region { "region" } else { "mark" });
+    if let Some(name) = m["name"].as_str().filter(|n| !n.is_empty()) {
+        let _ = write!(line, " \"{name}\"");
+    }
+    if let Some(letter) = m["letter"].as_str() {
+        let _ = write!(line, " '{letter}");
+    }
+    let _ = write!(line, " at {}", at(beat, meter));
     if let Some(length) = m["length"].as_f64() {
         let _ = write!(
             line,
@@ -219,6 +232,15 @@ pub(crate) fn marker_line(m: &Value, meter: &Meter) -> String {
             span(length, meter),
             meter.format(beat + length)
         );
+    }
+    if let Some(kind) = m["kind"].as_str() {
+        let _ = write!(line, ", kind {kind}");
+    }
+    if let Some(seconds) = m["seconds"].as_f64() {
+        let _ = write!(line, ", held at {seconds:.3} s");
+    }
+    if let Some(note) = m["note"].as_str() {
+        let _ = write!(line, ", note \"{note}\"");
     }
     line
 }

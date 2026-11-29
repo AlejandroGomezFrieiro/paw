@@ -213,7 +213,7 @@ test("dawproject: import, part by part and clip by clip", function()
   near(mp[1][2], -1, 1e-9, "master pan from normalized 0")
 
   -- Markers.
-  local marks = paw.markers.list()
+  local marks = require("interop").markers()
   eq(#marks, 2, "markers")
   eq(marks[1].name, "Intro", "name")
   eq(marks[1].color, "#ff0000", "colour")
@@ -340,8 +340,9 @@ local function describe()
     out.parts[#out.parts + 1] = table.concat(d, "\n  ")
   end
   local marks = {}
-  for _, m in ipairs(paw.markers.list()) do
-    marks[#marks + 1] = string.format("%s@%.4f+%s %s", m.name, m.beat, tostring(m.length), tostring(m.color))
+  for _, m in ipairs(require("interop").markers()) do
+    marks[#marks + 1] =
+      string.format("%s@%.4f+%s %s %s", m.name, m.beat, tostring(m.length), tostring(m.color), tostring(m.note))
   end
   out.markers = table.concat(marks, ", ")
   return out
@@ -443,9 +444,9 @@ local function build(dir)
   local synth = verb:add_device("synth", { cutoff = 1200 })
   synth.bypass = true
   synth:automate("cutoff"):set_points({ { 0, 300 }, { 8, 3000 } })
-  paw.markers.add(0, "Intro")
-  paw.markers.add(9, "Drop", { color = "#ff8000" })
-  paw.markers.add(3, "Verse", { length = 6 })
+  paw.marks.add(0, { name = "Intro" })
+  paw.marks.add(9, { name = "Drop", color = "#ff8000", note = "the snare is late here" })
+  paw.regions.add(3, 6, "Verse")
   paw.flush()
 end
 

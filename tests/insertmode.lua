@@ -58,13 +58,13 @@ T.test("insert mode: a count makes as many, and a clip in the way is refused", f
   eq(paw.ui.messages[#paw.ui.messages].text:find("a clip is there already", 1, true) ~= nil, true, "it says why")
 end)
 
-T.test("insert mode: r makes a region and ' a marker at the cursor", function()
+T.test("insert mode: r makes a region and ' a mark at the cursor", function()
   part_at(4)
   keys("ir'<Esc>")
-  local list = paw.markers.list()
-  eq(#list, 2, "a region and a marker")
-  eq(list[1].beat .. "+" .. tostring(list[1].length), "4+4", "the region at the cursor, a clip's length long")
-  eq(list[2].beat .. " " .. tostring(list[2].length), "8 nil", "the marker where the region ends")
+  local regions, marks = paw.regions.list(), paw.marks.list()
+  eq(#regions .. " " .. #marks, "1 1", "a region and a mark")
+  eq(regions[1].beat .. "+" .. tostring(regions[1].length), "4+4", "the region at the cursor, a clip's length long")
+  eq(marks[1].beat, 8, "the mark where the region ends")
 end)
 
 T.test("insert mode: Enter with nothing inserted enters notes here, as i did", function()

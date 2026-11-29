@@ -14,7 +14,7 @@ Each key runs a command with a name, so you can type the name of each action tha
 
 Key hints show when you stop after the start of a sequence, e.g., `g`, `<Space>`, `d` or `"`. `?` is the list of keys for the view that has the keys, and `:commands` shows each command and what it does.
 
-The keys that start with `<Space>f` open pickers. `<Space>f:` finds a command and `<Space>fk` a key, while `<Space>ft` finds a part and `<Space>fc` a clip. Moreover, `<Space>fm` finds a marker and `<Space>fr` a region, while `<Space>f"` finds a register and `<Space>fp` a picker.
+The keys that start with `<Space>f` open pickers. `<Space>f:` finds a command and `<Space>fk` a key, while `<Space>ft` finds a part and `<Space>fc` a clip. Moreover, `<Space>f'` finds a mark and `<Space>fr` a region, while `<Space>f"` finds a register and `<Space>fp` a picker.
 
 In a picker, the text that you type makes the list shorter. The letters must be in order, but they can have other letters between them. `<C-n>` and `<C-p>` move, `<CR>` selects and `<Esc>` cancels. `K` gives data about the clip and the part under the cursor.
 

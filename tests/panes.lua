@@ -248,7 +248,7 @@ test("panes: every kind of buffer paints in a pane without failing", function()
     "quickfix",
     "paw://parts",
     "paw://sends",
-    "paw://markers",
+    "paw://marks",
     "paw://part/" .. t.id .. "/devices",
   }
   -- The views of the runtime and of the extensions loaded, as far as these

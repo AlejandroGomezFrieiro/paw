@@ -199,7 +199,7 @@ paw opens `.mid`, `.midi`, `.smf` and `.kar` files in format 0, 1 and 2, with an
 | `:import song.mid` | Add the parts of the file to the open project, below the part at the cursor, with the start of the file at the edit cursor, as one undo step. The tempo map of the project does not change. |
 | `:import song.mid tempo=yes` | Do the same, and use the tempo map of the file from the cursor. |
 | `:clip.import riff.mid` | Put all the notes of the file in one clip on the part at the cursor. |
-| `:export song.mid` | Write the project as a format 1 file, with its tempo map, time signatures, key changes and markers. |
+| `:export song.mid` | Write the project as a format 1 file, with its tempo map, time signatures, key changes and marks. A mark is a marker event (`FF 06`), and a mark of kind `cue` is a cue point (`FF 07`). |
 | `:export clip riff.mid` | Write the clip at the cursor. |
 | `:'<,'>export part.mid` | Write the selected parts. |
 | `:export clip riff.midi2` | Write the clip at the cursor as a MIDI 2 clip file. |
@@ -210,7 +210,7 @@ A file that opens as a project gives these results:
 
 - one part for each part of the file that has notes (paw splits a format 0 file by channel), with the name of the part, or "Channel N"
 - one clip on each part, over the bars that it plays, where the controllers, pitch bend, pressure and program changes become controller moves of the clip (the curve editor shows them at `paw://clip/C/control/cc/N`)
-- the tempo map, time signatures and markers of the file, and each key signature as a key change (`paw.harmony.key_changes`)
+- the tempo map, time signatures and markers of the file, as marks (a cue point, `FF 07`, becomes a mark of kind `cue`), and each key signature as a key change (`paw.harmony.key_changes`)
 - the lyrics, on the notes where they start (`note.lyric`). A lyric at a place where no note starts goes on the next note, and a lyric after the last note is dropped. The message names each lyric that moved or was dropped
 - the built-in drum kit on a part that plays only on channel 10, while the other parts have no instrument, as a new part has none
 

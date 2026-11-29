@@ -7,7 +7,7 @@
 --   paw://part/12/send/5                 the send to part 5
 --   paw://clip/7                          paw://clip/7/note/41 (the note's own id)
 --   paw://clip/7/control/cc/74            paw://lane/9
---   paw://tempo                           paw://marker/5
+--   paw://tempo                           paw://mark/5      paw://region/2
 --   paw://render/<the file's path, %-encoded>
 --
 -- A note's id is the model's: every note has one from the moment it is
@@ -33,7 +33,8 @@ local registry = require("paw.registry")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
-local type MarkersModule = require("paw.markers")
+local type MarksModule = require("paw.marks")
+local type RegionsModule = require("paw.regions")
 
 --- A value that this module passes on and never reads.
 local record Value
@@ -47,7 +48,7 @@ end
 
 --- An address in parts (`paw.address.parse`). `kind` is "project",
 --- "tempo", "part", "device", "param", "send", "clip", "note", "control",
---- "lane", "marker", "render" or the name of a scheme.
+--- "lane", "mark", "region", "render" or the name of a scheme.
 local record Parts
   kind: string
   uri: string
@@ -62,7 +63,8 @@ local record Parts
   control: string
   number: integer
   lane: integer
-  marker: integer
+  mark: integer
+  region: integer
   path: string
 end
 
@@ -141,7 +143,8 @@ local record Paw
   Part: objects.Part
   Clip: objects.Clip
   Device: objects.Device
-  markers: MarkersModule
+  marks: MarksModule
+  regions: RegionsModule
   clip: function(id: integer): objects.Clip
   render: function(path: string, opts: RenderOptions)
   defer: function(fn: function(), ms?: number): integer
@@ -179,7 +182,7 @@ local function encode(s: string): string
 end
 
 --- An address in parts: `{ kind = "note", part?, device?, param?, send?,
---- clip?, note?, lane?, marker?, control?, number?, path?, segments }`, or
+--- clip?, note?, lane?, mark?, region?, control?, number?, path?, segments }`, or
 --- nil when it is not one. The fragment (`#mix`) is kept as `fragment`.
 function M.parse(uri: string): Parts
   if not (uri is string) then
@@ -220,8 +223,10 @@ function M.parse(uri: string): Parts
     end
   elseif head == "lane" then
     out.lane, out.kind = int(seg[2]), "lane"
-  elseif head == "marker" then
-    out.marker, out.kind = int(seg[2]), "marker"
+  elseif head == "mark" then
+    out.mark, out.kind = int(seg[2]), "mark"
+  elseif head == "region" then
+    out.region, out.kind = int(seg[2]), "region"
   elseif head == "render" then
     out.path, out.kind = decode(body:sub(#"render/" + 1)), "render"
   elseif head and M.schemes:get(head) then
@@ -235,7 +240,7 @@ end
 -- Constructors ---------------------------------------------------------------
 
 --- The addresses of the project, the tempo map, a part, a clip and a note.
---- Also the addresses of a lane, a marker, a rendered file and a send, as
+--- Also the addresses of a lane, a mark, a region, a rendered file and a send, as
 --- `parse` reads them.
 function M.project(): string
   return "paw://project"
@@ -260,9 +265,13 @@ end
 function M.lane(id: integer): string
   return "paw://lane/" .. id
 end
---- A marker's address.
-function M.marker(id: integer): string
-  return "paw://marker/" .. id
+--- A mark's address.
+function M.mark(id: integer): string
+  return "paw://mark/" .. id
+end
+--- A region's address.
+function M.region(id: integer): string
+  return "paw://region/" .. id
 end
 --- A rendered file's address.
 function M.render(path: string): string
@@ -438,13 +447,11 @@ function M.resolve(uri: string): Thing
   if p.kind == "lane" then
     return p.lane and try(api.lane_get, p.lane) as Thing
   end
-  if p.kind == "marker" then
-    for _, m in ipairs(paw.markers and paw.markers.list() or {}) do
-      if m.id == p.marker then
-        return m as Thing
-      end
-    end
-    return nil
+  if p.kind == "mark" then
+    return paw.marks and paw.marks.get(p.mark) as Thing
+  end
+  if p.kind == "region" then
+    return paw.regions and paw.regions.find({id = p.region}) as Thing
   end
   if p.kind == "render" then
     return M.renders[p.path] or (io.open(p.path) and {path = p.path} as Rendered) or nil

@@ -417,10 +417,10 @@ test("popover: text, rehearsal marks with song markers, techniques", function()
   eq(sc.measures[1].rehearsal, "A", "A first")
   eq(sc.measures[3].rehearsal, "B", "B next")
   local names = {}
-  for _, m in ipairs(paw.markers.list()) do
+  for _, m in ipairs(paw.marks.list()) do
     names[#names + 1] = m.name .. "@" .. m.beat
   end
-  eq(table.concat(names, " "), "A@0 B@8", "song markers")
+  eq(table.concat(names, " "), "A@0 B@8", "song marks")
   keys("<localleader>ppizz.<CR>")
   eq(marks_of(clip, "technique")[1].value, "pizz.", "a technique")
 end)

@@ -233,7 +233,7 @@ status line tells what the pointer does at its position.
 | Import… | Imports a sound file or a MIDI file. |
 | Render… | Opens the render dialog. |
 | Sound files | "Find missing files…" (`:media.relink`) and "Copy into the project's folder" (`:media.collect`). |
-| Markers and regions…, MIDI controllers… | Run `:marker.list` and `:learn.list`. |
+| Marks…, Marks and regions as text…, MIDI controllers… | Run `:marks`, `:textbuf.open marks` and `:learn.list`. |
 | Quit | Closes the window. If there are changes that are not saved, the window asks first. |
 
 The question about changes that are not saved has three answers, which are to save the
@@ -323,7 +323,7 @@ and `:tempo.lane` show and hide it, and its corner shows its range of tempos.
 
 ## Bands under the ruler
 
-Under the markers, each extension that adds a band
+Under the marks, each extension that adds a band
 (`paw.frontend.bands`) has a row, in the terminal too, for example the
 findings of the mix. A click on an entry does what the entry is for, and the
 status line says what the click does. The sections of the song are on the

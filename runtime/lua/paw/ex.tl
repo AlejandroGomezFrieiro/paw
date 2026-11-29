@@ -167,6 +167,7 @@ local record Cmdline
   ask_key: function(prompt: string, on_key: function(key: string))
 end
 
+local type MarksModule = require("paw.marks")
 local record Paw is partial.Paw
   keymap: KeymapModule
   ui: UiModule
@@ -183,6 +184,7 @@ local record Paw is partial.Paw
   restore_clip: function(snap: ClipSnapshot, part: integer | objects.Part): objects.Clip
   scope: Scope
   roll_clips: RollClipsModule
+  marks: MarksModule
 end
 local paw = (_G as {string: Paw}).paw
 local opt = options.opt
@@ -384,16 +386,17 @@ local function beat_span(bar: integer, beat: integer, text: string): Span
   return {from = from, to = from + len, unit = "beat"}
 end
 
---- A mark's place in the song: Vim's marks, set with `m` in the focused view.
+--- The beat of the mark of letter `name` in the timeline of the window
+--- (paw/marks.tl).
 local function mark_beat(name: string): number
-  local pos = keymap().marks()[name]
-  if not pos then
-    fail("`'%s`: mark %s is not set here (`m%s` sets it)", name, name, name)
+  local m = paw.marks.get(name)
+  if not m or m.letter ~= name then
+    fail("`'%s`: mark %s is not set (`m%s` sets it)", name, name, name)
   end
-  if pos.beat then
-    return pos.beat
+  if m.nest ~= paw.marks.timeline() then
+    fail("`'%s`: mark %s is in another timeline", name, name)
   end
-  return song_of((pos[2] or 0) as number)
+  return m.beat
 end
 
 --- One address at `i`: a span of time (a bar, a beat) or a point (a mark),
@@ -2972,9 +2975,9 @@ function M.complete_range(line: string): {commands.Entry}
   if before and not before:find("%s") then
     local out: {commands.Entry} = {{text = before .. "'<,'>", label = "'<,'>", desc = "the last selection"}}
     local names: {string} = {}
-    for name in pairs(keymap().marks()) do
-      if name:match("^%a$") then
-        names[#names + 1] = name
+    for _, m in ipairs(paw.marks.list()) do
+      if m.letter then
+        names[#names + 1] = m.letter
       end
     end
     table.sort(names)

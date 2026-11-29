@@ -5,12 +5,12 @@
 You can find each place in a song that has a text or a kind of note, and
 go from one place to the next. paw puts the places in the quickfix list.
 To find a part by its name, see
-[How to find a part by name](find-a-part-clip-or-marker.md).
+[How to find a part by name](find-a-part-clip-or-mark.md).
 
 ## Find a text anywhere
 
 1. Type `:vimgrep /pizz/`. paw finds every text that holds `pizz`, such as
-   the names of parts, clips, markers and devices, lyrics, articulations
+   the names of parts, clips, marks and devices, the notes of marks, lyrics, articulations
    and comments. The cursor goes to the first place.
 2. Press `]q` to go to the next place, and `[q` to go to the place
    before.

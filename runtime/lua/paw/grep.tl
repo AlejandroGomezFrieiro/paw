@@ -1,7 +1,7 @@
 -- `paw.grep`: every piece of text in the project, searched as Vim's
 -- `:vimgrep` searches files, the places found going into the quickfix list.
 --
---   :vimgrep /pizz/            part, clip, marker and device names, lyrics,
+--   :vimgrep /pizz/            part, clip, mark and device names, lyrics,
 --   :vimgrep /^la$/ lyric      articulations, comments, the project's tags
 --   :lvimgrep /verse/          into the window's location list
 --
@@ -27,7 +27,8 @@ local type contracts = require("paw.contracts")
 local type util = require("paw.util")
 local type partial = require("paw.partial")
 local type objects = require("paw.objects")
-local type MarkersModule = require("paw.markers")
+local type MarksModule = require("paw.marks")
+local type RegionsModule = require("paw.regions")
 local type MusicModule = require("paw.music")
 local type RegexModule = require("paw.regex")
 local type QueryModule = require("paw.query")
@@ -82,7 +83,8 @@ end
 
 local record Paw is partial.Paw
   pick: Pick
-  markers: MarkersModule
+  marks: MarksModule
+  regions: RegionsModule
   music: MusicModule
   regex: RegexModule
   time: objects.Time
@@ -344,17 +346,32 @@ M.source(
 )
 
 M.source(
-  "markers",
+  "marks",
   function(add: function(Record))
-    for _, m in ipairs(paw.markers.list()) do
-      local name = str(m.name)
+    for _, m in ipairs(paw.marks.list()) do
+      for _, field in ipairs({"name", "note"}) do
+        local text = str((m as {string: string})[field])
+        if text then
+          add(
+            {
+              text = text,
+              field = field == "name" and "mark" or "mark note",
+              location = {uri = A.mark(m.id), selector = {time = {m.beat, m.beat}}},
+              where = paw.time.format(m.beat),
+            }
+          )
+        end
+      end
+    end
+    for _, r in ipairs(paw.regions.list()) do
+      local name = str(r.name)
       if name then
         add(
           {
             text = name,
-            field = m.length and "region" or "marker",
-            location = {uri = A.marker(m.id), selector = {time = {m.beat, m.beat}}},
-            where = paw.time.format(m.beat),
+            field = "region",
+            location = {uri = A.region(r.id), selector = {time = {r.beat, r.beat}}},
+            where = paw.time.format(r.beat),
           }
         )
       end

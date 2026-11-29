@@ -41,20 +41,20 @@ A namespace holds marks that you put at beats of the song. The example
 puts a mark at beat 32, on the row of the regions:
 
 ```lua
-local ns = paw.marks.namespace("todo", { route = "row:regions", priority = 25 })
-paw.marks.set(ns, 32, { sign = "?", label = "fix the fill", style = "Marker" })
+local ns = paw.extmarks.namespace("todo", { route = "row:regions", priority = 25 })
+paw.extmarks.set(ns, 32, { sign = "?", label = "fix the fill", style = "Mark" })
 ```
 
-To remove the mark, use `paw.marks.del(ns, id)` with the id that `set`
-gave, or `paw.marks.clear(ns)` to remove all the marks of the namespace.
+To remove the mark, use `paw.extmarks.del(ns, id)` with the id that `set`
+gave, or `paw.extmarks.clear(ns)` to remove all the marks of the namespace.
 
 ## Send marks to another row
 
-To show the markers of paw over the bar numbers, and not on the row of
+To show the marks of the song over the bar numbers, and not on the row of
 the regions, add this to your `init.lua`:
 
 ```lua
-paw.ruler.route("paw.cues", "over:bars")
+paw.ruler.route("paw.marks", "over:bars")
 ```
 
 `"row:regions"` gives the marks a line of the row, and `"over:bars"` draws

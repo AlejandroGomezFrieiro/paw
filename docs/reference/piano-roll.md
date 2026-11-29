@@ -221,6 +221,8 @@ The chord replaces the note, and all of its notes are the note that you draw, so
 
 ### Marks of the song
 
+The pencil's `m` and a kind puts a mark, a key change, a tempo or a region. In normal mode, `ma`, `'a` and `]'` work in the piano roll as in the arrange view: a mark is a beat of the song, so `'a` in the roll goes to the same beat as in the arrange view (see [Marks and regions](marks.md)).
+
 `m` and a kind puts a mark of the song where the note starts, and paw asks for its value. The marks are in the undo step of the insert.
 
 | Keys | Mark |
@@ -229,7 +231,7 @@ The chord replaces the note, and all of its notes are the note that you draw, so
 | `mt` | A tempo, e.g., `96`, and `96~` ramps to the next tempo. |
 | `ms` | A time signature, e.g., `6/8`, from the bar of the note (or the next bar, when the note is in a bar). |
 | `mr` | A region from the note to its end (a bar when the note has no length), with a name or none. |
-| `m'` | A marker with a name. |
+| `m'` | A mark with a name (see [Marks and regions](marks.md)). |
 
 ### Keys of extensions
 

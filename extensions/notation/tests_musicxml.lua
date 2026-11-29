@@ -621,10 +621,10 @@ test("musicxml: grace notes play before the beat or on it, and a pickup's clip s
   eq(clip:get().start, 2, "the pickup's note on beat 3 of the first bar")
   eq(clip:notes()[1].start, 0, "where the clip starts")
   local names = {}
-  for _, m in ipairs(require("paw.markers").list()) do
+  for _, m in ipairs(paw.marks.list()) do
     names[#names + 1] = m.name .. "@" .. m.beat
   end
-  eq(table.concat(names, " "), "A@3", "a marker at the rehearsal mark")
+  eq(table.concat(names, " "), "A@3", "a mark at the rehearsal mark")
   local num, den = paw.tempo.signature_at(1)
   eq(num .. "/" .. den, "3/4", "the time signature with tempo=yes")
 end)

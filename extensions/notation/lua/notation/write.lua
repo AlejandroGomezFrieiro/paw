@@ -7,7 +7,7 @@
 --   notation.key      Eb, f#m, D dorian, off
 --   notation.clef     treble, treble8, bass, bass8, alto, tenor
 --   notation.bar      ||, |., |:, :|, :|:, 1., 2., off
---   notation.rehearsal A (or nothing: the next letter); also a song marker
+--   notation.rehearsal A (or nothing: the next letter); also a mark of the song
 --   notation.chord    Cmaj7, G/B, N.C., off
 --   notation.lyric    a syllable, "-" after it a hyphen, "_" an extender; verse=2
 --   notation.orn      tr, mordent, turn, fermata, off
@@ -577,14 +577,14 @@ function W.rehearsal(ctx)
     m.rehearsal = name ~= "off" and name or nil
     D.touch(sc, mi)
   end)
-  -- The song's marker of the same name, so that the arrangement and the
+  -- The song's mark of the same name, so that the arrangement and the
   -- score share their sections.
-  for _, mk in ipairs(paw.markers.list()) do
-    if math.abs(mk.beat - beat) < EPS and (mk.name == old or mk.name == name) then paw.markers.remove(mk.id) end
+  for _, mk in ipairs(paw.marks.list()) do
+    if math.abs(mk.beat - beat) < EPS and (mk.name == old or mk.name == name) then paw.marks.remove(mk.id) end
   end
   if name == "off" then return paw.notify("no rehearsal mark at bar " .. first.number) end
-  paw.markers.add(beat, name)
-  paw.notify("rehearsal mark " .. name .. " at bar " .. first.number .. ", and a marker in the song")
+  paw.marks.add(beat, { name = name })
+  paw.notify("rehearsal mark " .. name .. " at bar " .. first.number .. ", and a mark in the song")
 end
 
 -- Chord symbols ----------------------------------------------------------------------------
@@ -1057,7 +1057,7 @@ cmd(
 cmd(
   "notation.rehearsal",
   W.rehearsal,
-  "A rehearsal mark at the cursor's bar (the next letter when none is given), and a song marker"
+  "A rehearsal mark at the cursor's bar (the next letter when none is given), and a mark of the song"
 )
 cmd("notation.chord", W.chord, "A chord symbol at the cursor: `notation.chord Cmaj7`, `G/B`, `N.C.`, `off`")
 cmd(

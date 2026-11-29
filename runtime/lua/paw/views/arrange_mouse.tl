@@ -22,7 +22,6 @@ local heads = require("paw.heads")
 local type roles = require("paw.roles.arrange")
 local type FrontendModule = require("paw.frontend")
 local type MouseModule = require("paw.mouse")
-local type MarkersModule = require("paw.markers")
 local type TempoModule = require("paw.tempo")
 local type RulerModule = require("paw.ruler")
 local type Buf = contracts.Buf
@@ -37,7 +36,7 @@ local A = paw.frontend.act
 
 --- What is under the pointer (`hit`): where it is in the view (`x`, `y`)
 --- and on the timeline (`tx`, `beat`), whether over the headers or the
---- timeline, and the area: "ruler" (the bars), "markers" (the regions'
+--- timeline, and the area: "ruler" (the bars), "marks" (the regions'
 --- row), "row" (another row of the ruler, `row_name`), "band" (`band`
 --- the entry), "tempo" (`y0` its first line),
 --- "part", "take", "lane" (`row` the row), "master" or "below". On a
@@ -197,12 +196,29 @@ local function mark_at(self: Arrange, y: number, tx: number): contracts.RulerMar
   return placed and placed.mark
 end
 
---- The marker or region under column `tx` of the view's line `y` of the
+--- A mark or a region on the ruler: `what` says which, `beat` is in the
+--- time of the window, `length` is nil for a mark.
+local record Pinned
+  what: string
+  id: integer
+  beat: number
+  length: number
+  label: string
+end
+
+--- The mark or region under column `tx` of the view's line `y` of the
 --- regions' row: its sign or its name, else its band.
-local function marker_at(self: Arrange, y: number, tx: number): MarkersModule.Marker
+local function pinned_at(self: Arrange, y: number, tx: number): Pinned
   local m = mark_at(self, y, tx)
-  if m and (m.kind == "region" or m.kind == "cue") then
-    return paw.markers.find({id = m.ref})
+  if m and m.kind == "region" then
+    local r = paw.regions.find({id = m.ref})
+    return r
+      and {
+        what = "region", id = r.id, beat = paw.time.local_beat(r.beat), length = r.length, label = paw.regions.label(r)
+      }
+  elseif m and m.kind == "mark" then
+    local k = paw.marks.get(m.ref)
+    return k and {what = "mark", id = k.id, beat = k.beat, label = paw.marks.label(k)}
   end
 end
 
@@ -251,7 +267,7 @@ local function hit(self: Arrange, x: number, y: number, fine: boolean): Hit
     if name == "bars" then
       out.area = "ruler"
     elseif name == "regions" then
-      out.area = "markers"
+      out.area = "marks"
     elseif name == "tempo" then
       out.area, out.y0 = "tempo", place.y
     else
@@ -1040,7 +1056,7 @@ local tempo: LaneEdit = {
   end,
 }
 
--- The ruler and the band of markers ----------------------------------------------------
+-- The ruler, its marks and regions ------------------------------------------------------
 
 --- A press on a tempo or signature flag: drag it, double click to type a
 --- value, right click for its menu.
@@ -1145,10 +1161,10 @@ local function press_ruler(self: Arrange, e: MouseEvent, h: Hit)
   )
 end
 
---- A press in the band of markers: a click goes to one, a drag moves it, a
---- double click renames it, a right click opens its menu.
-local function press_markers(self: Arrange, e: MouseEvent, h: Hit)
-  local m = marker_at(self, h.y, h.tx)
+--- A press on a mark or a region of the ruler: a click goes to one, a drag
+--- moves it, a double click renames it, a right click opens its menu.
+local function press_marks(self: Arrange, e: MouseEvent, h: Hit)
+  local m = pinned_at(self, h.y, h.tx)
   if not m then
     if e.button == "left" then
       A.ruler_click(grid_at(self, h.tx))
@@ -1157,15 +1173,17 @@ local function press_markers(self: Arrange, e: MouseEvent, h: Hit)
   end
   local where = screen_at(e)
   if e.button == "right" then
-    return hold(e, {up = function() paw.ui.menu(menus.marker(m as menus.MenuTable), where) end})
+    local table_of: menus.MenuTable = {id = m.id, length = m.length, kind = m.what}
+    return hold(e, {up = function() paw.ui.menu(menus.place(table_of), where) end})
   end
+  local mark = m.what == "mark"
   if e.double then
-    paw.commands.exec("marker.rename id=" .. m.id)
+    paw.commands.exec((mark and "mark.name id=" or "region.rename id=") .. m.id)
     return
   end
-  -- The marker keeps a beat of the song; the mouse moves in the window's
-  -- time (a subproject's own), so the drag goes through it both ways.
-  local start = paw.time.local_beat(m.beat)
+  -- A region keeps a beat of the song, and a mark a beat of the window's
+  -- timeline; the mouse moves in the window's time.
+  local start = m.beat
   local function moved_to(d: MouseEvent): number
     local to = start + cells(self, d.dx)
     return motion.pointer_edge(to, mouse.has(d, "S"))
@@ -1176,11 +1194,15 @@ local function press_markers(self: Arrange, e: MouseEvent, h: Hit)
       drag = function(d: MouseEvent) mouse.hint(paw.time.format(moved_to(d))) end,
       up = function(u: MouseEvent)
         if not u.moved then
-          paw.commands.exec("marker.goto id=" .. m.id)
+          paw.commands.exec((mark and "mark.goto id=" or "region.goto id=") .. m.id)
+          return
+        end
+        if mark then
+          paw.commands.exec(string.format("mark.move id=%d beat=%s", m.id, tostring(math.max(0, moved_to(u)))))
           return
         end
         local to = math.max(0, paw.time.song_beat(moved_to(u)))
-        paw.commands.exec(string.format("marker.set id=%d beat=%s", m.id, tostring(to)))
+        paw.commands.exec(string.format("region.set id=%d beat=%s", m.id, tostring(to)))
       end,
     }
   )
@@ -1255,7 +1277,7 @@ end
 local hints: {string: string} = {
   ruler = "ruler: click moves the playhead · drag loops · drag the loop's edges · double click turns the loop on or off",
   flag = "tempo flag: drag to move · double click to type a value · right click to remove",
-  markers = "marker: click goes there · drag to move · double click renames · right click for more",
+  marks = "click goes there · drag to move · double click renames · right click for more",
   tempo = "tempo lane: click adds a change · hold and draw a curve · drag a change to move it · double click makes it ramp or hold · right click one removes it",
   lane = "lane: click adds a point · hold to draw · drag a point · right click removes it",
   take = "take lane: drag across to play this take there · click a piece to choose it · right click to hide",
@@ -1290,9 +1312,9 @@ local function hover(self: Arrange, h: Hit)
   local text: string
   if h.area == "ruler" and h.timeline then
     text = flag_at(self, h.y, h.tx) and hints.flag or hints.ruler
-  elseif h.area == "markers" and h.timeline then
-    local m = marker_at(self, h.y, h.tx)
-    text = m and (paw.markers.label(m) .. " · " .. hints.markers) or nil
+  elseif h.area == "marks" and h.timeline then
+    local m = pinned_at(self, h.y, h.tx)
+    text = m and (m.what .. " " .. m.label .. ": " .. hints.marks) or nil
   elseif h.area == "row" and h.timeline then
     local m = mark_at(self, h.y, h.tx)
     text = m and (m.text or m.label) or nil
@@ -1385,8 +1407,8 @@ function view:on_mouse(e: MouseEvent): boolean
   local area = h.area
   if area == "ruler" and h.timeline then
     press_ruler(self, e, h)
-  elseif area == "markers" and h.timeline then
-    press_markers(self, e, h)
+  elseif area == "marks" and h.timeline then
+    press_marks(self, e, h)
   elseif area == "row" and h.timeline and e.button == "left" then
     -- A mark of another row runs its command; elsewhere, the cursor goes there.
     local m = mark_at(self, h.y, h.tx)

@@ -112,7 +112,7 @@ local function arrange_place(location: Location): {number}
     return nil
   end
   local row = rows()
-  if p.kind == "project" or p.kind == "tempo" or p.kind == "marker" then
+  if p.kind == "project" or p.kind == "tempo" or p.kind == "mark" or p.kind == "region" then
     return {time_of(location) or 0, 0}
   end
   if p.clip then

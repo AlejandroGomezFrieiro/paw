@@ -627,13 +627,13 @@ def scenario_keys(opts, project):
 # group of the first 16 parts. Made after the start, so the project file
 # and the other scenarios stay as they are.
 SCOPE_SETUP = r"""
-local m = paw.markers
-m.add(0, "Intro", { length = 32 })
-m.add(32, "Verse", { length = 32 })
-m.add(32, "Verse A", { length = 16 })
-m.add(48, "Verse B", { length = 16 })
-m.add(64, "Chorus", { length = 32 })
-m.add(96, "End", { length = 32 })
+local r = paw.regions
+r.add(0, 32, "Intro")
+r.add(32, 32, "Verse")
+r.add(32, 16, "Verse A")
+r.add(48, 16, "Verse B")
+r.add(64, 32, "Chorus")
+r.add(96, 32, "End")
 local parts = paw.api.part_list()
 local members = {}
 for i = 1, 16 do members[i] = parts[i] end

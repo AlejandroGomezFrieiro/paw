@@ -1,8 +1,8 @@
-# How to find a part, a clip or a marker by name
+# How to find a part, a clip or a mark by name
 
 <!-- tags: find-by-name -->
 
-You can move the cursor to a part, a clip or a marker by its name, and a
+You can move the cursor to a part, a clip or a mark by its name, and a
 part of the name is enough. In a large song, a search by name is faster
 than `j` and `k`.
 
@@ -23,27 +23,24 @@ press `*`.
 | --- | --- |
 | a part | `<Space>ft` |
 | a clip | `<Space>fc` |
-| a marker | `<Space>fm` |
+| a mark | `<Space>f'` |
 | a region | `<Space>fr` |
 
 1. Press the keys, and a list opens with a preview on the right.
 2. Type a part of the name, and the list shows only the lines that match.
 3. Select the line and press `Enter`, and the cursor goes there.
 
-## Go to a marker
+## Go to a mark
 
-- Press `]'` to go to the next marker, and `['` to go to the marker
-  before. Press `g"` for the list of the markers.
-- Type `:marker.goto Chorus` to go to a marker by its name, or
-  `:marker.goto 2` to go to it by its number.
+- Press `]'` to go to the next mark, and `['` to go to the mark before.
+- Type `:mark.goto Outro` to go to a mark by its name.
 
-To put a marker at the cursor, press `g'`, type its name, for example
-`Chorus`, and press `Enter`. If you type no name, paw calls it `Marker 1`,
-`Marker 2` and so on. To change the name later, type
-`:marker.rename Chorus`.
+To name a place, press `m` and then `Enter`, type its name, for example
+`Intro`, and press `Enter`. To come back to a place with one key, give
+it a letter: press `ma` on it, and later `'a` takes the cursor there.
 
 ## See also
 
 - [How to search the project](search-the-project.md): notes, lyrics, and queries.
-- [Markers and regions](../reference/markers.md)
+- [Marks and regions](../reference/marks.md)
 - [Pickers](../reference/pickers.md): the keys inside a list.

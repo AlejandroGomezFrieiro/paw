@@ -60,7 +60,7 @@ local record Groups
   members: function(id: integer): {integer}
   rows: function(): {integer}
 end
--- paw/markers.tl reaches this module through paw/ruler.tl: the part of
+-- paw/regions.tl reaches this module through paw/ruler.tl: the part of
 -- it that this one reads, the regions and their tree.
 local record Region
   id: integer
@@ -75,7 +75,7 @@ end
 local record ById
   id: integer
 end
-local record Markers
+local record RegionsPart
   find: function(which: ById): Region
   walk: function(): {RegionNode}
   path: function(beat: number): {Region}
@@ -84,7 +84,7 @@ local record Paw is partial.Paw
   scope: Scopes
   groups: Groups
   cursor: CursorModule
-  markers: Markers
+  regions: RegionsPart
   time: objects.Time
 end
 local paw = (_G as {string: Paw}).paw
@@ -187,7 +187,7 @@ end
 --- The beats of a time fold, or nil when its region is gone.
 local function span_of(f: Fold): number, number
   if f.kind == "region" then
-    local r = paw.markers and paw.markers.find({id = f.id})
+    local r = paw.regions and paw.regions.find({id = f.id})
     if r and r.length then
       return r.beat, r.beat + r.length
     end
@@ -327,7 +327,7 @@ function M.name(f: Fold): string
     return name_of(f.id)
   end
   if f.kind == "region" then
-    local r = paw.markers and paw.markers.find({id = f.id})
+    local r = paw.regions and paw.regions.find({id = f.id})
     return r and r.name or "Region"
   end
   return "Fold"
@@ -367,7 +367,7 @@ function M.time_spans(win?: Window): {TimeSpan}
     end
   end
   if w.foldlevel or w.folds then
-    for _, node in ipairs(paw.markers and paw.markers.walk() or {}) do
+    for _, node in ipairs(paw.regions and paw.regions.walk() or {}) do
       local r = node.region
       if region_closed(r.id, node.depth, w) then
         local f = region_entry(w.folds or {}, r.id) or {kind = "region", id = r.id, closed = true}
@@ -548,7 +548,7 @@ end
 local function regions_around(beat: number, win?: Window): {Fold}
   local w = paw.scope.window(win)
   local out: {Fold} = {}
-  local path = paw.markers and paw.markers.path(beat) or {}
+  local path = paw.regions and paw.regions.path(beat) or {}
   for i = #path, 1, -1 do
     local r = path[i]
     if r.length then
@@ -914,7 +914,7 @@ end
 --- The deepest level of regions.
 local function deepest(): integer
   local n = 0
-  for _, node in ipairs(paw.markers and paw.markers.walk() or {}) do
+  for _, node in ipairs(paw.regions and paw.regions.walk() or {}) do
     n = math.max(n, node.depth)
   end
   return n

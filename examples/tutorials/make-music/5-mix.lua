@@ -26,8 +26,8 @@ for _, part in ipairs(paw.parts()) do
   repeat_clips(part, 32)
 end
 
-for _, marker in ipairs({ { 0, "Verse" }, { 16, "Chorus" }, { 32, "Second verse" }, { 48, "Last chorus" } }) do
-  paw.markers.add(marker[1], marker[2])
+for _, mark in ipairs({ { 0, "Verse" }, { 16, "Chorus" }, { 32, "Second verse" }, { 48, "Last chorus" } }) do
+  paw.marks.add(mark[1], { name = mark[2] })
 end
 paw.project.tempo = 104
 paw.transport.loop_enabled = false

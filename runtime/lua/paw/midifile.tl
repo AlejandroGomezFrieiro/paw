@@ -15,7 +15,7 @@
 -- channel, is split by channel), one clip on each, spanning its bars, with
 -- the controller moves, pitch bend, pressure and program changes as the
 -- clip's controls; the tempo map, time signatures, key signatures (key
--- changes) and markers are the project's, each lyric goes on the note at
+-- changes) and marks are the project's, each lyric goes on the note at
 -- its tick, or on the next note (`note.lyric`; the opening message names
 -- each lyric moved or dropped), a
 -- note's MIDI 2.0 attribute (an articulation) comes back from the
@@ -73,6 +73,7 @@ local record M
   record Text
     tick: number
     text: string
+    cue: boolean
   end
 
   --- Something at a tick.
@@ -227,11 +228,6 @@ local record SignaturePoint
   num: integer
   den: integer
 end
-local record MarkerPoint
-  beat: number
-  name: string
-end
-
 M.extensions = {"mid", "midi", "smf", "kar"}
 
 --- True if a path names a MIDI 2.0 clip file (`.midi2`), from its ending.
@@ -558,7 +554,7 @@ local function parse_track(
       elseif kind == 0x05 then
         track.lyrics[#track.lyrics + 1] = {tick = tick, text = utf8_text(body)}
       elseif kind == 0x06 or kind == 0x07 then
-        file.markers[#file.markers + 1] = {tick = tick, text = utf8_text(body)}
+        file.markers[#file.markers + 1] = {tick = tick, text = utf8_text(body), cue = kind == 0x07 or nil}
       elseif kind == 0x7F and meta_attr(body) then
         attr = {tick = tick, value = meta_attr(body)}
       else
@@ -654,7 +650,7 @@ end
 ---                  notes = { { tick, length, pitch, velocity, channel, lyric, attr } },
 ---                  controls = { { tick, type, value, channel, number, key, program } } } },
 ---     tempos = { { tick, bpm } }, signatures = { { tick, num, den } },
----     markers = { { tick, text } }, skipped = { [what] = count } }
+---     markers = { { tick, text, cue } }, skipped = { [what] = count } }
 ---
 --- Channels count from 0. The `type` of a control is "cc" (with `number`),
 --- "bend", "pressure" or "program" (with `program`). A bend goes from 0 to
@@ -795,7 +791,7 @@ local function encode_track(track: Track, conductor: File): string
       add(k.tick, 0, meta(0x59, string.char(k.sharps % 256, k.minor and 1 or 0)))
     end
     for _, m in ipairs(conductor.markers or {}) do
-      add(m.tick, 0, meta(0x06, m.text))
+      add(m.tick, 0, meta(m.cue and 0x07 or 0x06, m.text))
     end
   end
   for _, n in ipairs(track.notes or {}) do
@@ -1161,10 +1157,9 @@ local function key_signature_of(name: string): integer, boolean
 end
 
 local function add_markers(file: File, at: number)
-  local markers = paw.markers
   for _, m in ipairs(file.markers) do
     if m.text ~= "" then
-      markers.add(at + m.tick / file.ppq, m.text)
+      paw.marks.set(at + m.tick / file.ppq, {name = m.text, kind = m.cue and "cue" or false})
     end
   end
 end
@@ -1242,7 +1237,7 @@ end
 --- the part of the cursor, at the cursor (or `opts.start`). With
 --- `opts.part`, all of it goes as one clip on that part. The tempo map
 --- does not change, unless `opts.tempo`. Then the tempo map of the file
---- applies from its start. paw adds the markers of the file. Returns
+--- applies from its start. paw adds the markers of the file as marks (a cue point as `kind=cue`). Returns
 --- { parts, clips, notes, skipped }.
 function M.import(path: string, opts?: M.ImportOptions): M.Imported
   opts = opts or {}
@@ -1436,11 +1431,12 @@ function M.lost_text(): string
 end
 
 --- Write a format 1 MIDI file with the tempo map, time signatures, key
---- changes and markers. It contains the whole project, `opts.parts`
---- (parts or ids), or only `opts.clips` (ids), with one track of the file
---- for each part that has notes or moves. `opts.from` and `opts.to` keep
---- the notes and moves that start in that time, at their place in the
---- song. Returns the number of notes written.
+--- changes and the marks of the song (a mark of `kind=cue` as a cue
+--- point). It contains the whole project, `opts.parts` (parts or ids), or
+--- only `opts.clips` (ids), with one track of the file for each part that
+--- has notes or moves. `opts.from` and `opts.to` keep the notes and moves
+--- that start in that time, at their place in the song. Returns the
+--- number of notes written.
 function M.export(path: string, opts?: M.ExportOptions): integer
   opts = opts or {}
   local parts: {Untyped} = {}
@@ -1491,8 +1487,11 @@ function M.export(path: string, opts?: M.ExportOptions): integer
       lost.keys = lost.keys + 1
     end
   end
-  for _, m in ipairs(paw.markers.list() as {MarkerPoint}) do
-    file.markers[#file.markers + 1] = {tick = m.beat * EXPORT_PPQ, text = m.name}
+  for _, m in ipairs(paw.marks.list({nest = 0}) as {types.Mark}) do
+    local text = m.name or m.letter
+    if text then
+      file.markers[#file.markers + 1] = {tick = m.beat * EXPORT_PPQ, text = text, cue = m.kind == "cue" or nil}
+    end
   end
   local ok, err = util.write_file(path, M.encode(file))
   if not ok then

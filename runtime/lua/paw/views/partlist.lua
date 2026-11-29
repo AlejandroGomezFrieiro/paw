@@ -3,7 +3,7 @@
 --   paw://parts             a part a line: name, volume, pan, flags, output, group, colour, devices
 --   paw://sends              a send a line: from, to, level, before or after the fader
 --   paw://part/N/devices    the device chain of part N (or `master`): name, on, wet, preset
---   paw://markers            a marker or region a line: where, name, where it ends
+--   paw://marks              a mark or region a line: where, name, letter, part, kind, hold, note, where it ends
 --
 -- Each kind reads the project into lines of fields two spaces apart, reads
 -- a line back into fields, and turns what changed into the steps of a
@@ -772,7 +772,7 @@ tb.kind("devices", {
   end,
 })
 
--- paw://markers -------------------------------------------------------------------------------
+-- paw://marks ---------------------------------------------------------------------------------
 
 --- `bar.beat`, with hundredths of a beat when it is not on one.
 local function position_text(beat)
@@ -792,7 +792,75 @@ local function parse_position(text)
   return at + ((tonumber(beat) or 1) - 1 + (tonumber(part) or 0) / 100) * unit
 end
 
-local function parse_marker(text)
+local function parse_clock(text)
+  local m, sec = text:match("^(%d+):(%d+%.?%d*)$")
+  if m then return tonumber(m) * 60 + tonumber(sec) end
+  return tonumber(text)
+end
+
+local function part_text(id)
+  local ok, part = pcall(api.part_get, id)
+  if ok and part then return quote(part.name) end
+  return tostring(id)
+end
+
+local function parse_part(text)
+  local name = unquote(text)
+  for _, id in ipairs(api.part_list({ nest = paw.marks.timeline() })) do
+    if api.part_get(id).name == name then return id end
+  end
+  local id = tonumber(name)
+  if id and id == math.floor(id) then return id end
+  error("no part `" .. name .. "`", 0)
+end
+
+local FIELD_WORDS = "where it is, the name, 'a, part, note, kind, hold, to and where a region ends, color"
+
+--- The fields of one cell after the place, put on `f`; nil and why when it is not one.
+--- The note of a mark as a cell: in quotes when it has a space, on one line.
+local function note_text(note)
+  local text = note:gsub("\n", " ")
+  if text:find("%s") then return '"' .. text:gsub('"', '\\"') .. '"' end
+  return quote(text)
+end
+
+local function parse_field(f, cell, named)
+  local word, rest = cell:match("^(%a+)%s+(.+)$")
+  local letter = cell:match("^'(%a)$")
+  if letter then
+    f.letter = letter
+  elseif word == "to" then
+    local ok, finish = pcall(parse_position, rest)
+    if not ok then return nil, finish end
+    f.finish = finish
+  elseif word == "color" or word == "colour" then
+    if not rest:match("^#%x%x%x%x%x%x$") and rest:lower() ~= "none" then return nil, "a color is #rrggbb" end
+    f.color = rest:lower() ~= "none" and rest:lower() or nil
+  elseif word == "part" then
+    local ok, id = pcall(parse_part, rest)
+    if not ok then return nil, id end
+    f.part = id
+  elseif word == "note" then
+    f.note = unquote(rest)
+  elseif word == "kind" then
+    f.kind = rest
+  elseif word == "hold" or cell == "hold" then
+    if rest then
+      f.seconds = parse_clock(rest)
+      if not f.seconds then return nil, "a held time is minutes:seconds, like 0:22.000" end
+    else
+      f.hold = true
+    end
+  elseif not named then
+    f.name = unquote(cell)
+    return true, true
+  else
+    return nil, "`" .. cell .. "` is not a field: " .. FIELD_WORDS
+  end
+  return true, false
+end
+
+local function parse_mark(text)
   local list = cells(text)
   if #list == 0 then return nil, "an empty line" end
   local ok, beat = pcall(parse_position, list[1].text)
@@ -800,91 +868,135 @@ local function parse_marker(text)
   local f = { beat = beat, name = "" }
   local named = false
   for i = 2, #list do
-    local cell = list[i].text
-    local to = cell:match("^to%s+(.+)$")
-    local colour = cell:match("^colou?r%s+(.+)$")
-    if to then
-      local fine, finish = pcall(parse_position, to)
-      if not fine then return nil, finish end
-      f.finish = finish
-    elseif colour then
-      if not colour:match("^#%x%x%x%x%x%x$") and colour:lower() ~= "none" then return nil, "a colour is #rrggbb" end
-      f.color = colour:lower() ~= "none" and colour:lower() or nil
-    elseif not named then
-      f.name, named = unquote(cell), true
-    else
-      return nil, "`" .. cell .. "` is not a field: where it is, the name, to and where a region ends, color"
-    end
+    local fine, took = parse_field(f, list[i].text, named)
+    if not fine then return nil, took end
+    named = named or took
   end
-  if f.finish and f.finish <= f.beat + 1e-9 then return nil, "a region ends after it starts" end
+  if f.finish then
+    if f.finish <= f.beat + 1e-9 then return nil, "a region ends after it starts" end
+    if f.letter or f.part or f.note or f.kind or f.seconds or f.hold then
+      return nil, "a region has a name, an end and a color: the letter, part, note, kind and hold are of a mark"
+    end
+    if paw.marks.timeline() then return nil, "a region is of the song: `to` works in the song" end
+  end
   return f
 end
 
-local function marker_text(f)
-  return (f.finish and "region " or "marker ")
-    .. (f.name ~= "" and quote(f.name) .. " " or "")
-    .. "at "
-    .. position_text(f.beat)
+local function mark_text(f)
+  local name = f.name ~= "" and quote(f.name) or (f.letter and "'" .. f.letter) or nil
+  return (f.finish and "region " or "mark ") .. (name and name .. " " or "") .. "at " .. position_text(f.beat)
 end
 
-tb.kind("markers", {
-  title = function() return "Markers and regions" end,
-  keywords = { to = true, color = true },
-  first_style = "Marker",
-  hint = "edit the markers and `:w` · `o` and `5.1  Chorus` adds one, `to 9.1` makes it a region · Enter goes there",
+local function mark_fields(f)
+  return {
+    name = f.name ~= "" and f.name or false,
+    letter = f.letter or false,
+    part = f.part or false,
+    note = f.note or false,
+    kind = f.kind or false,
+    color = f.color or false,
+    seconds = f.seconds or (f.hold and true) or false,
+  }
+end
+
+tb.kind("marks", {
+  title = function() return paw.marks.timeline() and "Marks" or "Marks and regions" end,
+  keywords = { to = true, color = true, part = true, note = true, kind = true, hold = true },
+  first_style = "Mark",
+  hint = "edit the marks and `:w` · `o` and `5.1  Chorus` adds one, `'a` gives a letter, `to 9.1` makes a region · Enter goes there",
   style = function(cell, i)
-    if i == 1 then return "Marker" end
-    if i == 2 and not cell:match("^to ") and not cell:match("^colou?r ") then return "RegionName" end
+    if i == 1 then return "Mark" end
+    if cell:match("^'%a$") then return "MarkLetter" end
   end,
   read = function()
     local out = {}
-    for i, m in ipairs(paw.markers.list()) do
-      out[i] = { id = m.id, marker = m }
+    for _, m in ipairs(paw.marks.list()) do
+      out[#out + 1] = { id = m.id, mark = m }
     end
+    if not paw.marks.timeline() then
+      for _, r in ipairs(paw.regions.list()) do
+        out[#out + 1] = { id = r.id, region = r }
+      end
+    end
+    table.sort(out, function(a, b)
+      local x, y = (a.mark or a.region).beat, (b.mark or b.region).beat
+      if math.abs(x - y) > 1e-9 then return x < y end
+      return a.id < b.id
+    end)
     return out
   end,
   format = function(item)
-    local m = item.marker
+    local r = item.region
+    if r then
+      return {
+        position_text(r.beat),
+        r.name ~= "" and quote(r.name) or "",
+        "to " .. position_text(r.beat + r.length),
+        r.color and "color " .. r.color or "",
+      }
+    end
+    local m = item.mark
     return {
       position_text(m.beat),
-      m.name ~= "" and quote(m.name) or "",
-      m.length and "to " .. position_text(m.beat + m.length) or "",
+      m.name and quote(m.name) or "",
+      m.letter and "'" .. m.letter or "",
+      m.part and "part " .. part_text(m.part) or "",
+      m.kind and "kind " .. m.kind or "",
+      m.seconds and "hold " .. paw.marks.clock(m.seconds) or "",
+      m.note and "note " .. note_text(m.note) or "",
       m.color and "color " .. m.color or "",
     }
   end,
-  parse = parse_marker,
-  open = function(_, line, text)
-    local f = parse_marker(text)
+  parse = parse_mark,
+  open = function(_, _, text)
+    local f = parse_mark(text)
     if not f then return end
     paw.cursor.set_beat(f.beat)
-    paw.notify(marker_text(f))
+    paw.notify(mark_text(f))
   end,
   plan = function(ch)
     local steps = {}
+    local function remove(d)
+      if d.base.finish then
+        paw.regions.remove(d.id)
+      else
+        paw.marks.remove(d.id)
+      end
+    end
     for _, d in ipairs(ch.deleted) do
-      steps[#steps + 1] = { text = "delete the " .. marker_text(d.base), run = function() paw.markers.remove(d.id) end }
+      steps[#steps + 1] = { text = "delete the " .. mark_text(d.base), run = function() remove(d) end }
+    end
+    local function add(f)
+      if f.finish then
+        paw.regions.add(f.beat, f.finish - f.beat, f.name, { color = f.color })
+      else
+        paw.marks.add(f.beat, mark_fields(f))
+      end
     end
     for _, e in ipairs(ch.changed) do
       local f = e.fields
       steps[#steps + 1] = {
-        text = "change the " .. marker_text(e.base) .. " to " .. marker_text(f),
+        text = "change the " .. mark_text(e.base) .. " to " .. mark_text(f),
         run = function()
-          paw.markers.set(
-            e.id,
-            { beat = f.beat, name = f.name, length = f.finish and f.finish - f.beat or false, color = f.color or false }
-          )
+          if (e.base.finish == nil) ~= (f.finish == nil) then
+            remove(e)
+            add(f)
+          elseif f.finish then
+            paw.regions.set(
+              e.id,
+              { beat = f.beat, name = f.name, length = f.finish - f.beat, color = f.color or false }
+            )
+          else
+            paw.marks.move(e.id, f.beat)
+            paw.marks.update(e.id, mark_fields(f))
+          end
         end,
       }
     end
     for _, e in ipairs(ch.lines) do
       if not e.base or e.copy_of then
         local f = e.fields
-        steps[#steps + 1] = {
-          text = "add the " .. marker_text(f),
-          run = function()
-            paw.markers.add(f.beat, f.name, { length = f.finish and f.finish - f.beat or nil, color = f.color })
-          end,
-        }
+        steps[#steps + 1] = { text = "add the " .. mark_text(f), run = function() add(f) end }
       end
     end
     return steps

@@ -466,12 +466,12 @@ The song in the practice project has an intro, a verse and a chorus.
 5. Press `gm` to disable the click. <span data-paw-keys='["gm"]' data-paw-state='{"lesson":11,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ The click is off.
 6. `ma` sets mark a at the cursor. Press `ma`. <span data-paw-keys='["ma"]' data-paw-state='{"lesson":11,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
-   - ✓ Mark a is on the chorus, and `:marks` shows the marks.
-7. Move to a different position. Press `G` (the last part) and `0` (the start), and then press `'a` to jump to the mark. <span data-paw-keys='["G",400,"0",400,"&#39;a"]' data-paw-state='{"lesson":11,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
-   - *Hint:* `'` is the apostrophe key.
+   - ✓ Mark a is on the chorus, and the ruler shows it. The project keeps it, and `:marks` lists the marks.
+7. Move to a different position. Press `G` (the last part) and `0` (the start), and then press `` `a `` (the backtick key and a) to jump to the mark and its part. <span data-paw-keys='["G",400,"0",400,"`a"]' data-paw-state='{"lesson":11,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
+   - *Hint:* `` ` `` is the backtick key, left of 1. `'a` would keep the part and go only to the beat.
    - ✓ The cursor is on the chorus of Drums again.
 8. `''` returns to the position before the jump. Press `''`. <span data-paw-keys='["&#39;&#39;"]' data-paw-state='{"lesson":11,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
-   - ✓ The cursor is at the start of Lead, where it was before `'a`. `''` again returns to the chorus, and `<C-o>` goes further back.
+   - ✓ The cursor is at the start of Lead, where it was before `` `a ``. `''` again returns to the chorus, and `<C-o>` goes further back.
 9. `gl` also accepts motions. Press `3|` to go to bar 3, and then press `gl2W` to loop two bars from there. <span data-paw-keys='["3|",400,"gl2W"]' data-paw-state='{"lesson":11,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ The loop is now over the first two bars of the verse.
 10. Press `gp` and `<Space><Space>` to listen, and `<Space><Space>` again to stop.

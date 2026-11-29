@@ -327,7 +327,7 @@ each other.
 | Done | Kernel types | the `// @return` of `api/` and the other files that add to `paw.api`, and records in `types.tl`: 343 `any` of `paw.api` down to 20, and 5 in the records, each with its reason | 270 functions | none |
 | Done | Contracts, Rust side | the events of the kernel as a Rust type, with a descriptor and a record for each; the setters take a table of changes (`part_set(id, patch)`), and `device_find_all` is separate from `device_find`; the props of the roles that the window paints as Rust types: 13 fewer `any` entries | 45 events, 7 functions, 21 roles | none |
 | Done | Contracts, Lua side | `contracts.tl`, the `@type` lines of the modules in Lua (`partial.d.tl`) and the types of the options (`opts.d.tl`): 880 lines of Teal, 12 fewer `paw.Untyped` entries | 10 functions that register | wave 1 |
-| Done | The project | `objects`, `cursor`, `edit`, `address`, `tempo`, `tempolane`, `markers`, `locators`: 4,408 lines of Teal, 24 fewer entries of `any-allowed.txt`, and no `any` or `paw.Untyped` in these modules | 3,100 | wave 1 |
+| Done | The project | `objects`, `cursor`, `edit`, `address`, `tempo`, `tempolane`, `markers` (now `regions`), `locators`: 4,408 lines of Teal, 24 fewer entries of `any-allowed.txt`, and no `any` or `paw.Untyped` in these modules | 3,100 | wave 1 |
 | Done | Music on the project | `harmony`, `structure`, `takes`, `groups`, `vca`, `lanes`, `curves`, `audition`: 3,859 lines of Teal, 42 fewer entries on the allow-list | 3,000 | wave 1 |
 | Done | Queries and lists | `query`, `grep`, `qf`, `diagnostic`, `complete`, `snippet`: 5,601 lines of Teal, 6 fewer entries on the allow-list, and no `any` in these modules | 3,900 | wave 2 |
 | Done | Drawing | `buf`, `draw`, `canvas`, `roles`, `scene`, `theme`, `plot`, `statusline`: 4,740 lines of Teal, 6 fewer entries on the allow-list, and no `any` or `paw.Untyped` in these modules | 3,700 | wave 2 |
@@ -672,7 +672,7 @@ name the types of each other, so `paw.diagnostic` declares the part of
 `paw.qf` that it calls.
 
 The data of a node of a query is a record of its kind, e.g., a part, a
-clip, a note, a marker or a point. Teal has no union of several records, so
+clip, a note, a mark or a point. Teal has no union of several records, so
 a node holds `paw.contracts.QueryData`, and the port casts the data by the
 kind of the node. The root of the tree has the kind `project`, which
 `paw.contracts.QueryKind` did not have.
@@ -805,7 +805,7 @@ other.
 `paw.lsp.status_changed` and `paw.lsp.analysed`.
 
 `paw.pick` needs the types of `paw.qf` and `paw.commands`, and those modules
-call `paw.pick`. `paw.commands`, `paw.grep`, `paw.takes`, `paw.markers`,
+call `paw.pick`. `paw.commands`, `paw.grep`, `paw.takes`,
 `paw.diagnostic` and `paw.snippet` therefore declare the part of
 `paw.pick` that they call.
 

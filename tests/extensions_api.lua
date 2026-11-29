@@ -607,7 +607,7 @@ local registries = {
   { reg = paw.partcolumn.components, core = "fold", put = "paw.partcolumn.add(%q, { render = function() end })" },
   { reg = paw.partcolumn.signs, core = "diagnostics", put = "paw.partcolumn.sign(%q, { render = function() end })" },
   { reg = paw.ruler.rows, core = "bars", put = "paw.ruler.row(%q, { marks = function() return {} end })" },
-  { reg = paw.marks.namespaces, core = "paw.cues", put = "paw.marks.namespace(%q, {})" },
+  { reg = paw.extmarks.namespaces, core = "paw.marks", put = "paw.extmarks.namespace(%q, {})" },
   { reg = paw.insert.kinds, core = "m", put = "paw.insert.add(%q, { kind = 'midi', desc = 'Mine' })" },
   { reg = paw.grep.sources, put = "paw.grep.source(%q, function() end)" },
   { reg = paw.curves.providers, core = "lsp", put = "paw.curves.provide(%q, function() end)" },

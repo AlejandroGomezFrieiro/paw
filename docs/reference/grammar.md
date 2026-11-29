@@ -34,7 +34,7 @@ In the arrange view, on its lanes and in the piano roll, each key that moves in 
 | Keys | Where they go |
 | --- | --- |
 | `h` `l`, the arrows | The next line of the grid, or the line before. From a place between two lines, the first press goes to the line next to the cursor in that direction. |
-| `w` `b`, `0` `^` `$`, `gP`, markers, marks | The exact place of the thing, which can be between two lines. The end of a recorded take is often between two lines. |
+| `w` `b`, `0` `^` `$`, `gP`, marks | The exact place of the thing, which can be between two lines. The end of a recorded take is often between two lines. |
 | `e` | The last line of the grid before the end of the clip or the note, or its start when it is shorter than one step. After an operator, the region ends at the exact end of the thing, so `de` and `ye` take the whole clip or note, as `de` takes the whole word in Vim. On the last cell, `de` takes that cell. |
 | `j` `k` | The same time on the next or the previous row. When a scope, or the end of the clips in the piano roll, kept the cursor from the time that it was asked to go to, the next row gets that time back. |
 | `H` `L`, `>` `<` | A whole clip, point or note moves by grid steps, and it keeps its distance from the grid. |
@@ -53,13 +53,18 @@ To see the counts, `:set relativenumber` shows how many `j` or `k` go to each pa
 
 | Keys | Effect |
 | --- | --- |
-| `ma`, `'a`, `''` | Sets mark `a`. Goes to mark `a`. Goes to the place before the last jump. |
-| `:delmarks a b c-e`, `:delmarks!` | Removes marks, the same as in Vim (`:delm`). `Tab` completes the marks that are set. With `!`, removes every lowercase mark. |
+| `ma`, `m Enter` | Sets mark `a` at the cursor. Names the mark at the cursor, or puts a new named mark. The project saves the marks, and the ruler shows them. |
+| `'a`, `` `a ``, `''` | Goes to the beat of mark `a` on the same part. Goes to its beat and its part. Goes to the place before the last jump. |
+| `g'a`, `` g`a `` | Goes to mark `a`, and the jump list stays as it is. |
+| `]'` `['` | Goes to the next mark, or the one before. `` ]` `` `` [` `` also go to its part. |
+| `:delmarks a b c-e Solo`, `:delmarks!` | Removes marks, the same as in Vim (`:delm`). `Tab` completes the marks that are set. With `!`, removes every lowercase mark, and the uppercase marks stay. |
 | `Ctrl-o` `Ctrl-i` | Moves back and forward through the places of the jumps. To enter a scope, to leave it and `]z` are jumps, and a jump keeps the scope of the window. |
 | `g;` `g,` | Moves back and forward through the places of the edits (`3g;` three edits back). Each view keeps its own list. |
 | `` `. ``, `'.` | Goes to the place of the last edit. |
 | `:changes` | Lists the places of the edits. |
-| `g'`, `g"`, `gx`, `gX` | Puts a marker (a name on the ruler) at the cursor. Chooses a marker from a list. Removes the marker at the cursor. Removes the region that the cursor is in. |
+| `gX` | Removes the region that the cursor is in. |
+
+[Marks and regions](marks.md) has each key, command and field of a mark.
 
 ## Operators
 

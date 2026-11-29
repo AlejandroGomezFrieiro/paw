@@ -30,9 +30,9 @@ The reading finds major and minor keys on all twelve tonics. A key changes only 
 
 ## Key changes that you write
 
-A key change is a key from a beat on. The project keeps the key changes in its `project.toml` as `key_changes`, next to `key`. The pencil's `mk` writes one, and `:key D minor at 17` writes one at bar 17 in one undo step. In Lua, `paw.harmony.set_key("D minor", 64)` writes one at beat 64. A region can have a `key` field too, for example `paw.markers.add(32, "Verse", { length = 16, key = "E minor" })`, and its key holds over its time until a key change inside it changes the key.
+A key change is a key from a beat on. The project keeps the key changes in its `project.toml` as `key_changes`, next to `key`. The pencil's `mk` writes one, and `:key D minor at 17` writes one at bar 17 in one undo step. In Lua, `paw.harmony.set_key("D minor", 64)` writes one at beat 64. A region can have a `key` field too, for example `paw.regions.add(32, 16, "Verse", { key = "E minor" })`, and its key holds over its time until a key change inside it changes the key.
 
-The key at a beat is the last key change at or before the beat, or the key of a region around it. With neither, it is the key of the project, and with no key set, it is the key that paw reads from the notes. Chord names and numerals use these keys, so a chord is F# in G major and Bb in F major. The key row of the piano roll and the pencil's chords use them too. When you move or add a key change, paw does not read the notes again.
+The key at a beat is the last key change at or before the beat, or the key of a region around it. With neither, it is the key of the project, and with no key set, it is the key that paw reads from the notes. Chord names and numerals use these keys, so a chord is F# in G major and Bb in F major. The key row of the piano roll and the pencil's chords use them too, and the ruler of the arrange view shows each key change over the bars, such as `♮Dm`. When you move or add a key change, paw does not read the notes again.
 
 ## Names and numerals
 

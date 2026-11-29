@@ -180,7 +180,7 @@ local function song()
     t:add_clip({ name = name .. " part", start = 0, length = 64, notes = notes })
     if i == 1 then paw.cursor.set_part(t) end
   end
-  paw.markers.add(16, "Bridge", { length = 32 })
+  paw.regions.add(16, 32, "Bridge")
   paw.flush()
   api.undo_checkpoint()
 end
@@ -227,10 +227,10 @@ end)
 
 test("zm closes the deepest level of regions first, a second zm the next; zr opens one again", function()
   song()
-  paw.markers.remove(paw.markers.find("Bridge"))
-  paw.markers.add(0, "Chorus 2", { length = 32 })
-  paw.markers.add(0, "Verse A", { length = 16 })
-  paw.markers.add(16, "Verse B", { length = 16 })
+  paw.regions.remove(paw.regions.find("Bridge").id)
+  paw.regions.add(0, 32, "Chorus 2")
+  paw.regions.add(0, 16, "Verse A")
+  paw.regions.add(16, 16, "Verse B")
   paw.flush()
   local function folded()
     local out = {}
@@ -270,7 +270,7 @@ end)
 --- region), and the cursor on Keys at bar 5.
 local function trio()
   song()
-  paw.markers.remove(paw.markers.find("Bridge"))
+  paw.regions.remove(paw.regions.find("Bridge").id)
   local pad = paw.add_part({ name = "Pad" })
   pad:add_device("synth", { attack = 0.001, release = 0.05 })
   pad:add_clip({ name = "Pad part", start = 0, length = 64, notes = { { pitch = 60, start = 0, length = 64 } } })
