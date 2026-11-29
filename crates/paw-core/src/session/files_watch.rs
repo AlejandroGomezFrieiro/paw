@@ -125,19 +125,59 @@ impl FileWatch {
                 let _ = inotify::remove_watch(fd, wd);
             }
         }
+        for dir in dirs {
+            self.add_watch(dir);
+        }
+    }
+
+    /// Watch one more folder, when it is not watched yet.
+    fn add_watch(&mut self, dir: PathBuf) {
+        let Some(fd) = &self.fd else {
+            return;
+        };
+        if self.by_dir.contains_key(&dir) {
+            return;
+        }
         let mask = inotify::WatchFlags::CLOSE_WRITE
             | inotify::WatchFlags::MOVED_TO
             | inotify::WatchFlags::MOVED_FROM
             | inotify::WatchFlags::CREATE
             | inotify::WatchFlags::DELETE
             | inotify::WatchFlags::ONLYDIR;
-        for dir in dirs {
-            if self.by_dir.contains_key(&dir) {
+        if let Ok(wd) = inotify::add_watch(fd, &dir, mask) {
+            self.dirs.insert(wd, dir.clone());
+            self.by_dir.insert(dir, wd);
+        }
+    }
+
+    /// Whether a folder made under the project's folder is watched, as
+    /// [`folders`] chooses: not hidden, and not in `unused`.
+    fn is_project_folder(&self, dir: &Path) -> bool {
+        let Some(rel) = self.root.as_ref().and_then(|root| dir.strip_prefix(root).ok()) else {
+            return false;
+        };
+        !rel.starts_with("unused")
+            && !rel.as_os_str().is_empty()
+            && rel.components().all(|part| !part.as_os_str().as_bytes().starts_with(b"."))
+    }
+
+    /// Watch a new folder of the project and the folders in it. A file can
+    /// arrive in it before its watch is added, so each file already there
+    /// counts as a change.
+    fn follow_new_folder(&mut self, dir: &Path, now: ScheduleTime) {
+        let mut found = BTreeSet::new();
+        folders(dir, &mut found);
+        for folder in found {
+            self.add_watch(folder.clone());
+            let Ok(entries) = std::fs::read_dir(&folder) else {
                 continue;
-            }
-            if let Ok(wd) = inotify::add_watch(fd, &dir, mask) {
-                self.dirs.insert(wd, dir.clone());
-                self.by_dir.insert(dir, wd);
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if entry.file_type().is_ok_and(|t| t.is_file()) && self.counts(&path) {
+                    self.pending.insert(path);
+                    self.last = now;
+                }
             }
         }
     }
@@ -201,6 +241,7 @@ impl FileWatch {
             return false;
         };
         let mut read = false;
+        let mut new_folders = Vec::new();
         let mut buf = [MaybeUninit::<u8>::uninit(); 8192];
         let mut events = inotify::Reader::new(fd, &mut buf);
         // The descriptor does not block: an error ends the reading, and
@@ -212,15 +253,22 @@ impl FileWatch {
             let Some(dir) = self.dirs.get(&event.wd()) else {
                 continue;
             };
-            if event.events().contains(inotify::ReadFlags::ISDIR) {
-                continue;
-            }
             let name = event.file_name().map_or(&[][..], |n| n.to_bytes());
             let path = dir.join(OsStr::from_bytes(name));
+            if event.events().contains(inotify::ReadFlags::ISDIR) {
+                let arrived = inotify::ReadFlags::CREATE | inotify::ReadFlags::MOVED_TO;
+                if event.events().intersects(arrived) && self.is_project_folder(&path) {
+                    new_folders.push(path);
+                }
+                continue;
+            }
             if self.counts(&path) {
                 self.pending.insert(path);
                 self.last = now;
             }
+        }
+        for folder in new_folders {
+            self.follow_new_folder(&folder, now);
         }
         read
     }
@@ -521,6 +569,56 @@ mod tests {
         drop(take);
         assert_eq!(reported(&mut watch, settled, true), Vec::<PathBuf>::new());
         assert_eq!(reported(&mut watch, settled + LATER, true), Vec::<PathBuf>::new(), "the end of the take");
+    }
+
+    /// A watch of the folder `root` alone, before it has a `media` folder.
+    fn watch_without_media(root: &Path) -> FileWatch {
+        let mut watch = FileWatch { root: Some(root.to_path_buf()), ..FileWatch::default() };
+        watch.set_dirs(BTreeSet::from([root.to_path_buf()]));
+        watch
+    }
+
+    #[test]
+    fn a_file_from_outside_in_a_new_media_folder_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut watch = watch_without_media(dir.path());
+        let media = dir.path().join("media");
+        std::fs::create_dir(&media).unwrap();
+        let early = media.join("early.wav");
+        std::fs::write(&early, b"RIFF before the watch").unwrap();
+        assert_eq!(reported(&mut watch, ScheduleTime::ZERO, true), Vec::<PathBuf>::new());
+        let late = media.join("late.wav");
+        std::fs::write(&late, b"RIFF after the watch").unwrap();
+        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), Vec::<PathBuf>::new());
+        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER + LATER, true), vec![early, late], "after the settle");
+    }
+
+    #[test]
+    fn a_take_into_a_new_media_folder_is_not_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut watch = watch_without_media(dir.path());
+        let media = dir.path().join("media");
+        std::fs::create_dir(&media).unwrap();
+        let take = watch.own.new_wav(&media, "Mic-take1");
+        std::fs::write(take.path(), b"RIFF half").unwrap();
+        assert_eq!(reported(&mut watch, ScheduleTime::ZERO, true), Vec::<PathBuf>::new());
+        std::fs::write(take.path(), b"RIFF half and the rest").unwrap();
+        drop(take);
+        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), Vec::<PathBuf>::new());
+        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER + LATER, true), Vec::<PathBuf>::new(), "after the settle");
+    }
+
+    #[test]
+    fn a_new_hidden_folder_is_not_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut watch = watch_without_media(dir.path());
+        let hidden = dir.path().join(".git");
+        std::fs::create_dir(&hidden).unwrap();
+        std::fs::write(hidden.join("index.json"), b"{}").unwrap();
+        reported(&mut watch, ScheduleTime::ZERO, true);
+        std::fs::write(hidden.join("other.json"), b"{}").unwrap();
+        reported(&mut watch, ScheduleTime::ZERO + LATER, true);
+        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER + LATER, true), Vec::<PathBuf>::new());
     }
 
     #[test]
