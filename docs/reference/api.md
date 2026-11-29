@@ -384,6 +384,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.chain.add_branch(h, split, opts)`: Add an empty branch to the split `split`, as one undo step: `opts.name`, and `opts.index` (from 1; the end when nil).
 - `paw.chain.add_macro(h, split, name)`: Add a macro named `name` to the split `split`, or (nil) to the root of the chain, as one undo step.
 - `paw.chain.add_modulator(h, split, kind, values)`: Add a modulator of `kind` (`lfo`, `follower`, `midi`, `random`, or a kind of an extension) to the split `split`, or (nil) to the root of the chain, with the values `values` of its kind, as one undo step.
+- `paw.chain.apply(h, text, opts)`: Apply `text` to the chain of the owner `h` as one undo step, and say what changed. A text with an error, or with the `rev` of an older chain, changes nothing: `opts.force` applies over a newer chain, and `opts.dry_run` only says what would change.
 - `paw.chain.apply_rack(h, split)`: Change the linked rack to what the instance `split` is now: each other instance follows, and keeps its own values.
 - `paw.chain.bake(h, device, param, from, to, source)`: Write the links to `param` of `device` into its automation lane from beat `from` to beat `to`, and remove them, as one undo step: each link to the parameter, or only the link of `source`. The links add to what the lane plays, and their sum stays in the range of the parameter. A follower and a MIDI source are refused.
 - `paw.chain.define_kind(name, spec)`: Let a chain have a split of a new kind, for an extension: `spec` gives the fewest (`min`) and the most (`max`) branches, and how many a new split of the kind gets (`first`). The name is words joined by dots, such as `drums.transient`. A kind of paw cannot be defined again.
@@ -409,9 +410,15 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.chain.tap(h, device, from)`: Let `device` take its key from the node `from` of its chain, from `"in"` (the input of the chain), or (nil) from no node of the chain. One undo step.
 - `paw.chain.tap_sources(h, device)`: The nodes of its chain that `device` can take its key from, in the order that the signal leaves them. `"in"`, the input of the chain, is one too and is not in the list.
 - `paw.chain.tap_text(h, from)`: A tap as the user writes it: `@in` for the input of the chain, or `@`, the id and the name of the node.
+- `paw.chain.text(h)`: The chain of the owner `h` as a text of the chain language: the inserts of its strip, each with its id, and the `rev` of the chain in the header.
 - `paw.chain.unlink_rack(h, split)`: Turn the instance `split` into a copy that follows no linked rack.
 - `paw.chain.unwrap(h, split, keep)`: Take the split `split` away, as one undo step. With `keep` (a branch of it), that branch takes its place and the devices of the other branches leave the owner; without, its branches go in its place one after the other.
 - `paw.chain.wrap(h, nodes, kind, opts)`: Wrap the nodes `nodes` (devices or splits in a row of one branch) of the chain of `h` in a new split of `kind`, as one undo step. They go into its first branch. `opts.branches` gives how many branches (the kind's first count when nil), `opts.name` its name, `opts.values` values of its kind (`{ xover = { 120, 2000 } }` for a band split).
+
+## Module paw.chain.lint
+
+- `paw.chain.lint.add(code, check)`: Add the lint `check` with the code `code`, such as `X001`. A code of a letter E, W or L and three digits belongs to the language.
+- `paw.chain.lint.run(text)`: The diagnostics of `text`: those of the parser, the check and the lints of the kernel, then those of the lints of the extensions, in the order of the text. A lint of an extension does not run on a text with an error, and `-- allow` turns its code off as it does a code of the kernel.
 
 ## Module paw.chords
 
@@ -2814,12 +2821,15 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.canvas_export(path, format, pages, scale)`: Write drawings (the operations of `paw.canvas.paint`) to a file: `format` "pdf" (one page for each drawing), "svg" or "png" (the first). Each page is `{ ops, width, height }` in pixels. `scale` is the points for one pixel in a PDF (0.75: 96 pixels to the inch).
 - `paw.api.canvas_image(bytes, w, h, format)`: Keep a picture of pixels for drawings to name (`paw.canvas.image`): `bytes` a PNG file, or straight RGBA `w` by `h` pixels row by row; `format` `"png"` or `"rgba"` (a PNG file is known without it). Returns its content key, its width and its height.
 - `paw.api.canvas_pixels(key)`: A picture of pixels kept under `key`, as a window is sent it: its size and its pixels as straight RGBA in base64. Nil for a key not kept (any more).
+- `paw.api.chain_apply(owner, text, opts)`: Apply a text to the chain of an owner as one undo step, and say what changed. A text with an error changes nothing. A text whose `rev` is not the chain now changes nothing unless `opts.force`. `opts.dry_run` says what would change and changes nothing.
 - `paw.api.chain_branch_add(owner, split, opts)`: Add an empty branch to a split, as one undo step: `{ name =, index = }` (from 1; the end when not given). Gives its id.
+- `paw.api.chain_format(text)`: A text in its one layout, with the fields in the order of paw's schema and no field at its default; nil and the diagnostics when the text has an error.
 - `paw.api.chain_get(owner)`: The chain of an owner's devices, or nil when it has none (its devices play in series, in the order of `part.devices`).
 - `paw.api.chain_kind_define(name, spec, by)`: Let a chain have a split of a new kind, of the extension `by` (the user's when nil): `spec` gives the fewest (`min`) and the most (`max`) branches, and how many a new split gets (`first`).
 - `paw.api.chain_kinds()`: The names of the kinds of split: the built-in kinds first, then the kinds that extensions defined.
 - `paw.api.chain_kinds_unload(by)`: Take away the kinds of split that the extension `by` defined, as it unloads: a split of such a kind stays, absent, with its values. Gives how many kinds went.
 - `paw.api.chain_link(owner, source, device, param, depth)`: Link a macro or a modulator to a parameter of a device in its split, with a depth from -1 to 1; no depth removes the link. One undo step.
+- `paw.api.chain_lint(text)`: Check and lint a text with paw's schema: its diagnostics, and its nodes for the lints of extensions (none when it has an error).
 - `paw.api.chain_macro_add(owner, split, name)`: Add a macro to a split, or (nil) to the root of the chain, as one undo step. Gives its id.
 - `paw.api.chain_meters(owner)`: The meters of the chain of an owner, as the engine measured them last: `latency`, the latency of the chain in ms; `peaks`, the peak of the output of each device, split and branch by its id, linear and falling as a part's meter falls; `time`, the nanoseconds each device has run since the engine was made; `loudness`, the short-term loudness of the output of each device, split and branch in LUFS (K-weighted, over about the last 3 seconds that played; -70 is silence); `loudness_in` and `loudness_out`, the same for what goes into the chain and what comes out of it; `loudness_seconds`, the seconds of sound behind them (up to 3, and 3 once a whole window played); `measured`, whether a watcher watches the part (`meter_watch_set`): the loudness is measured only then.
 - `paw.api.chain_mod_bake(owner, device, param, from, to, source)`: Write the links of macros, LFOs and random sources to the parameter `param` of `device` into its automation lane from beat `from` to beat `to`, and remove them, as one undo step: each link to the parameter, or only the link of `source`. The links add to what the lane plays, and their sum stays in the range of the parameter, as while the song plays. A follower and a MIDI source move with what plays, so they are refused, and so is a lane that is off.
@@ -2831,6 +2841,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.chain_split_add(owner, kind, to, opts)`: Put a new empty split of `kind` at a place as `chain_move` takes it (the end of the chain when nil), as one undo step. Gives the split's id.
 - `paw.api.chain_tap(owner, device, from)`: Let a device take its key from a node of its chain that comes before it, from `"in"` (the input of the chain), or (nil) from no node of the chain. One undo step.
 - `paw.api.chain_tap_sources(owner, device)`: The nodes of its chain that a device can take its key from, in the order that the signal leaves them: with no chain, the devices before it. `"in"`, the input of the chain, is one too and is not in the list. Empty for a device that the owner does not have.
+- `paw.api.chain_text(owner)`: The chain of an owner as a text of the chain language (version 1, the inserts of its strip), with its `rev` in the header.
 - `paw.api.chain_unwrap(owner, split, keep)`: Take a split away, as one undo step. With `keep` (a branch of it), that branch takes its place and the devices of the others leave the owner; without, its branches go in its place one after the other. Gives how many devices left the owner.
 - `paw.api.chain_wrap(owner, nodes, kind, opts)`: Wrap nodes (devices or splits in a row of one branch) in a new split of `kind`, as one undo step. They go into its first branch. Gives the split's id.
 - `paw.api.chain_write(part, file)`: Write a part's devices as a chain file: `file` (a `devices.json`) and the `.state` files of the plugins beside it. Returns the files.

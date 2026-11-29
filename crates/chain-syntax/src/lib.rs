@@ -7,6 +7,7 @@ mod diagnostic;
 mod format;
 mod graph;
 mod lex;
+mod lint;
 mod param_schema;
 mod parse;
 mod print;
@@ -20,14 +21,15 @@ mod props;
 pub use assist::{Completion, CompletionKind, Hover, complete, definition, hover};
 pub use check::check;
 pub use context::{CONTEXT_VERSION, Context, ContextError, Lane, Outside, OutsideEnd};
-pub use diagnostic::{Code, Diagnostic, Severity, Span};
+pub use diagnostic::{Code, Diagnostic, Edit, Fix, Severity, Span};
 pub use format::{format, format_with, normalize};
+pub use lint::{Allows, lint, lint_text};
 pub use param_schema::{ParamError, ParamSchema, ParamType, params_of_json_schema};
 pub use parse::{Parsed, parse};
-pub use print::print;
+pub use print::{print, value_text};
 pub use schema::{
     Count, Kind, Param, ParamValue, Port, PropValue, Props, SCHEMA_VERSION, Schema, SchemaError,
-    SplitKind, Stream, Tier, TimeBase,
+    SplitKind, Stream, Tier, TimeBase, Trait,
 };
 pub use tree::{
     Arrow, Body, Branch, Check, Checks, Compare, Content, Document, End, Field, GraphNode, Header,

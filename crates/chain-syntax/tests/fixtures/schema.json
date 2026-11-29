@@ -112,6 +112,7 @@
     {
       "kind": "saturation",
       "name": "Saturation",
+      "traits": ["distortion"],
       "params": [
         { "key": "drive", "type": "number", "unit": "dB", "minimum": 0, "maximum": 36, "default": 6 },
         { "key": "curve", "type": "string", "enum": ["soft", "tube", "tape"], "default": "soft" },
@@ -121,6 +122,7 @@
     {
       "kind": "gate",
       "name": "Gate",
+      "traits": ["gate"],
       "params": [
         { "key": "threshold", "type": "number", "unit": "dB", "minimum": -80, "maximum": 0, "default": -40 },
         { "key": "key", "type": "source" }
@@ -138,11 +140,18 @@
     {
       "kind": "limiter",
       "name": "Limiter",
+      "traits": ["limiter", "lookahead"],
       "params": [
         { "key": "ceiling", "type": "number", "unit": "dB", "minimum": -24, "maximum": 0, "default": -1 }
       ]
     },
-    { "kind": "sampler", "name": "Sampler", "open_params": true }
+    { "kind": "sampler", "name": "Sampler", "open_params": true },
+    {
+      "kind": "vocal-space",
+      "name": "Vocal space",
+      "params": [{ "key": "voice", "type": "source", "stream": "audio" }],
+      "fill": ["voice"]
+    }
   ],
   "splits": [
     {
@@ -157,6 +166,7 @@
       "kind": "layer",
       "name": "Layer",
       "branches": { "min": 1, "max": 16 },
+      "sum": "gain",
       "params": [
         { "key": "mix", "type": "number", "unit": "%", "minimum": 0, "maximum": 100, "default": 100 }
       ],

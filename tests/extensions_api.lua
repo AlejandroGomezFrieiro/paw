@@ -638,6 +638,7 @@ local registries = {
   { reg = paw.ui.keybar.registry, suffix = " n", core = "arrange", put = "paw.ui.keybar.set(%q, 'n', {})" },
   { reg = paw.roll_draw.keys, put = "paw.roll_draw.key(%q, { desc = 'Mine', run = function() end })" },
   { reg = paw.frontend.bands, put = "paw.frontend.bands:put(%q, function() return {} end)" },
+  { reg = paw.chain.lint.lints, put = "paw.chain.lint.add(%q, function() return {} end)" },
 }
 
 test(

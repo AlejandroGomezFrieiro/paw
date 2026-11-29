@@ -46,6 +46,7 @@ fn completion_offers_the_words_of_the_schema_that_fit_the_place() {
         "delay",
         "limiter",
         "sampler",
+        "vocal-space",
         "rack",
         "layer",
         "band",
@@ -177,7 +178,7 @@ fn completion_in_version_2_offers_roles_kinds_and_the_ends_of_the_context() {
         ("chain 2\n#1 -> @\"Str$", &strings),
         (
             "chain 2\nstrip\n  compressor key=@\"Dr$",
-            &["@\"Drums/Kick\""],
+            &["@\"Drums/Kick\"", "@\"Drums/Snare\""],
         ),
         ("chain 2\n#1 => \"S$", &["\"Sung\"", strings[0], strings[1]]),
     ];

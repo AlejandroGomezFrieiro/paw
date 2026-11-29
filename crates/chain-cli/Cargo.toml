@@ -1,0 +1,38 @@
+# The command line of the chain language: check, lint and format a chain
+# file against the schema of any host. Like chain-syntax, it names no host
+# and depends on no crate of paw (tools/chaindeps.lua fails if it does).
+# The render checks and the apply of a text to a project stay in the host:
+# for paw, `paw chain test` and `paw chain apply`.
+[package]
+name = "chain-cli"
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+description = "The chain command: check, lint and format files of the chain language against the schema of a host."
+repository = "https://github.com/AlejandroGomezFrieiro/custom_daw"
+readme = "README.md"
+keywords = ["audio", "dsl", "cli", "plugins"]
+categories = ["command-line-utilities", "multimedia::audio"]
+# The test reads the example schema of chain-syntax, which a package does
+# not have.
+exclude = ["tests/cli.rs"]
+
+[[bin]]
+name = "chain"
+path = "src/main.rs"
+
+[dependencies]
+chain-syntax = { path = "../chain-syntax", version = "0.1.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The errors of the binary.
+anyhow = "1"
+# The command line.
+clap = { version = "4", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

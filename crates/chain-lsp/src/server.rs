@@ -4,20 +4,21 @@
 use std::collections::HashMap;
 
 use chain_syntax::{
-    CompletionKind, Severity, check_text, complete, definition, format, format_with, hover, parse,
+    CompletionKind, Severity, lint_text, complete, definition, format, format_with, hover, parse,
 };
 use lsp_server::{ErrorCode, Notification, Request, Response};
 use lsp_types::notification::{
     DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Notification as _,
     PublishDiagnostics,
 };
-use lsp_types::request::{Completion, Formatting, GotoDefinition, HoverRequest, Request as _};
+use lsp_types::request::{CodeActionRequest, Completion, Formatting, GotoDefinition, HoverRequest, Request as _};
 use lsp_types::{
-    CompletionItem, CompletionItemKind, CompletionParams, CompletionResponse, CompletionTextEdit,
+    CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams, CompletionItem, CompletionItemKind, CompletionParams, CompletionResponse, CompletionTextEdit,
     Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
     DidOpenTextDocumentParams, DocumentFormattingParams, GotoDefinitionParams,
     GotoDefinitionResponse, Hover, HoverContents, HoverParams, Location, MarkupContent, MarkupKind,
     NumberOrString, PublishDiagnosticsParams, TextDocumentPositionParams, TextEdit, Uri,
+    WorkspaceEdit,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -58,6 +59,9 @@ impl Server {
             }),
             GotoDefinition::METHOD => answer(request, |params: GotoDefinitionParams| {
                 self.definition(&params.text_document_position_params)
+            }),
+            CodeActionRequest::METHOD => answer(request, |params: CodeActionParams| {
+                self.code_actions(&params)
             }),
             method => Err((
                 ErrorCode::MethodNotFound,
@@ -137,30 +141,54 @@ impl Server {
             })
     }
 
-    /// The diagnostics of a text: those of the parser and, with a schema,
-    /// those of the check.
+    /// The diagnostics of the language for a text: those of the parser
+    /// and, with a schema, those of the check and the lints.
+    fn found(&self, text: &str) -> Vec<chain_syntax::Diagnostic> {
+        match &self.host.schema {
+            Some(schema) => lint_text(text, schema, self.host.context.as_ref()),
+            None => parse(text),
+        }
+        .diagnostics
+    }
+
+    /// The diagnostics of a text, as the editor shows them.
     fn diagnostics(&self, uri: Uri, version: Option<i32>) -> Notification {
         let text = self.texts.get(uri.as_str()).map_or("", String::as_str);
-        let parsed = match &self.host.schema {
-            Some(schema) => check_text(text, schema, self.host.context.as_ref()),
-            None => parse(text),
-        };
-        let list = parsed
-            .diagnostics
+        let list = self.found(text).iter().map(|diagnostic| shown(text, diagnostic)).collect();
+        publish(uri, list, version)
+    }
+
+    /// The fixes of the lints whose place meets the range of the request,
+    /// each as a quick fix that edits the text.
+    fn code_actions(
+        &self,
+        params: &CodeActionParams,
+    ) -> Result<Option<Vec<CodeActionOrCommand>>, (ErrorCode, String)> {
+        let uri = &params.text_document.uri;
+        let text = self.text(uri)?;
+        let (from, to) = (offset(text, params.range.start), offset(text, params.range.end));
+        let actions = self
+            .found(text)
             .iter()
-            .map(|diagnostic| Diagnostic {
-                range: range(text, diagnostic.span.start, diagnostic.span.end),
-                severity: Some(match diagnostic.severity() {
-                    Severity::Error => DiagnosticSeverity::ERROR,
-                    Severity::Warning => DiagnosticSeverity::WARNING,
-                }),
-                code: Some(NumberOrString::String(diagnostic.code.as_str().into())),
-                source: Some("chain".into()),
-                message: diagnostic.message.clone(),
-                ..Diagnostic::default()
+            .filter(|diagnostic| diagnostic.span.start <= to && from <= diagnostic.span.end)
+            .filter_map(|diagnostic| {
+                let fix = diagnostic.fix.as_ref()?;
+                let edits = fix
+                    .edits
+                    .iter()
+                    .map(|edit| TextEdit { range: range(text, edit.start, edit.end), new_text: edit.text.clone() })
+                    .collect();
+                Some(CodeActionOrCommand::CodeAction(CodeAction {
+                    title: format!("{} ({})", fix.title, diagnostic.code.as_str()),
+                    kind: Some(CodeActionKind::QUICKFIX),
+                    diagnostics: Some(vec![shown(text, diagnostic)]),
+                    edit: Some(WorkspaceEdit { changes: Some(HashMap::from([(uri.clone(), edits)])), ..WorkspaceEdit::default() }),
+                    is_preferred: Some(true),
+                    ..CodeAction::default()
+                }))
             })
             .collect();
-        publish(uri, list, version)
+        Ok(Some(actions))
     }
 
     /// The whole text in its one layout, as one edit. Null for a text with
@@ -244,6 +272,22 @@ impl Server {
             };
             GotoDefinitionResponse::Scalar(location)
         }))
+    }
+}
+
+/// A diagnostic of the language as the editor shows it.
+fn shown(text: &str, diagnostic: &chain_syntax::Diagnostic) -> Diagnostic {
+    Diagnostic {
+        range: range(text, diagnostic.span.start, diagnostic.span.end),
+        severity: Some(match diagnostic.severity() {
+            Severity::Error => DiagnosticSeverity::ERROR,
+            Severity::Warning => DiagnosticSeverity::WARNING,
+            Severity::Hint => DiagnosticSeverity::HINT,
+        }),
+        code: Some(NumberOrString::String(diagnostic.code.as_str().into())),
+        source: Some("chain".into()),
+        message: diagnostic.message.clone(),
+        ..Diagnostic::default()
     }
 }
 
