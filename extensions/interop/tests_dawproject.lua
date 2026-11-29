@@ -113,6 +113,17 @@ test("dawproject: tempo points in seconds are placed in beats", function()
   near(points[2].beat, 4, 1e-9, "2 s at 120 BPM is beat 4")
 end)
 
+test("dawproject: an import is an action of the user, so its bakes are not held", function()
+  local d = load()
+  local dir = scratch_dir()
+  T.write_file(dir .. "/studio.dawproject", T.read_file(FIXTURES .. "studio.dawproject"))
+  d.import(dir .. "/studio.dawproject")
+  T.until_(function() return #paw.bakes.list() > 0 end, "the stretched clips of the import ask for their bakes")
+  for _, bake in ipairs(paw.bakes.list()) do
+    eq(bake.state ~= "held", true, bake.what .. " is not held")
+  end
+end)
+
 test("dawproject: import, part by part and clip by clip", function()
   local d = load()
   local dir = scratch_dir()

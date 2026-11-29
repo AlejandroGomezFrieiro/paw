@@ -1,10 +1,10 @@
 ---
 id: TASK-309
 title: Lanes and takes in the model, the files and the arrange view (LA)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-24T14:20:00Z'
+updated_date: '2026-11-29T10:53:00Z'
 labels:
   - agent:builder
   - architecture
@@ -53,4 +53,6 @@ Rows build on the one time axis (ADR 0035, TASK-325): no row computes a column f
 Time motions (ADR 0036 proposed, backlog/docs/designs/time-motions.md): LA a lane kind declares its time base and atom, lane rows use paw.timegrid and the motion layer; TK take and comp edges are objects for w/b/e, comp ranges exact; VD grid=frame and the frame atom; PR1 the roll's grid follows the song's bars, cursor in song ticks (TASK-329).
 
 PO 2026-11-24: from D4 (TASK-302): tools/website/landing.md keeps the heading 'MIDI is the truth' and the link to about-midi-as-the-truth.md. When LA rewrites that page, change the landing heading too.
+
+On main in merge 3dcf28a7 (2026-11-29), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

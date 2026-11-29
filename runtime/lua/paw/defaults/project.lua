@@ -56,7 +56,8 @@ end, { desc = "Redo, saying what was redone" })
 --- The files of a project kept in a folder that the buffer of the current
 --- window shows: a clip's file in the piano roll, a chain's files in the
 --- device panel; nil for the whole project. With each, the files that it
---- needs to be found: its part's `part.json` and `project.toml`.
+--- needs to be found: its part's `part.json`, `lane.json` and `take.json`
+--- files, and `project.toml`.
 local function buffer_files()
   local win = paw.layout.current()
   local files = api.project_files()
@@ -78,8 +79,9 @@ local function buffer_files()
       if f.part then parts[f.part] = true end
     end
   end
+  local of_part = { part = true, lane = true, take = true }
   for _, f in ipairs(files) do
-    if (f.what == "part" and parts[f.part]) or f.what == "project" then out[#out + 1] = f.path end
+    if (of_part[f.what] and parts[f.part]) or f.what == "project" then out[#out + 1] = f.path end
   end
   return out
 end

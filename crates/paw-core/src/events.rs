@@ -227,13 +227,14 @@ pub(crate) struct RenderProgress {
 }
 
 /// How much paw is baking (stretches, and later other bakes): the bakes
-/// being made and waiting, and how far the running ones are together
-/// (`fraction`, 0 to 1). Sent at most 4 times a second, and once when all
-/// are done (both counts 0).
+/// being made, waiting and held until the first edit, and how far the
+/// running ones are together (`fraction`, 0 to 1). Sent at most 4 times a
+/// second, and once when all are done (`running` and `waiting` 0).
 #[derive(Debug, Clone, Copy, Serialize)]
 pub(crate) struct BakeProgress {
     pub running: usize,
     pub waiting: usize,
+    pub held: usize,
     pub fraction: f64,
 }
 

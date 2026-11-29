@@ -346,6 +346,34 @@ impl Split {
         out
     }
 
+    /// Call `f` with each id of the tree and each id it refers to, in the
+    /// order that [`Split::map_ids`] maps them.
+    pub fn each_id(&self, f: &mut impl FnMut(NodeId)) {
+        self.each_split(&mut |split| {
+            f(split.id);
+            for m in &split.macros {
+                f(m.id);
+            }
+            for link in &split.links {
+                f(link.source);
+                f(link.device.into());
+            }
+            if let Some(linked) = &split.linked {
+                for id in linked.overrides.ids.values() {
+                    f(*id);
+                }
+            }
+            for branch in &split.branches {
+                f(branch.id);
+                for node in &branch.nodes {
+                    if let Node::Device(id) = node {
+                        f((*id).into());
+                    }
+                }
+            }
+        });
+    }
+
     /// Give each id of the tree, and each id it refers to, the id `f`
     /// gives for it. `f` must give one id for one id. A device's id is a
     /// node id (one space of ids), so `f` maps it too.
@@ -506,6 +534,18 @@ impl Chain {
     /// True when the chain holds the node, branch or macro `id`.
     pub fn holds(&self, id: NodeId) -> bool {
         !self.root.path_to(id).is_empty()
+    }
+
+    /// Call `f` with each id of the chain and each id it refers to, in the
+    /// order that [`Chain::map_ids`] maps them.
+    pub fn each_id(&self, f: &mut impl FnMut(NodeId)) {
+        self.root.each_id(f);
+        for tap in &self.taps {
+            f(tap.device.into());
+            if let Some(from) = tap.from {
+                f(from);
+            }
+        }
     }
 
     /// Give each id of the chain, and each id it refers to, the id `f`

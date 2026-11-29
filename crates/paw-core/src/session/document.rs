@@ -67,6 +67,9 @@ pub(crate) struct Document {
     /// The parts (and the master) as the last edit left them, its notes
     /// named: the next edit looks for notes to name only where it differs.
     pub(super) named: (Vec<Arc<Part>>, Arc<Part>),
+    /// The parts (and the master) as the last fit of lanes left them: the
+    /// next edit fits only the clips that differ (`model/lanes.rs`).
+    fitted: (Vec<Arc<Part>>, Arc<Part>),
     /// The project differs from what the engine last saw: the session's
     /// next `flush` sends the difference.
     pub(super) dirty: bool,
@@ -103,6 +106,7 @@ impl Document {
         let project = Project::default();
         Self {
             named: (project.parts.clone(), project.master.clone()),
+            fitted: (project.parts.clone(), project.master.clone()),
             undo: Undo::new(&project, wall),
             project,
             dirty: false,
@@ -146,6 +150,8 @@ impl Document {
         let links = Links::before(&self.project);
         let result = f(&mut self.project);
         if result.is_ok() {
+            self.project.fit_lanes(Some((&self.fitted.0, &self.fitted.1)), &mut self.next_id);
+            self.fitted = (self.project.parts.clone(), self.project.master.clone());
             if name {
                 // A note is named as it is made, so that it can be addressed at once.
                 self.project.name_notes_since(&self.named.0, &self.named.1);
@@ -180,6 +186,21 @@ impl Document {
     /// stale when the count moved.
     pub(crate) fn changes(&self) -> u64 {
         self.undo.edits
+    }
+
+    /// Put each clip of the project on a lane of its kind, after a project
+    /// comes in whole: from a file, or as another project.
+    pub(crate) fn fit_all_lanes(&mut self) {
+        self.project.fit_lanes(None, &mut self.next_id);
+        self.fitted = (self.project.parts.clone(), self.project.master.clone());
+    }
+
+    /// Keep the rules of the clip lanes (`model/lanes.rs`) in `candidate`, a
+    /// project made from this one that is checked before it takes its
+    /// place: moved clips go on lanes of their new parts, and copied parts
+    /// get lanes of their own.
+    pub(crate) fn fit_candidate(&mut self, candidate: &mut Project) {
+        candidate.fit_lanes(Some((&self.project.parts, &self.project.master)), &mut self.next_id);
     }
 
     pub(super) fn new_id(&mut self) -> Id {

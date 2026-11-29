@@ -17,7 +17,7 @@ macro_rules! ids {
     ($($(#[$doc:meta])* $name:ident;)*) => {
         $(
             $(#[$doc])*
-            #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+            #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, schemars::JsonSchema)]
             #[serde(transparent)]
             pub struct $name(u64);
 
@@ -55,7 +55,31 @@ ids! {
     /// A node of a chain: a split, a branch, a macro, or a device in its
     /// place.
     NodeId;
+    /// A clip lane of a part.
+    LaneId;
+    /// A take of a clip lane.
+    TakeId;
 }
+
+macro_rules! walked {
+    ($($name:ident),*) => {
+        $(
+            impl $name {
+                /// The number, for the walk of the ids (`model/walk.rs`).
+                pub(crate) const fn raw(&self) -> &u64 {
+                    &self.0
+                }
+
+                /// The number to change, for the walk of the ids.
+                pub(crate) const fn raw_mut(&mut self) -> &mut u64 {
+                    &mut self.0
+                }
+            }
+        )*
+    };
+}
+
+walked!(LaneId, TakeId);
 
 impl From<DeviceId> for NodeId {
     /// A device in its place in a chain.
@@ -116,6 +140,16 @@ impl<D> DefId<D> {
     /// The number that the files hold.
     pub const fn get(self) -> u64 {
         self.raw
+    }
+
+    /// The number, for the walk of the ids (`model/walk.rs`).
+    pub(crate) const fn raw(&self) -> &u64 {
+        &self.raw
+    }
+
+    /// The number to change, for the walk of the ids.
+    pub(crate) const fn raw_mut(&mut self) -> &mut u64 {
+        &mut self.raw
     }
 }
 

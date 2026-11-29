@@ -12,9 +12,12 @@
 #[allow(dead_code, reason = "the helper lane has no bake yet")]
 pub(crate) mod helper;
 pub(crate) mod key;
+pub(crate) mod kept;
 pub(crate) mod native;
+pub(crate) mod provenance;
 pub(crate) mod scheduler;
 pub(crate) mod store;
 
-pub(crate) use key::{BakeJob, EntryKey, Input, Output, Stream};
+pub(crate) use key::{BakeJob, EntryKey, Input, Operation, Output, Stream, StretchParams};
+pub(crate) use provenance::{Freshness, Provenance};
 pub(crate) use store::{Store, Tidied, Write};
