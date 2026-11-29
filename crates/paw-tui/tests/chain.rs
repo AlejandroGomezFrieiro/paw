@@ -90,3 +90,20 @@ fn print_and_apply_work_on_a_part_of_a_project_and_refuse_a_stale_rev() {
     assert_eq!(chain(&dir, &["print", "song", "Nobody"]), (1, "the project has no part \"Nobody\"\n".into()));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_renders_a_test_signal_through_the_chain_and_says_each_check() {
+    let dir = scratch("test");
+    let checks = "checks\n  latency <= 1ms\n  gain pink -20dB = -6dB +- 0.5dB\n  peak <= -1dB\n  gain pink -20dB = 0dB +- 0.5dB\n";
+    std::fs::write(dir.join("half.chain"), format!("chain 1\ngain gain=-6dB\n{checks}")).unwrap();
+
+    let (code, out) = chain(&dir, &["test", "half.chain"]);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(code, 1, "a check fails: {out}");
+    assert!(lines[0].starts_with("half.chain:4: pass latency <= 1ms (measured 0.00ms)"), "{out}");
+    assert!(lines[1].starts_with("half.chain:5: pass gain pink -20dB = -6dB +- 0.5dB"), "{out}");
+    assert!(lines[2].starts_with("half.chain:6: pass peak <= -1dB"), "{out}");
+    assert!(lines[3].starts_with("half.chain:7: FAIL gain pink -20dB = 0dB +- 0.5dB"), "{out}");
+    assert_eq!(lines[4], "1 of 4 checks fail");
+    let _ = std::fs::remove_dir_all(&dir);
+}

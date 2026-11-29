@@ -1,6 +1,7 @@
 local api = require("paw.api")
 local type types = require("paw.types")
 local lint = require("paw.chain_lint")
+local chain_test = require("paw.chain_test")
 
 --- The verbs of `paw chain` that need the kernel: each takes a request
 --- that `paw` makes from its command line, and gives the text to print
@@ -144,7 +145,27 @@ local function apply(request: Cli.Request): string, integer
   return table.concat(out), code
 end
 
+local function test(request: Cli.Request): string, integer
+  local tested = chain_test.run(request.text)
+  local code = tested.passed and 0 or 1
+  if request.json then
+    return api.json_encode(tested) .. "\n", code
+  end
+  local out = {}
+  for _, d in ipairs(tested.diagnostics) do
+    if is_error(d) then
+      out[#out + 1] = line(request.file, d) .. "\n"
+    end
+  end
+  for _, r in ipairs(tested.results) do
+    out[#out + 1] = ("%s:%d: %s\n"):format(request.file, r.line, r.message)
+  end
+  out[#out + 1] = tested.message .. "\n"
+  return table.concat(out), code
+end
+
 local verbs: {string: function(request: Cli.Request): string, integer} = {
+  test = test,
   check = check,
   lint = run_lint,
   fmt = fmt,

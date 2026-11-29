@@ -366,7 +366,7 @@ mods
 
 ### `checks`
 
-`checks` holds claims about the sound of the chain, which a host can measure. It goes at the top level, after the chain.
+`checks` holds claims about the sound of the chain, which a host can measure. It goes at the top level, after the chain. paw measures them with `paw chain test` (see [the programs and their options](programs.md#the-checks-that-paw-measures)).
 
 ```chain
 chain 1

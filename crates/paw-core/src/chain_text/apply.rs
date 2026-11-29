@@ -3,7 +3,7 @@
 //! is new, and a node of the chain that the text does not name goes. The
 //! plan says each change in words, as the message of the apply.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
@@ -36,13 +36,26 @@ pub(crate) struct Inputs<'a> {
     pub kinds: &'a SplitKinds,
     /// The name of a plugin of a kind, kept for when it is not installed.
     pub plugin_name: &'a dyn Fn(&str) -> Option<String>,
+    /// Make each node of the text new, and read each `#id` of the text
+    /// only as the name of its node for the links: for a text of another
+    /// project, such as a template.
+    pub fresh: bool,
 }
 
 pub(crate) fn plan(document: &Document, inputs: &Inputs, new_id: &mut dyn FnMut() -> NodeId) -> Result<Plan> {
     if document.header.version != chain_syntax::VERSION_1 {
         bail!("paw applies a text of version 1, the inserts of one part: start it with `chain 1`");
     }
-    let mut planner = Planner { inputs, new_id, added: Vec::new(), params: Vec::new(), changes: Vec::new(), devices: HashSet::new(), splits: HashSet::new() };
+    let mut planner = Planner {
+        inputs,
+        new_id,
+        added: Vec::new(),
+        params: Vec::new(),
+        changes: Vec::new(),
+        devices: HashSet::new(),
+        splits: HashSet::new(),
+        renamed: HashMap::new(),
+    };
     let now = &inputs.now.root;
     let nodes = planner.nodes(&document.root)?;
     let (macros, modulators, links) = planner.mods(document.root.mods.as_ref())?;
@@ -78,6 +91,9 @@ struct Planner<'a, 'b> {
     devices: HashSet<u64>,
     /// The splits of the chain now that the text names.
     splits: HashSet<NodeId>,
+    /// For a fresh apply: the new id of each device by its `#id` in the
+    /// text.
+    renamed: HashMap<String, u64>,
 }
 
 /// The number of an `#id`, or None for a line with no id.
@@ -106,6 +122,12 @@ impl Planner<'_, '_> {
         (self.new_id)()
     }
 
+    /// The id of a node of the chain that the line names: none for a new
+    /// node, and for each node of a fresh apply.
+    fn id(&self, id: Option<&str>, line: u32) -> Result<Option<u64>> {
+        if self.inputs.fresh { Ok(None) } else { id_of(id, line) }
+    }
+
     fn nodes(&mut self, body: &Body) -> Result<Vec<Node>> {
         match &body.content {
             Content::Nodes(nodes) => nodes.iter().map(|node| self.node(node)).collect(),
@@ -129,7 +151,7 @@ impl Planner<'_, '_> {
             let value = to_number(param(params, &field.key), &field.key, &field.value).with_context(|| format!("line {line}"))?;
             values.insert(field.key.clone(), value);
         }
-        let Some(id) = id_of(node.id.as_deref(), line)? else {
+        let Some(id) = self.id(node.id.as_deref(), line)? else {
             return self.add_device(node, values);
         };
         let old = self.inputs.devices.iter().find(|device| device.id == id).with_context(|| format!("line {line}: the part has no device #{id}"))?;
@@ -162,6 +184,9 @@ impl Planner<'_, '_> {
             bail!("line {line}: `{}` is not installed, so paw cannot add it", node.kind);
         }
         let id = self.new_id().get();
+        if let Some(name) = &node.id {
+            self.renamed.insert(name.clone(), id);
+        }
         self.changes.push(format!("added {} #{id}", node.kind));
         self.devices.insert(id);
         self.added.push(DeviceInst {
@@ -189,7 +214,7 @@ impl Planner<'_, '_> {
         if self.inputs.kinds.get(&kind).is_none() {
             bail!("line {line}: no kind of split is called `{}`", node.kind);
         }
-        let old = match id_of(node.id.as_deref(), line)? {
+        let old = match self.id(node.id.as_deref(), line)? {
             Some(id) => {
                 let id = NodeId::new(id);
                 let old = self.inputs.now.root.split(id).with_context(|| format!("line {line}: the chain has no split #{id}"))?;
@@ -251,7 +276,7 @@ impl Planner<'_, '_> {
 
     fn branch(&mut self, branch: &TextBranch, old: Option<&Split>) -> Result<Branch> {
         let line = branch.trivia.span.line;
-        let id = match id_of(branch.id.as_deref(), line)? {
+        let id = match self.id(branch.id.as_deref(), line)? {
             Some(id) => {
                 let id = NodeId::new(id);
                 if !old.is_some_and(|old| old.branches.iter().any(|b| b.id == id)) {
@@ -281,7 +306,7 @@ impl Planner<'_, '_> {
         let (mut macros, mut modulators, mut links) = (Vec::new(), Vec::new(), Vec::new());
         for modulator in mods.map_or(&[][..], |mods| mods.modulators.as_slice()) {
             let line = modulator.trivia.span.line;
-            let id = match id_of(modulator.id.as_deref(), line)? {
+            let id = match self.id(modulator.id.as_deref(), line)? {
                 Some(id) => NodeId::new(id),
                 None => self.new_id(),
             };
@@ -298,7 +323,10 @@ impl Planner<'_, '_> {
                 modulators.push(Modulator { id, kind, name: modulator.name.clone().unwrap_or_default(), values });
             }
             for link in &modulator.links {
-                let device = id_of(Some(&link.target), line)?.context("a link names a device")?;
+                let device = match self.renamed.get(&link.target) {
+                    Some(id) => *id,
+                    None => id_of(Some(&link.target), line)?.context("a link names a device")?,
+                };
                 let depth = match &link.depth {
                     Value::Number(number) if number.dimension.is_some() => number.value / 100.0,
                     Value::Number(number) => number.value,

@@ -727,6 +727,32 @@ local record types
     dry_run: boolean
     --- Apply even when the `rev` of the text is not the chain now.
     force: boolean
+    --- Make each node of the text new, in place of the chain now: for a
+    --- text of another project, such as a template. Its `#id`s only name
+    --- the nodes for its links.
+    fresh: boolean
+  end
+
+  --- One line of the `checks` block: `gain pink -20dB = 0dB +- 1dB`.
+  record ChainCheck
+    --- `<`, `<=`, `=`, `>=` or `>`.
+    compare: string
+    expected: ChainCheckValue
+    line: integer
+    --- What is measured: each word and value before the comparison, as
+    --- the text writes it (`gain`, `pink`, `-20dB`).
+    subject: {string}
+    --- The line as the text writes it, without its comment.
+    text: string
+    tolerance: ChainCheckValue
+  end
+
+  --- A number of a check in its base unit (seconds for a time, decibels for
+  --- a gain), with the dimension of its unit, if it has one.
+  record ChainCheckValue
+    --- `gain`, `time`, `frequency`, `percent` or `pitch`.
+    dimension: string
+    value: number
   end
 
   --- One diagnostic of a text, as `paw.chain` and the command line give it.
@@ -785,6 +811,9 @@ local record types
   --- nodes for the lints of extensions. The nodes are empty when the text has
   --- an error.
   record ChainLinted
+    --- The lines of the `checks` block, for `paw chain test`. Empty when
+    --- the text has an error.
+    checks: {ChainCheck}
     diagnostics: {ChainDiagnostic}
     nodes: {ChainLintNode}
   end

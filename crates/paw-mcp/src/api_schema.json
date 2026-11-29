@@ -90,8 +90,79 @@
         "default": false,
         "description": "Apply even when the `rev` of the text is not the chain now.",
         "type": "boolean"
+      },
+      "fresh": {
+        "default": false,
+        "description": "Make each node of the text new, in place of the chain now: for a\ntext of another project, such as a template. Its `#id`s only name\nthe nodes for its links.",
+        "type": "boolean"
       }
     },
+    "type": "object"
+  },
+  "ChainCheck": {
+    "description": "One line of the `checks` block: `gain pink -20dB = 0dB +- 1dB`.",
+    "properties": {
+      "compare": {
+        "description": "`<`, `<=`, `=`, `>=` or `>`.",
+        "type": "string"
+      },
+      "expected": {
+        "$ref": "#/$defs/ChainCheckValue"
+      },
+      "line": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "subject": {
+        "description": "What is measured: each word and value before the comparison, as\nthe text writes it (`gain`, `pink`, `-20dB`).",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "text": {
+        "description": "The line as the text writes it, without its comment.",
+        "type": "string"
+      },
+      "tolerance": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ChainCheckValue"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "line",
+      "text",
+      "subject",
+      "compare",
+      "expected"
+    ],
+    "type": "object"
+  },
+  "ChainCheckValue": {
+    "description": "A number of a check in its base unit (seconds for a time, decibels for\na gain), with the dimension of its unit, if it has one.",
+    "properties": {
+      "dimension": {
+        "description": "`gain`, `time`, `frequency`, `percent` or `pitch`.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "value": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "value"
+    ],
     "type": "object"
   },
   "ChainDiagnostic": {
@@ -288,6 +359,13 @@
   "ChainLinted": {
     "description": "What `paw.api.chain_lint` gives: the diagnostics of a text, and its\nnodes for the lints of extensions. The nodes are empty when the text has\nan error.",
     "properties": {
+      "checks": {
+        "description": "The lines of the `checks` block, for `paw chain test`. Empty when\nthe text has an error.",
+        "items": {
+          "$ref": "#/$defs/ChainCheck"
+        },
+        "type": "array"
+      },
       "diagnostics": {
         "items": {
           "$ref": "#/$defs/ChainDiagnostic"
@@ -303,7 +381,8 @@
     },
     "required": [
       "diagnostics",
-      "nodes"
+      "nodes",
+      "checks"
     ],
     "type": "object"
   },

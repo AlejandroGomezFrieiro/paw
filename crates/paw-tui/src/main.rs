@@ -738,6 +738,7 @@ fn chain_tool(command: ChainCommand) -> Result<Start> {
         }
         ChainCommand::Check(c) => (Tool { verb: "check", file: Some(c.file), ..Tool::default() }, c.kernel),
         ChainCommand::Lint(c) => (Tool { verb: "lint", file: Some(c.file), ..Tool::default() }, c.kernel),
+        ChainCommand::Test(c) => (Tool { verb: "test", file: Some(c.file), ..Tool::default() }, c.kernel),
         ChainCommand::Fmt(c) => (Tool { verb: "fmt", file: Some(c.file), check: c.check, ..Tool::default() }, c.kernel),
         ChainCommand::Apply(c) => {
             let tool = Tool {

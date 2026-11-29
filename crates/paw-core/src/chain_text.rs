@@ -96,6 +96,33 @@ pub(crate) struct ChainApplied {
 pub(crate) struct ChainLinted {
     pub diagnostics: Vec<ChainDiagnostic>,
     pub nodes: Vec<ChainLintNode>,
+    /// The lines of the `checks` block, for `paw chain test`. Empty when
+    /// the text has an error.
+    pub checks: Vec<ChainCheck>,
+}
+
+/// One line of the `checks` block: `gain pink -20dB = 0dB +- 1dB`.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub(crate) struct ChainCheck {
+    pub line: u32,
+    /// The line as the text writes it, without its comment.
+    pub text: String,
+    /// What is measured: each word and value before the comparison, as
+    /// the text writes it (`gain`, `pink`, `-20dB`).
+    pub subject: Vec<String>,
+    /// `<`, `<=`, `=`, `>=` or `>`.
+    pub compare: String,
+    pub expected: ChainCheckValue,
+    pub tolerance: Option<ChainCheckValue>,
+}
+
+/// A number of a check in its base unit (seconds for a time, decibels for
+/// a gain), with the dimension of its unit, if it has one.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub(crate) struct ChainCheckValue {
+    pub value: f64,
+    /// `gain`, `time`, `frequency`, `percent` or `pitch`.
+    pub dimension: Option<String>,
 }
 
 /// One node line of a text, as a lint of an extension reads it.
@@ -127,6 +154,11 @@ pub(crate) struct ChainApplyOptions {
     /// Apply even when the `rev` of the text is not the chain now.
     #[serde(default)]
     pub force: bool,
+    /// Make each node of the text new, in place of the chain now: for a
+    /// text of another project, such as a template. Its `#id`s only name
+    /// the nodes for its links.
+    #[serde(default)]
+    pub fresh: bool,
 }
 
 /// The line and the column (from 1, in characters) of the byte `at` of `text`.
@@ -208,8 +240,12 @@ impl Session {
     /// Check and lint `text` with paw's schema: see [`ChainLinted`].
     pub(crate) fn chain_lint(&self, text: &str) -> ChainLinted {
         let parsed = chain_syntax::lint_text(text, &self.chain_schema(), None);
-        let nodes = if parsed.has_errors() { Vec::new() } else { lint_nodes(&parsed.document) };
-        ChainLinted { diagnostics: diagnostics(text, &parsed.diagnostics), nodes }
+        let (nodes, checks) = if parsed.has_errors() {
+            (Vec::new(), Vec::new())
+        } else {
+            (lint_nodes(&parsed.document), checks(&parsed.document))
+        };
+        ChainLinted { diagnostics: diagnostics(text, &parsed.diagnostics), nodes, checks }
     }
 
     /// Apply `text` to the chain of `owner` as one undo step: see
@@ -236,6 +272,7 @@ impl Session {
         if let Some(rev) = rev_of(&parsed.document)
             && rev != rev_now
             && !options.force
+            && !options.fresh
         {
             report.stale = true;
             report.message = format!("the chain changed after rev {rev} was read (it is {rev_now} now): read it again, or apply with force");
@@ -254,7 +291,7 @@ impl Session {
         let plugin_name = |kind: &str| {
             registry.get(kind).map(|factory| factory.info()).filter(|info| info.format != paw_engine::DeviceFormat::Builtin).map(|info| info.name.clone())
         };
-        let inputs = apply::Inputs { now: &chain_now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name };
+        let inputs = apply::Inputs { now: &chain_now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: options.fresh };
         let plan = match apply::plan(&parsed.document, &inputs, &mut || NodeId::new(doc.new_id())) {
             Ok(plan) => plan,
             Err(error) => {
@@ -335,4 +372,36 @@ impl NodeList {
         });
         self.out.len()
     }
+}
+
+/// The lines of the `checks` block of `document`.
+fn checks(document: &Document) -> Vec<ChainCheck> {
+    let value = |value: &Value| match value {
+        Value::Number(number) => Some(ChainCheckValue {
+            value: number.value,
+            dimension: number.dimension.map(|dimension| format!("{dimension:?}").to_lowercase()),
+        }),
+        _ => None,
+    };
+    let Some(block) = &document.checks else { return Vec::new() };
+    block
+        .lines
+        .iter()
+        .filter_map(|check| {
+            let subject: Vec<String> = check.subject.iter().map(chain_syntax::value_text).collect();
+            let expected = value(&check.expected)?;
+            let mut text = format!("{} {} {}", subject.join(" "), check.compare.as_str(), chain_syntax::value_text(&check.expected));
+            if let Some(tolerance) = &check.tolerance {
+                text = format!("{text} +- {}", chain_syntax::value_text(tolerance));
+            }
+            Some(ChainCheck {
+                line: check.trivia.span.line,
+                text,
+                subject,
+                compare: check.compare.as_str().to_owned(),
+                expected,
+                tolerance: check.tolerance.as_ref().and_then(value),
+            })
+        })
+        .collect()
 }

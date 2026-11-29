@@ -23,10 +23,22 @@ language, which needs nothing else of paw.
 | `paw chain check <file>` | Prints each error of a chain file: a line that does not parse, or a kind, a parameter or a value that paw's schema does not take. It ends with code 1 when the file has an error. `-` reads the standard input. |
 | `paw chain lint <file>` | Prints each error, warning and hint of a chain file, with the [lints](chain-language.md#lints) of paw and of your extensions. It ends with code 1 when the file has an error or a warning. |
 | `paw chain fmt <file> [--check]` | Prints the file in its one layout. With `--check`, it prints nothing and ends with code 1 when the file is not in that layout. |
+| `paw chain test <file>` | Runs the checks of the `checks` block of a chain file. paw makes a part with a clip of a test signal, puts the chain on it, renders the part offline, and prints each check with the value that it measured. It ends with code 1 when a check fails, when a render has a sample that is not a finite number, or when the file has an error. See [the checks that paw measures](#the-checks-that-paw-measures). |
 | `paw chain print <project> <part>` | Prints the chain of a part as text: each device with its id, and the `rev` of the chain in the header. The part is its name or its number from 1. |
 | `paw chain apply <project> <part> <file> [--dry-run] [--force]` | Applies a chain file to a part as one undo step, saves the project, and prints each change, such as `changed #5 ratio 4 to 6`. A file with an error changes nothing. A file printed before the chain changed again (its `rev` is old) changes nothing unless you give `--force`. `--dry-run` prints what would change and changes nothing. |
 
 Each verb of `paw chain` takes `--clean`, `--no-plugins`, `--config <dir>` and `--json`. With `--json`, it prints its result as one JSON object. For `check`, `lint` and `fmt`, the object has `diagnostics`: each one has `line`, `column`, `end_line`, `end_column`, `code`, `severity`, `message` and, when the lint has one, a `fix` with its `title` and `edits`. For `apply`, the object has `applied`, `refused`, `stale`, `changes`, `diagnostics`, `rev` and `message`.
+For `test`, it has `passed`, `results` (each with `line`, `text`, `measured`, `unit`, `passed` and `message`), `diagnostics` and `message`.
+
+### The checks that paw measures
+
+| Check | What paw measures |
+| --- | --- |
+| `latency <= 6ms` | The latency of the chain, from the delays that its devices report. |
+| `gain pink -20dB = 0dB +- 1dB` | The level of the part with the chain, less its level with no devices, for a test signal. The signal is `pink` noise or a `sine` at 1 kHz, at the level that the check names (in dB, the power of the signal). It is pink noise at -20 dB when the check names none. |
+| `peak <= -1dB` | The loudest sample out of the chain, for a test signal as for `gain`. |
+
+A tolerance after `+-` widens each comparison. paw gives three chain templates of built-in devices, each with checks: `vocal.chain`, `drum-bus.chain` and `master-safety.chain`. They are in the template store as the kind `chain`.
 
 | Option | Effect |
 | --- | --- |

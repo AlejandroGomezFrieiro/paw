@@ -107,3 +107,18 @@ test("a dry run says what would change and changes nothing; a text with an error
   eq(bad.message, "the text has 1 error: nothing changed", "the message")
   eq(bad.diagnostics[1].code, "E203", "the diagnostic")
 end)
+
+test("paw chain test passes the checks of each bundled chain template", function()
+  T.fresh()
+  local templates = paw.store.list("chain")
+  eq(#templates >= 3, true, "paw gives chain templates")
+  local cli = require("paw.chain_cli")
+  for _, template in ipairs(templates) do
+    local text = paw.store.read(template)
+    local request = api.json_encode({ verb = "test", text = text, file = template.file })
+    local out, code = cli.run(request)
+    eq(code, 0, template.file .. ": " .. out)
+    local lint = cli.run(api.json_encode({ verb = "lint", text = text, file = template.file }))
+    eq(lint, "", template.file .. " has no lint")
+  end
+end)

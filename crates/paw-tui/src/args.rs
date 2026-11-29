@@ -75,6 +75,9 @@ pub(crate) enum ChainCommand {
     Lint(Box<ChainFile>),
     /// Print a chain file in its one layout
     Fmt(Box<ChainFmt>),
+    /// Run the checks of the `checks` block of a chain file on a render of
+    /// a test signal through it, offline
+    Test(Box<ChainFile>),
     /// Apply a chain file to a part of a project as one undo step, and
     /// save the project
     Apply(Box<ChainApply>),
