@@ -4,6 +4,8 @@
 
 The device panel shows the devices of a part, and `<Space>dd` shows it. It has two windows. The devices view at the top draws the chain of the part as a graph, and the inspector under it shows the parameters of the node under the cursor of the graph. The inspector gets the keys, and `Ctrl-w k` goes up to the devices view.
 
+On a screen with fewer than 24 rows, the devices view keeps all the rows of the panel and the inspector has no window. `Enter` on a node then opens the inspector over the devices view, and `Esc` closes it. `\i` opens the inspector over the whole screen at any height.
+
 The terminal and the graphical window show the same panel, from the same Lua views (`runtime/lua/paw/views/devices.tl` and `runtime/lua/paw/views/inspector.lua`), and the window paints its parts as widgets, which are sliders, a power button and buttons with icons.
 
 ## The devices view
@@ -12,7 +14,7 @@ The devices view draws each device as a card of two rows, with its name and a me
 
 A split has a lane for each branch, with the name and the gain of the branch, and a rack has a frame around its devices. Splits and racks start folded, as one card with a summary. The path to the cursor opens. A split or a rack that does not fit in the window folds itself when the cursor is not in it. A window narrower than 72 columns shows an outline instead, with one row for each node.
 
-The title of the view gives the number of devices and containers, the latency of the chain, the CPU while the song plays, and the parts that the side-chains listen to. The row under it gives the path of the cursor, for example `Vocal › Sends › 2 Throw`, and at the right a chip for a branch that is soloed (`SOLO`), for a chain that is bypassed (`BYPASS`) and for a pinned view.
+The title of the view gives the number of devices and containers, the latency of the chain, the CPU while the song plays (paw measures it once a second), and the keys of the devices: the parts that the side-chains listen to, and the taps of the chain, such as `@in`. The row under it gives the path of the cursor, for example `Vocal › Sends › 2 Throw`, and at the right a chip for a branch that is soloed (`SOLO`), for a chain that is bypassed (`BYPASS`) and for a pinned view.
 
 A split whose kind no loaded extension defines says `⚠ absent` in its header, and a folded one says `⚠ plays branch 1`. The engine plays its first branch until the extension loads again, and `K` says why.
 
@@ -42,7 +44,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `y` `yy` | Copy nodes into a register. |
 | `p` `P` | Paste the register after or before the node. |
 | `gp` `gP` | Paste the register as a new branch below or above. |
-| `c` | Cuts the nodes, then opens the picker of devices at their place in insert mode. `cc` on a device chooses a preset, and on a split or a branch it asks for a name. |
+| `c` | Cuts the nodes, then opens the picker of devices at their place in insert mode. After `cin` on a device, the new device keeps the macro links and the automation lanes of each parameter that it has with the same key or name, and the message says what it kept, for example `kept 1 link and 1 lane`. `cc` on a device chooses a preset, and on a split or a branch it asks for a name. |
 | `>` `<` | Move nodes later or earlier in the signal. `3>>` moves the node three places. At the end of a branch, the node goes out of the split. |
 | `gc` `gcc` `~` | Bypass devices and mute branches. Again, they play. |
 | `=` | Matches the output gain of each device to the loudness of its input (short-term loudness in LUFS) over the last 3 seconds that played. `==` matches the device, and `=ib` each device of the branch. If less than 3 seconds played since the window opened, `=` matches on what played, and the message gives the time, for example `matched the loudness of 1 device over the 1.2 s that played since the window opened`. The message also names each device that `=` left as it was, and why, for example `skipped EQ (no input measured)`. |
@@ -101,6 +103,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `\b` | Bypasses the effects after the instrument and keeps the state of each one. The instrument stays on, so you hear the instrument alone, and so does an effect before the first instrument, such as one that changes the notes. Again: each effect plays as it was. |
 | `:chain.ab.store`, `\a` | `:chain.ab.store` keeps the chain as a second variant, and `\a` flips between the two variants. The title says `B` while the second plays. |
 | `:chain.ab.clear` | Forgets the second variant. |
+| `:keys` | Lists each device of the chain that listens to a key, and where the key comes from: a part, the input of the chain (`@in`) or a node (`@3 EQ`). See [Routing](routing.md#keys-from-the-chain). |
 | `s` `M` | Solo and mute the part. |
 
 The project saves the states that `\b` keeps and the second variant of `\a`, in the `meta` of the part. Each `\b`, `\a`, `:chain.ab.store` and `:chain.ab.clear` is one undo step. After `u` takes back a `\b`, the next `\b` bypasses the chain again.
@@ -113,9 +116,10 @@ paw measures loudness only where you need it, because it costs work while the so
 
 | Keys | Effect |
 | --- | --- |
-| `Enter` | Goes to the inspector. |
+| `Enter` | Goes to the inspector. When the inspector has no window, it opens over the devices view. |
+| `\i` | Opens the inspector over the whole screen. `\i` or `Esc` there closes it. |
 | `K` | Describes the node. On a split: its kind, its branches with their gain, and what the engine plays. |
-| `\p`, `:devices.pin` | Pins the view to the part that it shows, as in the inspector. |
+| `\p`, `:devices.pin` | Pins the view to the part that it shows, as in the inspector. The inspector follows the cursor of the view, so it shows the pinned part too. |
 | `:wrap <kind> [branches]` | Wraps the node or the selection in a split. `:wrap band 120 2k` makes three bands with crossovers at 120 Hz and 2 kHz, and `:wrap layer 3` makes three branches. |
 | `:unwrap`, `:unwrap all` | Unwraps the split around the cursor and keeps the branch of the cursor. `all` puts all the branches in series. |
 | `:branch add [name]`, `:branch remove`, `:branch solo` | Add a branch to the split, remove the branch of the cursor, and solo it. |
@@ -187,17 +191,19 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `Alt-j` `Alt-k` | Move the device down or up the chain. |
 | `f` | Finds a parameter. |
 | `t` | Goes to the last parameter that you changed. |
-| `gS` | Chooses the part that the device listens to, as its side-chain. |
+| `gS` | Chooses the key of the device: a node of the chain before it (a tap, such as `@in`), or another part as its side-chain. |
 | `O` | Chooses where the further output pairs of the device play. |
 | `K` | Describes the device or the parameter. |
 | `s` | Solos the part. |
 | `:device.copy_to <part>` | Copies the selected device to a part. |
 | `:device.move_to <part>` | Moves the selected device to a part. |
 | `\p`, `:devices.pin` | Pins the devices view to the part that it shows. Again: the view follows the cursor part. `:devices.pin Bass` pins it to the part Bass. |
+| `\i` | Opens the inspector over the whole screen, and closes it there. |
+| `Esc` | Closes the inspector where it is open over the devices view. In its window, `Esc` cancels and stays. |
 
 ## Two panels on two parts
 
-The devices view shows in any number of windows, and each window has its own cursor, folds, scroll and part. A view follows the cursor part until you pin it, and a pinned view shows its part wherever the cursor goes. The title of a pinned view says `pinned`. The inspector shows the node of the devices view that had the keys last.
+The devices view shows in any number of windows, and each window has its own cursor, folds, scroll and part. A view follows the cursor part until you pin it, and a pinned view shows its part wherever the cursor goes. The title of a pinned view says `pinned`. The inspector shows the node of the devices view that has the keys, or that had them last.
 
 - `:vs devices://Bass` puts a second devices view beside this window, pinned to the part Bass, and a number also names a part, as in `devices://3`.
 - `:e devices://Bass` pins the view in this window.

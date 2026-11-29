@@ -75,7 +75,7 @@ pub(crate) struct Doorbell {
     bits: Arc<AtomicU32>,
     ringer: Option<Ringer>,
     /// Where a descriptor is watched: the poll of the loop.
-    #[cfg(not(target_vendor = "browserpod"))]
+    #[cfg(all(feature = "native", not(target_vendor = "browserpod")))]
     registry: Option<Arc<mio::Registry>>,
 }
 
@@ -101,6 +101,7 @@ impl Doorbell {
     /// Wake the loop when `fd` can be read, with the bit of `kind`. The
     /// watch ends when the descriptor is closed. Nothing for a doorbell
     /// with no loop, or in a pod: there the loop looks at the next turn.
+    #[cfg(feature = "native")]
     pub(crate) fn watch(&self, fd: std::os::fd::RawFd, kind: Woken) -> std::io::Result<()> {
         #[cfg(not(target_vendor = "browserpod"))]
         if let Some(registry) = &self.registry {
@@ -129,13 +130,19 @@ impl Waiter {
     pub(crate) fn new() -> std::io::Result<Self> {
         let poll = mio::Poll::new()?;
         let waker = Arc::new(mio::Waker::new(poll.registry(), WAKER)?);
+        #[cfg(feature = "native")]
         let registry = Arc::new(poll.registry().try_clone()?);
         let ringer: Ringer = Arc::new(move || {
             // A waker that cannot be written has a full counter: the loop
             // wakes anyway.
             let _ = waker.wake();
         });
-        let doorbell = Doorbell { bits: Arc::default(), ringer: Some(ringer), registry: Some(registry) };
+        let doorbell = Doorbell {
+            bits: Arc::default(),
+            ringer: Some(ringer),
+            #[cfg(feature = "native")]
+            registry: Some(registry),
+        };
         Ok(Self { doorbell, poll: std::cell::RefCell::new((poll, mio::Events::with_capacity(16))) })
     }
 
@@ -216,6 +223,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "native")]
     fn a_watched_descriptor_that_can_be_read_wakes_the_wait_with_its_kind() {
         let waiter = Waiter::new().unwrap();
         let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();

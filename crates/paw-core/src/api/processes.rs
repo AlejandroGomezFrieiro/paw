@@ -64,27 +64,27 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             Ok(())
         }
 
-        // Connections on the control socket (crates/paw-core/src/rpc.rs). Push an
+        // Connections on the control socket (crates/paw-core/src/rpc/). Push an
         // event to one (false when it closed), list them, and tell the terminal
         // of the input that paw handles now (0 for the terminal of paw). Also
         // release the terminal of a connection.
         // @return boolean
         fn rpc_push(lua, sh, (client, event, payload) => (u64, String, LuaValue)) {
             let payload: Value = from_lua(lua, payload)?;
-            Ok(sh.clients.push(client, &event, &payload))
+            Ok(sh.seats.clients.push(client, &event, &payload))
         }
         // @return {integer}
-        fn rpc_clients(_, sh, () => ()) { Ok(sh.clients.ids()) }
+        fn rpc_clients(_, sh, () => ()) { Ok(sh.seats.clients.ids()) }
         // @return integer
         fn rpc_version(_, _sh, () => ()) { Ok(crate::rpc::VERSION) }
         // @return integer
-        fn ui_client(_, sh, () => ()) { Ok(sh.input_from.get()) }
+        fn ui_client(_, sh, () => ()) { Ok(sh.seats.input_from.get()) }
         // @return nil
         fn ui_seat(_, sh, seat => u64) {
             // The screen is the size of the terminal of the seat entered;
             // a seat without one (a window's) has the size there was at first.
-            let (width, height) = sh.sizes.borrow().get(&seat).copied().unwrap_or((80, 24));
-            let mut grid = sh.grid.borrow_mut();
+            let (width, height) = sh.screen.sizes.borrow().get(&seat).copied().unwrap_or((80, 24));
+            let mut grid = sh.screen.grid.borrow_mut();
             if (grid.width, grid.height) != (width, height) {
                 grid.resize(width, height);
             }
@@ -92,7 +92,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         }
         // @return nil
         fn ui_detach(_, sh, client => u64) {
-            sh.detach.borrow_mut().push(client);
+            sh.seats.detach.borrow_mut().push(client);
             Ok(())
         }
 

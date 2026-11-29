@@ -627,9 +627,7 @@ end)
 
 --- Thirty seconds at a level of one half: long enough to be decoded apart
 --- from the kernel.
-local function long_wav(name)
-  return T.steady_wav(T.scratch .. "/" .. name, 30, 0.5)
-end
+local function long_wav(name) return T.steady_wav(T.scratch .. "/" .. name, 30, 0.5) end
 
 test("a long sound file is decoded apart, and its clip plays and draws it once the decode ends", function()
   fresh()

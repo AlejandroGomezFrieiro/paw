@@ -36,6 +36,7 @@ pub(crate) mod walk;
 pub use paw_types::kinds;
 pub mod linked;
 mod links;
+pub(crate) mod marks;
 pub mod modifiers;
 pub(crate) mod nest;
 mod notes;
@@ -57,6 +58,7 @@ pub(crate) use chain::Chain;
 pub(crate) use lanes::ClipLane;
 pub(crate) use walk::{IdField, IdKind};
 pub(crate) use links::Links;
+pub(crate) use marks::{KeyChange, Mark, Markings, Region};
 pub(crate) use notes::Notes;
 pub(crate) use modifiers::{Modifier, Stack};
 pub(crate) use racks::RackDef;
@@ -89,6 +91,9 @@ pub struct Project {
     /// set. The core keeps the text; `paw.harmony.parse_key` reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// The song's marks, regions and key changes (`model/marks.rs`).
+    #[serde(flatten)]
+    pub(crate) markings: Markings,
     /// The fields above as a map to convert with, rebuilt by
     /// [`refresh_tempo`](Project::refresh_tempo) and
     /// [`set_tempo_map`](Project::set_tempo_map) whenever they change.
@@ -140,6 +145,7 @@ impl Default for Project {
             tempo_changes: Vec::new(),
             sig_changes: Vec::new(),
             key: None,
+            markings: Markings::default(),
             map: Arc::new(TempoMap::default()),
             master: Arc::new(Part {
                 name: "Master".into(),
@@ -1774,7 +1780,8 @@ impl Project {
     /// says: each keeps its length (and fades) in seconds, and its start in
     /// seconds or in beats. MIDI clips and automation stay on their beats.
     /// A block of a subproject with a tempo of its own keeps its start on
-    /// its beat and its length in seconds.
+    /// its beat and its length in seconds. A song mark that holds a time
+    /// gets its beat in the new map.
     pub(crate) fn retime(&mut self, map: TempoMap) {
         let old = self.map.clone();
         self.fit_own_tempo_blocks(&old, &map);
@@ -1840,6 +1847,7 @@ impl Project {
                 }
             }
         }
+        self.markings.hold(&map);
         self.set_tempo_map(map);
     }
 
@@ -1873,6 +1881,7 @@ impl Project {
         self.check_routing_loops(&parts)?;
         self.check_links()?;
         self.check_linked_racks()?;
+        self.check_markings()?;
         nest::check(self)
     }
 

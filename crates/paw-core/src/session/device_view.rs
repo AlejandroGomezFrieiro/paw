@@ -119,6 +119,9 @@ pub(crate) struct DeviceView<'a> {
     /// The part it listens to.
     pub(super) sidechain: Option<Id>,
     pub(super) sidechain_pre: bool,
+    /// The node of the chain of its part that it listens to: a tap. A tap
+    /// comes before a side-chain from a part.
+    pub(super) tap: Option<TapView>,
     /// The part that each further output pair plays into, by the pair's
     /// number as text.
     pub(super) outputs: PairOutputs<'a>,
@@ -142,6 +145,13 @@ pub(crate) struct ParamNow {
     pub(super) key: String,
     pub(crate) value: f64,
     pub(super) text: String,
+}
+
+/// Where a device takes its key from inside the chain of its part.
+#[derive(Serialize, schemars::JsonSchema)]
+pub(crate) struct TapView {
+    /// The node whose output it hears; nil for the input of the chain.
+    pub(super) from: Option<Id>,
 }
 
 /// Who made a plugin and which it is.

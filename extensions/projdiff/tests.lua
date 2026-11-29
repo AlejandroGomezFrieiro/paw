@@ -135,8 +135,8 @@ test(
       monitor = false,
     })
     now.project.tempo_changes = { { beat = 16, bpm = 90 } }
-    now.project.meta.markers[1].beat = 12
-    table.insert(now.project.meta.markers, { id = 7, beat = 20, name = "Outro" })
+    now.project.marks[1].beat = 12
+    table.insert(now.project.marks, { id = 7, beat = 20, name = "Outro" })
     local text = lines(base, now)
     has(text, ('part %d "Lead" -> "Keys"'):format(lead.id), "the rename")
     has(text, "volume: 0 -> -3", "the fader")
@@ -298,8 +298,8 @@ test("projdiff: parts, notes and markers both sides added keep both, with new nu
     part(theirs, "Lead").clips[1].content.notes,
     { id = 4, pitch = 74, start = 3.5, length = 1, velocity = 100 }
   )
-  table.insert(ours.project.meta.markers, { id = 2, beat = 16, name = "A" })
-  table.insert(theirs.project.meta.markers, { id = 2, beat = 24, name = "B" })
+  table.insert(ours.project.marks, { id = 2, beat = 16, name = "A" })
+  table.insert(theirs.project.marks, { id = 2, beat = 24, name = "B" })
   local merged, conflicts = projdiff.merge.files(base, ours, theirs)
   eq(#conflicts, 0, "no conflicts")
   eq(names(merged), "Lead,Bass,Drums,Theirs,Feeds,Ours", "all the parts")
@@ -315,7 +315,7 @@ test("projdiff: parts, notes and markers both sides added keep both, with new nu
     seen[n.id] = true
     if i > 1 then eq(notes[i - 1].start <= n.start, true, "in order of time") end
   end
-  eq(#merged.project.meta.markers, 3, "both markers")
+  eq(#merged.project.marks, 3, "both markers")
   reopen(merged)
   eq(#paw.parts(), 6, "the merged project opens")
 end)

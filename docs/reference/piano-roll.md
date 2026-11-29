@@ -183,7 +183,7 @@ The chord replaces the note, and all of its notes are the note that you draw, so
 
 | Keys | Mark |
 | --- | --- |
-| `mk` | A key change, e.g., `D minor`. At the start of a song with no key, it sets the key of the project, and otherwise it is a marker named `key D minor`. The chords after it use that key. |
+| `mk` | A key change, e.g., `D minor`. At the start of a song with no key, it sets the key of the project, and otherwise it is a key change at the pencil. The chords after it use that key. |
 | `mt` | A tempo, e.g., `96`, and `96~` ramps to the next tempo. |
 | `ms` | A time signature, e.g., `6/8`, from the bar of the note (or the next bar, when the note is in a bar). |
 | `mr` | A region from the note to its end (a bar when the note has no length), with a name or none. |

@@ -4,6 +4,7 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use base64::Engine as _;
@@ -14,7 +15,7 @@ use serde_json::{Map, Value};
 
 use super::Document;
 use super::values::{Given, NoTable, patch, whole};
-use crate::model::{Id, MASTER_ID, Project};
+use crate::model::{Id, MASTER_ID, Part, Project};
 
 impl Document {
     pub(crate) fn device_remove(&mut self, id: Id) -> Result<()> {
@@ -118,6 +119,7 @@ impl Document {
                     let source = given.map(|g| g.id("a side-chain's part")).transpose()?.flatten();
                     if let Some(source) = source {
                         check_sidechain(p, part, source)?;
+                        untap(p.part_in(part)?, id);
                     }
                     p.device_in(id)?.sidechain = source;
                 }
@@ -142,6 +144,14 @@ impl Document {
             }
             Ok(())
         })
+    }
+}
+
+/// Take away the tap of the chain of `part` that gives device `id` its
+/// key: a side-chain from a part takes its place.
+fn untap(part: &mut Part, id: Id) {
+    if let Some(chain) = part.chain.as_mut().filter(|c| c.tap_of(id.into()).is_some()) {
+        Arc::make_mut(chain).taps.retain(|t| t.device.get() != id);
     }
 }
 

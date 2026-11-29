@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! song/
-//! ├── project.toml            the tempo, the meter, the order of the parts
+//! ├── project.toml            the tempo, the meter, the marks, the order of the parts
 //! ├── meta.json               the project's `meta`, when it has some
 //! ├── racks.json              the definitions of the linked racks, when it has some
 //! ├── screen.json             the tabs and windows it opens with
@@ -57,6 +57,8 @@ use crate::clipfile;
 use crate::model::sections::{RelPath, SECTION_ROOTS, Sections};
 use crate::model::{Chain, Clip, ClipContent, Control, KindData, Notes, Project, Target, Part};
 
+#[cfg(test)]
+mod markings;
 mod nests;
 pub(crate) mod old_meta;
 pub(super) use nests::read_nested;
@@ -1537,6 +1539,7 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
     old_meta::convert(&mut project);
     bring_outside_racks(fs, &mut project, &mut problems);
     nests::adopt_references(fs, home, dir, &mut project, references, &mut problems, depth)?;
+    problems.extend(project.take_double_letters());
     Ok(Read {
         project,
         transport,

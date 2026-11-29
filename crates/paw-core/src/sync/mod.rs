@@ -273,7 +273,7 @@ impl<'p> Pass<'p, '_, '_> {
             };
             (self.send)(Msg::SetTempoMap(Box::new(map)));
         }
-        if retimed || old.name != new.name || old.meta != new.meta {
+        if retimed || old.name != new.name || old.meta != new.meta || old.markings != new.markings {
             self.emit(E::ProjectChanged(Nothing {}));
         }
         // The same parts in another order: nothing the engine needs to hear of,
@@ -785,8 +785,13 @@ impl<'p> Pass<'p, '_, '_> {
         };
         let params = |id: Id| live.get(&id).map(|l| l.params.clone());
         let slots = chains::Slots { devices: &self.map.devices, latency: &latency, kinds: self.ctx.kinds, params: &params };
-        let chains::Built { tree, notes, targets } = chains::tree_of(part, &slots);
+        let chains::Built { tree, notes, targets, tapped } = chains::tree_of(part, &slots);
         self.mod_targets(part.id, targets);
+        if tapped.is_empty() {
+            self.map.tapped.remove(&part.id);
+        } else {
+            self.map.tapped.insert(part.id, tapped);
+        }
         if !fresh && self.map.trees.get(&part.id) == Some(&tree) {
             return;
         }
@@ -823,12 +828,14 @@ impl<'p> Pass<'p, '_, '_> {
         let map = &mut *self.map;
         let send = &mut *self.send;
         let routing = routing_of(self.new, self.ctx.live, map, self.placed);
-        // Devices that listen to a side-chain get a buffer for it, before the
-        // schedule that fills it; those that no longer do give theirs back.
+        // Devices that listen to a side-chain or a tap get a buffer for it,
+        // before the schedule or the plan fills it; those that no longer do
+        // give theirs back.
         let keyed: HashSet<Id> = routing
             .iter()
             .flat_map(|r| &r.keys)
             .map(|k| k.device)
+            .chain(map.tapped.values().flatten().copied())
             .filter(|id| map.devices.contains_key(id))
             .collect();
         for id in keyed.difference(&map.keyed) {
@@ -922,6 +929,7 @@ impl<'p> Pass<'p, '_, '_> {
             map.pieces.remove(&id);
             map.trees.remove(&id);
             map.mod_targets.remove(&id);
+            map.tapped.remove(&id);
             map.meters.remove(&id);
             map.cue_rows.remove(&id);
             map.cue_events.remove(&id);

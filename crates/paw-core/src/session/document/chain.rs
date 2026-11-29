@@ -121,11 +121,15 @@ impl Document {
         if structural {
             linked.extend(linked_around(&made, touched));
         }
+        let tapped: HashSet<u64> = made.taps.iter().map(|tap| tap.device.get()).collect();
         let result = self.edit(|p| {
             let t = p.owner_mut(owner).context("no owner")?;
             t.devices.retain(|d| !gone.contains(&d.id));
             t.lanes.retain(|l| l.target.device().is_none_or(|d| !gone.contains(&d)));
             t.devices.extend(added.into_iter().map(Arc::new));
+            for device in t.devices.iter_mut().filter(|d| d.sidechain.is_some() && tapped.contains(&d.id)) {
+                Arc::make_mut(device).sidechain = None;
+            }
             t.chain = Some(Arc::new(made));
             t.fit_chain();
             t.drop_lanes_of_gone_macros();

@@ -525,3 +525,113 @@ for _, case in ipairs({
     eq(info.frames > 0, true, "and the project renders with it")
   end)
 end
+
+test("a compressor keyed by a tap of the synth hears the signal before a gain", function()
+  fresh()
+  paw.project.tempo = 120
+  local pad = paw.add_part({ name = "Pad" })
+  local synth = pad:add_device("synth", { attack = 0.001, release = 0.01, wave = 0 })
+  pad:add_clip({ start = 0, length = 8, notes = { { pitch = "A3", start = 0, length = 8 } } })
+  pad:add_device("gain", { gain = -40 })
+  local comp = pad:add_device("compressor", { threshold = -30, ratio = 50, attack = 0.1, release = 20, knee = 0 })
+  local function level() return T.channel_peaks(render({ tail = 0, bits = 16 }), 1.6, 1.9) end
+  local alone = level()
+  eq(alone > 0.001, true, "the pad sounds through the gain")
+  paw.chain.tap(paw.chain.of({ part = pad.id }), comp.id, synth.id)
+  local keyed = level()
+  eq(
+    keyed < alone * 0.5,
+    true,
+    string.format("the tap of the loud synth drives the compressor: %.4f against %.4f", keyed, alone)
+  )
+end)
+
+--- Select the row of the device panel that holds the device `id`.
+local function select_device(id)
+  local panel = paw.ui.views:get("inspector")
+  for i, row in ipairs(panel:rows()) do
+    if row.device and row.device.id == id and not row.param then
+      panel.row = i
+      return
+    end
+  end
+  error("no row of device " .. id)
+end
+
+local function close_floats()
+  while paw.ui.float do
+    paw.ui.close()
+  end
+end
+
+test(":device.sidechain @ takes a key from a node of the chain, and :keys lists each key", function()
+  T.start()
+  local bus, kick = paw.add_part({ name = "Bus" }), paw.add_part({ name = "Kick" })
+  local first = bus:add_device("eq")
+  local comp = bus:add_device("compressor")
+  local gate = bus:add_device("gate")
+  paw.cursor.set_part(bus)
+  paw.ui.focus("inspector")
+  select_device(comp.id)
+  local function key() return paw.routes.sidechain_text(api.device_get(comp.id)) end
+  local function message() return tostring(paw.ui.message and paw.ui.message.text) end
+  api.undo_checkpoint()
+
+  T.keys(":device.sidechain @in<CR>")
+  eq(key(), "@in", "@in keys the compressor with the input of the chain")
+  eq(message(), "Compressor takes its key from the input", "and says so")
+  T.keys(":device.sidechain @" .. first.id .. "<CR>")
+  eq(key(), "@" .. first.id .. " EQ", "@<id> keys it with the output of the EQ")
+  T.keys(":device.sidechain @" .. gate.id .. "<CR>")
+  eq(
+    message(),
+    "Compressor cannot take its key from @" .. gate.id .. " Gate: it comes later in the signal, or holds the device",
+    "a tap of a later node is refused, with the names"
+  )
+  eq(key(), "@" .. first.id .. " EQ", "and changes nothing")
+  T.keys("u")
+  eq(key(), "@in", "one u takes back one tap")
+
+  T.keys(":device.sidechain Kick<CR>")
+  eq(key(), "Kick", "a side-chain from a part takes the place of the tap")
+  eq(paw.chain.get({ part = bus.id }).taps, nil, "no tap is left")
+  T.keys(":device.sidechain @in<CR>")
+  eq(api.device_get(comp.id).sidechain, nil, "and a tap takes the place of the side-chain")
+  T.keys(":device.sidechain none<CR>")
+  eq(key(), nil, "none takes the tap away")
+  eq(message(), "Compressor listens to its own input", "and says so")
+
+  T.keys(":device.sidechain @" .. first.id .. "<CR>")
+  gate:set_sidechain(kick)
+  T.keys(":keys<CR>")
+  eq(paw.ui.float and paw.ui.float.title, "Keys of Bus", ":keys opens a page")
+  local text = T.screen()
+  eq(
+    text:find("Compressor%s+← @" .. first.id .. " EQ%s+the chain") ~= nil,
+    true,
+    "the tap of the compressor:\n" .. text
+  )
+  eq(text:find("Gate%s+← Kick%s+a part") ~= nil, true, "and the side-chain of the gate:\n" .. text)
+  close_floats()
+end)
+
+test(":keys says how to choose a key when no device listens to one, and gS lists the taps", function()
+  T.start()
+  local bus = paw.add_part({ name = "Bus" })
+  local first = bus:add_device("eq")
+  local comp = bus:add_device("compressor")
+  paw.cursor.set_part(bus)
+  T.keys(":keys<CR>")
+  local empty = "No device of Bus listens to a key. `gS` on a device chooses one."
+  eq(T.screen():find(empty, 1, true) ~= nil, true, "the empty page")
+  close_floats()
+  paw.ui.focus("inspector")
+  select_device(comp.id)
+  T.keys("gS")
+  local text = T.screen()
+  local wants = { "Key of Compressor", "None: its own input", "@in  the input of the chain", "@" .. first.id .. " EQ" }
+  for _, want in ipairs(wants) do
+    eq(text:find(want, 1, true) ~= nil, true, "gS lists " .. want .. ":\n" .. text)
+  end
+  close_floats()
+end)

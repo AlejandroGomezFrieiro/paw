@@ -33,7 +33,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use super::sections::Sections;
-use super::{Clip, ClipContent, Control, Id, Lane, MASTER_ID, Note, Notes, Project, SigChange, TempoChange, Part};
+use super::{Clip, ClipContent, Control, Id, Lane, MASTER_ID, Markings, Note, Notes, Project, SigChange, TempoChange, Part};
 
 mod adopt;
 mod standalone;
@@ -74,8 +74,10 @@ pub(crate) struct Nest {
     /// nest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
-    /// Its markers and regions (`meta.markers`, as the song has them) and
-    /// the data of extensions.
+    /// Its marks, regions and key changes, in beats of the nest.
+    #[serde(flatten)]
+    pub markings: Markings,
+    /// The data of extensions, and its own key (`key`) when it has one.
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub meta: Map<String, Value>,
     /// A nest folder outside the project that the nest is read from, as
@@ -506,6 +508,12 @@ pub(crate) fn check_nest(p: &Project, id: NestId, nest: &Nest) -> Result<()> {
     if nest.master == MASTER_ID || master.is_none_or(|t| t.nest != Some(id)) {
         bail!("{name} has no master part of its own (part {})", nest.master);
     }
+    nest.markings.check(&name)?;
+    let elsewhere = std::iter::once(&p.markings).chain(p.nests.values().filter(|n| n.id != id).map(|n| &n.markings));
+    let taken: BTreeSet<_> = elsewhere.flat_map(Markings::uppercase).collect();
+    if let Some(letter) = nest.markings.uppercase().find(|l| taken.contains(l)) {
+        bail!("the uppercase letter {letter} of {name} is on another mark of the project: an uppercase letter is on one mark");
+    }
     Ok(())
 }
 
@@ -685,6 +693,7 @@ pub(crate) mod tests {
                 meter: NestMeter::default(),
                 master: id + 1,
                 kind: None,
+                markings: Markings::default(),
                 meta: Map::new(),
                 source: None,
                 origin: None,

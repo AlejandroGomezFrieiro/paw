@@ -923,8 +923,17 @@ local function steady_wav(path, seconds, level)
   local data = frame:rep(seconds * 48000)
   write_file(
     path .. ".part",
-    "RIFF" .. u32(36 + #data) .. "WAVEfmt " .. u32(16) .. "\1\0\2\0" .. u32(48000) .. u32(192000) .. "\4\0\16\0"
-      .. "data" .. u32(#data) .. data
+    "RIFF"
+      .. u32(36 + #data)
+      .. "WAVEfmt "
+      .. u32(16)
+      .. "\1\0\2\0"
+      .. u32(48000)
+      .. u32(192000)
+      .. "\4\0\16\0"
+      .. "data"
+      .. u32(#data)
+      .. data
   )
   os.rename(path .. ".part", path)
   return path

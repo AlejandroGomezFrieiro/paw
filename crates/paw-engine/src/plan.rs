@@ -62,6 +62,12 @@ pub enum Node {
         latency: u32,
     },
     Split(Box<Split>),
+    /// The signal at this place goes to the side-chain of the device in
+    /// `key`: a tap. The main thread puts it after the node that the device
+    /// listens to, so it comes before the device in the plan.
+    Tap {
+        key: DeviceSlot,
+    },
 }
 
 /// A split: its input goes into each branch, and the branches are summed.
@@ -231,6 +237,11 @@ pub(crate) enum Op {
     Follow {
         buf: Buf,
         source: u16,
+    },
+    /// Copy a buffer into the side-chain of the device `key`.
+    Tap {
+        buf: Buf,
+        key: DeviceSlot,
     },
 }
 
@@ -584,6 +595,7 @@ fn series_latency(nodes: &[Node]) -> u32 {
         .map(|node| match node {
             Node::Device { latency, .. } => (*latency).min(MAX_PLAN_DELAY),
             Node::Split(split) => split.latency(),
+            Node::Tap { .. } => 0,
         })
         .fold(0u32, u32::saturating_add)
         .min(MAX_PLAN_DELAY)
@@ -739,6 +751,7 @@ impl Compiler {
             match node {
                 Node::Device { slot, .. } => self.ops.push(Op::Run { device: *slot, buf, events }),
                 Node::Split(split) => self.split(split, buf, events),
+                Node::Tap { key } => self.ops.push(Op::Tap { buf, key: *key }),
             }
         }
     }

@@ -89,12 +89,16 @@ function M.sidechain_sources(device)
   return out
 end
 
---- What a device listens to, as text: the name of the part, with `pre`
---- when it takes the sound before the fader. Nil if it listens to nothing.
-function M.sidechain_text(d)
-  if not d.sidechain then return nil end
-  local ok, t = pcall(api.part_get, d.sidechain)
-  return (ok and t.name or "?") .. (d.sidechain_pre and " pre" or "")
+--- What a device listens to, as text: a node of its chain (`@in`, `@3 EQ`),
+--- or the name of the part, with `pre` when it takes the sound before the
+--- fader. Nil if it listens to nothing.
+function M.sidechain_text(d) return paw.chain.key_text(d) end
+
+--- Let a device listen to a node of its chain: `"in"` for the input of the
+--- chain, a node's id, or nil for no node.
+function M.set_tap(device, from)
+  local d = api.device_get(device)
+  paw.chain.tap(paw.chain.of({ part = d.part }), device, from)
 end
 
 --- A part by itself, its id, or its name (the first whose name holds it);
@@ -188,27 +192,58 @@ function M.setup()
     local device = paw.fx.target()
     if not device then return end
     local pre = ctx.args.pre ~= nil and ctx.args.pre ~= "0" and ctx.args.pre ~= "false"
+    local function warn_of(err) paw.notify((tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*")), "warn") end
+    local function hears(from)
+      for _, id in ipairs(paw.chain.tap_sources({ part = device:get().part }, device.id)) do
+        if id == from then return true end
+      end
+      return false
+    end
+    local function set_tap(from)
+      if type(from) == "number" and not hears(from) then
+        local source = paw.chain.tap_text({ part = device:get().part }, from)
+        local text = "%s cannot take its key from %s: it comes later in the signal, or holds the device"
+        return warn_of(string.format(text, device.name, source))
+      end
+      local ok, err = pcall(M.set_tap, device.id, from)
+      if not ok then return warn_of(err) end
+    end
     local function set(part)
+      local none = part == nil or (type(part) == "string" and part:lower() == "none")
+      if none and device:get().tap then
+        set_tap(nil)
+        return paw.notify(device.name .. " listens to its own input")
+      end
       local ok, err = pcall(M.set_sidechain, device.id, part, pre)
-      if not ok then return paw.notify((tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*")), "warn") end
+      if not ok then return warn_of(err) end
       local text = M.sidechain_text(device:get())
       paw.notify(text and device.name .. " listens to " .. text or device.name .. " listens to its own input")
     end
     local name = table.concat(ctx.args, " ")
+    local tap = name:match("^@(%w+)$")
+    if tap then return set_tap(tap == "in" and "in" or tonumber(tap) or tap) end
     if name ~= "" then return set(name) end
-    local items = { { id = false, name = "None: its own input" } }
+    local h = { part = device:get().part }
+    local items = { { name = "None: its own input" }, { tap = "in", name = "@in  the input of the chain" } }
+    for _, from in ipairs(paw.chain.tap_sources(h, device.id)) do
+      items[#items + 1] = { tap = from, name = paw.chain.tap_text(h, from) }
+    end
     for _, source in ipairs(M.sidechain_sources(device.id)) do
       items[#items + 1] = source
     end
     paw.pick({
-      title = "Side-chain of " .. device.name,
+      title = "Key of " .. device.name,
       items = items,
       format = function(t) return t.name end,
-      on_choose = function(t) set(t.id or nil) end,
+      on_choose = function(t)
+        if t.tap then return set_tap(t.tap) end
+        set(t.id)
+      end,
     })
   end, {
-    desc = "Let the device listen to another part as its side-chain: `device.sidechain Kick`, "
-      .. "`device.sidechain Kick pre=1` (before its fader), `device.sidechain none`; alone, choose from a list",
+    desc = "Let the device listen to a key: a node of its chain (`device.sidechain @in`, `device.sidechain @3`) "
+      .. "or another part (`device.sidechain Kick`, `device.sidechain Kick pre=1` before its fader); "
+      .. "`device.sidechain none`; alone, choose from a list",
     complete = { "parts" },
   })
 

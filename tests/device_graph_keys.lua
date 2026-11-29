@@ -427,6 +427,23 @@ test("a adds a device after the node from the picker; a picker closed with Esc k
   eq(shape(t), "eq limiter delay", "a device that another view adds goes at the end, not at the old place")
 end)
 
+test("the picker that Ctrl-t or Ctrl-f opens again keeps the place of a; Esc there keeps no place", function()
+  T.start()
+  local t = part_with("Gtr", { "eq", "limiter" })
+  open(t)
+  keys("a<C-t><C-t><C-t>reverb<CR>")
+  eq(shape(t), "eq reverb limiter", "after Ctrl-t, the device chosen still goes after the node")
+  keys("u")
+  local want = "eq limiter"
+  for _, key in ipairs({ "<C-t>", "<C-f>" }) do
+    keys("azzz" .. key .. "<Esc>")
+    eq(paw.pick.state(), nil, key .. " then Esc closes the picker")
+    paw.fx.add(t, "delay")
+    want = want .. " delay"
+    eq(shape(t), want, key .. " then Esc: a device that another view adds goes at the end")
+  end
+end)
+
 test("= matches the output gain of a device to its input, from what played", function()
   T.start()
   local t = T.tone("Tone", 8)
@@ -964,7 +981,11 @@ test("gm at the top level makes a macro of the chain and links the device, one u
   keys("gmin")
   eq(message(), "linked 1 device to the macro of the chain at 25 %", "gm says what it linked")
   local root = root_of(t)
-  eq({ #root.macros, #root.links, root.links[1].depth }, { 1, 1, 0.25 }, "a macro of the chain moves the device at 25 %")
+  eq(
+    { #root.macros, #root.links, root.links[1].depth },
+    { 1, 1, 0.25 },
+    "a macro of the chain moves the device at 25 %"
+  )
   keys("u")
   eq(#((root_of(t) or {}).macros or {}), 0, "one u takes the macro and the link back")
 end)
@@ -1069,7 +1090,11 @@ test("gM on a parameter in the inspector makes it a macro of the chain, linked i
   paw.ui.focus("inspector")
   keys("ggjgM")
   local root = root_of(t)
-  eq({ root.macros[1].name, root.links[1].param, root.links[1].depth }, { p.name, p.key, 1 }, "a macro of the parameter")
+  eq(
+    { root.macros[1].name, root.links[1].param, root.links[1].depth },
+    { p.name, p.key, 1 },
+    "a macro of the parameter"
+  )
   keys("u")
   eq(#((root_of(t) or {}).macros or {}), 0, "one u takes the macro and its link back")
 end)
@@ -1102,7 +1127,11 @@ test(":mod.bake adds the link to what the lane of the parameter plays, as the so
   open(t)
   keys(":mod.bake 0 4<CR>")
   local lane = api.lane_list(t.id)[1].id
-  eq(lane_at(lane, { 0.25, 0.75, 1.25, 4 }), { 15.5, 0, 17.5, 14 }, "the lane, 2 dB a beat up from 6 dB, plus 9 dB of LFO")
+  eq(
+    lane_at(lane, { 0.25, 0.75, 1.25, 4 }),
+    { 15.5, 0, 17.5, 14 },
+    "the lane, 2 dB a beat up from 6 dB, plus 9 dB of LFO"
+  )
   T.near(api.lane_points(lane)[#api.lane_points(lane)][2], 22, 1e-9, "and its last point stays")
 end)
 
@@ -1120,7 +1149,11 @@ test(":mod.bake of two sources on one parameter writes their sum, and one u take
   local lane = api.lane_list(t.id)[1].id
   eq(lane_at(lane, { 0, 0.25, 0.5 }), { 9.6, 18.6, 9.6 }, "6 dB, plus 3.6 dB of the macro, plus 9 dB of LFO at its top")
   keys("u")
-  eq({ #root_of(t).links, #api.lane_list(t.id), api.device_get(device).params.drive }, { 2, 0, 6 }, "one u brings both links back")
+  eq(
+    { #root_of(t).links, #api.lane_list(t.id), api.device_get(device).params.drive },
+    { 2, 0, 6 },
+    "one u brings both links back"
+  )
 end)
 
 test(":mod.bake leaves a smooth or a held lane as it played outside the stretch", function()
@@ -1178,3 +1211,89 @@ test(":mod.bake refuses a lane that is off, and says why", function()
   eq(message(), "the lane of `drive` is off: turn it on or remove it, then bake", "the message says what to do")
   eq(#root_of(t).links, 1, "and the link stays")
 end)
+
+test("below 24 rows the graph keeps the rows, Enter floats the inspector over it, and Esc closes the float", function()
+  T.start()
+  local t = with_layer()
+  open(t)
+  local size = paw.ui.size
+  T.after(function() paw.ui.size = size end)
+  paw.ui.size = function() return 80, 20 end
+  eq(paw.ui.visible("inspector"), false, "at 20 rows the inspector has no window")
+  keys("<CR>")
+  eq(paw.ui.float and paw.ui.float.name, "inspector", "Enter floats the inspector")
+  eq(paw.ui.focused, "inspector", "the float has the keys")
+  T.expect_screen("inspector_float", 80, 20)
+  keys("<Esc>")
+  eq(paw.ui.float, nil, "Esc closes the float")
+  eq(paw.ui.focused, "devices", "the graph has the keys again")
+  paw.ui.size = size
+  eq(paw.ui.visible("inspector"), true, "at 24 rows the inspector is a window under the graph")
+  keys("<CR>")
+  eq(paw.ui.float, nil, "Enter goes to the window of the inspector")
+  eq(paw.ui.focused, "inspector", "which has the keys")
+end)
+
+test("\\i floats the inspector over all of the screen at any height, and \\i again closes it", function()
+  T.start()
+  local t = with_layer()
+  open(t)
+  keys("\\i")
+  local f = paw.ui.float
+  eq(f and { f.name, f.width, f.height }, { "inspector", 78, 22 }, "\\i floats the inspector over the 80 by 24 screen")
+  keys("j\\i")
+  eq(paw.ui.float, nil, "\\i in the float closes it")
+end)
+
+test("with two devices windows on two parts, the inspector shows the node of the one with the keys", function()
+  T.start()
+  part_with("A", { "eq", "compressor" })
+  local b = part_with("B", { "reverb" })
+  paw.cursor.set_part(b)
+  keys(":only<CR>:e devices://A<CR>:vs devices://B<CR>")
+  paw.ui.focus("devices")
+  local text = T.screen(120, 40)
+  eq(text:find("Inspector  Reverb", 1, true) ~= nil, true, "the inspector shows the node of the window B")
+end)
+
+test("cin keeps the macro links and the lanes of the parameters that the new device has", function()
+  T.start()
+  local t = with_layer()
+  local h = paw.chain.of({ part = t.id })
+  local ids = api.part_get(t.id).devices
+  local split = paw.chain.get(h).root.branches[1].nodes[2].split
+  local macro = api.chain_macro_add(h, split.id, "Crush")
+  api.chain_link(h, macro, ids[2], "drive", 0.5)
+  api.lane_add(t.id, { target = "param", device = ids[2], param = "drive", points = { { 0, 3 }, { 4, 9 } } })
+  open(t)
+  paw.ui.views:get("devices"):go(ids[2])
+  keys("cinsaturation<CR>")
+  eq(message(), "added Saturation to Bus; kept 1 link and 1 lane", "the message says what the new device kept")
+  local now = paw.chain.get(h).root.branches[1].nodes[2].split
+  local new = now.branches[2].nodes[1].device
+  eq({ #now.links, now.links[1].device, now.links[1].param }, { 1, new, "drive" }, "the link moves to it")
+  local lanes = api.lane_list(t.id)
+  eq({ #lanes, lanes[1].device, api.lane_points(lanes[1].id) }, { 1, new, { { 0, 3 }, { 4, 9 } } }, "the lane too")
+  keys("<Esc>u")
+  eq(api.lane_list(t.id)[1].device, ids[2], "one u brings back the device with its lane")
+end)
+
+test(
+  "the CPU in the header of the devices view is measured each second while the song plays, not at each draw",
+  function()
+    T.start()
+    local t = with_layer()
+    open(t)
+    local function header() return T.screen(120, 40):match("cpu %d+ %%") end
+    paw.transport.play()
+    T.after(function() paw.transport.stop() end)
+    eq(header(), nil, "no figure before a second passed")
+    T.advance(1000)
+    local figure = header()
+    eq(figure ~= nil, true, "a figure after a second")
+    eq(header(), figure, "another draw in the same second shows the same figure")
+    paw.transport.stop()
+    T.settle()
+    eq(header(), nil, "no figure once the song stops")
+  end
+)

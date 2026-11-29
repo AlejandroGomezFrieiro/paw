@@ -49,12 +49,12 @@ crates.
 | Crate | What it holds |
 | --- | --- |
 | `paw-engine` | The audio thread: parts, routing, chains of devices, clip playback, the transport, the metronome. The built-in devices. The cpal and null backends, and the `page` backend of a BrowserPod pod. It has no Lua and no UI. |
-| `paw-core` | The kernel: the project model, undo, the sync that drives the engine from the model, the Lua host and `paw.api`, the grid of cells, the event loop, the control socket. |
+| `paw-core` | The kernel: the project model, undo, the sync that drives the engine from the model, the Lua host and `paw.api`, the grid of cells, the event loop, the control socket. The cargo feature `native`, which is on by default, adds what needs the operating system: the control socket and its TLS, helper programs and sockets for Lua, ffmpeg and the watch of folders. A build without it is the start of the build for the web, and its `paw.api` functions for helper programs and sockets give an error. |
 | `paw-plugins` | The hosts of CLAP, LV2 and VST3 plugins: the scan, its cache, and for each format a device for the audio thread and a controller for the main thread. |
 | `paw-luadev` | Devices written in Lua. Each is a script in its own LuaJIT state, in a helper process. Also the folders where paw finds the scripts. |
 | `paw-scene` | What all frontends share of a view: the cells and their styles, and the scene. A scene is the drawing of a view as nodes in cell units. It has no Lua and no UI. |
 | `paw-raster` | Changes the drawings of views (the operations of `paw.canvas`) into pixels, with music fonts. Also the kitty graphics protocol that shows them in a terminal. |
-| `paw-proto` | The client side of the control protocol, with TLS. A program that only talks to a kernel does not need the kernel to build. |
+| `paw-proto` | The client side of the control protocol, with TLS. A program that only talks to a kernel does not need the kernel to build. The connection is the cargo feature `net`, which is on by default. Without it the crate keeps the folders of paw and the frames of the monitor. |
 | `paw-measure` | Measures a sound: loudness, true peak, levels, stereo and the spectrum in octave bands. The kernel (`paw.api.measure`, and so `:mix`) and `paw-mcp` both use it, so they give the same numbers. |
 | `paw-listen` | Plays the sound of an instance on the computer where a terminal or a graphical window is attached. |
 | `paw-tui` | The terminal frontend and the `paw` binary. |

@@ -201,6 +201,10 @@ local record types
     master: integer
     parts: {integer}
     kind: string
+    --- Its marks, regions and key changes, in beats of the subproject.
+    marks: {Mark}
+    regions: {Region}
+    key_changes: {KeyChange}
     meta: Meta
     source: string
     origin: string
@@ -872,6 +876,9 @@ local record types
     --- Why the device has stopped working, for a plugin that crashed, hung
     --- or could not be made.
     stopped: string
+    --- The node of the chain of its part that it listens to: a tap. A tap
+    --- comes before a side-chain from a part.
+    tap: TapView
   end
 
   --- What `paw.api.device_set` changes in a device: each field as
@@ -908,6 +915,14 @@ local record types
     outputs: {string}
     --- It listens to a side-chain.
     sidechain: boolean
+  end
+
+  --- The key of a timeline from `beat` on, to the next key change.
+  record KeyChange
+    beat: number
+    --- The key as `paw.harmony` names it (`"D minor"`). The kernel keeps
+    --- the text and does not read it.
+    key: string
   end
 
   --- One kind as `paw.api.kinds_list` gives it.
@@ -957,6 +972,30 @@ local record types
   record LaneChanges
     --- A lane that is off keeps its points but does not move its target.
     enabled: boolean
+  end
+
+  --- A place in a timeline. Each field after `beat` is optional.
+  record Mark
+    --- Its place, in beats of its timeline.
+    beat: number
+    --- A color of the theme, or `#rrggbb`.
+    color: string
+    --- Its own number for good, unique among the marks of its timeline.
+    id: integer
+    --- What the mark is for: `cue`, `sync`, `chapter` or another word,
+    --- which paw keeps as it is.
+    kind: string
+    --- `a` to `z`, or `A` to `Z`.
+    letter: string
+    meta: Meta
+    name: string
+    --- Free text, more than one line allowed.
+    note: string
+    --- The part at the cursor when the mark was put.
+    part: integer
+    --- The time that the mark holds, in seconds from the start of its
+    --- timeline. Its beat follows the tempo map.
+    seconds: number
   end
 
   --- MIDI from one port, by its name, and optionally one channel of it.
@@ -1201,14 +1240,20 @@ local record types
     edits: integer
     --- The song's key, such as "D minor".
     key: string
+    --- The song's key changes, in the order that they were given.
+    key_changes: {KeyChange}
     --- The end of the last clip, in beats.
     length: number
+    --- The song's marks, in the order that they were given.
+    marks: {Mark}
     meta: Meta
     --- The project has changes that are not saved.
     modified: boolean
     name: string
     --- The project's file; nil before it is saved.
     path: string
+    --- The song's regions, in the order that they were given.
+    regions: {Region}
     sig_changes: {SigChange}
     sig_den: integer
     sig_num: integer
@@ -1227,8 +1272,15 @@ local record types
   record ProjectChanges
     --- The song's key, such as "D minor"; nil for none.
     key: string
+    --- The song's key changes, each a key from its beat on.
+    key_changes: {KeyChange}
+    --- The song's marks. A mark with `seconds` holds that time: the
+    --- kernel gives it its beat in the tempo map.
+    marks: {Mark}
     meta: Meta
     name: string
+    --- The song's regions.
+    regions: {Region}
     --- The lower number of the time signature at the start: 1, 2, 4,
     --- 8, 16, 32 or 64.
     sig_den: integer
@@ -1236,6 +1288,20 @@ local record types
     sig_num: integer
     --- The tempo at the start, from 1 to 999 beats per minute.
     tempo: number
+  end
+
+  --- A named time of a timeline.
+  record Region
+    --- Where it starts, in beats of its timeline.
+    beat: number
+    color: string
+    --- Its own number for good, unique among the regions of its timeline.
+    id: integer
+    --- The key over its time, as `paw.harmony` names it.
+    key: string
+    --- Beats, above 0.
+    length: number
+    name: string
   end
 
   record Send
@@ -1258,6 +1324,12 @@ local record types
   record Take
     id: integer
     name: string
+  end
+
+  --- Where a device takes its key from inside the chain of its part.
+  record TapView
+    --- The node whose output it hears; nil for the input of the chain.
+    from: integer
   end
 
   --- A tempo change along the song.
@@ -2508,7 +2580,7 @@ local record types
     errors: {LuaDeviceError}
   end
 
-  -- Files, processes, the kernel (fs_api.rs, io.rs, api.rs) ---------------------
+  -- Files, processes, the kernel (fs_api.rs, io/, api/) ---------------------
 
   enum FileKind
     "file"

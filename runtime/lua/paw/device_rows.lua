@@ -35,7 +35,7 @@ local function span_of(index)
 end
 
 local function to(index)
-  panel.row = util.clamp(index, 1, math.max(1, #rows()))
+  panel:set_row(index)
   api.ui_redraw()
 end
 
@@ -147,9 +147,7 @@ end
 local function modulate_row(macro)
   return function()
     local row = panel:rows()[panel.row]
-    if not (row and row.param) then
-      return paw.notify("gm and gM link a parameter: go to its row", "warn")
-    end
+    if not (row and row.param) then return paw.notify("gm and gM link a parameter: go to its row", "warn") end
     local part, id, key = panel:part_id(), row.device.id, row.param.key
     local home = home_of(part, id)
     local h = { part = part }
@@ -220,7 +218,7 @@ end, "Move the device earlier in the chain")
 dmap("s", "part.solo", "Solo the part")
 dmap("M", "part.mute", "Mute the part")
 dmap("r", "part.armed", "Arm the part for recording")
-dmap("gS", "device.sidechain", "Choose the part the device listens to (side-chain)")
+dmap("gS", "device.sidechain", "Choose the key the device listens to: a node of its chain or another part (side-chain)")
 
 --- What `K` shows: the device, or the parameter, under the cursor.
 function panel:describe()
@@ -386,6 +384,12 @@ end, {
   complete = { "parts" },
 })
 dmap("<localleader>p", "devices.pin", "Pin the devices view to its part, or follow the cursor again")
+dmap("<localleader>i", function()
+  if not panel.close_float() then panel.float_full() end
+end, "Show the inspector over all of the screen, or close it there")
+dmap("<Esc>", function()
+  if not panel.close_float() then keymap.escape_hint() end
+end, "Close the inspector where it floats", { repeatable = false })
 
 -- The keys the panel had before the rule (`paw.opt.keys = "classic"`).
 local function classic(lhs, rhs, desc, opts)
@@ -403,7 +407,11 @@ classic(">", "preset.next", "Next preset")
 classic("<lt>", "preset.prev", "Previous preset")
 classic("w", "preset.save", "Save as a preset")
 classic("W", "preset.default", "New ones start from this preset")
-classic("K", "device.sidechain", "Choose the part the device listens to (side-chain)")
+classic(
+  "K",
+  "device.sidechain",
+  "Choose the key the device listens to: a node of its chain or another part (side-chain)"
+)
 classic("x", "device.remove", "Remove the device")
 
 return M

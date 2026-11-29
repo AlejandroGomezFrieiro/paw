@@ -50,7 +50,7 @@ in the new half. `Ctrl-w h` and `Ctrl-w l` go between the two. Each window
 takes its own keys, and a clip that you open shows in that window.
 
 - The arrange view, the piano roll, the notation view, the mixer, the device panel and the session view of the clip launcher show in any number of windows. Each window has its own state: the open clip, the cursor, the scroll and the zoom of the view. The edit cursor of the arrange view (the part and the time) is one for all the windows.
-- Each devices view follows the cursor part, or shows the part that it is pinned to (`devices://Bass`, `\p`). When the devices view shows, the inspector shows in a window under it, and when it hides, the inspector hides too. See [Two panels on two parts](device-panel.md#two-panels-on-two-parts).
+- Each devices view follows the cursor part, or shows the part that it is pinned to (`devices://Bass`, `\p`). When the devices view shows, the inspector shows in a window under it, and when it hides, the inspector hides too. On a screen with fewer than 24 rows, the inspector gives its rows to the devices view and opens over it when it gets the keys. See [Two panels on two parts](device-panel.md#two-panels-on-two-parts).
 - The views of extensions without a state for each window show in one window at a time, so if you show one of them in a different window, it moves there with a message.
 - A panel window closed with `Ctrl-w c` keeps its place, and the panel returns there. A second window of a view closes for good.
 - New windows go to the right of and below the window that you split. `:set splitright!` and `:set splitbelow!` put them to the left and above.

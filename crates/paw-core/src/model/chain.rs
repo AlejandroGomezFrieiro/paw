@@ -558,6 +558,24 @@ impl Chain {
         Self { root, taps: Vec::new() }
     }
 
+    /// The tap that gives `device` its key, if it takes it from the chain.
+    pub fn tap_of(&self, device: DeviceId) -> Option<&Tap> {
+        self.taps.iter().find(|t| t.device == device)
+    }
+
+    /// The nodes that `device` can take its key from, in the order that
+    /// the signal leaves them: each node that ends before the device
+    /// starts. Empty when the chain does not hold the device. The input of
+    /// the chain is a source too, and not in the list.
+    pub fn tap_sources(&self, device: DeviceId) -> Vec<NodeId> {
+        let order = Order::of(&self.root);
+        let Some(&(listener, _)) = order.span.get(&device.into()) else { return Vec::new() };
+        let mut sources: Vec<(usize, NodeId)> =
+            order.span.iter().filter(|(_, (_, end))| *end <= listener).map(|(id, (_, end))| (*end, *id)).collect();
+        sources.sort_unstable();
+        sources.into_iter().map(|(_, id)| id).collect()
+    }
+
     /// The devices of the chain, in signal order.
     pub fn devices(&self) -> Vec<DeviceId> {
         self.root.devices()

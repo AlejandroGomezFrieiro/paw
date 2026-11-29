@@ -17,6 +17,15 @@ pub(crate) fn de_meta(key: &str, value: Value) -> Result<Map<String, Value>> {
     }
 }
 
+/// A list from a script. An empty Lua table can arrive as an empty map,
+/// and means an empty list here.
+pub(crate) fn de_list<T: DeserializeOwned>(key: &str, value: Value) -> Result<Vec<T>> {
+    match value {
+        Value::Object(map) if map.is_empty() => Ok(Vec::new()),
+        value => de(key, value),
+    }
+}
+
 /// Whether `key` of a view already holds `value`: setting it would change
 /// nothing, and makes no undo step. Numbers are compared as numbers.
 pub(crate) fn holds(view: &Result<Value>, key: &str, value: &Value) -> bool {
