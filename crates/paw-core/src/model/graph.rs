@@ -1,0 +1,241 @@
+//! The part graph: the nodes of the mix that a part owns, and the wires
+//! that end in the part (ADR 0024, ADR 0051).
+//!
+//! Each part has at most one head node: the node that the row of the part
+//! and its column in the mixer control. A strip is the head of a part that
+//! plays, a bus the head of a group or a return, a VCA the head of a VCA
+//! part, and the master the head of a root part. A part with no head is a
+//! folder.
+//!
+//! A wire is kept in the part of its `to` end, so a part that reads
+//! another changes no data of the other. A wire names the nodes of other
+//! parts by id: the ids of nodes, devices and parts are one space, so a
+//! device of the inserts of a strip is also a node, by the same number
+//! (`model/ids.rs`).
+//!
+//! The project still keeps the fields of the mix on [`Part`](super::Part).
+//! [`today`] gives the part graph of a part of today, and
+//! `sync/compose.rs` composes the project graph from the part graphs.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use super::ids::{LaneId, NodeId, ParamKey};
+use super::{AutoMode, Chain, DeviceInst, Id, MidiOutput};
+use crate::attr_map::AttrMap;
+
+#[cfg(test)]
+mod tests;
+pub(crate) mod today;
+
+/// The nodes of the mix that one part owns, and the wires that end in it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct PartGraph {
+    /// The node that the row of the part controls: one of `nodes`, or
+    /// `None` for a folder.
+    pub head: Option<NodeId>,
+    pub nodes: BTreeMap<NodeId, Node>,
+    /// Each wire whose `to` end is in this part.
+    pub wires: Vec<Wire>,
+}
+
+impl PartGraph {
+    /// The head node, when the part has one.
+    pub(crate) fn head_node(&self) -> Option<&Node> {
+        self.head.and_then(|id| self.nodes.get(&id))
+    }
+}
+
+/// One node of a part graph.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Node {
+    pub id: NodeId,
+    pub name: String,
+    /// A muted node passes no sound. A muted VCA mutes its members.
+    pub mute: bool,
+    pub body: Body,
+}
+
+/// What a node does, with the fields of its role.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Body {
+    /// Sums the lanes and nodes that feed it, and runs its inserts, its
+    /// fader and its pan.
+    Strip(Strip),
+    /// A strip that groups or returns other strips. It runs as a strip.
+    Bus(Strip),
+    /// The strip at the end of a root part: the song's, or a nest's. The
+    /// solo of the master of the song does nothing.
+    Master(Strip),
+    /// A level from a strip or a bus to another node.
+    Send(SendNode),
+    /// A fader, mute and solo over other strips and buses, with no sound.
+    Vca(Vca),
+    /// A port to the outside.
+    Io(Io),
+}
+
+impl Body {
+    /// The strip of a strip, a bus or a master.
+    pub(crate) fn strip(&self) -> Option<&Strip> {
+        match self {
+            Body::Strip(strip) | Body::Bus(strip) | Body::Master(strip) => Some(strip),
+            Body::Send(_) | Body::Vca(_) | Body::Io(_) => None,
+        }
+    }
+}
+
+/// The fields of a strip, a bus and a master.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Strip {
+    /// The fader, in dB.
+    pub gain_db: f64,
+    /// -1 (left) to 1 (right).
+    pub pan: f64,
+    pub solo: bool,
+    pub inserts: Inserts,
+    /// How the MIDI 2.0 attributes of its notes reach an instrument that
+    /// does not take them.
+    pub attr_map: Option<AttrMap>,
+    /// What a move of the fader, the pan or a parameter writes while the
+    /// song plays, and whether the lanes play.
+    pub automation: AutoMode,
+}
+
+/// The devices of a strip, and the chain that says how they play.
+///
+/// Two inserts are equal when they hold the same instances: the model
+/// shares each device that did not change between two snapshots, so an
+/// edit of a device makes a new instance.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Inserts {
+    /// Each device, in signal order when there is no chain.
+    pub devices: Vec<Arc<DeviceInst>>,
+    /// The splits and branches over `devices`; `None` plays them in series.
+    pub chain: Option<Arc<Chain>>,
+}
+
+impl PartialEq for Inserts {
+    fn eq(&self, other: &Self) -> bool {
+        let same_chain = match (&self.chain, &other.chain) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        same_chain
+            && self.devices.len() == other.devices.len()
+            && self.devices.iter().zip(&other.devices).all(|(a, b)| Arc::ptr_eq(a, b))
+    }
+}
+
+/// The fields of a send.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SendNode {
+    /// The level, in dB.
+    pub level_db: f64,
+    /// Taken after the inserts and before the fader, pan and mute of the
+    /// node that feeds it.
+    pub pre: bool,
+}
+
+/// The fields of a VCA. Its control wires go to the gain of each member.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Vca {
+    /// Added to the fader of each member, in dB.
+    pub gain_db: f64,
+    /// Solos each member.
+    pub solo: bool,
+}
+
+/// A port to the outside.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Io {
+    pub kind: IoKind,
+}
+
+/// The kinds of port to the outside.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum IoKind {
+    /// A MIDI output port: what the node that feeds it plays.
+    MidiOut(MidiOutput),
+}
+
+/// A connection from one port to another.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Wire {
+    pub from: PortRef,
+    pub to: PortRef,
+    pub arrow: Arrow,
+}
+
+/// One end of a wire: a lane, a node or a parameter, and a port of it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PortRef {
+    pub end: End,
+    /// `None` for the main port of the end: `out` of a node it leaves, `in`
+    /// of a node it enters.
+    pub port: Option<Port>,
+}
+
+/// What a wire ends at.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum End {
+    /// A lane of the part: the content of its active take.
+    Lane(LaneId),
+    /// A node of a part graph, or a device of the inserts of a strip.
+    Node(NodeId),
+    /// A parameter of a node: the gain of a strip that a VCA controls.
+    Param(NodeId, ParamKey),
+}
+
+/// A named port of a node or a device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Port {
+    /// The MIDI input of a strip: the notes of its lanes.
+    Notes,
+    /// The sound of a strip after its inserts, before its fader.
+    Pre,
+    /// The MIDI that a strip plays: its notes and its MIDI input.
+    Midi,
+    /// The side-chain input of a device.
+    Key,
+    /// A further output pair of a device: 2 for its second pair.
+    Pair(u32),
+}
+
+/// What a wire carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Arrow {
+    /// A signal that the engine or the turn computes.
+    Live,
+    /// A result that a lane keeps.
+    Store,
+}
+
+/// The parameter of a strip that a VCA controls.
+pub(crate) fn gain_param() -> ParamKey {
+    ParamKey::from("gain")
+}
+
+/// The part whose head the head of `part` feeds when no wire leaves the
+/// head: the nearest ancestor whose head takes children
+/// ([`Body::takes_children`]), else `root`, the root part of its place.
+/// `parent_of` gives the parent of a part that exists. The walk stops
+/// after `parts` steps, so a cycle of parents in a file ends at `root`.
+pub(crate) fn default_feed(
+    part: Id,
+    parts: usize,
+    parent_of: impl Fn(Id) -> Option<Id>,
+    takes_children: impl Fn(Id) -> bool,
+    root: Id,
+) -> Id {
+    let mut at = parent_of(part);
+    for _ in 0..parts {
+        let Some(parent) = at else { break };
+        if takes_children(parent) {
+            return parent;
+        }
+        at = parent_of(parent);
+    }
+    root
+}
