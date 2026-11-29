@@ -2048,6 +2048,28 @@ local record contracts
   --- run at play. `insert` is a key of the arrange view's insert mode
   --- that inserts a clip of the kind (`paw.insert`), and `editor` is what
   --- `<CR>` does after it.
+  --- A kind of modifier of an extension (`paw.kinds.define("modifier",
+  --- ...)`). `run` gives the notes after an entry of the kind from the
+  --- notes before it, as columns, and the values of the entry; it may
+  --- change, add or remove notes. `main` names the value of `schema` that
+  --- `+ -` change. `version` goes up when `run` gives other notes for the
+  --- same input. `short` gives the words of an entry in a clip's label,
+  --- and `describe` its words in `K` and `:clip.stack`.
+  record ModifierKind is Kind
+    version: integer
+    main: string
+    run: function(notes: ModifierNotes, params: ModifierValues, version: integer): ModifierNotes
+    short: function(params: ModifierValues): string
+    describe: function(params: ModifierValues): string
+  end
+
+  --- The notes that the `run` of a modifier kind takes and gives, as
+  --- columns.
+  type ModifierNotes = types.ModifierColumns
+
+  --- The values of an entry of a modifier kind, by name.
+  type ModifierValues = types.Meta
+
   record ClipKind<D> is Kind
     letter: string
     --- The stream kind that the clip plays into its lane (`midi` if not

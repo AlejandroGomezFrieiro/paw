@@ -155,6 +155,24 @@ impl Default for Mapper {
 }
 
 impl Mapper {
+    /// The results of the modifier stacks, with the jobs that wait.
+    pub(crate) fn stacks(&self) -> &super::Results {
+        &self.compiled.stacks
+    }
+
+    pub(crate) fn stacks_mut(&mut self) -> &mut super::Results {
+        &mut self.compiled.stacks
+    }
+
+    /// A new mapper for an offline render, with the kept results of the
+    /// stacks of `live`: an entry of a kind of an extension renders the
+    /// result of its last run, as it plays.
+    pub(crate) fn rendering(live: &Mapper) -> Self {
+        let mut map = Self::new();
+        map.compiled.stacks = live.compiled.stacks.kept_only();
+        map
+    }
+
     pub fn new() -> Self {
         Self {
             parts: HashMap::from([(MASTER_ID, PartSlot::MASTER)]),

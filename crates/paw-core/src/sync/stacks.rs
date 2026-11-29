@@ -5,21 +5,44 @@
 //! they share one result, and the compiled events of that result
 //! (`clips.rs`, by the result's runs). A change of entry 3 keeps the keys
 //! of entries 1 and 2: evaluation starts from the result after entry 2.
+//!
+//! An entry of an extension kind is a job for the kernel, which runs it in
+//! Lua after the sync (`kernel/reactor.rs`, step 4b). Until its result is
+//! kept, the entry passes its input through, and the results after it are
+//! not kept. When the result comes, each clip that waits for it is ready:
+//! the next sync compiles it again.
 
 use std::sync::Arc;
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::model::modifiers::{ChainKey, Midi, ModKinds, Progress, evaluate};
-use crate::model::{Clip, Control, Notes};
+use crate::model::modifiers::{ChainKey, ExternJob, Midi, ModKind, ModKinds, Progress, evaluate};
+use crate::model::{Clip, Control, Id, Notes, Part};
+
+/// An entry of an extension kind that waits for the kernel to run it.
+#[derive(Clone, Debug)]
+pub(crate) struct Waiting {
+    pub job: ExternJob,
+    /// The clips that play its result, each with its name and the place of
+    /// the entry, for a message.
+    pub clips: Vec<(Id, String, usize)>,
+    /// It did not fit in the time of a turn, and waits for the next.
+    pub stale: bool,
+}
 
 /// The results of stacks, by the key after each entry that is on.
 #[derive(Default)]
-pub(super) struct Results {
+pub(crate) struct Results {
     /// Each result, and whether a sync asked for it since the last sweep.
     entries: FxHashMap<ChainKey, (Arc<Midi>, bool)>,
     /// How many entries there were after the last sweep.
     swept: usize,
+    /// The jobs that wait, in the order the syncs found them, one for each
+    /// key.
+    waiting: Vec<Waiting>,
+    /// The clips to compile again at the next sync: their stacks have a new
+    /// result, or a kind of their stacks changed.
+    ready: FxHashSet<Id>,
 }
 
 impl Results {
@@ -54,15 +77,21 @@ impl Results {
             None => (Arc::new(source), first, &keys[..]),
         };
         let mut skipped = Vec::new();
+        let mut provisional = false;
         for &(at, after) in rest {
             let result = match evaluate(kinds, &clip.stack.0, at..at + 1, key, Midi::clone(&input), &mut skipped) {
                 Progress::Done { result, .. } => result,
-                // The kernel does not run extension kinds yet: the entry
-                // waits, as an entry of a kind that no one defined.
-                Progress::Needs(job) => job.input,
+                Progress::Needs(job) => {
+                    provisional = true;
+                    let input = job.input.clone();
+                    self.wait(job, (clip.id, clip.name.clone(), at + 1));
+                    input
+                }
             };
             input = Arc::new(result);
-            self.entries.insert(after, (input.clone(), true));
+            if !provisional {
+                self.entries.insert(after, (input.clone(), true));
+            }
             key = after;
         }
         for (at, why) in skipped {
@@ -71,11 +100,74 @@ impl Results {
         Some(input)
     }
 
+    /// Put `job` in the jobs that wait, once for its key, with the clip
+    /// that plays its result.
+    fn wait(&mut self, job: ExternJob, clip: (Id, String, usize)) {
+        match self.waiting.iter_mut().find(|w| w.job.key == job.key) {
+            Some(w) if w.clips.iter().any(|c| c.0 == clip.0) => {}
+            Some(w) => w.clips.push(clip),
+            None => self.waiting.push(Waiting { job, clips: vec![clip], stale: false }),
+        }
+    }
+
     /// The kept result of `key`, marked as asked for.
     fn take(&mut self, key: &ChainKey) -> Arc<Midi> {
         let (result, asked) = self.entries.get_mut(key).expect("a kept key");
         *asked = true;
         result.clone()
+    }
+
+    /// The kept result of `key`, if a sync kept it.
+    pub(crate) fn kept(&self, key: &ChainKey) -> Option<Arc<Midi>> {
+        self.entries.get(key).map(|(result, _)| result.clone())
+    }
+
+    /// A copy with the kept results only, for an offline render.
+    pub(super) fn kept_only(&self) -> Self {
+        Self { entries: self.entries.clone(), swept: self.swept, ..Self::default() }
+    }
+
+    /// The jobs that wait, in their order.
+    pub(crate) fn waiting(&self) -> &[Waiting] {
+        &self.waiting
+    }
+
+    /// Mark each job that waits as stale: it did not fit in this turn.
+    pub(crate) fn mark_stale(&mut self) {
+        self.waiting.iter_mut().for_each(|w| w.stale = true);
+    }
+
+    /// Keep `result` after the job of `key`, and make ready each clip that
+    /// waits for it. Gives the job, or `None` when no job of `key` waits
+    /// (a kind changed while it ran).
+    pub(crate) fn finish(&mut self, key: &ChainKey, result: Midi) -> Option<Waiting> {
+        let at = self.waiting.iter().position(|w| w.job.key == *key)?;
+        let done = self.waiting.remove(at);
+        self.entries.insert(*key, (Arc::new(result), true));
+        self.ready.extend(done.clips.iter().map(|c| c.0));
+        Some(done)
+    }
+
+    /// Make ready each clip of `clips`, and drop the jobs of `kind`: a
+    /// definition of it came or went, so the keys of its entries changed.
+    pub(crate) fn restack(&mut self, kind: &ModKind, clips: impl IntoIterator<Item = Id>) {
+        self.waiting.retain(|w| w.job.entry.kind != *kind);
+        self.ready.extend(clips);
+    }
+
+    /// True when the next sync compiles `clip` again.
+    pub(super) fn is_ready(&self, clip: Id) -> bool {
+        self.ready.contains(&clip)
+    }
+
+    /// True when a clip of `part`, on the timeline or off it, is ready.
+    pub(super) fn restacks(&self, part: &Part) -> bool {
+        !self.ready.is_empty() && part.clips.iter().chain(part.cues.iter()).any(|c| self.ready.contains(&c.id))
+    }
+
+    /// The end of a sync: each ready clip is compiled again now.
+    pub(super) fn synced(&mut self) {
+        self.ready.clear();
     }
 
     /// Forget the results that no sync asked for since the last sweep,

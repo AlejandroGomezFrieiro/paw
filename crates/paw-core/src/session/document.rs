@@ -41,6 +41,7 @@ mod nests;
 pub(crate) mod notes;
 mod project;
 mod stacks;
+pub(crate) use stacks::Rendered;
 mod tempo;
 mod parts;
 mod undo_tree;

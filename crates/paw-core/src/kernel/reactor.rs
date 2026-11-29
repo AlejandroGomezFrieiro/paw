@@ -47,6 +47,10 @@ use crate::rpc::ClientId;
 /// told (`paw.api.pending().missed_wakes`), and the suite fails on it.
 const SAFETY_TICK: Duration = Duration::from_millis(250);
 
+/// The most rounds of modifier jobs in one turn: a stack with more entries
+/// of extension kinds than this goes on in the next turn.
+const JOB_ROUNDS: usize = 8;
+
 /// The turns at one instant of the manual clock before it moves on. A job
 /// that looks again at no delay (`paw.defer(fn, 0)`) for a state that a
 /// later timer makes is due at each turn: without this limit the clock
@@ -191,7 +195,8 @@ impl<'a> Reactor<'a> {
         // files are read ahead, the media is looked after.
         self.shared.session.borrow_mut().push_edits();
         // b. The jobs of extensions that the sync collects run here, with
-        // no borrow of the session: none yet.
+        // no borrow of the session.
+        self.run_modifier_jobs();
         // c to e. In Lua: deliver the events, the edit hooks, the scenes
         // and the state of the connections.
         if let Err(err) = self.call::<()>("close_turn", ()) {
@@ -199,6 +204,35 @@ impl<'a> Reactor<'a> {
         }
         // f. The undo step.
         self.shared.session.borrow_mut().checkpoint();
+    }
+
+    /// Step 4b: the entries of modifier kinds of extensions that the sync
+    /// collected run in Lua, which shares `paw.opt.modifier_limit` among
+    /// them. Each result goes to the sync, which may find the next entry of
+    /// a stack, until no job is left, none ran, or [`JOB_ROUNDS`] rounds
+    /// ran. A job that did not run makes the agenda ready.
+    fn run_modifier_jobs(&self) {
+        for round in 0..JOB_ROUNDS {
+            let jobs = self.shared.session.borrow().modifier_jobs();
+            if jobs.is_empty() {
+                return;
+            }
+            let count = jobs.len();
+            let done = self
+                .lua
+                .to_value(&jobs)
+                .and_then(|jobs| self.call::<LuaValue>("modifier_jobs", (jobs, round == 0)))
+                .and_then(|done| self.lua.from_value::<Vec<crate::session::JobDone>>(done));
+            let done = done.unwrap_or_else(|err| {
+                self.report("modifier_jobs", err.clone());
+                (0..count).map(|_| crate::session::JobDone::failed(err.to_string())).collect()
+            });
+            let mut session = self.shared.session.borrow_mut();
+            if session.modifier_jobs_done(done) == 0 {
+                return;
+            }
+            session.flush();
+        }
     }
 
     /// The counters of the audio thread that went up: a warning each, at
@@ -262,6 +296,7 @@ impl<'a> Reactor<'a> {
             in_flight: u32::try_from(self.shared.measures.count()).unwrap_or(u32::MAX),
             ..Agenda::default()
         };
+        let jobs = Agenda { ready: self.shared.session.borrow().modifier_jobs_count().0 > 0, ..Agenda::default() };
         let session = self.shared.session.borrow().agenda(now);
         // A delay of the session that is due now is work for the next turn.
         let session = Agenda {
@@ -269,7 +304,7 @@ impl<'a> Reactor<'a> {
             next_due: session.next_due.filter(|&due| due > now),
             ..session
         };
-        timers | messages | measures | session
+        timers | messages | measures | jobs | session
     }
 
     /// The longest the loop may sleep at `now` before its next turn: until

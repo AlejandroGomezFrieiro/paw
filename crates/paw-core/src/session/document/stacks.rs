@@ -7,7 +7,9 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use super::Document;
-use crate::model::modifiers::{self, Midi, Progress, Skipped};
+use std::sync::Arc;
+
+use crate::model::modifiers::{self, ChainKey, Midi, Progress, Skipped};
 use crate::model::{ClipContent, Id, Stack};
 
 /// What a render did, for its message.
@@ -34,7 +36,14 @@ impl Document {
     /// the render stay in the undo step only. A clip of a link is refused:
     /// the render would change the notes of each clip of the link. An
     /// entry in the prefix that cannot run is refused too, with its place.
-    pub(crate) fn clip_render(&mut self, id: Id, count: Option<usize>) -> Result<Rendered> {
+    /// An entry of an extension kind renders the result that `kept` gives
+    /// for its key, the result of its last run; with none, it is refused.
+    pub(crate) fn clip_render(
+        &mut self,
+        id: Id,
+        count: Option<usize>,
+        kept: &dyn Fn(&ChainKey) -> Option<Arc<Midi>>,
+    ) -> Result<Rendered> {
         let clip = self.project.clip(id).with_context(|| format!("no clip {id}"))?;
         let ClipContent::Midi { notes, controls } = &clip.content else {
             bail!("only a MIDI clip has modifiers to render");
@@ -54,9 +63,21 @@ impl Document {
         let before = input.notes.len();
         let mut skipped = Vec::new();
         let key = input.source_key();
-        let result = match modifiers::evaluate(&self.kinds.modifiers, &clip.stack.0, 0..count, key, input, &mut skipped) {
-            Progress::Done { result, .. } => result,
-            Progress::Needs(job) => bail!("modifier {} ({}) runs in an extension: it cannot render yet", job.rest.start, job.entry.kind),
+        let (mut range, mut key, mut input) = (0..count, key, input);
+        let result = loop {
+            match modifiers::evaluate(&self.kinds.modifiers, &clip.stack.0, range, key, input, &mut skipped) {
+                Progress::Done { result, .. } => break result,
+                Progress::Needs(job) => {
+                    let Some(result) = kept(&job.key) else {
+                        bail!(
+                            "modifier {} ({}) has not run yet: play the clip, or wait a moment, and render again",
+                            job.rest.start,
+                            job.entry.kind
+                        );
+                    };
+                    (range, key, input) = (job.rest, job.key, Midi::clone(&result));
+                }
+            }
         };
         if let Some((at, why)) = skipped.first() {
             let hint = match why {
@@ -118,7 +139,7 @@ mod tests {
             { "kind": "velocity", "params": { "add": -10 } },
         ]));
         let id = clip_id(&doc);
-        let done = doc.clip_render(id, Some(1)).unwrap();
+        let done = doc.clip_render(id, Some(1), &|_| None).unwrap();
         assert_eq!(done, Rendered { modifiers: 1, notes: 1, dropped: 1 }, "123 + 5 is out of the MIDI range");
         let clip = doc.project.clip(id).unwrap();
         let ClipContent::Midi { notes, .. } = &clip.content else { unreachable!() };
@@ -133,7 +154,7 @@ mod tests {
             { "kind": "arp.up" },
         ]));
         let id = clip_id(&doc);
-        let refused = |doc: &mut Document, count| doc.clip_render(id, count).unwrap_err().to_string();
+        let refused = |doc: &mut Document, count| doc.clip_render(id, count, &|_| None).unwrap_err().to_string();
         assert_eq!(refused(&mut doc, Some(3)), "clip has modifiers 1 to 2, not 3");
         assert_eq!(
             refused(&mut doc, None),
@@ -141,6 +162,28 @@ mod tests {
         );
         doc.clip_link(id).unwrap();
         assert!(refused(&mut doc, Some(1)).starts_with("clip is linked (clip):"), "{}", refused(&mut doc, Some(1)));
+    }
+
+    #[test]
+    fn an_entry_of_an_extension_renders_its_last_result_and_is_refused_before_it_runs() {
+        let mut doc = with_clip(json!([
+            { "kind": "octaver" },
+            { "kind": "velocity", "params": { "add": -10 } },
+        ]));
+        doc.kinds.put("modifier", "octaver", Some(json!({ "title": "Octaver" })), Some("octaves".into())).unwrap();
+        let id = clip_id(&doc);
+        assert_eq!(
+            doc.clip_render(id, None, &|_| None).unwrap_err().to_string(),
+            "modifier 1 (octaver) has not run yet: play the clip, or wait a moment, and render again"
+        );
+        let note: crate::model::Note =
+            serde_json::from_value(json!({ "start": 2.0, "length": 1.0, "pitch": 72, "velocity": 90 })).unwrap();
+        let ran = Arc::new(Midi { notes: vec![note].into(), ..Midi::default() });
+        doc.clip_render(id, None, &|_| Some(ran.clone())).unwrap();
+        let clip = doc.project.clip(id).unwrap();
+        let ClipContent::Midi { notes, .. } = &clip.content else { unreachable!() };
+        assert_eq!(notes.iter().map(|n| (n.start, n.pitch, n.velocity.0)).collect::<Vec<_>>(), [(2.0, 72, 80)]);
+        assert!(clip.stack.0.is_empty(), "both entries left the stack");
     }
 
     #[test]

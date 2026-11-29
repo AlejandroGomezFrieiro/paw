@@ -739,7 +739,7 @@ impl Session {
             kinds: &self.doc.split_kinds,
             modifiers: &self.doc.kinds.modifiers,
         };
-        let mut mapper = Mapper::new();
+        let mut mapper = Mapper::rendering(&self.engine.map);
         sync(
             &Project::default(),
             project,

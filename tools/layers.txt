@@ -90,6 +90,7 @@ paw.routes
 paw.kinds
 paw.meta
 paw.clip_kinds
+paw.modifier_kinds
 paw.part_kinds
 paw.controls
 paw.params

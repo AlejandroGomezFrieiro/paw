@@ -565,7 +565,8 @@ local record types
   --- keeps of each family. `title` and `schema` (the words of each field
   --- of the kind's data) are of each family. `time`, `records`, `control`
   --- and `props` (its properties, in the words of `schema`) are of a
-  --- stream kind, `gives` of a clip kind and `version` of a `meta` key.
+  --- stream kind, `gives` of a clip kind, `version` of a `meta` key or a
+  --- modifier kind, and `main` of a modifier kind.
   record KindSpec
     title: string
     schema: {string: ParamSchema}
@@ -575,6 +576,7 @@ local record types
     props: {string: ParamSchema}
     gives: string
     version: integer
+    main: string
   end
 
   -- The records below come from paw.api.api_schema (tools/apidoc.lua): change the Rust types.
@@ -1333,6 +1335,14 @@ local record types
 
   --- What `paw.api.modifier_words` gives: an entry of a stack in a few
   --- characters (`q16`) and in words (`quantize 1/16 60%`).
+  --- The entries of modifier kinds of extensions that wait to run
+  --- (`paw.api.modifier_jobs`): all of them, and those that did not fit in
+  --- the time of a turn.
+  record ModifierJobs
+    waiting: integer
+    stale: integer
+  end
+
   record ModifierWords
     short: string
     long: string

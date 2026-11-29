@@ -17,7 +17,13 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @type function(family: string, name: string, spec: types.KindSpec, owner?: string)
         fn kinds_put(lua, sh, (family, name, spec, owner) => (String, String, LuaValue, Option<String>)) {
             let spec: Option<Value> = if spec.is_nil() { None } else { Some(from_lua(lua, spec)?) };
-            sh.session.borrow_mut().doc.kinds.put(&family, &name, spec, owner).lua()
+            let mut session = sh.session.borrow_mut();
+            session.doc.kinds.put(&family, &name, spec, owner).lua()?;
+            if family == "modifier" {
+                let kind: ModKind = name.parse().map_err(anyhow::Error::from).lua()?;
+                session.modifier_kind_changed(&kind);
+            }
+            Ok(())
         }
         // The kinds of `family` (of every family when nil), each with its
         // owner and the schema of its data.
@@ -57,6 +63,14 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 return Err(mlua::Error::runtime(format!("`{kind}` is not a built-in kind of modifier")));
             };
             to_lua(lua, &run(which, &params, &columns).map_err(anyhow::Error::from).lua()?)
+        }
+        // The entries of modifier kinds of extensions that wait to run:
+        // `waiting` in all, and `stale`, those that didn't fit in the time
+        // of the turn before and run in the next.
+        // @type function(): types.ModifierJobs
+        fn modifier_jobs(lua, sh, () => ()) {
+            let (waiting, stale) = sh.session.borrow().modifier_jobs_count();
+            to_lua(lua, &serde_json::json!({ "waiting": waiting, "stale": stale }))
         }
         // Quantize notes given as columns of `start` and `length`, by the
         // rule of the `quantize` modifier: `opts` has its values (`grid`,

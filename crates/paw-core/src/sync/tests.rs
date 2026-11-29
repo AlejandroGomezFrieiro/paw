@@ -1222,3 +1222,75 @@ fn a_plugin_made_for_a_render_is_set_offline_before_its_first_block() {
     assert_eq!(heard_to_the_first_block(true), ["offline", "block"]);
     assert_eq!(heard_to_the_first_block(false), ["block"]);
 }
+
+/// The messages of clips that each sync of `states` sent, with `kinds`
+/// and one mapper, and the mapper after them. `between` runs on the mapper
+/// before each sync but the first.
+fn synced_with(
+    states: &[&Project],
+    kinds: &crate::model::modifiers::ModKinds,
+    mut between: impl FnMut(&mut Mapper),
+) -> (Mapper, Vec<usize>) {
+    let registry = Registry::with_builtins();
+    let sources = crate::media::Sources::default();
+    let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
+    let mut map = Mapper::new();
+    let empty = Project::default();
+    let mut old = &empty;
+    let mut counts = Vec::new();
+    for (at, state) in states.iter().enumerate() {
+        if at > 0 {
+            between(&mut map);
+        }
+        let mut ctx = SyncCtx {
+            registry: &registry,
+            sources: &sources,
+            audio: &mut audio,
+            live: &mut live,
+            sample_rate: 48000.0,
+            warnings: &mut warnings,
+            offline: true,
+            waker: Default::default(),
+            bell: paw_engine::Bell::none(),
+            now: crate::clock::ScheduleTime::ZERO,
+            kinds: &crate::model::chain::SplitKinds::builtin(),
+            modifiers: kinds,
+        };
+        let mut sent = Vec::new();
+        sync(old, state, &mut map, &mut ctx, &mut |msg| sent.push(msg), &mut Vec::new());
+        counts.push(sent.iter().filter(|m| matches!(m, Msg::SetClips { .. } | Msg::EditClips { .. })).count());
+        old = state;
+    }
+    (map, counts)
+}
+
+/// An entry of a kind of an extension waits for the kernel to run it, and
+/// the clip plays its notes as they are until then. When the result comes,
+/// the next sync of the same project compiles the clip again; with no
+/// result, it sends nothing.
+#[test]
+fn a_clip_that_waits_for_an_extension_plays_again_when_its_result_comes() {
+    use crate::model::modifiers::{ExternKind, ModRegistry as _};
+    let mut kinds = crate::model::modifiers::builtin_kinds();
+    let spec: ExternKind = serde_json::from_value(json!({ "title": "Octaver" })).unwrap();
+    kinds.define("octaver".parse().unwrap(), spec, crate::model::kinds::Owner::User).unwrap();
+    let base = with_clip(json!({ "kind": "midi", "notes": [] }), true);
+    let project = with_copies(&base, &stacked(&source_clip(8), json!([{ "kind": "octaver" }])), 2);
+    let (map, counts) = synced_with(&[&project, &project], &kinds, |_| {});
+    assert_eq!(map.stacks().waiting().len(), 1, "one job for both copies");
+    assert_eq!(map.stacks().waiting()[0].clips.len(), 2, "both copies wait for it");
+    assert_eq!(counts[1], 0, "no result: nothing to send again");
+    let (map, counts) = synced_with(&[&project, &project], &kinds, |map| {
+        let job = map.stacks().waiting()[0].job.clone();
+        let mut up = job.input.clone();
+        up.notes = up.notes.iter().map(|n| crate::model::Note { pitch: n.pitch + 12, ..n.clone() }).collect();
+        assert!(map.stacks_mut().finish(&job.key, up).is_some());
+    });
+    assert!(counts[1] > 0, "the part plays the result: {counts:?}");
+    assert!(map.stacks().waiting().is_empty(), "the job ran");
+    let octaver = "octaver".parse().unwrap();
+    let (_, counts) = synced_with(&[&project, &project], &kinds, |map| {
+        map.stacks_mut().restack(&octaver, [1000, 1001]);
+    });
+    assert!(counts[1] > 0, "a definition that came or went plays the clips again: {counts:?}");
+}

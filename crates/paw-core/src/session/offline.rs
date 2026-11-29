@@ -66,7 +66,7 @@ impl Session {
         engine.set_sleep(self.sleep());
         engine.set_offline(true);
         let mut live = LiveDevices::new();
-        let mut map = Mapper::new();
+        let mut map = Mapper::rendering(&self.engine.map);
         let waker = handle.waker();
         {
             let mut send = |msg| {

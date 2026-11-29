@@ -1627,20 +1627,25 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.mixer_rows.to_kind(dir, n)`: Go to the first row of the next (`dir` 1) or previous kind.
 - `paw.mixer_rows.to_kind_end(n)`: Move the mixer's cursor to the last row of its kind (or `n` kinds on).
 
+## Module paw.modifier_kinds
+
+- `paw.modifier_kinds.run_jobs(jobs, first)`: Run the jobs in their order, in the time that is left of `paw.opt.modifier_limit` in this turn (all of it when `first`; 0 is no limit). Gives what each one did, in the same order: a job that does not fit waits.
+
 ## Module paw.modifiers
 
 - `paw.modifiers.copy(stack)`: A copy of the entries, to change and give to `clip_set`.
-- `paw.modifiers.describe(m)`: The entry in words, as `transpose +3` or `quantize 1/16 60%`. A kind that paw doesn't have yet shows as its name and a `?`, and it waits for its extension.
+- `paw.modifiers.describe(m)`: The entry in words, as `transpose +3` or `quantize 1/16 60%`. A kind of an extension gives its own words. A kind that no extension that is loaded defines shows as its name and a `?`, and it waits for its extension.
+- `paw.modifiers.extern(kind)`: The kind of an extension `kind` as defined now, or nil: its words and its main value.
 - `paw.modifiers.find(stack, kind)`: The first entry of `kind` in `stack`, and its place.
 - `paw.modifiers.key(stack)`: The stack as one line of text, which is the same for the same stack, for the key of a cache. It names each value, also of a kind that paw doesn't know.
-- `paw.modifiers.kinds()`: The names of the built-in kinds, sorted.
+- `paw.modifiers.kinds()`: The names of the kinds that are defined now, sorted.
 - `paw.modifiers.label(stack)`: The label of a stack, as `+3 v-10 q16`, with the short form of each entry that is on. A kind that waits for its extension shows as `?`, and more than three entries show as `ƒ4`. Gives nil when no entry is on.
-- `paw.modifiers.main(kind)`: The name of the main value of the kind `kind`, which `+ -` change, or nil for a kind that paw doesn't have.
+- `paw.modifiers.main(kind)`: The name of the main value of the kind `kind`, which `+ -` change, or nil for a kind with none or that no one defines.
 - `paw.modifiers.prefix(stack)`: What the top of a stack does to the notes. The top is the entries at the start of the stack that are a `transpose` or a `velocity` that only adds, for all of the clip, and an entry that is off doesn't end it. The piano roll shows the notes after the top, and the export of a MIDI file and the chord names read the notes through it.
 - `paw.modifiers.reversible(stack)`: Whether the top of the stack is all of it, so that each entry that is on is a `transpose` or a `velocity` that only adds, for all of the clip.
 - `paw.modifiers.shift(stack)`: The semitones that the top of the stack moves the notes, which is what `Clip:shifted` takes.
 - `paw.modifiers.text(stack)`: The entries that are on, in words, as `transpose +3, velocity -10`. Gives nil when no entry is on.
-- `paw.modifiers.value(m)`: The main value of a built-in entry, or its default when the entry doesn't give it. Nil for another kind.
+- `paw.modifiers.value(m)`: The main value of an entry, or its default when the entry doesn't give it. Nil for a kind with no main value.
 - `paw.modifiers.velocity(stack, velocity)`: The `velocity` of a note after the velocity changes at the top of the stack. Each change keeps it in 1 to 127, as the kernel does.
 
 ## Module paw.motion
@@ -2964,6 +2969,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.midi_send(part, event)`: Send a MIDI message to one part's devices right now, outside the timeline.
 - `paw.api.midi_test_ports(ports)`: The MIDI ports the null backend lists, as if plugged in.
 - `paw.api.midi_ump(event)`: What an event is as a MIDI 2.0 packet: two 32-bit words.
+- `paw.api.modifier_jobs()`: The entries of modifier kinds of extensions that wait to run: `waiting` in all, and `stale`, those that didn't fit in the time of the turn before and run in the next.
 - `paw.api.modifier_run(kind, params, columns)`: Run the built-in modifier kind `kind` with `params` over notes given as columns: `start`, `length`, `pitch` and `velocity`, one number for each note. Gives the notes after it as columns, with `from`: for each note, the place of the note that it comes from. `paw.notes.quantize`, `humanize` and `arpeggiate` call it, so that a key and a stack move the notes by one rule.
 - `paw.api.modifier_words(entry)`: --- modifiers --- The entry `entry` of a modifier stack in words, when its kind is built in: `short` for the label of a clip (`q16`), `long` for `K` and `:clip.stack` (`quantize 1/16 60%`). Nil for a kind of an extension, or for values that the kind doesn't take.
 - `paw.api.nest_add(opts)`: Make a subproject with its master part and no other part, as one undo step, for example `{ name = "Bridge", length = 32 }`. The length is in beats, and 32 when you leave it out. Add its parts with `part_add({ nest = id })`. Returns its id.

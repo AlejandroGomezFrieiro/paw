@@ -4,7 +4,9 @@
 -- list of `:clip.stack`), the top of the stack that the piano roll and
 -- the readers of a clip use (`prefix`), and a copy of a stack to change.
 -- The top is the part of the stack that Lua can apply and take back: a
--- `transpose` and a `velocity` change for all of the clip.
+-- `transpose` and a `velocity` change for all of the clip. The words of a
+-- kind of an extension come from its own functions (paw/modifier_kinds.tl
+-- sets `extern`).
 --
 -- Each function takes the entries of a clip (`clip.modifiers`). A clip
 -- with no stack has no entries (nil), and each function accepts nil.
@@ -23,7 +25,19 @@ local record M
     velocities: {integer}
   end
 
+  --- What this module reads of a kind of an extension: its title and
+  --- the functions that give the words of an entry.
+  record Extern
+    title: string
+    main: string
+    schema: {string: types.ParamSchema}
+    short: function(params: types.Meta): string
+    describe: function(params: types.Meta): string
+  end
+
   key: function(stack: Stack): string
+  --- The kind of an extension `kind` as defined now, or nil.
+  extern: function(kind: string): Extern
 end
 
 --- More entries than this show as `ƒN` in the label of a clip.
@@ -45,46 +59,77 @@ local function builtins(): {string: types.KindInfo}
   return builtin
 end
 
---- The name of the main value of the kind `kind`, which `+ -` change, or
---- nil for a kind that paw doesn't have.
-function M.main(kind: string): string
+--- The main value and the schema of the kind `kind`: of a built-in kind,
+--- or of a kind of an extension that is defined now.
+local function main_of(kind: string): string, {string: types.ParamSchema}
   local info = builtins()[kind]
-  return info and info.main
+  if info then
+    return info.main, info.schema
+  end
+  local spec = M.extern and M.extern(kind)
+  if spec then
+    return spec.main, spec.schema
+  end
 end
 
---- The names of the built-in kinds, sorted.
+--- The name of the main value of the kind `kind`, which `+ -` change, or
+--- nil for a kind with none or that no one defines.
+function M.main(kind: string): string
+  return (main_of(kind))
+end
+
+--- The names of the kinds that are defined now, sorted.
 function M.kinds(): {string}
   local names: {string} = {}
-  for name in pairs(builtins()) do
-    names[#names + 1] = name
+  for _, info in ipairs(api.kinds_list("modifier")) do
+    names[#names + 1] = info.name
   end
-  table.sort(names)
   return names
 end
 
---- The main value of a built-in entry, or its default when the entry
---- doesn't give it. Nil for another kind.
+--- The main value of an entry, or its default when the entry doesn't give
+--- it. Nil for a kind with no main value.
 function M.value(m: types.Modifier): number
-  local info = builtins()[m.kind]
-  if not info then
+  local main, schema = main_of(m.kind)
+  if not main then
     return nil
   end
-  local given = tonumber((m.params or {})[info.main])
+  local given = tonumber((m.params or {})[main])
   if given then
     return given
   end
-  local schema = info.schema and info.schema[info.main]
-  return schema and tonumber(schema.default) or 0
+  local field = schema and schema[main]
+  return field and tonumber(field.default) or 0
 end
 
 --- The words of each entry, by the key of the entry: the kernel's words
 --- do not change for one entry.
 local words: {string: types.ModifierWords | boolean} = {}
 
---- The words of a built-in entry, or nil.
+--- The words that the function `fn` of a kind of an extension gives, or
+--- `fallback` when it has none or fails.
+local function said(fn: function(params: types.Meta): string, params: types.Meta, fallback: string): string
+  if not fn then
+    return fallback
+  end
+  local ok, text = pcall(fn, params or {}) as (boolean, string)
+  return ok and type(text) == "string" and text or fallback
+end
+
+--- The words of an entry of a kind of an extension that is defined, or
+--- nil.
+local function extern_words(m: types.Modifier): types.ModifierWords
+  local spec = M.extern and M.extern(m.kind)
+  if not spec then
+    return nil
+  end
+  return {short = said(spec.short, m.params, m.kind), long = said(spec.describe, m.params, m.kind)}
+end
+
+--- The words of an entry whose kind is defined, or nil.
 local function words_of(m: types.Modifier): types.ModifierWords
   if not builtins()[m.kind] then
-    return nil
+    return extern_words(m)
   end
   local key = M.key({m})
   local cached = words[key]
@@ -96,8 +141,9 @@ local function words_of(m: types.Modifier): types.ModifierWords
 end
 
 --- The entry in words, as `transpose +3` or `quantize 1/16 60%`. A kind
---- that paw doesn't have yet shows as its name and a `?`, and it waits for
---- its extension.
+--- of an extension gives its own words. A kind that no extension that is
+--- loaded defines shows as its name and a `?`, and it waits for its
+--- extension.
 function M.describe(m: types.Modifier): string
   local w = words_of(m)
   local text = w and w.long or (m.kind .. " ?")

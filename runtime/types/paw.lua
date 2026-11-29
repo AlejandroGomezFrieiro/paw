@@ -224,6 +224,9 @@ paw.midifile = {}
 ---@class paw.mixer_rows
 paw.mixer_rows = {}
 
+---@class paw.modifier_kinds
+paw.modifier_kinds = {}
+
 ---@class paw.modifiers
 paw.modifiers = {}
 
@@ -6774,15 +6777,29 @@ function paw.mixer_rows.to_kind(dir, n) end
 ---@param n any
 function paw.mixer_rows.to_kind_end(n) end
 
+--- Run the jobs in their order, in the time that is left of
+--- `paw.opt.modifier_limit` in this turn (all of it when `first`; 0 is no
+--- limit). Gives what each one did, in the same order: a job that does not
+--- fit waits.
+---@param jobs any
+---@param first any
+function paw.modifier_kinds.run_jobs(jobs, first) end
+
 --- A copy of the entries, to change and give to `clip_set`.
 ---@param stack any
 function paw.modifiers.copy(stack) end
 
 --- The entry in words, as `transpose +3` or `quantize 1/16 60%`. A kind
---- that paw doesn't have yet shows as its name and a `?`, and it waits for
---- its extension.
+--- of an extension gives its own words. A kind that no extension that is
+--- loaded defines shows as its name and a `?`, and it waits for its
+--- extension.
 ---@param m any
 function paw.modifiers.describe(m) end
+
+--- The kind of an extension `kind` as defined now, or nil: its words and
+--- its main value.
+---@param kind any
+function paw.modifiers.extern(kind) end
 
 --- The first entry of `kind` in `stack`, and its place.
 ---@param stack any
@@ -6795,7 +6812,7 @@ function paw.modifiers.find(stack, kind) end
 ---@param stack any
 function paw.modifiers.key(stack) end
 
---- The names of the built-in kinds, sorted.
+--- The names of the kinds that are defined now, sorted.
 function paw.modifiers.kinds() end
 
 --- The label of a stack, as `+3 v-10 q16`, with the short form of each
@@ -6805,7 +6822,7 @@ function paw.modifiers.kinds() end
 function paw.modifiers.label(stack) end
 
 --- The name of the main value of the kind `kind`, which `+ -` change, or
---- nil for a kind that paw doesn't have.
+--- nil for a kind with none or that no one defines.
 ---@param kind any
 function paw.modifiers.main(kind) end
 
@@ -6832,8 +6849,8 @@ function paw.modifiers.shift(stack) end
 ---@param stack any
 function paw.modifiers.text(stack) end
 
---- The main value of a built-in entry, or its default when the entry
---- doesn't give it. Nil for another kind.
+--- The main value of an entry, or its default when the entry doesn't give
+--- it. Nil for a kind with no main value.
 ---@param m any
 function paw.modifiers.value(m) end
 
@@ -12229,6 +12246,11 @@ function paw.api.midi_test_ports(ports) end
 --- What an event is as a MIDI 2.0 packet: two 32-bit words.
 ---@param event any
 function paw.api.midi_ump(event) end
+
+--- The entries of modifier kinds of extensions that wait to run:
+--- `waiting` in all, and `stale`, those that didn't fit in the time
+--- of the turn before and run in the next.
+function paw.api.modifier_jobs() end
 
 --- Run the built-in modifier kind `kind` with `params` over notes
 --- given as columns: `start`, `length`, `pitch` and `velocity`, one

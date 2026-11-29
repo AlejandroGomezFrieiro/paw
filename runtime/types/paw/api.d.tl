@@ -225,6 +225,7 @@ local record api
    midi_send: function(part: integer, event: types.MidiEvent)
    midi_test_ports: function(ports: {string})
    midi_ump: function(event: types.MidiEvent): {integer}
+   modifier_jobs: function(): types.ModifierJobs
    modifier_run: function(kind: string, params: types.Meta, columns: types.ModifierColumns): types.ModifierColumns
    modifier_words: function(entry: types.Modifier): types.ModifierWords
    nest_add: function(opts?: types.NestOptions): integer

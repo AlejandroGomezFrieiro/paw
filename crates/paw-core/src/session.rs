@@ -37,6 +37,8 @@ mod document;
 pub(crate) use document::{Change, ClipKind, ClipOpts, ClipPatch, CustomSet, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, notes};
 use document::{finite, new_history, sorted};
 mod editing;
+mod modifier_jobs;
+pub(crate) use modifier_jobs::JobDone;
 mod project;
 mod parts;
 mod device_view;

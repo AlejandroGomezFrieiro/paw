@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::model::kinds::{ClipFamily, Family, KindId, Kinds, MetaFamily, Owner, PartFamily, StreamFamily, Version};
-use crate::model::modifiers::{BuiltinKind, ModImpl, ModKinds, builtin_kinds};
+use crate::model::modifiers::{BuiltinKind, ExternKind, ModImpl, ModKind, ModKinds, ModRegistry, builtin_kinds};
 
 /// The schema of the data of a kind: the words of each field, as the
 /// parameters of a Lua device have them (`ParamSchema`).
@@ -272,7 +272,18 @@ impl KindBook {
                 let given = spec.map(|spec| read::<DataSpec>(family, name, spec)).transpose()?;
                 mirror(&mut self.metas, name, given.map(|spec| (spec, owner)))
             }
-            FamilyName::Modifier => bail!("the kernel keeps the modifier kinds of the core only"),
+            FamilyName::Modifier => {
+                let kind: ModKind = name.parse()?;
+                if self.modifiers.owner(&kind) == Some(&Owner::Paw(family.core())) {
+                    bail!("`{name}` is a built-in kind of modifier: it is not defined again");
+                }
+                while self.modifiers.remove(&kind).is_some() {}
+                if let Some(spec) = spec {
+                    let spec = read::<ExternKind>(family, name, spec)?;
+                    self.modifiers.define(kind, spec, owner)?;
+                }
+                Ok(())
+            }
         }
     }
 

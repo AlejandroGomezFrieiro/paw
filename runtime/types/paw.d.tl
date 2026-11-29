@@ -60,6 +60,7 @@ local type MarksModule = require("paw.marks")
 local type MediaModule = require("paw.media")
 local type MetaModule = require("paw.meta")
 local type MidifileModule = require("paw.midifile")
+local type ModifierKindsModule = require("paw.modifier_kinds")
 local type ModifiersModule = require("paw.modifiers")
 local type MotionModule = require("paw.motion")
 local type MouseModule = require("paw.mouse")
@@ -197,6 +198,7 @@ global record paw
    midi: ObjectsModule.Midi
    midifile: MidifileModule
    mixer_rows: Untyped
+   modifier_kinds: ModifierKindsModule
    modifiers: ModifiersModule
    motion: MotionModule
    mouse: MouseModule

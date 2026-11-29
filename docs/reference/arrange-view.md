@@ -229,6 +229,7 @@ Each kind has values with a name. The first value in the table is the main value
 A value outside its range, or a name that the kind doesn't have, is refused with a message that says what the kind takes.
 
 - An entry that is off changes nothing, and it stays in the stack.
+- An entry of a kind of an extension runs a moment after you change the stack. Until then, the clip plays its notes as they are.
 - An entry of a kind that no loaded extension defines lets the notes through as they are, and paw says so in a message. It plays again when you load the extension.
 
 The commands work on the clip under the cursor, and each one is one undo step that says what it did:
@@ -238,7 +239,7 @@ The commands work on the clip under the cursor, and each one is one undo step th
 | `:clip.override transpose=3 velocity=-10` | Sets the first `transpose` and the first `velocity` entry of the stack. A kind that the stack doesn't have yet goes at the top, and a value of 0 removes its entry. You can give one of the two alone. |
 | `:clip.override clear` | Removes the `transpose` and `velocity` entries that `:clip.override` sets. |
 | `:clip.stack` | Says the stack, with the number of each entry, as `1 transpose +3, 2 velocity -10`. |
-| `:clip.stack add transpose 3` | Adds an entry at the end of the stack. A kind of an extension takes its values as `name=value`. |
+| `:clip.stack add transpose 3` | Adds an entry at the end of the stack. A kind with no main value takes its values as `name=value`. |
 | `:clip.stack set 2 -20` | Changes the values of entry 2, as `add` does. |
 | `:clip.stack off 2`, `:clip.stack on 2` | Turns entry 2 off or on again. |
 | `:clip.stack move 2 1` | Moves entry 2 to place 1. |
@@ -246,10 +247,10 @@ The commands work on the clip under the cursor, and each one is one undo step th
 | `:clip.render 2` | Puts the result of the first two entries into the notes of the clip, and removes the two entries. `:clip.render` alone does it for all of them. |
 | `:clip.render!` | Takes a linked clip out of its link first, then renders it. |
 
-`:clip.render` takes the entries from the top of the stack. It refuses a range that doesn't start at 1, and the message asks you to move the entry to the top with `:clip.stack move`. It also refuses a linked clip, because the notes of a link are shared, and an entry of a kind that can't run.
+`:clip.render` takes the entries from the top of the stack. It refuses a range that doesn't start at 1, and the message asks you to move the entry to the top with `:clip.stack move`. It also refuses a linked clip, because the notes of a link are shared, an entry of a kind that can't run, and an entry of an extension that hasn't run yet.
 
 - The modifiers change what plays: the sound and `:export` to a sound file. `:export` to a MIDI file, the chord names and the piano roll read the notes through the `transpose` entries and the `velocity` entries that only `add` at the top of the stack. An entry that is off doesn't end that top part.
-- The label of the clip shows the entries that are on after its name, as in `riff ≡ +3 v-10 q16`. A kind of an extension shows as `?`, and more than three entries show as `ƒ4`. `K` says them, for example `plays with transpose +3, quantize 1/16 swing 20%`.
+- The label of the clip shows the entries that are on after its name, as in `riff ≡ +3 v-10 q16`. A kind of an extension shows the words that the extension gives, or `?` when no loaded extension defines it, and more than three entries show as `ƒ4`. `K` says them, for example `plays with transpose +3, quantize 1/16 swing 20%`.
 - The piano roll shows the notes of the clip at the pitches they play. See [The piano roll](piano-roll.md#what-the-view-shows).
 - `&`, `y`, `p` and `S` keep the stack in the copy and in each half. `J` keeps the sound of the joined clips, because it moves the notes of a clip with another stack than the first clip by the difference. It refuses a clip whose stack has a kind of an extension, and the message asks you to render that clip first.
 - The stack is in the entry of the clip in the `take.json` of its lane, as `"modifiers": [{ "kind": "transpose", "params": { "semitones": 3 } }]`. See [Project files](project-files.md#the-project-folder).
