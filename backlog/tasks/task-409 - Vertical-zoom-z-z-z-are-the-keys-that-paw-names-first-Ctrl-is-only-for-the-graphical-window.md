@@ -3,9 +3,10 @@ id: TASK-409
 title: >-
   Vertical zoom: z+ z- z= are the keys that paw names first; Ctrl-= is only for
   the graphical window
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T07:37:00Z'
+updated_date: '2026-11-29T07:47:00Z'
 labels:
   - agent:worker
   - ux
@@ -41,3 +42,9 @@ Places that name Ctrl-= first: runtime/lua/paw/defaults/sizes.lua (map descs, th
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge 09ed2167 (2026-11-29), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
