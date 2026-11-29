@@ -47,4 +47,6 @@ Places that name Ctrl-= first: runtime/lua/paw/defaults/sizes.lua (map descs, th
 
 <!-- SECTION:NOTES:BEGIN -->
 On main in merge 09ed2167 (2026-11-29), set Done by tools/board-sync.sh.
+
+Orchestrator 2026-11-29: the '.' part of AC #2 was dropped as not Vim-like: in Vim '.' repeats changes, never view commands, and 'x z+ .' must repeat the edit. A test checks that '.' after z+ repeats the edit before it. Counts: 2z+ in the piano roll adds two steps; in the arrange view a count picks the first N parts (the documented design). Merged in 09ed2167.
 <!-- SECTION:NOTES:END -->
