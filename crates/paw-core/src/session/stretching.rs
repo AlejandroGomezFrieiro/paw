@@ -31,7 +31,7 @@ use crate::bake::Freshness;
 use crate::bake::scheduler::{Busy, Gate, Priority, Status};
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
-use crate::events::{BakeProgress, KernelEvent as E};
+use crate::events::{BakeProgress, KernelEvent as E, ModelEvent};
 use crate::stretched::{Key, SETTLE, ViewRange};
 use crate::media::Sources;
 use crate::warp;
@@ -503,37 +503,43 @@ impl Session {
         self.audio.upkeep.opening_from = None;
     }
 
-    /// The handlers of the turn's events start to run. The first such turn
-    /// after a project opened is the end of the opening: the changes from
-    /// now until it ends are part of the opening.
-    pub(crate) fn opening_begins(&mut self) {
-        let changes = self.doc.changes();
-        let upkeep = &mut self.audio.upkeep;
-        upkeep.turn_depth += 1;
-        if upkeep.opening && upkeep.opening_from.is_none() {
-            upkeep.opening_from = upkeep.closed_at.map(|at| (changes, at, upkeep.turn_depth));
-        }
+    /// A delivery of events to the handlers of Lua starts (`deliver` in
+    /// runtime/lua/paw/init.lua, from the end of a turn, `paw.flush` or a
+    /// handler).
+    pub(crate) fn delivery_begins(&mut self) {
+        self.audio.upkeep.delivery_depth += 1;
     }
 
-    /// The handlers of the turn's events ran. The changes they made since
-    /// [`opening_begins`](Self::opening_begins) fix the project that opened
-    /// (a kind of clip that migrates its clips), and are not an action of
-    /// the user: they do not open the gate. A turn inside the handlers
-    /// (`settle`) is part of the turn around it, and the opening ends with
-    /// that turn.
-    pub(crate) fn opening_ends(&mut self) {
+    /// The events delivered next: when they hold the `project.loaded` of
+    /// the project that opened, the changes from now until the delivery
+    /// ends are part of the opening.
+    pub(crate) fn take_events(&mut self) -> Vec<ModelEvent> {
+        let events = std::mem::take(&mut self.doc.events);
         let changes = self.doc.changes();
         let upkeep = &mut self.audio.upkeep;
-        let depth = upkeep.turn_depth;
-        upkeep.turn_depth = depth.saturating_sub(1);
-        let Some((before, base, level)) = upkeep.opening_from else {
-            return;
-        };
-        if level != depth {
+        let loaded = events.iter().any(|e| matches!(e.event, E::ProjectLoaded(_)));
+        if loaded && upkeep.opening && upkeep.opening_from.is_none() {
+            upkeep.opening_from = upkeep.closed_at.map(|at| (changes, at));
+        }
+        events
+    }
+
+    /// A delivery of events ended. When the outermost delivery ends, the
+    /// changes that its handlers made since the `project.loaded` of the
+    /// project that opened fix that project (a kind of clip that migrates
+    /// its clips), and are not an action of the user: they do not open the
+    /// gate. That ends the opening.
+    pub(crate) fn delivery_ends(&mut self) {
+        let changes = self.doc.changes();
+        let upkeep = &mut self.audio.upkeep;
+        upkeep.delivery_depth = upkeep.delivery_depth.saturating_sub(1);
+        if upkeep.delivery_depth > 0 {
             return;
         }
+        let Some((before, base)) = upkeep.opening_from.take() else {
+            return;
+        };
         upkeep.opening = false;
-        upkeep.opening_from = None;
         if let Some(at) = upkeep.closed_at.as_mut() {
             *at = (*at).max(base + changes.saturating_sub(before));
         }
@@ -541,7 +547,7 @@ impl Session {
     }
 
     /// Open the gate when the user changed the project since it opened.
-    fn open_bakes_after_an_edit(&mut self) {
+    pub(super) fn open_bakes_after_an_edit(&mut self) {
         let upkeep = &self.audio.upkeep;
         if !upkeep.opening && upkeep.closed_at.is_some_and(|at| at != self.doc.changes()) {
             self.open_bakes();
@@ -559,7 +565,8 @@ impl Session {
 
     /// Whether the gate lets every bake start: kept over a project put
     /// aside and brought back.
-    pub(super) fn bakes_open(&self) -> bool {
+    pub(super) fn bakes_open(&mut self) -> bool {
+        self.open_bakes_after_an_edit();
         self.audio.renders.gate() == Gate::Open
     }
 

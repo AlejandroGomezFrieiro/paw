@@ -5,8 +5,8 @@ local api = paw.api
 --- A project folder with one clip of a tone of its own at `pitch`,
 --- stretched by 1.5 and made, so that the bake cache keeps it. With
 --- `changed`, the clip is stretched by 1.25 at the save, which is not made.
---- Gives the folder.
-local function stretched_project(name, pitch, changed)
+--- `before_save` may add to the project. Gives the folder.
+local function stretched_project(name, pitch, changed, before_save)
   T.fresh()
   api.engine_restart({})
   paw.project.tempo = 120
@@ -18,6 +18,7 @@ local function stretched_project(name, pitch, changed)
   paw.stretch.set(clip.id, 1.5)
   T.advance_until(function() return not api.clip_get(clip.id).stretching end, "the stretch is made", 5000)
   if changed then paw.stretch.set(clip.id, 1.25) end
+  if before_save then before_save() end
   local dir = T.scratch .. "/" .. name
   os.execute("mkdir -p '" .. dir .. "'")
   paw.project.save(dir)
@@ -158,6 +159,42 @@ test("a handler that settles as the project loads counts its fixes once, and the
   T.advance(1000)
   eq(paw.parts()[1].name, "fixed again", "the handler fixed the project twice, with a turn between")
   eq(states(), { "held background stretching source.wav" }, "the fixes are not edits of the user")
+end)
+
+--- A kind of clip whose data gained `scenes` in its version 2: a project
+--- saved with version 1 migrates as it opens.
+local function film(version)
+  return {
+    version = version,
+    serialize = function(data) return data end,
+    deserialize = function(stored, from)
+      if from < 2 and (version or 1) >= 2 then return { file = stored.file, scenes = 2 } end
+      return stored
+    end,
+    create = function(args) return { file = args[1], scenes = 1 } end,
+    compile = function(data)
+      return { sound = { kind = "midi", notes = { { start = 0, length = 1, pitch = 60 } } }, length = data.scenes }
+    end,
+  }
+end
+
+test("a project opened and flushed at once, as a subproject opens, migrates its clips and holds its bakes", function()
+  T.after(function() paw.kinds.remove("clip", "film") end)
+  paw.kinds.define("clip", "film", film())
+  local dir = stretched_project(
+    "migrated",
+    87,
+    true,
+    function() paw.clip_kinds.add(paw.add_part({ name = "Film" }), "film", { "a.mp4" }) end
+  )
+  paw.kinds.define("clip", "film", film(2))
+  paw.loading.open(dir)
+  paw.flush()
+  local film_clip = paw.parts()[2]:clips()[1]
+  eq(api.clip_custom(film_clip.id).version, 2, "the film clip migrated as the project opened")
+  T.settle()
+  T.advance(1000)
+  eq(states(), { "held background stretching source.wav" }, "the migration is not an edit of the user")
 end)
 
 test("recovering a safety copy does not let the bakes start", function()

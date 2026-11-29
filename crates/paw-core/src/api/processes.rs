@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use mlua::{Lua, LuaString, Table, Value as LuaValue};
+use mlua::{Function, Lua, LuaString, Table, Value as LuaValue};
 use serde_json::Value;
 
 use crate::events::ModelEvent;
@@ -105,11 +105,23 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             sh.session.borrow_mut().push_edits();
             Ok(())
         }
+        // Call `func`, which delivers events to their handlers (`events_take`
+        // until none is left), and mark its start and its end: what the
+        // handlers change as a project opens is part of the opening, and
+        // starts no bake.
+        // @param func function()
+        // @return nil
+        fn events_deliver(_, sh, func => Function) {
+            sh.session.borrow_mut().delivery_begins();
+            let result = func.call::<()>(());
+            sh.session.borrow_mut().delivery_ends();
+            result
+        }
         // The change events of the edits pushed until now (`flush`), taken
         // out of the queue.
         // @return {kernel_events.KernelEvent}
         fn events_take(lua, sh, () => ()) {
-            let events = std::mem::take(&mut sh.session.borrow_mut().doc.events);
+            let events = sh.session.borrow_mut().take_events();
             let list = lua.create_table_with_capacity(events.len(), 0)?;
             for ModelEvent { event, restored } in events {
                 // `{ name, payload }`, as `KernelEvent` is tagged.

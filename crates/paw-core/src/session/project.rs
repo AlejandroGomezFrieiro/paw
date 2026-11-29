@@ -385,7 +385,64 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::bake::scheduler::Gate;
     use crate::session::document::PartOpts;
+
+    fn gate_open(session: &mut Session) -> bool {
+        session.open_bakes_after_an_edit();
+        session.audio.renders.gate() == Gate::Open
+    }
+
+    fn edit(session: &mut Session) {
+        session.doc.part_add(PartOpts::default()).unwrap();
+    }
+
+    /// The changes made while the events of an opening are delivered are
+    /// the opening's, whatever path delivered them; the others are the
+    /// user's.
+    #[test]
+    fn the_changes_of_the_delivery_of_an_opening_do_not_open_the_gate() {
+        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
+        let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
+
+        session.project_new();
+        session.delivery_begins();
+        session.take_events();
+        edit(&mut session);
+        session.delivery_begins();
+        session.take_events();
+        edit(&mut session);
+        session.delivery_ends();
+        assert!(!gate_open(&mut session), "a delivery inside the delivery is part of it");
+        edit(&mut session);
+        session.delivery_ends();
+        assert!(!gate_open(&mut session), "every fix of the handlers is the opening's");
+        edit(&mut session);
+        assert!(gate_open(&mut session), "after the delivery, an edit is the user's");
+
+        session.project_new();
+        edit(&mut session);
+        assert!(!gate_open(&mut session), "the gate waits for the delivery of the opening");
+        session.delivery_begins();
+        session.take_events();
+        session.delivery_ends();
+        assert!(gate_open(&mut session), "an edit before the events are taken is the user's");
+
+        session.project_new();
+        session.delivery_begins();
+        session.take_events();
+        assert_eq!(session.bakes_run(), 0);
+        session.delivery_ends();
+        assert!(gate_open(&mut session), ":bakes run during the opening opens the gate");
+
+        session.delivery_begins();
+        assert!(session.take_events().is_empty());
+        session.project_new();
+        session.take_events();
+        edit(&mut session);
+        session.delivery_ends();
+        assert!(!gate_open(&mut session), "a project opened inside a delivery: its fixes are the opening's");
+    }
 
     /// A project in one JSON file, or a safety copy, that an older paw
     /// wrote with the kind and the group of a part in `meta`: each open

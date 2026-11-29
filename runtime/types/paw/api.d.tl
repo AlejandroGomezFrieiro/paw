@@ -126,6 +126,7 @@ local record api
    engine_set_sleep: function(sleep: boolean)
    engine_set_threads: function(threads: integer)
    env: function(): types.Env
+   events_deliver: function(func: function())
    events_take: function(): {kernel_events.KernelEvent}
    flush: function()
    fs_copy: function(from: string, to: string)

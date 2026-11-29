@@ -302,7 +302,7 @@ mod tests {
 
     fn job(n: u32) -> (BakeJob, EntryKey) {
         let job = BakeJob {
-            operation: Operation::Peaks(PeaksParams { block: usize::try_from(n).expect("a small block") }),
+            operation: Operation::Peaks(PeaksParams { block: n }),
             version: 1,
             inputs: vec![],
             output: Output {

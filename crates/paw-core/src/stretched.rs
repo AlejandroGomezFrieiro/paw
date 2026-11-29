@@ -60,16 +60,17 @@ pub(crate) struct Upkeep {
     /// (`Document::changes`). A change more, an action of the user, opens
     /// the gate.
     pub closed_at: Option<u64>,
-    /// A project opened in this turn: the changes that the handlers of its
-    /// events make are part of the opening (`Session::opening_ends`).
-    /// While it is set, the gate stays closed.
+    /// A project opened, and the delivery of its `project.loaded` has not
+    /// ended yet: the changes that the handlers of that delivery make are
+    /// part of the opening (`Session::delivery_ends`). While it is set, the
+    /// gate stays closed.
     pub opening: bool,
-    /// How many turns inside each other run the handlers of their events
-    /// now (a handler that calls `settle` runs a turn inside its own).
-    pub turn_depth: u32,
-    /// The count of changes, the count of the gate and the depth of the
-    /// turn that ends the opening, once it began.
-    pub opening_from: Option<(u64, u64, u32)>,
+    /// How many deliveries of events to Lua run now, one inside another (a
+    /// handler that calls `paw.flush` or `settle`).
+    pub delivery_depth: u32,
+    /// The count of changes and the count of the gate when the events with
+    /// the `project.loaded` of the opening were taken.
+    pub opening_from: Option<(u64, u64)>,
     /// The versions whose kept result was made from bytes that their file
     /// no longer has: they show as stale until they are made again.
     pub stale: std::collections::HashSet<Key>,

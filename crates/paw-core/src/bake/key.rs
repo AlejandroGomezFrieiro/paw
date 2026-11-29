@@ -162,7 +162,7 @@ pub(crate) struct StretchParams {
 #[serde(deny_unknown_fields)]
 pub(crate) struct PeaksParams {
     /// The frames of each point of the overview.
-    pub block: usize,
+    pub block: u32,
 }
 
 /// Everything a bake needs, and nothing else: the key is the hash of this.
@@ -274,6 +274,9 @@ mod tests {
         assert_eq!(chained, Input::Bake { key: GOLDEN_INPUT.parse().expect("a key") });
         let bad = serde_json::from_value::<Input>(serde_json::json!({ "key": "5b85" }));
         assert!(bad.is_err(), "a key of 4 digits is no key");
+        let source = format!("b3:{}", "07".repeat(32));
+        let both = serde_json::from_value::<Input>(serde_json::json!({ "source": source, "hash": source }));
+        assert!(both.is_err(), "an input of two kinds is refused");
     }
 
     const GOLDEN_INPUT: &str = "765f75d4e2cd73eb42a8b17026510ba6913b024dcec1d413eb5ca46ddaf7bc41";

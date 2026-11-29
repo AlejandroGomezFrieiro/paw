@@ -63,7 +63,8 @@ When you open a project, the clips whose result is kept play it at once.
 paw makes no new result until your first edit, so you can open a project
 to listen or to look without a wait for the whole project to bake. The
 clips that the song plays still get their result at once, and so do the
-clips that a render needs. The other clips play their preview until then, and `:bakes` lists what waits
+clips that a render needs. The other clips play their preview until then,
+and `:bakes` lists what waits
 ([Bakes](../reference/bakes.md)).
 
 ## Warp markers

@@ -2092,7 +2092,9 @@ local record types
     key: string
   end
 
-  --- One input of a bake's job (`bake::Input`).
+  --- One input of a bake's job (`bake::Input`). Teal lets a `where` name
+  --- one field only, so the kernel refuses an input with the fields of two
+  --- kinds.
   type BakeInput = FileInput | RangeInput | ChainedInput
 
   --- What a bake makes (`bake::Stream`).

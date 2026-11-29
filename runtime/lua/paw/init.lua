@@ -395,7 +395,7 @@ function K.resize(width, height) paw.emit("ui.resized", { width = width, height 
 
 --- Deliver the change events of the edits pushed to the engine until now.
 --- @type function()
-local function deliver()
+local function deliver_rounds()
   -- Handlers may edit the project and cause more events, so go round until
   -- it is quiet, with a limit in case two handlers keep triggering each other.
   -- The kernel pushed the edits of the turn before the first round; the
@@ -420,6 +420,10 @@ local function deliver()
   end
   paw.notify("event handlers keep triggering each other; stopped delivering events for this turn", "error")
 end
+
+--- `deliver_rounds`, marked as one delivery for the kernel: what the
+--- handlers change as a project opens is part of the opening.
+local function deliver() api.events_deliver(deliver_rounds) end
 
 --- Push the edits made until now to the engine, and send their change
 --- events. The kernel does this at the end of each turn. Call `paw.flush()`

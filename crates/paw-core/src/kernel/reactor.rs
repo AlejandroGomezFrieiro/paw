@@ -194,11 +194,9 @@ impl<'a> Reactor<'a> {
         // no borrow of the session: none yet.
         // c to e. In Lua: deliver the events, the edit hooks, the scenes
         // and the state of the connections.
-        self.shared.session.borrow_mut().opening_begins();
         if let Err(err) = self.call::<()>("close_turn", ()) {
             self.report("close_turn", err);
         }
-        self.shared.session.borrow_mut().opening_ends();
         // f. The undo step.
         self.shared.session.borrow_mut().checkpoint();
     }

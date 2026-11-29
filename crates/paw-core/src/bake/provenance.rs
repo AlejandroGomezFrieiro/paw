@@ -91,7 +91,7 @@ mod tests {
     use super::*;
     use crate::bake::key::{PeaksParams, Stream};
 
-    fn peaks(source: SourceHash, block: usize) -> BakeJob {
+    fn peaks(source: SourceHash, block: u32) -> BakeJob {
         BakeJob {
             operation: Operation::Peaks(PeaksParams { block }),
             version: 1,

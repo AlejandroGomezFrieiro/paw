@@ -78,7 +78,7 @@ bake:
 
 | Why | Meaning |
 | --- | --- |
-| the song plays it next | The playhead reaches it in the next 10 seconds. After the first edit, also a bake after the cursor while the song is stopped. |
+| the song plays it next | The playhead reaches it in the next 10 seconds. After the first edit, or `:bakes run`, also a bake after the cursor while the song is stopped. |
 | a window shows it | You see it in a window of the arrange view. |
 | a render waits for it | A render needs it before it can write its file. |
 | the rest of the project | No action waits for it. |

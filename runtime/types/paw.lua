@@ -11604,6 +11604,13 @@ function paw.api.engine_set_threads(threads) end
 
 function paw.api.env() end
 
+--- Call `func`, which delivers events to their handlers (`events_take`
+--- until none is left), and mark its start and its end: what the
+--- handlers change as a project opens is part of the opening, and
+--- starts no bake.
+---@param func function
+function paw.api.events_deliver(func) end
+
 --- The change events of the edits pushed until now (`flush`), taken
 --- out of the queue.
 function paw.api.events_take() end
