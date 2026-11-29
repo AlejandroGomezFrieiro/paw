@@ -830,13 +830,22 @@ fn managed_files(dir: &Path) -> Vec<PathBuf> {
 
 /// Whether paw wrote the file at `rel` in a managed folder: not a
 /// temporary file of a save cut short, and not a file in a section folder
-/// whose name paw cannot keep, which `read_sections` leaves where it is.
+/// of the song or of a nest whose name paw cannot keep, which
+/// `read_sections` leaves where it is.
 fn is_paws(rel: &Path) -> bool {
     if rel.to_string_lossy().ends_with(".paw-tmp") {
         return false;
     }
-    let in_section = rel.components().next().is_some_and(|c| SECTION_ROOTS.iter().any(|r| c.as_os_str() == *r));
-    !in_section || rel.to_str().is_some_and(|text| RelPath::parse(text).is_ok())
+    let section = match rel.strip_prefix("nests") {
+        Ok(in_nests) => {
+            let mut below_the_nest = in_nests.components();
+            below_the_nest.next();
+            below_the_nest.as_path()
+        }
+        Err(_) => rel,
+    };
+    let in_section = section.components().next().is_some_and(|c| SECTION_ROOTS.iter().any(|r| c.as_os_str() == *r));
+    !in_section || section.to_str().is_some_and(|text| RelPath::parse(text).is_ok())
 }
 
 fn tmp_of(path: &Path) -> PathBuf {
@@ -1436,15 +1445,15 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
     let mut files = Vec::new();
     let mut entries: Vec<PartEntry> = order.iter().map(|name| PartEntry::of(name, Path::new(""), None)).collect();
     let mut references = Vec::new();
-    let mut nests = nests::read_heads(fs, dir, &nest_names, &mut entries, &mut references)?;
+    let mut nests = nests::read_heads(fs, dir, &nest_names, &mut entries, &mut references, &mut problems)?;
     let (mut parts, master) = read_all_parts(fs, home, dir, &entries, &mut files, &mut problems)?;
-    nests::tag_parts(&mut nests, &entries, &mut parts)?;
+    nests::tag_parts(&mut nests.heads, &entries, &mut parts)?;
     let map = head
         .as_object_mut()
         .expect("read_head checked that the head is a table");
     map.insert("parts".into(), Value::Array(parts));
-    if !nests.is_empty() {
-        map.insert("nests".into(), Value::Array(nests));
+    if !nests.heads.is_empty() {
+        map.insert("nests".into(), Value::Array(std::mem::take(&mut nests.heads)));
     }
     map.insert("master".into(), master);
     let meta = match read_json(fs, &dir.join("meta.json")) {
@@ -1460,6 +1469,7 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
     let mut project: Project =
         serde_json::from_value(head).with_context(|| format!("reading {}", dir.display()))?;
     project.sections = read_sections(fs, dir, &mut problems)?;
+    nests.give_sections(&mut project);
     let clip_files = fill_clips(fs, &mut project, &files, &mut problems, dir);
     for part in project.all_parts() {
         part.check_lanes().with_context(|| format!("reading {}", dir.display()))?;
@@ -2792,7 +2802,7 @@ mod tests {
     }
 
     /// A session on the null backend with the project that it starts with.
-    fn a_session() -> crate::session::Session {
+    pub(super) fn a_session() -> crate::session::Session {
         use paw_engine::Registry;
         use paw_engine::backend::{BackendChoice, BackendOptions};
         let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };

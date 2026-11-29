@@ -73,8 +73,8 @@ fn length_of(sub: &Project) -> f64 {
 impl Project {
     /// Make the project `sub` (read from the folder `source`) nest `id`
     /// of this project, named `name`, as the module says: its parts are
-    /// the nest's, its master the nest's master, its markers, data and
-    /// key the nest's. It follows the song's tempo and keeps its own in
+    /// the nest's, its master the nest's master, its markers, data, key
+    /// and sections the nest's. It follows the song's tempo and keeps its own in
     /// `kept`, and it keeps its own meter. Nothing places it yet. The
     /// caller checks the project after.
     pub(crate) fn adopt(&mut self, mut sub: Project, id: NestId, name: &str, source: &Path) {
@@ -125,6 +125,7 @@ impl Project {
             },
             source: Some(source.to_path_buf()),
             origin: None,
+            sections: std::mem::take(&mut sub.sections),
         };
         for t in sub.parts.iter_mut() {
             let t = Arc::make_mut(t);
@@ -246,6 +247,7 @@ mod tests {
     use super::*;
     use crate::model::nest::tests::{add_amp_with_a_rack, add_nest, nest_clip, song};
     use crate::model::Send;
+    use crate::model::sections::RelPath;
     use std::path::PathBuf;
 
     /// A project of its own: Keys and Verb (Keys sends to Verb) and a
@@ -315,6 +317,22 @@ mod tests {
         let out = p.nest_standalone(NestId(50)).expect("a standalone project");
         assert_eq!(out.project.racks.iter().count(), 1, "its rack goes with it");
         out.project.validate().expect("a valid project");
+    }
+
+    #[test]
+    fn a_project_made_a_nest_keeps_its_sections_in_the_nest_and_gives_them_back_standalone() {
+        let mut lib = library();
+        let path = RelPath::parse("ext/score/state.bin").expect("a section path");
+        lib.sections.set(path.clone(), Some(Arc::from(&[0u8, 255, 10][..])));
+        let mut p = song(50);
+        p.adopt(lib, NestId(50), "Bridge", Path::new("/lib/bridge"));
+        assert!(p.sections.is_empty(), "the song's own sections stay its own");
+        let kept = p.nest(NestId(50)).expect("Bridge").sections.clone();
+        assert_eq!(kept.get(&path).map(|b| b.to_vec()), Some(vec![0, 255, 10]));
+        let json: Project = serde_json::from_value(serde_json::to_value(&p).expect("JSON")).expect("read back");
+        assert_eq!(json.nest(NestId(50)).map(|n| &n.sections), Some(&kept), "a project in one file keeps them");
+        let out = p.nest_standalone(NestId(50)).expect("a standalone project");
+        assert_eq!(out.project.sections, kept, "the project of the nest has them");
     }
 
     #[test]

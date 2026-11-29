@@ -279,6 +279,7 @@ mod tests {
             meta: Default::default(),
             source: None,
             origin: None,
+            sections: Default::default(),
         }
     }
 

@@ -46,6 +46,7 @@ song/
 │   └── Bridge/             one folder for each subproject that the song plays
 │       ├── nest.toml       its id, name, length, tempo, meter and the order of its parts
 │       ├── meta.json       its markers and the data of extensions, if there is some
+│       ├── ext/, templates/  its own files of extensions and templates, as the song has them
 │       ├── master/         its master part, as a part folder
 │       └── parts/Piano/   its parts, as part folders
 ├── renders/                the files that a render with no name writes (not saved, never moved)
@@ -183,6 +184,11 @@ places in the song. In commands and in the files, a subproject is a
   the mix, or `{ "part": id }` for one part.
 - The folders are all in `nests/`, also for a subproject inside another
   subproject.
+- A subproject has its own `ext/` and `templates/` folders, with the
+  same rules as the song's. A subproject made from a project folder keeps
+  the files of that folder's `ext/` and `templates/`, and
+  `:export project` of a subproject writes them into the new folder. A
+  subproject made from a selection starts with none.
 - At a save, a subproject that no clip of the song places goes to
   `unused/nests/`. paw does not open it again, and never deletes it. A
   folder there that has another subproject stays, and the new one gets
