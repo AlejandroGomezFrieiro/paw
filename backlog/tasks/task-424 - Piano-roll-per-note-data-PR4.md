@@ -4,7 +4,7 @@ title: Piano roll per-note data (PR4)
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T23:37:00Z'
+updated_date: '2026-11-29T23:41:00Z'
 labels:
   - agent:builder
   - ux
@@ -58,4 +58,6 @@ Bundle PR4 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 2026-11-30 review of the fix round: the five fixes hold; send back for one new hard finding: the owners cache of the roll is keyed by move tables of a one-clip cache, so with two clips on screen the bends of the first clip vanish. Soft: note ids in the owners key; replace refuses a move the note does not own and a stale note id; the pencil's bend replace selects by owner.
 
 2026-11-30 fix round 2 in: moves and owners in one cache entry per clip (a test with two clips over three frames); the note stamp hashes ids; clip_replace_controls refuses a move another note owns and a gone note id; the pencil replaces only its own note's bend. Checks pass, including the nextest run of the roll note tests. Merges after TASK-441's merge checks.
+
+2026-11-30: merged in the scratch tree; merge checks run.
 <!-- SECTION:NOTES:END -->
