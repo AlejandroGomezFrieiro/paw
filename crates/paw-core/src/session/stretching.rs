@@ -17,6 +17,7 @@
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 #![expect(clippy::float_cmp, reason = "debt: pay down")]
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -32,6 +33,26 @@ use crate::bake::scheduler::{Busy, Gate, Priority, Status};
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
 use crate::events::{BakeProgress, KernelEvent as E, ModelEvent};
+
+/// One delivery of events to the handlers of Lua (`deliver` in
+/// runtime/lua/paw/init.lua, from the end of a turn, `paw.flush` or a
+/// handler), for as long as it lives: each exit ends it, also a panic.
+pub(crate) struct Delivery<'a>(&'a RefCell<Session>);
+
+impl<'a> Delivery<'a> {
+    pub(crate) fn begin(session: &'a RefCell<Session>) -> Self {
+        session.borrow_mut().delivery_begins();
+        Self(session)
+    }
+}
+
+impl Drop for Delivery<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut session) = self.0.try_borrow_mut() {
+            session.delivery_ends();
+        }
+    }
+}
 use crate::stretched::{Key, SETTLE, ViewRange};
 use crate::media::Sources;
 use crate::warp;
@@ -503,33 +524,31 @@ impl Session {
         self.audio.upkeep.opening_from = None;
     }
 
-    /// A delivery of events to the handlers of Lua starts (`deliver` in
-    /// runtime/lua/paw/init.lua, from the end of a turn, `paw.flush` or a
-    /// handler).
-    pub(crate) fn delivery_begins(&mut self) {
+    fn delivery_begins(&mut self) {
         self.audio.upkeep.delivery_depth += 1;
     }
 
-    /// The events delivered next: when they hold the `project.loaded` of
-    /// the project that opened, the changes from now until the delivery
-    /// ends are part of the opening.
+    /// The events to deliver next (`paw.api.events_take`). Inside a
+    /// delivery, when they hold the `project.loaded` of the project that
+    /// opened, the changes from now until the outermost delivery ends are
+    /// part of the opening. Outside a delivery they leave no mark.
     pub(crate) fn take_events(&mut self) -> Vec<ModelEvent> {
         let events = std::mem::take(&mut self.doc.events);
         let changes = self.doc.changes();
         let upkeep = &mut self.audio.upkeep;
-        let loaded = events.iter().any(|e| matches!(e.event, E::ProjectLoaded(_)));
-        if loaded && upkeep.opening && upkeep.opening_from.is_none() {
+        let marks = upkeep.opening && upkeep.opening_from.is_none() && upkeep.delivery_depth > 0;
+        if marks && events.iter().any(|e| matches!(e.event, E::ProjectLoaded(_))) {
             upkeep.opening_from = upkeep.closed_at.map(|at| (changes, at));
         }
         events
     }
 
-    /// A delivery of events ended. When the outermost delivery ends, the
-    /// changes that its handlers made since the `project.loaded` of the
-    /// project that opened fix that project (a kind of clip that migrates
-    /// its clips), and are not an action of the user: they do not open the
-    /// gate. That ends the opening.
-    pub(crate) fn delivery_ends(&mut self) {
+    /// When the outermost delivery ends, the changes that its handlers made
+    /// since the `project.loaded` of the project that opened fix that
+    /// project (a kind of clip that migrates its clips), and are not an
+    /// action of the user: they do not open the gate. That ends the
+    /// opening.
+    fn delivery_ends(&mut self) {
         let changes = self.doc.changes();
         let upkeep = &mut self.audio.upkeep;
         upkeep.delivery_depth = upkeep.delivery_depth.saturating_sub(1);
@@ -563,9 +582,10 @@ impl Session {
         }
     }
 
-    /// Whether the gate lets every bake start: kept over a project put
-    /// aside and brought back.
-    pub(super) fn bakes_open(&mut self) -> bool {
+    /// Open the gate when the user changed the project, then give whether
+    /// it lets every bake start: kept over a project put aside and brought
+    /// back.
+    pub(super) fn settle_gate(&mut self) -> bool {
         self.open_bakes_after_an_edit();
         self.audio.renders.gate() == Gate::Open
     }

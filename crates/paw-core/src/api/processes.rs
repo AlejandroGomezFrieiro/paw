@@ -6,6 +6,7 @@ use mlua::{Function, Lua, LuaString, Table, Value as LuaValue};
 use serde_json::Value;
 
 use crate::events::ModelEvent;
+use crate::session::Delivery;
 
 use super::{LuaResult, Shared, from_lua, options, to_lua};
 
@@ -108,17 +109,18 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // Call `func`, which delivers events to their handlers (`events_take`
         // until none is left), and mark its start and its end: what the
         // handlers change as a project opens is part of the opening, and
-        // starts no bake.
+        // starts no bake. A bug in `func` is not one of this function: it goes
+        // on as it would without it. Only the runtime calls it; an extension
+        // calls `paw.flush`.
         // @param func function()
         // @return nil
         fn events_deliver(_, sh, func => Function) {
-            sh.session.borrow_mut().delivery_begins();
-            let result = func.call::<()>(());
-            sh.session.borrow_mut().delivery_ends();
-            result
+            let _delivery = Delivery::begin(&sh.session);
+            super::lua_code(|| func.call::<()>(()))
         }
         // The change events of the edits pushed until now (`flush`), taken
-        // out of the queue.
+        // out of the queue. Only the runtime calls it, inside
+        // `events_deliver`; an extension calls `paw.flush`.
         // @return {kernel_events.KernelEvent}
         fn events_take(lua, sh, () => ()) {
             let events = sh.session.borrow_mut().take_events();

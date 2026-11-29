@@ -11607,12 +11607,15 @@ function paw.api.env() end
 --- Call `func`, which delivers events to their handlers (`events_take`
 --- until none is left), and mark its start and its end: what the
 --- handlers change as a project opens is part of the opening, and
---- starts no bake.
+--- starts no bake. A bug in `func` is not one of this function: it goes
+--- on as it would without it. Only the runtime calls it; an extension
+--- calls `paw.flush`.
 ---@param func function
 function paw.api.events_deliver(func) end
 
 --- The change events of the edits pushed until now (`flush`), taken
---- out of the queue.
+--- out of the queue. Only the runtime calls it, inside
+--- `events_deliver`; an extension calls `paw.flush`.
 function paw.api.events_take() end
 
 --- Push the edits made until now to the engine: automation that is

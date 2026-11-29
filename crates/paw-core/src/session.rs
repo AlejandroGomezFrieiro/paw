@@ -74,6 +74,7 @@ pub(crate) use document::{Place, WrapOpts};
 mod monitor;
 mod statelanes;
 mod stretching;
+pub(crate) use stretching::Delivery;
 pub(crate) mod offline;
 pub mod panic;
 mod ports;

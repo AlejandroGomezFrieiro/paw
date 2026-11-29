@@ -463,6 +463,9 @@ thread_local! {
     static CALLS: Cell<u32> = const { Cell::new(0) };
     /// Set by `end_program`: the guards let its panic go on.
     static ENDING: Cell<bool> = const { Cell::new(false) };
+    /// Set by `lua_code`: the guard of the function that called it lets its
+    /// panic go on, once.
+    static PASSING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// True while a function of `paw.api` runs on this thread. A panic there
@@ -487,6 +490,36 @@ impl Drop for Call {
     fn drop(&mut self) {
         CALLS.set(CALLS.get().saturating_sub(1));
     }
+}
+
+/// The count of `CALLS` put aside while Lua code that a function of
+/// `paw.api` calls runs, and put back at each exit.
+struct Outside(u32);
+
+impl Outside {
+    fn enter() -> Self {
+        Self(CALLS.replace(0))
+    }
+}
+
+impl Drop for Outside {
+    fn drop(&mut self) {
+        CALLS.set(self.0);
+    }
+}
+
+/// Run Lua code that a function of `paw.api` calls (`events_deliver`): a
+/// bug in it is not one of that function. Its panic reaches the panic
+/// hooks as one outside `paw.api` (paw writes a safety copy), and the
+/// guard of the function lets it go on.
+pub(crate) fn lua_code<R>(f: impl FnOnce() -> R) -> R {
+    let outside = Outside::enter();
+    let result = std::panic::catch_unwind(AssertUnwindSafe(f));
+    drop(outside);
+    result.unwrap_or_else(|panic| {
+        PASSING.set(true);
+        std::panic::resume_unwind(panic)
+    })
 }
 
 /// Panic as a bug outside `paw.api` does: the guards do not catch it, and
@@ -520,7 +553,7 @@ where
         let result = std::panic::catch_unwind(AssertUnwindSafe(|| f(lua, args)));
         drop(call);
         result.unwrap_or_else(|panic| {
-            if ENDING.get() {
+            if ENDING.get() || PASSING.replace(false) {
                 std::panic::resume_unwind(panic);
             }
             Err(bug(N::NAME, &*panic))
@@ -654,5 +687,26 @@ mod tests {
             assert_eq!(as_ms(Duration::from_millis(ms)), ms as f64, "{ms} ms from a duration");
         }
         assert_eq!(as_ms(Duration::from_millis(32_501)) - as_ms(Duration::from_millis(32_451)), 50.0);
+    }
+
+    /// A panic in Lua code that a function of `paw.api` calls is outside
+    /// `paw.api` for the panic hooks, and goes on past the function's guard.
+    #[test]
+    fn a_panic_in_lua_code_goes_on_past_the_guard() {
+        let lua = Lua::new();
+        let seen = Rc::new(Cell::new(None));
+        let inside = seen.clone();
+        let deliver = lua
+            .create_function(guarded!("test_deliver", move |_, ()| {
+                lua_code(|| -> mlua::Result<()> {
+                    inside.set(Some(in_call()));
+                    panic!("a bug in a handler")
+                })
+            }))
+            .unwrap();
+        let ended = std::panic::catch_unwind(AssertUnwindSafe(|| deliver.call::<()>(())));
+        assert!(ended.is_err(), "the panic goes on");
+        assert_eq!(seen.get(), Some(false), "the panic hooks see no function of paw.api");
+        assert!(!in_call() && !PASSING.get());
     }
 }

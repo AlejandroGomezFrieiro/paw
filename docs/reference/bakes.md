@@ -48,6 +48,10 @@ themselves, see [Stretched and repeating clips](stretch.md).
   change that an extension makes as the project loads, such as a fix of
   old clips, is not an edit of yours and starts nothing. Nor is the
   recovery of a safety copy.
+- When such a change leaves a step that `u` undoes, an extension that
+  answers each edit (an `edit.before` or `edit.after` handler) treats it
+  as your edit. A change that the extension makes in answer counts as an
+  edit of yours, and the held bakes start.
 - An import, such as of a MIDI file or a DAWproject file, is an action
   of yours, so its bakes start at once.
 - A project that paw puts aside for a moment, for example for a check of

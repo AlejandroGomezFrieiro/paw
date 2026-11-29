@@ -19,7 +19,10 @@ use crate::bake::{BakeJob, EntryKey, Input, Operation, Output, Stream};
 use crate::media::SourceHash;
 
 /// Frames covered by each entry of a [`Summary`].
-const BLOCK: usize = 256;
+const BLOCK: u32 = 256;
+
+/// [`BLOCK`] as a count of frames.
+const FRAMES: usize = BLOCK as usize;
 
 /// The lowest and highest sample of each run of [`BLOCK`] frames and the
 /// mean of their squares, both channels together, so that drawing a long
@@ -35,8 +38,8 @@ const MAGIC: &[u8; 8] = b"PAWPKS01";
 
 impl Summary {
     pub(crate) fn new(data: &AudioData) -> Self {
-        let blocks = (0..data.frames().div_ceil(BLOCK))
-            .map(|b| scan(data, b * BLOCK, ((b + 1) * BLOCK).min(data.frames())))
+        let blocks = (0..data.frames().div_ceil(FRAMES))
+            .map(|b| scan(data, b * FRAMES, ((b + 1) * FRAMES).min(data.frames())))
             .collect();
         Self {
             blocks,
@@ -58,7 +61,7 @@ impl Summary {
         let sample_rate = u32::from_le_bytes(head[..4].try_into().ok()?);
         let frames = u64::from_le_bytes(head[4..12].try_into().ok()?) as usize;
         let count = u64::from_le_bytes(head[12..20].try_into().ok()?) as usize;
-        if count != frames.div_ceil(BLOCK) || body.len() != count * 12 || sample_rate == 0 {
+        if count != frames.div_ceil(FRAMES) || body.len() != count * 12 || sample_rate == 0 {
             return None;
         }
         let blocks = body
@@ -102,7 +105,7 @@ pub(crate) const FILE: &str = "peaks.bin";
 /// its key.
 pub(crate) fn bake(source: SourceHash) -> (BakeJob, EntryKey) {
     let job = BakeJob {
-        operation: Operation::Peaks(PeaksParams { block: u32::try_from(BLOCK).expect("a block of a few frames") }),
+        operation: Operation::Peaks(PeaksParams { block: BLOCK }),
         version: 1,
         inputs: vec![Input::File { source }],
         output: Output {
@@ -125,16 +128,16 @@ pub(crate) fn media_dir(dirs: &paw_proto::dirs::Dirs) -> PathBuf {
 /// block; `None` when zoomed in further, where the samples are needed.
 pub(crate) fn coarse(summary: &Summary, from: f64, to: f64, n: usize) -> Option<Vec<[f32; 3]>> {
     let step = (to - from) / n as f64;
-    if n == 0 || step < BLOCK as f64 {
+    if n == 0 || step < FRAMES as f64 {
         return None;
     }
     let count = summary.blocks.len();
-    let at = |i: usize| ((from + step * i as f64).max(0.0) as usize / BLOCK).min(count);
+    let at = |i: usize| ((from + step * i as f64).max(0.0) as usize / FRAMES).min(count);
     Some(
         (0..n)
             .map(|i| {
                 let (start, end) = (at(i), at(i + 1).max(at(i) + 1).min(count));
-                if start >= end || start * BLOCK >= summary.frames {
+                if start >= end || start * FRAMES >= summary.frames {
                     return [0.0, 0.0, 0.0];
                 }
                 let mut range = [f32::INFINITY, f32::NEG_INFINITY];
@@ -188,15 +191,15 @@ pub(crate) fn peaks(data: &AudioData, summary: &Summary, from: f64, to: f64, n: 
             }
             // Partial blocks at either end come from the samples, whole ones
             // in between from the summary.
-            let head = end.min(start.next_multiple_of(BLOCK));
-            let tail = head.max(end / BLOCK * BLOCK);
+            let head = end.min(start.next_multiple_of(FRAMES));
+            let tail = head.max(end / FRAMES * FRAMES);
             let first = scan(data, start, head);
             let mut range = [first[0], first[1]];
             // Squares are added up by how many frames each part covers.
             let mut squares = first[2] as f64 * (head - start) as f64;
-            for block in &summary.blocks[head / BLOCK..tail / BLOCK] {
+            for block in &summary.blocks[head / FRAMES..tail / FRAMES] {
                 range = [range[0].min(block[0]), range[1].max(block[1])];
-                squares += block[2] as f64 * BLOCK as f64;
+                squares += block[2] as f64 * FRAMES as f64;
             }
             let last = scan(data, tail, end);
             squares += last[2] as f64 * (end - tail) as f64;

@@ -2860,8 +2860,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.engine_set_sleep(sleep)`: With true, devices at rest sleep through silence: a reverb after its tail, a synth with no note that sounds. When the song is stopped and nothing sounds, the whole engine rests. The sound is the same with false. `engine_get().device_sleeps` counts the blocks that devices slept through, and `engine_get().engine_rests` the blocks that the engine rested.
 - `paw.api.engine_set_threads(threads)`: The number of threads that process parts, with the audio thread. 0 lets paw select the number. `engine_get().threads` gives the number in use.
 - `paw.api.env()`
-- `paw.api.events_deliver(func)`: Call `func`, which delivers events to their handlers (`events_take` until none is left), and mark its start and its end: what the handlers change as a project opens is part of the opening, and starts no bake.
-- `paw.api.events_take()`: The change events of the edits pushed until now (`flush`), taken out of the queue.
+- `paw.api.events_deliver(func)`: Call `func`, which delivers events to their handlers (`events_take` until none is left), and mark its start and its end: what the handlers change as a project opens is part of the opening, and starts no bake. A bug in `func` is not one of this function: it goes on as it would without it. Only the runtime calls it; an extension calls `paw.flush`.
+- `paw.api.events_take()`: The change events of the edits pushed until now (`flush`), taken out of the queue. Only the runtime calls it, inside `events_deliver`; an extension calls `paw.flush`.
 - `paw.api.flush()`: Push the edits made until now to the engine: automation that is held is written, and files are read ahead of the playhead. The kernel does this at the end of each turn; `paw.flush` does it at once.
 - `paw.api.fs_copy(from, to)`: Copy a file, or a directory with all it holds, to where there is nothing.
 - `paw.api.fs_create(path)`: Make an empty file where there is none.
