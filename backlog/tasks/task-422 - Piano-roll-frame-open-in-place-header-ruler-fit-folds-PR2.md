@@ -4,7 +4,7 @@ title: 'Piano roll frame: open in place, header, ruler, fit, folds (PR2)'
 status: Done
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T19:45:00Z'
+updated_date: '2026-11-29T19:47:00Z'
 labels:
   - agent:builder
   - ux
@@ -69,4 +69,6 @@ PO 2026-11-29: built, waiting for the merge (behind the merge chain).
 2026-11-29: the four small items are in (552dc9cf): a key test after zM and a delete of every note, the empty hint clamped to the grid, the 1/64 floor only with no line before the clip end (a Rust test keeps a short note short), the doc line. Merge checks run.
 
 On main in merge ce19b5d1 (2026-11-29), set Done by tools/board-sync.sh.
+
+2026-11-29: merged (ce19b5d1). ADR 0062 accepted. Not done here: take, stack and look in the header (PR3, PR6); the bench number for w. Follow-up for the owner's UX list: in the piano roll lesson, step 14 opens the input list over the panel, so 'step N of M' is hidden while it is open.
 <!-- SECTION:NOTES:END -->
