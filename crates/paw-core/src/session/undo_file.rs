@@ -13,6 +13,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use anyhow::{Context, Result};
@@ -51,6 +52,8 @@ struct Book {
     store: Store,
     /// The files of the parts of the last state laid out.
     parts: folder::PartCache,
+    /// The blob of each section of the last state laid out.
+    sections: SectionCache,
     /// The files of each state in the undo file.
     written: HashMap<StateId, BlobId>,
     /// States the last write dropped to keep within the limit.
@@ -64,10 +67,50 @@ impl Book {
         Self {
             store: Store::new(dir),
             parts: folder::PartCache::default(),
+            sections: SectionCache::default(),
             written: HashMap::new(),
             dropped: Vec::new(),
             error: None,
         }
+    }
+}
+
+/// The blob of each section, kept from one state to the next like
+/// [`folder::PartCache`] keeps parts: a section that is the very same `Arc`
+/// as in the last state is not copied or hashed again.
+#[derive(Default)]
+struct SectionCache {
+    now: HashMap<PathBuf, CachedSection>,
+    before: HashMap<PathBuf, CachedSection>,
+    /// How many sections this cache hashed.
+    hashed: usize,
+}
+
+struct CachedSection {
+    /// Keeps the bytes that `id` is the hash of, to know the same `Arc` again.
+    bytes: Arc<[u8]>,
+    id: BlobId,
+}
+
+impl SectionCache {
+    /// The blob of each of `sections` in `store`. A section that the last
+    /// call had with the same bytes and that the store still has costs no hash.
+    fn blobs(&mut self, store: &mut Store, sections: &BTreeMap<PathBuf, Arc<[u8]>>) -> Result<BTreeMap<PathBuf, BlobId>> {
+        self.before = std::mem::take(&mut self.now);
+        let mut out = BTreeMap::new();
+        for (path, bytes) in sections {
+            let kept = self.before.remove(path).filter(|c| Arc::ptr_eq(&c.bytes, bytes) && store.has(c.id));
+            let id = match kept {
+                Some(kept) => kept.id,
+                None => {
+                    self.hashed += 1;
+                    store.put(bytes)?
+                }
+            };
+            self.now.insert(path.clone(), CachedSection { bytes: Arc::clone(bytes), id });
+            out.insert(path.clone(), id);
+        }
+        Ok(out)
     }
 }
 
@@ -112,7 +155,8 @@ impl Job {
                     let project = media::for_file(&project, &self.file);
                     let layout =
                         folder::layout_cached(&project, &self.transport, self.screen.as_ref(), &dir, &self.home, &mut book.parts)?;
-                    book.store.put_files(&layout.files)?
+                    let sections = book.sections.blobs(&mut book.store, &layout.sections)?;
+                    book.store.put_files_with(&layout.files, &sections)?
                 }
             };
             states.push(entry);
@@ -369,6 +413,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::sections::RelPath;
     use crate::model::{Clip, ClipContent, Note, Notes, Part};
     use std::sync::Arc;
 
@@ -393,6 +438,35 @@ mod tests {
             .collect();
         clip.content = ClipContent::Midi { notes: Notes::from(notes), controls: Vec::new() };
         Arc::new(clip)
+    }
+
+    #[test]
+    fn a_section_is_hashed_only_when_its_bytes_changed() {
+        let dir = std::env::temp_dir().join(format!("paw-undo-file-sections-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = |p: &str| RelPath::parse(p).unwrap();
+        let mut project = Project::default();
+        project.sections.set(path("ext/a/one.bin"), Some(Arc::from(&b"one"[..]))).unwrap();
+        project.sections.set(path("templates/export/two.json"), Some(Arc::from(&b"two"[..]))).unwrap();
+        let mut store = Store::new(&dir.join("undo"));
+        let (mut parts, mut sections) = (folder::PartCache::default(), SectionCache::default());
+        let mut put = |project: &Project, sections: &mut SectionCache| {
+            let layout = folder::layout_cached(project, &json!({}), None, &dir, &folder::Home::default(), &mut parts).unwrap();
+            assert!(layout.files.keys().all(|f| !f.starts_with("ext") && !f.starts_with("templates")), "no section is copied");
+            let blobs = sections.blobs(&mut store, &layout.sections).unwrap();
+            store.put_files_with(&layout.files, &blobs).unwrap()
+        };
+        let first = put(&project, &mut sections);
+        assert_eq!(sections.hashed, 2, "a first state hashes each section");
+        assert_eq!(put(&project, &mut sections), first);
+        assert_eq!(sections.hashed, 2, "the same bytes are not hashed again");
+        project.sections.set(path("ext/a/one.bin"), Some(Arc::from(&b"one!"[..]))).unwrap();
+        let third = put(&project, &mut sections);
+        assert_eq!(sections.hashed, 3, "only the section that changed is hashed");
+        assert_ne!(third, first);
+        let files = store.read_files(third).unwrap();
+        assert_eq!(&*files[Path::new("ext/a/one.bin")], b"one!");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

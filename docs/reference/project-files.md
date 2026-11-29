@@ -156,11 +156,14 @@ song/
 - `templates/<kind>/` holds the templates of the project, one file for each
   template, for example the export presets in `templates/export/` (see
   [Export](export.md#presets)). They are the nearest layer of the template
-  store, before your own in `~/.local/share/paw/templates/`.
+  store, before your own in `~/.local/share/paw/templates/` (or the folder
+  that `paw.opt.templates_dir` names).
 - `ext/<name>/` holds the files that the extension `<name>` keeps with the
   project. paw opens and saves them with the same bytes, also when the
   extension is not loaded. A file there that the project no longer has
-  goes to `unused/` at the next save.
+  goes to `unused/` at the next save. A symbolic link in `ext/` or
+  `templates/` stays where it is: paw does not read it as a file of the
+  project, and a save does not move it.
 - `.gitattributes` is written when the folder has none.
 
 ## Subprojects
@@ -399,7 +402,7 @@ one change gives a small diff.
 | `paw.api.project_read(path, files)` | A project folder in the same form, without opening it. `files` gives the files that paw writes in the folder by their path in it, for a version that is not on the disk. |
 | `paw.api.project_file_managed(path)` | Whether a path in a project folder is one of the files that paw writes there. |
 | `paw.api.section_get(path)` | The bytes of a file of `ext/<name>/` or `templates/<kind>/`, or nil. |
-| `paw.api.section_set(path, bytes)` | Keep the bytes as that file, or take it away with nil, as one undo step. The next save writes it. |
+| `paw.api.section_set(path, bytes)` | Keep the bytes as that file, or take it away with nil, as one undo step. The next save writes it. It refuses a path that is the folder of another file, or that has a file as its folder. |
 | `paw.api.section_list(folder)` | The paths of the files under `ext/<name>` or `templates/<kind>`. |
 
 `extensions/projdiff` uses them: a diff and a three-way merge of projects.

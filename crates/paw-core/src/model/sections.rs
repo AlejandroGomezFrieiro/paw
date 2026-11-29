@@ -33,6 +33,8 @@ pub enum SectionError {
     TooShort(String),
     #[error("`{0}`: each part of the path is the name of a file or a folder")]
     Part(String),
+    #[error("`{path}`: the section `{other}` is a file and a folder of it at once, so the project cannot keep both")]
+    Conflict { path: String, other: String },
 }
 
 impl RelPath {
@@ -89,11 +91,29 @@ impl Sections {
     }
 
     /// Put `bytes` at `path`, or take the section away with `None`.
-    pub fn set(&mut self, path: RelPath, bytes: Option<Arc<[u8]>>) {
-        match bytes {
-            Some(bytes) => self.0.insert(path, bytes),
-            None => self.0.remove(&path),
+    ///
+    /// # Errors
+    ///
+    /// [`SectionError::Conflict`] when `bytes` is some and `path` is the
+    /// folder of another section or has a section as its folder: a file
+    /// and a folder cannot have one path on the disk.
+    pub fn set(&mut self, path: RelPath, bytes: Option<Arc<[u8]>>) -> Result<(), SectionError> {
+        let Some(bytes) = bytes else {
+            self.0.remove(&path);
+            return Ok(());
         };
+        if let Some(other) = self.folder_conflict(&path) {
+            return Err(SectionError::Conflict { path: path.0, other });
+        }
+        self.0.insert(path, bytes);
+        Ok(())
+    }
+
+    /// A section that is a folder of `path`, or that has `path` as its folder.
+    fn folder_conflict(&self, path: &RelPath) -> Option<String> {
+        let folders = path.0.match_indices('/').map(|(at, _)| &path.0[..at]);
+        let above = folders.filter_map(|folder| self.0.keys().find(|key| key.0 == folder));
+        above.chain(self.under(&path.0)).next().map(|key| key.0.clone())
     }
 
     /// Whether the section at `path` holds `bytes` (`None`: there is none).
@@ -173,6 +193,30 @@ mod tests {
             .collect();
         let under: Vec<&str> = sections.under("ext/a").map(RelPath::as_str).collect();
         assert_eq!(under, ["ext/a/x"]);
+    }
+
+    #[test]
+    fn a_path_is_never_a_file_and_a_folder_of_two_sections() {
+        let path = |p: &str| RelPath::parse(p).unwrap();
+        let bytes = || Some(Arc::<[u8]>::from(&b"1"[..]));
+        let mut sections = Sections::default();
+        sections.set(path("ext/a/x"), bytes()).unwrap();
+        sections.set(path("ext/a/y/z"), bytes()).unwrap();
+        let cases = [
+            ("ext/a/x/deeper", "ext/a/x"),
+            ("ext/a/y", "ext/a/y/z"),
+        ];
+        for (new, other) in cases {
+            let error = sections.set(path(new), bytes()).unwrap_err();
+            assert_eq!(error, SectionError::Conflict { path: new.into(), other: other.into() }, "{new}");
+        }
+        assert!(sections.get(&path("ext/a/y")).is_none() && sections.get(&path("ext/a/x/deeper")).is_none());
+        for fine in ["ext/a/xy", "ext/a/x", "ext/b/y", "ext/a/y/w"] {
+            sections.set(path(fine), bytes()).unwrap();
+        }
+        sections.set(path("ext/a/y/z"), None).unwrap();
+        sections.set(path("ext/a/y/w"), None).unwrap();
+        sections.set(path("ext/a/y"), bytes()).unwrap();
     }
 
     #[test]

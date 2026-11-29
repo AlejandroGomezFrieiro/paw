@@ -124,7 +124,9 @@ with a target and words:
   `"stems format=flac"` in the project changes the format of the stems of
   paw.
 - A file of a preset that is not JSON, or that has no `"data"`, makes the
-  export fail, and the message names the file.
+  export fail, and the message names the file and the reason. The list of
+  `:export.preset` and the picker show that preset as `BROKEN` with the same
+  message, and the other presets work.
 - A preset that is a list of exports gives one plan, one confirm and one
   queue for all of their files. The words that you type after its name go
   to each export, and it takes no target. Each export of a list writes

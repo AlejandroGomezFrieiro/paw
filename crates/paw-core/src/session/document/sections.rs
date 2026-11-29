@@ -25,9 +25,6 @@ impl Document {
         if self.project.sections.holds(&path, bytes.as_deref()) {
             return Ok(());
         }
-        self.edit(|p| {
-            p.sections.set(path, bytes.map(Arc::from));
-            Ok(())
-        })
+        self.edit(|p| Ok(p.sections.set(path, bytes.map(Arc::from))?))
     }
 }

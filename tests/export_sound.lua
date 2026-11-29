@@ -423,6 +423,22 @@ test(
   end
 )
 
+test("export presets: a file that does not parse shows as broken with its file, and the other presets work", function()
+  song()
+  local user = paw.store.user_dir() .. "/export"
+  paw.api.fs_mkdir(user)
+  T.after(function() os.remove(user .. "/bad.json") end)
+  T.write_file(user .. "/bad.json", "{ not json")
+  keys(":export.preset<CR>")
+  local screen = T.screen(140, 30)
+  eq(screen:find("bad", 1, true) ~= nil, true, "the list names the broken preset")
+  eq(screen:find("BROKEN", 1, true) ~= nil, true, "and says it is broken")
+  eq(screen:find("review", 1, true) ~= nil, true, "the other presets are listed")
+  keys("q")
+  T.fails(function() plan("bad") end, "bad.json is not JSON", "using it names the file and why")
+  eq(#plan("stems").renders, 2, "a good preset still works")
+end)
+
 test(":export.preset saves the words of the last export in the project, ! replaces, alone lists, u undoes", function()
   local s = song()
   local function saved()
@@ -456,7 +472,7 @@ test("a preset of the user that is not a preset says which file is wrong", funct
   local user = paw.store.user_dir() .. "/export"
   paw.api.fs_mkdir(user)
   T.after(function() os.remove(user .. "/broken.json") end)
-  T.write_file(user .. "/broken.json", "{ not json")
+  T.write_file(user .. "/broken.json", "{}")
   T.fails(function() plan("broken") end, "templates/export/broken%.json is not a preset", "the file is named")
 end)
 
