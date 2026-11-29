@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-29T23:08:00Z'
+updated_date: '2026-11-29T23:12:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -81,4 +81,6 @@ Reuse from CL2 (05b4a95e), do not write again: chain_syntax::check(doc, schema, 
 2026-11-30 last round in: the render field is silenced, a list of device and reason (not_finite or panicked); paw chain test fails on both. Merged in the scratch tree; merge checks run.
 
 2026-11-30 merge check: the new test 'a value at its default ... no undo step' fails every time under the nextest runner of the Lua suite (also on the branch head) and passes under suite.sh; the Rust flake again. Back to the builder to find the cause.
+
+2026-11-30: the failing test is fixed. Cause in the test: undo joins two moves of one control that come less than the sweep gap apart, so the result depended on clock time; the first change is now a chain apply. Merge checks run again.
 <!-- SECTION:NOTES:END -->
