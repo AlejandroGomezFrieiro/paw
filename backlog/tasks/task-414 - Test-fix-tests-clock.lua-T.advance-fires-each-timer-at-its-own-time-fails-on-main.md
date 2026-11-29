@@ -3,9 +3,10 @@ id: TASK-414
 title: >-
   Test fix: tests/clock.lua 'T.advance fires each timer at its own time' fails
   on main
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T08:38:00Z'
+updated_date: '2026-11-29T08:52:00Z'
 labels:
   - agent:worker
   - tests
@@ -38,3 +39,9 @@ Found by TASK-10.1: tests/clock.lua 'T.advance fires each timer at its own time.
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge 5639bde4 (2026-11-29), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
