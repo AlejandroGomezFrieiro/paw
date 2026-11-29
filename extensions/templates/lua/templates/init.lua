@@ -19,7 +19,7 @@ local titles = { part = "part", group = "group of parts", fx = "device chain" }
 function M.dir()
   local dir = paw.opt.templates_dir
   if dir and dir ~= "" then return dir end
-  return api.env().data_dir .. "/templates"
+  return paw.store.user_dir()
 end
 
 local function file_name(name)

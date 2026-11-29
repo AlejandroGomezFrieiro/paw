@@ -134,6 +134,33 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn project_file_managed(_, _sh, rel => String) {
             Ok(crate::session::folder::is_managed(Path::new(&rel)))
         }
+        // The bytes of a file that the project keeps for an extension or for
+        // the template store, by its path in the project folder:
+        // `ext/<name>/...` holds the files of the extension `name`, and
+        // `templates/<kind>/...` the project's templates. nil when the
+        // project has no such file.
+        // @return string
+        fn section_get(lua, sh, path => String) {
+            let path = section_path(&path)?;
+            let session = sh.session.borrow();
+            session.doc.section(&path).map(|bytes| lua.create_string(&**bytes)).transpose()
+        }
+        // The paths of the files that the project keeps under the folder
+        // `folder` (`ext/<name>` or `templates/<kind>`), in order.
+        // @return {string}
+        fn section_list(lua, sh, folder => String) {
+            to_lua(lua, &sh.session.borrow().doc.section_paths(&folder))
+        }
+        // Keep `bytes` as the file `path` of the project (see `section_get`),
+        // or take the file away with nil, as one undo step. paw writes it at
+        // the next save, and keeps it as it is when the extension that wrote
+        // it is not loaded.
+        // @param bytes? string
+        // @return nil
+        fn section_set(_, sh, (path, bytes) => (String, Option<BString>)) {
+            let path = section_path(&path)?;
+            sh.session.borrow_mut().doc.section_set(path, bytes.map(Vec::from)).lua()
+        }
         // Save only these files of a project kept in a folder, by their path
         // in it. Returns the paths written.
         // @return {string}
@@ -223,4 +250,9 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
 
     }
     Ok(())
+}
+
+/// The path of a section, or the error that says why `text` is not one.
+fn section_path(text: &str) -> mlua::Result<crate::model::sections::RelPath> {
+    crate::model::sections::RelPath::parse(text).map_err(|e| mlua::Error::runtime(e.to_string()))
 }

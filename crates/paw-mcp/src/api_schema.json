@@ -2098,11 +2098,6 @@
         "minimum": 0,
         "type": "integer"
       },
-      "export": {
-        "additionalProperties": true,
-        "type": "object",
-        "x-teal": "ProjectExport"
-      },
       "key": {
         "description": "The song's key, such as \"D minor\".",
         "type": [
@@ -2182,7 +2177,6 @@
       "sig_changes",
       "length",
       "meta",
-      "export",
       "modified",
       "edits",
       "tempo_stamp"
@@ -2193,15 +2187,6 @@
     "additionalProperties": false,
     "description": "What `paw.api.project_set` changes in the project: each field as\n`project_get` gives it, and what is left out stays.",
     "properties": {
-      "export": {
-        "additionalProperties": true,
-        "description": "The project's export presets by name.",
-        "type": [
-          "object",
-          "null"
-        ],
-        "x-teal": "ProjectExport"
-      },
       "key": {
         "description": "The song's key, such as \"D minor\"; nil for none.",
         "type": [

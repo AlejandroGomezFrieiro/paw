@@ -11,7 +11,7 @@ steps, see [How to recover lost work](../how-to/recover-lost-work.md).
 
 ```text
 song/
-├── project.toml            name, tempo, meter, tempo map, key, order of the parts, subprojects, transport, export presets
+├── project.toml            name, tempo, meter, tempo map, key, order of the parts, subprojects, transport
 ├── meta.json               the data of extensions (`paw.project.meta`), if there is some
 ├── screen.json             the tabs and windows that the project opens with
 ├── media.json              the hash, size and format of each file that the clips play
@@ -38,6 +38,8 @@ song/
 │       │       └── intro.sound.midi2   the sound of a custom clip, if it is MIDI
 │       └── clips/riff.midi2  the files of the clips that wait to be cued
 ├── linked/riff.midi2       the notes of the linked clips of the link `riff`
+├── templates/export/mine.json  a template of the project, here an export preset
+├── ext/<name>/             the files of the extension <name>, kept as bytes
 ├── media/take1.wav         sound files
 │   └── derived/            files that a kind of clip makes from other files
 ├── nests/
@@ -151,6 +153,14 @@ song/
   (`b3:` and 64 hexadecimal digits), its size in bytes, and its streams
   (rate, channels and frames of the sound). The hash tells what the file
   is, at any path. See [Media files](media.md#what-a-file-is).
+- `templates/<kind>/` holds the templates of the project, one file for each
+  template, for example the export presets in `templates/export/` (see
+  [Export](export.md#presets)). They are the nearest layer of the template
+  store, before your own in `~/.local/share/paw/templates/`.
+- `ext/<name>/` holds the files that the extension `<name>` keeps with the
+  project. paw opens and saves them with the same bytes, also when the
+  extension is not loaded. A file there that the project no longer has
+  goes to `unused/` at the next save.
 - `.gitattributes` is written when the folder has none.
 
 ## Subprojects
@@ -388,6 +398,9 @@ one change gives a small diff.
 | `paw.api.undo_project(id)` | A state of the undo tree, as a project file holds it. |
 | `paw.api.project_read(path, files)` | A project folder in the same form, without opening it. `files` gives the files that paw writes in the folder by their path in it, for a version that is not on the disk. |
 | `paw.api.project_file_managed(path)` | Whether a path in a project folder is one of the files that paw writes there. |
+| `paw.api.section_get(path)` | The bytes of a file of `ext/<name>/` or `templates/<kind>/`, or nil. |
+| `paw.api.section_set(path, bytes)` | Keep the bytes as that file, or take it away with nil, as one undo step. The next save writes it. |
+| `paw.api.section_list(folder)` | The paths of the files under `ext/<name>` or `templates/<kind>`. |
 
 `extensions/projdiff` uses them: a diff and a three-way merge of projects.
 `paw.api.project_replace(project)` puts a whole project in the same form in

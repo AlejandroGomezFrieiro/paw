@@ -133,6 +133,7 @@ paw.registry = require("paw.registry")
 -- the declared keys of `meta` (paw/meta.tl).
 paw.kinds = require("paw.kinds")
 paw.meta = require("paw.meta")
+paw.store = require("paw.store")
 paw.ext = require("paw.ext")
 paw.vca = require("paw.vca")
 paw.groups = require("paw.groups")

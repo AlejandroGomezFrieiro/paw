@@ -26,6 +26,8 @@
 //! ├── media/                  sound files, and `derived/` for those a kind makes
 //! ├── nests/<name>/           a nest (subproject): see `folder/nests.rs`
 //! ├── linked/<link>.midi2     the notes of each link of clips (`model/links.rs`)
+//! ├── ext/<name>/             the files of an extension, kept as bytes
+//! ├── templates/<kind>/       the project layer of the template store
 //! └── unused/                 files the project does not use any more, and
 //!                             `unused/nests/`, the nests no clip places
 //! ```
@@ -52,6 +54,7 @@ use super::media::MEDIA_FILE;
 use super::project_files::{DiskFiles, MemoryFiles, ProjectFiles};
 use super::files_watch::OwnWrites;
 use crate::clipfile;
+use crate::model::sections::{RelPath, SECTION_ROOTS, Sections};
 use crate::model::{Chain, Clip, ClipContent, Control, KindData, Notes, Project, Target, Part};
 
 mod nests;
@@ -64,7 +67,7 @@ pub(crate) const PROJECT_FILE: &str = "project.toml";
 const VERSION: u32 = 2;
 /// The folders and the files at the top of a project that paw writes, and
 /// so may move to `unused/` when the project does not need them.
-const MANAGED_DIRS: [&str; 4] = ["parts", "master", "nests", LINKED_DIR];
+const MANAGED_DIRS: [&str; 6] = ["parts", "master", "nests", LINKED_DIR, SECTION_ROOTS[0], SECTION_ROOTS[1]];
 /// The folder of the notes of each link: one file for all of its clips.
 const LINKED_DIR: &str = "linked";
 const MANAGED_FILES: [&str; 4] = ["meta.json", "racks.json", "screen.json", MEDIA_FILE];
@@ -84,7 +87,8 @@ pub(crate) fn is_folder_path(path: &Path) -> bool {
 
 /// Whether `rel`, a path in a project folder, is one of the files that paw
 /// writes there: the project file, the files at the top that it manages,
-/// and everything under `parts/` and `master/`.
+/// and everything under the folders that it manages (`parts/`, `master/`,
+/// the sections).
 pub(crate) fn is_managed(rel: &Path) -> bool {
     rel.as_os_str() == PROJECT_FILE
         || MANAGED_FILES.iter().any(|f| rel.as_os_str() == *f)
@@ -742,6 +746,7 @@ fn lay_out(
     bare.nests = BTreeMap::new();
     bare.meta = Map::new();
     bare.racks = Default::default();
+    bare.sections = Sections::default();
     let mut head = serde_json::to_value(&bare)?;
     let map = head.as_object_mut().context("a project")?;
     map.remove("master");
@@ -776,6 +781,9 @@ fn lay_out(
     if let Some(screen) = screen {
         w.layout.files.insert("screen.json".into(), pretty(screen));
     }
+    for (path, bytes) in project.sections.iter() {
+        w.layout.files.insert(path.as_str().into(), bytes.to_vec());
+    }
     Ok(w.layout)
 }
 
@@ -805,8 +813,7 @@ fn managed_files(dir: &Path) -> Vec<PathBuf> {
             match entry.file_type() {
                 Ok(t) if t.is_dir() => stack.push(path),
                 Ok(_) => {
-                    // A temporary file of a save cut short is not the user's.
-                    if !path.to_string_lossy().ends_with(".paw-tmp") {
+                    if is_paws(&path) {
                         out.push(path);
                     }
                 }
@@ -821,6 +828,17 @@ fn managed_files(dir: &Path) -> Vec<PathBuf> {
     }
     out.sort();
     out
+}
+
+/// Whether paw wrote the file at `rel` in a managed folder: not a
+/// temporary file of a save cut short, and not a file in a section folder
+/// whose name paw cannot keep, which `read_sections` leaves where it is.
+fn is_paws(rel: &Path) -> bool {
+    if rel.to_string_lossy().ends_with(".paw-tmp") {
+        return false;
+    }
+    let in_section = rel.components().next().is_some_and(|c| SECTION_ROOTS.iter().any(|r| c.as_os_str() == *r));
+    !in_section || rel.to_str().is_some_and(|text| RelPath::parse(text).is_ok())
 }
 
 fn tmp_of(path: &Path) -> PathBuf {
@@ -1441,6 +1459,7 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
     let screen = read_json(fs, &dir.join("screen.json")).ok();
     let mut project: Project =
         serde_json::from_value(head).with_context(|| format!("reading {}", dir.display()))?;
+    project.sections = read_sections(fs, dir, &mut problems)?;
     let clip_files = fill_clips(fs, &mut project, &files, &mut problems, dir);
     for part in project.all_parts() {
         part.check_lanes().with_context(|| format!("reading {}", dir.display()))?;
@@ -1454,6 +1473,25 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
         clip_files,
         problems,
     })
+}
+
+/// The sections of the project folder `dir`: each file under `ext/` and
+/// `templates/`, as bytes. A file whose path is not a section path is left
+/// where it is and said in `problems`.
+fn read_sections(fs: &dyn ProjectFiles, dir: &Path, problems: &mut Vec<String>) -> Result<Sections> {
+    let mut sections = Vec::new();
+    for root in SECTION_ROOTS {
+        for file in fs.files_under(&dir.join(root)) {
+            let rel = file.strip_prefix(dir).unwrap_or(&file);
+            let Some(path) = rel.to_str().and_then(|text| RelPath::parse(text).ok()) else {
+                problems.push(format!("{}: not a name that paw keeps; it stays as it is", rel.display()));
+                continue;
+            };
+            let bytes = fs.read(&file).with_context(|| format!("reading {}", file.display()))?;
+            sections.push((path, Arc::from(bytes.into_owned())));
+        }
+    }
+    Ok(sections.into_iter().collect())
 }
 
 /// The head of a project folder (`project.toml`): the head as JSON
@@ -2459,23 +2497,46 @@ mod tests {
         assert_eq!(read.problems, [format!("{}: left out 1 lyrics with no note that starts with them", dir.join(path).display())]);
     }
 
-    /// The export presets of a project are in `project.toml`, not in
-    /// `meta.json`, and they come back as they were saved.
+    /// Save the project of the folder `from` into the folder `to`.
+    fn save_as(from: &Path, to: &Path) -> Committed {
+        let read = read(&Home::default(), from).unwrap();
+        let layout = layout(&read.project, &read.transport, None, to, &Home::default()).unwrap();
+        commit(to, &layout, None, &OwnWrites::default()).unwrap()
+    }
+
+    /// The files of an extension that is not there, and a template of the
+    /// project, are saved with the same bytes in another folder and in
+    /// their own; one the project no longer has goes to `unused/`.
     #[test]
-    fn export_presets_are_in_project_toml_and_come_back() {
-        let dir = scratch("presets");
-        let mut p = project(1, 1);
-        let presets = json!({ "mine": "stems format=flac", "delivery": ["mix format=flac", "stems"] });
-        p.export.insert("presets".into(), presets.clone());
-        let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
-        let text = String::from_utf8(layout.files[Path::new(PROJECT_FILE)].clone()).unwrap();
-        assert!(text.contains("[export.presets]"), "{text}");
-        assert!(text.contains("mine = \"stems format=flac\""), "{text}");
-        assert!(!layout.files.contains_key(Path::new("meta.json")));
-        commit(&dir, &layout, None, &OwnWrites::default()).unwrap();
-        let read = read(&Home::default(), &dir).unwrap();
-        assert_eq!(read.project.export.get("presets"), Some(&presets));
+    fn sections_of_an_absent_extension_are_saved_with_the_same_bytes() {
+        let dir = scratch("sections");
+        let again = scratch("sections-again");
+        let p = project(1, 1);
+        commit(&dir, &layout(&p, &json!({}), None, &dir, &Home::default()).unwrap(), None, &OwnWrites::default()).unwrap();
+        let files: [(&str, &[u8]); 4] = [
+            ("ext/gone/state.bin", &[0, 159, 146, 150, 255, 13, 10]),
+            ("ext/gone/deep/notes.txt", b"no newline at the end"),
+            ("ext/gone/.hidden", b"x"),
+            ("templates/export/mine.json", b"{\"data\": \"stems\"}\n"),
+        ];
+        for (rel, bytes) in files {
+            std::fs::create_dir_all(dir.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(rel), bytes).unwrap();
+        }
+        save_as(&dir, &again);
+        for (rel, bytes) in files {
+            assert_eq!(std::fs::read(again.join(rel)).unwrap(), bytes, "{rel} in the other folder");
+        }
+        let done = save_as(&dir, &dir);
+        assert!(done.written.is_empty() && done.unused.is_empty(), "a save in its own folder writes nothing: {done:?}");
+        let mut read = read(&Home::default(), &dir).unwrap();
+        read.project.sections.set(RelPath::parse("ext/gone/state.bin").unwrap(), None);
+        let layout = layout(&read.project, &read.transport, None, &dir, &Home::default()).unwrap();
+        let done = commit(&dir, &layout, None, &OwnWrites::default()).unwrap();
+        assert_eq!(done.unused, [PathBuf::from("ext/gone/state.bin")]);
+        assert_eq!(std::fs::read(dir.join("unused/ext/gone/state.bin")).unwrap(), files[0].1);
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&again);
     }
 
     /// The project as canonical text, its notes named as an open names them,
