@@ -522,6 +522,21 @@ test("roll frame: a message of the roll goes at the next key", function()
   eq(paw.ui.message, nil, "the next key takes it away")
 end)
 
+test("roll frame: Enter on an audio clip keeps the arrange view and says that the clip has no editor", function()
+  T.start()
+  local part = paw.add_part({ name = "Loop" })
+  local samples = {}
+  for i = 1, 4800 do
+    samples[i] = 0
+  end
+  part:add_clip({ name = "drums", file = T.write_wav(T.scratch .. "/roll-audio.wav", samples), start = 0 })
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(0)
+  T.keys("<CR>")
+  eq(paw.ui.focused, "arrange", "the arrange view keeps the keys")
+  eq(paw.ui.message.text, "drums is an audio clip: no editor for kind audio", "the message names the clip and its kind")
+end)
+
 test("roll frame: the screens of the roll at 80 by 24 and 120 by 40, in visual mode, empty and small", function()
   song()
   open()

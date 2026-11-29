@@ -149,9 +149,6 @@ end
 --- ends go to the lines too, each note one step long at least.
 function M.quantize(notes, opts)
   opts = opts or {}
-  -- The rule and the lines are the core's (`paw.notes.quantize` on a grid
-  -- of `paw.timegrid`), so that the keys of paw and of musicops snap a
-  -- note to the same place.
   local lines = paw.timegrid.new({
     setting = opts.grid or 0.25,
     meter = paw.timegrid.window({ bare = true }).meter,

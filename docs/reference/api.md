@@ -388,6 +388,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.chain.define_kind(name, spec)`: Let a chain have a split of a new kind, for an extension: `spec` gives the fewest (`min`) and the most (`max`) branches, and how many a new split of the kind gets (`first`). The name is words joined by dots, such as `drums.transient`. A kind of paw cannot be defined again.
 - `paw.chain.find(chain, id)`: The split, the branch, the macro or the modulator with the id `id` in `chain`, and the splits around it. Nil when the chain does not have it.
 - `paw.chain.get(h)`: The chain of the owner `h`, or nil when it has none: then its devices play in series, in the order of the owner's list.
+- `paw.chain.key_text(d)`: What a device listens to as text: a tap (`@in`, `@3 EQ`), or the name of a part, with `pre` when the device takes it before the fader. Nil when the device listens to nothing.
+- `paw.chain.keys(h)`: Each device of the chain of `h` that listens to a key, in the order of the devices of the owner.
 - `paw.chain.kinds()`: The names of the kinds of split: `chain`, `layer`, `band`, `ms`, `lr`, `key`, `vel`, `select`, `outs`, and the kinds that extensions defined.
 - `paw.chain.link(h, macro, device, param, depth)`: Link the macro or the modulator `macro` to the parameter `param` of `device` in its split, with `depth` from -1 to 1; a nil depth removes the link. One undo step.
 - `paw.chain.link_rack(h, split, name)`: Make the split `split` the first instance of a new linked rack named `name`: a change of the rack in one instance reaches the others.
@@ -404,6 +406,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.chain.set_rack(rack, key, value)`: Change a value of the linked rack `rack` by its key, in each instance that does not override it. The key is a reference of the chain language with an id of the rack's definition: `"#<id>.gain"` for a split, a branch or a macro, `"#<id>.<param>"` for a parameter of a device.
 - `paw.chain.sources(h)`: The macros and the modulators of the chain of `h`, each with the split that holds it, the root first. Empty when the owner has no chain.
 - `paw.chain.tap(h, device, from)`: Let `device` take its key from the node `from` of its chain, from `"in"` (the input of the chain), or (nil) from no node of the chain. One undo step.
+- `paw.chain.tap_sources(h, device)`: The nodes of its chain that `device` can take its key from, in the order that the signal leaves them. `"in"`, the input of the chain, is one too and is not in the list.
+- `paw.chain.tap_text(h, from)`: A tap as the user writes it: `@in` for the input of the chain, or `@`, the id and the name of the node.
 - `paw.chain.unlink_rack(h, split)`: Turn the instance `split` into a copy that follows no linked rack.
 - `paw.chain.unwrap(h, split, keep)`: Take the split `split` away, as one undo step. With `keep` (a branch of it), that branch takes its place and the devices of the other branches leave the owner; without, its branches go in its place one after the other.
 - `paw.chain.wrap(h, nodes, kind, opts)`: Wrap the nodes `nodes` (devices or splits in a row of one branch) of the chain of `h` in a new split of `kind`, as one undo step. They go into its first branch. `opts.branches` gives how many branches (the kind's first count when nil), `opts.name` its name, `opts.values` values of its kind (`{ xover = { 120, 2000 } }` for a band split).
@@ -1013,6 +1017,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.harmony.invalidate()`: Forget the reading: a provider whose answer changed calls this.
 - `paw.harmony.is_drums(part)`: True if the harmony does not use a part: a drum part (a drum map in its meta, as the drums extension keeps it, or a drum device or name).
 - `paw.harmony.key(beat, latest)`: The key at `beat` (the start when nil): the last key marker at or before it (`mk`, `key D minor`), or the key of a region over it, else the project's when one is set, else the one read there, else C major. `{ tonic, mode, name, ... }`. With `latest`, the key of the reading as it stands, without waiting for a new one: what a view that is drawn on each key asks.
+- `paw.harmony.key_changes()`: The key changes of the song, `{ beat, key }` each, in order of time. A key change holds until the next one. `key` is the text that was set; the reading skips a text that is not a key.
 - `paw.harmony.key_name(key)`: "D minor", "Bb major": the tonic spelled as its key writes it.
 - `paw.harmony.keys()`: The keys over the song, `{ at, length, tonic, mode, name }` each: the key markers and the keys of regions, then the key of the project when it has one (over all of the song), else the keys read from the notes.
 - `paw.harmony.label(chord, how)`: A chord's label as `paw.opt.chords` (or `how`) asks: its name, its numeral, or both ("G7 V7").
@@ -1028,9 +1033,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.harmony.provide(name, fn, priority)`: Add a provider. `fn(from, to)` returns chords and keys, or nil to let the next provider answer. The lists have the shapes that `chords` and `key` give. `root`, `quality`, `at` and `length` are enough for a chord. `at`, `length`, `tonic` and `mode` are enough for a key. The highest `priority` (default 50) answers first. A new provider with the same name replaces the old one. `fn` nil removes it.
 - `paw.harmony.provider()`: The provider the current reading came from.
 - `paw.harmony.range(part)`: The range of the music for a part, `{ low, high, name }`. This is the range of the part (`part.meta.range = { low, high }`). If not, paw guesses it from the words of its name and the names of its devices. If not, it is C3 to C6.
+- `paw.harmony.remove_key(at)`: Remove the key change at beat `at` (one edit). True when there was one.
 - `paw.harmony.scale_names()`: Names of the known scales, sorted.
 - `paw.harmony.schedule()`: Some time after the project changes, paw makes the reading again, in slices of a few milliseconds (the job `harmony`). So `harmony.changed` comes even when nothing asks.
-- `paw.harmony.set_key(spec)`: Set the project's key (one edit), or clear it with nil. Returns the key.
+- `paw.harmony.set_key(spec, at)`: Set the project's key (one edit), or clear it with nil. With `at`, set a key change at that beat instead: the key from there on, in place of the one at that beat. Returns the key.
 - `paw.harmony.snap(key, pitch, dir)`: The pitch of the key nearest to `pitch`: `dir` "nearest" (the default; halfway between two goes up), "up" or "down". Stays within 0..127.
 - `paw.harmony.step(key, pitch, n)`: Move a pitch by `n` scale degrees. A pitch outside the key keeps its distance from the scale note below it.
 - `paw.harmony.tones(root, quality)`: The pitch classes of a chord of `quality` on `root`, root first.
@@ -1810,6 +1816,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.pick
 
+- `paw.pick.again(query)`: Open the last picker again with `query` typed, from the fields that opened it, and read its items again. An action of a picker that changes its items calls it, so the picker keeps its own `on_choose` and `on_cancel`.
 - `paw.pick.file(opts)`: Select a file from a tree of directories:
 
   ```lua
@@ -2158,9 +2165,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.routes.set_midi_out(part, name, channel, form, members)`: Send the MIDI of a part to the port named `name` (or some of its name, "none" for none). `channel` is 1 to 16, or nil for the channel of each message. `form` applies where the port does not accept MIDI 2.0 (a key of `M.midi_out_forms`, nil keeps the current form). MPE uses `members` channels (nil for 15).
 - `paw.routes.set_output(device, pair, part)`: Play a device's output pair `pair` (2 and on) into a part (a part, its id or name; nil or "none" for nowhere). Errors say why it cannot be.
 - `paw.routes.set_sidechain(device, part, pre)`: Set a device's side-chain by a part, a part's id or name ("none" or nil for none), and `pre`. Errors say why it cannot be.
+- `paw.routes.set_tap(device, from)`: Let a device listen to a node of its chain: `"in"` for the input of the chain, a node's id, or nil for no node.
 - `paw.routes.setup()`: Define the commands for sends and sidechains. The runtime calls this once at start.
 - `paw.routes.sidechain_sources(device)`: The parts that a device can listen to, `{ id, name }` each, in the order of the part list. Its own part, the master and the parts that its part feeds are not in the list.
-- `paw.routes.sidechain_text(d)`: What a device listens to, as text: the name of the part, with `pre` when it takes the sound before the fader. Nil if it listens to nothing.
+- `paw.routes.sidechain_text(d)`: What a device listens to, as text: a node of its chain (`@in`, `@3 EQ`), or the name of the part, with `pre` when it takes the sound before the fader. Nil if it listens to nothing.
 - `paw.routes.spread(device)`: Make a part for each output pair of a device that plays nowhere yet, with the name of the pair, and send the pair there. paw puts the new parts and the part of the device in a group (or in the group of the part of the device). The part of the device cannot be the group, because its pairs feed the new parts, which would then feed it again. Returns the new parts.
 
 ## Module paw.ruler
@@ -2624,7 +2632,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   paw.ui.view("clock", { render = function(self, buf) buf:text(0, 0, os.date()) end })
   ```
 
-  Optional fields: `focusable` (default true), `on_key(self, key)` for keys with no mapping, `modal` (each key goes to `on_key`), `on_mouse(self, event)`, `on_show(self)`, `on_hide(self)`. A view is a buffer type with one buffer, with the name of the view or the name from `bufname`.
+  Optional fields: `focusable` (default true), `on_key(self, key)` for keys with no mapping, `modal` (each key goes to `on_key`), `on_mouse(self, event)`, `on_show(self)`, `on_hide(self)`, and `hide_below`, a number of rows: on a screen with fewer rows, the view's window gives its rows to the others of its stack, and the view floats over them when it gets the keys. A view is a buffer type with one buffer, with the name of the view or the name from `bufname`.
 
   `window_state` names the fields of the view's table that are each window's own (the cursor, the scroll, the open clip). Then any number of windows show the view, and the table holds the state of the window that draws or acts (`paw.layout.bind`). `window_fresh` names the fields a new window starts without, such as caches. Without `window_state`, the view shows in one window at a time. `open_target(self, target)` opens a thing by name in the window (`:e roll://7`), and `window_target(self)` gives that name back for a saved layout. `share` says what part of the room the view keeps where windows share it: `{ column, least, most }`.
 
@@ -2765,6 +2773,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.chain_set(owner, id, key, value)`: Change a split (`name`, `mix`, `gain`, `kind`, `values`), a branch (`name`, `gain`, `pan`, `mute`, `solo`, `zone`) or a macro (`name`, `value`): a table of the entries to change, or one `key` and its value. One undo step.
 - `paw.api.chain_split_add(owner, kind, to, opts)`: Put a new empty split of `kind` at a place as `chain_move` takes it (the end of the chain when nil), as one undo step. Gives the split's id.
 - `paw.api.chain_tap(owner, device, from)`: Let a device take its key from a node of its chain that comes before it, from `"in"` (the input of the chain), or (nil) from no node of the chain. One undo step.
+- `paw.api.chain_tap_sources(owner, device)`: The nodes of its chain that a device can take its key from, in the order that the signal leaves them: with no chain, the devices before it. `"in"`, the input of the chain, is one too and is not in the list. Empty for a device that the owner does not have.
 - `paw.api.chain_unwrap(owner, split, keep)`: Take a split away, as one undo step. With `keep` (a branch of it), that branch takes its place and the devices of the others leave the owner; without, its branches go in its place one after the other. Gives how many devices left the owner.
 - `paw.api.chain_wrap(owner, nodes, kind, opts)`: Wrap nodes (devices or splits in a row of one branch) in a new split of `kind`, as one undo step. They go into its first branch. Gives the split's id.
 - `paw.api.chain_write(part, file)`: Write a part's devices as a chain file: `file` (a `devices.json`) and the `.state` files of the plugins beside it. Returns the files.
@@ -2956,7 +2965,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.nest_own_tempo(clip)`: Whether the subproject that block `clip` places counts its own time: true with its own tempo, false with only its own meter, nil when it follows the song's tempo and meter (the song's map from the block's start is its time then). The `nest_tempo_*` functions give its map.
 - `paw.api.nest_promote(clip)`: Promote the subproject of a block (`clip`) to song data, as one undo step: its parts come back in a group named after it at the place of its return row, their clips at the row's beats, cut at the block. The group part gets the master's devices and then the row's, the sum of their faders in dB, the row's pan and sends, and their lanes (two volume lanes added in dB). The row, the master and the subproject go. A subproject saved per part (`<Space>zw`) gives its clips back to the rows of its blocks instead, with no group. Returns `group`, `parts`, `from`, `to`, `zero` (the song's beat of the subproject's beat 0) and `combined` (the targets of the lanes made one). `paw.nest.promote` does the rest: regions, the meter, the view.
 - `paw.api.nest_save(opts)`: Save a view as a subproject, as one undo step: the clips of `parts` from `from` to `to` (beats of their place) move into a new subproject named `name` with the meter `meter`. Per part, each row keeps its devices and gets a part of the subproject with its clips; add a block on the row that plays it. With `own_row`, the parts go in (whole, or as copies with copies of their devices and lanes) and one return row plays the mix; add its block. `paw.nest.save` does the rest: blocks, regions, the window. Returns `nest`, `rows`, `row`, `parts`, `changes`, and with a row of its own the song's `group` it is in or the `buses` that no longer get the time.
-- `paw.api.nest_set(id, key, value)`: Change a subproject: a table of the entries to change (`name`, `length`, `tempo`, `meter`, `kind`, `meta`), as `nest_get` gives them, or one `key` and its value.
+- `paw.api.nest_set(id, key, value)`: Change a subproject: a table of the entries to change (`name`, `length`, `tempo`, `meter`, `kind`, `marks`, `regions`, `key_changes`, `meta`), as `nest_get` gives them, or one `key` and its value.
 - `paw.api.nest_song_beat(clip, beat)`: The song's beat of beat `beat` of the subproject of block `clip`.
 - `paw.api.nest_tempo_at(clip, beat)`
 - `paw.api.nest_tempo_bar_length(clip, beat)`
@@ -3046,7 +3055,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.render_start(path, opts)`: Start a render on a separate thread. Then the events `render.progress` and `render.done`, `render.failed` or `render.cancelled` come.
 - `paw.api.render_status()`: The render that runs now, `{ path, fraction, seconds, cancelling }`, or nil.
 - `paw.api.rpc_clients()`
-- `paw.api.rpc_push(client, event, payload)`: Connections on the control socket (crates/paw-core/src/rpc.rs). Push an event to one (false when it closed), list them, and tell the terminal of the input that paw handles now (0 for the terminal of paw). Also release the terminal of a connection.
+- `paw.api.rpc_push(client, event, payload)`: Connections on the control socket (crates/paw-core/src/rpc/). Push an event to one (false when it closed), list them, and tell the terminal of the input that paw handles now (0 for the terminal of paw). Also release the terminal of a connection.
 - `paw.api.rpc_version()`
 - `paw.api.runtime_file(path)`: The text of a file of the runtime that is built into the program, by its path under `runtime`: a module (`lua/paw/util.tl`) or a declaration of Teal (`types/paw.d.tl`). Nil when the program has no such file. The loader checks the types of a file in Teal with these.
 - `paw.api.scene_begin(w, h)`: Start a scene `w` by `h` units big, for `scene_draw` and `scene_picture` to put nodes in.

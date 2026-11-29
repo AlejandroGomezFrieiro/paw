@@ -1654,6 +1654,17 @@ function paw.chain.find(chain, id) end
 ---@param h any
 function paw.chain.get(h) end
 
+--- What a device listens to as text: a tap (`@in`, `@3 EQ`), or the name of
+--- a part, with `pre` when the device takes it before the fader. Nil when
+--- the device listens to nothing.
+---@param d any
+function paw.chain.key_text(d) end
+
+--- Each device of the chain of `h` that listens to a key, in the order of
+--- the devices of the owner.
+---@param h any
+function paw.chain.keys(h) end
+
 --- The names of the kinds of split: `chain`, `layer`, `band`, `ms`, `lr`,
 --- `key`, `vel`, `select`, `outs`, and the kinds that extensions defined.
 function paw.chain.kinds() end
@@ -1756,6 +1767,19 @@ function paw.chain.sources(h) end
 ---@param device any
 ---@param from any
 function paw.chain.tap(h, device, from) end
+
+--- The nodes of its chain that `device` can take its key from, in the
+--- order that the signal leaves them. `"in"`, the input of the chain, is
+--- one too and is not in the list.
+---@param h any
+---@param device any
+function paw.chain.tap_sources(h, device) end
+
+--- A tap as the user writes it: `@in` for the input of the chain, or `@`,
+--- the id and the name of the node.
+---@param h any
+---@param from any
+function paw.chain.tap_text(h, from) end
 
 --- Turn the instance `split` into a copy that follows no linked rack.
 ---@param h any
@@ -4353,6 +4377,11 @@ function paw.harmony.is_drums(part) end
 ---@param latest any
 function paw.harmony.key(beat, latest) end
 
+--- The key changes of the song, `{ beat, key }` each, in order of time. A
+--- key change holds until the next one. `key` is the text that was set;
+--- the reading skips a text that is not a key.
+function paw.harmony.key_changes() end
+
 --- "D minor", "Bb major": the tonic spelled as its key writes it.
 ---@param key any
 function paw.harmony.key_name(key) end
@@ -4434,6 +4463,10 @@ function paw.harmony.provider() end
 ---@param part any
 function paw.harmony.range(part) end
 
+--- Remove the key change at beat `at` (one edit). True when there was one.
+---@param at any
+function paw.harmony.remove_key(at) end
+
 --- Names of the known scales, sorted.
 function paw.harmony.scale_names() end
 
@@ -4442,9 +4475,12 @@ function paw.harmony.scale_names() end
 --- comes even when nothing asks.
 function paw.harmony.schedule() end
 
---- Set the project's key (one edit), or clear it with nil. Returns the key.
+--- Set the project's key (one edit), or clear it with nil. With `at`, set
+--- a key change at that beat instead: the key from there on, in place of
+--- the one at that beat. Returns the key.
 ---@param spec any
-function paw.harmony.set_key(spec) end
+---@param at any
+function paw.harmony.set_key(spec, at) end
 
 --- The pitch of the key nearest to `pitch`: `dir` "nearest" (the default;
 --- halfway between two goes up), "up" or "down". Stays within 0..127.
@@ -7623,6 +7659,13 @@ function paw.partcolumn.shows(name) end
 ---@param spec any
 function paw.partcolumn.sign(name, spec) end
 
+--- Open the last picker again with `query` typed, from the fields that
+--- opened it, and read its items again. An action of a picker that
+--- changes its items calls it, so the picker keeps its own `on_choose`
+--- and `on_cancel`.
+---@param query any
+function paw.pick.again(query) end
+
 --- Select a file from a tree of directories:
 --- 
 ---   paw.pick.file({ title = "Import audio", extensions = { "wav", "mp3" },
@@ -8729,6 +8772,12 @@ function paw.routes.set_output(device, pair, part) end
 ---@param pre any
 function paw.routes.set_sidechain(device, part, pre) end
 
+--- Let a device listen to a node of its chain: `"in"` for the input of the
+--- chain, a node's id, or nil for no node.
+---@param device any
+---@param from any
+function paw.routes.set_tap(device, from) end
+
 --- Define the commands for sends and sidechains. The runtime calls this once at start.
 function paw.routes.setup() end
 
@@ -8738,8 +8787,9 @@ function paw.routes.setup() end
 ---@param device any
 function paw.routes.sidechain_sources(device) end
 
---- What a device listens to, as text: the name of the part, with `pre`
---- when it takes the sound before the fader. Nil if it listens to nothing.
+--- What a device listens to, as text: a node of its chain (`@in`, `@3 EQ`),
+--- or the name of the part, with `pre` when it takes the sound before the
+--- fader. Nil if it listens to nothing.
 ---@param d any
 function paw.routes.sidechain_text(d) end
 
@@ -10676,8 +10726,11 @@ function paw.ui.transport() end
 ---   paw.ui.view("clock", { render = function(self, buf) buf:text(0, 0, os.date()) end })
 --- Optional fields: `focusable` (default true), `on_key(self, key)` for keys
 --- with no mapping, `modal` (each key goes to `on_key`), `on_mouse(self, event)`,
---- `on_show(self)`, `on_hide(self)`. A view is a buffer type with one
---- buffer, with the name of the view or the name from `bufname`.
+--- `on_show(self)`, `on_hide(self)`, and `hide_below`, a number of rows:
+--- on a screen with fewer rows, the view's window gives its rows to the
+--- others of its stack, and the view floats over them when it gets the keys. A
+--- view is a buffer type with one buffer, with the name of the view or the
+--- name from `bufname`.
 --- 
 --- `window_state` names the fields of the view's table that are each
 --- window's own (the cursor, the scroll, the open clip). Then any number of
@@ -11307,6 +11360,14 @@ function paw.api.chain_split_add(owner, kind, to, opts) end
 ---@param device integer
 ---@param from any
 function paw.api.chain_tap(owner, device, from) end
+
+--- The nodes of its chain that a device can take its key from, in the
+--- order that the signal leaves them: with no chain, the devices
+--- before it. `"in"`, the input of the chain, is one too and is not
+--- in the list. Empty for a device that the owner does not have.
+---@param owner any
+---@param device integer
+function paw.api.chain_tap_sources(owner, device) end
 
 --- Take a split away, as one undo step. With `keep` (a branch of it),
 --- that branch takes its place and the devices of the others leave the
@@ -12425,8 +12486,9 @@ function paw.api.nest_promote(clip) end
 function paw.api.nest_save(opts) end
 
 --- Change a subproject: a table of the entries to change (`name`,
---- `length`, `tempo`, `meter`, `kind`, `meta`), as `nest_get` gives
---- them, or one `key` and its value.
+--- `length`, `tempo`, `meter`, `kind`, `marks`, `regions`,
+--- `key_changes`, `meta`), as `nest_get` gives them, or one `key` and
+--- its value.
 ---@param id integer
 ---@param key any
 ---@param value any
@@ -12879,7 +12941,7 @@ function paw.api.render_status() end
 
 function paw.api.rpc_clients() end
 
---- Connections on the control socket (crates/paw-core/src/rpc.rs). Push an
+--- Connections on the control socket (crates/paw-core/src/rpc/). Push an
 --- event to one (false when it closed), list them, and tell the terminal
 --- of the input that paw handles now (0 for the terminal of paw). Also
 --- release the terminal of a connection.

@@ -754,8 +754,6 @@ function A.quantize_notes(clip: integer, strength?: number): integer
     for i, place in ipairs(places) do
       picked[i] = notes[place]
     end
-    -- On the lines of the roll's grid on the song's time, and each note
-    -- stays inside its clip.
     local moved = transform.quantize(
       picked, {lines = lines, strength = strength, offset = portion.start, within = portion.length}
     )
