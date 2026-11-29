@@ -4,7 +4,7 @@ title: 'Devices graph: macros, modulators and links (G6, G9)'
 status: To Do
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-29T12:08:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -30,6 +30,7 @@ Each container (the root too) has a modulation lane: macros, LFOs, envelope foll
 - [ ] #2 lfo, follower, midi and random sources run in the plan with no allocation
 - [ ] #3 gm links a source to the parameters of a motion or a selection; ] [ change the depth; :mod.bake writes a link to automation
 - [ ] #4 Undo of a link and of a macro is one step each
+- [ ] #5 The devices view has :mod: it lists the modulators of the container and edits them (merged from TASK-416; it needs the kernel modulators of AC 2)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -50,4 +51,6 @@ Each container (the root too) has a modulation lane: macros, LFOs, envelope foll
 PO 2026-11-23 (plan V2 bundles): Bundle G6. The modulator kinds are ModulatorFamily of A1 (TASK-301); no own registry.
 
 From G3 (2026-11-24): the inspector shows macro rows with sliders, but no modulators and no gm/gM: take them here. The variant chip of the header waits for a variant model.
+
+PO 2026-11-29: merged TASK-416 (:mod in the devices view) into this ticket. It does not share files with the piano roll bundles.
 <!-- SECTION:NOTES:END -->

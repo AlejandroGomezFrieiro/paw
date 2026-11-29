@@ -4,11 +4,12 @@ title: 'Modifier stacks 2: the built-in modifier kinds (M2)'
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-23T16:18:00Z'
+updated_date: '2026-11-29T12:07:00Z'
 labels:
   - nondestructive
   - midi
   - bundle
+  - agent:builder
 milestone: m-5
 dependencies:
   - TASK-75.1
@@ -27,6 +28,15 @@ Bundle M2 of backlog/docs/designs/architecture-plan.md V2.11 (phase 3). The buil
 
 This ticket has a title and a description only. The product owner adds the acceptance criteria when its phase starts, from backlog/docs/designs/architecture-plan.md and the ADRs in the references. One Opus agent does the bundle.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Each built-in kind (quantize, humanize with a seed, arpeggiate, velocity curve, and the others that midi-modifier-stacks.md names for the first release) is a ModifierFamily kind in Rust with its ParamSchema and its summary text for K
+- [ ] #2 Each kind has a Rust test of its result on fixed notes, and a test that the result is the same bytes on two runs (the seed is a field)
+- [ ] #3 The stack of a clip runs the kinds in order; an entry that is off is skipped; undo of a change to an entry is one step
+- [ ] #4 The pure transforms of paw.notes that the same job did (quantize, humanize) call the kinds, with no second copy of the code
+- [ ] #5 Docs and the key reference name each kind; the stale-docs search is in the report
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

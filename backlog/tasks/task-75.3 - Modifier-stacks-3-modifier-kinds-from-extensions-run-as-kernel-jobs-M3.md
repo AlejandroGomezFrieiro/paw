@@ -4,15 +4,15 @@ title: 'Modifier stacks 3: modifier kinds from extensions, run as kernel jobs (M
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-23T16:18:00Z'
+updated_date: '2026-11-29T12:07:00Z'
 labels:
   - nondestructive
   - midi
   - bundle
+  - agent:builder
 milestone: m-5
 dependencies:
-  - TASK-75.1
-  - TASK-292
+  - TASK-75.2
 references:
   - architecture/decisions/0014-generic-modifier.md
   - architecture/decisions/0022-modifier-stack-ux.md
@@ -29,6 +29,15 @@ Bundle M3 of backlog/docs/designs/architecture-plan.md V2.11 (phase 3). Extensio
 
 This ticket has a title and a description only. The product owner adds the acceptance criteria when its phase starts, from backlog/docs/designs/architecture-plan.md and the ADRs in the references. One Opus agent does the bundle.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 An extension defines a modifier kind in Teal through paw.kinds.define('modifier', name, spec) with a schema; the registry shows it in K and in the MCP kind list
+- [ ] #2 A kind that is not pure Rust runs as an ExternJob in the slot of the turn after the sync; the 50 ms limit is for all jobs of one turn and a job that does not fit goes to the next turn with a stale mark
+- [ ] #3 An absent kind passes through: the notes play, the entry waits, and the project loses nothing on save (test: open and save a project without the extension)
+- [ ] #4 A test with the manual clock shows the job order and the stale mark; no test depends on time
+- [ ] #5 paw-extension skill and the extension docs show the new kind; stale-docs search in the report
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

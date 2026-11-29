@@ -4,8 +4,9 @@ title: 'Rust: no constant helpers and no per-value serde defaults'
 status: To Do
 assignee: []
 created_date: '2026-11-24T05:11:00Z'
-updated_date: '2026-11-24T16:41:00Z'
-labels: []
+updated_date: '2026-11-29T12:07:00Z'
+labels:
+  - agent:worker
 milestone: m-10
 dependencies: []
 priority: medium

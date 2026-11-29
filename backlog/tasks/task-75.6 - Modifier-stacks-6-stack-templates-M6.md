@@ -4,11 +4,12 @@ title: 'Modifier stacks 6: stack templates (M6)'
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-23T16:19:00Z'
+updated_date: '2026-11-29T12:07:00Z'
 labels:
   - nondestructive
   - templates
   - bundle
+  - agent:builder
 milestone: m-5
 dependencies:
   - TASK-75.4

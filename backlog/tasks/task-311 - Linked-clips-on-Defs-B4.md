@@ -4,12 +4,13 @@ title: Linked clips on Defs (B4)
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-29T12:08:00Z'
 labels:
   - agent:builder
 milestone: m-10
 dependencies:
-  - TASK-75.1
+  - TASK-75.2
+  - TASK-420
 references:
   - architecture/decisions/0031-templates-shape-content-linked.md
   - architecture/decisions/0032-project-folder-of-parts-and-lanes.md
@@ -25,6 +26,15 @@ Bundle B4 of backlog/docs/designs/architecture-plan.md V2.2 and V2.11 (phase 3).
 
 This ticket has a title and a description only. The product owner adds the acceptance criteria when its phase starts, from backlog/docs/designs/architecture-plan.md and the ADRs in the references. One Opus agent does the bundle.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 A linked clip uses Linked<NotesDef> and Defs of A1; the old link type of clips is gone, with no alias
+- [ ] #2 Each instance has its own overrides as a stack; two instances of one definition play with different overrides, and an edit of the definition changes both
+- [ ] #3 The folder keeps definitions in linked/<kind>/ (ADR 0032); a round trip of save and open keeps the links and the overrides; the golden folder file is updated with its reason
+- [ ] #4 Undo of an edit of a linked definition is one step; validate refuses an instance that names a definition that does not exist
+- [ ] #5 Start after TASK-420 (adopt) and TASK-75.2 (both touch model/modifiers.rs and model/linked.rs)
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

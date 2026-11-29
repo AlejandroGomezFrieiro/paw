@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-24T14:20:00Z'
+updated_date: '2026-11-29T12:08:00Z'
 labels:
   - agent:builder
   - architecture
@@ -52,4 +52,6 @@ This ticket has a title and a description only. The product owner adds the accep
 PO 2026-11-23 (after batch 18+19): TASK-281 AC 1 and AC 5 moved here: a project saves the graph of a part as devices.chain and loads it (devices.json goes; plugin state stays in .state files), and :e paw://part/<n>/devices edits it as chain text; :w applies it as one undo step and says what changed; a text with an error changes nothing. Add them to the criteria when this phase starts.
 
 From A1: Track.chain is serialized with the key 'graph' in track.json; rename the key to 'chain' with the file layout change of MX.
+
+PO 2026-11-29: checkpoint after LA. Before the tickets of MX are made, the orchestrator examines the screens and a saved project folder, then grills the owner on MX (list in the PO report of this date). Open point: Part.clip_lanes and the automation lanes (CV) share the word lanes until CV.
 <!-- SECTION:NOTES:END -->

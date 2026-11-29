@@ -4,12 +4,13 @@ title: 'Nested projects: adopt keeps the rack definitions of a subproject'
 status: To Do
 assignee: []
 created_date: '2026-11-29T10:57:00Z'
+updated_date: '2026-11-29T12:08:00Z'
 labels:
   - agent:worker
   - bug
 milestone: m-17
 dependencies: []
-priority: medium
+priority: high
 ordinal: 489000
 ---
 
@@ -24,6 +25,7 @@ Found in the review of the lanes bundle (2026-11-29): adopting a subproject fold
 - [ ] #1 Adopt copies each rack definition that a part of the subproject links, with shifted ids
 - [ ] #2 A linked rack plays the same after adopt (render test or chain plan equality)
 - [ ] #3 validate passes after adopt; undo of adopt removes the copied definitions
+- [ ] #4 tests/nest.lua 'the round trip of nest.md 3.9' passes on main (from TASK-412): the comparison normalizes the ids of takes and clip lanes, and it fails if a take's content changes
 <!-- AC:END -->
 
 ## Definition of Done
@@ -37,3 +39,9 @@ Found in the review of the lanes bundle (2026-11-29): adopting a subproject fold
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-11-29: merged TASK-412 (a red nest.lua comparison on take ids) into this ticket: both change tests/nest.lua and the nest code. Do AC 4 first, so that main has no red test.
+<!-- SECTION:NOTES:END -->
