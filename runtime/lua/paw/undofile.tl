@@ -1,3 +1,4 @@
+--- @internal
 -- The undo file: as Neovim's undofile, a project opened again can still
 -- undo past its last save. After each save of a project folder, the kernel
 -- writes the undo tree into the project's state directory

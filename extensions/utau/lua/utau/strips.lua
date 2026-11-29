@@ -15,7 +15,7 @@ local M = {}
 
 local floor = math.floor
 
-local function palette() return require("paw.theme").palette end
+local function palette() return paw.theme.palette end
 
 --- Where the drawing `w` pixels wide may be cut, from the project beat
 --- `from` at `ppb` pixels a beat: 0, each bar on a cell's edge, and `w`.

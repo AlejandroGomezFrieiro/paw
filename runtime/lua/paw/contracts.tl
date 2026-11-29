@@ -681,6 +681,30 @@ local record contracts
   --- An entry of a menu, or `"-"` for a line between entries.
   type MenuEntry = string | MenuItem
 
+  --- A candidate that the open prompt offers: its `label` and its `desc`.
+  record PromptCandidate
+    label: string
+    desc: string
+  end
+
+  --- The prompt that is open (`paw.ui.prompt`): what it asks, the text
+  --- before and after the caret, the candidates and the chosen one, the
+  --- words of its preview with their level, whether it is drawn beside
+  --- what it is about, the name of its history and its ghost text.
+  record PromptState
+    prompt: string
+    before: string
+    after: string
+    selected: boolean
+    matches: {PromptCandidate}
+    match: integer
+    note: string
+    note_level: string
+    anchored: boolean
+    history: string
+    ghost: string
+  end
+
   --- Where `paw.ui.menu` opens: a cell of the screen.
   record MenuOptions
     x: number

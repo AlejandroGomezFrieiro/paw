@@ -31,6 +31,8 @@ paw.registry
 # What `paw.notify` says, the timers, and the command registry: every
 # layer above gives messages, starts timers and defines commands.
 paw.messages
+paw.cmdline
+paw.cmdline.history
 paw.timers
 paw.command
 paw.types

@@ -18,15 +18,15 @@ local function start()
   -- Each test starts with empty histories, and puts the old ones back.
   local kept = {}
   for _, name in ipairs({ "cmdline", "search" }) do
-    kept[name] = { unpack(cmdline.histories()[name] or {}) }
-    cmdline.set_history(name, {})
+    kept[name] = { unpack(paw.cmdline.history.all()[name] or {}) }
+    paw.cmdline.history.set(name, {})
   end
   said = {}
   paw.command("test.say", function(ctx) said[#said + 1] = table.concat(ctx.args, " ") end, { desc = "test" })
   T.after(function()
     paw.commands.specs:remove("test.say")
     for name, lines in pairs(kept) do
-      cmdline.set_history(name, lines)
+      paw.cmdline.history.set(name, lines)
     end
     for _, buf in ipairs(L.buffers_list()) do
       if buf.type == "textbuf" then L.buf_delete(buf) end
@@ -46,7 +46,7 @@ local function lines()
   return out
 end
 
-local function history(name) return table.concat(cmdline.histories()[name], "|") end
+local function history(name) return table.concat(paw.cmdline.history.all()[name], "|") end
 
 test("q: opens the command-line window on the history of :, and Enter runs a line in the window in front", function()
   start()

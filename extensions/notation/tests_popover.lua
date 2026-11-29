@@ -28,9 +28,8 @@ local function song(notes, length)
   view:edit(clip)
   view.value, view.dot, view.voice, view.triplets, view.tuplet = 1, false, 1, false, nil
   -- The popovers' histories outlive a test: each test starts with them empty.
-  local cmdline = require("paw.views.cmdline")
-  for name in pairs(cmdline.histories()) do
-    if name:find("^notation%.") then cmdline.set_history(name, {}) end
+  for name in pairs(paw.cmdline.history.all()) do
+    if name:find("^notation%.") then paw.cmdline.history.set(name, {}) end
   end
   api.undo_checkpoint()
   return view, clip, part
@@ -106,7 +105,7 @@ end)
 test("popover: a wrong text says why and writes nothing", function()
   local _, clip = song(scale())
   keys("<localleader>dxyz")
-  local st = require("paw.views.cmdline").state()
+  local st = paw.ui.prompt()
   eq(st.note_level, "error", "the line says it is wrong")
   eq(st.note:find("not a dynamic", 1, true) ~= nil, true, st.note)
   keys("<CR>")
@@ -116,7 +115,7 @@ end)
 test("popover: completion lists what can be typed with what it means", function()
   song(scale())
   keys("<localleader>dm")
-  local st = require("paw.views.cmdline").state()
+  local st = paw.ui.prompt()
   local labels = {}
   for _, c in ipairs(st.matches or {}) do
     labels[#labels + 1] = c.label .. "=" .. tostring(c.desc)
@@ -125,7 +124,7 @@ test("popover: completion lists what can be typed with what it means", function(
   eq(text:find("mp=moderately soft", 1, true) ~= nil, true, text)
   eq(text:find("mf=moderately loud", 1, true) ~= nil, true, text)
   keys("<Tab>")
-  st = require("paw.views.cmdline").state()
+  st = paw.ui.prompt()
   eq(st.before, "mp", "Tab chooses the first")
   keys("<Esc>")
 end)
@@ -135,7 +134,7 @@ test("popover: each has its own history, and the prompt is drawn at the caret", 
   keys("<localleader>dmf<CR>")
   view:set(nil, 3)
   keys("<localleader>d<Up>")
-  eq(require("paw.views.cmdline").state().before, "mf", "Up brings back the dynamic typed last")
+  eq(paw.ui.prompt().before, "mf", "Up brings back the dynamic typed last")
   local text = screen()
   local rows = api.ui_snapshot(140, 110)
   local found
@@ -145,7 +144,7 @@ test("popover: each has its own history, and the prompt is drawn at the caret", 
   eq(found ~= nil and found < #rows, true, "drawn over the staff, not on the bottom row:\n" .. text)
   keys("<Esc>")
   keys("<localleader>t<Up>")
-  eq(require("paw.views.cmdline").state().before, "", "the tempo popover has its own")
+  eq(paw.ui.prompt().before, "", "the tempo popover has its own")
   keys("<Esc>")
 end)
 
@@ -234,7 +233,7 @@ test("popover: a dot repeats it, @: repeats its line, and the leader with a dot 
   eq(#marks_of(clip, "dynamic"), 3, "@: too")
   view:set(nil, 7)
   keys("<localleader>.")
-  eq(require("paw.views.cmdline").state().before, "p", "\\. opens the last popover with its text")
+  eq(paw.ui.prompt().before, "p", "\\. opens the last popover with its text")
   keys("<CR>")
   eq(#marks_of(clip, "dynamic"), 4, "Enter writes it")
 end)

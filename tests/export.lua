@@ -37,7 +37,7 @@ local function fresh_dir(name)
 end
 
 local function wait_idle()
-  T.until_(function() return not paw.render_status() end, "the render to end")
+  T.until_(function() return not paw.render.status() end, "the render to end")
 end
 
 local function missing()
@@ -145,12 +145,12 @@ test("cancelling during the encode stops it and leaves nothing", function()
   -- that a failure here leaves no render running for the tests after it.
   local seen
   T.until_(function()
-    local s = paw.render_status()
+    local s = paw.render.status()
     if s and s.stage == "encoding" then seen = s end
     return seen or not s
   end, "the encode to start", 120000)
   if not seen then
-    if paw.render_status() then
+    if paw.render.status() then
       paw.cmd("export.cancel")
       wait_idle()
     end

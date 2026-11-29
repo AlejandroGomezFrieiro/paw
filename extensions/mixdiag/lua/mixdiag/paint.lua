@@ -4,7 +4,7 @@
 -- on the terminal report's selection (`list_view`), so its keys work here.
 local mixdiag = require("mixdiag")
 local list = require("mixdiag.view").list_view
-local canvas = require("paw.canvas")
+local canvas = paw.canvas
 local c = canvas.palette
 
 local NAME = "mixdiag_paint"

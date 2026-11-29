@@ -1,3 +1,4 @@
+--- @internal
 -- Plugins offline: opening a project without them, setting one device
 -- offline, and remembering the plugins that could not be loaded.
 --

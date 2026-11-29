@@ -24,7 +24,7 @@ local engrave = require("notation.engrave")
 local page = require("notation.page")
 local view = require("notation")
 
-local c = require("paw.canvas").palette
+local c = paw.canvas.palette
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local EPS = 1e-6
 local INFO = 26

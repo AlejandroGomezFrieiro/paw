@@ -1,3 +1,4 @@
+--- @internal
 -- `:profile`: LuaJIT's sampling profiler (`jit.profile`) in the kernel, as
 -- Neovim's `:profile`. `:profile start [file]` starts it, `:profile stop`
 -- stops it and puts the 30 Lua functions that took the most time in the

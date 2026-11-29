@@ -191,7 +191,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         }
         // Tell paw which part of the song each window shows: a list of ranges of
         // beats, each with the parts shown (all parts when `parts` is nil). The
-        // stretched clips there bake before the others. paw.derived sends this
+        // stretched clips there bake before the others. The runtime sends this
         // after each frame.
         // @param ranges {types.ViewRange}
         // @return nil

@@ -98,9 +98,9 @@ local cover = "tests/fixtures/cover.png"
 
 test("a WAV carries the project's tags in an INFO chunk and is still a WAV", function()
   local dir = setup("wav")
-  eq(next(paw.render_tags()), nil, "a new project has no tags")
-  paw.render_tags({ artist = "Ana", album = "First", track = 3, year = 2026, genre = "Ambient", comment = "a note" })
-  eq(paw.render_tags().track, "3", "a number is kept as text")
+  eq(next(paw.render.tags()), nil, "a new project has no tags")
+  paw.render.tags({ artist = "Ana", album = "First", track = 3, year = 2026, genre = "Ambient", comment = "a note" })
+  eq(paw.render.tags().track, "3", "a number is kept as text")
   paw.project.name = "Sunrise"
   local path = dir .. "/a.wav"
   paw.render(path, { tail = 0, bits = 16 })
@@ -125,13 +125,13 @@ test("a WAV carries the project's tags in an INFO chunk and is still a WAV", fun
     "artsit",
     "a tag that does not exist is refused"
   )
-  paw.render_tags({ artist = "", album = "", track = "", year = "", genre = "", comment = "" })
-  eq(next(paw.render_tags()), nil, "empty values take tags out")
+  paw.render.tags({ artist = "", album = "", track = "", year = "", genre = "", comment = "" })
+  eq(next(paw.render.tags()), nil, "empty values take tags out")
 end)
 
 test("a FLAC carries Vorbis comments and a cover picture", function()
   local dir = setup("flac")
-  paw.render_tags({ artist = "Ana", album = "First", track = "3/12", year = 2026, cover = cover })
+  paw.render.tags({ artist = "Ana", album = "First", track = "3/12", year = 2026, cover = cover })
   local path = dir .. "/a.flac"
   paw.render(path, { tail = 0, bits = 16, tags = { title = "Song", comment = "x=y" } })
   local blocks = flac_blocks(T.read_file(path))
@@ -192,7 +192,7 @@ end
 test("MP3, Ogg and Opus carry the tags and the cover, read back with ffprobe", function()
   if not (have("ffmpeg") and have("ffprobe")) then return "skipped: ffmpeg and ffprobe not found" end
   local dir = setup("lossy")
-  paw.render_tags({
+  paw.render.tags({
     title = "Song",
     artist = "Ana",
     album = "First",
@@ -218,7 +218,7 @@ test("MP3, Ogg and Opus carry the tags and the cover, read back with ffprobe", f
   end
   eq(#api.read_dir(dir), 3, "no metadata, picture or part file is left")
   paw.render(dir .. "/plain.mp3", { tail = 0, tags = { cover = "" } })
-  paw.render_tags({ cover = "" })
+  paw.render.tags({ cover = "" })
   paw.render(dir .. "/nocover.mp3", { tail = 0 })
   local _, streams = probe(dir .. "/nocover.mp3")
   eq(streams, "audio", "without a cover there is only the sound")
@@ -227,7 +227,7 @@ end)
 test("the tags are given to :export, :export.tags and the window's dialog, and kept with the project", function()
   local dir = setup("command")
   paw.cmd("export.tags", { artist = "Ana", album = "Two words" })
-  eq(paw.render_tags().album, "Two words", "the command sets them")
+  eq(paw.render.tags().album, "Two words", "the command sets them")
   eq(paw.frontend.render_dialog().tags.artist, "Ana", "the window's dialog starts from them")
   paw.cmd("export", { dir .. "/a.wav", wait = true, tail = 0, title = "Mine", artist = "Bo" })
   local info = wav_info(T.read_file(dir .. "/a.wav"))
@@ -236,18 +236,18 @@ test("the tags are given to :export, :export.tags and the window's dialog, and k
     "Mine|Bo|Two words",
     "the words of an export go over the project's"
   )
-  eq(paw.render_tags().artist, "Ana", "and do not change them")
+  eq(paw.render.tags().artist, "Ana", "and do not change them")
   paw.frontend.act.render({ path = dir .. "/b.wav", tail = 0, tags = { artist = "Cy", year = "1999" } })
-  while paw.render_status() do
+  while paw.render.status() do
     advance(10)
   end
   info = wav_info(T.read_file(dir .. "/b.wav"))
   eq(info.IART .. "|" .. info.ICRD, "Cy|1999", "the dialog's tags are written")
-  eq(paw.render_tags().artist, "Cy", "and become the project's")
+  eq(paw.render.tags().artist, "Cy", "and become the project's")
   local project = dir .. "/p.json"
   api.project_save(project)
   api.project_load(project)
-  eq(paw.render_tags().year, "1999", "they are saved with the project")
+  eq(paw.render.tags().year, "1999", "they are saved with the project")
   paw.export.run(paw.export.plan(dir .. "/stems/ each=part tail=0 wait=true"))
   eq(wav_info(T.read_file(dir .. "/stems/Synth.wav")).IART, "Cy", "a stem has the project's tags")
 end)

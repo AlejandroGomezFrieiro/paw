@@ -4,7 +4,7 @@ local util = paw.util
 local doctor = require("doctor")
 local view = require("doctor.panel")
 
-local c = require("paw.canvas").palette
+local c = paw.canvas.palette
 local PAD, ROW, TOP = 16, 30, 52
 
 -- The buttons and rows of the last paint, for the pointer.

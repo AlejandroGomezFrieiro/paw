@@ -12,7 +12,7 @@ local utau = require("utau")
 local notes = require("utau.notes")
 local shapes = require("utau.shapes")
 local lyrics = require("utau.lyrics")
-local c = require("paw.canvas").palette
+local c = paw.canvas.palette
 
 local ROW = 21
 

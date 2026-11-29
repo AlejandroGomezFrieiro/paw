@@ -1,3 +1,4 @@
+--- @internal
 -- The hooks the runtime gives around edits, undo, saving, keys, the
 -- selection and the views on screen: events an extension listens for with
 -- `paw.on` like any other (see docs/reference/events.md for every one).
