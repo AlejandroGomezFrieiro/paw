@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-29T09:49:00Z'
+updated_date: '2026-11-29T15:00:00Z'
 labels:
   - agent:builder
   - bug
@@ -32,3 +33,9 @@ Found in the TASK-407 review (2026-11-29). A clip whose sound file is in the pro
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged 2026-11-29. The flake fix also fixed a real bug: read_files_again pushed its warning but sent no changed event, so a frozen part's message waited for an unrelated change. Full suite and merge checks passed.
+<!-- SECTION:NOTES:END -->
