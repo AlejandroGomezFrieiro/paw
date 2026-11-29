@@ -344,8 +344,9 @@ test("a take that never went round the loop is one clip, and a lead-in is a clip
   end)
 end)
 
-test("a click recorded through a cable from the output to the input lands on its beat", function()
-  fresh()
+--- A part "mic" that records input 1, which a cable brings back from the
+--- output one block late, with the metronome on at 120 beats a minute.
+local function cable()
   api.engine_restart({ test_input = { loopback = true, channels = 1 } })
   T.after(function()
     api.engine_restart({})
@@ -353,9 +354,24 @@ test("a click recorded through a cable from the output to the input lands on its
   end)
   paw.project.tempo = 120
   paw.transport.metronome, paw.transport.record_offset = true, 0
-  paw.add_part({ name = "bus" }):add_device("compressor", { lookahead = 5 })
   local mic = paw.add_part({ name = "mic" })
   mic.input, mic.armed, mic.mute = "1", true, true
+  return mic
+end
+
+--- The sample, from 0 to 480, at which the click of `beat` starts in a
+--- recorded clip, with a point for each sample from 240 samples before it.
+local function click_at(clip, beat)
+  local peaks = api.clip_peaks(clip.id, 480, beat - clip.start - 0.01, beat - clip.start + 0.01)
+  for i, p in ipairs(peaks) do
+    if math.max(p[2], -p[1]) > 1e-3 then return i - 1 end
+  end
+end
+
+test("a click recorded through a cable from the output to the input lands on its beat", function()
+  fresh()
+  local mic = cable()
+  paw.add_part({ name = "bus" }):add_device("compressor", { lookahead = 5 })
   T.next_block(2)
   eq(api.engine_get().latency > 0 and api.engine_get().output_latency > 0, true, "the devices and the cable are late")
   paw.transport.seek(0)
@@ -365,20 +381,28 @@ test("a click recorded through a cable from the output to the input lands on its
   paw.flush()
   local clip = mic:clips()[1]:get()
   for _, beat in ipairs({ 1, 2, 3 }) do
-    local peaks = api.clip_peaks(clip.id, 480, beat - clip.start - 0.01, beat - clip.start + 0.01)
-    local first
-    for i, p in ipairs(peaks) do
-      if math.max(p[2], -p[1]) > 1e-3 then
-        first = i - 1
-        break
-      end
-    end
+    local at = click_at(clip, beat)
     eq(
-      first ~= nil and math.abs(first - 240) <= 1,
+      at ~= nil and math.abs(at - 240) <= 1,
       true,
-      "the click of beat " .. beat .. " at sample " .. tostring(first) .. " of 480"
+      "the click of beat " .. beat .. " at sample " .. tostring(at) .. " of 480"
     )
   end
+end)
+
+test("a device added while a take records leaves what was recorded before it on its beat", function()
+  fresh()
+  local mic = cable()
+  T.next_block(2)
+  paw.transport.seek(0)
+  paw.transport.record()
+  until_beat(1.5)
+  paw.add_part({ name = "bus" }):add_device("compressor", { lookahead = 5 })
+  until_beat(2.5)
+  T.stop()
+  paw.flush()
+  local at = click_at(mic:clips()[1]:get(), 1)
+  eq(at ~= nil and math.abs(at - 240) <= 1, true, "the click of beat 1 at sample " .. tostring(at) .. " of 480")
 end)
 
 test("notes recorded round the loop are takes too", function()
