@@ -557,6 +557,7 @@ impl Session {
         map_files(project, |file| {
             file.is_relative().then(|| tidy(&dir.join(file)))
         });
+        self.audio.upkeep.stale.clear();
         let recorded = self.recorded_media(path);
         self.sources.open(recorded);
         let mut finder = Finder::default();
@@ -565,7 +566,7 @@ impl Session {
         let used = sources_of(project);
         let changed = self.sources.check(used.iter().map(PathBuf::as_path));
         let told = !changed.is_empty();
-        self.tell_changed(changed);
+        self.tell_changed_in(project, changed);
         !found.moved.is_empty() || told
     }
 
@@ -595,7 +596,18 @@ impl Session {
     /// Tell once of each file that holds other bytes than the project
     /// recorded: its clips play the new file.
     pub(super) fn tell_changed(&mut self, changed: Vec<Changed>) {
-        for Changed(path) in changed {
+        if changed.is_empty() {
+            return;
+        }
+        let project = self.doc.project.clone();
+        self.tell_changed_in(&project, changed);
+    }
+
+    /// [`tell_changed`](Self::tell_changed) for `project`, which may not be
+    /// the open one yet (a project being opened).
+    fn tell_changed_in(&mut self, project: &Project, changed: Vec<Changed>) {
+        self.note_stale(project, &changed);
+        for Changed { path, .. } in changed {
             self.doc.warnings.push(format!(
                 "{} changed since the project was saved: its clips play the new file",
                 some_names(std::slice::from_ref(&path))

@@ -121,6 +121,12 @@ pub(crate) trait Bake: Send + Sync + 'static {
     fn lane(&self) -> Lane;
     /// What it makes, for messages: "stretching drums.wav".
     fn what(&self) -> String;
+    /// Whether its result is kept in the bake cache, so that it makes
+    /// nothing: a closed gate lets it start, with no settle. Cheap: it runs
+    /// on the kernel thread, once, when the bake is asked for.
+    fn kept(&self) -> bool {
+        false
+    }
     /// Start the work where its lane runs, and return at once. The work
     /// ends by [`Task::end`]; it looks at [`Task::cancelled`] as it goes.
     fn start(self: Arc<Self>, task: Task) -> Result<()>;
@@ -139,6 +145,8 @@ struct Shared {
     entry: OnceLock<String>,
     /// The helper's process, while it runs.
     pid: AtomicU32,
+    /// The bake found its result kept in the cache, and made nothing.
+    kept: AtomicBool,
 }
 
 /// A running bake's side of the scheduler.
@@ -191,6 +199,11 @@ impl Task {
         let _ = self.shared.entry.set(id);
     }
 
+    /// The bake found its result kept in the cache, and made nothing.
+    pub(crate) fn kept(&self) {
+        self.shared.kept.store(true, Ordering::Relaxed);
+    }
+
     /// The helper's process id, while it runs.
     pub(crate) fn pid(&self, pid: u32) {
         self.shared.pid.store(pid, Ordering::Relaxed);
@@ -208,6 +221,8 @@ impl Task {
 pub(crate) struct Ready {
     made: Made,
     summary: Option<Arc<Summary>>,
+    /// Found kept in the cache, not made.
+    kept: bool,
 }
 
 impl Ready {
@@ -261,10 +276,20 @@ enum State {
 struct Job {
     /// Kept while it waits or runs, to start it (again, when preempted).
     bake: Option<Arc<dyn Bake>>,
+    /// Its result is kept in the cache ([`Bake::kept`]): it starts at once,
+    /// whatever the gate.
+    kept: bool,
     /// What it makes, as its bake says it ([`Bake::what`]).
     what: String,
     priority: Priority,
     state: State,
+}
+
+impl Job {
+    /// How long it waits before it starts: a kept result does not wait.
+    fn settle(&self, settle: Duration) -> Duration {
+        if self.kept { Duration::ZERO } else { settle }
+    }
 }
 
 /// Where a key's bake is.
@@ -306,6 +331,8 @@ pub(crate) struct Row<'a, K> {
     pub progress: f64,
     /// Why it could not be made.
     pub error: Option<&'a str>,
+    /// Its result was found kept in the cache: nothing was made.
+    pub kept: bool,
 }
 
 pub(crate) struct Scheduler<K> {
@@ -374,6 +401,7 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
         if let Some(bake) = make() {
             let job = Job {
                 what: bake.what(),
+                kept: bake.kept(),
                 bake: Some(bake),
                 priority: Priority::Background,
                 state: State::Waiting(now),
@@ -408,9 +436,14 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
         self.jobs.get(key).map_or(Status::Unknown, |job| self.status_of(job))
     }
 
+    /// Whether the gate lets `job` start: a kept result always may.
+    fn may_start(&self, job: &Job) -> bool {
+        job.kept || self.gate.lets(job.priority)
+    }
+
     fn status_of(&self, job: &Job) -> Status {
         match job.state {
-            State::Waiting(_) if self.gate.lets(job.priority) => Status::Waiting,
+            State::Waiting(_) if self.may_start(job) => Status::Waiting,
             State::Waiting(_) => Status::Held,
             State::Running { .. } => Status::Running,
             State::Done(_) => Status::Ready,
@@ -431,6 +464,7 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
                 State::Failed(why) => Some(why.as_str()),
                 _ => None,
             },
+            kept: matches!(&job.state, State::Done(ready) if ready.kept),
         })
     }
 
@@ -477,7 +511,7 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
         self.jobs
             .values()
             .filter_map(|job| match job.state {
-                State::Waiting(since) if self.gate.lets(job.priority) => Some(since + settle),
+                State::Waiting(since) if self.may_start(job) => Some(since + job.settle(settle)),
                 _ => None,
             })
             .min()
@@ -496,7 +530,7 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
         let mut sum = 0.0;
         for job in self.jobs.values() {
             match &job.state {
-                State::Waiting(_) if self.gate.lets(job.priority) => busy.waiting += 1,
+                State::Waiting(_) if self.may_start(job) => busy.waiting += 1,
                 State::Waiting(_) => busy.held += 1,
                 State::Running { shared, .. } if !shared.cancel.load(Ordering::Relaxed) => {
                     busy.running += 1;
@@ -562,7 +596,7 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
             let state = match result {
                 Ok(made) => {
                     self.made.push_back(key.clone());
-                    State::Done(Ready { made, summary: None })
+                    State::Done(Ready { made, summary: None, kept: shared.kept.load(Ordering::Relaxed) })
                 }
                 Err(err) => {
                     let why = format!("{err:#}");
@@ -570,7 +604,7 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
                     State::Failed(why)
                 }
             };
-            self.jobs.insert(key.clone(), Job { bake: None, what: job.what, priority: job.priority, state });
+            self.jobs.insert(key.clone(), Job { bake: None, kept: false, what: job.what, priority: job.priority, state });
             self.finished.push(key);
         }
         news
@@ -623,7 +657,7 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
             .jobs
             .iter()
             .filter_map(|(key, job)| match job.state {
-                State::Waiting(since) if now - since >= settle && self.gate.lets(job.priority) => {
+                State::Waiting(since) if now - since >= job.settle(settle) && self.may_start(job) => {
                     Some((job.priority, since, key.clone()))
                 }
                 _ => None,
@@ -880,6 +914,38 @@ mod tests {
         assert_eq!(status(&bakes), [Status::Running; 4], "an open gate lets them all start");
     }
 
+    struct Kept;
+
+    impl Bake for Kept {
+        fn lane(&self) -> Lane {
+            Lane::Native
+        }
+        fn what(&self) -> String {
+            "finding".into()
+        }
+        fn kept(&self) -> bool {
+            true
+        }
+        fn start(self: Arc<Self>, task: Task) -> Result<()> {
+            task.kept();
+            let sound = paw_engine::samples::Sink::memory().finish(48_000)?;
+            task.end(Ok(Made::Sound(Arc::new(sound))));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_kept_result_starts_through_a_closed_gate_with_no_settle_and_is_listed_as_kept() {
+        let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
+        bakes.set_gate(Gate::Closed);
+        bakes.ask(&5, ScheduleTime::ZERO, || Some(Arc::new(Kept) as Arc<dyn Bake>));
+        let wants = HashMap::from([(5, Priority::Background)]);
+        bakes.poll(&wants, SETTLE, ScheduleTime::ZERO);
+        bakes.poll(&wants, SETTLE, ScheduleTime::ZERO);
+        let rows: Vec<Row<'_, u32>> = bakes.rows().collect();
+        assert_eq!((rows[0].status, rows[0].kept), (Status::Ready, true));
+    }
+
     #[test]
     fn a_bake_that_failed_is_listed_with_its_reason_until_a_retry_asks_for_it_again() {
         let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
@@ -894,6 +960,7 @@ mod tests {
             priority: Priority::Visible,
             progress: 0.0,
             error: Some("no room on the disk"),
+            kept: false,
         };
         assert_eq!(rows, [failed]);
         bakes.finished.clear();

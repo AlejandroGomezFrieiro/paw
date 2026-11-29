@@ -1368,7 +1368,8 @@ function paw.axis.new(scroll, zoom, spans) end
 ---@param job any
 function paw.bakes.key(job) end
 
---- One line of `:bakes`: the state, what the bake makes, and why.
+--- One line of `:bakes`: the state, what the bake makes, and why. A bake
+--- whose kept result was made from other bytes of its file says so.
 ---@param bake any
 function paw.bakes.line(bake) end
 

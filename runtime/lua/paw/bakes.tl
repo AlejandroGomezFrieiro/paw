@@ -50,8 +50,7 @@ local WHY: {types.BakeWhy: string} = {
   background = "the rest of the project",
 }
 
---- One line of `:bakes`: the state, what the bake makes, and why.
-function M.line(bake: types.Bake): string
+local function state_line(bake: types.Bake): string
   if bake.state == "running" then
     return string.format("%3d%%  %s, for %s", math.floor(bake.progress * 100 + 0.5), bake.what, WHY[bake.why])
   elseif bake.state == "waiting" then
@@ -62,6 +61,13 @@ function M.line(bake: types.Bake): string
     return string.format("fail  %s: %s", bake.what, bake.error)
   end
   return string.format("made  %s", bake.what)
+end
+
+--- One line of `:bakes`: the state, what the bake makes, and why. A bake
+--- whose kept result was made from other bytes of its file says so.
+function M.line(bake: types.Bake): string
+  local line = state_line(bake)
+  return bake.stale and line .. " (stale, its file changed)" or line
 end
 
 local function plural(n: integer, word: string): string

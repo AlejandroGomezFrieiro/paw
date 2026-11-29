@@ -91,9 +91,11 @@ A stretched clip has a label before its name, in both frontends:
   the other clips play their rough preview. `:bakes` lists the stretches,
   and `:bakes run` starts them without an edit. See [Bakes](bakes.md).
 - paw keeps each stretched version by the bytes of its file, warp
-  markers, shift, method, formants and sample rate. A large version goes
-  in the bake cache, and paw finds it there in later runs and for other
-  projects, even after you move the file.
+  markers, shift, method, formants and sample rate. Each version goes in
+  the bake cache, and paw finds it there in later runs and for other
+  projects, even after you move the file. A project that opens plays a
+  kept version at once. When the file changed, the kept version is stale,
+  and the clip plays its rough preview until paw makes it again.
 
 ## Warp markers
 

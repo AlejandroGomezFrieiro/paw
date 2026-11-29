@@ -39,6 +39,12 @@ impl Bake for Native {
         }
     }
 
+    fn kept(&self) -> bool {
+        match &self.op {
+            Op::Stretch(stretch) => stretch.is_kept(),
+        }
+    }
+
     fn start(self: Arc<Self>, task: Task) -> Result<()> {
         std::thread::Builder::new()
             .name("bake".into())

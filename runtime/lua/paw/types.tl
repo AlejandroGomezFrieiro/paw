@@ -707,6 +707,7 @@ local record types
     preview: boolean
     source: string
     source_tempo: number
+    stale: boolean
     --- Changes whenever the notes do (`model::Notes::stamp`).
     stamp: integer
     start: number
@@ -2059,6 +2060,8 @@ local record types
   --- One bake of `bakes_list` (`BakeRow`, session/stretching.rs).
   --- `progress` is 0 to 1, `error` says why it failed, and `key` is the
   --- key of its job (`bake_key`), nil until paw has read its file.
+  --- `kept` is true when the result was found in the bake cache, and
+  --- `stale` when the kept result was made from other bytes of its file.
   record Bake
     what: string
     state: BakeState
@@ -2066,6 +2069,8 @@ local record types
     progress: number
     error: string
     key: string
+    kept: boolean
+    stale: boolean
   end
 
   --- One input of a bake's job (`bake::Input`): a whole file by its hash
@@ -2090,16 +2095,54 @@ local record types
     format: string
   end
 
-  --- All that a bake needs (`bake::BakeJob`), and nothing else: its key
-  --- (`bake_key`) is a hash of it. `params` are the operation's own
-  --- values, plain data.
-  record BakeJob
+  --- The values of a stretch or of an edit list (`bake::StretchParams`).
+  --- The floats are kept as their bits: `warp` as `Warp::bits` gives it,
+  --- and `pitch` as the bits of the shift in semitones.
+  record StretchParams
+    warp: {integer}
+    pitch: integer
+    mode: StretchMode
+    formants: boolean
+    edits: {AudioEdit}
+  end
+
+  --- The values of a waveform overview (`bake::PeaksParams`): the frames
+  --- of each point.
+  record PeaksParams
+    block: integer
+  end
+
+  --- A job that stretches, warps or shifts a sound, after its edit list.
+  record StretchJob where self.op == "stretch"
     op: string
     version: integer
-    params: {string: any}
+    params: StretchParams
     inputs: {BakeInput}
     output: BakeOutput
   end
+
+  --- A job that applies the edit list of a sound, with no stretch.
+  record EditJob where self.op == "edit"
+    op: string
+    version: integer
+    params: StretchParams
+    inputs: {BakeInput}
+    output: BakeOutput
+  end
+
+  --- A job that makes the waveform overview of a sound.
+  record PeaksJob where self.op == "peaks"
+    op: string
+    version: integer
+    params: PeaksParams
+    inputs: {BakeInput}
+    output: BakeOutput
+  end
+
+  --- All that a bake needs (`bake::BakeJob`), and nothing else: its key
+  --- (`bake_key`) is a hash of it. `op` names the operation, and `params`
+  --- has the values of that operation.
+  type BakeJob = StretchJob | EditJob | PeaksJob
 
   --- `{ min, max }` of a stretch of an audio clip, or `{ min, max, rms }`
   --- of a sound file's (`media_peaks`).

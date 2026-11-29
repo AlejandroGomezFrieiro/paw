@@ -792,6 +792,8 @@ pub(crate) struct ClipView<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     preview: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    stale: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     bent: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     formants: Option<bool>,
@@ -855,6 +857,7 @@ fn clip_json<'a>(c: &'a Clip, part: Id, files: &file_check::FileCheck) -> ClipVi
         stretching: None,
         made: None,
         preview: None,
+        stale: None,
         bent: None,
         formants: None,
         warp: None,

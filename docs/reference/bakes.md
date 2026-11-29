@@ -22,11 +22,31 @@ themselves, see [Stretched and repeating clips](stretch.md).
 - A key never waits for a bake, and the audio thread never waits for
   one. Until its bake starts, a stretched clip plays a rough preview.
 
+## Kept results
+
+- paw keeps each bake that it makes in the bake cache, with what it was
+  made from: the hash of the bytes of each file, and the values of the
+  stretch. The same clip in a later run, or in another project, plays the
+  kept bake at once.
+- A small bake plays from memory, and a large one from its files in the
+  cache.
+- When you open a project, a clip whose bake is kept plays it at once,
+  with no rough preview and no new bake. `:bakes` does not list it, as
+  nothing runs or waits.
+- When a file holds other bytes than the project recorded, the bakes made
+  from the old bytes are stale. `:bakes` marks such a bake with
+  `(stale, its file changed)`, and the clip plays its rough preview until
+  paw makes it again. The new bake follows the rules of the next section.
+- paw writes kept bakes only into the bake cache, never into the folder
+  of the project.
+
 ## Opening a project
 
 - Opening a project starts no bake of its own. paw holds the bakes that
   no action of yours waits for, and they wait in the state `held`.
-- The first edit after the project opens lets the held bakes start.
+- The first edit after the project opens lets the held bakes start. A
+  change that an extension makes as the project loads, such as a fix of
+  old clips, is not an edit of yours and starts nothing.
 - A bake that the song plays starts at once, also before the first
   edit, and so does a bake that a render waits for.
 - `:bakes run` lets the held bakes start with no edit.
@@ -62,13 +82,18 @@ bake:
 
 | Function | Effect |
 | --- | --- |
-| `paw.bakes.list()` | Each bake, as a table with `what`, `state` (`running`, `waiting`, `held`, `failed`, `ready`), `why` (`playing`, `visible`, `export`, `background`), `progress` (0 to 1), `error`, and `key`. The ones at work come first. |
+| `paw.bakes.list()` | Each bake, as a table with `what`, `state` (`running`, `waiting`, `held`, `failed`, `ready`), `why` (`playing`, `visible`, `export`, `background`), `progress` (0 to 1), `error`, `key`, `kept` (found in the bake cache, not made) and `stale` (made from old bytes of its file). The ones at work come first. |
 | `paw.bakes.run()` | Lets the held bakes start. Returns how many were held. |
 | `paw.bakes.retry()` | Makes the failed bakes again. Returns how many failed. |
 | `paw.bakes.key(job)` | The key of a bake's job, as 64 hexadecimal digits. |
 
 A job is a table with the name of the operation (`op`), its `version`,
-its own values (`params`), its `inputs` and its `output`. An input is a
+its own values (`params`), its `inputs` and its `output`. The operations
+are `stretch` and `edit`, whose `params` are `warp`, `pitch`, `mode`,
+`formants` and `edits`, and `peaks`, whose `params` are `block`. A value
+that the operation does not have is an error.
+
+An input is a
 whole file by its hash (`{ source = "b3:..." }`), a range of one stream
 of a file (`{ hash, stream, from, to, reverse }`), or what another bake
 made (`{ key = "..." }`). The output is `{ stream = "sound", rate = 48000 }`,

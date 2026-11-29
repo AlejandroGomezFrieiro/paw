@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 
 use paw_engine::AudioData;
 
-use crate::bake::{BakeJob, EntryKey, Input, Output, Stream};
+use crate::bake::key::PeaksParams;
+use crate::bake::{BakeJob, EntryKey, Input, Operation, Output, Stream};
 use crate::media::SourceHash;
 
 /// Frames covered by each entry of a [`Summary`].
@@ -101,9 +102,8 @@ pub(crate) const FILE: &str = "peaks.bin";
 /// its key.
 pub(crate) fn bake(source: SourceHash) -> (BakeJob, EntryKey) {
     let job = BakeJob {
-        op: "peaks".into(),
+        operation: Operation::Peaks(PeaksParams { block: BLOCK as u32 }),
         version: 1,
-        params: serde_json::json!({ "block": BLOCK }),
         inputs: vec![Input::File { source }],
         output: Output {
             stream: Stream::Data,

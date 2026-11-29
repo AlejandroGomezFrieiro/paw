@@ -11,8 +11,11 @@
 //! kernel thread, sent to the engine as every edit is.
 //!
 //! In the bake cache, a version is known by its [`BakeJob`]: the hash of
-//! its file's bytes (`media::Sources`; until it is known, the preview plays) and what is made of it, so that it is found again in
-//! later runs and by other projects. Large versions are kept there.
+//! its file's bytes (`media::Sources`; until it is known, the preview
+//! plays) and what is made of it, so that it is found again in later runs
+//! and by other projects. Each version is kept there with its provenance
+//! (`bake::kept`). A small version plays from memory, a large one from
+//! its files.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -21,10 +24,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use anyhow::Result;
 use paw_engine::{AudioData, AudioRegion, DiskStore, Sink};
 use paw_types::TempoMap;
-use serde_json::json;
-
+use crate::bake::kept::{self, Found};
 use crate::bake::scheduler::{Bake, Made, Scheduler, Task};
-use crate::bake::{BakeJob, EntryKey, Input, Output, Store, Stream, Write};
+use crate::bake::{BakeJob, Freshness, Input, Operation, Output, Provenance, Store, Stream, StretchParams};
+use crate::edits::AudioEdit;
 use crate::media::{SourceHash, Sources};
 use crate::model::{Clip, ClipContent, Id};
 use crate::stretch::{self, Mode, Params};
@@ -53,9 +56,16 @@ pub(crate) struct Upkeep {
     /// The pinned bakes alone were over the cache's limit, and that was told.
     pub told_over: bool,
     /// While the gate of the bakes is closed after a project opened: the
-    /// count of changes to the project then (`Document::changes`). A
-    /// change since opens the gate.
+    /// count of changes to the project that are not actions of the user
+    /// (`Document::changes`). A change more, an action of the user, opens
+    /// the gate.
     pub closed_at: Option<u64>,
+    /// A project opened in this turn: the changes that the handlers of its
+    /// events make are part of the opening (`Session::opening_ends`).
+    pub opening: bool,
+    /// The versions whose kept result was made from bytes that their file
+    /// no longer has: they show as stale until they are made again.
+    pub stale: std::collections::HashSet<Key>,
     /// What the windows on screen show, as the views told it last
     /// (`api.view_ranges_set`): the bakes of the clips there come before
     /// the rest. Empty when no window shows the timeline.
@@ -131,12 +141,35 @@ impl Key {
             formants: !plain && clip.formants && clip.pitch != 0.0,
             edits: if edits.is_empty() { String::new() } else { crate::edits::text(edits) },
             plain,
-            source: sources.record(file).map(|r| r.hash),
+            // While the file is hashed again, its record may name bytes
+            // that are gone: the preview plays until the hash is known.
+            source: if sources.is_hashing(file) { None } else { sources.record(file).map(|r| r.hash) },
         })
     }
 
     pub(crate) fn warp(&self) -> Warp {
         Warp::from_bits(&self.warp)
+    }
+
+    fn audio_edits(&self) -> Vec<AudioEdit> {
+        serde_json::from_str(&self.edits).unwrap_or_default()
+    }
+
+    /// Whether this version is kept in the bake cache `bakes`.
+    pub(crate) fn is_kept(&self, bakes: Option<&Store>) -> bool {
+        kept::is_kept(bakes, self.job().as_ref(), TOOL)
+    }
+
+    /// The provenance of the version kept for this key, if one is kept.
+    pub(crate) fn kept(&self, bakes: Option<&Store>) -> Option<Provenance> {
+        let key = kept::entry(bakes, self.job().as_ref(), TOOL)?;
+        bakes?.provenance(&key)
+    }
+
+    /// Whether `provenance`, of a version kept before, is still this
+    /// version's.
+    pub(crate) fn freshness(&self, provenance: &Provenance) -> Option<Freshness> {
+        Some(provenance.freshness(&self.job()?, TOOL))
     }
 
     pub(crate) fn params(&self) -> Params {
@@ -148,21 +181,25 @@ impl Key {
         }
     }
 
+    /// This version with the source `source`: what the version was made
+    /// from before the file changed.
+    pub(crate) fn with_source(&self, source: SourceHash) -> Self {
+        Self { source: Some(source), ..self.clone() }
+    }
+
     /// The bake of this version, once its file has a hash.
     pub(crate) fn job(&self) -> Option<BakeJob> {
         let source = self.source?;
-        let edits: serde_json::Value = serde_json::from_str(&self.edits).unwrap_or_default();
+        let params = StretchParams {
+            warp: self.warp.clone(),
+            pitch: self.pitch,
+            mode: self.mode,
+            formants: self.formants,
+            edits: self.audio_edits(),
+        };
         Some(BakeJob {
-            op: if self.plain { "edit".into() } else { "stretch".into() },
+            operation: if self.plain { Operation::Edit(params) } else { Operation::Stretch(params) },
             version: 1,
-            // Floats as their bits: exact, and never NaN in the JSON.
-            params: json!({
-                "warp": self.warp,
-                "pitch": self.pitch,
-                "mode": self.mode.name(),
-                "formants": self.formants,
-                "edits": edits,
-            }),
             inputs: vec![Input::File { source }],
             output: Output { stream: Stream::Sound, rate: Some(self.rate), format: None },
         })
@@ -170,7 +207,7 @@ impl Key {
 }
 
 /// The bake of `key` from `source` (the file at the engine's rate), kept in
-/// `bakes` when it is larger than `disk`'s limit.
+/// `bakes`. With no `disk`, it is made in memory and not kept.
 pub(crate) fn bake(key: Key, source: Arc<AudioData>, bakes: Option<Store>, disk: Option<DiskStore>) -> Arc<dyn Bake> {
     crate::bake::native::Native::of(crate::bake::native::Op::Stretch(Stretch { key, source, bakes, disk }))
 }
@@ -184,49 +221,44 @@ pub(crate) struct Stretch {
 }
 
 impl Stretch {
+    /// Whether the version is kept in the bake cache: then a closed gate
+    /// lets it start, as it makes nothing.
+    pub(crate) fn is_kept(&self) -> bool {
+        self.disk.is_some() && self.key.is_kept(self.bakes.as_ref())
+    }
+
     pub(crate) fn what(&self) -> String {
         let file = self.key.file.file_name().unwrap_or(self.key.file.as_os_str());
         format!("stretching {}", file.to_string_lossy())
     }
 
-    /// Find the version in the cache, or make it: its sound plays from its
-    /// start as it is made ([`Task::partial`]).
+    /// The version kept in the cache, or made and kept there: its sound
+    /// plays from its start as it is made ([`Task::partial`]).
     pub(crate) fn run(&self, task: &Task) -> Result<Made> {
         let key = &self.key;
-        let cache = self.bakes.as_ref().zip(self.disk.as_ref());
-        let entry = cache.and_then(|_| key.job()).map(|job| {
-            let entry = EntryKey::new(&job, TOOL);
-            task.entry(entry.id());
-            (job, entry)
-        });
-        let mut writer = None;
-        if let (Some((store, disk)), Some((job, entry))) = (cache, &entry) {
-            let found = match store.open(entry) {
-                Some(found) => Some(found),
-                None => match store.writer(job, entry) {
-                    Ok(Write::Make(made)) => {
-                        writer = Some(made);
-                        None
-                    }
-                    Ok(Write::Done(found)) => Some(found),
-                    // Made by another paw now, or a cache that cannot be
-                    // written: made here, in memory.
-                    Ok(Write::Busy) | Err(_) => None,
-                },
-            };
-            let kept = found.and_then(|found| sound_store(found.file(""), disk).open(SOUND));
-            if let Some(data) = kept {
-                return Ok(Made::Sound(Arc::new(data)));
+        let job = key.job();
+        let found = match self.disk {
+            Some(_) => kept::find(self.bakes.as_ref(), job.as_ref(), TOOL, task),
+            None => Found::Make(None),
+        };
+        let writer = match found {
+            Found::Kept(entry) => {
+                if let Some(data) = sound_store(entry.file(""), 0).open(SOUND) {
+                    task.kept();
+                    return Ok(Made::Sound(self.in_memory_if_small(data, task)?));
+                }
+                None
             }
-        }
+            Found::Make(writer) => writer,
+        };
         let params = key.params();
         let source = &*self.source;
         let frames = stretch::length(source.frames(), source.sample_rate, &params.warp);
-        let store = writer.as_ref().zip(self.disk.as_ref()).map(|(w, disk)| sound_store(w.file(""), disk));
+        // Into the entry whatever its size: each version is kept.
+        let store = writer.as_ref().map(|w| sound_store(w.file(""), 0));
         let sink = Sink::growing(frames, source.sample_rate, store.as_ref().map(|s| (s, SOUND.to_string())))?;
         task.partial(Arc::new(sink.playing().expect("a growing sink")));
-        let edits: Vec<crate::edits::AudioEdit> = serde_json::from_str(&key.edits).unwrap_or_default();
-        // The edits first, then the stretch, if any.
+        let edits = key.audio_edits();
         let edited;
         let sound = if edits.is_empty() {
             source
@@ -236,21 +268,29 @@ impl Stretch {
         };
         let stop = task.stop_flag();
         let data = if key.plain { copy(sound, sink, stop)? } else { stretch::render(sound, &params, sink, stop)? };
-        // Large: its files are in the entry, which goes in place whole. Small,
-        // it stays in memory and the entry is dropped.
         if let Some(writer) = writer
             && writer.file(&format!("{SOUND}.meta")).is_file()
         {
-            // A cache that cannot be written only costs time next run.
-            let _ = writer.commit();
+            kept::keep(writer);
         }
-        Ok(Made::Sound(Arc::new(data)))
+        Ok(Made::Sound(self.in_memory_if_small(data, task)?))
+    }
+
+    /// A sound in files, read into memory when it is no larger than the
+    /// limit of the disk store: a small version plays from memory.
+    fn in_memory_if_small(&self, data: AudioData, task: &Task) -> Result<Arc<AudioData>> {
+        let small = self.disk.as_ref().is_none_or(|disk| (data.frames() as u64) * 8 <= disk.limit);
+        if small && data.on_disk() {
+            return Ok(Arc::new(copy(&data, Sink::memory(), task.stop_flag())?));
+        }
+        Ok(Arc::new(data))
     }
 }
 
-/// The sound files of an entry's folder `dir`, written as `disk` writes.
-fn sound_store(dir: PathBuf, disk: &DiskStore) -> DiskStore {
-    DiskStore { dir, limit: disk.limit }
+/// The sound files of an entry's folder `dir`. With a `limit` of 0, a
+/// sound of any size goes in the files.
+fn sound_store(dir: PathBuf, limit: u64) -> DiskStore {
+    DiskStore { dir, limit }
 }
 
 /// A sound into a sink as it is, a part at a time, until `stop` is set.

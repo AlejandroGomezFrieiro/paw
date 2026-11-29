@@ -42,7 +42,12 @@ const LOOK_EVERY: Duration = Duration::from_millis(500);
 /// A source whose bytes are not those the project recorded: the clips play
 /// the new file, and the user is told once.
 #[derive(Debug, PartialEq)]
-pub(crate) struct Changed(pub PathBuf);
+pub(crate) struct Changed {
+    pub path: PathBuf,
+    /// The hash that the project recorded: what was made from the file
+    /// before is stale.
+    pub was: SourceHash,
+}
 
 impl Sources {
     pub(crate) fn table(&self) -> &MediaTable {
@@ -215,8 +220,8 @@ impl Sources {
             return None;
         }
         self.table.insert(path.clone(), record);
-        let other = old.is_some_and(|r| r.hash != hash);
-        (other && self.told.insert((path.clone(), hash))).then_some(Changed(path))
+        let was = old.map(|r| r.hash).filter(|was| *was != hash)?;
+        self.told.insert((path.clone(), hash)).then_some(Changed { path, was })
     }
 
     /// The hash of the file at `path` as it is now: from the index, or
@@ -286,7 +291,7 @@ mod tests {
         sources.open(recorded.clone());
         let mut changed = sources.check([wav.as_path()]);
         changed.extend(sources.finish());
-        assert_eq!(changed, [Changed(wav.clone())]);
+        assert_eq!(changed, [Changed { path: wav.clone(), was: before }]);
         let now = sources.record(&wav).unwrap();
         assert_ne!(now.hash, before);
         assert_eq!(now.size, 13);

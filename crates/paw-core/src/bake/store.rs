@@ -2,7 +2,7 @@
 //! `$XDG_CACHE_HOME/paw/bakes`, of entries named by their [`EntryKey`].
 //!
 //! ```text
-//! bakes/3f/3f9a…c1/meta.json   what was asked, who made it, when, how big
+//! bakes/3f/3f9a…c1/meta.json   its provenance (recipe, sources, key), when, how big
 //!                  peaks.bin   the entry's own files
 //! bakes/tmp/<entry>.<pid>/     an entry being written, renamed into place whole
 //! bakes/tmp/<entry>.lock       held while one process writes the entry
@@ -12,7 +12,6 @@
 //! last use (the mtime of `meta.json`, set on each [`Store::open`]) and
 //! never takes a pinned entry. Nothing here is the user's: the whole folder
 //! can go at any time.
-#![expect(clippy::allow_attributes, reason = "debt: pay down")]
 
 use std::collections::HashSet;
 use std::fs::{self, File};
@@ -21,9 +20,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::key::{BakeJob, EntryKey};
+use super::provenance::Provenance;
 
 /// The size of the cache when the user sets none: 16 GB.
 pub(crate) const DEFAULT_LIMIT: u64 = 16 << 30;
@@ -42,11 +41,9 @@ pub(crate) struct Store {
 /// What an entry says of itself, in its `meta.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct EntryMeta {
-    /// The whole input key, compared on each open (the name has 128 bits).
-    pub input_key: String,
-    pub tool: String,
-    /// The job, for a person who looks.
-    pub job: Value,
+    /// What the entry was made by and from. Its whole input key and its
+    /// tool are compared on each open (the name has 128 bits).
+    pub provenance: Provenance,
     /// When it was made, in seconds since 1970.
     pub made: u64,
     /// The bytes of its files.
@@ -57,8 +54,6 @@ pub(crate) struct EntryMeta {
 #[derive(Debug)]
 pub(crate) struct Entry {
     dir: PathBuf,
-    #[allow(dead_code, reason = "read by the tests only, until the helper lane has a bake")]
-    pub meta: EntryMeta,
 }
 
 impl Entry {
@@ -83,8 +78,7 @@ pub(crate) enum Write {
 pub(crate) struct EntryWriter {
     tmp: PathBuf,
     dest: PathBuf,
-    key: EntryKey,
-    job: Value,
+    provenance: Option<Box<Provenance>>,
     lock: Option<(File, PathBuf)>,
 }
 
@@ -102,9 +96,7 @@ impl EntryWriter {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let meta = EntryMeta {
-            input_key: self.key.input.to_string(),
-            tool: self.key.tool.clone(),
-            job: std::mem::take(&mut self.job),
+            provenance: *self.provenance.take().expect("a writer commits once"),
             made,
             bytes,
         };
@@ -118,10 +110,7 @@ impl EntryWriter {
                 self.dest.display()
             )));
         }
-        Ok(Entry {
-            dir: self.dest.clone(),
-            meta,
-        })
+        Ok(Entry { dir: self.dest.clone() })
     }
 }
 
@@ -174,19 +163,33 @@ impl Store {
         self.root.join(&id[..2]).join(id)
     }
 
+    /// Whether the entry of `key` may be there: one `stat`, cheap enough
+    /// for the kernel thread. [`open`](Self::open) checks it.
+    pub(crate) fn has(&self, key: &EntryKey) -> bool {
+        self.dir(&key.id()).join(META).is_file()
+    }
+
+    /// The provenance of the entry of `key` when it is there whole, with no
+    /// mark of use.
+    pub(crate) fn provenance(&self, key: &EntryKey) -> Option<Provenance> {
+        self.meta(key).map(|meta| meta.provenance)
+    }
+
+    fn meta(&self, key: &EntryKey) -> Option<EntryMeta> {
+        let meta: EntryMeta = serde_json::from_slice(&fs::read(self.dir(&key.id()).join(META)).ok()?).ok()?;
+        (meta.provenance.input_key == key.input && meta.provenance.recipe.tool == key.tool).then_some(meta)
+    }
+
     /// The entry of `key` when it is there whole, marked as used now.
     pub(crate) fn open(&self, key: &EntryKey) -> Option<Entry> {
         let dir = self.dir(&key.id());
         let meta_path = dir.join(META);
-        let meta: EntryMeta = serde_json::from_slice(&fs::read(&meta_path).ok()?).ok()?;
-        if meta.input_key != key.input.to_string() || meta.tool != key.tool {
-            return None;
-        }
+        self.meta(key)?;
         // Used now: the last to be evicted.
         if let Ok(file) = File::options().append(true).open(&meta_path) {
             let _ = file.set_modified(SystemTime::now());
         }
-        Some(Entry { dir, meta })
+        Some(Entry { dir })
     }
 
     /// Start to make the entry of `key` for `job`, unless it is there or
@@ -213,8 +216,7 @@ impl Store {
         Ok(Write::Make(EntryWriter {
             tmp,
             dest: self.dir(&id),
-            key: key.clone(),
-            job: serde_json::to_value(job)?,
+            provenance: Some(Box::new(Provenance::of(job, &key.tool))),
             lock: Some((lock, lock_path)),
         }))
     }
@@ -287,13 +289,12 @@ fn dir_bytes(dir: &Path) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bake::key::{Output, Stream};
+    use crate::bake::key::{Operation, Output, PeaksParams, Stream};
 
     fn job(n: u32) -> (BakeJob, EntryKey) {
         let job = BakeJob {
-            op: "test".into(),
-            version: n,
-            params: Value::Null,
+            operation: Operation::Peaks(PeaksParams { block: n }),
+            version: 1,
             inputs: vec![],
             output: Output {
                 stream: Stream::Data,
@@ -361,7 +362,8 @@ mod tests {
         assert!(matches!(store.writer(&job, &key).unwrap(), Write::Busy));
         let entry = writer.commit().unwrap();
         assert_eq!(fs::read(entry.file("out.bin")).unwrap(), b"data");
-        assert_eq!(store.open(&key).unwrap().meta.bytes, 4);
+        let kept = store.provenance(&key).expect("its provenance is kept");
+        assert_eq!(kept.input_key, job.input_key());
         assert!(matches!(store.writer(&job, &key).unwrap(), Write::Done(_)));
         assert_eq!(
             fs::read_dir(store.root().join("tmp")).unwrap().count(),

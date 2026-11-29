@@ -2,9 +2,11 @@ local T = ...
 local test, eq = T.test, T.eq
 local api = paw.api
 
---- A saved project with one clip stretched by 1.5, of a tone of its own
---- at `pitch`, whose stretch is made. Gives the path of the project.
-local function stretched_project(name, pitch)
+--- A project folder with one clip of a tone of its own at `pitch`,
+--- stretched by 1.5 and made, so that the bake cache keeps it. With
+--- `changed`, the clip is stretched by 1.25 at the save, which is not made.
+--- Gives the folder.
+local function stretched_project(name, pitch, changed)
   T.fresh()
   api.engine_restart({})
   paw.project.tempo = 120
@@ -15,12 +17,14 @@ local function stretched_project(name, pitch)
   local clip = paw.add_part({ name = "audio" }):add_clip({ file = file, start = 0 })
   paw.stretch.set(clip.id, 1.5)
   T.advance_until(function() return not api.clip_get(clip.id).stretching end, "the stretch is made", 5000)
-  local path = T.scratch .. "/" .. name .. ".json"
-  paw.project.save(path)
+  if changed then paw.stretch.set(clip.id, 1.25) end
+  local dir = T.scratch .. "/" .. name
+  os.execute("mkdir -p '" .. dir .. "'")
+  paw.project.save(dir)
   T.fresh()
   T.settle()
   eq(paw.bakes.list(), {}, "a new project keeps no bake")
-  return path
+  return dir
 end
 
 local function states()
@@ -32,8 +36,8 @@ local function states()
 end
 
 test("opening a project starts no bake until the first edit, and :bakes says why it waits", function()
-  local path = stretched_project("held", 77)
-  paw.project.load(path)
+  local dir = stretched_project("held", 77, true)
+  paw.project.load(dir)
   T.advance(1000)
   eq(states(), { "held background stretching source.wav" }, "the stretch is held after the open")
   local clip = paw.parts()[1]:clips()[1]
@@ -55,8 +59,8 @@ test("opening a project starts no bake until the first edit, and :bakes says why
 end)
 
 test("a held bake that the song plays starts at once", function()
-  local path = stretched_project("played", 78)
-  paw.project.load(path)
+  local dir = stretched_project("played", 78, true)
+  paw.project.load(dir)
   T.settle()
   eq(states(), { "held background stretching source.wav" }, "held while the song is stopped")
   paw.transport.seek(0)
@@ -67,8 +71,8 @@ test("a held bake that the song plays starts at once", function()
 end)
 
 test(":bakes run starts the held bakes and says how many, and :bakes says when nothing waits", function()
-  local path = stretched_project("run", 79)
-  paw.project.load(path)
+  local dir = stretched_project("run", 79, true)
+  paw.project.load(dir)
   T.settle()
   T.keys("<Esc>:bakes run<CR>")
   eq(paw.ui.messages[#paw.ui.messages].text, "1 held bake start now", "the message counts them")
@@ -81,23 +85,74 @@ test(":bakes run starts the held bakes and says how many, and :bakes says when n
   eq(paw.ui.messages[#paw.ui.messages].text, "usage: bakes, bakes run or bakes retry", "a wrong word says the usage")
 end)
 
+test("a stretch that the cache keeps plays at once after the open, with no preview and no bake", function()
+  local dir = stretched_project("kept", 80)
+  paw.project.load(dir)
+  T.until_(
+    function() return paw.bakes.list()[1] and paw.bakes.list()[1].state == "ready" end,
+    "the kept stretch is found"
+  )
+  local bake = paw.bakes.list()[1]
+  eq({ bake.state, bake.kept, bake.stale }, { "ready", true, false }, "found kept in the cache, not made")
+  local clip = api.clip_get(paw.parts()[1]:clips()[1].id)
+  eq({ clip.preview, clip.stretching }, { nil, nil }, "the clip plays the kept stretch, not the preview")
+end)
+
+test("a stretch kept from other bytes of its file shows as stale and waits for the first edit", function()
+  local dir = stretched_project("stale", 81)
+  paw.project.load(dir)
+  local file = paw.parts()[1]:clips()[1].file
+  T.fresh()
+  T.tone("other", 3, 60)
+  local other = T.read_file(T.render({ tail = 0, bits = 16 }).path)
+  T.fresh()
+  local out = assert(io.open(file, "wb"))
+  out:write(other)
+  out:close()
+  paw.project.load(dir)
+  T.until_(function() return paw.bakes.list()[1] ~= nil end, "the new bytes of the file are hashed")
+  T.settle()
+  local bake = paw.bakes.list()[1]
+  eq({ bake.state, bake.stale }, { "held", true }, "the kept stretch is stale, and the new one is held")
+  local clip = paw.parts()[1]:clips()[1]
+  eq({ api.clip_get(clip.id).stale, api.clip_get(clip.id).preview }, { true, true }, "the clip shows it")
+  T.keys("<Esc>:bakes<CR>")
+  eq(T.screen():find("stale, its file changed", 1, true) ~= nil, true, ":bakes says why it is stale")
+  T.keys("q")
+  paw.add_part({ name = "edit" })
+  T.advance_until(function() return not api.clip_get(clip.id).stretching end, "the first edit makes it again", 5000)
+  eq({ paw.bakes.list()[1].stale, api.clip_get(clip.id).stale }, { false, nil }, "made again, it is not stale")
+end)
+
+test("an edit that a handler makes as the project loads does not let the bakes start", function()
+  local dir = stretched_project("fixed", 82, true)
+  local id = paw.on("project.loaded", function() paw.parts()[1].name = "fixed" end)
+  T.after(function() paw.off(id) end)
+  paw.project.load(dir)
+  T.settle()
+  T.advance(1000)
+  eq(paw.parts()[1].name, "fixed", "the handler fixed the project as it loaded")
+  eq(states(), { "held background stretching source.wav" }, "the fix is not an edit of the user")
+end)
+
 test("the key of a bake's job is the hash that the kernel gives the same job", function()
+  local golden = "765f75d4e2cd73eb42a8b17026510ba6913b024dcec1d413eb5ca46ddaf7bc41"
   local job = {
     op = "stretch",
     version = 3,
-    params = { warp = { { 0, 0 }, { 20, 30.5 } }, mode = "tonal", formants = false },
+    params = { warp = { 0, 1, 20, 3 }, pitch = 0, mode = "tonal", formants = false, edits = { { kind = "reverse" } } },
     inputs = { { hash = "b3:" .. string.rep("07", 32), stream = 0, from = 0, to = 960000, reverse = true } },
     output = { stream = "sound", rate = 48000 },
   }
-  eq(paw.bakes.key(job), "5b857ed715d64e01e00bd80b88e59ddfadeb410d0461c27a7fe100e137503a52", "the golden key")
+  eq(paw.bakes.key(job), golden, "the golden key")
   job.params.mode = "percussive"
-  eq(
-    paw.bakes.key(job) ~= "5b857ed715d64e01e00bd80b88e59ddfadeb410d0461c27a7fe100e137503a52",
-    true,
-    "a new value of the job gives a new key"
-  )
+  eq(paw.bakes.key(job) ~= golden, true, "a new value of the job gives a new key")
+  job.params.speed = 2
+  T.fails(function() paw.bakes.key(job) end, "speed", "a value that the operation does not have fails")
   T.fails(
-    function() paw.bakes.key({ op = "stretch", version = 1, params = {}, inputs = {}, output = { stream = "smell" } }) end,
+    function()
+      paw.bakes.key({ op = "peaks", version = 1, params = { block = 256 }, inputs = {}, output = { stream = "smell" } })
+    end,
     "smell",
     "an output that is no stream fails with a message"
   )

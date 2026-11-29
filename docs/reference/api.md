@@ -313,7 +313,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.bakes
 
 - `paw.bakes.key(job)`: The key of a bake's job, as 64 hexadecimal digits. The same job always has the same key, so a result kept with the key of its job is up to date while the key of the job is the same.
-- `paw.bakes.line(bake)`: One line of `:bakes`: the state, what the bake makes, and why.
+- `paw.bakes.line(bake)`: One line of `:bakes`: the state, what the bake makes, and why. A bake whose kept result was made from other bytes of its file says so.
 - `paw.bakes.list()`: Each bake that paw makes or keeps: what it makes, its state, why it is wanted, how far it is and the key of its job. The ones at work first.
 - `paw.bakes.retry()`: Make again the bakes that failed. Returns how many failed.
 - `paw.bakes.run()`: Let the bakes that wait for the first edit start now. Returns how many waited.
