@@ -817,10 +817,11 @@ impl<'t> Cursor<'t> {
             }
             self.at += 1;
             if let Some(value) = self.value(diagnostics, true) {
+                let end = self.tokens[self.at - 1].span.end;
                 fields.push(Field {
                     key,
                     value,
-                    span: Spanned(token.span),
+                    span: Spanned(Span { end, ..token.span }),
                 });
             }
         }

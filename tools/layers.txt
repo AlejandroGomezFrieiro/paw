@@ -103,7 +103,11 @@ paw.controls
 paw.params
 paw.device_presets
 paw.fx
+paw.chain_lint
 paw.chain
+paw.chain_test
+paw.chain_cli
+paw.chain_templates
 paw.midifile
 paw.formats
 paw.harmony

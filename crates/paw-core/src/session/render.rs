@@ -460,6 +460,8 @@ struct Plan {
     stops: Vec<u64>,
     ask: std::sync::mpsc::Sender<usize>,
     answered: std::sync::mpsc::Receiver<()>,
+    /// The engine's slot of each device of the render.
+    devices: Vec<(Id, paw_engine::DeviceSlot)>,
 }
 
 struct Encode {
@@ -579,6 +581,8 @@ impl Session {
 
         let mut built = self.build_render_engine(project, sample_rate, opts)?;
         let stops = self.start_render_engine(&mut built, project, opts, sample_rate);
+        let mut devices: Vec<(Id, paw_engine::DeviceSlot)> = built.mapper_devices.iter().map(|(id, slot)| (*id, *slot)).collect();
+        devices.sort_unstable_by_key(|(id, _)| *id);
         let BuiltEngine { engine, handle, live, latency, unchanged, .. } = built;
         // A plugin that loads in the background (a model) is given time
         // to be ready before the first frame.
@@ -614,6 +618,7 @@ impl Session {
             }),
             tags: opts.tags.clone(),
             cover,
+            devices,
         };
         let ended = Arc::new(AtomicBool::new(false));
         let end = Ended { ended: ended.clone(), bell: plan.bell.clone() };
@@ -1058,6 +1063,9 @@ struct Pass {
     device_blocks: (u64, u64),
     /// Integrated loudness of what was played, when it was measured.
     loudness: Option<f64>,
+    /// The devices that the engine silenced, each with why: `panicked`
+    /// or `not_finite` (it put out NaN or infinity).
+    silenced: Vec<(Id, &'static str)>,
 }
 
 /// Play the engine through, handing every frame of output (mono or stereo
@@ -1139,7 +1147,26 @@ fn play(
         threads: engine.shared().threads(),
         device_blocks: engine.shared().device_blocks(),
         loudness: analyzer.and_then(|a| a.finish().integrated),
+        silenced: silenced(&engine, &plan.devices),
     })
+}
+
+/// The devices of `devices` that the engine silenced, each with why.
+fn silenced(engine: &Engine, devices: &[(Id, paw_engine::DeviceSlot)]) -> Vec<(Id, &'static str)> {
+    use paw_engine::guard::Fault;
+    devices
+        .iter()
+        .filter_map(|(id, slot)| {
+            let fault = engine.shared().fault(*slot, Fault::empty());
+            if fault.contains(Fault::PANICKED) {
+                Some((*id, "panicked"))
+            } else if fault.contains(Fault::NOT_FINITE) {
+                Some((*id, "not_finite"))
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 /// Ask the main thread to give the state of stop `at`, and wait until the
@@ -1247,6 +1274,7 @@ fn write(engine: Engine, plan: &Plan, part: &OwnFile, raw: &OwnFile) -> Result<V
         "loudness": pass.loudness.map(|l| l + paw_engine::gain_to_db(gain)),
         // Samples that came out NaN or infinite, which the file holds as 0 or full scale.
         "nonfinite": pass.nonfinite,
+        "silenced": pass.silenced.iter().map(|(device, reason)| json!({"device": device, "reason": reason})).collect::<Vec<_>>(),
         // Wall-clock time of the render loop, and of the engine alone
         // (without encoding and writing the file), in milliseconds.
         "elapsed": pass.elapsed, "processing": pass.processing,

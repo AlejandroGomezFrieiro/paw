@@ -186,6 +186,37 @@ pub struct Kind {
     /// differ.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub converts: bool,
+    /// What the kind does to the sound, as far as the lints need to know.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub traits: Vec<Trait>,
+    /// The keys of the parameters that a line of the kind must set to
+    /// work, such as the inputs of a template. A line without one gets the
+    /// lint L008.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fill: Vec<String>,
+}
+
+/// A fact about a kind that a lint reads. A word that this crate does not
+/// know reads as [`Trait::Other`], so a newer host still loads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Trait {
+    /// Lets the sound through only above a level: a gate or an expander.
+    Gate,
+    /// Adds harmonics and noise: a saturation, a distortion, an amp.
+    Distortion,
+    /// Holds the peaks under a ceiling.
+    Limiter,
+    /// Reads the sound before it plays it, and so delays it.
+    Lookahead,
+    #[serde(other)]
+    Other,
+}
+
+impl Kind {
+    pub fn has(&self, word: Trait) -> bool {
+        self.traits.contains(&word)
+    }
 }
 
 /// A kind of split: a container that splits the signal into branches.
@@ -202,6 +233,11 @@ pub struct SplitKind {
     /// The parameters of each branch, on its `|` line.
     #[serde(default)]
     pub branch_params: Vec<Param>,
+    /// The key of the branch parameter that sets the level of a branch,
+    /// for a split that adds its branches together. None for a split that
+    /// does not add them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sum: Option<String>,
 }
 
 /// A range of counts, both ends included.

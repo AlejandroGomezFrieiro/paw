@@ -20,6 +20,25 @@ language, which needs nothing else of paw.
 | `paw doctor [options]` | Checks the audio, MIDI, plugins and environment, and prints a report. |
 | `paw clip cat <file.midi2>` | Prints a MIDI 2.0 clip file as text, one note to a line. Git uses it to show the changes of project folders. |
 | `paw chain schema [options]` | Prints paw's schema of the [chain language](chain-language.md) as JSON: the kinds of stream and the nodes of a part, each kind of device that paw has after it starts, with your plugins and the Lua devices of your extensions, and each kind of split and modulator. `--clean` leaves out your extensions, and `--no-plugins` leaves out your plugins. The [schema format](chain-schema.md) gives each field. |
+| `paw chain check <file>` | Prints each error of a chain file: a line that does not parse, or a kind, a parameter or a value that paw's schema does not take. It ends with code 1 when the file has an error. `-` reads the standard input. |
+| `paw chain lint <file>` | Prints each error, warning and hint of a chain file, with the [lints](chain-language.md#lints) of paw and of your extensions. It ends with code 1 when the file has an error or a warning. |
+| `paw chain fmt <file> [--check]` | Prints the file in its one layout. With `--check`, it prints nothing and ends with code 1 when the file is not in that layout. |
+| `paw chain test <file>` | Runs the checks of the `checks` block of a chain file. paw makes a part with a clip of a test signal, puts the chain on it, renders the part offline, and prints each check with the value that it measured. It ends with code 1 when a check fails, when the sound out of the chain has a sample that is not a finite number, when paw silenced a device of the chain, or when the file has an error. See [the checks that paw measures](#the-checks-that-paw-measures). |
+| `paw chain print <project> <part>` | Prints the chain of a part as text: each device with its id, and the `rev` of the chain in the header. The part is its name or its number from 1. |
+| `paw chain apply <project> <part> <file> [--dry-run] [--force]` | Applies a chain file to a part as one undo step, saves the project, and prints each change, such as `changed #5 ratio 4 to 6`. A file with an error changes nothing. A file printed before the chain changed again (its `rev` is old) changes nothing unless you give `--force`. `--dry-run` prints what would change and changes nothing. |
+
+Each verb of `paw chain` takes `--clean`, `--no-plugins`, `--config <dir>` and `--json`. With `--json`, it prints its result as one JSON object. For `check`, `lint` and `fmt`, the object has `diagnostics`: each one has `line`, `column`, `end_line`, `end_column`, `code`, `severity`, `message` and, when the lint has one, a `fix` with its `title` and `edits`. For `apply`, the object has `applied`, `refused`, `stale`, `changes`, `diagnostics`, `rev` and `message`.
+For `test`, it has `passed`, `results` (each with `line`, `text`, `measured`, `unit`, `passed` and `message`), `diagnostics` and `message`.
+
+### The checks that paw measures
+
+| Check | What paw measures |
+| --- | --- |
+| `latency <= 6ms` | The latency of the chain, from the delays that its devices report. |
+| `gain pink -20dB = 0dB +- 1dB` | The level of the part with the chain, less its level with no devices, for a test signal. The signal is `pink` noise or a `sine` at 1 kHz, at the level that the check names (in dB, the power of the signal). It is pink noise at -20 dB when the check names none. |
+| `peak <= -1dB` | The loudest sample out of the chain, for a test signal as for `gain`. |
+
+A tolerance after `+-` widens each comparison. paw also renders pink noise at -20 dB once, with or without checks, and the test fails when the chain puts out a sample that is not a finite number, or when paw silenced a device of the chain because it crashed or put out such a sample. paw gives three chain templates of built-in devices, each with checks: `vocal.chain`, `drum-bus.chain` and `master-safety.chain`. They are in the template store as the kind `chain`.
 
 | Option | Effect |
 | --- | --- |
@@ -138,6 +157,22 @@ paw ctl --connect studio:7700 --token-file studio.token cmd transport.toggle
 | `--stdio` | Does nothing, because the server always talks over stdin and stdout. Some editors give it. |
 
 The `initializationOptions` of the editor come before these options. Without a schema, the server checks only the grammar.
+
+## The chain command
+
+`chain` checks, lints and formats files of the [chain language](chain-language.md) against the schema of any host, with no host running. The [README of the crate](../../crates/chain-cli/README.md) gives each verb and option.
+
+| Use | Effect |
+| --- | --- |
+| `chain check <file> [options]` | Prints each error of the file. It ends with code 1 when the file has an error. |
+| `chain lint <file> [options]` | Prints each error, warning and hint, with the lints. It ends with code 1 when the file has an error or a warning. |
+| `chain fmt <file> [--check] [options]` | Prints the file in its one layout, or with `--check` fails when the file is not in it. |
+
+| Option | Effect |
+| --- | --- |
+| `--schema <file>` | The [schema](chain-schema.md) of the host, as a JSON file. Without it, `chain` reads the file that `CHAIN_SCHEMA` names. |
+| `--schema-command <command>` | A program and its arguments, in one word, that prints the schema, for example `"paw chain schema"`. |
+| `--json` | Prints the result as one JSON object, as `paw chain` does. |
 
 ## Environment variables
 

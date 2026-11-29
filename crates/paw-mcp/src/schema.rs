@@ -60,7 +60,7 @@ fn plain(schema: &Value) -> Value {
 
 /// Tools that change the project: each is one undo step, and any of them may
 /// be a step of a `batch`.
-pub(crate) const BATCHABLE: [&str; 12] = [
+pub(crate) const BATCHABLE: [&str; 13] = [
     "add_part",
     "set_part",
     "add_clip",
@@ -73,6 +73,7 @@ pub(crate) const BATCHABLE: [&str; 12] = [
     "duplicate_clip",
     "repeat_bars",
     "remove",
+    "chain_apply",
 ];
 
 pub(crate) const UNDO: &str =

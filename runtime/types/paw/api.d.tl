@@ -29,12 +29,15 @@ local record api
    canvas_export: function(path: string, format: string, pages: {types.CanvasPage}, scale?: number)
    canvas_image: function(bytes: string, w?: integer, h?: integer, format?: string): string, integer, integer
    canvas_pixels: function(key: string): types.PictureBlob
+   chain_apply: function(owner: types.ChainOwner, text: string, opts?: types.ChainApplyOptions): types.ChainApplied
    chain_branch_add: function(owner: types.ChainOwner, split: integer, opts?: types.ChainBranchOptions): integer
+   chain_format: function(text: string): string, {types.ChainDiagnostic}
    chain_get: function(owner: types.ChainOwner): types.Chain
    chain_kind_define: function(name: string, spec: types.SplitKindSpec, by?: string)
    chain_kinds: function(): {string}
    chain_kinds_unload: function(by: string): integer
    chain_link: function(owner: types.ChainOwner, source: integer, device: integer, param: string, depth?: number)
+   chain_lint: function(text: string): types.ChainLinted
    chain_macro_add: function(owner: types.ChainOwner, split: integer, name: string): integer
    chain_meters: function(owner: types.ChainOwner): types.ChainMeters
    chain_mod_bake: function(owner: types.ChainOwner, device: integer, param: string, from: number, to: number, source?: integer)
@@ -47,6 +50,7 @@ local record api
    chain_split_add: function(owner: types.ChainOwner, kind: string, to?: types.ChainPlace, opts?: types.ChainWrapOptions): integer
    chain_tap: function(owner: types.ChainOwner, device: integer, from: integer | string)
    chain_tap_sources: function(owner: types.ChainOwner, device: integer): {integer}
+   chain_text: function(owner: types.ChainOwner): string
    chain_unwrap: function(owner: types.ChainOwner, split: integer, keep?: integer): integer
    chain_wrap: function(owner: types.ChainOwner, nodes: {integer}, kind: string, opts?: types.ChainWrapOptions): integer
    chain_write: function(part: integer, file: string): {string}

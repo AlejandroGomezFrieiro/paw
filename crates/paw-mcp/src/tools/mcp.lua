@@ -1108,6 +1108,27 @@ function T.device(a)
   return { device = v }
 end
 
+function T.chain_read(a)
+  local part = part_id(a.part)
+  return { part = part, text = api.chain_text({ part = part }) }
+end
+
+function T.chain_check(a) return { diagnostics = paw.chain.lint.run(a.text) } end
+
+function T.chain_apply(a)
+  local part = part_id(a.part)
+  local r = api.chain_apply({ part = part }, a.text, { dry_run = a.dry_run, force = a.force })
+  if r.refused then
+    local lines = { r.message }
+    for _, d in ipairs(r.diagnostics) do
+      if d.severity == "error" then lines[#lines + 1] = ("%d:%d %s: %s"):format(d.line, d.column, d.code, d.message) end
+    end
+    fail(table.concat(lines, "\n"))
+  end
+  paw.chain.say(r.message)
+  return { part = part, chain = r }
+end
+
 function T.find_devices(a)
   local found = search(a.query, a.format)
   local out, limit = {}, a.limit or 25
@@ -1480,6 +1501,7 @@ local writes = {
   mark = true,
   duplicate_clip = true,
   repeat_bars = true,
+  chain_apply = true,
   batch = true,
   command = true,
   keys = true,

@@ -13,7 +13,8 @@ strip #1 "Gtr"
 
 ## What the server does
 
-- **Diagnostics.** Each time a text opens or changes, the server sends the errors of the grammar and, with a schema, the errors of the check: an unknown kind or parameter, a value of the wrong type, unit or range, and the other codes of the [reference page](https://github.com/AlejandroGomezFrieiro/custom_daw/blob/main/docs/reference/chain-language.md).
+- **Diagnostics.** Each time a text opens or changes, the server sends the errors of the grammar and, with a schema, the errors of the check and the warnings and hints of the lints: an unknown kind or parameter, a value of the wrong type, unit or range, and the other codes of the [reference page](https://github.com/AlejandroGomezFrieiro/custom_daw/blob/main/docs/reference/chain-language.md).
+- **Fixes.** A lint with a fix is a quick fix (a code action) on its line: for example, a field at its default value goes, and a layer of two equal branches gets -6 dB on each.
 - **Formatting.** The server writes the text in its one layout, with the fields in the order of the schema and no field at its default. It keeps the comments, and it leaves a text with an error as it is.
 - **Completion.** At the start of a line, the server offers the kinds of the schema, or the roles of a node line at the top level of a part. After a kind, it offers the parameters that the line does not have yet, and after `=`, the choices of a parameter or `on` and `off`. After an arrow, and in an outside end `@"`, it offers the lanes and outside ends of the context.
 - **Hover.** On a kind, the server shows its parameters. On a parameter, it shows the type, the unit, the range and the default. On a port of a wire, it shows its stream.

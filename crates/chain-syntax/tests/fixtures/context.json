@@ -15,6 +15,7 @@
   "outside": [
     { "path": "Strings/Violin I/Notes", "stream": "midi" },
     { "path": "Drums/Kick", "stream": "audio" },
+    { "path": "Drums/Snare", "stream": "audio", "silent": true },
     { "path": "Strings/Bus", "node": "bus" }
   ]
 }

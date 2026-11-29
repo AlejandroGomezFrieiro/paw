@@ -300,8 +300,8 @@ fn quote(out: &mut String, text: &str) {
     out.push('"');
 }
 
-/// A value as the printer writes it, for a message.
-pub(crate) fn value_text(value: &Value) -> String {
+/// One value as the printer writes it: `4kHz`, `on`, `"Lead vox"`.
+pub fn value_text(value: &Value) -> String {
     let mut printer = Printer { out: String::new() };
     printer.value(value, false);
     printer.out

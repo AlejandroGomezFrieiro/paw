@@ -114,7 +114,7 @@ fn a_canonical_chain_parses_checks_and_formats_to_itself() {
     assert_eq!(
         report,
         [
-            "13:5: warning W301: `clap:com.example.sat` is not installed: its fields stay as they are written, with no check"
+            "13:5: warning L009: `clap:com.example.sat` is not installed: its fields stay as they are written, with no check"
         ]
     );
     assert_eq!(format(BUS).as_deref(), Ok(BUS));

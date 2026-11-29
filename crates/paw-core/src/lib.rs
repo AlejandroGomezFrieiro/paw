@@ -27,6 +27,7 @@ mod api_schema;
 mod attr_map;
 mod bake;
 mod chain_schema;
+mod chain_text;
 mod codec;
 mod doorbell;
 mod edits;

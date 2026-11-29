@@ -275,9 +275,10 @@
           # The language server of the chain language (crates/chain-lsp)
           # needs nothing of paw, so it has no wrapper. extensions/chainlsp
           # finds it on the PATH.
-          if [ -e ${programs}/bin/chain-lsp ]; then
-            ln -s ${programs}/bin/chain-lsp $out/bin/chain-lsp
-          fi
+          for bin in chain-lsp chain; do
+            [ -e ${programs}/bin/$bin ] || continue
+            ln -s ${programs}/bin/$bin $out/bin/$bin
+          done
         '';
         # The extensions as packages, and the program with some of them:
         # `paw.withExtensions (exts: [ exts.utau ])`.
@@ -675,6 +676,7 @@
         paw-mcp = only pkgs "paw-mcp";
         # The language server of the chain language, for any editor.
         chain-lsp = only pkgs "chain-lsp";
+        chain = only pkgs "chain";
         paw-utau = pawUtau pkgs;
         utau-engine = (extensionsFor pkgs).utau.engine;
         # extensions/sampler's plugin and command, on their own.
