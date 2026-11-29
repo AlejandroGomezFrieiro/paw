@@ -249,6 +249,8 @@ After each import or export, paw lists the following items.
     rate and pitch shift of MIDI items
   - take pan, polarity and channel modes, take envelopes and stretch
     markers
+  - key changes (a REAPER project has none, and a key signature inside a
+    MIDI item is a text event that paw does not read)
   - sysex and text events, muted MIDI notes and muted controller events,
     controllers on MIDI channels other than 1 (they play on channel 1)
   - envelopes other than volume, pan and plugin parameters (width, mute,
@@ -263,6 +265,7 @@ After each import or export, paw lists the following items.
   - LV2 state other than control ports, offline plugins, the volume of
     MIDI items
 - paw to REAPER:
+  - the key changes of the project (a REAPER project has no place for them)
   - built-in devices (`synth`, `drums`, `gain`, `delay`) and other devices
     that are not plugins, and their automation
   - VST3 plugins added in paw (paw does not know the id of REAPER for them)
@@ -334,7 +337,9 @@ After each import or export, paw lists the following items.
   - send pan, sends that are off
   - the clip launcher (scenes and their clips)
   - the master of the file, when merged
+  - key changes (the format has none)
 - paw to DAWproject:
+  - the key changes of the project (the format has none)
   - the class id of a VST3 plugin that is not installed here and did not
     come from a DAWproject file (a DAW finds the plugin by its name)
   - the pitch of audio clips, warp markers, the tension of smooth curves
@@ -356,6 +361,22 @@ the parameter in the device (the first is 0).
 When paw reads a file, it finds a parameter by the id of the plugin
 first, then by its name. See
 [Device parameters](../../docs/reference/device-parameters.md).
+
+### Key changes
+
+paw keeps the key changes of a song beside its marks. Each format keeps
+them as follows.
+
+| Format | Import | Export |
+| --- | --- | --- |
+| MIDI file (`paw.midifile`, which this extension also uses to read `.mid` sources) | Each key signature (the meta event `FF 59`) becomes a key change | Each key change of a major or minor key becomes a key signature. paw counts the other keys as left out |
+| REAPER project | None. The format has no key change | None |
+| DAWproject | None. The format has no key change | None |
+
+The `key` field of a note in the schema of DAWproject is a pitch, so it
+is not a key change. paw writes no field for a key change in a format that
+has none, so a round trip through RPP or DAWproject loses the key changes.
+To keep them, export a MIDI file.
 
 ### Tests
 
