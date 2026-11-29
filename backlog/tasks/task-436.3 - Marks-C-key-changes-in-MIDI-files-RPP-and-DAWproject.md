@@ -1,9 +1,10 @@
 ---
 id: TASK-436.3
 title: 'Marks C: key changes in MIDI files, RPP and DAWproject'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T15:32:00Z'
+updated_date: '2026-11-29T19:08:00Z'
 labels:
   - agent:worker
   - marks
@@ -38,3 +39,15 @@ Bundle of TASK-436. Design: backlog/docs/designs/marks.md, part "6.3 Ticket C". 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-29: an agent builds this on branch task-436.3-*.
+
+2026-11-29: the worker reports both criteria met (commit a4435502): MIDI FF 59 key signatures import and export with a round-trip test; RPP and DAWproject have no key change field, and the interop README says so. In review.
+
+2026-11-29 review: sent back. The export folds sharps into -5..6, so 6 and 7 sharps or flats change on a round trip (Gb major exports as F# major). Fix with the name tables and a round-trip test of -7..7 in both modes; also assert that an import is one undo step.
+
+2026-11-29: the fix is in (e1943797): names go back to their own signature through the tables of key_name_of; a round-trip test of -7..7 in both modes; the import is one undo step, asserted. The orchestrator checked the fix; merge checks run.
+<!-- SECTION:NOTES:END -->

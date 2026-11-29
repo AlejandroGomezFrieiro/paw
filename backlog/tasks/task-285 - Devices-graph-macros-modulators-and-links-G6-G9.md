@@ -4,7 +4,7 @@ title: 'Devices graph: macros, modulators and links (G6, G9)'
 status: Done
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-29T18:05:00Z'
+updated_date: '2026-11-29T18:13:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -12,6 +12,9 @@ dependencies:
   - TASK-280
   - TASK-282
   - TASK-301
+references:
+  - >-
+    architecture/decisions/0056-modulation-runs-in-the-plan-and-adds-to-a-base.md
 documentation:
   - backlog/docs/designs/devices-graph.md
 priority: medium

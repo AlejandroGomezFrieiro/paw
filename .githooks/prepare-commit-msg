@@ -1,0 +1,14 @@
+#!/bin/sh
+# A merge of a branch task-<id>-<slug> gets the subject that tools/board-sync.sh
+# reads, "Merge TASK-<id>: <subject of the branch's last commit>", in place of
+# git's default subject. A subject given with -m stays as it is.
+msg=$1 source=${2:-}
+[ "$source" = merge ] || exit 0
+first=$(head -1 "$msg")
+branch=$(printf '%s\n' "$first" | sed -n "s/^Merge branch '\(task-[^']*\)'.*/\1/p")
+[ -n "$branch" ] || exit 0
+id=$(printf '%s\n' "$branch" | sed -n 's/^task-\([0-9][0-9.]*[0-9]\)-.*/\1/p; s/^task-\([0-9]\)-.*/\1/p' | head -1)
+[ -n "$id" ] || exit 0
+subject=$(git log -1 --format=%s MERGE_HEAD 2> /dev/null) || exit 0
+rest=$(tail -n +2 "$msg")
+printf 'Merge TASK-%s: %s\n%s\n' "$id" "$subject" "$rest" > "$msg"

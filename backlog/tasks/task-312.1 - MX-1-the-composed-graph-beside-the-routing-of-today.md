@@ -4,13 +4,15 @@ title: 'MX-1: the composed graph beside the routing of today'
 status: Done
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-29T18:05:00Z'
+updated_date: '2026-11-29T18:13:00Z'
 labels:
   - agent:builder
   - mix
   - bundle
 milestone: m-17
 dependencies: []
+references:
+  - architecture/decisions/0059-a-port-of-the-part-graph-is-a-closed-enum.md
 parent_task_id: TASK-312
 priority: high
 ordinal: 504000

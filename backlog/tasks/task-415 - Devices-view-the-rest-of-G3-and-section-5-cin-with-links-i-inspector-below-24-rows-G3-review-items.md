@@ -3,14 +3,17 @@ id: TASK-415
 title: >-
   Devices view: the rest of G3 and section 5 (cin with links, \i, inspector
   below 24 rows, G3 review items)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T09:02:00Z'
-updated_date: '2026-11-29T17:44:00Z'
+updated_date: '2026-11-29T18:36:00Z'
 labels:
   - agent:builder
 milestone: m-16
 dependencies: []
+references:
+  - >-
+    architecture/decisions/0066-the-inspector-floats-below-24-rows-and-pin-is-of-the-part.md
 priority: medium
 ordinal: 594000
 ---
@@ -37,4 +40,6 @@ Left from TASK-283 (2026-11-29). cin that keeps the macro links; \i; the inspect
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-29: built, waiting for the merge (behind the merge chain).
+
+Merged on main in ea2e4f25 (2026-11-29).
 <!-- SECTION:NOTES:END -->

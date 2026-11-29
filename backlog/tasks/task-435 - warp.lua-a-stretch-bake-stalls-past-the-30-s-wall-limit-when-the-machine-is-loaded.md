@@ -3,10 +3,10 @@ id: TASK-435
 title: >-
   warp.lua: a stretch bake stalls past the 30 s wall limit when the machine is
   loaded
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T14:37:00Z'
-updated_date: '2026-11-29T17:44:00Z'
+updated_date: '2026-11-29T18:36:00Z'
 labels:
   - agent:worker
   - test
@@ -39,4 +39,6 @@ In a full suite at load average 86, 'a long stretched clip is heard at once' (te
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-29: built, waiting for the merge (behind the merge chain).
+
+Merged on main in f67978a0 (2026-11-29).
 <!-- SECTION:NOTES:END -->

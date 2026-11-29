@@ -6,13 +6,15 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-29T13:47:00Z'
-updated_date: '2026-11-29T18:05:00Z'
+updated_date: '2026-11-29T18:13:00Z'
 labels:
   - agent:builder
   - nest
   - racks
 milestone: m-10
 dependencies: []
+references:
+  - architecture/decisions/0061-a-part-from-outside-has-a-stable-id.md
 priority: high
 ordinal: 523000
 ---

@@ -3,15 +3,18 @@ id: TASK-436.1
 title: >-
   Marks A: typed marks, regions and key changes in the kernel, with the
   converter of meta.markers
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T15:32:00Z'
-updated_date: '2026-11-29T17:44:00Z'
+updated_date: '2026-11-29T18:36:00Z'
 labels:
   - agent:builder
   - marks
 milestone: m-10
 dependencies: []
+references:
+  - >-
+    architecture/decisions/0058-a-mark-is-a-place-in-the-song-and-the-project-saves-it.md
 parent_task_id: TASK-436
 priority: high
 ordinal: 524000
@@ -51,4 +54,6 @@ Bundle of TASK-436. Design: backlog/docs/designs/marks.md, part "6.1 Ticket A". 
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-29: built, waiting for the merge (behind the merge chain).
+
+Merged on main in f801af71 (2026-11-29).
 <!-- SECTION:NOTES:END -->

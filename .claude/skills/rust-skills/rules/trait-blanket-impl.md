@@ -6,6 +6,8 @@
 
 A blanket impl extends an entire class of types at once without touching each one individually. The standard library uses this pervasively: `ToString` is blanket-implemented for every `T: Display`, so any type that implements `Display` automatically gets `.to_string()`. This avoids repetitive boilerplate and keeps extension traits composable. The trade-off is coherence: Rust's orphan rules allow at most one applicable impl per type, so a blanket impl can conflict with a more specific one if not designed carefully. Adding a blanket impl is also a **semver-breaking change** if it could overlap with impls that downstream crates provide.
 
+A wrapper can implement the trait of the value that it wraps and add one behavior around each call (a meter, a limit, a log): the Decorator pattern. Keep the wrapper generic over the inner type (`struct Metered<D: Device>(D)`) so that the calls inline, and use `Box<dyn Device>` inside it only when the inner type is chosen at run time.
+
 ## Bad
 
 ```rust

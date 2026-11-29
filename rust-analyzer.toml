@@ -1,0 +1,5 @@
+[check]
+extraArgs = ["--exclude", "paw-gui"]
+
+[files]
+exclude = ["crates/paw-gui", "target"]
