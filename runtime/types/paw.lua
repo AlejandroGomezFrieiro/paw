@@ -5202,10 +5202,12 @@ function paw.keymap.search(text, dir) end
 function paw.keymap.search_next(dir, n) end
 
 --- The region selected in the focused view, or nil outside visual mode. It
---- goes from the cursor to the start of the selection. Both ends are
---- included when the view tells the size of the item under the cursor
---- (`grid.extent`). A selection that did not grow covers the cell of the
---- cursor (`grid.cell`), or one grid step.
+--- goes from the cursor to the start of the selection. The cell of the
+--- later end is included, as Vim includes the character under the cursor:
+--- the region ends at the end of that cell (`grid.cell`), or one grid step
+--- later. When the view tells the size of the item there (`grid.extent`),
+--- the region ends at the later of the two. A text object that the cursor
+--- has not left ends the region where the object ends.
 --- While a command runs with `:'<,'>`, it is the selection that the command names.
 function paw.keymap.selection() end
 

@@ -54,8 +54,8 @@ some parts, and `V` selects whole parts, as Vim selects whole lines.]],
   at = function() paw.cursor.set_part(paw.part("Drums")) end,
   steps = {
     {
-      say = "Press `v` to start a selection, and the status line shows VISUAL. Then press `W` to extend the selection over the first bar.",
-      keys = { "v", "W" },
+      say = "Press `v` to start a selection, and the status line shows VISUAL. Then press `3l` to extend the selection over the four beats of the first bar. The selection includes the beat under the cursor, as Vim includes the character under it.",
+      keys = { "v", "3l" },
       check = function()
         local s = paw.keymap.selection()
         return s and s.kind == "char" and s.c0 == 0 and s.c1 == 4

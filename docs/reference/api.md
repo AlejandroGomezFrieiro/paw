@@ -1219,7 +1219,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.keymap.scopes()`: Where paw finds mappings, first to last. First comes the part of the focused view that has the cursor, if the view has such parts (`view:subscope()`). For example, "arrange.lane" on an automation lane row, or a list of parts, the first part first. Then comes the view, then all views.
 - `paw.keymap.search(text, dir)`: Search the focused view for `text`, forward (`dir` 1) or back (-1).
 - `paw.keymap.search_next(dir, n)`: Move to the next (`dir` 1) or previous (-1) thing in the focused view that matches the last search. Views say what matches through `grid.search`.
-- `paw.keymap.selection()`: The region selected in the focused view, or nil outside visual mode. It goes from the cursor to the start of the selection. Both ends are included when the view tells the size of the item under the cursor (`grid.extent`). A selection that did not grow covers the cell of the cursor (`grid.cell`), or one grid step. While a command runs with `:'<,'>`, it is the selection that the command names.
+- `paw.keymap.selection()`: The region selected in the focused view, or nil outside visual mode. It goes from the cursor to the start of the selection. The cell of the later end is included, as Vim includes the character under the cursor: the region ends at the end of that cell (`grid.cell`), or one grid step later. When the view tells the size of the item there (`grid.extent`), the region ends at the later of the two. A text object that the cursor has not left ends the region where the object ends. While a command runs with `:'<,'>`, it is the selection that the command names.
 - `paw.keymap.set(lhs, rhs, opts)`: Map keys.
 
   ```lua

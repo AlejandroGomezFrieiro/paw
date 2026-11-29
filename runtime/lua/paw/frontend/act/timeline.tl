@@ -139,8 +139,9 @@ function A.ruler_click(beat: number)
 end
 
 --- Drag across empty lanes: select that stretch of time on those parts,
---- as visual mode does, for the keys and the menu to act on. Rows are
---- places in the part list, from 1.
+--- as visual mode does, for the keys and the menu to act on. The stretch
+--- ends at `beat1`, the end not included: the cursor stands on its last
+--- step. Rows are places in the part list, from 1.
 function A.select_range(row0: integer, beat0: number, row1: integer, beat1: number)
   local parts = paw.groups.rows()
   if #parts == 0 then
@@ -152,5 +153,6 @@ function A.select_range(row0: integer, beat0: number, row1: integer, beat1: numb
   paw.cursor.set_beat(snap(math.min(beat0, beat1)))
   paw.keymap.visual_start("v")
   paw.cursor.set_part(parts[clamp(row1, 1, #parts) as integer])
-  paw.cursor.set_beat(snap(math.max(beat0, beat1)))
+  local first, last = snap(math.min(beat0, beat1)), snap(math.max(beat0, beat1))
+  paw.cursor.set_beat(math.max(first, last - timegrid.step()))
 end

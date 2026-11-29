@@ -293,7 +293,7 @@ test("a visual block over two parts and four bars, then zf, draws one cell; the 
   local open = render("block-open")
   local edits = api.project_get().edits
   local before = screen()
-  keys("<C-v>j16lzf")
+  keys("<C-v>j15lzf")
   local f = paw.folds.list()[1]
   eq({ f.kind, #f.parts, f.from, f.to, f.closed }, { "range", 2, 16, 32, true }, "a closed block of two parts")
   local text = screen()
@@ -327,7 +327,7 @@ local function quartet()
   paw.flush()
   api.undo_checkpoint()
   paw.opt.zoom, paw.opt.grid, paw.opt.part_height = 2, 4, 3
-  keys("j<C-v>j4lzf")
+  keys("j<C-v>j3lzf")
 end
 
 local function on() return api.part_get(paw.cursor.part_id()).name .. " " .. paw.cursor.beat end

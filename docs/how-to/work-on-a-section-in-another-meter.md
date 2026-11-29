@@ -21,7 +21,7 @@ eight bars of 6/8 and not eight bars of 4/4.
 ## Make a region over the section
 
 1. Type `17|` to go to bar 17.
-2. Press `v`, then `8W`, to select the eight bars.
+2. Press `v`, then `8ib`, to select the eight bars.
 3. Press `<Space>rn` and type `Bridge`. The message says that the region
    starts at bar 17 and is 24 beats long.
 

@@ -148,6 +148,7 @@ local record VisualObject
   col: number
   at_row: number
   at_col: number
+  finish: number
 end
 
 --- A selection: its `kind` ("v" a range of time, "V" whole rows, "b" a
@@ -1184,7 +1185,9 @@ function M.visual_restore()
   if not (g and last and last.view == paw.ui.focused) then
     return
   end
-  M.visual = {kind = last.kind, row = last.row, col = last.col, view = last.view, region = last.region}
+  M.visual = {
+    kind = last.kind, row = last.row, col = last.col, view = last.view, region = last.region, object = last.object
+  }
   g.set(last.cursor_row, last.cursor_col)
   M.set_mode("x")
 end
@@ -1213,18 +1216,21 @@ local function selected(v: Visual, g: Grid, row: number, col: number): Region
   end
   local out = region(v.row, v.col, row, col, v.kind == "V" and "line" or v.kind == "b" and "block" or "char")
   out.visual = true
-  -- A view whose cursor stands on things that last (a note in the score)
-  -- says where the one at the later end ends: it is selected too.
-  if g.extent and out.kind ~= "line" then
-    local last_row = col >= v.col and row or v.row
-    out.c1 = math.max(out.c1, g.extent(last_row, out.c1) or out.c1)
-  end
-  -- A selection that did not grow is the cell of the cursor: up to the
-  -- next line of a view's grid (`grid.cell`), else one step.
-  if out.c1 - out.c0 < 1e-9 then
-    local finish = g.cell and g.cell(out.c0)
-    out.c1 = finish and finish > out.c0 and finish or out.c0 + g.step()
-    out.unstretched = true
+  if out.kind ~= "line" then
+    local later = math.max(v.col, col)
+    local made = v.object
+    if made and row == made.at_row and col == made.at_col then
+      out.c1, out.object = math.max(later, made.finish), true
+    else
+      local finish = g.cell and g.cell(later)
+      out.c1 = finish and finish > later and finish or later + g.step()
+      -- A view whose cursor stands on things that last (a note in the
+      -- score) says where the one at the later end ends: it is selected too.
+      if g.extent then
+        local last_row = col >= v.col and row or v.row
+        out.c1 = math.max(out.c1, g.extent(last_row, later) or out.c1)
+      end
+    end
   end
   return out
 end
@@ -1232,10 +1238,12 @@ end
 local ranged: Region -- the region `:'<,'>` names while its command runs
 
 --- The region selected in the focused view, or nil outside visual mode. It
---- goes from the cursor to the start of the selection. Both ends are
---- included when the view tells the size of the item under the cursor
---- (`grid.extent`). A selection that did not grow covers the cell of the
---- cursor (`grid.cell`), or one grid step.
+--- goes from the cursor to the start of the selection. The cell of the
+--- later end is included, as Vim includes the character under the cursor:
+--- the region ends at the end of that cell (`grid.cell`), or one grid step
+--- later. When the view tells the size of the item there (`grid.extent`),
+--- the region ends at the later of the two. A text object that the cursor
+--- has not left ends the region where the object ends.
 --- While a command runs with `:'<,'>`, it is the selection that the command names.
 function M.selection(): Region
   if ranged then
@@ -1508,10 +1516,16 @@ local function run_object(map: Map, ctx: Context, g: Grid)
   else
     M.visual.kind = "v"
   end
-  g.set(reg.r1, reg.c1)
+  g.set(reg.r1, reg.kind == "line" and reg.c1 or math.max(reg.c0, reg.c1 - g.step()))
   local at_row, at_col = g.get()
   M.visual.object = {
-    map = map, count = ctx.count or 1, row = from_row, col = from_col, at_row = at_row, at_col = at_col
+    map = map,
+    count = ctx.count or 1,
+    row = from_row,
+    col = from_col,
+    at_row = at_row,
+    at_col = at_col,
+    finish = reg.c1,
   }
 end
 

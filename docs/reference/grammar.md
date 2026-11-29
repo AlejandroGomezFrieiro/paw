@@ -138,7 +138,7 @@ Visual mode selects first, and an operator or a key then acts on the selection.
 | `gv` | Selects the last selection again. |
 | `:` | Types a command for the selection. The line starts with `'<,'>`, the name of the last selection. |
 
-A selection includes the note (or drum hit) under its far end, in the same way that the selection of Vim includes the character under the cursor.
+A selection of `v` or `Ctrl-v` includes the cell under the cursor, in the same way that the selection of Vim includes the character under the cursor. At a grid of one beat, `v15l` selects 16 beats, which are four bars of four beats, and `v15h` from beat 15 selects the same 16 beats. When the cursor is on a note (or a drum hit), the selection includes the whole note. `V` selects whole rows. A motion after an operator keeps its own end, so `d4l` deletes four steps.
 
 ## Registers
 

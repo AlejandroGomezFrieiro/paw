@@ -77,7 +77,7 @@ test("yank and paste work on clips, stretches of time and whole parts", function
   -- A stretch of time across parts.
   paw.cursor.set_part(paw.parts()[1])
   paw.cursor.set_beat(4)
-  keys("vjWy")
+  keys("vjWhy")
   local value = paw.keymap.getreg()
   eq(value.kind .. value.length .. #value.rows, "range42", "v with j selects the same stretch on two parts")
   keys("3Wk")
@@ -105,9 +105,13 @@ test("visual mode selects time, parts, and what a text object names", function()
   keys("v")
   local sel = paw.keymap.selection()
   eq(paw.keymap.mode .. sel.c0 .. "-" .. sel.c1, "x0-1", "v starts with one grid step")
-  keys("WW")
+  keys("WWh")
   sel = paw.keymap.selection()
-  eq(sel.c0 .. "-" .. sel.c1 .. " rows " .. sel.r0 .. "-" .. sel.r1, "0-8 rows 1-1", "motions stretch it")
+  eq(
+    sel.c0 .. "-" .. sel.c1 .. " rows " .. sel.r0 .. "-" .. sel.r1,
+    "0-8 rows 1-1",
+    "motions stretch it, and the cell of the cursor is in"
+  )
   keys("j")
   eq(paw.keymap.selection().r1, 2, "onto other parts too")
   keys("o")
@@ -133,13 +137,13 @@ test("visual mode selects time, parts, and what a text object names", function()
   eq(tostring(t.mute) .. tostring(other.mute), "falsetrue", "gcc is one part")
   keys("jgcck")
 
-  keys("vee<C-a>")
+  keys("veeh<C-a>")
   eq(
     melody(t:clips()[1]):sub(1, 6) .. melody(t:clips()[3]):sub(1, 6),
     "61@0+160@0+1",
     "<C-a> transposes the selected clips"
   )
-  keys("0veJ")
+  keys("0vJ")
   eq(layout(t), "a@0+4 b@4+4 c@8+4", "J needs two clips")
   keys("veeeJ")
   eq(layout(t), "a@0+12", "J joins the selected clips")
@@ -189,8 +193,8 @@ test("a transposition in the arrange view moves the notes of the selection only,
     },
     {
       typed = "vl3<C-x>",
-      keys = bar1 .. " 57@4+1 61@5+1 62@6+1 63@7+1 " .. bar3,
-      said = "moved 1 note down 3 semitones in Keys",
+      keys = bar1 .. " 57@4+1 58@5+1 62@6+1 63@7+1 " .. bar3,
+      said = "moved 2 notes down 3 semitones in Keys",
     },
   }
   for _, case in ipairs(cases) do
@@ -411,7 +415,7 @@ test("the piano roll has the same grammar for notes", function()
     { "60@0", "$", riff("60@4"), "$ is the end of the clip" },
     { "60@0", "=ie", riff("60@0", { "-62 3.1+0.3", "+62 3+0.5" }), "= snaps notes to the grid" },
     { "60@0", "yibWP", riff("60@4", bar_later, 8), "a bar pasted at the next bar, in a clip that grew" },
-    { "60@0", "ggvee<C-a>", riff("72@0", { "-60 0+0.5", "-64 0.5+0.5", "+61 0+0.5", "+65 0.5+0.5" }), "<C-a>" },
+    { "60@0", "ggve<C-a>", riff("72@0", { "-60 0+0.5", "-64 0.5+0.5", "+61 0+0.5", "+65 0.5+0.5" }), "<C-a>" },
     { "60@0", "/c5<CR>", riff("72@1"), "/ finds a note by its name" },
   }) do
     T.check_keys(riff(case[1]), case[2], case[3], case[4])

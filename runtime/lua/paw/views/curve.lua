@@ -118,14 +118,12 @@ end
 
 -- Drawing ----------------------------------------------------------------------------
 
---- The beats a region covers, as points are chosen by it: from one end to
---- the other, both included in a selection (a point is an instant), the
---- end left out after a motion, and the whole curve for whole rows.
+--- The beats a region covers, as points are chosen by it: from its start
+--- to its end, and the whole curve for whole rows. A selection ends after
+--- the cell of its later end, so a point on that end is not in it.
 local function span_of(region)
   if region.kind == "line" then return -math.huge, math.huge end
-  local c0, c1 = region.c0, region.c1
-  if region.unstretched then c1 = c0 end
-  return c0, region.visual and c1 or c1 - EPS
+  return region.c0, region.visual and region.c1 - 2 * EPS or region.c1 - EPS
 end
 
 local function in_span(q, from, to) return q.beat >= from - EPS and q.beat <= to + EPS end

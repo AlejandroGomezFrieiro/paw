@@ -384,8 +384,9 @@ local record contracts
   --- An area of a view's grid: rows `r0` to `r1`, columns `c0` to `c1`.
   --- `kind` is `char`, `line` or `block`.
   --- `visual` when a selection made it, `object` when a text object made
-  --- it, `unstretched` for a selection that a key has not moved yet, and
-  --- `clips` the clips chosen one by one in the arrange view (a set).
+  --- it, and `clips` the clips chosen one by one in the arrange view (a
+  --- set). `c1` is where the region ends, the end not included: a selection
+  --- ends after the cell of its later end.
   --- `notes` names the notes of a piano roll text object (`iv`): note ids
   --- by clip id. An operator then acts on those notes alone.
   record Region
@@ -397,7 +398,6 @@ local record contracts
     c1: number
     visual: boolean
     object: boolean
-    unstretched: boolean
     clips: {integer: boolean}
     notes: {integer: {integer: boolean}}
     --- The nodes of the devices graph that a region names outright (`im`,
