@@ -72,10 +72,6 @@ paw.lsp paw.views.pianoroll 1
 paw.lsp.subjects paw.roll_clips 1
 paw.lsp.subjects paw.views.pianoroll 1
 paw.luadev paw.views.inspector 1
-paw.markers paw.keymap 1
-paw.markers paw.pick 1
-paw.markers paw.ruler 1
-paw.markers paw.ui 1
 paw.media paw.pick 2
 paw.media paw.ui 1
 paw.midifile paw.views.pianoroll 1
@@ -93,6 +89,9 @@ paw.query paw.frontend 2
 paw.query paw.qf 2
 paw.recent paw.defaults.clips 1
 paw.recent paw.pick 1
+paw.regions paw.keymap 1
+paw.regions paw.ruler 1
+paw.regions paw.ui 1
 paw.render paw.keymap 1
 paw.render paw.ui 1
 paw.roles paw.keymap 1

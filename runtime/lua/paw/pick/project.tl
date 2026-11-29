@@ -1,4 +1,4 @@
--- More pickers: what the project holds (markers, notes, media, its text),
+-- More pickers: what the project holds (regions, notes, media, its text),
 -- its history, and what the program knows (help, extensions, the Lua API).
 -- Each has a location where it can, so that `Ctrl-v`, `Ctrl-x`, `Ctrl-t`
 -- and `Ctrl-q` work in it (see paw/pick.tl, "Keys every picker has").
@@ -16,7 +16,7 @@ local type UiModule = require("paw.ui")
 local type LayoutModule = require("paw.layout")
 local type objects = require("paw.objects")
 local type HelpModule = require("paw.help")
-local type MarkersModule = require("paw.markers")
+local type RegionsModule = require("paw.regions")
 local type QueryModule = require("paw.query")
 local type LazyModule = require("paw.lazy")
 local type GrepModule = require("paw.grep")
@@ -82,7 +82,7 @@ local record Paw is partial.Paw
   ui: UiModule
   layout: LayoutModule
   help: HelpModule
-  markers: MarkersModule
+  regions: RegionsModule
   query: QueryModule
   grep: GrepModule
   qf: QfModule
@@ -186,86 +186,67 @@ local help: contracts.PickSource<HelpModule.Tag> = {
   end,
 }
 
--- Markers and regions ----------------------------------------------------------
+-- Regions ------------------------------------------------------------------------
 
---- A picker of the markers (`kind` "marker") or of the regions ("region").
-local function marker_source(kind: string): contracts.PickSource<MarkersModule.Marker>
-  local region = kind == "region"
-  return {
-    desc = region and "Go to a region" or "Go to a marker",
-    title = region and "Regions" or "Markers",
-    empty = region and "No regions. `" .. keymap.human("<leader>rn") .. "` makes one over the selection or the loop."
-      or "No markers. `" .. keymap.human("<leader>rm") .. "` puts one at the cursor.",
-    items = function(): {MarkersModule.Marker}
-      local out: {MarkersModule.Marker} = {}
-      if region then
-        -- As a tree: each region, then the regions inside it.
-        for _, node in ipairs(paw.markers.walk()) do
-          out[#out + 1] = node.region
-        end
-        return out
-      end
-      for _, m in ipairs(paw.markers.list()) do
-        if not m.length then
-          out[#out + 1] = m
-        end
-      end
-      return out
-    end,
-    format = function(m: MarkersModule.Marker): string
-      local where = paw.time.format(m.beat)
-      local indent = ""
-      if m.length then
-        where = where .. " – " .. paw.time.format(m.beat + m.length)
-        indent = string.rep("  ", (paw.markers.depth(m.id) or 1) - 1)
-      end
-      return string.format("%-24s %s", indent .. paw.markers.label(m), where)
-    end,
-    primary = function(m: MarkersModule.Marker): string return paw.markers.label(m) end,
-    -- What is typed finds a name, not a number of the time: `Chorus 2`.
-    search = function(m: MarkersModule.Marker): string return paw.markers.label(m) end,
-    location = function(m: MarkersModule.Marker): contracts.Location
-      return {uri = A.marker(m.id), selector = {time = {m.beat, m.beat}}}
-    end,
-    on_choose = function(m: MarkersModule.Marker)
-      keymap.push_jump()
-      paw.ui.focus("arrange")
-      paw.cursor.set_beat(m.beat)
-      local arrange = paw.ui.views:get("arrange") as contracts.ArrangeView
-      if arrange.center then
-        arrange:center()
-      end
-    end,
-    delete = function(list: {MarkersModule.Marker})
-      api.undo_label(region and "Remove regions" or "Remove markers")
-      for _, m in ipairs(list) do
-        paw.markers.remove(m.id)
-      end
-    end,
-    preview = function(m: MarkersModule.Marker): {string | contracts.PageLine}
-      local lines: {string | contracts.PageLine} = {
-        {text = paw.markers.label(m), style = "Title"},
-        "",
-        (m.length and "region from " or "marker at ") .. paw.time.format(m.beat),
-      }
-      if m.length then
-        lines[#lines + 1] = string.format("to %s, %g beats", paw.time.format(m.beat + m.length), m.length)
-        -- Where it is in the tree of regions: `Song › Chorus 2 › Verse A`.
-        lines[#lines + 1] = "in Song › " .. (paw.markers.pathname(m):gsub("/", " › "))
-      end
-      -- What plays there: the clips that start within a bar of it.
-      lines[#lines + 1] = ""
-      for _, id in ipairs(api.part_list()) do
-        for _, c in ipairs(api.clip_list(id)) do
-          if c.start <= m.beat + (m.length or 0) and c.start + c.length > m.beat then
-            lines[#lines + 1] = string.format("  %-16s %s", api.part_get(id).name, c.name)
-          end
+--- A picker of the regions, as a tree: each region, then the regions inside it.
+local regions: contracts.PickSource<RegionsModule.Region> = {
+  desc = "Go to a region",
+  title = "Regions",
+  empty = "No regions. `" .. keymap.human("<leader>rn") .. "` makes one over the selection or the loop.",
+  items = function(): {RegionsModule.Region}
+    local out: {RegionsModule.Region} = {}
+    for _, node in ipairs(paw.regions.walk()) do
+      out[#out + 1] = node.region
+    end
+    return out
+  end,
+  format = function(m: RegionsModule.Region): string
+    local where = paw.time.format(m.beat) .. " – " .. paw.time.format(m.beat + m.length)
+    local indent = string.rep("  ", (paw.regions.depth(m.id) or 1) - 1)
+    return string.format("%-24s %s", indent .. paw.regions.label(m), where)
+  end,
+  primary = function(m: RegionsModule.Region): string return paw.regions.label(m) end,
+  -- What is typed finds a name, not a number of the time: `Chorus 2`.
+  search = function(m: RegionsModule.Region): string return paw.regions.label(m) end,
+  location = function(m: RegionsModule.Region): contracts.Location
+    return {uri = A.region(m.id), selector = {time = {m.beat, m.beat}}}
+  end,
+  on_choose = function(m: RegionsModule.Region)
+    keymap.push_jump()
+    paw.ui.focus("arrange")
+    paw.cursor.set_beat(m.beat)
+    local arrange = paw.ui.views:get("arrange") as contracts.ArrangeView
+    if arrange.center then
+      arrange:center()
+    end
+  end,
+  delete = function(list: {RegionsModule.Region})
+    api.undo_label("Remove regions")
+    for _, m in ipairs(list) do
+      paw.regions.remove(m.id)
+    end
+  end,
+  preview = function(m: RegionsModule.Region): {string | contracts.PageLine}
+    local lines: {string | contracts.PageLine} = {
+      {text = paw.regions.label(m), style = "Title"},
+      "",
+      "region from " .. paw.time.format(m.beat),
+      string.format("to %s, %g beats", paw.time.format(m.beat + m.length), m.length),
+      -- Where it is in the tree of regions: `Song › Chorus 2 › Verse A`.
+      "in Song › " .. (paw.regions.pathname(m):gsub("/", " › ")),
+      "",
+    }
+    -- What plays there: the clips that start within a bar of it.
+    for _, id in ipairs(api.part_list()) do
+      for _, c in ipairs(api.clip_list(id)) do
+        if c.start <= m.beat + m.length and c.start + c.length > m.beat then
+          lines[#lines + 1] = string.format("  %-16s %s", api.part_get(id).name, c.name)
         end
       end
-      return lines
-    end,
-  }
-end
+    end
+    return lines
+  end,
+}
 
 -- Notes ------------------------------------------------------------------------
 
@@ -757,8 +738,7 @@ local function add(pick: Pick, S: Sources)
   -- Heard, from the picker's own module: a sound file, or a MIDI file's first bars.
   media.audition = function(f: MediaItem): string return pick.hear_file(f.path) end
   S.help = help
-  S.markers = marker_source("marker")
-  S.regions = marker_source("region")
+  S.regions = regions
   S.notes = notes
   S.media = media
   S.grep = grep

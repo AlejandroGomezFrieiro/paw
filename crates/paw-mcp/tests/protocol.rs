@@ -315,7 +315,7 @@ fn handshake_and_tool_list() {
         "analyze_audio",
         "find",
         "diagnose",
-        "marker",
+        "mark",
         "duplicate_clip",
         "repeat_bars",
         "batch",
@@ -711,7 +711,7 @@ fn pitches_of(data: &Value) -> Vec<u64> {
 
 #[test]
 #[expect(clippy::too_many_lines, reason = "one test of a long scenario, read from top to bottom")]
-fn an_agent_composes_with_json_ids_markers_and_one_step_batches() {
+fn an_agent_composes_with_json_ids_marks_and_one_step_batches() {
     let dir = scratch("agent");
     let mut args = vec!["--spawn", "--"];
     args.extend(KERNEL_ARGS);
@@ -721,7 +721,8 @@ fn an_agent_composes_with_json_ids_markers_and_one_step_batches() {
     // Results are JSON as well as prose; empty lists are lists.
     let p = c.data("get_project", json!({}));
     assert_eq!(p["project"]["parts"], json!([]));
-    assert_eq!(p["project"]["markers"], json!([]));
+    assert_eq!(p["project"]["marks"], json!([]));
+    assert_eq!(p["project"]["regions"], json!([]));
 
     // Time in every syntax means the same place; the key is the project's.
     c.ok("set_project", json!({ "key": "D minor", "tempo": 120 }));
@@ -787,24 +788,31 @@ fn an_agent_composes_with_json_ids_markers_and_one_step_batches() {
     let t = c.data("edit_clip", json!({ "clip": id, "transpose": -12 }));
     assert_eq!(pitches_of(&t), vec![53, 58, 60, 64]);
 
-    // Markers and regions: add, rename, move, list, remove; loop by region.
-    c.data("marker", json!({ "action": "add", "at": "1.1", "name": "Intro", "length": "1 bar" }));
+    // Marks and regions: add, rename, move, list, remove; loop by region.
+    c.data("mark", json!({ "action": "add", "at": "1.1", "name": "Intro", "length": "1 bar" }));
     let m = c.data(
-        "marker",
+        "mark",
         json!({ "action": "add", "at": "bar 2", "name": "Verse", "length": "2 bars" }),
     );
-    assert_eq!(m["markers"].as_array().unwrap().len(), 2);
-    let verse = m["marker"]["id"].as_u64().unwrap();
-    assert_eq!(m["marker"]["beat"], 4.0);
-    let m = c.data("marker", json!({ "action": "rename", "marker": verse, "name": "Verse 1" }));
-    assert_eq!(m["marker"]["name"], "Verse 1");
-    c.data("marker", json!({ "action": "move", "marker": "Intro", "at": 0, "length": 4 }));
+    assert_eq!(m["regions"].as_array().unwrap().len(), 2);
+    let verse = m["region"]["id"].as_u64().unwrap();
+    assert_eq!(m["region"]["beat"], 4.0);
+    let m = c.data("mark", json!({ "action": "rename", "mark": verse, "name": "Verse 1" }));
+    assert_eq!(m["region"]["name"], "Verse 1");
+    c.data("mark", json!({ "action": "move", "mark": "Intro", "at": 0, "length": 4 }));
     assert!(c.ok("get_project", json!({})).contains("region \"Verse 1\""));
-    let t = c.data("transport", json!({ "loop_marker": "Verse 1" }));
+    let hit = c.data(
+        "mark",
+        json!({ "action": "add", "at": "3.1", "name": "Hit", "kind": "sync", "note": "door slam" }),
+    );
+    assert_eq!(hit["mark"]["kind"], "sync");
+    assert_eq!(hit["mark"]["at"], "3.1");
+    assert!(hit["mark"]["seconds"].as_f64().is_some(), "a new sync mark holds its time");
+    let t = c.data("transport", json!({ "loop_region": "Verse 1" }));
     assert_eq!(t["transport"]["loop_start"], 4.0);
     assert_eq!(t["transport"]["loop_end"], 12.0);
     assert_eq!(t["transport"]["loop_enabled"], true);
-    c.fails("marker", json!({ "action": "remove", "marker": "Nope" }));
+    c.fails("mark", json!({ "action": "remove", "mark": "Nope" }));
 
     // Render options: a region, LUFS in the answer, FLAC, a loudness target, stems.
     let text = c.ok("render", json!({ "path": "v.wav", "region": "Verse 1", "tail": 0.2 }));
@@ -863,7 +871,7 @@ fn an_agent_composes_with_json_ids_markers_and_one_step_batches() {
         json!({ "label": "verse bass", "steps": [
             { "tool": "add_part", "arguments": { "name": "Bass", "devices": ["synth"] } },
             { "tool": "add_clip", "arguments": { "part": "Bass", "notes": ["A1 0 1"] } },
-            { "tool": "marker", "arguments": { "action": "add", "at": 8, "name": "Bass in" } },
+            { "tool": "mark", "arguments": { "action": "add", "at": 8, "name": "Bass in" } },
         ]}),
     );
     assert!(text.contains("mcp: verse bass"), "{text}");

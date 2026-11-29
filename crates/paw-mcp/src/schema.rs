@@ -69,7 +69,7 @@ pub(crate) const BATCHABLE: [&str; 12] = [
     "set_device",
     "automate",
     "set_project",
-    "marker",
+    "mark",
     "duplicate_clip",
     "repeat_bars",
     "remove",
@@ -119,7 +119,7 @@ pub(crate) fn length(what: &str) -> Value {
     )
 }
 
-pub(crate) fn marker_ref(what: &str) -> Value {
+pub(crate) fn place_ref(what: &str) -> Value {
     either(
         integer(),
         text(),
@@ -260,7 +260,7 @@ pub(crate) fn note_filter() -> Value {
 /// Instructions for the model, sent with `initialize`.
 pub(crate) const INSTRUCTIONS: &str = "\
 This server drives a session of paw (a personal audio workstation). Conventions:
-- Ids: parts, devices, clips, notes, markers and automation lanes have numeric ids; get_project lists most (get_clip lists note ids). Parts and markers can also be named. The master part is id 0 or \"master\".
+- Ids: parts, devices, clips, notes, marks, regions and automation lanes have numeric ids; get_project lists most (get_clip lists note ids). Parts, marks and regions can also be named. The master part is id 0 or \"master\".
 - Results: every tool answers in text and in structuredContent (JSON); prefer the JSON when you read values back.
 - Time: a JSON number is beats (quarter notes) from the start, 0 being the start. A string counts bars and beats from 1, in any of \"5.1\", \"5:1\", \"bar 5 beat 1\" (bar 5, beat 1). Note starts are relative to their clip; in the compact note strings (\"C4 2.5 1/8 90\") a bare number is beats and bar:beat takes a colon (\"1:3\"). Lengths may be beats, \"2 bars\" or a note value \"1/8\" (a whole note is 4 beats).
 - Pitches: note names with octave, middle C = C4 = MIDI 60; sharps # and flats b; chords as \"C4+E4+G4\".

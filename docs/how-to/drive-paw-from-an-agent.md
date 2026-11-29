@@ -22,7 +22,8 @@ on the same machine.
    each `eval` is one undo step:
    - To give a step a name, call `paw.api.undo_label("agent: verse drums")`
      in the `eval`.
-   - To find sections, use `paw.markers`. To move notes along the key, use
+   - To find sections, use `paw.regions`, and for the places of the song,
+     `paw.marks`. To move notes along the key, use
      `paw.harmony.key()` and `paw.harmony.step(key, pitch, n)`.
 4. To check the result without a person who listens, call `paw.render` and
    `paw.api.measure`. They give the loudness, the true peak, the clipped
@@ -35,7 +36,7 @@ status is 1. The details are in [Scripts and `paw ctl`](../reference/ctl.md).
 
 If the assistant is a chat application with no shell, use `paw-mcp`. It
 is a Model Context Protocol server that offers the same work as typed
-tools. It has edits of single notes by id, markers, render options,
+tools. It has edits of single notes by id, marks and regions, render options,
 `diagnose`, and `batch` for several changes as one named undo step. The
 details are in [crates/paw-mcp](../../crates/paw-mcp/README.md).
 

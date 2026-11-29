@@ -7,10 +7,10 @@
 --   clip:has(note[vel>120])                clips with a very loud note
 --
 -- The tree: the project holds its parts (a group holds its members),
--- markers and regions; a part holds its clips, devices and automation
+-- marks and regions; a part holds its clips, devices and automation
 -- lanes; a MIDI clip holds its notes and controller moves (`cc`); a lane
 -- holds its points. A step names a kind (`part` `group` `clip` `note`
--- `cc` `device` `lane` `point` `marker` `region`, or `*` for any), then
+-- `cc` `device` `lane` `point` `mark` `region`, or `*` for any), then
 -- tests in brackets. `a > b` is a `b` right inside an `a`, `a b` one
 -- anywhere inside it, and `,` joins two queries.
 --
@@ -43,7 +43,8 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type objects = require("paw.objects")
-local type MarkersModule = require("paw.markers")
+local type MarksModule = require("paw.marks")
+local type RegionsModule = require("paw.regions")
 local type MusicModule = require("paw.music")
 local type AttrModule = require("paw.attr")
 local type LanesModule = require("paw.lanes")
@@ -100,8 +101,16 @@ local record SelectOptions
   choose: boolean
 end
 
---- A marker or a region, as the data of its node.
-local type Marker = MarkersModule.Marker
+--- A mark or a region, as the data of its node: a region has a `length`.
+local record Pinned
+  beat: number
+  length: number
+  name: string
+  letter: string
+  kind: string
+  note: string
+  seconds: number
+end
 
 --- A point of a lane, as the data of its node.
 local record Point
@@ -134,7 +143,8 @@ local record Paw is partial.Paw
   frontend: Frontend
   ex: ExModule
   scope: Scope
-  markers: MarkersModule
+  marks: MarksModule
+  regions: RegionsModule
   music: MusicModule
   attr: AttrModule
   lanes: LanesModule
@@ -180,7 +190,7 @@ end
 
 -- The tree -------------------------------------------------------------------------
 
-M.KINDS = {"part", "group", "clip", "note", "cc", "device", "lane", "point", "marker", "region"}
+M.KINDS = {"part", "group", "clip", "note", "cc", "device", "lane", "point", "mark", "region"}
 local KIND: {string: boolean} = {}
 for _, k in ipairs(M.KINDS) do
   KIND[k] = true
@@ -197,7 +207,7 @@ local HOLDS: {string: {string: boolean}} = {
     device = true,
     lane = true,
     point = true,
-    marker = true,
+    mark = true,
     region = true,
   },
   part = {part = true, group = true, clip = true, note = true, cc = true, device = true, lane = true, point = true},
@@ -314,11 +324,14 @@ local function children(cache: Cache, node: Node, wanted: string, out?: {Node}):
         out[#out + 1] = part_node(cache, id, node)
       end
     end
-    if wanted == "*" or wanted == "marker" or wanted == "region" then
-      for _, m in ipairs(paw.markers and paw.markers.list() or {}) do
-        out[#out + 1] = {
-          kind = (m.length and "region" or "marker") as contracts.QueryKind, id = m.id, data = m as Data, parent = node
-        }
+    if (wanted == "*" or wanted == "mark") and paw.marks then
+      for _, m in ipairs(paw.marks.list()) do
+        out[#out + 1] = {kind = "mark", id = m.id, data = m as Data, parent = node}
+      end
+    end
+    if (wanted == "*" or wanted == "region") and paw.regions then
+      for _, r in ipairs(paw.regions.list()) do
+        out[#out + 1] = {kind = "region", id = r.id, data = r as Data, parent = node}
       end
     end
   elseif k == "part" or k == "group" then
@@ -422,6 +435,14 @@ local record Timed
   start: number
 end
 
+--- What a mark or a region is called on screen.
+local function label(node: Node): string
+  if node.kind == "mark" then
+    return paw.marks.label(node.data as MarksModule.Mark)
+  end
+  return paw.regions.label(node.data as RegionsModule.Region)
+end
+
 --- The beat of the song a node starts at, or nil.
 local function song_beat(node: Node): number
   local k = node.kind
@@ -430,8 +451,8 @@ local function song_beat(node: Node): number
     return c and clip_data(c).start + ((node.data as Timed).start or 0)
   elseif k == "clip" then
     return clip_data(node).start
-  elseif k == "marker" or k == "region" then
-    return (node.data as Marker).beat
+  elseif k == "mark" or k == "region" then
+    return (node.data as Pinned).beat
   elseif k == "point" then
     return (node.data as Point).beat
   end
@@ -470,9 +491,11 @@ function M.location(node: Node): contracts.Location
     local d = node.data as Point
     return {uri = A.lane(node.parent.id), selector = {time = {d.beat, d.beat}}}
   end
-  if k == "marker" or k == "region" then
-    local d = node.data as Marker
-    return {uri = A.marker(node.id), selector = {time = {d.beat, d.beat + (d.length or 0)}}}
+  if k == "mark" or k == "region" then
+    local d = node.data as Pinned
+    return {
+      uri = k == "mark" and A.mark(node.id) or A.region(node.id), selector = {time = {d.beat, d.beat + (d.length or 0)}}
+    }
   end
   return {uri = A.project()}
 end
@@ -524,8 +547,8 @@ function M.describe(node: Node): string
     return string.format("lane %s on %s", paw.lanes and paw.lanes.name(d) or tostring(d.target), part_name(node))
   elseif k == "point" then
     return string.format("point %g at %s on %s", (node.data as Point).value, when, part_name(node))
-  elseif k == "marker" or k == "region" then
-    return string.format("%s %s at %s", k, paw.markers.label(node.data as Marker), when)
+  elseif k == "mark" or k == "region" then
+    return string.format("%s %s at %s", k, label(node), when)
   end
   return k
 end
@@ -606,8 +629,8 @@ local articulations = M.articulations
 local function note(n: Node): types.Note
   return n.data as types.Note
 end
-local function marker(n: Node): Marker
-  return n.data as Marker
+local function pinned(n: Node): Pinned
+  return n.data as Pinned
 end
 
 local note_fields: {string: Field} = {
@@ -640,12 +663,16 @@ for _, kind in ipairs({"part", "group"}) do
   M.field(kind, "group", function(n: Node): Value return n.kind == "group" end)
   M.field(kind, "devices", function(n: Node): Value return #(part_of(n).devices or {}) end)
 end
-for _, kind in ipairs({"marker", "region"}) do
-  M.field(kind, "name", function(n: Node): Value return paw.markers.label(marker(n)) end)
-  M.field(kind, "start", function(n: Node): Value return marker(n).beat end)
-  M.field(kind, "end", function(n: Node): Value return marker(n).beat + (marker(n).length or 0) end)
-  M.field(kind, "bar", function(n: Node): Value return paw.time.bar_of(marker(n).beat) end)
+for _, kind in ipairs({"mark", "region"}) do
+  M.field(kind, "name", function(n: Node): Value return label(n) end)
+  M.field(kind, "start", function(n: Node): Value return pinned(n).beat end)
+  M.field(kind, "end", function(n: Node): Value return pinned(n).beat + (pinned(n).length or 0) end)
+  M.field(kind, "bar", function(n: Node): Value return paw.time.bar_of(pinned(n).beat) end)
 end
+M.field("mark", "letter", function(n: Node): Value return pinned(n).letter end)
+M.field("mark", "kind", function(n: Node): Value return pinned(n).kind end)
+M.field("mark", "note", function(n: Node): Value return pinned(n).note end)
+M.field("mark", "held", function(n: Node): Value return pinned(n).seconds ~= nil end)
 M.field("device", "index", function(n: Node): Value return n.index end)
 M.field("device", "part", function(n: Node): Value return part_name(n) end)
 M.field(

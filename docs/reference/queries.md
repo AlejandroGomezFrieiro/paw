@@ -24,7 +24,7 @@ After a query, `:cdo` acts on each thing it found (see [The quickfix list](quick
 
 ## The tree
 
-- The project holds its parts, markers and regions. A group holds its members. In a window narrowed to a group (`:narrow`), the project holds only the parts of that group.
+- The project holds its parts, marks and regions. A group holds its members. In a window narrowed to a group (`:narrow`), the project holds only the parts of that group.
 - A part holds its clips, devices and automation lanes.
 - A MIDI clip holds its notes and controller moves.
 - A lane holds its points.
@@ -33,7 +33,7 @@ After a query, `:cdo` acts on each thing it found (see [The quickfix list](quick
 
 | Syntax | Meaning |
 | --- | --- |
-| `part` `group` `clip` `note` `cc` `device` `lane` `point` `marker` `region` | A step: a kind of thing. |
+| `part` `group` `clip` `note` `cc` `device` `lane` `point` `mark` `region` | A step: a kind of thing. |
 | `*` | A step: any kind. |
 | `kind[test]` | The things of a kind that pass the test. |
 | `a > b` | A `b` directly in an `a`. |
@@ -71,7 +71,8 @@ also available.
 | note | `vel` `len` `end` `at` (the beat in the song) `bar` `lyric` `art` (its articulations: any can match) `channel`, and the fields of `:s` and `:g` (`paw.ex.field`) |
 | clip | `end` `bar` `notes` (the count) `muted` `part` (the name of its part) |
 | part, group | `index` `group` `devices` (the count) |
-| marker, region | `name` `start` `end` `bar` |
+| mark, region | `name` `start` `end` `bar` |
+| mark | `letter` `kind` `note` `held` |
 | device | `index` `part` |
 | lane | `name` `points` |
 | all | `comment` |

@@ -1901,6 +1901,9 @@ view.grid = {
   end,
   offset = function(): integer return motion.offset(view.tick, view:time_grid()) end,
   label = function(): string return timegrid.label("note") end,
+  time = true,
+  origin = function(): number return timegrid.beat(view:origin()) end,
+  part = function(): integer local clip = view:clip(); return clip and clip:part().id end,
   -- A selection takes in the note under its far end, as Vim's takes in the
   -- character under the cursor.
   extent = function(row: number, col: number): number

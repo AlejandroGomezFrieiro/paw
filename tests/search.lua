@@ -64,8 +64,8 @@ local function song()
       { pitch = "G4", start = 2, length = 1 },
     },
   })
-  paw.markers.add(0, "Intro")
-  paw.markers.add(8, "Pizzicato", { length = 4 })
+  paw.marks.add(0, { name = "Intro" })
+  paw.regions.add(8, 4, "Pizzicato")
   paw.flush()
   api.undo_checkpoint()
   return {
@@ -211,10 +211,11 @@ test("search: Alt-d deletes in the picker, which stays open, as one undo step", 
   paw.keymap.feed("<Esc>")
   paw.undo()
   eq(pcall(api.clip_get, s.p2.id), true, "u brings it back")
-  paw.markers.add(4, "Verse")
-  paw.pick("markers")
+  paw.marks.add(4, { name = "Verse" })
+  paw.marks.add(8, { name = "Chorus" })
+  paw.pick("marks")
   paw.keymap.feed("<Tab><Tab><A-d><Esc>")
-  eq(#paw.markers.list(), 1, "marked markers go together; the region stays")
+  eq(#paw.marks.list(), 1, "the two marked marks go together, and the third stays")
 end)
 
 test("search: Ctrl-Up and Ctrl-Down step through what was typed before; resume as it was", function()

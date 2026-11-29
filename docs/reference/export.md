@@ -320,7 +320,8 @@ A `bitrate` is constant for MP3, and the target for Opus and Vorbis.
 
 A target that ends in `.mid` (or `.midi`, `.smf`, `.kar`) writes a
 Standard MIDI file of type 1. The file has the tempo map, the time
-signatures and the markers, and one part for each part with notes. A
+signatures, the marks of the song as marker events (a mark of kind `cue`
+as a cue point, `FF 07`), and one part for each part with notes. A
 target that ends in `.midi2` writes one clip as the project keeps it (see
 [MIDI clip files](project-files.md#midi-clip-files)).
 
@@ -356,8 +357,8 @@ change, and its folder stays the same. The folder must be new or empty.
 | The window shows | The project folder holds |
 | --- | --- |
 | the song | a copy of the whole project |
-| a subproject | the subproject: its parts, its master, its markers and regions, and its tempo and meter as its first block plays them |
-| a view, such as a region after `znar` | copies of its parts with their devices, the clips and lanes in its time from beat 0, the markers and regions inside, and the tempo and meter of its time |
+| a subproject | the subproject: its parts, its master, its marks and regions, and its tempo and meter as its first block plays them |
+| a view, such as a region after `znar` | copies of its parts with their devices, the clips and lanes in its time from beat 0, the marks and regions inside, and the tempo and meter of its time |
 
 - A view cuts each route to a part outside it: the part plays into the
   master, and the message names each cut.
@@ -511,7 +512,7 @@ return the new part.
 ## Regions
 
 `:export regions` writes each region to a file of its own, into
-`renders/regions` (see [Markers and regions](markers.md)). Each name has
+`renders/regions` (see [Marks and regions](marks.md)). Each name has
 the number of the file and the path of the region: `01 Intro.wav`, and
 `02 Chorus 2 - Verse A.wav` for a region inside another region. `level=1`
 writes only the regions at the top level, and `level=leaves` only the

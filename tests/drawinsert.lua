@@ -456,11 +456,11 @@ test(
       "6/8",
       "ms: from the next bar"
     )
-    eq(paw.markers.list()[1] and paw.markers.list()[1].name, "Verse", "m': a marker")
+    eq(paw.marks.list()[1] and paw.marks.list()[1].name, "Verse", "m': a mark")
     typed("<Esc>")
     eq(melody(clip), "60@0+1 55@1+1 58@1+1 62@1+1", "the notes")
     typed("u")
-    local back = #paw.markers.list() + #paw.harmony.key_changes()
+    local back = #paw.marks.list() + #paw.harmony.key_changes()
     eq(melody(clip) .. "|" .. paw.tempo.at(0) .. "|" .. back, "|120|0", "one undo step takes all back")
   end
 )
@@ -553,7 +553,7 @@ end)
 test("pencil: a region, controller points, and a word when no extension gives articulations", function()
   local clip = empty()
   typed("i4lmrVerse<CR>")
-  local region = paw.markers.regions()[1]
+  local region = paw.regions.list()[1]
   eq(region and region.name .. " " .. region.length, "Verse 1", "mr: a region from the pencil to the end of its note")
   typed("100em")
   local cc = clip:controls()[1]
@@ -571,5 +571,5 @@ test("pencil: a region, controller points, and a word when no extension gives ar
   )
   typed("<Esc>")
   typed("u")
-  eq(#clip:controls() .. " " .. #paw.markers.list(), "0 0", "one undo step")
+  eq(#clip:controls() .. " " .. #paw.regions.list(), "0 0", "one undo step")
 end)

@@ -1,4 +1,4 @@
--- rulerplus: an example of how to add to the ruler (paw.ruler, paw.marks,
+-- rulerplus: an example of how to add to the ruler (paw.ruler, paw.extmarks,
 -- docs/reference/ruler.md). It adds a row (`harmony`: the chord and the key
 -- where they change), a namespace of marks (`rulerplus.phrase`: a mark at
 -- the start of each phrase, over the bars) and changes the row `bars` of
@@ -66,7 +66,7 @@ paw.ruler.row(
 
 -- Not on bar 1: the song starts there, and the mark would take room.
 -- Glyphs: `sign`. Styles: `phrase`.
-paw.marks.namespace(
+paw.extmarks.namespace(
   "rulerplus.phrase",
   {
     route = "over:bars",

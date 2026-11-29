@@ -10,8 +10,8 @@
 # The part numbers (4G) are for the rows at that point of the scene.
 . "$MAKE/rig.sh"
 SETUP="$TUI_DEMO local bar = paw.time.bar_start
-paw.markers.add(bar(1), 'Verse', { length = bar(5) - bar(1) })
-paw.markers.add(bar(5), 'Chorus', { length = bar(9) - bar(5) })
+paw.regions.add(bar(1), bar(5) - bar(1), 'Verse')
+paw.regions.add(bar(5), bar(9) - bar(5), 'Chorus')
 paw.cursor.set_part(paw.parts()[1]) paw.flush()"
 CHANGES=7
 rig_start

@@ -143,70 +143,53 @@ test("a sweep of a control is one undo step, and bindings are saved with the pro
   eq(#paw.learn.bindings(), 0, "cleared")
 end)
 
--- Markers and regions ------------------------------------------------------------
+-- Marks and regions ------------------------------------------------------------
 
-test("markers and regions are placed, found, moved and undone", function()
+test("marks are placed, found, moved and undone, and saved with the project", function()
   start()
-  local markers = paw.markers
-  eq(#markers.list(), 0, "none to begin with")
-  local chorus = markers.add(16, "Chorus")
-  local intro = markers.add(0, "Intro", { length = 8 })
-  markers.add(8, "")
+  local marks = paw.marks
+  eq(#marks.list(), 0, "none to begin with")
+  local chorus = marks.add(16, { name = "Chorus" })
+  local intro = marks.add(0, { name = "Intro", letter = "i" })
+  marks.add(8, {})
   api.undo_checkpoint()
   local names = {}
-  for i, m in ipairs(markers.list()) do
-    names[i] = markers.label(m) .. "@" .. m.beat
+  for i, m in ipairs(marks.list()) do
+    names[i] = marks.label(m) .. "@" .. m.beat
   end
-  eq(table.concat(names, " "), "Intro@0 2@8 Chorus@16", "in order of time; one without a name goes by its number")
-  eq(markers.find("chorus").id, chorus.id, "found by name, whatever the case")
-  eq(markers.find(1).id, intro.id, "by number")
-  eq(markers.find("Cho").id, chorus.id, "by the start of a name")
-  eq(#markers.regions(), 1, "one of them is a region")
-  eq(markers.next(0).beat .. " " .. markers.prev(16).beat, "8 8", "the next and the one before")
-  eq(markers.at(4).id, intro.id, "inside a region is at it")
-  markers.set(chorus.id, { beat = 24, name = "Chorus 1" })
-  eq(markers.find("Chorus 1").beat, 24, "moved and renamed")
+  eq(table.concat(names, " "), "i Intro@0 mark " .. marks.list()[2].id .. "@8 Chorus@16", "in order of time")
+  eq(marks.get("chorus").id, chorus.id, "found by name, whatever the case")
+  eq(marks.get("Cho").id, chorus.id, "by the start of a name")
+  eq(marks.get("i").id, intro.id, "by its letter")
+  eq(marks.get("c"), nil, "a letter finds only the mark of that letter")
+  eq(marks.next(0).beat .. " " .. marks.prev(16).beat, "8 8", "the next and the one before")
+  marks.move(chorus.id, 24)
+  marks.update(chorus.id, { name = "Chorus 1" })
+  eq(marks.get("Chorus 1").beat, 24, "moved and renamed")
   api.undo_checkpoint()
   paw.undo()
-  eq(markers.find("Chorus").beat, 16, "undo puts it back")
-  markers.remove(chorus.id)
-  eq(#markers.list(), 2, "removed")
-  fails(function() markers.add(-1, "x") end, "from 0 up", "a marker before the start")
-  local path = T.scratch .. "/markers.json"
+  eq(marks.get("Chorus").beat, 16, "undo puts it back")
+  marks.remove(chorus.id)
+  eq(#marks.list(), 2, "removed")
+  fails(function() marks.add(-1, {}) end, "from 0 up", "a mark before the start")
+  local path = T.scratch .. "/marks.json"
   paw.project.save(path)
   paw.project.new()
-  eq(#markers.list(), 0, "a new project has none")
+  eq(#marks.list(), 0, "a new project has none")
   paw.project.load(path)
-  eq(#markers.list(), 2, "they are saved with the project")
+  eq(#marks.list(), 2, "they are saved with the project")
 end)
 
-test("markers are reached by keys and commands and drawn on the ruler", function()
+test("a mark and a region are drawn on the ruler, and a region over the loop loops by name", function()
   start()
   local t = paw.add_part({ name = "T" })
   t:add_clip({ start = 0, length = 32 })
   paw.cursor.set_part(t)
   paw.cursor.set_beat(8)
-  paw.cmd("marker", { "Verse" })
-  paw.cursor.set_beat(16)
-  T.keys("g'")
-  T.keys("<CR>")
-  eq(#paw.markers.list(), 2, "`g'` puts one at the cursor")
-  eq(paw.markers.list()[2].name, "Marker 2", "with a name, never empty")
-  paw.cursor.set_beat(0)
-  T.keys("]'")
-  eq(paw.cursor.beat, 8, "]' goes to the next")
-  T.keys("]'")
-  eq(paw.cursor.beat, 16, "and the next")
-  T.keys("['")
-  eq(paw.cursor.beat, 8, "[' goes back")
-  paw.cmd("marker.goto", { "2" })
-  eq(paw.cursor.beat, 16, "by number")
-  paw.cmd("marker.rename", { "Chorus" })
-  eq(paw.markers.find("Chorus").beat, 16, "named where the cursor is")
-  -- A region over the loop, looped by name.
+  T.keys(":mark Verse<CR>")
   paw.transport.loop_start, paw.transport.loop_end = 4, 12
   paw.cmd("region", { "Bridge" })
-  local bridge = paw.markers.region("Bridge")
+  local bridge = paw.regions.find("Bridge")
   eq(bridge.beat .. "+" .. bridge.length, "4+8", "a region over the loop")
   paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 0, 4, false
   paw.cmd("region.loop", { "Bridge" })
@@ -217,19 +200,18 @@ test("markers are reached by keys and commands and drawn on the ruler", function
   )
   paw.transport.loop_enabled = false
   local text = table.concat(api.ui_snapshot(120, 20), "\n")
-  eq(text:find("▼Verse", 1, true) ~= nil, true, "a marker's name is on the ruler")
+  eq(text:find("▼Verse", 1, true) ~= nil, true, "a mark's name is on the ruler")
   eq(text:find("▏Bridge", 1, true) ~= nil, true, "and a region's")
-  paw.cursor.set_beat(8)
-  paw.cmd("marker.remove")
-  eq(paw.markers.find("Verse"), nil, "removed at the cursor")
+  T.keys(":mark.remove<CR>")
+  eq(paw.marks.get("Verse"), nil, "removed at the cursor")
 end)
 
 test("a region is a range to render", function()
   fresh()
   T.tone("tone", 16)
   paw.project.tempo = 120
-  paw.markers.add(2, "A", { length = 2 })
-  paw.markers.add(8, "B", { length = 4 })
+  paw.regions.add(2, 2, "A")
+  paw.regions.add(8, 4, "B")
   local info = render({ range = "A", tail = 0 })
   near(info.seconds, 1, 0.01, "two beats at 120 are one second")
   fails(function() render({ range = "nowhere" }) end, "no range", "a range that is not there")
@@ -989,24 +971,15 @@ end)
 
 -- What the window is told, and what it asks for ---------------------------------------
 
-test("the window is told of markers, takes, automation modes and lanes shown as rows", function()
+test("the window is told of takes, automation modes and lanes shown as rows", function()
   start()
   local t = paw.add_part({ name = "T" })
   local clip = t:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
   paw.takes.new(clip.id)
-  paw.markers.add(8, "Verse")
-  paw.markers.add(0, "", { length = 4 })
   t.automation = "latch"
   eq(paw.frontend.act.lane_rows(t.id), true, "the lanes are shown as rows")
   paw.flush()
   local s = paw.frontend.state(-1)
-  eq(#s.project.markers, 2, "markers")
-  eq(
-    s.project.markers[1].name .. " " .. s.project.markers[1].length,
-    "1 4",
-    "a region without a name goes by its number"
-  )
-  eq(s.project.markers[2].name .. " " .. s.project.markers[2].length, "Verse 0", "a marker has no length")
   eq(s.parts[1].automation, "latch", "the part's automation mode")
   eq(#s.parts[1].lane_rows, 1, "a part with no lanes got one for its fader, shown as a row")
   eq(s.clips[1].takes .. "/" .. s.clips[1].take, "2/2", "a clip's takes, and which plays")
@@ -1037,7 +1010,7 @@ test("the window's render dialog renders a region, and leaving saves first when 
   api.engine_restart({})
   T.tone("tone", 16)
   paw.project.tempo = 120
-  local region = paw.markers.add(4, "Hook", { length = 4 })
+  local region = paw.regions.add(4, 4, "Hook")
   paw.transport.loop_start, paw.transport.loop_end = 0, 8
   local d = paw.frontend.render_dialog()
   local names = {}

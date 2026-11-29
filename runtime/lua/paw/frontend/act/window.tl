@@ -248,7 +248,7 @@ function A.render(o: RenderRequest)
   local range = o.range or "song"
   local region = range:match("^region:(%d+)$")
   if region then
-    local r = paw.markers.find({id = tonumber(region) as integer})
+    local r = paw.regions.find({id = tonumber(region) as integer})
     if not r then
       error("that region is gone", 0)
     end

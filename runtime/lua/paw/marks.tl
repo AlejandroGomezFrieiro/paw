@@ -1,220 +1,651 @@
--- Marks of the ruler in namespaces, as Neovim's extmarks are: each owner
--- (paw, an extension, the user) puts its marks in a namespace of its own,
--- and the ruler (paw/ruler.tl) places them all with one compositor.
---
---   local ns = paw.marks.namespace("cues")
---   paw.marks.set(ns, 32, { sign = "◆", label = "drop", priority = 30 })
---   paw.ruler.route("cues", "row:regions")
---
--- A mark has a sign, a label, a priority and a style, and a mark with
--- `to` colors a stretch of time (contracts.RulerMark). `paw.ext.unload`
--- removes the namespaces of an extension with their marks.
---
--- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local registry = require("paw.registry")
+local timegrid = require("paw.timegrid")
+local motion = require("paw.motion")
+local type types = require("paw.types")
+local type partial = require("paw.partial")
+local type objects = require("paw.objects")
 local type contracts = require("paw.contracts")
 
-local type Mark = contracts.RulerMark
-local type Namespace = contracts.RulerNamespace
+--- A mark as `paw.marks` gives it: the kernel's fields, and `nest`, the
+--- subproject whose timeline holds it (nil for the song).
+local record Mark
+  id: integer
+  beat: number
+  name: string
+  letter: string
+  part: integer
+  color: string
+  note: string
+  kind: string
+  seconds: number
+  meta: types.Meta
+  nest: integer
+end
 
+--- What `paw.marks.set` and `paw.marks.update` change. `false` takes a
+--- field off. `seconds = true` holds the time of the beat.
+local record Fields
+  name: string | boolean
+  letter: string | boolean
+  part: integer | boolean
+  color: string | boolean
+  note: string | boolean
+  kind: string | boolean
+  seconds: number | boolean
+  meta: types.Meta
+end
+
+--- What `paw.marks.list` takes: `all` for the marks of every timeline,
+--- `kind` for the marks of one kind, `nest` for the timeline of that
+--- subproject (0 for the song). With none, the timeline of the window.
+local record ListOptions
+  all: boolean
+  kind: string
+  nest: integer
+end
+
+--- A kind of mark that paw shows with a sign: `paw.marks.kinds`.
+local record Kind
+  sign: string
+  desc: string
+end
+
+local record Scope
+  nest: function(): contracts.Scope
+end
+local record Paw is partial.Paw
+  scope: Scope
+  time: objects.Time
+end
+local paw = (_G as {string: Paw}).paw
+
+--- The marks of the song: places that the project keeps, as Neovim's
+--- marks are places of a file. A mark has a beat and optional fields: a
+--- name, a letter (`a` to `z`, `A` to `Z`), the part at the cursor when it
+--- was put, a color, a note, a kind (`cue`, `sync`, `chapter` or another
+--- word), the seconds that it holds, and the `meta` of extensions.
+---
+--- A timeline is the song or one subproject. A lowercase letter is on one
+--- mark of a timeline at most, and an uppercase letter on one mark of the
+--- project. Each change is one undo step. The keys and the commands are in
+--- paw/marks/keys.tl.
+---
+---   paw.marks.set(16, { name = "Solo", letter = "s" })
+---   paw.marks.get("s")
+---   paw.marks.update(id, { kind = "cue", note = false })
+---   paw.marks.delete("a-c Solo")
 local record M
-  --- The namespaces by name, with the extension that made or last
-  --- changed each one.
-  namespaces: registry.Registry<Namespace>
+  type Mark = Mark
+  type Fields = Fields
+  type ListOptions = ListOptions
+  type Kind = Kind
+  --- The kinds that paw shows with a sign of their own. An extension adds
+  --- a kind: `paw.marks.kinds:put("take", { sign = "●", desc = "a take" })`.
+  kinds: registry.Registry<Kind>
+  --- Go to a mark by letter, name or id, as `'a` does; with `exact`,
+  --- also to its part, as `` `a `` does. `nest` names the timeline of an
+  --- id or a name (0 for the song). paw/marks/keys.tl sets it.
+  jump: function(which: string | integer, exact?: boolean, nest?: integer): boolean, string
 end
 
-M.namespaces = registry.new("marks", "namespaces of ruler marks", {changed = function() api.ui_redraw() end})
+M.kinds = registry.new("markkinds", "kinds of marks")
+M.kinds:put("cue", {sign = "◆", desc = "a cue point: a take starts or a hit goes here"})
+M.kinds:put("sync", {sign = "◇", desc = "a sync point on a picture: it holds its time in seconds"})
+M.kinds:put("chapter", {sign = "§", desc = "a chapter of an exported file"})
 
--- The ids of the namespaces, from 1, and the name of each id. A name keeps
--- its id after its namespace goes, so that an id never names two
--- namespaces.
-local ids: {string: integer} = {}
-local names: {string} = {}
-local next_mark = 0
+local EPS = 1e-9
 
---- The kept marks of a namespace in the order of their beats, and the
---- length of its longest stretch, by the table of its marks (which a
---- copy of the namespace shares): made again after a change.
-local record Sorted
-  list: {Mark}
-  longest: number
+--- The subproject whose timeline the window shows, or nil for the song.
+function M.timeline(): integer
+  local s = paw.scope and paw.scope.nest()
+  return s and s.id
 end
-local sorted: {{integer: Mark}: Sorted} = setmetatable({}, {__mode = "k"})
+
+local project_marks = api.project_get as function(string): {types.Mark}
+
+--- The marks of one timeline as the kernel keeps them.
+local function stored(nest: integer): {types.Mark}
+  if nest then
+    local ok, n = pcall(api.nest_get, nest) as (boolean, types.Nest)
+    return ok and n.marks or {}
+  end
+  return project_marks("marks") or {}
+end
 
 local function by_beat(a: Mark, b: Mark): boolean
-  if a.beat ~= b.beat then
+  if math.abs(a.beat - b.beat) > EPS then
     return a.beat < b.beat
   end
   return a.id < b.id
 end
 
-local function sorted_of(space: Namespace): Sorted
-  local s = sorted[space.marks]
-  if not s then
-    s = {list = {}, longest = 0}
-    for _, mark in pairs(space.marks) do
-      s.list[#s.list + 1] = mark
-      if mark.to then
-        s.longest = math.max(s.longest, mark.to - mark.beat)
-      end
-    end
-    table.sort(s.list, by_beat)
-    sorted[space.marks] = s
+--- The marks of one timeline, in order of time.
+local function read(nest: integer): {Mark}
+  local out: {Mark} = {}
+  for i, m in ipairs(stored(nest)) do
+    local mark = m as Mark
+    mark.nest = nest
+    out[i] = mark
   end
-  return s
+  table.sort(out, by_beat)
+  return out
 end
 
---- The marks of `space` changed: sort them again, and draw.
-local function changed(space: Namespace)
-  sorted[space.marks] = nil
-  api.ui_redraw()
-end
-
---- A copy of a mark, which the ruler places at the window's time.
-function M.copy(m: Mark): Mark
+--- What the kernel keeps of a mark: each field but `nest`.
+local function kernel_mark(m: Mark): types.Mark
   return {
     id = m.id,
-    ns = m.ns,
     beat = m.beat,
-    to = m.to,
-    sign = m.sign,
-    label = m.label,
-    whole = m.whole,
-    priority = m.priority,
-    style = m.style,
-    label_style = m.label_style,
-    edge = m.edge,
-    soft = m.soft,
-    restyle = m.restyle,
-    row = m.row,
-    over = m.over,
-    line = m.line,
-    text = m.text,
+    name = m.name,
+    letter = m.letter,
+    part = m.part,
+    color = m.color,
+    note = m.note,
     kind = m.kind,
-    ref = m.ref,
-    cmd = m.cmd,
+    seconds = m.seconds,
+    meta = m.meta,
   }
 end
 
---- The namespace that `ns` names: its id or its name. An error names a
---- namespace that does not exist.
-function M.of(ns: integer | string): Namespace
-  local name = ns is integer and names[ns] or ns as string
-  local found = name and M.namespaces:get(name)
-  if not found then
-    error("no namespace of marks `" .. tostring(ns) .. "`", 3)
+--- Give the kernel the marks of one timeline: part of the caller's undo step.
+local function write(nest: integer, list: {Mark})
+  local out: {types.Mark} = {}
+  for i, m in ipairs(list) do
+    out[i] = kernel_mark(m)
+  end
+  if nest then
+    api.nest_set(nest, {marks = out} as types.Nest)
+  else
+    api.project_set({marks = out} as types.ProjectChanges)
+  end
+end
+
+--- The subprojects of the project, each a timeline besides the song.
+local function timelines(): {integer}
+  local out: {integer} = {}
+  for _, id in ipairs(api.nest_list() as {integer}) do
+    out[#out + 1] = id
+  end
+  return out
+end
+
+--- The timeline that `opts` names, and whether it names one.
+local function wanted_timeline(opts: ListOptions): integer
+  if opts and opts.nest then
+    return opts.nest ~= 0 and opts.nest or nil
+  end
+  return M.timeline()
+end
+
+--- The marks of the timeline of the window, in order of time. `opts.all`
+--- gives the marks of every timeline, the song's first; `opts.kind` keeps
+--- the marks of one kind; `opts.nest` names a timeline (0 for the song).
+function M.list(opts?: ListOptions): {Mark}
+  local lists: {{Mark}} = {}
+  if opts and opts.all then
+    lists[1] = read(nil)
+    for _, id in ipairs(timelines()) do
+      lists[#lists + 1] = read(id)
+    end
+  else
+    lists[1] = read(wanted_timeline(opts))
+  end
+  local out: {Mark} = {}
+  for _, list in ipairs(lists) do
+    for _, m in ipairs(list) do
+      if not (opts and opts.kind) or m.kind == opts.kind then
+        out[#out + 1] = m
+      end
+    end
+  end
+  return out
+end
+
+--- True for a letter of a mark: one of `a` to `z` or `A` to `Z`.
+function M.is_letter(text: string): boolean
+  return text ~= nil and text:match("^%a$") ~= nil
+end
+
+--- The mark of uppercase letter `letter` in any timeline, or nil.
+local function project_letter(letter: string): Mark
+  for _, m in ipairs(M.list({all = true})) do
+    if m.letter == letter then
+      return m
+    end
+  end
+end
+
+--- A mark by its letter, its name or its id (a number). An uppercase
+--- letter finds the mark in any timeline, a lowercase letter, a name or
+--- an id in the timeline of the window (or `nest`, 0 for the song). A
+--- letter finds only the mark of that letter. A name is found whole
+--- first, then by its start, with no regard to case.
+function M.get(which: string | integer, nest?: integer): Mark
+  if which is string and M.is_letter(which) and which:match("%u") then
+    return project_letter(which)
+  end
+  local list = M.list({nest = nest})
+  if which is integer or tonumber(which) then
+    local id = math.tointeger(tonumber(which))
+    for _, m in ipairs(list) do
+      if m.id == id then
+        return m
+      end
+    end
+    return nil
+  end
+  local text = tostring(which)
+  if M.is_letter(text) then
+    for _, m in ipairs(list) do
+      if m.letter == text then
+        return m
+      end
+    end
+    return nil
+  end
+  local lower = text:lower()
+  for _, m in ipairs(list) do
+    if m.name and m.name:lower() == lower then
+      return m
+    end
+  end
+  for _, m in ipairs(list) do
+    if m.name and m.name:lower():find(lower, 1, true) == 1 then
+      return m
+    end
+  end
+end
+
+--- The first mark of `list` that starts in the cell of the cursor at
+--- `beat` (paw/motion.tl): a mark has no length.
+local function under(list: {Mark}, beat: number): Mark
+  local ticks: {integer} = {}
+  for i, m in ipairs(list) do
+    ticks[i] = timegrid.tick(m.beat)
+  end
+  local i = motion.under(ticks, timegrid.tick(beat))
+  return i and list[i] or nil
+end
+
+--- The mark at `beat`, from there up to the next line of the grid, in the
+--- timeline of the window (or `nest`, 0 for the song). Nil if none.
+function M.at(beat: number, nest?: integer): Mark
+  return under(M.list({nest = nest}), beat)
+end
+
+--- The first mark after `beat`, or nil.
+function M.next(beat: number, nest?: integer): Mark
+  for _, m in ipairs(M.list({nest = nest})) do
+    if m.beat > beat + EPS then
+      return m
+    end
+  end
+end
+
+--- The last mark before `beat`, or nil.
+function M.prev(beat: number, nest?: integer): Mark
+  local found: Mark
+  for _, m in ipairs(M.list({nest = nest})) do
+    if m.beat < beat - EPS then
+      found = m
+    end
   end
   return found
 end
 
---- Make a namespace, or give the id of the namespace of that name. `spec`
---- can give its `route` (`"row:name"` or `"over:name"`, else
---- `"over:bars"`), the `priority` of its marks that give none, its
---- `glyphs` and `styles`, and a `source(ctx)` that computes its marks for
---- the time in sight. A spec makes the namespace again, with no marks.
----   local ns = paw.marks.namespace("cues", { route = "row:regions" })
-function M.namespace(name: string, spec?: Namespace): integer
-  assert(type(name) == "string" and name ~= "", "usage: paw.marks.namespace(name, { route = \"row:regions\" })")
-  local found = M.namespaces:get(name)
-  if found and not spec then
-    return found.id
+--- What a mark is called in a message: its letter and its name (`s Solo`),
+--- one of them, or `mark 3` by its id.
+function M.label(m: Mark): string
+  if m.letter and m.name then
+    return m.letter .. " " .. m.name
   end
-  if not ids[name] then
-    names[#names + 1] = name
-    ids[name] = #names
-  end
-  local ns: Namespace = spec or {}
-  ns.name, ns.id = name, ids[name]
-  ns.route = ns.route or "over:bars"
-  ns.priority = ns.priority or 10
-  ns.glyphs, ns.styles, ns.marks = ns.glyphs or {}, ns.styles or {}, ns.marks or {}
-  M.namespaces:put(name, ns)
-  return ns.id
+  return m.name or m.letter or ("mark " .. m.id)
 end
 
---- Put a mark at `beat` of the song in namespace `ns` (its id or name), or
---- change the mark with the id `spec.id`. The fields of `spec` are those
---- of a mark (`sign`, `label`, `priority`, `style`, `to`, `row` or
---- `over`, ...). The table becomes the mark: change it with
---- `paw.marks.set` again. Gives the id of the mark.
----   paw.marks.set(ns, 32, { sign = "◆", label = "drop" })
-function M.set(ns: integer | string, beat: number, spec?: Mark): integer
-  local space = M.of(ns)
-  assert(type(beat) == "number", "usage: paw.marks.set(ns, beat, { sign = \"◆\", label = \"drop\" })")
-  local mark: Mark = spec or {}
-  if not mark.id then
-    next_mark = next_mark + 1
-    mark.id = next_mark
+--- The seconds of a beat of the timeline of the window, from its start.
+local function seconds_of(beat: number): number
+  return paw.time.seconds(beat)
+end
+
+--- The text of a held time: `0:22.000`.
+function M.clock(seconds: number): string
+  return string.format("%d:%06.3f", math.floor(seconds / 60), seconds % 60)
+end
+
+--- Put each field of `fields` on `m`: `false` takes it off.
+local function apply(m: Mark, fields: Fields)
+  local function text(value: string | boolean): string
+    if value == false or value == "" then
+      return nil
+    end
+    return tostring(value)
   end
-  mark.ns, mark.beat = space.name, beat
-  space.marks[mark.id] = mark
-  changed(space)
-  return mark.id
+  if fields.name ~= nil then
+    m.name = text(fields.name)
+  end
+  if fields.letter ~= nil then
+    m.letter = text(fields.letter)
+  end
+  if fields.part ~= nil then
+    m.part = fields.part ~= false and fields.part as integer or nil
+  end
+  if fields.color ~= nil then
+    m.color = text(fields.color)
+  end
+  if fields.note ~= nil then
+    m.note = text(fields.note)
+  end
+  if fields.kind ~= nil then
+    m.kind = text(fields.kind)
+  end
+  if fields.seconds == true then
+    m.seconds = seconds_of(m.beat)
+  elseif fields.seconds ~= nil then
+    m.seconds = fields.seconds ~= false and fields.seconds as number or nil
+  end
+  if fields.meta then
+    m.meta = fields.meta
+  end
 end
 
---- Remove the mark `id` of namespace `ns`. Gives whether it was there.
-function M.del(ns: integer | string, id: integer): boolean
-  local space = M.of(ns)
-  local had = space.marks[id] ~= nil
-  space.marks[id] = nil
-  changed(space)
-  return had
+--- True for a mark with a letter and no other field: `ma` again moves it.
+local function bare(m: Mark): boolean
+  return not (m.name or m.color or m.note or m.kind or m.seconds or (m.meta and next(m.meta)))
 end
 
---- Remove the marks of namespace `ns`: all of them, or those that start
---- from `from` up to `to` (beats of the song).
-function M.clear(ns: integer | string, from?: number, to?: number)
-  local space = M.of(ns)
-  for id, mark in pairs(space.marks) do
-    if (not from or mark.beat >= from) and (not to or mark.beat < to) then
-      space.marks[id] = nil
+--- The next free id of a timeline: marks and regions of the song share
+--- one set of ids, so that a line of `paw://marks` names one of them.
+local function next_id(nest: integer, list: {Mark}): integer
+  local id = 1
+  for _, m in ipairs(list) do
+    id = math.max(id, m.id + 1)
+  end
+  if not nest then
+    for _, r in ipairs((api.project_get as function(string): {types.Region})("regions") or {}) do
+      id = math.max(id, r.id + 1)
     end
   end
-  changed(space)
+  return id
 end
 
---- The marks of namespace `ns` that `paw.marks.set` put, in the order of
---- their beats.
-function M.get(ns: integer | string): {Mark}
-  local out: {Mark} = {}
-  for i, mark in ipairs(sorted_of(M.of(ns)).list) do
-    out[i] = mark
+--- Take letter `letter` off the mark that has it, other than `keep`: in
+--- `list` (the timeline being changed), or in another timeline for an
+--- uppercase letter, which is written at once. A mark with the letter and
+--- no other field is the one that moves, and is given back.
+local function free_letter(letter: string, nest: integer, list: {Mark}, keep: Mark): Mark
+  for i, m in ipairs(list) do
+    if m.letter == letter and m ~= keep then
+      if bare(m) and not keep then
+        return m
+      end
+      if bare(m) then
+        table.remove(list, i)
+      else
+        m.letter = nil
+      end
+      return nil
+    end
   end
-  return out
+  if letter:match("%u") then
+    for _, id in ipairs({0, table.unpack(timelines())}) do
+      local other = id ~= 0 and id or nil
+      if other ~= nest then
+        local theirs = read(other)
+        for i, m in ipairs(theirs) do
+          if m.letter == letter then
+            if bare(m) then
+              table.remove(theirs, i)
+            else
+              m.letter = nil
+            end
+            write(other, theirs)
+            return nil
+          end
+        end
+      end
+    end
+  end
 end
 
---- The marks of namespace `ns` that `paw.marks.set` put and whose time
---- meets `lo` to `hi`, in the order of their beats. `here(beat)` gives a
---- beat of the song in the beats of `lo` and `hi` and keeps their order
---- (the beats of the song when not given).
----   paw.marks.within("cues", 0, 64)
-function M.within(ns: integer | string, lo: number, hi: number, here?: function(number): number): {Mark}
-  here = here or function(beat: number): number return beat end
-  local s = sorted_of(M.of(ns))
-  local list = s.list
-  -- The first mark whose stretch can reach `lo`.
-  local a, b = 1, #list + 1
-  while a < b do
-    local mid = math.floor((a + b) / 2)
-    if here(list[mid].beat + s.longest) < lo - 1e-9 then
-      a = mid + 1
+--- Put a mark at `beat` of the timeline of the window, or change the mark
+--- there, with `fields`. A letter that another mark has moves to this
+--- mark, and a mark that had only that letter goes, as `ma` again moves
+--- mark `a`. A new `sync` mark holds its time. Returns the mark.
+function M.set(beat: number, fields?: Fields): Mark
+  fields = fields or {}
+  assert(beat is number and beat >= 0, "a mark is at a beat from 0 up")
+  local nest = M.timeline()
+  local list = read(nest)
+  local here = under(list, beat)
+  local letter = fields.letter
+  if letter is string then
+    assert(M.is_letter(letter), "a mark's letter is one of a to z or A to Z")
+    local moved = free_letter(letter, nest, list, here)
+    if moved and not here then
+      moved.beat, moved.seconds = beat, nil
+      here = moved
+    end
+  end
+  local new = here == nil
+  if new then
+    here = {id = next_id(nest, list), beat = beat, nest = nest}
+    list[#list + 1] = here
+  end
+  apply(here, fields)
+  if new and here.kind == "sync" and fields.seconds == nil then
+    here.seconds = seconds_of(beat)
+  end
+  write(nest, list)
+  return M.get(here.id, nest or 0)
+end
+
+--- Put a new mark at `beat` of the timeline of the window with `fields`,
+--- also where a mark is already. A letter that another mark has moves to
+--- the new mark. A new `sync` mark holds its time. Returns the mark.
+function M.add(beat: number, fields?: Fields): Mark
+  fields = fields or {}
+  assert(beat is number and beat >= 0, "a mark is at a beat from 0 up")
+  local nest = M.timeline()
+  local list = read(nest)
+  local m: Mark = {id = next_id(nest, list), beat = beat, nest = nest}
+  local letter = fields.letter
+  if letter is string then
+    assert(M.is_letter(letter), "a mark's letter is one of a to z or A to Z")
+    free_letter(letter, nest, list, m)
+  end
+  list[#list + 1] = m
+  apply(m, fields)
+  if m.kind == "sync" and fields.seconds == nil then
+    m.seconds = seconds_of(beat)
+  end
+  write(nest, list)
+  return M.get(m.id, nest or 0)
+end
+
+--- The mark `id` of timeline `nest` (0 for the song; the window's when nil)
+--- and the list it is in. An error names a mark that is gone.
+local function find(id: integer, nest: integer): Mark, {Mark}, integer
+  local timeline = nest
+  if nest == nil then
+    timeline = M.timeline()
+  elseif nest == 0 then
+    timeline = nil
+  end
+  local list = read(timeline)
+  for _, m in ipairs(list) do
+    if m.id == id then
+      return m, list, timeline
+    end
+  end
+  error("no mark " .. tostring(id), 3)
+end
+
+--- Change the fields of mark `id`: `false` takes a field off. A letter
+--- that another mark has moves to this one. Returns the mark.
+function M.update(id: integer, fields: Fields, nest?: integer): Mark
+  local m, list, timeline = find(id, nest)
+  local letter = fields.letter
+  if letter is string then
+    free_letter(letter, timeline, list, m)
+  end
+  apply(m, fields)
+  write(timeline, list)
+  return M.get(id, timeline or 0)
+end
+
+--- Hold mark `id` at its time in seconds, so that a change of the tempo
+--- keeps it on its time, or let its beat be the truth again.
+function M.hold(id: integer, on: boolean, nest?: integer): Mark
+  return M.update(id, {seconds = on and true or false}, nest)
+end
+
+--- Move mark `id` to `beat`. A held mark gets the time of its new beat.
+function M.move(id: integer, beat: number, nest?: integer): Mark
+  local m, list, timeline = find(id, nest)
+  m.beat = math.max(0, beat)
+  if m.seconds then
+    m.seconds = seconds_of(m.beat)
+  end
+  write(timeline, list)
+  return M.get(id, timeline or 0)
+end
+
+--- Remove mark `id`. Returns whether it was there.
+function M.remove(id: integer, nest?: integer): boolean
+  local ok, m, list, timeline = pcall(find, id, nest) as (boolean, Mark, {Mark}, integer)
+  if not ok then
+    return false
+  end
+  for i, other in ipairs(list) do
+    if other == m then
+      table.remove(list, i)
+    end
+  end
+  write(timeline, list)
+  return true
+end
+
+--- True when a mark of the timeline of the window has the name `word`.
+local function named(word: string): boolean
+  for _, m in ipairs(M.list()) do
+    if m.name and m.name:lower() == word:lower() then
+      return true
+    end
+  end
+  return false
+end
+
+--- True when each letter of `word` is the letter of a mark: `:delmarks ab`
+--- is two letters, and `:delmarks Solo` a name.
+local function letters_set(word: string): boolean
+  for c in word:gmatch(".") do
+    if not M.get(c) or M.get(c).letter ~= c then
+      return false
+    end
+  end
+  return true
+end
+
+--- The letters and names of a spec of `:delmarks`: letters, ranges
+--- (`a-d`), letters together (`abc`) and names, apart by spaces. Nil and
+--- what is wrong for a range that does not go up, or goes from one case
+--- to the other.
+local function delmarks_words(spec: string): {string}, string
+  local out: {string} = {}
+  for word in spec:gmatch("%S+") do
+    local first, last = word:match("^(%a)%-(%a)$")
+    if first then
+      if last:byte() < first:byte() or (last:match("%l") == nil) ~= (first:match("%l") == nil) then
+        return nil, "`" .. word .. "` is not a range of marks"
+      end
+      for c = first:byte(), last:byte() do
+        out[#out + 1] = string.char(c)
+      end
+    elseif #word > 1 and word:match("^%a+$") and not named(word) and letters_set(word) then
+      for c in word:gmatch(".") do
+        out[#out + 1] = c
+      end
     else
-      b = mid
-    end
-  end
-  local out: {Mark} = {}
-  for i = a, #list do
-    local m = list[i]
-    local x = here(m.beat)
-    if x > hi + 1e-9 then
-      break
-    end
-    if x >= lo - 1e-9 or (m.to and here(m.to) > lo + 1e-9) then
-      out[#out + 1] = m
+      out[#out + 1] = word
     end
   end
   return out
+end
+
+--- Remove marks as `:delmarks` does. `spec` lists letters, ranges
+--- (`a-c`) and names; a letter on a mark with a name takes off the letter
+--- only. `all` removes every lowercase letter of the timeline and keeps
+--- the uppercase ones. Returns the labels of what went, or nil and what is
+--- wrong.
+function M.delete(spec: string, all?: boolean): {string}, string
+  local nest = M.timeline()
+  local list = read(nest)
+  local gone: {string} = {}
+  local changed = false
+  local function take(m: Mark, list_of: {Mark}, by_letter: boolean)
+    gone[#gone + 1] = by_letter and m.letter or M.label(m)
+    changed = changed or list_of == list
+    if by_letter and m.name then
+      m.letter = nil
+      return
+    end
+    for i, other in ipairs(list_of) do
+      if other == m then
+        table.remove(list_of, i)
+      end
+    end
+  end
+  if not all and spec and named(spec:match("^%s*(.-)%s*$")) then
+    local whole = spec:match("^%s*(.-)%s*$"):lower()
+    for _, m in ipairs(list) do
+      if m.name and m.name:lower() == whole then
+        take(m, list, false)
+      end
+    end
+  elseif all then
+    for i = #list, 1, -1 do
+      local m = list[i]
+      if m.letter and m.letter:match("%l") then
+        take(m, list, true)
+      end
+    end
+  else
+    local words, err = delmarks_words(spec or "")
+    if not words then
+      return nil, err
+    end
+    for _, word in ipairs(words) do
+      local m: Mark
+      local by_letter = M.is_letter(word)
+      for _, x in ipairs(list) do
+        if (by_letter and x.letter == word) or (not by_letter and x.name and x.name:lower() == word:lower()) then
+          m = x
+        end
+      end
+      if not (m or by_letter) then
+        return nil, "no mark `" .. word .. "`"
+      end
+      if m then
+        take(m, list, by_letter)
+      elseif by_letter and word:match("%u") then
+        local other = project_letter(word)
+        if other then
+          local theirs = read(other.nest)
+          for _, x in ipairs(theirs) do
+            if x.letter == word then
+              take(x, theirs, true)
+            end
+          end
+          write(other.nest, theirs)
+        end
+      end
+    end
+  end
+  if changed then
+    write(nest, list)
+  end
+  return gone
 end
 
 return M

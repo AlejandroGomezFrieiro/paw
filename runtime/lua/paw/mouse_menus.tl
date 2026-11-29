@@ -50,12 +50,13 @@ local record MoreActs
 end
 
 --- What the window's menus take as a table: the window's state for the
---- engine's menu, a marker, a location.
+--- engine's menu, a mark or a region, a location.
 local record MenuTable
   remote: boolean
   listening: boolean
   id: integer
   length: number
+  kind: string
   uri: string
 end
 
@@ -306,7 +307,7 @@ function M.timeline(part: integer, beat: number): {Entry}
     {label = "Import a sound file…", run = run("import")},
     {label = "Paste", run = function() act().keys("P") end},
     "-",
-    {label = "Marker here", run = run("marker at=" .. math.max(0, beat))},
+    {label = "Mark here", run = run("mark at=" .. math.max(0, beat))},
     {label = "Region over the selection or the loop", run = run("region")},
     "-",
     {label = "Punch in and out over the selection or the loop", run = run("punch selection")},
@@ -395,16 +396,17 @@ function M.param(device: integer, key: string): {Entry}
   }
 end
 
---- A marker or region in the band under the ruler.
-function M.marker(m: MenuTable): {Entry}
+--- A mark (`kind` "mark") or a region of the ruler.
+function M.place(m: MenuTable): {Entry}
   local function run(line: string): function()
     return function() runtime.commands.exec(line .. " id=" .. m.id) end
   end
+  local region = m.kind == "region"
   return {
-    {label = "Rename…", run = run("marker.rename")},
-    {label = "Set the loop to this region", enabled = m.length ~= nil, run = run("region.loop")},
+    {label = region and "Rename…" or "Name…", run = run(region and "region.rename" or "mark.name")},
+    {label = "Set the loop to this region", enabled = region, run = run("region.loop")},
     "-",
-    {label = "Remove", run = run(m.length and "region.remove" or "marker.remove")},
+    {label = "Remove", run = run(region and "region.remove" or "mark.remove")},
   }
 end
 

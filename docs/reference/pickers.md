@@ -21,9 +21,9 @@ A picker chooses one thing from many, and you type some letters of the thing to 
 | `<Space>fo` | `pick.options` | the options and their values | switches a true or false option, or asks for a new value |
 | `<Space>pr` | `recent` | the recent projects, with their place and when each was last opened. `Alt-d` removes one. | opens it |
 | `<Space>fh` | `pick.help` | every help tag, with its page | goes to it |
-| `<Space>fm` | `pick.markers` | the markers, with what plays there | goes to it |
+| `<Space>f'` | `pick.marks` | the marks of the song and of each subproject, by letter, name and note | goes to it, on its part |
 | `<Space>fr` | `pick.regions` | the regions, with what plays there | goes to it |
-| `<Space>fg` | `pick.grep` | every text in the project, which means the names of parts, clips, markers and devices, lyrics, articulations, comments and the tags of the project. It is a live grep, and it starts in exact mode. | goes to it |
+| `<Space>fg` | `pick.grep` | every text in the project, which means the names of parts, clips, marks and devices, lyrics, articulations, comments and the tags of the project. It is a live grep, and it starts in exact mode. | goes to it |
 | `<Space>fn` | `pick.notes` | every note, with its pitch, velocity, lyric, articulations, clip and place, and with the clip drawn next to it. You hear a note when the selection stops on it. | goes to it |
 | `<Space>fa` | `pick.media` | the sound files of the project, and the clips that play each | adds it at the cursor |
 | `<Space>fq` | `pick.quickfix` | the entries of the quickfix list | goes to it |
@@ -79,7 +79,7 @@ The keys below work in every picker. The own keys of a picker come before them, 
 | `Ctrl-q` | Sends the marked lines (or every line that matches) to the quickfix list, with the picker and the typed text as its title, and opens its window. |
 | `Ctrl-l` | Sends them to the location list of the window. |
 | `Ctrl-y` | Types the line on the command line (for a Lua function, `lua paw.x(`). |
-| `Alt-d` | Deletes the marked things, or the thing of the line: parts, clips, notes, markers, recent projects. The picker stays open, and `u` undoes the deletion. |
+| `Alt-d` | Deletes the marked things, or the thing of the line: parts, clips, notes, marks, regions, recent projects. The picker stays open, and `u` undoes the deletion. |
 | `Ctrl-r` | The next mode: fuzzy, exact, regex. |
 | `Ctrl-Up` `Ctrl-Down` | The text typed before in this picker, newest first. |
 | `Ctrl-Space` | Starts or stops the audition (below). |

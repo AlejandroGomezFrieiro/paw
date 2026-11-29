@@ -17,7 +17,7 @@ Each thing in the project has an address, which is a URI made from ids.
 | `paw://clip/7/note/41` | a note, by its id (`note.id`). The id stays with the note through every edit |
 | `paw://clip/7/control/cc/74` | the moves of one controller in a clip |
 | `paw://lane/9` | an automation lane |
-| `paw://tempo`, `paw://marker/5` | the tempo map, a marker |
+| `paw://tempo`, `paw://mark/5`, `paw://region/6` | the tempo map, a mark, a region |
 | `paw://render/<path, %-encoded>` | a rendered file |
 | `paw://<kind>/...` | a kind that an extension adds with `paw.address.scheme(kind, { resolve, children, parent, edit })` |
 

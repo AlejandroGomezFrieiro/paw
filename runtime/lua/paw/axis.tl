@@ -1,5 +1,5 @@
 -- The time axis of a view: where each beat is drawn, in cells, and which
--- beat a cell shows. Every row of a time view (the ruler, the markers,
+-- beat a cell shows. Every row of a time view (the ruler, the marks,
 -- the clips, the take lanes, the curves, the playhead, the cursor, the
 -- selection, the loop and the grid lines) and the pointer go through one
 -- axis, so that a beat is in the same column on each row.

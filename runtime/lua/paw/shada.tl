@@ -4,8 +4,10 @@
 -- `shada.json` in the state directory holds what is yours: the history of
 -- each prompt, the last search, and the registers `a` to `z` and `0`. The
 -- state directory of a project (`paw.loading.project_dir`) holds a
--- `shada.json` of its own, with the marks, the jump list, the places of
--- the edits and the last cursor. Nothing goes in the project folder.
+-- `shada.json` of its own, with the automatic marks (`'[`, `'<`, `'^`),
+-- the jump list, the places of the edits and the last cursor, which `'"`
+-- goes back to. The marks of the song are in the project (paw/marks.tl).
+-- Nothing else goes in the project folder.
 --
 -- paw reads them at the start and when a project opens, and writes them
 -- when it quits and when a project closes. A file that another paw wrote
@@ -59,7 +61,8 @@ end
 local type UserState = KeymapModule.UserState
 
 --- The file of a project's state: what belongs to it in the keymap (the
---- marks and the places, by view), and where the cursor was.
+--- automatic marks and the places, by view), and where the cursor was.
+--- Version 2: the letter marks went to the project.
 local record ProjectFile is KeymapModule.ProjectPlaces
   version: integer
   cursor: Place
@@ -350,7 +353,7 @@ local function write_project(path: string)
   in_local(
     function()
       local out = keymap().shada_project() as ProjectFile
-      out.version = 1
+      out.version = 2
       out.cursor = last
       write_json(project_file_of(path), out)
     end
@@ -360,6 +363,9 @@ end
 local function restore_cursor(place: Place)
   if type(place) ~= "table" or type(place.part) ~= "number" then
     return
+  end
+  if type(place.beat) == "number" then
+    keymap().set_auto('"', {part = math.floor(place.part), beat = place.beat})
   end
   pcall(cursor.set_part, math.floor(place.part), place.lane)
   if type(place.beat) == "number" then
@@ -371,7 +377,7 @@ local function restore_cursor(place: Place)
 end
 
 local function read_project(path: string)
-  -- A project with no file has nothing kept, and starts with no marks.
+  -- A project with no file has nothing kept, and starts with no automatic marks.
   local data = read_project_file(path)
   in_local(function() keymap().shada_set_project(data); restore_cursor(data.cursor) end)
 end

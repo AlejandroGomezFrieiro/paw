@@ -2,10 +2,10 @@
 -- docs/reference/lists-edited-as-text.md says how they are used, docs/reference/lua-views.md how an
 -- extension adds a kind of its own.
 --
---   :e paw://parts          :vs paw://sends          :e paw://markers
+--   :e paw://parts          :vs paw://sends          :e paw://marks
 --
 -- A buffer is lines of text, one thing of the project on each (a part, a
--- send, a device, a marker), written by its kind. Each line carries the id
+-- send, a device, a mark), written by its kind. Each line carries the id
 -- of what it stands for, out of the text, so that a line changed is that
 -- thing changed, a line moved is it moved, a line deleted is it deleted, a
 -- line copied (`yyp`) is a copy of it, and a line typed new is a new one.
@@ -223,11 +223,13 @@ end
 --- The edits of the project: one field of the project, quicker than the whole.
 local project_edits = api.project_get as function(string): integer
 
---- What `paw.textbuf.open` takes.
+--- What `paw.textbuf.open` takes: where the window goes, and `at`, the
+--- id of the item whose line the cursor goes to.
 local record OpenOptions
   here: boolean
   vertical: boolean
   window: boolean
+  at: Id
 end
 
 --- What `paw.textbuf.insert` takes besides how.
@@ -2920,7 +2922,7 @@ end
 
 --- Show a text buffer: in this window (`opts.here`), split below (beside
 --- with `opts.vertical`), or in a graphical frontend's window of its own
---- (`opts.window`). Returns the window.
+--- (`opts.window`). With `opts.at`, the cursor goes to the line of that item. Returns the window.
 function M.open(name: string, opts?: OpenOptions): Window, string
   opts = opts or {}
   if not kind_of(name) then
@@ -2946,6 +2948,16 @@ function M.open(name: string, opts?: OpenOptions): Window, string
       win = layout.split({view = "textbuf", buf = buf.id, vertical = opts.vertical})
       if not win then
         win = layout.show_in(layout.current(), "textbuf", buf.id)
+      end
+    end
+  end
+  if opts.at ~= nil then
+    M.sync(buf as TextBuffer)
+    local text = (buf as TextBuffer).state.text
+    for row, line in ipairs(text and text.lines or {}) do
+      if line.id == opts.at then
+        local s = state(win)
+        s.row, s.col = row, 0
       end
     end
   end
@@ -3287,13 +3299,15 @@ commands.define(
     for i = 2, #ctx.args do
       opts[tostring(ctx.args[i])] = true
     end
-    local win, err = M.open(name, opts as OpenOptions)
+    local open_opts = opts as OpenOptions
+    open_opts.at = math.tointeger(tonumber(ctx.args.at)) or ctx.args.at as string
+    local win, err = M.open(name, open_opts)
     if not win then
       paw.notify(err, "warn")
     end
   end,
   {
-    desc = "Edit a listing as text: `textbuf.open parts`, `sends`, `markers`, `part/2/devices`; `vertical`, `here` or `window` says where",
+    desc = "Edit a listing as text: `textbuf.open parts`, `sends`, `marks`, `part/2/devices`; `vertical`, `here` or `window` says where; `at=3` puts the cursor on the line of item 3",
     complete = function(_: string, info: contracts.CompleteInfo): {string | contracts.CompleteCandidate}
       if info.index > 1 then
         return {"vertical", "here", "window"}

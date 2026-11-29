@@ -504,13 +504,13 @@ test("inside a subproject, the flags on the ruler move and remove the changes of
   end
 end)
 
-test("a marker drags in its band under the ruler, and a click on it goes there", function()
+test("a mark drags in its band under the ruler, and a click on it goes there", function()
   two_parts()
-  local mk = paw.markers.add(8, "Chorus")
+  local mk = paw.marks.add(8, { name = "Chorus" })
   shot()
   local x, y = find("Chorus")
   drag(x, y, x + 8, y)
-  eq(paw.markers.find({ id = mk.id }).beat, 10, "two beats on")
+  eq(paw.marks.get(mk.id).beat, 10, "two beats on")
   shot()
   x, y = find("Chorus")
   apart()
@@ -523,9 +523,9 @@ test(
   "the regions' lane has a row for each level: a click on a row takes its region, a drag takes the regions inside",
   function()
     two_parts()
-    paw.markers.add(16, "Chorus 2", { length = 16 })
-    paw.markers.add(20, "Verse A", { length = 8 })
-    paw.markers.add(20, "Riff", { length = 4 })
+    paw.regions.add(16, 16, "Chorus 2")
+    paw.regions.add(20, 8, "Verse A")
+    paw.regions.add(20, 4, "Riff")
     shot()
     local x, y = find("▾Chorus 2")
     local x2, y2 = find("▾Verse A")
@@ -546,7 +546,7 @@ test(
     eq(paw.cursor.beat, 20, "a click on Verse A's row goes to it")
     apart()
     drag(x, y, x + 8, y)
-    eq(paw.markers.find("Riff").beat .. " " .. paw.markers.find("Chorus 2").beat, "22 18", "Chorus 2 took Riff along")
+    eq(paw.regions.find("Riff").beat .. " " .. paw.regions.find("Chorus 2").beat, "22 18", "Chorus 2 took Riff along")
   end
 )
 

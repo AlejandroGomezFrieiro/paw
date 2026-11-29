@@ -80,7 +80,7 @@ The limits page lists what paw does not do, and the known limits of what it does
   - A location list stays with the number of its window after the window closes.
   - The status bar of the graphical window does not count the entries.
 - Ex (`:5,8d`, `:%s`, `:g`):
-  - `d`, `m` and `co` move clips, not the automation, tempo changes or markers in the range.
+  - `d`, `m` and `co` move clips, not the automation, tempo changes or marks in the range.
   - `:m`, `:co` and `:>` move notes as the piano roll does.
   - Notation does not keep the name of a note typed in a replacement (`:s/c4/db4/`). It spells the note by the key.
   - A term of a pattern has no spaces, so `name=` cannot name a clip with a space in its name.
@@ -91,7 +91,7 @@ The limits page lists what paw does not do, and the known limits of what it does
   - The preview of a picker draws a clip as a piano roll or a waveform, not as a score (the notation extension draws staves only in its own view).
   - A picker over a hundred thousand notes takes most of a second to open.
   - The live grep of `<Space>fg` searches the text in the project, not the text that a plugin shows. It does not search the text of automation and of device parameters.
-  - `:select` chooses notes and clips. The parts, devices, markers and points that it finds go only to the quickfix list.
+  - `:select` chooses notes and clips. The parts, devices, marks and points that it finds go only to the quickfix list.
   - `]c` and `[c` stay on the part of the cursor.
   - In a picker, the keys that open a split open only the first marked line. A view shows in one window at a time.
 - Help (`:help`):
@@ -355,7 +355,7 @@ The limits page lists what paw does not do, and the known limits of what it does
     nothing else.
   - `<Space>zw` and `<Space>zW` refuse a view with an audio clip or a
     looped clip over one of its edges: paw cannot cut those there yet.
-  - A view inside a subproject saved as a subproject keeps its markers
+  - A view inside a subproject saved as a subproject keeps its marks
     where they are.
   - Promote of a subproject saved per part works when all of its blocks
     are at one place.

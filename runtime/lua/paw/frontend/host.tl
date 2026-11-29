@@ -24,7 +24,8 @@ local type ExModule = require("paw.ex")
 local type GroupsModule = require("paw.groups")
 local type FoldsModule = require("paw.folds")
 local type LanesModule = require("paw.lanes")
-local type MarkersModule = require("paw.markers")
+local type MarksModule = require("paw.marks")
+local type RegionsModule = require("paw.regions")
 local type MediaModule = require("paw.media")
 local type QfModule = require("paw.qf")
 local type TakesModule = require("paw.takes")
@@ -263,7 +264,8 @@ local record Paw
   groups: GroupsModule
   folds: FoldsModule
   lanes: LanesModule
-  markers: MarkersModule
+  marks: MarksModule
+  regions: RegionsModule
   media: MediaModule
   midifile: MidifileModule
   qf: QfModule

@@ -1,110 +1,311 @@
--- Taking marks and markers away: `:delmarks`, and removing the marker at the
--- cursor by key or by the pointer. Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq, keys = T.test, T.eq, T.keys
 local paw = require("paw")
+local api = paw.api
+local TPQ = paw.timegrid.TPQ
 
+--- Two parts, Bass with a clip over beats 4 to 12 and Keys, the cursor on
+--- Bass at the start, nothing to undo.
 local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
+  T.start()
   paw.ui.focus("arrange")
-  paw.add_part({ name = "Bass" })
-  paw.keymap.delmarks("a-zA-Z")
+  local bass = paw.add_part({ name = "Bass" })
+  bass:add_clip({ name = "riff", start = 4, length = 8 })
+  local keys_part = paw.add_part({ name = "Keys" })
+  paw.cursor.set_part(bass)
+  paw.cursor.set_beat(0)
+  paw.flush()
+  api.undo_checkpoint()
+  return bass, keys_part
 end
 
-local function set(names)
-  for name in names:gmatch(".") do
-    paw.keymap.feed("m" .. name)
-  end
+local function message()
+  local last = paw.ui.messages[#paw.ui.messages]
+  return last and last.text or ""
 end
 
-local function held()
+local function part_name() return api.part_get(paw.cursor.part_id()).name end
+
+--- The letters of the marks of the timeline of the window, in order.
+local function letters()
   local out = {}
-  for name in pairs(paw.keymap.marks("arrange")) do
-    out[#out + 1] = name
+  for _, m in ipairs(paw.marks.list()) do
+    out[#out + 1] = m.letter or "-"
   end
-  table.sort(out)
   return table.concat(out)
 end
 
-test("marks: :delmarks takes away letters, ranges and all lowercase ones", function()
+test("ma in the arrange view and 'a in the piano roll go to the same beat of the song", function()
   start()
-  set("abcdeX")
-  paw.keymap.feed(":delmarks b<CR>")
-  eq(held(), "Xacde", "one letter")
-  paw.keymap.feed(":delm c-d<CR>")
-  eq(held(), "Xae", "a range, by the short name")
-  paw.keymap.feed(":delmarks a e<CR>")
-  eq(held(), "X", "several letters")
-  set("pq")
-  paw.keymap.feed(":delmarks!<CR>")
-  eq(held(), "X", "the bang removes every lowercase mark and keeps the capital")
-  paw.keymap.feed(":delmarks X<CR>")
-  eq(held(), "", "a capital by name")
-end)
-
-test("marks: :delmarks says what is wrong and completes the marks that exist", function()
-  start()
-  set("mk")
-  eq(paw.keymap.delmarks("9"), nil, "a digit is not a mark")
-  eq(select(2, paw.keymap.delmarks("d-a")) ~= nil, true, "a backwards range is refused")
-  eq(paw.keymap.delmarks("z"), 0, "an unset mark is nothing to remove")
-  eq(held(), "km", "nothing was removed by those")
-  local names = {}
-  for _, c in ipairs(paw.commands.complete("delmarks ")) do
-    names[#names + 1] = c.label
-  end
-  eq(table.concat(names, ","), "k,m", "completion lists the marks that are set")
-end)
-
-test("marks: gx removes the marker at the cursor", function()
-  start()
-  paw.markers.add(8, "Verse")
-  paw.markers.add(24, "Chorus")
   paw.cursor.set_beat(8)
-  paw.keymap.feed("gx")
-  eq(#paw.markers.list() .. paw.markers.list()[1].name, "1Chorus", "gx took the marker under the cursor")
-  paw.cursor.set_beat(0)
-  paw.keymap.feed("gx")
-  eq(#paw.markers.list(), 1, "and does nothing where there is none")
-end)
-
-test("marks: gx keeps regions and gX removes the region the cursor is in, not its clips", function()
-  start()
-  local bass = paw.parts()[1]
-  bass:add_clip({ start = 4, length = 4 })
-  paw.markers.add(4, "Verse", { length = 8 })
-  paw.markers.add(6, "Hit")
+  keys("ma")
+  eq(paw.marks.get("a").beat, 8, "ma puts mark a at the cursor")
+  eq(message(), "set mark a, m Enter names it", "and says so")
   paw.cursor.set_beat(4)
-  paw.keymap.feed("gx")
-  eq(#paw.markers.list(), 2, "gx on a region's start removes no region")
-  paw.cursor.set_beat(6)
-  paw.keymap.feed("gx")
-  eq(paw.markers.find("Hit"), nil, "gx removes the marker")
-  paw.cursor.set_beat(9)
-  paw.keymap.feed("gX")
-  eq(#paw.markers.list(), 0, "gX removes the region from inside it")
-  eq(#bass:clips(), 1, "and its clip stays")
+  keys("<CR>")
+  local roll = paw.ui.views:get("pianoroll")
+  eq(paw.ui.focused, "pianoroll", "Enter opens the clip in the piano roll")
+  roll:set(60, 0)
+  keys("'a")
+  eq(roll.tick, 8 * TPQ, "'a in the roll goes to beat 8 of the song, beat 4 of the clip")
 end)
 
-test("marks: dir empties a region on the part, dar on every part, and the region stays", function()
-  start()
-  local bass = paw.parts()[1]
-  local keys = paw.add_part({ name = "Keys" })
-  for _, t in ipairs({ bass, keys }) do
-    t:add_clip({ start = 0, length = 4 })
-    t:add_clip({ start = 4, length = 4 })
-    t:add_clip({ start = 8, length = 4 })
-  end
-  paw.markers.add(4, "Verse", { length = 4 })
+test("'a keeps the part of the cursor and `a goes to the part of the mark", function()
+  local bass, keys_part = start()
+  paw.cursor.set_part(keys_part)
+  paw.cursor.set_beat(8)
+  keys("ma")
+  eq(paw.marks.get("a").part, keys_part.id, "the mark keeps the part where it was set")
   paw.cursor.set_part(bass)
-  paw.cursor.set_beat(5)
-  paw.keymap.feed("dir")
-  eq(#bass:clips() .. " " .. #keys:clips(), "2 3", "dir takes the region's clip on this part only")
-  paw.keymap.feed("dar")
-  eq(#bass:clips() .. " " .. #keys:clips(), "2 2", "dar takes it on every part")
-  eq(paw.markers.region("Verse") ~= nil, true, "and the region stays")
+  paw.cursor.set_beat(0)
+  keys("'a")
+  eq(part_name() .. " " .. paw.cursor.tick, "Bass " .. 8 * TPQ, "'a: the beat, on the same part")
+  keys("0`a")
+  eq(part_name() .. " " .. paw.cursor.tick, "Keys " .. 8 * TPQ, "`a: the beat and the part")
+end)
+
+test("g'a goes to the mark and leaves the jump list as it is; 'a adds to it", function()
+  start()
+  paw.cursor.set_beat(8)
+  keys("ma0")
+  local before = #paw.keymap.jumps()
+  keys("g'a")
+  eq(paw.cursor.tick, 8 * TPQ, "g'a goes to the mark")
+  eq(#paw.keymap.jumps(), before, "and the jump list does not change")
+  keys("0'a")
+  eq(#paw.keymap.jumps(), before + 1, "'a adds the place it left")
+  keys("''")
+  eq(paw.cursor.tick, 0, "'' goes back")
+end)
+
+test("m Enter names the mark at the cursor, or puts a new named mark, and ma gives a named mark a letter", function()
+  start()
+  paw.cursor.set_beat(16)
+  keys("m<CR>")
+  eq(paw.ui.prompt().prompt, "name of a new mark: ", "with no mark here, the prompt is for a new one")
+  keys("Solo<CR>")
+  local solo = paw.marks.get("Solo")
+  eq(solo and solo.beat, 16, "a new mark with the name")
+  eq(message(), "put mark Solo at 5.1.00", "and says so")
+  keys("ms")
+  eq(paw.marks.get("s").id, solo.id, "ms on a named mark gives it the letter")
+  eq(#paw.marks.list(), 1, "and makes no second mark")
+  keys("m<CR>")
+  local state = paw.ui.prompt()
+  eq(state.prompt .. state.before, "name of mark s: Solo", "the prompt shows the name of today")
+  keys("<C-u>Guitar solo<CR>")
+  eq(paw.marks.get("s").name, "Guitar solo", "m Enter names it again")
+  keys("u")
+  eq(paw.marks.get("s").name, "Solo", "one u takes the name back")
+end)
+
+test(":mark sets the fields, a sync mark holds its seconds, :mark kind=cue changes one field, :k a sets a", function()
+  start()
+  paw.cursor.set_beat(16)
+  keys(':mark Hit kind=sync note="door slam"<CR>')
+  local hit = paw.marks.get("Hit")
+  eq(hit.kind .. " | " .. hit.note, "sync | door slam", "the kind and the note")
+  eq(hit.seconds, 8, "a new sync mark holds its time: beat 16 at 120 bpm")
+  eq(message(), "mark Hit: sync, held at 0:08.000", "and says so")
+  paw.project.tempo = 60
+  paw.flush()
+  eq(paw.marks.get("Hit").beat, 8, "a tempo change keeps it on its second")
+  paw.cursor.set_beat(8)
+  keys(":mark kind=cue<CR>")
+  hit = paw.marks.get("Hit")
+  eq(hit.kind .. " | " .. hit.note .. " | " .. hit.name, "cue | door slam | Hit", "one field changes, the others stay")
+  keys(":k a<CR>")
+  eq(paw.marks.get("a").id, hit.id, ":k a gives the mark at the cursor the letter a")
+  keys(":mark size=3<CR>")
+  eq(message(), "`size` is not a field of a mark: kind, note, color, hold or letter", "an unknown field says so")
+end)
+
+test("K in the column of a mark shows each of its fields", function()
+  start()
+  local lead = paw.add_part({ name = "Lead" })
+  paw.cursor.set_part(lead)
+  paw.cursor.set_beat(24)
+  keys('ms:mark Solo note="double the fill on the second pass"<CR>')
+  keys("K")
+  local text = T.hover_text()
+  for _, line in ipairs({
+    "Mark s  Solo",
+    "  at        7.1.00 (0:12.000)",
+    "  part      Lead",
+    "  kind      none",
+    "  note      double the fill on the second pass",
+    "  color     none",
+  }) do
+    eq(text:find(line, 1, true) ~= nil, true, line .. " in:\n" .. text)
+  end
+end)
+
+--- The lines of the text buffer in the window, with each run of spaces as two.
+local function buffer_lines()
+  local out = {}
+  for i, l in ipairs(paw.textbuf.buf().state.text.lines) do
+    out[i] = (l.text:gsub("  +", "  "))
+  end
+  return table.concat(out, "\n")
+end
+
+test(
+  "paw://marks lists the marks and the regions, :w applies its changes as one undo step, Space re opens it",
+  function()
+    start()
+    local lead = paw.add_part({ name = "Lead" })
+    paw.marks.add(8, { letter = "a" })
+    paw.marks.add(24, { name = "Solo", letter = "s", part = lead.id, note = "double the fill on the second pass" })
+    paw.regions.add(32, 16, "Chorus", { color = "#9ece6a" })
+    paw.marks.add(44, { name = "Hit", kind = "sync", seconds = 22 })
+    paw.flush()
+    api.undo_checkpoint()
+    keys(":e paw://marks<CR>")
+    eq(
+      buffer_lines(),
+      table.concat({
+        "3.1  'a",
+        '7.1  Solo  \'s  part Lead  note "double the fill on the second pass"',
+        "9.1  Chorus  to 13.1  color #9ece6a",
+        "12.1  Hit  kind sync  hold 0:22.000",
+      }, "\n"),
+      "a line for each mark and region"
+    )
+    keys("gg<C-a>")
+    keys("G$a  kind cue<Esc>")
+    keys(":w<CR>y")
+    eq(paw.marks.get("a").beat .. " " .. paw.marks.get("Hit").kind, "12 cue", "both changes made")
+    keys(":q!<CR>")
+    paw.ui.focus("arrange")
+    paw.undo()
+    eq(paw.marks.get("a").beat .. " " .. paw.marks.get("Hit").kind, "8 sync", "one undo takes both back")
+    paw.cursor.set_beat(24)
+    keys("<Space>re")
+    local _, _, text, cursor = paw.textbuf.here()
+    eq(text:line(cursor.row):find("Solo", 1, true) ~= nil, true, "Space re opens it on the line of the mark")
+  end
+)
+
+test("mA in a subproject and 'A from the song go inside the subproject", function()
+  start()
+  T.after(function() paw.nest.show() end)
+  paw.cursor.set_beat(4)
+  keys(":nest.new Fill 2<CR>")
+  eq(paw.scope.breadcrumb(), "Song › ⧉Fill", "inside the subproject")
+  paw.cursor.set_beat(2)
+  keys("mA")
+  eq(paw.marks.get("A").nest ~= nil, true, "mark A is in the subproject's timeline")
+  paw.nest.show()
+  eq(paw.scope.breadcrumb(), "Song", "back in the song")
+  keys("'A")
+  eq(paw.scope.breadcrumb() .. " " .. paw.cursor.tick, "Song › ⧉Fill " .. 2 * TPQ, "'A goes inside, to its beat")
+end)
+
+test(":delmarks removes a name, a range and every lowercase letter, and keeps the uppercase ones", function()
+  start()
+  for i, letter in ipairs({ "a", "b", "c", "d", "X" }) do
+    paw.cursor.set_beat(i * 4)
+    keys("m" .. letter)
+  end
+  paw.cursor.set_beat(32)
+  keys("m<CR>Solo<CR>")
+  keys(":delmarks Solo<CR>")
+  eq(paw.marks.get("Solo"), nil, "a name")
+  eq(message(), "removed mark Solo", "and says so")
+  keys(":delmarks a-c<CR>")
+  eq(letters(), "dX", "a range")
+  keys(":delmarks!<CR>")
+  eq(letters(), "X", "the bang removes each lowercase letter and keeps the uppercase")
+  keys(":delmarks d-a<CR>")
+  eq(message(), "`d-a` is not a range of marks", "a range that goes down says so")
+  keys(":delmarks Nope<CR>")
+  eq(message(), "no mark `Nope`", "an unknown name says so")
+end)
+
+test(
+  "the automatic marks go to the last change, the selection and the jump, and the project does not change",
+  function()
+    start()
+    paw.cursor.set_beat(4)
+    keys("x")
+    paw.flush()
+    local edits = api.project_get().edits
+    for _, c in ipairs({ { "'[", 4 }, { "']", 12 } }) do
+      keys("0" .. c[1])
+      eq(paw.cursor.tick, c[2] * TPQ, c[1] .. " after x at beat 4")
+    end
+    paw.cursor.set_beat(2)
+    keys("v2l<Esc>")
+    keys("0'<")
+    eq(paw.cursor.tick, 2 * TPQ, "'< the start of the selection")
+    keys("0'>")
+    eq(paw.cursor.tick, 4 * TPQ, "'> its end")
+    paw.cursor.set_beat(6)
+    keys("m'0''")
+    eq(paw.cursor.tick, 6 * TPQ, "m' sets the place that '' goes back to")
+    paw.cursor.set_beat(3)
+    keys("m[0'[")
+    eq(paw.cursor.tick, 3 * TPQ, "m[ sets '[")
+    eq(#api.project_get().marks, 0, "no automatic mark is in the project")
+    eq(api.project_get().edits, edits, "and the project did not change")
+  end
+)
+
+test("]' and [' stop at marks only; ]` goes to the part too; d]' deletes up to the next mark", function()
+  local bass, keys_part = start()
+  paw.regions.add(2, 2, "Intro")
+  paw.marks.add(8, { name = "Verse", part = keys_part.id })
+  paw.marks.add(16, { name = "Chorus" })
+  paw.flush()
+  keys("]'")
+  eq(paw.cursor.tick, 8 * TPQ, "]' skips the region and stops at the mark")
+  eq(part_name(), "Bass", "on the same part")
+  keys("]'")
+  eq(paw.cursor.tick, 16 * TPQ, "]' the next one")
+  keys("['")
+  eq(paw.cursor.tick, 8 * TPQ, "[' the one before")
+  keys("0]`")
+  eq(part_name() .. " " .. paw.cursor.tick, "Keys " .. 8 * TPQ, "]` goes to the part of the mark")
+  keys("]']'")
+  eq(message(), "no mark after the cursor", "past the last mark it says so")
+  paw.cursor.set_part(bass)
+  paw.cursor.set_beat(6)
+  keys("d]'")
+  eq(T.layout(bass), "riff@4+2 riff@8+4", "d]' cuts the clip up to the next mark")
+end)
+
+test("u after ma removes the mark, and the message names it", function()
+  start()
+  paw.cursor.set_beat(8)
+  keys("ma")
+  keys("u")
+  eq(paw.marks.get("a"), nil, "u removes the mark")
+  eq(message(), "undid set mark a", "and the message names it")
+end)
+
+test('g", gx and Space fm are gone, and a mark is set only in a view with time', function()
+  start()
+  for _, lhs in ipairs({ 'g"', "gx", "<leader>fm" }) do
+    for _, scope in ipairs({ "global", "arrange" }) do
+      eq(paw.keymap.mappings:get("n " .. scope .. " " .. lhs), nil, lhs .. " is not mapped in " .. scope)
+    end
+  end
+  paw.ui.focus("mixer")
+  keys("ma")
+  eq(message(), "marks are places in the song: go to a view with time first", "the mixer has no time")
+  eq(paw.marks.get("a"), nil, "and no mark is set")
+end)
+
+test("the ruler shows the letters, the names and the signs of the marks, and the key changes over the bars", function()
+  start()
+  paw.opt.zoom = 1
+  paw.ui.views:get("arrange").scroll = 0
+  paw.marks.add(8, { letter = "a" })
+  paw.marks.add(24, { name = "Solo", letter = "s" })
+  paw.regions.add(0, 32, "Intro")
+  paw.marks.add(44, { name = "Hit", kind = "sync", seconds = 22 })
+  paw.harmony.set_key("D minor", 16)
+  paw.flush()
+  T.settle()
+  T.expect_screen("ruler", 80, 16, { styles = false, rows = { 1, 2 } })
 end)

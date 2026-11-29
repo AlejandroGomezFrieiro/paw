@@ -13,7 +13,7 @@ render the song to a WAV file and an MP3 file, and listen to the file.
 1. Start paw in your folder for songs. Type
    `:example make-music/5-mix` and press Enter.
 
-   - paw opens the arranged song of lesson 4, with its markers.
+   - paw opens the arranged song of lesson 4, with its marks.
 
 ## Set the levels and the pan
 

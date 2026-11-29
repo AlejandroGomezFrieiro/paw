@@ -198,13 +198,6 @@ local record TempoLane
   points: {types.TempoPoint}
 end
 
-local record MarkerState
-  id: integer
-  beat: number
-  name: string
-  length: number
-end
-
 local record Line
   beat: number
   bar: integer
@@ -241,7 +234,6 @@ local record ProjectState
   engine: string
   marks: {TempoModule.Mark}
   tempo_lane: TempoLane
-  markers: {MarkerState}
   bands: Bands
   lines: {Line}
 end

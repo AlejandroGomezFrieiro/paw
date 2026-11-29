@@ -78,14 +78,20 @@ local record M
     export: boolean
   end
 
-  --- A marker or a region as `paw.markers` gives it (the project's
-  --- `marks` and `regions`), in beats; a region has a length.
+  --- A mark or a region of the song (the project's `marks` and
+  --- `regions`, as `paw.marks` and `paw.regions` give them), in beats; a
+  --- region has a length. A mark may have a note, a letter, a kind and a
+  --- held time in seconds.
   record Marker
     id: integer
     beat: number
     name: string
     color: string
     length: number
+    note: string
+    letter: string
+    kind: string
+    seconds: number
   end
 
   --- A song section as the sections extension gives it, in beats.
@@ -135,12 +141,21 @@ function M.amp(db: number): number
   return 10 ^ (db / 20)
 end
 
---- The markers and regions of the project: its marks and its regions.
+--- The marks and the regions of the song, in order of time.
 function M.markers(): {M.Marker}
   local p = api.project_get()
   local out: {M.Marker} = {}
   for _, m in ipairs(p.marks) do
-    out[#out + 1] = {id = m.id, beat = m.beat, name = m.name or "", color = m.color}
+    out[#out + 1] = {
+      id = m.id,
+      beat = m.beat,
+      name = m.name or "",
+      color = m.color,
+      note = m.note,
+      letter = m.letter,
+      kind = m.kind,
+      seconds = m.seconds,
+    }
   end
   for _, r in ipairs(p.regions) do
     out[#out + 1] = {id = r.id, beat = r.beat, name = r.name or "", color = r.color, length = r.length}
@@ -157,8 +172,8 @@ function M.markers(): {M.Marker}
   return out
 end
 
---- Add markers and regions after those of the project, with new ids: a
---- marker as a mark, a region as a region.
+--- Add marks and regions after those of the project, with new ids: a
+--- marker of the file as a mark, a region as a region.
 function M.add_markers(list: {M.Marker})
   local p = api.project_get()
   local top = 0
@@ -173,7 +188,7 @@ function M.add_markers(list: {M.Marker})
     if m.length then
       p.regions[#p.regions + 1] = {id = top + i, beat = m.beat, length = m.length, name = name, color = m.color}
     else
-      p.marks[#p.marks + 1] = {id = top + i, beat = m.beat, name = name, color = m.color}
+      p.marks[#p.marks + 1] = {id = top + i, beat = m.beat, name = name, color = m.color, note = m.note, kind = m.kind}
     end
   end
   api.project_set({marks = p.marks, regions = p.regions} as types.ProjectChanges)

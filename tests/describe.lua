@@ -30,9 +30,9 @@ local function song()
   end
   paw.groups.make({ parts.Kick, parts.Snare }, "Drums")
   paw.groups.make({ parts.Piano, parts.Pad }, "Keys")
-  paw.markers.add(0, "Intro", { length = 32 })
-  paw.markers.add(32, "Verse", { length = 32 })
-  paw.markers.add(64, "Chorus", { length = 32 })
+  paw.regions.add(0, 32, "Intro")
+  paw.regions.add(32, 32, "Verse")
+  paw.regions.add(64, 32, "Chorus")
   paw.flush()
   api.undo_checkpoint()
   paw.ui.views:get("arrange").scroll = 0

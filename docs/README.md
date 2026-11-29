@@ -17,7 +17,7 @@ extension (`:help notation`).
   - [Your first song](tutorials/make-music/01-first-song.md): drums, a bass and chords in a loop of four bars
   - [Play a synth from a MIDI keyboard](tutorials/make-music/02-play-a-midi-keyboard.md): play live, record over the loop, quantize
   - [Record a guitar](tutorials/make-music/03-record-a-guitar.md): an amp chain, two takes, the best parts, a fade
-  - [Arrange the song](tutorials/make-music/04-arrange-the-song.md): verse and chorus, markers, the tempo, find a part
+  - [Arrange the song](tutorials/make-music/04-arrange-the-song.md): verse and chorus, marks, the tempo, find a part
   - [Mix and render the song](tutorials/make-music/05-mix-and-render.md): levels, pan, effects, a send, automation, WAV and MP3
 - [The course](tutorials/course/README.md): seventeen short lessons for your first days with paw, also inside paw as `:tutor`
   - [The course in your browser](tutorials/course/in-the-browser.md): every lesson on one page, with paw running beside the steps
@@ -68,7 +68,7 @@ groups below link the main ones.
 - [How to move, copy, split and trim clips](how-to/move-copy-split-and-trim-clips.md)
 - [How to change the velocity, length and pitch of notes, and quantize them](how-to/edit-notes.md)
 - [How to select a chord, a phrase, a voice or a pitch in the piano roll](how-to/select-musical-objects-in-the-piano-roll.md): `ic`, `ip`, `iv`, `i=`, and `]c`, `)` to move
-- [How to insert clips, regions and markers with keys](how-to/insert-with-keys.md): `i` in the arrange view, then `m`, `r`, `'`
+- [How to insert clips, regions and marks with keys](how-to/insert-with-keys.md): `i` in the arrange view, then `m`, `r`, `'`
 - [How to humanize a phrase](../extensions/musicops/README.md#how-to-humanize-a-phrase): and strum, arpeggiate, keep notes in a key
 - [How to enter notes in a score](../extensions/notation/README.md#how-to-enter-notes): a clip as notation, also printed and as MusicXML
 - [How to change a beat while the song plays](../extensions/pattern/README.md#how-to-change-a-beat-while-the-song-plays): clips written as a line of text
@@ -92,7 +92,7 @@ groups below link the main ones.
 ### Find things
 
 - [How to find a command or a key you forgot](how-to/find-a-command-or-a-key.md)
-- [How to find a part, a clip or a marker by name](how-to/find-a-part-clip-or-marker.md)
+- [How to find a part, a clip or a mark by name](how-to/find-a-part-clip-or-mark.md)
 - [How to search the project and go through the results](how-to/search-the-project.md): `:vimgrep`, notes, queries, the quickfix list
 
 ### Record and play live
@@ -189,14 +189,14 @@ groups below link the main ones.
 ### Views and the screen
 
 - [The arrange view](reference/arrange-view.md): its keys, waveforms, lanes as rows, the tempo lane, take lanes
-- [Insert mode in the arrange view](reference/insert-mode.md): the keys that insert clips, regions, markers and automation points, `paw.insert`
+- [Insert mode in the arrange view](reference/insert-mode.md): the keys that insert clips, regions, marks and automation points, `paw.insert`
 - [The piano roll](reference/piano-roll.md): its keys, insert mode, several clips, suggestions
 - [Several clips in the piano roll](reference/roll-clips.md): context notes, edit many clips, `paw.roll_clips`, layers
 - [The device panel](reference/device-panel.md): its keys
 - [The mixer](reference/mixer-view.md): its strips and keys
 - [The curve editor](reference/curve-editor.md): lanes, parameters, controllers and the tempo map as curves
 - [Windows, buffers and tabs](reference/windows.md): splits, tabs, layouts, scopes of windows
-- [Lists edited as text](reference/lists-edited-as-text.md): `paw://parts`, `paw://sends`, devices, markers
+- [Lists edited as text](reference/lists-edited-as-text.md): `paw://parts`, `paw://sends`, devices, marks
 - [The file manager](reference/file-manager.md): folders as text and as a tree
 - [The terminal screen](reference/screen.md): the parts of the screen, the bottom line, colors
 - [Pictures in the terminal](reference/pictures.md): pixels in terminals that show images, strips, `paw.plot`
@@ -216,7 +216,7 @@ groups below link the main ones.
 ### Time, recording and clips
 
 - [Tempo and time signatures](reference/tempo.md): the tempo map, its commands, the timebase of audio clips
-- [Markers and regions](reference/markers.md): markers, regions, their keys and commands
+- [Marks and regions](reference/marks.md): marks (`ma`, `'a`, `m Enter`), regions, their keys, commands and fields, `paw://marks`
 - [Subprojects](reference/subprojects.md): sections with parts of their own, `:nest.new`, their time
 - [Recording](reference/recording.md): part inputs, monitoring, count-in, punch, pre-roll, files, import
 - [Takes](reference/takes.md): takes, comping, take lanes

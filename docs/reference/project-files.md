@@ -11,7 +11,7 @@ steps, see [How to recover lost work](../how-to/recover-lost-work.md).
 
 ```text
 song/
-├── project.toml            name, tempo, meter, tempo map, key, key changes, markers, regions, order of the parts, subprojects, transport
+├── project.toml            name, tempo, meter, tempo map, key, key changes, marks, regions, order of the parts, subprojects, transport
 ├── meta.json               the data of extensions (`paw.project.meta`), if there is some
 ├── screen.json             the tabs and windows that the project opens with
 ├── media.json              the hash, size and format of each file that the clips play
@@ -44,7 +44,7 @@ song/
 │   └── derived/            files that a kind of clip makes from other files
 ├── nests/
 │   └── Bridge/             one folder for each subproject that the song plays
-│       ├── nest.toml       its id, name, length, tempo, meter, markers, regions, key changes and the order of its parts
+│       ├── nest.toml       its id, name, length, tempo, meter, marks, regions, key changes and the order of its parts
 │       ├── meta.json       the data of extensions, if there is some
 │       ├── ext/, templates/  its own files of extensions and templates, as the song has them
 │       ├── master/         its master part, as a part folder

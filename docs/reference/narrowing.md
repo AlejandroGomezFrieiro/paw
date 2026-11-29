@@ -270,8 +270,8 @@ parts, with its name and its number of bars, for example `Bridge ▸ 8`.
 - A click on the column goes to the start of the fold. A click after it
   goes to the beat that is drawn there.
 - In the lane of regions, a closed region has `▸`, and the regions and
-  markers inside it are folded away with it (see
-  [Markers and regions](markers.md#the-lane-of-regions)).
+  marks inside it are folded away with it (see
+  [Marks and regions](marks.md#the-lane-of-regions)).
 - The regions fold by level, as lines do in Vim with `'foldlevel'`. Each
   window keeps its level. `zm` closes the deepest level of regions that
   is open, and `zr` opens the level again. For example, when `Chorus 2`

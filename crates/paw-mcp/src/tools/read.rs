@@ -14,7 +14,7 @@ pub(super) fn tools() -> Vec<Tool> {
         Tool {
             name: "get_project",
             title: "Read the project",
-            description: "The whole session in one call: name, file, tempo, time signature, key, length, transport, markers and regions, and every part with its id, volume, pan, routing and sends, devices (id, kind), clips (id, position, length, note count and range) and automation lanes. Start here; ids it shows are what the other tools take. The result is also given as structured JSON. Reads only.".into(),
+            description: "The whole session in one call: name, file, tempo, time signature, key, length, transport, marks, regions and key changes, and every part with its id, volume, pan, routing and sends, devices (id, kind), clips (id, position, length, note count and range) and automation lanes. Start here; ids it shows are what the other tools take. The result is also given as structured JSON. Reads only.".into(),
             schema: obj(json!({}), &[]),
             effect: Effect::Reads,
             run: Run::Call(Tools::get_project),
@@ -74,7 +74,7 @@ pub(super) fn tools() -> Vec<Tool> {
         Tool {
             name: "find",
             title: "Find parts, clips, notes by a query",
-            description: "Find things in the project with paw's query language, a CSS selector over the project tree. Kinds: part, group, clip, note, cc, device, lane, point, marker, region. Tests in brackets: `[name~=pizz]` (regex), `=`, `!=`, `<`, `>=`, `^=` (starts with), `$=`, `*=`; pitches as c4, c#4 or 60; `a > b` is a b right inside an a, `a b` one anywhere inside it, `,` joins queries. Examples: `note[pitch>=c5]`, `clip[name~=riff] > note[vel>100]`, `part:has(device[kind=synth])`, `clip:has(note[pitch=c#5])`, `part[mute]`. Returns each match's kind, id, part, clip and a one-line description. Reads only.".into(),
+            description: "Find things in the project with paw's query language, a CSS selector over the project tree. Kinds: part, group, clip, note, cc, device, lane, point, mark, region. Tests in brackets: `[name~=pizz]` (regex), `=`, `!=`, `<`, `>=`, `^=` (starts with), `$=`, `*=`; pitches as c4, c#4 or 60; `a > b` is a b right inside an a, `a b` one anywhere inside it, `,` joins queries. Examples: `note[pitch>=c5]`, `clip[name~=riff] > note[vel>100]`, `part:has(device[kind=synth])`, `clip:has(note[pitch=c#5])`, `part[mute]`. Returns each match's kind, id, part, clip and a one-line description. Reads only.".into(),
             schema: obj(json!({
                 "query": {"type": "string", "description": "The query, such as `clip[name~=riff] > note[pitch>=c5]`"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 500, "description": "At most this many matches (default 50)"}

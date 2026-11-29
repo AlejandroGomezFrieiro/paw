@@ -36,7 +36,8 @@ local type objects = require("paw.objects")
 local type DrawModule = require("paw.draw")
 local type HarmonyModule = require("paw.harmony")
 local type ChordsModule = require("paw.chords")
-local type MarkersModule = require("paw.markers")
+local type MarksModule = require("paw.marks")
+local type RegionsModule = require("paw.regions")
 local type TempoModule = require("paw.tempo")
 local type CommandsModule = require("paw.commands")
 local type SnippetModule = require("paw.snippet")
@@ -157,7 +158,8 @@ local record Paw is partial.Paw
   draw: DrawModule
   harmony: HarmonyModule
   chords: ChordsModule
-  markers: MarkersModule
+  marks: MarksModule
+  regions: RegionsModule
   tempo: TempoModule
   snippet: SnippetModule
   pick: function(spec: contracts.PickSource<ChordsModule.Voiced>)
@@ -913,14 +915,17 @@ local MARKS: {string: MarkKind} = {
       local d = session and session.pen[1]
       local length = d and d.length > 1e-9 and (d.start + d.length - beat)
         or paw.tempo.bar_start(paw.tempo.bar_of(beat) + 1) - beat
-      paw.markers.add(beat, text, {length = length})
+      paw.regions.add(beat, length, text)
       return true
     end,
   },
   ["'"] = {
-    prompt = "Marker here: ",
-    text = function(_: number): string return paw.markers.default_name() end,
-    put = function(beat: number, text: string): boolean, string paw.markers.add(beat, text); return true end,
+    prompt = "Mark here: ",
+    text = function(_: number): string return "Mark " .. (#paw.marks.list() + 1) end,
+    put = function(beat: number, text: string): boolean, string
+      paw.marks.set(beat, {name = text ~= "" and text or false})
+      return true
+    end,
   },
 }
 

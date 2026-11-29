@@ -279,7 +279,7 @@ test(
     near(paw.tempo.at(0), 100, 0.01, "the first tempo")
     near(paw.tempo.at(3), 150, 0.01, "the tempo change")
     eq(table.concat({ paw.tempo.signature_at(0) }, "/"), "3/4", "the time signature")
-    eq(paw.markers.list()[1].name, "Verse", "the marker")
+    eq(paw.marks.list()[1].name, "Verse", "the marker")
     eq(
       paw.ui.message.text:find("4 notes on 2 parts", 1, true) ~= nil,
       true,
@@ -416,7 +416,8 @@ test(":export writes the project as a format 1 MIDI file with its tempo map, and
   local d = paw.add_part({ name = "Beat" })
   d:add_device("drums")
   d:add_clip({ start = 0, length = 3, notes = { { pitch = 36, start = 0, length = 0.25 } } })
-  paw.markers.add(3, "In")
+  paw.marks.add(3, { name = "In" })
+  paw.marks.add(6, { name = "Door", kind = "cue" })
   local path = T.scratch .. "/export.mid"
   T.keys(":export " .. path .. "<CR>")
   local f = assert(smf.read(path))
@@ -429,10 +430,15 @@ test(":export writes the project as a format 1 MIDI file with its tempo map, and
   eq(f.tracks[3].notes[1].channel, 9, "the drum kit's part on channel 10")
   near(f.tempos[2].bpm, 140, 0.01, "the tempo change")
   eq(f.signatures[1].num .. "/" .. f.signatures[1].den, "6/8", "the metre")
-  eq(f.markers[1].text, "In", "the marker")
-  -- And opened again, it is the same song.
+  eq(f.markers[1].text .. " " .. tostring(f.markers[1].cue), "In nil", "a mark as a marker event, FF 06")
+  eq(f.markers[2].text .. " " .. tostring(f.markers[2].cue), "Door true", "a cue mark as a cue point, FF 07")
   smf.open(path)
   eq(names(), "Keys,Beat", "opened again")
+  local kinds = {}
+  for _, m in ipairs(paw.marks.list()) do
+    kinds[#kinds + 1] = m.name .. ":" .. tostring(m.kind)
+  end
+  eq(table.concat(kinds, " "), "In:nil Door:cue", "the cue point comes back as a cue mark")
   local again = paw.parts()[1]:clips()[1]:notes()
   near(paw.parts()[1]:clips()[1].start + again[2].start, 5, 1e-9, "the notes where they were")
   paw.cursor.set_part(paw.parts()[1])

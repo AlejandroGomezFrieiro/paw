@@ -77,7 +77,8 @@ paw.edit
 paw.keymap.registers
 paw.note_objects
 paw.address
-paw.markers
+paw.marks
+paw.regions
 paw.locators
 paw.tempo
 paw.tempolane
@@ -138,7 +139,7 @@ paw.ui
 paw.menu
 paw.plot
 paw.statusline
-paw.marks
+paw.extmarks
 paw.ruler
 paw.ruler_builtin
 paw.partcolumn
@@ -148,6 +149,8 @@ paw.partcolumn
 # the language server, and the extensions.
 paw.keymap
 paw.keymap.*
+# The keys and commands of the marks of the song.
+paw.marks.*
 paw.keyrule
 paw.hooks
 paw.commands

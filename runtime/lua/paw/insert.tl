@@ -2,7 +2,7 @@
 --
 -- `i` in the arrange view starts insert mode, as in Vim; `<Esc>` ends it.
 -- In it each key inserts one kind of thing at the cursor: `m` a MIDI clip,
--- `a` an automation point, `r` a region, `'` a marker, `f` a file. The
+-- `a` an automation point, `r` a region, `'` a mark, `f` a file. The
 -- cursor steps past what was inserted, so `mmm` lays three clips one
 -- after the other, and a count makes as many (`3m`). Letters only insert:
 -- the arrows move. `<CR>` opens what was inserted last (the piano roll for
@@ -15,7 +15,7 @@
 --
 --   paw.insert.add("M", { kind = "midi", desc = "A 4-bar clip of a drum pattern",
 --     length = "4 bars", name = "Drums %d", notes = { { pitch = 36, start = 0, length = 1 } } })
---   paw.insert.set("r", { name = "Verse %d", length = "marker" })
+--   paw.insert.set("r", { name = "Verse %d", length = "mark" })
 --   paw.insert.set("m", { key = "n" })        -- `n` in place of `m`
 --   paw.insert.remove("f")
 --
@@ -41,7 +41,8 @@ local timegrid = require("paw.timegrid")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
-local type MarkersModule = require("paw.markers")
+local type MarksModule = require("paw.marks")
+local type RegionsModule = require("paw.regions")
 
 local type Kind = contracts.InsertKind
 local type Patch = contracts.InsertPatch
@@ -88,7 +89,8 @@ end
 
 local record Paw is partial.Paw
   keymap: KeymapModule
-  markers: MarkersModule
+  marks: MarksModule
+  regions: RegionsModule
   clip_kinds: ClipKinds
   time: objects.Time
   ui: Ui
@@ -310,7 +312,7 @@ end
 --- Change what a key inserts, a built-in key too: only the fields of
 --- `patch` that are given. With `key`, the kind moves to that key (in the
 --- same place of `paw.opt.insertkeys`). The key gets a changed copy.
----   paw.insert.set("r", { name = "Verse %d", length = "marker" })
+---   paw.insert.set("r", { name = "Verse %d", length = "mark" })
 ---   paw.insert.set("m", { length = "1 bar", key = "n" })
 function M.set(key: string, patch: Patch): Kind
   local spec = M.kinds:get(key)
@@ -365,15 +367,20 @@ end
 
 -- Lengths and names ----------------------------------------------------------------
 
---- The next marker, or start or end of a region, after `beat`.
+--- The next mark, or start or end of a region, after `beat`.
 local function next_edge(beat: number): number
   local best: number
-  for _, m in ipairs(paw.markers.list()) do
-    for _, at in ipairs({m.beat, m.length and m.beat + m.length or nil}) do
-      if at > beat + 1e-9 and (not best or at < best) then
-        best = at
-      end
+  local function consider(at: number)
+    if at > beat + 1e-9 and (not best or at < best) then
+      best = at
     end
+  end
+  for _, m in ipairs(paw.marks.list()) do
+    consider(m.beat)
+  end
+  for _, r in ipairs(paw.regions.list()) do
+    consider(r.beat)
+    consider(r.beat + r.length)
   end
   return best
 end
@@ -390,14 +397,14 @@ local function beats(length: contracts.InsertLength, beat: number, point: boolea
     return nil, "a length above 0, not " .. tostring(length)
   end
   local text = (length as string):lower()
-  if text == "marker" then
+  if text == "mark" then
     local edge = next_edge(beat)
     return edge and edge - beat or opt.clip_length as number
   end
   local n, unit = text:match("^%s*([%d%.]*)%s*(%a+)%s*$")
   local amount = n == "" and 1 or tonumber(n)
   if not amount or amount <= 0 then
-    return nil, "a length such as `2 bars`, `3 steps`, `8 beats` or `marker`, not `" .. text .. "`"
+    return nil, "a length such as `2 bars`, `3 steps`, `8 beats` or `mark`, not `" .. text .. "`"
   end
   if unit:match("^bars?$") then
     return amount * api.tempo_bar_length(beat)
@@ -408,7 +415,7 @@ local function beats(length: contracts.InsertLength, beat: number, point: boolea
   if unit:match("^beats?$") then
     return amount
   end
-  return nil, "a length such as `2 bars`, `3 steps`, `8 beats` or `marker`, not `" .. text .. "`"
+  return nil, "a length such as `2 bars`, `3 steps`, `8 beats` or `mark`, not `" .. text .. "`"
 end
 
 --- A name with `%d` made `n`.
@@ -512,28 +519,28 @@ builtin.audio = function(ctx: Context): Item, string
   return nil, nil
 end
 
-builtin.marker = function(ctx: Context): Item, string
-  local name = ctx.name and named(ctx.name, #paw.markers.list() + 1) or paw.markers.default_name()
-  local m = paw.markers.add(ctx.beat, name)
+builtin.mark = function(ctx: Context): Item, string
+  local name = named(ctx.name or "Mark %d", #paw.marks.list() + 1)
+  local m = paw.marks.set(ctx.beat, {name = name, part = ctx.part ~= 0 and ctx.part or nil})
   return {
-    what = "marker",
+    what = "mark",
     id = m.id,
     start = ctx.beat,
-    text = "the marker " .. name,
-    remove = function() paw.markers.remove(m.id) end,
+    text = "the mark " .. name,
+    remove = function() paw.marks.remove(m.id) end,
   }
 end
 
 builtin.region = function(ctx: Context): Item, string
-  local name = named(ctx.name, #paw.markers.regions() + 1) or ""
-  local m = paw.markers.add(ctx.beat, name, {length = ctx.length})
+  local name = named(ctx.name, #paw.regions.list() + 1) or ""
+  local m = paw.regions.add(ctx.beat, ctx.length, name)
   return {
     what = "region",
     id = m.id,
     start = ctx.beat,
     length = ctx.length,
     text = name ~= "" and "the region " .. name or "a region",
-    remove = function() paw.markers.remove(m.id) end,
+    remove = function() paw.regions.remove(m.id) end,
   }
 end
 
@@ -635,7 +642,7 @@ press = function(key: string)
         "warn"
       )
     end
-    local point = spec.kind == "marker" or spec.kind == "automation"
+    local point = spec.kind == "mark" or spec.kind == "automation"
     local length, bad = beats(spec.length, cursor.beat, point)
     if bad then
       return paw.notify("`" .. key .. "`: " .. bad, "warn")
@@ -786,15 +793,20 @@ local function open_midi(_: Context, item: Item)
   commands.run("clip.insert")
 end
 
-local function rename(_: Context, item: Item)
+local function rename_region(_: Context, item: Item)
   cursor.set_beat(item.start)
-  commands.run("marker.rename")
+  commands.run("region.rename")
+end
+
+local function name_mark(_: Context, item: Item)
+  cursor.set_beat(item.start)
+  commands.run("mark.name")
 end
 
 M.add("m", {kind = "midi", desc = "A MIDI clip; Enter opens it in the piano roll", order = 10, open = open_midi})
 M.add("a", {kind = "automation", desc = "An automation point: the lane's, else the volume's", order = 20})
-M.add("r", {kind = "region", desc = "A region; Enter names it", order = 30, open = rename})
-M.add("'", {kind = "marker", desc = "A marker; Enter names it", order = 40, open = rename})
+M.add("r", {kind = "region", desc = "A region; Enter names it", order = 30, open = rename_region})
+M.add("'", {kind = "mark", desc = "A mark; Enter names it", order = 40, open = name_mark})
 M.add("f", {kind = "audio", desc = "A sound or MIDI file: type its name", order = 50})
 
 -- The keys of insert mode that are not kinds: a count, Enter, Backspace,

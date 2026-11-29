@@ -1,8 +1,8 @@
-# How to insert clips, regions and markers with keys
+# How to insert clips, regions and marks with keys
 
 <!-- tags: insert-with-keys insert mode -->
 
-You can put clips, regions, markers and automation points on the timeline
+You can put clips, regions, marks and automation points on the timeline
 from the keyboard, in insert mode. All the keys are listed in
 [Insert mode in the arrange view](../reference/insert-mode.md).
 
@@ -23,13 +23,13 @@ the clip under the cursor in the piano roll, or makes one if there is
 none. The next steps are in
 [How to change the velocity, length and pitch of notes](edit-notes.md).
 
-## Insert a region, a marker or an automation point
+## Insert a region, a mark or an automation point
 
 In insert mode, you can also insert other things:
 
 - Press `r` for a region, which is as long as a clip. `Enter` after it
   asks for its name.
-- Press `'` for a marker. `Enter` after it asks for its name.
+- Press `'` for a mark. `Enter` after it asks for its name.
 - Press `a` for an automation point, at the value that the lane has there.
 
 ## Correct a mistake
