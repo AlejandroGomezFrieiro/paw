@@ -63,11 +63,17 @@ song/
   The first clip of a kind gets a lane of that kind with one take, `1`,
   and the next clips of that kind go on its take. paw names a new lane
   after its kind: `Notes`, `Audio`, `Subprojects`, or the name of the
-  kind.
+  kind. When the last clip of such a lane goes, the lane goes too, unless
+  it has another name, more takes, modifiers or data of an extension.
 - `part.json` lists the folders of its lanes in order as `"clip_lanes"`,
   and `lane.json` lists the folders of its takes as `"takes"`, with the
   id of the take that plays as `"active"`. paw refuses a project whose
-  take holds a clip of another kind than its lane.
+  take holds a clip of another kind than its lane, a lane with no take,
+  and a lane whose `"active"` is not one of its takes.
+- When the clips of a part are in another order than the lanes and takes
+  give, for example a MIDI clip, then a sound, then a MIDI clip again,
+  `part.json` keeps their order as `"clip_order"`, a list of the ids of
+  the clips.
 - The clips that wait to be cued are not on a lane: `part.json` keeps
   them as `"cues"`, and their files are in `clips/`.
 - An automation file has the name of what it automates: `volume.json`

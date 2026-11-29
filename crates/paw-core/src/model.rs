@@ -26,6 +26,7 @@ mod clips;
 pub mod chain;
 mod custom;
 pub mod ids;
+pub(crate) use ids::{LaneId, TakeId};
 mod lanes;
 /// The kinds core lives in `paw-types`, so that the model and other
 /// crates that build for wasm32 share it.
@@ -664,9 +665,11 @@ pub struct Clip {
     #[serde(default, rename = "modifiers", alias = "overrides", skip_serializing_if = "Stack::is_empty")]
     pub stack: Stack,
     /// The take of the part's lane that the clip is on (`model/lanes.rs`).
-    /// `None` only until the edit that made the clip ends.
+    /// `None` in a clip of an old undo file or project file, and in a new
+    /// clip until the edit that made it ends: the fit then puts it on a
+    /// lane. A cue keeps the take of the clip that it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub take: Option<Id>,
+    pub take: Option<TakeId>,
 }
 
 /// What an audio clip keeps when the tempo changes. Either way it keeps its
@@ -698,6 +701,38 @@ pub struct WarpMarker {
 }
 
 impl Clip {
+    /// A clip with the id `id` and the content `content`, at beat 0, of no
+    /// length, on no take yet. Other fields take their defaults: a caller
+    /// sets them with `Clip { start, length, ..Clip::new(id, content) }`.
+    pub fn new(id: Id, content: ClipContent) -> Self {
+        Self {
+            id,
+            name: String::new(),
+            start: 0.0,
+            length: 0.0,
+            muted: false,
+            content,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            timebase: None,
+            stretch: Factor::default(),
+            pitch: 0.0,
+            stretch_mode: StretchMode::default(),
+            source_tempo: None,
+            warp: Vec::new(),
+            formants: false,
+            looped: false,
+            loop_length: None,
+            loop_start: 0.0,
+            meta: Map::new(),
+            source: None,
+            origin: None,
+            link: None,
+            stack: Stack::default(),
+            take: None,
+        }
+    }
+
     /// The stamp of a MIDI clip's notes ([`Notes::stamp`]); `None` for audio.
     pub fn stamp(&self) -> Option<u64> {
         match &self.content {
@@ -757,6 +792,19 @@ pub enum ClipContent {
 }
 
 impl ClipContent {
+    /// The kind of the clip, as a lane names the kind of its clips.
+    pub fn kind_id(&self) -> KindId<kinds::ClipFamily> {
+        static BUILT_IN: std::sync::LazyLock<[KindId<kinds::ClipFamily>; 3]> = std::sync::LazyLock::new(|| {
+            ["midi", "audio", "nest"].map(|k| k.parse().expect("a built-in clip kind is a word"))
+        });
+        match self {
+            ClipContent::Midi { .. } => BUILT_IN[0].clone(),
+            ClipContent::Audio { .. } => BUILT_IN[1].clone(),
+            ClipContent::Custom(custom) => custom.kind.clone(),
+            ClipContent::Nest { .. } => BUILT_IN[2].clone(),
+        }
+    }
+
     /// `midi`, `audio`, or the name of a custom clip's kind.
     pub fn kind(&self) -> &str {
         match self {
@@ -1630,7 +1678,7 @@ impl Project {
                     .chain(t.clips.iter().map(|c| c.id))
                     .chain(t.cues.iter().map(|c| c.id))
                     .chain(t.lanes.iter().map(|l| l.id))
-                    .chain(t.clip_lanes.iter().flat_map(|l| l.ids()))
+                    .chain(t.clip_lanes.iter().flat_map(|l| l.raw_ids()))
                     .chain(t.chain.iter().flat_map(|g| g.root.ids().into_iter().map(ids::NodeId::get)))
             })
             .chain(self.nests.keys().map(|n| n.0))
@@ -1829,6 +1877,7 @@ impl Project {
             self.all_parts().map(|t| (t.id, &**t)).collect();
         for t in self.all_parts() {
             check_part(t, &parts)?;
+            t.check_lanes()?;
         }
         self.check_routing_loops(&parts)?;
         self.check_links()?;
@@ -1888,6 +1937,9 @@ impl Project {
             }
             for l in &t.lanes {
                 unique(l.id)?;
+            }
+            for id in t.clip_lanes.iter().flat_map(|l| l.raw_ids()) {
+                unique(id)?;
             }
         }
         Ok(())

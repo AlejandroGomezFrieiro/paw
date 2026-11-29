@@ -139,6 +139,7 @@ impl Session {
         let id = NestId(self.doc.new_id());
         let mut candidate = self.doc.project.clone();
         candidate.adopt(read.project, id, &name, &dir);
+        self.doc.fit_candidate(&mut candidate);
         candidate.validate()?;
         self.doc.edit(|p| {
             *p = candidate;

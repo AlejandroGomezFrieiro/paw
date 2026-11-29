@@ -15,7 +15,7 @@ use super::Document;
 use super::values::{Change as _, check_controls, check_fade, finite, patch, sorted};
 use crate::model::kinds::{ClipFamily, KindId, Version};
 use crate::model::{
-    Clip, ClipContent, Control, CustomContent, Id, KindData, MASTER_ID, MediaRef, NestPlay, Note, Notes,
+    Clip, ClipContent, Control, CustomContent, Id, KindData, LaneId, TakeId, MASTER_ID, MediaRef, NestPlay, Note, Notes,
     Project, Signal, Stack, Sound, StretchMode, Timebase, Timeline, WarpMarker, check_clip_beat, check_notes,
 };
 
@@ -106,7 +106,7 @@ pub(crate) struct ClipOpts {
     pub cue: bool,
     /// The lane of the part that the clip goes on, on its playing take:
     /// a lane of the clip's kind. The first lane of its kind when absent.
-    pub lane: Option<Id>,
+    pub lane: Option<LaneId>,
     /// A clip of a kind that an extension defines: its content (`data` is
     /// required, `length` too; `offset` is in the kind's timeline).
     pub version: Option<u32>,
@@ -551,7 +551,7 @@ fn check_clip_opts(kind: ClipKind, opts: &ClipOpts, length: f64) -> Result<()> {
 }
 
 /// The playing take of lane `lane` of part `t`, for a new clip of `kind`.
-fn take_on_lane(t: &crate::model::Part, lane: Id, kind: &str) -> Result<Id> {
+fn take_on_lane(t: &crate::model::Part, lane: LaneId, kind: &str) -> Result<TakeId> {
     let lane = t.clip_lane(lane).with_context(|| format!("no lane {lane} on {}", t.name))?;
     if lane.kind.as_str() != kind {
         bail!("lane {} holds {} clips, not {kind} clips", lane.name, lane.kind.as_str());
@@ -580,21 +580,16 @@ fn build_clip(
         looped: opts.looped && opts.loop_length.is_some(),
         loop_length: opts.loop_length,
         loop_start: opts.loop_start,
-        id,
         name: opts.name.unwrap_or(default_name),
         // A clip off the timeline starts at 0 whatever `start` says.
         start: if opts.cue { 0.0 } else { opts.start },
         length,
-        muted: false,
-        content,
         fade_in: opts.fade_in,
         fade_out: opts.fade_out,
         meta: opts.meta,
         source,
-        origin: None,
-        link: None,
         stack: opts.modifiers,
-        take: None,
+        ..Clip::new(id, content)
     }
 }
 
@@ -855,7 +850,7 @@ mod tests {
         let wrong = ClipOpts { file: Some("/sounds/b.wav".into()), lane: Some(lanes[0].id), ..ClipOpts::default() };
         let err = doc.clip_add(part, wrong, None, |_| Ok(4.0)).unwrap_err().to_string();
         assert_eq!(err, "lane Notes holds midi clips, not audio clips");
-        let err = doc.clip_add(part, ClipOpts { lane: Some(999), ..ClipOpts::default() }, None, |_| unreachable!());
+        let err = doc.clip_add(part, ClipOpts { lane: Some(LaneId::new(999)), ..ClipOpts::default() }, None, |_| unreachable!());
         assert_eq!(err.unwrap_err().to_string(), "no lane 999 on Part 1");
     }
 

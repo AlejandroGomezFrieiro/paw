@@ -117,35 +117,13 @@ pub(crate) fn block_sound(clip: &Clip) -> Option<Clip> {
         .filter(|l| *l > 0.0)
         .unwrap_or(clip.length);
     Some(Clip {
-        id: clip.id,
         name: clip.name.clone(),
         start: clip.start,
         length,
         muted: clip.muted,
-        content: ClipContent::Audio {
-            file,
-            offset: 0.0,
-            gain: 0.0,
-            edits: Vec::new(),
-        },
-        fade_in: 0.0,
-        fade_out: 0.0,
         timebase: Some(Timebase::Beats),
-        stretch: crate::model::Factor::default(),
-        pitch: 0.0,
-        stretch_mode: Default::default(),
-        source_tempo: None,
-        warp: Vec::new(),
-        formants: false,
-        looped: false,
-        loop_length: None,
-        loop_start: 0.0,
-        meta: Map::new(),
-        source: None,
-        origin: None,
-        link: None,
-        stack: Default::default(),
         take: clip.take,
+        ..Clip::new(clip.id, ClipContent::Audio { file, offset: 0.0, gain: 0.0, edits: Vec::new() })
     })
 }
 

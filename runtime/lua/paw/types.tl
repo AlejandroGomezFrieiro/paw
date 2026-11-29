@@ -713,7 +713,8 @@ local record types
     stretch: number
     stretch_mode: StretchMode
     stretching: boolean
-    --- The take of the part's lane that the clip is on; nil for a cue.
+    --- The take of the part's lane that the clip is on. A cue keeps the
+    --- take of the clip that it was, and a clip of an old file has none.
     take: integer
     timebase: Timebase
     warp: {WarpMarker}

@@ -9,7 +9,8 @@
 //! ├── .gitattributes          `*.midi2 diff=paw-midi2`
 //! ├── master/                 the master part, as a part folder
 //! ├── parts/<name>/
-//! │   ├── part.json          the part, its cues and the folders of its lanes
+//! │   ├── part.json          the part, its cues, the folders of its lanes and,
+//! │   │                      when they do not give it, the order of its clips
 //! │   ├── devices.json        the chain and its parameters
 //! │   ├── <n>-<kind>.state    a plugin's state, as the plugin gives it
 //! │   ├── automation/<target>.json
@@ -67,6 +68,9 @@ const MANAGED_DIRS: [&str; 4] = ["parts", "master", "nests", LINKED_DIR];
 const LINKED_DIR: &str = "linked";
 const MANAGED_FILES: [&str; 4] = ["meta.json", "racks.json", "screen.json", MEDIA_FILE];
 const GITATTRIBUTES: &str = "*.midi2 diff=paw-midi2\n";
+/// The key of `part.json` that gives the order of the part's clips, by
+/// id, when the order of its lanes and takes does not give it.
+const CLIP_ORDER: &str = "clip_order";
 
 /// Whether a path names a project kept as a folder: a folder, its
 /// `project.toml`, or a name with no extension that is not a file yet.
@@ -255,7 +259,8 @@ impl Writer<'_> {
         entry.lanes = Vec::new();
         entry.cues = Default::default();
         let mut value = serde_json::to_value(&entry)?;
-        let clip_lanes = self.clip_lanes(part, folder)?;
+        let (clip_lanes, written) = self.clip_lanes(part, folder)?;
+        let order: Vec<crate::model::Id> = part.clips.iter().map(|c| c.id).collect();
         let mut cues = Vec::new();
         let cue_files = folder.join("clips");
         for clip in &part.cues {
@@ -287,6 +292,9 @@ impl Writer<'_> {
         }
         if !clip_lanes.is_empty() {
             map.insert("clip_lanes".into(), json!(clip_lanes));
+        }
+        if written != order {
+            map.insert(CLIP_ORDER.into(), json!(order));
         }
         if !cues.is_empty() {
             map.insert("cues".into(), Value::Array(cues));
@@ -390,8 +398,11 @@ impl Writer<'_> {
     /// Write each lane of `part` in `<folder>/lanes/<lane>/`: its
     /// `lane.json`, and a folder `takes/<take>/` for each take, with its
     /// `take.json` (the take and its clips) and its clips' files. Gives the
-    /// names of the lanes' folders, in order.
-    fn clip_lanes(&mut self, part: &Part, folder: &Path) -> Result<Vec<String>> {
+    /// names of the lanes' folders, in order, and the ids of the clips in
+    /// the order written. Refuses a clip that is on no take of a lane of
+    /// the part: no clip is left out of the folder.
+    fn clip_lanes(&mut self, part: &Part, folder: &Path) -> Result<(Vec<String>, Vec<crate::model::Id>)> {
+        let mut written = Vec::new();
         let mut lane_names = BTreeSet::new();
         let mut order = Vec::new();
         for lane in &part.clip_lanes {
@@ -405,6 +416,7 @@ impl Writer<'_> {
                 let mut taken = BTreeSet::new();
                 let mut clips = Vec::new();
                 for clip in part.clips.iter().filter(|c| c.take == Some(take.id)) {
+                    written.push(clip.id);
                     let mut entry = self.clip(clip, &take_dir, &mut taken)?;
                     entry.as_object_mut().map(|e| e.remove("take"));
                     clips.push(entry);
@@ -418,7 +430,14 @@ impl Writer<'_> {
             self.layout.files.insert(lane_dir.join("lane.json"), pretty(&value));
             order.push(lane_name);
         }
-        Ok(order)
+        if written.len() != part.clips.len() {
+            let lost = part.clips.iter().find(|c| !written.contains(&c.id)).context("a clip written twice")?;
+            match lost.take {
+                Some(take) => bail!("cannot save clip {} of {}: no lane of the part has its take {take}", lost.name, part.name),
+                None => bail!("cannot save clip {} of {}: it is on no lane", lost.name, part.name),
+            }
+        }
+        Ok((order, written))
     }
 
     /// A clip of a link: its entry names the link's file, `linked/<link>.midi2`,
@@ -1028,6 +1047,10 @@ fn read_part(
     let map = part.as_object_mut().context("a part")?;
     if let Some(Value::Array(own)) = map.remove("clips") {
         clips.splice(0..0, own);
+    }
+    if let Some(Value::Array(order)) = map.remove(CLIP_ORDER) {
+        let place = |clip: &Value| order.iter().position(|id| clip.get("id") == Some(id)).unwrap_or(order.len());
+        clips.sort_by_key(place);
     }
     map.insert("clips".into(), Value::Array(clips));
     map.insert("clip_lanes".into(), Value::Array(clip_lanes));
@@ -1862,7 +1885,7 @@ impl super::Session {
             used.extend(t.cues.iter().map(|c| c.id));
             used.extend(t.devices.iter().map(|d| d.id));
             used.extend(t.lanes.iter().map(|l| l.id));
-            used.extend(t.clip_lanes.iter().flat_map(|l| l.ids()));
+            used.extend(t.clip_lanes.iter().flat_map(|l| l.raw_ids()));
         }
         used.insert(self.doc.next_id);
         used
@@ -2440,7 +2463,7 @@ mod tests {
         show.parts.push(Arc::new(part));
         // Nothing is on the disk: every file comes from the map.
         let dir = scratch("memory");
-        for p in [demo(), project(3, 4), show, chains()] {
+        for p in [demo(), project(3, 4), show, chains(), interleaved()] {
             let layout = layout(&p, &json!({ "tempo": 1 }), Some(&json!({ "tabs": [] })), &dir, &Home::default()).unwrap();
             let files = layout.files.into_iter().map(|(k, v)| (k, Arc::from(v))).collect();
             let read = read_from(&MemoryFiles::new(&dir, files), &Home::default(), &dir).unwrap();
@@ -2449,6 +2472,61 @@ mod tests {
             assert_eq!((read.transport, read.screen), (json!({ "tempo": 1 }), Some(json!({ "tabs": [] }))));
         }
         assert!(!dir.exists());
+    }
+
+    /// A part whose clips of two kinds take turns: MIDI, lyrics, MIDI.
+    fn interleaved() -> Project {
+        let midi = |id: u64, start: f64| custom(id, &format!("riff {id}"), start, json!({ "kind": "midi", "notes": [] }));
+        let lyrics = json!({ "kind": "custom", "type": "lyrics", "data": { "text": { "ext": "lrc", "text": "[00:01.00]one" } } });
+        let mut part = Part::new(1);
+        part.name = "Keys".into();
+        part.clips = vec![midi(2, 0.0), custom(3, "verse", 4.0, lyrics), midi(4, 8.0)].into();
+        let mut p = Project::default();
+        p.parts.push(Arc::new(part));
+        p
+    }
+
+    fn clip_names(p: &Project) -> Vec<String> {
+        p.parts[0].clips.iter().map(|c| c.name.clone()).collect()
+    }
+
+    /// A folder that paw wrote before parts had lanes: `part.json` lists
+    /// the clips, and their files are in `clips/`.
+    #[test]
+    fn a_folder_with_the_clips_in_part_json_opens_and_comes_back_on_lanes() {
+        use crate::session::project_files::MemoryFiles;
+        macro_rules! files {
+            ($($path:literal),*) => {
+                [$(($path, &include_bytes!(concat!("folder/testdata/old-clips/", $path))[..])),*]
+            };
+        }
+        let given = files!("project.toml", "parts/Keys/part.json", "parts/Keys/clips/riff.midi2", "parts/Keys/clips/verse.lyrics.lrc");
+        let dir = Path::new("/scratch/old");
+        let files = given.iter().map(|(path, bytes)| (PathBuf::from(path), Arc::from(*bytes))).collect();
+        let old = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).unwrap();
+        assert!(old.problems.is_empty(), "{:?}", old.problems);
+        assert_eq!(clip_names(&old.project), ["riff", "verse", "riff 2"]);
+        let saved = layout(&old.project, &old.transport, None, dir, &Home::default()).unwrap();
+        let part_json: Value = serde_json::from_slice(&saved.files[Path::new("parts/Keys/part.json")]).unwrap();
+        assert_eq!((part_json.get("clips"), &part_json["clip_lanes"]), (None, &json!(["Notes", "lyrics"])));
+        assert!(saved.files.contains_key(Path::new("parts/Keys/lanes/Notes/takes/1/riff.midi2")));
+        let files = saved.files.into_iter().map(|(k, v)| (k, Arc::from(v))).collect();
+        let again = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).unwrap();
+        assert_eq!(canonical(&again.project), canonical(&old.project), "the same clips, notes and order");
+    }
+
+    #[test]
+    fn a_save_refuses_a_clip_that_no_lane_can_hold() {
+        let mut p = interleaved();
+        let part = Arc::make_mut(&mut p.parts[0]);
+        part.clips = vec![part.clips[0].clone()].into();
+        let lane: crate::model::ClipLane = serde_json::from_value(json!({
+            "id": 5, "name": "Notes", "kind": "midi", "takes": [{ "id": 6, "name": "1" }], "active": 7,
+        }))
+        .unwrap();
+        part.clip_lanes = vec![Arc::new(lane)];
+        let err = layout(&p, &json!({}), None, &scratch("lost"), &Home::default()).err().expect("refused");
+        assert_eq!(err.to_string(), "cannot save clip riff 2 of Keys: no lane of the part has its take 7");
     }
 
     /// A project with splits of several kinds, a macro and its link, taps

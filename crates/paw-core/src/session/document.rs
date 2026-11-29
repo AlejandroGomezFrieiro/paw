@@ -195,6 +195,14 @@ impl Document {
         self.fitted = (self.project.parts.clone(), self.project.master.clone());
     }
 
+    /// Keep the rules of the clip lanes (`model/lanes.rs`) in `candidate`, a
+    /// project made from this one that is checked before it takes its
+    /// place: moved clips go on lanes of their new parts, and copied parts
+    /// get lanes of their own.
+    pub(crate) fn fit_candidate(&mut self, candidate: &mut Project) {
+        candidate.fit_lanes(Some((&self.project.parts, &self.project.master)), &mut self.next_id);
+    }
+
     pub(super) fn new_id(&mut self) -> Id {
         let id = self.next_id;
         self.next_id += 1;

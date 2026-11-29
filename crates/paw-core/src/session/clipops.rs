@@ -261,36 +261,13 @@ impl Session {
         self.render_snapshot(project, &path, &opts)?;
         self.render_wait()?;
 
+        let audio = ClipContent::Audio { file: path.clone(), offset: 0.0, gain: 0.0, edits: Vec::new() };
         let glued = Arc::new(Clip {
-            timebase: None,
-            stretch: crate::model::Factor::default(),
-            pitch: 0.0,
-            stretch_mode: Default::default(),
-            source_tempo: None,
-            warp: Vec::new(),
-            formants: false,
-            looped: false,
-            loop_length: None,
-            loop_start: 0.0,
-            id: self.doc.new_id(),
             name: first_clip.name.clone(),
             start,
             length: end - start,
-            muted: false,
-            content: ClipContent::Audio {
-                file: path.clone(),
-                offset: 0.0,
-                gain: 0.0,
-                edits: Vec::new(),
-            },
-            fade_in: 0.0,
-            fade_out: 0.0,
             meta: first_clip.meta.clone(),
-            source: None,
-            origin: None,
-            link: None,
-            stack: Default::default(),
-            take: None,
+            ..Clip::new(self.doc.new_id(), audio)
         });
         let id = glued.id;
         self.doc.edit(|p| {

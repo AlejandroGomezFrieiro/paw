@@ -1690,6 +1690,27 @@ test(":nest.unique on the second block: an edit inside it leaves the first as it
   eq(level(384) < 1e-3, true, "the second is muted")
 end)
 
+test(":nest.unique gives the copy's lanes and takes ids of their own, so the project saves and opens again", function()
+  local b = linked()
+  paw.cursor.set_part(b.row)
+  paw.cursor.set_beat(385)
+  keys(":nest.unique<CR>")
+  local seen, twice = {}, {}
+  for _, part in ipairs(api.undo_project().parts) do
+    for _, lane in ipairs(part.clip_lanes or {}) do
+      for _, id in ipairs({ lane.id, lane.takes[1].id }) do
+        if seen[id] then twice[#twice + 1] = id end
+        seen[id] = true
+      end
+    end
+  end
+  eq(twice, {}, "no lane or take id is used twice")
+  local dir = T.scratch .. "/unique-" .. T.scratch_id
+  paw.project.save(dir)
+  api.project_load(dir)
+  eq(#api.nest_list(), 2, "opened again, with both subprojects")
+end)
+
 test(
   "K on a block placed twice says it plays in 2 places; <Space>zp on one says that the subproject still plays at the other",
   function()

@@ -1048,36 +1048,7 @@ mod tests {
     }
 
     fn clip(id: u64, file: &str) -> crate::model::Clip {
-        crate::model::Clip {
-            timebase: None,
-            stretch: crate::model::Factor::default(),
-            pitch: 0.0,
-            stretch_mode: Default::default(),
-            source_tempo: None,
-            warp: Vec::new(),
-            formants: false,
-            looped: false,
-            loop_length: None,
-            loop_start: 0.0,
-            id,
-            name: String::new(),
-            start: 0.0,
-            length: 1.0,
-            muted: false,
-            content: ClipContent::Audio {
-                file: file.into(),
-                offset: 0.0,
-                gain: 0.0,
-                edits: Vec::new(),
-            },
-            fade_in: 0.0,
-            fade_out: 0.0,
-            meta: Default::default(),
-            source: None,
-            origin: None,
-            link: None,
-            stack: Default::default(),
-            take: None,
-        }
+        let audio = ClipContent::Audio { file: file.into(), offset: 0.0, gain: 0.0, edits: Vec::new() };
+        crate::model::Clip { length: 1.0, ..crate::model::Clip::new(id, audio) }
     }
 }

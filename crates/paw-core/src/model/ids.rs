@@ -17,7 +17,7 @@ macro_rules! ids {
     ($($(#[$doc:meta])* $name:ident;)*) => {
         $(
             $(#[$doc])*
-            #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+            #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, schemars::JsonSchema)]
             #[serde(transparent)]
             pub struct $name(u64);
 
@@ -55,6 +55,10 @@ ids! {
     /// A node of a chain: a split, a branch, a macro, or a device in its
     /// place.
     NodeId;
+    /// A clip lane of a part.
+    LaneId;
+    /// A take of a clip lane.
+    TakeId;
 }
 
 impl From<DeviceId> for NodeId {

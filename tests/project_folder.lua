@@ -734,3 +734,19 @@ test("a part keeps its clips on a lane for each clip kind, which a folder saves 
   eq(api.part_get(back).clip_lanes, lanes, "the same lanes and takes")
   eq(api.clip_get(api.part_get(back).clips[1]).take, lanes[1].active, "each clip on its take")
 end)
+
+test("a project whose lane has no take, or plays a take it does not have, is refused and the open one stays", function()
+  fresh()
+  local part = api.part_add({ name = "Keys" })
+  api.clip_add(part, { name = "riff", start = 0, length = 4, notes = notes(0) })
+  api.undo_checkpoint()
+  for _, case in ipairs({
+    { "takes", api.json_decode("[]"), "lane Notes of Keys has no take" },
+    { "active", 7, "lane Notes of Keys plays take 7, which it does not have" },
+  }) do
+    local project = api.undo_project()
+    project.parts[1].clip_lanes[1][case[1]] = case[2]
+    T.fails(function() api.project_replace(project) end, case[3], case[1])
+    eq(#api.part_get(part).clip_lanes[1].takes, 1, "the open project as it was")
+  end
+end)

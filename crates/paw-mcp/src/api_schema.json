@@ -287,13 +287,15 @@
         ]
       },
       "take": {
-        "description": "The take of the part's lane that the clip is on; nil for a cue.",
-        "format": "uint64",
-        "minimum": 0,
-        "type": [
-          "integer",
-          "null"
-        ]
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TakeId"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The take of the part's lane that the clip is on. A cue keeps the\ntake of the clip that it was, and a clip of an old file has none."
       },
       "timebase": {
         "anyOf": [
@@ -521,15 +523,11 @@
     "description": "A row of a part that holds clips of one kind, in takes.",
     "properties": {
       "active": {
-        "description": "The take that plays: one of `takes`.",
-        "format": "uint64",
-        "minimum": 0,
-        "type": "integer"
+        "$ref": "#/$defs/TakeId",
+        "description": "The take that plays: one of `takes`."
       },
       "id": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": "integer"
+        "$ref": "#/$defs/LaneId"
       },
       "kind": {
         "description": "The one kind of clip that the lane holds: `midi`, `audio`, `nest`,\nor a kind that an extension defines.",
@@ -1156,6 +1154,12 @@
       }
     },
     "type": "object"
+  },
+  "LaneId": {
+    "description": "A clip lane of a part.",
+    "format": "uint64",
+    "minimum": 0,
+    "type": "integer"
   },
   "LaneTarget": {
     "description": "What a lane moves.",
@@ -2325,9 +2329,7 @@
     "description": "One version of a lane's content: the clips that name it.",
     "properties": {
       "id": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": "integer"
+        "$ref": "#/$defs/TakeId"
       },
       "name": {
         "type": "string"
@@ -2338,6 +2340,12 @@
       "name"
     ],
     "type": "object"
+  },
+  "TakeId": {
+    "description": "A take of a clip lane.",
+    "format": "uint64",
+    "minimum": 0,
+    "type": "integer"
   },
   "TempoChange": {
     "description": "A tempo change along the song.",

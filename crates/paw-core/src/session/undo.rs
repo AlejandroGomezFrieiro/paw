@@ -952,34 +952,11 @@ mod tests {
             id: 0,
             attr: None,
         };
+        let notes = vec![note(0.0, 60), note(1.0, 62), note(2.0, 64)].into();
         part.clips.push(Arc::new(Clip {
-            timebase: None,
-            stretch: crate::model::Factor::default(),
-            pitch: 0.0,
-            stretch_mode: Default::default(),
-            source_tempo: None,
-            warp: Vec::new(),
-            formants: false,
-            looped: false,
-            loop_length: None,
-            loop_start: 0.0,
-            id: 3,
             name: "verse".into(),
-            start: 0.0,
             length: 4.0,
-            muted: false,
-            content: ClipContent::Midi {
-                notes: vec![note(0.0, 60), note(1.0, 62), note(2.0, 64)].into(),
-                controls: Vec::new(),
-            },
-            fade_in: 0.0,
-            fade_out: 0.0,
-            meta: Default::default(),
-            source: None,
-            origin: None,
-            link: None,
-            stack: Default::default(),
-            take: None,
+            ..Clip::new(3, ClipContent::Midi { notes, controls: Vec::new() })
         }));
         let custom: Clip = serde_json::from_value(json!({
             "id": 9, "name": "cue", "start": 8.0, "length": 2.0, "muted": false,
