@@ -277,19 +277,22 @@ test(":mark, :delmarks, :mark.move and :mark.remove are each one undo step", fun
   end
 end)
 
-test("a held time comes from the tempo map of the mark's own timeline, also while the window is in a subproject", function()
-  start()
-  T.after(function() paw.nest.show() end)
-  local song = paw.marks.add(32, { name = "Drop" })
-  paw.cursor.set_beat(4)
-  keys(":nest.new Fill 2<CR>")
-  keys(":nest.time own 60<CR>")
-  eq(paw.scope.nest() ~= nil, true, "the window is in the subproject")
-  local held = paw.marks.hold(song.id, true, 0)
-  eq(held.beat .. " " .. held.seconds, "32 16", "beat 32 at the song's 120 bpm is 16 s")
-  local inside = paw.marks.add(2, { kind = "sync" })
-  eq(inside.seconds, 2, "a sync mark of the subproject holds its own time: beat 2 at 60 bpm")
-end)
+test(
+  "a held time comes from the tempo map of the mark's own timeline, also while the window is in a subproject",
+  function()
+    start()
+    T.after(function() paw.nest.show() end)
+    local song = paw.marks.add(32, { name = "Drop" })
+    paw.cursor.set_beat(4)
+    keys(":nest.new Fill 2<CR>")
+    keys(":nest.time own 60<CR>")
+    eq(paw.scope.nest() ~= nil, true, "the window is in the subproject")
+    local held = paw.marks.hold(song.id, true, 0)
+    eq(held.beat .. " " .. held.seconds, "32 16", "beat 32 at the song's 120 bpm is 16 s")
+    local inside = paw.marks.add(2, { kind = "sync" })
+    eq(inside.seconds, 2, "a sync mark of the subproject holds its own time: beat 2 at 60 bpm")
+  end
+)
 
 test(
   "the automatic marks go to the last change, the selection and the jump, and the project does not change",

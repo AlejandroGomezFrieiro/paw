@@ -6408,12 +6408,14 @@ function paw.markdown.render(blocks, opts) end
 ---@param s any
 function paw.markdown.width(s) end
 
---- Put a new mark at `beat` of the timeline of the window with `fields`,
---- also where a mark is already. A letter that another mark has moves to
---- the new mark. A new `sync` mark holds its time. Returns the mark.
+--- Put a new mark at `beat` of timeline `nest` (0 for the song; the
+--- window's when nil) with `fields`, also where a mark is already. A
+--- letter that another mark has moves to the new mark. A new `sync` mark
+--- holds its time. Returns the mark.
 ---@param beat any
 ---@param fields any
-function paw.marks.add(beat, fields) end
+---@param nest any
+function paw.marks.add(beat, fields, nest) end
 
 --- The mark at `beat`, from there up to the next line of the grid, in the
 --- timeline of the window (or `nest`, 0 for the song). Nil if none.
@@ -6428,8 +6430,9 @@ function paw.marks.clock(seconds) end
 --- Remove marks as `:delmarks` does. `spec` lists letters, ranges
 --- (`a-c`) and names; a letter on a mark with a name takes off the letter
 --- only. `all` removes every lowercase letter of the timeline and keeps
---- the uppercase ones. Returns the labels of what went, or nil and what is
---- wrong.
+--- the uppercase ones. Returns the labels of what went and the letters
+--- that no mark has, as Vim removes the marks that are set; or nil and
+--- what is wrong.
 ---@param spec any
 ---@param all any
 function paw.marks.delete(spec, all) end
@@ -6494,13 +6497,15 @@ function paw.marks.prev(beat, nest) end
 ---@param nest any
 function paw.marks.remove(id, nest) end
 
---- Put a mark at `beat` of the timeline of the window, or change the mark
---- there, with `fields`. A letter that another mark has moves to this
---- mark, and a mark that had only that letter goes, as `ma` again moves
---- mark `a`. A new `sync` mark holds its time. Returns the mark.
+--- Put a mark at `beat` of timeline `nest` (0 for the song; the window's
+--- when nil), or change the mark there, with `fields`. A letter that
+--- another mark has moves to this mark, and a mark that had only that
+--- letter goes, as `ma` again moves mark `a`. A new `sync` mark holds its
+--- time. Returns the mark.
 ---@param beat any
 ---@param fields any
-function paw.marks.set(beat, fields) end
+---@param nest any
+function paw.marks.set(beat, fields, nest) end
 
 --- The subproject whose timeline the window shows, or nil for the song.
 function paw.marks.timeline() end

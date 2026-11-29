@@ -1525,10 +1525,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.marks
 
-- `paw.marks.add(beat, fields)`: Put a new mark at `beat` of the timeline of the window with `fields`, also where a mark is already. A letter that another mark has moves to the new mark. A new `sync` mark holds its time. Returns the mark.
+- `paw.marks.add(beat, fields, nest)`: Put a new mark at `beat` of timeline `nest` (0 for the song; the window's when nil) with `fields`, also where a mark is already. A letter that another mark has moves to the new mark. A new `sync` mark holds its time. Returns the mark.
 - `paw.marks.at(beat, nest)`: The mark at `beat`, from there up to the next line of the grid, in the timeline of the window (or `nest`, 0 for the song). Nil if none.
 - `paw.marks.clock(seconds)`: The text of a held time: `0:22.000`.
-- `paw.marks.delete(spec, all)`: Remove marks as `:delmarks` does. `spec` lists letters, ranges (`a-c`) and names; a letter on a mark with a name takes off the letter only. `all` removes every lowercase letter of the timeline and keeps the uppercase ones. Returns the labels of what went, or nil and what is wrong.
+- `paw.marks.delete(spec, all)`: Remove marks as `:delmarks` does. `spec` lists letters, ranges (`a-c`) and names; a letter on a mark with a name takes off the letter only. `all` removes every lowercase letter of the timeline and keeps the uppercase ones. Returns the labels of what went and the letters that no mark has, as Vim removes the marks that are set; or nil and what is wrong.
 - `paw.marks.get(which, nest)`: A mark by its letter, its name or its id (a number). An uppercase letter finds the mark in any timeline, a lowercase letter, a name or an id in the timeline of the window (or `nest`, 0 for the song). A letter finds only the mark of that letter. A name is found whole first, then by its start, with no regard to case.
 - `paw.marks.hold(id, on, nest)`: Hold mark `id` at its time in seconds, so that a change of the tempo keeps it on its time, or let its beat be the truth again.
 - `paw.marks.is_letter(text)`: True for a letter of a mark: one of `a` to `z` or `A` to `Z`.
@@ -1539,7 +1539,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.marks.next(beat, nest)`: The first mark after `beat`, or nil.
 - `paw.marks.prev(beat, nest)`: The last mark before `beat`, or nil.
 - `paw.marks.remove(id, nest)`: Remove mark `id`. Returns whether it was there.
-- `paw.marks.set(beat, fields)`: Put a mark at `beat` of the timeline of the window, or change the mark there, with `fields`. A letter that another mark has moves to this mark, and a mark that had only that letter goes, as `ma` again moves mark `a`. A new `sync` mark holds its time. Returns the mark.
+- `paw.marks.set(beat, fields, nest)`: Put a mark at `beat` of timeline `nest` (0 for the song; the window's when nil), or change the mark there, with `fields`. A letter that another mark has moves to this mark, and a mark that had only that letter goes, as `ma` again moves mark `a`. A new `sync` mark holds its time. Returns the mark.
 - `paw.marks.timeline()`: The subproject whose timeline the window shows, or nil for the song.
 - `paw.marks.update(id, fields, nest)`: Change the fields of mark `id`: `false` takes a field off. A letter that another mark has moves to this one. Returns the mark.
 

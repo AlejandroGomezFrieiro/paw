@@ -432,9 +432,9 @@ local function delmarks(spec: string, all: boolean)
   if not gone then
     return paw.notify(err, "warn")
   end
-  local unset = missing and #missing > 0
-    and (table.concat(missing, ", ") .. (#missing == 1 and " is" or " are") .. " not set")
-    or nil
+  local unset = missing
+    and #missing > 0
+    and (table.concat(missing, ", ") .. (#missing == 1 and " is" or " are") .. " not set") or nil
   if #gone == 0 then
     return paw.notify(unset or "no such mark is set", "warn")
   end
