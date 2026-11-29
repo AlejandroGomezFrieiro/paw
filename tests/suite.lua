@@ -1549,7 +1549,9 @@ local function run(t)
   -- also names the errors, which can be why.
   local errors = unexpected_errors()
   -- A worker that did not ring the loop when its work ended: a bug, which
-  -- the safety tick hid (the log of `:messages` names its kind).
+  -- the safety tick hid (the log of `:messages` names its kind). The step
+  -- judges a ring that was late when the test ended.
+  api.step()
   local missed = api.pending().missed_wakes
   if missed > missed_wakes then
     errors[#errors + 1] =

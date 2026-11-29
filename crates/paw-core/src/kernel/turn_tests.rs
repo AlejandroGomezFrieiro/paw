@@ -175,7 +175,7 @@ fn news_with_no_ring_after_the_safety_tick_is_a_missed_wake() {
     reactor.note_missed_wakes(Woken::empty(), Woken::empty());
     assert_eq!(kernel.shared.missed_wakes.get(), 0, "a ring, and news that rings no bell");
     after_a_tick(Woken::empty(), Woken::BAKES);
-    assert_eq!(counted(&kernel), 1, "a bake that ended with no ring counts before the next turn judges it");
+    assert_eq!(counted(&kernel), 0, "a bake that ended with no ring is a suspect until the next turn");
     reactor.note_missed_wakes(Woken::empty(), Woken::empty());
     assert_eq!(kernel.shared.missed_wakes.get(), 1, "the next turn takes no ring of the kind");
     assert_eq!(counted(&kernel), 1, "judged once");
@@ -194,29 +194,24 @@ fn a_ring_that_comes_after_the_flag_and_the_safety_tick_is_no_missed_wake() {
 
     kernel.shared.looked_on_a_tick.set(true);
     reactor.note_missed_wakes(Woken::empty(), Woken::RENDER);
-    assert_eq!(counted(&kernel), 1, "the ring has not come yet: still a suspect");
+    assert_eq!(counted(&kernel), 0, "the ring is late at the moment of the read: no miss yet");
     bell.ring();
-    assert_eq!(counted(&kernel), 0, "the ring came before the next turn took its bits");
-
     let woken = kernel.shared.waiter.doorbell().take();
     reactor.note_missed_wakes(woken, Woken::empty());
-    assert_eq!(kernel.shared.missed_wakes.get(), 0, "the next turn takes the late ring");
+    assert_eq!(counted(&kernel), 0, "the next turn takes the late ring");
     assert!(kernel.shared.missed.get().is_empty());
 }
 
 #[test]
-fn a_ring_taken_by_the_turn_that_found_the_news_is_no_missed_wake() {
+fn a_ring_of_another_kind_does_not_clear_a_suspect() {
     let home = tempfile::tempdir().unwrap();
     let log = Log::default();
     let kernel = kernel(&home, &log);
     let reactor = kernel.reactor();
-    let bell = kernel.shared.waiter.doorbell().bell(Woken::RENDER);
 
     kernel.shared.looked_on_a_tick.set(true);
     reactor.note_missed_wakes(Woken::empty(), Woken::RENDER);
-    bell.ring();
-    let late = kernel.shared.waiter.doorbell().take();
-    reactor.note_missed_wakes(late, Woken::empty());
-    reactor.note_missed_wakes(Woken::empty(), Woken::empty());
-    assert_eq!(kernel.shared.missed_wakes.get(), 0);
+    reactor.note_missed_wakes(Woken::BAKES, Woken::empty());
+    assert_eq!(counted(&kernel), 1, "a render that ended with no ring");
+    assert_eq!(kernel.shared.missed.get(), Woken::RENDER);
 }

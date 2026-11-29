@@ -212,9 +212,12 @@ impl<'a> Reactor<'a> {
 
     /// Looks for missed wakes. A worker sets its flag and then rings, so a
     /// turn that a safety tick woke can find the news before the ring. The
-    /// news of a kind that has no ring is only a suspect then: the next
-    /// turn counts it as missed when that turn takes no ring of the kind.
-    /// Each kind is told once in the log.
+    /// news of a kind that has no ring is only a suspect then, and the next
+    /// turn counts it when that turn takes no ring of the kind. The count
+    /// never goes down. To read it, take one turn first (`paw.api.step`).
+    /// Limits: a ring that lags a whole turn counts as missed, and a ring of
+    /// the same kind for other work in the next turn drops a real suspect
+    /// (a lost warning only). Each kind is told once in the log.
     pub(super) fn note_missed_wakes(&self, woken: Woken, news: Woken) {
         let judged = self.shared.suspected.replace(Woken::empty()) & !woken;
         self.count_missed(judged);
