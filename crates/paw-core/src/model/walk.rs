@@ -1,19 +1,20 @@
 //! One walk of every id of a part and of every reference to one.
 //!
 //! The ids of parts, devices, chain nodes, automation lanes, clips, clip
-//! lanes, takes and nests are in the project's one space of ids. Each
-//! piece of code that counts, checks, moves or renews ids walks them here,
-//! so a new id field is one change of [`walk_part!`]. The one exception is
-//! `renumber` in `session/folder.rs`, which works on the text of a
-//! `part.json` before its clips' files are read; a test there checks it
-//! against this walk.
+//! lanes, takes, nests and rack definitions are in the project's one
+//! space of ids. Each piece of code that counts, checks, moves or renews
+//! ids walks them here, so a new id field is one change of [`walk_part!`]
+//! or [`walk_device!`]. The two exceptions are `ids_in` and `renumber` in
+//! `session/folder.rs`, which work on the text of a `part.json` before
+//! its clips' files are read; a test there checks both against this walk.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
-use super::{Chain, ClipContent, Id, NestPlay, Part, Project, Target};
+use super::linked::Defs;
+use super::{Chain, ClipContent, Id, NestPlay, Part, Project, RackDef, Target};
 
 /// The kind of thing that an id names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -29,6 +30,8 @@ pub(crate) enum IdKind {
     ClipLane,
     Take,
     Nest,
+    /// A definition of a linked rack.
+    Rack,
 }
 
 /// One id field: the kind it names, and whether the thing that holds the
@@ -71,6 +74,22 @@ macro_rules! arc_ref {
     };
 }
 
+/// The walk of a device, in a part or in a rack definition, in the mode
+/// of [`walk_part!`].
+macro_rules! walk_device {
+    ($d:expr, $f:expr, $r:ident, $opt:ident, $values:ident) => {{
+        let d = $d;
+        let f = &mut *$f;
+        f(own(IdKind::Device), $r!(d.id));
+        if let Some(s) = d.sidechain.$opt() {
+            f(to(IdKind::Part), s);
+        }
+        for o in d.outputs.$values() {
+            f(to(IdKind::Part), o);
+        }
+    }};
+}
+
 /// The walk of [`Part::ids_mut`] and [`Part::ids`], written once: `$r`
 /// borrows a field, `$arc` opens an `Arc`, `$iter`, `$opt`, `$values` and
 /// `$raw` are the methods of the mode, and `$meta` and `$chain` walk the
@@ -94,14 +113,7 @@ macro_rules! walk_part {
         }
         $meta($r!(t.meta), f);
         for d in t.devices.$iter() {
-            let d = $arc!(d);
-            f(own(IdKind::Device), $r!(d.id));
-            if let Some(s) = d.sidechain.$opt() {
-                f(to(IdKind::Part), s);
-            }
-            for o in d.outputs.$values() {
-                f(to(IdKind::Part), o);
-            }
+            walk_device!($arc!(d), f, $r, $opt, $values);
         }
         $chain($r!(t.chain), f);
         for l in t.lanes.$iter() {
@@ -153,21 +165,66 @@ fn vcas_ref(meta: &Map<String, Value>, f: &mut impl FnMut(IdField, &Id)) {
 }
 
 fn chain_mut(chain: &mut Option<Arc<Chain>>, f: &mut impl FnMut(IdField, &mut Id)) {
-    if let Some(chain) = chain {
-        Arc::make_mut(chain).map_ids(&mut |node| {
+    let Some(chain) = chain else { return };
+    let chain = Arc::make_mut(chain);
+    chain.map_ids(&mut |node| {
+        let mut id = node.get();
+        f(to(IdKind::Node), &mut id);
+        id.into()
+    });
+    chain.root.each_split_mut(&mut |split| {
+        if let Some(linked) = &mut split.linked {
+            f(to(IdKind::Rack), linked.of.raw_mut());
+            let ids = std::mem::take(&mut linked.overrides.ids);
+            linked.overrides.ids = ids
+                .into_iter()
+                .map(|(of, here)| {
+                    let mut id = of.get();
+                    f(to(IdKind::Node), &mut id);
+                    (id.into(), here)
+                })
+                .collect();
+        }
+    });
+}
+
+fn chain_ref(chain: &Option<Arc<Chain>>, f: &mut impl FnMut(IdField, &Id)) {
+    let Some(chain) = chain else { return };
+    chain.each_id(&mut |node| f(to(IdKind::Node), &node.get()));
+    chain.root.each_split(&mut |split| {
+        if let Some(linked) = &split.linked {
+            f(to(IdKind::Rack), linked.of.raw());
+            for of in linked.overrides.ids.keys() {
+                f(to(IdKind::Node), &of.get());
+            }
+        }
+    });
+}
+
+fn racks_mut(racks: &mut Defs<RackDef>, f: &mut impl FnMut(IdField, &mut Id)) {
+    let old = std::mem::take(racks);
+    for rack in old.iter() {
+        let mut rack = (**rack).clone();
+        f(own(IdKind::Rack), rack.id.raw_mut());
+        rack.split.map_ids(&mut |node| {
             let mut id = node.get();
             f(to(IdKind::Node), &mut id);
             id.into()
         });
+        for d in rack.devices.iter_mut() {
+            walk_device!(Arc::make_mut(d), f, by_mut, as_mut, values_mut);
+        }
+        racks.push(rack);
     }
 }
 
-fn chain_ref(chain: &Option<Arc<Chain>>, f: &mut impl FnMut(IdField, &Id)) {
-    if let Some(chain) = chain {
-        (**chain).clone().map_ids(&mut |node| {
-            f(to(IdKind::Node), &node.get());
-            node
-        });
+fn racks_ref(racks: &Defs<RackDef>, f: &mut impl FnMut(IdField, &Id)) {
+    for rack in racks.iter() {
+        f(own(IdKind::Rack), rack.id.raw());
+        rack.split.each_id(&mut |node| f(to(IdKind::Node), &node.get()));
+        for d in &rack.devices {
+            walk_device!(&**d, f, by_ref, as_ref, values);
+        }
     }
 }
 
@@ -209,19 +266,27 @@ impl Part {
 }
 
 impl Project {
-    /// Give `f` each id field of every part and of every nest (its id and
-    /// its master), to read.
+    /// Give `f` each id field of every part, of every nest (its id and
+    /// its master) and of every rack definition, to read.
     pub(crate) fn ids(&self, f: &mut impl FnMut(IdField, Id)) {
         for part in self.all_parts() {
             part.ids(f);
         }
+        self.outer_ids(f);
+    }
+
+    /// Give `f` each id field of the project that no part holds: of its
+    /// nests and its rack definitions.
+    pub(crate) fn outer_ids(&self, f: &mut impl FnMut(IdField, Id)) {
         for nest in self.nests.values() {
             f(own(IdKind::Nest), nest.id.0);
             f(to(IdKind::Part), nest.master);
         }
+        racks_ref(&self.racks, &mut |field, id: &Id| f(field, *id));
     }
 
-    /// Give `f` each id field of every part and of every nest, to change.
+    /// Give `f` each id field of the project, as [`Project::ids`] does,
+    /// to change.
     pub(crate) fn ids_mut(&mut self, f: &mut impl FnMut(IdField, &mut Id)) {
         for part in self.parts.iter_mut().chain(std::iter::once(&mut self.master)) {
             Arc::make_mut(part).ids_mut(f);
@@ -235,10 +300,11 @@ impl Project {
                 (nest.id, Arc::new(nest))
             })
             .collect();
+        racks_mut(&mut self.racks, f);
     }
 
     /// Every own id of the project: of parts, devices, automation lanes,
-    /// clips, clip lanes, takes and nests.
+    /// clips, clip lanes, takes, nests and rack definitions.
     pub(crate) fn own_ids(&self) -> Vec<Id> {
         let mut out = Vec::new();
         self.ids(&mut |field, id| {
@@ -255,116 +321,191 @@ pub(crate) mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::model::{Clip, ClipLane, DeviceInst, Lane, MASTER_ID, NestId, Send};
-    use crate::model::ids::{DeviceId, LaneId, NodeId, TakeId};
+    use crate::model::chain::{BuiltinSplit, Link, Macro, Node, Split, Tap};
+    use crate::model::ids::{DefId, DeviceId, LaneId, NodeId, TakeId};
+    use crate::model::lanes::Take;
+    use crate::model::linked::Linked;
     use crate::model::nest::tests::add_nest;
+    use crate::model::{Clip, ClipLane, DeviceInst, Lane, MASTER_ID, NestId, Send};
 
-    /// A part with one of each id field, each id its own number from 100.
+    fn device(id: Id, sidechain: Id, outputs: Value) -> Arc<DeviceInst> {
+        Arc::new(
+            serde_json::from_value(json!({
+                "id": id, "kind": "gain", "bypass": false, "params": {},
+                "sidechain": sidechain, "outputs": outputs,
+            }))
+            .expect("a device"),
+        )
+    }
+
+    /// A part with each id field filled, each id its own number from 100:
+    /// two of each list, a chain with a macro, a link, a tap and a linked
+    /// rack, a lane of each target, a lane with two takes, a clip and a
+    /// cue on takes, and a nest clip.
     pub(crate) fn part_with_every_id() -> Part {
         let mut part = Part::new(100);
         (part.output, part.parent, part.nest) = (Some(101), Some(102), Some(NestId(103)));
         part.sends.push(Send { target: 104, level: 0.0, pre: false });
-        part.meta.insert("vcas".into(), json!([105]));
-        let device: DeviceInst = serde_json::from_value(json!({
-            "id": 110, "kind": "gain", "bypass": false, "params": {},
-            "sidechain": 111, "outputs": { "1": 112 },
-        }))
-        .expect("a device");
-        part.devices.push(Arc::new(device));
+        part.sends.push(Send { target: 106, level: 0.0, pre: false });
+        part.meta.insert("vcas".into(), json!([105, 107]));
+        part.devices.push(device(110, 111, json!({ "1": 112, "2": 108 })));
+        part.devices.push(device(115, 111, json!({})));
         let mut node = 112;
-        let chain = Chain::serial([DeviceId::new(110)], &mut || {
+        let mut next = || {
             node += 1;
             NodeId::new(node)
+        };
+        let mut chain = Chain::serial([DeviceId::new(110), DeviceId::new(115)], &mut next);
+        chain.root.macros.push(Macro { id: NodeId::new(116), name: "Drive".into(), value: 0.0 });
+        chain.root.links.push(Link { source: NodeId::new(116), device: DeviceId::new(110), param: "gain".into(), depth: 1.0 });
+        chain.taps.push(Tap { device: DeviceId::new(115), from: Some(NodeId::new(113)) });
+        let mut rack = Split::new(BuiltinSplit::Chain.kind(), Map::new(), 1, &mut || {
+            node += 1;
+            NodeId::new(node + 2)
         });
+        let mut linked: Linked<RackDef> = Linked::new(DefId::new(160));
+        linked.overrides.ids.insert(NodeId::new(161), rack.id);
+        rack.linked = Some(linked);
+        chain.root.branches[0].nodes.push(Node::Split(Box::new(rack)));
         part.chain = Some(Arc::new(chain));
-        let target = Target::Param { device: 110, param: "gain".into() };
-        let lane = Lane { id: 120, target, enabled: true, points: Vec::new(), shapes: Vec::new(), states: Vec::new() };
-        part.lanes.push(Arc::new(lane));
-        let kind = "midi".parse().expect("a kind");
-        part.clip_lanes.push(Arc::new(ClipLane::new(LaneId::new(130), TakeId::new(131), kind)));
+        for (id, target) in [
+            (120, Target::Param { device: 110, param: "gain".into() }),
+            (121, Target::State { device: 115 }),
+        ] {
+            part.lanes.push(Arc::new(Lane { id, target, enabled: true, points: Vec::new(), shapes: Vec::new(), states: Vec::new() }));
+        }
+        let mut lane = ClipLane::new(LaneId::new(130), TakeId::new(131), "midi".parse().expect("a kind"));
+        lane.takes.push(Take { id: TakeId::new(132), name: "2".into() });
+        part.clip_lanes.push(Arc::new(lane));
         let notes = ClipContent::Midi { notes: Default::default(), controls: Vec::new() };
         part.clips.push(Arc::new(Clip { take: Some(TakeId::new(131)), ..Clip::new(140, notes.clone()) }));
-        part.cues.push(Arc::new(Clip { take: Some(TakeId::new(131)), ..Clip::new(141, notes) }));
+        part.cues.push(Arc::new(Clip { take: Some(TakeId::new(132)), ..Clip::new(141, notes) }));
         let nest = ClipContent::Nest { nest: NestId(103), offset: 0.0, play: NestPlay::Part(150) };
         part.clips.push(Arc::new(Clip::new(142, nest)));
         part
+    }
+
+    /// A project with the part of [`part_with_every_id`], its nest 103
+    /// (master 104, a part 105) and a rack definition 160.
+    fn project_with_every_id() -> Project {
+        let mut p = Project::default();
+        p.parts.push(Arc::new(part_with_every_id()));
+        add_nest(&mut p, 103, "Fill", Vec::new());
+        let mut node = 160;
+        let split = Split::new(BuiltinSplit::Chain.kind(), Map::new(), 1, &mut || {
+            node += 1;
+            NodeId::new(node)
+        });
+        p.racks.push(RackDef { id: DefId::new(160), name: "Rack".into(), split, devices: vec![device(163, 105, json!({ "1": 104 }))] });
+        p
     }
 
     fn numbers(value: &Value, out: &mut Vec<u64>) {
         match value {
             Value::Number(n) => out.extend(n.as_u64()),
             Value::Array(list) => list.iter().for_each(|v| numbers(v, out)),
-            Value::Object(map) => map.values().for_each(|v| numbers(v, out)),
+            Value::Object(map) => {
+                out.extend(map.keys().filter_map(|k| k.parse::<u64>().ok()));
+                map.values().for_each(|v| numbers(v, out));
+            }
             _ => {}
         }
     }
 
+    fn ids_in_json(value: &Value) -> BTreeSet<u64> {
+        let mut written = Vec::new();
+        numbers(value, &mut written);
+        written.into_iter().filter(|n| *n >= 100).collect()
+    }
+
     #[test]
-    fn the_walk_sees_every_id_field_of_a_part() {
+    fn the_walk_sees_every_id_field_of_a_part_and_of_a_project() {
         let part = part_with_every_id();
         let mut seen = Vec::new();
         part.ids(&mut |field, id| seen.push((field, id)));
         let fields: BTreeSet<u64> = seen.iter().map(|(_, id)| *id).collect();
-        let mut written = Vec::new();
-        numbers(&serde_json::to_value(&part).expect("json"), &mut written);
-        let ids_in_file: BTreeSet<u64> = written.into_iter().filter(|n| *n >= 100).collect();
-        assert_eq!(fields, ids_in_file, "each id that the part's file holds is a field of the walk");
+        assert_eq!(fields, ids_in_json(&serde_json::to_value(&part).expect("json")), "each id of the part's file is walked");
         let owns: BTreeSet<(IdKind, u64)> = seen.iter().filter(|(f, _)| f.own).map(|(f, id)| (f.kind, *id)).collect();
         assert_eq!(
             owns,
             BTreeSet::from([
                 (IdKind::Part, 100),
                 (IdKind::Device, 110),
+                (IdKind::Device, 115),
                 (IdKind::Lane, 120),
+                (IdKind::Lane, 121),
                 (IdKind::ClipLane, 130),
                 (IdKind::Take, 131),
+                (IdKind::Take, 132),
                 (IdKind::Clip, 140),
                 (IdKind::Clip, 141),
                 (IdKind::Clip, 142),
             ])
         );
+        let p = project_with_every_id();
+        let mut all = BTreeSet::new();
+        p.ids(&mut |_, id| {
+            all.insert(id);
+        });
+        all.retain(|id| *id >= 100);
+        assert_eq!(all, ids_in_json(&serde_json::to_value(&p).expect("json")), "each id of the project's file is walked");
+        let mut outer = BTreeSet::new();
+        p.outer_ids(&mut |field, id| {
+            if field.own {
+                outer.insert((field.kind, id));
+            }
+        });
+        assert_eq!(outer, BTreeSet::from([(IdKind::Nest, 103), (IdKind::Rack, 160), (IdKind::Device, 163)]));
+    }
+
+    #[test]
+    fn the_read_walk_of_a_chain_sees_what_its_map_changes_in_the_same_order() {
+        let part = part_with_every_id();
+        let chain = part.chain.as_deref().expect("a chain");
+        let mut read = Vec::new();
+        chain.each_id(&mut |id| read.push(id));
+        let mut mapped = Vec::new();
+        chain.clone().map_ids(&mut |id| {
+            mapped.push(id);
+            id
+        });
+        assert_eq!(read, mapped);
+        let mut read = Vec::new();
+        part.ids(&mut |field, id| read.push((field, id)));
+        let mut changed = Vec::new();
+        part.clone().ids_mut(&mut |field, id| changed.push((field, *id)));
+        assert_eq!(read, changed, "the two modes of the part's walk agree");
     }
 
     #[test]
     fn a_shift_moves_each_id_and_each_reference_by_the_same_amount() {
-        let mut p = Project::default();
-        let mut part = part_with_every_id();
-        (part.output, part.parent, part.nest, part.sends) = (None, None, None, vec![Send { target: MASTER_ID, level: 0.0, pre: false }]);
-        part.meta.clear();
-        Arc::make_mut(&mut part.devices[0]).sidechain = None;
-        Arc::make_mut(&mut part.devices[0]).outputs.clear();
-        Arc::make_mut(&mut part.clips[1]).content = ClipContent::Nest { nest: NestId(7), offset: 0.0, play: NestPlay::Part(100) };
-        p.parts.push(Arc::new(part));
-        let mut before = Vec::new();
-        p.ids(&mut |field, id| before.push((field, id)));
+        let mut p = project_with_every_id();
+        let walk = |p: &Project| {
+            let mut out = Vec::new();
+            p.ids(&mut |field, id| out.push((field, id)));
+            out
+        };
+        let resolved = |walked: &[(IdField, u64)]| -> Vec<bool> {
+            let owns: BTreeSet<(IdKind, u64)> = walked.iter().filter(|(f, _)| f.own).map(|(f, id)| (f.kind, *id)).collect();
+            walked
+                .iter()
+                .filter(|(f, _)| !f.own)
+                .map(|&(f, id)| (f.kind == IdKind::Part && id == MASTER_ID) || owns.contains(&(f.kind, id)))
+                .collect()
+        };
+        let master = |f: IdField, id: u64| f.kind == IdKind::Part && id == MASTER_ID;
+        let before = walk(&p);
         p.ids_mut(&mut |field, id| {
-            if !(field.kind == IdKind::Part && *id == MASTER_ID) {
+            if !master(field, *id) {
                 *id += 1000;
             }
         });
-        let mut after = Vec::new();
-        p.ids(&mut |field, id| after.push((field, id)));
-        let moved: Vec<(IdField, u64)> =
-            before.iter().map(|&(f, id)| (f, if f.kind == IdKind::Part && id == MASTER_ID { id } else { id + 1000 })).collect();
+        let after = walk(&p);
+        let moved: Vec<(IdField, u64)> = before.iter().map(|&(f, id)| (f, if master(f, id) { id } else { id + 1000 })).collect();
         assert_eq!(after, moved);
-        let owns: BTreeSet<(IdKind, u64)> = after.iter().filter(|(f, _)| f.own).map(|(f, id)| (f.kind, *id)).collect();
-        for (field, id) in &after {
-            let resolves = match field.kind {
-                IdKind::Nest | IdKind::Node => true,
-                IdKind::Part if *id == MASTER_ID => true,
-                kind => owns.contains(&(kind, *id)),
-            };
-            assert!(field.own || resolves, "the reference {field:?} {id} still names a thing");
-        }
-        let mut q = Project::default();
-        add_nest(&mut q, 7, "Fill", Vec::new());
-        q.ids_mut(&mut |field, id| {
-            if field.kind != IdKind::Part || *id != MASTER_ID {
-                *id += 1;
-            }
-        });
-        assert_eq!(q.nests.keys().copied().collect::<Vec<_>>(), [NestId(8)], "a nest is kept by its new id");
-        assert_eq!(q.nests[&NestId(8)].master, 9);
+        assert_eq!(resolved(&after), resolved(&before), "each reference names what it named");
+        assert_eq!(p.nests.keys().copied().collect::<Vec<_>>(), [NestId(1103)], "a nest is kept by its new id");
+        assert_eq!(p.racks.iter().map(|r| r.id.get()).collect::<Vec<_>>(), [1160], "and a rack definition");
     }
 
     #[test]
@@ -376,9 +517,10 @@ pub(crate) mod tests {
             next
         });
         let lane = &part.clip_lanes[0];
-        assert_eq!((lane.id.get(), lane.takes[0].id.get(), lane.active.get()), (501, 502, 502));
+        let takes: Vec<u64> = lane.takes.iter().map(|t| t.id.get()).collect();
+        assert_eq!((lane.id.get(), takes, lane.active.get()), (501, vec![502, 503], 502));
         let takes: Vec<Option<u64>> = part.clips.iter().chain(&part.cues).map(|c| c.take.map(TakeId::get)).collect();
-        assert_eq!(takes, [Some(502), None, Some(502)], "the clip, the nest clip and the cue");
+        assert_eq!(takes, [Some(502), None, Some(503)], "the clip, the nest clip and the cue");
         assert_eq!(part.clips[0].id, 140, "the clips keep their ids");
     }
 }

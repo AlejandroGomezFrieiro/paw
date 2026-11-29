@@ -52,7 +52,7 @@ pub(crate) use custom::{
 pub(crate) use nest::{MAX_DEPTH, Nest, NestId, NestMeter, NestPlay, NestTempo, Route, Standalone, check_nest};
 pub(crate) use chain::Chain;
 pub(crate) use lanes::ClipLane;
-pub(crate) use walk::IdKind;
+pub(crate) use walk::{IdField, IdKind};
 pub(crate) use links::Links;
 pub(crate) use notes::Notes;
 pub(crate) use modifiers::{Modifier, Stack};
@@ -1675,14 +1675,7 @@ impl Project {
     pub(crate) fn max_id(&self) -> Id {
         let mut max = 0;
         self.ids(&mut |_, id| max = max.max(id));
-        self.racks
-            .iter()
-            .flat_map(|r| {
-                std::iter::once(r.id.get())
-                    .chain(r.split.ids().into_iter().map(ids::NodeId::get))
-                    .chain(r.devices.iter().map(|d| d.id))
-            })
-            .fold(max, Id::max)
+        max
     }
 
     /// The tempo map, for converting between beats, seconds and bars.
@@ -1918,7 +1911,11 @@ impl Project {
         let mut twice = None;
         for t in self.all_parts() {
             t.ids(&mut |field, id| {
-                if field.own && !ids.insert(id) {
+                if !field.own {
+                    return;
+                }
+                let lane_on_nest = matches!(field.kind, IdKind::ClipLane | IdKind::Take) && self.nests.contains_key(&NestId(id));
+                if !ids.insert(id) || lane_on_nest {
                     twice.get_or_insert(id);
                 }
             });

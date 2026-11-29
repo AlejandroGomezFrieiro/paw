@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::kinds::{ClipFamily, KindId};
-use super::{ById, Clip, Id, IdKind, LaneId, MASTER_ID, Part, Project, Stack, TakeId};
+use super::{ById, Clip, Id, IdField, IdKind, LaneId, MASTER_ID, Part, Project, Stack, TakeId};
 
 /// A row of a part that holds clips of one kind, in takes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -167,18 +167,15 @@ impl Part {
         self.renew_ids(is_lane_kind, next_id);
     }
 
-    /// The own ids of the part, split in those of its lanes and takes and
-    /// the others.
-    fn own_ids_by_lane(&self) -> (Vec<Id>, HashSet<Id>) {
-        let (mut lanes, mut others) = (Vec::new(), HashSet::new());
-        self.ids(&mut |field, id| match (field.own, is_lane_kind(field.kind)) {
-            (true, true) => lanes.push(id),
-            (true, false) => {
-                others.insert(id);
+    /// The ids of the part's lanes and takes.
+    fn lane_ids(&self) -> Vec<Id> {
+        let mut out = Vec::new();
+        self.ids(&mut |field, id| {
+            if field.own && is_lane_kind(field.kind) {
+                out.push(id);
             }
-            _ => {}
         });
-        (lanes, others)
+        out
     }
 
     /// Refuse a part with a lane that has no take or plays a take that it
@@ -286,38 +283,41 @@ impl Project {
     }
 
     /// Give new lane and take ids to each part of `changes` whose lanes
-    /// changed and that has a lane or take id that another part, or
-    /// another thing of the part, has.
+    /// changed and that has a lane or take id that another thing of the
+    /// project has: a thing of another part, another thing of the part, a
+    /// nest or a rack definition. Of two changed parts with one lane id,
+    /// the later one gets new ids. It collects only the lane and take ids
+    /// of the changed parts, and reads the other ids without keeping them.
     fn renew_shared_lanes(&mut self, changes: &[(usize, Change)], next_id: &mut Id) -> bool {
-        let changed: HashSet<usize> = changes.iter().filter(|(_, c)| c.lanes).map(|(i, _)| *i).collect();
-        let mut seen: HashSet<Id> = HashSet::new();
-        let note = |part: &Part, seen: &mut HashSet<Id>| {
-            part.ids(&mut |field, id| {
-                if field.own {
-                    seen.insert(id);
-                }
-            });
+        let count = self.parts.len();
+        let changed: Vec<usize> = changes.iter().filter(|(_, c)| c.lanes).map(|(i, _)| *i).collect();
+        let lanes: Vec<Vec<Id>> =
+            changed.iter().map(|&i| if i == count { &self.master } else { &self.parts[i] }.lane_ids()).collect();
+        let wanted: HashSet<Id> = lanes.iter().flatten().copied().collect();
+        let mut clash: HashSet<Id> = HashSet::new();
+        let mut mark = |field: IdField, id: Id, lanes_too: bool| {
+            if field.own && (lanes_too || !is_lane_kind(field.kind)) && wanted.contains(&id) {
+                clash.insert(id);
+            }
         };
         for (i, part) in self.all_parts().enumerate() {
-            if !changed.contains(&i) {
-                note(part, &mut seen);
-            }
+            let lanes_too = !changed.contains(&i);
+            part.ids(&mut |field, id| mark(field, id, lanes_too));
         }
+        self.outer_ids(&mut |field, id| mark(field, id, true));
+        let mut taken: HashSet<Id> = HashSet::new();
         let mut renewed = false;
-        let count = self.parts.len();
-        for index in 0..=count {
-            if !changed.contains(&index) {
-                continue;
-            }
-            let part = if index == count { &mut self.master } else { &mut self.parts[index] };
-            let (lanes, others) = part.own_ids_by_lane();
+        for (&index, ids) in changed.iter().zip(lanes) {
             let mut once = HashSet::new();
-            let shares = lanes.into_iter().any(|id| seen.contains(&id) || others.contains(&id) || !once.insert(id));
+            let shares = ids.iter().any(|id| clash.contains(id) || taken.contains(id) || !once.insert(*id));
+            let part = if index == count { &mut self.master } else { &mut self.parts[index] };
             if shares {
                 Arc::make_mut(part).renew_lanes(&mut || fresh(next_id));
                 renewed = true;
+                taken.extend(part.lane_ids());
+            } else {
+                taken.extend(ids);
             }
-            note(part, &mut seen);
         }
         renewed
     }
@@ -487,6 +487,37 @@ mod tests {
         copy.clips = vec![Arc::new(Clip { id: 21, ..(*p.parts[0].clips[0]).clone() })].into();
         p.parts.push(Arc::new(copy));
         assert_eq!(p.validate().unwrap_err().to_string(), "id 10 is used twice");
+        assert!(matches!(p.with_lanes_fitted(), std::borrow::Cow::Owned(_)), "a save fits it");
+        let fitted = p.with_lanes_fitted().into_owned();
+        let lanes: Vec<u64> = fitted.parts.iter().map(|t| t.clip_lanes[0].id.get()).collect();
+        assert_eq!(lanes, [10, 22], "the first part keeps its lane, the later one gets new ids");
+        fitted.validate().unwrap();
+    }
+
+    #[test]
+    fn a_lane_with_the_id_of_another_thing_of_its_part_or_of_a_nest_gets_new_ids() {
+        for clash in ["a clip of the part", "its own take", "a nest"] {
+            let mut p = project_with(vec![midi(2)]);
+            p.fit_lanes(None, &mut 10);
+            if clash == "a nest" {
+                crate::model::nest::tests::add_nest(&mut p, 50, "Fill", Vec::new());
+            }
+            let id = match clash {
+                "a clip of the part" => 2,
+                "its own take" => 11,
+                _ => 50,
+            };
+            Arc::make_mut(&mut Arc::make_mut(&mut p.parts[0]).clip_lanes[0]).id = LaneId::new(id);
+            assert_eq!(p.validate().unwrap_err().to_string(), format!("id {id} is used twice"), "{clash}");
+            assert!(matches!(p.with_lanes_fitted(), std::borrow::Cow::Owned(_)), "{clash}: a save fits it");
+            let mut next_id = 100;
+            assert!(p.fit_lanes(None, &mut next_id), "{clash}: the fit gives new ids");
+            let lane = &p.parts[0].clip_lanes[0];
+            assert_eq!((lane.id.get(), lane.active.get()), (100, 101), "{clash}");
+            assert_eq!(takes(&p.parts[0]), [Some(101)], "{clash}: the clip follows its take");
+            p.validate().unwrap();
+            assert!(matches!(p.with_lanes_fitted(), std::borrow::Cow::Borrowed(_)), "{clash}: then a save copies nothing");
+        }
     }
 
     #[test]

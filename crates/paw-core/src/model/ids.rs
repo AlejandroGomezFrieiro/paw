@@ -141,6 +141,16 @@ impl<D> DefId<D> {
     pub const fn get(self) -> u64 {
         self.raw
     }
+
+    /// The number, for the walk of the ids (`model/walk.rs`).
+    pub(crate) const fn raw(&self) -> &u64 {
+        &self.raw
+    }
+
+    /// The number to change, for the walk of the ids.
+    pub(crate) const fn raw_mut(&mut self) -> &mut u64 {
+        &mut self.raw
+    }
 }
 
 // By hand: a derive would ask `D` for each trait, and the id holds no `D`.
