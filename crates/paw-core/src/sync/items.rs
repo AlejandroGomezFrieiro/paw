@@ -19,8 +19,6 @@ impl Domain for Items {
         if !clips && !lanes {
             return;
         }
-        // Only parts that are not the very same in both snapshots can have
-        // gained, lost or changed a clip or a lane.
         let new_parts: PartIndex = turn.new.all_parts().map(|t| (t.id, t)).collect();
         let old_parts = &turn.old_parts;
         let touched = |id: Id| match (old_parts.get(&id), new_parts.get(&id)) {

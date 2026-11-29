@@ -128,6 +128,8 @@ fn name(msg: &Msg) -> &'static str {
         Msg::SetGraph { .. } => "graph",
         Msg::InsertPart { .. } => "insert part",
         Msg::RemovePart { .. } => "remove part",
+        Msg::InsertDevice { .. } => "insert device",
+        Msg::RemoveDevice { .. } => "remove device",
         _ => "other",
     }
 }
@@ -248,4 +250,41 @@ fn a_lane_with_two_takes_plays_only_the_take_that_plays() {
     let w = rig.edit(|p| part(p, 10_002).clip_lanes[0] = lane(71));
     assert_eq!(w.others.get("clips"), Some(&1), "a switch of the take sends the clips again");
     assert_eq!(sounding(&rig), [50_000, 60_001], "the clip of take 2");
+}
+
+#[test]
+fn a_part_deleted_removes_its_slot_and_sends_one_schedule() {
+    let mut rig = Rig::new();
+    let w = rig.edit(|p| p.parts.retain(|t| t.id != 10_006));
+    assert_eq!(w.mix, 0);
+    assert_eq!(w.others, BTreeMap::from([("remove part", 1), ("schedule", 1)]));
+    assert_eq!(rig.map.ledger.parts.len(), 190);
+}
+
+#[test]
+fn a_strip_that_becomes_a_vca_gives_back_its_slot_and_the_slots_of_its_devices() {
+    let mut rig = Rig::new();
+    let synth: crate::model::DeviceInst =
+        serde_json::from_value(json!({ "id": 77, "kind": "synth", "bypass": false, "params": {} })).unwrap();
+    let w = rig.edit(|p| part(p, 10_007).devices.push(Arc::new(synth)));
+    assert_eq!(w.others.get("insert device"), Some(&1));
+    let devices = rig.map.ledger.devices.len();
+
+    let vca = |on: bool| move |p: &mut Project| {
+        part(p, 10_007).meta.insert("vca".into(), json!(on));
+    };
+    let w = rig.edit(vca(true));
+    assert_eq!(
+        (w.others.get("remove part"), w.others.get("remove device"), w.others.get("schedule")),
+        (Some(&1), Some(&1), Some(&1)),
+        "{:?}",
+        w.others
+    );
+    assert_eq!(rig.map.ledger.devices.len(), devices - 1, "the device has no slot");
+    assert!(!rig.live.contains_key(&77), "nor a live instance");
+
+    let w = rig.edit(vca(false));
+    assert_eq!((w.others.get("insert part"), w.others.get("insert device")), (Some(&1), Some(&1)), "{:?}", w.others);
+    assert_eq!(rig.map.ledger.devices.len(), devices, "the same count of device slots: none leaked");
+    assert!(rig.map.ledger.free_devices.is_empty(), "the slot given back is taken again");
 }

@@ -121,7 +121,6 @@ impl Plan<'_> {
         // than its output the place it arrives at is (a side-chain arrives
         // at a device, after the devices before it).
         let slot = |node: NodeId| self.slots.get(&node).copied();
-        // An output to a node with no slot plays into the master.
         let output_target = |to: Option<NodeId>| match to {
             Some(t) if slot(t).is_some() => Some(t),
             Some(_) => master,

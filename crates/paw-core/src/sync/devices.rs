@@ -29,16 +29,15 @@ pub(crate) enum TakesClips {
     Given(String),
 }
 
-/// The domain of the devices that are in no part any more, and of the
-/// clips that the devices that read whole clips are given. The slots of
-/// the devices are in the [`Ledger`], since each part sends to them.
+/// The domain of the devices that are in no part any more or whose part
+/// lost its slot, and of the clips that the devices that read whole clips
+/// are given. The slots of the devices are in the [`Ledger`], since each
+/// part sends to them.
 #[derive(Default)]
 pub(super) struct Removed;
 
 impl Domain for Removed {
     fn reconcile(&mut self, turn: &mut Turn<'_, '_, '_>) {
-        // Only a part that changed or went can have lost a device; a device
-        // may have moved to another part that changed.
         let graph = turn.graph;
         let changed = || graph.changed().iter().filter_map(|id| graph.part(*id));
         let new_devices: HashSet<Id> = changed().flat_map(|t| &t.devices).map(|d| d.id).collect();
@@ -54,6 +53,15 @@ impl Domain for Removed {
             turn.told.device_slots = true;
             turn.map.free_device(id, &mut turn.removals);
             turn.emit(E::DeviceRemoved(Item::on(id, Some(part))));
+        }
+        let unslotted: Vec<Id> = turn.unslotted_parts().collect();
+        for part in unslotted {
+            let devices = |p: Option<&Arc<Part>>| p.into_iter().flat_map(|p| p.devices.iter().map(|d| d.id)).collect::<Vec<_>>();
+            for id in devices(turn.old_parts.get(&part).copied()).into_iter().chain(devices(graph.part(part))) {
+                turn.ctx.live.remove(&id);
+                turn.told.device_slots |= turn.map.devices.contains_key(&id);
+                turn.map.free_device(id, &mut turn.removals);
+            }
         }
         let mut parts: HashSet<Id> = std::mem::take(&mut turn.map.deliver);
         parts.extend(turn.told.looked.iter().copied());

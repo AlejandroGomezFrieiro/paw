@@ -283,17 +283,17 @@ fn live(from: PortRef, to: PortRef) -> Wire {
 
 /// The part graph of each part of `project`, in the order of the parts.
 /// A graph equal to the one that `was` gives for the same part is that
-/// one, so that a graph that did not change keeps its `Arc`.
+/// one, so that a graph that did not change keeps its `Arc`. The graph of
+/// a part reads of the other parts their ids, roles, parents, names and
+/// nests, and the wires that they put into it: while none of these
+/// changed since `before`, a part that did not change keeps its graph
+/// with no conversion.
 pub(crate) fn graphs<'p, 'w>(
     project: &'p Project,
     was: impl Fn(Id) -> Option<(&'w Arc<Part>, &'w Arc<PartGraph>)>,
     before: Option<&Context>,
 ) -> (Graphs<'p>, Context) {
     let today = Today::of(project);
-    // The graph of a part reads of the other parts their ids, roles,
-    // parents, names and nests, and the wires that they put into it. While
-    // none of these changed, the graph of a part that did not change is
-    // the same.
     let read_the_same = |old: &Part, new: &Part| {
         old.parent == new.parent && old.name == new.name && old.nest == new.nest
     };

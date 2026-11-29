@@ -63,7 +63,6 @@ impl Domain for Mix {
         if same && !stale {
             return;
         }
-        // What the session lets be heard for now: as a solo, but not the model's.
         let heard = audible.as_ref().map(|ids| graph.audible(&ids.iter().filter_map(|id| graph.slot_head(*id)).collect()));
         let held_nodes: HashSet<NodeId> = held.iter().filter_map(|id| graph.slot_head(*id)).collect();
         let song_master = graph.slot_head(MASTER_ID);

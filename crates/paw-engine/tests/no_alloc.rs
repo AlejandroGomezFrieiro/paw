@@ -785,9 +785,6 @@ fn the_audio_thread_never_allocates() {
         handle.collect_garbage();
     }
 
-    // A bus: a slot with no clips and no devices that two parts play into,
-    // and the faders of the members of a VCA moved by its fader, as the sync
-    // of the project graph plans them.
     let bus = PartSlot(7);
     send(&mut handle, Msg::InsertPart { slot: bus, part: PartRt::new() });
     let mut entries: Vec<SchedEntry> = parts.iter().map(|&slot| SchedEntry::new(slot, if slot.0 <= 2 { bus } else { PartSlot::MASTER })).collect();
