@@ -850,3 +850,20 @@ test("roll lanes: the screen of two lanes with the keys in the second", function
   T.keys("<C-w>j<C-w>j")
   T.expect_screen("lanes-120", 120, 40)
 end)
+
+test(
+  "roll lanes: a selection of the notes stays when the velocity lane takes the keys, and + plays each chosen note harder",
+  function()
+    local s = song()
+    open()
+    T.keys("v<C-w>j3+")
+    local out = {}
+    for _, n in ipairs(s.verse:notes({ from = 0, to = 0.01 })) do
+      out[#out + 1] = n.pitch .. ":" .. n.velocity
+    end
+    table.sort(out)
+    eq(table.concat(out, " "), "48:83 52:81 55:79 72:115", "3+ on each chosen note")
+    T.keys("u")
+    eq(s.verse:notes({ from = 0, to = 0.01 })[1].velocity, 80, "one u puts them back")
+  end
+)

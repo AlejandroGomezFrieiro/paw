@@ -593,6 +593,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.curves.editor.climb(n)`: Move the cursor's value `n` steps up.
 - `paw.curves.editor.current()`: The curve window the keyboard is in: the current window, the one a graphical frontend shows, or the curve of a lane that another view shows (`view:curve_window()`: the piano roll's controller lanes). Such a window is `{ id, uri, state }`, its state the time of its view.
 - `paw.curves.editor.cycle_shape()`: The next shape for the stretch from the point under the cursor.
+- `paw.curves.editor.drawing(win)`: True while insert mode or a drag holds points of the window `win` that are not written yet.
 - `paw.curves.editor.gen_finish()`: Keep the wave as it is.
 - `paw.curves.editor.gen_next(by)`: Select the next shape (`by` 1) or the previous shape (-1) while you generate a wave.
 - `paw.curves.editor.gen_step(by)`: Step the current choice of the wave under way, or go to the next choice.
@@ -2161,6 +2162,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.roll_draw.mark(kind)`: Put a mark of the song at the pencil's start (`m` then its kind): `k` a key change, `t` a tempo, `s` a time signature from the bar, `'` a marker. Each asks its value, and is in the insert's undo step.
 - `paw.roll_draw.name(letter)`: Set the pitch by its name (`r` then a letter): the nearest of that name, the chord with it. `#` and `b` next make it sharp or flat.
 - `paw.roll_draw.next(how)`: Keep the notes and go on. "legato" starts the next note at the end, "rest" a step (the note length, or count steps) after it; a note of the clip that starts there is taken up. "chord" draws another note at the same start and as long (`chord`'s count stacks).
+- `paw.roll_draw.note_bends_of(clip)`: The bends of single notes of a clip (the moves with a `key`), kept while the clip's `control_stamp` and the handle's transpose stay the same. The roll draws each note's bend from them in each frame.
 - `paw.roll_draw.nudge(steps)`: Move the notes being drawn `steps` grid steps later, or earlier: `>` `<`. They keep their distance from the grid.
 - `paw.roll_draw.pen()`: The notes being drawn now, as `{ pitch, start, length, velocity }` in project beats, the one under the cursor first. An extension's key changes them in place, then calls `paw.roll_draw.shown()`.
 - `paw.roll_draw.pick_chord(strum)`: Choose a chord to draw at the pencil (`c`): the diatonic chord on the pencil's pitch first (`4c` its seventh, `5c` its ninth), the others of the key, then common chords on the pitch. Typing searches them; a symbol typed (`V7/V`, `F#m9/C#`, `C4maj7`) is drawn as typed. The chord takes the note's place, its start and length, and the keys shape it as one note until Enter or Escape.

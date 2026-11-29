@@ -122,10 +122,10 @@ The limits page lists what paw does not do, and the known limits of what it does
     other terminal (Konsole), paw paints the backgrounds of the cells into
     the picture. There, a single run along one row hides the line under
     it, e.g., a cursor block, the note under the cursor or a selection one row high.
-  - The score, the plot of the curve editor, the controller strip of the
+  - The score, the plot of the curve editor, the controller lanes of the
     piano roll, audio waveforms, and the pitch and curves of the utau
     editor are pictures. The automation lanes of the arrange view, the
-    velocity strip, the tempo lane and the meters are still cells.
+    velocity lane, the tempo lane and the meters are still cells.
   - In Konsole, a scrolled strip sends again the pieces at its edges, because their painted backgrounds changed.
 - The mouse in the terminal:
   - You cannot drag the fades and gain of an audio clip. The keys and the
@@ -580,7 +580,7 @@ The limits page lists what paw does not do, and the known limits of what it does
     reads late). It does not yet use the onsets that the `describe` of a
     sampler could report.
   - Linked controllers are a curve of their own, not one of the choices of
-    the strip under the roll.
+    the lanes under the roll.
 - Engraved notation does not have:
   - Page breaks of your own (pages fill as systems come).
   - The engraving options as a buffer to edit (staff size, spacing, font).

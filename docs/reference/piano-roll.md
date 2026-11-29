@@ -18,7 +18,7 @@ The piano roll shows the notes of a MIDI clip, with pitches as rows and time as 
 | `K` | Describes the note: its start as bar, beat and hundredths, how far that is after the grid, its length as a note value and in beats, and its velocity. |
 | `gh` | Plays the pitch. |
 | `E` | Opens the event list, which shows the notes and controller moves of the clip and lets you change them in place. |
-| `gC` | Opens the curve of the controller that the strip shows. |
+| `gC` | Gives the keys to the lane of the controller that moves last before the cursor, or adds that lane. With no controller there, it's the lane of modulation (CC 1). See [Lanes](#lanes). |
 | `gX` | Opens the curve of the note's own expression. |
 | `Esc` | Releases the notes chosen with the pointer. The view stays. |
 | `Ctrl-w p` | Returns to the window before (the arrange view). When the piano roll is the only window, it shows the arrange view again, as `Ctrl-^` does. |
@@ -30,6 +30,8 @@ The piano roll shows the notes of a MIDI clip, with pitches as rows and time as 
 | `za` | Opens the gap row at the cursor, or folds the run of empty rows at the cursor into a gap row. |
 | `zK` | Shows the rows of the scale of the key at the cursor, and the rows with notes. |
 | `\T` | Shows or hides the row of tools in the terminal. The graphical window always shows it. |
+| `\l` | Opens the picker of lanes. See [Lanes](#lanes). |
+| `Ctrl-w j` `Ctrl-w k` | Gives the keys to the lane below or above. From the last lane, `Ctrl-w j` goes to the window below. |
 
 ## Vertical zoom
 
@@ -70,6 +72,46 @@ A dot on the keyboard marks the keys that sound at the cursor.
 Behind the notes of the clip, the piano roll shows the notes of other parts that sound at the same time. Each is a dashed line (`╌`) in a faint shade of the color of its part, without a name, while the notes of the clip are solid and named, and drum parts do not show.
 
 `paw.opt.roll_context` sets which parts show, with the values `"all"`, `"group"` (the parts of the group of the clip), `"none"`, or a list of part ids. `:roll.parts` lists the parts and their clips, and `Enter` on a part there shows or hides its notes.
+
+## Lanes
+
+Under the notes, the piano roll shows lanes on the same time as the notes. A lane shows one kind of data of the clip:
+
+| Lane | Name in the key column | Shows |
+| --- | --- | --- |
+| Velocity | `vel` | a bar for each note, as high as it plays hard |
+| A controller, CC 0 to 127 | `mod` for CC 1, `cc74` for CC 74 | the moves of the controller |
+| Pitch bend | `bend` | the moves of the pitch wheel, up and down from the middle |
+| Channel pressure | `pres` | the moves of the pressure |
+| Program | `prog` | each program change, with its number |
+| Takes | `takes` | the take that plays in each place of the part |
+
+A new window shows the velocity lane and a lane for each controller, the pitch wheel, the pressure and the program changes that the clip has. A window of 30 rows or more shows up to four lanes, a smaller window one lane, and a window under 16 rows none. A lane is 5 rows high in a window of 30 rows or more, and 3 rows in a smaller one. The lane with the keys always shows. The name of the lane is in the key column, with `▸` on the lane that has the keys, and the value at the cursor is at the right of the first row of the lane, for example `v80` or `cc1 64`.
+
+The lanes, their order and their heights belong to the window, as the folds do. A change of them isn't an undo step, and the project keeps them in its `screen.json`. A split copies the lanes of the window.
+
+`\l` opens the picker of lanes, which lists every lane by name and number (`CC 74 Cutoff`). A lane that shows is ticked. Choose a lane to add it, with the keys, or choose a ticked lane to hide it.
+
+### Keys in a lane
+
+`Ctrl-w j` gives the keys to the first lane, and again to the next one. `Ctrl-w k` gives them to the lane above, and from the first lane back to the notes. The cursor keeps its time.
+
+| Keys | Velocity lane | Lane of a controller, the pitch wheel or the pressure |
+| --- | --- | --- |
+| `j` `k` | The lane below or above. `k` on the first lane goes back to the notes. | The same. |
+| `h` `l` | The note before or after. The notes of a chord come one by one, from the lowest. | A step of the grid. |
+| `w` `b` `e` | The next note that starts later, or the one that starts before. | The next point, the one before, the end. |
+| `+` `-`, `Ctrl-a` `Ctrl-x` | The note louder or softer by 1, or by the count. In visual mode, each chosen note. | The value of the point. |
+| `[` `]`, `<` `>`, `~`, `g~` | | The keys of the [curve editor](curve-editor.md): the bend of the curve, the point later or earlier, its shape, a wave over a motion. |
+| `c` | Types the velocity. | Types the value of the point. |
+| `o` `i` `x` | | Adds a point, draws, removes the point. |
+| `K` | The note and its velocity, and each note of its chord. | The value at the cursor, the point there, and how many moves the clip has. |
+| `z+` `z-` | The lane taller or shorter, from 1 to 12 rows. | The same. |
+| `Ctrl-w f` | | Opens the curve of the lane in a window of its own. |
+
+The velocity lane draws the tallest bar in each column, and the bar of the note under the cursor in front of the others, so each note of a chord shows its own velocity when the cursor is on it. The program and takes lanes only show their data.
+
+In the graphical window and with the mouse in the terminal, a click on the name of a lane opens a menu of what the lane shows, with More lanes for the picker and Remove the lane. A drag across the velocity lane sets the velocities, and a drag on the lane of a controller draws its moves (see [Edit controller moves](midi.md#edit-controller-moves)).
 
 ## Several clips
 

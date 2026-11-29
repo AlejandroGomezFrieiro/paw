@@ -2458,6 +2458,11 @@ function paw.curves.editor.current() end
 --- The next shape for the stretch from the point under the cursor.
 function paw.curves.editor.cycle_shape() end
 
+--- True while insert mode or a drag holds points of the window `win` that
+--- are not written yet.
+---@param win any
+function paw.curves.editor.drawing(win) end
+
 --- Keep the wave as it is.
 function paw.curves.editor.gen_finish() end
 
@@ -8763,6 +8768,12 @@ function paw.roll_draw.name(letter) end
 --- long (`chord`'s count stacks).
 ---@param how any
 function paw.roll_draw.next(how) end
+
+--- The bends of single notes of a clip (the moves with a `key`), kept
+--- while the clip's `control_stamp` and the handle's transpose stay the
+--- same. The roll draws each note's bend from them in each frame.
+---@param clip any
+function paw.roll_draw.note_bends_of(clip) end
 
 --- Move the notes being drawn `steps` grid steps later, or earlier: `>` `<`.
 --- They keep their distance from the grid.

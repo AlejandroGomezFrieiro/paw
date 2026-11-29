@@ -59,21 +59,50 @@ local record M
   short_names: {integer: string}
   picture: function(g: contracts.Painter, px: contracts.StripPixels, o: Picture)
   press: function(self: PianoRoll, e: MouseEvent, clip: objects.Clip, placed: lanes.Placed): boolean
-  controls: function(clip: objects.Clip, lane: Lane): {Shown}
+  controls: function(clip: objects.Clip, lane: Lane, info?: types.Clip): {Shown}
+  all_controls: function(clip: objects.Clip, info?: types.Clip): {types.Control}
   is_control: function(lane: Lane): boolean
   curve_of: function(lane: Lane, clip: objects.Clip): string
 end
 
 M.short_names = {[1] = "mod", [2] = "brth", [7] = "vol", [10] = "pan", [11] = "expr", [64] = "ped"}
 
+--- The moves of one clip as the lanes read them, kept while the clip's
+--- `control_stamp` stays the same: every move, and the moves of each lane
+--- by the lane's short name.
+local record Kept
+  id: integer
+  stamp: integer
+  all: {types.Control}
+  lanes: {string: {Shown}}
+end
+
+local kept: Kept = {lanes = {}}
+
+--- Every move of the clip, read from the kernel once for each change.
+function M.all_controls(clip: objects.Clip, info?: types.Clip): {types.Control}
+  local stamp = (info or api.clip_get(clip.id)).control_stamp
+  if kept.id ~= clip.id or kept.stamp ~= stamp then
+    kept = {id = clip.id, stamp = stamp, all = clip:controls(), lanes = {}}
+  end
+  return kept.all
+end
+
 --- The moves of the clip that a controller lane shows, each with its place.
-function M.controls(clip: objects.Clip, lane: Lane): {Shown}
-  local list: {Shown} = {}
-  for place, c in ipairs(clip:controls()) do
+function M.controls(clip: objects.Clip, lane: Lane, info?: types.Clip): {Shown}
+  local all = M.all_controls(clip, info)
+  local key = lane.kind .. (lane.number and tostring(lane.number) or "")
+  local list = kept.lanes[key]
+  if list then
+    return list
+  end
+  list = {}
+  for place, c in ipairs(all) do
     if paw.controls.is(c, lane.kind, lane.number) then
       list[#list + 1] = {c = c, place = place}
     end
   end
+  kept.lanes[key] = list
   return list
 end
 
@@ -200,26 +229,27 @@ local function value_at(list: {Shown}, beat: number, kind: string): number
   return value
 end
 
---- What a lane reads of the curve editor (paw/views/curve.lua): the
---- points of a curve as a window of it shows them.
+--- What a lane reads of the curve editor (paw/views/curve.lua): whether
+--- insert mode or a drag holds points of a window that are not written,
+--- and the points of a curve as the window shows them.
 local record CurveEditor
   shown_points: function(win: contracts.CurveWindow, t: CurvesModule.Target): {CurvesModule.Point}
+  drawing: function(win: contracts.CurveWindow): boolean
 end
 
 --- The moves of a controller lane as the curve editor shows them while
 --- the lane has the keys: with what insert mode drew and did not write.
-local function shown_moves(ctx: Context): {Shown}
-  local list = M.controls(ctx.clip, ctx.lane)
-  local win = ctx.focused and view:curve_window()
-  local t = win and paw.curves.target(win.uri)
+local function shown_moves(ctx: Context, win: contracts.CurveWindow): {Shown}
+  local list = M.controls(ctx.clip, ctx.lane, ctx.info)
+  local editor = (paw.curves as {string: CurveEditor}).editor
+  local t = win and editor.drawing(win) and paw.curves.target(win.uri)
   if not t then
     return list
   end
   local drawn: {Shown} = {}
-  local editor = (paw.curves as {string: CurveEditor}).editor
   for i, q in ipairs(editor.shown_points(win, t)) do
     drawn[i] = {
-      c = {start = q.beat - ctx.clip.start, value = q.value, type = ctx.lane.kind as types.ControlType},
+      c = {start = q.beat - ctx.info.start, value = q.value, type = ctx.lane.kind as types.ControlType},
       place = 0,
     }
   end
@@ -242,14 +272,16 @@ end
 local function draw_control(ctx: Context): string
   local lane, clip, rows, buf = ctx.lane, ctx.clip, ctx.rows, ctx.buf
   local kind = lane.kind
-  local part = api.part_get(api.clip_get(clip.id).part)
+  local info = ctx.info
+  local part = api.part_get(info.part)
   local hue = paw.draw.part_hue(part)
-  local list = shown_moves(ctx)
+  local win = ctx.focused and view:curve_window()
+  local list = shown_moves(ctx, win)
   local chosen: {integer: boolean} = {}
   for _, place in ipairs(paw.controls.chosen(clip.id)) do
     chosen[place] = true
   end
-  local length = clip.length
+  local length = info.length
   local scroll, zoom = ctx.from, ctx.axis.zoom
   local pictured = buf:strip(
     0,
@@ -298,10 +330,9 @@ local function draw_control(ctx: Context): string
       end
     end
   end
-  local win = ctx.focused and view:curve_window()
   if win then
     local s = win.state
-    local x = ctx.axis:x_of(s.beat - clip.start)
+    local x = ctx.axis:x_of(ctx.cursor)
     local f = paw.controls.fraction(kind, s.value or 0)
     local row = math.floor(util.clamp(rows - 1 - math.floor(f * rows - 1e-9), 0, rows - 1))
     if x >= 0 and x < ctx.width then
@@ -315,7 +346,7 @@ end
 --- The program lane: the number of each program change at its column.
 local function draw_program(ctx: Context): string
   local now: integer
-  for _, c in ipairs(ctx.clip:controls()) do
+  for _, c in ipairs(M.all_controls(ctx.clip, ctx.info)) do
     if c.type == "program" and c.key == nil then
       local x = ctx.axis:x_of(c.start)
       if x >= 0 and x < ctx.width then
@@ -348,7 +379,7 @@ end
 local function used_controls(clip: objects.Clip, kind: string): {Lane}
   local seen: {integer: boolean} = {}
   local out: {Lane} = {}
-  for _, c in ipairs(clip:controls()) do
+  for _, c in ipairs(M.all_controls(clip)) do
     if c.type as string == kind and c.key == nil then
       local number = kind == "cc" and c.number or 0
       if not seen[number] then

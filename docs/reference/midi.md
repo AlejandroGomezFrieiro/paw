@@ -73,8 +73,9 @@ A note can have a MIDI 2.0 attribute, e.g., an articulation (`note.attr`, see [T
 
 ### Graphical window
 
-The strip below the piano roll shows the velocities, or one controller
-that you select in its dropdown.
+The lanes below the piano roll show the velocities and the controllers
+(see [Lanes](piano-roll.md#lanes)). The name of a lane opens a menu of what
+it shows.
 
 | Gesture | Effect |
 | --- | --- |

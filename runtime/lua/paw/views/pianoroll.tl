@@ -419,6 +419,7 @@ M.opened = events.event("pianoroll.opened")
 local record RollDraw
   hidden: function(clip: integer): {integer: boolean}
   controls_of: function(clip: objects.Clip): {types.Control}
+  note_bends_of: function(clip: objects.Clip): {types.Control}
   bend_of: function(controls: {types.Control}, note: types.Note): number, number
   stepping: function(): boolean
   status: function(): string
@@ -930,7 +931,7 @@ view.layer(
       -- The notes insert mode's pencil holds show where it has them; each
       -- note's own bend shows on it.
       local held = paw.roll_draw.hidden(portion.id) or {}
-      local controls = #shown > 0 and paw.roll_draw.controls_of(portion.clip) or {}
+      local controls = #shown > 0 and paw.roll_draw.note_bends_of(portion.clip) or {}
       local ids: {integer: boolean} = named and named[portion.id] or {}
       for k, note in ipairs(shown) do
         if not held[note.id] then
@@ -2333,7 +2334,7 @@ local function describe_more(lines: contracts.Description, note: types.Note, por
       attr = note.attr,
     }
   end
-  local bend, bend_at = paw.roll_draw.bend_of(paw.roll_draw.controls_of(portion.clip), own)
+  local bend, bend_at = paw.roll_draw.bend_of(paw.roll_draw.note_bends_of(portion.clip), own)
   if bend then
     lines[#lines + 1] = string.format(
       "  bends %s %g semitone%s by its end, from %d%% of it (its own pitch bend)",

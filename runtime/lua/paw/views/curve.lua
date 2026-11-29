@@ -92,6 +92,12 @@ local function shown_points(win, t)
 end
 M.shown_points = shown_points
 
+--- True while insert mode or a drag holds points of the window `win` that
+--- are not written yet.
+function M.drawing(win)
+  return (insert ~= nil and insert.win == win.id) or (drag ~= nil and drag.win == win.id and drag.points ~= nil)
+end
+
 --- The value of a curve at a beat, or of what it moves with no points.
 local function value_at(t, points, beat)
   return curves.value_at(points, beat) or (t.flat and t.flat()) or (t.lo + t.hi) / 2

@@ -151,7 +151,7 @@ end
 --- has: its lane, or nil.
 local function control_at_cursor(clip: objects.Clip): Lane
   local beat, best: number, types.Control = view:beat(), nil
-  for _, c in ipairs(clip:controls()) do
+  for _, c in ipairs(strip.all_controls(clip)) do
     local lane: Lane = {kind = c.type, number = c.type == "cc" and c.number or nil}
     if c.key == nil and strip.is_control(lane) and c.start <= beat + 1e-9 and (not best or c.start >= best.start) then
       best = c
@@ -180,6 +180,8 @@ local function draw(self: PianoRoll, buf: Buf, L: Layer, lines: {DrawModule.Rule
   local state = self:lanes(L.clip)
   local _, focus = lanes.focused(state)
   local glyphs = paw.draw.g
+  local info = #(g.lanes or {}) > 0 and api.clip_get(L.clip.id) or nil
+  local cursor = info and timegrid.beat(self.tick) - info.start or 0
   for i, placed in ipairs(g.lanes or {}) do
     local top, rows = g.head + g.lines + placed.top, placed.rows
     local focused = L.focused and focus == placed.index
@@ -209,13 +211,14 @@ local function draw(self: PianoRoll, buf: Buf, L: Layer, lines: {DrawModule.Rule
           index = placed.index,
           focused = focused,
           clip = L.clip,
+          info = info,
           portions = L.portions,
           axis = L.axis,
           from = L.from,
           to = L.to,
           width = L.width,
           rows = rows,
-          cursor = self:beat(),
+          cursor = cursor,
           under_place = L.under_place,
           under_portion = L.under_portion,
           hue = L.hue,
@@ -386,7 +389,11 @@ map(
       paw.commands.run("wincmd", {"j"})
     end
   end,
-  {view = "pianoroll", desc = "Focus the lane below the notes or this lane; from the last, the window below"}
+  {
+    view = "pianoroll",
+    mode = {"n", "x"},
+    desc = "Focus the lane below the notes or this lane; from the last, the window below",
+  }
 )
 map(
   "<C-w>k",
@@ -396,7 +403,7 @@ map(
       paw.commands.run("wincmd", {"k"})
     end
   end,
-  {view = "pianoroll", desc = "Focus the lane above, or the notes; from the notes, the window above"}
+  {view = "pianoroll", mode = {"n", "x"}, desc = "Focus the lane above, or the notes; from the notes, the window above"}
 )
 
 local function lmap(lhs: string, rhs: string | contracts.KeyFn, desc: string, opts?: paw.keymap.MapOptions)

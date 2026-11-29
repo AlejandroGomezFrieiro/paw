@@ -9,6 +9,31 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-11-29: the keys of the piano roll with eight lanes
+
+`bench/roll.lua 10000 25`, run through `tests/tools/run.sh --clean
+--no-plugins -l bench/roll.lua 10000 25` (the dev build and the dev
+runtime of the branch of the lane host). The clip of 10 000 notes gets
+17 500 controller moves: one each beat for CC 1, 7, 10, 11 and 74, the
+pitch wheel and the pressure. The window shows four of the eight lanes.
+The key has the focus in the lane. Load average 15 to 20.
+
+| Key | Budget ms | median ms | min | max |
+| --- | --- | --- | --- | --- |
+| `l` (no lanes, for comparison) | 15 | 3.24 | 2.69 | 10.62 |
+| 8 lanes: `l` in the velocity lane | 15 | 31.33 | 30.16 | 52.66 |
+| 8 lanes: `+` then `-` in the velocity lane | 60 | 40.80 | 39.75 | 48.37 |
+| 8 lanes: `l` in a controller lane | 15 | 21.45 | 20.62 | 24.64 |
+| 8 lanes: `Ctrl-w j` | 15 | 19.29 | 18.29 | 28.48 |
+
+Before two fixes of the branch, `Ctrl-w j` took 214 ms. First, the kernel
+hashed each move with a `format!` in each `api.clip_get` (the
+`control_stamp`). The roll calls `api.clip_get` about 30 times in a frame.
+Second, the roll scanned every move for each note to find its bend. The
+lanes now read the moves once for each `control_stamp`. The keys are
+still over budget: most of the time is the many `api.clip_get` calls of
+the roll, each a scan of 17 500 moves.
+
 ## 2026-11-29: the keys of the piano roll on the song's grid
 
 `bench/roll.lua 10000 25`, run through `tests/tools/run.sh --clean

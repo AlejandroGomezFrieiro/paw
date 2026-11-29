@@ -194,6 +194,7 @@ local record M
   --- A clip's controller moves, none read when it has none. The keys of a
   --- note's own moves are at the pitches that the handle gives.
   controls_of: function(clip: objects.Clip): {types.Control}
+  note_bends_of: function(clip: objects.Clip): {types.Control}
 end
 M.keys = registry.new(
   "pencil",
@@ -311,6 +312,31 @@ local function controls_of(clip: objects.Clip): {types.Control}
   return clip:controls()
 end
 
+local kept_bends: {string: {types.Control}} = {}
+
+--- The bends of single notes of a clip (the moves with a `key`), kept
+--- while the clip's `control_stamp` and the handle's transpose stay the
+--- same. The roll draws each note's bend from them in each frame.
+local function note_bends_of(clip: objects.Clip): {types.Control}
+  local info = clip:get()
+  if (info.control_count or 0) == 0 then
+    return {}
+  end
+  local shift = rawget(clip as {string: integer}, "shift") or 0
+  local key = clip.id .. ":" .. tostring(info.control_stamp) .. ":" .. shift
+  local list = kept_bends[key]
+  if not list then
+    list = {}
+    for _, c in ipairs(clip:controls()) do
+      if c.type == "bend" and c.key then
+        list[#list + 1] = c
+      end
+    end
+    kept_bends = {[key] = list}
+  end
+  return list
+end
+
 --- The bend of a note of a clip in the clip's beats, or nil: `semis` at
 --- its end and where its ramp starts, as a fraction of its length. The
 --- piano roll shows it on the note, `K` says it.
@@ -323,6 +349,7 @@ function M.bend_of(controls: {types.Control}, note: types.Note): number, number
 end
 
 M.controls_of = controls_of
+M.note_bends_of = note_bends_of
 
 --- The note of a clip edited in the roll that `fits(start, finish)` on a
 --- pitch, in project beats, and its part. Notes the pencil holds are left out.
@@ -353,7 +380,7 @@ local function took(n: types.Note, portion: Portion): Drawn
     length = n.length,
     velocity = n.velocity,
     source = {clip = portion.id, id = n.id, pitch = n.pitch, start = start, length = n.length},
-    bend = bend_in(controls_of(portion.clip), n.pitch, n.start, n.length),
+    bend = bend_in(note_bends_of(portion.clip), n.pitch, n.start, n.length),
   }
 end
 

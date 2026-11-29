@@ -4,6 +4,7 @@ local options = require("paw.options")
 local type axis = require("paw.axis")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
+local type types = require("paw.types")
 local type DrawModule = require("paw.draw")
 local type RollClips = require("paw.roll_clips")
 
@@ -15,7 +16,8 @@ local type Lanes = contracts.EditorLanes
 --- What a kind of lane draws with: the lane's cells (`buf`, right of the
 --- column of names), the lane and its place in the window (`index`),
 --- whether it has the keys (`focused`), the clip and every clip edited
---- with it (`portions`), the time axis of the editor in the clip's beats
+--- with it (`portions`), the clip as plain data, read once for each frame
+--- (`info`: a read of it costs a scan of its moves), the time axis of the editor in the clip's beats
 --- (`axis`, `from` and `to` the beats that show), the size, the cursor's
 --- beat, the note under the cursor (`under_place` in `under_portion`), the
 --- colors of the part and the lines of the ruler.
@@ -25,6 +27,7 @@ local record Context
   index: integer
   focused: boolean
   clip: objects.Clip
+  info: types.Clip
   portions: {RollClips.Portion}
   axis: axis.Axis
   from: number
