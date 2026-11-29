@@ -208,7 +208,11 @@ impl Document {
             self.dirty = true;
         }
         if join.is_some_and(|state| state == self.undo.history.current() && self.undo.history.can_extend()) {
-            // Asked for: what this turn did belongs to the step before.
+            // Asked for: what this turn did belongs to the step before. An
+            // edit that is not the group's in that step ends the group.
+            if !group_turn {
+                self.undo.group = None;
+            }
             self.undo.checkpoint = self.project.clone();
             self.undo.history.amend(self.undo.checkpoint.clone(), wall);
             self.undo.last_sweep = None;
@@ -605,6 +609,13 @@ mod tests {
         assert_eq!(doc.undo_group_open().unwrap(), 2, "a group can open after the first closed");
         assert!(doc.redo());
         assert_eq!(doc.undo.group, None, "a redo closes the group at once");
+        let group = doc.undo_group_open().unwrap();
+        add(&mut doc);
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        doc.undo.join = doc.undo.group.and_then(|g| g.step);
+        add(&mut doc);
+        assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "an edit of another tool joins the group's step");
+        assert!(!doc.undo_group_join(group), "and that ends the group");
     }
 
     #[test]

@@ -51,7 +51,7 @@ fn take(punch: Option<(f64, f64)>) -> (Take, rtrb::Consumer<f32>, Arc<TakeShared
 
 #[test]
 fn a_count_in_clicks_each_beat_and_starts_the_song_on_the_frame_after_the_last() {
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     send(
         &mut handle,
         Msg::CountIn {
@@ -85,7 +85,7 @@ fn a_count_in_clicks_each_beat_and_starts_the_song_on_the_frame_after_the_last()
 
 #[test]
 fn stopping_while_counting_calls_the_count_off() {
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     send(
         &mut handle,
         Msg::CountIn {
@@ -107,7 +107,7 @@ fn stopping_while_counting_calls_the_count_off() {
 #[test]
 fn a_punched_take_captures_from_the_punch_in_to_the_punch_out_and_no_more() {
     for block in [512, 1000, 37] {
-        let (mut engine, mut handle) = Engine::new(SR);
+        let (mut engine, mut handle) = Engine::new(SR).unwrap();
         let (take, mut ring, shared) = take(Some((1.0, 2.5)));
         send(&mut handle, Msg::SetTake(Some(Box::new(take))));
         send(&mut handle, Msg::Play);
@@ -125,7 +125,7 @@ fn a_punched_take_captures_from_the_punch_in_to_the_punch_out_and_no_more() {
 
 #[test]
 fn a_take_punched_from_inside_its_range_starts_at_once() {
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     send(&mut handle, Msg::Seek(1.5));
     let (take, mut ring, shared) = take(Some((1.0, 2.5)));
     send(&mut handle, Msg::SetTake(Some(Box::new(take))));
@@ -192,7 +192,7 @@ fn run_silent(engine: &mut Engine, frames: usize, block: usize) -> Vec<f32> {
 
 #[test]
 fn a_part_recording_its_input_does_not_play_its_clips_under_the_take() {
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     armed_over_a_clip(&mut handle);
     let (take, _ring, _shared) = take(Some((1.0, 2.5)));
     send(&mut handle, Msg::SetTake(Some(Box::new(take))));

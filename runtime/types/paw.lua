@@ -11076,8 +11076,9 @@ function paw.api.chain_macro_add(owner, split, name) end
 --- played; -70 is silence); `loudness_in` and
 --- `loudness_out`, the same for what goes into the chain and what
 --- comes out of it; `loudness_seconds`, the seconds of sound behind
---- them (up to 3); `measured`, whether a watch is open
---- (`meter_watch`): the loudness is measured only then.
+--- them (up to 3, and 3 once a whole window played); `measured`,
+--- whether a watcher watches the part (`meter_watch_set`): the
+--- loudness is measured only then.
 ---@param owner any
 function paw.api.chain_meters(owner) end
 
@@ -12013,16 +12014,24 @@ function paw.api.media_search(dir) end
 ---@param keep number?
 function paw.api.media_store(megabytes, keep) end
 
---- End the watch `id` of `meter_watch`. False when no such watch is open.
----@param id integer
-function paw.api.meter_unwatch(id) end
+--- End the watch of each watcher whose name starts with `prefix`, such
+--- as `devices:2:` for the windows of seat 2.
+---@param prefix string
+function paw.api.meter_watch_clear(prefix) end
 
---- Watch the costly meters of the chain of an owner: its loudness and
---- that of its devices. The engine measures them only while a watch
---- of the part is open, so a part that nothing shows costs nothing.
---- Gives the id of the watch; `meter_unwatch` ends it.
----@param owner any
-function paw.api.meter_watch(owner) end
+--- Say which part the watcher `who` watches the costly meters of: the
+--- loudness of its chain and of its devices. nil watches none. The
+--- engine measures a part only while a watcher watches it, so a part
+--- that nothing shows costs nothing. The same call again changes
+--- nothing. `who` is a name of the caller's, such as
+--- `devices:0:3` for a window: one part for each name. The kernel
+--- ends the watch of a part that the project no longer has.
+---@param who string
+---@param part integer?
+function paw.api.meter_watch_set(who, part) end
+
+--- The part that each watcher watches, by the name of the watcher.
+function paw.api.meter_watches() end
 
 --- A MIDI 2.0 clip file (`.midi2`): `{ notes, controls, length,
 --- skipped }`, with times in beats; `skipped` says what the file held

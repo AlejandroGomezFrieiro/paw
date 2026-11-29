@@ -253,15 +253,17 @@ pub const LOUDNESS_FLOOR: f32 = -70.0;
 /// the window, and the K-weighting filter of the sample rate.
 #[derive(Clone, Copy)]
 pub(crate) struct LoudnessSpec {
-    bucket: u32,
-    rate: f32,
+    /// The frames of one of the 12 parts of the window.
+    bucket: f64,
+    rate: f64,
     k: [Biquad; 2],
 }
 
 impl LoudnessSpec {
-    /// The spec of a window of `frames` frames at the sample rate `rate`.
-    pub(crate) fn new(rate: f64, frames: u32) -> Self {
-        Self { bucket: (frames / LOUDNESS_BUCKETS as u32).max(1), rate: rate as f32, k: k_weighting(rate) }
+    /// The spec of a window of `seconds` at the sample rate `rate`, which
+    /// is above 0 ([`crate::Engine::new`] refuses another).
+    pub(crate) fn new(rate: f64, seconds: f64) -> Self {
+        Self { bucket: (rate * seconds / LOUDNESS_BUCKETS as f64).max(1.0), rate, k: k_weighting(rate) }
     }
 }
 
@@ -295,8 +297,12 @@ impl LoudnessWindow {
     /// The seconds of sound that the window holds: its whole time once it
     /// went round, though it then holds 11 to 12 of its 12 parts.
     pub(crate) fn seconds(&self, spec: &LoudnessSpec) -> f32 {
-        let frames = if self.full { spec.bucket * LOUDNESS_BUCKETS as u32 } else { self.frames.iter().sum() };
-        frames as f32 / spec.rate.max(1.0)
+        let frames = if self.full {
+            spec.bucket * LOUDNESS_BUCKETS as f64
+        } else {
+            f64::from(self.frames.iter().sum::<u32>())
+        };
+        (frames / spec.rate) as f32
     }
 
     fn start(&mut self) {
@@ -337,7 +343,7 @@ impl LoudnessWindow {
     }
 
     fn add_power(&mut self, sum: f64, frames: u32, spec: &LoudnessSpec) -> f32 {
-        if self.frames[self.at] >= spec.bucket {
+        if f64::from(self.frames[self.at]) >= spec.bucket {
             self.at = (self.at + 1) % LOUDNESS_BUCKETS;
             self.full |= self.at == 0;
             self.sums[self.at] = 0.0;
@@ -825,7 +831,7 @@ mod tests {
 
     #[test]
     fn a_sine_of_1_khz_at_minus_20_dbfs_on_one_channel_reads_minus_23_lufs() {
-        let spec = LoudnessSpec::new(48000.0, 144_000);
+        let spec = LoudnessSpec::new(48000.0, 3.0);
         let mut w = LoudnessWindow::default();
         let silent = [0.0f32; 480];
         let mut reading = LOUDNESS_FLOOR;
@@ -837,7 +843,7 @@ mod tests {
 
     #[test]
     fn a_loudness_window_forgets_what_played_more_than_its_time_ago() {
-        let spec = LoudnessSpec::new(48000.0, 144_000);
+        let spec = LoudnessSpec::new(48000.0, 3.0);
         let mut w = LoudnessWindow::default();
         let mut reading = LOUDNESS_FLOOR;
         for block in 0..150 {

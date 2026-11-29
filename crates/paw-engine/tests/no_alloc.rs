@@ -300,7 +300,7 @@ fn the_audio_thread_never_allocates() {
         "the guard counts"
     );
 
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     // A source at another rate, so that audio regions are resampled.
     let audio = Arc::new(AudioData {
         sample_rate: 44100,
@@ -920,7 +920,7 @@ fn a_stepped_stream_never_allocates() {
         ..Default::default()
     };
     let opened = backend::open(&opts).unwrap();
-    let (engine, handle) = Engine::new(f64::from(opened.sample_rate()));
+    let (engine, handle) = Engine::new(f64::from(opened.sample_rate())).unwrap();
     let mut stream = opened.start(engine).unwrap();
     let at = stream.end_of(100).unwrap();
     let before = VIOLATIONS.load(Ordering::Relaxed);
@@ -938,7 +938,7 @@ fn a_stepped_stream_never_allocates() {
 /// Run from the test above.
 fn reversed_slices_never_allocate() {
     use paw_engine::{Piece, PieceEdit};
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     let tone: Vec<f32> = (0..44100).map(|i| (i as f32 * 0.05).sin()).collect();
     let data = Arc::new(AudioData {
         sample_rate: 44100,
@@ -999,7 +999,7 @@ fn reversed_slices_never_allocate() {
 /// all without allocating. Run from the test above.
 fn a_file_heard_on_its_own_never_allocates() {
     use paw_engine::Preview;
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     let tone: Vec<f32> = (0..44100).map(|i| (i as f32 * 0.05).sin()).collect();
     let data = Arc::new(AudioData {
         sample_rate: 44100,
@@ -1028,7 +1028,7 @@ fn a_file_heard_on_its_own_never_allocates() {
 /// with a fade, without allocating. Run from the test above.
 fn plans_with_splits_never_allocate() {
     use paw_engine::plan::{Branch, Node, Split, Splitter, Tree, compile};
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     let slot = PartSlot(1);
     send(&mut handle, Msg::InsertPart { slot, part: PartRt::new() });
     for (n, kind) in KINDS.into_iter().enumerate() {
@@ -1081,7 +1081,7 @@ fn plans_with_splits_never_allocate() {
 /// A stopped engine with synths comes to rest, rests, and wakes for a note
 /// and rests again, without allocating. Run from the test above.
 fn an_engine_at_rest_never_allocates() {
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     let mut entries = Vec::new();
     for n in 1..=4 {
         let slot = PartSlot(n);
@@ -1115,7 +1115,7 @@ fn an_engine_at_rest_never_allocates() {
 /// played without allocating. Run from the test above.
 fn a_sound_being_made_never_allocates() {
     use paw_engine::Sink;
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     let mut sink = Sink::growing(SR as usize * 4, SR as u32, None).unwrap();
     let mut clips = ClipSet::default();
     clips.audio.push(AudioRegion {

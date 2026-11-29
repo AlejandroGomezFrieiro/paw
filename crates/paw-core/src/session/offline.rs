@@ -61,7 +61,7 @@ impl Session {
         let seconds = project.tempo_map().seconds_between(opts.start, end) + opts.tail.max(0.0);
         let frames = (seconds * sample_rate as f64).ceil() as usize;
 
-        let (mut engine, mut handle) = Engine::new(sample_rate as f64);
+        let (mut engine, mut handle) = Engine::new(f64::from(sample_rate))?;
         engine.set_pool(self.pool(None));
         engine.set_sleep(self.sleep());
         engine.set_offline(true);

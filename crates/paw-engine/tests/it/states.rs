@@ -73,7 +73,7 @@ fn engine(
     points: Vec<(f64, u32)>,
     changes: Vec<StateChange>,
 ) -> (Engine, EngineHandle, Log) {
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     let log = Arc::new(Mutex::new(Vec::new()));
     let part = PartSlot(1);
     send(

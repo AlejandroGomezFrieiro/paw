@@ -1178,6 +1178,9 @@ local function remove_view(root: Node, name: string, keep?: Node): boolean
         if child.view == name and child ~= keep and not child.buf then
           was_shown = was_shown or not child.hidden
           table.remove(node, i)
+          if child.id then
+            events.emit(win_closed, {win = child.id})
+          end
         end
       else
         walk(child)
@@ -2686,6 +2689,7 @@ function M.tab_close(i?: integer): boolean
   local gone = table.remove(u.tabs, i)
   for _, win in ipairs(M.windows(gone.layout, true)) do
     reap(win.buf)
+    events.emit(win_closed, {win = win.id})
   end
   local go = math.min(u.tab > i and u.tab - 1 or u.tab, #u.tabs)
   u.tab = 0
@@ -2920,14 +2924,19 @@ function M.restore(saved: SpecNode): boolean
   -- The windows of the old tabs close: an empty window's buffer goes with
   -- its window, as when the window closes by itself.
   local old: {integer} = {}
+  local closed: {integer} = {}
   for _, t in ipairs(u.tabs or {}) do
     for _, win in ipairs(M.windows(t.layout, true)) do
       old[#old + 1] = win.buf
+      closed[#closed + 1] = win.id
     end
   end
   u.tabs, u.tab = tabs, 0
   for _, id in ipairs(old) do
     reap(id)
+  end
+  for _, id in ipairs(closed) do
+    events.emit(win_closed, {win = id})
   end
   local go = math.max(1, math.min(tonumber(saved.tab) or 1, #tabs)) as integer
   for _, t in ipairs(tabs) do

@@ -61,7 +61,7 @@ struct Rig {
 
 impl Rig {
     fn new(devices: Vec<Box<dyn Device>>) -> Self {
-        let (mut engine, mut handle) = Engine::new(SR);
+        let (mut engine, mut handle) = Engine::new(SR).unwrap();
         send(&mut handle, Msg::InsertPart { slot: PART, part: PartRt::new() });
         for (i, device) in devices.into_iter().enumerate() {
             send(&mut handle, Msg::InsertDevice { slot: DeviceSlot(i as u32), device });

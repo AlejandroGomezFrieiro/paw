@@ -60,19 +60,17 @@ local function state_of(part: integer): State
   return s or {}
 end
 
---- The meter watch of each part with a stored variant whose level `\a`
---- matches: the loudness of each variant is measured as it plays, also
---- while no devices window shows the part.
-local pending: {integer: integer} = {}
-
+--- A part with a stored variant whose level `\a` matches has its
+--- loudness measured as each variant plays, also while no devices window
+--- shows it: the meter watcher `ab:<part>` (`api.meter_watch_set`).
 local function watch_pending(part: integer, s: State)
   local want = s and s.other ~= nil and paw.opt.ab_match == true
-  if want and not pending[part] then
-    local ok, id = pcall(api.meter_watch, {part = part}) as (boolean, integer)
-    pending[part] = ok and id or nil
-  elseif not want and pending[part] then
-    api.meter_unwatch(pending[part])
-    pending[part] = nil
+  pcall(api.meter_watch_set, "ab:" .. part, want and part or nil)
+end
+
+local function watch_all_pending()
+  for _, part in ipairs(api.part_list()) do
+    watch_pending(part, state_of(part))
   end
 end
 
@@ -94,13 +92,15 @@ events.on(
 
 events.on(kernel.part_removed, function(e: kernel.PartId) watch_pending(e.id, nil) end)
 
+events.on(kernel.part_added, function(e: kernel.PartId) watch_pending(e.id, state_of(e.id)) end)
+
+events.on(kernel.project_loaded, function() watch_all_pending() end)
+
 events.on(
   options.changed,
   function(e: options.Changed)
     if e.name == "ab_match" then
-      for _, part in ipairs(api.part_list()) do
-        watch_pending(part, state_of(part))
-      end
+      watch_all_pending()
     end
   end
 )

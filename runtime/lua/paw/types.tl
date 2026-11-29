@@ -439,7 +439,7 @@ local record types
   --- loudness of the output of each device, split and branch in LUFS
   --- (K-weighted, over about the last 3 s; -70 is silence);
   --- `loudness_seconds`, the seconds of sound behind it (up to 3);
-  --- `measured`, whether a watch is open (`meter_watch`);
+  --- `measured`, whether a watcher watches the part (`meter_watch_set`);
   --- `loudness_in` and `loudness_out`, the same of
   --- what goes into the chain and of what comes out.
   record ChainMeters

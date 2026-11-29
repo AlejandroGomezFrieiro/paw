@@ -47,7 +47,7 @@ fn region(level: f32, start: f64, end: f64) -> AudioRegion {
 /// One part playing 0.25 on the timeline, with a slot 0 that plays 0.5
 /// for `sounding` beats of every `length`, and a slot 1 that plays 0.125.
 fn engine(length: f64, sounding: f64) -> (Engine, EngineHandle) {
-    let (engine, mut handle) = Engine::new(SR);
+    let (engine, mut handle) = Engine::new(SR).unwrap();
     send(
         &mut handle,
         Msg::InsertPart {

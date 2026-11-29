@@ -23,10 +23,9 @@ pub(super) struct EngineLink {
     /// What the engine was last started with, to start it again with a
     /// device changed.
     pub backend: BackendOptions,
-    /// The parts whose costly meters someone watches, by the id of each
-    /// watch (`paw.api.meter_watch`).
-    pub watches: HashMap<u64, Id>,
-    pub last_watch: u64,
+    /// The part whose costly meters each watcher watches, by the name of
+    /// the watcher (`paw.api.meter_watch_set`).
+    pub watches: HashMap<String, Id>,
 }
 
 /// The engine as Lua reads it (`paw.api.engine_get`): latencies in
@@ -102,53 +101,72 @@ pub(crate) struct ChainMeters {
     /// The seconds of sound behind the loudness, from 0 when the watch
     /// started up to 3.
     pub loudness_seconds: f32,
-    /// Someone watches the loudness (`meter_watch`): without a watch, the
+    /// Someone watches the loudness (`meter_watch_set`): without a watch, the
     /// engine does not measure it, and each loudness reads -70.
     pub measured: bool,
 }
 
 impl Session {
-    /// Watch the costly meters of the chain of `owner` (its loudness and
-    /// that of its devices): the engine measures them while one watch of
-    /// the part or more is open. Gives the id of the watch, or `None` when
-    /// the project has no such owner.
-    pub(crate) fn meter_watch(&mut self, owner: OwnerRef) -> Option<u64> {
-        let part = self.doc.project.owner(owner)?.id;
-        self.engine.last_watch += 1;
-        self.engine.watches.insert(self.engine.last_watch, part);
-        self.engine.map.measure_loudness(part, true);
-        Some(self.engine.last_watch)
-    }
-
-    /// End the watch `id`. The engine stops measuring when it was the last
-    /// watch of its part. False when no such watch is open.
-    pub(crate) fn meter_unwatch(&mut self, id: u64) -> bool {
-        let Some(part) = self.engine.watches.remove(&id) else { return false };
-        if !self.engine.watches.values().any(|p| *p == part) {
-            self.engine.map.measure_loudness(part, false);
+    /// Say which part the watcher `who` watches the costly meters of (its
+    /// loudness and that of its devices), or with `None` that it watches
+    /// none. The engine measures a part while one watcher or more watches
+    /// it. The same call again changes nothing. Fails when the project has
+    /// no such part.
+    pub(crate) fn meter_watch_set(&mut self, who: &str, part: Option<Id>) -> Result<()> {
+        if let Some(id) = part
+            && self.doc.project.part(id).is_none()
+        {
+            bail!("no part {id}");
         }
-        true
+        let before = match part {
+            Some(part) => self.engine.watches.insert(who.to_owned(), part),
+            None => self.engine.watches.remove(who),
+        };
+        if before != part {
+            if let Some(old) = before {
+                self.measure_if_watched(old);
+            }
+            if let Some(new) = part {
+                self.measure_if_watched(new);
+            }
+        }
+        Ok(())
     }
 
-    /// End the watches of the parts that the project no longer has: a
-    /// watch is of one part, and never measures another.
+    /// End the watch of each watcher whose name starts with `prefix`.
+    pub(crate) fn meter_watch_clear(&mut self, prefix: &str) {
+        let gone: Vec<String> = self.engine.watches.keys().filter(|w| w.starts_with(prefix)).cloned().collect();
+        for who in gone {
+            if let Some(part) = self.engine.watches.remove(&who) {
+                self.measure_if_watched(part);
+            }
+        }
+    }
+
+    /// The part that each watcher watches.
+    pub(crate) fn meter_watches(&self) -> &HashMap<String, Id> {
+        &self.engine.watches
+    }
+
+    fn measure_if_watched(&mut self, part: Id) {
+        let on = self.engine.watches.values().any(|p| *p == part);
+        self.engine.map.measure_loudness(part, on);
+    }
+
+    /// End the watches of the parts that the project no longer has (a part
+    /// removed, or another project open): a watcher never measures a part
+    /// that it did not name.
     pub(crate) fn meter_watches_prune(&mut self) {
         if self.engine.watches.is_empty() {
             return;
         }
         let project = &self.doc.project;
-        let gone: Vec<u64> =
-            self.engine.watches.iter().filter(|(_, part)| project.part(**part).is_none()).map(|(id, _)| *id).collect();
-        for id in gone {
-            self.meter_unwatch(id);
-        }
-    }
-
-    /// End every watch: another project opens.
-    pub(crate) fn meter_watches_end(&mut self) {
-        let ids: Vec<u64> = self.engine.watches.keys().copied().collect();
-        for id in ids {
-            self.meter_unwatch(id);
+        let gone: Vec<String> =
+            self.engine.watches.iter().filter(|(_, part)| project.part(**part).is_none()).map(|(w, _)| w.clone()).collect();
+        for who in gone {
+            if let Some(part) = self.engine.watches.remove(&who) {
+                self.measure_if_watched(part);
+            }
         }
     }
 

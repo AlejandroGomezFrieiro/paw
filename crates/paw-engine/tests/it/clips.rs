@@ -17,7 +17,7 @@ use crate::common::{SR, send};
 /// Two parts with a synth each. Part 1 holds one long note; part 2 holds
 /// `second` (a note, or nothing).
 fn engine(second: bool) -> (Engine, EngineHandle) {
-    let (engine, mut handle) = Engine::new(SR);
+    let (engine, mut handle) = Engine::new(SR).unwrap();
     let registry = Registry::with_builtins();
     for (n, device) in [(1u32, DeviceSlot(0)), (2, DeviceSlot(1))] {
         let slot = PartSlot(n);
@@ -158,7 +158,7 @@ fn a_note_at_the_start_is_started_once() {
         fn set_param(&mut self, _index: u32, _value: f32) {}
     }
 
-    let (mut engine, mut handle) = Engine::new(48000.0);
+    let (mut engine, mut handle) = Engine::new(48000.0).unwrap();
     let count = Arc::new(AtomicU32::new(0));
     let mut clips = ClipSet::default();
     clips.push_note(0.0, 4.0, 60, 0.8);
@@ -215,7 +215,7 @@ fn plain_region(data: std::sync::Arc<paw_engine::AudioData>, beats: f64) -> paw_
 
 /// One part playing `region`, at 120 BPM, from beat 0.
 fn region_engine(region: paw_engine::AudioRegion) -> (Engine, EngineHandle) {
-    let (engine, mut handle) = Engine::new(SR);
+    let (engine, mut handle) = Engine::new(SR).unwrap();
     let mut clips = ClipSet::default();
     clips.audio.push(region);
     for msg in [
@@ -423,7 +423,7 @@ fn recording_engine(clips: ClipSet) -> (Engine, EngineHandle, Seen) {
         }
         fn set_param(&mut self, _index: u32, _value: f32) {}
     }
-    let (engine, mut handle) = Engine::new(SR);
+    let (engine, mut handle) = Engine::new(SR).unwrap();
     let seen = Seen::default();
     let synth = Registry::with_builtins()
         .get("synth")

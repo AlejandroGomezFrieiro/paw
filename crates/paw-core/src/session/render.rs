@@ -555,7 +555,7 @@ impl Session {
             .tags
             .load_cover(self.path.as_deref().and_then(Path::parent))?;
 
-        let mut built = self.build_render_engine(project, sample_rate, opts);
+        let mut built = self.build_render_engine(project, sample_rate, opts)?;
         let stops = self.start_render_engine(&mut built, project, opts, sample_rate);
         let BuiltEngine { engine, handle, live, latency, .. } = built;
         // A plugin that loads in the background (a model) is given time
@@ -697,8 +697,8 @@ impl Session {
         project: &Project,
         sample_rate: u32,
         opts: &RenderOpts,
-    ) -> BuiltEngine {
-        let (mut engine, mut handle) = Engine::new(sample_rate as f64);
+    ) -> Result<BuiltEngine> {
+        let (mut engine, mut handle) = Engine::new(f64::from(sample_rate))?;
         engine.set_pool(self.pool(opts.threads));
         engine.set_sleep(opts.sleep.unwrap_or(self.sleep()));
         engine.set_offline(true);
@@ -740,14 +740,14 @@ impl Session {
             &mut send,
             &mut Vec::new(),
         );
-        BuiltEngine {
+        Ok(BuiltEngine {
             latency: mapper.latency as usize,
             mapper_states: mapper.state_main.clone(),
             mapper_devices: mapper.devices.clone(),
             engine,
             handle,
             live,
-        }
+        })
     }
 
     /// Bring the built engine to the first frame: the state lanes' states

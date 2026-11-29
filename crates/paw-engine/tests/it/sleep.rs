@@ -24,7 +24,7 @@ fn send(handle: &mut EngineHandle, engine: &mut Engine, msg: Msg) {
 /// again. Around some devices the host mixes wet and dry with a latency,
 /// and one is bypassed.
 fn project(sleep: bool) -> (Engine, EngineHandle) {
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     engine.set_sleep(sleep);
     let registry = Registry::with_builtins();
     let chains: [(u32, &[&str]); 5] = [
@@ -178,7 +178,7 @@ fn sleep_can_be_turned_off_and_on_while_playing() {
 
 /// A stopped engine with a part for each chain, each into the master.
 fn stopped(sleep: bool, chains: &[&[&str]]) -> (Engine, EngineHandle) {
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     engine.set_sleep(sleep);
     let registry = Registry::with_builtins();
     let mut list = Vec::new();

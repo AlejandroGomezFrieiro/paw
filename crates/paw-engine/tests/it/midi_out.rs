@@ -30,7 +30,7 @@ const RESET: [EventKind; 3] = [
 /// beat and another from the second, at 120 BPM; and what the engine
 /// sends out, read where the MIDI output thread reads it.
 fn engine_sending_to(port: u32) -> (Engine, EngineHandle, rtrb::Consumer<MidiOut>) {
-    let (mut engine, mut handle) = Engine::new(RATE);
+    let (mut engine, mut handle) = Engine::new(RATE).unwrap();
     let sent = handle.midi_output();
     let mut clips = ClipSet::default();
     clips.midi = vec![

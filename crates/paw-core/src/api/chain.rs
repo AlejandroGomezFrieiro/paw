@@ -270,8 +270,9 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // played; -70 is silence); `loudness_in` and
         // `loudness_out`, the same for what goes into the chain and what
         // comes out of it; `loudness_seconds`, the seconds of sound behind
-        // them (up to 3); `measured`, whether a watch is open
-        // (`meter_watch`): the loudness is measured only then.
+        // them (up to 3, and 3 once a whole window played); `measured`,
+        // whether a watcher watches the part (`meter_watch_set`): the
+        // loudness is measured only then.
         // @param owner types.ChainOwner
         // @return types.ChainMeters
         fn chain_meters(lua, sh, owner => LuaValue) {
@@ -279,19 +280,30 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let meters = sh.session.borrow().chain_meters(owner).ok_or_else(|| mlua::Error::runtime(format!("no {owner}")))?;
             to_lua(lua, &meters)
         }
-        // Watch the costly meters of the chain of an owner: its loudness and
-        // that of its devices. The engine measures them only while a watch
-        // of the part is open, so a part that nothing shows costs nothing.
-        // Gives the id of the watch; `meter_unwatch` ends it.
-        // @param owner types.ChainOwner
-        // @return integer
-        fn meter_watch(lua, sh, owner => LuaValue) {
-            let owner = owner_of(lua, owner)?;
-            sh.session.borrow_mut().meter_watch(owner).ok_or_else(|| mlua::Error::runtime(format!("no {owner}")))
+        // Say which part the watcher `who` watches the costly meters of: the
+        // loudness of its chain and of its devices. nil watches none. The
+        // engine measures a part only while a watcher watches it, so a part
+        // that nothing shows costs nothing. The same call again changes
+        // nothing. `who` is a name of the caller's, such as
+        // `devices:0:3` for a window: one part for each name. The kernel
+        // ends the watch of a part that the project no longer has.
+        // @param who string
+        // @param part? integer
+        // @return nil
+        fn meter_watch_set(_, sh, (who, part) => (String, Option<Id>)) {
+            sh.session.borrow_mut().meter_watch_set(&who, part).lua()
         }
-        // End the watch `id` of `meter_watch`. False when no such watch is open.
-        // @return boolean
-        fn meter_unwatch(_, sh, id => u64) { Ok(sh.session.borrow_mut().meter_unwatch(id)) }
+        // End the watch of each watcher whose name starts with `prefix`, such
+        // as `devices:2:` for the windows of seat 2.
+        // @param prefix string
+        // @return nil
+        fn meter_watch_clear(_, sh, prefix => String) {
+            sh.session.borrow_mut().meter_watch_clear(&prefix);
+            Ok(())
+        }
+        // The part that each watcher watches, by the name of the watcher.
+        // @return {string: integer}
+        fn meter_watches(_, sh, () => ()) { Ok(sh.session.borrow().meter_watches().clone()) }
         // The definitions of the linked racks of the project.
         // @return {types.RackDef}
         fn rack_list(lua, sh, () => ()) {

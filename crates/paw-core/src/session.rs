@@ -470,7 +470,6 @@ impl Session {
                 quality: Quality::Full,
                 backend: opts.clone(),
                 watches: HashMap::new(),
-                last_watch: 0,
             },
             steps: Default::default(),
             registry,
@@ -626,7 +625,7 @@ fn start_engine(opts: &BackendOptions) -> Result<(EngineHandle, Stream)> {
     }
     let opened = backend::open(opts)?;
     check_sample_rate(opened.sample_rate())?;
-    let (engine, handle) = Engine::new(opened.sample_rate() as f64);
+    let (engine, handle) = Engine::new(f64::from(opened.sample_rate()))?;
     let stream = opened.start(engine)?;
     Ok((handle, stream))
 }

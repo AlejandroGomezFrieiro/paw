@@ -361,7 +361,7 @@ mod tests {
         };
         let (info, devices) = open_at(&opts, addr).unwrap();
         assert_eq!(info.sample_rate, 48000);
-        let (engine, _handle) = Engine::new(48000.0);
+        let (engine, _handle) = Engine::new(48000.0).unwrap();
         let parked = Arc::new(Mutex::new(Some(engine)));
         let running = start(devices, parked.clone(), Arc::new(Lost::default())).unwrap();
         std::thread::sleep(Duration::from_millis(300));

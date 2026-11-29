@@ -145,53 +145,74 @@ end
 
 -- The meters --------------------------------------------------------------------------
 
---- A meter watch (`api.meter_watch`) of a window, and the part it is of.
-local record Watch
-  part: integer
-  id: integer
+--- The start of the names of the meter watchers of the seat `seat`.
+local function watchers_of(seat: integer): string
+  return "devices:" .. seat .. ":"
 end
 
---- The watch of each window of this seat that shows the view, by the id of
---- the window. The loudness of a chain costs work on the audio thread, so
---- only the parts that the windows show have it.
-local watches: {integer: Watch} = {}
+--- The name of the meter watcher (`api.meter_watch_set`) of the window
+--- `win` of the seat `seat`. The kernel keeps what each one watches: the
+--- view only says it again.
+local function watcher(seat: integer, win: integer): string
+  return watchers_of(seat) .. win
+end
+
+--- A window of this seat may have declared a watch since the last sync
+--- with no devices window: a sync with none on the screen then has work.
+local declared = false
 paw.seats.keep(
-  "devices.watches",
-  function(): {integer: Watch} return watches end,
-  function(w: {integer: Watch}) watches = w end,
-  function(): {integer: Watch} return {} end
+  "devices.declared",
+  function(): boolean return declared end,
+  function(d: boolean) declared = d end,
+  function(): boolean return false end
 )
 
---- Give each window that shows the view one watch, on the part that it
---- shows, and end the watches of the windows that show no part now. It
---- runs when a window shows the view, hides it or closes, on a pin, and
---- when the cursor, the window or the tab changes.
+--- Say to the kernel which part each window of this seat measures: the
+--- part that a window of the view in the current tab shows, and none for
+--- every other window. The loudness of a chain costs work on the audio
+--- thread, so only the parts that the windows show have it. It runs when
+--- a window shows the view, hides it, closes or shows another buffer, on
+--- a pin, and when the cursor, the window, the tab, the parts or the
+--- project change.
 local function sync_watches()
-  local want: {integer: integer} = {}
-  for _, win in ipairs(paw.layout.windows()) do
-    if win.view == "devices" then
-      want[win.id] = paw.layout.within(win, function(): integer return view:part_id() end)
+  local seat = paw.seats.current
+  if not paw.layout.find(paw.ui.layout, "devices") then
+    if declared then
+      api.meter_watch_clear(watchers_of(seat))
+      declared = false
     end
+    return
   end
-  for win, w in pairs(watches) do
-    if want[win] ~= w.part then
-      api.meter_unwatch(w.id)
-      watches[win] = nil
+  declared = true
+  for _, at in ipairs(paw.layout.all_windows()) do
+    local win = at.win
+    local part: integer
+    if at.tab == paw.ui.tab and win.view == "devices" and not win.hidden then
+      part = paw.layout.within(win, function(): integer return view:part_id() end)
     end
-  end
-  for win, part in pairs(want) do
-    if not watches[win] then
-      local ok, id = pcall(api.meter_watch, {part = part}) as (boolean, integer)
-      if ok then
-        watches[win] = {part = part, id = id}
-      end
+    if not pcall(api.meter_watch_set, watcher(seat, win.id), part) then
+      api.meter_watch_set(watcher(seat, win.id), nil)
     end
   end
 end
-for _, name in ipairs({"cursor.changed", "win.enter", "win.closed", "tab.enter"}) do
+for _, name in ipairs(
+  {"cursor.changed", "win.enter", "buf.enter", "tab.enter", "part.added", "part.removed", "project.loaded"}
+) do
   local event: events.Event<events.Payload> = events.event(name)
   events.on(event, function() sync_watches() end)
 end
+
+local record WinClosed
+  win: integer
+end
+local win_closed: events.Event<WinClosed> = events.event("win.closed")
+events.on(win_closed, function(e: WinClosed) api.meter_watch_set(watcher(paw.seats.current, e.win), nil) end)
+
+local record SeatClosing
+  seat: integer
+end
+local seat_closing: events.Event<SeatClosing> = events.event("seat.closing")
+events.on(seat_closing, function(e: SeatClosing) api.meter_watch_clear(watchers_of(e.seat)) end)
 
 function view:part(): types.Part
   local id = self:part_id()

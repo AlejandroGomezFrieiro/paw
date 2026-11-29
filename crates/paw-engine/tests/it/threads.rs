@@ -28,7 +28,7 @@ fn device(kind: &str) -> Box<dyn paw_engine::Device> {
 /// and pan automation. Most go to one of four buses, which go to the master;
 /// some also send to another bus, a few from before their fader and late.
 fn project(entries: impl FnOnce(Vec<SchedEntry>) -> Vec<SchedEntry>) -> (Engine, EngineHandle) {
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     // As a render: shared between threads whenever that is faster.
     engine.set_offline(true);
     let buses: Vec<PartSlot> = (1..=4).map(PartSlot).collect();
@@ -225,7 +225,7 @@ fn only_a_group_with_enough_work_is_shared_between_threads() {
 
     // Four parts with nothing on them, live: waking the other threads
     // would cost more than the work.
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     let mut list = Vec::new();
     for slot in (1..=4).map(PartSlot) {
         let part = PartRt::new();

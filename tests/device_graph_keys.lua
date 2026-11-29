@@ -503,11 +503,98 @@ end)
 test("a meter watch ends when its part is deleted", function()
   T.start()
   local t = T.tone("Tone", 8)
-  local id = api.meter_watch({ part = t.id })
+  api.meter_watch_set("test:1", t.id)
+  api.meter_watch_set("test:1", t.id)
   eq(paw.chain.meters({ part = t.id }).measured, true, "the watch measures the part")
   api.part_remove(t.id)
   paw.flush()
-  eq(api.meter_unwatch(id), false, "the kernel ended the watch with its part")
+  eq(api.meter_watches()["test:1"], nil, "the kernel ended the watch with its part")
+end)
+
+test("a project opened again with a devices window on its part measures it, and == matches", function()
+  T.start()
+  local t = T.tone("Tone", 32)
+  t:add_device("eq")
+  api.device_set_param(api.part_get(t.id).devices[2], "fx_gain", 6)
+  local song = T.scratch .. "/graph-keys/reopen"
+  open(t)
+  keys(":w " .. song .. "<CR>")
+  api.project_load(song)
+  paw.flush()
+  api.ui_snapshot(100, 24)
+  local part = api.part_list()[1]
+  local eq_id = api.part_get(part).devices[2]
+  eq(paw.chain.meters({ part = part }).measured, true, "the window measures the part of the project opened")
+  T.after(function() paw.transport.stop() end)
+  paw.transport.seek(0)
+  paw.transport.play()
+  T.advance(3500)
+  keys("G==")
+  T.near(api.device_get(eq_id).params.fx_gain, 0, 0.05, "= takes the 6 dB off")
+  eq(message(), "matched the loudness of 1 device")
+  paw.transport.stop()
+  T.until_meters_at_rest()
+end)
+
+test("a project that opens with a stored variant measures its part with no devices window", function()
+  T.start()
+  local t = T.tone("Tone", 8)
+  t:add_device("eq")
+  open(t)
+  keys(":chain.ab.store<CR>")
+  local song = T.scratch .. "/graph-keys/variant"
+  keys(":w " .. song .. "<CR>")
+  keys(":e mixer<CR>")
+  api.project_load(song)
+  paw.flush()
+  local part = api.part_list()[1]
+  eq(api.meter_watches()["ab:" .. part], part, "the stored variant keeps its watch")
+  T.after(function() paw.transport.stop() end)
+  paw.transport.seek(0)
+  paw.transport.play()
+  T.next_block(20)
+  eq(paw.chain.meters({ part = part }).loudness_out > -70, true, "so `\\a` has a level to match")
+  paw.transport.stop()
+  T.until_meters_at_rest()
+end)
+
+test("a seat that closes ends the meter watches of its devices windows", function()
+  T.start()
+  local t = T.tone("Tone", 8)
+  local K = paw._kernel
+  paw.cursor.set_part(t)
+  K.seat_open(7, "terminal")
+  for _, key in ipairs(paw.keymap.parse(":e devices<CR>")) do
+    K.seat(7)
+    local ok, err = pcall(K.key, key)
+    K.seat(0)
+    eq(ok, true, tostring(err))
+  end
+  local watched = false
+  for who in pairs(api.meter_watches()) do
+    watched = watched or who:find("^devices:7:") ~= nil
+  end
+  eq(watched, true, "the window of seat 7 watches its part")
+  K.seat_close(7, "terminal")
+  for who in pairs(api.meter_watches()) do
+    eq(who:find("^devices:7:"), nil, "no watch of seat 7 stays: " .. who)
+  end
+end)
+
+test("= names each device it leaves as it was, and why", function()
+  T.start()
+  local t = T.tone("Tone", 32)
+  t:add_device("eq")
+  open(t)
+  T.after(function() paw.transport.stop() end)
+  paw.transport.seek(0)
+  paw.transport.play()
+  T.advance(3500)
+  keys("gg=G")
+  local synth = api.device_get(api.part_get(t.id).devices[1]).name
+  eq(message(), "matched the loudness of 1 device; skipped " .. synth .. " (no input measured)")
+  paw.transport.stop()
+  T.until_meters_at_rest()
 end)
 
 test("the loudness is measured only for the part that the devices window shows", function()

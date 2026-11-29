@@ -70,7 +70,7 @@ fn play(engine: &mut Engine, seconds: f64, block: usize) -> Vec<f32> {
 #[test]
 fn the_metronome_follows_the_map() {
     let map = song();
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     send(&mut handle, Msg::SetTempoMap(Box::new(map.clone())));
     send(&mut handle, Msg::SetMetronome(true));
     send(&mut handle, Msg::Play);
@@ -117,7 +117,7 @@ fn the_metronome_follows_the_map() {
 fn the_click_has_a_level_an_accent_and_an_output() {
     let peak = |out: &[f32]| out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     let run = |click: Option<Msg>| {
-        let (mut engine, mut handle) = Engine::new(SR);
+        let (mut engine, mut handle) = Engine::new(SR).unwrap();
         send(&mut handle, Msg::SetMetronome(true));
         if let Some(click) = click {
             send(&mut handle, click);
@@ -198,7 +198,7 @@ fn audio_regions_keep_to_time_through_a_ramp() {
         direction: Default::default(),
     });
     clips.finish();
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     send(&mut handle, Msg::SetTempoMap(Box::new(map.clone())));
     send(
         &mut handle,

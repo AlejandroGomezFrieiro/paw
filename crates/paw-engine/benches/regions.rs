@@ -64,7 +64,7 @@ fn main() {
         .rev()
         .collect();
     let set = ClipSet::default().with_pieces(vec![Piece::new(1, 1, Arc::from([]), regions)], 4);
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     for msg in [
         Msg::InsertPart { slot: PartSlot(1), part: PartRt::new() },
         Msg::SetClips { part: PartSlot(1), clips: Box::new(set) },
