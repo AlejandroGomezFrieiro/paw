@@ -4,7 +4,7 @@ title: 'Takes and comps for every lane kind: the keys and the screens (TK)'
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T18:36:00Z'
+updated_date: '2026-11-29T18:57:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -49,4 +49,6 @@ Time motions (ADR 0036 proposed, backlog/docs/designs/time-motions.md): LA a lan
 PO 2026-11-29: built, waiting for the merge (behind the merge chain).
 
 Review 2026-11-29: send back. The whole-note rule is clip-wide, not per comp edge; MIDI export and two extensions ignore it; ADR 0063 needs a rewrite. Fix brief: .orchestrator/jobs/TASK-314-fix.txt
+
+2026-11-29: a fix builder works on the review findings.
 <!-- SECTION:NOTES:END -->

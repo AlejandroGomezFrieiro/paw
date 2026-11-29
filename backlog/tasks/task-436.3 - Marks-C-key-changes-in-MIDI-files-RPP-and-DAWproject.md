@@ -1,9 +1,10 @@
 ---
 id: TASK-436.3
 title: 'Marks C: key changes in MIDI files, RPP and DAWproject'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T15:32:00Z'
+updated_date: '2026-11-29T18:57:00Z'
 labels:
   - agent:worker
   - marks
@@ -38,3 +39,9 @@ Bundle of TASK-436. Design: backlog/docs/designs/marks.md, part "6.3 Ticket C". 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-29: an agent builds this on branch task-436.3-*.
+<!-- SECTION:NOTES:END -->
