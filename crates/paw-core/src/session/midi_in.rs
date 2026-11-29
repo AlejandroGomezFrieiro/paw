@@ -390,10 +390,9 @@ impl Session {
     /// Play a note on a part right now, outside the timeline.
     pub(crate) fn live(&mut self, part: Id, event: EventKind) -> Result<()> {
         self.flush();
-        let slot = *self
-            .engine.map
-            .parts
-            .get(&part)
+        let slot = self
+            .engine.mirror.map
+            .part_slot(part)
             .with_context(|| format!("no part {part}"))?;
         self.engine.handle.send(Msg::Live { part: slot, event });
         Ok(())
@@ -438,10 +437,9 @@ impl Session {
 
     /// Post-fader peak level of a part as linear `(left, right)`.
     pub(crate) fn meter(&self, part: Id) -> (f32, f32) {
-        self.engine.map
-            .parts
-            .get(&part)
-            .map(|slot| self.engine.handle.shared.meter(*slot))
+        self.engine.mirror.map
+            .part_slot(part)
+            .map(|slot| self.engine.handle.shared.meter(slot))
             .unwrap_or((0.0, 0.0))
     }
 }

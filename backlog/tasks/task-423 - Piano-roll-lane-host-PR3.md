@@ -4,7 +4,7 @@ title: Piano roll lane host (PR3)
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T19:47:00Z'
+updated_date: '2026-11-29T20:56:00Z'
 labels:
   - agent:builder
   - ux
@@ -51,4 +51,8 @@ Bundle PR3 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-29: a builder builds it on branch task-423-roll-lane-host, after PR2 merged.
+
+2026-11-29: the builder reports the 8 criteria met with real-key tests; main merged after marks B. Speed: with 8 lanes on 10 000 notes, l in the velocity lane takes 31 ms and <C-w>j 19 ms on a dev build (bench budget 15 ms, key rule 100 ms); most of it is api.clip_get, called about 30 times a frame. ADR 0069 proposed (paw.editor.lanes). An opus review runs.
+
+2026-11-29 review: sent back for one hard finding: with a controller lane in focus the grid gives song beats but the pitch rows give clip beats, so a visual region that crosses into a lane, and < and >, are wrong on a clip that does not start at beat 0. Also: a cheap fix of the speed (keep the clip per edit count), the focused lane always shows, the range in the velocity value, docs and ADR 0069 text. The same builder fixes.
 <!-- SECTION:NOTES:END -->

@@ -43,7 +43,7 @@ impl Session {
     /// The jobs that wait, in their order.
     pub(crate) fn modifier_jobs(&self) -> Vec<JobIn> {
         self.engine
-            .map
+            .mirror.map
             .stacks()
             .waiting()
             .iter()
@@ -58,7 +58,7 @@ impl Session {
 
     /// The jobs that wait, and how many of them did not fit in a turn.
     pub(crate) fn modifier_jobs_count(&self) -> (usize, usize) {
-        let waiting = self.engine.map.stacks().waiting();
+        let waiting = self.engine.mirror.map.stacks().waiting();
         (waiting.len(), waiting.iter().filter(|w| w.stale).count())
     }
 
@@ -67,7 +67,7 @@ impl Session {
     /// for each clip that plays it. Each clip that waits for a result that
     /// came is compiled again at the next sync. Gives how many jobs ran.
     pub(crate) fn modifier_jobs_done(&mut self, done: Vec<JobDone>) -> usize {
-        let jobs: Vec<_> = self.engine.map.stacks().waiting().iter().map(|w| w.job.clone()).collect();
+        let jobs: Vec<_> = self.engine.mirror.map.stacks().waiting().iter().map(|w| w.job.clone()).collect();
         let mut ran = 0;
         for (job, done) in jobs.into_iter().zip(done) {
             if !done.ran {
@@ -82,7 +82,7 @@ impl Session {
                 Some(Err(why)) => (job.input.clone(), Some(why)),
                 None => (job.input.clone(), Some(done.error.unwrap_or_else(|| "it gave no notes".to_owned()))),
             };
-            if let Some(waiting) = self.engine.map.stacks_mut().finish(&job.key, result)
+            if let Some(waiting) = self.engine.mirror.map.stacks_mut().finish(&job.key, result)
                 && let Some(why) = error
             {
                 for (_, name, at) in &waiting.clips {
@@ -90,7 +90,7 @@ impl Session {
                 }
             }
         }
-        self.engine.map.stacks_mut().mark_stale();
+        self.engine.mirror.map.stacks_mut().mark_stale();
         if ran > 0 {
             self.doc.dirty = true;
         }
@@ -101,7 +101,7 @@ impl Session {
     /// ([`Document::clip_render`](super::Document::clip_render)), with the
     /// kept result of each entry of an extension kind.
     pub(crate) fn clip_render(&mut self, id: Id, count: Option<usize>) -> anyhow::Result<super::document::Rendered> {
-        let stacks = self.engine.map.stacks();
+        let stacks = self.engine.mirror.map.stacks();
         self.doc.clip_render(id, count, &|key| stacks.kept(key))
     }
 
@@ -143,7 +143,7 @@ impl Session {
             .filter(|clip| clip.stack.0.iter().any(|m| m.kind == *kind))
             .map(|clip| clip.id)
             .collect();
-        self.engine.map.stacks_mut().restack(kind, clips);
+        self.engine.mirror.map.stacks_mut().restack(kind, clips);
         self.doc.dirty = true;
     }
 }
@@ -188,17 +188,17 @@ mod tests {
     fn a_job_that_did_not_run_stays_stale_with_no_result_and_no_warning_and_runs_in_the_next_turn() {
         let mut session = waiting();
         assert_eq!(session.modifier_jobs_count(), (1, 0));
-        let key = session.engine.map.stacks().waiting()[0].job.key;
+        let key = session.engine.mirror.map.stacks().waiting()[0].job.key;
 
         assert_eq!(session.modifier_jobs_done(vec![JobDone::default()]), 0, "a job that the turn cut short did not run");
         assert_eq!(session.modifier_jobs_count(), (1, 1), "it waits, stale, for the next turn");
-        assert!(session.engine.map.stacks().kept(&key).is_none(), "no result is kept for it");
+        assert!(session.engine.mirror.map.stacks().kept(&key).is_none(), "no result is kept for it");
         assert!(session.doc.warnings.is_empty(), "it is not a failure: {:?}", session.doc.warnings);
 
         let done = up(&session, 12.0);
         assert_eq!(session.modifier_jobs_done(vec![done]), 1);
         assert_eq!(session.modifier_jobs_count(), (0, 0));
-        let kept = session.engine.map.stacks().kept(&key).unwrap();
+        let kept = session.engine.mirror.map.stacks().kept(&key).unwrap();
         assert_eq!(kept.notes.iter().map(|n| n.pitch).collect::<Vec<_>>(), [72], "the result of its run in the next turn");
     }
 }

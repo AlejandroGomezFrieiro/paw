@@ -31,7 +31,7 @@ use crate::model::{
     Clip, ClipContent, Control, DeviceInst, Id, Lane, LaneState, MASTER_ID, NestPlay, Note, NoteAttr, Project,
     StretchMode, Target, Timebase, Part,
 };
-use crate::sync::{AudioCache, Follow, LiveDevices, Mapper, SyncCtx, sync};
+use crate::sync::{AudioCache, Follow, LiveDevices, Mirror, ModelEvent, SyncCtx, SyncTarget, World};
 
 mod document;
 pub(crate) use document::{Change, ClipKind, ClipOpts, ClipPatch, CustomSet, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, notes};
@@ -365,9 +365,6 @@ pub(crate) struct Session {
     /// `session/undo_file.rs`. The states of the undo tree of `doc` that
     /// are only in this file are read back from it.
     undo_file: undo_file::UndoFile,
-    /// The project as the engine last saw it.
-    synced: Project,
-
     /// The running engine and how it was started: see `session/engine.rs`.
     engine: engine::EngineLink,
     pub registry: Registry,
@@ -469,13 +466,13 @@ impl Session {
     pub(crate) fn new(opts: &BackendOptions, registry: Registry) -> Result<Self> {
         let (handle, stream) = start_engine(opts)?;
         let doc = Document::new(history::now());
+        let mirror = Mirror::starting_at(doc.project.clone());
         let mut session = Self {
-            synced: doc.project.clone(),
             doc,
             undo_file: Default::default(),
             engine: engine::EngineLink {
                 handle,
-                map: Mapper::new(),
+                mirror,
                 stream,
                 threads: 0,
                 sleep: true,

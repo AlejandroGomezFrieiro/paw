@@ -46,7 +46,7 @@ use super::statelanes::{self, Settle, Stop};
 use super::{Dither, RenderOpts, Session, block_json, check_sample_rate, settle_plugins};
 use crate::freeze::Fader;
 use crate::model::{Id, MASTER_ID, Project};
-use crate::sync::{LiveDevices, Mapper, SyncCtx, sync};
+use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
 
 /// Seconds a render goes on after its end at most: ten minutes is more
 /// than any reverb or delay rings for.
@@ -744,35 +744,17 @@ impl Session {
             num: project.sig_num,
             den: project.sig_den,
         });
-        let mut ctx = SyncCtx {
-            registry: &self.registry,
-            sources: &self.sources,
-            audio: &mut self.audio,
-            live: &mut live,
-            sample_rate: sample_rate as f32,
-            warnings: &mut self.doc.warnings,
-            offline: true,
-            waker,
-            bell: paw_engine::Bell::none(),
-            now: self.now,
-            kinds: &self.doc.split_kinds,
-            modifiers: &self.doc.kinds.modifiers,
-        };
-        let mut mapper = Mapper::rendering(&self.engine.map);
-        sync(
-            &Project::default(),
-            project,
-            &mut mapper,
-            &mut ctx,
-            &mut send,
-            &mut Vec::new(),
-        );
-        let unchanged = self.unchanged(project, &mapper);
+        let mut mirror = Mirror::rendering(&self.engine.mirror);
+        let target = SyncTarget { sample_rate: sample_rate as f32, offline: true, waker, bell: paw_engine::Bell::none() };
+        let mut ctx = self.sync_ctx(Some(&mut live), target);
+        mirror.bring(project.clone(), &mut ctx, &mut send, &mut Vec::new());
+        let mapper = &mirror.map;
+        let unchanged = self.unchanged(project, mapper);
         Ok(BuiltEngine {
             unchanged,
-            latency: mapper.latency as usize,
-            mapper_states: mapper.state_main.clone(),
-            mapper_devices: mapper.devices.clone(),
+            latency: mapper.latency() as usize,
+            mapper_states: mapper.state_main().clone(),
+            mapper_devices: mapper.device_slots().clone(),
             engine,
             handle,
             live,
@@ -794,7 +776,7 @@ impl Session {
         // given now, the others where the render stops for them.
         let (first, stops) = {
             let mut mapper = Mapper::new();
-            mapper.state_main = mapper_states.clone();
+            mapper.set_state_main(mapper_states.clone());
             let map = project.tempo_map().clone();
             let t0 = map.seconds(opts.start);
             let sr = sample_rate as f64;

@@ -134,7 +134,7 @@ impl Session {
     /// session has, also on another branch of the undo tree: a read back
     /// finds the steps of its load by it.
     pub(super) fn next_load_id(&mut self, id: Id) -> u32 {
-        let held = [&self.doc.project, &self.doc.undo.checkpoint, &self.synced]
+        let held = [&self.doc.project, &self.doc.undo.checkpoint, self.engine.mirror.project()]
             .iter()
             .filter_map(|project| project.device(id).map(|d| d.loaded))
             .max()
@@ -228,7 +228,7 @@ impl Session {
                 self.readbacks.left.remove(&id);
                 continue;
             };
-            let synced = self.synced.device(id).map(|d| d.loaded);
+            let synced = self.engine.mirror.project().device(id).map(|d| d.loaded);
             if self.readbacks.left.get(&id).is_none_or(|r| loaded != r.loaded || synced != Some(r.loaded)) {
                 continue;
             }
@@ -274,17 +274,6 @@ impl Session {
             .count()
     }
 
-    /// Put a state that device `id` holds now into the project, the undo
-    /// step it is in and the engine's copy, so that no step is made and
-    /// nothing is loaded into the plugin again.
-    pub(super) fn keep_device_state(&mut self, id: Id, state: &str) {
-        for snapshot in [&mut self.doc.project, &mut self.doc.undo.checkpoint, &mut self.synced] {
-            if let Some(device) = snapshot.device_mut(id) {
-                device.state = Some(state.to_string());
-            }
-        }
-    }
-
     /// Put the state that device `id` holds after a load into each copy of
     /// the project whose device has the load's `loaded` id and still holds
     /// `old`, the state that the load kept: the project, the engine's copy,
@@ -298,9 +287,7 @@ impl Session {
             }
             ours
         };
-        for snapshot in [&mut self.doc.project, &mut self.doc.undo.checkpoint, &mut self.synced] {
-            keep(snapshot);
-        }
+        self.keep_device_state(id, state, |d| d.loaded == loaded && d.state.as_deref() == old);
         self.doc.undo.history.change_snapshots(keep);
         self.doc.emit(crate::events::KernelEvent::DeviceChanged(crate::events::Item::on(id, None)));
     }

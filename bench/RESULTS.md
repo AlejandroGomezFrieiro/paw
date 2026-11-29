@@ -33,6 +33,28 @@ Second, the roll scanned every move for each note to find its bend. The
 lanes now read the moves once for each `control_stamp`. The keys are
 still over budget: most of the time is the many `api.clip_get` calls of
 the roll, each a scan of 17 500 moves.
+## 2026-11-29: the sync plans the slots from the composed graph
+
+`bench/edit.lua scale 200` and `scale 1000`, run through `tests/tools/run.sh
+--no-plugins -l bench/edit.lua scale <n>` on dev builds: main at 20915525
+("before") and the branch of the sync by domains ("after"), three runs of
+each, one after the other on a shared machine. Median ms per edit, the
+lowest to the highest of the three runs.
+
+| parts | edit | before | after |
+| --- | --- | ---: | ---: |
+| 200 | volume | 0.19 to 0.27 | 0.29 to 0.30 |
+| 200 | clip move | 0.20 to 0.30 | 0.25 to 0.26 |
+| 200 | undo | 0.19 to 0.27 | 0.23 to 0.24 |
+| 1000 | volume | 1.52 to 1.57 | 1.42 to 1.70 |
+| 1000 | clip move | 1.56 to 1.59 | 1.14 to 1.28 |
+| 1000 | undo | 1.47 to 1.52 | 1.13 to 1.30 |
+
+An edit of a volume composes the mix of all the nodes again and compares
+the fader of each slot, as the sync did before. A clip move and an undo
+convert only the part that changed. The count tests of the sync
+(`crates/paw-core/src/sync/counts.rs`) give the work of each edit without
+the time.
 
 ## 2026-11-29: the keys of the piano roll on the song's grid
 

@@ -651,8 +651,8 @@ impl Session {
             };
             sound.into_iter().chain(freeze::block_file(clip)).any(|file| files.contains(&file))
         };
-        super::editing::build_again(&mut self.synced, plays_one);
-        self.engine.map.replay_files(files);
+        self.engine.mirror.forget(|synced| super::editing::build_again(synced, plays_one));
+        self.engine.mirror.map.replay_files(files);
         self.doc.dirty = true;
     }
 
