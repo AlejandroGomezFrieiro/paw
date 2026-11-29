@@ -389,7 +389,8 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // `n` { min, max, rms } for the sound that an audio clip plays, each
         // for an equal stretch of beats: from beat `from` to beat `to` of the
         // clip (0 is its start), else all of it. A point gives the sound
-        // that starts in its stretch, and silence outside the clip.
+        // that starts in its stretch, and silence outside the clip. Kept, so
+        // a view can ask for it each frame.
         // @param from? number
         // @param to? number
         // @return {types.Peak}

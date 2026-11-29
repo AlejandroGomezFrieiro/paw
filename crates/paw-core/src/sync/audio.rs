@@ -3,6 +3,7 @@
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use paw_engine::{AudioData, DiskStore};
 
 use crate::bake::{self, Store};
 use crate::media::SourceHash;
-use crate::peaks::{self, Summary};
+use crate::peaks::{self, Span, Summary};
 
 /// Decoded audio files, loaded once and shared between clips.
 #[derive(Default)]
@@ -19,7 +20,10 @@ pub struct AudioCache {
     /// Overviews, and whether each is in the bake cache too.
     summaries: HashMap<PathBuf, (Arc<Summary>, bool)>,
     /// Recent answers to [`peaks`](Self::peaks), since views ask every frame.
-    peaks: HashMap<PeaksKey, Arc<Vec<[f32; 3]>>>,
+    peaks: Recent<PeaksKey, Arc<Vec<[f32; 3]>>>,
+    /// Recent waveforms of what clips play (`Session::clip_peaks`), by what
+    /// each depends on.
+    pub(crate) played: Recent<PlayedKey, Arc<Vec<[f32; 3]>>>,
     /// Files at another rate than the engine's, converted, by file and rate.
     converted: HashMap<(PathBuf, u32), Arc<AudioData>>,
     /// The bake cache, where waveform overviews are kept between runs
@@ -37,6 +41,70 @@ pub struct AudioCache {
 
 /// File, offset and length in seconds (as bits, to hash them), and points.
 type PeaksKey = (PathBuf, u64, u64, usize);
+
+/// How many answers a [`Recent`] keeps: views ask for the same few each
+/// frame, and zooming and scrolling leave the others behind.
+const KEPT: usize = 256;
+
+/// The answers used last, up to a bound: the one used longest ago goes
+/// first.
+pub(crate) struct Recent<K, V> {
+    used: u64,
+    entries: HashMap<K, (V, u64)>,
+}
+
+impl<K, V> Default for Recent<K, V> {
+    fn default() -> Self {
+        Self { used: 0, entries: HashMap::new() }
+    }
+}
+
+impl<K: Hash + Eq + Clone, V: Clone> Recent<K, V> {
+    pub(crate) fn get(&mut self, key: &K) -> Option<V> {
+        self.used += 1;
+        let entry = self.entries.get_mut(key)?;
+        entry.1 = self.used;
+        Some(entry.0.clone())
+    }
+
+    pub(crate) fn insert(&mut self, key: K, value: V) {
+        if self.entries.len() >= KEPT && !self.entries.contains_key(&key) {
+            let oldest = self.entries.iter().min_by_key(|(_, (_, used))| *used).map(|(k, _)| k.clone());
+            if let Some(oldest) = oldest {
+                self.entries.remove(&oldest);
+            }
+        }
+        self.used += 1;
+        self.entries.insert(key, (value, self.used));
+    }
+
+    fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    fn retain(&mut self, mut keep: impl FnMut(&K) -> bool) {
+        self.entries.retain(|key, _| keep(key));
+    }
+}
+
+/// What the waveform of what a clip plays depends on.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) struct PlayedKey {
+    /// The file it plays, so that a file that is forgotten takes its
+    /// waveforms with it.
+    pub file: PathBuf,
+    /// The clip as it is saved: its offset, stretch, warp and repeats.
+    pub clip: String,
+    pub source: Option<SourceHash>,
+    /// The tempo map (`Project::tempo_stamp`).
+    pub tempo: u64,
+    /// True when the version made of the clip is ready: that is drawn,
+    /// and not the file.
+    pub ready: bool,
+    pub n: usize,
+    /// The beats asked for, as bits.
+    pub beats: (u64, u64),
+}
 
 impl AudioCache {
 
@@ -72,38 +140,42 @@ impl AudioCache {
     ) -> anyhow::Result<Arc<Vec<[f32; 3]>>> {
         let key = (path.to_path_buf(), offset.to_bits(), seconds.to_bits(), n);
         if let Some(peaks) = self.peaks.get(&key) {
-            return Ok(peaks.clone());
+            return Ok(peaks);
         }
-        let peaks = self.peaks_in(path, source, peaks::even(offset, offset + seconds, n))?;
-        let peaks = Arc::new(peaks);
-        // Zooming and editing leave old answers behind; a bound keeps them
-        // from piling up without tracking which are still wanted.
-        if self.peaks.len() >= 256 {
-            self.peaks.clear();
-        }
+        let spans: Vec<Span> = peaks::even(offset, offset + seconds, n).map(Span::whole).collect();
+        let peaks = Arc::new(self.peaks_in(path, source, &spans)?);
         self.peaks.insert(key, peaks.clone());
         Ok(peaks)
     }
 
-    /// A (min, max, rms) triple for each range of a file, in seconds, as
-    /// [`peaks`](Self::peaks) gives them, not kept.
+    /// A (min, max, rms) triple for each stretch of a file, in seconds, as
+    /// [`peaks`](Self::peaks) gives them, not kept. A file not decoded yet
+    /// is drawn from its overview where a point covers a block or more, and
+    /// decoded only for a point that is narrower.
     pub(crate) fn peaks_in(
         &mut self,
         path: &Path,
         source: Option<SourceHash>,
-        ranges: impl Iterator<Item = (f64, f64)> + Clone,
+        spans: &[Span],
     ) -> anyhow::Result<Vec<[f32; 3]>> {
         let summary = self.summary(path, source)?;
-        let rate = summary.sample_rate as f64;
-        let frames = ranges.map(move |(a, b)| (a * rate, b * rate));
+        let frames: Vec<Span> = spans.iter().map(|s| s.scaled(summary.sample_rate as f64)).collect();
         if let Some(Some(data)) = self.files.get(path) {
-            return Ok(peaks::peaks_in(data, &summary, frames));
+            return Ok(peaks::peaks_in(data, &summary, frames.iter().map(|s| (s.from, s.to))));
         }
-        if let Some(peaks) = peaks::coarse_in(&summary, frames.clone()) {
-            return Ok(peaks);
+        let mut out: Vec<[f32; 3]> = frames
+            .iter()
+            .map(|s| if s.coarse() { peaks::coarse(&summary, s.from, s.to) } else { [0.0; 3] })
+            .collect();
+        let narrow: Vec<usize> = (0..frames.len()).filter(|&i| !frames[i].coarse()).collect();
+        if !narrow.is_empty() {
+            let data = self.load(path)?;
+            let exact = peaks::peaks_in(&data, &summary, narrow.iter().map(|&i| (frames[i].from, frames[i].to)));
+            for (i, peak) in narrow.into_iter().zip(exact) {
+                out[i] = peak;
+            }
         }
-        let data = self.load(path)?;
-        Ok(peaks::peaks_in(&data, &summary, frames))
+        Ok(out)
     }
 
     /// True when no file, nor anything worked out from one, is kept.
@@ -111,6 +183,7 @@ impl AudioCache {
         self.files.is_empty()
             && self.summaries.is_empty()
             && self.peaks.is_empty()
+            && self.played.is_empty()
             && self.converted.is_empty()
             && self.renders.is_empty()
     }
@@ -121,7 +194,8 @@ impl AudioCache {
     pub(crate) fn retain(&mut self, keep: &HashSet<PathBuf>) {
         self.files.retain(|path, _| keep.contains(path));
         self.summaries.retain(|path, _| keep.contains(path));
-        self.peaks.retain(|key, _| keep.contains(&key.0));
+        self.peaks.retain(|key| keep.contains(&key.0));
+        self.played.retain(|key| keep.contains(&key.file));
         self.converted.retain(|key, _| keep.contains(&key.0));
         self.renders.retain(|k| keep.contains(&k.file));
     }

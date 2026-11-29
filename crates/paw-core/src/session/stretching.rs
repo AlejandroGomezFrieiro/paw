@@ -26,7 +26,8 @@ use anyhow::{Context, Result, bail};
 use super::document::{ClipChange, check_pitch, check_ratio, check_tempo, check_warp};
 use super::{Change as _, ClipKind, Session};
 use crate::model::{Clip, ClipContent, Id, Project, Timebase, WarpMarker};
-use crate::peaks;
+use crate::peaks::{self, Span};
+use crate::sync::PlayedKey;
 use crate::bake::scheduler::{Busy, Priority, Status};
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
@@ -574,31 +575,50 @@ impl Session {
     /// (of its file squeezed or spread in time until then), and repeated as
     /// a looped clip repeats. A stretch goes through the tempo map, so the
     /// sound is under the beat it plays on where the tempo changes too.
-    pub(super) fn playing_peaks(&mut self, clip: &Clip, n: usize, beats: (f64, f64)) -> Result<Vec<[f32; 3]>> {
+    /// Kept: a view or an extension can ask for it each frame.
+    pub(super) fn playing_peaks(&mut self, clip: &Clip, n: usize, beats: (f64, f64)) -> Result<Arc<Vec<[f32; 3]>>> {
         let Some(ClipContent::Audio { file, offset, .. }) = clip.playable() else {
             return Err(not_audio(clip, "have a waveform"));
         };
         let map = self.doc.project.tempo_map().clone();
         let key = Key::of(clip, self.engine.handle.sample_rate as u32, &map, &self.sources);
-        let warp = warp::of(clip, &map).unwrap_or_else(|| warp::Warp::even(1.0));
         let source = self.sources.record(file).map(|r| r.hash);
-        let pieces = Played::new(clip, &map, warp.forward(*offset)).pieces(beats, n);
-        let ranges = pieces.iter().map(|piece| (piece.from, piece.to));
         let audio = &mut self.audio;
-        let found = if let Some(ready) = key.as_ref().and_then(|k| audio.renders.ready(k))
+        let ready = key.as_ref().and_then(|k| audio.renders.ready(k));
+        let kept = PlayedKey {
+            file: file.clone(),
+            clip: serde_json::to_string(clip)?,
+            source,
+            tempo: self.doc.project.tempo_stamp(),
+            ready: ready.is_some(),
+            n,
+            beats: (beats.0.to_bits(), beats.1.to_bits()),
+        };
+        if let Some(peaks) = audio.played.get(&kept) {
+            return Ok(peaks);
+        }
+        let warp = warp::of(clip, &map).unwrap_or_else(|| warp::Warp::even(1.0));
+        let pieces = Played::new(clip, &map, warp.forward(*offset)).pieces(beats, n);
+        let found = if let Some(ready) = ready
             && let Some(summary) = ready.summary()
             && let Some(data) = ready.sound()
         {
             let rate = data.sample_rate as f64;
-            peaks::peaks_in(data, &summary, ranges.map(|(a, b)| (a * rate, b * rate)))
+            peaks::peaks_in(data, &summary, pieces.iter().map(|p| (p.span.from * rate, p.span.to * rate)))
         } else {
-            let in_file = ranges.map(|(a, b)| {
-                let start = warp.inverse(a).max(0.0);
-                (start, warp.inverse(b).max(start))
-            });
-            audio.peaks_in(file, source, in_file)?
+            let in_file: Vec<Span> = pieces
+                .iter()
+                .map(|p| {
+                    let from = warp.inverse(p.span.from).max(0.0);
+                    let width = warp.inverse(p.span.from + p.span.width) - warp.inverse(p.span.from);
+                    Span { from, to: warp.inverse(p.span.to).max(from), width }
+                })
+                .collect();
+            audio.peaks_in(file, source, &in_file)?
         };
-        Ok(merge(n, &pieces, &found))
+        let peaks = Arc::new(merge(n, &pieces, &found));
+        audio.played.insert(kept, peaks.clone());
+        Ok(peaks)
     }
 }
 
@@ -619,8 +639,7 @@ struct Played<'m> {
 /// A stretch of what a clip plays, for point `point` of its waveform.
 struct Piece {
     point: usize,
-    from: f64,
-    to: f64,
+    span: Span,
 }
 
 impl<'m> Played<'m> {
@@ -644,26 +663,29 @@ impl<'m> Played<'m> {
     fn pieces(&self, (from, to): (f64, f64), n: usize) -> Vec<Piece> {
         let mut out = Vec::with_capacity(n);
         for (point, (a, b)) in peaks::even(from, to, n).enumerate() {
+            let width = self.at(b) - self.at(a);
+            let mut push = |from: f64, to: f64| out.push(Piece { point, span: Span { from, to, width } });
             let (s0, s1) = (self.at(a).max(0.0), self.at(b).min(self.length));
             if s1 <= s0 {
                 continue;
             }
             let Some((lead, period)) = self.repeat else {
-                out.push(Piece { point, from: self.begin + s0, to: self.begin + s1 });
+                push(self.begin + s0, self.begin + s1);
                 continue;
             };
             let base = self.begin + lead;
             if s1 - s0 >= period {
-                out.push(Piece { point, from: base, to: base + period });
+                push(base, base + period);
                 continue;
             }
-            let u0 = (s0 - lead).rem_euclid(period);
+            let into = (s0 - lead).rem_euclid(period);
+            let u0 = if into < period { into } else { 0.0 };
             let u1 = u0 + (s1 - s0);
             if u1 <= period {
-                out.push(Piece { point, from: base + u0, to: base + u1 });
+                push(base + u0, base + u1);
             } else {
-                out.push(Piece { point, from: base + u0, to: base + period });
-                out.push(Piece { point, from: base, to: base + u1 - period });
+                push(base + u0, base + period);
+                push(base, base + u1 - period);
             }
         }
         out
@@ -677,7 +699,7 @@ fn merge(n: usize, pieces: &[Piece], found: &[[f32; 3]]) -> Vec<[f32; 3]> {
     let mut out = vec![[0.0f32; 3]; n];
     let mut seconds = vec![0.0f64; n];
     for (piece, peak) in pieces.iter().zip(found) {
-        let (point, length) = (piece.point, piece.to - piece.from);
+        let (point, length) = (piece.point, piece.span.to - piece.span.from);
         let squares = |rms: f32, seconds: f64| f64::from(rms) * f64::from(rms) * seconds;
         let total = seconds[point] + length;
         let p = &mut out[point];
@@ -708,7 +730,7 @@ mod tests {
     }
 
     fn spans(pieces: &[Piece]) -> Vec<(usize, f64, f64)> {
-        pieces.iter().map(|p| (p.point, p.from, p.to)).collect()
+        pieces.iter().map(|p| (p.point, p.span.from, p.span.to)).collect()
     }
 
     #[test]
@@ -722,5 +744,17 @@ mod tests {
             "the repeat, a second from half a second into the file, starts at its middle and again at beat 1"
         );
         assert_eq!(spans(&played.pieces((0.0, 4.0), 1)), [(0, 0.5, 1.5)], "a point wider than a repeat plays all of it");
+    }
+
+    #[test]
+    fn a_point_that_starts_a_hair_before_a_repeat_starts_it_and_reads_no_further() {
+        let map = TempoMap::constant(120.0, 4, 4);
+        let lead = 0.3f64.next_up();
+        let played = Played { map: &map, start: 0.0, length: 4.0, begin: 0.0, repeat: Some((lead, 1.0)) };
+        let pieces = played.pieces((0.6, 0.8), 1);
+        assert_eq!(pieces.len(), 1, "one piece: {:?}", spans(&pieces));
+        let p = &pieces[0].span;
+        assert_eq!(p.from, lead, "from the start of the repeat");
+        assert!(p.to > p.from && p.to <= lead + 1.0, "inside the repeat: {p:?}");
     }
 }
