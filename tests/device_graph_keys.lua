@@ -427,6 +427,23 @@ test("a adds a device after the node from the picker; a picker closed with Esc k
   eq(shape(t), "eq limiter delay", "a device that another view adds goes at the end, not at the old place")
 end)
 
+test("the picker that Ctrl-t or Ctrl-f opens again keeps the place of a; Esc there keeps no place", function()
+  T.start()
+  local t = part_with("Gtr", { "eq", "limiter" })
+  open(t)
+  keys("a<C-t><C-t><C-t>reverb<CR>")
+  eq(shape(t), "eq reverb limiter", "after Ctrl-t, the device chosen still goes after the node")
+  keys("u")
+  local want = "eq limiter"
+  for _, key in ipairs({ "<C-t>", "<C-f>" }) do
+    keys("azzz" .. key .. "<Esc>")
+    eq(paw.pick.state(), nil, key .. " then Esc closes the picker")
+    paw.fx.add(t, "delay")
+    want = want .. " delay"
+    eq(shape(t), want, key .. " then Esc: a device that another view adds goes at the end")
+  end
+end)
+
 test("= matches the output gain of a device to its input, from what played", function()
   T.start()
   local t = T.tone("Tone", 8)

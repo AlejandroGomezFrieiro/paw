@@ -7577,6 +7577,13 @@ function paw.partcolumn.shows(name) end
 ---@param spec any
 function paw.partcolumn.sign(name, spec) end
 
+--- Open the last picker again with `query` typed, from the fields that
+--- opened it, and read its items again. An action of a picker that
+--- changes its items calls it, so the picker keeps its own `on_choose`
+--- and `on_cancel`.
+---@param query any
+function paw.pick.again(query) end
+
 --- Select a file from a tree of directories:
 --- 
 ---   paw.pick.file({ title = "Import audio", extensions = { "wav", "mp3" },

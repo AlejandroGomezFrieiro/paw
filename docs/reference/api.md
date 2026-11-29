@@ -1806,6 +1806,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.pick
 
+- `paw.pick.again(query)`: Open the last picker again with `query` typed, from the fields that opened it, and read its items again. An action of a picker that changes its items calls it, so the picker keeps its own `on_choose` and `on_cancel`.
 - `paw.pick.file(opts)`: Select a file from a tree of directories:
 
   ```lua
