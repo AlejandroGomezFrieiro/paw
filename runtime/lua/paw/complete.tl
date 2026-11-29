@@ -383,7 +383,7 @@ function M.context(trigger?: Trigger): Context
       end
     end
   end
-  local at = r.beat
+  local at = r:beat()
   if selection then
     at = 0
     for _, n in ipairs(selection) do
@@ -845,7 +845,7 @@ function M.accept(next_only?: boolean): boolean
   if r.clip_id == cur.clip then
     local to = next_only and rest[1] and rest[1].start or finish
     if #add == 0 then
-      to = r.beat
+      to = r:beat()
     end
     r:set(add[1] and add[#add].pitch or nil, to)
   end
@@ -883,7 +883,7 @@ function M.audition()
   end
   local item = cur.item
   local c = api.clip_get(cur.clip)
-  local first = item.notes[1] and item.notes[1].start or roll().beat
+  local first = item.notes[1] and item.notes[1].start or roll():beat()
   local from = math.max(0, first - paw.time.bar(c.start + first))
   local replaced: {string: boolean} = {}
   for _, x in ipairs(item.remove) do
@@ -1064,7 +1064,7 @@ local function paint(l: Layer)
   end
   -- The badge: which alternative of how many, and from where, above it.
   local first = cur.item.notes[1] or cur.item.velocities[1] or cur.item.remove[1]
-  local at = first and first.start or roll().beat
+  local at = first and first.start or roll():beat()
   -- Kept on screen when the notes reach past its top or bottom.
   local row = util.clamp(l.top - ((highest or roll().pitch) + 1), 0, l.rows - 1)
   local x = math.max(0, math.min(l.x(at), l.width - 12))

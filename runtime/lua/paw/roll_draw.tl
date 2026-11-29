@@ -26,6 +26,7 @@ local util = require("paw.util")
 local registry = require("paw.registry")
 local music = require("paw.music")
 local timegrid = require("paw.timegrid")
+local motion = require("paw.motion")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -383,7 +384,7 @@ local function take(beat: number, pitch: integer, how: string)
     end
   end
   if how == "a" then
-    beat = beat + timegrid.step("note")
+    beat = timegrid.beat(motion.grid(1, 1, timegrid.tick(beat), roll():time_grid()))
   end
   session.pen, session.edge = {fresh(pitch, beat)}, "end"
 end
@@ -397,41 +398,41 @@ end
 --- The cursor goes to the edge of the note being drawn. It may go past the
 --- end of the clip, which grows when the note is written.
 local function place()
-  local r, at = roll(), origin()
-  if not at then
+  local r = roll()
+  if not origin() then
     return
   end
   r.pitch = session.pen[1].pitch
-  r.beat = edge_beat() - at
+  r.tick = timegrid.tick(edge_beat())
+  r.want = r.tick
   changed()
 end
 
 --- Take up what is at the cursor, if something else moved it (a click, a
 --- suggestion accepted): the pencil starts afresh there.
 local function sync()
-  local at = origin()
-  if not session or not at then
+  if not session or not origin() then
     return
   end
   local r = roll()
-  if r.pitch ~= session.pen[1].pitch or math.abs(r.beat + at - edge_beat()) > EPS then
-    take(r.beat + at, r.pitch, "i")
+  if r.pitch ~= session.pen[1].pitch or r.tick ~= timegrid.tick(edge_beat()) then
+    take(timegrid.beat(r.tick), r.pitch, "i")
   end
 end
 
 --- Start drawing at the cursor. `how` as `take` has it: "i" or "a"; or
 --- "step", step input with a caret (a pen with no length) at the cursor.
 function M.start(how?: string)
-  local at = origin()
-  if not at then
+  if not origin() then
     return
   end
   local r = roll()
+  local at = timegrid.beat(r.tick)
   session = {notes = {}, pen = {}, edge = "end", removed = {}, undo = api.undo_current()}
   if how == "step" then
-    session.pen, session.step = {fresh(r.pitch, r.beat + at)}, true
+    session.pen, session.step = {fresh(r.pitch, at)}, true
   else
-    take(r.beat + at, r.pitch, how or "i")
+    take(at, r.pitch, how or "i")
   end
   local d = session.pen[1]
   session.first = {pitch = d.pitch, start = d.start, length = 0, velocity = d.velocity}
@@ -539,14 +540,17 @@ local function blocked(d: Drawn)
   )
 end
 
---- Move the edge under the cursor `steps` grid steps right, or left with a
---- negative count: at the end, the note grows; at its start, it shrinks.
---- No note grows over the next note of its pitch.
+--- Move the edge under the cursor `steps` lines of the grid right, or
+--- left with a negative count: at the end, the note grows; at its start,
+--- it shrinks. No note grows over the next note of its pitch.
 function M.grow(steps: integer)
   if not begin() then
     return
   end
-  local delta = steps * take_count() * timegrid.step("note")
+  local first, n = session.pen[1], steps * take_count()
+  local edge = session.edge == "end" and finish_of(first) or first.start
+  local to = motion.edge(timegrid.tick(edge), n > 0 and 1 or -1, math.abs(n), roll():time_grid())
+  local delta = timegrid.beat(to) - edge
   local hit = false
   for _, d in ipairs(session.pen) do
     local before, after = room(d)
@@ -579,11 +583,13 @@ function M.grow(steps: integer)
 end
 
 --- Move the notes being drawn `steps` grid steps later, or earlier: `>` `<`.
+--- They keep their distance from the grid.
 function M.nudge(steps: integer)
   if not begin() then
     return
   end
-  local delta = steps * take_count() * timegrid.step("note")
+  local start = timegrid.tick(session.pen[1].start)
+  local delta = timegrid.beat(motion.relative(start, steps * take_count(), roll():time_grid()) - start)
   local hit = false
   for _, d in ipairs(session.pen) do
     local before, after = room(d)

@@ -82,7 +82,7 @@ test("in the piano roll of a transposed copy, a note added at E4 is C#4 in the s
   keys("<CR>")
   local roll = paw.ui.views:get("pianoroll")
   eq(roll.clip_id, copy.id, "the roll is open on the copy")
-  roll.pitch, roll.beat = paw.music.pitch("E4"), 0.5
+  roll:set(paw.music.pitch("E4"), 0.5)
   keys("<CR>")
   eq(pitches(copy), "60 61 62 64 65", "C#4 in the copy's notes")
   eq(pitches(riff), "60 61 62 64 65", "and in the clip's, which it shares")
@@ -155,7 +155,7 @@ local function roll_on(copy, pitch, beat)
   keys("<CR>")
   local roll = paw.ui.views:get("pianoroll")
   eq(roll.clip_id, copy.id, "the roll is open on the copy")
-  roll.pitch, roll.beat = paw.music.pitch(pitch), beat
+  roll:set(paw.music.pitch(pitch), beat)
 end
 
 test("in the piano roll of a transposed copy, the pencil bends a note on the pitch it plays", function()

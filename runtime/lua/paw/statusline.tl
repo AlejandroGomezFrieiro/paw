@@ -32,7 +32,6 @@ local kernel = require("paw.events.kernel")
 local derived = require("paw.derived")
 local registry = require("paw.registry")
 local timegrid = require("paw.timegrid")
-local motion = require("paw.motion")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
@@ -677,6 +676,7 @@ spec(
 local record Steps
   step: function(): number
   label: function(): string
+  offset: function(): integer
   rows: number
 end
 spec(
@@ -694,12 +694,10 @@ spec(
       else
         text = cells.label and cells.label() or M.grid_text(cells.step())
       end
-      -- In the arrange view, how far the cursor is after its line.
-      if paw.ui.focused == "arrange" then
-        local offset = motion.offset()
-        if offset ~= 0 then
-          text = text .. " · " .. M.offset_text(offset)
-        end
+      -- How far the cursor is after its line, in a view that says it.
+      local offset = cells and cells.offset and cells.offset() or 0
+      if offset ~= 0 then
+        text = text .. " · " .. M.offset_text(offset)
       end
       return {{"grid " .. text, "StatusDim"}}
     end,

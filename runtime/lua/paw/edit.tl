@@ -806,14 +806,30 @@ function R.delete(target: Target, region: Region): Yanked
   return value
 end
 
---- Change the notes of a region with `fn(note)`, each note's start in its
---- own clip's beats.
-function R.each(target: Target, region: Region, fn: function(note: types.Note))
+--- Where the first note of a region starts, in the beats of the first
+--- clip, or nil when the region holds no note.
+function R.first(target: Target, region: Region): number
+  local first: number
+  for _, portion in ipairs((portions_of(target))) do
+    for _, n in ipairs((R.notes(portion.clip, shifted(region, portion.offset)))) do
+      local start = n.start + portion.offset
+      if not first or start < first then
+        first = start
+      end
+    end
+  end
+  return first
+end
+
+--- Change the notes of a region with `fn(note, offset)`, each note's start
+--- in its own clip's beats, and `offset` how far its clip starts after the
+--- first clip.
+function R.each(target: Target, region: Region, fn: function(note: types.Note, offset: number))
   for _, portion in ipairs((portions_of(target))) do
     local notes, places = R.notes(portion.clip, shifted(region, portion.offset))
     local set: {objects.NoteChangeInput} = {}
     for i, n in ipairs(notes) do
-      fn(n)
+      fn(n, portion.offset)
       set[i] = {
         index = places[i],
         start = n.start,

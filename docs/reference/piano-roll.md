@@ -10,10 +10,10 @@ The piano roll shows the notes of a MIDI clip, with pitches as rows and time as 
 | --- | --- |
 | `Enter` | Adds or removes a note. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | Transposes the note. A count first gives the semitones. |
-| `Alt-l` `Alt-h` | Lengthens and shortens the note. |
-| `H` `L` | Moves the note. |
+| `Alt-l` `Alt-h` | Moves the end of the note to the next line of the grid, or the line before. |
+| `H` `L` | Moves the note a grid step earlier or later, and keeps its distance from the grid. The cursor goes with it. |
 | `]` `[` | Changes the velocity of the note, by 10. |
-| `K` | Describes the note. |
+| `K` | Describes the note: its start as bar, beat and hundredths, how far that is after the grid, its length as a note value and in beats, and its velocity. |
 | `gh` | Plays the pitch. |
 | `E` | Opens the event list, which shows the notes and controller moves of the clip and lets you change them in place. |
 | `gC` | Opens the curve of the controller that the strip shows. |
@@ -74,20 +74,20 @@ The motions, operators, visual mode, copy and paste act on the notes of all edit
 
 Insert mode draws a new note, or it changes the note under the cursor, with a pencil that has an edge. In the arrange view, `i` and `Enter` open the clip under the cursor, or a new clip (see [Insert mode](insert-mode.md)).
 
-- On an empty place, `i` starts a new note at the cursor, with no length, and `a` starts it one grid step after the cursor.
+- On an empty place, `i` starts a new note at the cursor, with no length, and `a` starts it on the next line of the grid after the cursor.
 - On a note, `i` takes the note at its start and `a` takes it at its end. After `e`, the cursor is where the note ends, and `a` takes it there.
 
 The edge of the pencil is the start or the end of its note, and the cursor is on that edge. `h` and `l` move the edge, so at the end `l` makes the note longer, and at the start `l` makes it shorter. The note shows in the green of insert mode, and the title and the start of the bottom line give the note and its edge, as in `DRAW C4 end  2 steps · 0.5 beats  vel 100`.
 
 | Keys | Effect |
 | --- | --- |
-| `l` `h` | Move the edge one grid step right or left. A count goes first, so `4l` is a beat at the usual grid. |
+| `l` `h` | Move the edge to the next line of the grid, or the line before. A count goes first, so `4l` is a beat at the usual grid. |
 | `o` | Goes to the other edge. `^` and `0` go to the start, `$` to the end. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | Move the note a semitone. |
 | `K` `J` | Move the note an octave. |
 | `r` and a name | Moves the note to the nearest pitch of that name, e.g., `ra`, `rf#` or `rbb`. |
 | `k` `j` | Bend the note up or down at its end, `bend_step` semitones for each key (one by default). |
-| `>` `<` | Move the note one grid step later or earlier. |
+| `>` `<` | Move the note one grid step later or earlier, at the same distance from the grid. |
 | `=` and a value | Sets the length as a note value, so `=4` is a beat, `=8` an eighth, `=8.` a dotted eighth and `=8t` a triplet eighth. |
 | `c` | Makes the note a chord (see [Chords](#chords)). |
 | `C` | Makes the note a strummed chord (see [Chords](#chords)). |

@@ -48,7 +48,7 @@ local function empty()
   return clip, part
 end
 
-local function at() return roll.pitch .. "@" .. roll.beat end
+local function at() return roll.pitch .. "@" .. roll:beat() end
 
 test("i l l Escape on C with no note there writes a C two grid steps long", function()
   local clip = empty()

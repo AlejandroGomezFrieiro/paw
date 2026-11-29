@@ -590,7 +590,7 @@ function M.install_locks()
           to = n.pitch
         end)
       then
-        roll:move(0, to - roll.pitch)
+        roll:move_pitch(to - roll.pitch)
       end
     end, { view = "pianoroll", desc = orig and orig.desc, role = orig and orig.role, musicops = true })
 

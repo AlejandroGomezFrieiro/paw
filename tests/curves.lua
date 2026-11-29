@@ -223,7 +223,7 @@ test("lane rows, the device panel and the piano roll open their curves with gC",
   eq(paw.buf.current().name, paw.address.clip(clip.id) .. "/control/cc/1", "the strip's controller")
   L.restore(initial)
   paw.ui.views:get("pianoroll"):edit(clip)
-  paw.ui.views:get("pianoroll").pitch, paw.ui.views:get("pianoroll").beat = 60, 0
+  paw.ui.views:get("pianoroll"):set(60, 0)
   keys("gX")
   eq(paw.buf.current().name, paw.address.clip(clip.id) .. "/control/cc/1#key=60", "the note's own")
   eq(editor.current().state.beat, 4, "the cursor where the roll's was, in the project's beats")

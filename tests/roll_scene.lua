@@ -40,7 +40,8 @@ local function opened(notes)
   local t = paw.add_part({ name = "keys" })
   local clip = t:add_clip({ name = "riff", start = 0, length = 8, notes = notes or {} })
   roll:edit(clip)
-  roll.top, roll.scroll, roll.pitch, roll.beat = 72, 0, 60, 0
+  roll.top, roll.scroll = 72, 0
+  roll:set(60, 0)
   api.undo_checkpoint()
   api.scene_forget(0)
   api.scene_roles(0, { "note", "button" })
@@ -344,6 +345,6 @@ test("in the roll a jump to a note off screen puts it at the left margin", funct
   eq(roll.scroll, 0, "the note at 6 is off screen")
   paw.keymap.feed("*")
   redraw()
-  eq(roll.beat, 6, "the cursor is on the second note")
+  eq(roll:beat(), 6, "the cursor is on the second note")
   eq(roll.scroll, 5, "the note is a beat from the left edge, not at the right")
 end)

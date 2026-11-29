@@ -19,6 +19,7 @@ local music = require("paw.music")
 local statusline = require("paw.statusline")
 local clips = require("paw.roll_clips")
 local timegrid = require("paw.timegrid")
+local motion = require("paw.motion")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -225,6 +226,7 @@ local record NoteMark is contracts.MarkProps
   ghost: boolean
   bend: number
   bend_at: number
+  late: boolean
 end
 
 --- What the pointer finds on a note, the start in the roll's beats.
@@ -282,11 +284,16 @@ end
 local type GridChoice = {string | number}
 
 --- The piano roll: the view, and what each window of it keeps (the active
---- clip, the cursor's `pitch` and `beat`, the pitch at the top, the scroll
+--- clip, the cursor's `pitch` and `tick`, the pitch at the top, the scroll
 --- in beats, the note length, the clips edited with the active one).
---- Beats count from the start of the active clip.
+--- The cursor is a tick of the song (`tick`, with `want`). The scroll and
+--- the other beats count from the start of the active clip.
 local record PianoRoll is contracts.View, clips.Window
   -- Each window's own (`window_state`).
+  --- The tick of the song that the last move of time asked for. A move by
+  --- rows goes back to it when the stretch of the clips kept the cursor
+  --- from it, as Vim's `curswant` does.
+  want: integer
   pitch: integer
   top: integer
   seen_jump: integer
@@ -332,7 +339,13 @@ local record PianoRoll is contracts.View, clips.Window
   velocity_rows: function(h: integer): integer
   audition: function(self: PianoRoll, pitch?: integer)
   span: function(self: PianoRoll): number, number
-  move: function(self: PianoRoll, dbeat: number, dpitch: integer)
+  origin: function(self: PianoRoll): integer
+  beat: function(self: PianoRoll): number
+  time_grid: function(self: PianoRoll): timegrid.Grid
+  set_tick: function(self: PianoRoll, at: integer)
+  move_time: function(self: PianoRoll, dir: integer, count?: integer)
+  move_pitch: function(self: PianoRoll, dpitch: integer)
+  to_pitch: function(self: PianoRoll, pitch: integer)
   set: function(self: PianoRoll, pitch?: integer, beat?: number)
   ordered: function(self: PianoRoll): {clips.Note}
   to_note: function(self: PianoRoll, dir: integer, count?: integer)
@@ -413,7 +426,8 @@ paw.roll_clips = clips
 
 local view: PianoRoll = {
   pitch = 60, -- cursor row
-  beat = 0, -- cursor column, in beats from the start of the active clip
+  tick = 0,
+  want = 0,
   top = 72, -- pitch of the first row
   scroll = 0, -- beat at the left edge
   -- Each window of the roll has its own clip, cursor and scroll: two
@@ -425,7 +439,8 @@ local view: PianoRoll = {
   window_state = {
     "clip_id",
     "pitch",
-    "beat",
+    "tick",
+    "want",
     "top",
     "scroll",
     "seen_jump",
@@ -454,9 +469,8 @@ end
 
 --- Where play starts from this view: the cursor, as a beat of the song.
 function view:play_beat(): number
-  local clip = self:clip()
-  if clip then
-    return clip.start + self.beat
+  if self:clip() then
+    return timegrid.beat(self.tick)
   end
 end
 
@@ -468,7 +482,9 @@ end
 
 --- Open `clip` in this window: the cursor at its start, on its first note.
 local function open(self: PianoRoll, clip: objects.Clip)
-  self.clip_id, self.beat, self.scroll = clip.id, 0, 0
+  self.clip_id, self.scroll = clip.id, 0
+  self.tick = timegrid.tick(clip.start)
+  self.want = self.tick
   -- A fit asked for by the pointer is for the clip it opened, not this one.
   self.fit_next = nil
   clips.only()
@@ -521,7 +537,9 @@ function view:on_show()
   if not clip or clip.kind ~= "midi" or clip.id == self.clip_id then
     return
   end
-  self.clip_id, self.beat, self.scroll, self.top = clip.id, 0, 0, nil
+  self.clip_id, self.scroll, self.top = clip.id, 0, nil
+  self.tick = timegrid.tick(clip.start)
+  self.want = self.tick
   local notes = clip:notes()
   self.pitch = notes[1] and notes[1].pitch or 60
   clips.only()
@@ -885,6 +903,7 @@ view.layer(
           -- (MIDI 2.0 attribute) they carry.
           local said = note.attr and paw.attr.describe(note.attr)
           local bend, bend_at = paw.roll_draw.bend_of(controls, note)
+          local at = L.axis:exact(start)
           local hit: NoteHit = {
             kind = "note",
             clip = portion.id,
@@ -903,6 +922,7 @@ view.layer(
             key = "note:" .. portion.id .. ":" .. place,
             bend = bend,
             bend_at = bend_at,
+            late = at - axis.cell(at) >= 0.5 or nil,
             hit = hit,
           }
           L.plane:mark("note", start, note.pitch, note.length, 1, mark)
@@ -1054,7 +1074,8 @@ end
 --- What a draw of the roll works out before it draws: the sizes of its
 --- parts (as `Geometry`), whether its tools are in the title row, the row
 --- of the chord symbols, the bands, the columns of the grid (`tw`) and of
---- the scroll bar, the grid step, and the stretch the clips cover.
+--- the scroll bar, the grid of time, where the active clip starts in
+--- ticks of the song (`origin`), and the stretch the clips cover.
 local record Frame
   w: integer
   h: integer
@@ -1065,7 +1086,8 @@ local record Frame
   bands: {Band}
   bar: integer
   tw: integer
-  grid: number
+  time: timegrid.Grid
+  origin: integer
   lo: number
   hi: number
 end
@@ -1105,7 +1127,8 @@ local function frame_of(buf: Buf, clip: objects.Clip): Frame
     bands = bands,
     bar = bar,
     tw = tw,
-    grid = timegrid.step("note"),
+    time = view:time_grid(),
+    origin = timegrid.tick(clip.start),
     lo = lo,
     hi = hi,
   }
@@ -1143,13 +1166,16 @@ local function keep_cursor(self: PianoRoll, f: Frame, ctx: contracts.RenderConte
   local jumped = paw.keymap.jump_serial ~= self.seen_jump
   self.seen_jump = paw.keymap.jump_serial
   if not ctx.follower then
-    local to = paw.draw.jump_scroll(axis.new(self.scroll, zoom), self.beat, span, jumped)
+    local beat = timegrid.beat(self.tick - f.origin)
+    local _, cell_end = motion.cell(self.tick, f.time)
+    local width = timegrid.beat(cell_end - self.tick)
+    local to = paw.draw.jump_scroll(axis.new(self.scroll, zoom), beat, span, jumped)
     if to then
       self.scroll = math.floor(to)
-    elseif self.beat < self.scroll then
-      self.scroll = math.floor(self.beat)
-    elseif self.beat >= self.scroll + span - f.grid then
-      self.scroll = math.ceil(self.beat - span + 1)
+    elseif beat < self.scroll then
+      self.scroll = math.floor(beat)
+    elseif beat >= self.scroll + span - width then
+      self.scroll = math.ceil(beat - span + 1)
     end
   end
   self.scroll = math.max(math.min(0, math.floor(f.lo)), self.scroll)
@@ -1167,8 +1193,10 @@ local function draw_title(
   local part = api.part_get(c.part)
   local portions = #clips.ids()
   local grid_text = statusline.grid_text
-  local right = string.format("grid %s  len %s  vel %d", grid_text(f.grid), grid_text(self:step_length()), opt.velocity)
-  local place = music.name(self.pitch) .. "  " .. paw.time.format(c.start + self.beat)
+  local right = string.format(
+    "grid %s  len %s  vel %d", timegrid.label("note"), grid_text(self:step_length()), opt.velocity
+  )
+  local place = music.name(self.pitch) .. "  " .. paw.time.format(timegrid.beat(self.tick))
   local title_row = buf:sub(0, 0, w, 1)
   local reserve = f.titled and self:title_tools(title_row, true) or 0
   if f.titled then
@@ -1244,24 +1272,25 @@ local function draw_ruler(
   return lines
 end
 
---- Steps between the beats when zoomed in far enough to see them. They are
---- the same on every row: one line of text, drawn row by row. Nil when
---- they do not show.
-local function steps_line(f: Frame, lines: {DrawModule.RulerLine}): string
-  local ax, grid, tw = f.geometry.axis, f.grid, f.tw
-  if not (ax:cells(1) >= 8 and grid < 1) then
+--- The lines of the grid between the beats, when zoomed in far enough to
+--- see them: the lines of `paw.timegrid`, which start again at each bar
+--- of the song and follow its meter and swing. They are the same on every
+--- row: one line of text, drawn row by row. Nil when they do not show.
+local function steps_line(f: Frame): string
+  local g = f.geometry
+  local ax, tw = g.axis, f.tw
+  if not (ax:cells(1) >= 8 and timegrid.step("note") < 1) then
     return nil
   end
   local cells: {string} = {}
   for i = 1, tw do
     cells[i] = " "
   end
-  for _, line in ipairs(lines) do
-    for k = 1, math.floor(1 / grid + 0.5) - 1 do
-      local x = ax:x_of(line.beat + k * grid)
-      if x >= 0 and x < tw then
-        cells[x + 1] = paw.draw.g.step
-      end
+  local from = f.origin + timegrid.tick(ax.scroll)
+  for _, t in ipairs(f.time:lines(from, from + timegrid.tick(g.span))) do
+    local x = ax:x_of(timegrid.beat(t - f.origin))
+    if x >= 0 and x < tw then
+      cells[x + 1] = paw.draw.g.step
     end
   end
   return table.concat(cells)
@@ -1277,7 +1306,7 @@ local function draw_rows(
   local g = f.geometry
   local tw, per = f.tw, g.per
   local glyphs = paw.draw.g
-  local steps = steps_line(f, lines)
+  local steps = steps_line(f)
   local key_names = paw.plugins.key_names(c.part)
   local start_x, end_x = g.axis:x_of(f.lo), g.axis:x_of(f.hi)
   local names, labels: {{integer | string}}, {{integer | string}} = {}, {}
@@ -1381,9 +1410,24 @@ local function draw_velocities(self: PianoRoll, buf: Buf, f: Frame, L: Layer, li
   end
 end
 
+--- The cursor's cells: its first column, how many, and whether it is off
+--- the grid. On the grid, the cells of its grid cell, up to the next line.
+--- Off the grid, the one column that holds it, so that it never covers
+--- two cells of the ruler.
+local function cursor_cells(self: PianoRoll, f: Frame): integer, integer, boolean
+  local ax, beat = f.geometry.axis, timegrid.beat(self.tick - f.origin)
+  if motion.off(self.tick, f.time) then
+    return ax:x_of(beat), 1, true
+  end
+  local _, to = motion.cell(self.tick, f.time)
+  local x0, x1 = ax:range(beat, timegrid.beat(to - f.origin))
+  return x0, x1 - x0, false
+end
+
 --- The selection of visual mode (a stretch of time, a block, or whole
---- pitches), and the cursor: on a note, the note shows it, unless a
---- selection or insert mode is under way.
+--- pitches), and the cursor: on a note on the grid, the note shows it,
+--- unless a selection or insert mode is under way. Off the grid, the
+--- cursor is one column in `CursorOff`, over a note too.
 local function draw_cursor(self: PianoRoll, roll: Buf, f: Frame, ctx: contracts.RenderContext, under_place: integer)
   local g = f.geometry
   local rows, per, ax, tw = g.rows, g.per, g.axis, f.tw
@@ -1403,10 +1447,10 @@ local function draw_cursor(self: PianoRoll, roll: Buf, f: Frame, ctx: contracts.
     end
   end
   local inserting = ctx.focused and paw.keymap.mode == "i"
-  local cx, after = ax:range(self.beat, self.beat + f.grid)
-  local cw = after - cx
-  if not under_place or selection or inserting then
-    roll:fill(cx, (self.top - self.pitch) * per, cw, per, nil, inserting and "InsertCursor" or "RollCursor")
+  local cx, cw, off = cursor_cells(self, f)
+  local style = inserting and "InsertCursor" or off and "CursorOff" or "RollCursor"
+  if not under_place or selection or inserting or off then
+    roll:fill(cx, (self.top - self.pitch) * per, cw, per, nil, style)
   end
 end
 
@@ -1442,7 +1486,8 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   g.axis = axis.new(self.scroll, g.zoom)
   self.geometry = g
 
-  local sounding, chord = clips.sounding(self.beat)
+  local at_beat = timegrid.beat(self.tick - f.origin)
+  local sounding, chord = clips.sounding(at_beat)
   draw_title(self, buf, f, clip, c, ctx, chord)
   local lines = draw_ruler(self, buf, f, clip, c)
   local roll = buf:sub(g.keys, g.head, f.tw, g.lines)
@@ -1466,7 +1511,7 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   )
 
   -- The layers, back to front. Only what is on screen crosses over from the core.
-  local _, under_place, under_portion = self:note_at(self.pitch, self.beat)
+  local _, under_place, under_portion = self:note_at(self.pitch, at_beat)
   local scroll, top, rows, per = self.scroll, self.top, g.rows, g.per
   local ax = g.axis
   local L: Layer = {
@@ -1530,7 +1575,7 @@ function view:stamp(ctx: contracts.RenderContext): string
     {
       tostring(self.clip_id),
       self.pitch,
-      self.beat,
+      self.tick,
       tostring(self.top),
       self.scroll,
       tostring(self.length),
@@ -1544,9 +1589,28 @@ end
 
 -- The cursor ---------------------------------------------------------------------------
 
+--- Where the active clip starts, in ticks of the song: 0 with no clip.
+function view:origin(): integer
+  local clip = self:clip()
+  return clip and timegrid.tick(clip.start) or 0
+end
+
+--- The cursor in the roll's beats: from the start of the active clip.
+function view:beat(): number
+  return timegrid.beat(self.tick - self:origin())
+end
+
+--- The grid of the roll's time: the setting of the note editors
+--- (`paw.opt.note_grid`), with the meter and the swing of the song. Its
+--- lines start again at each bar of the song. The folds and the scope of
+--- the arrange view are not the roll's.
+function view:time_grid(): timegrid.Grid
+  return timegrid.window({note = true, bare = true})
+end
+
 --- Play the pitch under the cursor on the part of the clip it is in.
 function view:audition(pitch?: integer)
-  local portion = clips.target(self.beat)
+  local portion = clips.target(self:beat())
   if portion then
     portion.clip:part():play_note(pitch or self.pitch, opt.velocity, 180)
   end
@@ -1557,30 +1621,65 @@ function view:span(): number, number
   return clips.span()
 end
 
-function view:move(dbeat: number, dpitch: integer)
+--- The ticks of the song that the cursor can reach: the stretch of the
+--- clips edited. One step past the last note is the end of the clips, so
+--- that a selection can reach it.
+local function bounds(self: PianoRoll): integer, integer
+  local lo, hi = clips.span()
+  local origin = self:origin()
+  return origin + timegrid.tick(lo), origin + timegrid.tick(hi)
+end
+
+--- Put the cursor at the tick `at` of the song, in the stretch of the
+--- clips edited. `want` becomes `at`, also when the stretch stops the
+--- cursor before it (paw/motion.tl, rule 3).
+function view:set_tick(at: integer)
   if not self:clip() then
     return
   end
-  -- One step past the last is allowed, so that a selection can reach the end.
-  local lo, hi = self:span()
-  -- Whole steps of the grid count from its lines, so that no sum of
-  -- steps drifts off them (paw/cursor.tl `step`).
-  local grid = timegrid.step("note")
-  local steps = math.floor(dbeat / grid + 0.5)
-  local to = math.abs(dbeat - steps * grid) < grid * 1e-6 and paw.cursor.step(self.beat, steps, grid)
-    or self.beat + dbeat
-  self.beat = util.clamp(to, lo, hi)
-  local pitch = math.floor(util.clamp(self.pitch + dpitch, 0, 127))
-  if pitch ~= self.pitch then
-    self.pitch = pitch
-    self:audition()
-  end
+  at = timegrid.checked(at, "pianoroll.set_tick")
+  local lo, hi = bounds(self)
+  self.want = at
+  self.tick = math.floor(util.clamp(at, lo, hi))
   api.ui_redraw()
 end
 
+--- A grid motion (`h`, `l`): `count` lines of the roll's grid later
+--- (`dir` 1) or earlier (-1). From off the grid, the first step goes to
+--- the line next to the cursor.
+function view:move_time(dir: integer, count?: integer)
+  if self:clip() then
+    self:set_tick(motion.grid(dir, count or 1, self.tick, self:time_grid()))
+  end
+end
+
+--- A move by rows to `pitch`: the cursor goes back to the tick that the
+--- last move of time asked for, as far as the stretch of the clips lets
+--- it (paw/motion.tl, rule 3).
+function view:to_pitch(pitch: integer)
+  if not self:clip() then
+    return
+  end
+  local lo, hi = bounds(self)
+  self.tick = math.floor(util.clamp(self.want, lo, hi))
+  self.pitch = math.floor(util.clamp(pitch, 0, 127))
+  api.ui_redraw()
+end
+
+--- A move by rows (`j`, `k`): `dpitch` semitones up, or down. A new
+--- pitch sounds.
+function view:move_pitch(dpitch: integer)
+  local was = self.pitch
+  self:to_pitch(was + dpitch)
+  if self.pitch ~= was then
+    self:audition()
+  end
+end
+
 --- Put the cursor somewhere without sounding the pitch; nil leaves that
---- part of it where it is. Unlike `move` it can sit right at the end of the
---- clip, where a selection or a deletion may need to reach.
+--- part of it where it is. `beat` is in the roll's beats, and the cursor
+--- can sit right at the end of the clips, where a selection or a deletion
+--- may need to reach.
 function view:set(pitch?: integer, beat?: number)
   if not self:clip() then
     return
@@ -1589,8 +1688,7 @@ function view:set(pitch?: integer, beat?: number)
     self.pitch = math.floor(util.clamp(pitch, 0, 127))
   end
   if beat then
-    local lo, hi = self:span()
-    self.beat = util.clamp(beat, lo, hi)
+    self:set_tick(self:origin() + timegrid.tick(beat))
   end
   api.ui_redraw()
 end
@@ -1605,66 +1703,86 @@ function view:ordered(): {clips.Note}
   return clips.notes()
 end
 
---- Go to the next (`dir` 1) or previous (-1) note, wherever its pitch is.
-function view:to_note(dir: integer, count?: integer)
-  local notes = self:ordered()
-  for _ = 1, count or 1 do
-    local found: clips.Note
-    if dir > 0 then
-      for _, n in ipairs(notes) do
-        if n.start > self.beat + 1e-9 then
-          found = n
-          break
-        end
-      end
-    else
-      for i = #notes, 1, -1 do
-        if notes[i].start < self.beat - 1e-9 then
-          found = notes[i]
-          break
-        end
-      end
-    end
-    if not found then
-      -- Past the last note there is the end of the clips; before the first, their start.
-      if dir > 0 then
-        self:to_edge(-1)
-      else
-        self:set(nil, (self:span()))
-      end
-      return
-    end
-    self:set(found.pitch, found.start)
-  end
+--- The tick of the song of a beat of the roll.
+local function song_tick(self: PianoRoll, beat: number): integer
+  return self:origin() + timegrid.tick(beat)
 end
 
---- Go to where the note under the cursor ends, or else the next one to end.
-function view:to_note_end(count?: integer)
-  for _ = 1, count or 1 do
-    local best: clips.Note
-    for _, n in ipairs(self:ordered()) do
-      local finish = n.start + n.length
-      if finish > self.beat + 1e-9 and (not best or finish < best.start + best.length) then
-        best = n
-      end
+--- The first of `n` places in order whose `tick_of` is after `at`, or
+--- `n + 1`: a binary search, so that a motion on a long clip stays fast.
+local function first_after(n: integer, tick_of: function(integer): integer, at: integer): integer
+  local lo, hi = 1, n + 1
+  while lo < hi do
+    local mid = (lo + hi) // 2
+    if tick_of(mid) > at then
+      hi = mid
+    else
+      lo = mid + 1
     end
-    if not best then
-      return
-    end
-    self:set(best.pitch, best.start + best.length)
   end
+  return lo
+end
+
+--- Go to the exact start of the next (`dir` 1) or previous (-1) note,
+--- wherever its pitch is (paw/motion.tl, rule 2). In a chord, the lowest
+--- pitch going on, the highest going back.
+function view:to_note(dir: integer, count?: integer)
+  local notes = self:ordered()
+  local at = self.tick
+  local function start(i: integer): integer
+    return song_tick(self, notes[i].start)
+  end
+  local found: integer
+  for _ = 1, count or 1 do
+    local i = dir > 0 and first_after(#notes, start, at) or first_after(#notes, start, at - 1) - 1
+    if i < 1 or i > #notes then
+      break
+    end
+    found, at = i, start(i)
+  end
+  if not found then
+    -- Past the last note there is the end of the clips; before the first, their start.
+    if dir > 0 then
+      self:to_edge(-1)
+    else
+      self:set(nil, (self:span()))
+    end
+    return
+  end
+  self.pitch = notes[found].pitch
+  self:set_tick(at)
+end
+
+--- Go to the exact end of the note under the cursor, or else of the next
+--- one to end.
+function view:to_note_end(count?: integer)
+  local notes = self:ordered()
+  local ends: {integer} = {}
+  for i, n in ipairs(notes) do
+    ends[i] = song_tick(self, n.start + n.length)
+  end
+  local to = motion.object(ends, 1, count, self.tick)
+  if not to then
+    return
+  end
+  for i, n in ipairs(notes) do
+    if ends[i] == to then
+      self.pitch = n.pitch
+      break
+    end
+  end
+  self:set_tick(to)
 end
 
 --- Go `n` bars on, or back with a negative `n`, to where a bar starts.
 function view:to_bar(n: integer)
-  local clip = self:clip()
-  if not clip then
+  if not self:clip() then
     return
   end
-  local at = clip.start + self.beat
+  local at = timegrid.beat(self.tick)
   local bar = paw.time.bar_of(at)
   local to = n > 0 and bar + n or bar + n + (paw.tempo.is_bar_line(at) and 0 or 1)
-  self:set(nil, paw.time.bar_start(math.max(1, to)) - clip.start)
+  self:set_tick(timegrid.tick(paw.time.bar_start(math.max(1, to))))
 end
 
 --- Go to the first note (`dir` 1) or to the end of the clips (-1).
@@ -1684,7 +1802,8 @@ function view:to_edge(dir: integer)
   end
 end
 
---- Go to the pitch of the highest (`dir` 1) or lowest (-1) note.
+--- Go to the pitch of the highest (`dir` 1) or lowest (-1) note: a move
+--- by rows.
 function view:to_extreme(dir: integer)
   local best: integer
   for _, n in ipairs(self:ordered()) do
@@ -1693,17 +1812,17 @@ function view:to_extreme(dir: integer)
     end
   end
   if best then
-    self:set(best, nil)
+    self:to_pitch(best)
   end
 end
 
 -- Editing ------------------------------------------------------------------------------
 
---- Where the last paste left the cursor (`clip` and `beat`), where it
---- ended, and the project's edits then.
+--- Where the last paste left the cursor (`clip` and `tick`), where it
+--- ended in the roll's beats, and the project's edits then.
 local record LastPaste
   clip: integer
-  beat: number
+  tick: integer
   finish: number
   edits: integer
 end
@@ -1718,14 +1837,14 @@ function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
   if not clip then
     return
   end
-  local at = self.beat
+  local at = self:beat()
   if not before then
     local edits = project_edits("edits")
-    if last_paste and last_paste.clip == clip.id and last_paste.beat == at and last_paste.edits == edits then
+    if last_paste and last_paste.clip == clip.id and last_paste.tick == self.tick and last_paste.edits == edits then
       -- Pasting again right after a paste carries on where that one ended.
       at = last_paste.finish
     else
-      local note = self:note_at(self.pitch, self.beat)
+      local note = self:note_at(self.pitch, at)
       if note then
         at = note.start + note.length
       end
@@ -1744,7 +1863,7 @@ function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
     at = finish
   end
   self:set(nil, start)
-  last_paste = {clip = clip.id, beat = self.beat, finish = at, edits = project_edits("edits")}
+  last_paste = {clip = clip.id, tick = self.tick, finish = at, edits = project_edits("edits")}
 end
 
 -- The note length: what a click gives a note, and the step of step input.
@@ -1762,9 +1881,15 @@ end
 -- What modal editing works on: rows are pitches, which count upwards.
 view.grid = {
   down = -1,
-  get = function(): number, number return view.pitch, view.beat end,
+  get = function(): number, number return view.pitch, view:beat() end,
   set = function(row: number, col: number) view:set(row as integer, col) end,
   step = function(): number return timegrid.step("note") end,
+  cell = function(col: number): number
+    local origin = view:origin()
+    local _, to = motion.cell(origin + timegrid.tick(col), view:time_grid())
+    return timegrid.beat(to - origin)
+  end,
+  offset = function(): integer return motion.offset(view.tick, view:time_grid()) end,
   label = function(): string return timegrid.label("note") end,
   -- A selection takes in the note under its far end, as Vim's takes in the
   -- character under the cursor.
@@ -1792,16 +1917,15 @@ function view:toggle_note()
   if not self:clip() then
     return
   end
-  local _, place, portion = self:note_at(self.pitch, self.beat)
+  local beat = self:beat()
+  local _, place, portion = self:note_at(self.pitch, beat)
   if place then
     portion.clip:remove_note(place)
   else
-    portion = clips.target(self.beat)
+    portion = clips.target(beat)
+    local start = timegrid.beat(self.tick - timegrid.tick(portion.start))
     portion.clip:add_note(
-      view.new_note(
-        portion.clip,
-        {pitch = self.pitch, start = self.beat - portion.offset, length = self.length or timegrid.step("note")}
-      )
+      view.new_note(portion.clip, {pitch = self.pitch, start = start, length = self.length or timegrid.step("note")})
     )
     self:audition()
   end
@@ -1849,16 +1973,48 @@ local function describe_more(lines: contracts.Description, note: types.Note, por
   end
 end
 
+--- A number of beats in words: "1 beat", "0.5 beats".
+local function beats_text(beats: number): string
+  return string.format("%g beat%s", beats, beats == 1 and "" or "s")
+end
+
+--- Where a note starts, in bars, and how far after the line of the roll's
+--- grid before it: "starts at 2.2.40, +.15 beat after 2.2.25".
+local function start_text(self: PianoRoll, start: integer): string
+  local offset = motion.offset(start, self:time_grid())
+  local at = "  starts at " .. paw.time.format(timegrid.beat(start))
+  if offset == 0 then
+    return at .. ", on the grid"
+  end
+  return string.format(
+    "%s, %s %s after %s",
+    at,
+    statusline.offset_text(offset),
+    offset <= timegrid.TPQ and "beat" or "beats",
+    paw.time.format(timegrid.beat(start - offset))
+  )
+end
+
+--- How long a note is, as a note value and in beats, and how hard it is
+--- played: "1/8 note, 0.5 beats long, velocity 64".
+local function length_text(note: types.Note): string
+  local value = timegrid.note_text(note.length)
+  local beats = beats_text(note.length)
+  local long = value:find("^1/") and value .. " note, " .. beats or beats
+  return string.format("  %s long, velocity %d", long, note.velocity)
+end
+
 --- What `K` shows before the part: the note under the cursor.
 function view:describe(): contracts.Description
   local self = self as PianoRoll
-  local note, _, portion = self:note_at(self.pitch, self.beat)
+  local note, _, portion = self:note_at(self.pitch, self:beat())
   if not note then
     return nil
   end
   local lines: contracts.Description = {
     {text = "Note  " .. music.name(note.pitch), style = "Title"},
-    string.format("  from beat %g, %g beats long, velocity %d", note.start, note.length, note.velocity),
+    start_text(self, self:origin() + timegrid.tick(note.start)),
+    length_text(note),
   }
   -- A describer that says the articulation (an articulation map's name for
   -- it) says it instead of the attribute's plain words.
@@ -1888,7 +2044,7 @@ end
 --- Change the note under the cursor with `fn(note)`, the note's start in
 --- its own clip's beats, which it does not leave. Returns whether there was one.
 function view:change(fn: function(note: types.Note)): boolean
-  local _, place, portion = self:note_at(self.pitch, self.beat)
+  local _, place, portion = self:note_at(self.pitch, self:beat())
   if not place then
     return false
   end

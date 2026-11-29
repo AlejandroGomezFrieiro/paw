@@ -629,9 +629,9 @@ test("the piano roll opened in a scope shows the scope's clips, and $ stops at i
   end
   eq(parts.Cellos and not parts.Horns and not parts.Drums, true, "behind its notes: the cellos, not the rest")
   keys("$")
-  eq(clip.start + paw.ui.views:get("pianoroll").beat, to, "$ stops at the scope's end")
+  eq(clip.start + paw.ui.views:get("pianoroll"):beat(), to, "$ stops at the scope's end")
   keys("0")
-  eq(clip.start + paw.ui.views:get("pianoroll").beat >= from, true, "0 stays in it")
+  eq(clip.start + paw.ui.views:get("pianoroll"):beat() >= from, true, "0 stays in it")
   reset()
 end)
 

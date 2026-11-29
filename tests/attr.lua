@@ -478,7 +478,8 @@ test("a plugin an extension ships is found once its directory is added, plays at
   -- The piano roll writes them on its keys, and K says what is under the cursor.
   paw.ui.views:get("pianoroll"):edit(clip)
   local roll = paw.ui.views:get("pianoroll")
-  roll.pitch, roll.beat, roll.top = 30, 2, 30
+  roll:set(30, 2)
+  roll.top = 30
   local screen = table.concat(api.ui_snapshot(160, 50), "\n")
   -- The keyboard is 8 columns wide in a roll this wide: 7 for a name.
   eq(
@@ -488,7 +489,7 @@ test("a plugin an extension ships is found once its directory is added, plays at
   )
   roll.pitch = 26
   local said = roll:describe()
-  eq(said[3], "  the instrument calls this key Staccato", "K says so too")
+  eq(said[4], "  the instrument calls this key Staccato", "K says so too")
 end)
 
 test("the piano roll writes a note's articulation on it, and K names it", function()
@@ -497,11 +498,11 @@ test("the piano roll writes a note's articulation on it, and K names it", functi
   local clip = t:add_clip({ start = 0, length = 4, notes = { { pitch = "C4", start = 0, length = 2, attr = PIZZ } } })
   paw.ui.views:get("pianoroll"):edit(clip)
   local roll = paw.ui.views:get("pianoroll")
-  roll.pitch, roll.beat = 60, 0
+  roll:set(60, 0)
   local screen = table.concat(api.ui_snapshot(160, 50), "\n")
   eq(screen:find("pz", 1, true) ~= nil, true, "the tag on the note")
   local said = roll:describe()
-  eq(said[3], "  articulation: Pizzicato (11.A)", "K")
+  eq(said[4], "  articulation: Pizzicato (11.A)", "K")
   -- A window is sent the note named by it.
   api.scene_forget(0)
   api.scene_roles(0, { "note" })

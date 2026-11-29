@@ -265,7 +265,8 @@ test(
     local b = u:add_clip({ start = 2, length = 4, notes = { { pitch = 48, start = 0.5, length = 2 } } })
     paw.roll_clips.open({ a.id, b.id }, a.id)
     local roll = paw.ui.views:get("pianoroll")
-    roll.top, roll.scroll, roll.pitch, roll.beat = 70, 0, 64, 1.25
+    roll.top, roll.scroll = 70, 0
+    roll:set(64, 1.25)
     paw.frontend.act.select_note(a.id, 3, "only")
     -- Notes between cells at every zoom: a column a beat, two, five.
     for _, zoom in ipairs({ 1, 2, 5 }) do

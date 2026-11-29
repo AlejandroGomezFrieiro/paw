@@ -89,7 +89,7 @@ test("qf: ]q [q ]Q [Q go through a list from Lua, to each entry's place, stoppin
   keys("]q")
   local roll = paw.ui.views:get("pianoroll")
   eq(
-    paw.ui.focused .. " " .. tostring(roll.clip_id) .. " " .. roll.beat .. " " .. roll.pitch,
+    paw.ui.focused .. " " .. tostring(roll.clip_id) .. " " .. roll:beat() .. " " .. roll.pitch,
     "pianoroll " .. clip.id .. " 2 100",
     "a note's entry opens its clip in the piano roll, the cursor on it"
   )
@@ -329,7 +329,7 @@ test("qf: location lists are each window's own: :ldiag, :lopen below it, :lnext"
   eq(cur.view .. " " .. L.buf_of(cur).name, "qflist loclist " .. win.id, "its window shows that list")
   ex("lnext")
   eq(
-    paw.ui.focused .. " " .. roll.beat .. " " .. roll.pitch,
+    paw.ui.focused .. " " .. roll:beat() .. " " .. roll.pitch,
     "pianoroll 2 100",
     ":lnext from the list's window uses its list"
   )

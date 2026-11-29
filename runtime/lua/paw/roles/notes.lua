@@ -15,7 +15,9 @@ local role = paw.roles.define
 --- own pitch bend at its end, in semitones, from `bend_at` (0 to 1) of its
 --- length: a terminal ends the note with an arrow up or down, a window
 --- draws the line the pitch takes. A note on rows taller than one (the
---- piano roll's vertical zoom) fills them, its mark on the first.
+--- piano roll's vertical zoom) fills them, its mark on the first. A note
+--- that starts in the second half of its first cell (`late`) has a half
+--- block as its mark, so that a start off the grid shows.
 role("note", {
   props = {
     label = "string",
@@ -28,6 +30,7 @@ role("note", {
     ghost = "boolean",
     bend = "semitones",
     bend_at = "number 0..1",
+    late = "boolean",
   },
   cells = function(buf, p)
     local w = buf.width
@@ -36,7 +39,7 @@ role("note", {
       if w >= 4 and p.label then buf:text(1, 0, tostring(p.label):sub(1, w - 1), p.style) end
       return
     end
-    buf:text(0, 0, paw.draw.g.clip_start)
+    buf:text(0, 0, p.late and paw.draw.g.late_start or paw.draw.g.clip_start)
     local bent = p.bend and p.bend ~= 0 and w >= 2
     if w >= 4 and p.label then buf:text(1, 0, tostring(p.label):sub(1, w - (bent and 2 or 1))) end
     if bent then

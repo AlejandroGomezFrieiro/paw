@@ -213,7 +213,8 @@ test("the piano roll's controller strip is a strip under its cells, the moves ma
     controls = { { start = 1, type = "bend", value = 0.5 }, { start = 3, type = "bend", value = -0.5 } },
   })
   roll:edit(clip)
-  roll.top, roll.scroll, roll.pitch, roll.beat = 72, 0, 60, 0
+  roll.top, roll.scroll = 72, 0
+  roll:set(60, 0)
   local strip_view = require("paw.views.pianoroll_strip")
   strip_view.show("bend")
   T.after(function() strip_view.show(nil) end)

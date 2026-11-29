@@ -62,13 +62,13 @@ paw.ui.locator(
       if not id then
         return nil
       end
-      local n = api.clip_note_at(id, roll.pitch, roll.beat)
+      local n = api.clip_note_at(id, roll.pitch, roll:beat())
       if n and n.id then
         return A.location(A.note(id, n.id))
       end
-      return A.location(A.clip(id), {time = {roll.beat, roll.beat}, pitch = {roll.pitch, roll.pitch}})
+      return A.location(A.clip(id), {time = {roll:beat(), roll:beat()}, pitch = {roll.pitch, roll.pitch}})
     end,
-    position = function(): {number} return {roll.beat, 127 - roll.pitch} end,
+    position = function(): {number} return {roll:beat(), 127 - roll.pitch} end,
     place = function(location: Location, anywhere?: boolean): {number}
       local p = A.parse(location.uri)
       if not p or not p.clip or (p.kind ~= "clip" and p.kind ~= "note") then

@@ -26,7 +26,7 @@ function M.partner(of)
   if of == "pianoroll" then
     note = view:note()
   else
-    note = roll:note_at(roll.pitch, roll.beat)
+    note = roll:note_at(roll.pitch, roll:beat())
   end
   return note and note.id
 end

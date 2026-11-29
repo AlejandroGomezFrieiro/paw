@@ -26,6 +26,7 @@ local kernel = require("paw.events.kernel")
 local modifiers = require("paw.modifiers")
 local options = require("paw.options")
 local context = require("paw.roll_context")
+local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -45,13 +46,14 @@ options.define("roll_context", "all", {type = {"string", "table"}, values = {"al
 options.define("roll_context_max", 4000)
 
 --- The state of a window of the piano roll that this module reads and
---- keeps: the active clip, the cursor's beat and the scroll (both in the
---- roll's beats), the ids of the clips edited with the active one, and
---- the toggles over `roll_context` (part id -> shown or not). The roll
---- (paw/views/pianoroll.tl) is one; `edit` opens a clip in it alone.
+--- keeps: the active clip, the cursor (`tick`, a tick of the song), the
+--- scroll (in the roll's beats), the ids of the clips edited with the
+--- active one, and the toggles over `roll_context` (part id -> shown or
+--- not). The roll (paw/views/pianoroll.tl) is one; `edit` opens a clip in
+--- it alone.
 local interface Window
   clip_id: integer
-  beat: number
+  tick: integer
   scroll: number
   edited: {integer}
   context_shown: {integer: boolean}
@@ -371,8 +373,7 @@ function M.activate(id: integer)
   view.edited = list
   view.clip_id = id
   if old then
-    local by = old.start - new.start
-    view.beat, view.scroll = view.beat + by, view.scroll + by
+    view.scroll = view.scroll + old.start - new.start
   end
   paw.notify("editing " .. new.name .. (#list > 0 and string.format(" and %d more", #list) or ""))
   changed()
@@ -641,7 +642,7 @@ function M.step_part(n: integer, wrap?: boolean): boolean
     paw.notify(n > 0 and "the last part the roll shows" or "the first part the roll shows", "warn")
     return true
   end
-  local c = clip_of(list[to], a.start + view.beat)
+  local c = clip_of(list[to], timegrid.beat(view.tick))
   if c then
     M.activate(c.id)
   end

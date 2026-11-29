@@ -60,7 +60,7 @@ test(
     keys("<CR>")
     eq(paw.ui.views:get("pianoroll").clip_id, copy, "the roll is open on the copy")
     local roll = paw.ui.views:get("pianoroll")
-    roll.pitch, roll.beat = 72, 2
+    roll:set(72, 2)
     keys("<CR>")
     eq(counts(copy, riff.id), "5 5", "the note is in the copy and in the clip")
     keys("u")

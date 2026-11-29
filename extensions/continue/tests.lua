@@ -113,7 +113,7 @@ test("continue's suggestion is accepted with tab in insert mode as one undo step
       "60@0+1 62@1+1 64@2+1 67@3+1 62@4+1 64@5+1 65@6+1 69@7+1",
       "the sequence a step higher is written"
     )
-    eq(roll.beat, 8, "the cursor goes on after it, to enter more")
+    eq(roll:beat(), 8, "the cursor goes on after it, to enter more")
     eq(paw.keymap.mode, "i", "still entering notes")
     paw.keymap.feed("<Esc>")
     paw.undo()
