@@ -32,6 +32,7 @@ use paw_types::TempoMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use super::sections::Sections;
 use super::{Clip, ClipContent, Control, Id, Lane, MASTER_ID, Note, Notes, Project, SigChange, TempoChange, Part};
 
 mod adopt;
@@ -84,6 +85,12 @@ pub(crate) struct Nest {
     /// The nest folder outside the project that the nest was copied from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<PathBuf>,
+    /// The files of its `ext/` and `templates/`, as the project keeps its
+    /// own ([`Project::sections`]): a project folder made a nest keeps
+    /// them, and a nest made a project gives them back. A nest that
+    /// refers to a folder holds the folder's, which a save does not write.
+    #[serde(default, skip_serializing_if = "Sections::is_empty")]
+    pub sections: Sections,
 }
 
 /// The tempo of a nest's timeline.
@@ -681,6 +688,7 @@ pub(crate) mod tests {
                 meta: Map::new(),
                 source: None,
                 origin: None,
+                sections: Sections::default(),
             }),
         );
     }

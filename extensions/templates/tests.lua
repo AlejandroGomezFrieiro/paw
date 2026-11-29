@@ -205,7 +205,11 @@ test(
 
     fresh()
     local made = templates.load("Amped")
-    eq(#made:devices(), 2, "the devices come back")
+    local kinds = {}
+    for i, device in ipairs(made:devices()) do
+      kinds[i] = device.kind
+    end
+    eq(kinds, { "synth", "gain" }, "the devices come back, the one in the rack too, in their order")
     eq(#paw.chain.racks(), 0, "the project has no rack")
     eq(paw.chain.get(paw.chain.of({ part = made.id })), nil, "and the part has no chain that links one")
   end

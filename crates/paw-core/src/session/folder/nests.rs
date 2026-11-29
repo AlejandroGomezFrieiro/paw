@@ -7,6 +7,7 @@
 //! │   └── Bridge/
 //! │       ├── nest.toml       id, name, length, tempo, meter, kind, the order of its parts
 //! │       ├── meta.json       its markers and the data of extensions, if any
+//! │       ├── ext/, templates/ its sections, as the song's (`model/sections.rs`)
 //! │       ├── master/         its mix part, as a part folder
 //! │       └── parts/<name>/  its parts, as part folders
 //! └── unused/nests/<name>/    a nest that no clip places, as at save
@@ -82,7 +83,8 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// One nest's folder: `nest.toml`, `meta.json`, `master/`, `parts/`.
+    /// One nest's folder: `nest.toml`, `meta.json`, its sections,
+    /// `master/`, `parts/`.
     fn nest(&mut self, project: &Project, nest: &Nest, root: &Path) -> Result<()> {
         let parts = project
             .nest_parts(nest.id)
@@ -94,9 +96,9 @@ impl Writer<'_> {
         self.part(master, &root.join("master"))?;
         let mut head = serde_json::to_value(nest)?;
         let map = head.as_object_mut().context("a subproject")?;
-        // The master is the part in `master/`; the meta is `meta.json`.
         map.remove("master");
         map.remove("meta");
+        map.remove("sections");
         map.insert("parts".into(), json!(order));
         let head = to_toml(&head).context("a subproject")?;
         let mut text = toml::to_string_pretty(&head).context("writing nest.toml")?;
@@ -111,6 +113,9 @@ impl Writer<'_> {
                 root.join("meta.json"),
                 pretty(&Value::Object(nest.meta.clone())),
             );
+        }
+        for (path, bytes) in nest.sections.iter() {
+            self.layout.files.insert(root.join(path.as_str()), bytes.to_vec());
         }
         Ok(())
     }
@@ -155,18 +160,41 @@ pub(super) struct Reference {
     pub source: PathBuf,
 }
 
-/// Read the `nest.toml` and `meta.json` of each nest that `project.toml`
-/// lists, as the project's JSON has a nest, and add the entries of its
-/// parts, then of its master, to `entries`. A nest that refers to a
-/// project folder goes to `references`.
+/// The nests of a project folder as [`read_heads`] reads them.
+#[derive(Default)]
+pub(super) struct Heads {
+    /// Each nest's `nest.toml` and `meta.json`, as the project's JSON has
+    /// a nest.
+    pub heads: Vec<Value>,
+    /// The sections of each nest that has any, which
+    /// [`Heads::give_sections`] puts in the project once it is read.
+    pub sections: Vec<(NestId, Sections)>,
+}
+
+impl Heads {
+    /// Give each nest of `project` the sections read for it.
+    pub(super) fn give_sections(&mut self, project: &mut Project) {
+        for (id, sections) in std::mem::take(&mut self.sections) {
+            if let Some(nest) = project.nest_mut(id) {
+                nest.sections = sections;
+            }
+        }
+    }
+}
+
+/// Read the `nest.toml`, `meta.json` and sections of each nest that
+/// `project.toml` lists, and add the entries of its parts, then of its
+/// master, to `entries`. A nest that refers to a project folder goes to
+/// `references`.
 pub(super) fn read_heads(
     fs: &dyn ProjectFiles,
     dir: &Path,
     names: &[String],
     entries: &mut Vec<PartEntry>,
     references: &mut Vec<Reference>,
-) -> Result<Vec<Value>> {
-    let mut out = Vec::new();
+    problems: &mut Vec<String>,
+) -> Result<Heads> {
+    let mut out = Heads::default();
     for name in names {
         let root = Path::new("nests").join(name);
         let path = dir.join(&root).join(NEST_FILE);
@@ -187,9 +215,9 @@ pub(super) fn read_heads(
             references.push(Reference { id: NestId(id), name: name.to_string(), source: source.into() });
             continue;
         }
-        let order: Vec<String> = match map.remove("parts") {
+        let order: Vec<PartListEntry> = match map.remove("parts") {
             Some(v) => serde_json::from_value(v)
-                .with_context(|| format!("{}: parts is a list of folder names", path.display()))?,
+                .with_context(|| format!("{}: parts is a list of folder names and of {{ folder, id }} entries", path.display()))?,
             None => Vec::new(),
         };
         let meta_file = dir.join(&root).join("meta.json");
@@ -199,14 +227,19 @@ pub(super) fn read_heads(
             json!({})
         };
         map.insert("meta".into(), meta);
+        let sections = read_sections(fs, &dir.join(&root), problems)?;
+        if !sections.is_empty() {
+            out.sections.push((NestId(id), sections));
+        }
         entries.extend(order.iter().map(|t| PartEntry::of(t, &root, Some(id))));
         entries.push(PartEntry {
             folder: root.join("master"),
             outside: false,
             nest: Some(id),
             master: true,
+            id: None,
         });
-        out.push(head);
+        out.heads.push(head);
     }
     Ok(out)
 }
@@ -281,6 +314,7 @@ pub(super) fn tag_parts(nests: &mut [Value], entries: &[PartEntry], parts: &mut 
 mod tests {
     use super::*;
     use crate::model::nest::tests::{add_amp_with_a_rack, add_nest, nest_clip, song};
+    use crate::clock::ScheduleTime;
     use crate::model::{Note, NestId};
 
     fn scratch(name: &str) -> PathBuf {
@@ -452,6 +486,73 @@ mod tests {
         for d in [lib, dir] {
             let _ = std::fs::remove_dir_all(&d);
         }
+    }
+
+    /// The bytes of a section that are not text, as an extension may keep.
+    const STATE: [u8; 6] = [0, 159, 146, 150, 255, 10];
+
+    /// `ballad` with a section of an extension and a template in the song,
+    /// and a section of an extension in its nest Bridge.
+    fn ballad_with_sections() -> Project {
+        let mut p = ballad();
+        let section = |text: &str| RelPath::parse(text).expect("a section path");
+        p.sections.set(section("ext/score/state.bin"), Some(Arc::from(&STATE[..])));
+        p.sections.set(section("templates/export/mine.json"), Some(Arc::from(&b"{}\n"[..])));
+        let bridge = p.nest_mut(NestId(10)).expect("Bridge");
+        bridge.sections.set(section("ext/drums/map.bin"), Some(Arc::from(&STATE[1..])));
+        p
+    }
+
+    #[test]
+    fn a_subproject_folder_made_the_songs_own_keeps_its_sections_through_save_open_and_undo() {
+        let (lib, dir) = (scratch("sections-lib"), scratch("sections-song"));
+        save(&ballad_with_sections(), &lib);
+        let mut session = crate::session::folder::tests::a_session();
+        let id = session.nest_import(&lib).expect("imported");
+        let place = |p: &mut Project| {
+            let mut row = Part::new(p.max_id() + 1);
+            row.clips.push(nest_clip(p.max_id() + 2, id.0, 0.0, json!("master")));
+            p.parts.push(Arc::new(row));
+            Ok(())
+        };
+        session.doc.edit(place).expect("placed");
+        session.doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        let root = Path::new("nests").join(file_name(&session.doc.project.nest(id).expect("the subproject").name));
+        let referred = save(&session.doc.project, &dir);
+        assert!(!referred.files.keys().any(|f| f.starts_with(root.join("ext"))), "a reference writes no copy of the folder's sections");
+        session.nest_own(id).expect("owned");
+        session.doc.checkpoint(ScheduleTime::ZERO, 0.0);
+
+        let owned = save(&session.doc.project, &dir);
+
+        assert_eq!(std::fs::read(dir.join(&root).join("ext/score/state.bin")).expect("the section"), STATE);
+        assert_eq!(std::fs::read(dir.join(&root).join("templates/export/mine.json")).expect("the template"), b"{}\n");
+        assert_eq!(std::fs::read(dir.join("nests/Bridge/ext/drums/map.bin")).expect("the inner nest's section"), STATE[1..]);
+        let back = read(&Home::default(), &dir).expect("read back").project;
+        back.validate().expect("valid when read back");
+        let sections_of = |p: &Project, id: NestId| p.nest(id).map(|n| n.sections.clone());
+        assert_eq!(sections_of(&back, id), sections_of(&session.doc.project, id), "the song's copy has the folder's sections");
+        assert_eq!(layout(&back, &Value::Null, None, &dir, &Home::default()).expect("a layout").files, owned.files);
+        assert!(session.doc.undo(), "the own is one step");
+        assert_eq!(session.doc.project.nest(id).and_then(|n| n.source.as_deref()), Some(lib.as_path()), "it refers to the folder again");
+        assert_eq!(save(&session.doc.project, &dir).files, referred.files, "and writes only the reference");
+        assert_eq!(std::fs::read(lib.join("ext/score/state.bin")).expect("the folder's section"), STATE, "the folder keeps its files");
+        for d in [lib, dir] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn a_section_of_a_nest_whose_name_paw_cannot_keep_stays_where_it_is() {
+        let dir = scratch("sections-odd");
+        save(&ballad_with_sections(), &dir);
+        let odd = dir.join("nests/Bridge/ext/loose.bin");
+        std::fs::write(&odd, b"kept").expect("written");
+        let read = read(&Home::default(), &dir).expect("read");
+        assert!(read.problems.iter().any(|p| p.contains("ext/loose.bin")), "{:?}", read.problems);
+        save(&read.project, &dir);
+        assert_eq!(std::fs::read(&odd).expect("still there"), b"kept");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

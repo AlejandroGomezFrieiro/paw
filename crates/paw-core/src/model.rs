@@ -2009,6 +2009,15 @@ fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>) -> anyhow:
             bail!("{name} is routed to part {target}, which it cannot be");
         }
     }
+    if let Some(group) = t.parent.filter(|g| !parts.contains_key(g)) {
+        bail!("{name} is in the group {group}, which the project does not have");
+    }
+    for d in &t.devices {
+        let mut heard = d.sidechain.iter().chain(d.outputs.values());
+        if let Some(other) = heard.find(|p| !parts.contains_key(p)) {
+            bail!("device {} of {name} is routed to part {other}, which the project does not have", d.id);
+        }
+    }
     for s in &t.sends {
         check_range(&format!("a send level of {name}"), s.level, -120.0, 24.0)?;
     }
@@ -2192,6 +2201,35 @@ mod tests {
         assert_eq!((notes.len(), controls.len()), (1, 1));
         let saved = serde_json::to_string(&project).unwrap();
         assert!(!saved.contains("height"), "and is saved as it was: {saved}");
+    }
+
+    fn gain(id: Id) -> DeviceInst {
+        serde_json::from_value(serde_json::json!({ "id": id, "kind": "gain", "bypass": false, "params": {} })).unwrap()
+    }
+
+    #[test]
+    fn a_route_group_or_side_chain_to_a_part_the_project_does_not_have_is_refused() {
+        type BreakIt = fn(&mut Part);
+        let cases: [(&str, BreakIt); 4] = [
+            ("part 1 (Keys) is routed to part 9, which it cannot be", |t| t.sends.push(Send { target: 9, level: 0.0, pre: false })),
+            ("part 1 (Keys) is in the group 9, which the project does not have", |t| t.parent = Some(9)),
+            ("device 5 of part 1 (Keys) is routed to part 9, which the project does not have", |t| {
+                let mut device = gain(5);
+                device.sidechain = Some(9);
+                t.devices.push(Arc::new(device));
+            }),
+            ("device 5 of part 1 (Keys) is routed to part 9, which the project does not have", |t| {
+                let mut device = gain(5);
+                device.outputs.insert(2, 9);
+                t.devices.push(Arc::new(device));
+            }),
+        ];
+        for (want, break_it) in cases {
+            let mut project: Project = serde_json::from_str(OLD).unwrap();
+            break_it(Arc::make_mut(&mut project.parts[0]));
+            let error = project.validate().expect_err(want);
+            assert_eq!(error.to_string(), want);
+        }
     }
 
     #[test]

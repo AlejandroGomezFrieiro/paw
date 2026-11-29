@@ -224,6 +224,7 @@ impl Session {
             meta: Map::new(),
             source: None,
             origin: None,
+            sections: Default::default(),
         };
         if opts.own_row {
             self.save_own_row(&opts, nest, master, place)
