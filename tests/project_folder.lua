@@ -657,7 +657,7 @@ test(
     local dir, drums, clip = stems_project()
     local from = #paw.ui.messages
     steady(dir .. "/stems/kick.wav", 0.5)
-    T.until_(function() return loudest(clip) > 0.4 end, "the waveform of the new sound")
+    T.advance_until(function() return loudest(clip) > 0.4 end, "the waveform of the new sound", 3000)
     T.keys("j")
     eq(prompt(), "", "no question")
     eq(said_since(from), READ_AGAIN, "said once")
@@ -678,7 +678,7 @@ test("the sound file of a frozen part is read again when it changes, and the par
   T.near(engine_level(bus), 0.25, 0.01, "the engine plays the frozen file")
   local from = #paw.ui.messages
   steady(dir .. "/stems/bus.wav", 0.5)
-  T.until_(function() return said_since(from) ~= "" end, "paw to read the file again")
+  T.advance_until(function() return said_since(from) ~= "" end, "paw to read the file again", 3000)
   eq(said_since(from), "stems/bus.wav changed outside paw: read again", "said once")
   T.near(engine_level(bus), 0.5, 0.01, "the engine plays the new sound")
 end)
@@ -693,7 +693,7 @@ test("a sound file changed while the song plays is read again once, after the tr
   eq(said_since(from), "", "nothing said while the song plays")
   eq(loudest(clip) < 0.3, true, "the old sound while the song plays")
   T.keys("<leader><Space>")
-  T.until_(function() return loudest(clip) > 0.4 end, "the waveform of the new sound")
+  T.advance_until(function() return loudest(clip) > 0.4 end, "the waveform of the new sound", 3000)
   advance(1000)
   T.keys("j")
   eq(prompt(), "", "no question")

@@ -605,6 +605,7 @@ impl super::Session {
     fn read_files_again(&mut self, paths: Vec<PathBuf>) {
         let names: Vec<String> = paths.iter().map(|p| self.files_watch.name_of(p).display().to_string()).collect();
         self.doc.warnings.push(format!("{} changed outside paw: read again", super::media::listed(names.into_iter())));
+        self.doc.emit(E::changed());
         self.play_new_files(&paths);
         self.files_watch.read_again.extend(paths.iter().cloned());
         let changed = self.sources.check(paths.iter().map(PathBuf::as_path));
