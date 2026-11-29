@@ -4,7 +4,7 @@ title: 'Devices view: port views/inspector.lua to Teal'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-29T19:23:00Z'
+updated_date: '2026-11-29T19:25:00Z'
 labels:
   - agent:worker
 milestone: m-16
@@ -44,4 +44,6 @@ views/inspector.lua is still Lua. Port it to Teal after the macro and modulator 
 2026-11-29: a worker ports it on branch task-444-inspector-teal.
 
 2026-11-29: the worker reports the port done: inspector.tl with no any; contracts.tl gains HitAction fields key, bar, status and records ParamMark, PowerMark, BandMark (the pattern of ButtonMark and LabelMark). In review.
+
+2026-11-29 review: merge, no hard findings. The logic matches in each restructured place; the contracts.tl records describe props the roles already read, so no new contract. Merge checks run.
 <!-- SECTION:NOTES:END -->
