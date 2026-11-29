@@ -210,6 +210,83 @@ test("a MIDI file written and read again keeps its notes, controls, tempo map an
   eq(again.markers[1].text, "Verse", "the marker")
 end)
 
+local function key_bytes(delta, sharps, minor) return meta(delta, 0x59, string.char(sharps % 256, minor and 1 or 0)) end
+
+local function key_file()
+  return header(1, 2, 96)
+    .. track(meta(0, 0x03, "Conductor"), key_bytes(0, 2, false), key_bytes(384, -3, true), key_bytes(96, 0, false))
+    .. track(meta(0, 0x03, "Lead"), ev(0, 0x90, 60, 100), ev(96, 0x80, 60, 0))
+end
+
+test("a key signature is read with its sharps or flats and its mode", function()
+  local f = assert(smf.parse(key_file()))
+  local got = {}
+  for i, k in ipairs(f.keys) do
+    got[i] = k.tick .. ":" .. k.sharps .. ":" .. tostring(k.minor)
+  end
+  eq(got, { "0:2:false", "384:-3:true", "480:0:false" }, "each key signature")
+  eq(f.skipped["key signatures"], nil, "none is counted as left out")
+end)
+
+test("a key signature that has no mode byte is left out and counted", function()
+  local f = assert(smf.parse(header(0, 1, 96) .. track(meta(0, 0x59, string.char(1)), ev(0, 0x90, 60, 100))))
+  eq(#f.keys, 0, "no key")
+  eq(f.skipped["other meta events"], 1, "counted")
+end)
+
+test("a MIDI file with key signatures opens with them as key changes, and :import adds them at the start", function()
+  start()
+  local path = file("keys.mid", key_file())
+  smf.open(path)
+  local list = paw.harmony.key_changes()
+  eq(#list, 3, "three key changes")
+  eq(list[1].key, "D major", "two sharps")
+  eq(list[2].key, "C minor", "three flats, minor")
+  eq(list[3].key, "C major", "none")
+  near(list[2].beat, 4, 1e-9, "bar two")
+  start()
+  paw.harmony.set_key("A minor", 4)
+  paw.harmony.set_key("E minor", 8)
+  smf.import(path, { start = 4 })
+  list = paw.harmony.key_changes()
+  local names = {}
+  for i, k in ipairs(list) do
+    names[i] = k.beat .. " " .. k.key
+  end
+  eq(
+    names,
+    { "4 D major", "8 C minor", "9 C major" },
+    "the beats of the file from the start, and the one at 4 and 8 replaced"
+  )
+  paw.keymap.feed("u")
+end)
+
+test("key changes are written as key signatures and read back, in the files that paw makes", function()
+  start()
+  paw
+    .add_part({ name = "Lead" })
+    :add_clip({ start = 0, length = 4, notes = { { start = 0, length = 1, pitch = 60, velocity = 90 } } })
+  paw.harmony.set_key("Bb major", 0)
+  paw.harmony.set_key("F# minor", 4)
+  paw.harmony.set_key("D dorian", 6)
+  local path = T.scratch .. "/keys-out.mid"
+  smf.export(path)
+  local f = assert(smf.read(path))
+  local got = {}
+  for i, k in ipairs(f.keys) do
+    got[i] = k.tick .. ":" .. k.sharps .. ":" .. tostring(k.minor)
+  end
+  eq(got, { "0:-2:false", "3840:3:true" }, "the keys that are major or minor, at 960 ticks a beat")
+  eq(
+    smf.lost_text():find("1 key change", 1, true) ~= nil,
+    true,
+    "the dorian key is said to be left out: " .. tostring(smf.lost_text())
+  )
+  smf.open(path)
+  local list = paw.harmony.key_changes()
+  eq({ list[1].key, list[1].beat, list[2].key, list[2].beat }, { "Bb major", 0, "F# minor", 4 }, "the round trip")
+end)
+
 test("a lyric goes on the note at its tick or the next one, and the report names each moved or dropped", function()
   local f = assert(smf.parse(header(0, 1, 96) .. track(
     meta(0, 0x05, "a"),
