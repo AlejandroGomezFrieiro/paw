@@ -35,7 +35,7 @@ In the arrange view, on its lanes and in the piano roll, each key that moves in 
 | --- | --- |
 | `h` `l`, the arrows | The next line of the grid, or the line before. From a place between two lines, the first press goes to the line next to the cursor in that direction. |
 | `w` `b`, `0` `^` `$`, `gP`, markers, marks | The exact place of the thing, which can be between two lines. The end of a recorded take is often between two lines. |
-| `e` | The last line of the grid before the end of the clip or the note, or its start when it is shorter than one step. After an operator, the region ends at the exact end of the thing, so `de` and `ye` take the whole clip or note, as `de` takes the whole word in Vim. |
+| `e` | The last line of the grid before the end of the clip or the note, or its start when it is shorter than one step. After an operator, the region ends at the exact end of the thing, so `de` and `ye` take the whole clip or note, as `de` takes the whole word in Vim. On the last cell, `de` takes that cell. |
 | `j` `k` | The same time on the next or the previous row. When a scope, or the end of the clips in the piano roll, kept the cursor from the time that it was asked to go to, the next row gets that time back. |
 | `H` `L`, `>` `<` | A whole clip, point or note moves by grid steps, and it keeps its distance from the grid. |
 | `Alt-h` `Alt-l` | One edge goes to the next line of the grid, or the line before. |

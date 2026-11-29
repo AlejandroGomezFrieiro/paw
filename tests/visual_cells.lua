@@ -136,6 +136,29 @@ test("e stands on the last cell of the clip, and ve, de and ye take the whole cl
   T.check_keys(two, "deu", two, "u undoes it in one step")
 end)
 
+test("de on the last cell takes that cell, and de goes to the exact end off the grid", function()
+  T.start()
+  paw.opt.grid = 1
+  T.check_keys(
+    "part T\n clip a 0+4\n clip b 4+4\n cursor @7",
+    "de",
+    "part T\n clip a 0+4\n clip b 4+3\n cursor @7",
+    "de on the last cell of the last clip takes that cell"
+  )
+  T.check_keys(
+    "part T\n clip a 0+3.5\n clip b 3.75+4\n cursor @0",
+    "de",
+    "part T\n clip b 3.75+4\n cursor @0",
+    "de takes a clip to its exact end, between two lines"
+  )
+  T.check_keys(
+    "part T\n clip a 0+3.5\n clip b 3.75+4\n cursor @0",
+    "ved",
+    "part T\n clip b 4+3.75\n cursor @0",
+    "ve takes the cell of its last line: b starts inside it, so it is cut"
+  )
+end)
+
 test("E stands on the last cell of the bar, and v3E selects three bars", function()
   T.start()
   paw.opt.grid = 1
@@ -153,7 +176,19 @@ test("E stands on the last cell of the bar, and v3E selects three bars", functio
     "2E: the last beat of the next bar"
   )
   T.check_keys(four, "v3Ed", "part T\n clip d 12+4\n cursor @0", "v3E and d take exactly three bars")
+  T.check_keys(four, "d2E", "part T\n clip c 8+4\n clip d 12+4\n cursor @0", "d2E takes two bars")
   T.check_keys(four, "dE", "part T\n clip b 4+4\n clip c 8+4\n clip d 12+4\n cursor @0", "dE takes the bar")
+end)
+
+test("de takes the latest end of the notes that share a last cell", function()
+  T.start()
+  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, false
+  T.check_keys(
+    roll_fixture({ "60 0+0.9", "64 0+1", "62 0.95+0.05" }, "60@0"),
+    "de",
+    roll_fixture({}, "60@0"),
+    "the region ends at 1, so the note at 0.95 goes too"
+  )
 end)
 
 test("e in the piano roll stands on the last cell of the note, and ve and de take the whole note", function()

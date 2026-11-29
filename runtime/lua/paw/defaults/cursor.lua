@@ -84,11 +84,14 @@ command("cursor.clip_end", function(ctx)
     ticks[i] = cell.at
   end
   local to = motion.object(ticks, 1, ctx.count or 1)
-  if not to then return end
-  cursor.set_tick(to)
+  to = to or cursor.tick
+  local finish
   for _, cell in ipairs(cells) do
-    if cell.at == to then reach(cell.to) end
+    if cell.at == to then finish = math.max(finish or 0, cell.to) end
   end
+  if not finish then return end
+  cursor.set_tick(to)
+  reach(finish)
 end, { desc = "The last cell of the clip under the cursor, or of the next one" })
 command("cursor.bar_end", function(ctx)
   local function last_of(bar) return motion.grid(-1, 1, timegrid.tick(paw.time.bar_start(bar + 1))) end

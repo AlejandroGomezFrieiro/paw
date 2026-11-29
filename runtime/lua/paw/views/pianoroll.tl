@@ -1764,19 +1764,24 @@ function view:to_note_end(count?: integer)
     lasts[i] = math.max(song_tick(self, n.start), motion.grid(-1, 1, finish, self:time_grid()))
   end
   local to = motion.object(lasts, 1, count, self.tick)
-  if not to then
-    return
+  local staying = not to
+  if staying then
+    to = self.tick
   end
-  local note: clips.Note
+  local finish: number
   for i, n in ipairs(notes) do
-    if lasts[i] == to then
-      self.pitch = n.pitch
-      note = n
-      break
+    if lasts[i] == to and (not staying or n.pitch == self.pitch) then
+      if not finish and not staying then
+        self.pitch = n.pitch
+      end
+      finish = math.max(finish or 0, n.start + n.length)
     end
   end
+  if not finish then
+    return
+  end
   self:set_tick(to)
-  paw.keymap.reach = {at = self:beat(), to = note.start + note.length}
+  paw.keymap.reach = {at = self:beat(), to = finish}
 end
 
 --- Go `n` bars on, or back with a negative `n`, to where a bar starts.

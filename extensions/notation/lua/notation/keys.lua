@@ -583,10 +583,12 @@ keymap.classic("K", present(move(0, 7)), { view = "notation", desc = "Up an octa
 nmap("w", function(ctx) view:to_event(1, ctx.count) end, "Next note or rest", motion)
 nmap("b", function(ctx) view:to_event(-1, ctx.count) end, "Previous note or rest", motion)
 nmap("e", function(ctx)
+  local finish
   for _ = 1, ctx.count or 1 do
-    view:to_event_end()
+    finish = view:to_event_end() or finish
   end
-end, "End of this note, or the next", motion)
+  if finish then paw.keymap.reach = { at = view.beat, to = finish } end
+end, "The last cell of this note, or of the next", { motion = true, inclusive = true })
 nmap("W", function(ctx) view:to_bar(ctx.count or 1) end, "Next bar", motion)
 nmap("B", function(ctx) view:to_bar(-(ctx.count or 1)) end, "Previous bar", motion)
 nmap("0", function() view:set(nil, 0) end, "Start of the clip", motion)

@@ -142,15 +142,15 @@ local record Hint
   more: integer
 end
 
---- A text object that made the selection, to take in one more with the
---- same object again (`vic` then `ic`): where it was asked from, its
---- count, and where it left the cursor.
 --- Where an inclusive motion landed, and where the thing there ends.
 local record Reach
   at: number
   to: number
 end
 
+--- A text object that made the selection, to take in one more with the
+--- same object again (`vic` then `ic`): where it was asked from, its
+--- count, and where it left the cursor.
 local record VisualObject
   map: Map
   count: integer
@@ -1445,14 +1445,13 @@ local function run_for_operator(map: Map, ctx: Context, g: Grid)
       error(err, 0)
     end
     local r2, c2 = g.get()
-    if not map.linewise and r == r2 and c == c2 then
+    local reach = map.inclusive and M.reach and M.reach.at == c2 and M.reach or nil
+    if not (map.linewise or reach) and r == r2 and c == c2 then
       return
     end
     reg = region(r, c, r2, c2, map.linewise and "line" or "char")
     if map.inclusive then
-      local reach = M.reach
-      local finish = reach and reach.at == c2 and reach.to or g.cell and g.cell(c2) or c2 + g.step()
-      reg.c1 = math.max(reg.c1, finish)
+      reg.c1 = math.max(reg.c1, reach and reach.to or g.cell and g.cell(c2) or c2 + g.step())
     end
   end
   if not reg then
