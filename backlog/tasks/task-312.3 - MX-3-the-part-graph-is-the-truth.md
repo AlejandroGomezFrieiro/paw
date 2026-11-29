@@ -4,7 +4,7 @@ title: 'MX-3: the part graph is the truth'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-29T22:04:00Z'
+updated_date: '2026-11-29T23:40:00Z'
 labels:
   - agent:builder
   - mix
@@ -60,4 +60,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-29 review of the partial: merge, no hard findings (the saved format is the same, every reader goes through the head accessors, change detection holds). For the next branch: three places set a part id with no follow_id (save.rs:412, promote.rs:126, document/nests.rs:319), so a copy keeps the head id of its source; make Part::id private with set_id; a test that fails without follow_id; inserts and automation mode in the golden text; read accessors where chain_mut/devices_mut only test; inserts_mut's expect becomes an error before VCA or master heads. Merge checks run.
 
 2026-11-30: the first two steps are on main (25eae522); ADR 0070 accepted. A fresh builder continues on branch task-312.3-mx3b-graph-is-truth: the review findings first, then the rest of the criteria.
+
+2026-11-30 partial 2: the review findings of partial 1 fixed; step a1 (head roles and VCA control wires in the stored graph, made from the meta marks at load; API node_get, node_set with role, wire_add, wire_remove, part_get().graph, paw.graph; groups, vca, nest, mixer, query, snapshots, templates on it); step b (validate_mix refuses sound into a VCA and control wires from a non-VCA). Render gate identical, full suite 195/195. Behavior: a part with devices cannot become a VCA; an old VCA with pan, devices or an automation mode loses them at load. ADR 0073 proposed. Left: a2 (outputs, sends, MIDI output as wires), a3 (MASTER_ID), c (devices.chain), d (delete reference.rs and props.rs, docs). An opus review of partial 2 runs.
 <!-- SECTION:NOTES:END -->
