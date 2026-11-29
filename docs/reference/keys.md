@@ -23,7 +23,8 @@ A command is a count, an operator, and a motion or a text object, e.g., `3>ic`, 
 | `5\|` | bar 5 (also `:5`); in a scope with time, its bar 5 | |
 | `@19\|` | bar 19 of the song, also in a scope with its own bars (also `:@19`) | |
 | `gP` | cursor to the playhead | |
-| `]'` `['` | next marker or region, the one before | |
+| `]'` `['` | next mark, the one before (marks only) | |
+| `` ]` `` `` [` `` | next mark, the one before, on the part of the mark | |
 | `]r` `[r` | next region at the same level, the one before | |
 | `]z` `[z` | the next scope beside this window's scope, the one before (a region, a group, a part; `3]z` three on): [Scopes](narrowing.md) | |
 | `)` `(` | | next phrase, start of this phrase or the one before |
@@ -76,8 +77,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are strips, `j` `k` 
 | `]t` `[t` | the clip's next take, the one before | |
 | `zt` `zT` | show or hide the part's take lanes, the tempo lane under the ruler | |
 | `]` `[`, `\c` on a take lane | the next take, the one before, plays the piece under the cursor; the take of the lane plays over the selection or the piece | |
-| `g'` `g"` | put a marker at the cursor; go to one from a list | |
-| `gx` | remove the marker at the cursor; a right click on its name under the ruler has "Remove" | |
+| `g'a` `` g`a `` | go to mark a, and the jump list stays as it is | |
 | `gX` | remove the region that the cursor is in; its clips stay | |
 | `K` | describe what is under the cursor in a small float under it, and `K` again to move into the float; on a closed fold or in a scope, the fold or the scope first ([Scopes](narrowing.md#what-k-says-of-a-scope)) | the note |
 | `u` `<C-r>` | undo, redo (`3u`) | the same |
@@ -200,7 +200,7 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 | --- | --- |
 | `m` | a MIDI clip |
 | `a` | an automation point, on the lane row or on the volume |
-| `r` `'` | a region, a marker |
+| `r` `'` | a region, a mark |
 | `f` | a sound or MIDI file, which paw asks for |
 | `u` | a vocal clip (the utau extension) |
 | `3m` | three of them |
@@ -228,7 +228,7 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 | `a` | an articulation on the note, by name (with the articulations extension) |
 | `e` and a kind | a controller at the note: `em` modulation, `ee` expression, `eb` breath, `es` sustain, `e` and a number any; a count first is the value: `100em` |
 | `<C-n>` `<C-p>` `<C-e>` | suggest the next note or chord in place, the one before; put back |
-| `m` and a kind | a mark of the song at the note: `mk` a key change, `mt` a tempo, `ms` a time signature, `mr` a region to the end of the note, `m'` a marker |
+| `m` and a kind | a mark of the song at the note: `mk` a key change, `mt` a tempo, `ms` a time signature, `mr` a region to the end of the note, `m'` a mark with a name |
 | `<CR>` | keep it, draw the next where it ends (a note that starts there is taken) |
 | `<Space>` | keep it, draw the next after a step's rest |
 | `.` | keep it, draw it again after it (a count: more times) |
@@ -285,8 +285,10 @@ See [Snippets](snippets.md) and [Completion](completion.md).
 | `qa` … `q` | record keys into register a |
 | `q:` `q/` | edit the history of `:` or `/` in the [command-line window](cmdline.md#the-command-line-window), and `Enter` runs a line |
 | `@a` `@@` `@:` | play them, the last macro again, the last command line |
-| `ma` `'a` `''` | set mark a, go to it, back to before the jump |
-| `:delmarks a-d` `:delmarks!` | remove marks (letters, ranges); all lowercase ones |
+| `ma` `m<CR>` | set mark a at the cursor; name the mark at the cursor |
+| `'a` `` `a `` `''` | go to the beat of mark a, to its beat and part, back to before the jump |
+| `:mark Solo kind=cue` | put or change the mark at the cursor |
+| `:delmarks a-d Solo` `:delmarks!` | remove marks (letters, ranges, names); all lowercase ones |
 | `<C-o>` `<C-i>` | back, forward through jumps |
 | `g;` `g,` | back, forward through the places the project was edited |
 | `` `. `` `'.` | the place of the last edit |
@@ -315,14 +317,14 @@ After the leader, the first key is a domain, and the next key is what to do in i
 | c: clip (A) | `<Space>cf` fade the clip in and out; `<Space>cl` put a linked copy after the clip; `<Space>cu` take the clip out of its link |
 | d: devices | `<Space>dd` show or hide the device panel; `<Space>da` add a device; in I, `<Space>dw` save a preset and `<Space>dW` make it the default |
 | e: export | `<Space>em` the mix, `<Space>es` the stems, `<Space>et` the parts, `<Space>er` the regions, `<Space>ep` a preset from a list, `<Space>ee` the last export again; in visual mode, for the selection (see [Export](export.md#export)) |
-| f: find | `<Space>ff` files, `<Space>fg` any text, `<Space>fk` keys, `<Space>fc` clips, `<Space>fr` regions, `<Space>fm` markers, `<Space>ft` parts, `<Space>fd` the devices of the part, `<Space>fn` notes, `<Space>fa` audio files, `<Space>f:` commands, and more: [Pickers](pickers.md) |
+| f: find | `<Space>ff` files, `<Space>fg` any text, `<Space>fk` keys, `<Space>fc` clips, `<Space>fr` regions, `<Space>f'` marks, `<Space>ft` parts, `<Space>fd` the devices of the part, `<Space>fn` notes, `<Space>fa` audio files, `<Space>f:` commands, and more: [Pickers](pickers.md) |
 | g: versions (projdiff) | `<Space>gd` what changed since the save, `<Space>gm` settle merge conflicts, `<Space>gs` keep a snapshot |
 | h: tutor | `<Space>hh` a hint, `<Space>hn` the next step, `<Space>hr` start again, `<Space>hl` the lessons, `<Space>hq` leave |
 | l: language servers | `<Space>la` fixes and actions, `<Space>ll` what they say about what is under the cursor, `<Space>li` the servers; with MIDI LSP, `<Space>lD` every problem and `<Space>lR` its rules |
 | m: mix | `<Space>mm` show or hide the mixer; with mixdiag, `<Space>ma` measure the mix, `<Space>mx` the findings, `<Space>mr` the report, and more |
 | n: notation | `<Space>nn` the clip as notation, `<Space>ns` every part as a score, `<Space>nc` the pages, `<Space>ne` `<Space>nE` export MusicXML, PDF |
 | p: project | `<Space>pr` recent projects; with undotree, `<Space>pu` the undo tree, `<Space>pc` `<Space>pC` write and list checkpoints, `<Space>pa` `<Space>pb` `<Space>pB` mark A, switch A and B, forget them, `<Space>pn` name the state, `<Space>p.` what the last step changed |
-| r: markers and regions | `<Space>rm` add a marker, `<Space>rn` make a region, `<Space>rx` remove the marker, `<Space>rX` remove the region, `<Space>rl` loop the region |
+| r: marks and regions | `<Space>rm` name the mark at the cursor, `<Space>re` edit the marks as text, `<Space>rn` make a region, `<Space>rx` remove the mark, `<Space>rX` remove the region, `<Space>rl` loop the region |
 | t: parts (A) | `<Space>ts` send, `<Space>to` output, `<Space>tf` `<Space>tF` freeze, unfreeze the part or the selected parts, `<Space>tg` `<Space>tG` make a group, remove the part from its group, `<Space>tv` a new VCA, `<Space>ta` `<Space>tr` add to a VCA, remove from it, `<Space>tx` remove the VCA, `<Space>tl` link the faders, `<Space>tb` bounce to audio |
 | T: tempo and transport | `<Space>Tt` tap the tempo, `<Space>Tm` the metronome, `<Space>Tc` the count-in |
 | u: utau | `<Space>ut` add a vocal part, `<Space>uv` make the part vocal, `<Space>us` the singer, `<Space>ue` the vocal editor, `<Space>ul` the lyric sheet, `<Space>ur` render again, `<Space>uf` `<Space>uF` freeze, unfreeze, `<Space>uo` OpenUtau, `<Space>ui` the engine |
@@ -354,7 +356,7 @@ After the leader, the first key is a domain, and the next key is what to do in i
 | `/` `n` `N` `*` | find a clip or part by name (in R a pitch: `/c4`); next, previous; next with this name |
 | `<Space>f:` | pick a command |
 | `<Space>fk` `<Space>ft` `<Space>fc` `<Space>fd` | pick a key, part, clip, device of the part |
-| `<Space>fm` `<Space>fr` `<Space>f'` `<Space>f"` | markers, regions, marks, registers |
+| `<Space>fr` `<Space>f'` `<Space>f"` | regions, marks, registers |
 | `<Space>fl` `<Space>ff` `<Space>fo` `<Space>fp` `<Space>f.` | messages, files, options, every picker, the last picker |
 | `<Space>fh` `<Space>fg` `<Space>fn` `<Space>fa` | help tags, any text in the project, notes (pitch, lyric, articulation), audio files |
 | `<Space>da` | a device to add to the part |
@@ -409,13 +411,13 @@ Stop half way through a sequence and the keys that can follow are listed.
 
 ## Edit lists as text (`:e paw://parts`)
 
-The parts, sends, the devices of a part and the markers show as lines of text (`paw://parts`, `paw://sends`, `paw://part/2/devices`, `paw://markers`). Every motion, operator, count, register, selection and `.` works on the text as in Vim, and nothing changes in the project until `:w`.
+The parts, sends, the devices of a part and the marks show as lines of text (`paw://parts`, `paw://sends`, `paw://part/2/devices`, `paw://marks`). Every motion, operator, count, register, selection and `.` works on the text as in Vim, and nothing changes in the project until `:w`.
 
 | Keys | |
 | --- | --- |
 | `cw` `cif` | change the name, change the value of the field under the cursor (`af` the whole field) |
 | `dd`, `yy` `p`, `dd` `p` | delete; copy (a part with its devices and clips); move down |
-| `o` `O` | a new line: a new part, device or marker (`Tab` types the space between fields) |
+| `o` `O` | a new line: a new part, device or mark (`Tab` types the space between fields) |
 | `<C-a>` `<C-x>` | add, take 1 (or the count) from the number under or after the cursor |
 | `rM` `rS` `rR` `r-` | on a part's flags: mute, solo, arm, or not |
 | `<C-v>` `I` `A` `r` | in a block: type before or after it on every line, replace it |
@@ -423,7 +425,7 @@ The parts, sends, the devices of a part and the markers show as lines of text (`
 | `:w` | show what will change; `y` or `<CR>` applies it as one undo step, `n` returns to the buffer |
 | `:e` | with `!` (`:e!`), throw the changes away and read again; `:w!` applies over changes made elsewhere since |
 | `:sort` | sort the lines (`!` reversed, `n` by number); over ranges of lines too: `:%s/a/b/g`, `:2,4d`, `:m 0` |
-| `<CR>` `-` | a part's devices, a device in the panel, go to a marker; back up to the parts |
+| `<CR>` `-` | a part's devices, a device in the panel, go to a mark; back up to the parts |
 | `<C-w>f` | the buffer in a window of its own, in the graphical frontend (as in a curve) |
 
 

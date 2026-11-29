@@ -210,7 +210,7 @@ test("stems and regions are rendered to a lossy format too", function()
   api.engine_restart({})
   T.tone("Lead", 4)
   paw.project.tempo = 120
-  paw.markers.add(0, "Intro", { length = 2 })
+  paw.regions.add(0, 2, "Intro")
   local dir = fresh_dir("stems")
   paw.export.run(paw.export.plan(dir .. "/ each=part format=ogg tail=0 wait=true"))
   eq(names(dir), "Lead.ogg", "a stem is an Ogg file")

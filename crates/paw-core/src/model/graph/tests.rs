@@ -32,7 +32,10 @@ fn head(project: &Project, id: Id) -> Node {
 }
 
 fn strip(node: &Node) -> &Strip {
-    node.body.strip().unwrap()
+    match &node.body {
+        Body::Strip(strip) | Body::Bus(strip) | Body::Master(strip) => strip,
+        other => panic!("not a strip: {other:?}"),
+    }
 }
 
 fn node_end(id: NodeId, port: Option<Port>) -> PortRef {

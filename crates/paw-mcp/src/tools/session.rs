@@ -14,14 +14,14 @@ pub(super) fn tools() -> Vec<Tool> {
         Tool {
             name: "transport",
             title: "Play, stop, seek, loop",
-            description: "Control playback: play, stop, move the playhead, set and toggle the loop (by position, or `loop_marker` to loop a region, or a marker up to the next marker), the metronome. Playback is heard on paw's audio device (nothing with the null backend); to check how something sounds, use render instead. Not part of undo.".into(),
+            description: "Control playback: play, stop, move the playhead, set and toggle the loop (by position, or `loop_region` to loop a region, or a mark up to the next mark), the metronome. Playback is heard on paw's audio device (nothing with the null backend); to check how something sounds, use render instead. Not part of undo.".into(),
             schema: obj(json!({
                 "action": {"type": "string", "enum": ["play", "stop"], "description": "Start or stop playback (after the other settings are applied)"},
                 "position": position("Move the playhead here"),
                 "loop": {"type": "boolean", "description": "Turn looping on or off"},
                 "loop_start": position("Loop start"),
                 "loop_end": position("Loop end"),
-                "loop_marker": marker_ref("Loop this region (or the stretch from this marker to the next), and turn looping on"),
+                "loop_region": place_ref("Loop this region (or the stretch from this mark to the next), and turn looping on"),
                 "metronome": {"type": "boolean", "description": "Metronome on or off"}
             }), &[]),
             effect: Effect::Changes,

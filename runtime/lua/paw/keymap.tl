@@ -350,10 +350,12 @@ local record M
   jump: function(n: integer)
   change: function(n: integer)
   changes: function(view?: string): marks.Places
-  mark: function(name: string)
+  jumps: function(view?: string): marks.Places
   goto_mark: function(name: string)
-  delmarks: function(spec: string, all?: boolean): integer, string
-  marks: function(view?: string): {string: marks.Place}
+  --- The grid of the focused view, or nil when it has none.
+  grid: function(): contracts.Grid
+  set_auto: function(name: string, place: marks.Place)
+  auto: function(name: string): marks.Place
   shada_project: function(): marks.ProjectPlaces
   shada_set_project: function(data: marks.ProjectPlaces)
   scopes: function(): {string}
@@ -374,7 +376,8 @@ M.record, M.recording, M.play = registers.record, registers.recording, registers
 
 -- The marks and the lists of places (paw/keymap/marks.tl).
 M.push_jump, M.jump, M.change, M.changes = marks.push_jump, marks.jump, marks.change, marks.changes
-M.mark, M.goto_mark, M.delmarks, M.marks = marks.mark, marks.goto_mark, marks.delmarks, marks.marks
+M.jumps, M.grid = marks.jumps, marks.grid
+M.goto_mark, M.set_auto, M.auto = marks.goto_mark, marks.set_auto, marks.auto
 M.shada_project, M.shada_set_project = marks.shada_project, marks.shada_set_project
 
 local opt = options.opt
@@ -1092,6 +1095,22 @@ local function closed(v: Visual, row: number, col: number): Visual
   }
 end
 
+--- Set the automatic marks `first` and `last` (`[` and `]`, `<` and `>`)
+--- to beats `c0` and `c1`, in a view whose columns are beats of the
+--- timeline. The project does not keep them.
+local function remember(first: string, last: string, c0: number, c1: number)
+  local g = grid()
+  if not (g and g.time and c0) then
+    return
+  end
+  local part = g.part and g.part()
+  local origin = g.origin and g.origin() or 0
+  marks.set_auto(first, {beat = origin + math.min(c0, c1 or c0), part = part})
+  if last then
+    marks.set_auto(last, {beat = origin + math.max(c0, c1 or c0), part = part})
+  end
+end
+
 --- Change mode, and say so (`mode.changed`), but ask for no frame. True
 --- when the mode changed.
 local function change_mode(mode: Mode): boolean
@@ -1104,6 +1123,7 @@ local function change_mode(mode: Mode): boolean
     if g and M.visual.view == paw.ui.focused then
       local row, col = g.get()
       M.last_visual = closed(M.visual, row, col)
+      remember("<", ">", M.visual.col, col)
     end
     M.visual = nil
   end
@@ -1127,6 +1147,11 @@ local function change_mode(mode: Mode): boolean
   M.mode = mode
   events.emit(M.mode_changed, {mode = mode, old = old})
   if old == "i" then
+    local g = grid()
+    if g then
+      local _, col = g.get()
+      remember("^", nil, col, nil)
+    end
     left_insert = {undo = insert_undo, key = key_serial}
     insert_undo = nil
   end
@@ -1463,6 +1488,7 @@ local function run_for_operator(map: Map, ctx: Context, g: Grid)
   else
     g.set(r, reg.c0)
   end
+  remember("[", "]", reg.c0, reg.c1)
   o.map.operator(reg, ctx)
 end
 
@@ -1484,6 +1510,7 @@ local function run_operator(map: Map, ctx: Context, g: Grid)
     else
       g.set(first_row(g, reg), reg.c0)
     end
+    remember("[", "]", reg.c0, reg.c1)
     return map.operator(reg, ctx)
   end
   if not g then
@@ -1817,6 +1844,7 @@ local function command_start(key: string): boolean
     if o.map.desc then
       api.undo_label(o.map.desc)
     end
+    remember("[", "]", reg.c0, reg.c1)
     o.map.operator(reg, {count = n, op_count = o.count, register = o.register, keys = o.map.lhs .. key})
     return true
   end

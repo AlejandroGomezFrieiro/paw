@@ -80,7 +80,7 @@ local function screen() return table.concat(api.ui_snapshot(120, 40), "\n") end
 --- what is typed in the test is what the learner is told to type.
 local function said(step, key)
   local text = step.say .. " " .. (step.hint or "")
-  return text:find("`" .. key .. "`", 1, true) ~= nil
+  return text:find("`" .. key .. "`", 1, true) ~= nil or text:find("`` " .. key .. " ``", 1, true) ~= nil
 end
 
 local function play_lesson(tutor, n)
@@ -533,7 +533,7 @@ test("tutor: every key in docs/reference/keys.md is a key paw has", function()
         local keys = table.concat(keymap.parse(map.lhs))
         known[keys] = true
         if map.operator and mode == "n" then operators[#operators + 1] = keymap.parse(map.lhs) end
-        if map.char then chars[keymap.parse(map.lhs)[1]] = true end
+        if map.char then chars[keys] = true end
       end
     end
   end
@@ -541,7 +541,7 @@ test("tutor: every key in docs/reference/keys.md is a key paw has", function()
     local keys = keymap.parse(token)
     local text = table.concat(keys)
     if known[text] then return true end
-    if #keys == 2 and chars[keys[1]] then return true end -- `ma`, `'a`, `@a`, `qa`
+    if #keys >= 2 and chars[table.concat(keys, "", 1, #keys - 1)] then return true end -- `ma`, `'a`, `g'a`, `qa`
     -- `@19|`: the key after `@` reads a bar, then `|`.
     local bar = text:match("^@%d+(.+)$")
     if bar and known[bar] then return true end

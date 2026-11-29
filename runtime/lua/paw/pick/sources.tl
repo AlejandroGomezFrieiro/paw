@@ -24,6 +24,7 @@ local type MidifileModule = require("paw.midifile")
 local type MusicModule = require("paw.music")
 local type AddressModule = require("paw.address")
 local type FrontendModule = require("paw.frontend")
+local type MarksModule = require("paw.marks")
 
 local opt = options.opt
 
@@ -126,6 +127,7 @@ local record Paw is partial.Paw
   scope: Scope
   panes: PanesModule
   fx: Fx
+  marks: MarksModule
   open: function(path: string)
   state: {string: util.Data}
 end
@@ -178,12 +180,8 @@ local record DeviceLine
   bypass: boolean
 end
 
---- A mark: its name, its view and where it is.
-local record MarkLine
-  name: string
-  view: string
-  where: string
-end
+--- A mark of the song or of a subproject, as `paw.marks.list` gives it.
+local type MarkLine = MarksModule.Mark
 
 --- A register: its name and what it holds.
 local record RegisterLine
@@ -1062,35 +1060,23 @@ local function make(pick: Pick): Sources
     desc = "Go to a mark",
     title = "Marks",
     empty = "No marks. `ma` sets mark a at the cursor.",
-    items = function(): {MarkLine}
-      local out: {MarkLine} = {}
-      for _, view in ipairs({"arrange", "pianoroll"}) do
-        local list = keymap.marks(view)
-        local names: {string} = {}
-        for name in pairs(list) do
-          names[#names + 1] = name
-        end
-        table.sort(names)
-        for _, name in ipairs(names) do
-          local pos = list[name]
-          local where: string
-          if view == "arrange" then
-            local ok, t = pcall(api.part_get, pos.part) as (boolean, types.Part)
-            where = paw.time.format(pos.beat) .. "  " .. (ok and t.name or "(part gone)")
-          else
-            where = paw.music.name(math.floor(pos[1] as number)) .. "  beat " .. (pos[2] as number) + 1
-          end
-          out[#out + 1] = {name = name, view = view, where = where}
-        end
+    items = function(): {MarkLine} return paw.marks.list({all = true}) end,
+    format = function(m: MarkLine): string
+      local where = paw.time.format(m.beat)
+      if m.nest then
+        local ok, n = pcall(api.nest_get, m.nest) as (boolean, types.Nest)
+        where = where .. "  in ⧉" .. (ok and n.name or "?")
       end
-      return out
+      return string.format("%-20s %s", paw.marks.label(m), where)
     end,
-    format = function(m: MarkLine): string return string.format("%s  %-10s %s", m.name, m.view, m.where) end,
-    on_choose = function(m: MarkLine)
-      if paw.ui.focused ~= m.view then
-        paw.ui.focus(m.view)
+    primary = function(m: MarkLine): string return paw.marks.label(m) end,
+    search = function(m: MarkLine): string return paw.marks.label(m) .. " " .. (m.note or "") end,
+    on_choose = function(m: MarkLine) paw.marks.jump(m.id, true, m.nest or 0) end,
+    delete = function(list: {MarkLine})
+      api.undo_label("Remove marks")
+      for _, m in ipairs(list) do
+        paw.marks.remove(m.id, m.nest or 0)
       end
-      keymap.goto_mark(m.name)
     end,
   }
   S.marks = marks

@@ -1135,6 +1135,8 @@ local function import_markers(m: Element)
     local len = comment and tonumber(comment:match("^paw region: ([%d.]+) beats$"))
     if len then
       marker.length = len
+    elseif comment and comment ~= "" then
+      marker.note = comment
     end
     list[#list + 1] = marker
   end

@@ -106,7 +106,7 @@ days[1] = function(E)
   E:act({ name = "draw a second bar of lead, and undo it", keys = keys, focus = "arrange" })
   E:act({
     name = "mark the intro",
-    keys = { "<Esc>", "1|", ":marker Intro<CR>" },
+    keys = { "<Esc>", "1|", ":mark Intro<CR>" },
     says = "Intro",
     apply = function(m) m.markers[#m.markers + 1] = { name = "Intro", beat = 0 } end,
   })
@@ -284,7 +284,7 @@ days[3] = function(E)
   })
   E:act({
     name = "mark the chorale",
-    keys = { "<Esc>", "3|", ":marker Chorale<CR>" },
+    keys = { "<Esc>", "3|", ":mark Chorale<CR>" },
     says = "Chorale",
     apply = function(m) m.markers[#m.markers + 1] = { name = "Chorale", beat = 8 } end,
   })
@@ -517,8 +517,8 @@ days[7] = function(E)
   })
   local bar = r.int(4, 6)
   E:act({
-    name = "a marker for the bridge, named when asked",
-    keys = add(E.go(1, bar), "g'", "Bridge<CR>"),
+    name = "a mark for the bridge, named when asked",
+    keys = add(E.go(1, bar), "m<CR>", "Bridge<CR>"),
     apply = function(m)
       m.markers[#m.markers + 1] = { name = "Bridge", beat = (bar - 1) * 4 }
       table.sort(m.markers, M.marker_order)
@@ -581,8 +581,8 @@ days[9] = function(E)
     end,
   })
   E:act({
-    name = "go to the bridge with the marker picker",
-    keys = { "<Esc>", "<Space>fm", "Bridge<CR>" },
+    name = "go to the bridge with the mark picker",
+    keys = { "<Esc>", "<Space>f'", "Bridge<CR>" },
     focus = "arrange",
     check = function(self)
       local want = 0

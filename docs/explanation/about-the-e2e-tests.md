@@ -44,7 +44,7 @@ parts cannot cover.
 ### A reference model for the data of the project
 
 `tests/e2e/model.lua` is a small model of a project. It holds the tempo,
-the markers and the regions. For each part, it holds the name, color,
+the marks and the regions. For each part, it holds the name, color,
 volume, pan, mute, solo, devices, sends, clips, notes and the points of its
 automation lanes. Each action of a scenario gives two things:
 
@@ -137,15 +137,15 @@ The scenario `song` has 14 days:
 
 | Day | The work |
 | --- | --- |
-| 1 | A sketch: a tempo, a lead and a bass drawn, a bar drawn and undone, a marker, the mixer and the help. |
+| 1 | A sketch: a tempo, a lead and a bass drawn, a bar drawn and undone, a mark, the mixer and the help. |
 | 2 | Material from outside: a public-domain MIDI file and a CC0 sample, synths, names, colors, a repeated bar, levels. |
 | 3 | A first mix: a reverb part with sends, pan and level in the mixer, a faster tempo, exports as WAV and MIDI. |
 | 4 | The piano roll: a transpose tried, undone and tried again, the velocity, a quantize, the bass an octave down. |
 | 5 | A take played on the test MIDI port of the null backend, recorded from bar 5 and quantized to the beat. |
 | 6 | Automation: volume points typed with `:lane.add` and `A`, a pan lane, a solo tried in the mixer. |
-| 7 | A time stretch of the sample, a region over a loop, a marker named when asked. |
+| 7 | A time stretch of the sample, a region over a loop, a mark named with `m Enter`. |
 | 8 | A voice deleted and brought back with `u`, another deleted for good. |
-| 9 | The files buffer puts the sample on a new part. The pickers find a part and a marker. |
+| 9 | The files buffer puts the sample on a new part. The pickers find a part and a mark. |
 | 10 | The undo tree: two ideas on two branches, `g-` to the first. |
 | 11 | `:media.collect`, and a stem for each part. |
 | 12 | Rework: a new bass, a bar of lead deleted, a slower tempo. |

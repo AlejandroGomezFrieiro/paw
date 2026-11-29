@@ -491,7 +491,7 @@ one too: `tempo`, `meter`, `key`, `clef`, `bar`, `rehearsal`, `chord`,
 | `:notation.tech pizz.` | a playing technique, written: `pizz.`, `arco`, `con sord.`, `off` |
 | `:notation.bar :\|` | a barline at the cursor or the range's end: `\|\|`, `\|.`, `\|:`, `:\|`, `:\|:`; endings `1.` `2.` over the range; `off` |
 | `:notation.meter 6/8` | the time signature from the cursor's bar, the music written again in its bars (`3+3+2/8`, `C`) |
-| `:notation.rehearsal` | a rehearsal mark at the cursor's bar (the next letter), and a song marker |
+| `:notation.rehearsal` | a rehearsal mark at the cursor's bar (the next letter), and a mark of the song with that name |
 | `:notation.chord Cmaj7` | a chord symbol at the cursor (`G/B`, `N.C.`, `off`) |
 | `:notation.lyric la-` | a syllable under the note at the cursor; `verse=2` for the second verse |
 | `:notation.interval 3` | a note an interval above (`-6` below, `m3`) each chord of the range |
@@ -564,7 +564,7 @@ last popover again, with what you typed in it.
 | `\C` | clef | `treble`, `bass`, `alto`, `tenor`, `treble8`, `bass8` | a clef change at the cursor's bar on its staff; in the first bar, the part's clef |
 | `\b` | barlines, repeats, endings | `\|\|`, `\|.`, `\|:`, `:\|`, `:\|:`, `1.`, `2.`, `off` | at the cursor's barline (the one before the bar when the cursor is at its start, else after it); an ending over the bars of the selection |
 | `\X` | text | `dolce`, `Solo` | text over the staff |
-| `\r` | rehearsal mark | `A`, `Intro`; Enter alone writes the next letter | a boxed mark at the bar, and a marker of the same name in the song |
+| `\r` | rehearsal mark | `A`, `Intro`; Enter alone writes the next letter | a boxed mark at the bar, and a mark of the same name in the song |
 | `\q` | chord symbols | `Cmaj7`, `G/B`, `F#m7b5`, `N.C.` | over the staff; `Space` writes it and goes to the next beat, the prompt still open; `Tab` offers first what the notes there sound (`paw.harmony`) |
 | `\l` | lyrics | a syllable; `Space` the next note, `-` a hyphen, `_` an extender; `verse=2 ` first for verse 2 | under the note at the caret, and on to the next of its voice |
 | `\i` | intervals | `3`, `-6`, `8`, `m3`, `M6`, `P5` | a note that far above the top (below the lowest) note of each chord of the selection, in the key |
@@ -975,7 +975,7 @@ the score cannot hold, and tells you:
 - the key
 - the tempo map of the song, from the tempo marks, and its time
   signatures, from the bars
-- a marker at each rehearsal mark
+- a mark of the song at each rehearsal mark
 - the drum kit, for a part on channel 10 or in a percussion clef
 - the MIDI program of each part, as a program change in its clip.
 

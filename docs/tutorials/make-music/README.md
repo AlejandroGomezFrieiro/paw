@@ -17,7 +17,7 @@ same views.
 | 1 | [Your first song](01-first-song.md) | Drums, a bass and chords in a loop of four bars, saved as a project. |
 | 2 | [Play a synth from a MIDI keyboard](02-play-a-midi-keyboard.md) | A lead that we play live, record over the loop and quantize. |
 | 3 | [Record a guitar](03-record-a-guitar.md) | A guitar through an amp chain, two takes, the best parts of each, and a fade. |
-| 4 | [Arrange the song](04-arrange-the-song.md) | Verse and chorus, markers for the parts, a new tempo, and jumps to a part. |
+| 4 | [Arrange the song](04-arrange-the-song.md) | Verse and chorus, marks for the parts, a new tempo, and jumps to a part. |
 | 5 | [Mix and render the song](05-mix-and-render.md) | Levels, pan, an equalizer, a compressor, a reverb on a send, automation, a WAV and an MP3. |
 
 ## Before you start

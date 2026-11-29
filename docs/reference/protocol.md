@@ -242,7 +242,7 @@ returns when the project did not change.
 
 | Section | Value |
 | --- | --- |
-| `project` | The name, the tempo, the loop, the markers and other: `state.project` without `lines`. |
+| `project` | The name, the tempo, the loop and other: `state.project` without `lines`. |
 | `lines` | The bar and beat lines: `state.project.lines`. |
 | `parts`, `clips`, `devices` | As in the state. |
 | `routing` | The routing of the selected part, or `false` without a selected part. |

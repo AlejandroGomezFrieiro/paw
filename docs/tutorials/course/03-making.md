@@ -14,7 +14,7 @@ In normal mode, lowercase letters do an action on the item under the cursor. For
 
 ## If you know Vim
 
-`o` and `O` add a part below and above, as they add lines in Vim. `i` starts insert mode, where each key inserts an item, e.g., `m` a MIDI clip, `r` a region and `'` a marker. `<CR>` opens the clip in the piano roll in insert mode, where the cursor draws notes instead of text. `grn` renames.
+`o` and `O` add a part below and above, as they add lines in Vim. `i` starts insert mode, where each key inserts an item, e.g., `m` a MIDI clip, `r` a region and `'` a mark. `<CR>` opens the clip in the piano roll in insert mode, where the cursor draws notes instead of text. `grn` renames.
 
 ## Steps
 

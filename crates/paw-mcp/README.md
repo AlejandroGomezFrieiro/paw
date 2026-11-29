@@ -138,11 +138,11 @@ strings that count bars and beats from 1, e.g., `"5.1"`, `"5:1"`,
 `"bar 5 beat 1"` or `"2.3.50"`. Notes can be objects, or short strings such
 as `"C4 2.5 1/8 90"` or `"C4+E4+G4 1:3 2"`, which give the pitch or chord,
 the start in beats or `bar:beat` in the clip, the length and the velocity.
-Middle C is C4. Parts and markers can have names in place of numbers.
+Middle C is C4. Parts, marks and regions can have names in place of numbers.
 
 | Tool | Effect |
 | --- | --- |
-| `get_project` | the full session: tempo, signature, key, length, transport, markers and regions, parts with routing, sends, devices, clips (position, notes, range) and automation |
+| `get_project` | the full session: tempo, signature, key, length, transport, marks, regions and key changes, parts with routing, sends, devices, clips (position, notes, range) and automation |
 | `get_part` | one part in full, with the parameter values of each device, automation points and the live meter of the engine |
 | `get_clip` | the notes of a clip with their ids (filtered by time and pitch), or the file, offset and gain of an audio clip |
 | `get_device` | the parameters of a device with value, range, default, unit and choices. A filter helps for big plugins |
@@ -159,8 +159,8 @@ Middle C is C4. Parts and markers can have names in place of numbers.
 | `set_device` | parameters (by key or name, choices by name), bypass, move in a chain or between chains |
 | `automate` | points of volume, pan or parameter automation. Makes, clears, disables or removes a lane |
 | `set_project` | tempo, time signature, key, name, tempo and signature changes |
-| `marker` | markers and regions: add, rename, move, remove, list |
-| `remove` | parts, clips, devices, automation lanes and markers, any number in one call |
+| `mark` | marks and regions: add, change (name, letter, kind, note, color, a held time), move, remove, list |
+| `remove` | parts, clips, devices, automation lanes, marks and regions, any number in one call |
 | `batch` | several of the tools that write, as one named undo step, all or nothing |
 | `transport` | play, stop, seek, loop range and switch (or loop a region), metronome. Undo does not apply |
 | `undo` | undo or redo, with what each step was. `list` shows the history. Fails when there is nothing to undo |

@@ -824,7 +824,8 @@ local function arrangement_lanes(arr: Element, list: {types.Part}, master: types
 end
 
 --- Markers. DAWproject has no regions: a region is a marker at its start
---- with its length in the comment, which paw reads back.
+--- with its length in the comment, which paw reads back. The note of a
+--- mark goes in the comment.
 local function markers(arr: Element, ctx: Ctx)
   local marks = interop.markers()
   local parts = interop.sections()
@@ -844,9 +845,12 @@ local function markers(arr: Element, ctx: Ctx)
         "color",
         m.color,
         "comment",
-        m.length and string.format("paw region: %s beats", xml.number(m.length)) or nil
+        m.length and string.format("paw region: %s beats", xml.number(m.length)) or m.note
       )
     )
+    if m.letter or m.kind or m.seconds then
+      ctx.report:count("Letters, kinds and held times of marks that DAWproject does not keep", "marks")
+    end
     if m.length then
       ctx.report:count("Regions written as markers at their start (paw reads them back as regions)", "regions")
     end

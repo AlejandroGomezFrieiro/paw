@@ -104,7 +104,7 @@ test("guide: export part of the song or a loop", function()
   near(seconds(d .. "/sel.wav"), 4, 0.01, ":'<,'>export exports the selection")
   keys("<Esc>5|v2ib")
   keys(":region Verse<CR>")
-  local region = paw.markers.list()[1]
+  local region = paw.regions.list()[1]
   eq(region.name .. " " .. region.beat .. "+" .. region.length, "Verse 16+8", ":region names the selection")
   keys("<Esc>")
   keys(":export " .. d .. "/verse.wav in=Verse tail=0<CR>")

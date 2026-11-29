@@ -9,7 +9,7 @@
 -- A file opens as `paw.midifile` opens a MIDI file: a project of its own
 -- with no file (saving asks for a name, never writing over the score), the
 -- song's tempo map from the tempo marks (each mark's `sound tempo`), its
--- time signatures from the bars, a marker at each rehearsal mark, the
+-- time signatures from the bars, a mark at each rehearsal mark, the
 -- title and composer in the project's `meta`, and the key. A part on
 -- channel 10 or in a percussion clef gets the drum kit; a part's MIDI
 -- program goes in its clip as a program change. What could not be kept is
@@ -108,16 +108,16 @@ local function add_parts(file, at, index, name)
   return parts, notes
 end
 
---- A marker in the song at each rehearsal mark (each place once).
+--- A mark in the song at each rehearsal mark (each place once).
 local function add_markers(file, at)
-  local markers, seen = require("paw.markers"), {}
+  local seen = {}
   for _, part in ipairs(file.parts) do
     for _, r in ipairs(part.rehearsals) do
       local beat = at + r.t / D.Q
       local key = string.format("%.6f", beat)
       if not seen[key] then
         seen[key] = true
-        markers.add(beat, r.name)
+        paw.marks.add(beat, { name = r.name })
       end
     end
   end

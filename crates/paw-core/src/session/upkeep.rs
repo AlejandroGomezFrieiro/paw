@@ -291,7 +291,7 @@ impl Session {
         let controllers = self.live.values().filter_map(|live| live.controller.as_ref());
         // A state that a plugin owes is read back on the frame tick, so that
         // an undo soon after its load finds it read.
-        let lanes = (self.play.playing && !self.engine.map.state_main.is_empty()) || self.readbacks.len() > 0;
+        let lanes = (self.play.playing && !self.engine.mirror.map.state_main().is_empty()) || self.readbacks.len() > 0;
         plugins_tick(controllers.map(|controller| controller.wants_idle()), lanes)
     }
 

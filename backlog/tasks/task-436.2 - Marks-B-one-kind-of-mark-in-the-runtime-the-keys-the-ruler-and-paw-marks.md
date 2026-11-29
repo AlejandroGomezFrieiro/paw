@@ -1,10 +1,10 @@
 ---
 id: TASK-436.2
 title: 'Marks B: one kind of mark in the runtime, the keys, the ruler and paw://marks'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T15:32:00Z'
-updated_date: '2026-11-29T20:35:00Z'
+updated_date: '2026-11-29T20:46:00Z'
 labels:
   - agent:builder
   - marks
@@ -69,4 +69,6 @@ Bundle of TASK-436. Design: backlog/docs/designs/marks.md, part "6.2 Ticket B". 
 2026-11-29 review: merge, no hard findings. Before the merge the builder fixes: a held mark uses the tempo of its own timeline; the MCP mark tool adds to the song unless it names a nest; :delmarks abc removes the set ones; tests of one undo step for paw://marks and the mark commands.
 
 2026-11-29: the four fixes are in (9ba1775d, main merged): a held time comes from its own timeline's tempo map; the MCP mark tool works on the song; :delmarks removes the set letters and names the others; undo tests. Merge checks run.
+
+On main in merge a90368d4 (2026-11-29), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

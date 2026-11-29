@@ -74,8 +74,8 @@ fn err<T>(msg: impl Into<String>) -> Result<T, ToolError> {
 
 /// Lists that Lua may hand over as an empty table, which is not an array
 /// until it is made one.
-const LISTS: [&str; 24] = [
-    "parts", "clips", "devices", "lanes", "sends", "notes", "markers", "params", "messages",
+const LISTS: [&str; 26] = [
+    "parts", "clips", "devices", "lanes", "sends", "notes", "marks", "regions", "key_changes", "params", "messages",
     "results", "findings", "published", "history", "redoable", "steps", "found", "param_info",
     "points", "removed", "skipped", "stems", "keys_used", "choices", "tempo_changes",
 ];
@@ -101,7 +101,7 @@ fn enrich(value: &mut Value, meter: &Meter) {
                 && let Some(start) = start
             {
                 map.insert("at".into(), json!(meter.format(start)));
-            } else if map.contains_key("region")
+            } else if (map.contains_key("region") || map.contains_key("mark"))
                 && let Some(beat) = map.get("beat").and_then(Value::as_f64)
             {
                 map.insert("at".into(), json!(meter.format(beat)));
@@ -114,7 +114,7 @@ fn enrich(value: &mut Value, meter: &Meter) {
 
 /// The name of the undo step a call makes: `mcp: add_part Bass`.
 fn undo_label(name: &str, a: &Map<String, Value>) -> String {
-    let subject = ["name", "part", "clip", "device", "marker"]
+    let subject = ["name", "part", "clip", "device", "mark"]
         .iter()
         .find_map(|key| match a.get(*key) {
             Some(Value::String(s)) => Some(s.clone()),
@@ -497,14 +497,16 @@ mod tests {
             "parts": {},
             "clip": {"kind": "midi", "start": 8.0, "length": 4.0,
                      "notes": [{"id": 3, "pitch": 70, "start": 2.0, "length": 1.0, "velocity": 90}]},
-            "marker": {"id": 1, "beat": 16.0, "region": true},
+            "region": {"id": 1, "beat": 16.0, "region": true},
+            "mark": {"id": 2, "beat": 4.0, "mark": true},
         });
         enrich(&mut v, &Meter::default());
         assert_eq!(v["parts"], json!([]));
         assert_eq!(v["clip"]["at"], "3.1");
         assert_eq!(v["clip"]["notes"][0]["name"], "A#4");
         assert_eq!(v["clip"]["notes"][0]["at"], "1.3");
-        assert_eq!(v["marker"]["at"], "5.1");
+        assert_eq!(v["region"]["at"], "5.1");
+        assert_eq!(v["mark"]["at"], "2.1");
     }
 
     #[test]

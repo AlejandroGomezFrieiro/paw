@@ -337,7 +337,7 @@ local function bridge()
   keys(":timesig 6/8 at 17<CR>")
   keys(":timesig 4/4 at 25<CR>")
   local from, to = paw.time.bar_start(17), paw.time.bar_start(25)
-  paw.markers.add(from, "Bridge", { length = to - from })
+  paw.regions.add(from, to - from, "Bridge")
   paw.flush()
   return o, from, to
 end
@@ -374,7 +374,7 @@ test(":narrow on a region shows its time: bars from 1 in its meter, the cursor k
   keys(":2<CR>")
   eq(paw.cursor.beat, paw.time.bar_start(18), ":2 is the song's bar 18")
   eq(api.project_get().edits, edits, "nothing in the project changed")
-  paw.markers.add(to, "Outro", { length = 8 })
+  paw.regions.add(to, 8, "Outro")
   keys("]z")
   eq(paw.scope.breadcrumb(), "Song › Outro", "]z: the next region")
   keys("[z")
@@ -402,9 +402,9 @@ test("a region scope: the window bar, the song's bars with @, and its end ┃ wi
     parts[#parts + 1] = t
   end
   paw.groups.make({ parts[1], parts[2] }, "Drums")
-  paw.markers.add(0, "Intro", { length = 32 })
-  paw.markers.add(32, "Verse", { length = 32 })
-  paw.markers.add(64, "Chorus", { length = 32 })
+  paw.regions.add(0, 32, "Intro")
+  paw.regions.add(32, 32, "Verse")
+  paw.regions.add(64, 32, "Chorus")
   paw.flush()
   api.undo_checkpoint()
   paw.ui.views:get("arrange").scroll = 0
@@ -444,7 +444,7 @@ test("a region scope follows its region when the region gets longer, and u takes
   keys("znar")
   local a, b = paw.scope.span()
   eq(a == from and b == to, true, "the bridge's time")
-  paw.markers.set(paw.markers.find("Bridge").id, { length = to - from + 6 })
+  paw.regions.set(paw.regions.find("Bridge").id, { length = to - from + 6 })
   a, b = paw.scope.span()
   eq(a == from and b == to + 6, true, "the window shows the longer region at once")
   keys("u")
@@ -456,10 +456,10 @@ end)
 test("in a region, znn enters the region inside it at the cursor, and ]z its sibling in the same parent", function()
   start()
   orchestra()
-  paw.markers.add(0, "Chorus", { length = 16 })
-  paw.markers.add(0, "Verse A", { length = 8 })
-  paw.markers.add(8, "Verse B", { length = 8 })
-  paw.markers.add(16, "Outro", { length = 8 })
+  paw.regions.add(0, 16, "Chorus")
+  paw.regions.add(0, 8, "Verse A")
+  paw.regions.add(8, 8, "Verse B")
+  paw.regions.add(16, 8, "Outro")
   paw.flush()
   paw.cursor.set_beat(2)
   keys("znar")
@@ -1236,9 +1236,10 @@ test(":export stems shows a plan of one file per group, and they add up to the m
   paw.flush()
   local mix = render({ master = false })
   local dir = T.scratch .. "/group-stems"
-  keys(":export stems " .. dir .. "/ channels=stereo wait=true bits=32 tail=1<CR>")
+  local words = "stems " .. dir .. "/ channels=stereo wait=true bits=32 tail=1"
+  keys(":export " .. words .. "<CR>")
   eq(paw.ui.float and paw.ui.float.name, "export.plan", "a plan first")
-  local text = screen()
+  local text = table.concat(paw.export.lines(paw.export.plan(words)), "\n")
   eq(
     text:find("Orchestra.wav", 1, true) ~= nil and text:find("Drums.wav", 1, true) ~= nil,
     true,

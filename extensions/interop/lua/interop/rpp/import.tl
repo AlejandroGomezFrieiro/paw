@@ -893,7 +893,7 @@ function M.colour(native: number | string): string
   return string.format("#%02x%02x%02x", n % 256, math.floor(n / 256) % 256, math.floor(n / 65536))
 end
 
---- Markers and regions as paw keeps them (`paw.markers`), in beats.
+--- Marks and regions as paw keeps them (`paw.marks`, `paw.regions`), in beats.
 local function read_markers(project: Node, ctx: Ctx): {Marker}
   local list: {Marker} = {}
   local open: {number: Marker} = {}

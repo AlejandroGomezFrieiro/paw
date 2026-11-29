@@ -28,7 +28,7 @@ keymap.group("<leader>f", "find")
 keymap.group("<leader>l", "language servers")
 keymap.group("<leader>m", "mix")
 keymap.group("<leader>p", "project")
-keymap.group("<leader>r", "markers and regions")
+keymap.group("<leader>r", "marks and regions")
 keymap.group("<leader>t", "parts", { view = "arrange" })
 keymap.group("<leader>T", "tempo and transport")
 keymap.group("<leader>v", "views")
@@ -104,16 +104,42 @@ end, {
   repeatable = false,
   desc = "Play the keys in a register; `@@` the last one, `@:` the last command; `@19|` bar 19 of the song",
 })
-map("m", function(ctx) keymap.mark(ctx.char) end, { char = true, desc = "Set a mark at the cursor" })
+local mark_keys = require("paw.marks.keys")
+map("m", function(ctx) mark_keys.mark_key(ctx.char) end, {
+  char = true,
+  desc = "Set a mark at the cursor: `ma`; `m Enter` names the mark at the cursor",
+})
+map("'", function(ctx) mark_keys.goto_key(ctx.char) end, {
+  motion = true,
+  char = true,
+  desc = "Go to the beat of a mark; `''` goes back, `'.` to the last edit",
+})
+map("`", function(ctx) mark_keys.goto_key(ctx.char, true) end, {
+  motion = true,
+  char = true,
+  desc = "Go to the beat and the part of a mark",
+})
+map("g'", function(ctx) mark_keys.goto_key(ctx.char, false, true) end, {
+  motion = true,
+  char = true,
+  desc = "Go to the beat of a mark and leave the jump list as it is",
+})
+map("g`", function(ctx) mark_keys.goto_key(ctx.char, true, true) end, {
+  motion = true,
+  char = true,
+  desc = "Go to the beat and the part of a mark and leave the jump list as it is",
+})
+map("]'", function(ctx) mark_keys.step(1, ctx.count) end, util.merge(far, { desc = "The next mark" }))
+map("['", function(ctx) mark_keys.step(-1, ctx.count) end, util.merge(far, { desc = "The mark before" }))
 map(
-  "'",
-  function(ctx) keymap.goto_mark(ctx.char) end,
-  { motion = true, char = true, desc = "Go to a mark; `''` goes back, `'.` to the last edit" }
+  "]`",
+  function(ctx) mark_keys.step(1, ctx.count, true) end,
+  util.merge(far, { desc = "The next mark, on its part" })
 )
 map(
-  "`",
-  function(ctx) keymap.goto_mark(ctx.char) end,
-  { motion = true, char = true, desc = "Go to a mark; `` `. `` goes to the last edit" }
+  "[`",
+  function(ctx) mark_keys.step(-1, ctx.count, true) end,
+  util.merge(far, { desc = "The mark before, on its part" })
 )
 map("g;", function(ctx) keymap.change(ctx.count or 1) end, { desc = "Back to where the project was edited before" })
 map("g,", function(ctx) keymap.change(-(ctx.count or 1)) end, { desc = "Forward again through the edits" })
@@ -157,10 +183,15 @@ map("<leader>ws", "workspace.save", { desc = "Save the screen as a workspace: ty
 -- Tempo and transport. `gm` and `gM` do the same without the leader.
 map("<leader>Tm", "transport.metronome", { desc = "Turn the metronome on or off" })
 map("<leader>Tc", "countin", { desc = "Count a bar in before recording, or not" })
--- Markers and regions. `g'`, `gx` and `gX` do some of the same in the arrange view.
-map("<leader>rm", "marker.new", { desc = "Put a marker at the cursor: type its name" })
+-- Marks and regions. `m Enter` names a mark, and `gX` removes a region in the arrange view.
+map("<leader>rm", "mark.name", { desc = "Name the mark at the cursor, or put a named mark there" })
+map(
+  "<leader>re",
+  function() mark_keys.edit() end,
+  { desc = "Edit the marks and the regions as text, at the mark at the cursor" }
+)
 map("<leader>rn", "region.new", { mode = nx, desc = "Make a region over the selection or the loop: type its name" })
-map("<leader>rx", "marker.remove", { desc = "Remove the marker at the cursor" })
+map("<leader>rx", "mark.remove", { desc = "Remove the mark at the cursor" })
 map("<leader>rX", "region.remove", { desc = "Remove the region the cursor is in; its clips stay" })
 map("<leader>rl", "region.loop", { desc = "Set the playback loop to the region the cursor is in" })
 -- Export (paw/export.tl): the mix, the stems, the parts, the regions, a
@@ -440,7 +471,7 @@ local function in_scope(c0, c1)
   return c0, c1
 end
 local function region_here(ctx)
-  local r = paw.markers.around(cursor.beat, ctx.count)
+  local r = paw.regions.around(cursor.beat, ctx.count)
   if not r then paw.notify("the cursor is in no region", "warn") end
   return r
 end
@@ -570,7 +601,7 @@ amap("<CR>", "clip.edit", "Edit the clip's notes")
 amap(
   "i",
   function() paw.insert.start() end,
-  "Insert mode: m a MIDI clip, a an automation point, r a region, ' a marker; Enter enters notes"
+  "Insert mode: m a MIDI clip, a an automation point, r a region, ' a mark; Enter enters notes"
 )
 amap("grc", "clip.rename", "Rename the clip")
 amap("gw", "clip.warp", "Put a warp marker on the audio clip at the cursor")
@@ -599,13 +630,8 @@ takemap(
   "This lane's take plays over the selection, or in the piece under the cursor",
   { mode = nx }
 )
-amap("]'", "marker.next", "The next marker or region", far)
-amap("['", "marker.prev", "The marker or region before", far)
 amap("]r", "region.next", "The next region at the level of the one the cursor is in", far)
 amap("[r", "region.prev", "The region before, at the level of the one the cursor is in", far)
-amap("g'", "marker.new", "Put a marker at the cursor: type its name")
-amap('g"', "marker.list", "Go to a marker or region from a list")
-amap("gx", "marker.remove", "Remove the marker at the cursor")
 amap("gX", "region.remove", "Remove the region the cursor is in; its clips stay")
 amap("<leader>ax", "lane.clear", "Clear the volume automation")
 
@@ -944,7 +970,7 @@ for _, lhs in ipairs({ "ir", "ar" }) do
   pobject(lhs, function(ctx)
     local clip = roll:clip()
     if not clip then return end
-    local r = paw.markers.around(paw.timegrid.beat(roll.tick), ctx.count)
+    local r = paw.regions.around(paw.timegrid.beat(roll.tick), ctx.count)
     if not r then return paw.notify("the cursor is in no region", "warn") end
     local c0, c1 = in_scope(r.beat, r.beat + r.length)
     return stretch(c0 - clip.start, c1 - clip.start)
@@ -1411,7 +1437,7 @@ drawmap("c", function() drawing.pick_chord() end, "A chord here: choose or type 
 drawmap(
   "m",
   function(ctx) drawing.mark(ctx.char) end,
-  "A mark of the song here: mk a key, mt a tempo, ms a time signature, m' a marker",
+  "A mark of the song here: mk a key, mt a tempo, ms a time signature, m' a mark",
   { char = true }
 )
 drawmap(

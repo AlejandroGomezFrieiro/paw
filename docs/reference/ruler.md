@@ -1,10 +1,10 @@
 # The ruler
 
-<!-- tags: ruler paw.ruler paw.marks rulerrows relativebar marks namespaces -->
+<!-- tags: ruler paw.ruler paw.extmarks rulerrows relativebar marks namespaces -->
 
 The ruler is at the top of the arrange view, over the parts. It has rows,
 and each row shows marks: the numbers of the bars, the changes of tempo
-and meter, the markers and the regions, the loop, and the marks of
+and meter, the marks and the regions, the key changes, the loop, and the marks of
 extensions. One function places every mark of every row, so a mark is
 always in the column of its time, at each zoom level, in the terminal and
 in the graphical window. For what the user sees, see [The arrange
@@ -20,7 +20,7 @@ label and a priority.
 | --- | --- | --- |
 | `bars` | 1, or 2 in a subproject | The number of each bar, or with `relativebar` how many `W` or `B` go to it. In a subproject, a second line gives the song's bar (`@9`). |
 | `beats` | none, it draws on `bars` | A tick on each beat, from two columns a beat. |
-| `regions` | one for each level of regions | The regions and the markers (see [Markers and regions](markers.md)). |
+| `regions` | one for each level of regions | The regions and the marks of the song (see [Marks and regions](marks.md)). |
 | `tempo` | 2 while the tempo lane shows | The tempo lane. |
 | `chords` | 1 | The chords that sound, in the piano roll. Only a ruler that names it shows it. |
 
@@ -40,7 +40,8 @@ rows of its own (see [the piano roll](piano-roll.md)).
 | --- | --- | --- | --- |
 | `paw.meter` | over `bars` | 50 | `‖` and the time signature at each change. |
 | `paw.tempo` | over `bars` | 40 | `▾` and the tempo at each change. |
-| `paw.cues` | a line of `regions` | 30 | `▼` and the name of each marker. |
+| `paw.key` | over `bars` | 45 | `♮` and the key at each key change, such as `♮Dm`. |
+| `paw.marks` | a line of `regions` | 30 | Each mark of the timeline: its letter, or the sign of its kind (`▼` a mark, `◆` a cue, `◇` a sync point, `§` a chapter), and its name. |
 | `paw.regions` | the lines of `regions` | 20 | Each region: its color over its time, and a sign and its name at its start. |
 | `paw.loop` | over `bars` | 20 | The loop: a color over its time, and a sign at each edge. |
 | `paw.punch` | over `bars` | 20 | The punch range, as the loop. |
@@ -167,10 +168,10 @@ start of the subproject.
 | `glyphs`, `styles` | The glyphs and the styles of the row or the namespace. |
 | `buf`, `header` | For `draw` only: the lines of the row over the timeline and over the part headers. |
 
-## paw.marks.namespace
+## paw.extmarks.namespace
 
 ```lua
-local ns = paw.marks.namespace("todo", { route = "row:regions", priority = 25 })
+local ns = paw.extmarks.namespace("todo", { route = "row:regions", priority = 25 })
 ```
 
 A namespace holds marks of one owner. `namespace` makes it and gives its
@@ -186,13 +187,13 @@ id, or gives the id of the namespace of that name.
 A mark can give its own `row` or `over`, in place of the route of its
 namespace.
 
-## paw.marks.set, del, clear and get
+## paw.extmarks.set, del, clear and get
 
 ```lua
-local id = paw.marks.set(ns, 32, { sign = "?", label = "fix the fill", style = "Marker" })
-paw.marks.del(ns, id)
-paw.marks.clear(ns)          -- every mark of the namespace
-paw.marks.clear(ns, 0, 64)   -- the marks from beat 0 up to beat 64
+local id = paw.extmarks.set(ns, 32, { sign = "?", label = "fix the fill", style = "Mark" })
+paw.extmarks.del(ns, id)
+paw.extmarks.clear(ns)          -- every mark of the namespace
+paw.extmarks.clear(ns, 0, 64)   -- the marks from beat 0 up to beat 64
 ```
 
 `set` puts a mark at a beat of the song in a namespace, by its id or its
@@ -206,8 +207,8 @@ beats.
 ## paw.ruler.route
 
 ```lua
-paw.ruler.route("paw.cues", "over:bars")   -- the markers over the bar numbers
-paw.ruler.route("paw.cues", nil)           -- back to the regions
+paw.ruler.route("paw.marks", "over:bars")   -- the marks over the bar numbers
+paw.ruler.route("paw.marks", nil)           -- back to the regions
 ```
 
 `route` sends the marks of a namespace to another row. Your route wins
@@ -223,7 +224,7 @@ paw.ruler.set("paw.meter", { glyphs = { sign = "M" }, priority = 60 })
 `set` changes a row or a namespace that exists, also those of paw: the
 `priority` of its marks, and the `glyphs` and the `styles` that it draws
 with. The glyphs and the styles that you do not give stay as they are.
-`set` puts a changed copy in `paw.ruler.rows` or `paw.marks.namespaces`,
+`set` puts a changed copy in `paw.ruler.rows` or `paw.extmarks.namespaces`,
 two registries. A row is found first, then a namespace.
 
 | Row or namespace | Glyphs | Styles |
@@ -231,7 +232,8 @@ two registries. A row is found first, then a namespace.
 | `bars` | `ahead`, `behind`: before the counts of `relativebar` | `bar`, `cursor`, `relative` |
 | `beats` | `tick` | `tick` |
 | `paw.meter`, `paw.tempo` | `sign` | `mark` |
-| `paw.cues` | `sign` | `cue` |
+| `paw.marks` | `mark`, `cue`, `sync`, `chapter` | `mark`, `letter` |
+| `paw.key` | `sign` | `key`, `error` |
 | `paw.regions` | `open`, `closed`, `start`, `deeper` | `level1`, `level2`, `deep` |
 | `paw.loop`, `paw.punch` | `start`, `end` | |
 | `paw.selection` | | `selection` |
@@ -257,6 +259,7 @@ the steps, and the bundled extension
 | `RulerTick` | The ticks of the beats. |
 | `RulerTempo` | The changes of tempo and meter. |
 | `RulerRegion1`, `RulerRegion2`, `RulerRegionDeep` | The regions of the top level, the second level, and deeper. |
-| `Marker` | The markers. |
+| `Mark`, `MarkLetter` | The marks, and the letter of a mark. |
+| `RulerKey`, `RulerKeyError` | The key changes, and a key change that paw can't read. |
 | `RulerLoop`, `RulerLoopOff`, `RulerLoopEdge`, `RulerLoopEdgeIn`, `RulerLoopOffEdge` | The loop when it is on and off, and its edges. |
 | `RulerPunch` | The punch range. |

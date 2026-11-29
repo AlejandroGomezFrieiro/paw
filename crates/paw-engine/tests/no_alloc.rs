@@ -785,6 +785,21 @@ fn the_audio_thread_never_allocates() {
         handle.collect_garbage();
     }
 
+    let bus = PartSlot(7);
+    send(&mut handle, Msg::InsertPart { slot: bus, part: PartRt::new() });
+    let mut entries: Vec<SchedEntry> = parts.iter().map(|&slot| SchedEntry::new(slot, if slot.0 <= 2 { bus } else { PartSlot::MASTER })).collect();
+    entries.push(SchedEntry::new(bus, PartSlot::MASTER));
+    entries.push(SchedEntry::new(PartSlot::MASTER, PartSlot::NONE));
+    send(&mut handle, Msg::SetSchedule(Box::new(Schedule::new(entries, 0))));
+    for vca_db in [-3.0, -9.0, 0.0] {
+        for &slot in &parts[..3] {
+            let gain = paw_engine::db_to_gain(-1.5 + vca_db);
+            send(&mut handle, Msg::SetMix { slot, gain, pan: 0.0, mute: false, quiet: false });
+        }
+        assert_eq!(run(&mut engine, 3, 512, 2), 0, "a bus slot and the faders of a VCA at {vca_db} dB");
+    }
+    handle.collect_garbage();
+
     // Clips sent as a piece each, then edited a few at a time while playing:
     // the pieces taken out go to the garbage queue in the edit.
     let piece = |id: u64, order: u64| {

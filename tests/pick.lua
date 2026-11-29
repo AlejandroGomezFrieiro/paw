@@ -195,13 +195,13 @@ end)
 
 -- Sources --------------------------------------------------------------------
 
-test("pick: the letter after <leader>f is the domain's letter: fc clips, fr regions, fm markers, ft parts", function()
+test("pick: the letter after <leader>f is the domain's letter: fc clips, fr regions, f' marks, ft parts", function()
   start()
   paw.add_part({ name = "Bass" })
   for keys, title in pairs({
     ["<Space>fc"] = "Clips",
     ["<Space>fr"] = "Regions",
-    ["<Space>fm"] = "Markers",
+    ["<Space>f'"] = "Marks",
     ["<Space>ft"] = "Parts",
     ["<Space>f:"] = "Commands",
     ["<Space>da"] = "Add a device",
@@ -273,8 +273,6 @@ end)
 
 test("pick: marks, registers and messages", function()
   start()
-  -- The mark outlives the project: other tests expect `q` unset.
-  T.after(function() paw.keymap.delmarks("q") end)
   local a = paw.add_part({ name = "A" })
   local b = paw.add_part({ name = "B" })
   paw.cursor.set_part(b)

@@ -290,30 +290,34 @@ pub(super) fn tools() -> Vec<Tool> {
             run: Run::Write { prepare: Some(Tools::prepare_set_project), show: show_set_project },
         },
         Tool {
-            name: "marker",
-            title: "Markers and regions",
+            name: "mark",
+            title: "Marks and regions",
             description: format!(
-                "Name places and stretches of the song: add a marker at a position (with `length` it is a region, a named stretch), rename, move (and resize) or remove one, or list them all. Regions can be rendered (`render` with `region`) and looped (`transport` with `loop_marker`). Markers move with the beats when the tempo changes. {UNDO}"
+                "Name places and stretches of the song: add a mark at a position (with `length` it is a region, a named stretch), change, move (and resize) or remove one, or list them all. A mark can have a letter, a kind (cue, sync, chapter), a note and a held time in seconds that stays when the tempo changes. Regions can be rendered (`render` with `region`) and looped (`transport` with `loop_region`). {UNDO}"
             ),
             schema: obj(
                 json!({
-                    "action": {"type": "string", "enum": ["add", "rename", "move", "remove", "list"], "description": "What to do"},
-                    "marker": marker_ref("The marker or region (rename, move, remove)"),
-                    "name": {"type": "string", "description": "Its name (add, rename)"},
+                    "action": {"type": "string", "enum": ["add", "set", "rename", "move", "remove", "list"], "description": "What to do"},
+                    "mark": place_ref("The mark or region (set, rename, move, remove)"),
+                    "name": {"type": "string", "description": "Its name (add, set, rename)"},
                     "at": position("Where it is (add), or where it moves to (move)"),
                     "length": length("Makes it a region of this length (add), or resizes one (move)"),
-                    "color": {"type": "string", "description": "Colour as #rrggbb (add)"}
+                    "color": {"type": "string", "description": "Colour as #rrggbb (add, set)"},
+                    "letter": {"type": "string", "description": "A mark's letter, a to z or A to Z, as `ma` sets it (add, set)"},
+                    "kind": {"type": "string", "description": "A mark's kind: cue, sync, chapter or another word (add, set)"},
+                    "note": {"type": "string", "description": "A mark's note, such as a review note (add, set)"},
+                    "hold": {"type": "boolean", "description": "Hold the mark at its time in seconds, so that a tempo change keeps it there (add, set)"}
                 }),
                 &["action"],
             ),
             effect: Effect::Changes,
-            run: Run::Write { prepare: Some(Tools::prepare_marker), show: show_marker },
+            run: Run::Write { prepare: Some(Tools::prepare_mark), show: show_mark },
         },
         Tool {
             name: "remove",
             title: "Remove parts, clips, devices, lanes",
             description: format!(
-                "Remove any number of parts, clips, devices, automation lanes and markers in one call. Removing a part removes its clips and devices; parts routed into it fall back to the master. {UNDO}"
+                "Remove any number of parts, clips, devices, automation lanes, marks and regions in one call. Removing a part removes its clips and devices; parts routed into it fall back to the master. {UNDO}"
             ),
             schema: obj(
                 json!({
@@ -321,7 +325,7 @@ pub(super) fn tools() -> Vec<Tool> {
                     "clips": {"type": "array", "items": {"type": "integer"}, "description": "Clip ids"},
                     "devices": {"type": "array", "items": {"type": "integer"}, "description": "Device ids"},
                     "automation": {"type": "array", "items": {"type": "integer"}, "description": "Automation lane ids"},
-                    "markers": {"type": "array", "items": marker_ref("A marker or region"), "description": "Markers and regions, by id or name"}
+                    "marks": {"type": "array", "items": place_ref("A mark or region"), "description": "Marks and regions, by id or name"}
                 }),
                 &[],
             ),
@@ -332,7 +336,7 @@ pub(super) fn tools() -> Vec<Tool> {
             name: "batch",
             title: "Several changes as one undo step",
             description: format!(
-                "Run several of the writing tools (add_part, set_part, add_clip, edit_clip, duplicate_clip, repeat_bars, add_device, set_device, automate, set_project, marker, remove) in order as ONE undo step, named `mcp: <label>`: if any step fails, none of them is kept. A later step may name what an earlier one made by name (a part by its name), not by id, since ids are only known afterwards; positions in `bar.beat` are read with the time signature as it is when the batch starts. Returns every step's result. {UNDO}"
+                "Run several of the writing tools (add_part, set_part, add_clip, edit_clip, duplicate_clip, repeat_bars, add_device, set_device, automate, set_project, mark, remove) in order as ONE undo step, named `mcp: <label>`: if any step fails, none of them is kept. A later step may name what an earlier one made by name (a part by its name), not by id, since ids are only known afterwards; positions in `bar.beat` are read with the time signature as it is when the batch starts. Returns every step's result. {UNDO}"
             ),
             schema: obj(
                 json!({
@@ -549,7 +553,7 @@ impl Tools {
         Ok(args)
     }
 
-    fn prepare_marker(&self, a: &Args, meter: &Meter) -> Result<Args, ToolError> {
+    fn prepare_mark(&self, a: &Args, meter: &Meter) -> Result<Args, ToolError> {
         let mut args = a.clone();
         positions(a, &mut args, meter, &["at"])?;
         length_in_beats(a, &mut args, meter)?;
@@ -558,7 +562,7 @@ impl Tools {
 
     fn prepare_remove(&self, a: &Args, _meter: &Meter) -> Result<Args, ToolError> {
         if a.values().all(|v| items(v).is_empty()) {
-            return err("nothing to remove: give parts, clips, devices, automation or markers");
+            return err("nothing to remove: give parts, clips, devices, automation or marks");
         }
         Ok(a.clone())
     }
@@ -732,21 +736,19 @@ fn show_set_project(r: &Value, _meter: &Meter) -> String {
     out
 }
 
-fn show_marker(r: &Value, meter: &Meter) -> String {
+fn show_mark(r: &Value, meter: &Meter) -> String {
     let mut out = String::new();
     if r["removed"].is_array() {
         let _ = writeln!(out, "Removed {}.", joined(r, "removed"));
-    } else if r["marker"].is_object() {
-        let _ = writeln!(out, "Marker: {}", format::marker_line(&r["marker"], meter));
+    } else if r["mark"].is_object() {
+        let _ = writeln!(out, "Mark: {}", format::place_line(&r["mark"], meter));
+    } else if r["region"].is_object() {
+        let _ = writeln!(out, "Region: {}", format::place_line(&r["region"], meter));
     }
-    let all = items(&r["markers"]);
-    if all.is_empty() {
-        out.push_str("There are no markers or regions.\n");
+    if items(&r["marks"]).is_empty() && items(&r["regions"]).is_empty() {
+        out.push_str("There are no marks or regions.\n");
     } else {
-        let _ = writeln!(out, "Markers and regions ({}):", all.len());
-        for m in all {
-            let _ = writeln!(out, "  {}", format::marker_line(m, meter));
-        }
+        format::places(&mut out, r, meter);
     }
     out
 }

@@ -37,7 +37,8 @@ local type TimeSpan = FoldsModule.TimeSpan
 local type Axis = axis.Axis
 local type BeatLine = roles.BeatLine
 
-local ruler_marks = require("paw.marks")
+local ruler_marks = require("paw.extmarks")
+local mark_keys = require("paw.marks.keys")
 local draw = paw.draw
 local util = paw.util
 
@@ -1303,9 +1304,9 @@ ruler_marks.namespace(
 )
 
 --- What `K` says first in the arrange view: the closed fold or the scope
---- under the cursor (paw/scope.tl), then, off a clip, the marks of the
---- ruler in the cursor's column when there is more there than the bar's
---- number.
+--- under the cursor (paw/scope.tl), then, off a clip, the mark of the
+--- song in the cursor's column (paw/marks/keys.tl) and the marks of the
+--- ruler there when there is more than the bar's number.
 function view:describe(): contracts.Description
   local lines: contracts.Description = {}
   local function add(more: contracts.Description)
@@ -1315,9 +1316,12 @@ function view:describe(): contracts.Description
   end
   add(paw.scope.under_cursor())
   -- On a clip, `K` tells of the clip: the ruler only between clips.
-  local g = self.geometry
-  if g and g.ruler and paw.cursor.beat and not paw.cursor.clip() then
-    add(paw.ruler.describe(g.ruler, g.axis:x_of(paw.cursor.beat)))
+  if paw.cursor.beat and not paw.cursor.clip() then
+    add(mark_keys.describe_at(paw.cursor.beat))
+    local g = self.geometry
+    if g and g.ruler then
+      add(paw.ruler.describe(g.ruler, g.axis:x_of(paw.cursor.beat)))
+    end
   end
   return #lines > 0 and lines or nil
 end
@@ -2538,6 +2542,8 @@ view.grid = {
   label = function(): string return timegrid.label() end,
   -- A mark stays with its part when parts are moved around.
   mark = function(): contracts.GridMark return {part = paw.cursor.part_id(), beat = paw.cursor.beat} end,
+  time = true,
+  part = function(): integer return paw.cursor.part_id() end,
   jump = function(pos: contracts.GridMark)
     if pos.part and pcall(api.part_get, pos.part) then
       paw.cursor.set_part(pos.part)

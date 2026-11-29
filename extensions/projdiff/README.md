@@ -3,7 +3,7 @@
 The projdiff extension shows the changes between two versions of a project, and it merges two
 versions that changed separately. A project is a folder of files, and
 projdiff reads the whole folder as paw opens it. It compares what the project holds (parts, devices, clips, notes, automation,
-the tempo map and markers) and not lines of text.
+the tempo map, marks and regions) and not lines of text.
 
 ```lua
 paw.ext.load("extensions/projdiff")   -- or put the directory in ~/.config/paw/extensions
@@ -106,7 +106,7 @@ come from the folder on the disk.
 | `za` `zo` `zc` | open and close a fold, and so do `Tab` and a click on its arrow |
 | `zR` `zM` | open and close all folds |
 | `]c` `[c` | the next and the previous change |
-| `Enter` | closes the window and puts the cursor on the change (the part, the clip, the note, the parameter, the lane, the marker or the tempo map), inside its subproject when the change is in one |
+| `Enter` | closes the window and puts the cursor on the change (the part, the clip, the note, the parameter, the lane, the mark or the tempo map), inside its subproject when the change is in one |
 | `Q`, `gq` | sends every change to the quickfix list |
 | `q` | closes |
 
@@ -125,7 +125,7 @@ below the parts and clips.
   (30 lines, then "more")
 - controllers, automation lanes and their points
 - the tempo and the time signature, and their changes
-- markers and regions
+- marks and regions
 - subprojects added, removed and renamed, their length, tempo, meter and
   `meta`, and the changes to their parts
 - the rest of the `meta` of the project
@@ -163,7 +163,7 @@ one clip, different parameters of one device, or tempo changes at different
 beats.
 
 - When both sides added items with the same id (a subproject, a part, a
-  clip, a note, a marker), the merge keeps both and gives the second item a new
+  clip, a note, a mark), the merge keeps both and gives the second item a new
   number. Whatever points at that item (outputs, sends, side-chains,
   automation, the clips that place a subproject) changes with it. A subproject
   that gets a new number gives new numbers to its parts too, and when both

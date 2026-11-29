@@ -31,7 +31,7 @@ local function start()
 end
 
 --- A project with a lead (a synth, a clip of three notes, a volume lane), a
---- bass, a tempo change and a marker, saved as `name`; returns its path.
+--- bass, a tempo change and a mark, saved as `name`; returns its path.
 --- With `folder`, `name` is a path, and the project is saved as a project
 --- folder there.
 local function fixture(name, folder)
@@ -48,7 +48,7 @@ local function fixture(name, folder)
   local bass = paw.add_part({ name = "Bass" })
   bass:add_clip({ name = "line", start = 4, length = 4 })
   paw.add_part({ name = "Drums" })
-  paw.markers.add(8, "Chorus")
+  paw.marks.add(8, { name = "Chorus" })
   api.undo_checkpoint()
   local path = folder and name or (scratch .. "/" .. name .. ".json")
   api.project_save(path)
@@ -98,7 +98,7 @@ test(
 )
 
 test(
-  "projdiff: a diff names parts added, removed and renamed, devices, clips, notes, lanes, tempo and markers",
+  "projdiff: a diff names parts added, removed and renamed, devices, clips, notes, lanes, tempo and marks",
   function()
     load()
     local path = fixture("diff")
@@ -149,8 +149,8 @@ test(
     has(text, "- part " .. bass.id .. ' "Bass"', "a part removed")
     has(text, "+ part " .. pad .. ' "Pad"', "a part added")
     has(text, "tempo at beat 16: 90 bpm", "the tempo map")
-    has(text, 'marker 1 "Chorus": beat 8 -> 12', "a marker moved")
-    has(text, 'marker 7 "Outro" at beat 20', "a marker added")
+    has(text, 'mark 1 "Chorus": beat 8 -> 12', "a mark moved")
+    has(text, 'mark 7 "Outro" at beat 20', "a mark added")
     eq(projdiff.diff.diff(base.project, base.project).count, 0, "no difference from itself")
   end
 )
@@ -270,7 +270,7 @@ test("projdiff: changes to different parts, clips, notes and parameters merge wi
   eq(#paw.parts(), 3, "the merged project opens")
 end)
 
-test("projdiff: parts, notes and markers both sides added keep both, with new numbers where they clash", function()
+test("projdiff: parts, notes and marks both sides added keep both, with new numbers where they clash", function()
   local base, ours, theirs = sides()
   local function new_part(id, name, output)
     return {
@@ -315,7 +315,7 @@ test("projdiff: parts, notes and markers both sides added keep both, with new nu
     seen[n.id] = true
     if i > 1 then eq(notes[i - 1].start <= n.start, true, "in order of time") end
   end
-  eq(#merged.project.marks, 3, "both markers")
+  eq(#merged.project.marks, 3, "both marks")
   reopen(merged)
   eq(#paw.parts(), 6, "the merged project opens")
 end)

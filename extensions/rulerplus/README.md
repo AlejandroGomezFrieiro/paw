@@ -81,7 +81,7 @@ with `:set rulerrows-=harmony`.
 
 ## How it works
 
-The extension calls only the functions of `paw.ruler` and `paw.marks`, and
+The extension calls only the functions of `paw.ruler` and `paw.extmarks`, and
 paw records its row, its namespace and its change as belonging to the
 extension. When the extension unloads, paw removes the row and the namespace
 and puts back the row `bars` as it was. [The

@@ -2,18 +2,18 @@
 
 You can change what the keys of insert mode insert in the arrange view,
 with a few lines in your `init.lua`. In the arrange view, `i` starts insert
-mode, and then `m` inserts a MIDI clip, `r` a region and `'` a marker.
+mode, and then `m` inserts a MIDI clip, `r` a region and `'` a mark.
 [Insert mode in the arrange view](../reference/insert-mode.md) lists all
 the keys.
 
 ## Change what a key inserts
 
 1. Open `~/.config/paw/init.lua`.
-2. Make each region go to the next marker, with the name Verse 1,
+2. Make each region go to the next mark, with the name Verse 1,
    Verse 2 and so on:
 
    ```lua
-   paw.insert.set("r", { name = "Verse %d", length = "marker" })
+   paw.insert.set("r", { name = "Verse %d", length = "mark" })
    ```
 
 3. Make the MIDI clips one bar long:

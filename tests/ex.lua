@@ -71,9 +71,9 @@ test("ex: ranges name bars, beats, the cursor, the end, marks and offsets", func
   r = ex.range("$d")
   eq(r.from, 8, "$ is the last bar")
   paw.cursor.set_beat(2)
-  paw.keymap.mark("a")
+  keys("ma")
   paw.cursor.set_beat(9)
-  paw.keymap.mark("b")
+  keys("mb")
   r = ex.range("'a,'bd")
   eq(r.from .. "-" .. r.to, "2-9", "from mark a up to mark b, exactly")
   r = ex.range("'ad")
@@ -457,7 +457,7 @@ end)
 test("ex: completion offers marks, parts and pattern fields", function()
   song()
   paw.cursor.set_beat(4)
-  paw.keymap.mark("a")
+  keys("ma")
   local labels = {}
   for _, c in ipairs(paw.commands.complete("'")) do
     labels[#labels + 1] = c.label

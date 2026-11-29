@@ -98,9 +98,9 @@ test(
     paw.opt.zoom = 1
     local bass = paw.add_part({ name = "Bass" })
     bass:add_clip({ name = "Bass", start = 0, length = 96 })
-    paw.markers.add(0, "Intro", { length = 32 })
-    paw.markers.add(32, "Verse", { length = 32 })
-    paw.markers.add(64, "Chorus", { length = 32 })
+    paw.regions.add(0, 32, "Intro")
+    paw.regions.add(32, 32, "Verse")
+    paw.regions.add(64, 32, "Chorus")
     paw.flush()
     api.undo_checkpoint()
     paw.ui.views:get("arrange").scroll = 0
@@ -535,7 +535,7 @@ end
 --- The regions as "name@beat+length", in order.
 local function regions()
   local out = {}
-  for _, m in ipairs(paw.markers.regions()) do
+  for _, m in ipairs(paw.regions.list()) do
     out[#out + 1] = string.format("%s@%g+%g", m.name, m.beat, m.length)
   end
   return table.concat(out, " ")
@@ -637,9 +637,9 @@ local function bridge()
   end
   api.signature_set(16, 6, 8)
   api.signature_set(34, 4, 4)
-  paw.markers.add(16, "Bridge", { length = 18 })
-  paw.markers.add(20, "Hit")
-  paw.markers.add(28, "Fill", { length = 4 })
+  paw.regions.add(16, 18, "Bridge")
+  paw.marks.add(20, { name = "Hit" })
+  paw.regions.add(28, 4, "Fill")
   paw.cursor.set_part(ids.Bass)
   paw.flush()
   api.undo_checkpoint()
@@ -761,7 +761,7 @@ test(
     eq(api.device_get(api.part_get(api.part_list()[1]).devices[1]).kind, "synth", "with their devices")
     eq(signatures(), "0:6/8", "the meter of the view's time")
     eq(regions(), "Bridge@0+18 Fill@12+4", "its regions, from beat 0")
-    eq(paw.markers.find("Hit").beat, 4, "its marker, from beat 0")
+    eq(paw.marks.get("Hit").beat, 4, "its mark, from beat 0")
     local changes = paw.harmony.key_changes()
     eq(#changes .. " " .. changes[1].key .. "@" .. changes[1].beat, "1 D minor@8", "its key change, from beat 0")
     eq(apart(sound(0, 18), heard) <= 1, true, "the same render as the view in the song")
@@ -1103,7 +1103,7 @@ end)
 
 test(". after <Space>zw saves the next view beside it", function()
   bridge()
-  paw.markers.add(34, "Outro", { length = 12 })
+  paw.regions.add(34, 12, "Outro")
   api.undo_checkpoint()
   keys("6|")
   keys("znar")
@@ -1190,9 +1190,9 @@ local function groups_song(send)
   t.Drums = paw.groups.make({ t.Kick, t.Snare }, "Drums").id
   t.Keys = paw.groups.make({ t.Piano, t.Pad }, "Keys").id
   if send then paw.part(t.Piano):send(t.Reverb, -14) end
-  paw.markers.add(0, "Intro", { length = 8 })
-  paw.markers.add(8, "Verse", { length = 8 })
-  paw.markers.add(16, "Chorus", { length = 8 })
+  paw.regions.add(0, 8, "Intro")
+  paw.regions.add(8, 8, "Verse")
+  paw.regions.add(16, 8, "Chorus")
   paw.ui.views:get("arrange").scroll = 0
   paw.cursor.set_part(t.Kick)
   paw.cursor.set_beat(0)
@@ -1307,7 +1307,7 @@ test("a split with one window inside a subproject: moving in the song's window l
   paw.opt.zoom = 4
   local bass = paw.add_part({ name = "Bass" })
   bass:add_clip({ name = "Bass", start = 0, length = 24 })
-  paw.markers.add(8, "Verse", { length = 8 })
+  paw.regions.add(8, 8, "Verse")
   paw.ui.views:get("arrange").scroll = 0
   paw.cursor.set_part(bass)
   paw.cursor.set_beat(8)
@@ -1324,7 +1324,7 @@ end)
 
 test("the round trip of nest.md 3.9: <Space>zp then <Space>zW gives the same project, ids aside, and render", function()
   local b = ballad_68(true)
-  paw.markers.add(128, "Ballad", { length = 24 })
+  paw.regions.add(128, 24, "Ballad")
   paw.flush()
   api.undo_checkpoint()
   local before, heard = canonical(), sound(120, 160)
@@ -1342,7 +1342,7 @@ test(
   function()
     local drums = metal()
     api.clip_add(drums, { start = 160, length = 4, notes = { { pitch = 36, start = 0, length = 1 } } })
-    paw.markers.add(160, "Outro", { length = 16 })
+    paw.regions.add(160, 16, "Outro")
     api.undo_checkpoint()
     keys("33|")
     keys("<Space>za")
@@ -1355,10 +1355,10 @@ test(
     keys("zw")
     local clip = api.clip_list(drums)[1]
     eq(clip.start .. " " .. paw.time.bar_of(clip.start), "152 41", "the clip still starts at bar 41")
-    eq(paw.markers.regions()[1].beat, 152, "the region Outro moved with it")
+    eq(paw.regions.list()[1].beat, 152, "the region Outro moved with it")
     keys("u")
     eq(api.clip_list(drums)[1].start, 160, "u: the clip where it was")
-    eq(paw.markers.regions()[1].beat .. " " .. signatures(), "160 0:4/4", "the region and the meter as they were")
+    eq(paw.regions.list()[1].beat .. " " .. signatures(), "160 0:4/4", "the region and the meter as they were")
   end
 )
 
@@ -1371,7 +1371,7 @@ test("promote keeps the subproject's key on its region, as a key over its time",
   paw.cursor.set_part(b.row)
   paw.cursor.set_beat(130)
   keys("<Space>zp")
-  local region = paw.markers.regions()[1]
+  local region = paw.regions.list()[1]
   eq(region.name .. " " .. tostring(region.key), "Ballad D minor", "the region has its key")
   eq(paw.ui.message.text:find("the region Ballad is in D minor", 1, true) ~= nil, true, paw.ui.message.text)
 end)
@@ -1613,10 +1613,10 @@ test(
 )
 
 test(
-  "a drag of a song's marker inside a subproject with its own tempo moves it to the song's beat under the mouse",
+  "a drag of a song's region inside a subproject with its own tempo moves it to the song's beat under the mouse",
   function()
     local b = cue()
-    paw.markers.add(20, "Hit")
+    paw.regions.add(20, 1, "Hit")
     paw.opt.zoom, paw.opt.grid = 4, 1
     paw.cursor.set_part(b.row)
     paw.cursor.set_beat(17)
@@ -1633,15 +1633,15 @@ test(
         break
       end
     end
-    eq(x ~= nil, true, "the marker shows inside")
+    eq(x ~= nil, true, "the region shows inside")
     paw.mouse.forget()
     -- Three of its beats to the right: its beat 6, the song's beat 24.
     for _, e in ipairs({ { "down", x }, { "drag", x + 1 }, { "drag", x + 12 }, { "up", x + 12 } }) do
       paw.ui.mouse({ kind = e[1], x = e[2], y = y, button = "left", mods = "" })
     end
-    T.near(paw.markers.find("Hit").beat, 24, 1e-9, "the song's beat under the mouse")
+    T.near(paw.regions.find("Hit").beat, 24, 1e-9, "the song's beat under the mouse")
     keys("u")
-    eq(paw.markers.find("Hit").beat, 20, "u puts it back")
+    eq(paw.regions.find("Hit").beat, 20, "u puts it back")
   end
 )
 

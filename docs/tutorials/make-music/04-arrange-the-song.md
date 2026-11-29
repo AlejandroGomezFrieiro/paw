@@ -4,7 +4,7 @@
 
 In this lesson, we make a whole song from the four bars of lessons 1 to 3.
 The song has a verse, a chorus, a second verse and a last chorus. We put a
-marker at the start of each part, change the tempo, and then jump from
+mark at the start of each part, change the tempo, and then jump from
 part to part.
 
 ## Open the practice project
@@ -49,14 +49,14 @@ In the graphical window, you can also drag a clip to move it.
    - The verse and the chorus play again from bar 9, and the song has 16
      bars.
 
-## Put markers on the parts
+## Put marks on the parts
 
-1. Press `0`. Type `:marker Verse` and press Enter.
-   - A marker shows under the ruler at bar 1.
-2. Press `5|`. Type `:marker Chorus` and press Enter.
-3. Press `9|`. Type `:marker Second verse` and press Enter.
-4. Press `13|`. Type `:marker Last chorus` and press Enter.
-   - Four markers name the parts of the song.
+1. Press `0`. Type `:mark Verse` and press Enter.
+   - A mark shows under the ruler at bar 1, with `▼` before its name.
+2. Press `5|`. Type `:mark Chorus` and press Enter.
+3. Press `9|`. Type `:mark Second verse` and press Enter.
+4. Press `13|`. Type `:mark Last chorus` and press Enter.
+   - Four marks name the parts of the song.
 
 ## Change the tempo
 
@@ -70,13 +70,13 @@ In the graphical window, you can also drag a clip to move it.
 
 ## Find a part
 
-1. Press `g"`.
-   - A list of the markers opens.
+1. Press `<Space>f'` (the space bar, f, the quote key).
+   - A list of the marks opens.
 2. Type `last` and press Enter.
    - The cursor goes to the last chorus, at bar 13.
 3. Press `['`.
-   - `['` goes to the marker before, which is the second verse. `]'` goes
-     to the next marker.
+   - `['` goes to the mark before, which is the second verse. `]'` goes
+     to the next mark.
 4. Press `<Space>ft` (the space bar, f, t).
    - A list of the parts opens. `<Space>f` and a letter open a list of other
      things, for example `<Space>fc` the clips.
@@ -89,14 +89,14 @@ In the graphical window, you can also drag a clip to move it.
 ## What we made
 
 We made a song of 16 bars from a loop of four bars. We copied, deleted and
-moved clips, named the parts with markers, and changed the tempo. Then we
-found a part by its marker and a part by its name.
+moved clips, named the parts with marks, and changed the tempo. Then we
+found a part by its mark and a part by its name.
 
 - Previous: [Record a guitar](03-record-a-guitar.md)
 - Next: [Mix and render the song](05-mix-and-render.md)
 - [All lessons](README.md)
 
 For more, see [Ex commands](../../reference/ex.md) for `:co` and the other
-commands on bars. See also [Markers and regions](../../reference/markers.md),
+commands on bars. See also [Marks and regions](../../reference/marks.md),
 [Tempo and time signatures](../../reference/tempo.md) and
 [Pickers](../../reference/pickers.md).

@@ -264,7 +264,7 @@ end)
 
 T.test("za on a clip with takes in a region folds the region, as it did before take lanes", function()
   local lead = two_takes()
-  paw.markers.add(0, "Verse", { length = 8 })
+  paw.regions.add(0, 8, "Verse")
   paw.cursor.set_tick(TPQ)
   T.keys("za")
   eq(paw.takes.lanes_shown(lead.id), false, "the take lanes stay hidden")

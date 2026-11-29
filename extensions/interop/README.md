@@ -122,7 +122,7 @@ too:
 | `interop.tempo_from_seconds(tempos, signatures)` | a tempo map from points in seconds, in beats (`paw.api.tempo_from_seconds`) |
 | `interop.db(gain)` | a gain as decibels from -120 to 24 |
 | `interop.amp(db)` | decibels as a gain, 0 at -120 dB and below |
-| `interop.markers()`, `interop.add_markers(list)` | the markers and regions of the project, and new ones added after them |
+| `interop.markers()`, `interop.add_markers(list)` | the marks and regions of the song as the markers of another program (each with `name`, `beat`, `length` for a region, `color`, `note`, `letter`, `kind` and `seconds`), and new ones added after them |
 | `interop.sections()` | the song sections of the sections extension, or none when it is not loaded |
 | `interop.vst3_split(state)`, `interop.vst3_join(component, controller)` | the parts of the state of a VST3 plugin |
 
@@ -214,7 +214,7 @@ tempo map of the project, and back.
 | --- | --- | --- |
 | Tempo, time signature | The full tempo map: `TEMPO` and the `TEMPOENVEX` points. Square points become steps. Linear points become ramps (linear in time, as REAPER plays them), with their time signatures (packed as numerator + denominator × 65536). Other point shapes become ramps and are reported. When merged into an open project, the project keeps its own map | `TEMPO`, and `TEMPOENVEX` when the tempo or the signature changes along the song |
 | Loop | Loop points (`SELECTION`) and the repeat switch (`LOOP`) | The same |
-| Markers and regions | The markers and regions of paw (`paw.markers`), with their colors | The same. Song sections (`project.meta.sections`) become regions, each to the start of the next |
+| Markers and regions | REAPER's markers become marks of paw, and its regions become regions, with their colors | The marks and regions of paw (`paw.marks`, `paw.regions`), with their colors. Song sections (`project.meta.sections`) become regions, each to the start of the next |
 | Parts | Name, color (`PEAKCOL`), volume, pan, mute, solo, record arm, audio input and monitoring | The same |
 | Folders | The children of a folder go into the folder part | A part that goes into the part above it (or into its folder) becomes a child of the folder. paw writes other routes into a part as a send from a part with its parent send off, and reports them |
 | Sends | Receives (`AUXRECV`) become sends from the source part, at their level. Pre-fader receives become pre-fader sends | Sends become receives, post-fader or pre-fader |
@@ -318,7 +318,7 @@ files in seconds.
 | MIDI clips | Notes with their velocity and MIDI channel (in `meta.channel` of the note). Controllers, pitch bend, channel and key pressure and program changes in the clip become the controller moves of the clip. Play start, loops, mute (a clip that is not enabled) and the name | The same |
 | Audio clips | The file, the play start as the offset into the file, the fades, mute and the name. Two warp points give the speed. Audio in a clip of clips (as Bitwig Studio writes it) becomes one clip. Audio from the archive goes into a folder beside the file | The same. paw copies each audio file into the archive once |
 | Automation | Volume and pan of the parts and the master, and the parameters of the devices that came across. Points that hold (the default) and linear points | The same |
-| Markers | Markers with their colors. A marker that paw wrote for a region becomes the region again | Markers. A region becomes a marker at its start, with its length in the comment |
+| Markers | Markers become marks with their colors, and the comment of a marker becomes the note of the mark. A marker that paw wrote for a region becomes the region again | Marks become markers, with the note of a mark in the comment. A region becomes a marker at its start, with its length in the comment |
 | CLAP plugins | When installed here: the same plugin with its state | With their state (`plugins/*.clap-preset`) |
 | VST3 plugins | When installed here (found by the class id, else by name and vendor): the same plugin with the state of its `.vstpreset` | With their state as a `.vstpreset` |
 | LV2 plugins and the devices of paw | Only from a file that paw wrote: the same device with its parameters | As a device (an LV2 plugin) or a built-in device (`synth`, `gain` and the others) that only paw reads, with its parameters. paw lists them |
@@ -340,6 +340,8 @@ After each import or export, paw lists the following items.
   - send pan, sends that are off
   - the clip launcher (scenes and their clips)
   - the master of the file, when merged
+  - the note, the letter, the kind and the held time of a mark (the report
+    names them under "Fields of marks that RPP does not keep")
   - key changes (the format has none)
 - paw to DAWproject:
   - the key changes of the project (the format has none)
@@ -355,6 +357,7 @@ After each import or export, paw lists the following items.
     clip
   - the loop of the transport, record arm, inputs and monitoring
   - clips in the slots of the clip launcher
+  - the letter, the kind and the held time of a mark
 
 For a parameter of a CLAP or VST3 plugin, `parameterID` holds the id that
 the plugin itself gives the parameter, and the `deviceID` of a VST3 plugin
@@ -405,7 +408,7 @@ again.
 The first REAPER test opens an exported project in REAPER, and then it
 compares what REAPER read with the project of paw. It compares the parts,
 folders, colors and sends, the items with their fades, play rates and loops,
-and the notes, the controller events, the envelope shapes, the markers and
+and the notes, the controller events, the envelope shapes, the marks and
 regions. The REAPER tests run when `PAW_REAPER` names the `reaper` program,
 and otherwise the suite skips them:
 

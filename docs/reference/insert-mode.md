@@ -2,7 +2,7 @@
 
 <!-- tags: insert insertkeys paw.insert i -->
 
-In the arrange view, `i` starts insert mode, as in Vim, and the status line shows `INSERT`. In insert mode, each key inserts one item at the cursor, which can be a clip, a region, a marker or an automation point. `Esc` stops insert mode. Extensions and `init.lua` add keys and change what each key inserts. The other keys of the view are in [The arrange view](arrange-view.md).
+In the arrange view, `i` starts insert mode, as in Vim, and the status line shows `INSERT`. In insert mode, each key inserts one item at the cursor, which can be a clip, a region, a mark or an automation point. `Esc` stops insert mode. Extensions and `init.lua` add keys and change what each key inserts. The other keys of the view are in [The arrange view](arrange-view.md).
 
 ## The keys
 
@@ -11,7 +11,7 @@ In the arrange view, `i` starts insert mode, as in Vim, and the status line show
 | `m` | An empty MIDI clip, as long as `paw.opt.clip_length`. | Opens the clip in the piano roll, in insert mode. |
 | `a` | An automation point at the value that the lane has there. On a lane row, the point goes on that lane. On a part, it goes on the volume lane. | Stops insert mode. |
 | `r` | A region, as long as `paw.opt.clip_length`. | Asks for the name of the region. |
-| `'` | A marker. | Asks for the name of the marker. |
+| `'` | A mark. | Asks for the name of the mark. |
 | `f` | A sound file or a MIDI file. paw asks for the file. | Stops insert mode. |
 | `u` | A vocal clip on a vocal part. Only with the utau extension. | Opens the vocal editor. |
 
@@ -26,9 +26,9 @@ The other keys of insert mode are in the table below.
 | The arrow keys | Move the cursor one grid step, or one part. |
 | `Esc` | Stops insert mode. |
 
-- The cursor moves to the end of the item that you inserted, so `mmm` inserts three clips one after the other. After a marker or a point, it moves one grid step.
+- The cursor moves to the end of the item that you inserted, so `mmm` inserts three clips one after the other. After a mark or a point, it moves one grid step.
 - The letters only insert, so `h` `j` `k` `l` `w` `b` do not move the cursor in insert mode. To move, use the arrow keys, or press `Esc`, move, and press `i` again.
-- Insert mode never moves a clip that is there. A clip that starts in another clip, or goes over it, is not inserted, and a message tells you why. Regions and markers can go over other items.
+- Insert mode never moves a clip that is there. A clip that starts in another clip, or goes over it, is not inserted, and a message tells you why. Regions and marks can go over other items.
 - All that you insert from `i` to `Esc` is one undo step, so `u` removes all of it and `.` inserts it again.
 - A key with no item says so, and `K` tells the keys.
 - After a moment, a box shows each key and what it inserts, and in the graphical window the box is the same.
@@ -52,10 +52,10 @@ paw.insert.add("M", {
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | What the key inserts: `midi`, `audio` (a file, which paw asks for), `region`, `marker`, `automation`, or the name of a kind of clip from `paw.clip_kinds`. |
+| `kind` | What the key inserts: `midi`, `audio` (a file, which paw asks for), `region`, `mark`, `automation`, or the name of a kind of clip from `paw.clip_kinds`. |
 | `desc` | What the key inserts, in a few words. The box, `K` and `?` show it. |
-| `length` | How long the item is: beats as a number, or a text: `"2 bars"`, `"3 steps"` (grid steps), `"8 beats"`, or `"marker"` (to the next marker, or to the start or the end of a region). The default is `paw.opt.clip_length`. |
-| `name` | The name of the item. `%d` becomes a number: the number of the clip on its part, of the marker, or of the region. |
+| `length` | How long the item is: beats as a number, or a text: `"2 bars"`, `"3 steps"` (grid steps), `"8 beats"`, or `"mark"` (to the next mark, or to the start or the end of a region). The default is `paw.opt.clip_length`. |
+| `name` | The name of the item. `%d` becomes a number: the number of the clip on its part, of the mark, or of the region. |
 | `notes` | The notes that a MIDI clip starts with, as `part:add_clip` takes them. |
 | `args` | The words that a kind of clip gets in its `create`. |
 | `view` | The view whose insert mode gets the key. The default is the arrange view. With `"devices"`, the key goes into `paw.opt.graph_insertkeys`, and the key takes `device` or `split` in place of `kind`. |
@@ -86,7 +86,7 @@ The item that `insert` returns has the fields below.
 
 | Field | Meaning |
 | --- | --- |
-| `what` | A word: `clip`, `marker`, `region`, `point`. |
+| `what` | A word: `clip`, `mark`, `region`, `point`. |
 | `id` | Its id. |
 | `start` | Where it starts. |
 | `length` | How far the cursor moves after it. Nil moves one grid step. |
@@ -98,8 +98,8 @@ The item that `insert` returns has the fields below.
 `set` changes a key that exists, also a key that comes with paw. It changes only the fields that you give, and `key` moves the kind to another key.
 
 ```lua
--- Regions to the next marker, called Verse 1, Verse 2...
-paw.insert.set("r", { name = "Verse %d", length = "marker" })
+-- Regions to the next mark, called Verse 1, Verse 2...
+paw.insert.set("r", { name = "Verse %d", length = "mark" })
 -- One-bar clips on n, not on m.
 paw.insert.set("m", { length = "1 bar", key = "n" })
 ```

@@ -26,7 +26,6 @@ mod clips;
 pub(crate) mod comps;
 pub mod chain;
 mod custom;
-#[cfg(test)]
 pub(crate) mod graph;
 pub mod ids;
 pub(crate) use ids::{LaneId, TakeId};

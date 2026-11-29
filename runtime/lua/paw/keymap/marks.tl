@@ -1,6 +1,7 @@
--- Marks, the jump list and the change list of the keymap, each by view
--- (paw/keymap.tl gives their functions as `paw.keymap.mark`, `goto_mark`,
--- `push_jump`, `jump`, `change` and the others).
+-- The jump list, the change list and the automatic marks of the keymap
+-- (paw/keymap.tl gives their functions as `paw.keymap.goto_mark`,
+-- `push_jump`, `jump`, `change`, `set_auto` and the others). The marks of
+-- the song are in paw/marks.tl.
 --
 -- A place is what the focused view's grid gives: `grid.mark()` when the
 -- view keeps places that move with what is there, else the row and the
@@ -16,23 +17,28 @@ local type UtilModule = require("paw.util")
 
 local type Place = contracts.GridMark
 
+--- The automatic marks of one timeline (`[`, `]`, `<`, `>`, `^`, `"`): a
+--- place each, `{ beat, part }`.
+local type Autos = {string: Place}
+
 --- The places of one view, oldest first. `at` is where `<C-o>` or `g;`
 --- stands while it walks the list (nil at the end).
 local record Places is {Place}
   at: integer
 end
 
---- What belongs to a project, by view: the marks, the jump lists and the
---- places of the edits (`paw.shada` keeps them).
+--- What belongs to a project: the automatic marks by timeline (`song`, or
+--- the id of a subproject), and the jump lists and the places of the edits
+--- by view (`paw.shada` keeps them).
 local interface ProjectPlaces
-  marks: {string: {string: Place}}
+  auto: {string: Autos}
   jumps: {string: {Place}}
   changes: {string: {Place}}
 end
 
 --- What each seat has its own of.
 local record Kept
-  marks: {string: {string: Place}}
+  auto: {string: Autos}
   jumps: {string: Places}
 end
 
@@ -46,11 +52,15 @@ local record Scope
   current: function(): contracts.Scope
   restore: function(s: contracts.Scope)
 end
+local record Marks
+  timeline: function(): integer
+end
 local record Paw is partial.Paw
   ui: Ui
   scope: Scope
   seats: SeatsModule
   util: UtilModule
+  marks: Marks
 end
 local paw = (_G as {string: Paw}).paw
 
@@ -58,22 +68,23 @@ local record M
   type Place = Place
   type Places = Places
   type ProjectPlaces = ProjectPlaces
+  type Autos = Autos
   --- Called on each jump that goes into the jump list: paw/keymap.tl sets
   --- it, to count the jumps (`paw.keymap.jump_serial`).
   on_jump: function()
 end
 
-local marks: {string: {string: Place}} = {} -- view -> name -> place
+local auto: {string: Autos} = {} -- timeline -> name -> place
 local jumps: {string: Places} = {} -- view -> the places jumped from
 local changes: {string: Places} = {} -- view -> places where the project was edited, newest last
 
--- Each seat has marks and jumps of its own; the places of the edits are
--- the project's, the same for every seat.
+-- Each seat has automatic marks and jumps of its own; the places of the
+-- edits are the project's, the same for every seat.
 paw.seats.keep(
   "keymap.marks",
-  function(): Kept return {marks = marks, jumps = jumps} end,
-  function(k: Kept) marks, jumps = k.marks, k.jumps end,
-  function(): Kept return {marks = {}, jumps = {}} end
+  function(): Kept return {auto = auto, jumps = jumps} end,
+  function(k: Kept) auto, jumps = k.auto, k.jumps end,
+  function(): Kept return {auto = {}, jumps = {}} end
 )
 
 --- The grid of the focused view: the cursor that keys move, if the view has one.
@@ -206,23 +217,38 @@ function M.change(n: integer)
   go(g, list[to])
 end
 
+--- The places that the cursor jumped from in a view, oldest first.
+function M.jumps(view?: string): Places
+  return jumps[view or paw.ui.focused] or {}
+end
+
 --- The places edits happened in a view, oldest first.
 function M.changes(view?: string): Places
   return changes[view or paw.ui.focused] or {}
 end
 
---- Set mark `name` (a letter) at the cursor of the focused view.
-function M.mark(name: string)
-  local g = M.grid()
-  if not g or not name:match("^%a$") then
-    return
-  end
-  marks[paw.ui.focused] = marks[paw.ui.focused] or {}
-  marks[paw.ui.focused][name] = position(g)
+--- The key of the timeline of the window in the automatic marks.
+local function timeline_key(): string
+  local nest = paw.marks and paw.marks.timeline()
+  return nest and tostring(nest) or "song"
 end
 
---- Move to a mark. With `'` or a backtick as the name, return to the start
---- of the last jump. With `.`, go to the place of the last edit.
+--- Set the automatic mark `name` (`[`, `]`, `<`, `>`, `^` or `"`) of the
+--- timeline of the window to `place`. The project does not keep it.
+function M.set_auto(name: string, place: Place)
+  local key = timeline_key()
+  auto[key] = auto[key] or {}
+  auto[key][name] = place
+end
+
+--- The place of the automatic mark `name` in the timeline of the window, or nil.
+function M.auto(name: string): Place
+  local set = auto[timeline_key()]
+  return set and set[name]
+end
+
+--- With `'` or a backtick as the name, return to the start of the last
+--- jump. With `.`, go to the place of the last edit.
 function M.goto_mark(name: string)
   local g = M.grid()
   if not g then
@@ -246,81 +272,12 @@ function M.goto_mark(name: string)
     list[#list], list.at = here, nil
     return
   end
-  local pos = marks[paw.ui.focused] and marks[paw.ui.focused][name]
-  if not pos then
-    return paw.notify("mark `" .. name .. "` is not set", "warn")
-  end
-  M.push_jump()
-  go(g, pos)
 end
 
--- The mark names that a spec of `:delmarks` lists: letters and ranges
--- (`"a b"`, `"a-d"`). Nil and what is wrong when a part is not a name.
-local function mark_names(spec: string): {string}, string
-  local names: {string} = {}
-  spec = spec:gsub("%s+", "")
-  local i = 1
-  while i <= #spec do
-    local first, dash, last = spec:sub(i, i), spec:sub(i + 1, i + 1), spec:sub(i + 2, i + 2)
-    if not first:match("^%a$") then
-      return nil, "`" .. first .. "` is not a mark name"
-    end
-    if dash == "-" then
-      -- A range goes up, and from a lowercase letter to a lowercase one
-      -- or from an uppercase one to an uppercase one.
-      if
-        not last:match("^%a$") or last:byte() < first:byte() or (last:match("%l") == nil) ~= (first:match("%l") == nil)
-      then
-        return nil, "`" .. spec:sub(i, i + 2) .. "` is not a range of marks"
-      end
-      for c = first:byte(), last:byte() do
-        names[#names + 1] = string.char(c)
-      end
-      i = i + 3
-    else
-      names[#names + 1] = first
-      i = i + 1
-    end
-  end
-  return names
-end
-
---- Remove marks from every view, as Vim's `:delmarks` does: `spec` lists
---- letters and ranges (`"a b"`, `"a-d"`), and `all` removes every lowercase
---- one. Returns how many were removed, or nil and what is wrong.
-function M.delmarks(spec: string, all?: boolean): integer, string
-  local names: {string} = {}
-  if all then
-    for c = ("a"):byte(), ("z"):byte() do
-      names[#names + 1] = string.char(c)
-    end
-  else
-    local err: string
-    names, err = mark_names(spec)
-    if not names then
-      return nil, err
-    end
-  end
-  local removed = 0
-  for _, name in ipairs(names) do
-    for _, list in pairs(marks) do
-      if list[name] then
-        list[name], removed = nil, removed + 1
-      end
-    end
-  end
-  return removed
-end
-
---- The marks of a view: name -> position.
-function M.marks(view?: string): {string: Place}
-  return marks[view or paw.ui.focused] or {}
-end
-
---- What belongs to a project, for `paw.shada`: the marks, the jump lists
---- (without where `<C-o>` is) and the places of the edits, each by view.
+--- What belongs to a project, for `paw.shada`: the automatic marks, the
+--- jump lists (without where `<C-o>` is) and the places of the edits.
 function M.shada_project(): ProjectPlaces
-  local out: ProjectPlaces = {marks = marks, jumps = {}, changes = {}}
+  local out: ProjectPlaces = {auto = auto, jumps = {}, changes = {}}
   for view, list in pairs(jumps) do
     out.jumps[view] = {table.unpack(list)}
   end
@@ -332,8 +289,8 @@ end
 
 --- Put back what `shada_project` gave, in place of the marks and places now.
 function M.shada_set_project(data: ProjectPlaces)
-  for view in pairs(marks) do
-    marks[view] = nil
+  for key in pairs(auto) do
+    auto[key] = nil
   end
   for view in pairs(jumps) do
     jumps[view] = nil
@@ -341,8 +298,8 @@ function M.shada_set_project(data: ProjectPlaces)
   for view in pairs(changes) do
     changes[view] = nil
   end
-  for view, set in pairs(data.marks or {}) do
-    marks[view] = set
+  for key, set in pairs(data.auto or {}) do
+    auto[key] = set
   end
   for view, list in pairs(data.jumps or {}) do
     jumps[view] = list as Places

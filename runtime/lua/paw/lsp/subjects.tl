@@ -28,7 +28,8 @@ local type HarmonyModule = require("paw.harmony")
 local type TempoModule = require("paw.tempo")
 local type CursorModule = require("paw.cursor")
 local type SeatsModule = require("paw.seats")
-local type MarkersModule = require("paw.markers")
+local type MarksModule = require("paw.marks")
+local type RegionsModule = require("paw.regions")
 local type RollClipsModule = require("paw.roll_clips")
 local type Roll = require("paw.views.pianoroll")
 
@@ -42,7 +43,8 @@ local record Paw is partial.Paw
   tempo: TempoModule
   cursor: CursorModule
   seats: SeatsModule
-  markers: MarkersModule
+  marks: MarksModule
+  regions: RegionsModule
   roll_clips: RollClipsModule
 end
 local paw = (_G as {string: Paw}).paw
@@ -171,7 +173,9 @@ local record ProjectDoc
   parts: {ProjectPart}
   length: number
   tempo: {types.TempoPoint}
-  markers: {MarkersModule.Marker}
+  marks: {MarksModule.Mark}
+  regions: {RegionsModule.Region}
+  key_changes: {types.KeyChange}
 end
 
 --- The `render` subject's document: what the render measured, with its options.
@@ -495,7 +499,7 @@ M.define(
   }
 )
 
--- The whole project, summarised: parts with what is on them, markers, the
+-- The whole project, summarised: parts with what is on them, marks, regions, key changes, the
 -- tempo, how long it is.
 M.define(
   "project",
@@ -521,7 +525,9 @@ M.define(
         parts = parts,
         length = finish,
         tempo = paw.tempo.points(),
-        markers = paw.markers and paw.markers.list() or {},
+        marks = paw.marks and paw.marks.list({nest = 0}) or {},
+        regions = paw.regions and paw.regions.list() or {},
+        key_changes = p.key_changes or {},
       }
       return doc as rpc.Payload
     end,

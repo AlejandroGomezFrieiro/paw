@@ -354,8 +354,8 @@ test("rpp: import, part by part and clip by clip", function()
   eq(keys.sends[1].pre, true, "before the fader")
   eq(#gtr.sends, 0, "a muted send is left out")
 
-  -- Markers and regions, as paw.markers has them.
-  local marks = paw.markers.list()
+  -- Marks and regions, as the song has them.
+  local marks = require("interop").markers()
   eq(#marks, 2, "a marker and a region")
   eq(marks[1].name, "Verse", "marker")
   near(marks[1].beat, 6, 1e-9, "marker beat")
@@ -753,9 +753,9 @@ local function build(dir)
   pan:set_points({ { 0, -1 }, { 6, 0.5 } })
   pan.enabled = false
   bus:automate("volume"):set_points({ { 2, 3 } })
-  paw.markers.add(0, "Intro")
-  paw.markers.add(9, "Drop", { color = "#ff8000" })
-  paw.markers.add(3, "Verse", { length = 6 })
+  paw.marks.add(0, { name = "Intro" })
+  paw.marks.add(9, { name = "Drop", color = "#ff8000" })
+  paw.regions.add(3, 6, "Verse")
   paw.flush()
 end
 
@@ -783,13 +783,26 @@ test("rpp: export, then import, gives the same project", function()
   r.import(dir .. "/built.rpp")
   local after = describe()
   same(before, after)
-  local marks = paw.markers.list()
+  local marks = require("interop").markers()
   eq(#marks, 3, "markers and the region")
   eq(marks[3].name, "Drop", "marker")
   near(marks[3].beat, 9, 1e-9, "marker beat")
   eq(marks[3].color, "#ff8000", "marker colour")
   eq(marks[2].name, "Verse", "region")
   near(marks[2].length, 6, 1e-9, "region length")
+end)
+
+test("rpp: the export report names the fields of marks that RPP does not keep", function()
+  local r = load()
+  local dir = project_dir("song.rpp")
+  T.fresh()
+  paw.marks.add(4, { name = "Hit", kind = "sync", note = "door slam", letter = "h" })
+  local report = r.export(dir .. "/marks.rpp").report
+  local lost = {}
+  for _, field in ipairs({ "note", "letter", "kind", "held time" }) do
+    if has_item(report, "Fields of marks that RPP does not keep", field) then lost[#lost + 1] = field end
+  end
+  eq(table.concat(lost, ", "), "note, letter, kind, held time", "the report names each: " .. report:text())
 end)
 
 test("rpp: plugins go out and come back with their settings", function()
@@ -972,7 +985,7 @@ test("rpp: sections go out as regions and note attributes are listed as left out
     "sections listed"
   )
   r.import(T.scratch .. "/sections.rpp")
-  local regions = paw.markers.regions()
+  local regions = paw.regions.list()
   eq(regions[1].name .. " " .. regions[2].name, "Verse Chorus", "the sections are REAPER regions")
   near(regions[1].length, 4, 1e-9, "a section runs to the next")
 end)
@@ -1240,7 +1253,7 @@ test("rpp: a project that REAPER made and saved comes into paw as REAPER has it"
     near(pts[j][2], 20 * math.log10(p[4]), 1e-6, "point " .. j .. " value")
   end
   eq(api.lane_shapes(keys:lane("volume").id)[1].shape, "hold", "the square point holds")
-  local marks = paw.markers.list()
+  local marks = require("interop").markers()
   eq(#marks, 2, "a marker and a region")
   near(sec(marks[1].beat), got.marker[1][1], 1e-6, "marker time")
   eq(marks[2].name, got.region[1][3], "region name")

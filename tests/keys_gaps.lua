@@ -186,31 +186,27 @@ test("the device panel's cursor starts on the first device in another project", 
   eq(panel.row .. " " .. tostring(row.param), "1 nil", "the same part id in the project opened: the first row")
 end)
 
-test(
-  "g' asks for the marker's name and never makes one without, and the list of markers finds names, not its line numbers",
-  function()
-    start()
-    for i, name in ipairs({ "Intro", "Verse", "Chorus", "Bridge" }) do
-      paw.markers.add((i - 1) * 16, name)
-    end
-    paw.markers.add(64, "Chorus 2")
-    paw.cursor.set_beat(80)
-    keys("g'")
-    eq(#paw.markers.list(), 5, "a prompt asks first")
-    keys("<CR>")
-    local last = paw.markers.list()[#paw.markers.list()]
-    eq(last.name, "Marker 6", "Enter alone keeps the name it offers")
-    keys('g"')
-    keys("Chorus 2")
-    local lines = paw.pick.state().matches
-    eq(lines[1]:find("Chorus 2", 1, true) ~= nil, true, "Chorus 2 first: " .. tostring(lines[1]))
-    for _, line in ipairs(lines) do
-      eq(line:find("Verse", 1, true), nil, "line 2 (Verse) does not match by its number: " .. line)
-    end
-    keys("<CR>")
-    eq(paw.cursor.beat, 64, "and Enter goes there")
+test("m Enter with no name typed makes no mark, and the list of marks finds names, not its line numbers", function()
+  start()
+  for i, name in ipairs({ "Intro", "Verse", "Chorus", "Bridge" }) do
+    paw.marks.add((i - 1) * 16, { name = name })
   end
-)
+  paw.marks.add(64, { name = "Chorus 2" })
+  paw.cursor.set_beat(80)
+  keys("m<CR>")
+  eq(#paw.marks.list(), 5, "a prompt asks first")
+  keys("<CR>")
+  eq(#paw.marks.list(), 5, "Enter alone makes no mark")
+  keys("<Space>f'")
+  keys("Chorus 2")
+  local lines = paw.pick.state().matches
+  eq(lines[1]:find("Chorus 2", 1, true) ~= nil, true, "Chorus 2 first: " .. tostring(lines[1]))
+  for _, line in ipairs(lines) do
+    eq(line:find("Verse", 1, true), nil, "line 2 (Verse) does not match by its number: " .. line)
+  end
+  keys("<CR>")
+  eq(paw.cursor.beat, 64, "and Enter goes there")
+end)
 
 test("the piano roll names the rows of a part with the drums device: kick, snare, closed hat", function()
   start()
