@@ -620,9 +620,7 @@ vmap(
 )
 
 paw.ui.keybar.set(
-  "pianoroll.lane.velocity",
-  "n",
-  {{"h", "note"}, {"+", "louder"}, {"-", "softer"}, {"c", "type"}, {"K", "chord"}}
+  "pianoroll.lane.velocity", "n", {{"h", "note"}, {"+", "louder"}, {"-", "softer"}, {"c", "type"}, {"K", "chord"}}
 )
 
 return M
