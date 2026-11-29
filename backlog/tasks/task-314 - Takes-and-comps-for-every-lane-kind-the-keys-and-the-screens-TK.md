@@ -4,7 +4,7 @@ title: 'Takes and comps for every lane kind: the keys and the screens (TK)'
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T18:57:00Z'
+updated_date: '2026-11-29T19:34:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -51,4 +51,6 @@ PO 2026-11-29: built, waiting for the merge (behind the merge chain).
 Review 2026-11-29: send back. The whole-note rule is clip-wide, not per comp edge; MIDI export and two extensions ignore it; ADR 0063 needs a rewrite. Fix brief: .orchestrator/jobs/TASK-314-fix.txt
 
 2026-11-29: a fix builder works on the review findings.
+
+2026-11-29: the fix round is in (85ee16b3): whole notes only at an inner edge of a comp, the outer end and a trim cut (a kernel rule); paw.notes.as_played is the one reader for midifile, notation and sections; ADR 0063 rewritten. An opus review runs.
 <!-- SECTION:NOTES:END -->
