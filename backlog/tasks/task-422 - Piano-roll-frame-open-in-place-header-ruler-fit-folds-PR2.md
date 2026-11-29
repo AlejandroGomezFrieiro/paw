@@ -4,7 +4,7 @@ title: 'Piano roll frame: open in place, header, ruler, fit, folds (PR2)'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T19:00:00Z'
+updated_date: '2026-11-29T19:24:00Z'
 labels:
   - agent:builder
   - ux
@@ -61,4 +61,6 @@ PO 2026-11-29: built, waiting for the merge (behind the merge chain).
 2026-11-29: the merge of main is done (the kernel quantizes on the song's grid lines, c119bb60); all 8 criteria met by the report; in review.
 
 2026-11-29 review: sent back. Hard: zM on an empty clip leaves no rows and the roll fails; per-window rulerrows has no setter (AC3); the small-window message contradicts itself; a keys.md sentence on <C-w>c is not true. Also: quantize sends one line per step (O(span)); it moves to O(notes). The same builder fixes them.
+
+2026-11-29: every review finding is fixed (d23671bf): zM on an empty clip refuses and the rows keep C4; :roll.rulerrows sets the ruler rows of one window; the small-window message; keys.md; quantize sends only the lines near each note; za, zx, musicops and the empty hint. ADR 0062 revised (it extends 0049 and amends 0041). A short review of the fixes runs.
 <!-- SECTION:NOTES:END -->
