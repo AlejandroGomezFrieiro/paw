@@ -113,10 +113,9 @@ for _, k in ipairs({
     map(lhs, k[3], {
       mode = nx,
       desc = k[4] .. " (a key of the graphical window; `" .. k[2] .. "` works in every terminal)",
-      repeatable = true,
     })
   end
-  map(k[2], k[3], { mode = nx, desc = k[4], repeatable = true })
+  map(k[2], k[3], { mode = nx, desc = k[4] })
 end
 map("<C-w><lt>", "view.width -2", { desc = "Narrower window; with the arrange view alone, part headers" })
 map("<C-w>>", "view.width 2", { desc = "Wider window; with the arrange view alone, part headers" })

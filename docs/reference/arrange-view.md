@@ -92,7 +92,7 @@ For the keys of windows, see [Windows, buffers and tabs](windows.md).
 
 ## Vertical zoom
 
-`z+` makes the rows of the arrange view a row taller, `z-` makes them a row shorter, and `z=` gives them the height of `paw.opt.part_height` again, which is "auto" and fits the parts to the window unless your configuration sets a number. The terminals herdr and ghostty keep `Ctrl-=`, `Ctrl--` and `Ctrl-0` for their own font zoom, so these keys are the keys of the graphical window, where they do the same as `z+`, `z-` and `z=`. `.` repeats the last `z+` or `z-`.
+`z+` makes the rows of the arrange view a row taller, `z-` makes them a row shorter, and `z=` gives them the height of `paw.opt.part_height` again, which is "auto" and fits the parts to the window unless your configuration sets a number. The terminals herdr and ghostty keep `Ctrl-=`, `Ctrl--` and `Ctrl-0` for their own font zoom, so these keys are the keys of the graphical window, where they do the same as `z+`, `z-` and `z=`.
 
 | Keys | Effect |
 | --- | --- |

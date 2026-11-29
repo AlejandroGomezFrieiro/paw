@@ -5195,8 +5195,7 @@ function paw.keymap.selection() end
 --- 
 --- `linewise = true` is for a motion across rows. `jump = true` keeps the
 --- position of the cursor for `<C-o>`. With `repeatable = false`, `.` does
---- not repeat the mapping. With `repeatable = true`, `.` repeats it though
---- it changes nothing in the project, as a mapping of view state does. `nowait = true` makes a key that also starts
+--- not repeat the mapping. `nowait = true` makes a key that also starts
 --- longer mappings run at once, without the wait for more keys.
 --- 
 --- Each key with `role` "second+" or "second-" (the `[` and `]` of a view)

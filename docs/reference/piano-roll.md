@@ -25,7 +25,7 @@ The piano roll shows the notes of a MIDI clip, with pitches as rows and time as 
 
 ## Vertical zoom
 
-`z+` gives each key of the piano roll one more row, up to 3 rows, and `z-` gives it one row less. `z=` gives each key one row again. A count (`2z+`) repeats the step, and `.` repeats the last `z+` or `z-`. A note fills all the rows of its key, and `j` and `k` still move the cursor by a key, not by a row.
+`z+` gives each key of the piano roll one more row, up to 3 rows, and `z-` gives it one row less. `z=` gives each key one row again. A count (`2z+`) repeats the step. A note fills all the rows of its key, and `j` and `k` still move the cursor by a key, not by a row.
 
 The terminals herdr and ghostty keep `Ctrl-=`, `Ctrl--` and `Ctrl-0` for their own font zoom, so these keys are the keys of the graphical window, where they do the same as `z+`, `z-` and `z=`. `Alt` and the wheel do the same too. The message line says what changed, for example `piano roll: 2 rows per key`.
 

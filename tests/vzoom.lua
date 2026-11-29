@@ -131,7 +131,7 @@ test("in the piano roll Ctrl-= gives two rows to a key: the note fills both, the
   eq(roll.geometry.per, 1, "Ctrl-0: one row a key")
 end)
 
-test("a count and . work with z+ and z-: in the arrange view the count picks parts, . repeats", function()
+test("a count with z+ and z- picks the first parts in the arrange view", function()
   local ids = band()
   local th = heights()[ids[1]]
   local function shape()
@@ -140,13 +140,21 @@ test("a count and . work with z+ and z-: in the arrange view the count picks par
   end
   keys("2z+")
   eq(shape(), table.concat({ th + 1, th + 1, th, th }, " "), "2z+: two parts")
-  keys("j.")
-  eq(shape(), table.concat({ th + 1, th + 2, th + 1, th }, " "), ". repeats 2z+ from the next part")
   keys("2z-")
-  eq(shape(), table.concat({ th + 1, th + 1, th, th }, " "), "2z- makes the two parts shorter")
+  eq(shape(), table.concat({ th, th, th, th }, " "), "2z- makes the two parts shorter")
 end)
 
-test("in the piano roll 2z+ gives two more rows a key and . repeats the last z-", function()
+test("z+ is no change to repeat: . after it repeats the edit before it", function()
+  local ids = band()
+  keys("dd")
+  keys("z+")
+  keys(".")
+  local left = 0
+  for _ in pairs(heights()) do left = left + 1 end
+  eq(left, #ids - 2, "dd then . removed two parts, z+ in between")
+end)
+
+test("in the piano roll a count with z+ gives that many more rows a key", function()
   fresh()
   reset()
   T.after(function()
@@ -161,12 +169,8 @@ test("in the piano roll 2z+ gives two more rows a key and . repeats the last z-"
     api.ui_view_snapshot("pianoroll", 100, 30)
     return roll.geometry.per
   end
-  keys("z+")
-  eq(rows_per_key(), 2, "z+")
-  keys("z-")
-  eq(rows_per_key(), 1, "z-")
   keys("2z+")
   eq(rows_per_key(), 3, "2z+: two steps")
-  keys("z-.")
-  eq(rows_per_key(), 1, "z- then . repeats z-")
+  keys("2z-")
+  eq(rows_per_key(), 1, "2z-: two steps back")
 end)
