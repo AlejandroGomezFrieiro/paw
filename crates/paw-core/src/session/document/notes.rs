@@ -266,9 +266,11 @@ fn notes_mut(project: &mut Project, id: Id) -> Result<&mut Notes> {
 /// one note (a key and a start in it) go with it (`carry`).
 pub(super) fn edit_notes<R>(project: &mut Project, id: Id, change: impl FnOnce(&mut Notes) -> Result<R>) -> Result<R> {
     let (notes, controls) = midi_mut(project, id)?;
-    let before = notes.clone();
+    let before = controls.iter().any(|c| c.key.is_some()).then(|| notes.clone());
     let result = change(notes)?;
-    carry(&before, notes, controls);
+    if let Some(before) = before {
+        carry(&before, notes, controls);
+    }
     Ok(result)
 }
 
