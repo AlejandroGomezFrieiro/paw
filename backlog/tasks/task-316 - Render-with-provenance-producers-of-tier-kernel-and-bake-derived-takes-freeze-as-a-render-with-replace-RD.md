@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-24T14:20:00Z'
+updated_date: '2026-11-29T14:08:00Z'
 labels:
   - agent:builder
   - architecture
@@ -14,16 +14,13 @@ labels:
   - bundle
 milestone: m-17
 dependencies:
-  - TASK-312
-  - TASK-75.3
-  - TASK-214
-  - TASK-303
+  - TASK-312.3
 references:
   - architecture/decisions/0025-render-with-provenance.md
   - architecture/decisions/0019-lanes-are-the-truth.md
   - architecture/decisions/0026-takes-and-comps-for-every-lane.md
 priority: high
-ordinal: 383000
+ordinal: 510000
 ---
 
 ## Description

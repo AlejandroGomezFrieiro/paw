@@ -1,0 +1,38 @@
+---
+id: TASK-444
+title: 'Devices view: port views/inspector.lua to Teal'
+status: To Do
+assignee: []
+created_date: '2026-11-29T17:45:00Z'
+labels:
+  - agent:worker
+milestone: m-16
+dependencies:
+  - TASK-285
+priority: low
+ordinal: 708000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+views/inspector.lua is still Lua. Port it to Teal after the macro and modulator work (G6) has landed, so the port does not conflict with it. No new contract.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The module is a .tl file with no any, and the Lua file is gone
+- [ ] #2 tlcheck and the devices view tests pass unchanged
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->

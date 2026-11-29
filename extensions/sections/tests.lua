@@ -141,7 +141,7 @@ test("sections: ]] and [[ move between starts, alone and after operators", funct
   paw.undo()
   paw.cursor.set_beat(12)
   keys("v[[d")
-  eq(layout(a), "i@0+8 v@12+4 c@16+8 o@24+8", "v[[ selects back to the section start")
+  eq(layout(a), "i@0+8 v@13+3 c@16+8 o@24+8", "v[[ selects back to the section start, and the cursor's cell too")
   eq(#S.list(), 4, "deleting time leaves the markers")
 end)
 

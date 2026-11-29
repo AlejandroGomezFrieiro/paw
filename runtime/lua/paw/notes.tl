@@ -6,6 +6,7 @@
 --   local moved = paw.notes.quantize(clip:notes(), { lines = paw.timegrid.window(), strength = 0.5 })
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local api = require("paw.api")
 local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
 local type util = require("paw.util")
@@ -28,6 +29,32 @@ local record M
     --- end and stops at its end.
     within: number
   end
+
+  --- The options of `humanize`.
+  record HumanizeOptions
+    --- How far each start moves either way, in beats (0.02 when not given).
+    time: number
+    --- How far each velocity moves either way (8 when not given).
+    velocity: number
+    --- How far each length changes, as a fraction of it (0 when not given).
+    length: number
+    --- The seed of the numbers: the same seed gives the same notes (1 when
+    --- not given).
+    seed: integer
+  end
+
+  --- The options of `arpeggiate`.
+  record ArpeggiateOptions
+    --- The beats from one note to the next (0.25 when not given).
+    step: number
+    --- The length of each note as a fraction of a step (1 when not given).
+    gate: number
+    --- `up` (the default), `down`, `updown` or `played`.
+    mode: string
+    --- A chord is the notes that start within this many beats of its
+    --- first note (1/16 when not given).
+    together: number
+  end
 end
 
 --- A copy of a note with all of its fields (`meta` too, not copied deep).
@@ -39,65 +66,151 @@ local function copy(note: types.Note): types.Note
   return out as types.Note
 end
 
---- The grid of the options: the one given, else the bare grid of the
---- note editors.
-local function lines_of(opts: M.QuantizeOptions): timegrid.Grid
-  return opts.lines or timegrid.window({note = true, bare = true})
+--- The lines of `g` as beats of the song, from the tick `first` (a line)
+--- up to the first line after the tick `last`. The kernel's quantize
+--- moves each note to these lines.
+local function lines_from(g: timegrid.Grid, first: integer, last: integer): {number}
+  local out: {number} = {}
+  local t = first
+  while true do
+    out[#out + 1] = timegrid.beat(t)
+    local after = g:next(t)
+    if t > last or after <= t then
+      return out
+    end
+    t = after
+  end
 end
 
---- A beat of the clip as a tick of the grid's time, and back.
-local function song_tick(beat: number, offset: number): integer
-  return timegrid.tick(beat + offset)
+--- The options of `quantize` as the kernel takes them, with the lines of
+--- the grid over the time of the notes: each note starts at `starts[i]`,
+--- ends `lengths[i]` later, and has the offset `offsets[i]` (else
+--- `opts.offset`). With `opts.within`, the lines hold the line before the
+--- end of the clip too.
+local function quantize_options(
+  opts: M.QuantizeOptions, starts: {number}, lengths: {number}, offsets?: {number}
+): types.Meta
+  local offset = opts.offset or 0
+  local from, to = math.huge, -math.huge
+  for i, start in ipairs(starts) do
+    local at = start + (offsets and offsets[i] or offset)
+    from, to = math.min(from, at), math.max(to, at + lengths[i])
+  end
+  local lines: {number} = {}
+  if from <= to then
+    local g = opts.lines or timegrid.window({note = true, bare = true})
+    local first = g:floor(timegrid.tick(math.max(0, from)))
+    local last = timegrid.tick(math.max(0, to))
+    if opts.within then
+      local finish = timegrid.tick(math.max(0, opts.within + offset))
+      first, last = math.min(first, g:prev(finish)), math.max(last, finish)
+    end
+    lines = lines_from(g, first, last)
+  end
+  return {
+    lines = lines,
+    strength = opts.strength,
+    lengths = opts.lengths,
+    offset = opts.offset,
+    within = opts.within,
+  }
 end
-local function clip_beat(tick: integer, offset: number): number
-  return timegrid.beat(tick) - offset
+
+--- Ones for each note, where only the starts count.
+local function ones(n: integer): {number}
+  local out: {number} = {}
+  for i = 1, n do
+    out[i] = 1
+  end
+  return out
 end
 
 --- The start that `quantize` gives a note that starts at `start`, with
---- the same options (`lengths` changes no start). It makes no copy of a
---- note, for code that snaps thousands of notes and keeps only their
---- starts.
+--- the same options (`lengths` changes no start).
 function M.snap(start: number, opts?: M.QuantizeOptions): number
-  opts = opts or {}
-  local g = lines_of(opts)
-  local strength, offset = opts.strength or 1, opts.offset or 0
-  local target = clip_beat(g:nearest(math.max(0, song_tick(start, offset))), offset)
-  -- All the way lands on the line exactly, with no error of rounding.
-  local at = strength == 1 and target or start + (target - start) * strength
-  if opts.within then
-    at = math.min(at, clip_beat(g:prev(song_tick(opts.within, offset)), offset))
-  end
-  return math.max(0, at)
+  local starts, lengths = {start}, ones(1)
+  return api.notes_quantize({start = starts, length = lengths}, quantize_options(opts or {}, starts, lengths)).start[1]
+end
+
+--- The starts that `quantize` gives notes that start at `starts`, each with
+--- its own offset on the grid in `offsets`. It makes no copy of a note,
+--- for code that snaps thousands of notes of many clips and keeps only
+--- their starts.
+function M.snap_all(starts: {number}, offsets: {number}, opts?: M.QuantizeOptions): {number}
+  local lengths = ones(#starts)
+  local kernel = quantize_options(opts or {}, starts, lengths, offsets)
+  return api.notes_quantize({start = starts, length = lengths, offset = offsets}, kernel).start
 end
 
 --- Snap the starts of the notes to the lines of a grid of time.
 --- `opts.strength` says how far a note moves, and `opts.lengths` puts the
 --- ends on the lines too. With `opts.within`, a note stays inside a clip of
---- that length. No start goes below 0.
+--- that length. No start goes below 0. The notes stay in their order.
 function M.quantize(notes: {types.Note}, opts?: M.QuantizeOptions): {types.Note}
-  opts = opts or {}
-  local g = lines_of(opts)
-  local strength, offset, within = opts.strength or 1, opts.offset or 0, opts.within
-  local snap: M.QuantizeOptions = {lines = g, strength = strength, offset = offset, within = within}
+  local starts, lengths: {number}, {number} = {}, {}
+  for i, note in ipairs(notes) do
+    starts[i], lengths[i] = note.start, note.length
+  end
+  local placed = api.notes_quantize({start = starts, length = lengths}, quantize_options(opts or {}, starts, lengths))
   local out: {types.Note} = {}
   for i, note in ipairs(notes) do
     local n = copy(note)
-    n.start = M.snap(n.start, snap)
-    if opts.lengths then
-      local from = song_tick(n.start, offset)
-      local finish = g:nearest(song_tick(n.start + n.length, offset))
-      if finish <= from then
-        finish = g:next(from)
-      end
-      local want = clip_beat(finish, offset) - n.start
-      n.length = n.length + (want - n.length) * strength
-    end
-    if within then
-      n.length = math.min(n.length, within - n.start)
-    end
+    n.start, n.length = placed.start[i], placed.length[i]
     out[i] = n
   end
   return out
+end
+
+--- The notes after the built-in modifier `kind` with `params`: each a copy
+--- of the note that it comes from, with its new start, length, pitch and
+--- velocity. A note that the kind leaves out is not in the list.
+local function run(kind: string, notes: {types.Note}, params: types.Meta): {types.Note}
+  local columns: types.ModifierColumns = {start = {}, length = {}, pitch = {}, velocity = {}}
+  for i, note in ipairs(notes) do
+    columns.start[i], columns.length[i] = note.start, note.length
+    columns.pitch[i], columns.velocity[i] = note.pitch, note.velocity
+  end
+  local after = api.modifier_run(kind, params, columns)
+  local out: {types.Note} = {}
+  for i, from in ipairs(after.from) do
+    local n = copy(notes[math.floor(from)])
+    n.start, n.length = after.start[i], after.length[i]
+    n.pitch, n.velocity = math.floor(after.pitch[i]), math.floor(after.velocity[i])
+    out[i] = n
+  end
+  return out
+end
+
+--- Move the notes as a player would, by numbers from a seed: each start
+--- moves by up to `opts.time` beats either way, each velocity by up to
+--- `opts.velocity`, each length by up to the fraction `opts.length`. The
+--- same seed gives the same notes on each machine. The notes come back in
+--- order of start, then pitch. No start goes below 0.
+function M.humanize(notes: {types.Note}, opts?: M.HumanizeOptions): {types.Note}
+  local o = opts or {}
+  return run("humanize", notes, {time = o.time, velocity = o.velocity, length = o.length, seed = o.seed})
+end
+
+--- The chords of `notes`: the notes that start within `together` beats of
+--- the first note of a chord (1/16 when not given). Each chord is a list
+--- of places in `notes`, in order of start; notes that start together keep
+--- their order. `arpeggiate` finds its chords by this rule.
+function M.chords(notes: {types.Note}, together?: number): {{integer}}
+  local starts: {number} = {}
+  for i, note in ipairs(notes) do
+    starts[i] = note.start
+  end
+  return api.notes_chords(starts, together or 1 / 16)
+end
+
+--- Play each chord (notes that start within `opts.together` beats of its
+--- first note) as a broken chord: a note each `opts.step` beats while the chord
+--- lasts, each `opts.gate` of a step long, in the order of `opts.mode`. A
+--- lone note stays as it is. The notes come back in order of start, then
+--- pitch.
+function M.arpeggiate(notes: {types.Note}, opts?: M.ArpeggiateOptions): {types.Note}
+  local o = opts or {}
+  return run("arpeggiate", notes, {step = o.step, gate = o.gate, mode = o.mode, together = o.together})
 end
 
 return M

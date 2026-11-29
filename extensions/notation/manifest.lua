@@ -13,7 +13,7 @@ return {
     { "part", desc = "Show a part to play from, to edit as it is written" },
     "notation.*",
     "score.*",
-    "part.*",
+    "staff.*",
   },
   keys = {
     { "<leader>nn", desc = "Show the clip under the cursor as notation" },

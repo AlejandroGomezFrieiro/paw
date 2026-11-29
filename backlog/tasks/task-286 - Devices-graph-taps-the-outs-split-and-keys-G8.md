@@ -1,10 +1,10 @@
 ---
 id: TASK-286
 title: 'Devices graph: taps and :keys (G8a)'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-29T17:44:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -13,7 +13,7 @@ dependencies:
 documentation:
   - backlog/docs/designs/devices-graph.md
 priority: medium
-ordinal: 348000
+ordinal: 567000
 ---
 
 ## Description
@@ -44,4 +44,6 @@ A side-chain key can come from another track (as today) or from a node of the sa
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-23 (plan V2 bundles): Split (architecture-plan.md V2.13): this ticket is G8a (taps and :keys). The outs split (old AC 2) moved to G8b, TASK-308, after MX. Taps use NodeId; refuse a tap to a later node with ChainError.
+
+PO 2026-11-29: built, waiting for the merge (behind the merge chain).
 <!-- SECTION:NOTES:END -->

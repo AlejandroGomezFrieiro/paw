@@ -134,7 +134,7 @@ test("the built-in commands do what their descriptions say", function()
   eq(#paw.parts(), 3, "write and edit round-trip")
   run("export " .. scratch .. "/commands.wav tail=0 bits=16")
   -- It renders in the background.
-  T.until_(function() return not paw.render_status() end, "the export to end")
+  T.until_(function() return not paw.render.status() end, "the export to end")
   eq(io.open(scratch .. "/commands.wav", "rb") ~= nil, true, "export wrote a file")
   eq(paw.cmd("lua", { "return 6 * 7" }), nil, "lua runs")
   fails(function() run("no.such") end, "no.such", "unknown command")

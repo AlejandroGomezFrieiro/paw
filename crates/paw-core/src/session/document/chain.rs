@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 use super::Document;
 use super::values::{de, de_meta};
 use crate::model::chain::edit::{self, Change, KeyFrom};
-use crate::model::chain::{Branch, Chain, KindSpec, Macro, Split, SplitKinds, Zone};
+use crate::model::chain::{Branch, BuiltinModulator, Chain, KindSpec, Macro, Modulator, ModulatorKind, Split, SplitKinds, Zone};
 use crate::model::ids::{DefId, DeviceId, NodeId, ParamKey};
 use crate::model::kinds::Owner;
 use crate::model::owner::OwnerRef;
@@ -128,6 +128,7 @@ impl Document {
             t.devices.extend(added.into_iter().map(Arc::new));
             t.chain = Some(Arc::new(made));
             t.fit_chain();
+            t.drop_lanes_of_gone_macros();
             for split in linked {
                 if p.chain_of(owner).is_some_and(|c| c.holds(split)) {
                     p.rack_apply(owner, split, true, &mut new_id)?;
@@ -264,7 +265,8 @@ impl Document {
                 let (what, say) = match (split, chain.and_then(|c| c.root.branch(id))) {
                     (Some(_), _) => ("a split", edit::SPLIT_VALUES),
                     (None, Some(_)) => ("a branch", edit::BRANCH_VALUES),
-                    (None, None) => ("a macro", edit::MACRO_VALUES),
+                    (None, None) if chain.is_some_and(|c| c.is_macro(id)) => ("a macro", edit::MACRO_VALUES),
+                    (None, None) => ("a modulator", edit::MODULATOR_VALUES),
                 };
                 bail!("{what} has no value `{key}`: say {say}")
             }
@@ -272,16 +274,43 @@ impl Document {
     }
 
     /// Add a macro named `name` to the split `split`. Gives its id.
-    pub(crate) fn chain_macro_add(&mut self, owner: OwnerRef, split: NodeId, name: &str) -> Result<NodeId> {
-        self.chain_edit(owner, &[split], true, |chain, new_id| {
+    /// `None` adds it to the root of the chain, which the edit makes when
+    /// the owner has none.
+    pub(crate) fn chain_macro_add(&mut self, owner: OwnerRef, split: Option<NodeId>, name: &str) -> Result<NodeId> {
+        let touched: Vec<NodeId> = split.into_iter().collect();
+        self.chain_edit(owner, &touched, true, |chain, new_id| {
             let m = Macro { id: new_id(), name: name.to_owned(), value: 0.0 };
             let id = m.id;
-            Ok(Edited::of(edit::add_macro(chain, split, m)?, id))
+            Ok(Edited::of(edit::add_macro(chain, split.unwrap_or(chain.root.id), m)?, id))
         })
     }
 
-    /// Link the macro `source` to the parameter `param` of `device`, with
-    /// `depth`; `None` removes the link.
+    /// Add a modulator of `kind` (`lfo`, `follower`, `midi`, `random`, or
+    /// a kind of an extension, with a dot) to the split `split`, or to the
+    /// root with `None`. Gives its id.
+    pub(crate) fn chain_modulator_add(
+        &mut self,
+        owner: OwnerRef,
+        split: Option<NodeId>,
+        kind: &str,
+        name: &str,
+        values: Map<String, Value>,
+    ) -> Result<NodeId> {
+        let parsed: ModulatorKind = kind.parse().map_err(|e| anyhow::anyhow!("{e}"))?;
+        if BuiltinModulator::of(&parsed).is_none() && !kind.contains('.') {
+            let words: Vec<&str> = BuiltinModulator::ALL.iter().map(|b| b.word()).collect();
+            bail!("no modulator kind `{kind}`: say {}", words.join(", "));
+        }
+        let touched: Vec<NodeId> = split.into_iter().collect();
+        self.chain_edit(owner, &touched, true, |chain, new_id| {
+            let m = Modulator { id: new_id(), kind: parsed, name: name.to_owned(), values };
+            let id = m.id;
+            Ok(Edited::of(edit::add_modulator(chain, split.unwrap_or(chain.root.id), m)?, id))
+        })
+    }
+
+    /// Link the macro or modulator `source` to the parameter `param` of
+    /// `device`, with `depth`; `None` removes the link.
     pub(crate) fn chain_link(
         &mut self,
         owner: OwnerRef,

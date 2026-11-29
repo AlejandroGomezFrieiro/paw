@@ -37,6 +37,8 @@ local record api
    chain_link: function(owner: types.ChainOwner, source: integer, device: integer, param: string, depth?: number)
    chain_macro_add: function(owner: types.ChainOwner, split: integer, name: string): integer
    chain_meters: function(owner: types.ChainOwner): types.ChainMeters
+   chain_mod_bake: function(owner: types.ChainOwner, device: integer, param: string, from: number, to: number, source?: integer)
+   chain_modulator_add: function(owner: types.ChainOwner, split: integer, kind: string, opts?: types.ModulatorOpts): integer
    chain_move: function(owner: types.ChainOwner, id: integer, to: types.ChainPlace)
    chain_remove: function(owner: types.ChainOwner, id: integer)
    chain_schema: function(): string
@@ -225,6 +227,9 @@ local record api
    midi_send: function(part: integer, event: types.MidiEvent)
    midi_test_ports: function(ports: {string})
    midi_ump: function(event: types.MidiEvent): {integer}
+   modifier_jobs: function(): types.ModifierJobs
+   modifier_run: function(kind: string, params: types.Meta, columns: types.ModifierColumns): types.ModifierColumns
+   modifier_words: function(entry: types.Modifier): types.ModifierWords
    nest_add: function(opts?: types.NestOptions): integer
    nest_beat: function(clip: integer, beat: number): number
    nest_export: function(id: integer, dir: string): types.NestExported
@@ -251,6 +256,8 @@ local record api
    nest_unique: function(clip: integer): integer
    note_off: function(part: integer, pitch?: integer)
    note_on: function(part: integer, pitch: integer, velocity?: number, attr?: types.NoteAttr)
+   notes_chords: function(starts: {number}, together: number): {{integer}}
+   notes_quantize: function(columns: types.PlacedColumns, opts?: types.Meta): types.PlacedColumns
    notes_set: function(columns: types.NoteColumns)
    now: function(): number
    part_add: function(opts?: types.PartOptions): integer
@@ -341,6 +348,9 @@ local record api
    scene_picture: function(rect: types.Rect, opts: types.ScenePictureOptions)
    scene_roles: function(client: integer, roles: {string})
    scope_export: function(opts: types.ScopeExportOptions, dir: string): types.NestExported
+   section_get: function(path: string): string
+   section_list: function(folder: string): {string}
+   section_set: function(path: string, bytes?: string)
    settle: function(): types.Pending
    signature_remove: function(beat: number)
    signature_set: function(beat: number, num: integer, den: integer)

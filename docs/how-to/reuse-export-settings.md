@@ -11,8 +11,9 @@ again with one name. Each word is in
    you don't want the files yet.
 2. Type `:export.preset delivery`. paw saves the words in the project, and
    the message shows them.
-3. Save the project with `:w`. The preset is in `project.toml`, so it goes
-   with the song when you share the folder.
+3. Save the project with `:w`. The preset is the file
+   `templates/export/delivery.json` in the project folder, so it goes with
+   the song when you share the folder.
 
 Next time, type `:export delivery`. To change a word for one export, type
 it after the name, as in `:export delivery bits=24`.
@@ -37,22 +38,17 @@ the arrange view, and press `<Space>ep`.
 A preset can be a list of exports, such as a FLAC master and the stems.
 paw shows one plan for all of the files and writes them in one queue.
 
-1. Open `project.toml` of the project, or your `init.lua`.
-2. Add the list. In `project.toml`:
+1. Make the file `delivery.json` in the folder
+   `~/.local/share/paw/templates/export/`, for each project. For one
+   project only, make it in `templates/export/` of the project folder.
+2. Put the list in the file:
 
-   ```toml
-   [export.presets]
-   delivery = ["mix format=flac", "stems"]
-   ```
-
-   In `init.lua`, for each project:
-
-   ```lua
-   paw.export.presets.delivery = { "mix format=flac", "stems" }
+   ```json
+   { "data": ["mix format=flac", "stems"] }
    ```
 
 3. Type `:export delivery`, and press `y` in the plan.
 
 To see each preset and where it comes from, type `:export.preset`. A
-preset of the project comes before the one of `init.lua`, and that one
-comes before the presets of paw.
+preset of the project comes before your own, yours come before the
+presets of the extensions, and those come before the presets of paw.

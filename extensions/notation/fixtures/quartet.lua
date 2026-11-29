@@ -80,6 +80,6 @@ view:edit(parts["Violoncello"]:clips()[1])
 paw.commands.exec("1notation.dyn p")
 -- The clarinet comes in at bar 5: the flute's bars 3 and 4 as a cue.
 paw.commands.exec("part Clarinet")
-paw.commands.exec("3,4part.cue Flute 1")
-paw.commands.exec("part.score")
+paw.commands.exec("3,4staff.cue Flute 1")
+paw.commands.exec("staff.score")
 api.undo_checkpoint()

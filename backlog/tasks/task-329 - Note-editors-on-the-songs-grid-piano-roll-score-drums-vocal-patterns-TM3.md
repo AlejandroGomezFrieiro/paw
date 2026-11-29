@@ -18,7 +18,7 @@ references:
   - backlog/docs/designs/time-motions.md
   - architecture/decisions/0036-time-motions.md
 priority: high
-ordinal: 398000
+ordinal: 511000
 ---
 
 ## Description

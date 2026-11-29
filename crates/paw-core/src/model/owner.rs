@@ -88,4 +88,14 @@ impl Part {
         let order: HashMap<DeviceId, usize> = chain.devices().into_iter().enumerate().map(|(i, id)| (id, i)).collect();
         self.devices.sort_by_key(|d| order.get(&DeviceId::from(d.id)).copied().unwrap_or(usize::MAX));
     }
+
+    /// Remove the lanes of the macros that the chain no longer has: a lane
+    /// of a macro goes with its macro.
+    pub(crate) fn drop_lanes_of_gone_macros(&mut self) {
+        let chain = self.chain.as_deref();
+        self.lanes.retain(|l| match l.target {
+            super::Target::Macro { node } => chain.is_some_and(|c| c.is_macro(node.into())),
+            _ => true,
+        });
+    }
 }

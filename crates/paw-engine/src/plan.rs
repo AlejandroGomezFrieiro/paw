@@ -23,6 +23,7 @@
 #![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 mod crossover;
+pub mod modulation;
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -36,15 +37,20 @@ use crate::event::EventBuf;
 use crate::slot::DeviceSlot;
 
 pub(crate) use crossover::{Allpass, Crossover};
+use modulation::{ModLink, ModState, Modulation};
 
 /// The longest delay that lines up the branches of a split, in frames.
 pub const MAX_PLAN_DELAY: u32 = 1 << 17;
 
 
-/// A chain as the main thread describes it: nodes in series.
+/// A chain as the main thread describes it: nodes in series, and the
+/// sources and links of the modulation of its containers.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tree {
     pub nodes: Vec<Node>,
+    /// The sources that a link reads, in any order.
+    pub mods: Vec<Modulation>,
+    pub links: Vec<ModLink>,
 }
 
 /// One node of a branch.
@@ -217,6 +223,14 @@ pub(crate) enum Op {
     Meter {
         buf: Buf,
         meter: u16,
+    },
+    /// Move each source of modulation on by the block, and add its links
+    /// to their parameters.
+    Modulate,
+    /// The follower `source` hears a buffer: the input of its split.
+    Follow {
+        buf: Buf,
+        source: u16,
     },
 }
 
@@ -457,6 +471,10 @@ pub struct GraphPlan {
     pub(crate) meters: Arc<PlanMeters>,
     /// The loudness window of each meter, which only the audio thread uses.
     pub(crate) windows: Box<[LoudnessWindow]>,
+    /// The sources of modulation that a link reads.
+    pub(crate) mods: Box<[ModState]>,
+    /// The links, in the order of their device and parameter.
+    pub(crate) links: Box<[ModLink]>,
     latency: u32,
 }
 
@@ -521,6 +539,26 @@ impl GraphPlan {
         for (new, old) in self.windows.iter_mut().zip(old.windows.iter()) {
             *new = *old;
         }
+        for new in self.mods.iter_mut() {
+            if let Some(old) = old.mods.iter().find(|old| new.same_kind(old)) {
+                new.adopt(old);
+            }
+        }
+    }
+
+    /// Give the macro `tag` the value of its lane, 0 to 1. A macro that no
+    /// link reads is not in the plan, and nothing happens.
+    pub(crate) fn automate_macro(&mut self, tag: u64, value: f32) {
+        if let Some(m) = self.mods.iter_mut().find(|m| m.tag == tag) {
+            m.automate(value);
+        }
+    }
+
+    /// Give each macro back the value of the project: the lanes changed.
+    pub(crate) fn release_macros(&mut self) {
+        for m in self.mods.iter_mut() {
+            m.release();
+        }
     }
 }
 
@@ -530,7 +568,7 @@ const SERIAL_RATE: f32 = 48000.0;
 impl Tree {
     /// The devices in `slots` in series, with no latency.
     pub fn serial(slots: &[DeviceSlot]) -> Self {
-        Self { nodes: slots.iter().map(|&slot| Node::Device { slot, latency: 0 }).collect() }
+        Self { nodes: slots.iter().map(|&slot| Node::Device { slot, latency: 0 }).collect(), ..Self::default() }
     }
 
     /// The frames by which the output of the chain is behind its input:
@@ -584,8 +622,18 @@ impl Branch {
 /// Make the plan of `tree` at `sample_rate`. On the main thread: it
 /// allocates everything the plan will need.
 pub fn compile(tree: &Tree, sample_rate: f32) -> Box<GraphPlan> {
-    let mut c = Compiler { sample_rate, ..Compiler::default() };
+    let follows = tree
+        .mods
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| Some((m.hears?, i as u16)))
+        .filter(|_| !tree.links.is_empty())
+        .collect();
+    let mut c = Compiler { sample_rate, follows, ..Compiler::default() };
     c.meter(INPUT_TAG, Buf::SLOT);
+    if !tree.links.is_empty() {
+        c.ops.push(Op::Modulate);
+    }
     c.series(&tree.nodes, Buf::SLOT, Ev(0));
     c.meter(OUTPUT_TAG, Buf::SLOT);
     let mut lines = 0;
@@ -617,8 +665,18 @@ pub fn compile(tree: &Tree, sample_rate: f32) -> Box<GraphPlan> {
         rings: rings.into(),
         windows: vec![LoudnessWindow::default(); meters.tags.len()].into(),
         meters: Arc::new(meters),
+        mods: if tree.links.is_empty() { Box::default() } else { tree.mods.iter().map(ModState::new).collect() },
+        links: sorted_links(&tree.links),
         latency: tree.latency(),
     })
+}
+
+/// The links of a plan, side by side for each device and parameter, so
+/// that the audio thread adds up the links of one parameter in a row.
+fn sorted_links(links: &[ModLink]) -> Box<[ModLink]> {
+    let mut out = links.to_vec();
+    out.sort_by_key(|l| (l.device.index(), l.param));
+    out.into()
 }
 
 /// What [`compile`] keeps while it walks the tree. Buffers and event lists
@@ -640,6 +698,8 @@ struct Compiler {
     rings: Vec<usize>,
     /// The tag of each meter.
     meters: Vec<u64>,
+    /// The followers: the tag of the split each one hears, and its source.
+    follows: Vec<(u64, u16)>,
 }
 
 impl Compiler {
@@ -684,6 +744,9 @@ impl Compiler {
     }
 
     fn split(&mut self, split: &Split, buf: Buf, events: Ev) {
+        for &(_, source) in self.follows.iter().filter(|(tag, _)| *tag == split.tag) {
+            self.ops.push(Op::Follow { buf, source });
+        }
         if split.branches.is_empty() {
             // Nothing to split into: the signal goes on as it is.
             return;
@@ -873,6 +936,38 @@ mod tests {
     }
 
     #[test]
+    fn a_new_source_leaves_the_state_of_each_running_source_as_it_was() {
+        use modulation::{LfoShape, ModLink, Source};
+        let lfo = Modulation { tag: 9, source: Source::Lfo { rate: 1.0, sync: None, shape: LfoShape::Sine, phase: 0.0 }, hears: None };
+        let lfo_link = |source| ModLink { source, device: DeviceSlot(1), param: 0, depth: 1.0 };
+        let nodes = vec![device(1)];
+        let mut old = compile(&Tree { nodes: nodes.clone(), mods: vec![lfo.clone()], links: vec![lfo_link(0)] }, 48000.0);
+        old.mods[0].free = 0.3;
+        old.mods[0].value = 0.7;
+        let macro_ = Modulation { tag: 5, source: Source::Macro { value: 0.5 }, hears: None };
+        let tree = Tree { nodes, mods: vec![macro_, lfo], links: vec![ModLink { depth: 0.5, ..lfo_link(0) }, lfo_link(1)] };
+        let mut new = compile(&tree, 48000.0);
+        assert!(new.same_shape(&old), "a second link keeps the shape of the plan");
+        new.adopt(&mut old);
+        assert_eq!((new.mods[1].free, new.mods[1].value), (0.3, 0.7), "the LFO goes on from where it was");
+    }
+
+    #[test]
+    fn a_source_that_no_link_reads_adds_no_work_to_the_plan() {
+        use modulation::{LfoShape, ModLink, Source};
+        let lfo = Modulation { tag: 9, source: Source::Lfo { rate: 1.0, sync: None, shape: LfoShape::Sine, phase: 0.0 }, hears: None };
+        let follower = Modulation { tag: 8, source: Source::Follower { attack: 0.0, release: 0.1 }, hears: Some(1) };
+        let nodes = vec![split(Splitter::Layer, vec![branch(6, vec![device(1)])])];
+        let unread = compile(&Tree { nodes: nodes.clone(), mods: vec![lfo.clone(), follower.clone()], links: vec![] }, 48000.0);
+        assert!(!unread.ops.iter().any(|op| matches!(op, Op::Modulate | Op::Follow { .. })), "no link, no operation");
+        assert!(unread.mods.is_empty(), "and no source to move");
+        let link = ModLink { source: 1, device: DeviceSlot(1), param: 0, depth: 1.0 };
+        let read = compile(&Tree { nodes, mods: vec![lfo, follower], links: vec![link] }, 48000.0);
+        assert_eq!(read.ops.iter().filter(|op| matches!(op, Op::Modulate)).count(), 1, "one step of modulation a block");
+        assert!(read.ops.iter().any(|op| matches!(op, Op::Follow { source: 1, .. })), "the follower hears its split");
+    }
+
+    #[test]
     fn a_chain_in_series_runs_each_device_on_the_slot_buffer() {
         let plan = GraphPlan::serial(&[DeviceSlot(3), DeviceSlot(1)]);
         let ev = Ev(0);
@@ -893,9 +988,9 @@ mod tests {
     #[test]
     fn splits_side_by_side_share_their_buffers_and_nested_ones_take_more() {
         let layer = |inner: Vec<Node>| split(Splitter::Layer, vec![branch(2, inner), branch(3, vec![device(9)])]);
-        let side_by_side = compile(&Tree { nodes: vec![layer(vec![device(1)]), layer(vec![device(2)])] }, 48000.0);
+        let side_by_side = compile(&Tree { nodes: vec![layer(vec![device(1)]), layer(vec![device(2)])], ..Tree::default() }, 48000.0);
         assert_eq!(side_by_side.buffers(), 2, "two splits in series reuse one pair");
-        let nested = compile(&Tree { nodes: vec![layer(vec![layer(vec![device(1)])])] }, 48000.0);
+        let nested = compile(&Tree { nodes: vec![layer(vec![layer(vec![device(1)])])], ..Tree::default() }, 48000.0);
         assert_eq!(nested.buffers(), 4, "a split in a branch takes a pair above its parent's");
     }
 
@@ -904,12 +999,13 @@ mod tests {
         let band = |xover: f32, gain: f32| {
             let mut b = vec![branch(2, vec![device(1)]), branch(3, vec![])];
             b[0].gain = gain;
-            compile(&Tree { nodes: vec![split(Splitter::Band(vec![xover]), b)] }, 48000.0)
+            compile(&Tree { nodes: vec![split(Splitter::Band(vec![xover]), b)], ..Tree::default() }, 48000.0)
         };
         assert!(band(200.0, 1.0).same_shape(&band(900.0, 0.5)), "other values, the same shape");
         let three = compile(
             &Tree {
                 nodes: vec![split(Splitter::Layer, vec![branch(2, vec![]), branch(3, vec![]), branch(4, vec![])])],
+                ..Tree::default()
             },
             48000.0,
         );

@@ -10,6 +10,10 @@
 //! (a stem) keeps naming it. The nests inside go along with the same
 //! `source`: with the nest, they are one reference ([`Project::references`]),
 //! and the first edit of any of them makes all of them the song's own.
+//! The rack definitions of the folder come with the same shifted ids: the
+//! linked racks of its parts name them. They are not merged with an equal
+//! definition of the song: an instance follows its definition, so a merge
+//! would let an edit of the song's rack change the nest.
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -19,6 +23,8 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use super::{Nest, NestId, NestMeter, NestPlay, NestTempo};
+use crate::model::linked::Defs;
+use crate::model::racks::RackDef;
 use crate::model::{Clip, ClipContent, Id, MASTER_ID, Project, SigChange, TempoChange, Part};
 
 /// The length of a nest from a project that plays nothing: 8 bars of its
@@ -67,8 +73,8 @@ fn length_of(sub: &Project) -> f64 {
 impl Project {
     /// Make the project `sub` (read from the folder `source`) nest `id`
     /// of this project, named `name`, as the module says: its parts are
-    /// the nest's, its master the nest's master, its markers, data and
-    /// key the nest's. It follows the song's tempo and keeps its own in
+    /// the nest's, its master the nest's master, its markers, data, key
+    /// and sections the nest's. It follows the song's tempo and keeps its own in
     /// `kept`, and it keeps its own meter. Nothing places it yet. The
     /// caller checks the project after.
     pub(crate) fn adopt(&mut self, mut sub: Project, id: NestId, name: &str, source: &Path) {
@@ -119,6 +125,7 @@ impl Project {
             },
             source: Some(source.to_path_buf()),
             origin: None,
+            sections: std::mem::take(&mut sub.sections),
         };
         for t in sub.parts.iter_mut() {
             let t = Arc::make_mut(t);
@@ -134,6 +141,7 @@ impl Project {
         mix.sends.clear();
         self.parts.extend(sub.parts);
         self.parts.push(Arc::new(mix));
+        self.racks.extend(std::mem::take(&mut sub.racks));
         for (inner, n) in sub.nests {
             let n = Nest { source: Some(source.to_path_buf()), origin: None, ..(*n).clone() };
             self.nests.insert(inner, Arc::new(n));
@@ -198,6 +206,28 @@ impl Project {
         out
     }
 
+    /// The rack definitions that the song's file keeps: all but those that
+    /// only the parts that refer to a folder, or of a nest that refers to one, link. The folder
+    /// holds those, and [`Project::adopt`] makes them again when the song
+    /// opens.
+    pub(crate) fn racks_of_the_song(&self) -> Defs<RackDef> {
+        let used = self.nests_in_use();
+        let by_reference = |t: &&Arc<Part>| {
+            t.source.is_some()
+                || t.nest.is_some_and(|n| used.contains(&n) && self.nest(n).is_some_and(|nest| nest.source.is_some()))
+        };
+        let (referenced, others): (Vec<_>, Vec<_>) = self.all_parts().partition(by_reference);
+        let owned = self.racks_linked_by(others.iter().map(|t| &***t));
+        let theirs = self.racks_linked_by(referenced.iter().map(|t| &***t));
+        let mut out = Defs::default();
+        for def in self.racks.iter() {
+            if owned.get(def.id).is_some() || theirs.get(def.id).is_none() {
+                out.push((**def).clone());
+            }
+        }
+        out
+    }
+
     /// Make the nests `group` (a reference, as [`Project::references`]
     /// gives it) the project's own: each keeps where it came from in
     /// `origin`.
@@ -215,8 +245,9 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::nest::tests::{add_nest, nest_clip, song};
+    use crate::model::nest::tests::{add_amp_with_a_rack, add_nest, nest_clip, song};
     use crate::model::Send;
+    use crate::model::sections::RelPath;
     use std::path::PathBuf;
 
     /// A project of its own: Keys and Verb (Keys sends to Verb) and a
@@ -237,6 +268,80 @@ mod tests {
         p.refresh_tempo();
         p.validate().expect("a valid library project");
         p
+    }
+
+    /// `library` with the part Amp that `add_amp_with_a_rack` makes.
+    fn library_with_a_rack() -> Project {
+        let mut p = library();
+        add_amp_with_a_rack(&mut p);
+        p
+    }
+
+    #[test]
+    fn the_linked_rack_of_a_part_comes_with_its_definition_and_shifted_ids() {
+        let mut p = song(50);
+        p.adopt(library_with_a_rack(), NestId(50), "Bridge", Path::new("/lib/bridge"));
+        p.validate().expect("a valid song");
+        let amp = p.part(55).expect("Amp is the folder's 4 from the nest's id on");
+        let chain = amp.chain.as_ref().expect("its chain");
+        let (_, of) = chain.root.linked_racks()[0];
+        let def = p.rack(of).expect("the definition the chain links");
+        assert_eq!(p.racks.iter().count(), 1, "one definition");
+        assert_eq!(def.name, "Glue");
+        let own = |id: u64| p.own_ids().iter().filter(|i| **i == id).count();
+        assert_eq!(own(def.id.get()), 1, "no other id is the definition's");
+        assert!(def.id.get() > 50, "the definition's id is shifted: {}", def.id);
+    }
+
+    #[test]
+    fn two_folders_with_a_rack_each_have_a_definition_of_their_own() {
+        let mut p = song(50);
+        p.adopt(library_with_a_rack(), NestId(50), "Bridge", Path::new("/lib/bridge"));
+        p.adopt(library_with_a_rack(), NestId(80), "Verse", Path::new("/lib/verse"));
+        p.validate().expect("a valid song");
+        let linked: BTreeSet<u64> = p
+            .all_parts()
+            .filter_map(|t| t.chain.as_ref())
+            .flat_map(|c| c.root.linked_racks())
+            .map(|(_, of)| of.get())
+            .collect();
+        let defined: BTreeSet<u64> = p.racks.iter().map(|r| r.id.get()).collect();
+        assert_eq!(defined.len(), 2, "two definitions");
+        assert_eq!(linked, defined, "each part links its own folder's definition");
+    }
+
+    #[test]
+    fn a_nest_made_standalone_again_takes_the_racks_its_parts_link() {
+        let mut p = song(50);
+        p.adopt(library_with_a_rack(), NestId(50), "Bridge", Path::new("/lib/bridge"));
+        let out = p.nest_standalone(NestId(50)).expect("a standalone project");
+        assert_eq!(out.project.racks.iter().count(), 1, "its rack goes with it");
+        out.project.validate().expect("a valid project");
+    }
+
+    #[test]
+    fn a_project_made_a_nest_keeps_its_sections_in_the_nest_and_gives_them_back_standalone() {
+        let mut lib = library();
+        let path = RelPath::parse("ext/score/state.bin").expect("a section path");
+        lib.sections.set(path.clone(), Some(Arc::from(&[0u8, 255, 10][..])));
+        let mut p = song(50);
+        p.adopt(lib, NestId(50), "Bridge", Path::new("/lib/bridge"));
+        assert!(p.sections.is_empty(), "the song's own sections stay its own");
+        let kept = p.nest(NestId(50)).expect("Bridge").sections.clone();
+        assert_eq!(kept.get(&path).map(|b| b.to_vec()), Some(vec![0, 255, 10]));
+        let json: Project = serde_json::from_value(serde_json::to_value(&p).expect("JSON")).expect("read back");
+        assert_eq!(json.nest(NestId(50)).map(|n| &n.sections), Some(&kept), "a project in one file keeps them");
+        let out = p.nest_standalone(NestId(50)).expect("a standalone project");
+        assert_eq!(out.project.sections, kept, "the project of the nest has them");
+    }
+
+    #[test]
+    fn a_chain_that_links_a_rack_the_project_does_not_have_is_refused() {
+        let mut p = song(50);
+        p.adopt(library_with_a_rack(), NestId(50), "Bridge", Path::new("/lib/bridge"));
+        p.racks = Default::default();
+        let message = format!("{:#}", p.validate().expect_err("a missing definition"));
+        assert!(message.contains("which the project does not have"), "{message}");
     }
 
     #[test]

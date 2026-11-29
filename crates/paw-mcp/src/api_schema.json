@@ -1021,11 +1021,18 @@
     "description": "One kind as `paw.api.kinds_list` gives it.",
     "properties": {
       "family": {
-        "description": "The family: `stream`, `clip`, `part` or `meta`.",
+        "description": "The family: `stream`, `clip`, `part`, `meta` or `modifier`.",
         "type": "string"
       },
       "gives": {
         "description": "The stream that the clips of a clip kind give to their lane.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "main": {
+        "description": "The value of a modifier kind that `+ -` change.",
         "type": [
           "string",
           "null"
@@ -1052,7 +1059,7 @@
         "type": "string"
       },
       "version": {
-        "description": "The version of the data of a `meta` key.",
+        "description": "The version of the data of a `meta` key or of a modifier kind.",
         "format": "uint32",
         "minimum": 0,
         "type": [
@@ -1104,6 +1111,15 @@
         "description": "The lowest value of the target.",
         "format": "double",
         "type": "number"
+      },
+      "node": {
+        "description": "The macro of a macro lane, by its id in the part's chain.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
       },
       "param": {
         "description": "The key of the parameter of a parameter lane.",
@@ -1173,7 +1189,8 @@
       "volume",
       "pan",
       "param",
-      "state"
+      "state",
+      "macro"
     ],
     "type": "string"
   },
@@ -1265,7 +1282,7 @@
     "description": "One modifier of a clip's stack: its kind, its values, whether it is off,\nthe beats that it changes, and the version of its values.",
     "properties": {
       "kind": {
-        "description": "`transpose`, `velocity`, or a kind of an extension.",
+        "description": "A built-in kind (`transpose`, `velocity`, `quantize`, `length`,\n`humanize`, `range`, `delay`, `chance`, `arpeggiate`), or a kind of\nan extension.",
         "type": "string"
       },
       "off": {
@@ -2098,11 +2115,6 @@
         "minimum": 0,
         "type": "integer"
       },
-      "export": {
-        "additionalProperties": true,
-        "type": "object",
-        "x-teal": "ProjectExport"
-      },
       "key": {
         "description": "The song's key, such as \"D minor\".",
         "type": [
@@ -2182,7 +2194,6 @@
       "sig_changes",
       "length",
       "meta",
-      "export",
       "modified",
       "edits",
       "tempo_stamp"
@@ -2193,15 +2204,6 @@
     "additionalProperties": false,
     "description": "What `paw.api.project_set` changes in the project: each field as\n`project_get` gives it, and what is left out stays.",
     "properties": {
-      "export": {
-        "additionalProperties": true,
-        "description": "The project's export presets by name.",
-        "type": [
-          "object",
-          "null"
-        ],
-        "x-teal": "ProjectExport"
-      },
       "key": {
         "description": "The song's key, such as \"D minor\"; nil for none.",
         "type": [

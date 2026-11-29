@@ -155,7 +155,7 @@ A view of an extension can have a grid, which says where its cursor is and how t
 
 ```lua
 view.grid = { get = function() return row, beat end, set = function(row, beat) end, step = function() return 1 end }
--- Optional: where the thing under the cursor ends (a note). A selection then includes it.
+-- Optional: where the thing under the cursor ends (a note). A selection that ends on it then includes it. Without it, the selection ends one step after the cursor.
 view.grid.extent = function(row, beat) return beat + 1 end
 -- Optional: the grid as the status line shows it, when it is not a note value.
 view.grid.label = function() return "1/8t" end

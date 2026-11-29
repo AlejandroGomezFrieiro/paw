@@ -1,15 +1,15 @@
 -- Commands and keys for the full score and the parts (`notation.parts`):
 --
---   :part.score            -- the full score in the notation view, to edit (`notation.staves`)
---   :part.condense         -- two players of an instrument on one staff, or not
+--   :staff.score            -- the full score in the notation view, to edit (`notation.staves`)
+--   :staff.condense         -- two players of an instrument on one staff, or not
 --   :part Flute 1          -- an instrument's part (by name or place); alone, the open clip's part's
---   :part.next, :part.prev -- the next, previous part
+--   :staff.next, :staff.prev -- the next, previous part
 --   :part off              -- the clip alone again
---   :part.transpose Bb     -- the part written for an instrument in B flat (`Eb up`, `Bb octave`, `off`)
---   :5,8part.cue Oboe      -- the oboe's notes as a cue in this part's rests of bars 5 to 8 (`off`)
---   :part.break, :part.join, :part.bars-per-system 4   -- the part's own system breaks
---   :part.name Flute 1 | Fl. 1   -- the names the score and the part give it
---   :part.export parts.pdf all   -- a PDF of each part; `score`, the full score; .musicxml / .mxl, every part
+--   :staff.transpose Bb     -- the part written for an instrument in B flat (`Eb up`, `Bb octave`, `off`)
+--   :5,8staff.cue Oboe      -- the oboe's notes as a cue in this part's rests of bars 5 to 8 (`off`)
+--   :staff.break, :staff.join, :staff.bars-per-system 4   -- the part's own system breaks
+--   :staff.name Flute 1 | Fl. 1   -- the names the score and the part give it
+--   :staff.export parts.pdf all   -- a PDF of each part; `score`, the full score; .musicxml / .mxl, every part
 --
 -- Keys on `<localleader>P` in the notation view: `s` score, `c` condensed,
 -- `p` this part's part, `n` `N` next and previous part, `o` back to the
@@ -91,7 +91,7 @@ end
 
 local function complete_names() return names(P.instruments()) end
 
-command("part.score", function()
+command("staff.score", function()
   local condensed = view.parts and view.parts.condensed or false
   if show({ kind = "score", condensed = condensed }) then
     paw.notify(
@@ -104,7 +104,7 @@ end, {
   desc = "Show the full score to edit: every part with MIDI as an instrument, in orchestral order, the cursor's staff the part edited",
 })
 
-command("part.condense", function(ctx)
+command("staff.condense", function(ctx)
   local word = ctx.args[1]
   local was = view.parts and view.parts.kind == "score" and view.parts.condensed or false
   local on = word == "on" or (word ~= "off" and not was)
@@ -166,10 +166,10 @@ local function step(by)
   if not (view.parts and view.parts.kind == "part") and at > 0 then by = 0 end
   show_part(list[(at - 1 + by) % #list + 1])
 end
-command("part.next", function() step(1) end, { desc = "Show the next instrument's part, in score order" })
-command("part.prev", function() step(-1) end, { desc = "Show the previous instrument's part, in score order" })
+command("staff.next", function() step(1) end, { desc = "Show the next instrument's part, in score order" })
+command("staff.prev", function() step(-1) end, { desc = "Show the previous instrument's part, in score order" })
 
-command("part.transpose", function(ctx)
+command("staff.transpose", function(ctx)
   local id = shown_part()
   if not id then return paw.notify("no part", "warn") end
   local spec = ctx.args[1]
@@ -226,7 +226,7 @@ local function stretch(ctx)
   if m then return start + m.start, start + m.start + m.length end
 end
 
-command("part.cue", function(ctx)
+command("staff.cue", function(ctx)
   local id = shown_part()
   if not id then return paw.notify("no part", "warn") end
   local words = ctx.args[1]
@@ -250,7 +250,7 @@ command("part.cue", function(ctx)
   local e = instrument(words)
   if not e then return paw.notify("cue from which instrument? " .. table.concat(complete_names(), ", "), "warn") end
   if e.id == id then return paw.notify("a cue is another instrument's notes", "warn") end
-  if not from then return paw.notify("no bars to cue: give a range (`:5,8part.cue Oboe`) or select them", "warn") end
+  if not from then return paw.notify("no bars to cue: give a range (`:5,8staff.cue Oboe`) or select them", "warn") end
   P.keep(id, function(part)
     part.cues = part.cues or {}
     table.insert(part.cues, { from = e.id, at = from, to = to })
@@ -260,7 +260,7 @@ command("part.cue", function(ctx)
 end, {
   range = true,
   raw = true,
-  desc = "Another instrument's notes written small in this part's rests, to come in by: `:5,8part.cue Oboe`, on a selection, `part.cue off`",
+  desc = "Another instrument's notes written small in this part's rests, to come in by: `:5,8staff.cue Oboe`, on a selection, `part.cue off`",
   complete = complete_names,
 })
 
@@ -308,16 +308,16 @@ local function toggle(list_name, other)
   end
 end
 command(
-  "part.break",
+  "staff.break",
   toggle("breaks", "joins"),
   { desc = "In the part shown: start a system at the cursor's bar, or take that break away" }
 )
 command(
-  "part.join",
+  "staff.join",
   toggle("joins", "breaks"),
   { desc = "In the part shown: keep the cursor's bar on the system before, or not" }
 )
-command("part.bars-per-system", function(ctx)
+command("staff.bars-per-system", function(ctx)
   if not (view.parts and view.parts.kind == "part") then return paw.notify("show a part first (`:part`)", "warn") end
   local n = tonumber(ctx.args[1])
   P.keep(view.parts.part, function(part) part.per_system = n end)
@@ -326,7 +326,7 @@ command("part.bars-per-system", function(ctx)
   paw.notify(n and (n .. " bars to a system in this part") or "as many bars to a system as fit, in this part")
 end, { desc = "In the part shown: that many bars to every system, or without a number as they fit" })
 
-command("part.name", function(ctx)
+command("staff.name", function(ctx)
   local id = shown_part()
   if not id then return paw.notify("no part", "warn") end
   local full, short = tostring(ctx.args[1] or ""):match("^%s*(.-)%s*|%s*(.-)%s*$")
@@ -382,7 +382,7 @@ function P.musicxml(path)
   return #parts
 end
 
-command("part.export", function(ctx)
+command("staff.export", function(ctx)
   local path, what = ctx.args[1] and tostring(ctx.args[1]), ctx.args[2]
   local kinds = { pdf = true, svg = true, png = true }
   local stem = safe(heading().title ~= "" and heading().title or "score")
@@ -440,14 +440,14 @@ end, {
 
 local function key(lhs, rhs, desc) keymap.set("<localleader>P" .. lhs, rhs, { view = "notation", desc = desc }) end
 keymap.group("<localleader>P", "score and parts", { view = "notation" })
-key("s", "part.score", "The full score, to edit")
-key("c", "part.condense", "The full score condensed, or not")
+key("s", "staff.score", "The full score, to edit")
+key("c", "staff.condense", "The full score condensed, or not")
 key("p", "part", "The printed part of this part")
-key("n", "part.next", "The next part")
-key("N", "part.prev", "The previous part")
+key("n", "staff.next", "The next part")
+key("N", "staff.prev", "The previous part")
 key("o", "part off", "Back to the clip alone")
-key("b", "part.break", "In the part: a system starts at this bar, or not")
-key("j", "part.join", "In the part: this bar on the system before, or not")
-key("e", function() keymap.feed(":part.export ") end, "Export the part or score: a PDF, or MusicXML")
+key("b", "staff.break", "In the part: a system starts at this bar, or not")
+key("j", "staff.join", "In the part: this bar on the system before, or not")
+key("e", function() keymap.feed(":staff.export ") end, "Export the part or score: a PDF, or MusicXML")
 
 return P

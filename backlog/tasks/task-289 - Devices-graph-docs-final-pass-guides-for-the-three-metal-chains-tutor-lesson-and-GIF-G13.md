@@ -18,7 +18,7 @@ dependencies:
 documentation:
   - backlog/docs/designs/devices-graph.md
 priority: medium
-ordinal: 351000
+ordinal: 569000
 ---
 
 ## Description

@@ -8,7 +8,7 @@
 local api = paw.api
 local util = paw.util
 local notes = require("utau.notes")
-local c = require("paw.canvas").palette
+local c = paw.canvas.palette
 
 local TABS = 22
 local SHORT = {

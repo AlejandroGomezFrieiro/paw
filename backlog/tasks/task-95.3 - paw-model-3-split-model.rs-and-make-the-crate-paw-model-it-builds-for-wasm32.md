@@ -4,17 +4,15 @@ title: 'paw-model 3: split model.rs and make the crate paw-model; it builds for 
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:03:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-29T14:08:00Z'
 labels:
   - agent:builder
 milestone: m-10
 dependencies:
-  - TASK-95.1
-  - TASK-306
-  - TASK-312
+  - TASK-312.3
 parent_task_id: TASK-95
 priority: medium
-ordinal: 265000
+ordinal: 544000
 ---
 
 ## Description

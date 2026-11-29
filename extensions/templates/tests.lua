@@ -24,6 +24,16 @@ local function order()
   return table.concat(out, " ")
 end
 
+test("templates: the extension keeps its files in the user folder of the store", function()
+  fresh()
+  local t = load()
+  local dir = T.scratch .. "/templates-elsewhere"
+  T.after(function() paw.opt.templates_dir = T.scratch .. "/templates" end)
+  paw.opt.templates_dir = dir
+  eq(t.dir(), dir, "the extension follows the option")
+  eq(paw.store.user_dir(), dir, "and the store keeps the same folder")
+end)
+
 test("templates: a part comes back with its devices and settings, in another project", function()
   fresh()
   load()
@@ -180,3 +190,27 @@ test("templates: the path a template is saved to is said from ~ when it is under
   T.keys(":template.save Home path<CR>")
   eq(paw.ui.message.text, "part “Home path” saved as a template (~/templates/part/Home path.json)", "the message")
 end)
+
+test(
+  "templates: a part whose chain links a rack comes back with its devices and no link to a rack the project lacks",
+  function()
+    fresh()
+    load()
+    local part = paw.add_part({ name = "Amp" })
+    part:add_device("synth")
+    local gain = part:add_device("gain").id
+    local handle = paw.chain.of({ part = part.id })
+    paw.chain.link_rack(handle, paw.chain.wrap(handle, { gain }, "chain").id, "Glue")
+    templates.save_part(part, "Amped")
+
+    fresh()
+    local made = templates.load("Amped")
+    local kinds = {}
+    for i, device in ipairs(made:devices()) do
+      kinds[i] = device.kind
+    end
+    eq(kinds, { "synth", "gain" }, "the devices come back, the one in the rack too, in their order")
+    eq(#paw.chain.racks(), 0, "the project has no rack")
+    eq(paw.chain.get(paw.chain.of({ part = made.id })), nil, "and the part has no chain that links one")
+  end
+)

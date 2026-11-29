@@ -672,7 +672,7 @@ end, { desc = "Show the score's pages as they will be exported, to check them (r
 paw.command("score.split", function(ctx)
   local F = view:frame()
   local u = F and F.multi and F.layout.units[F.unit]
-  if not (u and u.condensed) then return paw.notify("not on a condensed staff (`:part.condense`)", "warn") end
+  if not (u and u.condensed) then return paw.notify("not on a condensed staff (`:staff.condense`)", "warn") end
   local bars = {}
   local from, to
   if ctx.range and ctx.range.from then

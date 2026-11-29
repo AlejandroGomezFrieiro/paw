@@ -161,7 +161,7 @@ test("roll grid: w goes to the exact start of a note off the grid, then l and h 
   T.keys("w")
   eq(roll.tick, paw.timegrid.tick(G4_AT), "w from the line before: the G4")
   T.keys("e")
-  eq(roll.tick, paw.timegrid.tick(G4_AT + 0.5), "e: the exact end of the G4")
+  eq(roll.tick, paw.timegrid.tick(5.75), "e: the last cell of the G4, the line before its end")
 end)
 
 test("roll grid: L moves the note a step and keeps its offset, and = puts it on the nearest line", function()

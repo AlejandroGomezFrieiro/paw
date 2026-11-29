@@ -4,8 +4,9 @@
 //! A [`Modifier`] is one entry of a [`Stack`]: a kind, the version of its
 //! data, on or off, an optional scope, and the kind's parameters as plain
 //! JSON. The kinds are a family of the kinds core ([`ModifierFamily`]): the
-//! built-in kinds (`transpose`, `velocity`) are entries of owner
-//! `paw.modifiers`, and run in Rust by a `match` on [`Builtin`]. An
+//! built-in kinds (`transpose`, `velocity`, `quantize` and the others of
+//! [`BuiltinKind`]) are entries of owner `paw.modifiers`, and run in Rust
+//! by a `match` on [`Builtin`] (`builtin.rs`). An
 //! extension kind is [`ModImpl::Extern`]: [`evaluate`] stops at it and
 //! gives an [`ExternJob`], which the kernel runs outside the sync. A kind
 //! that no one defined waits: the stack passes its input through it, and
@@ -21,15 +22,24 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
+mod builtin;
+mod columns;
+mod fields;
+
 use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
 use super::kinds::{KindId, Kinds, ModifierFamily, Owner, Version};
-use super::{Control, Note, Notes};
+use super::{Control, Notes};
+use builtin::BUILTIN_VERSION;
+pub use builtin::{ArpMode, Builtin, BuiltinKind, Dynamics, Lines, Quantize, chords};
+pub use columns::{Columns, Placed, QuantizeOptions, quantize, run};
+pub use fields::{Field, Take};
 
 /// The name of a kind of modifier.
 pub type ModKind = KindId<ModifierFamily>;
@@ -46,7 +56,9 @@ const PAW: Owner = Owner::Paw("paw.modifiers");
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Modifier {
     // In the order of their names, as the files have their keys.
-    /// `transpose`, `velocity`, or a kind of an extension.
+    /// A built-in kind (`transpose`, `velocity`, `quantize`, `length`,
+    /// `humanize`, `range`, `delay`, `chance`, `arpeggiate`), or a kind of
+    /// an extension.
     #[schemars(with = "String")]
     pub kind: ModKind,
     /// The entry is off and changes nothing. The file leaves `off` out for
@@ -146,46 +158,40 @@ impl<'de> Deserialize<'de> for Stack {
     }
 }
 
-/// The built-in kinds of modifier, as the registry holds them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BuiltinKind {
-    Transpose,
-    Velocity,
-}
-
-impl BuiltinKind {
-    pub const ALL: [BuiltinKind; 2] = [Self::Transpose, Self::Velocity];
-
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Transpose => "transpose",
-            Self::Velocity => "velocity",
-        }
-    }
-
-    /// The name of the one value of the kind.
-    pub fn main(self) -> &'static str {
-        match self {
-            Self::Transpose => "semitones",
-            Self::Velocity => "add",
-        }
-    }
-
-    pub fn kind(self) -> ModKind {
-        self.word().parse().expect("a built-in kind has a valid name")
-    }
-}
-
 /// What the registry holds for each kind of modifier.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ModImpl {
     /// A kind of the core, run in Rust in the sync.
     Builtin(BuiltinKind),
-    /// A kind of an extension, run by the kernel after the sync: the
-    /// version of its data that it reads, and whether each output note
-    /// comes from one input note alone.
-    Extern { version: Version, local: bool },
+    /// A kind of an extension, run by the kernel after the sync.
+    Extern(Arc<ExternKind>),
 }
+
+/// An extension kind as `paw.kinds.define("modifier", name, spec)` gives
+/// it. Lua keeps its functions. The kernel keeps what it saves, keys and
+/// lists.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExternKind {
+    /// The newest version of its data that it reads.
+    #[serde(default)]
+    pub version: Version,
+    #[serde(default)]
+    pub title: String,
+    /// The words of each of its values, as a schema of `ParamSchema`.
+    #[serde(default)]
+    pub schema: Option<Value>,
+    /// The name of its main value: `+ -` change it.
+    #[serde(default)]
+    pub main: Option<String>,
+    /// The stamp of its definition. Each definition has a new stamp, so a
+    /// result of the code before it is not used.
+    #[serde(skip)]
+    pub stamp: u64,
+}
+
+/// The stamp of the next definition of an extension kind.
+static STAMPS: AtomicU64 = AtomicU64::new(1);
 
 /// The registry of modifier kinds with the built-in kinds, of owner
 /// `paw.modifiers`.
@@ -198,107 +204,23 @@ pub fn builtin_kinds() -> ModKinds {
     kinds
 }
 
-/// The highest change of a transpose or a velocity: a note goes at most
-/// this far, either way.
-const MAX_CHANGE: i64 = 127;
-
-/// A built-in modifier with its parameters read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Builtin {
-    /// Semitones up (down below 0). A note that this takes outside 0 to
-    /// 127 does not play.
-    Transpose { semitones: i8 },
-    /// What is added to the velocity of each note, which then stays in 1
-    /// to 127.
-    Velocity { add: i8 },
+/// The verbs of the registry of modifier kinds. A trait, because the
+/// registry type [`Kinds`] is of `paw-types` and the modifier kinds are of
+/// the stack.
+pub trait ModRegistry {
+    /// Add the extension kind `kind` of `owner`, with a new stamp. A
+    /// built-in kind cannot change.
+    fn define(&mut self, kind: ModKind, spec: ExternKind, owner: Owner) -> Result<(), ModError>;
 }
 
-/// The version of the data of the built-in kinds.
-const BUILTIN_VERSION: Version = Version::ONE;
-
-impl Builtin {
-    /// Read the parameters of an entry of the kind `which`.
-    pub fn read(which: BuiltinKind, params: &Value) -> Result<Self, ModError> {
-        let word = which.word();
-        let bad = |reason: String| ModError::Params { kind: word.to_owned(), reason };
-        let empty = serde_json::Map::new();
-        let fields = match params {
-            Value::Null => &empty,
-            Value::Object(fields) => fields,
-            other => return Err(bad(format!("its values are a table, not {other}"))),
-        };
-        let main = which.main();
-        if let Some(other) = fields.keys().find(|k| *k != main) {
-            return Err(bad(format!("it has no value `{other}`: say `{main}`")));
+impl ModRegistry for ModKinds {
+    fn define(&mut self, kind: ModKind, spec: ExternKind, owner: Owner) -> Result<(), ModError> {
+        if self.owner(&kind) == Some(&PAW) {
+            return Err(ModError::Builtin(kind.to_string()));
         }
-        // Lua gives each number as a float: a whole float is a whole number.
-        let whole = |v: &Value| v.as_i64().or_else(|| v.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64));
-        let value = match fields.get(main) {
-            None => 0,
-            Some(v) => whole(v)
-                .filter(|n| (-MAX_CHANGE..=MAX_CHANGE).contains(n))
-                .and_then(|n| i8::try_from(n).ok())
-                .ok_or_else(|| bad(format!("{main} is a whole number from -127 to 127, not {v}")))?,
-        };
-        Ok(match which {
-            BuiltinKind::Transpose => Self::Transpose { semitones: value },
-            BuiltinKind::Velocity => Self::Velocity { add: value },
-        })
-    }
-
-    /// The values as a file writes them: whole numbers.
-    pub fn params(self) -> Value {
-        match self {
-            Self::Transpose { semitones } => json!({ "semitones": semitones }),
-            Self::Velocity { add } => json!({ "add": add }),
-        }
-    }
-
-    /// The pitch that a note of `pitch` plays at, or `None` when it does
-    /// not play.
-    fn pitch(self, pitch: u8) -> Option<u8> {
-        match self {
-            Self::Transpose { semitones } => {
-                u8::try_from(i16::from(pitch) + i16::from(semitones)).ok().filter(|p| *p <= 127)
-            }
-            Self::Velocity { .. } => Some(pitch),
-        }
-    }
-
-    /// `note` as it plays, or `None` when it does not play.
-    fn note(self, note: &Note) -> Option<Note> {
-        let mut out = note.clone();
-        out.pitch = self.pitch(note.pitch)?;
-        if let Self::Velocity { add } = self {
-            out.velocity = crate::model::Velocity((i16::from(note.velocity.0) + i16::from(add)).clamp(1, 127) as u8);
-        }
-        Some(out)
-    }
-
-    /// A controller move as it plays: a move of one key (a note's own bend
-    /// or pressure) follows its note to the new key, and does not play when
-    /// its note does not. The other moves play as they are.
-    fn control(self, control: &Control) -> Option<Control> {
-        match control.key {
-            Some(key) => Some(Control { key: Some(self.pitch(key)?), ..control.clone() }),
-            None => Some(control.clone()),
-        }
-    }
-
-    /// The content after this modifier, in `scope`. Each note changes
-    /// alone and keeps its start, so the notes stay in order and in runs.
-    fn apply(self, input: &Midi, scope: Option<Scope>) -> Midi {
-        let notes = input.notes.map_runs(|run| {
-            run.iter()
-                .filter_map(|n| if Scope::holds(scope, n.start) { self.note(n) } else { Some(n.clone()) })
-                .collect()
-        });
-        let controls = input
-            .controls
-            .iter()
-            .filter_map(|c| if Scope::holds(scope, c.start) { self.control(c) } else { Some(c.clone()) })
-            .collect();
-        Midi { notes, controls }
+        let stamp = STAMPS.fetch_add(1, Ordering::Relaxed);
+        self.put(kind, ModImpl::Extern(Arc::new(ExternKind { stamp, ..spec })), owner);
+        Ok(())
     }
 }
 
@@ -361,13 +283,21 @@ impl ChainKey {
 
     /// The key of the result after `entry`, from the key of its input: the
     /// kind, the version, the parameters as canonical text (their keys are
-    /// in order), and the scope. Each part has its length first, so that no
-    /// two entries give the same bytes.
-    pub fn then(self, entry: &Modifier) -> Self {
+    /// in order), the scope, and what runs the kind in `kinds` (nothing, the
+    /// core, or one definition of an extension). Each part has its length
+    /// first, so that no two entries give the same bytes.
+    pub fn then(self, entry: &Modifier, kinds: &ModKinds) -> Self {
         let mut hash = Self::hasher();
         hash.update(&self.0);
         let params = serde_json::to_vec(&*entry.params).unwrap_or_default();
-        for part in [entry.kind.as_str().as_bytes(), &entry.version.get().to_le_bytes(), &params] {
+        let runs: Vec<u8> = match kinds.get(&entry.kind) {
+            None => b"waits".to_vec(),
+            Some(ModImpl::Builtin(_)) => [b"paw".as_slice(), &BUILTIN_VERSION.get().to_le_bytes()].concat(),
+            Some(ModImpl::Extern(spec)) => {
+                [b"extension".as_slice(), &spec.version.get().to_le_bytes(), &spec.stamp.to_le_bytes()].concat()
+            }
+        };
+        for part in [entry.kind.as_str().as_bytes(), &entry.version.get().to_le_bytes(), &params, &runs] {
             hash.update(&(part.len() as u64).to_le_bytes());
             hash.update(part);
         }
@@ -409,6 +339,8 @@ pub enum ModError {
     OverLimit { kind: String, limit_ms: u32 },
     #[error("{kind}: {message}")]
     Failed { kind: String, message: String },
+    #[error("`{0}` is a built-in kind of modifier: it is not defined again")]
+    Builtin(String),
 }
 
 /// An entry of an extension kind for the kernel to run: its input, its key
@@ -455,13 +387,13 @@ pub fn evaluate(
         let Some(entry) = stack.get(at).filter(|m| m.is_on()) else {
             continue;
         };
-        let next = key.then(entry);
+        let next = key.then(entry, kinds);
         match kinds.get(&entry.kind) {
             None => skipped.push((at, Skipped::Waits(entry.kind.clone()))),
-            Some(ModImpl::Extern { version, .. }) if entry.version > *version => {
+            Some(ModImpl::Extern(spec)) if entry.version > spec.version => {
                 skipped.push((at, Skipped::Newer(entry.kind.clone())));
             }
-            Some(ModImpl::Extern { .. }) => {
+            Some(ModImpl::Extern(_)) => {
                 return Progress::Needs(ExternJob { key: next, entry: entry.clone(), input, rest: at + 1..range.end });
             }
             Some(ModImpl::Builtin(_)) if entry.version > BUILTIN_VERSION => {
@@ -476,11 +408,6 @@ pub fn evaluate(
                 Err(error) => skipped.push((at, Skipped::Error(error))),
             },
         }
-        // A skipped entry is in the chain too, with the same step as when
-        // it runs. The key does not yet hold whether the entry can run: a
-        // kind that is defined later gives another result with the same
-        // key. A registry of kinds at run time (M3) must add this to the
-        // key.
         key = next;
     }
     Progress::Done { key, result: input }
@@ -489,6 +416,7 @@ pub fn evaluate(
 /// Check the entries of a stack that a user or an extension gives: each
 /// built-in kind's parameters, which it gives back as a file writes them
 /// (Lua gives `3.0` for `3`). A kind that no one defined passes: it waits.
+/// The values of an extension kind are its own, and pass too.
 pub fn check(kinds: &ModKinds, mut stack: Stack) -> Result<Stack, ModError> {
     for entry in &mut stack.0 {
         if let Some(Scope { from, to }) = entry.scope
@@ -506,7 +434,7 @@ pub fn check(kinds: &ModKinds, mut stack: Stack) -> Result<Stack, ModError> {
                     reason: format!("this paw reads version 1, not {}", entry.version),
                 });
             }
-            entry.params = Arc::new(Builtin::read(*which, &entry.params)?.params());
+            entry.params = Arc::new(Builtin::written(*which, &entry.params)?);
         }
     }
     Ok(stack)

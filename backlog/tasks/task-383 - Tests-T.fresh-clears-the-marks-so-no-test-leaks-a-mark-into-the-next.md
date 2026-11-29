@@ -4,12 +4,14 @@ title: 'Tests: T.fresh clears the marks, so no test leaks a mark into the next'
 status: To Do
 assignee: []
 created_date: '2026-11-24T16:46:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - test
   - agent:worker
+milestone: m-6
 dependencies: []
 priority: medium
-ordinal: 452000
+ordinal: 589000
 ---
 
 ## Description

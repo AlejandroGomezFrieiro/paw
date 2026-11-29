@@ -32,6 +32,7 @@ use paw_types::TempoMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use super::sections::Sections;
 use super::{Clip, ClipContent, Control, Id, Lane, MASTER_ID, Note, Notes, Project, SigChange, TempoChange, Part};
 
 mod adopt;
@@ -84,6 +85,12 @@ pub(crate) struct Nest {
     /// The nest folder outside the project that the nest was copied from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<PathBuf>,
+    /// The files of its `ext/` and `templates/`, as the project keeps its
+    /// own ([`Project::sections`]): a project folder made a nest keeps
+    /// them, and a nest made a project gives them back. A nest that
+    /// refers to a folder holds the folder's, which a save does not write.
+    #[serde(default, skip_serializing_if = "Sections::is_empty")]
+    pub sections: Sections,
 }
 
 /// The tempo of a nest's timeline.
@@ -615,6 +622,35 @@ pub(crate) mod tests {
     use crate::model::{Clip, Send};
     use serde_json::json;
 
+    /// Add to `p` a part Amp (id 4) whose chain holds a gain device (5) and
+    /// a linked rack of one gain device (6), with its definition Glue. The
+    /// ids of its chain are from 21.
+    pub(crate) fn add_amp_with_a_rack(p: &mut Project) {
+        use crate::model::chain::{BuiltinSplit, Chain, Node, Split};
+        use crate::model::ids::{DeviceId, NodeId, PartId};
+        use crate::model::owner::OwnerRef;
+        let gain = |id: u64| {
+            let device = json!({ "id": id, "kind": "gain", "bypass": false, "params": { "gain": -6.0 } });
+            Arc::new(serde_json::from_value(device).expect("a device"))
+        };
+        let mut node = 20;
+        let mut new_id = move || {
+            node += 1;
+            NodeId::new(node)
+        };
+        let mut amp = Part::new(4);
+        amp.name = "Amp".into();
+        amp.devices = vec![gain(5), gain(6)];
+        let mut chain = Chain::serial([DeviceId::new(5)], &mut new_id);
+        let mut inner = Split::new(BuiltinSplit::Chain.kind(), serde_json::Map::new(), 1, &mut new_id);
+        inner.branches[0].nodes.push(Node::Device(DeviceId::new(6)));
+        let split = inner.id;
+        chain.root.branches[0].nodes.push(Node::Split(Box::new(inner)));
+        amp.chain = Some(Arc::new(chain));
+        p.parts.push(Arc::new(amp));
+        p.rack_define(OwnerRef::Part(PartId::new(4)), split, "Glue", &mut new_id).expect("a linked rack");
+    }
+
     /// A clip that places nest `nest` at `start`, playing `play`.
     pub(crate) fn nest_clip(id: Id, nest: u64, start: f64, play: Value) -> Arc<Clip> {
         let clip = json!({
@@ -652,6 +688,7 @@ pub(crate) mod tests {
                 meta: Map::new(),
                 source: None,
                 origin: None,
+                sections: Sections::default(),
             }),
         );
     }

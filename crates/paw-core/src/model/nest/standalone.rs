@@ -161,13 +161,14 @@ impl Project {
                 .filter(|t| t.nest.is_some_and(|n| inner.contains(&n)))
                 .cloned(),
         );
+        out.racks = self.racks_linked_by(out.parts.iter().map(|t| &**t).chain([&*out.master]));
         out.nests = inner.iter().filter_map(|id| Some((*id, self.nest(*id)?.clone()))).collect();
         out.set_tempo_map(map);
         out
     }
 
     /// Nest `id` as a project of its own: its parts are the song's, its
-    /// master the master, its markers and data the project's, its key
+    /// master the master, its markers, data and sections the project's, its key
     /// (`meta.key`) the project's key, and its tempo and meter as its
     /// first block plays them. The nests inside it stay nests.
     pub(crate) fn nest_standalone(&self, id: NestId) -> Result<Standalone> {
@@ -190,6 +191,7 @@ impl Project {
         let map = map_over(&self.played_map(nest), 0.0, nest.length);
         let mut project = self.made_of(&nest.name, master, parts, map);
         project.meta = nest.meta.clone();
+        project.sections = nest.sections.clone();
         project.key = key_of(&mut project.meta).or_else(|| self.key.clone());
         project.validate()?;
         Ok(Standalone { project, changes: Vec::new() })
@@ -198,8 +200,8 @@ impl Project {
     /// The parts `parts` (of one place) from beat `from` to `to` of that
     /// place as a project named `name`: copies of the parts with their
     /// devices, their clips and lanes in the time from beat 0, the markers
-    /// and regions that fit in the time, the tempo and meter of the time,
-    /// and a master with no devices. A route to a part that is not in the
+    /// and regions that fit in the time, the data and sections of the
+    /// place, the tempo and meter of the time, and a master with no devices. A route to a part that is not in the
     /// view is cut, and each cut is told. A clip that crosses an edge and
     /// cannot be cut there is an error.
     pub(crate) fn view_standalone(&self, name: &str, parts: &[Id], from: f64, to: f64) -> Result<Standalone> {
@@ -234,11 +236,12 @@ impl Project {
         let length = to - from;
         let map = map_over(&self.place_map(place), from, length);
         let mut project = self.made_of(name, master, copies, map);
-        let meta = match place.and_then(|n| self.nest(n)) {
-            Some(nest) => &nest.meta,
-            None => &self.meta,
+        let (meta, sections) = match place.and_then(|n| self.nest(n)) {
+            Some(nest) => (&nest.meta, &nest.sections),
+            None => (&self.meta, &self.sections),
         };
         project.meta = meta.clone();
+        project.sections = sections.clone();
         // A subproject keeps its key in its meta; the song in `key`.
         if place.is_some() {
             project.key = key_of(&mut project.meta).or_else(|| self.key.clone());

@@ -288,7 +288,7 @@ test("operators, yank and paste act on every clip edited, each note staying in i
   rc.open({ s.keys.id, s.bass.id }, s.keys.id)
   roll:set(60, 1)
   keys("v")
-  roll:set(60, 3)
+  roll:set(60, 2)
   keys("d")
   eq(
     melody(s.keys) .. " | " .. melody(s.bass),

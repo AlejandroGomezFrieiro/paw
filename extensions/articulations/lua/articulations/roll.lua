@@ -10,7 +10,7 @@ local m2 = art.m2
 local M = {}
 local roll = paw.ui.views:get("pianoroll")
 
-local function palette() return require("paw.theme").palette end
+local function palette() return paw.theme.palette end
 
 local function styles()
   local c, mix = palette(), paw.draw.mix

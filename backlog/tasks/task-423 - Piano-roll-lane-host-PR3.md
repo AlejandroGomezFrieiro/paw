@@ -4,7 +4,7 @@ title: Piano roll lane host (PR3)
 status: To Do
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T11:40:00Z'
+updated_date: '2026-11-29T17:52:00Z'
 labels:
   - agent:builder
   - ux
@@ -12,8 +12,9 @@ labels:
 milestone: m-15
 dependencies:
   - TASK-422
+  - TASK-450
 priority: high
-ordinal: 492000
+ordinal: 516000
 ---
 
 ## Description

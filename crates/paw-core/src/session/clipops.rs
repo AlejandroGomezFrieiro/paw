@@ -108,7 +108,7 @@ impl Session {
     /// how many edits the clip has.
     pub(crate) fn clip_reverse(&mut self, id: Id) -> Result<Value> {
         let (clip, file, offset, _) = self.audio_clip(id)?;
-        let length = self.audio.load(&file)?.seconds();
+        let length = self.audio.length(&file)?;
         let played = self.played_seconds(&clip, offset);
         let back = (length - offset - played).max(0.0);
         let edits = self.doc.edit(|p| {
@@ -166,7 +166,7 @@ impl Session {
         // Where the samples it plays is in the file, with the reverses undone.
         let reversed = edits.iter().filter(|e| **e == AudioEdit::Reverse).count() % 2 == 1;
         let back = if reversed {
-            let length = self.audio.load(&file)?.seconds();
+            let length = self.audio.length(&file)?;
             (length - offset - self.played_seconds(&clip, offset)).max(0.0)
         } else {
             offset

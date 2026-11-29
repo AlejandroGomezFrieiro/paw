@@ -30,6 +30,8 @@ pub(super) struct Shared {
     /// The CLAP id and cookie of each parameter, in the order we list them.
     pub(super) param_ids: Vec<(ClapId, Cookie)>,
     pub(super) param_infos: Vec<ParamInfo>,
+    /// Whether the plugin takes `CLAP_EVENT_PARAM_MOD` for each parameter.
+    pub(super) modulatable: Box<[bool]>,
     pub(super) flags: Arc<HostFlags>,
     /// The plugin's audio processor while the plugin is active. The audio
     /// thread holds it while the plugin processes a block, and only tries

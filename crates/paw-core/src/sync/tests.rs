@@ -289,6 +289,89 @@ fn tone_wav(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     (dir, file)
 }
 
+/// A part that plays a file (frozen in the project, or held from a file by
+/// the session) is sent again after its file is replayed, and only then:
+/// the part itself did not change.
+#[test]
+fn a_part_that_plays_a_file_is_sent_again_once_the_file_is_replayed() {
+    let (dir, file) = tone_wav("replay");
+    let other = dir.join("other.wav");
+    std::fs::copy(&file, &other).unwrap();
+    let mut project = project(0);
+    let frozen = project.part_mut(1).unwrap();
+    frozen.clips = Vec::new().into();
+    frozen.meta.insert("frozen".into(), json!({ "file": file }));
+    let mut held = frozen.clone();
+    held.id = 2;
+    held.meta.clear();
+    project.parts.push(Arc::new(held));
+    let registry = Registry::with_builtins();
+    let sources = crate::media::Sources::default();
+    let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
+    let mut map = Mapper::new();
+    map.held_files.insert(2, other.clone());
+    let empty = Project::default();
+    let mut sends = |map: &mut Mapper, old: &Project| {
+        let mut ctx = SyncCtx {
+            registry: &registry,
+            sources: &sources,
+            audio: &mut audio,
+            live: &mut live,
+            sample_rate: 48000.0,
+            warnings: &mut warnings,
+            offline: true,
+            waker: Default::default(),
+            bell: paw_engine::Bell::none(),
+            now: crate::clock::ScheduleTime::ZERO,
+            kinds: &crate::model::chain::SplitKinds::builtin(),
+            modifiers: &crate::model::modifiers::builtin_kinds(),
+        };
+        let mut sent = 0;
+        sync(old, &project, map, &mut ctx, &mut |msg| sent += usize::from(matches!(msg, Msg::SetClips { .. })), &mut Vec::new());
+        sent
+    };
+    sends(&mut map, &empty);
+    assert_eq!(sends(&mut map, &project), 0, "nothing changed");
+    map.replay_files(std::slice::from_ref(&file));
+    assert_eq!(sends(&mut map, &project), 1, "the frozen part");
+    map.replay_files(std::slice::from_ref(&other));
+    assert_eq!(sends(&mut map, &project), 1, "the part held from a file");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A file forgotten after its bytes changed takes its copy at the engine's
+/// rate and the shifted version of its clip with it, and leaves those of
+/// another file.
+#[test]
+fn a_forgotten_file_takes_its_copy_at_another_rate_and_its_shifted_version() {
+    let (dir, file) = tone_wav("forget");
+    let other = dir.join("other.wav");
+    std::fs::copy(&file, &other).unwrap();
+    let mut sources = crate::media::Sources::default();
+    sources.complete([file.as_path(), other.as_path()]);
+    let (mut audio, mut warnings) = (AudioCache::default(), Vec::new());
+    let map = paw_types::TempoMap::constant(120.0, 4, 4);
+    let shifted = |path: &std::path::Path| {
+        let clip: Clip = serde_json::from_value(json!({
+            "id": 1, "name": "c", "start": 0.0, "length": 1.0, "muted": false, "pitch": 2.0,
+            "content": { "kind": "audio", "file": path, "offset": 0.0, "gain": 0.0 },
+        }))
+        .unwrap();
+        crate::stretched::Key::of(&clip, 44100, &map, &sources).unwrap()
+    };
+    let (key, other_key) = (shifted(&file), shifted(&other));
+    for (path, key) in [(&file, &key), (&other, &other_key)] {
+        audio.get(path, 44100, crate::clock::ScheduleTime::ZERO, &mut warnings);
+        audio.stretched(key, crate::clock::ScheduleTime::ZERO, &mut warnings);
+    }
+    audio.forget(&file);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(audio.playing(&file, 44100).is_none(), "the copy of the file is gone");
+    assert!(!audio.renders.known(&key), "its shifted version is gone");
+    assert_eq!(audio.playing(&other, 44100).map(|d| d.sample_rate), Some(44100), "the other copy stays");
+    assert!(audio.renders.known(&other_key), "the other shifted version stays");
+}
+
 /// A custom clip with an audio sound is scheduled as the audio clip is.
 #[test]
 fn a_custom_clip_plays_its_audio_sound() {
@@ -1221,4 +1304,76 @@ fn heard_to_the_first_block(offline: bool) -> Vec<&'static str> {
 fn a_plugin_made_for_a_render_is_set_offline_before_its_first_block() {
     assert_eq!(heard_to_the_first_block(true), ["offline", "block"]);
     assert_eq!(heard_to_the_first_block(false), ["block"]);
+}
+
+/// The messages of clips that each sync of `states` sent, with `kinds`
+/// and one mapper, and the mapper after them. `between` runs on the mapper
+/// before each sync but the first.
+fn synced_with(
+    states: &[&Project],
+    kinds: &crate::model::modifiers::ModKinds,
+    mut between: impl FnMut(&mut Mapper),
+) -> (Mapper, Vec<usize>) {
+    let registry = Registry::with_builtins();
+    let sources = crate::media::Sources::default();
+    let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
+    let mut map = Mapper::new();
+    let empty = Project::default();
+    let mut old = &empty;
+    let mut counts = Vec::new();
+    for (at, state) in states.iter().enumerate() {
+        if at > 0 {
+            between(&mut map);
+        }
+        let mut ctx = SyncCtx {
+            registry: &registry,
+            sources: &sources,
+            audio: &mut audio,
+            live: &mut live,
+            sample_rate: 48000.0,
+            warnings: &mut warnings,
+            offline: true,
+            waker: Default::default(),
+            bell: paw_engine::Bell::none(),
+            now: crate::clock::ScheduleTime::ZERO,
+            kinds: &crate::model::chain::SplitKinds::builtin(),
+            modifiers: kinds,
+        };
+        let mut sent = Vec::new();
+        sync(old, state, &mut map, &mut ctx, &mut |msg| sent.push(msg), &mut Vec::new());
+        counts.push(sent.iter().filter(|m| matches!(m, Msg::SetClips { .. } | Msg::EditClips { .. })).count());
+        old = state;
+    }
+    (map, counts)
+}
+
+/// An entry of a kind of an extension waits for the kernel to run it, and
+/// the clip plays its notes as they are until then. When the result comes,
+/// the next sync of the same project compiles the clip again; with no
+/// result, it sends nothing.
+#[test]
+fn a_clip_that_waits_for_an_extension_plays_again_when_its_result_comes() {
+    use crate::model::modifiers::{ExternKind, ModRegistry as _};
+    let mut kinds = crate::model::modifiers::builtin_kinds();
+    let spec: ExternKind = serde_json::from_value(json!({ "title": "Octaver" })).unwrap();
+    kinds.define("octaver".parse().unwrap(), spec, crate::model::kinds::Owner::User).unwrap();
+    let base = with_clip(json!({ "kind": "midi", "notes": [] }), true);
+    let project = with_copies(&base, &stacked(&source_clip(8), json!([{ "kind": "octaver" }])), 2);
+    let (map, counts) = synced_with(&[&project, &project], &kinds, |_| {});
+    assert_eq!(map.stacks().waiting().len(), 1, "one job for both copies");
+    assert_eq!(map.stacks().waiting()[0].clips.len(), 2, "both copies wait for it");
+    assert_eq!(counts[1], 0, "no result: nothing to send again");
+    let (map, counts) = synced_with(&[&project, &project], &kinds, |map| {
+        let job = map.stacks().waiting()[0].job.clone();
+        let mut up = job.input.clone();
+        up.notes = up.notes.iter().map(|n| crate::model::Note { pitch: n.pitch + 12, ..n.clone() }).collect();
+        assert!(map.stacks_mut().finish(&job.key, up).is_some());
+    });
+    assert!(counts[1] > 0, "the part plays the result: {counts:?}");
+    assert!(map.stacks().waiting().is_empty(), "the job ran");
+    let octaver = "octaver".parse().unwrap();
+    let (_, counts) = synced_with(&[&project, &project], &kinds, |map| {
+        map.stacks_mut().restack(&octaver, [1000, 1001]);
+    });
+    assert!(counts[1] > 0, "a definition that came or went plays the clips again: {counts:?}");
 }

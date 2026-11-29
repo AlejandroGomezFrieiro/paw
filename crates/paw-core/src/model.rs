@@ -25,6 +25,8 @@ use serde_json::{Map, Value};
 mod clips;
 pub mod chain;
 mod custom;
+#[cfg(test)]
+pub(crate) mod graph;
 pub mod ids;
 pub(crate) use ids::{LaneId, TakeId};
 mod lanes;
@@ -39,6 +41,7 @@ pub(crate) mod nest;
 mod notes;
 pub mod owner;
 pub mod racks;
+pub mod sections;
 pub mod serde_util;
 
 #[cfg(test)]
@@ -101,11 +104,10 @@ pub struct Project {
     /// Free-form data for extensions, saved with the project.
     #[serde(default)]
     pub meta: Map<String, Value>,
-    /// The project's own settings of `:export` (paw/export.tl): `presets`,
-    /// the export presets by name. A project folder keeps them in
-    /// `project.toml` under `[export]`, so they go with the song.
-    #[serde(default, skip_serializing_if = "Map::is_empty")]
-    pub export: Map<String, Value>,
+    /// The files that paw keeps as bytes: those of extensions in `ext/`,
+    /// and the project's templates in `templates/` (`model/sections.rs`).
+    #[serde(default, skip_serializing_if = "sections::Sections::is_empty")]
+    pub sections: sections::Sections,
     /// The definitions of the linked racks: see `model/racks.rs`.
     #[serde(default, skip_serializing_if = "linked::Defs::is_empty")]
     pub racks: linked::Defs<RackDef>,
@@ -146,7 +148,7 @@ impl Default for Project {
             parts: Vec::new(),
             nests: BTreeMap::new(),
             meta: Map::new(),
-            export: Map::new(),
+            sections: sections::Sections::default(),
             racks: linked::Defs::default(),
             places: Places::default(),
         }
@@ -1412,6 +1414,8 @@ pub(crate) enum Target {
     /// points each name one of the lane's [`Lane::states`] and hold it up
     /// to the next point, with no curve between.
     State { device: Id },
+    /// A macro of the part's chain, by its node id: 0 to 1.
+    Macro { node: Id },
 }
 
 impl Target {
@@ -1868,7 +1872,23 @@ impl Project {
         }
         self.check_routing_loops(&parts)?;
         self.check_links()?;
+        self.check_linked_racks()?;
         nest::check(self)
+    }
+
+    /// Each linked rack in a chain names a definition of the project.
+    fn check_linked_racks(&self) -> anyhow::Result<()> {
+        for (owner, chain) in self.chains() {
+            for (split, of) in chain.root.linked_racks() {
+                if self.rack(of).is_none() {
+                    let name = self.owner(owner).map_or("?", |t| t.name.as_str());
+                    anyhow::bail!(
+                        "the part {name} links the rack {of} in its split {split}, which the project does not have: look in the racks.json of the song folder that the part came from"
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The tempo, the tempo changes and the time signatures are in range.
@@ -1989,6 +2009,15 @@ fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>) -> anyhow:
             bail!("{name} is routed to part {target}, which it cannot be");
         }
     }
+    if let Some(group) = t.parent.filter(|g| !parts.contains_key(g)) {
+        bail!("{name} is in the group {group}, which the project does not have");
+    }
+    for d in &t.devices {
+        let mut heard = d.sidechain.iter().chain(d.outputs.values());
+        if let Some(other) = heard.find(|p| !parts.contains_key(p)) {
+            bail!("device {} of {name} is routed to part {other}, which the project does not have", d.id);
+        }
+    }
     for s in &t.sends {
         check_range(&format!("a send level of {name}"), s.level, -120.0, 24.0)?;
     }
@@ -2097,6 +2126,12 @@ fn check_lane(t: &Part, l: &Lane) -> anyhow::Result<()> {
         Target::Pan => Some((-1.0, 1.0)),
         Target::Param { .. } => None,
         Target::State { .. } => Some((0.0, l.states.len().saturating_sub(1) as f64)),
+        Target::Macro { node } => {
+            if !t.chain.as_deref().is_some_and(|c| c.is_macro((*node).into())) {
+                bail!("automation lane {} is for macro {node}, which is not in the chain of its part", l.id);
+            }
+            Some((0.0, 1.0))
+        }
     };
     if let Some((lo, hi)) = limits {
         for (_, v) in &l.points {
@@ -2166,6 +2201,35 @@ mod tests {
         assert_eq!((notes.len(), controls.len()), (1, 1));
         let saved = serde_json::to_string(&project).unwrap();
         assert!(!saved.contains("height"), "and is saved as it was: {saved}");
+    }
+
+    fn gain(id: Id) -> DeviceInst {
+        serde_json::from_value(serde_json::json!({ "id": id, "kind": "gain", "bypass": false, "params": {} })).unwrap()
+    }
+
+    #[test]
+    fn a_route_group_or_side_chain_to_a_part_the_project_does_not_have_is_refused() {
+        type BreakIt = fn(&mut Part);
+        let cases: [(&str, BreakIt); 4] = [
+            ("part 1 (Keys) is routed to part 9, which it cannot be", |t| t.sends.push(Send { target: 9, level: 0.0, pre: false })),
+            ("part 1 (Keys) is in the group 9, which the project does not have", |t| t.parent = Some(9)),
+            ("device 5 of part 1 (Keys) is routed to part 9, which the project does not have", |t| {
+                let mut device = gain(5);
+                device.sidechain = Some(9);
+                t.devices.push(Arc::new(device));
+            }),
+            ("device 5 of part 1 (Keys) is routed to part 9, which the project does not have", |t| {
+                let mut device = gain(5);
+                device.outputs.insert(2, 9);
+                t.devices.push(Arc::new(device));
+            }),
+        ];
+        for (want, break_it) in cases {
+            let mut project: Project = serde_json::from_str(OLD).unwrap();
+            break_it(Arc::make_mut(&mut project.parts[0]));
+            let error = project.validate().expect_err(want);
+            assert_eq!(error.to_string(), want);
+        }
     }
 
     #[test]

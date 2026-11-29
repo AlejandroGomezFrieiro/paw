@@ -117,13 +117,6 @@ local record types
 
   -- The project and its parts (session/document/project.rs and parts.rs)
 
-  --- What a project keeps of `:export` (`Project::export`), in
-  --- `project.toml` under `[export]`: `presets` by name, each the words of
-  --- `:export` as one text, or a list of them for several exports.
-  record ProjectExport
-    presets: {string: string | {string}}
-  end
-
   --- One articulation of an attribute map (`attr_map::Art`), as a table;
   --- the map takes the `out` line alone too.
   record AttrArt
@@ -382,7 +375,25 @@ local record types
     value: number
   end
 
-  --- A macro that moves a parameter of a device in its split (`Link`).
+  --- A source of a split that moves by itself (`Modulator`): `kind` is
+  --- `lfo`, `follower`, `midi`, `random`, or a kind of an extension, and
+  --- `values` the values of its kind (`rate`, `shape` of an LFO).
+  record ChainModulator
+    id: integer
+    kind: string
+    name: string
+    values: Meta
+  end
+
+  --- What `paw.api.chain_modulator_add` takes besides the kind.
+  record ModulatorOpts
+    name: string
+    values: Meta
+  end
+
+  --- A macro or a modulator that moves a parameter of a device in its
+  --- split (`Link`): `depth` is a share of the range of the parameter,
+  --- -1 to 1.
   record ChainLink
     source: integer
     device: integer
@@ -415,6 +426,7 @@ local record types
     gain: number
     branches: {ChainBranch}
     macros: {ChainMacro}
+    modulators: {ChainModulator}
     links: {ChainLink}
     linked: ChainLinked
   end
@@ -483,7 +495,8 @@ local record types
     index: integer
   end
 
-  --- What `paw.api.chain_set` changes: of a split, a branch or a macro.
+  --- What `paw.api.chain_set` changes: of a split, a branch, a macro or a
+  --- modulator.
   record ChainPatch
     name: string
     mix: number
@@ -565,7 +578,8 @@ local record types
   --- keeps of each family. `title` and `schema` (the words of each field
   --- of the kind's data) are of each family. `time`, `records`, `control`
   --- and `props` (its properties, in the words of `schema`) are of a
-  --- stream kind, `gives` of a clip kind and `version` of a `meta` key.
+  --- stream kind, `gives` of a clip kind, `version` of a `meta` key or a
+  --- modifier kind, and `main` of a modifier kind.
   record KindSpec
     title: string
     schema: {string: ParamSchema}
@@ -575,6 +589,7 @@ local record types
     props: {string: ParamSchema}
     gives: string
     version: integer
+    main: string
   end
 
   -- The records below come from paw.api.api_schema (tools/apidoc.lua): change the Rust types.
@@ -618,6 +633,7 @@ local record types
     "pan"
     "param"
     "state"
+    "macro"
   end
 
   --- What a MIDI output sends where the port takes no MIDI 2.0 (see
@@ -896,10 +912,12 @@ local record types
 
   --- One kind as `paw.api.kinds_list` gives it.
   record KindInfo
-    --- The family: `stream`, `clip`, `part` or `meta`.
+    --- The family: `stream`, `clip`, `part`, `meta` or `modifier`.
     family: string
     --- The stream that the clips of a clip kind give to their lane.
     gives: string
+    --- The value of a modifier kind that `+ -` change.
+    main: string
     name: string
     --- The extension that defined the kind, or `paw.<feature>` for the core.
     owner: string
@@ -907,7 +925,7 @@ local record types
     --- of each property). Nil when the kind gave none.
     schema: {string: ParamSchema}
     title: string
-    --- The version of the data of a `meta` key.
+    --- The version of the data of a `meta` key or of a modifier kind.
     version: integer
     --- A tool may write the data of the kind: the kind gave a schema.
     writable: boolean
@@ -924,6 +942,8 @@ local record types
     max: number
     --- The lowest value of the target.
     min: number
+    --- The macro of a macro lane, by its id in the part's chain.
+    node: integer
     --- The key of the parameter of a parameter lane.
     param: string
     part: integer
@@ -963,7 +983,9 @@ local record types
   --- One modifier of a clip's stack: its kind, its values, whether it is off,
   --- the beats that it changes, and the version of its values.
   record Modifier
-    --- `transpose`, `velocity`, or a kind of an extension.
+    --- A built-in kind (`transpose`, `velocity`, `quantize`, `length`,
+    --- `humanize`, `range`, `delay`, `chance`, `arpeggiate`), or a kind of
+    --- an extension.
     kind: string
     --- The entry is off and changes nothing. The file leaves `off` out for
     --- an entry that is on.
@@ -1177,7 +1199,6 @@ local record types
     --- Goes up with each change: compare two readings to see whether
     --- something in between edited the project.
     edits: integer
-    export: ProjectExport
     --- The song's key, such as "D minor".
     key: string
     --- The end of the last clip, in beats.
@@ -1204,8 +1225,6 @@ local record types
   --- What `paw.api.project_set` changes in the project: each field as
   --- `project_get` gives it, and what is left out stays.
   record ProjectChanges
-    --- The project's export presets by name.
-    export: ProjectExport
     --- The song's key, such as "D minor"; nil for none.
     key: string
     meta: Meta
@@ -1325,6 +1344,40 @@ local record types
     modifiers: integer
     notes: integer
     dropped: integer
+  end
+
+  --- What `paw.api.modifier_words` gives: an entry of a stack in a few
+  --- characters (`q16`) and in words (`quantize 1/16 60%`).
+  --- The entries of modifier kinds of extensions that wait to run
+  --- (`paw.api.modifier_jobs`): all of them, and those that did not fit in
+  --- the time of a turn.
+  record ModifierJobs
+    waiting: integer
+    stale: integer
+  end
+
+  record ModifierWords
+    short: string
+    long: string
+  end
+
+  --- Notes as columns of numbers, one for each note, as
+  --- `paw.api.modifier_run` takes and gives them. `from` gives, for each
+  --- note, the place of the note that it comes from (left out: its own).
+  record ModifierColumns
+    start: {number}
+    length: {number}
+    pitch: {number}
+    velocity: {number}
+    from: {number}
+  end
+
+  --- Starts and lengths, as `paw.api.notes_quantize` takes and gives
+  --- them, with the offset of each note on the grid when it has its own.
+  record PlacedColumns
+    start: {number}
+    length: {number}
+    offset: {number}
   end
 
   --- What `paw.api.clip_add` takes (`ClipOpts`): `kind` follows from
@@ -1532,11 +1585,13 @@ local record types
     bank: integer
   end
 
-  --- What `paw.api.lane_add` takes (`LaneOpts`).
+  --- What `paw.api.lane_add` takes (`LaneOpts`): `node` is the macro of a
+  --- `macro` lane.
   record LaneOptions
     target: LaneTarget
     device: integer
     param: string
+    node: integer
     enabled: boolean
     points: {LanePoint}
     states: {LaneState}
@@ -2281,7 +2336,7 @@ local record types
 
   --- What a render wrote (`render.rs`): `gain` in dB, `loudness` in LUFS,
   --- `elapsed` and `processing` in milliseconds; `left_out` names devices
-  --- that stopped during it.
+  --- that stopped during it, and modifiers that it played unchanged.
   record RenderResult
     path: string
     frames: integer

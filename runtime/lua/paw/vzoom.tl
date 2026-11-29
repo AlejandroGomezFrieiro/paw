@@ -1,3 +1,4 @@
+--- @internal
 -- Vertical zoom: how tall the rows of a view are, as `zi` and `zo` zoom
 -- in time. `z+` makes the rows of the view under the cursor taller, `z-`
 -- shorter, `z=` gives back the height the options say. `<C-=>`, `<C-->`

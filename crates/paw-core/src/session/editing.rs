@@ -37,7 +37,7 @@ impl Session {
             bell: self.bell.bell(crate::doorbell::Woken::PLUGINS),
             now: self.now,
             kinds: &self.doc.split_kinds,
-            modifiers: &self.doc.modifier_kinds,
+            modifiers: &self.doc.kinds.modifiers,
         };
         let handle = &mut self.engine.handle;
         let mut send = |msg| handle.send(msg);
@@ -75,6 +75,7 @@ impl Session {
         if self.doc.checkpoint(self.now, history::now()) {
             self.trim_audio_now_and_then();
         }
+        self.correct_lengths();
     }
 
     /// Make every clip that refers to a file outside the project the
@@ -91,5 +92,31 @@ impl Session {
     pub(crate) fn redo(&mut self) -> bool {
         self.read_back_states();
         self.move_in_history(History::redo).is_some()
+    }
+}
+
+/// Make the engine build again each clip of `synced`, the project as the
+/// engine last saw it, that `touched` takes, on the timeline or off it
+/// (`session/cues.rs`): the engine builds a clip again
+/// when its copy differs from the one that it last saw, so those clips are
+/// made to differ. Built again on the loop and sent as any edit is, the
+/// clip's new regions take the place of its old ones (the preview's, say)
+/// at a block boundary. The next flush sends them.
+pub(super) fn build_again(synced: &mut Project, touched: impl Fn(&Arc<Clip>) -> bool) {
+    for part in std::iter::once(&mut synced.master).chain(synced.parts.iter_mut()) {
+        if part.clips.iter().any(&touched) {
+            for clip in Arc::make_mut(part).clips.iter_mut() {
+                if touched(clip) {
+                    *clip = Arc::new((**clip).clone());
+                }
+            }
+        }
+        if part.cues.iter().any(&touched) {
+            for clip in Arc::make_mut(part).cues.iter_mut() {
+                if touched(clip) {
+                    *clip = Arc::new((**clip).clone());
+                }
+            }
+        }
     }
 }

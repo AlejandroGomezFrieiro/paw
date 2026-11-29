@@ -40,6 +40,8 @@ pub(crate) struct LaneView<'a> {
     param: Option<&'a str>,
     /// The names of the states of a state lane.
     states: Option<Vec<&'a str>>,
+    /// The macro of a macro lane, by its id in the part's chain.
+    node: Option<Id>,
 }
 
 /// What a lane moves.
@@ -50,6 +52,7 @@ enum LaneTarget {
     Pan,
     Param,
     State,
+    Macro,
 }
 
 impl<'a> LaneView<'a> {
@@ -63,6 +66,11 @@ impl<'a> LaneView<'a> {
                 let states = l.states.iter().map(|s| s.name.as_str()).collect();
                 (LaneTarget::State, Some(*device), None, Some(states))
             }
+            Target::Macro { .. } => (LaneTarget::Macro, None, None, None),
+        };
+        let node = match l.target {
+            Target::Macro { node } => Some(node),
+            _ => None,
         };
         LaneView {
             id: l.id,
@@ -75,6 +83,7 @@ impl<'a> LaneView<'a> {
             device,
             param,
             states,
+            node,
         }
     }
 }
@@ -274,6 +283,7 @@ fn target_range(target: &Target, states: usize, param_range: ParamRange) -> (f64
         Target::Pan => (-1.0, 1.0),
         Target::Param { device, param } => param_range(*device, param).unwrap_or((f64::MIN, f64::MAX)),
         Target::State { .. } => (0.0, states.saturating_sub(1) as f64),
+        Target::Macro { .. } => (0.0, 1.0),
     }
 }
 

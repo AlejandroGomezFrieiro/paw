@@ -6,19 +6,18 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-29T14:08:00Z'
 labels:
   - agent:builder
 milestone: m-16
 dependencies:
-  - TASK-312
-  - TASK-283
+  - TASK-312.6
 references:
   - architecture/decisions/0024-one-project-graph.md
   - architecture/decisions/0027-mix-as-graph-nodes.md
   - architecture/decisions/0003-one-view-two-frontends.md
 priority: medium
-ordinal: 385000
+ordinal: 576000
 ---
 
 ## Description

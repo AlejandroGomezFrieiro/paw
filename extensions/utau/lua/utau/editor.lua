@@ -15,7 +15,7 @@ local strips = require("utau.strips")
 local KEYS = 5 -- columns for note names
 local TICKS = proto.TICKS
 
-local c = require("paw.theme").palette
+local c = paw.theme.palette
 paw.ui.theme({
   UtauHeader = { fg = c.fg, bg = c.bg_alt },
   UtauSinger = { fg = c.bright, bg = c.bg_alt, bold = true },
@@ -334,7 +334,7 @@ function view:edit_lyric()
   local note, index = self:note()
   if not note then return paw.notify("no note under the cursor", "warn") end
   self.entry = { kind = "lyric", index = index, chars = chars_of(notes.lyric(note) or ""), replace = true }
-  paw.ui.grabber = function(key, pasted) self:entry_key(key, pasted) end
+  paw.ui.grab_keys(function(key, pasted) self:entry_key(key, pasted) end)
   paw.keymap.set_mode("i")
   api.ui_redraw()
 end
@@ -345,14 +345,14 @@ end
 function view:type_text(text, commit, opts)
   if self.entry then self:close_entry() end
   self.entry = paw.util.merge(opts or {}, { chars = chars_of(text or ""), replace = true, commit = commit })
-  paw.ui.grabber = function(key, pasted) self:entry_key(key, pasted) end
+  paw.ui.grab_keys(function(key, pasted) self:entry_key(key, pasted) end)
   paw.keymap.set_mode("i")
   api.ui_redraw()
 end
 
 function view:close_entry()
   self.entry = nil
-  paw.ui.grabber = nil
+  paw.ui.release_keys()
   paw.keymap.set_mode("n")
   api.ui_redraw()
 end

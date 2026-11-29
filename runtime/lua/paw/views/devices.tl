@@ -59,6 +59,8 @@ local record Tree
   links: {integer: boolean}
   solo: string
   bypass: boolean
+  --- The root split of the chain, nil for a part with no chain.
+  root: types.ChainSplit
 end
 
 --- Where insert mode adds the next node: in the branch `branch` (nil for
@@ -458,8 +460,12 @@ local function tree_of(part: types.Part): Tree
     end
     node.devices = tree.devices - before
     local macro = s.macros and s.macros[1]
+    local mods = #(s.modulators or {})
     if macro then
       node.summary = string.format("%s %d %%", macro.name, math.floor(macro.value * 100 + 0.5))
+        .. (mods > 0 and (" · ~" .. mods) or "")
+    elseif mods > 0 then
+      node.summary = "~" .. mods .. (mods == 1 and " mod" or " mods")
     elseif rack then
       node.summary = node.devices .. (node.devices == 1 and " device" or " devices")
     else
@@ -489,6 +495,7 @@ local function tree_of(part: types.Part): Tree
       end
     end
     links(chain.root)
+    tree.root = chain.root
     local root = chain.root
     if root.kind == "chain" and #root.branches == 1 then
       tree.items = items_of(root.branches[1].nodes, nil, nil, 0)
@@ -706,7 +713,7 @@ function view:targets(reg: contracts.Region): {integer}
       take(id)
     end
   elseif reg.kind == "block" then
-    local first, last = reg.c0, reg.unstretched and reg.c0 or reg.c1
+    local first, last = reg.c0, math.max(reg.c0, reg.c1 - 1)
     for r = r0, r1 do
       local place = tree.places[stops[r]]
       if place and place.index and place.index >= first and place.index <= last then
@@ -887,7 +894,7 @@ end
 --- What a selection takes, in words: `3 nodes`, `2 branches`, `3 x 1 block`.
 local function selection_words(self: Devices, reg: contracts.Region, ids: {integer}): string
   if reg.kind == "block" then
-    local columns = math.tointeger((reg.unstretched and reg.c0 or reg.c1) - reg.c0 + 1)
+    local columns = math.tointeger(math.max(1, reg.c1 - reg.c0))
     local rows: {integer: boolean} = {}
     local n = 0
     for _, id in ipairs(ids) do
@@ -974,6 +981,34 @@ local function paint_caret(self: Devices, buf: contracts.Buf, laid: Laid, top: i
   end
 end
 
+--- The words of a source in the lane of the sources.
+local function source_words(split: types.ChainSplit): {string}
+  local words: {string} = {}
+  for _, m in ipairs(split and split.macros or {}) do
+    words[#words + 1] = string.format("%s %d %%", m.name, math.floor(m.value * 100 + 0.5))
+  end
+  for _, m in ipairs(split and split.modulators or {}) do
+    local v = m.values or {}
+    local what = v.sync or v.source or (v.rate and (tostring(v.rate) .. " Hz"))
+    local name = (m.name and m.name ~= "") and m.name or m.kind
+    words[#words + 1] = what and (name .. " " .. tostring(what)) or name
+  end
+  return words
+end
+
+--- The lane of the sources: the macros and modulators of the container
+--- around the cursor, or of the root of the chain. Empty when it has none.
+local function mods_lane(self: Devices, tree: Tree): string
+  local place = self:node()
+  local split = place and place.chain_split
+  if place and not split then
+    local up = place.split and tree.places[place.split]
+    split = up and up.chain_split or tree.root
+  end
+  local words = source_words(split or tree.root)
+  return #words > 0 and ("~ mods  " .. table.concat(words, " · ")) or ""
+end
+
 function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
   local part = self:part()
   local tree = current_tree(self)
@@ -1024,7 +1059,11 @@ function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
   }
   local items = shown(self, tree)
   local laid = w >= layout.FLOW and layout.flow(items, opts) or layout.outline(items, opts)
-  local area = h - 1
+  local lane = mods_lane(self, tree)
+  local area = h - 1 - (lane ~= "" and h > 4 and 1 or 0)
+  if lane ~= "" and h > 4 then
+    inner:text(1, h - 1, util.fit(lane, math.max(1, w - 2)), "Dim")
+  end
   local row = laid.rows[self.cursor] or 0
   if row < self.scroll then
     self.scroll = row

@@ -360,7 +360,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // of notes that a modifier left out.
         // @return types.Rendered
         fn clip_render(lua, sh, (id, count) => (Id, Option<usize>)) {
-            to_lua(lua, &sh.session.borrow_mut().doc.clip_render(id, count).lua()?)
+            to_lua(lua, &sh.session.borrow_mut().clip_render(id, count).lua()?)
         }
 
         // --- cues (session/cues.rs) ---

@@ -79,12 +79,14 @@ local function text(m: model.Model): string
   end
   local by_module: {string: {Function}} = {}
   for _, f in ipairs(m.functions) do
-    by_module[f.module] = by_module[f.module] or {}
-    table.insert(by_module[f.module], f)
+    if not f.internal then
+      by_module[f.module] = by_module[f.module] or {}
+      table.insert(by_module[f.module], f)
+    end
   end
   for _, mod in ipairs(m.modules) do
     local list = by_module[mod.name]
-    if list then
+    if list and not mod.internal then
       add("## Module " .. mod.name)
       add("")
       for _, f in ipairs(list) do

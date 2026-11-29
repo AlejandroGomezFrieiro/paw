@@ -185,6 +185,9 @@ fn modulators() -> Vec<Kind> {
     vec![
         Kind { kind: "macro".into(), name: "Macro".into(), params: params_of::<params::Macro>(), ..Kind::default() },
         Kind { kind: "lfo".into(), name: "LFO".into(), params: params_of::<params::Lfo>(), ..Kind::default() },
+        Kind { kind: "follower".into(), name: "Follower".into(), params: params_of::<params::Follower>(), ..Kind::default() },
+        Kind { kind: "midi".into(), name: "MIDI".into(), params: params_of::<params::Midi>(), ..Kind::default() },
+        Kind { kind: "random".into(), name: "Random".into(), params: params_of::<params::Random>(), ..Kind::default() },
     ]
 }
 

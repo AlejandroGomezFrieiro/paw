@@ -17,7 +17,7 @@ documentation:
   - backlog/docs/designs/daw-feature-comparison.md
 parent_task_id: TASK-249
 priority: low
-ordinal: 312000
+ordinal: 671000
 ---
 
 ## Description

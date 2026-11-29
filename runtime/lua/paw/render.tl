@@ -102,9 +102,9 @@ local record M
   type Batch = Batch
   --- Named ranges a render can take besides beats: each a function giving
   --- `start, end` in beats, or nil and why not. Extensions may add their own
-  --- (`paw.render_ranges.chorus = function() return 32, 48 end`).
+  --- (`paw.render.ranges.chorus = function() return 32, 48 end`).
   ranges: {string: Range}
-  --- The tags that `paw.render_tags` reads and sets, in order.
+  --- The tags that `paw.render.tags` reads and sets, in order.
   tag_names: {string}
   --- The event `render.before`: a render will start.
   before: events.Event<Before>
@@ -220,7 +220,7 @@ end
 --- the PATH), by the file's extension. A lossy file is rendered to a
 --- temporary WAV, which ffmpeg then encodes.
 --- `opts` (all optional):
----   range       "song" (the default), "loop", "selection", or a name in `paw.render_ranges`
+---   range       "song" (the default), "loop", "selection", or a name in `paw.render.ranges`
 ---   start, end  beats, instead of a range (`end` defaults to the end of the last clip)
 ---   tail        seconds after the end, for reverbs and delays to ring out (1)
 ---   sample_rate (or rate) Hz; the engine's by default
@@ -231,7 +231,7 @@ end
 ---   quality     for MP3, Ogg Vorbis and Opus: "low", "medium", "high" (the
 ---               default) or "best"; `bitrate` (kbit/s) instead of it for a number
 ---   tags        { title, artist, album, track, year, genre, comment, cover } written into
----               the file, over the project's own (`paw.render_tags`); `cover` is a PNG or
+---               the file, over the project's own (`paw.render.tags`); `cover` is a PNG or
 ---               JPEG file (a WAV holds no cover); the title of a lossy file is the project's name by default
 ---   normalize   bring the loudest sample to this level in dB, such as -1
 ---   loudness    bring the integrated loudness to this level in LUFS, such as -14;
@@ -290,7 +290,6 @@ function M.render(path: string, opts?: Options): types.RenderResult
   end
   events.emit(M.before, {path = path, opts = kopts})
   local info = api.render(path, kopts)
-  -- What the render had to leave out (a plugin that stopped answering).
   for _, why in ipairs(info.left_out or {}) do
     paw.notify(why, "warn")
   end
@@ -304,8 +303,8 @@ end
 M.tag_names = {"title", "artist", "album", "track", "year", "genre", "comment", "cover"}
 
 --- What the project's rendered files are tagged with (`project.meta.tags`):
---- `paw.render_tags()` gives `{ title, artist, album, track, year, genre, comment, cover }`
---- as far as set; `paw.render_tags({ artist = "Me" })` sets those fields and keeps the others,
+--- `paw.render.tags()` gives `{ title, artist, album, track, year, genre, comment, cover }`
+--- as far as set; `paw.render.tags({ artist = "Me" })` sets those fields and keeps the others,
 --- an empty string takes one out. A relative `cover` is from the project's directory.
 function M.tags(set?: types.RenderTags): types.RenderTags
   local meta = api.project_get().meta

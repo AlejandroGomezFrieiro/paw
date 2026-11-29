@@ -3,9 +3,10 @@
 --
 --   paw --clean --no-plugins --audio null --no-listen -l tools/render-gate.lua OUT
 --
--- A song is a Lua file that builds a project, or a saved project. Every
--- render has the same options, so that a hash changes only when the sound
--- changes: 24 bits, no tail, one thread.
+-- A song is a Lua file that builds a project, or a saved project. A song
+-- of the mix (tests/render-gate/songs) gets a folder for its audio files as
+-- its argument. Every render has the same options, so that a hash changes
+-- only when the sound changes: 24 bits, no tail, one thread.
 local paw = require("paw")
 local out = ...
 
@@ -19,10 +20,18 @@ local songs = {
   { name = "tutorial-4-arrange", lua = "examples/tutorials/make-music/4-arrange.lua" },
   { name = "tutorial-5-mix", lua = "examples/tutorials/make-music/5-mix.lua" },
 }
+for _, mix in ipairs({ "1-groups", "2-vca", "3-sends", "4-keys", "5-lanes", "6-freeze", "7-nest", "8-solo" }) do
+  songs[#songs + 1] = { name = "mix-" .. mix, lua = "tests/render-gate/songs/mix-" .. mix .. ".lua", media = true }
+end
+
+local media = out .. "/media"
+paw.api.fs_mkdir(media)
 
 for _, song in ipairs(songs) do
   paw.project.new()
-  if song.lua then
+  if song.media then
+    assert(loadfile(song.lua))(media)
+  elseif song.lua then
     dofile(song.lua)
   else
     paw.project.load(song.load)

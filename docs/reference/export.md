@@ -87,14 +87,18 @@ the words of the preset `stems`. A word that you type after the name wins,
 as in `:export stems format=flac`, and a target that you type after it
 takes the place of the target of the preset, as in `:export stems out/`.
 
-paw looks for a preset in three places, and the first one that it finds
-wins:
+A preset is a template of the kind `export`, so it is a file
+`<name>.json` in a folder `templates/export/`. paw looks for a preset in
+four places, and the first one that it finds wins:
 
-1. The project. `project.toml` keeps the presets of the project under
-   `[export.presets]`, so they go with the song to another computer.
-   `:export.preset` saves one there, and `u` takes the save back.
-2. Your `init.lua`, in `paw.export.presets`.
-3. The presets of paw, in the table below.
+1. The project, in `templates/export/` of the project folder, so its
+   presets go with the song to another computer. `:export.preset` saves
+   one there, and `u` takes the save back.
+2. Your presets, in `~/.local/share/paw/templates/export/`
+   (`$XDG_DATA_HOME/paw/templates/export/` when `XDG_DATA_HOME` is set).
+3. The presets of the extensions, in the folder `templates/export/` of
+   each extension that is loaded.
+4. The presets of paw, in the table below.
 
 | Preset | Words | Files |
 | --- | --- | --- |
@@ -105,38 +109,35 @@ wins:
 | `regions` | `each=region` | `regions/{n} {region}.wav` |
 | `project` | `format=project` | `{project}-export/`, a project folder (see Project folders) |
 
-A preset in the project is the words of `:export` as text, or a list of
-such texts for several exports:
+The file of a preset holds the preset under `"data"`. It is the words of
+`:export` as text, a list of such texts for several exports, or a table
+with a target and words:
 
-```toml
-[export.presets]
-mine = "stems format=flac"
-delivery = ["mix format=flac", "stems"]
-```
-
-A preset in `init.lua` is the same text or list, or a table with a target
-and words:
-
-```lua
-paw.export.presets.mine = "stems format=flac"
-paw.export.presets.delivery = { "mix format=flac", "stems" }
-paw.export.presets.club = { target = "club/{group}.wav", words = { each = "group", bits = "16" } }
+```json
+{ "data": "stems format=flac" }
+{ "data": ["mix format=flac", "stems"] }
+{ "data": { "target": "club/{group}.wav", "words": { "each": "group", "bits": "16" } } }
 ```
 
 - The words of a preset can name a preset of the same name, and that name
-  is then the preset of the next place. For example, `stems = "stems
-  format=flac"` in the project changes the format of the stems of paw.
+  is then the preset of the next place. For example, `stems.json` with
+  `"stems format=flac"` in the project changes the format of the stems of
+  paw.
+- A file of a preset that is not JSON, or that has no `"data"`, makes the
+  export fail, and the message names the file and the reason. The list of
+  `:export.preset` and the picker show that preset as `BROKEN` with the same
+  message, and the other presets work.
 - A preset that is a list of exports gives one plan, one confirm and one
   queue for all of their files. The words that you type after its name go
   to each export, and it takes no target. Each export of a list writes
   sound files.
 - `:export.preset mine` saves the words of the last `:export` as they
-  were typed, with the presets of the project and of `init.lua` in them
-  put in place. It does not save the range. To export a part with a
+  were typed, with the presets that are text in them put in place. It does not save the range. To export a part with a
   preset, type the range before it: `:t/Drums/export mine`.
 - The name of a preset is one word of letters, digits, `-` and `_`.
 - `:export.preset` alone shows the presets in a float, with where each
-  one comes from and its words. A preset that hides another of the same
+  one comes from (`project`, `user`, the name of an extension, or `paw`)
+  and its words. A preset that hides another of the same
   name says so. `q` closes the float.
 
 ### Names and folders
@@ -208,9 +209,7 @@ In visual mode, `<Space>em`, `<Space>es`, `<Space>et`, `<Space>er` and
 | `paw.export.run(plan)` | Write the files of a plan. |
 | `paw.export.last()` | What the last export wrote: `{ results, failed, cancelled, message }`. |
 | `paw.export.cancel()` | Stop the export. |
-| `paw.export.presets` | Your presets by name, from `init.lua` (see Presets). |
-| `paw.export.builtin` | The presets of paw by name. |
-| `paw.export.find(name)` | The preset that `:export name` takes: `{ name, source, text }` or `{ name, source, preset }`. `source` is `"project"`, `"init.lua"` or `"built-in"`. |
+| `paw.export.find(name)` | The preset that `:export name` takes: `{ name, source, origin, text }` or `{ name, source, origin, preset }`. `source` is the layer of the template store: `"project"`, `"user"`, `"extension"` or `"bundled"`. |
 | `paw.export.pick(range)` | Pick a preset from a list, as `<Space>ep` does. `range` is an Ex range such as `"'<,'>"`, or nil. |
 
 ## Sound files
@@ -384,8 +383,8 @@ it).
 :export.tags genre=           " an empty value takes one out
 ```
 
-- In Lua, `paw.render_tags()` gives the table, and
-  `paw.render_tags({ artist = "Ana" })` sets those fields and keeps the
+- In Lua, `paw.render.tags()` gives the table, and
+  `paw.render.tags({ artist = "Ana" })` sets those fields and keeps the
   others.
 - `:export` accepts the same words (`:export mix.mp3 artist=Bo`), and
   `paw.render` accepts a `tags` table, for that file only, and either one
@@ -561,9 +560,9 @@ Each point holds all the points before it.
 | Function | Result |
 | --- | --- |
 | `paw.render(path, opts)` | Render a file with the options above. |
-| `paw.render_status()` | The render that runs: `{ path, fraction, seconds, cancelling, stage, queued }`. |
-| `paw.render_cancel()` | Stop it. |
-| `paw.render_ranges.chorus = function() return 32, 48 end` | Add a named range. |
+| `paw.render.status()` | The render that runs: `{ path, fraction, seconds, cancelling, stage, queued }`. |
+| `paw.render.cancel()` | Stop it. |
+| `paw.render.ranges.chorus = function() return 32, 48 end` | Add a named range. |
 
 The graphical window finds the render in `paw.frontend.state().modal.render`.
 

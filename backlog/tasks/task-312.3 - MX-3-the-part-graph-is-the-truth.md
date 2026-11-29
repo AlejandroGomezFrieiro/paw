@@ -1,0 +1,48 @@
+---
+id: TASK-312.3
+title: 'MX-3: the part graph is the truth'
+status: To Do
+assignee: []
+created_date: '2026-11-29T14:07:00Z'
+labels:
+  - agent:builder
+  - mix
+  - bundle
+milestone: m-17
+dependencies:
+  - TASK-312.2
+parent_task_id: TASK-312
+priority: high
+ordinal: 506000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The part graph is the truth". ADRs 0051 to 0055.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 `Part` has `graph: Arc<PartGraph>` and no field of the mix. `Project.master` is the root part, its head is the master node, and `MASTER_ID` goes.
+- [ ] #2 `validate` checks each graph: one head at most, ends that resolve, no cycle in the project, no wire from a VCA to a VCA, each wire in the part of its `to` end, and no wire across the edge of a nest. A refused edit changes nothing, and its message names the wire.
+- [ ] #3 The default output of [where a strip goes: the default output](#35-where-a-strip-goes-the-default-output). `paw.groups.make` sets only `parent`. A test of P5: a member of a group with a wire to the master shows `→ Master`, and the group sums the others.
+- [ ] #4 The files of [the files](#5-the-files): `devices.chain` for each part and `master/devices.chain`, `part.json` with no key of the mix and no `graph`, no `devices.json`, the `.state` files beside the text. The golden test of the folder changes, and the converter has a golden test on a fixture of today's folder.
+- [ ] #5 The API of [each change of a contract](#83-each-change-of-a-contract) (`part_get`, `part_set`, `node_get`, `node_set`, `wire_add`, `wire_remove`, `paw.graph.of`, `OwnerRef::Node`, the part objects of Lua), and `paw --clean --no-plugins -l tools/apidoc.lua check` passes.
+- [ ] #6 `groups.tl`, `vca.tl`, `routes.lua`, `freeze.lua` and the commands `:send`, `:part.output`, `:group`, `:vca.*` write nodes and wires, and `:bus.new` and `:group.sum` exist. Each action is one undo step and says what it did. Tests with real keys for `<Space>tg`, `<Space>tv`, `<Space>ts` and `<Space>to`, with `u` after each.
+- [ ] #7 The core reads no `meta.vca`, `meta.vcas` or `meta.group_head`. `meta.frozen` stays.
+- [ ] #8 The golden test of the graphs of the corpus replaces the property test of MX-1.
+- [ ] #9 The render gate passes with no new hash, and so does the full suite. The pages `project-files.md`, `routing.md`, `about-groups-and-vcas.md`, `lua-objects.md` and the API reference tell the new model, and the report gives the search for the old words.
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->

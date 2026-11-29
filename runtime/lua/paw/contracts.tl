@@ -384,8 +384,9 @@ local record contracts
   --- An area of a view's grid: rows `r0` to `r1`, columns `c0` to `c1`.
   --- `kind` is `char`, `line` or `block`.
   --- `visual` when a selection made it, `object` when a text object made
-  --- it, `unstretched` for a selection that a key has not moved yet, and
-  --- `clips` the clips chosen one by one in the arrange view (a set).
+  --- it, and `clips` the clips chosen one by one in the arrange view (a
+  --- set). `c1` is where the region ends, the end not included: a selection
+  --- ends after the cell of its later end.
   --- `notes` names the notes of a piano roll text object (`iv`): note ids
   --- by clip id. An operator then acts on those notes alone.
   record Region
@@ -397,7 +398,6 @@ local record contracts
     c1: number
     visual: boolean
     object: boolean
-    unstretched: boolean
     clips: {integer: boolean}
     notes: {integer: {integer: boolean}}
     --- The nodes of the devices graph that a region names outright (`im`,
@@ -440,6 +440,7 @@ local record contracts
     mode: string | {string}
     motion: boolean
     linewise: boolean
+    inclusive: boolean
     jump: boolean
     repeatable: boolean
     nowait: boolean
@@ -680,6 +681,30 @@ local record contracts
 
   --- An entry of a menu, or `"-"` for a line between entries.
   type MenuEntry = string | MenuItem
+
+  --- A candidate that the open prompt offers: its `label` and its `desc`.
+  record PromptCandidate
+    label: string
+    desc: string
+  end
+
+  --- The prompt that is open (`paw.ui.prompt`): what it asks, the text
+  --- before and after the caret, the candidates and the chosen one, the
+  --- words of its preview with their level, whether it is drawn beside
+  --- what it is about, the name of its history and its ghost text.
+  record PromptState
+    prompt: string
+    before: string
+    after: string
+    selected: boolean
+    matches: {PromptCandidate}
+    match: integer
+    note: string
+    note_level: string
+    anchored: boolean
+    history: string
+    ghost: string
+  end
 
   --- Where `paw.ui.menu` opens: a cell of the screen.
   record MenuOptions
@@ -2075,6 +2100,28 @@ local record contracts
   --- run at play. `insert` is a key of the arrange view's insert mode
   --- that inserts a clip of the kind (`paw.insert`), and `editor` is what
   --- `<CR>` does after it.
+  --- A kind of modifier of an extension (`paw.kinds.define("modifier",
+  --- ...)`). `run` gives the notes after an entry of the kind from the
+  --- notes before it, as columns, and the values of the entry; it may
+  --- change, add or remove notes. `main` names the value of `schema` that
+  --- `+ -` change. `version` goes up when `run` gives other notes for the
+  --- same input. `short` gives the words of an entry in a clip's label,
+  --- and `describe` its words in `K` and `:clip.stack`.
+  record ModifierKind is Kind
+    version: integer
+    main: string
+    run: function(notes: ModifierNotes, params: ModifierValues, version: integer): ModifierNotes
+    short: function(params: ModifierValues): string
+    describe: function(params: ModifierValues): string
+  end
+
+  --- The notes that the `run` of a modifier kind takes and gives, as
+  --- columns.
+  type ModifierNotes = types.ModifierColumns
+
+  --- The values of an entry of a modifier kind, by name.
+  type ModifierValues = types.Meta
+
   record ClipKind<D> is Kind
     letter: string
     --- The stream kind that the clip plays into its lane (`midi` if not

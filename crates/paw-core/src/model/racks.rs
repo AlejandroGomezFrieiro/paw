@@ -26,9 +26,10 @@ use serde_json::{Value, json};
 
 use super::chain::{Split, Zone};
 use super::ids::{DefId, DeviceId, NodeId, ParamKey};
-use super::linked::{Keyed, Linkable, Linked};
+use super::linked::{Defs, Keyed, Linkable, Linked};
 use super::owner::OwnerRef;
-use super::{DeviceInst, Project, Part};
+use super::walk::IdKind;
+use super::{DeviceInst, Id, Part, Project};
 
 /// A linked rack's definition.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -254,6 +255,9 @@ fn each_field(split: &mut Split, f: &mut impl FnMut(NodeId, Field, Slot)) {
         for m in &mut s.macros {
             f(m.id, Field::Value, Slot::Number(&mut m.value));
         }
+        for m in &mut s.modulators {
+            f(m.id, Field::Values, Slot::Values(&mut m.values));
+        }
         for b in &mut s.branches {
             f(b.id, Field::Gain, Slot::Number(&mut b.gain));
             f(b.id, Field::Pan, Slot::Number(&mut b.pan));
@@ -397,9 +401,84 @@ impl RackDef {
     }
 }
 
+/// The definitions of `defs` that the chains of `parts` link, in the order
+/// of `defs`.
+fn linked_in<'a>(defs: &Defs<RackDef>, parts: impl IntoIterator<Item = &'a Part>) -> Defs<RackDef> {
+    let linked: HashSet<DefId<RackDef>> = parts.into_iter().flat_map(Part::linked_racks).collect();
+    let mut out = Defs::default();
+    for def in defs.iter().filter(|def| linked.contains(&def.id)) {
+        out.push((**def).clone());
+    }
+    out
+}
+
+impl Part {
+    /// The definitions that the chain of the part links, each once.
+    pub(crate) fn linked_racks(&self) -> Vec<DefId<RackDef>> {
+        let mut out = Vec::new();
+        for (_, of) in self.chain.iter().flat_map(|chain| chain.root.linked_racks()) {
+            if !out.contains(&of) {
+                out.push(of);
+            }
+        }
+        out
+    }
+}
+
 impl Project {
     pub fn rack(&self, id: DefId<RackDef>) -> Option<&Arc<RackDef>> {
         self.racks.get(id)
+    }
+
+    /// The definitions of this project that the chains of `parts` link, with
+    /// their ids, in the order of the project.
+    pub(crate) fn racks_linked_by<'a>(&self, parts: impl IntoIterator<Item = &'a Part>) -> Defs<RackDef> {
+        linked_in(&self.racks, parts)
+    }
+
+    /// Make the part `id`, which came from another project whose rack
+    /// definitions are `from`, a part of this project with its linked racks:
+    /// the definitions that its chain links, and its devices, chain nodes,
+    /// lanes, clip lanes and takes, take new ids after the ids of this
+    /// project, by the id walk that `adopt` uses. The part keeps its id, so
+    /// that the routes of other parts to it stay, and its clips keep theirs,
+    /// which the caller already made new. Its references to parts and nests
+    /// (its routes, its group, its VCAs, the parts that its nest clips
+    /// play) stay as they are. An error, and no change, when a rack that
+    /// the chain links is not in `from`.
+    pub(crate) fn bring_racks(&mut self, id: Id, from: &Defs<RackDef>) -> Result<()> {
+        let at = self.parts.iter().position(|t| t.id == id).with_context(|| format!("no part {id}"))?;
+        let part = (*self.parts[at]).clone();
+        let wanted = part.linked_racks();
+        if wanted.is_empty() {
+            return Ok(());
+        }
+        if let Some(missing) = wanted.iter().find(|rack| from.get(**rack).is_none()) {
+            bail!(
+                "the part {} links the rack {missing}, but its song has no racks.json with it: copy the song folder or unlink the rack first",
+                part.name
+            );
+        }
+        let base = self.own_ids().into_iter().max().unwrap_or(0) + 1;
+        let mut sub = Project { racks: linked_in(from, [&part]), ..Project::default() };
+        sub.parts.push(Arc::new(part));
+        sub.ids_mut(&mut |field, id| {
+            if !matches!(field.kind, IdKind::Part | IdKind::Nest | IdKind::Clip) {
+                *id += base;
+            }
+        });
+        self.parts[at] = sub.parts.remove(0);
+        self.racks.extend(sub.racks);
+        Ok(())
+    }
+
+    /// Make each linked rack in the chain of part `id` a copy that follows
+    /// no definition: its devices stay.
+    pub(crate) fn unlink_racks_of(&mut self, id: Id) {
+        let Some(chain) = self.part_mut(id).and_then(|t| t.chain.as_mut()) else {
+            return;
+        };
+        Arc::make_mut(chain).root.each_split_mut(&mut |split| split.linked = None);
     }
 
     /// The split `split` of the chain of `owner`.
@@ -498,7 +577,9 @@ impl Project {
         let (made, devices) = def.instance(instance, Some((here, &t.devices)), old, new_id);
         let gone: HashSet<u64> = here.devices().into_iter().map(DeviceId::get).collect();
         *self.owned_split_mut(owner, split)? = made;
-        put_devices(self.owner_mut(owner).context("no owner")?, &gone, devices);
+        let t = self.owner_mut(owner).context("no owner")?;
+        put_devices(t, &gone, devices);
+        t.drop_lanes_of_gone_macros();
         Ok(())
     }
 
@@ -657,6 +738,38 @@ pub(super) fn label(split: &Split) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::nest::tests::add_amp_with_a_rack;
+    use crate::model::{ClipContent, NestId, NestPlay, Send};
+
+    #[test]
+    fn a_part_brought_with_its_racks_keeps_its_id_and_its_references_to_parts_and_nests() {
+        let mut from = Project::default();
+        add_amp_with_a_rack(&mut from);
+        let mut amp = (*from.parts[0]).clone();
+        amp.sends.push(Send { target: 1, level: 0.0, pre: false });
+        amp.parent = Some(1);
+        amp.meta.insert("vcas".into(), json!([1]));
+        let block = json!({ "id": 9, "name": "", "start": 0.0, "length": 4.0, "muted": false,
+            "content": { "kind": "nest", "nest": 2, "play": { "part": 3 } } });
+        amp.clips.push(Arc::new(serde_json::from_value(block).expect("a clip")));
+        let mut p = Project::default();
+        p.parts.push(Arc::new(Part::new(30)));
+        p.parts.push(Arc::new(amp));
+
+        p.bring_racks(4, &from.racks).expect("brought");
+
+        let amp = p.part(4).expect("Amp keeps its id");
+        assert_eq!((amp.sends[0].target, amp.parent, amp.meta.get("vcas")), (1, Some(1), Some(&json!([1]))));
+        assert!(
+            matches!(amp.clips[0].content, ClipContent::Nest { nest: NestId(2), play: NestPlay::Part(3), .. }),
+            "{:?}",
+            amp.clips[0].content
+        );
+        assert_eq!(amp.clips[0].id, 9, "its clip keeps its id");
+        assert!(amp.devices.iter().all(|d| d.id > 30), "its devices take ids after the project's");
+        let of = amp.linked_racks()[0];
+        assert_eq!(p.rack(of).map(|r| r.name.as_str()), Some("Glue"), "the chain links the definition that came");
+    }
 
     #[test]
     fn a_value_key_reads_the_file_form_and_writes_a_reference() {

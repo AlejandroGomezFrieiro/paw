@@ -19,6 +19,8 @@ use crate::model::chain::{self, BuiltinSplit, SplitImpl, SplitKinds, default_cro
 use crate::model::ids::NodeId;
 use crate::model::{DeviceInst, Id, Part};
 
+use super::modulation::{Modulations, Params};
+
 /// What a tree of a part is built from.
 pub(super) struct Slots<'a> {
     /// The engine slot of each device that the engine runs.
@@ -26,24 +28,36 @@ pub(super) struct Slots<'a> {
     /// The frames by which a device's output is behind its input.
     pub latency: &'a dyn Fn(&DeviceInst) -> u32,
     pub kinds: &'a SplitKinds,
+    /// The parameters of each device, for the links of the chain.
+    pub params: &'a Params<'a>,
 }
 
-/// The tree of `part`, and the warnings of the splits that do not play as
-/// their kind says.
-pub(super) fn tree_of(part: &Part, slots: &Slots) -> (Tree, Vec<String>) {
+/// The tree of a part, the warnings of its splits, and the parameters of
+/// each device that links move.
+pub(super) struct Built {
+    pub tree: Tree,
+    pub notes: Vec<String>,
+    pub targets: HashMap<DeviceSlot, Vec<paw_engine::plan::modulation::ModTarget>>,
+}
+
+/// The tree of `part`, the warnings of the splits that do not play as
+/// their kind says, and the parameters that links move.
+pub(super) fn tree_of(part: &Part, slots: &Slots) -> Built {
     let devices: HashMap<Id, &DeviceInst> = part.devices.iter().map(|d| (d.id, &**d)).collect();
-    let mut walk = Walk { slots, devices, notes: Vec::new() };
+    let mut walk = Walk { slots, devices, notes: Vec::new(), modulation: Modulations::default() };
     let nodes = match &part.chain {
         None => part.devices.iter().filter_map(|d| walk.device(d.id)).collect(),
         Some(chain) => vec![walk.split(&chain.root)],
     };
-    (Tree { nodes }, walk.notes)
+    let Modulations { mods, links, targets } = walk.modulation;
+    Built { tree: Tree { nodes, mods, links }, notes: walk.notes, targets }
 }
 
 struct Walk<'a> {
     slots: &'a Slots<'a>,
     devices: HashMap<Id, &'a DeviceInst>,
     notes: Vec<String>,
+    modulation: Modulations,
 }
 
 impl Walk<'_> {
@@ -77,6 +91,7 @@ impl Walk<'_> {
     }
 
     fn split(&mut self, split: &chain::Split) -> plan::Node {
+        self.modulation.add(split, self.slots.devices, &self.devices, self.slots.params);
         let all = |walk: &mut Self, splitter| (splitter, split.branches.iter().map(|b| walk.branch(b)).collect());
         let (splitter, branches) = match self.slots.kinds.get(&split.kind) {
             Some(SplitImpl::Builtin(builtin)) => match builtin {
@@ -189,8 +204,9 @@ mod tests {
 
     fn tree(kind: &str) -> (Tree, Vec<String>) {
         let devices = HashMap::from([(2, DeviceSlot(7)), (3, DeviceSlot(8))]);
-        let slots = Slots { devices: &devices, latency: &|_| 0, kinds: &SplitKinds::builtin() };
-        tree_of(&part(kind), &slots)
+        let slots = Slots { devices: &devices, latency: &|_| 0, kinds: &SplitKinds::builtin(), params: &|_| None };
+        let built = tree_of(&part(kind), &slots);
+        (built.tree, built.notes)
     }
 
     /// The split in the root's branch, after the synth.
@@ -199,6 +215,33 @@ mod tests {
         let [synth, plan::Node::Split(split)] = root.branches[0].nodes.as_slice() else { panic!("{tree:?}") };
         assert_eq!(*synth, plan::Node::Device { slot: DeviceSlot(7), latency: 0 });
         split
+    }
+
+    #[test]
+    fn a_link_goes_to_the_engine_in_the_units_of_its_parameter_and_a_source_with_no_link_does_not() {
+        use paw_engine::ParamInfo;
+        use paw_engine::plan::modulation::{ModLink, ModTarget, Source};
+        let mut part = part("layer");
+        let mut chain: chain::Chain = (**part.chain.as_ref().unwrap()).clone();
+        let split = chain.root.split_mut(52.into()).unwrap();
+        split.macros.push(chain::Macro { id: 60.into(), name: "Drive".into(), value: 0.5 });
+        split.modulators.push(chain::Modulator {
+            id: 61.into(),
+            kind: "lfo".parse().unwrap(),
+            name: String::new(),
+            values: serde_json::Map::new(),
+        });
+        split.links.push(chain::Link { source: 60.into(), device: 3.into(), param: "time".into(), depth: 0.5 });
+        part.chain = Some(Arc::new(chain));
+        Arc::make_mut(&mut part.devices[1]).params.insert("time".into(), 300.0);
+        let devices = HashMap::from([(2, DeviceSlot(7)), (3, DeviceSlot(8))]);
+        let params = |id: Id| (id == 3).then(|| Arc::new(vec![ParamInfo::new("time").range(0.0, 1000.0)]));
+        let slots = Slots { devices: &devices, latency: &|_| 0, kinds: &SplitKinds::builtin(), params: &params };
+        let built = tree_of(&part, &slots);
+        let tags: Vec<(u64, Source)> = built.tree.mods.iter().map(|m| (m.tag, m.source.clone())).collect();
+        assert_eq!(tags, [(60, Source::Macro { value: 0.5 })], "only the macro that a link reads, not the LFO");
+        assert_eq!(built.tree.links, [ModLink { source: 0, device: DeviceSlot(8), param: 0, depth: 500.0 }], "half of 0 to 1000");
+        assert_eq!(built.targets[&DeviceSlot(8)], [ModTarget::new(0, 300.0, 0.0, 1000.0)], "the base is the value of the project");
     }
 
     #[test]

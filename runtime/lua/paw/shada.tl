@@ -1,3 +1,4 @@
+--- @internal
 -- What paw keeps of your editing across restarts, as Neovim's ShaDa does.
 --
 -- `shada.json` in the state directory holds what is yours: the history of
@@ -17,6 +18,7 @@ local events = require("paw.events")
 local type registry = require("paw.registry")
 local kernel = require("paw.events.kernel")
 local util = require("paw.util")
+local cmdline = require("paw.cmdline")
 local options = require("paw.options")
 local cursor = require("paw.cursor")
 local type partial = require("paw.partial")
@@ -63,12 +65,6 @@ local record ProjectFile is KeymapModule.ProjectPlaces
   cursor: Place
 end
 
--- What this module reads of the modules in Lua (their functions are in
--- paw/views/cmdline.lua).
-local record Cmdline
-  histories: function(): {string: {string}}
-  set_history: function(name: string, lines: {string})
-end
 local record Ui
   focused: string
   views: registry.Registry<{string: boolean}>
@@ -194,10 +190,6 @@ local function keymap(): KeymapModule
   return (require as function(string): KeymapModule)("paw.keymap")
 end
 
-local function cmdline(): Cmdline
-  return (require as function(string): Cmdline)("paw.views.cmdline")
-end
-
 -- What is yours -----------------------------------------------------------------
 
 local record Entry
@@ -246,19 +238,19 @@ end
 --- Merge the histories in memory with those in `disk`, and give the lot as
 --- the file holds them. Memory takes the result too.
 local function merge_histories(disk: {string: {Row}}): {string: {Row}}
-  local lines = cmdline()
+  local lines = cmdline.history
   local now = os.time()
   local out: {string: {Row}} = {}
   local names: {string: boolean} = {}
   for name in pairs(disk) do
     names[name] = true
   end
-  for name in pairs(lines.histories()) do
+  for name in pairs(lines.all()) do
     names[name] = true
   end
   for name in pairs(names) do
     local entries = history_entries(disk[name])
-    local mine = lines.histories()[name] or {}
+    local mine = lines.all()[name] or {}
     local times = history_times[name] or {}
     for i, text in ipairs(mine) do
       entries[#entries + 1] = {text = text, time = times[i] or now, seq = 0}
@@ -273,7 +265,7 @@ local function merge_histories(disk: {string: {Row}}): {string: {Row}}
     end
     if #rows > 0 then
       out[name] = rows
-      lines.set_history(name, texts)
+      lines.set(name, texts)
       history_times[name] = stamps
     end
   end
@@ -327,7 +319,7 @@ local function read_user()
         for i, e in ipairs(kept) do
           texts[i], times[i] = e.text, e.time
         end
-        cmdline().set_history(name, texts)
+        cmdline.history.set(name, texts)
         history_times[name] = times
       end
       keymap().shada_set_user(data)

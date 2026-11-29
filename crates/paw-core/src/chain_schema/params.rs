@@ -139,8 +139,7 @@ pub(super) struct Lfo {
     /// A note value that the rate follows, such as `1/4`.
     #[schemars(title = "Sync", extend("format" = "note"))]
     sync: Option<String>,
-    // A text and not an enum: the kernel has no LFO that reads the shape yet.
-    #[schemars(title = "Shape", extend("enum" = ["sine", "triangle", "square", "saw", "random"]))]
+    #[schemars(title = "Shape", extend("enum" = ["sine", "triangle", "square", "saw"]))]
     shape: String,
     #[schemars(range(min = 0, max = 100), extend("unit" = "%"))]
     phase: f64,
@@ -149,6 +148,56 @@ pub(super) struct Lfo {
 impl Default for Lfo {
     fn default() -> Self {
         Self { rate: 1.0, sync: None, shape: "sine".into(), phase: 0.0 }
+    }
+}
+
+/// The level of the input of the split that holds it.
+#[derive(Serialize, JsonSchema)]
+#[serde(default)]
+pub(super) struct Follower {
+    #[schemars(range(min = 0, max = 1000), extend("unit" = "ms"))]
+    attack: f64,
+    #[schemars(range(min = 0, max = 5000), extend("unit" = "ms"))]
+    release: f64,
+}
+
+impl Default for Follower {
+    fn default() -> Self {
+        Self { attack: 10.0, release: 200.0 }
+    }
+}
+
+/// A value of the notes and controllers that come into the chain.
+#[derive(Serialize, JsonSchema)]
+#[serde(default)]
+pub(super) struct Midi {
+    #[schemars(title = "Source", extend("enum" = ["velocity", "key", "cc", "pressure", "bend"]))]
+    source: String,
+    /// The controller that the source `cc` reads.
+    #[schemars(range(min = 0, max = 127))]
+    cc: u8,
+}
+
+impl Default for Midi {
+    fn default() -> Self {
+        Self { source: "velocity".into(), cc: 1 }
+    }
+}
+
+/// A new value at random `rate` times a second, held, and glided over the
+/// share `smooth` of each step.
+#[derive(Serialize, JsonSchema)]
+#[serde(default)]
+pub(super) struct Random {
+    #[schemars(range(min = 0.01, max = 50), extend("unit" = "Hz"))]
+    rate: f64,
+    #[schemars(range(min = 0, max = 1))]
+    smooth: f64,
+}
+
+impl Default for Random {
+    fn default() -> Self {
+        Self { rate: 4.0, smooth: 0.0 }
     }
 }
 
@@ -177,7 +226,7 @@ mod tests {
             serde_json::json!([
                 {"key": "rate", "type": "number", "minimum": 0.01, "maximum": 50.0, "default": 1.0, "unit": "Hz"},
                 {"key": "sync", "name": "Sync", "description": "A note value that the rate follows, such as `1/4`.", "type": "string", "format": "note"},
-                {"key": "shape", "name": "Shape", "type": "string", "enum": ["sine", "triangle", "square", "saw", "random"], "default": "sine"},
+                {"key": "shape", "name": "Shape", "type": "string", "enum": ["sine", "triangle", "square", "saw"], "default": "sine"},
                 {"key": "phase", "type": "number", "minimum": 0.0, "maximum": 100.0, "default": 0.0, "unit": "%"},
             ])
         );

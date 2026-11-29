@@ -408,7 +408,7 @@ function M.marker(m: MenuTable): {Entry}
   }
 end
 
---- A warp marker of an audio clip, the `index`th.
+--- A warp marker of an audio clip, the marker at `index`.
 function M.warp(id: integer, index: integer): {Entry}
   return {{label = "Remove warp marker", run = function() act().warp_remove(id, index) end}}
 end

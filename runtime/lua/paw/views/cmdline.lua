@@ -1,10 +1,10 @@
+--- @internal
 -- The bottom row: a prompt while typing a command or answering a question,
 -- otherwise the latest message.
 local api = paw.api
 local M = {}
 
 local active -- { prompt, chars, pos, on_submit, complete, preview, note, history, index, matches, match, anchor, on_key, ghost }
-local histories = {}
 -- A prompt open in one seat is that seat's; the history is everyone's.
 paw.seats.keep("cmdline", function() return active end, function(a) active = a end, function() return nil end)
 
@@ -236,7 +236,6 @@ end
 function M.open(opts, on_submit)
   opts = opts or {}
   local name = opts.history or opts.prompt or ""
-  histories[name] = histories[name] or {}
   active = {
     prompt = opts.prompt or "",
     on_submit = on_submit,
@@ -248,7 +247,7 @@ function M.open(opts, on_submit)
     back = opts.mode,
     ghost = opts.ghost,
     label = opts.label or (opts.prompt or ""):match("^(%a[^:]*%a)"),
-    history = histories[name],
+    history = paw.cmdline.history.lines(name),
     history_name = name,
     chars = {},
     pos = 0,
@@ -324,28 +323,6 @@ function M.resume(state, line)
   state.selected, state.matches, state.match, state.index = false, nil, nil, nil
   set_text(line)
   finish(true)
-end
-
---- Add a line to a prompt's history, as if typed there.
-function M.remember(name, line)
-  histories[name] = histories[name] or {}
-  local h = histories[name]
-  if line ~= "" and h[#h] ~= line then h[#h + 1] = line end
-end
-
---- The histories by prompt name, for `paw.shada`.
-function M.histories() return histories end
-
---- Put lines in a prompt's history, in the list that an open prompt may hold.
-function M.set_history(name, lines)
-  local h = histories[name] or {}
-  histories[name] = h
-  for i = #h, 1, -1 do
-    h[i] = nil
-  end
-  for i, line in ipairs(lines) do
-    h[i] = line
-  end
 end
 
 local MAX_ROWS = 10

@@ -3,8 +3,8 @@
 //! memory, the form that [`super::folder::layout`] gives.
 //!
 //! The map holds only the files that paw writes into a project folder
-//! (`project.toml`, `meta.json`, `screen.json`, `media.json`, `master/` and
-//! `parts/`). A file outside those (a sound file, a part folder or a chain
+//! (`project.toml`, `meta.json`, `screen.json`, `media.json`, `master/`,
+//! `parts/` and the sections in `ext/` and `templates/`). A file outside those (a sound file, a part folder or a chain
 //! file outside the project) is read from the disk in both cases.
 
 use std::borrow::Cow;
@@ -26,6 +26,10 @@ pub trait ProjectFiles: Sync {
 
     /// Whether there is a file at `path`.
     fn exists(&self, path: &Path) -> bool;
+
+    /// Every file under the folder `folder`, an absolute path, and in the
+    /// folders in it, in order. Empty when the folder is not there.
+    fn files_under(&self, folder: &Path) -> Vec<PathBuf>;
 }
 
 /// The files on the disk.
@@ -39,6 +43,23 @@ impl ProjectFiles for DiskFiles {
 
     fn exists(&self, path: &Path) -> bool {
         path.exists()
+    }
+
+    fn files_under(&self, folder: &Path) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        let mut stack = vec![folder.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+            for entry in entries.flatten() {
+                match entry.file_type() {
+                    Ok(t) if t.is_dir() => stack.push(entry.path()),
+                    Ok(t) if t.is_file() => out.push(entry.path()),
+                    _ => {}
+                }
+            }
+        }
+        out.sort();
+        out
     }
 }
 
@@ -94,5 +115,16 @@ impl ProjectFiles for MemoryFiles {
             Place::Missing => false,
             Place::Disk => path.exists(),
         }
+    }
+
+    fn files_under(&self, folder: &Path) -> Vec<PathBuf> {
+        let folder = folder::tidy(folder);
+        let Ok(rel) = folder.strip_prefix(&self.dir) else {
+            return DiskFiles.files_under(&folder);
+        };
+        if !folder::is_managed(rel) {
+            return DiskFiles.files_under(&folder);
+        }
+        self.files.keys().filter(|path| path.starts_with(rel) && *path != rel).map(|path| self.dir.join(path)).collect()
     }
 }

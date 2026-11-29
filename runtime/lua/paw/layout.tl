@@ -1773,6 +1773,7 @@ function M.powers(scope: string, def: contracts.Powers, wrap?: Wrap)
         rhs = entry[1]
         opts.desc, opts.mode, opts.role = entry.desc, entry.mode as Mode | {Mode}, entry.role
         opts.motion, opts.linewise, opts.jump = entry.motion, entry.linewise, entry.jump
+        opts.inclusive = entry.inclusive
         opts.repeatable, opts.nowait = entry.repeatable, entry.nowait
       end
       how(lhs, rhs, opts)

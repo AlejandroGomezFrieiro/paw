@@ -6,11 +6,13 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-26T21:13:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - evaluation
   - teal
   - tooling
   - agent:builder
+milestone: m-7
 dependencies: []
 references:
   - https://github.com/nupp-lang/nupp
@@ -18,7 +20,7 @@ references:
   - tools/tlcheck.sh
   - nix/lua-tools.nix
 priority: low
-ordinal: 468000
+ordinal: 699000
 ---
 
 ## Description

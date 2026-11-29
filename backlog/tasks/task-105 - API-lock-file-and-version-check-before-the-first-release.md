@@ -4,7 +4,7 @@ title: 'API: lock file and version check before the first release'
 status: To Do
 assignee: []
 created_date: '2026-11-22T10:39:00Z'
-updated_date: '2026-11-24T14:22:00Z'
+updated_date: '2026-11-29T15:41:00Z'
 labels:
   - extensions
   - release
@@ -14,7 +14,7 @@ milestone: m-10
 dependencies:
   - TASK-132
 priority: low
-ordinal: 108000
+ordinal: 626000
 ---
 
 ## Description
@@ -56,4 +56,6 @@ Board review 2026-11-23: moved from m-10 to m-6 (quality and release readiness).
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): Part of LOCK: the API lock comes after the V2 bundles, because paw.kinds, paw.chain, paw.parts, paw.lanes, paw.editor, paw.templates, paw.render and paw.bakes are new (architecture-plan.md V2.14). Unblocked by: the V2 bundles (LOCK last).
 
 PO 2026-11-24: roadmap lists the API lock under LOCK. It must not start before all other bundles land. Close m-6 without it only if the owner moves it to m-10.
+
+Before the lock: decide the status of paw.dsp, paw.lsp.*, paw.util, paw.xml, paw.zip, paw.midifile, paw.formats, paw.markers (goes with marks, TASK-436.2) and paw.events.kernel. Bundled extensions require them, and they are untagged. Put each on the paw global and document it, or make it internal and give the extensions a public form. paw.remote stays public until a public form to add methods exists (protocol.md documents methods).
 <!-- SECTION:NOTES:END -->

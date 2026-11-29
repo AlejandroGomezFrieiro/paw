@@ -26,6 +26,8 @@
 //! ├── media/                  sound files, and `derived/` for those a kind makes
 //! ├── nests/<name>/           a nest (subproject): see `folder/nests.rs`
 //! ├── linked/<link>.midi2     the notes of each link of clips (`model/links.rs`)
+//! ├── ext/<name>/             the files of an extension, kept as bytes
+//! ├── templates/<kind>/       the project layer of the template store
 //! └── unused/                 files the project does not use any more, and
 //!                             `unused/nests/`, the nests no clip places
 //! ```
@@ -52,6 +54,7 @@ use super::media::MEDIA_FILE;
 use super::project_files::{DiskFiles, MemoryFiles, ProjectFiles};
 use super::files_watch::OwnWrites;
 use crate::clipfile;
+use crate::model::sections::{RelPath, SECTION_ROOTS, Sections};
 use crate::model::{Chain, Clip, ClipContent, Control, KindData, Notes, Project, Target, Part};
 
 mod nests;
@@ -64,7 +67,7 @@ pub(crate) const PROJECT_FILE: &str = "project.toml";
 const VERSION: u32 = 2;
 /// The folders and the files at the top of a project that paw writes, and
 /// so may move to `unused/` when the project does not need them.
-const MANAGED_DIRS: [&str; 4] = ["parts", "master", "nests", LINKED_DIR];
+const MANAGED_DIRS: [&str; 6] = ["parts", "master", "nests", LINKED_DIR, SECTION_ROOTS[0], SECTION_ROOTS[1]];
 /// The folder of the notes of each link: one file for all of its clips.
 const LINKED_DIR: &str = "linked";
 const MANAGED_FILES: [&str; 4] = ["meta.json", "racks.json", "screen.json", MEDIA_FILE];
@@ -84,7 +87,8 @@ pub(crate) fn is_folder_path(path: &Path) -> bool {
 
 /// Whether `rel`, a path in a project folder, is one of the files that paw
 /// writes there: the project file, the files at the top that it manages,
-/// and everything under `parts/` and `master/`.
+/// and everything under the folders that it manages (`parts/`, `master/`,
+/// the sections).
 pub(crate) fn is_managed(rel: &Path) -> bool {
     rel.as_os_str() == PROJECT_FILE
         || MANAGED_FILES.iter().any(|f| rel.as_os_str() == *f)
@@ -143,6 +147,10 @@ fn unique(taken: &mut BTreeSet<String>, stem: &str, ext: &str) -> String {
 #[derive(Default)]
 pub(crate) struct Layout {
     pub files: BTreeMap<PathBuf, Vec<u8>>,
+    /// The sections of the project, by path, as they are in the model:
+    /// [`layout_cached`] leaves them out of `files`, so that no byte is
+    /// copied when a section did not change.
+    pub sections: BTreeMap<PathBuf, Arc<[u8]>>,
     /// The file each clip's notes are in, by clip id: a path in the folder,
     /// or a file outside it the clip refers to.
     pub clip_files: HashMap<u64, PathBuf>,
@@ -217,6 +225,11 @@ fn lane_stem(target: &Target, part: &Part) -> String {
                 })
                 .unwrap_or_else(|| device.to_string());
             file_name(&format!("{device}-state"))
+        }
+        Target::Macro { node } => {
+            let chain = part.chain.as_deref();
+            let name = chain.and_then(|c| c.find_macro((*node).into())).map_or_else(|| node.to_string(), |m| m.name.clone());
+            file_name(&format!("macro-{name}"))
         }
     }
 }
@@ -323,13 +336,14 @@ impl Writer<'_> {
 
     /// Write parts in order, each in `<root>/parts/<name>`, and give the
     /// list of their folders' names as `project.toml` and `nest.toml` keep
-    /// it: a part folder outside the project is named by its path.
+    /// it: a part folder outside the project is named by its path and the
+    /// id of its part.
     fn parts<'t>(
         &mut self,
         parts: impl Iterator<Item = &'t Arc<Part>>,
         root: &Path,
         mut cache: Option<&mut PartCache>,
-    ) -> Result<Vec<String>> {
+    ) -> Result<Vec<PartListEntry>> {
         let mut folders = BTreeSet::new();
         let mut order = Vec::new();
         for part in parts {
@@ -341,7 +355,8 @@ impl Writer<'_> {
                         self.layout.clip_files.insert(clip.id, file.clone());
                     }
                 }
-                order.push(self.home.outside_name(source, self.dir).to_string_lossy().into_owned());
+                let folder = self.home.outside_name(source, self.dir).to_string_lossy().into_owned();
+                order.push(PartListEntry::Outside { folder, id: part.id });
                 continue;
             }
             let name = unique(&mut folders, &file_name(&part.name), "");
@@ -350,7 +365,7 @@ impl Writer<'_> {
                 Some(cache) => cache.part(self, part, &folder)?,
                 None => self.part(part, &folder)?,
             }
-            order.push(name);
+            order.push(PartListEntry::Name(name));
         }
         Ok(order)
     }
@@ -700,8 +715,9 @@ impl PartCache {
 }
 
 /// The files of a project as [`layout`] gives them, except that no two
-/// parts share a file and `clip_files` is empty: for the states of the undo
-/// file, which read back as the same project. The parts that the last call
+/// parts share a file, `clip_files` is empty and the sections are in
+/// `sections`, not in `files`: for the states of the undo file, which read
+/// back as the same project. The parts that the last call
 /// laid out come from `cache`.
 pub(crate) fn layout_cached(
     project: &Project,
@@ -723,6 +739,7 @@ fn lay_out(
     home: &Home,
     mut cache: Option<&mut PartCache>,
 ) -> Result<Layout> {
+    let cached = cache.is_some();
     let project = &*project.with_lanes_fitted();
     let mut w = Writer {
         layout: Layout::default(),
@@ -742,6 +759,7 @@ fn lay_out(
     bare.nests = BTreeMap::new();
     bare.meta = Map::new();
     bare.racks = Default::default();
+    bare.sections = Sections::default();
     let mut head = serde_json::to_value(&bare)?;
     let map = head.as_object_mut().context("a project")?;
     map.remove("master");
@@ -767,14 +785,19 @@ fn lay_out(
             pretty(&Value::Object(project.meta.clone())),
         );
     }
-    if !project.racks.is_empty() {
-        w.layout.files.insert(
-            "racks.json".into(),
-            pretty(&serde_json::to_value(&project.racks)?),
-        );
+    let racks = project.racks_of_the_song();
+    if !racks.is_empty() {
+        w.layout.files.insert("racks.json".into(), pretty(&serde_json::to_value(&racks)?));
     }
     if let Some(screen) = screen {
         w.layout.files.insert("screen.json".into(), pretty(screen));
+    }
+    for (path, bytes) in project.sections.iter() {
+        if cached {
+            w.layout.sections.insert(path.as_str().into(), Arc::clone(bytes));
+        } else {
+            w.layout.files.insert(path.as_str().into(), bytes.to_vec());
+        }
     }
     Ok(w.layout)
 }
@@ -804,9 +827,9 @@ fn managed_files(dir: &Path) -> Vec<PathBuf> {
             let path = rel.join(entry.file_name());
             match entry.file_type() {
                 Ok(t) if t.is_dir() => stack.push(path),
+                Ok(t) if t.is_symlink() && in_section_root(section_path(&path)) => {}
                 Ok(_) => {
-                    // A temporary file of a save cut short is not the user's.
-                    if !path.to_string_lossy().ends_with(".paw-tmp") {
+                    if is_paws(&path) {
                         out.push(path);
                     }
                 }
@@ -821,6 +844,37 @@ fn managed_files(dir: &Path) -> Vec<PathBuf> {
     }
     out.sort();
     out
+}
+
+/// Whether paw wrote the file at `rel` in a managed folder: not a
+/// temporary file of a save cut short, and not a file in a section folder
+/// of the song or of a nest whose name paw cannot keep, which
+/// `read_sections` leaves where it is. `managed_files` also leaves out a
+/// symbolic link in a section folder: the user made it, so a save never
+/// moves it.
+fn is_paws(rel: &Path) -> bool {
+    if rel.to_string_lossy().ends_with(".paw-tmp") {
+        return false;
+    }
+    let section = section_path(rel);
+    !in_section_root(section) || section.to_str().is_some_and(|text| RelPath::parse(text).is_ok())
+}
+
+/// The path of `rel` below its place: below `nests/<name>/` for a file of a
+/// nest, and `rel` itself for a file of the song.
+fn section_path(rel: &Path) -> &Path {
+    match rel.strip_prefix("nests") {
+        Ok(in_nests) => {
+            let mut below_the_nest = in_nests.components();
+            below_the_nest.next();
+            below_the_nest.as_path()
+        }
+        Err(_) => rel,
+    }
+}
+
+fn in_section_root(rel: &Path) -> bool {
+    rel.components().next().is_some_and(|c| SECTION_ROOTS.iter().any(|r| c.as_os_str() == *r))
 }
 
 fn tmp_of(path: &Path) -> PathBuf {
@@ -1194,7 +1248,7 @@ fn ids_in(part: &Value, used: &mut BTreeSet<u64>) {
 
 /// Give a new id to each thing of a part from outside (its devices alone
 /// with `devices_only`) whose id a part of the project has, and take the
-/// ids. A lane follows its device to its new id.
+/// ids. A lane follows its device or its macro to its new id.
 fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
     let fresh = |v: &mut Value, used: &mut BTreeSet<u64>| -> Option<(u64, u64)> {
         let old = v.get("id").and_then(Value::as_u64)?;
@@ -1207,25 +1261,16 @@ fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
         Some((old, new))
     };
     let mut devices = HashMap::new();
+    let mut device_ids = BTreeSet::new();
     if let Some(Value::Array(list)) = part.get_mut("devices") {
         for d in list {
+            device_ids.extend(d.get("id").and_then(Value::as_u64));
             devices.extend(fresh(d, used));
         }
     }
-    if let Some(Value::Array(lanes)) = part.get_mut("lanes") {
-        for lane in lanes {
-            if let Some(target) = lane.get_mut("target")
-                && let Some(new) = target.get("device").and_then(Value::as_u64).and_then(|d| devices.get(&d))
-            {
-                target["device"] = json!(new);
-            }
-            if !devices_only {
-                fresh(lane, used);
-            }
-        }
-    }
     // The chain follows its devices, and its own ids that the project has
-    // get new ones.
+    // get new ones. A lane follows its device or its macro.
+    let mut nodes = HashMap::new();
     if let Some(value) = part.get_mut("graph")
         && let Ok(mut chain) = serde_json::from_value::<Chain>(value.clone())
     {
@@ -1234,7 +1279,7 @@ fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
             .ids()
             .into_iter()
             .map(|id| id.get())
-            .filter(|id| !devices.contains_key(id))
+            .filter(|id| !device_ids.contains(id))
             .collect();
         let mut mapped: HashMap<u64, u64> = HashMap::new();
         for id in own {
@@ -1256,6 +1301,21 @@ fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
                 .into()
         });
         *value = serde_json::to_value(&chain).unwrap_or(Value::Null);
+        nodes = mapped;
+    }
+    if let Some(Value::Array(lanes)) = part.get_mut("lanes") {
+        for lane in lanes {
+            if let Some(target) = lane.get_mut("target") {
+                for (key, map) in [("device", &devices), ("node", &nodes)] {
+                    if let Some(new) = target.get(key).and_then(Value::as_u64).and_then(|d| map.get(&d)) {
+                        target[key] = json!(new);
+                    }
+                }
+            }
+            if !devices_only {
+                fresh(lane, used);
+            }
+        }
     }
     if devices_only {
         return;
@@ -1284,24 +1344,38 @@ fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
 }
 
 /// A part folder outside a project, read as a part that refers to it:
-/// with ids the project does not have (`used`), and played into the
-/// master with no sends, because the parts it played into are not here.
+/// with the id `id` that the project gave it (when `None`, its id in the
+/// folder, or a new one when the project has that), the other ids the
+/// project does not have (`used`), and played into the master with no
+/// sends, no group and no VCAs, because the parts of its folder's song
+/// that they name are not here.
 pub(crate) fn read_outside_part(
     fs: &dyn ProjectFiles,
     home: &Home,
     folder: &Path,
+    id: Option<u64>,
     used: &mut BTreeSet<u64>,
     problems: &mut Vec<String>,
 ) -> Result<Value> {
     let mut part = read_part(fs, home, Path::new(""), folder, problems)
         .with_context(|| format!("reading the part {}", folder.display()))?;
+    let map = part.as_object_mut().with_context(|| format!("{}: a part is a table", folder.display()))?;
+    if id.is_some() {
+        map.remove("id");
+    }
     renumber(&mut part, used, false);
     if let Some(map) = part.as_object_mut() {
+        if let Some(id) = id {
+            map.insert("id".into(), json!(id));
+        }
         map.insert("source".into(), json!(folder));
         map.insert("output".into(), Value::Null);
         map.insert("sends".into(), json!([]));
-        for key in ["origin", "chain_origin"] {
+        for key in ["origin", "chain_origin", "parent"] {
             map.remove(key);
+        }
+        if let Some(Value::Object(meta)) = map.get_mut("meta") {
+            meta.remove("vcas");
         }
     }
     if let Some(Value::Array(devices)) = part.get_mut("devices") {
@@ -1319,6 +1393,19 @@ pub(crate) fn read_outside_part(
 /// outside the project (a path), not a folder in its `parts`.
 fn is_outside_entry(name: &str) -> bool {
     name.contains('/') || name.starts_with('~')
+}
+
+/// An entry of a list of parts in `project.toml` or a `nest.toml`: the
+/// name of a folder in `parts/`, or a part folder outside the project with
+/// the id that the project gives its part. The id stays the same at each
+/// open, so that the sends, outputs, groups and VCAs of other parts that
+/// name the part stay true. A path with no id (written by hand) takes the
+/// part's id in its folder, or a new one when the project has that id.
+#[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+enum PartListEntry {
+    Name(String),
+    Outside { folder: String, id: u64 },
 }
 
 /// Take the file a clip's entry names out of it, leaving an empty note
@@ -1418,15 +1505,15 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
     let mut files = Vec::new();
     let mut entries: Vec<PartEntry> = order.iter().map(|name| PartEntry::of(name, Path::new(""), None)).collect();
     let mut references = Vec::new();
-    let mut nests = nests::read_heads(fs, dir, &nest_names, &mut entries, &mut references)?;
+    let mut nests = nests::read_heads(fs, dir, &nest_names, &mut entries, &mut references, &mut problems)?;
     let (mut parts, master) = read_all_parts(fs, home, dir, &entries, &mut files, &mut problems)?;
-    nests::tag_parts(&mut nests, &entries, &mut parts)?;
+    nests::tag_parts(&mut nests.heads, &entries, &mut parts)?;
     let map = head
         .as_object_mut()
         .expect("read_head checked that the head is a table");
     map.insert("parts".into(), Value::Array(parts));
-    if !nests.is_empty() {
-        map.insert("nests".into(), Value::Array(nests));
+    if !nests.heads.is_empty() {
+        map.insert("nests".into(), Value::Array(std::mem::take(&mut nests.heads)));
     }
     map.insert("master".into(), master);
     let meta = match read_json(fs, &dir.join("meta.json")) {
@@ -1441,11 +1528,14 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
     let screen = read_json(fs, &dir.join("screen.json")).ok();
     let mut project: Project =
         serde_json::from_value(head).with_context(|| format!("reading {}", dir.display()))?;
+    project.sections = read_sections(fs, dir, &mut problems)?;
+    nests.give_sections(&mut project);
     let clip_files = fill_clips(fs, &mut project, &files, &mut problems, dir);
     for part in project.all_parts() {
         part.check_lanes().with_context(|| format!("reading {}", dir.display()))?;
     }
     old_meta::convert(&mut project);
+    bring_outside_racks(fs, &mut project, &mut problems);
     nests::adopt_references(fs, home, dir, &mut project, references, &mut problems, depth)?;
     Ok(Read {
         project,
@@ -1456,10 +1546,29 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
     })
 }
 
+/// The sections of the project folder `dir`: each file under `ext/` and
+/// `templates/`, as bytes. A file whose path is not a section path is left
+/// where it is and said in `problems`.
+fn read_sections(fs: &dyn ProjectFiles, dir: &Path, problems: &mut Vec<String>) -> Result<Sections> {
+    let mut sections = Vec::new();
+    for root in SECTION_ROOTS {
+        for file in fs.files_under(&dir.join(root)) {
+            let rel = file.strip_prefix(dir).unwrap_or(&file);
+            let Some(path) = rel.to_str().and_then(|text| RelPath::parse(text).ok()) else {
+                problems.push(format!("{}: not a name that paw keeps; it stays as it is", rel.display()));
+                continue;
+            };
+            let bytes = fs.read(&file).with_context(|| format!("reading {}", file.display()))?;
+            sections.push((path, Arc::from(bytes.into_owned())));
+        }
+    }
+    Ok(sections.into_iter().collect())
+}
+
 /// The head of a project folder (`project.toml`): the head as JSON
 /// without the lists of parts and nests and the transport, which come
 /// back apart.
-fn read_head(fs: &dyn ProjectFiles, head_path: &Path) -> Result<(Value, Vec<String>, Vec<String>, Value)> {
+fn read_head(fs: &dyn ProjectFiles, head_path: &Path) -> Result<(Value, Vec<PartListEntry>, Vec<String>, Value)> {
     let bytes = fs.read(head_path).with_context(|| format!("reading {}", head_path.display()))?;
     let text = std::str::from_utf8(&bytes).with_context(|| format!("reading {}", head_path.display()))?;
     let head: toml::Value =
@@ -1475,9 +1584,9 @@ fn read_head(fs: &dyn ProjectFiles, head_path: &Path) -> Result<(Value, Vec<Stri
     if version > VERSION as u64 {
         bail!("{} was saved by a newer version", head_path.display());
     }
-    let order: Vec<String> = match map.remove("parts") {
+    let order: Vec<PartListEntry> = match map.remove("parts") {
         Some(v) => {
-            serde_json::from_value(v).context("project.toml: parts is a list of folder names")?
+            serde_json::from_value(v).context("project.toml: parts is a list of folder names and of { folder, id } entries")?
         }
         None => Vec::new(),
     };
@@ -1491,6 +1600,36 @@ fn read_head(fs: &dyn ProjectFiles, head_path: &Path) -> Result<(Value, Vec<Stri
     Ok((head, order, nests, transport))
 }
 
+/// The linked rack definitions of the song that has the folder `root`:
+/// its `racks.json`, or none when it has no such file.
+fn read_song_racks(fs: &dyn ProjectFiles, root: &Path) -> Result<crate::model::linked::Defs<crate::model::RackDef>> {
+    let file = root.join("racks.json");
+    if !fs.exists(&file) {
+        return Ok(Default::default());
+    }
+    serde_json::from_value(read_json(fs, &file)?).with_context(|| format!("reading {}", file.display()))
+}
+
+/// Give each part that refers to a part folder outside the project the
+/// rack definitions that its chain links, from the racks.json of the song
+/// that the folder is in. The project does not save them: the folder has
+/// them. A part whose definition is not there plays as a copy, and a
+/// problem says so.
+fn bring_outside_racks(fs: &dyn ProjectFiles, project: &mut Project, problems: &mut Vec<String>) {
+    let outside: Vec<(u64, PathBuf)> = project
+        .all_parts()
+        .filter(|t| !t.linked_racks().is_empty())
+        .filter_map(|t| Some((t.id, t.source.clone()?)))
+        .collect();
+    for (id, folder) in outside {
+        let brought = read_song_racks(fs, &part_root(&folder)).and_then(|racks| project.bring_racks(id, &racks));
+        if let Err(e) = brought {
+            problems.push(format!("{e:#}; it plays as a copy until then"));
+            project.unlink_racks_of(id);
+        }
+    }
+}
+
 /// A part to read: from its folder in the project, or from a part folder
 /// outside it, for the song or a nest.
 struct PartEntry {
@@ -1501,22 +1640,32 @@ struct PartEntry {
     nest: Option<u64>,
     /// The nest's master part (`nests/<name>/master`).
     master: bool,
+    /// The id that the project gives the part of a folder outside it.
+    id: Option<u64>,
 }
 
 impl PartEntry {
     /// An entry of a list of parts (`project.toml`'s, a `nest.toml`'s)
     /// whose folders are in `<root>/parts`.
-    fn of(name: &str, root: &Path, nest: Option<u64>) -> Self {
-        if is_outside_entry(name) {
-            Self { folder: PathBuf::from(name), outside: true, nest, master: false }
-        } else {
-            Self { folder: root.join("parts").join(name), outside: false, nest, master: false }
+    fn of(entry: &PartListEntry, root: &Path, nest: Option<u64>) -> Self {
+        let outside = |folder: &str, id| Self { folder: PathBuf::from(folder), outside: true, nest, master: false, id };
+        match entry {
+            PartListEntry::Outside { folder, id } => outside(folder, Some(*id)),
+            PartListEntry::Name(name) if is_outside_entry(name) => outside(name, None),
+            PartListEntry::Name(name) => {
+                Self { folder: root.join("parts").join(name), outside: false, nest, master: false, id: None }
+            }
         }
     }
 }
 
 /// Read every part and the master, outside parts included. The clips'
 /// files that the parts name are collected in `files`.
+///
+/// The ids that the project gave its parts from outside are reserved
+/// before a part with a chain file or a part from outside takes new ids,
+/// so that nothing else takes them. An id that a part of the project has
+/// (a file changed by hand) is not given, and `problems` says so.
 fn read_all_parts(
     fs: &dyn ProjectFiles,
     home: &Home,
@@ -1557,19 +1706,30 @@ fn read_all_parts(
         serde_json::to_value(&*Project::default().master)?
     };
     ids_in(&master, &mut used);
+    let mut given = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let id = entry.id.filter(|id| used.insert(*id));
+        if let (Some(asked), None) = (entry.id, id) {
+            problems.push(format!(
+                "the part from {} takes a new id: the project gives its id {asked} to another part",
+                entry.folder.display()
+            ));
+        }
+        given.push(id);
+    }
     for part in read_parts.iter_mut().flatten().chain(std::iter::once(&mut master)) {
         if part.get("chain_source").is_some() {
             renumber(part, &mut used, true);
         }
     }
-    for (entry, part) in entries.iter().zip(read_parts) {
+    for ((entry, part), id) in entries.iter().zip(read_parts).zip(given) {
         if let Some(part) = part {
             parts.push(fix(part, files, dir)?);
             continue;
         }
         // A part folder outside the project: read from where it is.
         let folder = home.resolve(&entry.folder, dir);
-        let part = read_outside_part(fs, home, &folder, &mut used, problems)?;
+        let part = read_outside_part(fs, home, &folder, id, &mut used, problems)?;
         parts.push(fix(part, files, &part_root(&folder))?);
     }
     let master = fix(master, files, dir)?;
@@ -1895,7 +2055,7 @@ impl super::Session {
         }
         let mut used = self.used_ids();
         let mut problems = Vec::new();
-        let mut value = read_outside_part(&DiskFiles, &self.home, &folder, &mut used, &mut problems)?;
+        let mut value = read_outside_part(&DiskFiles, &self.home, &folder, None, &mut used, &mut problems)?;
         let root = part_root(&folder);
         let mut files = Vec::new();
         for key in ["clips", "cues"] {
@@ -1928,13 +2088,21 @@ impl super::Session {
             }
             clip.source = Some(path.clone());
         }
+        let racks = if part.linked_racks().is_empty() {
+            Default::default()
+        } else {
+            read_song_racks(&DiskFiles, &part_root(&folder))?
+        };
+        let mut candidate = self.doc.project.clone();
+        let at = index.map_or(usize::MAX, |i| i.saturating_sub(1)).min(candidate.parts.len());
         let id = part.id;
-        self.doc.next_id = self.doc.next_id.max(used.last().map_or(0, |last| last + 1));
+        candidate.parts.insert(at, Arc::new(part));
+        candidate.bring_racks(id, &racks)?;
         self.doc.edit(|p| {
-            let at = index.map_or(usize::MAX, |i| i.saturating_sub(1)).min(p.parts.len());
-            p.parts.insert(at, Arc::new(part));
+            *p = candidate;
             Ok(())
         })?;
+        self.doc.next_id = self.doc.next_id.max(used.last().map_or(0, |last| last + 1)).max(self.doc.project.max_id() + 1);
         self.doc.warnings.extend(problems);
         self.watch_project_files();
         Ok(id)
@@ -2459,23 +2627,67 @@ mod tests {
         assert_eq!(read.problems, [format!("{}: left out 1 lyrics with no note that starts with them", dir.join(path).display())]);
     }
 
-    /// The export presets of a project are in `project.toml`, not in
-    /// `meta.json`, and they come back as they were saved.
+    /// Save the project of the folder `from` into the folder `to`.
+    fn save_as(from: &Path, to: &Path) -> Committed {
+        let read = read(&Home::default(), from).unwrap();
+        let layout = layout(&read.project, &read.transport, None, to, &Home::default()).unwrap();
+        commit(to, &layout, None, &OwnWrites::default()).unwrap()
+    }
+
+    /// The files of an extension that is not there, and a template of the
+    /// project, are saved with the same bytes in another folder and in
+    /// their own; one the project no longer has goes to `unused/`.
     #[test]
-    fn export_presets_are_in_project_toml_and_come_back() {
-        let dir = scratch("presets");
-        let mut p = project(1, 1);
-        let presets = json!({ "mine": "stems format=flac", "delivery": ["mix format=flac", "stems"] });
-        p.export.insert("presets".into(), presets.clone());
-        let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
-        let text = String::from_utf8(layout.files[Path::new(PROJECT_FILE)].clone()).unwrap();
-        assert!(text.contains("[export.presets]"), "{text}");
-        assert!(text.contains("mine = \"stems format=flac\""), "{text}");
-        assert!(!layout.files.contains_key(Path::new("meta.json")));
-        commit(&dir, &layout, None, &OwnWrites::default()).unwrap();
-        let read = read(&Home::default(), &dir).unwrap();
-        assert_eq!(read.project.export.get("presets"), Some(&presets));
+    fn sections_of_an_absent_extension_are_saved_with_the_same_bytes() {
+        let dir = scratch("sections");
+        let again = scratch("sections-again");
+        let p = project(1, 1);
+        commit(&dir, &layout(&p, &json!({}), None, &dir, &Home::default()).unwrap(), None, &OwnWrites::default()).unwrap();
+        let files: [(&str, &[u8]); 4] = [
+            ("ext/gone/state.bin", &[0, 159, 146, 150, 255, 13, 10]),
+            ("ext/gone/deep/notes.txt", b"no newline at the end"),
+            ("ext/gone/.hidden", b"x"),
+            ("templates/export/mine.json", b"{\"data\": \"stems\"}\n"),
+        ];
+        for (rel, bytes) in files {
+            std::fs::create_dir_all(dir.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(rel), bytes).unwrap();
+        }
+        save_as(&dir, &again);
+        for (rel, bytes) in files {
+            assert_eq!(std::fs::read(again.join(rel)).unwrap(), bytes, "{rel} in the other folder");
+        }
+        let done = save_as(&dir, &dir);
+        assert!(done.written.is_empty() && done.unused.is_empty(), "a save in its own folder writes nothing: {done:?}");
+        let mut read = read(&Home::default(), &dir).unwrap();
+        read.project.sections.set(RelPath::parse("ext/gone/state.bin").unwrap(), None).unwrap();
+        let layout = layout(&read.project, &read.transport, None, &dir, &Home::default()).unwrap();
+        let done = commit(&dir, &layout, None, &OwnWrites::default()).unwrap();
+        assert_eq!(done.unused, [PathBuf::from("ext/gone/state.bin")]);
+        assert_eq!(std::fs::read(dir.join("unused/ext/gone/state.bin")).unwrap(), files[0].1);
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&again);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_a_section_folder_stays_where_it_is_on_a_save() {
+        let dir = scratch("section-link");
+        let outside = scratch("section-link-target");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("shared.json"), b"{}").unwrap();
+        let p = project(1, 1);
+        commit(&dir, &layout(&p, &json!({}), None, &dir, &Home::default()).unwrap(), None, &OwnWrites::default()).unwrap();
+        std::fs::create_dir_all(dir.join("templates/export")).unwrap();
+        let link = dir.join("templates/export/shared.json");
+        std::os::unix::fs::symlink(outside.join("shared.json"), &link).unwrap();
+        assert!(managed_files(&dir).iter().all(|f| f.as_os_str() != "templates/export/shared.json"));
+        let done = save_as(&dir, &dir);
+        assert!(done.unused.is_empty(), "{done:?}");
+        assert!(link.symlink_metadata().unwrap().is_symlink());
+        assert!(!dir.join("unused").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 
     /// The project as canonical text, its notes named as an open names them,
@@ -2689,5 +2901,258 @@ mod tests {
             folder[7], folder[0], folder[14], one[7], one[0], one[14]
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A session on the null backend with the project that it starts with.
+    pub(super) fn a_session() -> crate::session::Session {
+        use paw_engine::Registry;
+        use paw_engine::backend::{BackendChoice, BackendOptions};
+        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
+        crate::session::Session::new(&backend, Registry::with_builtins()).unwrap()
+    }
+
+    /// The song `chains()` written in a new folder: its parts T1 and T2 link a rack.
+    fn song_with_a_rack(name: &str) -> PathBuf {
+        let dir = scratch(name);
+        let files = layout(&chains(), &json!({}), None, &dir, &Home::default()).unwrap();
+        commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_part_from_outside_keeps_the_chain_on_its_devices_when_only_one_device_id_is_taken() {
+        use crate::model::ids::{DeviceId, NodeId};
+        let mut node = 50;
+        let chain = Chain::serial([DeviceId::new(5), DeviceId::new(8)], &mut || {
+            node += 1;
+            NodeId::new(node)
+        });
+        let mut part = json!({ "devices": [{ "id": 5 }, { "id": 8 }], "graph": serde_json::to_value(&chain).unwrap() });
+        let mut used = BTreeSet::from([5]);
+        renumber(&mut part, &mut used, false);
+        let named: Chain = serde_json::from_value(part["graph"].clone()).unwrap();
+        let ids = |list: Vec<DeviceId>| list.into_iter().map(DeviceId::get).collect::<Vec<_>>();
+        let devices: Vec<u64> = part["devices"].as_array().unwrap().iter().map(|d| d["id"].as_u64().unwrap()).collect();
+        assert_eq!(devices[1], 8, "the device whose id is free keeps it");
+        assert_ne!(devices[0], 5, "the device whose id is taken gets a new one");
+        assert_eq!(ids(named.devices()), devices, "the chain names the devices as the part has them");
+    }
+
+    #[test]
+    fn a_part_folder_of_a_song_with_a_rack_brings_the_definition_and_the_song_opens_again() {
+        let (other, dir) = (song_with_a_rack("rack-other"), scratch("rack-here"));
+        let mut session = a_session();
+        session
+            .doc
+            .edit(|p| {
+                p.parts.push(Arc::new(Part::new(1)));
+                p.parts.push(Arc::new(Part::new(11)));
+                Ok(())
+            })
+            .unwrap();
+        let id = session.part_import_folder(&other.join("parts/T2"), None).unwrap();
+        let project = &session.doc.project;
+        project.validate().expect("a valid project");
+        let part = project.part(id).expect("the part, with the id that the import gave");
+        let of = part.linked_racks()[0];
+        let named = part.chain.as_ref().map(|c| c.devices());
+        assert_eq!(named, Some(part.device_ids()), "the chain names the devices of the part, the rack's one inside it");
+        let chain = part.chain.as_ref().expect("a chain");
+        let instance = chain.root.split(chain.root.linked_racks()[0].0).expect("the instance");
+        assert_eq!(instance.devices().len(), 1, "the instance keeps its device");
+        assert_eq!(project.rack(of).map(|r| r.name.as_str()), Some("Glue"), "the definition came along");
+        assert_eq!(project.racks.iter().count(), 1);
+        let files = layout(project, &json!({}), None, &dir, &Home::default()).unwrap();
+        assert!(!files.files.contains_key(Path::new("racks.json")), "the part folder has the definition");
+        commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+        let back = read(&Home::default(), &dir).unwrap();
+        back.project.validate().expect("the song opens again");
+        assert_eq!(back.project.racks.iter().count(), 1, "the definition comes from the part folder");
+        assert!(back.problems.is_empty(), "{:?}", back.problems);
+        for d in [other, dir] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    /// A session whose song has Bus (1) and Lead (2), with the part T2 of
+    /// `song_with_a_rack(name)` from outside, which takes a new id since
+    /// Lead has 2. Gives the session, the other song's folder and T2's id.
+    fn a_song_with_t2_from_outside(name: &str) -> (crate::session::Session, PathBuf, u64) {
+        let other = song_with_a_rack(name);
+        let mut session = a_session();
+        let parts = |p: &mut Project| {
+            for (id, name) in [(1, "Bus"), (2, "Lead")] {
+                let mut t = Part::new(id);
+                t.name = name.into();
+                p.parts.push(Arc::new(t));
+            }
+            Ok(())
+        };
+        session.doc.edit(parts).unwrap();
+        let id = session.part_import_folder(&other.join("parts/T2"), None).unwrap();
+        session.doc.checkpoint(crate::clock::ScheduleTime::ZERO, 0.0);
+        (session, other, id)
+    }
+
+    #[test]
+    fn routes_to_a_part_from_outside_name_it_after_the_song_grows_and_opens_again() {
+        let dir = scratch("stable-here");
+        let (mut session, other, t2) = a_song_with_t2_from_outside("stable-other");
+        assert_ne!(t2, 2, "T2 takes a new id");
+        let route = |p: &mut Project| {
+            let lead = p.part_mut(2).context("Lead")?;
+            lead.sends.push(crate::model::Send { target: t2, level: -6.0, pre: false });
+            lead.meta.insert("vcas".into(), json!([t2]));
+            Ok(())
+        };
+        session.doc.edit(route).unwrap();
+        session.doc.checkpoint(crate::clock::ScheduleTime::ZERO, 0.0);
+        let routed = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
+        commit(&dir, &routed, None, &crate::session::OwnWrites::default()).unwrap();
+        let grow = |p: &mut Project| {
+            let next = p.max_id() + 1;
+            for id in next..next + 3 {
+                p.parts.push(Arc::new(Part::new(id)));
+            }
+            Ok(())
+        };
+        session.doc.edit(grow).unwrap();
+        session.doc.checkpoint(crate::clock::ScheduleTime::ZERO, 0.0);
+        let grown = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
+        commit(&dir, &grown, None, &crate::session::OwnWrites::default()).unwrap();
+
+        let back = read(&Home::default(), &dir).unwrap().project;
+
+        back.validate().expect("the song opens again");
+        let part = back.part(t2).expect("T2 has its id");
+        assert_eq!((part.name.as_str(), part.source.is_some()), ("T2", true));
+        let lead = back.part(2).expect("Lead");
+        assert_eq!(lead.sends[0].target, t2, "the send names T2");
+        assert_eq!(lead.meta.get("vcas"), Some(&json!([t2])), "the VCAs name T2");
+        assert_eq!(layout(&back, &json!({}), None, &dir, &Home::default()).unwrap().files, grown.files);
+        assert!(session.doc.undo(), "the growth is one step");
+        let undone = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
+        assert_eq!(undone.files, routed.files, "and the song is as it was");
+        for d in [other, dir] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn a_part_from_outside_keeps_its_id_when_a_device_of_a_chain_file_needs_a_new_one() {
+        let dir = scratch("chain-file-here");
+        let (mut session, other, t2) = a_song_with_t2_from_outside("chain-file-other");
+        let arrange = |p: &mut Project| {
+            Arc::make_mut(p.parts.iter_mut().find(|t| t.id == t2).context("T2")?).id = 1000;
+            let bus = p.part_mut(1).context("Bus")?;
+            let gain = json!({ "id": 999, "kind": "gain", "bypass": false, "params": { "gain": -2.0 } });
+            bus.devices.push(Arc::new(serde_json::from_value(gain)?));
+            let lead = p.part_mut(2).context("Lead")?;
+            lead.sends.push(crate::model::Send { target: 1000, level: -6.0, pre: false });
+            Ok(())
+        };
+        session.doc.edit(arrange).unwrap();
+        let library = scratch("chain-file-library");
+        std::fs::create_dir_all(&library).unwrap();
+        let chain = library.join("devices.json");
+        session.chain_write(1, &chain).unwrap();
+        session.part_chain_file(2, &chain, true).unwrap();
+        session.doc.checkpoint(crate::clock::ScheduleTime::ZERO, 0.0);
+        let files = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
+        commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+
+        let read = read(&Home::default(), &dir).unwrap();
+
+        let back = read.project;
+        back.validate().expect("the song opens again");
+        assert_eq!(back.part(1000).map(|t| (t.name.as_str(), t.source.is_some())), Some(("T2", true)), "T2 keeps its id");
+        assert_eq!(back.part(2).unwrap().sends[0].target, 1000, "the send names T2");
+        let lead_device = back.part(2).unwrap().devices[0].id;
+        assert!(![999, 1000].contains(&lead_device), "the device of the chain file takes a free id, not {lead_device}");
+        assert_eq!(layout(&back, &json!({}), None, &dir, &Home::default()).unwrap().files, files.files);
+        for d in [other, dir, library] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn a_part_from_outside_whose_id_the_song_gives_another_part_takes_a_new_one_and_says_so() {
+        let dir = scratch("taken-id-here");
+        let (session, other, t2) = a_song_with_t2_from_outside("taken-id-other");
+        let files = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
+        commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+        let toml = dir.join(PROJECT_FILE);
+        let text = std::fs::read_to_string(&toml).unwrap();
+        let changed = text.replace(&format!("id = {t2} }}"), "id = 1 }");
+        assert_ne!(changed, text, "the parts list names T2 with its id: {text}");
+        std::fs::write(&toml, changed).unwrap();
+
+        let read = read(&Home::default(), &dir).unwrap();
+
+        read.project.validate().expect("the song opens");
+        assert_eq!(read.project.part(1).map(|t| t.name.as_str()), Some("Bus"), "Bus keeps its id");
+        let t2 = read.project.parts.iter().find(|t| t.name == "T2").expect("T2");
+        assert_ne!(t2.id, 1, "T2 takes a new id");
+        assert!(read.problems.iter().any(|p| p.contains("parts/T2") && p.contains("takes a new id")), "{:?}", read.problems);
+        for d in [other, dir] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn an_edit_of_a_rack_that_only_a_part_from_outside_links_makes_the_part_the_songs_own() {
+        let dir = scratch("rack-edit-here");
+        let (mut session, other, t2) = a_song_with_t2_from_outside("rack-edit-other");
+        let of = session.doc.project.part(t2).unwrap().linked_racks()[0];
+        let rename = |p: &mut Project| {
+            let mut def = (**p.rack(of).context("the definition")?).clone();
+            def.name = "Glued".into();
+            p.racks.replace(def);
+            Ok(())
+        };
+        session.doc.edit(rename).unwrap();
+        session.doc.checkpoint(crate::clock::ScheduleTime::ZERO, 0.0);
+        let part = session.doc.project.part(t2).unwrap();
+        assert_eq!((part.source.as_ref(), part.origin.as_ref()), (None, Some(&other.join("parts/T2"))), "T2 is the song's own");
+        let files = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
+        commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+
+        let back = read(&Home::default(), &dir).unwrap().project;
+
+        back.validate().expect("the song opens again");
+        assert_eq!(back.rack(of).map(|r| r.name.as_str()), Some("Glued"), "the edit is kept");
+        assert_eq!(layout(&back, &json!({}), None, &dir, &Home::default()).unwrap().files, files.files);
+        assert!(session.doc.undo(), "the edit is one step");
+        assert!(session.doc.project.part(t2).unwrap().source.is_some(), "and T2 refers to its folder again");
+        for d in [other, dir] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn a_part_folder_of_a_song_without_its_rack_is_refused_and_a_song_that_names_it_plays_a_copy() {
+        let (other, dir) = (song_with_a_rack("rack-lost"), scratch("rack-lost-here"));
+        let mut session = a_session();
+        session.part_import_folder(&other.join("parts/T2"), None).unwrap();
+        let files = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
+        commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+        std::fs::remove_file(other.join("racks.json")).unwrap();
+        let mut fresh = a_session();
+        let before = fresh.doc.project.parts.len();
+        let error = fresh.part_import_folder(&other.join("parts/T2"), None).unwrap_err();
+        assert!(
+            format!("{error:#}").starts_with("the part T2 links the rack ") && format!("{error:#}").contains("has no racks.json"),
+            "{error:#}"
+        );
+        assert_eq!(fresh.doc.project.parts.len(), before, "nothing was added");
+        let back = read(&Home::default(), &dir).unwrap();
+        back.project.validate().expect("the song still opens");
+        assert!(back.problems.iter().any(|p| p.contains("plays as a copy")), "{:?}", back.problems);
+        let part = back.project.parts.iter().find(|t| t.name == "T2").expect("T2");
+        assert!(part.linked_racks().is_empty(), "the part keeps its devices and links nothing");
+        assert!(!part.devices.is_empty());
+        for d in [other, dir] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
     }
 }

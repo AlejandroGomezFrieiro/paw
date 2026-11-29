@@ -41,14 +41,14 @@ test("guide: export a song as WAV, FLAC or MP3", function()
   paw.project.save(d .. "/song")
   keys(":export<CR>")
   rendered(d .. "/song/renders/song.wav")
-  eq(paw.render_tags().title, nil, "no tags set")
+  eq(paw.render.tags().title, nil, "no tags set")
   keys(":export " .. d .. "/mix.flac<CR>")
   rendered(d .. "/mix.flac")
   -- A name alone goes into the folder renders of the project.
   keys(":export guide-export-test.wav<CR>")
   rendered(d .. "/song/renders/guide-export-test.wav")
   keys(':export.tags artist=Ana album="First one" year=2026<CR>')
-  eq(paw.render_tags().artist .. "/" .. paw.render_tags().album, "Ana/First one", ":export.tags sets the tags")
+  eq(paw.render.tags().artist .. "/" .. paw.render.tags().album, "Ana/First one", ":export.tags sets the tags")
   local mp3
   for _, f in ipairs(api.render_formats()) do
     if f.name == "MP3" then mp3 = f.available end
@@ -97,12 +97,12 @@ test("guide: export part of the song or a loop", function()
   keys(":export " .. d .. "/loop.wav in=loop tail=0<CR>")
   rendered(d .. "/loop.wav")
   near(seconds(d .. "/loop.wav"), 4, 0.01, "in=loop exports the loop")
-  keys("5|v2W")
+  keys("5|v2ib")
   -- `:` in visual mode types the range of the selection, '<,'>.
   keys(":export " .. d .. "/sel.wav tail=0<CR>")
   rendered(d .. "/sel.wav")
   near(seconds(d .. "/sel.wav"), 4, 0.01, ":'<,'>export exports the selection")
-  keys("<Esc>5|v2W")
+  keys("<Esc>5|v2ib")
   keys(":region Verse<CR>")
   local region = paw.markers.list()[1]
   eq(region.name .. " " .. region.beat .. "+" .. region.length, "Verse 16+8", ":region names the selection")

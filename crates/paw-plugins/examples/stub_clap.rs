@@ -34,10 +34,10 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed, Ordering::SeqCst};
 
 use clap_sys::events::{
     CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_GESTURE_BEGIN, CLAP_EVENT_PARAM_GESTURE_END,
-    CLAP_EVENT_PARAM_VALUE, clap_event_param_gesture, clap_event_param_value, clap_output_events,
+    CLAP_EVENT_PARAM_MOD, CLAP_EVENT_PARAM_VALUE, clap_event_param_gesture, clap_event_param_mod, clap_event_param_value, clap_output_events,
 };
 use clap_sys::ext::params::{
-    CLAP_EXT_PARAMS, CLAP_PARAM_IS_AUTOMATABLE, clap_param_info, clap_plugin_params,
+    CLAP_EXT_PARAMS, CLAP_PARAM_IS_AUTOMATABLE, CLAP_PARAM_IS_MODULATABLE, clap_param_info, clap_plugin_params,
 };
 
 use clap_sys::ext::render::{
@@ -188,7 +188,7 @@ unsafe extern "C" fn params_info(
     unsafe {
         let info = &mut *info;
         info.id = 0;
-        info.flags = CLAP_PARAM_IS_AUTOMATABLE;
+        info.flags = CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE;
         info.cookie = std::ptr::null_mut();
         for (to, from) in info.name.iter_mut().zip(c"State".to_bytes_with_nul()) {
             *to = *from as c_char;
@@ -455,6 +455,13 @@ unsafe extern "C" fn process(
         let n = events.size.unwrap()(p.in_events);
         for i in 0..n {
             let header: *const clap_event_header = events.get.unwrap()(p.in_events, i);
+            // A modulation is told back as the value, so that a test sees
+            // its amount.
+            if (*header).type_ == CLAP_EVENT_PARAM_MOD {
+                let amount = (*(header as *const clap_event_param_mod)).amount;
+                tell(p.out_events, amount as u32, false);
+                continue;
+            }
             if (*header).type_ != CLAP_EVENT_MIDI2 {
                 continue;
             }

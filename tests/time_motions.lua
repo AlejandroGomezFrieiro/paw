@@ -135,7 +135,7 @@ test("time motions: operators and selections go from the cursor up to the target
   eq({ sel.c0, sel.c1 }, { 5.3125, 6 }, "v at 5.3125: up to the next line")
   T.keys("<Esc>hvl")
   sel = paw.keymap.selection()
-  eq({ sel.c0, sel.c1 }, { 5, 6 }, "vl from 5: 5 to 6")
+  eq({ sel.c0, sel.c1 }, { 5, 7 }, "vl from 5: the cell of 5 and the cell of 6, where the cursor is")
   T.keys("<Esc>")
 end)
 

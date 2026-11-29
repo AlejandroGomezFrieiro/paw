@@ -2,7 +2,7 @@
 //! at a lower priority than the kernel and the window.
 //!
 //! The built-in ops are a closed set, so they are one enum and a `match`
-//! (no `trait Op`): conversion, edit lists and peaks join the stretch here.
+//! (no `trait Op`): edit lists join the stretch here.
 
 use std::sync::Arc;
 
@@ -10,11 +10,14 @@ use anyhow::{Context, Result};
 
 use super::scheduler::{Bake, Lane, Task};
 use crate::stretched::Stretch;
+use crate::sync::Decode;
 
 /// A built-in op.
 pub(crate) enum Op {
     /// Stretch, warp, shift or edit a file (`stretched.rs`).
     Stretch(Stretch),
+    /// Decode a long file, convert it and make its overview (`sync/decode.rs`).
+    Decode(Decode),
 }
 
 /// A bake made by paw itself, on a thread.
@@ -36,12 +39,14 @@ impl Bake for Native {
     fn what(&self) -> String {
         match &self.op {
             Op::Stretch(stretch) => stretch.what(),
+            Op::Decode(decode) => decode.what(),
         }
     }
 
     fn kept(&self) -> bool {
         match &self.op {
             Op::Stretch(stretch) => stretch.is_kept(),
+            Op::Decode(_) => false,
         }
     }
 
@@ -52,6 +57,7 @@ impl Bake for Native {
                 lower_priority();
                 let result = match &self.op {
                     Op::Stretch(stretch) => stretch.run(&task),
+                    Op::Decode(decode) => decode.run(&task),
                 };
                 task.end(result);
             })

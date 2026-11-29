@@ -36,7 +36,7 @@ use crate::clock::Agenda;
 use crate::freeze;
 use crate::media::hash::Hashing;
 use crate::media::{Changed, MediaRecord, MediaTable, SourceHash, Sources};
-use crate::model::{Clip, ClipContent, Project, Sound};
+use crate::model::{Clip, ClipContent, Part, Project, Sound};
 
 /// How deep, and how far, the search for a missing file by name looks.
 const SEARCH_DEPTH: usize = 8;
@@ -177,9 +177,14 @@ pub(super) fn map_files(
 /// playing included, the media and the audio sound of custom clips, and the
 /// files frozen parts and blocks play.
 pub(crate) fn files(project: &Project) -> BTreeSet<PathBuf> {
-    project
-        .all_parts()
-        .flat_map(|t| &t.clips)
+    project.all_parts().flat_map(|part| part_files(part)).collect()
+}
+
+/// The files that the clips of one part use, as [`files`] gives them for
+/// the whole project. A file can come more than once.
+pub(crate) fn part_files(part: &Part) -> impl Iterator<Item = PathBuf> + '_ {
+    part.clips
+        .iter()
         .flat_map(|c| {
             let own = match &c.content {
                 ClipContent::Audio { file, .. } => Some(file.clone()),
@@ -190,8 +195,7 @@ pub(crate) fn files(project: &Project) -> BTreeSet<PathBuf> {
                 .chain(custom_files(c).into_iter().map(|(file, _)| file))
                 .chain(freeze::block_file(c))
         })
-        .chain(project.all_parts().filter_map(|t| freeze::frozen_file(t)))
-        .collect()
+        .chain(freeze::frozen_file(part))
 }
 
 /// The files of custom clips that a kind makes from other files: it makes
@@ -423,17 +427,18 @@ impl Finder {
 
 /// "a.wav, b.wav and 3 more": names for a message.
 fn some_names(files: &[PathBuf]) -> String {
-    let names: Vec<String> = files
-        .iter()
-        .take(3)
-        .map(|f| {
-            f.file_name().map_or_else(
-                || f.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            )
-        })
-        .collect();
-    let more = files.len().saturating_sub(3);
+    listed(files.iter().map(|f| {
+        f.file_name().map_or_else(
+            || f.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        )
+    }))
+}
+
+/// The first three of `names`, and how many more there are.
+pub(super) fn listed(names: impl ExactSizeIterator<Item = String>) -> String {
+    let more = names.len().saturating_sub(3);
+    let names: Vec<String> = names.take(3).collect();
     if more > 0 {
         format!("{} and {more} more", names.join(", "))
     } else {
@@ -545,6 +550,7 @@ impl Session {
         if !changed.is_empty() {
             self.doc.undo.touched = true;
             self.tell_changed(changed);
+            self.flush();
         }
         true
     }
@@ -595,7 +601,8 @@ impl Session {
     }
 
     /// Tell once of each file that holds other bytes than the project
-    /// recorded: its clips play the new file.
+    /// recorded, and make its clips play the new file (see
+    /// [`play_new_files`](Self::play_new_files)).
     pub(super) fn tell_changed(&mut self, changed: Vec<Changed>) {
         if changed.is_empty() {
             return;
@@ -605,15 +612,48 @@ impl Session {
     }
 
     /// [`tell_changed`](Self::tell_changed) for `project`, which may not be
-    /// the open one yet (a project being opened).
+    /// the open one yet (a project being opened). A file that the watch
+    /// read again already plays its new bytes: it is not told of nor read
+    /// again a second time, only its stale bakes are noted.
     fn tell_changed_in(&mut self, project: &Project, changed: Vec<Changed>) {
+        if changed.is_empty() {
+            return;
+        }
         self.note_stale(project, &changed);
-        for Changed { path, .. } in changed {
+        let paths: Vec<PathBuf> = changed
+            .into_iter()
+            .map(|Changed { path, .. }| path)
+            .filter(|path| !self.files_watch.read_again.remove(path))
+            .collect();
+        for path in &paths {
             self.doc.warnings.push(format!(
                 "{} changed since the project was saved: its clips play the new file",
-                some_names(std::slice::from_ref(&path))
+                some_names(std::slice::from_ref(path))
             ));
         }
+        if !paths.is_empty() {
+            self.play_new_files(&paths);
+        }
+    }
+
+    /// Make the clips and the frozen parts that play one of `files` play
+    /// it as it is on the disk now: what was worked out from the old bytes
+    /// (the decoded sound, its waveform, the versions of its stretched
+    /// clips) is made again, and the next flush builds them again.
+    pub(super) fn play_new_files(&mut self, files: &[PathBuf]) {
+        for path in files {
+            self.audio.forget(path);
+        }
+        let plays_one = |clip: &Arc<Clip>| {
+            let sound = match clip.playable() {
+                Some(ClipContent::Audio { file, .. }) => Some(file.clone()),
+                _ => None,
+            };
+            sound.into_iter().chain(freeze::block_file(clip)).any(|file| files.contains(&file))
+        };
+        super::editing::build_again(&mut self.synced, plays_one);
+        self.engine.map.replay_files(files);
+        self.doc.dirty = true;
     }
 
     /// Give the background hashing the files that the project uses and
@@ -636,10 +676,7 @@ impl Session {
     pub(super) fn media_for_folder(&mut self, dir: &Path) -> MediaTable {
         let used = sources_of(&self.doc.project);
         let changed = self.sources.complete(used.iter().map(PathBuf::as_path));
-        if !changed.is_empty() {
-            self.doc.undo.touched = true;
-            self.tell_changed(changed);
-        }
+        self.sources.tell_later(changed);
         let dir = tidy(dir);
         self.sources.table().renamed(|path| {
             used.contains(path).then(|| {
@@ -737,7 +774,7 @@ impl Session {
         if !to.is_file() {
             bail!("{} is not a file", to.display());
         }
-        paw_engine::AudioData::load(&to)?;
+        self.audio.length(&to)?;
         if !files(&self.doc.project).contains(from) {
             bail!("no clip plays {}", from.display());
         }

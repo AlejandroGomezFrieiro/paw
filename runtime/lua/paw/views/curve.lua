@@ -118,14 +118,13 @@ end
 
 -- Drawing ----------------------------------------------------------------------------
 
---- The beats a region covers, as points are chosen by it: from one end to
---- the other, both included in a selection (a point is an instant), the
---- end left out after a motion, and the whole curve for whole rows.
+--- The beats a region covers, as points are chosen by it: from its start
+--- to its end, and the whole curve for whole rows. A point at the start is
+--- in. A point at the end is out after a selection, which ends after the
+--- cell of its later end, and in after a motion.
 local function span_of(region)
   if region.kind == "line" then return -math.huge, math.huge end
-  local c0, c1 = region.c0, region.c1
-  if region.unstretched then c1 = c0 end
-  return c0, region.visual and c1 or c1 - EPS
+  return region.c0, region.visual and region.c1 - 2 * EPS or region.c1 - EPS
 end
 
 local function in_span(q, from, to) return q.beat >= from - EPS and q.beat <= to + EPS end
@@ -1180,6 +1179,30 @@ end
 
 -- Automating a parameter ------------------------------------------------------------------
 
+--- Automate a macro of the chain of the part `part`. paw makes its lane,
+--- with a first point at the value of the macro at the beat of the arrange
+--- cursor, as one undo step, and shows the lanes of the part.
+function M.automate_macro(part, macro)
+  for _, lane in ipairs(api.lane_list(part)) do
+    if lane.target == "macro" and lane.node == macro.id then
+      return paw.notify("the macro " .. macro.name .. " is automated already: `gc` edits its curve")
+    end
+  end
+  local beat = paw.cursor.beat
+  api.undo_label("Automate the macro " .. macro.name)
+  local ok, err = pcall(api.lane_add, part, { target = "macro", node = macro.id, points = { { beat, macro.value } } })
+  if not ok then return paw.notify(tostring(err):match("^[^\n]*"):gsub("^.-:%d+: ", ""), "warn") end
+  paw.notify(
+    string.format(
+      "the macro %s automated: a point at %s, %d %%",
+      macro.name,
+      paw.time.format(beat),
+      math.floor(macro.value * 100 + 0.5)
+    )
+  )
+  paw.lanes.open(part)
+end
+
 --- Automate a parameter of a device. paw makes its lane, with a first point
 --- at its current value at the beat of the arrange cursor. paw shows the
 --- lanes of the part as rows, with the cursor on the new lane, and tells you.
@@ -1255,13 +1278,15 @@ end, { desc = "Show this curve in a window of its own, in the graphical frontend
 command("param.automate", function(ctx)
   local device, key = tonumber(ctx.args[1]), ctx.args[2] and tostring(ctx.args[2])
   if not (device and key) then
-    local _, row = paw.ui.views:get("inspector"):selected()
-    if not (row and row.param) then return paw.notify("no parameter under the cursor", "warn") end
+    local panel = paw.ui.views:get("inspector")
+    local _, row = panel:selected()
+    if row and row.macro then return M.automate_macro(panel:part_id(), row.macro) end
+    if not (row and row.param) then return paw.notify("no parameter or macro under the cursor", "warn") end
     device, key = row.device.id, row.param.key
   end
   M.automate(device, key)
 end, {
-  desc = "Automate a parameter (the device panel's under the cursor): its lane, a first point at its value at the cursor, shown as a row",
+  desc = "Automate a parameter or a macro (the device panel's under the cursor): its lane, a first point at its value at the cursor, shown as a row",
 })
 command("curve.generate", function(ctx)
   local win, _, s = here()

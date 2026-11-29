@@ -13,6 +13,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local history = require("paw.cmdline").history
 local type contracts = require("paw.contracts")
 local type TextbufModule = require("paw.textbuf")
 
@@ -31,7 +32,6 @@ end
 local record Cmdline
   detach: function(): Prompt, string
   resume: function(prompt: Prompt, line: string)
-  histories: function(): {string: {string}}
 end
 local cmdline = (require as function(string): Cmdline)("paw.views.cmdline")
 
@@ -106,7 +106,7 @@ textbuf.kind(
     scratch = "the history is not written: Enter runs the line under the cursor, `:q` closes the window",
     read = function(ctx?: contracts.TextContext): {HistoryLine}, string
       local items: {HistoryLine} = {}
-      for i, line in ipairs(cmdline.histories()[ctx.args[1]] or {}) do
+      for i, line in ipairs(history.lines(ctx.args[1])) do
         items[i] = {id = i, text = line}
       end
       -- The last line is the text typed so far, empty after `q:`.

@@ -171,7 +171,7 @@ fn each_refused_edit_says_why() {
         (set(&c, layer_id, Change::Pan(0.5)), "a split has no value `pan`: say name, mix, gain, kind or values".into()),
         (set(&c, inner, Change::Mix(0.5)), "a branch has no value `mix`: say name, gain, pan, mute, solo or zone".into()),
         (add_macro(&c, first, Macro { id: NodeId::new(90), name: "m".into(), value: 0.0 }), format!("{first} is not a split")),
-        (link(&c, first, DeviceId::new(1), "gain".into(), Some(0.5)), format!("{first} is not a macro")),
+        (link(&c, first, DeviceId::new(1), "gain".into(), Some(0.5)), format!("{first} is not a macro or a modulator")),
     ];
     for (result, message) in cases {
         assert_eq!(result.map(drop).map_err(|e| e.to_string()), Err(message));

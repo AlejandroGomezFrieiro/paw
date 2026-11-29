@@ -70,6 +70,7 @@ local record Opts
    midi_follows_selection: boolean
    midi_record: string
    mixer_height: number
+   modifier_limit: number
    mouse: boolean
    native_dialogs: boolean
    nest_part: string
@@ -110,6 +111,7 @@ local record Opts
    strum: number
    strum_dir: string
    swing: number
+   templates_dir: string
    termcolors: string | number
    threads: integer
    timeoutlen: number

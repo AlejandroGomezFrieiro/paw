@@ -1,3 +1,4 @@
+--- @internal
 -- The mixer as a grid, so that the grammar works on it as it does on the
 -- timeline: `h` `l` go from strip to strip and `j` `k` along a strip's rows,
 -- top to bottom as they are drawn: its devices (inserts), its sends, the

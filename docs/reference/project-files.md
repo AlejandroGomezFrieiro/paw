@@ -11,7 +11,7 @@ steps, see [How to recover lost work](../how-to/recover-lost-work.md).
 
 ```text
 song/
-├── project.toml            name, tempo, meter, tempo map, key, order of the parts, subprojects, transport, export presets
+├── project.toml            name, tempo, meter, tempo map, key, order of the parts, subprojects, transport
 ├── meta.json               the data of extensions (`paw.project.meta`), if there is some
 ├── screen.json             the tabs and windows that the project opens with
 ├── media.json              the hash, size and format of each file that the clips play
@@ -38,12 +38,15 @@ song/
 │       │       └── intro.sound.midi2   the sound of a custom clip, if it is MIDI
 │       └── clips/riff.midi2  the files of the clips that wait to be cued
 ├── linked/riff.midi2       the notes of the linked clips of the link `riff`
+├── templates/export/mine.json  a template of the project, here an export preset
+├── ext/<name>/             the files of the extension <name>, kept as bytes
 ├── media/take1.wav         sound files
 │   └── derived/            files that a kind of clip makes from other files
 ├── nests/
 │   └── Bridge/             one folder for each subproject that the song plays
 │       ├── nest.toml       its id, name, length, tempo, meter and the order of its parts
 │       ├── meta.json       its markers and the data of extensions, if there is some
+│       ├── ext/, templates/  its own files of extensions and templates, as the song has them
 │       ├── master/         its master part, as a part folder
 │       └── parts/Piano/   its parts, as part folders
 ├── renders/                the files that a render with no name writes (not saved, never moved)
@@ -101,7 +104,9 @@ song/
 - `racks.json` has each linked rack: its name, its splits and its devices.
   Each place of a linked rack in a chain names the rack by its id, and
   keeps the values that it changes on its own, by keys such as `"7.mix"`
-  and `"12.params.gain"`.
+  and `"12.params.gain"`. A linked rack that only the parts of a
+  subproject that refers to a folder use is not in `racks.json`. The
+  folder has it, and paw reads it again from there.
 - A MIDI clip with modifiers has its stack in its entry in `take.json`, as
   a list in the order that paw runs it, for example
   `"modifiers": [{ "kind": "transpose", "params": { "semitones": 3 } }]`.
@@ -151,6 +156,17 @@ song/
   (`b3:` and 64 hexadecimal digits), its size in bytes, and its streams
   (rate, channels and frames of the sound). The hash tells what the file
   is, at any path. See [Media files](media.md#what-a-file-is).
+- `templates/<kind>/` holds the templates of the project, one file for each
+  template, for example the export presets in `templates/export/` (see
+  [Export](export.md#presets)). They are the nearest layer of the template
+  store, before your own in `~/.local/share/paw/templates/` (or the folder
+  that `paw.opt.templates_dir` names).
+- `ext/<name>/` holds the files that the extension `<name>` keeps with the
+  project. paw opens and saves them with the same bytes, also when the
+  extension is not loaded. A file there that the project no longer has
+  goes to `unused/` at the next save. A symbolic link in `ext/` or
+  `templates/` stays where it is: paw does not read it as a file of the
+  project, and a save does not move it.
 - `.gitattributes` is written when the folder has none.
 
 ## Subprojects
@@ -171,6 +187,11 @@ places in the song. In commands and in the files, a subproject is a
   the mix, or `{ "part": id }` for one part.
 - The folders are all in `nests/`, also for a subproject inside another
   subproject.
+- A subproject has its own `ext/` and `templates/` folders, with the
+  same rules as the song's. A subproject made from a project folder keeps
+  the files of that folder's `ext/` and `templates/`, and
+  `:export project` of a subproject writes them into the new folder. A
+  subproject made from a selection starts with none.
 - At a save, a subproject that no clip of the song places goes to
   `unused/nests/`. paw does not open it again, and never deletes it. A
   folder there that has another subproject stays, and the new one gets
@@ -311,18 +332,28 @@ folder, with the same rules:
 - A part folder (a folder with a `part.json`, for example
   `~/library/parts/Lead` in a different project) gives a part that
   refers to the folder. `project.toml` names the folder in its list of
-  parts, and a save writes nothing of the part. Its clips refer to
-  their files in the same way.
+  parts with the id of the part, for example
+  `{ folder = "~/library/parts/Lead", id = 12 }`, and a save writes
+  nothing else of the part. Its clips refer to
+  their files in the same way. When the chain of the part links a rack,
+  paw reads the definition from the `racks.json` of the song that holds
+  the part folder. Without it, `:import` of the part says which rack is
+  missing and adds nothing, and a song that names the part opens with the
+  rack as a copy and a message.
 - A chain file (a `devices.json`, with the `.state` files beside it)
   gives the devices of a part that refers to the file. `part.json`
   names the file as `devices_file`, and a save writes no `devices.json`.
 - The first edit of the part, or of the chain, makes it the project's
   own, and paw says so once: "the part Lead is now this
   project's own copy (was ~/library/parts/Lead)". A part takes its
-  clips from that folder with it.
-- A part from outside keeps its ids, and gets new ones only where the
-  project has them. A part from outside plays into the master, with no
-  sends.
+  clips from that folder with it. An edit of a rack that only parts
+  from outside link makes those parts the project's own in the same
+  way, so that the next save keeps the rack.
+- A part from outside has the same id each time the project opens, so
+  the sends, groups and VCAs of other parts that name it stay. Its
+  devices, clips and lanes can get new ids when the project opens. A
+  part from outside plays into
+  the master, with no sends, no group and no VCAs.
 - `K` and `:info` show the folder or the file, and where a copy came from.
 
 | Command | Effect |
@@ -339,14 +370,30 @@ folder, with the same rules:
 ## Changes from outside paw
 
 paw watches the folders of a project folder, and the folders of the files
-outside it that the project uses. A file that paw writes itself is not a
+outside it that the project uses. paw counts a change of the project's own
+files, of a file in `media`, and of each file that a clip uses wherever it
+is, for example a sound file in `stems` that `:media.relink` points a clip
+at. When no clip uses a file any more, paw stops counting its changes.
+
+paw never writes a sound file that a clip plays, a frozen part plays, or a
+frozen block of a subproject plays. When one of them changes, paw reads it
+again and does not ask. It says so, for example `stems/kick.wav changed
+outside paw: read again`. The clips play the new sound, and paw makes their
+waveforms and stretched versions again. While the song plays, paw waits
+until the transport stops. `paw.opt.on_external_change` does not apply to
+these files: paw has no version of its own to keep.
+
+A file that paw writes itself is not a
 change: a save, a take, a sound file that a save or `:collect` copies into
 `media`, a file that paw renders (a freeze, a bounce, a glue), a file that a
 remote frontend sends, a file that a kind of clip makes again, and what the
 file manager (`:files`, `:media.unused`) moves, copies or puts in the trash.
 A folder that you make, remove or rename in the project folder is watched at
 its new place. Changes
-that happen close together (a `git checkout`) count as one change. While the
+that happen close together (a `git checkout`) count as one change.
+
+For the files that paw writes (the project file, part files, clip files and
+plugin states), you choose the version that stays. While the
 song plays or a take is still being written, paw holds a change, and asks
 about it once, after the transport stops. paw acts when you come back to it,
 which is when its terminal or its window gets the focus of the desktop, or
@@ -388,6 +435,9 @@ one change gives a small diff.
 | `paw.api.undo_project(id)` | A state of the undo tree, as a project file holds it. |
 | `paw.api.project_read(path, files)` | A project folder in the same form, without opening it. `files` gives the files that paw writes in the folder by their path in it, for a version that is not on the disk. |
 | `paw.api.project_file_managed(path)` | Whether a path in a project folder is one of the files that paw writes there. |
+| `paw.api.section_get(path)` | The bytes of a file of `ext/<name>/` or `templates/<kind>/`, or nil. |
+| `paw.api.section_set(path, bytes)` | Keep the bytes as that file, or take it away with nil, as one undo step. The next save writes it. It refuses a path that is the folder of another file, or that has a file as its folder. |
+| `paw.api.section_list(folder)` | The paths of the files under `ext/<name>` or `templates/<kind>`. |
 
 `extensions/projdiff` uses them: a diff and a three-way merge of projects.
 `paw.api.project_replace(project)` puts a whole project in the same form in

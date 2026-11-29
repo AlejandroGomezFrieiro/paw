@@ -16,7 +16,7 @@ dependencies:
 references:
   - architecture/decisions/0025-render-with-provenance.md
 priority: low
-ordinal: 9000
+ordinal: 602000
 ---
 
 ## Description

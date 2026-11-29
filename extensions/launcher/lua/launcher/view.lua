@@ -305,7 +305,7 @@ function view:on_mouse(e)
   if e.button == "right" then
     if clip then
       local where = screen(e)
-      local menus = require("paw.mouse_menus")
+      local menus = paw.mouse_menus
       mouse.grab(e, {
         up = function(u)
           if not u.moved then paw.ui.menu(menus.clip(clip.id, clip.start), where) end

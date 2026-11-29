@@ -420,11 +420,11 @@ test("the status line says how much a selection holds, the same in each visual m
   -- Each from bar 3 of the first part: bars 3 and 4 of it, the first two
   -- parts, then bars 3 and 4 of all three.
   local status = { rows = { 11, 11 }, cols = { 1, 64 } }
-  T.keys("gg0llv2l")
+  T.keys("gg0llvl")
   expect_screen("selection_time", 80, 12, status)
   T.keys("<Esc>gg0llVj")
   expect_screen("selection_parts", 80, 12, status)
-  T.keys("<Esc>gg0ll<C-v>2j2l")
+  T.keys("<Esc>gg0ll<C-v>2jl")
   expect_screen("selection_block", 80, 12, status)
   T.keys("<Esc>")
 end)

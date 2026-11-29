@@ -110,6 +110,12 @@ impl<D: Linkable> Defs<D> {
         }
     }
 
+    /// Add each definition of `other` at the end. The caller keeps the ids
+    /// apart.
+    pub fn extend(&mut self, other: Self) {
+        self.0.extend(other.0);
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = &Arc<D>> {
         self.0.iter()
     }

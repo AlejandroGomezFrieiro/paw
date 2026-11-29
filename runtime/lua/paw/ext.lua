@@ -365,6 +365,7 @@ local function load_one(path, why)
         paw.luadev.add_dir(path .. "/devices")
         entry.devices = path .. "/devices"
       end
+      if item.is_dir and item.name == "templates" then paw.store.add_folder(path .. "/templates") end
     end
     init = paw.lang.find(path .. "/init")
     if not init then

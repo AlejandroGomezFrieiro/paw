@@ -18,7 +18,7 @@ references:
   - architecture/decisions/0018-parts-and-typed-lanes.md
   - architecture/decisions/0003-one-view-two-frontends.md
 priority: low
-ordinal: 387000
+ordinal: 683000
 ---
 
 ## Description

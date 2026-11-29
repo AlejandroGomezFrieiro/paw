@@ -1,0 +1,47 @@
+---
+id: TASK-312.6
+title: 'MX-6: the mixer and the heads show the graph'
+status: To Do
+assignee: []
+created_date: '2026-11-29T14:08:00Z'
+labels:
+  - agent:builder
+  - mix
+  - bundle
+  - ux
+milestone: m-17
+dependencies:
+  - TASK-312.4
+parent_task_id: TASK-312
+priority: high
+ordinal: 509000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The mixer and the heads show the graph". ADRs 0051 to 0055.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The mixer shows strips, buses, VCAs and the master: the title counts them, a bracket shows a group, a folded group shows only its bus and `h` `l` skip its children, the VCAs have their own part before the master, and `›` says that more columns are to the right. Golden screens at 80 by 24 and 120 by 40 equal the after screens of 6.4 and 6.5.
+- [ ] #2 The heads of the arrange view show the chips of the kind of the head ([the part graph and the head node](#31-the-part-graph-and-the-head-node)). A part with two or more lanes shows `▸`, and `za` opens its lanes as rows. Golden screens equal the after screens of 6.1 and 6.2.
+- [ ] #3 `K` on a part tells the head, what feeds it, where it goes, its sends and its VCAs, and no raw key of `meta` (screen 6.3 after).
+- [ ] #4 A lane that feeds no strip shows `∅`, and `K` says that it is silent.
+- [ ] #5 `views/mixer.lua` and `mixer_rows.lua` move to Teal.
+- [ ] #6 A fader key draws one column of the mixer again (a count of draws).
+- [ ] #7 The pages `mixer-view.md`, `arrange-view.md`, `keys.md`, `key-rule.md`, the how-to pages of the mix, the tutor's lesson of the mix and the course made from it change, and the GIFs that show the mixer are made again.
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->

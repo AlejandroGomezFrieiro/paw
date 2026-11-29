@@ -13,7 +13,7 @@ local api = paw.api
 local notes = require("utau.notes")
 local shapes = require("utau.shapes")
 local proto = require("utau.proto")
-local c = require("paw.canvas").palette
+local c = paw.canvas.palette
 
 local VIB_COLOURS = {
   length = "#ffd040",

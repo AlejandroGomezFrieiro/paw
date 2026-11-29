@@ -113,6 +113,8 @@ pub(crate) enum Made {
     Sound(Arc<AudioData>),
     /// A cache entry: a helper's files.
     Entry(Entry),
+    /// A sound file decoded, at the rate it plays at, with its overview.
+    Decoded(crate::sync::Decoded),
 }
 
 /// Makes one thing. Runs off the kernel thread; never touches the model.
@@ -146,6 +148,8 @@ struct Shared {
     pid: AtomicU32,
     /// The bake found its result kept in the cache, and made nothing.
     kept: AtomicBool,
+    /// The overview of the sound it made, made on its thread.
+    summary: OnceLock<Arc<Summary>>,
 }
 
 /// A running bake's side of the scheduler.
@@ -203,6 +207,12 @@ impl Task {
         self.shared.kept.store(true, Ordering::Relaxed);
     }
 
+    /// The overview of the sound the bake made, so that the kernel need
+    /// not make it.
+    pub(crate) fn summary(&self, summary: Summary) {
+        let _ = self.shared.summary.set(Arc::new(summary));
+    }
+
     /// The helper's process id, while it runs.
     pub(crate) fn pid(&self, pid: u32) {
         self.shared.pid.store(pid, Ordering::Relaxed);
@@ -216,7 +226,7 @@ impl Task {
     }
 }
 
-/// A bake made, with its waveform overview once one was asked for.
+/// A bake made, with the waveform overview its bake made.
 pub(crate) struct Ready {
     made: Made,
     summary: Option<Arc<Summary>>,
@@ -228,7 +238,7 @@ impl Ready {
     pub(crate) fn sound(&self) -> Option<&Arc<AudioData>> {
         match &self.made {
             Made::Sound(data) => Some(data),
-            Made::Entry(_) => None,
+            Made::Entry(_) | Made::Decoded(_) => None,
         }
     }
 
@@ -236,20 +246,13 @@ impl Ready {
     pub(crate) fn entry(&self) -> Option<&Entry> {
         match &self.made {
             Made::Entry(entry) => Some(entry),
-            Made::Sound(_) => None,
+            Made::Sound(_) | Made::Decoded(_) => None,
         }
     }
 
-    /// The overview of a sound, made on the first call.
-    pub(crate) fn summary(&mut self) -> Option<Arc<Summary>> {
-        let Made::Sound(data) = &self.made else {
-            return None;
-        };
-        Some(
-            self.summary
-                .get_or_insert_with(|| Arc::new(Summary::new(data)))
-                .clone(),
-        )
+    /// The overview of the sound, when its bake made one.
+    pub(crate) fn summary(&self) -> Option<Arc<Summary>> {
+        self.summary.clone()
     }
 }
 
@@ -423,6 +426,17 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
         }
     }
 
+    /// Take what was made for `key` out of the scheduler: the key is then
+    /// not known.
+    pub(crate) fn take(&mut self, key: &K) -> Option<Made> {
+        if !matches!(self.jobs.get(key)?.state, State::Done(_)) {
+            return None;
+        }
+        self.made.retain(|k| k != key);
+        let State::Done(ready) = self.jobs.remove(key)?.state else { unreachable!("checked above") };
+        Some(ready.made)
+    }
+
     /// What was made for `key`.
     pub(crate) fn ready(&mut self, key: &K) -> Option<&mut Ready> {
         match &mut self.jobs.get_mut(key)?.state {
@@ -550,6 +564,13 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
         keys.any(|k| matches!(self.status(k), Status::Waiting | Status::Held | Status::Running))
     }
 
+    /// Whether a key that `matches` takes waits, is held or is being made.
+    pub(crate) fn making_any(&self, matches: impl Fn(&K) -> bool) -> bool {
+        self.jobs
+            .iter()
+            .any(|(key, job)| matches!(job.state, State::Waiting(_) | State::Running { .. }) && matches(key))
+    }
+
     /// The cache entries of `keys` that are known, for pinning.
     pub(crate) fn entries<'a>(&'a self, keys: impl Iterator<Item = &'a K> + 'a) -> impl Iterator<Item = &'a String> + 'a {
         keys.filter_map(|k| self.entries.get(k))
@@ -595,7 +616,8 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
             let state = match result {
                 Ok(made) => {
                     self.made.push_back(key.clone());
-                    State::Done(Ready { made, summary: None, kept: shared.kept.load(Ordering::Relaxed) })
+                    let summary = shared.summary.get().cloned();
+                    State::Done(Ready { made, summary, kept: shared.kept.load(Ordering::Relaxed) })
                 }
                 Err(err) => {
                     let why = format!("{err:#}");

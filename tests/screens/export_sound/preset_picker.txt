@@ -1,8 +1,8 @@
  1╭─ Export presets ─────────────────────────────────────────────────────────╮
   │> stems                                                                2/6│
   │──────────────────────────────────────────────────────────────────────────│
- 2│▶ stems    built-in  one file for each gro… │ file                     ho…│
-  │  mix      built-in  the song, through the… │ renders/stems/Drums.wav  Ki…│
+ 2│▶ stems    paw       one file for each gro… │ file                     ho…│
+  │  mix      paw       the song, through the… │ renders/stems/Drums.wav  Ki…│
   │                                            │ renders/stems/Bass.wav   Ba…│
  3│                                            │ left out: Keys, muted       │
   │                                            │                             │

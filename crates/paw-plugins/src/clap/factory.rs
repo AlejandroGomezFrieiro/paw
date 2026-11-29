@@ -75,7 +75,7 @@ impl DeviceFactory for ClapFactory {
         let raw_plugin: *const clap_plugin = instance.raw_instance();
         // What the plugin is, read on the main thread before it is shared
         // with the audio thread.
-        let (ext, (param_ids, param_infos), input_ports, output_ports, route) = {
+        let (ext, (param_ids, param_infos, modulatable), input_ports, output_ports, route) = {
             let plugin = instance.plugin_handle();
             let ext = PluginExtensions::new(&plugin);
             let ports = plugin.get_extension::<PluginAudioPorts>();
@@ -92,6 +92,7 @@ impl DeviceFactory for ClapFactory {
             ext,
             param_ids,
             param_infos,
+            modulatable,
             flags,
             run: Mutex::new(None),
             sample_rate: sample_rate as f64,
@@ -140,6 +141,7 @@ impl DeviceFactory for ClapFactory {
             out_pairs,
             events: ClapEvents::with_capacity(2048),
             pending: Vec::with_capacity(512),
+            pending_mods: Vec::with_capacity(512),
             held: HeldNotes::new(),
             route,
             failed: false,
@@ -170,15 +172,15 @@ impl DeviceFactory for ClapFactory {
     }
 }
 
-/// The plugin's parameters that it does not hide: their CLAP ids and
-/// cookies, and what paw tells of them.
-fn read_params(
-    plugin: &PluginMainThreadHandle,
-    params: Option<PluginParams>,
-) -> (Vec<(ClapId, Cookie)>, Vec<ParamInfo>) {
-    let (mut ids, mut infos) = (Vec::new(), Vec::new());
+/// The parameters of a plugin: their CLAP ids and cookies, what paw tells
+/// of them, and whether the plugin takes a modulation of each.
+type ParamTable = (Vec<(ClapId, Cookie)>, Vec<ParamInfo>, Box<[bool]>);
+
+/// The plugin's parameters that it does not hide.
+fn read_params(plugin: &PluginMainThreadHandle, params: Option<PluginParams>) -> ParamTable {
+    let (mut ids, mut infos, mut modulatable) = (Vec::new(), Vec::new(), Vec::new());
     let Some(params) = params else {
-        return (ids, infos);
+        return (ids, infos, modulatable.into());
     };
     let mut buffer = ParamInfoBuffer::new();
     for index in 0..params.count(plugin) {
@@ -190,6 +192,7 @@ fn read_params(
             continue;
         }
         ids.push((info.id, info.cookie));
+        modulatable.push(flags.contains(ParamInfoFlags::IS_MODULATABLE));
         let mut param = ParamInfo::new(&buffer_text(info.name))
             .range(info.min_value as f32, info.max_value as f32)
             .default_value(info.default_value as f32);
@@ -225,7 +228,7 @@ fn read_params(
         infos.push(param);
     }
     assign_keys(&mut infos);
-    (ids, infos)
+    (ids, infos, modulatable.into())
 }
 
 /// A parameter's value as the plugin writes it.

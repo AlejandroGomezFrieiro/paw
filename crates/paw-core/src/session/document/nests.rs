@@ -86,6 +86,7 @@ impl Document {
             meta: opts.meta.map_or_else(|| Ok(Map::new()), |m| de_meta("meta", m))?,
             source: None,
             origin: None,
+            sections: Default::default(),
         };
         let mut part = Part::new(master);
         part.name = "Master".into();
@@ -115,6 +116,7 @@ impl Document {
             .collect();
         let mut view = serde_json::to_value(&**nest)?;
         let map = view.as_object_mut().context("a subproject")?;
+        map.remove("sections");
         map.insert("parts".into(), json!(parts));
         map.insert("used".into(), json!(self.project.nests_in_use().contains(&id)));
         map.entry("meta").or_insert_with(|| json!({}));
