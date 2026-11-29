@@ -993,6 +993,31 @@ mod tests {
     }
 
     #[test]
+    fn a_part_held_from_a_file_plays_the_file_read_again() {
+        let home = tempfile::tempdir().unwrap();
+        let mut session = session(home.path());
+        let file = home.path().join("held.wav");
+        tone(&file);
+        let part = session.doc.part_add(PartOpts::default()).unwrap();
+        session.engine.map.held_files.insert(part, file.clone());
+        session.doc.dirty = true;
+        session.flush();
+        let seconds = |session: &Session| session.audio.playing(&file, 48_000).map(|data| data.whole_seconds());
+        let before = seconds(&session);
+        assert!(before.is_some(), "the held part plays the file");
+        let mut longer = paw_engine::wav::Writer::create(&file, 48_000, paw_engine::wav::WavFormat::Int16).unwrap();
+        for _ in 0..9600 {
+            longer.write(0.25).unwrap();
+            longer.write(0.25).unwrap();
+        }
+        longer.finish().unwrap();
+        session.read_files_again(vec![file.clone()]);
+        session.flush();
+        let after = seconds(&session);
+        assert!(after.is_some() && after != before, "the part is built again from the new file: {before:?}, then {after:?}");
+    }
+
+    #[test]
     fn a_change_that_a_query_learns_is_told_by_the_next_poll_of_the_hashes() {
         let home = tempfile::tempdir().unwrap();
         let kick = home.path().join("song/stems/kick.wav");
