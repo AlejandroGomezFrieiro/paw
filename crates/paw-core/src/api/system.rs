@@ -81,24 +81,15 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @param opts types.SoundWriteOptions
         // @param samples string | function(frame: integer, count: integer): string
         // @return integer
-        fn sound_write(_, _sh, (path, opts, samples) => (String, Table, LuaValue)) {
+        fn sound_write(_, sh, (path, opts, samples) => (String, Table, LuaValue)) {
+            let own = sh.session.borrow().own_writes();
+            let _claim = own.begin(std::path::absolute(&path).unwrap_or_else(|_| path.clone().into()));
             crate::ext_api::sound_write(&path, &opts, samples)
         }
         // Where a program is on `PATH`, as `command -v` says; nil when it
         // is not there. A name with a `/` is checked as it is.
         // @return string
         fn which(_, _sh, program => String) { Ok(crate::ext_api::which(&program)) }
-        // Remove a file, or a directory with all it holds: only for what paw
-        // or an extension made for itself, a cache or a temporary folder.
-        // The files of the user go to the trash (`fs_trash`) instead.
-        // Nothing there is no error.
-        // @return nil
-        fn fs_remove(_, _sh, path => String) {
-            let p = Path::new(&path);
-            let Ok(meta) = p.symlink_metadata() else { return Ok(()) };
-            let done = if meta.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
-            done.map_err(|e| mlua::Error::runtime(format!("{path}: {e}")))
-        }
         // The space of the disk that holds a path: `{ free, total }` in
         // bytes (free: what a program that is not root can use).
         // @return types.DiskSpace

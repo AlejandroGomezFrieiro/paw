@@ -1,11 +1,14 @@
 //! The writes of paw itself into the folders that it watches.
 //!
-//! Each writer of paw into the project's folder goes through [`OwnWrites`]:
-//! a save notes the bytes it wrote, and a writer that makes a file over a
-//! time (a take, a rendered file, a copy, an upload) holds an [`OwnFile`]
-//! for its path. While an `OwnFile` lives, a change of its path is paw's;
-//! when it drops, the file as it is then is paw's. A change of such a path
-//! is never asked about.
+//! Each writer of paw into the project's folder gets its claim from
+//! [`OwnWrites`]: a save notes the bytes it wrote, and a writer that makes,
+//! moves or removes a file over a time (a take, a rendered file, a copy, an
+//! upload, the file manager) holds an [`OwnFile`] for each path it changes.
+//! A writer that makes a new file gets its name from
+//! [`OwnWrites::free_path`] (or [`OwnWrites::new_file`]), which skips the
+//! names on the disk and the names that other writers claim now. While an
+//! `OwnFile` lives, a change of its path is paw's; when it drops, the file
+//! as it is then is paw's. A change of such a path is never asked about.
 
 use std::collections::HashMap;
 use std::os::unix::fs::MetadataExt;
@@ -14,6 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use super::hash_of;
+use crate::names::{self, Scheme};
 
 /// What paw left at a path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,16 +78,34 @@ impl OwnWrites {
         OwnFile { notes: self.clone(), path }
     }
 
-    /// Claim a new file `dir/stem.wav`, or `dir/stem-2.wav` and so on when
-    /// that name is taken.
-    pub(crate) fn new_wav(&self, dir: &Path, stem: &str) -> OwnFile {
-        let mut path = dir.join(format!("{stem}.wav"));
-        let mut n = 2;
-        while path.exists() {
-            path = dir.join(format!("{stem}-{n}.wav"));
-            n += 1;
-        }
+    /// `dir/name`, or `dir/stem-2.ext` and so on when that name is taken:
+    /// by a file or a link on the disk, or by a claim of another writer.
+    pub(crate) fn free_path(&self, dir: &Path, name: &str) -> PathBuf {
+        let (stem, ext) = names::split_ext(name);
+        let notes = self.notes();
+        let taken = |n: &str| {
+            let path = dir.join(n);
+            path.symlink_metadata().is_ok() || notes.writing.contains_key(&path)
+        };
+        dir.join(names::free(taken, stem, ext, Scheme::Dash))
+    }
+
+    /// Claim a new file in `dir` with a free name from `name`, as
+    /// [`Self::free_path`] gives it.
+    pub(crate) fn new_file(&self, dir: &Path, name: &str) -> OwnFile {
+        let path = self.free_path(dir, name);
         self.begin(path)
+    }
+
+    /// Claim a new sound file `dir/stem.wav`, or `dir/stem-2.wav` and so on.
+    pub(crate) fn new_wav(&self, dir: &Path, stem: &str) -> OwnFile {
+        self.new_file(dir, &format!("{stem}.wav"))
+    }
+
+    /// Forget what paw left at the paths that `keep` does not take: the
+    /// notes of a project that is not open any more.
+    pub(crate) fn keep_only(&self, keep: impl Fn(&Path) -> bool) {
+        self.notes().left.retain(|path, _| keep(path));
     }
 
     /// Whether the change of `path` is paw's own: paw writes it now, or it
@@ -182,5 +204,15 @@ mod tests {
         std::fs::write(dir.path().join("Mic-take1.wav"), b"RIFF").unwrap();
         let file = own.new_wav(dir.path(), "Mic-take1");
         assert_eq!(file.path(), dir.path().join("Mic-take1-2.wav"));
+    }
+
+    #[test]
+    fn a_new_wav_skips_the_names_that_other_writers_claim() {
+        let dir = tempfile::tempdir().unwrap();
+        let own = OwnWrites::default();
+        let first = own.new_wav(dir.path(), "Mic-take1");
+        let second = own.new_wav(dir.path(), "Mic-take1");
+        assert_eq!(first.path(), dir.path().join("Mic-take1.wav"));
+        assert_eq!(second.path(), dir.path().join("Mic-take1-2.wav"));
     }
 }

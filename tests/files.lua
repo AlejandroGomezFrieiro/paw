@@ -391,6 +391,37 @@ test("files: the media folder marks what no clip plays, and `:media.unused` list
   eq(exists(trash_dir() .. "/files/" .. spare), true, "to the trash")
 end)
 
+test("files: `dd` on an unused take in `:media.unused` and `:w` ask nothing about files changed outside paw", function()
+  start()
+  local song = home .. "/files-folder-song"
+  sh("rm -rf '" .. song .. "' && mkdir -p '" .. song .. "/media'")
+  sh("cp tests/fixtures/tone-mono-8k.wav '" .. song .. "/media/used.wav'")
+  sh("cp tests/fixtures/shape.wav '" .. song .. "/media/Mic-take1.wav'")
+  local t = paw.add_part({ name = "Take" })
+  t:add_clip({ start = 0, file = song .. "/media/used.wav" })
+  paw.flush()
+  paw.project.save(song)
+  advance(1000)
+  keys(":media.unused<CR>")
+  eq(#lines(), 1, "only the unused take is listed: " .. table.concat(lines(), "\n"))
+  keys("dd")
+  write()
+  eq(exists(song .. "/media/Mic-take1.wav"), false, "to the trash")
+  advance(1000)
+  eq(
+    table.concat(api.project_changed_files(), ", "),
+    "",
+    "the trash of paw's file manager is not a change from outside"
+  )
+  keys("<Esc>")
+  paw.ui.focus("arrange")
+  keys(":w<CR>")
+  advance(1000)
+  keys("j")
+  local state = require("paw.views.cmdline").state()
+  eq(state and state.prompt or "", "", "no question")
+end)
+
 test("files: `:help files` is the page that says how the file manager works", function()
   start()
   paw.cmd("help", { "files" })

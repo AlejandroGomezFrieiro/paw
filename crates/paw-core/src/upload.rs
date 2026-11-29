@@ -17,7 +17,6 @@ use anyhow::{Context, Result, bail};
 use base64::Engine;
 use serde_json::{Value, json};
 
-use crate::names::{self, Scheme};
 use crate::rpc::ClientId;
 use crate::session::OwnWrites;
 
@@ -52,12 +51,6 @@ fn plain_name(name: &str) -> Option<String> {
     (!clean.is_empty()).then_some(clean)
 }
 
-/// `dir/name`, or `dir/stem-2.ext` and so on when that is taken.
-fn free_path(dir: &Path, name: &str) -> PathBuf {
-    let (stem, ext) = names::split_ext(name);
-    dir.join(names::free(|n| dir.join(n).exists(), stem, ext, Scheme::Dash))
-}
-
 impl Uploads {
     /// Answer one of the `file.*` calls from `client`; files go into `dir`,
     /// and `own` notes each one as paw's.
@@ -72,7 +65,7 @@ impl Uploads {
                     bail!("{name} is too big to send: {size} bytes");
                 }
                 std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-                let path = free_path(dir, &name);
+                let path = own.free_path(dir, &name);
                 self.next += 1;
                 let part = dir.join(format!(".{name}.{}-{}.part", std::process::id(), self.next));
                 let file = std::fs::File::create(&part).with_context(|| format!("writing {}", part.display()))?;
@@ -108,8 +101,8 @@ impl Uploads {
                 }
                 upload.file.flush()?;
                 // Taken now if another upload got there first.
-                let path = free_path(upload.path.parent().unwrap_or(dir), &upload.path.file_name().expect("an upload has a file name").to_string_lossy());
-                let _claim = own.begin(path.clone());
+                let file = own.new_file(upload.path.parent().unwrap_or(dir), &upload.path.file_name().expect("an upload has a file name").to_string_lossy());
+                let path = file.path().to_path_buf();
                 std::fs::rename(&upload.part, &path).with_context(|| format!("keeping {}", path.display()))?;
                 Ok(json!(path.to_string_lossy()))
             }

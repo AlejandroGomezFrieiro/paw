@@ -895,42 +895,29 @@ fn other_sound(missing: &Path, other: &Path) -> String {
 
 /// Copy `file` into `dir` under its own name, or with a number added when a
 /// different file has that name there already. A file with the same bytes
-/// there already is used. The copy is hashed as it is written, and noted
-/// in `own` as paw's.
+/// there already is used. The name of a new copy comes from `own`, which
+/// claims it; the copy is hashed as it is written.
 fn copy_into(file: &Path, dir: &Path, sources: &mut Sources, own: &OwnWrites) -> Result<PathBuf> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-    let ext = file
-        .extension()
-        .map(|e| format!(".{}", e.to_string_lossy()))
-        .unwrap_or_default();
+    let name = file.file_name().context("a file to copy needs a name")?.to_string_lossy().into_owned();
+    let (stem, ext) = crate::names::split_ext(&name);
     let size = std::fs::metadata(file)?.len();
-    let mut n = 1;
-    loop {
-        let name = if n == 1 {
-            format!("{stem}{ext}")
-        } else {
-            format!("{stem}-{n}{ext}")
-        };
-        let target = dir.join(name);
-        match std::fs::metadata(&target) {
-            Ok(meta) if meta.len() == size && same_bytes(file, &target, sources) => {
-                return Ok(target);
-            }
-            Ok(_) => n += 1,
-            Err(_) => {
-                // Copy beside it and rename, so that a full disk leaves no half file.
-                let _claim = own.begin(target.clone());
-                let tmp = dir.join(format!(".{stem}{ext}.part"));
-                let hash = copy_hashing(file, &tmp)
-                    .with_context(|| format!("copying {} to {}", file.display(), dir.display()))?;
-                std::fs::rename(&tmp, &target)
-                    .with_context(|| format!("writing {}", target.display()))?;
-                sources.wrote(&target, hash);
-                return Ok(target);
-            }
-        }
+    let same = (1..)
+        .map(|n| if n == 1 { dir.join(&name) } else { dir.join(format!("{stem}-{n}{ext}")) })
+        .map_while(|target| std::fs::metadata(&target).ok().map(|meta| (target, meta.len())))
+        .find(|(target, len)| *len == size && same_bytes(file, target, sources));
+    if let Some((target, _)) = same {
+        return Ok(target);
     }
+    let claim = own.new_file(dir, &name);
+    let target = claim.path().to_path_buf();
+    // Copy beside it and rename, so that a full disk leaves no half file.
+    let tmp = dir.join(format!(".{name}.part"));
+    let hash = copy_hashing(file, &tmp)
+        .with_context(|| format!("copying {} to {}", file.display(), dir.display()))?;
+    std::fs::rename(&tmp, &target).with_context(|| format!("writing {}", target.display()))?;
+    sources.wrote(&target, hash);
+    Ok(target)
 }
 
 /// Copy `from` to `to`, hashing the bytes as they pass.

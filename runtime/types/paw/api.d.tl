@@ -195,6 +195,7 @@ local record api
    media_dir: function(): string
    media_list: function(): {types.MediaFile}
    media_missing: function(): {string}
+   media_new_path: function(name: string): string
    media_peaks: function(file: string, offset: number, seconds: number, n: integer): {types.Peak}
    media_relink: function(from: string, to: string, anyway?: boolean): types.MediaFound
    media_search: function(dir: string): types.MediaFound

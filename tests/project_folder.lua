@@ -509,13 +509,14 @@ local function studio_folder(name)
   return dir
 end
 
---- Record from the cursor until the playhead is at `beat`, `rounds` times
---- round the loop, with a note on the keyboard, and stop with the keys.
+--- The question that the command line asks now, or "".
 local function prompt()
   local state = require("paw.views.cmdline").state()
   return state and state.prompt or ""
 end
 
+--- Record from the cursor until the playhead is at `beat`, `rounds` times
+--- round the loop, with a note on the keyboard, and stop with the keys.
 local function take(beat, rounds)
   advance(1000)
   T.keys("<Esc>")
@@ -577,6 +578,27 @@ test("a file changed outside paw while a take records is asked about once, after
   advance(1000)
   T.keys("<Esc>")
   eq(prompt(), "", "asked once")
+end)
+
+test("two armed parts of one name record a take each, into two files", function()
+  studio_folder("twins")
+  T.keys("o")
+  T.keys("grnMic<CR>")
+  T.keys("Isignal 1<CR>")
+  T.keys("r")
+  T.keys("3|")
+  take(9, 0)
+  local files = {}
+  for _, id in ipairs(api.part_list()) do
+    local part = api.part_get(id)
+    if part.name == "Mic" then
+      local clips = api.clip_list(id)
+      eq(#clips, 1, "a take on each Mic")
+      files[#files + 1] = clips[1].file
+    end
+  end
+  eq(#files, 2, "two parts are named Mic")
+  eq(files[1] ~= files[2], true, "two files: " .. table.concat(files, ", "))
 end)
 
 test(":export to a MIDI 1.0 file says what it rounded and what it left out", function()

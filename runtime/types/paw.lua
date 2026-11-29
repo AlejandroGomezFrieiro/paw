@@ -11973,6 +11973,12 @@ function paw.api.media_list() end
 
 function paw.api.media_missing() end
 
+--- A path in the media folder for a new file named from `name`:
+--- `name`, or `stem-2.ext` and so on when a file has that name or paw
+--- writes one there now. The folder is made when it is missing.
+---@param name string
+function paw.api.media_new_path(name) end
+
 --- `n` { min, max, rms } for `seconds` of a sound file from `offset`
 --- seconds: the sound that the other takes of a clip would play.
 ---@param file string

@@ -56,7 +56,7 @@ mod clipops;
 mod encode;
 mod file_check;
 mod files_watch;
-pub(crate) use files_watch::OwnWrites;
+pub(crate) use files_watch::{OwnFile, OwnWrites};
 pub mod folder;
 pub mod project_files;
 mod undo_file;

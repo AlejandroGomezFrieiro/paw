@@ -2920,6 +2920,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.media_dir()`: Where new recordings and bounces go: `media` beside the project file, or the user's data directory before the project has one.
 - `paw.api.media_list()`: The sound files of the project (session/media.rs): the files that paw cannot find, links to new paths, and copies into the folder of the project.
 - `paw.api.media_missing()`
+- `paw.api.media_new_path(name)`: A path in the media folder for a new file named from `name`: `name`, or `stem-2.ext` and so on when a file has that name or paw writes one there now. The folder is made when it is missing.
 - `paw.api.media_peaks(file, offset, seconds, n)`: `n` { min, max, rms } for `seconds` of a sound file from `offset` seconds: the sound that the other takes of a clip would play.
 - `paw.api.media_relink(from, to, anyway)`: A file with other bytes than `from` had is refused, unless `anyway`.
 - `paw.api.media_search(dir)`
