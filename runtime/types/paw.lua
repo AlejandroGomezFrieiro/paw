@@ -4386,6 +4386,11 @@ function paw.harmony.is_drums(part) end
 ---@param latest any
 function paw.harmony.key(beat, latest) end
 
+--- The key changes of the song, `{ beat, key }` each, in order of time. A
+--- key change holds until the next one. `key` is the text that was set;
+--- the reading skips a text that is not a key.
+function paw.harmony.key_changes() end
+
 --- "D minor", "Bb major": the tonic spelled as its key writes it.
 ---@param key any
 function paw.harmony.key_name(key) end
@@ -4467,6 +4472,10 @@ function paw.harmony.provider() end
 ---@param part any
 function paw.harmony.range(part) end
 
+--- Remove the key change at beat `at` (one edit). True when there was one.
+---@param at any
+function paw.harmony.remove_key(at) end
+
 --- Names of the known scales, sorted.
 function paw.harmony.scale_names() end
 
@@ -4475,9 +4484,12 @@ function paw.harmony.scale_names() end
 --- comes even when nothing asks.
 function paw.harmony.schedule() end
 
---- Set the project's key (one edit), or clear it with nil. Returns the key.
+--- Set the project's key (one edit), or clear it with nil. With `at`, set
+--- a key change at that beat instead: the key from there on, in place of
+--- the one at that beat. Returns the key.
 ---@param spec any
-function paw.harmony.set_key(spec) end
+---@param at any
+function paw.harmony.set_key(spec, at) end
 
 --- The pitch of the key nearest to `pitch`: `dir` "nearest" (the default;
 --- halfway between two goes up), "up" or "down". Stays within 0..127.
@@ -12353,8 +12365,9 @@ function paw.api.nest_promote(clip) end
 function paw.api.nest_save(opts) end
 
 --- Change a subproject: a table of the entries to change (`name`,
---- `length`, `tempo`, `meter`, `kind`, `meta`), as `nest_get` gives
---- them, or one `key` and its value.
+--- `length`, `tempo`, `meter`, `kind`, `marks`, `regions`,
+--- `key_changes`, `meta`), as `nest_get` gives them, or one `key` and
+--- its value.
 ---@param id integer
 ---@param key any
 ---@param value any

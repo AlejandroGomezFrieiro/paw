@@ -28,7 +28,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | Event | Payload | When |
 | --- | --- | --- |
 | `changed` | `{}` | something in the project changed in this turn. paw draws the screen again |
-| `project.changed` | `{}` | a field of the project changed: tempo, signature, name, meta |
+| `project.changed` | `{}` | a field of the project changed: tempo, signature, name, meta, marks, regions, key changes |
 | `project.loaded` | `{ path }` | a project opened, or a new project started |
 | `project.saving` | `{ path }` | paw will write a project. A handler can refuse |
 | `project.saved` | `{ path, written, unused, moved }` | paw wrote the project; for a project folder, the files written, moved to `unused/` and moved |

@@ -276,6 +276,7 @@ mod tests {
             meter: NestMeter::Follow,
             master: MASTER_ID + 2,
             kind: None,
+            markings: Default::default(),
             meta: Default::default(),
             source: None,
             origin: None,

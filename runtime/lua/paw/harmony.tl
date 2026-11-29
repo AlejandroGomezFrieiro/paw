@@ -441,15 +441,63 @@ function M.project_key(): Key
   end
 end
 
---- Set the project's key (one edit), or clear it with nil. Returns the key.
-function M.set_key(spec?: KeyArg): Key
+--- The song's key changes as the project keeps them, `{ beat, key }` each.
+local project_key_changes = api.project_get as function(string): {types.KeyChange}
+
+--- The key changes of the song, `{ beat, key }` each, in order of time. A
+--- key change holds until the next one. `key` is the text that was set;
+--- the reading skips a text that is not a key.
+function M.key_changes(): {types.KeyChange}
+  local out: {types.KeyChange} = {}
+  for _, k in ipairs(project_key_changes("key_changes") or {}) do
+    out[#out + 1] = k
+  end
+  table.sort(out, function(a: types.KeyChange, b: types.KeyChange): boolean return a.beat < b.beat end)
+  return out
+end
+
+--- Two beats closer than this are one place of a key change.
+local KEY_EPS = 1e-6
+
+--- Set the project's key (one edit), or clear it with nil. With `at`, set
+--- a key change at that beat instead: the key from there on, in place of
+--- the one at that beat. Returns the key.
+function M.set_key(spec?: KeyArg, at?: number): Key
   local key = spec ~= nil and M.parse_key(spec) or nil
-  if key then
+  if at then
+    assert(key, "a key change needs a key")
+    assert(at >= 0, "a key change is at a beat from 0 up")
+    local list: {types.KeyChange} = {}
+    for _, k in ipairs(M.key_changes()) do
+      if math.abs(k.beat - at) > KEY_EPS then
+        list[#list + 1] = k
+      end
+    end
+    list[#list + 1] = {beat = at, key = M.key_name(key)}
+    api.project_set({key_changes = list} as types.ProjectChanges)
+  elseif key then
     api.project_set({key = M.key_name(key)})
   else
     api.project_set("key", nil)
   end
   return key
+end
+
+--- Remove the key change at beat `at` (one edit). True when there was one.
+function M.remove_key(at: number): boolean
+  local list: {types.KeyChange} = {}
+  local gone = false
+  for _, k in ipairs(M.key_changes()) do
+    if math.abs(k.beat - at) <= KEY_EPS then
+      gone = true
+    else
+      list[#list + 1] = k
+    end
+  end
+  if gone then
+    api.project_set({key_changes = list} as types.ProjectChanges)
+  end
+  return gone
 end
 
 -- Chord names --------------------------------------------------------------------
@@ -671,9 +719,9 @@ local project_field = api.project_get as function(string): string
 local edits_seen: integer
 
 --- The key changes that the user writes (`mk`, `:key D minor at 17`): the
---- markers named `key <key>`, and the regions with a `key` field. Only the
---- markers are read, never the notes, so a change here does not make the
---- notes be read again.
+--- song's key changes, and the regions with a `key` field. Only these are
+--- read, never the notes, so a change here does not make the notes be
+--- read again.
 local record Written
   at: number
   to: number -- the end of a region; nil for a marker
@@ -701,18 +749,18 @@ local function key_map(): KeyMap
   end
   local list: {Written} = {}
   local parts: {string} = {}
-  for _, m in ipairs(paw.markers.list()) do
-    local spec: string
-    if m.length == nil then
-      spec = (m.name or ""):match("^key:?%s+(.+)$")
-    else
-      spec = m.key
-    end
+  local function add(at: number, length: number, spec: string)
     local key = spec and written_key(spec)
     if key then
-      list[#list + 1] = {at = m.beat, to = m.length ~= nil and m.beat + m.length or nil, key = key}
-      parts[#parts + 1] = string.format("%.17g:%s:%s", m.beat, tostring(m.length), M.key_name(key))
+      list[#list + 1] = {at = at, to = length and at + length or nil, key = key}
+      parts[#parts + 1] = string.format("%.17g:%s:%s", at, tostring(length), M.key_name(key))
     end
+  end
+  for _, k in ipairs(M.key_changes()) do
+    add(k.beat, nil, k.key)
+  end
+  for _, r in ipairs(paw.markers.regions()) do
+    add(r.beat, r.length, r.key)
   end
   written = {edits = edits, list = list, text = table.concat(parts, ",")}
   return written

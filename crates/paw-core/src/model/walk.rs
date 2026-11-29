@@ -276,11 +276,17 @@ impl Project {
     }
 
     /// Give `f` each id field of the project that no part holds: of its
-    /// nests and its rack definitions.
+    /// nests, of the parts of its marks and of its rack definitions.
     pub(crate) fn outer_ids(&self, f: &mut impl FnMut(IdField, Id)) {
+        for part in self.markings.marks.iter().filter_map(|m| m.part) {
+            f(to(IdKind::Part), part);
+        }
         for nest in self.nests.values() {
             f(own(IdKind::Nest), nest.id.0);
             f(to(IdKind::Part), nest.master);
+            for part in nest.markings.marks.iter().filter_map(|m| m.part) {
+                f(to(IdKind::Part), part);
+            }
         }
         racks_ref(&self.racks, &mut |field, id: &Id| f(field, *id));
     }
@@ -291,12 +297,18 @@ impl Project {
         for part in self.parts.iter_mut().chain(std::iter::once(&mut self.master)) {
             Arc::make_mut(part).ids_mut(f);
         }
+        for part in self.markings.marks.iter_mut().filter_map(|m| m.part.as_mut()) {
+            f(to(IdKind::Part), part);
+        }
         self.nests = std::mem::take(&mut self.nests)
             .into_values()
             .map(|nest| {
                 let mut nest = (*nest).clone();
                 f(own(IdKind::Nest), &mut nest.id.0);
                 f(to(IdKind::Part), &mut nest.master);
+                for part in nest.markings.marks.iter_mut().filter_map(|m| m.part.as_mut()) {
+                    f(to(IdKind::Part), part);
+                }
                 (nest.id, Arc::new(nest))
             })
             .collect();

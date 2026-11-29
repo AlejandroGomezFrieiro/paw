@@ -432,8 +432,9 @@ end
 
 --- Move what starts at or after beat `at` of the window by `by` beats: the
 --- clips and the automation of the parts of the place `place` (the song
---- when nil, with its master), and in the song its markers, regions and
---- tempo and meter changes. Part of the caller's undo step.
+--- when nil, with its master), and in the song its marks, regions, key
+--- changes and tempo and meter changes. A held mark keeps its time. Part
+--- of the caller's undo step.
 local function shift_after(place: ScopeModule.Scope, at: number, by: number)
   local parts = api.part_list({nest = place and place.id or nil})
   if not place then
@@ -473,6 +474,11 @@ local function shift_after(place: ScopeModule.Scope, at: number, by: number)
       paw.markers.set(m.id, {beat = moved(m.beat)})
     end
   end
+  local keys = api.project_get().key_changes
+  for _, k in ipairs(keys) do
+    k.beat = moved(k.beat)
+  end
+  api.project_set({key_changes = keys} as types.ProjectChanges)
   local map = api.tempo_points()
   local tempos: {types.TempoPoint} = {}
   for _, t in ipairs(map.tempos) do
@@ -1450,6 +1456,80 @@ local function block_at_cursor(): types.Clip
   return n and block_on(id, n) or nil
 end
 
+--- The next free id of the song's marks and regions, which share one
+--- set of ids (`paw.markers`).
+local function next_mark_id(p: types.Project): integer
+  local id = 1
+  for _, m in ipairs(p.marks) do
+    id = math.max(id, m.id + 1)
+  end
+  for _, m in ipairs(p.regions) do
+    id = math.max(id, m.id + 1)
+  end
+  return id
+end
+
+--- Bring the marks, the regions and the key changes of subproject `n`
+--- back to the song, as `:nest.promote` does: each one whose beat plus
+--- `zero` is in `from..to` of the song, a region cut at `to`. A mark keeps
+--- its fields, but a lowercase letter that the song has goes, and a held
+--- time becomes a time of the song. Part of the caller's undo step.
+--- Returns how many marks and regions came back, and the letters that went.
+local function markings_back(n: types.Nest, zero: number, from: number, to: number): integer, {string}
+  local p = api.project_get()
+  local id = next_mark_id(p)
+  local taken: {string: boolean} = {}
+  for _, m in ipairs(p.marks) do
+    if m.letter then
+      taken[m.letter] = true
+    end
+  end
+  local function fits(beat: number): boolean
+    return beat + zero >= from - 1e-9 and beat + zero < to
+  end
+  local count, gone: integer, {string} = 0, {}
+  for _, m in ipairs(n.marks or {}) do
+    if fits(m.beat) then
+      local at = m.beat + zero
+      local letter = m.letter
+      if letter and taken[letter] then
+        gone[#gone + 1], letter = letter, nil
+      elseif letter then
+        taken[letter] = true
+      end
+      p.marks[#p.marks + 1] = {
+        id = id,
+        beat = at,
+        name = m.name,
+        letter = letter,
+        part = m.part,
+        color = m.color,
+        note = m.note,
+        kind = m.kind,
+        seconds = m.seconds and api.tempo_seconds(at),
+        meta = m.meta,
+      }
+      id, count = id + 1, count + 1
+    end
+  end
+  for _, g in ipairs(n.regions or {}) do
+    if fits(g.beat) then
+      local at = g.beat + zero
+      p.regions[#p.regions + 1] = {
+        id = id, beat = at, length = math.min(g.length, to - at), name = g.name, color = g.color, key = g.key
+      }
+      id, count = id + 1, count + 1
+    end
+  end
+  for _, k in ipairs(n.key_changes or {}) do
+    if fits(k.beat) then
+      p.key_changes[#p.key_changes + 1] = {beat = k.beat + zero, key = k.key}
+    end
+  end
+  api.project_set({marks = p.marks, regions = p.regions, key_changes = p.key_changes} as types.ProjectChanges)
+  return count, gone
+end
+
 --- A region over `from..to` of the song named `name`: the one there, or a new one.
 local function region_over(from: number, to: number, name: string): MarkersModule.Marker
   for _, m in ipairs(paw.markers.regions()) do
@@ -1525,7 +1605,6 @@ function M.promote(clip: integer, deep?: boolean): string
   if not n then
     error("not a block of a subproject: put the cursor on one", 0)
   end
-  local markers = (n.meta and n.meta.markers or {}) as {MarkersModule.Marker}
   local old_name = n.name
   local inside = paw.scope.nest()
   local was_inside = inside and inside.id == n.id
@@ -1546,7 +1625,6 @@ function M.promote(clip: integer, deep?: boolean): string
     api.nest_set(copy, {name = old_name} as types.Nest)
     c = api.clip_get(clip)
     n = M.get(copy)
-    markers = (n.meta and n.meta.markers or {}) as {MarkersModule.Marker}
   end
   -- Its own tempo, into the song's map over the block, from the song's
   -- time (the song moves after the block).
@@ -1578,15 +1656,7 @@ function M.promote(clip: integer, deep?: boolean): string
     paw.markers.set(parent.id, {key = key})
     keyed = true
   end
-  local regions = 0
-  for _, m in ipairs(markers) do
-    local at = m.beat + r.zero
-    if at >= r.from - 1e-9 and at < r.to then
-      local length = m.length and math.min(m.length, r.to - at) or nil
-      paw.markers.add(at, m.name, {length = length, color = m.color})
-      regions = regions + 1
-    end
-  end
+  local regions, gone = markings_back(n, r.zero, r.from, r.to)
   -- The view that takes its place: the group's parts over the region's
   -- time; per part, the rows.
   local parts: {integer} = {r.group}
@@ -1622,6 +1692,15 @@ function M.promote(clip: integer, deep?: boolean): string
   end
   if keyed then
     words[#words + 1] = string.format("the region %s is in %s", n.name, key as string)
+  end
+  if #gone > 0 then
+    words[#words + 1] = string.format(
+      "the song has the letter%s %s: %s marks lost %s",
+      #gone == 1 and "" or "s",
+      table.concat(gone, ", "),
+      n.name,
+      #gone == 1 and "it" or "them"
+    )
   end
   if wrote then
     words[#words + 1] = string.format("%d/%d in the song's map", own.num, own.den)
@@ -1875,33 +1954,53 @@ local function extent(parts: {integer}): number
   return to
 end
 
---- Move the markers and regions strictly inside `from..to` of the
---- window's time into subproject `nest`, from its beat 0. A region over
---- the whole time stays. Returns how many moved.
+--- Move the marks, the regions and the key changes strictly inside
+--- `from..to` of the window's time into subproject `nest`, from its beat 0.
+--- A region over the whole time stays. A held time moves with the start.
+--- Returns how many moved.
 local function move_markers(nest: integer, from: number, to: number): integer
-  if not paw.markers then
-    return 0
+  local p = api.project_get()
+  local function inside(beat: number): boolean
+    return beat >= from - 1e-9 and beat < to - 1e-9
   end
-  local moved: {MarkersModule.Marker} = {}
-  for _, m in ipairs(paw.markers.list()) do
-    local fits = m.beat >= from - 1e-9 and m.beat < to - 1e-9 and (not m.length or m.beat + m.length <= to + 1e-9)
-    local is_range = m.length and math.abs(m.beat - from) < 1e-9 and math.abs(m.beat + m.length - to) < 1e-9
-    if fits and not is_range then
-      moved[#moved + 1] = m
+  local function is_range(g: types.Region): boolean
+    return math.abs(g.beat - from) < 1e-9 and math.abs(g.beat + g.length - to) < 1e-9
+  end
+  local start = api.tempo_seconds(from)
+  local song: types.Project = {marks = {}, regions = {}, key_changes = {}}
+  local moved: types.Nest = {marks = {}, regions = {}, key_changes = {}}
+  for _, m in ipairs(p.marks) do
+    if inside(m.beat) then
+      m.beat, m.seconds = m.beat - from, m.seconds and m.seconds - start
+      m.id = #moved.marks + #moved.regions + 1
+      moved.marks[#moved.marks + 1] = m
+    else
+      song.marks[#song.marks + 1] = m
     end
   end
-  if #moved == 0 then
+  for _, g in ipairs(p.regions) do
+    if inside(g.beat) and g.beat + g.length <= to + 1e-9 and not is_range(g) then
+      g.beat, g.id = g.beat - from, #moved.marks + #moved.regions + 1
+      moved.regions[#moved.regions + 1] = g
+    else
+      song.regions[#song.regions + 1] = g
+    end
+  end
+  for _, k in ipairs(p.key_changes) do
+    if inside(k.beat) then
+      k.beat = k.beat - from
+      moved.key_changes[#moved.key_changes + 1] = k
+    else
+      song.key_changes[#song.key_changes + 1] = k
+    end
+  end
+  local count = #moved.marks + #moved.regions + #moved.key_changes
+  if count == 0 then
     return 0
   end
-  local meta = api.nest_get(nest).meta or {}
-  local list: {MarkersModule.Marker} = {}
-  for i, m in ipairs(moved) do
-    list[i] = {id = i, beat = m.beat - from, name = m.name, length = m.length, color = m.color, key = m.key}
-    paw.markers.remove(m.id)
-  end
-  meta.markers = list
-  api.nest_set(nest, {meta = meta} as types.Nest)
-  return #moved
+  api.project_set({marks = song.marks, regions = song.regions, key_changes = song.key_changes} as types.ProjectChanges)
+  api.nest_set(nest, moved)
+  return count
 end
 
 --- The names of `ids` as a message lists them: "Piano and Pad", "Kick,

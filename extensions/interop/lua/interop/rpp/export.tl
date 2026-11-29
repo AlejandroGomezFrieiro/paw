@@ -760,8 +760,8 @@ local record OldRegion
   color: string
 end
 
---- Markers and regions (paw.markers: `project.meta.markers`, a region
---- with a length), in beats; `project.meta.regions` as older versions of
+--- Markers and regions (paw.markers: the `marks` and `regions` of the
+--- project), in beats; `project.meta.regions` as older versions of
 --- this extension kept them; and the song sections, as regions each up to
 --- where the next starts.
 local function markers(root: Node, p: types.Project, ctx: Ctx)

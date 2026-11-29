@@ -423,7 +423,7 @@ local function key_command(ctx)
   for _, w in ipairs(ctx.args) do
     words[#words + 1] = tostring(w)
   end
-  -- `:key D minor at 17`: a key change at bar 17, a marker (one undo step).
+  -- `:key D minor at 17`: a key change at bar 17 (one undo step).
   local bar
   if #words >= 2 and words[#words - 1] == "at" then
     bar = tonumber(words[#words])
@@ -435,7 +435,7 @@ local function key_command(ctx)
   if bar and text ~= "" then
     local ok, key = pcall(paw.harmony.parse_key, text)
     if not ok then return paw.notify(tostring(key):gsub("^.-:%d+: ", ""), "error") end
-    paw.markers.add(paw.time.bar_start(bar), "key " .. paw.harmony.key_name(key))
+    paw.harmony.set_key(key, paw.time.bar_start(bar))
     return paw.notify("key: " .. paw.harmony.key_name(key) .. " from bar " .. bar)
   end
   if text == "" then

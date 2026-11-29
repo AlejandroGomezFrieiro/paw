@@ -78,8 +78,8 @@ local record M
     export: boolean
   end
 
-  --- A marker or a region as `paw.markers` keeps it (`project.meta.markers`),
-  --- in beats; a region has a length.
+  --- A marker or a region as `paw.markers` gives it (the project's
+  --- `marks` and `regions`), in beats; a region has a length.
   record Marker
     id: integer
     beat: number
@@ -135,26 +135,48 @@ function M.amp(db: number): number
   return 10 ^ (db / 20)
 end
 
---- The markers and regions of the project (`project.meta.markers`).
+--- The markers and regions of the project: its marks and its regions.
 function M.markers(): {M.Marker}
-  local meta = api.project_get().meta or {}
-  return type(meta.markers) == "table" and meta.markers as {M.Marker} or {}
+  local p = api.project_get()
+  local out: {M.Marker} = {}
+  for _, m in ipairs(p.marks) do
+    out[#out + 1] = {id = m.id, beat = m.beat, name = m.name or "", color = m.color}
+  end
+  for _, r in ipairs(p.regions) do
+    out[#out + 1] = {id = r.id, beat = r.beat, name = r.name or "", color = r.color, length = r.length}
+  end
+  table.sort(
+    out,
+    function(a: M.Marker, b: M.Marker): boolean
+      if a.beat ~= b.beat then
+        return a.beat < b.beat
+      end
+      return a.id < b.id
+    end
+  )
+  return out
 end
 
---- Add markers and regions after those of the project, with new ids.
+--- Add markers and regions after those of the project, with new ids: a
+--- marker as a mark, a region as a region.
 function M.add_markers(list: {M.Marker})
-  local meta = api.project_get().meta or {}
-  local all: {M.Marker} = type(meta.markers) == "table" and meta.markers as {M.Marker} or {}
+  local p = api.project_get()
   local top = 0
-  for _, m in ipairs(all) do
-    top = math.max(top, math.floor(tonumber(m.id) or 0))
+  for _, m in ipairs(p.marks) do
+    top = math.max(top, m.id)
+  end
+  for _, r in ipairs(p.regions) do
+    top = math.max(top, r.id)
   end
   for i, m in ipairs(list) do
-    m.id = top + i
-    all[#all + 1] = m
+    local name = m.name ~= "" and m.name or nil
+    if m.length then
+      p.regions[#p.regions + 1] = {id = top + i, beat = m.beat, length = m.length, name = name, color = m.color}
+    else
+      p.marks[#p.marks + 1] = {id = top + i, beat = m.beat, name = name, color = m.color}
+    end
   end
-  meta.markers = all
-  api.project_set({meta = meta})
+  api.project_set({marks = p.marks, regions = p.regions} as types.ProjectChanges)
 end
 
 --- The part of the sections extension that a format reads.

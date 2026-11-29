@@ -1017,6 +1017,25 @@
     ],
     "type": "string"
   },
+  "KeyChange": {
+    "additionalProperties": false,
+    "description": "The key of a timeline from `beat` on, to the next key change.",
+    "properties": {
+      "beat": {
+        "format": "double",
+        "type": "number"
+      },
+      "key": {
+        "description": "The key as `paw.harmony` names it (`\"D minor\"`). The kernel keeps\nthe text and does not read it.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "beat",
+      "key"
+    ],
+    "type": "object"
+  },
   "KindInfo": {
     "description": "One kind as `paw.api.kinds_list` gives it.",
     "properties": {
@@ -1176,6 +1195,84 @@
       "state"
     ],
     "type": "string"
+  },
+  "Mark": {
+    "additionalProperties": false,
+    "description": "A place in a timeline. Each field after `beat` is optional.",
+    "properties": {
+      "beat": {
+        "description": "Its place, in beats of its timeline.",
+        "format": "double",
+        "type": "number"
+      },
+      "color": {
+        "description": "A color of the theme, or `#rrggbb`.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "description": "Its own number for good, unique among the marks of its timeline.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "kind": {
+        "description": "What the mark is for: `cue`, `sync`, `chapter` or another word,\nwhich paw keeps as it is.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "letter": {
+        "description": "`a` to `z`, or `A` to `Z`.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "meta": {
+        "additionalProperties": true,
+        "type": "object",
+        "x-teal": "Meta"
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "note": {
+        "description": "Free text, more than one line allowed.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "part": {
+        "description": "The part at the cursor when the mark was put.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "seconds": {
+        "description": "The time that the mark holds, in seconds from the start of its\ntimeline. Its beat follows the tempo map.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "beat"
+    ],
+    "type": "object"
   },
   "MidiInput": {
     "description": "MIDI from one port, by its name, and optionally one channel of it.",
@@ -2105,10 +2202,24 @@
           "null"
         ]
       },
+      "key_changes": {
+        "description": "The song's key changes, in the order that they were given.",
+        "items": {
+          "$ref": "#/$defs/KeyChange"
+        },
+        "type": "array"
+      },
       "length": {
         "description": "The end of the last clip, in beats.",
         "format": "double",
         "type": "number"
+      },
+      "marks": {
+        "description": "The song's marks, in the order that they were given.",
+        "items": {
+          "$ref": "#/$defs/Mark"
+        },
+        "type": "array"
       },
       "meta": {
         "additionalProperties": true,
@@ -2128,6 +2239,13 @@
           "string",
           "null"
         ]
+      },
+      "regions": {
+        "description": "The song's regions, in the order that they were given.",
+        "items": {
+          "$ref": "#/$defs/Region"
+        },
+        "type": "array"
       },
       "sig_changes": {
         "items": {
@@ -2175,6 +2293,9 @@
       "tempo_ramp",
       "tempo_changes",
       "sig_changes",
+      "marks",
+      "regions",
+      "key_changes",
       "length",
       "meta",
       "modified",
@@ -2194,6 +2315,26 @@
           "null"
         ]
       },
+      "key_changes": {
+        "description": "The song's key changes, each a key from its beat on.",
+        "items": {
+          "$ref": "#/$defs/KeyChange"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "marks": {
+        "description": "The song's marks. A mark with `seconds` holds that time: the\nkernel gives it its beat in the tempo map.",
+        "items": {
+          "$ref": "#/$defs/Mark"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
       "meta": {
         "additionalProperties": true,
         "type": [
@@ -2205,6 +2346,16 @@
       "name": {
         "type": [
           "string",
+          "null"
+        ]
+      },
+      "regions": {
+        "description": "The song's regions.",
+        "items": {
+          "$ref": "#/$defs/Region"
+        },
+        "type": [
+          "array",
           "null"
         ]
       },
@@ -2251,6 +2402,53 @@
       }
     ],
     "description": "The value of a property of a stream."
+  },
+  "Region": {
+    "additionalProperties": false,
+    "description": "A named time of a timeline.",
+    "properties": {
+      "beat": {
+        "description": "Where it starts, in beats of its timeline.",
+        "format": "double",
+        "type": "number"
+      },
+      "color": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "description": "Its own number for good, unique among the regions of its timeline.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "key": {
+        "description": "The key over its time, as `paw.harmony` names it.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "length": {
+        "description": "Beats, above 0.",
+        "format": "double",
+        "type": "number"
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "beat",
+      "length"
+    ],
+    "type": "object"
   },
   "Send": {
     "properties": {

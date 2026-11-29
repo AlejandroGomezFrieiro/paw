@@ -436,12 +436,12 @@ local ID_KEYS = {
 
 --- The lists whose items have ids of their own, apart from the ids of the
 --- model: a value that two kinds of id share must not tie their numbers.
-local OWN_ID_LISTS = { markers = true, notes = true }
+local OWN_ID_LISTS = { marks = true, regions = true, notes = true }
 
 --- The project as its file says it, with each id numbered in the order it
 --- comes: two states that differ only in their ids give the same text. The
 --- ids of the model (parts, lanes, takes, clips, nests) share one numbering;
---- the ids of the markers and of the notes each have their own.
+--- the ids of the marks, of the regions and of the notes each have their own.
 local function canonical()
   local numbering = {}
   local function number(space, v)
@@ -518,12 +518,12 @@ local function ballad_68(plain)
   end
   local master = api.nest_get(nest, "master")
   if not plain then paw.part(master):automate("volume"):set_points({ { 0, -6 }, { 12, 0 } }) end
-  local meta = api.nest_get(nest).meta
-  meta.markers = {
-    { id = 1, beat = 0, name = "Intro", length = 6 },
-    { id = 2, beat = 12, name = "Theme", length = 12 },
-  }
-  api.nest_set(nest, { meta = meta })
+  api.nest_set(nest, {
+    regions = {
+      { id = 1, beat = 0, name = "Intro", length = 6 },
+      { id = 2, beat = 12, name = "Theme", length = 12 },
+    },
+  })
   keys("zw")
   local row = api.part_list()[2]
   paw.part(row):automate("volume"):set_points({ { 128, -3 } })
@@ -649,7 +649,16 @@ end
 --- The markers of a subproject as "name@beat+length", in order.
 local function nest_markers(nest)
   local out = {}
-  for _, m in ipairs(api.nest_get(nest).meta.markers or {}) do
+  local n = api.nest_get(nest)
+  local all = {}
+  for _, m in ipairs(n.marks) do
+    all[#all + 1] = m
+  end
+  for _, m in ipairs(n.regions) do
+    all[#all + 1] = m
+  end
+  table.sort(all, function(a, b) return a.beat < b.beat end)
+  for _, m in ipairs(all) do
     out[#out + 1] = string.format("%s@%g%s", m.name, m.beat, m.length and ("+" .. m.length) or "")
   end
   return table.concat(out, " ")
@@ -659,6 +668,8 @@ test(
   "znar in Bridge, <Space>zw: blocks on the rows, the same render to the bit, its meter, the markers inside moved in; u",
   function()
     local t = bridge()
+    paw.harmony.set_key("D minor", 24)
+    api.undo_checkpoint()
     local before, heard = project_text(), sound(0, 48)
     keys("6|")
     keys("znar")
@@ -679,6 +690,9 @@ test(
     eq(sound(0, 48) == heard, true, "the render is the same to the bit")
     eq(n.meter.mode .. " " .. n.meter.changes[1].num .. "/" .. n.meter.changes[1].den, "own 6/8", "the meter of Bridge")
     eq(nest_markers(nest), "Hit@4 Fill@12+4", "the marker and the region inside moved in")
+    local moved = api.nest_get(nest).key_changes
+    eq(#moved .. " " .. moved[1].key .. "@" .. moved[1].beat, "1 D minor@8", "the key change inside moved in")
+    eq(#paw.harmony.key_changes(), 0, "and left the song")
     eq(regions(), "Bridge@16+18", "the region of the view stayed in the song")
     eq(
       paw.ui.message.text:find("nested 2 parts, bars 5-10, as Bridge (6/8)", 1, true) ~= nil,
@@ -692,6 +706,8 @@ test(
 
 test("<Space>zw then <Space>zp gives the same project, ids aside", function()
   local t = bridge()
+  paw.harmony.set_key("D minor", 24)
+  api.undo_checkpoint()
   local before = canonical()
   keys("6|")
   keys("znar")
@@ -707,6 +723,8 @@ test(
   ":export project in a view writes it as a project that opens alone and sounds the same, the song as it was; :scope.write takes a name only",
   function()
     bridge()
+    paw.harmony.set_key("D minor", 24)
+    api.undo_checkpoint()
     local home = T.home()
     local before, step, heard = project_text(), step_name(), sound(16, 34)
     keys("6|")
@@ -743,6 +761,9 @@ test(
     eq(api.device_get(api.part_get(api.part_list()[1]).devices[1]).kind, "synth", "with their devices")
     eq(signatures(), "0:6/8", "the meter of the view's time")
     eq(regions(), "Bridge@0+18 Fill@12+4", "its regions, from beat 0")
+    eq(paw.markers.find("Hit").beat, 4, "its marker, from beat 0")
+    local changes = paw.harmony.key_changes()
+    eq(#changes .. " " .. changes[1].key .. "@" .. changes[1].beat, "1 D minor@8", "its key change, from beat 0")
     eq(apart(sound(0, 18), heard) <= 1, true, "the same render as the view in the song")
   end
 )
@@ -1211,7 +1232,8 @@ test(":scope.write! of a group with no time leaves every marker and region in th
   said("made the subproject ⧉Keys2 from Piano and Pad, bars 1-6")
   eq(paw.ui.message.text:find("moved in", 1, true), nil, "no marker moved in: " .. paw.ui.message.text)
   eq(regions(), "Intro@0+8 Verse@8+8 Chorus@16+8", "the song keeps its regions")
-  eq(api.nest_get(api.nest_list()[1]).meta.markers, nil, "the subproject has none")
+  local made = api.nest_get(api.nest_list()[1])
+  eq(#made.marks + #made.regions + #made.key_changes, 0, "the subproject has none")
 end)
 
 test(
