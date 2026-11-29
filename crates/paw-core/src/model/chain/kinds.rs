@@ -28,14 +28,14 @@ pub type ModulatorKind = KindId<ModulatorFamily>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuiltinModulator {
     /// A wave: `rate` (Hz) or `sync` (a note value, as `1/4`), `shape`
-    /// (sine, triangle, square, saw, random) and `phase` (%).
+    /// (sine, triangle, square, saw) and `phase` (%).
     Lfo,
     /// The level of the input of its split: `attack` and `release` (ms).
     Follower,
     /// A value of the notes and controllers that come into the chain:
     /// `source` (velocity, key, cc, pressure, bend) and `cc` (0 to 127).
     Midi,
-    /// A new random value at `rate` (Hz), held, and glided by `smooth` (%).
+    /// A new random value at `rate` (Hz), held, and glided by `smooth` (0 to 1).
     Random,
 }
 

@@ -125,13 +125,21 @@ paw measures loudness only where you need it, because it costs work while the so
 | `:mod` | Lists the macros and the modulators of the chain with their values, their container and their links. The one you choose asks for its new values as `key=value` words, as in `rate=2 shape=saw`. A macro takes `value=50`, in percent. |
 | `:mod <kind> [words]` | Adds a modulator of the kind to the container: `:mod lfo 1/4`, `:mod random 4`, `:mod follower`, `:mod midi velocity`. The [modulators](#modulators) table gives the values of each kind. |
 | `:mod link <param> [depth]` | Links the first source of the container to a parameter of the device, with a depth in percent (100 if not given). |
-| `:mod.bake [from to]` | Writes each link of the device into an automation lane of its parameter, from beat `from` to beat `to` (the loop if not given), and removes the link. A follower and a MIDI source move with what plays, so they have no lane to write. |
+| `:mod.bake [from to]` | Writes each link of the device into an automation lane of its parameter, from beat `from` to beat `to` (the loop if not given), and removes the link, as one undo step. The link adds to what the lane plays, or to the value of the parameter when it has no lane, so the lane sounds as the link did, and two links on one parameter bake to their sum. Points of the lane outside the stretch stay. A lane that is off is refused, and so are a follower and a MIDI source, which move with what plays and have no lane to write. |
 
 Under the graph, the row `~ mods` names each macro and modulator of the chain with its value, as in `~ mods  Drive 50 % · lfo 1/4`. A folded split says how many modulators it holds, as in `~2 mods`.
 
 ### Modulators
 
-A modulator moves the parameters that it links by itself, while the song plays. A link adds the value of its source, times its depth, to the value of the parameter, and the depth is a share of the range of the parameter, from -100 % to 100 %. Two links on one parameter add up. A plugin that takes a modulation of a parameter gets the sum as a modulation, so its own value stays as it was. A modulator that no link reads costs nothing.
+A modulator moves the parameters that it links by itself, while the song plays. A link adds the value of its source, times its depth, to the value of the parameter, and the depth is a share of the range of the parameter, from -100 % to 100 %. Two links on one parameter add up, and the sum stays in the range of the parameter. A modulator that no link reads costs nothing.
+
+The value that a link adds to is the value of the parameter, or the value of its automation lane while the lane plays. The lane sets that value, and the link moves the parameter around it.
+
+A plugin that takes a modulation of a parameter gets the sum as a modulation, in the units of the parameter, and keeps its own value of the parameter. The plugin keeps the sum in the range of the parameter itself.
+
+When a chain gets its first link, or loses its last one, it fades over 5 ms to the new sound. A link from a follower can make the same fade. Other changes of links and depths go on with no fade, and each LFO and random source keeps its place.
+
+The second variant of `\a` keeps the parameters of the devices, but not the values of the macros and the modulators.
 
 | Kind | Values | Defaults |
 | --- | --- | --- |
@@ -156,7 +164,7 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `w` `b` | Go to the next and the previous device. |
 | `e` | Goes to the last parameter of the device. |
 | `gg` `G` | Go to the first and the last row. |
-| `+` `-` | Change the parameter by 1/100 of its range (`10+`, `5 Ctrl-x`). On the row of a device, change its wet mix. On a link, change its depth by 5 %. On an LFO or a random modulator, change its rate, and on a follower its release. |
+| `+` `-` | Change the parameter by 1/100 of its range (`10+`, `5 Ctrl-x`). On the row of a device, change its wet mix. On a macro, change its value by 1 %, and on a link its depth by 1 %. On an LFO or a random modulator, change its rate by 0.1, and on a follower its release by 10 ms. An LFO with a `sync` keeps its rate, and `:mod` edits it. A count multiplies each step. |
 | `c` | Types the value of the parameter in its own unit. A choice takes its name. `-6` is the value -6. `+=2` and `-=3` step from the value. |
 | `x` | Sets the parameter to its default. On the row of a device, removes the device. |
 | `Enter`, `gC` | Open the curve of the parameter in the [curve editor](curve-editor.md). On the row of a device, `Enter` shows the window of the device. |

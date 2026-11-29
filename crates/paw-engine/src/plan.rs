@@ -539,11 +539,9 @@ impl GraphPlan {
         for (new, old) in self.windows.iter_mut().zip(old.windows.iter()) {
             *new = *old;
         }
-        if self.mods.len() == old.mods.len() {
-            for (new, old) in self.mods.iter_mut().zip(old.mods.iter()) {
-                if new.same_kind(old) {
-                    new.adopt(old);
-                }
+        for new in self.mods.iter_mut() {
+            if let Some(old) = old.mods.iter().find(|old| new.same_kind(old)) {
+                new.adopt(old);
             }
         }
     }
@@ -935,6 +933,23 @@ mod tests {
             reading = w.add_silence(480, &spec);
         }
         assert_eq!(reading, LOUDNESS_FLOOR, "3 s of silence reads the floor");
+    }
+
+    #[test]
+    fn a_new_source_leaves_the_state_of_each_running_source_as_it_was() {
+        use modulation::{LfoShape, ModLink, Source};
+        let lfo = Modulation { tag: 9, source: Source::Lfo { rate: 1.0, sync: None, shape: LfoShape::Sine, phase: 0.0 }, hears: None };
+        let lfo_link = |source| ModLink { source, device: DeviceSlot(1), param: 0, depth: 1.0 };
+        let nodes = vec![device(1)];
+        let mut old = compile(&Tree { nodes: nodes.clone(), mods: vec![lfo.clone()], links: vec![lfo_link(0)] }, 48000.0);
+        old.mods[0].free = 0.3;
+        old.mods[0].value = 0.7;
+        let macro_ = Modulation { tag: 5, source: Source::Macro { value: 0.5 }, hears: None };
+        let tree = Tree { nodes, mods: vec![macro_, lfo], links: vec![ModLink { depth: 0.5, ..lfo_link(0) }, lfo_link(1)] };
+        let mut new = compile(&tree, 48000.0);
+        assert!(new.same_shape(&old), "a second link keeps the shape of the plan");
+        new.adopt(&mut old);
+        assert_eq!((new.mods[1].free, new.mods[1].value), (0.3, 0.7), "the LFO goes on from where it was");
     }
 
     #[test]

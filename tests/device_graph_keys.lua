@@ -984,7 +984,6 @@ test(":mod adds an LFO, gm links it, ] in the inspector deepens the link, and :m
   paw.ui.focus("inspector")
   keys("ggj")
   keys("]")
-  T.advance(paw.opt.timeoutlen + 1)
   T.near(root_of(t).links[1].depth, 0.30, 1e-9, "] on the row of the parameter deepens its one link by 5 %")
   keys("u")
   T.near(root_of(t).links[1].depth, 0.25, 1e-9, "one u takes the depth back")
@@ -1073,4 +1072,55 @@ test("gM on a parameter in the inspector makes it a macro of the chain, linked i
   eq({ root.macros[1].name, root.links[1].param, root.links[1].depth }, { p.name, p.key, 1 }, "a macro of the parameter")
   keys("u")
   eq(#((root_of(t) or {}).macros or {}), 0, "one u takes the macro and its link back")
+end)
+
+--- A part with a saturation whose drive (0 to 36 dB) is 6 dB, an LFO on a
+--- quarter note in its chain, and the ids: the part, the device, the LFO.
+local function drive_with_lfo(name)
+  local t = part_with(name, { "saturation" })
+  local h = { part = t.id }
+  local device = api.part_get(t.id).devices[1]
+  api.device_set_param(device, "drive", 6)
+  local lfo = api.chain_modulator_add(h, nil, "lfo", { values = { sync = "1/4" } })
+  return t, device, lfo
+end
+
+--- The values of the lane `lane` at the beats `beats`, at 64 points a beat.
+local function lane_at(lane, beats)
+  local points, out = api.lane_points(lane), {}
+  for i, beat in ipairs(beats) do
+    local point = points[beat * 64 + 1]
+    eq(point[1], beat, "a point at beat " .. beat)
+    out[i] = math.floor(point[2] * 1000 + 0.5) / 1000
+  end
+  return out
+end
+
+test(":mod.bake adds the link to what the lane of the parameter plays, as the song does", function()
+  T.start()
+  local t, device, lfo = drive_with_lfo("Lead")
+  api.lane_add(t.id, { target = "param", device = device, param = "drive", points = { { 0, 6 }, { 8, 22 } } })
+  api.chain_link({ part = t.id }, lfo, device, "drive", 0.25)
+  open(t)
+  keys(":mod.bake 0 4<CR>")
+  local lane = api.lane_list(t.id)[1].id
+  eq(lane_at(lane, { 0.25, 0.75, 1.25, 4 }), { 15.5, 0, 17.5, 14 }, "the lane, 2 dB a beat up from 6 dB, plus 9 dB of LFO")
+  T.near(api.lane_points(lane)[#api.lane_points(lane)][2], 22, 1e-9, "and its last point stays")
+end)
+
+test(":mod.bake of two sources on one parameter writes their sum, and one u takes back a bake of two links", function()
+  T.start()
+  local t, device, lfo = drive_with_lfo("Pad")
+  local h = { part = t.id }
+  local macro = api.chain_macro_add(h, nil, "Drive")
+  api.chain_set(h, macro, { value = 0.5 })
+  api.chain_link(h, macro, device, "drive", 0.2)
+  api.chain_link(h, lfo, device, "drive", 0.25)
+  open(t)
+  keys(":mod.bake 0 4<CR>")
+  eq(message(), "baked 2 links of Saturation into lanes", ":mod.bake says what it wrote")
+  local lane = api.lane_list(t.id)[1].id
+  eq(lane_at(lane, { 0, 0.25, 0.5 }), { 9.6, 18.6, 9.6 }, "6 dB, plus 3.6 dB of the macro, plus 9 dB of LFO at its top")
+  keys("u")
+  eq({ #root_of(t).links, #api.lane_list(t.id), api.device_get(device).params.drive }, { 2, 0, 6 }, "one u brings both links back")
 end)

@@ -501,7 +501,9 @@ impl Project {
         let (made, devices) = def.instance(instance, Some((here, &t.devices)), old, new_id);
         let gone: HashSet<u64> = here.devices().into_iter().map(DeviceId::get).collect();
         *self.owned_split_mut(owner, split)? = made;
-        put_devices(self.owner_mut(owner).context("no owner")?, &gone, devices);
+        let t = self.owner_mut(owner).context("no owner")?;
+        put_devices(t, &gone, devices);
+        t.drop_lanes_of_gone_macros();
         Ok(())
     }
 

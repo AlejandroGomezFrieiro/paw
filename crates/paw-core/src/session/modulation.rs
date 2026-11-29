@@ -18,7 +18,9 @@ const MOST_POINTS: u32 = 20_000;
 impl Session {
     /// Write the link of `source` to `param` of `device` into the lane of
     /// the parameter from beat `from` to beat `to`, and remove the link,
-    /// as one undo step. The points of the lane outside the stretch stay.
+    /// as one undo step. The link adds to what the lane plays, as it does
+    /// while the song plays, or to the value of the parameter when it has
+    /// no lane. The points of the lane outside the stretch stay.
     pub(crate) fn mod_bake(
         &mut self,
         owner: OwnerRef,
@@ -60,28 +62,39 @@ impl Session {
         let base = set.unwrap_or(f64::from(info.default));
         let depth = link.depth * (max - min);
         let tempo = self.doc.project.tempo_map().clone();
-        let value = |beat: f64| -> f64 {
-            let at = f64::from(match &rule {
+        let target = Target::Param { device: device.get(), param: key.to_string() };
+        let lane = part.lanes.iter().find(|l| l.target == target).cloned();
+        if lane.as_ref().is_some_and(|l| !l.enabled) {
+            bail!("the lane of `{param}` is off: turn it on or remove it, then bake");
+        }
+        let offset = |beat: f64| -> f64 {
+            depth * f64::from(match &rule {
                 Source::Macro { value } => *value,
                 Source::Lfo { rate, sync, shape, phase } => {
                     lfo_value(*shape, lfo_phase(*rate, *sync, *phase, beat, tempo.seconds(beat)))
                 }
                 Source::Random { rate, seed, .. } => random_at(*seed, tempo.seconds(beat), *rate),
                 Source::Follower { .. } | Source::Midi(_) => 0.0,
-            });
-            (base + depth * at).clamp(min.min(max), max.max(min))
+            })
         };
+        let clamp = |v: f64| v.clamp(min.min(max), max.max(min));
         let steps = match rule {
             Source::Macro { .. } => 1.0,
             _ => ((to - from) * POINTS_PER_BEAT).ceil().min(f64::from(MOST_POINTS)),
         };
-        let baked: Vec<(f64, f64)> = (0..=MOST_POINTS)
-            .map(f64::from)
-            .take_while(|&i| i <= steps)
-            .map(|i| from + (to - from) * i / steps)
-            .map(|b| (b, value(b)))
-            .collect();
-        let target = Target::Param { device: device.get(), param: key.to_string() };
+        let grid = (0..=MOST_POINTS).map(f64::from).take_while(|&i| i <= steps).map(|i| from + (to - from) * i / steps);
+        let mut baked: Vec<(f64, f64)> = match &lane {
+            Some(lane) => {
+                let corners: Vec<(f64, f64)> =
+                    lane.played().iter().copied().filter(|&(b, _)| b > from && b < to).collect();
+                grid.map(|b| (b, lane.value_at(b))).chain(corners).collect()
+            }
+            None => grid.map(|b| (b, base)).collect(),
+        };
+        baked.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for point in &mut baked {
+            point.1 = clamp(point.1 + offset(point.0));
+        }
         let new_id = self.doc.new_id();
         self.doc.edit(|p| {
             let params = &mut p.device_in(device.get())?.params;

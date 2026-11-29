@@ -208,7 +208,7 @@ pub(crate) struct ModState {
     pub(crate) source: Source,
     /// The cycles of a free LFO, or the seconds of a free random source,
     /// while the song does not play.
-    free: f64,
+    pub(crate) free: f64,
     /// The level of a follower, or the glided value of a random source.
     level: f32,
     /// The last value that a MIDI source read.
@@ -308,8 +308,15 @@ impl ModState {
         let time = if peak > self.level { attack } else { release };
         let k = if time <= 0.0 { 1.0 } else { 1.0 - (-seconds / time).exp() };
         self.level += (peak - self.level) * k;
+        if self.level < SILENT {
+            self.level = 0.0;
+        }
     }
 }
+
+/// The level under which a follower is at rest: 0, so that its level
+/// never becomes a denormal number in a long silence.
+const SILENT: f32 = 1e-20;
 
 /// What a MIDI source of kind `which` reads from `kind`, if it reads it.
 fn midi_value(which: MidiSource, kind: &EventKind) -> Option<f32> {
@@ -358,6 +365,10 @@ mod tests {
             f.hear(&[0.0; 480], &[0.0; 480], 48000.0);
         }
         assert!(f.level < 0.01, "a second of silence takes it down: {}", f.level);
+        for _ in 0..800 {
+            f.hear(&[0.0; 480], &[0.0; 480], 48000.0);
+        }
+        assert_eq!(f.level.to_bits(), 0, "a long silence takes it to 0, not to a denormal number");
     }
 
     #[test]
