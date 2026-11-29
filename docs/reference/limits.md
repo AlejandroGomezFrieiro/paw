@@ -36,6 +36,8 @@ The limits page lists what paw does not do, and the known limits of what it does
   - The `tonal` method blurs two tones closer than about 40 Hz under
     500 Hz, or closer than about 150 Hz above it. It adds roughness
     between them, and their beat slows down or speeds up with the stretch.
+    For about a quarter of a second before and after each onset, it blurs
+    tones closer than about 150 Hz at any height.
   - Under 500 Hz, the `tonal` method can make a vibrato up to a third
     deeper or a quarter shallower.
   - A looped clip that follows the tempo stretches evenly. paw does not

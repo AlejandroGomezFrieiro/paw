@@ -86,6 +86,18 @@
 //! under the crossover comes out up to a third deeper or a quarter
 //! shallower. Tones closer than about 40 Hz under the crossover, or about
 //! 150 Hz over it, still blur.
+//!
+//! The long frame reaches 85 ms either side, past the hold of an onset,
+//! which is half a short frame. A long frame centred before the hold is
+//! still stretched, and puts the attack up to half its length early: a
+//! pre-echo of the low band, -27 dB at 80 frames before a click. So while
+//! the long frame reaches an onset, the short frame takes the whole low
+//! band, and the attack comes out of the hold as it went in. Over one long
+//! frame either side, the long frame takes the low band back. Its phases
+//! follow those of the short frame meanwhile, so the two frames add up in
+//! phase, and the low band is divided by the sum of its windows, which do
+//! not add up to 1 while the share moves (see [`Bands`]). Close tones blur
+//! for about a quarter of a second either side of each onset.
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
@@ -338,19 +350,84 @@ impl Ola {
 
     /// Hand on everything before output frame `to`.
     fn emit(&mut self, to: i64, out: &mut Out) -> Result<()> {
-        let to = (to.max(0) as usize).min(self.length);
-        if to <= self.base {
-            return Ok(());
+        let n = self.ready(to);
+        if n > 0 {
+            out.push(&self.acc[0][..n], &self.acc[1][..n])?;
+            self.consume(n);
         }
-        let n = to - self.base;
+        Ok(())
+    }
+
+    /// How many frames of `acc` come before output frame `to`, with `acc`
+    /// made at least that long.
+    fn ready(&mut self, to: i64) -> usize {
+        let to = (to.max(0) as usize).min(self.length);
+        let n = to.saturating_sub(self.base);
         if self.acc[0].len() < n {
             self.acc[0].resize(n, 0.0);
             self.acc[1].resize(n, 0.0);
         }
-        out.push(&self.acc[0][..n], &self.acc[1][..n])?;
+        n
+    }
+
+    /// Drops the first `n` frames of `acc`, once they are handed on.
+    fn consume(&mut self, n: usize) {
         self.acc[0].drain(..n);
         self.acc[1].drain(..n);
-        self.base = to;
+        self.base += n;
+    }
+}
+
+/// The overlap-add of the vocoder in two bands. In the high band only the
+/// short frame sounds. Near an onset, the short frame and the long frame
+/// share the low band (see [`short_shares`]), and the windows of the two
+/// frames do not add up to 1 while the share moves from one to the other.
+/// So the low band is divided by the sum of its windows, and keeps its
+/// level.
+struct Bands {
+    high: Ola,
+    low: Ola,
+    /// The sum of the windows over the low band, in both channels.
+    windows: Ola,
+}
+
+impl Bands {
+    fn new(length: usize) -> Self {
+        Self {
+            high: Ola::new(length),
+            low: Ola::new(length),
+            windows: Ola::new(length),
+        }
+    }
+
+    /// Adds the frame that `resolution` made last to the low band, from
+    /// output frame `at`, with `share` of the low band.
+    fn add_low(&mut self, at: i64, resolution: &Resolution, share: f32) {
+        self.low.add(at, resolution.output(), resolution.scale);
+        self.windows.add(at, [&resolution.squared, &resolution.squared], share);
+    }
+
+    /// Hand on everything before output frame `to`.
+    fn emit(&mut self, to: i64, out: &mut Out) -> Result<()> {
+        let n = self.high.ready(to);
+        if n == 0 {
+            return Ok(());
+        }
+        self.low.ready(to);
+        self.windows.ready(to);
+        for c in 0..2 {
+            for ((high, low), sum) in self.high.acc[c][..n]
+                .iter_mut()
+                .zip(&self.low.acc[c][..n])
+                .zip(&self.windows.acc[c][..n])
+            {
+                *high += if *sum > f32::EPSILON { low / sum } else { *low };
+            }
+        }
+        out.push(&self.high.acc[0][..n], &self.high.acc[1][..n])?;
+        self.high.consume(n);
+        self.low.consume(n);
+        self.windows.consume(n);
         Ok(())
     }
 }
@@ -606,7 +683,8 @@ impl Holds {
 /// and a long one for the low band ([`Resolution`]). Both read the input at
 /// the same place, move on by the same hop, and start their phases again
 /// at the same frames, so that a partial in the band where they cross comes
-/// out with one phase from both. Frame `m` is centred at output frame
+/// out with one phase from both. Near an onset the short frame takes the
+/// low band too (see [`short_shares`]). Frame `m` is centred at output frame
 /// `m * hop + hop - long / 2`, so that the first output frames have every
 /// frame over them that later ones have.
 fn vocoder(
@@ -623,29 +701,29 @@ fn vocoder(
     let hop = short / 8;
     let mut planner = RealFftPlanner::<f32>::new();
     let mut resolutions = [
-        Resolution::new(&mut planner, short, hop, rate, |f| 1.0 - long_share(f), formants),
-        Resolution::new(&mut planner, long, hop, rate, long_share, formants),
+        Resolution::new(&mut planner, short, hop, rate, formants),
+        Resolution::new(&mut planner, long, hop, rate, formants),
     ];
     let mono = mid(input);
     let onsets = onsets(&mono, rate);
     let mut next_onset = 0;
     let holds = Holds::new(map, &onsets, (short / 2 + 1) as f64, length as f64);
     let mut last_hold = None;
-    let mut ola = Ola::new(length);
+    let mut bands = Bands::new(length);
     let mut last_centre: Option<i64> = None;
     let mut last_onset_centre = f64::NEG_INFINITY;
     let reach = (long / 2) as i64;
+    let synthesis_centres: Vec<i64> = (0..)
+        .map(|m| m * hop as i64 + hop as i64 - reach)
+        .take_while(|c| c - reach < length as i64)
+        .collect();
+    let centres: Vec<f64> = synthesis_centres.iter().map(|&c| holds.inverse(c as f64)).collect();
+    let shares = short_shares(&centres, &onsets, reach as f64, long / hop);
 
-    let mut m: i64 = 0;
-    loop {
-        let synthesis_centre = m * hop as i64 + hop as i64 - reach;
-        if synthesis_centre - reach >= length as i64 {
-            break;
-        }
+    for (m, (&synthesis_centre, &centre)) in synthesis_centres.iter().zip(&centres).enumerate() {
         if m % 64 == 0 && cancel.load(Ordering::Relaxed) {
             bail!("cancelled");
         }
-        let centre = holds.inverse(synthesis_centre as f64);
         let a_centre = centre.round() as i64;
         let a_hop = last_centre.map(|c| (a_centre - c) as f64);
         let hold = holds.at(synthesis_centre as f64);
@@ -657,19 +735,29 @@ fn vocoder(
         }
         last_onset_centre = centre;
         let advance = a_hop.filter(|_| !reset);
+        let near = shares[m];
 
         for resolution in &mut resolutions {
-            let (half, scale) = ((resolution.n / 2) as i64, resolution.scale);
-            resolution.analyse(input, a_centre - half)?;
+            resolution.analyse(input, a_centre - (resolution.n / 2) as i64)?;
             resolution.advance(advance, hop as f64);
-            let frame = resolution.synthesize()?;
-            ola.add(synthesis_centre - half, frame, scale);
+        }
+        let [short_frame, long_frame] = &mut resolutions;
+        let at = |n: usize| synthesis_centre - (n / 2) as i64;
+        short_frame.synthesize(|s| 1.0 - s)?;
+        bands.high.add(at(short), short_frame.output(), short_frame.scale);
+        if near > 0.0 {
+            long_frame.follow(short_frame);
+            short_frame.synthesize(|s| near * s)?;
+            bands.add_low(at(short), short_frame, near);
+        }
+        if near < 1.0 {
+            long_frame.synthesize(|s| (1.0 - near) * s)?;
+            bands.add_low(at(long), long_frame, 1.0 - near);
         }
         last_centre = Some(a_centre);
-        ola.emit(synthesis_centre + hop as i64 - reach, out)?;
-        m += 1;
+        bands.emit(synthesis_centre + hop as i64 - reach, out)?;
     }
-    ola.emit(length as i64, out)
+    bands.emit(length as i64, out)
 }
 
 /// The length of the short frame of the vocoder, in seconds: about 46 ms,
@@ -695,6 +783,42 @@ fn long_share(frequency: f64) -> f32 {
     (0.5 + 0.5 * (std::f64::consts::PI * t).cos()) as f32
 }
 
+/// How much of the low band the short frame takes from the long one, from
+/// 0 to 1, in each frame of input centre `centres`. The long frame reaches
+/// `reach` input frames to each side, so near an onset it would read the
+/// attack while the frame is still stretched, and put it up to half its
+/// length early, before the onset (pre-echo). So in each frame where the
+/// long frame reaches an onset, the short frame takes all of the low band,
+/// and in the hold (see [`Holds`]) the attack comes out as it went in.
+/// Over the `ramp` frames to each side, the long frame takes the low band
+/// back along a raised cosine.
+fn short_shares(centres: &[f64], onsets: &[usize], reach: f64, ramp: usize) -> Vec<f32> {
+    let mut next = 0;
+    let mut since = vec![usize::MAX; centres.len()];
+    let mut last = None;
+    for (m, &centre) in centres.iter().enumerate() {
+        while next < onsets.len() && (onsets[next] as f64) < centre - reach {
+            next += 1;
+        }
+        if onsets.get(next).is_some_and(|&o| (o as f64 - centre).abs() < reach) {
+            last = Some(m);
+        }
+        since[m] = last.map_or(usize::MAX, |l| m - l);
+    }
+    let mut until = usize::MAX;
+    for m in (0..centres.len()).rev() {
+        until = if since[m] == 0 { 0 } else { until.saturating_add(1) };
+        since[m] = since[m].min(until);
+    }
+    since
+        .iter()
+        .map(|&d| {
+            let t = (d as f64 / ramp as f64).min(1.0);
+            (0.5 + 0.5 * (std::f64::consts::PI * t).cos()) as f32
+        })
+        .collect()
+}
+
 /// One frame size of the vocoder: its window and transforms, the state that
 /// its phases carry from frame to frame, and the share of each bin that it
 /// gives the output.
@@ -706,6 +830,8 @@ struct Resolution {
     frame: Vec<f32>,
     /// The left and right spectra of the frame.
     spectra: [Vec<Complex<f32>>; 2],
+    /// The spectrum of a channel on its way to the output.
+    work: Vec<Complex<f32>>,
     outs: [Vec<f32>; 2],
     /// The magnitude and phase of each bin of the frame (see
     /// [`Self::analyse`]), the phase of the last frame, and the phase that
@@ -717,12 +843,16 @@ struct Resolution {
     peaks: Vec<usize>,
     /// The largest of `magnitude`.
     loudest: f32,
-    /// What each bin is multiplied by: its share of the output.
-    weight: Vec<f32>,
+    /// The share of the long frame at the frequency of each bin (see
+    /// [`long_share`]).
+    share: Vec<f32>,
     /// What the frames are scaled by in the overlap-add: Hann windows
     /// applied twice, one hop apart, add up to 3/8 of `n` over the hop, and
     /// the inverse transform scales by `n`.
     scale: f32,
+    /// The window applied twice, over that sum: what one frame adds to the
+    /// sum of the windows.
+    squared: Vec<f32>,
     envelope: Option<Envelope>,
 }
 
@@ -732,18 +862,20 @@ impl Resolution {
         n: usize,
         hop: usize,
         rate: u32,
-        share: impl Fn(f64) -> f32,
         formants: Option<f64>,
     ) -> Self {
         let bins = n / 2 + 1;
         let forward = planner.plan_fft_forward(n);
         let inverse = planner.plan_fft_inverse(n);
         let overlap = 3.0 * n as f32 / (8.0 * hop as f32);
+        let window = hann(n);
         Self {
             n,
-            window: hann(n),
+            squared: window.iter().map(|w| w * w / overlap).collect(),
+            window,
             frame: vec![0.0; n],
             spectra: std::array::from_fn(|_| forward.make_output_vec()),
+            work: forward.make_output_vec(),
             outs: [vec![0.0; n], vec![0.0; n]],
             magnitude: vec![0.0; bins],
             phase: vec![0.0; bins],
@@ -751,8 +883,8 @@ impl Resolution {
             synth: vec![0.0; bins],
             peaks: Vec::with_capacity(bins / 2),
             loudest: 0.0,
-            weight: (0..bins)
-                .map(|k| share(k as f64 * rate as f64 / n as f64))
+            share: (0..bins)
+                .map(|k| long_share(k as f64 * rate as f64 / n as f64))
                 .collect(),
             scale: 1.0 / (overlap * n as f32),
             envelope: formants.map(|shift| Envelope::new(planner, n, rate, shift)),
@@ -856,21 +988,35 @@ impl Resolution {
         }
     }
 
+    /// Turns the phase of each bin as far as `other` turns the phase of its
+    /// bin at the same frequency. Near an onset the long frame reads the
+    /// attack outside the hold, and the phase advance there gives wrong
+    /// frequencies, so it follows the short frame instead. The two frames
+    /// then come out with one phase for each partial where they are added.
+    fn follow(&mut self, other: &Self) {
+        let ratio = other.n as f64 / self.n as f64;
+        let last = other.synth.len() - 1;
+        for k in 0..self.synth.len() {
+            let j = ((k as f64 * ratio).round() as usize).min(last);
+            self.synth[k] = wrap(self.phase[k] + other.synth[j] - other.phase[j]);
+        }
+    }
+
     /// The frame of each channel with the phases moved to where
-    /// [`Self::advance`] put them, the bins weighted by their share, and
-    /// the window applied again.
-    fn synthesize(&mut self) -> Result<[&[f32]; 2]> {
+    /// [`Self::advance`] put them, each bin multiplied by `gain` of its
+    /// share of the long frame, and the window applied again.
+    fn synthesize(&mut self, gain: impl Fn(f32) -> f32) -> Result<()> {
         let gains = match &mut self.envelope {
             Some(envelope) => Some(envelope.gains(&self.magnitude)?),
             None => None,
         };
         let bins = self.magnitude.len();
         for c in 0..2 {
-            let spectrum = &mut self.spectra[c];
+            let spectrum = &mut self.work;
             for k in 0..bins {
                 let turn = self.synth[k] - self.phase[k];
-                let gain = self.weight[k] * gains.map_or(1.0, |g| g[k]);
-                spectrum[k] *= Complex::from_polar(gain, turn as f32);
+                let g = gain(self.share[k]) * gains.map_or(1.0, |g| g[k]);
+                spectrum[k] = self.spectra[c][k] * Complex::from_polar(g, turn as f32);
             }
             spectrum[0].im = 0.0;
             spectrum[bins - 1].im = 0.0;
@@ -881,7 +1027,12 @@ impl Resolution {
                 *x *= w;
             }
         }
-        Ok([&self.outs[0], &self.outs[1]])
+        Ok(())
+    }
+
+    /// The frame of each channel that [`Self::synthesize`] made last.
+    fn output(&self) -> [&[f32]; 2] {
+        [&self.outs[0], &self.outs[1]]
     }
 }
 
@@ -1523,6 +1674,59 @@ mod tests {
                 let out = stretched(&data, &Params::even(ratio, 0.0, mode)).unwrap();
                 let what = format!("{mode:?} x{ratio}");
                 assert_clicks(&out.channels[0], &at, |a| a as f64 * ratio, WHOLE, &what);
+            }
+        }
+    }
+
+    /// A click of half a millisecond has much of its power in the low band,
+    /// which the long frame of the vocoder holds away from onsets. Nothing
+    /// of it may come out before its sample, down to -60 dB: a waveform
+    /// shows the click where the clip says it is.
+    #[test]
+    fn a_long_click_in_silence_starts_on_its_sample_in_the_tonal_mode() {
+        let onset = 24_100;
+        let mut src = vec![0.0f32; RATE as usize * 4];
+        src[onset..onset + 24].fill(1.0);
+        let data = sound(src.clone(), src);
+        for ratio in [0.5, 1.5, 2.0, 3.0] {
+            let out = stretched(&data, &Params::even(ratio, 0.0, Mode::Tonal)).unwrap();
+            let first = out.channels[0].iter().position(|x| x.abs() > 1e-3).unwrap();
+            let off = first as f64 - onset as f64 * ratio;
+            assert!(
+                off.abs() <= CLICK_TOLERANCE,
+                "x{ratio}: the click starts {off} frames from its place"
+            );
+        }
+    }
+
+    /// Near an onset the short frame takes the low band from the long one
+    /// and gives it back: a low tone keeps its level through that, within
+    /// 0.1 dB in each pair of its periods away from the click.
+    #[test]
+    fn a_low_tone_keeps_its_level_around_an_onset() {
+        let amplitude = 0.5;
+        for freq in [110.0, 220.0] {
+            let mut src = sine(freq, 3.0, amplitude);
+            src[RATE as usize] += 0.9;
+            let data = sound(src.clone(), src);
+            let block = (2.0 * f64::from(RATE) / freq) as usize;
+            for ratio in [0.5, 2.0] {
+                let out = stretched(&data, &Params::even(ratio, 0.0, Mode::Tonal)).unwrap();
+                let place = (f64::from(RATE) * ratio) as usize;
+                let around = place - RATE as usize / 4..place + RATE as usize / 4;
+                for from in around.step_by(block) {
+                    if from + block > place - 300 && from < place + 300 {
+                        continue;
+                    }
+                    let s = &out.channels[0][from..from + block];
+                    let power = s.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / block as f64;
+                    let db = 10.0 * (2.0 * power / (amplitude * amplitude)).log10();
+                    assert!(
+                        db.abs() < 0.1,
+                        "{freq} Hz x{ratio}: {db:+.2} dB at {} frames from the click",
+                        from as i64 - place as i64
+                    );
+                }
             }
         }
     }

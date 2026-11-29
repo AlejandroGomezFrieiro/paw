@@ -28,7 +28,9 @@ paw has two methods, both written for paw in Rust
   minor triad at 220 Hz then keeps each of its tones when you stretch it.
   The long window follows fast changes less well, so a vibrato under
   500 Hz can come out up to a third deeper or a quarter shallower than it
-  was.
+  was. The long window would also hear an attack before its time, so for
+  about a quarter of a second around each onset `tonal` uses only the
+  short window, and the attack still lands on its sample.
 - `percussive` overlaps pieces of the file at their own speed (WSOLA). It
   puts each piece where it best continues the last piece, and it plays each
   onset one time, complete, at its position. It is good for drums and
