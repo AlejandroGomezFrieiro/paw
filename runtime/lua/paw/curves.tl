@@ -296,10 +296,11 @@ local function control_target(parts: Parts, uri: string): Target, string
       and (not from or c.start >= from - 1e-9)
       and (not to or c.start < to - 1e-9)
   end
+  local range: types.ControlRange = key and {from = from, to = to, key = key, type = kind, number = number}
   t.points = function(): {Point}
     local start = api.clip_get(parts.clip).start
     local out: {Point} = {}
-    for _, c in ipairs(api.clip_controls(parts.clip)) do
+    for _, c in ipairs(api.clip_controls(parts.clip, range)) do
       if mine(c) then
         out[#out + 1] = {beat = start + c.start, value = c.value, shape = "hold", tension = 0}
       end
@@ -317,9 +318,11 @@ local function control_target(parts: Parts, uri: string): Target, string
   t.write = function(points: {Point})
     local start = api.clip_get(parts.clip).start
     local list: {types.Control} = {}
-    for _, c in ipairs(api.clip_controls(parts.clip)) do
-      if not mine(c) then
-        list[#list + 1] = c
+    if not range then
+      for _, c in ipairs(api.clip_controls(parts.clip)) do
+        if not mine(c) then
+          list[#list + 1] = c
+        end
       end
     end
     for _, q in ipairs(points) do
@@ -339,7 +342,11 @@ local function control_target(parts: Parts, uri: string): Target, string
       }
     end
     table.sort(list, function(a: types.Control, b: types.Control): boolean return a.start < b.start end)
-    api.clip_set_controls(parts.clip, list)
+    if range then
+      api.clip_replace_controls(parts.clip, range, list)
+    else
+      api.clip_set_controls(parts.clip, list)
+    end
   end
   return t
 end

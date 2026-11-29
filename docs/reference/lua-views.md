@@ -410,7 +410,7 @@ The `help` field of a view names its topic for the bottom line.
 
 `paw.curves` reads and writes every curve the same way, by its address, and the points are `{ beat, value, shape, tension }`, in beats of the project.
 
-The addresses of curves are `paw://lane/9`, `paw://part/3/device/5/param/cutoff`, `paw://clip/7/control/cc/74`, `paw://clip/7/control/bend#key=60` and `paw://tempo`.
+The addresses of curves are `paw://lane/9`, `paw://part/3/device/5/param/cutoff`, `paw://clip/7/control/cc/74`, `paw://clip/7/control/bend#key=60` and `paw://tempo`. With `#key=`, the curve is the own moves of the note on that key. `&from=` and `&to=` add the start and the end of one note in beats of the clip, for example `paw://clip/7/control/bend#key=60&from=1&to=2`, and the curve then holds only the moves of that note. A bend of a note is in cents.
 
 ```lua
 local c = paw.curves.target("paw://lane/9")    -- nil and the reason, for other addresses

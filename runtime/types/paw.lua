@@ -8767,6 +8767,12 @@ function paw.roll_draw.active() end
 --- count times.
 function paw.roll_draw.again() end
 
+--- Every move of a clip, read from the kernel once for each change of its
+--- moves and kept. The list is shared: a caller does not change it.
+---@param clip any
+---@param info any
+function paw.roll_draw.all_controls(clip, info) end
+
 --- The next insert mode takes up the note under the cursor at its end, or
 --- starts a step on (`a`).
 function paw.roll_draw.append() end
@@ -11721,9 +11727,12 @@ function paw.api.clip_add_notes(id, notes) end
 function paw.api.clip_collect() end
 
 --- Controller, pitch wheel and pressure moves of a MIDI clip:
---- { start, type = "cc" | "bend" | "pressure", number, value }.
+--- { start, type = "cc" | "bend" | "pressure", number, value }. With a
+--- range `{ from, to, key, type, number }` (beats in the clip, `to` not
+--- included), only the moves in it.
 ---@param id integer
-function paw.api.clip_controls(id) end
+---@param range any
+function paw.api.clip_controls(id, range) end
 
 --- The content of a clip of a defined kind, as the project saves it:
 --- `{ type, version?, timeline?, offset?, data, media?, sound?, signals? }`.
@@ -11846,6 +11855,13 @@ function paw.api.clip_remove(id) end
 ---@param id integer
 ---@param count integer?
 function paw.api.clip_render(id, count) end
+
+--- Put `controls` in place of the moves of a MIDI clip in `range`
+--- (as `clip_controls` takes it), as one edit.
+---@param id integer
+---@param range any
+---@param controls any
+function paw.api.clip_replace_controls(id, range, controls) end
 
 --- Audio clip operations that leave the source file alone (session/clipops.rs).
 ---@param id integer

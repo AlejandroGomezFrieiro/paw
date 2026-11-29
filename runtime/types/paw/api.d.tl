@@ -58,7 +58,7 @@ local record api
    clip_add: function(part: integer, opts?: types.ClipOptions): integer
    clip_add_notes: function(id: integer, notes: {types.Note})
    clip_collect: function(): integer
-   clip_controls: function(id: integer): {types.Control}
+   clip_controls: function(id: integer, range?: types.ControlRange): {types.Control}
    clip_custom: function(id: integer): types.CustomContent
    clip_edit_add: function(id: integer, edit: types.AudioEdit): integer
    clip_edits: function(id: integer): {types.AudioEdit}
@@ -78,6 +78,7 @@ local record api
    clip_peaks: function(id: integer, n: integer, from?: number, to?: number): {types.Peak}
    clip_remove: function(id: integer)
    clip_render: function(id: integer, count?: integer): types.Rendered
+   clip_replace_controls: function(id: integer, range: types.ControlRange, controls: {types.Control})
    clip_reverse: function(id: integer): types.ClipEdits
    clip_set: function(id: integer, patch: types.ClipChanges)
    clip_set: function(id: integer, key: string, value: nil)

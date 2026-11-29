@@ -36,6 +36,7 @@ use crate::sync::ModelEvent;
 mod automation;
 mod carry;
 mod clips;
+pub(crate) mod controls;
 mod devices;
 mod chain;
 mod kinds;

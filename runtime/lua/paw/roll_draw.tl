@@ -197,6 +197,10 @@ local record M
   --- A clip's controller moves, none read when it has none. The keys of a
   --- note's own moves are at the pitches that the handle gives.
   controls_of: function(clip: objects.Clip): {types.Control}
+  --- Every move of a clip, read from the kernel once for each change of
+  --- its moves (its `control_stamp`) and kept: the list is shared, so a
+  --- caller does not change it. `info` is the clip as `clip:get()` gives it.
+  all_controls: function(clip: objects.Clip, info?: types.Clip): {types.Control}
   note_bends_of: function(clip: objects.Clip): {types.Control}
 end
 M.keys = registry.new(
@@ -291,8 +295,8 @@ end
 local function bend_in(controls: {types.Control}, pitch: integer, start: number, length: number): Bend
   local first: number
   local last: number
-  for _, c in ipairs(controls) do
-    if c.type == "bend" and c.key == pitch and c.start >= start - EPS and c.start < start + length - EPS then
+  for _, c in ipairs(note_data.own(controls, {pitch = pitch, start = start, length = length})) do
+    if c.type == "bend" then
       if not first and math.abs(c.value) > EPS then
         first = c.start
       end
@@ -315,7 +319,29 @@ local function controls_of(clip: objects.Clip): {types.Control}
   return clip:controls()
 end
 
+local kept_all: {string: {types.Control}} = {}
 local kept_bends: {string: {types.Control}} = {}
+
+local function kept_key(clip: objects.Clip, info: types.Clip): string
+  local shift = rawget(clip as {string: integer}, "shift") or 0
+  return clip.id .. ":" .. tostring(info.control_stamp) .. ":" .. shift
+end
+
+--- Every move of a clip, read from the kernel once for each change of its
+--- moves and kept. The list is shared: a caller does not change it.
+local function all_controls(clip: objects.Clip, info?: types.Clip): {types.Control}
+  info = info or clip:get()
+  if (info.control_count or 0) == 0 then
+    return {}
+  end
+  local key = kept_key(clip, info)
+  local list = kept_all[key]
+  if not list then
+    list = clip:controls()
+    kept_all = {[key] = list}
+  end
+  return list
+end
 
 --- The bends of single notes of a clip (the moves with a `key`), kept
 --- while the clip's `control_stamp` and the handle's transpose stay the
@@ -325,12 +351,11 @@ local function note_bends_of(clip: objects.Clip): {types.Control}
   if (info.control_count or 0) == 0 then
     return {}
   end
-  local shift = rawget(clip as {string: integer}, "shift") or 0
-  local key = clip.id .. ":" .. tostring(info.control_stamp) .. ":" .. shift
+  local key = kept_key(clip, info)
   local list = kept_bends[key]
   if not list then
     list = {}
-    for _, c in ipairs(clip:controls()) do
+    for _, c in ipairs(all_controls(clip, info)) do
       if c.type == "bend" and c.key then
         list[#list + 1] = c
       end
@@ -353,6 +378,7 @@ end
 
 M.controls_of = controls_of
 M.note_bends_of = note_bends_of
+M.all_controls = all_controls
 
 --- The note of a clip edited in the roll that `fits(start, finish)` on a
 --- pitch, in project beats, and its part. Notes the pencil holds are left out.

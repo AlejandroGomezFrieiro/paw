@@ -10,6 +10,7 @@ use std::rc::Rc;
 use mlua::{Lua, LuaSerdeExt, Table, Value as LuaValue};
 
 use crate::model::{ClipContent, Control, Id, Note, NoteAttr, Velocity};
+use crate::session::controls::ControlRange;
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
 
 use super::{LuaResult, Shared, from_lua, kind_data, options, patch, to_lua};
@@ -511,9 +512,29 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             sh.session.borrow_mut().doc.clip_set_notes(id, notes, true).lua()
         }
         // Controller, pitch wheel and pressure moves of a MIDI clip:
-        // { start, type = "cc" | "bend" | "pressure", number, value }.
+        // { start, type = "cc" | "bend" | "pressure", number, value }. With a
+        // range `{ from, to, key, type, number }` (beats in the clip, `to` not
+        // included), only the moves in it.
+        // @param range? types.ControlRange
         // @return {types.Control}
-        fn clip_controls(lua, sh, id => Id) { to_lua(lua, &sh.session.borrow().doc.clip_controls(id).lua()?) }
+        fn clip_controls(lua, sh, (id, range) => (Id, LuaValue)) {
+            let session = sh.session.borrow();
+            if range.is_nil() {
+                return to_lua(lua, &session.doc.clip_controls(id).lua()?);
+            }
+            let range: ControlRange = from_lua(lua, range)?;
+            to_lua(lua, &session.doc.clip_controls_in(id, &range).lua()?)
+        }
+        // Put `controls` in place of the moves of a MIDI clip in `range`
+        // (as `clip_controls` takes it), as one edit.
+        // @param range types.ControlRange
+        // @param controls {types.Control}
+        // @return nil
+        fn clip_replace_controls(lua, sh, (id, range, controls) => (Id, LuaValue, LuaValue)) {
+            let range: ControlRange = from_lua(lua, range)?;
+            let controls: Vec<Control> = from_lua(lua, controls)?;
+            sh.session.borrow_mut().doc.clip_replace_controls(id, &range, controls).lua()
+        }
         // @param controls {types.Control}
         // @return nil
         fn clip_set_controls(lua, sh, (id, controls) => (Id, LuaValue)) {

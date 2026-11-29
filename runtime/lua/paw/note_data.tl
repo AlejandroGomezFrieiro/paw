@@ -111,12 +111,32 @@ function M.owns(note: types.Note, c: types.Control): boolean
   return c.key == note.pitch and c.start >= note.start - EPS and c.start < note.start + note.length - EPS
 end
 
+--- The place of the first move of `controls` (in the order of their
+--- start) at `beat` or after it.
+local function first_at(controls: {types.Control}, beat: number): integer
+  local lo, hi = 1, #controls + 1
+  while lo < hi do
+    local mid = (lo + hi) // 2
+    if controls[mid].start < beat then
+      lo = mid + 1
+    else
+      hi = mid
+    end
+  end
+  return lo
+end
+
 --- The moves of a clip that belong to `note`, in the order they happen.
---- `controls` is the clip's list of moves.
+--- `controls` is a list of moves of the clip in the order of their start.
 function M.own(controls: {types.Control}, note: types.Note): {types.Control}
   local out: {types.Control} = {}
-  for _, c in ipairs(controls) do
-    if M.owns(note, c) then
+  local finish = note.start + note.length - EPS
+  for i = first_at(controls, note.start - EPS), #controls do
+    local c = controls[i]
+    if c.start >= finish then
+      break
+    end
+    if c.key == note.pitch then
       out[#out + 1] = c
     end
   end

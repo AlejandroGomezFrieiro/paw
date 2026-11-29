@@ -38,11 +38,12 @@ local CONTROL: {string: types.ControlType} = {pitch = "bend", touch = "pressure"
 --- The note under the cursor, its start in the beats of its own clip, its
 --- place there and its clip.
 function M.note_here(): types.Note, integer, Portion
-  local _, place, portion = view:note_at(view.pitch, view:beat())
+  local note, place, portion = view:note_at(view.pitch, view:beat())
   if not place then
     return nil
   end
-  return portion.clip:note(place), place, portion
+  note.start = note.start - portion.offset
+  return note, place, portion
 end
 
 --- True if the move `c` is a move of the lane `lane`.
@@ -457,40 +458,6 @@ end
 
 map("gX", focus_pitch_lane, {view = "pianoroll", desc = "Focus the pitch bend lane of the note under the cursor"})
 
---- The roll's note at `n` (the roll's beats), the cursor on its start.
-local function to(n: RollClips.Note, beat?: number)
-  view:set(n.pitch, beat or n.start)
-end
-
---- The next note after the note `of` (or after `beat` with none), or the
---- note before, in the order of their starts.
-local function next_note(dir: integer, beat: number, of: types.Note, portion: Portion): RollClips.Note
-  local notes = view:ordered()
-  local found: RollClips.Note
-  for i, n in ipairs(notes) do
-    if of and n.clip == portion.id and n.id == of.id then
-      return notes[i + dir]
-    end
-    if dir > 0 and not found and n.start > beat + EPS then
-      found = n
-    elseif dir < 0 and n.start < beat - EPS then
-      found = n
-    end
-  end
-  return found
-end
-
---- The moves of the note `n` of the roll that the focused lane shows.
-local function moves_of(lane: Lane, n: RollClips.Note): {types.Control}
-  for _, portion in ipairs(view:portions()) do
-    if portion.id == n.clip then
-      local own: types.Note = {start = n.start - portion.offset, length = n.length, pitch = n.pitch}
-      return moves(lane, own, portion)
-    end
-  end
-  return {}
-end
-
 local function focused_lane(): Lane
   local state = view:lanes(view:clip())
   return (lanes.focused(state))
@@ -523,13 +490,21 @@ local function by_move(dir: integer): contracts.KeyFn
       if target then
         view:set(view.pitch, target)
       else
-        local n = next_note(dir, beat, note, portion)
-        if not n then
+        if dir < 0 and note then
+          view:set(view.pitch, note.start + portion.offset)
+        end
+        local tick = view.tick
+        view:to_note(dir)
+        local next_one, _, there = M.note_here()
+        if view.tick == tick or not next_one then
+          view:set(view.pitch, beat)
           break
         end
-        local list = moves_of(lane, n)
+        local list = moves(lane, next_one, there)
         local first = dir > 0 and list[1] or list[#list]
-        to(n, first and first.start + n.offset or nil)
+        if first then
+          view:set(view.pitch, first.start + there.offset)
+        end
       end
     end
   end

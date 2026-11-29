@@ -73,7 +73,7 @@ pub(crate) fn carry(before: &Notes, after: &Notes, controls: &mut Vec<Control>) 
         };
         match now.get(&owner.id) {
             Some(note) => {
-                if note.start != owner.start || note.pitch != owner.pitch {
+                if (note.start - owner.start).abs() > EPS || note.pitch != owner.pitch {
                     c.start += note.start - owner.start;
                     c.key = Some(note.pitch);
                     changed = true;
