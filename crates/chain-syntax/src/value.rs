@@ -101,6 +101,11 @@ impl Unit {
     pub fn to_base(self, value: f64) -> f64 {
         scale(value, self.exponent())
     }
+
+    /// `value` in the base unit of its dimension, in this unit.
+    pub fn from_base(self, value: f64) -> f64 {
+        scale(value, -self.exponent())
+    }
 }
 
 impl Dimension {

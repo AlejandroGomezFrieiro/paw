@@ -83,7 +83,7 @@ impl Default for Header {
 pub struct Field {
     pub key: String,
     pub value: Value,
-    /// The place of the key, for a diagnostic.
+    /// The place of the field, from its key to the end of its value.
     pub span: Spanned,
 }
 

@@ -15,7 +15,7 @@ use crate::{Client, SCHEMA, URI};
 /// runs only on a text with no error of the grammar.
 const BAD: &str = "\
 chain 1
-compressor #1 ratio=4 thresh=-20dB
+compressor #1 ratio=3 thresh=-20dB
 saturation #2 drive=40dB curve=tube
 ";
 

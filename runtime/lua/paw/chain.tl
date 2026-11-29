@@ -15,8 +15,13 @@
 local api = require("paw.api")
 local registry = require("paw.registry")
 local type types = require("paw.types")
+local lint = require("paw.chain_lint")
 
 local record Chain
+  --- The lints of the chain language: `paw.chain.lint.add(code, check)`
+  --- adds one, and `paw.chain.lint.run(text)` gives the diagnostics of a
+  --- text.
+  lint: lint
   --- What shows the message of each edit. paw.chain is below the screen
   --- (tools/layers.txt): paw/init.lua sets this to `paw.notify`.
   say: function(message: string)
@@ -59,6 +64,7 @@ local record Chain
 end
 
 Chain.say = function(_: string) end
+Chain.lint = lint
 
 --- The handle of the chain of `owner`, which each other function of
 --- paw.chain takes: `{ part = id }` for the chain of a part. An error
@@ -440,6 +446,23 @@ end
 --- The linked racks of the project.
 function Chain.racks(): {types.RackDef}
   return api.rack_list()
+end
+
+--- The chain of the owner `h` as a text of the chain language: the
+--- inserts of its strip, each with its id, and the `rev` of the chain in
+--- the header.
+function Chain.text(h: types.ChainOwner): string
+  return api.chain_text(h)
+end
+
+--- Apply `text` to the chain of the owner `h` as one undo step, and say
+--- what changed. A text with an error, or with the `rev` of an older
+--- chain, changes nothing: `opts.force` applies over a newer chain, and
+--- `opts.dry_run` only says what would change.
+function Chain.apply(h: types.ChainOwner, text: string, opts?: types.ChainApplyOptions): types.ChainApplied
+  local applied = api.chain_apply(h, text, opts)
+  Chain.say(applied.message)
+  return applied
 end
 
 return Chain

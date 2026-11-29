@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use chain_syntax::{
-    CompletionKind, Severity, check_text, complete, definition, format, format_with, hover, parse,
+    CompletionKind, Severity, lint_text, complete, definition, format, format_with, hover, parse,
 };
 use lsp_server::{ErrorCode, Notification, Request, Response};
 use lsp_types::notification::{
@@ -138,11 +138,11 @@ impl Server {
     }
 
     /// The diagnostics of a text: those of the parser and, with a schema,
-    /// those of the check.
+    /// those of the check and the lints.
     fn diagnostics(&self, uri: Uri, version: Option<i32>) -> Notification {
         let text = self.texts.get(uri.as_str()).map_or("", String::as_str);
         let parsed = match &self.host.schema {
-            Some(schema) => check_text(text, schema, self.host.context.as_ref()),
+            Some(schema) => lint_text(text, schema, self.host.context.as_ref()),
             None => parse(text),
         };
         let list = parsed
@@ -153,6 +153,7 @@ impl Server {
                 severity: Some(match diagnostic.severity() {
                     Severity::Error => DiagnosticSeverity::ERROR,
                     Severity::Warning => DiagnosticSeverity::WARNING,
+                    Severity::Hint => DiagnosticSeverity::HINT,
                 }),
                 code: Some(NumberOrString::String(diagnostic.code.as_str().into())),
                 source: Some("chain".into()),

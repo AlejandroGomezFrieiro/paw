@@ -203,7 +203,7 @@ impl Document {
         candidate.fit_lanes(Some((&self.project.parts, &self.project.master)), &mut self.next_id);
     }
 
-    pub(super) fn new_id(&mut self) -> Id {
+    pub(crate) fn new_id(&mut self) -> Id {
         let id = self.next_id;
         self.next_id += 1;
         id

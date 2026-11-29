@@ -144,6 +144,23 @@ impl Document {
         result
     }
 
+    /// Put the chain, the new devices and the values of the devices of
+    /// `plan` (an apply of a chain text) on `owner`, in the one undo step
+    /// of the turn.
+    pub(crate) fn chain_replace(&mut self, owner: OwnerRef, plan: crate::chain_text::Plan) -> Result<()> {
+        let crate::chain_text::Plan { chain, added, params, .. } = plan;
+        self.chain_edit(owner, &[], false, |_, _| Ok(Edited { chain, added, out: () }))?;
+        if params.is_empty() {
+            return Ok(());
+        }
+        self.edit(|p| {
+            for (id, values) in params {
+                p.device_mut(id).with_context(|| format!("no device {id}"))?.params = values;
+            }
+            Ok(())
+        })
+    }
+
     /// Wrap the nodes `nodes` (one or more in a row of one branch, in any
     /// order) in a new split of `kind`. They go into its first branch.
     /// Gives the split's id.

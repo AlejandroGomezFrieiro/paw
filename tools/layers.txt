@@ -101,6 +101,7 @@ paw.controls
 paw.params
 paw.device_presets
 paw.fx
+paw.chain_lint
 paw.chain
 paw.midifile
 paw.formats

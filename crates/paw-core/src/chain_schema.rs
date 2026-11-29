@@ -7,7 +7,7 @@
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 #![expect(clippy::float_cmp, reason = "debt: pay down")]
 
-use chain_syntax::{Count, Kind, Param, ParamValue, Port, Schema, SplitKind, Stream, Unit};
+use chain_syntax::{Count, Kind, Param, ParamValue, Port, Schema, SplitKind, Stream, Trait, Unit};
 use paw_engine::{Category, DeviceFormat, DeviceInfo, ParamInfo};
 
 use crate::model::chain::{BuiltinSplit, KindSpec, SplitImpl, SplitKinds};
@@ -24,8 +24,13 @@ const OPEN_PREFIXES: [&str; 4] = ["clap:", "vst3:", "lv2:", "lua:"];
 /// The schema of the kinds of device that `session` has now, as JSON: what
 /// `paw chain schema` prints and `paw.api.chain_schema` gives.
 pub(crate) fn json(session: &crate::session::Session) -> String {
+    of(session).to_json()
+}
+
+/// The schema of the kinds of device that `session` has now.
+pub(crate) fn of(session: &crate::session::Session) -> Schema {
     let devices = session.registry.iter().map(|factory| factory.info());
-    schema(devices, session.doc.split_kinds(), session.doc.kinds.streams()).to_json()
+    schema(devices, session.doc.split_kinds(), session.doc.kinds.streams())
 }
 
 /// The schema of the kinds of device in `devices`, with the kinds of
@@ -59,8 +64,26 @@ fn device(info: &DeviceInfo) -> Kind {
         // An instrument plays the notes that come in; an effect has the
         // default ports, audio in and out.
         ports: (info.category == Category::Instrument).then(|| vec![port("notes", "midi", false), port("out", "audio", true)]),
+        traits: traits(&info.features),
         ..Kind::default()
     }
+}
+
+/// The traits of the lints for the features of a device: CLAP's words, and
+/// `lookahead` of paw's own effects.
+fn traits(features: &[String]) -> Vec<Trait> {
+    let mut traits: Vec<Trait> = features
+        .iter()
+        .filter_map(|feature| match feature.as_str() {
+            "gate" | "expander" => Some(Trait::Gate),
+            "distortion" => Some(Trait::Distortion),
+            "limiter" => Some(Trait::Limiter),
+            "lookahead" => Some(Trait::Lookahead),
+            _ => None,
+        })
+        .collect();
+    traits.dedup();
+    traits
 }
 
 /// A main port of `stream`: an output when `out`.
@@ -137,6 +160,7 @@ fn split(kind: &str, name: &str, spec: KindSpec) -> SplitKind {
         branches: Count { min: spec.min, max: spec.max },
         params: params_of::<params::Split>(),
         branch_params: params_of::<params::Branch>(),
+        sum: None,
     }
 }
 
@@ -145,7 +169,7 @@ fn builtin_split(builtin: BuiltinSplit) -> SplitKind {
     let spec = builtin.spec();
     match builtin {
         BuiltinSplit::Chain => split("rack", "Rack", spec),
-        BuiltinSplit::Layer => split("layer", "Layer", spec),
+        BuiltinSplit::Layer => SplitKind { sum: Some("gain".into()), ..split("layer", "Layer", spec) },
         BuiltinSplit::Band => {
             let mut band = split("band", "Band split", spec);
             band.params.push(Param {
