@@ -761,6 +761,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "chain-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chain-syntax",
+ "clap",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "chain-lsp"
 version = "0.1.0"
 dependencies = [

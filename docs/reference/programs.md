@@ -158,6 +158,22 @@ paw ctl --connect studio:7700 --token-file studio.token cmd transport.toggle
 
 The `initializationOptions` of the editor come before these options. Without a schema, the server checks only the grammar.
 
+## The chain command
+
+`chain` checks, lints and formats files of the [chain language](chain-language.md) against the schema of any host, with no host running. The [README of the crate](../../crates/chain-cli/README.md) gives each verb and option.
+
+| Use | Effect |
+| --- | --- |
+| `chain check <file> [options]` | Prints each error of the file. It ends with code 1 when the file has an error. |
+| `chain lint <file> [options]` | Prints each error, warning and hint, with the lints. It ends with code 1 when the file has an error or a warning. |
+| `chain fmt <file> [--check] [options]` | Prints the file in its one layout, or with `--check` fails when the file is not in it. |
+
+| Option | Effect |
+| --- | --- |
+| `--schema <file>` | The [schema](chain-schema.md) of the host, as a JSON file. Without it, `chain` reads the file that `CHAIN_SCHEMA` names. |
+| `--schema-command <command>` | A program and its arguments, in one word, that prints the schema, for example `"paw chain schema"`. |
+| `--json` | Prints the result as one JSON object, as `paw chain` does. |
+
 ## Environment variables
 
 | Variable | Effect |
