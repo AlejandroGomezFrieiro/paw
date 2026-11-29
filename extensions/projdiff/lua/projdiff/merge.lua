@@ -251,8 +251,8 @@ function merge(base, ours, theirs, path, ctx)
 end
 
 -- Ids that are the project's, one number for each subproject, part,
--- device, clip and lane, so that two sides adding different things may have
--- used the same one.
+-- device, clip, lane, clip lane and take, so that two sides adding different
+-- things may have used the same one.
 
 local function copy(v)
   if type(v) ~= "table" then return v end
@@ -279,9 +279,10 @@ local function remap_device(d, map)
   end
 end
 
---- A clip, and the subproject that it places with the part that it plays.
+--- A clip, its take, and the subproject that it places with the part that it plays.
 local function remap_clip(c, map)
   remap(c, "id", map)
+  remap(c, "take", map)
   local content = c.content
   if type(content) == "table" and content.kind == "nest" then
     remap(content, "nest", map)
@@ -292,6 +293,18 @@ end
 local function remap_lane(l, map)
   remap(l, "id", map)
   if l.target then remap(l.target, "device", map) end
+end
+
+--- A take of a clip lane.
+local function remap_take(take, map) remap(take, "id", map) end
+
+--- A clip lane, its takes and the take that plays.
+local function remap_clip_lane(l, map)
+  remap(l, "id", map)
+  remap(l, "active", map)
+  for _, take in ipairs(l.takes or {}) do
+    remap_take(take, map)
+  end
 end
 
 local function remap_part(t, map)
@@ -309,6 +322,9 @@ local function remap_part(t, map)
   end
   for _, l in ipairs(t.lanes or {}) do
     remap_lane(l, map)
+  end
+  for _, l in ipairs(t.clip_lanes or {}) do
+    remap_clip_lane(l, map)
   end
   for _, c in ipairs(t.cues or {}) do
     remap_clip(c, map)
@@ -340,6 +356,12 @@ local function things(project)
     end
     for _, l in ipairs(t.lanes or {}) do
       add(l, t.id, remap_lane)
+    end
+    for _, l in ipairs(t.clip_lanes or {}) do
+      add(l, t.id, remap_clip_lane)
+      for _, take in ipairs(l.takes or {}) do
+        add(take, l.id, remap_take)
+      end
     end
     for _, c in ipairs(t.cues or {}) do
       add(c, t.id, remap_clip)
