@@ -1201,6 +1201,22 @@ command(
   { desc = "Choose whose notes the piano roll shows behind its own, and which clips it edits together" }
 )
 command("roll.only", function() paw.roll_clips.only() end, { desc = "Edit the piano roll's active clip alone" })
+command("roll.rulerrows", function(ctx)
+  local rows = {}
+  for _, word in ipairs(ctx.args) do
+    for name in tostring(word):gmatch("[^,%s]+") do
+      rows[#rows + 1] = name
+    end
+  end
+  local ok, why = roll:set_rulerrows(rows)
+  if not ok then return paw.notify(why, "warn") end
+  paw.notify(
+    #rows > 0 and "the ruler of this window shows " .. table.concat(rows, ", ")
+      or "the ruler of this window shows the rows for its height"
+  )
+end, {
+  desc = "Set the rows of the ruler of this piano roll window: `roll.rulerrows bars chords`; none gives back the rows for its height",
+})
 -- Escape cancels and stays, as in every view: `<C-w>p` goes back to the
 -- window before, `<leader>vp` hides the roll.
 pmap("<Esc>", function()

@@ -51,8 +51,12 @@ local function list_of(set: {integer: boolean}): {integer}
   return out
 end
 
+--- The pitch whose row shows when the folds hide every row.
+local ALWAYS = 60
+
 --- The rows of a window with `folds` (nil: all open), the pitches with a
---- note in `used`.
+--- note in `used`. The list always has one row at least: when the folds
+--- hide every pitch, the row of C4 shows.
 function M.rows(folds: PitchFolds, used: {integer: boolean}): Rows
   local hidden = set_of(folds and folds.hidden)
   local bare = folds and folds.mode == "zM"
@@ -77,6 +81,10 @@ function M.rows(folds: PitchFolds, used: {integer: boolean}): Rows
         end
       end
     end
+  end
+  if #out.list == 0 then
+    out.list[1] = {pitch = ALWAYS, count = 1}
+    out.index[ALWAYS] = 1
   end
   return out
 end
@@ -166,7 +174,7 @@ function M.scale(used: {integer: boolean}, root: integer, steps: {integer}): Pit
 end
 
 --- `za` at `pitch`: a gap row opens; on an empty row, its run of empty rows
---- folds. Gives the new folds and what changed, or nil and why not.
+--- folds into a gap row, when the run is long enough for one. Gives the new folds and what changed, or nil and why not.
 function M.toggle(folds: PitchFolds, used: {integer: boolean}, pitch: integer): PitchFolds, string
   local hidden = set_of(folds and folds.hidden)
   local mode = folds and folds.mode or "fit"
@@ -187,6 +195,9 @@ function M.toggle(folds: PitchFolds, used: {integer: boolean}, pitch: integer): 
   end
   while bottom > 0 and not used[bottom - 1] and not hidden[bottom - 1] do
     bottom = bottom - 1
+  end
+  if top - bottom + 1 < GAP then
+    return nil, string.format("za folds a run of %d empty rows or more, and this run has %d", GAP, top - bottom + 1)
   end
   for q = bottom, top do
     hidden[q] = true

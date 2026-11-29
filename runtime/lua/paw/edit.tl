@@ -493,7 +493,7 @@ function A.quantize(region: Region)
       end
       api.clip_set(c.id, {start = timegrid.beat(start), length = timegrid.beat(finish - start)})
       if c.kind == "midi" then
-        local snap: transform.QuantizeOptions = {lines = note_lines, offset = timegrid.beat(start)}
+        local snap: transform.QuantizeOptions = {time_grid = note_lines, offset = timegrid.beat(start)}
         api.clip_set_notes(c.id, transform.quantize(api.clip_notes(c.id), snap))
       end
     end

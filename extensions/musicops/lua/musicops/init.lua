@@ -146,16 +146,20 @@ end
 --- line of a bar by that fraction of a step, up to half a step: 1/3 turns
 --- even eighths (grid 0.5) into triplet swing. `offset` is the start of the
 --- clip in the song, so that the lines are the song's. With `lengths` the
---- ends go to the lines too, each note one step long at least.
+--- ends go to the lines too, each note one step long at least. The kernel
+--- checks `grid`, `swing` and `strength` first, and a bad value gives its
+--- message.
 function M.quantize(notes, opts)
   opts = opts or {}
-  local lines = paw.timegrid.new({
-    setting = opts.grid or 0.25,
+  local grid, swing = opts.grid or 0.25, opts.swing or 0
+  paw.api.notes_quantize({ start = {}, length = {} }, { grid = grid, swing = swing, strength = opts.strength or 1 })
+  local time_grid = paw.timegrid.new({
+    setting = grid,
     meter = paw.timegrid.window({ bare = true }).meter,
-    swing = 50 + 50 * (opts.swing or 0),
+    swing = 50 + 50 * swing,
   })
   return finish(paw.notes.quantize(sorted(notes), {
-    lines = lines,
+    time_grid = time_grid,
     strength = opts.strength or 1,
     offset = opts.offset or 0,
     lengths = opts.lengths,

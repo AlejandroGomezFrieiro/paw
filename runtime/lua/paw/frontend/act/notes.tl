@@ -739,7 +739,7 @@ function A.quantize_notes(clip: integer, strength?: number): integer
   local map, chosen_count = chosen_map(clip)
   local some = chosen_count > 0
   local count = 0
-  local lines = host.roll():time_grid()
+  local time_grid = host.roll():time_grid()
   local after: {integer: {Wanted}} = {}
   for _, portion in ipairs(portions_for(clip)) do
     local notes, order = by_place(portion.clip)
@@ -755,7 +755,7 @@ function A.quantize_notes(clip: integer, strength?: number): integer
       picked[i] = notes[place]
     end
     local moved = transform.quantize(
-      picked, {lines = lines, strength = strength, offset = portion.start, within = portion.length}
+      picked, {time_grid = time_grid, strength = strength, offset = portion.start, within = portion.length}
     )
     for i, place in ipairs(places) do
       local n = moved[i]

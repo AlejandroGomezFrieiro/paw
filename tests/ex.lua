@@ -334,13 +334,13 @@ test("paw.notes.snap gives the start that paw.notes.quantize gives a note, on th
   local function lines(setting, swing) return paw.timegrid.new({ setting = setting, swing = swing }) end
   -- { start, options, the start on the grid }
   local cases = {
-    { 1.1, { lines = lines(0.25) }, 1 },
-    { 0.9, { lines = lines(0.25), offset = 0.1 }, 0.9 },
-    { 1.1, { lines = lines(0.25), strength = 0.5 }, 1.05 },
-    { 0.45, { lines = lines(0.5, 75) }, 0.75 },
-    { 3.95, { lines = lines(0.25), within = 4 }, 3.75 },
-    { -0.3, { lines = lines(0.25) }, 0 },
-    { 4.4, { lines = lines("1/4"), offset = 0.3 }, 4.7 },
+    { 1.1, { time_grid = lines(0.25) }, 1 },
+    { 0.9, { time_grid = lines(0.25), offset = 0.1 }, 0.9 },
+    { 1.1, { time_grid = lines(0.25), strength = 0.5 }, 1.05 },
+    { 0.45, { time_grid = lines(0.5, 75) }, 0.75 },
+    { 3.95, { time_grid = lines(0.25), within = 4 }, 3.75 },
+    { -0.3, { time_grid = lines(0.25) }, 0 },
+    { 4.4, { time_grid = lines("1/4"), offset = 0.3 }, 4.7 },
   }
   for _, case in ipairs(cases) do
     local start, opts, want = case[1], case[2], case[3]

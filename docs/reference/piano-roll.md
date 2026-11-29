@@ -55,9 +55,9 @@ The header names the fold, for example `fit, 2 gaps`, `zM` or `zK`. The folds an
 
 The first row is the header. It names the part and the clip (`Keys › verse`), and the fold. On the right it gives the note at the cursor, its place in bars and beats, its velocity, and the grid, for example `C3 1.1.00 v80 · 1/16`.
 
-Under the header is the ruler, with the bar numbers and the edges of the clips (`[` at a start, `]` at an end). In a window of 30 rows or more, the ruler has a second row with the key of the song at the left and the chords that sound, read over every pitched part. In a smaller window the chord names go on the row of the bars, where there is room. The chords show when `paw.opt.chords` asks for them.
+Under the header is the ruler, with the bar numbers and the edges of the clips (`[` at a start, `]` at an end). In a window of 30 rows or more, the ruler has a second row with the key of the song at the left and the chords that sound, read over every pitched part. In a smaller window the chord names go on the row of the bars, where there is room. The chords show when `paw.opt.chords` asks for them. `:roll.rulerrows` sets the rows of the ruler of one window, from the top, for example `:roll.rulerrows bars chords tempo`, and the window keeps them until you give `:roll.rulerrows` with no names.
 
-A window that is too small to show the grid, under 24 columns or 6 rows of pitches, shows a message in place of the grid, and the keys still work. A clip without notes shows the rows around C4, the cursor on C4, and how to add notes.
+A window that is too small to show the grid, under 24 columns or 6 rows of pitches, shows a message in place of the grid with the size that the roll needs, and the keys still work. A clip without notes shows the rows around C4, the cursor on C4, and how to add notes.
 
 A note can have an articulation (its MIDI 2.0 attribute), and such a note shows a short tag of it (`pz` for pizzicato) in place of its pitch, and `K` names the articulation. The instrument of the part can name a key (a drum of a kit, a keyswitch of a sampler), and such a key shows its name on the keyboard, and `K` gives it.
 

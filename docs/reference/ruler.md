@@ -31,7 +31,8 @@ regions. An extension that adds a row puts its name in the option.
 The piano roll draws its ruler with the same rows and namespaces, on the
 beats of the song. Each window of the piano roll has its own rows:
 `bars` and `chords` in a window of 30 rows or more when `paw.opt.chords`
-is on, and `bars` alone otherwise.
+is on, and `bars` alone otherwise. `:roll.rulerrows` gives one window
+rows of its own (see [the piano roll](piano-roll.md)).
 
 ## The namespaces of paw
 

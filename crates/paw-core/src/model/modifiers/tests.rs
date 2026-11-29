@@ -235,6 +235,21 @@ fn quantize_refuses_lines_out_of_order() {
 }
 
 #[test]
+fn quantize_refuses_lines_that_are_not_numbers() {
+    let placed = Placed { start: vec![1.0], length: vec![1.0], offset: vec![] };
+    let options = QuantizeOptions { lines: vec![0.0, f64::NAN, 2.0], ..QuantizeOptions::default() };
+    let Err(error) = quantize(&placed, options) else { panic!("a line that is not a number was taken") };
+    assert_eq!(error.to_string(), "quantize: its lines are not numbers in order");
+}
+
+#[test]
+fn quantize_inside_a_clip_with_no_line_before_its_end_keeps_the_note_inside() {
+    let notes = [(0.5, 1.0)];
+    let opts = json!({ "lines": [2.0, 3.0], "within": 1.5 });
+    assert_eq!(quantized(&notes, opts).unwrap(), ["0.5+1"], "the note does not move past the end of its clip");
+}
+
+#[test]
 fn velocity_scales_curves_or_fixes_before_it_adds() {
     let kinds = builtin_kinds();
     let velocity = |params: Value| played(&run(&kinds, &one("velocity", params), midi(vec![note(60, 0.0)], vec![])).0)[0].1;

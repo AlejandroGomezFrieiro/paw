@@ -369,6 +369,7 @@ local record PianoRoll is contracts.View, clips.Window
   move_row: function(self: PianoRoll, drow: integer)
   fold: function(self: PianoRoll, how: string)
   toggle_tools: function(self: PianoRoll)
+  set_rulerrows: function(self: PianoRoll, rows: {string}): boolean, string
   note_zoom: function(self: PianoRoll): number
   set_note_zoom: function(self: PianoRoll, zoom: number)
   to_pitch: function(self: PianoRoll, pitch: integer)
@@ -1709,7 +1710,9 @@ local function centered(buf: Buf, x: integer, y: integer, w: integer, h: integer
   end
 end
 
---- The smallest window that shows the grid: its columns, and its rows of pitch.
+--- The smallest window that shows the grid: its columns, and its rows of
+--- pitch. The message gives the rows of the window: the header, the ruler,
+--- the rows of pitch and the strip.
 local MIN_COLUMNS, MIN_ROWS = 24, 6
 
 --- Draw the roll of the active clip, part by part.
@@ -1726,8 +1729,8 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
       f.w,
       f.h - 1,
       {
-        string.format("The piano roll needs %d columns and %d rows.", MIN_COLUMNS, MIN_ROWS),
-        string.format("This window has %d by %d.", f.w, f.h),
+        string.format("The piano roll needs %d by %d.", MIN_COLUMNS, g.head + g.vel + MIN_ROWS * g.per),
+        string.format("This window is %d by %d.", f.w, f.h),
         "<C-w>o makes it the only window.",
       }
     )
@@ -1807,12 +1810,16 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   end
   draw_cursor(self, roll, f, ctx, under_place)
   if #L.portions == 1 and c.note_count == 0 then
+    local cursor_y = (index_near(g.map, self.pitch) - g.first) * g.per
+    local above = cursor_y >= g.lines - cursor_y - g.per
+    local hint_y = above and 0 or cursor_y + g.per
+    local height = above and cursor_y or g.lines - hint_y
     centered(
       roll,
       0,
-      0,
+      hint_y,
       f.tw,
-      g.lines,
+      height,
       {
         "No notes yet. i draws a note at the cursor,",
         "I enters notes from a MIDI keyboard, p pastes.",
@@ -1978,8 +1985,12 @@ function view:fold(how: string)
   local used = used_pitches()
   local said: string
   if how == "fit" then
-    self.fit_next, said = true, "fit the time and the rows to the notes"
+    self.fit_next, self.scroll, said = true, 0, "fit the time and the rows to the notes"
   elseif how == "close" then
+    if next(used) == nil then
+      paw.notify("zM hides the empty rows, and this clip has no notes", "warn")
+      return
+    end
     win.pitch_folds, said = roll_rows.close_all(used), "hid every empty row"
   elseif how == "open" then
     win.pitch_folds, said = nil, "opened every row"
@@ -2023,6 +2034,21 @@ function view:toggle_tools()
   self.tools_shown = not self.tools_shown or nil
   api.ui_redraw()
   paw.notify(self.tools_shown and "the row of tools shows" or "the row of tools is hidden")
+end
+
+--- Set the rows of the window's ruler, from the top (`:roll.rulerrows`).
+--- An empty list gives back the rows by the height of the window. Each
+--- window keeps its own rows, and a change is not an undo step. Gives
+--- false and why when a name is not a row of the ruler.
+function view:set_rulerrows(rows: {string}): boolean, string
+  for _, name in ipairs(rows) do
+    if not ruler.rows:get(name) then
+      return false, "the ruler has no row `" .. name .. "`"
+    end
+  end
+  self.rulerrows = #rows > 0 and rows or nil
+  api.ui_redraw()
+  return true
 end
 
 --- Put the cursor somewhere without sounding the pitch; nil leaves that

@@ -3,7 +3,7 @@
 -- each note, with all of its fields. It changes no clip, so the key, the
 -- gesture, the Ex command and an extension all use the same rule.
 --
---   local moved = paw.notes.quantize(clip:notes(), { lines = paw.timegrid.window(), strength = 0.5 })
+--   local moved = paw.notes.quantize(clip:notes(), { time_grid = paw.timegrid.window(), strength = 0.5 })
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -17,7 +17,7 @@ local record M
     --- The grid of time whose lines the notes go to (paw/timegrid.tl): its
     --- setting, meter and swing. The bare grid of the note editors when not
     --- given.
-    lines: timegrid.Grid
+    time_grid: timegrid.Grid
     --- How far a note moves to the grid, from 0 to 1 (1 when not given).
     strength: number
     --- Put the ends on the grid too, each note one cell long at least.
@@ -66,46 +66,53 @@ local function copy(note: types.Note): types.Note
   return out as types.Note
 end
 
---- The lines of `g` as beats of the song, from the tick `first` (a line)
---- up to the first line after the tick `last`. The kernel's quantize
---- moves each note to these lines.
-local function lines_from(g: timegrid.Grid, first: integer, last: integer): {number}
-  local out: {number} = {}
-  local t = first
-  while true do
-    out[#out + 1] = timegrid.beat(t)
-    local after = g:next(t)
-    if t > last or after <= t then
-      return out
-    end
-    t = after
+--- Put into `set` the line of `g` at or before tick `t`, `before` lines
+--- before it and `after` lines after it.
+local function lines_around(g: timegrid.Grid, set: {integer: boolean}, t: integer, before: integer, after: integer)
+  local line = g:floor(t)
+  set[line] = true
+  local back = line
+  for _ = 1, before do
+    back = g:prev(back)
+    set[back] = true
+  end
+  local on = line
+  for _ = 1, after do
+    on = g:next(on)
+    set[on] = true
   end
 end
 
 --- The options of `quantize` as the kernel takes them, with the lines of
---- the grid over the time of the notes: each note starts at `starts[i]`,
---- ends `lengths[i]` later, and has the offset `offsets[i]` (else
---- `opts.offset`). With `opts.within`, the lines hold the line before the
---- end of the clip too.
+--- the grid that each note needs (`lines`, in beats, in order): each note
+--- starts at `starts[i]`, ends `lengths[i]` later, and has the offset
+--- `offsets[i]` (else `opts.offset`). The lines are those around each
+--- start and each end, and the line before the end of the clip with
+--- `opts.within`, so that their count grows with the notes and not with
+--- the span of time.
 local function quantize_options(
   opts: M.QuantizeOptions, starts: {number}, lengths: {number}, offsets?: {number}
 ): types.Meta
-  local offset = opts.offset or 0
-  local from, to = math.huge, -math.huge
+  local g = opts.time_grid or timegrid.window({note = true, bare = true})
+  local set: {integer: boolean} = {}
   for i, start in ipairs(starts) do
-    local at = start + (offsets and offsets[i] or offset)
-    from, to = math.min(from, at), math.max(to, at + lengths[i])
-  end
-  local lines: {number} = {}
-  if from <= to then
-    local g = opts.lines or timegrid.window({note = true, bare = true})
-    local first = g:floor(timegrid.tick(math.max(0, from)))
-    local last = timegrid.tick(math.max(0, to))
+    local offset = offsets and offsets[i] or opts.offset or 0
+    local at = start + offset
+    lines_around(g, set, timegrid.tick(math.max(0, at)), 0, 2)
+    lines_around(g, set, timegrid.tick(math.max(0, at + lengths[i])), 2, 3)
     if opts.within then
       local finish = timegrid.tick(math.max(0, opts.within + offset))
-      first, last = math.min(first, g:prev(finish)), math.max(last, finish)
+      set[g:prev(finish)] = true
     end
-    lines = lines_from(g, first, last)
+  end
+  local ticks: {integer} = {}
+  for t in pairs(set) do
+    ticks[#ticks + 1] = t
+  end
+  table.sort(ticks)
+  local lines: {number} = {}
+  for i, t in ipairs(ticks) do
+    lines[i] = timegrid.beat(t)
   end
   return {
     lines = lines,

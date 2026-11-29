@@ -1,7 +1,8 @@
 --- The keys of the piano roll on a large clip, against the budgets of its
 --- design: a motion 15 ms, an edit of one note 30 ms with its undo step,
---- an operator over 1 000 notes 60 ms. A pair of edits (`+` then `-`,
---- `x` then `u`) keeps the clip the same for the next run: its budget is
+--- an operator over 1 000 notes 60 ms, and `:%quantize` over the clip
+--- 60 ms. A pair of edits (`+` then `-`, `x` then `u`) keeps the clip the
+--- same for the next run: its budget is
 --- twice that of one edit.
 ---   paw --clean --no-plugins -l bench/roll.lua [notes] [reps]
 --- A clip of `notes` notes (default 10 000), four a beat on a scale, with
@@ -77,4 +78,5 @@ measure("999l", { "999l" }, 15, at_middle)
 measure("+ then -", { "+", "-" }, 60, at_middle)
 measure("x then u", { "x", "u" }, 60, at_middle)
 measure("v62W> (about 1 000 notes)", { "v62W>" }, 60, at_middle)
+measure(":%quantize 1/32 (every note, on the grid already)", { ":%quantize 1/32<CR>" }, 60, at_middle)
 os.exit(0)

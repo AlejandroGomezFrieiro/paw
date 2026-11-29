@@ -99,7 +99,7 @@ before the operator sets its amount: `vip2gzk` is two scale steps, and
 | `gzl` | legato: hold each note to the next | | all | `gzlip` |
 | `gzt` | staccato: shorten each note to `musicops_staccato` of its length | percent of the length that stays | all | `vip25gzt` a quarter |
 | `gzq` | quantize to the grid, with `musicops_strength` and `musicops_swing` | strength in percent | all | `gzqip`, `vip50gzq` |
-| `gzw` | quantize with swing (`musicops_swing_amount`, triplet swing by default) | swing in percent of a step | all | `gzw2W` |
+| `gzw` | quantize with swing (`musicops_swing_amount`, triplet swing by default) | swing in percent of a step, up to 50 | all | `gzw2W` |
 | `gz>` `gz<` | crescendo, diminuendo: up to `musicops_ramp` more (less) velocity at the last note | the velocity added or removed | roll, arrange | `gz>ip`, `vip20gz<` |
 | `gzc` | compress velocities half way to their average (`musicops_compress`) | ratio in percent (above 100 expands) | roll, arrange | `gzcip` |
 | `gzv` | make all velocities their average | the velocity to set | roll, arrange | `vip90gzv` |
@@ -255,8 +255,8 @@ views, fn)` adds an operator of your own in the same way.
 | `musicops_arp_step` `musicops_arp_gate` | nil (the grid of the piano roll), 1 | the step of an arpeggio, and the note length in steps |
 | `musicops_legato_gap` | 0 | the beats that `gzl` leaves between notes |
 | `musicops_staccato` | 0.5 | what `gzt` keeps |
-| `musicops_strength` `musicops_swing` | 1, 0 | `gzq` (the grid is `note_grid`) |
-| `musicops_swing_amount` | 1/3 | `gzw` |
+| `musicops_strength` `musicops_swing` | 1, 0 | `gzq` (the grid is `note_grid`, and the swing goes up to 1/2) |
+| `musicops_swing_amount` | 1/3 | `gzw`, up to 1/2 |
 | `musicops_ramp` | 30 | `gz>` `gz<` |
 | `musicops_compress` | 0.5 | `gzc` |
 | `musicops_accent` | 20 | `gze` |

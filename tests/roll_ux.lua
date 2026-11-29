@@ -466,6 +466,61 @@ test("roll frame: the roll opens fitted to the clip, and zx fits again", functio
   eq(roll:note_zoom(), 16, "four beats: the fit zooms in")
 end)
 
+--- A part Keys with one clip of 8 beats, `notes_of_clip` in it, and the
+--- roll open on it.
+local function one_clip(notes_of_clip)
+  T.start()
+  local part = paw.add_part({ name = "Keys" })
+  local clip = part:add_clip({ name = "blank", start = 0, length = 8, notes = notes_of_clip })
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(0)
+  open()
+  T.screen(80, 24)
+  return clip
+end
+
+test("roll frame: zM in an empty clip says that it has no notes, and j still moves a row", function()
+  one_clip({})
+  T.keys("zM")
+  eq(paw.ui.message.text, "zM hides the empty rows, and this clip has no notes", "zM says why it does nothing")
+  T.keys("j")
+  T.screen(80, 24)
+  eq(roll.pitch, 59, "j moves a row down from C4")
+end)
+
+test("roll frame: za on a run of two empty rows does not fold it, and says that a run needs three", function()
+  one_clip(notes({ { 64, 0, 1, 90 }, { 61, 1, 1, 90 } }))
+  T.keys("zR")
+  roll:set(62)
+  T.keys("za")
+  eq(paw.ui.message.text, "za folds a run of 3 empty rows or more, and this run has 2", "za says why not")
+  eq(folds(), nil, "every row still shows")
+end)
+
+test("roll frame: zx brings the fitted clip back on screen after a scroll", function()
+  one_clip(notes({ { 64, 0, 1, 90 } }))
+  roll.scroll = 40
+  T.keys("zx")
+  T.screen(80, 24)
+  eq(roll.scroll, 0, "the clip starts at the left edge")
+end)
+
+test("roll frame: :roll.rulerrows sets the rows of the ruler of one window, and no names give them back", function()
+  song()
+  open()
+  T.screen(80, 24)
+  local head = roll.geometry.head
+  T.keys(":roll.rulerrows bars chords<CR>")
+  T.screen(80, 24)
+  eq(paw.ui.message.text, "the ruler of this window shows bars, chords", "it says what the ruler shows")
+  eq(roll.geometry.head, head + 1, "a row more in the ruler")
+  T.keys(":roll.rulerrows<CR>")
+  T.screen(80, 24)
+  eq(roll.geometry.head, head, "the rows for its height again")
+  T.keys(":roll.rulerrows bars nothing<CR>")
+  eq(paw.ui.message.text, "the ruler has no row `nothing`", "a name that is not a row")
+end)
+
 test("roll frame: zM zR za zK fold the rows of the window, never an undo step, and say what they did", function()
   song()
   open()
