@@ -487,7 +487,6 @@ local view: PianoRoll = {
 
 -- The clip -------------------------------------------------------------------------
 
---- True if the clip `id` is there (not undone or deleted).
 local project_field = api.project_get as function(key: string): integer
 
 --- The last answer of `exists`: the clip, the count of the project's edits
@@ -500,6 +499,7 @@ local record Seen
 end
 local seen: Seen = {}
 
+--- True if the clip `id` is there (not undone or deleted).
 local function exists(id: integer): boolean
   if not id then
     return false
