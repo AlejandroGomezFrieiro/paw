@@ -101,7 +101,7 @@ impl Shared {
             processed: AtomicU64::new(0),
             device_ran: (0..MAX_DEVICES).map(|_| AtomicU64::new(0)).collect(),
             device_peaks: (0..MAX_DEVICES).map(|_| AtomicF32::new(0.0)).collect(),
-            device_loudness: (0..MAX_DEVICES).map(|_| AtomicF32::new(0.0)).collect(),
+            device_loudness: (0..MAX_DEVICES).map(|_| AtomicF32::new(crate::plan::LOUDNESS_FLOOR)).collect(),
             device_ns: (0..MAX_DEVICES).map(|_| AtomicU64::new(0)).collect(),
         }
     }
@@ -147,8 +147,8 @@ impl Shared {
         self.device_peaks.get(slot.index()).map_or(0.0, |p| p.load(Relaxed))
     }
 
-    /// The loudness of the output of the device in `slot`: the mean power
-    /// of both channels, linear, over about the last 3 s.
+    /// The loudness of the output of the device in `slot` in LUFS: the
+    /// short-term loudness of EBU R 128, over about the last 3 s.
     pub fn device_loudness(&self, slot: DeviceSlot) -> f32 {
         self.device_loudness.get(slot.index()).map_or(0.0, |l| l.load(Relaxed))
     }

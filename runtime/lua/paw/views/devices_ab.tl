@@ -1,5 +1,6 @@
---- A/B in the devices view (paw/views/devices.tl): `\b` bypasses the whole
---- chain and keeps the state of each device, `\a` flips between two
+--- A/B in the devices view (paw/views/devices.tl): `\b` bypasses the
+--- effects of the chain, keeps the instrument on and keeps the state of
+--- each effect, `\a` flips between two
 --- variants of the chain, and `:chain.ab.store` and `:chain.ab.clear` keep
 --- and forget the other variant.
 ---
@@ -36,14 +37,17 @@ local record State
   --- plays as loud as what played before it, so its dB adds up.
   bypass_db: number
   variant_db: number
-  --- The loudness of the output of each variant (`a`, `b`) when it
-  --- played last.
+  --- The loudness in LUFS of the output of each variant (`a`, `b`) when
+  --- it played last.
   loudness: {string: number}
 end
 
 local record Ab
   --- The words of the chips of the part's A/B state in the header.
   chips: function(part: integer): {string}
+  --- The dB that makes the loudness `to` as loud as `from`, both in
+  --- LUFS, or nil when either is silent or unknown.
+  gain_to_match: function(from: number, to: number): number
 end
 
 local part_meta = api.part_get as function(integer, string): types.Meta
@@ -62,23 +66,31 @@ local function keep(part: integer, s: State)
   api.part_set(part, {meta = meta as types.Meta})
 end
 
---- The loudness of what goes into the chain of `part` and of what comes
---- out, over the last 3 s.
-local function loudness(part: integer): number, number
+--- The loudness in LUFS that a meter reads for silence, and under it.
+local SILENCE = -70
+
+local function meters_of(part: integer): types.ChainMeters
   local ok, meters = pcall(paw.chain.meters, {part = part}) as (boolean, types.ChainMeters)
-  if not ok then
-    return 0, 0
-  end
-  return meters.loudness_in, meters.loudness_out
+  return ok and meters or nil
 end
 
---- The dB that makes the loudness `to` as loud as `from`, or nil when
---- either is silent or `paw.opt.ab_match` is off.
-local function match_db(from: number, to: number): number
-  if not (paw.opt.ab_match and from and to and from > 0 and to > 0) then
+--- The dB that makes the loudness `to` as loud as `from`, both in LUFS,
+--- or nil when either is silent or unknown.
+local function gain_to_match(from: number, to: number): number
+  if not (from and to and from > SILENCE and to > SILENCE) then
     return nil
   end
-  return 10 * math.log10(from / to)
+  return from - to
+end
+
+--- `gain_to_match`, or nil when `paw.opt.ab_match` is off.
+local function match_db(from: number, to: number): number
+  return paw.opt.ab_match and gain_to_match(from, to) or nil
+end
+
+local function is_instrument(id: integer): boolean
+  local info = api.device_find({kind = api.device_get(id).kind})
+  return info ~= nil and info.category == "instrument"
 end
 
 --- Move the volume of `part` by `db`.
@@ -98,25 +110,35 @@ local function devices_of(part: integer): {integer}
   return api.part_get(part).devices
 end
 
---- `\b`: bypass the whole chain and keep the state of each device; again,
---- each device as it was. The kept states count only while each device is
---- still bypassed: after a change by hand, `\b` bypasses the chain again.
+--- `\b`: bypass the effects of the chain and keep the state of each one;
+--- again, each effect as it was. An instrument stays on: what plays is
+--- the instrument alone, and the level match is against its output. The
+--- kept states count only while each effect is still bypassed: after a
+--- change by hand, `\b` bypasses the effects again.
 local function toggle_bypass()
   local part = view:part_id()
   if not part then
     return paw.notify("no part here", "warn")
   end
   local s = state_of(part)
-  local list = devices_of(part)
-  if #list == 0 then
-    return paw.notify("the part has no device to bypass", "warn")
+  local effects: {integer} = {}
+  local instrument: integer
+  for _, id in ipairs(devices_of(part)) do
+    if is_instrument(id) then
+      instrument = id
+    else
+      effects[#effects + 1] = id
+    end
+  end
+  if #effects == 0 then
+    return paw.notify("the part has no effect to bypass", "warn")
   end
   local still = s.held ~= nil
-  for _, id in ipairs(list) do
+  for _, id in ipairs(effects) do
     still = still and api.device_get(id).bypass == true
   end
   if still then
-    for _, id in ipairs(list) do
+    for _, id in ipairs(effects) do
       local was = s.held[tostring(id)]
       if was ~= nil then
         api.device_set(id, {bypass = was})
@@ -125,19 +147,24 @@ local function toggle_bypass()
     move_volume(part, s.bypass_db and -s.bypass_db)
     s.held, s.bypass_db = nil, nil
     keep(part, s)
-    return paw.notify("the chain plays again, each device as it was")
+    return paw.notify("the effects play again, each one as it was")
   end
-  local input, output = loudness(part)
-  local db = match_db(output, input)
+  local meters = meters_of(part)
+  local db: number
+  if meters then
+    local source = instrument and meters.loudness[instrument] or meters.loudness_in
+    db = match_db(meters.loudness_out, source)
+  end
   s.held = {}
-  for _, id in ipairs(list) do
+  for _, id in ipairs(effects) do
     s.held[tostring(id)] = api.device_get(id).bypass or false
     api.device_set(id, {bypass = true})
   end
   move_volume(part, db)
   s.bypass_db = db
   keep(part, s)
-  paw.notify("bypassed the whole chain" .. matched(db) .. ": `\\b` again brings it back")
+  local what = instrument and "bypassed the effects, the instrument plays" or "bypassed the effects"
+  paw.notify(what .. matched(db) .. ": `\\b` again brings them back")
 end
 
 local function variant_now(part: integer): Variant
@@ -197,10 +224,11 @@ local function flip()
       api.device_set(id, {bypass = other.bypass[key]})
     end
   end
-  local _, output = loudness(part)
+  local meters = meters_of(part)
+  local output = meters and meters.loudness_out or SILENCE
   local left, playing = name(s.b):lower(), name(not s.b):lower()
   s.loudness = s.loudness or {}
-  s.loudness[left] = output > 0 and output or s.loudness[left]
+  s.loudness[left] = output > SILENCE and output or s.loudness[left]
   s.b = not s.b or nil
   local before = s.variant_db or 0
   local step = match_db(output, s.loudness[playing])
@@ -215,12 +243,16 @@ local function map(lhs: string, fn: function(), desc: string)
   paw.keymap.set(lhs, fn, {view = "devices", desc = desc})
 end
 
-map("<localleader>b", toggle_bypass, "Bypass the whole chain, and keep the state of each device; again: back")
+map(
+  "<localleader>b",
+  toggle_bypass,
+  "Bypass the effects of the chain, keep the instrument and the state of each effect; again: back"
+)
 map("<localleader>a", flip, "Flip between the two variants of the chain")
 paw.command("chain.ab.store", store, {desc = "Store the chain of the part as the other variant, which `\\a` flips to"})
 paw.command("chain.ab.clear", clear, {desc = "Forget the other variant of the chain of the part"})
 
-local M: Ab = {}
+local M: Ab = {gain_to_match = gain_to_match}
 
 function M.chips(part: integer): {string}
   return state_of(part).b and {"B"} or {}

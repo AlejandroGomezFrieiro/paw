@@ -85,9 +85,9 @@ pub(crate) struct ChainMeters {
     pub peaks: HashMap<Id, f32>,
     /// The nanoseconds each device has run since the engine was made.
     pub time: HashMap<Id, u64>,
-    /// The loudness of the output of each device, split and branch: the
-    /// mean power of both channels, linear, over about the last
-    /// 3 s that played.
+    /// The loudness of the output of each device, split and branch in
+    /// LUFS: the short-term loudness of EBU R 128 (K-weighted, over about
+    /// the last 3 s that played). -70 is silence.
     pub loudness: HashMap<Id, f32>,
     /// The loudness of what goes into the chain, and of what comes out.
     pub loudness_in: f32,
@@ -122,8 +122,8 @@ impl Session {
                 }
             });
         }
-        let loudness_in = map.chain_loudness(part.id, paw_engine::plan::INPUT_TAG).unwrap_or(0.0);
-        let loudness_out = map.chain_loudness(part.id, paw_engine::plan::OUTPUT_TAG).unwrap_or(0.0);
+        let loudness_in = map.chain_loudness(part.id, paw_engine::plan::INPUT_TAG).unwrap_or(paw_engine::plan::LOUDNESS_FLOOR);
+        let loudness_out = map.chain_loudness(part.id, paw_engine::plan::OUTPUT_TAG).unwrap_or(paw_engine::plan::LOUDNESS_FLOOR);
         let rate = f64::from(self.engine.stream.info.sample_rate.max(1));
         let latency = map.chain_latency(part.id).map_or(0.0, |frames| f64::from(frames) * 1000.0 / rate);
         Some(ChainMeters { latency, peaks, time, loudness, loudness_in, loudness_out })

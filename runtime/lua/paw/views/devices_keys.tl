@@ -1177,15 +1177,6 @@ local function loudness_into(meters: types.ChainMeters, place: Place): number
   return nil
 end
 
---- The change in dB that makes the loudness `output` as loud as `input`,
---- or nil when either is silent.
-local function match_db(input: number, output: number): number
-  if not (input and output and input > 0 and output > 0) then
-    return nil
-  end
-  return 10 * math.log10(input / output)
-end
-
 operator(
   "=",
   function(reg: Region)
@@ -1193,7 +1184,7 @@ operator(
     local done = 0
     for _, id in ipairs(devices_in(targets(reg))) do
       local place = view:places()[id]
-      local db = meters and match_db(loudness_into(meters, place), meters.loudness[id])
+      local db = meters and ab.gain_to_match(loudness_into(meters, place), meters.loudness[id])
       if db then
         local d = api.device_get(id)
         api.device_set_param(id, "fx_gain", util.clamp((d.params.fx_gain or 0) + db, -60, 24))

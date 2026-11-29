@@ -28,6 +28,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
 use atomic_float::AtomicF32;
+use paw_measure::bs1770::{Biquad, k_weighting, lufs};
 
 use crate::engine::MAX_BLOCK;
 use crate::event::EventBuf;
@@ -243,34 +244,72 @@ pub const OUTPUT_TAG: u64 = u64::MAX - 1;
 /// its time.
 const LOUDNESS_BUCKETS: usize = 12;
 
-/// The mean power of a signal over about the last 3 s that it played, from
-/// its blocks. The window moves on by a twelfth of its time at once, so it
-/// holds between eleven and twelve twelfths of the time. On the audio
-/// thread: it allocates nothing.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// The loudness that a silent window reads, in LUFS: the absolute gate of
+/// BS.1770. A window never reads less.
+pub const LOUDNESS_FLOOR: f32 = -70.0;
+
+/// What each loudness window of a block shares: the frames of one part of
+/// the window, and the K-weighting filter of the sample rate.
+#[derive(Clone, Copy)]
+pub(crate) struct LoudnessSpec {
+    bucket: u32,
+    k: [Biquad; 2],
+}
+
+impl LoudnessSpec {
+    /// The spec of a window of `frames` frames at the sample rate `rate`.
+    pub(crate) fn new(rate: f64, frames: u32) -> Self {
+        Self { bucket: (frames / LOUDNESS_BUCKETS as u32).max(1), k: k_weighting(rate) }
+    }
+}
+
+/// The short-term loudness of EBU R 128 of a signal: the K-weighted power
+/// of both channels summed (BS.1770), over about the last 3 s that it
+/// played, from its blocks. The window moves on by a twelfth of its time at
+/// once, so it holds between eleven and twelve twelfths of the time. On the
+/// audio thread: it allocates nothing.
+#[derive(Clone, Copy, Default)]
 pub(crate) struct LoudnessWindow {
-    /// The power of each frame added up, in each part of the window.
-    sums: [f32; LOUDNESS_BUCKETS],
+    /// The K-weighted power of each frame added up, in each part of the window.
+    sums: [f64; LOUDNESS_BUCKETS],
     frames: [u32; LOUDNESS_BUCKETS],
     at: usize,
+    /// The state of the two stages of the K-weighting of each channel.
+    k: [[Biquad; 2]; 2],
 }
 
 impl LoudnessWindow {
-    /// The frames of one part of a window of `frames` frames.
-    pub(crate) fn bucket_frames(frames: u32) -> u32 {
-        (frames / LOUDNESS_BUCKETS as u32).max(1)
+    /// Add a stereo block and give the loudness of the window in LUFS, at
+    /// least [`LOUDNESS_FLOOR`].
+    pub(crate) fn add(&mut self, left: &[f32], right: &[f32], spec: &LoudnessSpec) -> f32 {
+        for channel in &mut self.k {
+            for (stage, design) in channel.iter_mut().zip(&spec.k) {
+                stage.b = design.b;
+                stage.a = design.a;
+            }
+        }
+        let mut sum = 0.0;
+        for (&l, &r) in left.iter().zip(right) {
+            for (channel, x) in self.k.iter_mut().zip([l, r]) {
+                let shelved = channel[0].run(f64::from(x));
+                let weighted = channel[1].run(shelved);
+                sum += weighted * weighted;
+            }
+        }
+        for stage in self.k.iter_mut().flatten() {
+            stage.flush_denormals();
+        }
+        self.add_power(sum, u32::try_from(left.len()).unwrap_or(u32::MAX), spec)
     }
 
-    /// Add a stereo block, with parts of `bucket` frames, and give the mean
-    /// power of the window, linear.
-    pub(crate) fn add(&mut self, left: &[f32], right: &[f32], bucket: u32) -> f32 {
-        let sum: f32 = left.iter().zip(right).map(|(l, r)| (l * l + r * r) * 0.5).sum();
-        self.add_power(sum, left.len() as u32, bucket)
+    /// Add `frames` frames of silence, as a device that sleeps plays.
+    pub(crate) fn add_silence(&mut self, frames: u32, spec: &LoudnessSpec) -> f32 {
+        self.k = Default::default();
+        self.add_power(0.0, frames, spec)
     }
 
-    /// Add `frames` frames whose power adds up to `sum`.
-    pub(crate) fn add_power(&mut self, sum: f32, frames: u32, bucket: u32) -> f32 {
-        if self.frames[self.at] >= bucket {
+    fn add_power(&mut self, sum: f64, frames: u32, spec: &LoudnessSpec) -> f32 {
+        if self.frames[self.at] >= spec.bucket {
             self.at = (self.at + 1) % LOUDNESS_BUCKETS;
             self.sums[self.at] = 0.0;
             self.frames[self.at] = 0;
@@ -278,10 +317,11 @@ impl LoudnessWindow {
         self.sums[self.at] += sum;
         self.frames[self.at] += frames;
         let frames: u32 = self.frames.iter().sum();
-        if frames == 0 {
-            return 0.0;
+        let power = self.sums.iter().sum::<f64>() / f64::from(frames.max(1));
+        if power <= 0.0 {
+            return LOUDNESS_FLOOR;
         }
-        self.sums.iter().sum::<f32>() / frames as f32
+        (lufs(power) as f32).max(LOUDNESS_FLOOR)
     }
 }
 
@@ -308,8 +348,9 @@ impl PlanMeters {
         Some((l.load(Relaxed), r.load(Relaxed)))
     }
 
-    /// The loudness of the node `tag`: the mean power of both channels,
-    /// linear, over about the last 3 s that played.
+    /// The loudness of the node `tag` in LUFS: the short-term loudness of
+    /// EBU R 128, over about the last 3 s that played, at least
+    /// [`LOUDNESS_FLOOR`].
     pub fn loudness(&self, tag: u64) -> Option<f32> {
         Some(self.loudness[self.at(tag)?].load(Relaxed))
     }
@@ -406,7 +447,9 @@ impl GraphPlan {
         for (new, old) in self.meters.loudness.iter().zip(old.meters.loudness.iter()) {
             new.store(old.load(Relaxed), Relaxed);
         }
-        self.windows.copy_from_slice(&old.windows);
+        for (new, old) in self.windows.iter_mut().zip(old.windows.iter()) {
+            *new = *old;
+        }
     }
 }
 
@@ -487,7 +530,7 @@ pub fn compile(tree: &Tree, sample_rate: f32) -> Box<GraphPlan> {
     let arena_len = c.max_bufs * 2 * MAX_BLOCK + lines;
     let meters = PlanMeters {
         peaks: c.meters.iter().map(|_| [AtomicF32::new(0.0), AtomicF32::new(0.0)]).collect(),
-        loudness: c.meters.iter().map(|_| AtomicF32::new(0.0)).collect(),
+        loudness: c.meters.iter().map(|_| AtomicF32::new(LOUDNESS_FLOOR)).collect(),
         tags: c.meters.into(),
     };
     Box::new(GraphPlan {
@@ -708,20 +751,42 @@ mod tests {
         Node::Split(Box::new(Split { tag: 1, splitter, branches, mix: 1.0, gain: 1.0 }))
     }
 
+    /// A block of `n` frames of a sine of `hz` with the peak `peak`, from the frame `from`.
+    fn sine(hz: f64, peak: f64, from: usize, n: usize) -> Vec<f32> {
+        (from..from + n).map(|i| (peak * (std::f64::consts::TAU * hz * i as f64 / 48000.0).sin()) as f32).collect()
+    }
+
+    #[test]
+    fn a_sine_of_1_khz_at_minus_20_dbfs_on_one_channel_reads_minus_23_lufs() {
+        let spec = LoudnessSpec::new(48000.0, 144_000);
+        let mut w = LoudnessWindow::default();
+        let silent = [0.0f32; 480];
+        let mut reading = LOUDNESS_FLOOR;
+        for block in 0..300 {
+            reading = w.add(&sine(997.0, 0.1, block * 480, 480), &silent, &spec);
+        }
+        assert!((reading - -23.01).abs() < 0.05, "BS.1770 gives -23.01 LUFS, the window read {reading}");
+    }
+
     #[test]
     fn a_loudness_window_forgets_what_played_more_than_its_time_ago() {
+        let spec = LoudnessSpec::new(48000.0, 144_000);
         let mut w = LoudnessWindow::default();
-        let loud = [1.0f32; 100];
-        let quiet = [0.5f32; 100];
-        for _ in 0..LOUDNESS_BUCKETS {
-            assert_eq!(w.add(&loud, &loud, 100), 1.0, "the mean power of what played");
+        let mut reading = LOUDNESS_FLOOR;
+        for block in 0..300 {
+            let loud = sine(997.0, 1.0, block * 480, 480);
+            reading = w.add(&loud, &loud, &spec);
         }
-        let mut last = 0.0;
-        for _ in 0..LOUDNESS_BUCKETS {
-            last = w.add(&quiet, &quiet, 100);
+        assert!((reading - 0.0).abs() < 0.05, "a full-scale sine on both channels is about 0 LUFS, not {reading}");
+        for block in 300..600 {
+            let quiet = sine(997.0, 0.1, block * 480, 480);
+            reading = w.add(&quiet, &quiet, &spec);
         }
-        assert_eq!(last, 0.25, "after a window of quiet frames, only they count");
-        assert_eq!(w.add_power(0.0, 100, 100), 0.25 * 11.0 / 12.0, "a silent part counts as silence");
+        assert!((reading - -20.0).abs() < 0.05, "after 3 s of a sine 20 dB lower, only it counts: {reading}");
+        for _ in 0..300 {
+            reading = w.add_silence(480, &spec);
+        }
+        assert_eq!(reading, LOUDNESS_FLOOR, "3 s of silence reads the floor");
     }
 
     #[test]

@@ -21,7 +21,7 @@ use super::msg::Garbage;
 use super::schedule::{SchedEntry, Schedule};
 use super::part::{KeyRt, PartRt};
 use super::work::{Block, Work, fader};
-use crate::plan::LoudnessWindow;
+use crate::plan::LoudnessSpec;
 use super::{Engine, LOUDNESS_SECONDS, MAX_BLOCK, METER_FALL_SECONDS};
 
 /// One block of a callback: where it starts, how many frames it has, and
@@ -353,7 +353,7 @@ impl Engine {
             restate: playing && std::mem::take(&mut self.restate),
             sleep: self.sleep,
             meter_fall: (-(n as f32) / (sr as f32 * METER_FALL_SECONDS)).exp(),
-            loudness_bucket: LoudnessWindow::bucket_frames((sr * LOUDNESS_SECONDS) as u32),
+            loudness: LoudnessSpec::new(sr, (sr * LOUDNESS_SECONDS) as u32),
             capturing: playing && self.take.as_ref().is_some_and(|take| take.captures_at(start)),
         }
     }

@@ -97,7 +97,7 @@ impl Work<'_> {
     /// letting those at rest sleep through silence and passing over or
     /// silencing those that fail; and its splits, branches and merges.
     pub(super) fn run_plan(&self, t: &mut PartRt, programs: &Programs) {
-        let Block { ref ctx, n, map, meter_fall, loudness_bucket, .. } = *self.block;
+        let Block { ref ctx, n, map, meter_fall, ref loudness, .. } = *self.block;
         // A part with a time of its own (a subproject's) gives its devices
         // its bars: a copy of the block's context, on the stack.
         let local = t.local.as_deref().map(|l| l.context(ctx, map));
@@ -138,8 +138,8 @@ impl Work<'_> {
                 }
                 Op::Meter { buf, meter } => {
                     let [left, right] = b.one(buf);
-                    let loudness = windows[meter as usize].add(left, right, loudness_bucket);
-                    meters.store(meter, [peak_of(left), peak_of(right)], meter_fall, loudness);
+                    let reading = windows[meter as usize].add(left, right, loudness);
+                    meters.store(meter, [peak_of(left), peak_of(right)], meter_fall, reading);
                 }
             }
             // The other operations change what the devices after them hear.
@@ -192,7 +192,7 @@ impl Work<'_> {
                     peak.store(peak.load(Relaxed) * fall, Relaxed);
                 }
                 if let Some(loudness) = self.shared.device_loudness.get(slot.index()) {
-                    loudness.store(dev.loudness.add_power(0.0, n as u32, self.block.loudness_bucket), Relaxed);
+                    loudness.store(dev.loudness.add_silence(n as u32, &self.block.loudness), Relaxed);
                 }
                 return;
             }
@@ -247,7 +247,7 @@ impl Work<'_> {
             peak.store(now.max(peak.load(Relaxed) * fall), Relaxed);
         }
         if let Some(loudness) = self.shared.device_loudness.get(slot.index()) {
-            loudness.store(dev.loudness.add(left, right, self.block.loudness_bucket), Relaxed);
+            loudness.store(dev.loudness.add(left, right, &self.block.loudness), Relaxed);
         }
     }
 }

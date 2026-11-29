@@ -43,7 +43,7 @@ pub(super) struct DeviceRt {
     pub(super) failed: bool,
     /// Its output held NaN or infinity, and that has been reported.
     pub(super) flagged: bool,
-    /// The mean power of its output over about the last 3 s.
+    /// The short-term loudness of its output, over about the last 3 s.
     pub(super) loudness: crate::plan::LoudnessWindow,
 }
 

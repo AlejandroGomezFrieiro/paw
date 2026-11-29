@@ -11070,9 +11070,10 @@ function paw.api.chain_macro_add(owner, split, name) end
 --- last: `latency`, the latency of the chain in ms; `peaks`, the peak
 --- of the output of each device, split and branch by its id, linear
 --- and falling as a part's meter falls; `time`, the nanoseconds each
---- device has run since the engine was made; `loudness`, the mean
---- power of the output of each device, split and branch over about
---- the last 3 seconds that played, linear; `loudness_in` and
+--- device has run since the engine was made; `loudness`, the
+--- short-term loudness of the output of each device, split and
+--- branch in LUFS (K-weighted, over about the last 3 seconds that
+--- played; -70 is silence); `loudness_in` and
 --- `loudness_out`, the same for what goes into the chain and what
 --- comes out of it.
 ---@param owner any

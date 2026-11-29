@@ -533,6 +533,40 @@ test("\\b after u bypasses the chain again", function()
   eq(shape(t), "eq limiter", "\\b again lets them play")
 end)
 
+test("\\b on a part with an instrument bypasses the effects, keeps the instrument and matches its level", function()
+  T.start()
+  local t = T.tone("Tone", 32)
+  t:add_device("eq")
+  local synth_id, eq_id = api.part_get(t.id).devices[1], api.part_get(t.id).devices[2]
+  api.device_set_param(eq_id, "fx_gain", 6)
+  open(t)
+  T.after(function() paw.transport.stop() end)
+  paw.transport.seek(0)
+  paw.transport.play()
+  T.advance(3500)
+  keys("\\b")
+  eq(
+    { api.device_get(synth_id).bypass or false, api.device_get(eq_id).bypass },
+    { false, true },
+    "the synth plays alone"
+  )
+  T.near(api.part_get(t.id).volume, 6, 0.05, "the effects made it 6 dB louder: the volume goes up 6 dB")
+  eq(
+    message():match("^bypassed the effects, the instrument plays %(level matched, %+6%.%d dB%)") ~= nil,
+    true,
+    message()
+  )
+  keys("\\b")
+  eq(api.device_get(eq_id).bypass, false, "the eq plays again")
+  T.near(api.part_get(t.id).volume, 0, 0.001, "and the volume is as it was")
+  paw.transport.stop()
+  T.until_meters_at_rest()
+  local only = T.tone("Alone", 4)
+  open(only)
+  keys("\\b")
+  eq(message(), "the part has no effect to bypass", "an instrument alone has nothing to bypass")
+end)
+
 test("\\a with ab_match keeps the variant that plays as loud as the one before", function()
   T.start()
   local t = T.tone("Tone", 32)

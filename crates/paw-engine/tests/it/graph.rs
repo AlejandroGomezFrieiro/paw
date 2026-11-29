@@ -288,12 +288,19 @@ fn the_engine_measures_the_loudness_of_each_node_and_of_the_input_and_output() {
     let meters = tree.meters().clone();
     let mut rig = Rig::new(vec![Box::new(Scale(0.25))]);
     rig.set(tree);
-    rig.run(1024, steady);
+    rig.run(3 * 48_000, |frame| {
+        let v = (std::f64::consts::TAU * 997.0 * frame as f64 / SR).sin() as f32;
+        [v, v]
+    });
+    let near = |got: Option<f32>, want: f32, what: &str| {
+        let got = got.unwrap_or(f32::NAN);
+        assert!((got - want).abs() < 0.05, "{what}: {got} LUFS, not about {want}");
+    };
     let device = rig.engine.shared().device_loudness(DeviceSlot(0));
-    assert_eq!(meters.loudness(INPUT_TAG), Some(1.0), "the mean power of the input");
-    assert_eq!(device, 0.0625, "a quarter of the level is a sixteenth of the power");
-    assert_eq!(meters.loudness(7), Some(device), "the branch after the device");
-    assert_eq!(meters.loudness(OUTPUT_TAG), Some(device), "the output of the chain");
+    near(meters.loudness(INPUT_TAG), 0.0, "a full-scale sine of 997 Hz on both channels");
+    near(Some(device), -12.04, "a quarter of the level is 12.04 dB quieter");
+    near(meters.loudness(7), -12.04, "the branch after the device");
+    near(meters.loudness(OUTPUT_TAG), -12.04, "the output of the chain");
 }
 
 #[test]
