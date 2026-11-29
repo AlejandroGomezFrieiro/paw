@@ -1578,8 +1578,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.midifile
 
-- `paw.midifile.encode(file)`: The bytes of a Standard MIDI File from the shape that `parse` returns (`format` 0 or 1, `ppq`, `tracks`, and `tempos`, `signatures` and `markers`, which go in the first track). Ticks can be fractions. paw rounds them.
-- `paw.midifile.export(path, opts)`: Write a format 1 MIDI file with the tempo map, time signatures and markers. It contains the whole project, `opts.parts` (parts or ids), or only `opts.clips` (ids), with one track of the file for each part that has notes or moves. `opts.from` and `opts.to` keep the notes and moves that start in that time, at their place in the song. Returns the number of notes written.
+- `paw.midifile.encode(file)`: The bytes of a Standard MIDI File from the shape that `parse` returns (`format` 0 or 1, `ppq`, `tracks`, and `tempos`, `signatures`, `keys` and `markers`, which go in the first track). Ticks can be fractions. paw rounds them.
+- `paw.midifile.export(path, opts)`: Write a format 1 MIDI file with the tempo map, time signatures, key changes and markers. It contains the whole project, `opts.parts` (parts or ids), or only `opts.clips` (ids), with one track of the file for each part that has notes or moves. `opts.from` and `opts.to` keep the notes and moves that start in that time, at their place in the song. Returns the number of notes written.
 - `paw.midifile.import(path, opts)`: Import a MIDI file into the project. Its parts go on new parts below the part of the cursor, at the cursor (or `opts.start`). With `opts.part`, all of it goes as one clip on that part. The tempo map does not change, unless `opts.tempo`. Then the tempo map of the file applies from its start. paw adds the markers of the file. Returns { parts, clips, notes, skipped }.
 - `paw.midifile.import_clip(path, part, start)`: Bring a MIDI 2.0 clip file in as a clip that refers to it, on a part at a beat. The first edit makes it the project's own. Returns the clip.
 - `paw.midifile.is_clip_file(path)`: True if a path names a MIDI 2.0 clip file (`.midi2`), from its ending.

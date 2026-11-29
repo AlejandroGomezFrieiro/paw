@@ -6623,18 +6623,18 @@ function paw.meta.owner(key) end
 function paw.meta.undeclared() end
 
 --- The bytes of a Standard MIDI File from the shape that `parse` returns
---- (`format` 0 or 1, `ppq`, `tracks`, and `tempos`, `signatures` and
---- `markers`, which go in the first track). Ticks can be fractions. paw
+--- (`format` 0 or 1, `ppq`, `tracks`, and `tempos`, `signatures`, `keys`
+--- and `markers`, which go in the first track). Ticks can be fractions. paw
 --- rounds them.
 ---@param file any
 function paw.midifile.encode(file) end
 
---- Write a format 1 MIDI file with the tempo map, time signatures and
---- markers. It contains the whole project, `opts.parts` (parts or ids),
---- or only `opts.clips` (ids), with one track of the file for each part
---- that has notes or moves. `opts.from` and `opts.to` keep the notes and
---- moves that start in that time, at their place in the song. Returns the
---- number of notes written.
+--- Write a format 1 MIDI file with the tempo map, time signatures, key
+--- changes and markers. It contains the whole project, `opts.parts`
+--- (parts or ids), or only `opts.clips` (ids), with one track of the file
+--- for each part that has notes or moves. `opts.from` and `opts.to` keep
+--- the notes and moves that start in that time, at their place in the
+--- song. Returns the number of notes written.
 ---@param path any
 ---@param opts any
 function paw.midifile.export(path, opts) end
