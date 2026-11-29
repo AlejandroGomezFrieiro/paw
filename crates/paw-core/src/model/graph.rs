@@ -75,16 +75,6 @@ pub(crate) enum Body {
     Io(Io),
 }
 
-impl Body {
-    /// The strip of a strip, a bus or a master.
-    pub(crate) fn strip(&self) -> Option<&Strip> {
-        match self {
-            Body::Strip(strip) | Body::Bus(strip) | Body::Master(strip) => Some(strip),
-            Body::Send(_) | Body::Vca(_) | Body::Io(_) => None,
-        }
-    }
-}
-
 /// The fields of a strip, a bus and a master.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Strip {
@@ -208,7 +198,9 @@ pub(crate) enum Port {
 pub(crate) enum Arrow {
     /// A signal that the engine or the turn computes.
     Live,
-    /// A result that a lane keeps.
+    /// A result that a lane keeps. Compose leaves it out: it carries no
+    /// sound.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the lanes of results make store wires"))]
     Store,
 }
 

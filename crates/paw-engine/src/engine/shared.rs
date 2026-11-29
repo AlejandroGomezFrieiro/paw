@@ -9,7 +9,7 @@ use crate::launch::{self, LaunchState};
 use crate::slot::{DeviceSlot, PartSlot};
 
 use super::stats::BlockStats;
-use super::{MAX_DEVICES, MAX_INPUTS, MAX_PARTS};
+use super::{MAX_DEVICES, MAX_INPUTS, MAX_SLOTS};
 
 /// State the audio thread publishes for everyone else to read.
 pub struct Shared {
@@ -78,7 +78,7 @@ impl Shared {
         Self {
             position: AtomicF64::new(0.0),
             playing: AtomicBool::new(false),
-            meters: (0..MAX_PARTS)
+            meters: (0..MAX_SLOTS)
                 .map(|_| [AtomicF32::new(0.0), AtomicF32::new(0.0)])
                 .collect(),
             cpu: AtomicF32::new(0.0),
@@ -94,7 +94,7 @@ impl Shared {
             counting: AtomicU32::new(0),
             blocks: BlockStats::new(),
             faults: (0..MAX_DEVICES).map(|_| AtomicU8::new(0)).collect(),
-            launch: (0..MAX_PARTS).map(|_| LaunchState::default()).collect(),
+            launch: (0..MAX_SLOTS).map(|_| LaunchState::default()).collect(),
             preview_id: AtomicU32::new(0),
             preview_seconds: AtomicF64::new(0.0),
             device_runs: AtomicU64::new(0),

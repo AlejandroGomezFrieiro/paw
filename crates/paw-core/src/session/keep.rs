@@ -56,7 +56,7 @@ impl Session {
         };
         add(&self.doc.project);
         add(&self.doc.undo.checkpoint);
-        add(&self.synced);
+        add(self.engine.mirror.project());
         for state in self.doc.undo.history.states() {
             add(&state.snapshot);
         }
@@ -66,7 +66,7 @@ impl Session {
                 add(&state.snapshot);
             }
         }
-        keep.extend(self.engine.map.held_files.values().cloned());
+        keep.extend(self.engine.mirror.map.held_files.values().cloned());
         self.audio.retain(&keep);
     }
 }

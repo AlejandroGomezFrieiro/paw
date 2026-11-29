@@ -1006,7 +1006,7 @@ mod tests {
         let file = home.path().join("held.wav");
         tone(&file);
         let part = session.doc.part_add(PartOpts::default()).unwrap();
-        session.engine.map.held_files.insert(part, file.clone());
+        session.engine.mirror.map.held_files.insert(part, file.clone());
         session.doc.dirty = true;
         session.flush();
         let seconds = |session: &Session| session.audio.playing(&file, 48_000).map(|data| data.whole_seconds());

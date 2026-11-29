@@ -57,7 +57,9 @@ use rest::Rest;
 
 /// Largest block handed to devices. Longer callbacks are split.
 pub const MAX_BLOCK: usize = 1024;
-pub const MAX_PARTS: usize = 1024;
+/// Processors the engine has room for: one for each strip, bus and master
+/// node of the project graph.
+pub const MAX_SLOTS: usize = 1024;
 pub const MAX_DEVICES: usize = 8192;
 /// Input channels beyond this many are ignored.
 pub const MAX_INPUTS: usize = 32;
@@ -172,7 +174,7 @@ impl Engine {
         let (midi_tx, midi_rx) = RingBuffer::new(MIDI_IN_CAPACITY);
         let shared = Arc::new(Shared::new());
         let mut parts: Vec<Guarded<Option<Box<PartRt>>>> =
-            (0..MAX_PARTS).map(|_| Guarded::new(None)).collect();
+            (0..MAX_SLOTS).map(|_| Guarded::new(None)).collect();
         *parts[PartSlot::MASTER.index()].get_mut() = Some(PartRt::new());
         let schedule = Schedule::new(vec![SchedEntry::new(PartSlot::MASTER, PartSlot::NONE)], 0);
         let waker = Waker::default();

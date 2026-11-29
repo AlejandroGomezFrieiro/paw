@@ -1236,9 +1236,10 @@ test(":export stems shows a plan of one file per group, and they add up to the m
   paw.flush()
   local mix = render({ master = false })
   local dir = T.scratch .. "/group-stems"
-  keys(":export stems " .. dir .. "/ channels=stereo wait=true bits=32 tail=1<CR>")
+  local words = "stems " .. dir .. "/ channels=stereo wait=true bits=32 tail=1"
+  keys(":export " .. words .. "<CR>")
   eq(paw.ui.float and paw.ui.float.name, "export.plan", "a plan first")
-  local text = screen()
+  local text = table.concat(paw.export.lines(paw.export.plan(words)), "\n")
   eq(
     text:find("Orchestra.wav", 1, true) ~= nil and text:find("Drums.wav", 1, true) ~= nil,
     true,

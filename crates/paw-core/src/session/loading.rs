@@ -26,7 +26,7 @@ use paw_engine::device::{StartTest, Starting, test_deadline};
 use super::Session;
 use crate::doorbell::Woken;
 use crate::model::Id;
-use crate::sync::{SyncCtx, install};
+use crate::sync::install;
 
 /// How many plugins are made at the same time.
 const AT_ONCE: usize = 4;
@@ -115,23 +115,23 @@ impl Session {
     /// they ask otherwise. Returns what it was.
     pub(crate) fn set_load_apart(&mut self, on: bool) -> bool {
         self.flush();
-        self.engine.map.defer = on;
+        self.engine.mirror.map.set_defer(on);
         std::mem::replace(&mut self.loads.on, on)
     }
 
     /// Take note of the devices the last sync gave stand-ins, and forget
     /// those that are no longer in the engine. Called after every sync.
     pub(super) fn note_deferred(&mut self) {
-        for id in std::mem::take(&mut self.engine.map.deferred) {
+        for id in self.engine.mirror.map.take_deferred() {
             // A device made again (restarted, or undone and done again)
             // starts over: dropping what was under way ends its helper.
             self.loads.devices.insert(id, Load::Queued);
             self.loads.tests.remove(&id);
         }
-        let map = &self.engine.map;
+        let map = &self.engine.mirror.map;
         self.loads
             .devices
-            .retain(|id, _| map.devices.contains_key(id));
+            .retain(|id, _| map.device_slots().contains_key(id));
         let loads = &self.loads.devices;
         self.loads.tests.retain(|id, _| loads.contains_key(id));
     }
@@ -226,26 +226,18 @@ impl Session {
             let Some(device) = self.doc.project.device(id).cloned() else {
                 continue;
             };
-            {
-                let mut ctx = SyncCtx {
-                    registry: &self.registry,
-                    sources: &self.sources,
-                    audio: &mut self.audio,
-                    live: &mut self.live,
-                    sample_rate: self.engine.handle.sample_rate as f32,
-                    warnings: &mut self.doc.warnings,
-                    offline: false,
-                    waker: self.engine.handle.waker(),
-                    bell: self.bell.bell(crate::doorbell::Woken::PLUGINS),
-                    now: self.now,
-                    kinds: &self.doc.split_kinds,
-                    modifiers: &self.doc.kinds.modifiers,
-                };
-                let handle = &mut self.engine.handle;
-                let mut send = |msg| handle.send(msg);
-                install(&device, instance, &self.engine.map, &mut ctx, &mut send);
+            if let Some(&slot) = self.engine.mirror.map.device_slots().get(&id) {
+                let target = self.live_target();
+                let mut sent = Vec::new();
+                install(&device, instance, slot, &mut self.sync_ctx(None, target), &mut |msg| sent.push(msg));
+                for msg in sent {
+                    self.engine.handle.send(msg);
+                }
             }
             let part = self.doc.project.find_device(id).map(|(part, _)| part);
+            if let Some(part) = part {
+                self.engine.mirror.map.deliver_clips_to(part);
+            }
             let name = self.device_name(&device.kind);
             self.doc.emit(E::DeviceReady(DeviceReady { id, part, name }));
             self.doc.emit(E::DeviceChanged(Item::on(id, part)));
