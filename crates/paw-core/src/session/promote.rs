@@ -66,6 +66,7 @@ fn target_name(t: &Target) -> String {
         Target::Pan => "pan".into(),
         Target::Param { param, .. } => param.clone(),
         Target::State { .. } => "state".into(),
+        Target::Macro { .. } => "macro".into(),
     }
 }
 

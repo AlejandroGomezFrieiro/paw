@@ -123,6 +123,8 @@ pub struct Mapper {
     pub(super) local: HashMap<Id, super::nests::Local>,
     /// The tree of each part's chain as last compiled and sent.
     pub(super) trees: HashMap<Id, paw_engine::plan::Tree>,
+    /// The parameters that links move, for each device of each part.
+    pub(super) mod_targets: HashMap<Id, HashMap<paw_engine::DeviceSlot, Vec<paw_engine::plan::modulation::ModTarget>>>,
     /// The meters of the splits and branches of each part's plan.
     pub(super) meters: HashMap<Id, Arc<paw_engine::plan::PlanMeters>>,
     /// The parts whose chain measures its loudness: someone watches it.
@@ -187,6 +189,7 @@ impl Mapper {
             expanded: HashMap::new(),
             local: HashMap::new(),
             trees: HashMap::new(),
+            mod_targets: HashMap::new(),
             meters: HashMap::new(),
             measured: HashSet::new(),
         }

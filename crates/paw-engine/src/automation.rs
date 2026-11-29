@@ -11,6 +11,8 @@ pub enum AutoTarget {
     Pan,
     /// A parameter, by position in the device's parameter list.
     Param { device: DeviceSlot, index: u32 },
+    /// A macro of the part's chain, by its tag in the plan: 0 to 1.
+    Macro { tag: u64 },
 }
 
 pub struct AutoLane {

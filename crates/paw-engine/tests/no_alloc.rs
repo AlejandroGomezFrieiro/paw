@@ -906,6 +906,7 @@ fn the_audio_thread_never_allocates() {
     a_file_heard_on_its_own_never_allocates();
     an_engine_at_rest_never_allocates();
     plans_with_splits_never_allocate();
+    modulation_never_allocates();
     reversed_slices_never_allocate();
     a_stepped_stream_never_allocates();
 }
@@ -1064,6 +1065,7 @@ fn plans_with_splits_never_allocate() {
                 split(14, Splitter::Velocities, vec![branch(15, vec![lr], Some((0, 90)))], 0.6),
                 dev(last, 0),
             ],
+            ..Tree::default()
         }
     };
     send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: compile(&tree(1.0, 5), SR as f32) });
@@ -1077,6 +1079,82 @@ fn plans_with_splits_never_allocate() {
     assert_eq!(run(&mut engine, 20, 512, 2), 0, "a newer plan waits instead, and takes over");
     send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: GraphPlan::serial(&[DeviceSlot(0)]) });
     assert_eq!(run(&mut engine, 20, 512, 2), 0, "the plan before goes back to be freed");
+    handle.collect_garbage();
+}
+
+/// A plan with each kind of source of modulation, linked to parameters of
+/// a built-in device and of the host's mix, a follower on a split, a lane
+/// of a macro, keys and notes: played, swapped for a plan of the same shape
+/// and given new targets, without allocating. Run from the test above.
+fn modulation_never_allocates() {
+    use paw_engine::plan::modulation::{LfoShape, MidiSource, ModLink, ModTarget, Modulation, Source};
+    use paw_engine::plan::{Branch, Node, Split, Splitter, Tree, compile};
+    use paw_engine::{AutoLane, AutoTarget};
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
+    let slot = PartSlot(1);
+    send(&mut handle, Msg::InsertPart { slot, part: PartRt::new() });
+    for (n, kind) in ["synth", "gain"].into_iter().enumerate() {
+        send(&mut handle, Msg::InsertDevice { slot: DeviceSlot(n as u32), device: device(kind) });
+    }
+    let entries = vec![SchedEntry::new(slot, PartSlot::MASTER), SchedEntry::new(PartSlot::MASTER, PartSlot::NONE)];
+    send(&mut handle, Msg::SetSchedule(Box::new(Schedule::new(entries, 0))));
+    let sources = [
+        Source::Macro { value: 0.5 },
+        Source::Lfo { rate: 2.0, sync: None, shape: LfoShape::Sine, phase: 0.0 },
+        Source::Lfo { rate: 0.0, sync: Some(1.0), shape: LfoShape::Saw, phase: 0.25 },
+        Source::Follower { attack: 0.01, release: 0.2 },
+        Source::Midi(MidiSource::Velocity),
+        Source::Random { rate: 4.0, smooth: 0.5, seed: 9 },
+    ];
+    let tree = |depth: f32| Tree {
+        nodes: vec![
+            Node::Device { slot: DeviceSlot(0), latency: 0 },
+            Node::Split(Box::new(Split {
+                tag: 20,
+                splitter: Splitter::Layer,
+                branches: vec![Branch {
+                    tag: 21,
+                    nodes: vec![Node::Device { slot: DeviceSlot(1), latency: 0 }],
+                    gain: 0.8,
+                    pan: 0.0,
+                    mute: false,
+                    solo: false,
+                    zone: None,
+                }],
+                mix: 1.0,
+                gain: 1.0,
+            })),
+        ],
+        mods: sources
+            .iter()
+            .enumerate()
+            .map(|(i, source)| Modulation {
+                tag: 100 + i as u64,
+                source: source.clone(),
+                hears: matches!(source, Source::Follower { .. }).then_some(20),
+            })
+            .collect(),
+        links: (0..sources.len())
+            .map(|source| ModLink { source, device: DeviceSlot((source % 2) as u32), param: 0, depth })
+            .collect(),
+    };
+    let targets = || Some(vec![ModTarget::new(0, 0.5, 0.0, 1.0)].into_boxed_slice());
+    send(&mut handle, Msg::SetModTargets { device: DeviceSlot(0), targets: targets() });
+    send(&mut handle, Msg::SetModTargets { device: DeviceSlot(1), targets: targets() });
+    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: compile(&tree(0.2), SR as f32) });
+    assert_eq!(run(&mut engine, 20, 512, 2), 0, "sources move while the song is stopped");
+    let lane = AutoLane::new(AutoTarget::Macro { tag: 100 }, vec![(0.0, 0.0), (8.0, 1.0)]);
+    let param = AutoLane::new(AutoTarget::Param { device: DeviceSlot(1), index: 0 }, vec![(0.0, 0.2), (8.0, 0.9)]);
+    send(&mut handle, Msg::SetAutomation { part: slot, automation: Box::new(Automation { lanes: vec![lane, param], states: vec![] }) });
+    send(&mut handle, Msg::Play);
+    for event in [EventKind::NoteOn { key: 60, vel: 0.7, ch: 0, attr: Attr::NONE }, EventKind::NoteOff { key: 60, ch: 0 }] {
+        send(&mut handle, Msg::Live { part: slot, event });
+    }
+    assert_eq!(run(&mut engine, 50, 512, 2), 0, "sources follow the song, a lane moves a macro and a base");
+    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: compile(&tree(0.4), SR as f32) });
+    send(&mut handle, Msg::SetModTargets { device: DeviceSlot(0), targets: targets() });
+    send(&mut handle, Msg::SetModTargets { device: DeviceSlot(1), targets: None });
+    assert_eq!(run(&mut engine, 20, 512, 2), 0, "a new depth goes on from the old plan, and a target goes back to its base");
     handle.collect_garbage();
 }
 

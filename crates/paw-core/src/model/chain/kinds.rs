@@ -15,10 +15,51 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::{ChainError, MAX_BRANCHES, Split};
-use crate::model::kinds::{KindId, Kinds, Owner, SplitFamily};
+use crate::model::kinds::{KindId, Kinds, ModulatorFamily, Owner, SplitFamily};
 
 /// The name of a kind of split.
 pub type SplitKind = KindId<SplitFamily>;
+
+/// The name of a kind of modulator.
+pub type ModulatorKind = KindId<ModulatorFamily>;
+
+/// The kinds of modulator that the engine runs. Another kind (of an
+/// extension) is kept as it was read, and moves nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuiltinModulator {
+    /// A wave: `rate` (Hz) or `sync` (a note value, as `1/4`), `shape`
+    /// (sine, triangle, square, saw, random) and `phase` (%).
+    Lfo,
+    /// The level of the input of its split: `attack` and `release` (ms).
+    Follower,
+    /// A value of the notes and controllers that come into the chain:
+    /// `source` (velocity, key, cc, pressure, bend) and `cc` (0 to 127).
+    Midi,
+    /// A new random value at `rate` (Hz), held, and glided by `smooth` (%).
+    Random,
+}
+
+impl BuiltinModulator {
+    pub const ALL: [BuiltinModulator; 4] = [Self::Lfo, Self::Follower, Self::Midi, Self::Random];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Lfo => "lfo",
+            Self::Follower => "follower",
+            Self::Midi => "midi",
+            Self::Random => "random",
+        }
+    }
+
+    /// The built-in kind that `kind` names, if it names one.
+    pub fn of(kind: &ModulatorKind) -> Option<Self> {
+        Self::ALL.into_iter().find(|b| b.word() == kind.as_str())
+    }
+
+    pub fn kind(self) -> ModulatorKind {
+        self.word().parse().expect("a built-in kind of modulator has a valid name")
+    }
+}
 
 /// The registry of the kinds of split. Not part of the project.
 pub type SplitKinds = Kinds<SplitFamily, SplitImpl>;

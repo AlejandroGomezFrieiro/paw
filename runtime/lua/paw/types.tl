@@ -382,7 +382,25 @@ local record types
     value: number
   end
 
-  --- A macro that moves a parameter of a device in its split (`Link`).
+  --- A source of a split that moves by itself (`Modulator`): `kind` is
+  --- `lfo`, `follower`, `midi`, `random`, or a kind of an extension, and
+  --- `values` the values of its kind (`rate`, `shape` of an LFO).
+  record ChainModulator
+    id: integer
+    kind: string
+    name: string
+    values: Meta
+  end
+
+  --- What `paw.api.chain_modulator_add` takes besides the kind.
+  record ModulatorOpts
+    name: string
+    values: Meta
+  end
+
+  --- A macro or a modulator that moves a parameter of a device in its
+  --- split (`Link`): `depth` is a share of the range of the parameter,
+  --- -1 to 1.
   record ChainLink
     source: integer
     device: integer
@@ -415,6 +433,7 @@ local record types
     gain: number
     branches: {ChainBranch}
     macros: {ChainMacro}
+    modulators: {ChainModulator}
     links: {ChainLink}
     linked: ChainLinked
   end
@@ -483,7 +502,8 @@ local record types
     index: integer
   end
 
-  --- What `paw.api.chain_set` changes: of a split, a branch or a macro.
+  --- What `paw.api.chain_set` changes: of a split, a branch, a macro or a
+  --- modulator.
   record ChainPatch
     name: string
     mix: number
@@ -618,6 +638,7 @@ local record types
     "pan"
     "param"
     "state"
+    "macro"
   end
 
   --- What a MIDI output sends where the port takes no MIDI 2.0 (see
@@ -924,6 +945,8 @@ local record types
     max: number
     --- The lowest value of the target.
     min: number
+    --- The macro of a macro lane, by its id in the part's chain.
+    node: integer
     --- The key of the parameter of a parameter lane.
     param: string
     part: integer
@@ -1532,11 +1555,13 @@ local record types
     bank: integer
   end
 
-  --- What `paw.api.lane_add` takes (`LaneOpts`).
+  --- What `paw.api.lane_add` takes (`LaneOpts`): `node` is the macro of a
+  --- `macro` lane.
   record LaneOptions
     target: LaneTarget
     device: integer
     param: string
+    node: integer
     enabled: boolean
     points: {LanePoint}
     states: {LaneState}

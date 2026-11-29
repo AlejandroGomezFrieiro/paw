@@ -38,6 +38,14 @@ impl Session {
                 }
                 Target::State { device }
             }
+            LaneKind::Macro => {
+                let node = opts.node.context("macro lanes need a `node`")?;
+                let holds = self.doc.project.part(part).and_then(|t| t.chain.as_deref()).is_some_and(|c| c.is_macro(node.into()));
+                if !holds {
+                    bail!("part {part} has no macro {node}");
+                }
+                Target::Macro { node }
+            }
         };
         let states = opts
             .states

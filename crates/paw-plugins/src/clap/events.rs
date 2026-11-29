@@ -26,6 +26,7 @@ pub(super) union ClapEvent {
     header: clap_event_header,
     note: clap_event_note,
     param: clap_event_param_value,
+    param_mod: clap_event_param_mod,
     midi: clap_event_midi,
     midi2: clap_event_midi2,
     expression: clap_event_note_expression,
@@ -79,16 +80,13 @@ impl ClapEvents {
         Self(Vec::with_capacity(capacity))
     }
 
-    /// The events of the next block: the parameter changes in `pending`
-    /// (which it empties) first, at its start, then the block's events in
-    /// `input`, as `route` says the plugin takes them. Audio thread.
-    pub(super) fn fill(
+    /// Clear the list and put the parameter changes in `pending` and the
+    /// modulations in `mods` first, at the start of the block. Empties both.
+    fn params(
         &mut self,
         pending: &mut Vec<(u32, f32)>,
+        mods: &mut Vec<(u32, f32)>,
         param_ids: &[(ClapId, Cookie)],
-        held: &mut HeldNotes,
-        input: &[Event],
-        route: NoteRoute,
     ) {
         let events = &mut self.0;
         events.clear();
@@ -109,6 +107,42 @@ impl ClapEvents {
                 },
             });
         }
+        for (index, amount) in mods.drain(..) {
+            let Some(&(param_id, cookie)) = param_ids.get(index as usize) else {
+                continue;
+            };
+            if events.len() < events.capacity() {
+                events.push(ClapEvent {
+                    param_mod: clap_event_param_mod {
+                        header: header::<clap_event_param_mod>(0, CLAP_EVENT_PARAM_MOD),
+                        param_id: param_id.get(),
+                        cookie: cookie.as_raw(),
+                        note_id: -1,
+                        port_index: -1,
+                        channel: -1,
+                        key: -1,
+                        amount: amount as f64,
+                    },
+                });
+            }
+        }
+    }
+
+    /// The events of the next block: the parameter changes in `pending`
+    /// and the modulations in `mods` (which it empties) first, at its
+    /// start, then the block's events in `input`, as `route` says the
+    /// plugin takes them. Audio thread.
+    pub(super) fn fill(
+        &mut self,
+        pending: &mut Vec<(u32, f32)>,
+        mods: &mut Vec<(u32, f32)>,
+        param_ids: &[(ClapId, Cookie)],
+        held: &mut HeldNotes,
+        input: &[Event],
+        route: NoteRoute,
+    ) {
+        self.params(pending, mods, param_ids);
+        let events = &mut self.0;
         let NoteRoute {
             clap_notes,
             midi,

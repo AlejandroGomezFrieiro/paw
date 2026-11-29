@@ -1680,17 +1680,38 @@ function paw.canvas.windows() end
 ---@param opts any
 function paw.chain.add_branch(h, split, opts) end
 
---- Add a macro named `name` to the split `split`, as one undo step.
+--- Add a macro named `name` to the split `split`, or (nil) to the root
+--- of the chain, as one undo step.
 ---@param h any
 ---@param split any
 ---@param name any
 function paw.chain.add_macro(h, split, name) end
+
+--- Add a modulator of `kind` (`lfo`, `follower`, `midi`, `random`, or a
+--- kind of an extension) to the split `split`, or (nil) to the root of the
+--- chain, with the values `values` of its kind, as one undo step.
+---@param h any
+---@param split any
+---@param kind any
+---@param values any
+function paw.chain.add_modulator(h, split, kind, values) end
 
 --- Change the linked rack to what the instance `split` is now: each other
 --- instance follows, and keeps its own values.
 ---@param h any
 ---@param split any
 function paw.chain.apply_rack(h, split) end
+
+--- Write the link of the source `source` to `param` of `device` into an
+--- automation lane from beat `from` to beat `to`, and remove the link, as
+--- one undo step. A follower and a MIDI source are refused.
+---@param h any
+---@param source any
+---@param device any
+---@param param any
+---@param from any
+---@param to any
+function paw.chain.bake(h, source, device, param, from, to) end
 
 --- Let a chain have a split of a new kind, for an extension: `spec` gives
 --- the fewest (`min`) and the most (`max`) branches, and how many a new
@@ -1700,8 +1721,8 @@ function paw.chain.apply_rack(h, split) end
 ---@param spec any
 function paw.chain.define_kind(name, spec) end
 
---- The split, the branch or the macro with the id `id` in `chain`, and
---- the splits around it. Nil when the chain does not have it.
+--- The split, the branch, the macro or the modulator with the id `id` in
+--- `chain`, and the splits around it. Nil when the chain does not have it.
 ---@param chain any
 ---@param id any
 function paw.chain.find(chain, id) end
@@ -1715,8 +1736,9 @@ function paw.chain.get(h) end
 --- `key`, `vel`, `select`, `outs`, and the kinds that extensions defined.
 function paw.chain.kinds() end
 
---- Link the macro `macro` to the parameter `param` of `device` in its
---- split, with `depth` from -1 to 1; a nil depth removes the link. One
+--- Link the macro or the modulator `macro` to the parameter `param` of
+--- `device` in its split, with `depth` from -1 to 1; a nil depth removes
+--- the link. One
 --- undo step.
 ---@param h any
 ---@param macro any
@@ -1799,6 +1821,11 @@ function paw.chain.set(h, id, patch) end
 ---@param key any
 ---@param value any
 function paw.chain.set_rack(rack, key, value) end
+
+--- The macros and the modulators of the chain of `h`, each with the split
+--- that holds it, the root first. Empty when the owner has no chain.
+---@param h any
+function paw.chain.sources(h) end
 
 --- Let `device` take its key from the node `from` of its chain, from
 --- `"in"` (the input of the chain), or (nil) from no node of the chain.
@@ -2441,6 +2468,13 @@ function paw.curves.editor.add(on_curve) end
 ---@param device_id any
 ---@param key any
 function paw.curves.editor.automate(device_id, key) end
+
+--- Automate a macro of the chain of the part `part`. paw makes its lane,
+--- with a first point at the value of the macro at the beat of the arrange
+--- cursor, as one undo step, and shows the lanes of the part.
+---@param part any
+---@param macro any
+function paw.curves.editor.automate_macro(part, macro) end
 
 --- Move the cursor's value `n` steps up.
 ---@param n any
@@ -11114,8 +11148,9 @@ function paw.api.chain_kinds() end
 ---@param by string
 function paw.api.chain_kinds_unload(by) end
 
---- Link a macro to a parameter of a device in its split, with a depth
---- from -1 to 1; no depth removes the link. One undo step.
+--- Link a macro or a modulator to a parameter of a device in its
+--- split, with a depth from -1 to 1; no depth removes the link. One
+--- undo step.
 ---@param owner any
 ---@param source integer
 ---@param device integer
@@ -11123,9 +11158,10 @@ function paw.api.chain_kinds_unload(by) end
 ---@param depth number?
 function paw.api.chain_link(owner, source, device, param, depth) end
 
---- Add a macro to a split, as one undo step. Gives its id.
+--- Add a macro to a split, or (nil) to the root of the chain, as one
+--- undo step. Gives its id.
 ---@param owner any
----@param split integer
+---@param split integer?
 ---@param name string
 function paw.api.chain_macro_add(owner, split, name) end
 
@@ -11144,6 +11180,28 @@ function paw.api.chain_macro_add(owner, split, name) end
 --- loudness is measured only then.
 ---@param owner any
 function paw.api.chain_meters(owner) end
+
+--- Write the link of a macro, an LFO or a random source to a parameter
+--- into an automation lane of the parameter from beat `from` to beat
+--- `to`, and remove the link, as one undo step. A follower and a MIDI
+--- source move with what plays, so they are refused.
+---@param owner any
+---@param source integer
+---@param device integer
+---@param param string
+---@param from number
+---@param to number
+function paw.api.chain_mod_bake(owner, source, device, param, from, to) end
+
+--- Add a modulator of `kind` to a split, or (nil) to the root of the
+--- chain, as one undo step: `lfo`, `follower`, `midi`, `random`, or
+--- the kind of an extension. `opts` gives its `name` and `values`.
+--- Gives its id.
+---@param owner any
+---@param split integer?
+---@param kind string
+---@param opts any
+function paw.api.chain_modulator_add(owner, split, kind, opts) end
 
 --- Move a node in its chain, as one undo step: `{ before = id }`,
 --- `{ after = id }` or `{ branch = id, index = n }` (from 1).

@@ -49,7 +49,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `gs{kind}` | Wraps nodes in a split. The letter after it names the kind: `r` rack, `l` layer, `b` band, `m` mid/side, `s` left/right, `k` key, `v` velocity, `x` select and `o` outputs. A count before the letter gives the branches, as in `gs3b`. A rack asks for its name. |
 | `ds` | Unwraps the split around the cursor. The branch of the cursor stays, and the other branches go into the register. |
 | `cs{kind}` | Changes the kind of the split, with the letters of `gs`. |
-| `gm` | Links a macro of the container to the main parameter of each device, at 25 % of its range. |
+| `gm` | Links a macro or a modulator of the container to the main parameter of each device, at 25 % of its range. Out of a split, the container is the whole chain. With no source in the container, `gm` makes the macro `Macro 1` first. With more than one, it asks which one. |
 | `gM` | Makes the main parameter of the devices a macro of their container. |
 | `zf{motion}` | Folds the containers that the motion covers. |
 | `Alt-j` `Alt-k` | Move the node to the branch below or above, at the same place. |
@@ -121,14 +121,30 @@ paw measures loudness only where you need it, because it costs work while the so
 | `:branch add [name]`, `:branch remove`, `:branch solo` | Add a branch to the split, remove the branch of the cursor, and solo it. |
 | `:xover <hz>...` | Sets the crossovers of the band split, as in `:xover 120 2k`. |
 | `:zone <range>` | Sets the notes or the velocities that the branch hears, as in `:zone C1-B2` or `:zone 64-127`. |
-| `:macro <name>` | Adds a macro to the split or the rack. |
-| `:macro.link <param> [depth]` | Links the first macro of the container to a parameter of the device, with a depth in percent. |
+| `:macro <name>` | Adds a macro to the split or the rack around the cursor, or to the whole chain out of a split. |
+| `:mod` | Lists the macros and the modulators of the chain with their values, their container and their links. The one you choose asks for its new values as `key=value` words, as in `rate=2 shape=saw`. A macro takes `value=50`, in percent. |
+| `:mod <kind> [words]` | Adds a modulator of the kind to the container: `:mod lfo 1/4`, `:mod random 4`, `:mod follower`, `:mod midi velocity`. The [modulators](#modulators) table gives the values of each kind. |
+| `:mod link <param> [depth]` | Links the first source of the container to a parameter of the device, with a depth in percent (100 if not given). |
+| `:mod.bake [from to]` | Writes each link of the device into an automation lane of its parameter, from beat `from` to beat `to` (the loop if not given), and removes the link. A follower and a MIDI source move with what plays, so they have no lane to write. |
+
+Under the graph, the row `~ mods` names each macro and modulator of the chain with its value, as in `~ mods  Drive 50 % · lfo 1/4`. A folded split says how many modulators it holds, as in `~2 mods`.
+
+### Modulators
+
+A modulator moves the parameters that it links by itself, while the song plays. A link adds the value of its source, times its depth, to the value of the parameter, and the depth is a share of the range of the parameter, from -100 % to 100 %. Two links on one parameter add up. A plugin that takes a modulation of a parameter gets the sum as a modulation, so its own value stays as it was. A modulator that no link reads costs nothing.
+
+| Kind | Values | Defaults |
+| --- | --- | --- |
+| `lfo` | `rate` in Hz, or `sync` as a note length such as `1/4`, `1/8.` or `1/8t`. `shape` is `sine`, `triangle`, `square` or `saw`. `phase` is in percent of a cycle. | `rate=1 shape=sine phase=0` |
+| `random` | `rate` in steps a second, and `smooth` from 0 (steps) to 1 (glides). | `rate=4 smooth=0` |
+| `follower` | `attack` and `release` in ms. It follows the level of the sound that comes into its split. | `attack=10 release=200` |
+| `midi` | `source` is `velocity`, `key`, `cc`, `pressure` or `bend`, and `cc` the number of the controller. | `source=velocity cc=1` |
 
 A click on a card puts the cursor on it.
 
 ## The inspector
 
-The inspector is a grid of rows, with the heading of a device, then its parameters, then the next device. On a device, it shows that device and the devices in series with it, so on a part with no splits it shows the whole chain. On a split or a rack, it shows its macros, each with a slider, and the parameters that each macro moves. On a branch, it shows the gain and the pan of the branch, then its devices. Under the last row are the add line, the part that this part plays into, and its sends.
+The inspector is a grid of rows, with the heading of a device, then its parameters, then the next device. On a device, it shows that device and the devices in series with it, so on a part with no splits it shows the whole chain. On a split or a rack, it shows its macros, each with a slider, its modulators with their values, and a row for each link with its depth. On a branch, it shows the gain and the pan of the branch, then its devices. Under the last row are the add line, the part that this part plays into, and its sends.
 
 The row of the inspector and the cursor of the devices view go together. When the row goes to another device, the cursor of the devices view goes there too.
 
@@ -140,11 +156,14 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `w` `b` | Go to the next and the previous device. |
 | `e` | Goes to the last parameter of the device. |
 | `gg` `G` | Go to the first and the last row. |
-| `+` `-` | Change the parameter by 1/100 of its range (`10+`, `5 Ctrl-x`). On the row of a device, change its wet mix. |
+| `+` `-` | Change the parameter by 1/100 of its range (`10+`, `5 Ctrl-x`). On the row of a device, change its wet mix. On a link, change its depth by 5 %. On an LFO or a random modulator, change its rate, and on a follower its release. |
 | `c` | Types the value of the parameter in its own unit. A choice takes its name. `-6` is the value -6. `+=2` and `-=3` step from the value. |
 | `x` | Sets the parameter to its default. On the row of a device, removes the device. |
 | `Enter`, `gC` | Open the curve of the parameter in the [curve editor](curve-editor.md). On the row of a device, `Enter` shows the window of the device. |
-| `A` | Automates the parameter (`:param.automate`): makes its lane with a point at its value, at the beat of the arrange cursor, and shows the lanes of the part with the cursor on the new lane. |
+| `A` | Automates the parameter (`:param.automate`): makes its lane with a point at its value, at the beat of the arrange cursor, and shows the lanes of the part with the cursor on the new lane. On a macro, makes the lane of the macro. When the macro goes, its lane goes with it. |
+| `]` `[` | On the row of a link, or on a parameter with one link, change the depth of the link by 5 %. A count multiplies the step. |
+| `gm` | Links a source of the container of the device to the parameter at 25 %, as `gm` in the devices view does. |
+| `gM` | Makes the parameter a macro of the container of the device, linked in full. |
 | `c` | On the row of a device: chooses a preset. |
 | `ge` | Shows the window of the plugin. |
 | `[p` `]p` | Step through the presets. |

@@ -254,6 +254,9 @@ fn each_field(split: &mut Split, f: &mut impl FnMut(NodeId, Field, Slot)) {
         for m in &mut s.macros {
             f(m.id, Field::Value, Slot::Number(&mut m.value));
         }
+        for m in &mut s.modulators {
+            f(m.id, Field::Values, Slot::Values(&mut m.values));
+        }
         for b in &mut s.branches {
             f(b.id, Field::Gain, Slot::Number(&mut b.gain));
             f(b.id, Field::Pan, Slot::Number(&mut b.pan));

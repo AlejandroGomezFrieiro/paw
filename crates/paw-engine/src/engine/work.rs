@@ -271,6 +271,7 @@ impl Work<'_> {
             match lane.target {
                 AutoTarget::Volume => t.gain = crate::db_to_gain(value),
                 AutoTarget::Pan => t.pan = value as f32,
+                AutoTarget::Macro { tag } => t.plan.automate_macro(tag, value as f32),
                 AutoTarget::Param { device, index } => {
                     if self.block.reapply || value != lane.last {
                         if let Some(mut dev) = self.device(device)

@@ -10,6 +10,7 @@ use crate::device::{Io, ProcessCtx};
 use crate::event::{Event, EventBuf};
 use paw_types::EventKind;
 use crate::guard;
+use crate::plan::modulation::{ModLink, ModState, Moment};
 use crate::plan::{Buf, Ev, Filter, Gain, GraphPlan, LOUDNESS_FLOOR, Op, Part, Ring};
 use crate::slot::DeviceSlot;
 
@@ -107,8 +108,9 @@ impl Work<'_> {
         let local = t.local.as_deref().map(|l| l.context(ctx, map));
         let ctx = local.as_ref().unwrap_or(ctx);
         let PartRt { buf, events, plan, .. } = t;
-        let GraphPlan { ops, arena, bufs, events: lists, crossovers, allpasses, gains, rings, meters, windows, .. } =
-            &mut **plan;
+        let GraphPlan {
+            ops, arena, bufs, events: lists, crossovers, allpasses, gains, rings, meters, windows, mods, links, ..
+        } = &mut **plan;
         let (work, lines) = arena.split_at_mut(*bufs * PAIR);
         let mut b = Bufs { slot: buf, work, n };
         let mut run =
@@ -118,6 +120,28 @@ impl Work<'_> {
                 Op::Run { device, buf, events: ev } => {
                     let list = list(events, lists, ev);
                     self.run_device(ctx, device, b.one(buf), list, &mut run);
+                    continue;
+                }
+                Op::Modulate => {
+                    let at = Moment {
+                        playing: ctx.playing,
+                        beats: ctx.position,
+                        seconds: ctx.seconds,
+                        tempo: ctx.tempo,
+                        frames: n,
+                        rate: ctx.sample_rate,
+                    };
+                    for m in mods.iter_mut() {
+                        m.advance(&at, events);
+                    }
+                    self.modulate(links, mods);
+                    continue;
+                }
+                Op::Follow { buf, source } => {
+                    let [left, right] = b.one(buf);
+                    if let Some(m) = mods.get_mut(source as usize) {
+                        m.hear(left, right, ctx.sample_rate);
+                    }
                     continue;
                 }
                 Op::Clear { buf } => b.one(buf).into_iter().for_each(|ch| ch.fill(0.0)),
@@ -172,6 +196,23 @@ impl Work<'_> {
         }
         if run.measured > 0 {
             self.shared.loudness_frames.fetch_add(run.measured, Relaxed);
+        }
+    }
+
+    /// Give each parameter that links move the sum of its links: the
+    /// links of one parameter are side by side in `links`.
+    fn modulate(&self, links: &[ModLink], mods: &[ModState]) {
+        let mut rest = links;
+        while let Some(first) = rest.first() {
+            let same = rest.iter().take_while(|l| l.device == first.device && l.param == first.param).count();
+            let (group, after) = rest.split_at(same);
+            let offset: f32 = group.iter().map(|l| l.depth * mods.get(l.source).map_or(0.0, |m| m.value)).sum();
+            if let Some(mut dev) = self.device(first.device)
+                && let Some(dev) = dev.as_mut()
+            {
+                dev.modulate(first.param, offset);
+            }
+            rest = after;
         }
     }
 

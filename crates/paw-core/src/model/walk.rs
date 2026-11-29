@@ -21,7 +21,7 @@ use super::{Chain, ClipContent, Id, NestPlay, Part, Project, RackDef, Target};
 pub(crate) enum IdKind {
     Part,
     Device,
-    /// A node of a chain: a split, a branch, a macro, or a device in its
+    /// A node of a chain: a split, a branch, a macro, a modulator, or a device in its
     /// place, so the same number as the device.
     Node,
     /// An automation lane.
@@ -119,8 +119,10 @@ macro_rules! walk_part {
         for l in t.lanes.$iter() {
             let l = $arc!(l);
             f(own(IdKind::Lane), $r!(l.id));
-            if let Target::Param { device, .. } | Target::State { device } = $r!(l.target) {
-                f(to(IdKind::Device), device);
+            match $r!(l.target) {
+                Target::Param { device, .. } | Target::State { device } => f(to(IdKind::Device), device),
+                Target::Macro { node } => f(to(IdKind::Node), node),
+                Target::Volume | Target::Pan => {}
             }
         }
         for l in t.clip_lanes.$iter() {
@@ -321,7 +323,7 @@ pub(crate) mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::model::chain::{BuiltinSplit, Link, Macro, Node, Split, Tap};
+    use crate::model::chain::{BuiltinModulator, BuiltinSplit, Link, Macro, Modulator, Node, Split, Tap};
     use crate::model::ids::{DefId, DeviceId, LaneId, NodeId, TakeId};
     use crate::model::lanes::Take;
     use crate::model::linked::Linked;
@@ -339,7 +341,7 @@ pub(crate) mod tests {
     }
 
     /// A part with each id field filled, each id its own number from 100:
-    /// two of each list, a chain with a macro, a link, a tap and a linked
+    /// two of each list, a chain with a macro, a modulator, links, a tap and a linked
     /// rack, a lane of each target, a lane with two takes, a clip and a
     /// cue on takes, and a nest clip.
     pub(crate) fn part_with_every_id() -> Part {
@@ -358,6 +360,9 @@ pub(crate) mod tests {
         let mut chain = Chain::serial([DeviceId::new(110), DeviceId::new(115)], &mut next);
         chain.root.macros.push(Macro { id: NodeId::new(116), name: "Drive".into(), value: 0.0 });
         chain.root.links.push(Link { source: NodeId::new(116), device: DeviceId::new(110), param: "gain".into(), depth: 1.0 });
+        let lfo = BuiltinModulator::Lfo.kind();
+        chain.root.modulators.push(Modulator { id: NodeId::new(119), kind: lfo, name: "LFO".into(), values: Map::new() });
+        chain.root.links.push(Link { source: NodeId::new(119), device: DeviceId::new(115), param: "gain".into(), depth: 0.5 });
         chain.taps.push(Tap { device: DeviceId::new(115), from: Some(NodeId::new(113)) });
         let mut rack = Split::new(BuiltinSplit::Chain.kind(), Map::new(), 1, &mut || {
             node += 1;
@@ -371,6 +376,7 @@ pub(crate) mod tests {
         for (id, target) in [
             (120, Target::Param { device: 110, param: "gain".into() }),
             (121, Target::State { device: 115 }),
+            (122, Target::Macro { node: 116 }),
         ] {
             part.lanes.push(Arc::new(Lane { id, target, enabled: true, points: Vec::new(), shapes: Vec::new(), states: Vec::new() }));
         }
@@ -434,6 +440,7 @@ pub(crate) mod tests {
                 (IdKind::Device, 115),
                 (IdKind::Lane, 120),
                 (IdKind::Lane, 121),
+                (IdKind::Lane, 122),
                 (IdKind::ClipLane, 130),
                 (IdKind::Take, 131),
                 (IdKind::Take, 132),

@@ -22,6 +22,7 @@ use crate::midi_out::MidiOut;
 use crate::preview::Preview;
 use crate::record::Take;
 use crate::plan::GraphPlan;
+use crate::plan::modulation::ModTarget;
 use crate::slot::{DeviceSlot, ProcessorSlot, PartSlot};
 
 use super::{Engine, PLAN_FADE_SECONDS};
@@ -51,6 +52,7 @@ impl Engine {
             Msg::SetKey { device, key } => self.set_key(device, key),
             Msg::SetOutputs { device, outs } => self.set_outputs(device, outs),
             Msg::SetHost { device, path } => self.set_host(device, path),
+            Msg::SetModTargets { device, targets } => self.set_mod_targets(device, targets),
             Msg::SetDeviceLatency { device, frames } => self.set_device_latency(device, frames),
             Msg::SetParam {
                 device,
@@ -235,12 +237,21 @@ impl Engine {
             // made, or restarted) listens where that one did.
             let key = entry.get_mut().as_mut().and_then(|old| old.key.take());
             let outs = entry.get_mut().as_mut().and_then(|old| old.outs.take());
+            // And its links move the new device: it takes its values again
+            // from the main thread, and is asked again whether it moves
+            // parameters itself.
+            let mut mods = entry.get_mut().as_mut().and_then(|old| old.mods.take());
+            for target in mods.iter_mut().flat_map(|m| m.iter_mut()) {
+                target.native = false;
+                target.offset = 0.0;
+            }
             if let Some(old) = entry.get_mut().replace(DeviceRt {
                 device,
                 bypass: false,
                 host: None,
                 key,
                 outs,
+                mods,
                 failed: false,
                 flagged: false,
                 loudness: crate::plan::LoudnessWindow::default(),
@@ -271,6 +282,25 @@ impl Engine {
             if let Some(outs) = old.outs {
                 self.discard(Garbage::Outs(outs));
             }
+            if let Some(mods) = old.mods {
+                self.discard(Garbage::ModTargets(mods));
+            }
+        }
+    }
+
+    /// The parameters of `device` that links move from now on. A parameter
+    /// that no link moves any more goes back to its base value, and one
+    /// that stays keeps the base that the audio thread has.
+    fn set_mod_targets(&mut self, device: DeviceSlot, targets: Option<Box<[ModTarget]>>) {
+        let Some(slot) = self.device_mut(device) else {
+            if let Some(targets) = targets {
+                self.discard(Garbage::ModTargets(targets));
+            }
+            return;
+        };
+        let old = slot.take_mods(targets);
+        if let Some(old) = old {
+            self.discard(Garbage::ModTargets(old));
         }
     }
 
@@ -357,6 +387,7 @@ impl Engine {
         match self.part_mut(part) {
             Some(t) => {
                 let old = std::mem::replace(&mut t.automation, automation);
+                t.plan.release_macros();
                 self.discard(Garbage::Automation(old));
             }
             None => self.discard(Garbage::Automation(automation)),

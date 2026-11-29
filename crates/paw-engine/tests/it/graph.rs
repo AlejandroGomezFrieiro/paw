@@ -108,7 +108,7 @@ fn split(splitter: Splitter, branches: Vec<Branch>) -> Node {
 }
 
 fn plan(nodes: Vec<Node>) -> Box<GraphPlan> {
-    compile(&Tree { nodes }, SR as f32)
+    compile(&Tree { nodes, ..Tree::default() }, SR as f32)
 }
 
 /// Two signals that differ in each channel and frame.
@@ -213,7 +213,7 @@ fn a_late_branch_is_waited_for_so_that_the_branches_and_the_dry_signal_meet() {
             s.branches.truncate(1);
             s.branches[0].gain = 1.0;
         }
-        compile(&Tree { nodes: vec![Node::Split(Box::new(s))] }, SR as f32)
+        compile(&Tree { nodes: vec![Node::Split(Box::new(s))], ..Tree::default() }, SR as f32)
     };
     for (name, plan) in [("two branches", late(1.0)), ("a branch and the dry signal", late(0.5))] {
         assert_eq!(plan.latency(), 64, "{name}: the latency of the chain");
@@ -337,4 +337,86 @@ fn a_device_put_in_a_slot_again_starts_with_a_silent_meter() {
     send(&mut rig.handle, Msg::InsertDevice { slot: DeviceSlot(0), device: Box::new(Scale(0.25)) });
     rig.engine.pump();
     assert_eq!(rig.engine.shared().device_peak(DeviceSlot(0)), 0.0, "the new device has not run");
+}
+
+/// Multiplies its input by its parameter 0, and keeps the offsets that it
+/// is asked to move that parameter by when it moves it itself.
+struct Level {
+    gain: f32,
+    native: Option<std::sync::Arc<std::sync::Mutex<Vec<f32>>>>,
+}
+
+impl Device for Level {
+    fn process(&mut self, _ctx: &ProcessCtx, io: &mut Io) {
+        for s in io.left.iter_mut().chain(io.right.iter_mut()) {
+            *s *= self.gain;
+        }
+    }
+    fn set_param(&mut self, index: u32, value: f32) {
+        if index == 0 {
+            self.gain = value;
+        }
+    }
+    fn modulate(&mut self, _index: u32, offset: f32) -> bool {
+        let Some(seen) = &self.native else { return false };
+        seen.lock().unwrap().push(offset);
+        true
+    }
+}
+
+/// A plan of device 0 whose parameter 0 one macro of `value` moves by
+/// `depth`.
+fn macro_plan(value: f32, depth: f32) -> Box<GraphPlan> {
+    use paw_engine::plan::modulation::{ModLink, Modulation, Source};
+    let tree = Tree {
+        nodes: vec![device(0)],
+        mods: vec![Modulation { tag: 7, source: Source::Macro { value }, hears: None }],
+        links: vec![ModLink { source: 0, device: DeviceSlot(0), param: 0, depth }],
+    };
+    compile(&tree, SR as f32)
+}
+
+fn level_targets(rig: &mut Rig, base: Option<f32>) {
+    use paw_engine::plan::modulation::ModTarget;
+    let targets = base.map(|b| vec![ModTarget::new(0, b, 0.0, 1.0)].into_boxed_slice());
+    send(&mut rig.handle, Msg::SetModTargets { device: DeviceSlot(0), targets });
+}
+
+/// The last frame of `out` is `want` on both sides, as near as the gain
+/// of the part and the master gives it.
+fn assert_level(out: &[[f32; 2]], want: f32, what: &str) {
+    let last = out[out.len() - 1];
+    assert!(last.iter().all(|s| (s - want).abs() < 1e-6), "{what}: {last:?}, not {want}");
+}
+
+#[test]
+fn a_link_of_a_macro_adds_to_the_base_of_a_parameter_and_a_lane_moves_the_macro() {
+    use paw_engine::{AutoLane, AutoTarget, Automation};
+    let mut rig = Rig::new(vec![Box::new(Level { gain: 0.25, native: None })]);
+    level_targets(&mut rig, Some(0.25));
+    rig.set(macro_plan(0.5, 0.5));
+    assert_level(&rig.run(BLOCK, steady), 0.5, "the base 0.25 and 0.5 of the macro times the depth 0.5");
+    rig.set(macro_plan(1.0, 1.0));
+    assert_level(&rig.run(BLOCK, steady), 1.0, "the sum stays in the range of the parameter");
+    let lane = AutoLane::new(AutoTarget::Macro { tag: 7 }, vec![(0.0, 0.25), (1000.0, 0.25)]);
+    send(&mut rig.handle, Msg::SetAutomation { part: PART, automation: Box::new(Automation { lanes: vec![lane], states: vec![] }) });
+    assert_level(&rig.run(BLOCK, steady), 0.5, "a lane gives the macro 0.25 over the value of the project");
+    send(&mut rig.handle, Msg::SetAutomation { part: PART, automation: Box::new(Automation::default()) });
+    assert_level(&rig.run(BLOCK, steady), 1.0, "with no lane the macro has the value of the project again");
+    level_targets(&mut rig, None);
+    rig.set(plan(vec![device(0)]));
+    assert_level(&rig.run(BLOCK * 8, steady), 0.25, "with no link the parameter goes back to its base");
+}
+
+#[test]
+fn a_device_that_moves_a_parameter_itself_gets_the_offset_and_keeps_its_base() {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut rig = Rig::new(vec![Box::new(Level { gain: 0.25, native: Some(seen.clone()) })]);
+    level_targets(&mut rig, Some(0.25));
+    rig.set(macro_plan(0.5, 0.5));
+    assert_level(&rig.run(BLOCK * 2, steady), 0.25, "the device plays its base: it moves the parameter itself");
+    level_targets(&mut rig, None);
+    rig.set(plan(vec![device(0)]));
+    rig.run(BLOCK, steady);
+    assert_eq!(*seen.lock().unwrap(), [0.25, 0.0], "one offset while it stays the same, then 0 when the link goes");
 }

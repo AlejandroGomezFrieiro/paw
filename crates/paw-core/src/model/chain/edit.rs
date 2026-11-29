@@ -9,7 +9,7 @@
 
 use serde_json::{Map, Value, json};
 
-use super::{Branch, BuiltinSplit, Chain, ChainError, Link, Macro, Node, Split, SplitKind, Tap, Zone};
+use super::{Branch, BuiltinSplit, Chain, ChainError, Link, Macro, Modulator, Node, Split, SplitKind, Tap, Zone};
 use crate::model::ids::{DeviceId, NodeId, ParamKey};
 
 /// Where a node goes.
@@ -30,7 +30,7 @@ pub enum KeyFrom {
     Node(NodeId),
 }
 
-/// A change of one value of a split, a branch or a macro.
+/// A change of one value of a split, a branch, a macro or a modulator.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
     /// Of each.
@@ -42,7 +42,7 @@ pub enum Change {
     /// Of a split: a new kind keeps the branches, with the kind's first
     /// values.
     Kind(SplitKind, Map<String, Value>),
-    /// Of a split: the values given change, the others stay.
+    /// Of a split or a modulator: the values given change, the others stay.
     Values(Map<String, Value>),
     /// Of a branch.
     Pan(f64),
@@ -74,6 +74,7 @@ impl Change {
 pub const SPLIT_VALUES: &str = "name, mix, gain, kind or values";
 pub const BRANCH_VALUES: &str = "name, gain, pan, mute, solo or zone";
 pub const MACRO_VALUES: &str = "name or value";
+pub const MODULATOR_VALUES: &str = "name or values";
 
 /// A copy of `chain` that `f` changes.
 fn edited(chain: &Chain, f: impl FnOnce(&mut Chain) -> Result<(), ChainError>) -> Result<Chain, ChainError> {
@@ -212,7 +213,7 @@ pub fn insert(chain: &Chain, split: Split, place: Place) -> Result<Chain, ChainE
 }
 
 /// Remove what `id` names: a split with its devices, a branch with its
-/// devices, a macro with its links, or a device.
+/// devices, a macro or a modulator with its links, or a device.
 pub fn remove(chain: &Chain, id: NodeId) -> Result<Chain, ChainError> {
     edited(chain, |chain| {
         if chain.root.id == id {
@@ -229,12 +230,16 @@ pub fn remove(chain: &Chain, id: NodeId) -> Result<Chain, ChainError> {
         } else if let Some(at) = s.macros.iter().position(|m| m.id == id) {
             s.macros.remove(at);
             s.links.retain(|l| l.source != id);
+        } else if let Some(at) = s.modulators.iter().position(|m| m.id == id) {
+            s.modulators.remove(at);
+            s.links.retain(|l| l.source != id);
         }
         Ok(())
     })
 }
 
-/// Change one value of the split, the branch or the macro `id`.
+/// Change one value of the split, the branch, the macro or the modulator
+/// `id`.
 pub fn set(chain: &Chain, id: NodeId, change: Change) -> Result<Chain, ChainError> {
     edited(chain, |chain| {
         let key = change.key();
@@ -265,7 +270,16 @@ pub fn set(chain: &Chain, id: NodeId, change: Change) -> Result<Chain, ChainErro
             }
             return Ok(());
         }
-        let m = macro_mut(chain, id)?;
+        let s = home_mut(chain, id)?;
+        if let Some(m) = s.modulators.iter_mut().find(|m| m.id == id) {
+            match change {
+                Change::Name(name) => m.name = name,
+                Change::Values(values) => m.values.extend(values),
+                _ => return Err(refuse("a modulator", MODULATOR_VALUES)),
+            }
+            return Ok(());
+        }
+        let m = s.macros.iter_mut().find(|m| m.id == id).ok_or(ChainError::NoItem(id))?;
         match change {
             Change::Name(name) => m.name = name,
             Change::Value(value) => m.value = value,
@@ -275,11 +289,19 @@ pub fn set(chain: &Chain, id: NodeId, change: Change) -> Result<Chain, ChainErro
     })
 }
 
-/// The macro `id`.
-fn macro_mut(chain: &mut Chain, id: NodeId) -> Result<&mut Macro, ChainError> {
+/// The split whose macro or modulator is `id`.
+fn home_mut(chain: &mut Chain, id: NodeId) -> Result<&mut Split, ChainError> {
     let owner = chain.root.path_to(id).last().map(|s| s.id).ok_or(ChainError::NoItem(id))?;
-    let s = chain.root.split_mut(owner).ok_or(ChainError::NoItem(id))?;
-    s.macros.iter_mut().find(|m| m.id == id).ok_or(ChainError::NoItem(id))
+    chain.root.split_mut(owner).ok_or(ChainError::NoItem(id))
+}
+
+/// Add `m`, a new modulator, to the split `split`.
+pub fn add_modulator(chain: &Chain, split: NodeId, m: Modulator) -> Result<Chain, ChainError> {
+    edited(chain, |chain| {
+        let s = chain.root.split_mut(split).ok_or(ChainError::NotSplit(split))?;
+        s.modulators.push(m);
+        Ok(())
+    })
 }
 
 /// Add `m`, a new macro, to the split `split`.
@@ -291,8 +313,8 @@ pub fn add_macro(chain: &Chain, split: NodeId, m: Macro) -> Result<Chain, ChainE
     })
 }
 
-/// Link the macro `source` to the parameter `param` of `device`, with
-/// `depth`; `None` removes the link.
+/// Link the macro or the modulator `source` to the parameter `param` of
+/// `device`, with `depth`; `None` removes the link.
 pub fn link(
     chain: &Chain,
     source: NodeId,
@@ -301,10 +323,10 @@ pub fn link(
     depth: Option<f64>,
 ) -> Result<Chain, ChainError> {
     edited(chain, |chain| {
-        let owner = chain.root.path_to(source).last().map(|s| s.id).ok_or(ChainError::NotMacro(source))?;
-        let s = chain.root.split_mut(owner).ok_or(ChainError::NotMacro(source))?;
-        if !s.macros.iter().any(|m| m.id == source) {
-            return Err(ChainError::NotMacro(source));
+        let owner = chain.root.path_to(source).last().map(|s| s.id).ok_or(ChainError::NotSource(source))?;
+        let s = chain.root.split_mut(owner).ok_or(ChainError::NotSource(source))?;
+        if !s.sources().any(|id| id == source) {
+            return Err(ChainError::NotSource(source));
         }
         s.links.retain(|l| !(l.source == source && l.device == device && l.param == param));
         if let Some(depth) = depth {

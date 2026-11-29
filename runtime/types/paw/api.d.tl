@@ -37,6 +37,8 @@ local record api
    chain_link: function(owner: types.ChainOwner, source: integer, device: integer, param: string, depth?: number)
    chain_macro_add: function(owner: types.ChainOwner, split: integer, name: string): integer
    chain_meters: function(owner: types.ChainOwner): types.ChainMeters
+   chain_mod_bake: function(owner: types.ChainOwner, source: integer, device: integer, param: string, from: number, to: number)
+   chain_modulator_add: function(owner: types.ChainOwner, split: integer, kind: string, opts?: types.ModulatorOpts): integer
    chain_move: function(owner: types.ChainOwner, id: integer, to: types.ChainPlace)
    chain_remove: function(owner: types.ChainOwner, id: integer)
    chain_schema: function(): string
