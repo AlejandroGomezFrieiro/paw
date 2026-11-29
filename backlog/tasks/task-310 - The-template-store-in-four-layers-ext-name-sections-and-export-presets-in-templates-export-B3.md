@@ -3,10 +3,10 @@ id: TASK-310
 title: >-
   The template store in four layers, ext/<name>/ sections, and export presets in
   templates/export/ (B3)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-29T13:09:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -51,4 +51,6 @@ This ticket has a title and a description only. The product owner adds the accep
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-23 (plan V2 bundles): AC 1 to 3 came from TASK-222.5 (its branch built the layers in project.toml and init.lua; this bundle moves them into the store). The product owner adds the rest of the criteria when phase 3 starts.
+
+Merged on main 2026-11-29 (fc88a752). Review: MERGE. ADR 0050 accepted. Follow-ups TASK-432, TASK-433.
 <!-- SECTION:NOTES:END -->

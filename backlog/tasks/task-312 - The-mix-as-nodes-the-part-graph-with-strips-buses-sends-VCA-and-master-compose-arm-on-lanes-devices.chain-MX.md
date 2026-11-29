@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T12:08:00Z'
+updated_date: '2026-11-29T13:09:00Z'
 labels:
   - agent:builder
   - architecture
@@ -54,4 +54,6 @@ PO 2026-11-23 (after batch 18+19): TASK-281 AC 1 and AC 5 moved here: a project 
 From A1: Track.chain is serialized with the key 'graph' in track.json; rename the key to 'chain' with the file layout change of MX.
 
 PO 2026-11-29: checkpoint after LA. Before the tickets of MX are made, the orchestrator examines the screens and a saved project folder, then grills the owner on MX (list in the PO report of this date). Open point: Part.clip_lanes and the automation lanes (CV) share the word lanes until CV.
+
+Design merged: backlog/docs/designs/mix-as-nodes.md. Page for the owner: https://claude.ai/artifact/R26A53KGdv2SMN56VrwPHq. Proposed ADRs 0051 to 0055 wait for the owner's answers to Q3, Q4, Q6, Q16, Q20 and Q21. Build tickets MX-1 to MX-6 are in section 12.
 <!-- SECTION:NOTES:END -->
