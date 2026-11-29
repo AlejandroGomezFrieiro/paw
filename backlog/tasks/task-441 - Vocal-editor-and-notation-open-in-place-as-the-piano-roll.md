@@ -4,7 +4,7 @@ title: Vocal editor and notation open in place, as the piano roll
 status: In Progress
 assignee: []
 created_date: '2026-11-29T15:41:00Z'
-updated_date: '2026-11-29T23:20:00Z'
+updated_date: '2026-11-29T23:30:00Z'
 labels:
   - agent:worker
   - ux
@@ -20,6 +20,14 @@ ordinal: 600000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Follow-up of TASK-422: the piano roll opens in place through paw.ui.edit (ADR 0062). The vocal editor of utau and the notation view still open a split. Move them to paw.ui.edit so that every editor of a clip opens the same way, and roll_open=split keeps the split.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The vocal editor of utau opens in place by default, and in a split with roll_open = split
+- [ ] #2 The notation view (and its score and parts commands) the same
+- [ ] #3 A real-key test for each: in place, Ctrl-^ back, split, Ctrl-w c back to the arrangement
+- [ ] #4 Each page that said these views open a split is updated
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
@@ -37,4 +45,6 @@ Follow-up of TASK-422: the piano roll opens in place through paw.ui.edit (ADR 00
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a worker builds it on branch task-441-editors-open-in-place. Criteria given in the brief: the vocal editor and the notation view open in place by default and in a split with the option, real-key tests, docs updated.
+
+2026-11-30 report: done; both views call paw.ui.edit; roll_open keeps its name and its docs name all four editors; real-key tests in both extensions; options.md, the notation README and reference, the utau README updated. The notation GIFs still show the old split. A review runs.
 <!-- SECTION:NOTES:END -->
