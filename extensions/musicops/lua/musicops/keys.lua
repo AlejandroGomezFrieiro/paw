@@ -61,10 +61,11 @@ function M.on_drum_part(clip)
   return ok and type(t.meta) == "table" and t.meta.drums ~= nil
 end
 
---- Apply `fn(notes, index)` to the notes of the MIDI clips that a region of
---- the arrange view reaches: for whole parts every note, otherwise the
---- notes that start inside the region. Each clip is done on its own; clips
---- that `skip(clip)` names are left as they are.
+--- Apply `fn(notes, index, start)` to the notes of the MIDI clips that a
+--- region of the arrange view reaches: for whole parts every note,
+--- otherwise the notes that start inside the region. `start` is the
+--- clip's start in the song. Each clip is done on its own; clips that
+--- `skip(clip)` names are left as they are.
 function M.apply_arrange(region, fn, skip)
   local index, count = 0, 0
   for _, part in ipairs(edit.arrange.parts(region)) do
@@ -81,15 +82,15 @@ function M.apply_arrange(region, fn, skip)
           + M.apply_to_clip(paw.clip(c.id), function(n)
             local at = c.start + n.start
             return whole or (at >= region.c0 - EPS and at < region.c1 - EPS)
-          end, function(notes) return fn(notes, i) end)
+          end, function(notes) return fn(notes, i, c.start) end)
       end
     end
   end
   return count
 end
 
---- Apply `fn(notes, index)` to what a region of `view` holds, leaving the
---- clips that `skip(clip)` names as they are.
+--- Apply `fn(notes, index, start)` to what a region of `view` holds,
+--- leaving the clips that `skip(clip)` names as they are.
 function M.apply(view, region, fn, skip)
   if view == "arrange" then return M.apply_arrange(region, fn, skip) end
   -- The piano roll may edit several clips at once: each is done on its own,
@@ -104,7 +105,7 @@ function M.apply(view, region, fn, skip)
           + M.apply_to_clip(
             portion.clip,
             function(n) return edit.roll.inside(n, mine, portion.clip.id) end,
-            function(notes) return fn(notes, i) end
+            function(notes) return fn(notes, i, portion.start) end
           )
       end
     end
@@ -115,7 +116,7 @@ function M.apply(view, region, fn, skip)
   return M.apply_to_clip(
     clip,
     function(n) return edit.roll.inside(n, region, clip.id) end,
-    function(notes) return fn(notes, 1) end
+    function(notes) return fn(notes, 1, clip:get().start) end
   )
 end
 
@@ -126,7 +127,8 @@ M.operators = {}
 
 --- Define a musical operator: `fn(notes, amount, info)` returns the new
 --- notes; `amount` is the count typed in visual mode, or nil; `info.index`
---- counts the clips done by one use (arrange regions reach several). A
+--- counts the clips done by one use (arrange regions reach several), and
+--- `info.start` is the start of the clip in the song. A
 --- `pitched` operator changes pitches and leaves drum parts alone.
 function M.operator(lhs, desc, views, fn, pitched)
   M.operators[#M.operators + 1] = { lhs = lhs, desc = desc, views = views, pitched = pitched }
@@ -143,7 +145,7 @@ function M.operator(lhs, desc, views, fn, pitched)
       M.apply(
         view,
         region,
-        function(notes, index) return fn(notes, amount, { index = index, view = view, ctx = ctx }) end,
+        function(notes, index, start) return fn(notes, amount, { index = index, view = view, ctx = ctx, start = start }) end,
         skip
       )
       if drums > 0 then
@@ -233,11 +235,12 @@ op(
   "gzq",
   "Quantize, with strength and swing",
   ALL,
-  function(notes, amount)
+  function(notes, amount, info)
     return mo.quantize(notes, {
       grid = paw.timegrid.step("note"),
       strength = pct(amount) or opt("strength"),
       swing = opt("swing"),
+      offset = info.start,
     })
   end
 )
@@ -245,11 +248,12 @@ op(
   "gzw",
   "Quantize with swing",
   ALL,
-  function(notes, amount)
+  function(notes, amount, info)
     return mo.quantize(notes, {
       grid = paw.timegrid.step("note"),
       strength = opt("strength"),
       swing = pct(amount) or opt("swing_amount"),
+      offset = info.start,
     })
   end
 )

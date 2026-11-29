@@ -4,10 +4,9 @@
 runtime/lua/paw/curves.tl 1 a curve point snaps to the step of its own editor
 runtime/lua/paw/edit.tl 1 the length of pasted notes rounds to the note grid until the note editors are on the song's grid
 runtime/lua/paw/frontend/host.tl 1 a note of the pointer snaps to the step of its clip until the note editors are on the song's grid
-runtime/lua/paw/notes.tl 2 quantize is a pure transform of notes with its own grid, swing and strength
 runtime/lua/paw/views/curve.lua 4 the curve editor has a grid of its own in each window
 runtime/lua/paw/views/pianoroll_mouse.tl 2 the grid menu of the piano roll sets the setting; a scroll keeps the cursor two steps from the edge
-extensions/musicops/lua/musicops/init.lua 1 quantize with swing is a transform of notes, with its own grid
+extensions/musicops/lua/musicops/init.lua 1 an accent counts the beats of its own grid, from an offset that the user gives
 extensions/musicops/lua/musicops/keys.lua 1 the length of a clip after a transform, in steps of the note grid
 extensions/notation/fixtures/plain_roll.lua 1 a fixture sets the note grid of its piano roll
 extensions/notation/lua/notation/score.lua 1 the score rounds to the entry value of its own grid

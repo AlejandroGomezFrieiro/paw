@@ -706,15 +706,16 @@ function A.toggle_note_snap()
 end
 
 --- Quantize: the chosen notes of `clip` (and of the clips edited with it),
---- or all of them with none chosen, start on the nearest step of the piano
---- roll's grid, keeping their lengths (a note that would leave its clip
---- stops at its end). `strength` from 0 to 1 moves them that part of the
---- way (1 without).
+--- or all of them with none chosen, start on the nearest line of the piano
+--- roll's grid on the song's time, keeping their lengths (a note that
+--- would leave its clip stops at its end). `strength` from 0 to 1 moves
+--- them that part of the way (1 without).
 function A.quantize_notes(clip: integer, strength?: number): integer
   strength = util.clamp(strength or 1, 0, 1)
   local map, chosen_count = chosen_map(clip)
   local some = chosen_count > 0
   local count = 0
+  local lines = host.roll():time_grid()
   local after: {integer: {Wanted}} = {}
   for _, portion in ipairs(portions_for(clip)) do
     local notes, order = by_place(portion.clip)
@@ -729,9 +730,10 @@ function A.quantize_notes(clip: integer, strength?: number): integer
     for i, place in ipairs(places) do
       picked[i] = notes[place]
     end
-    -- On the grid of the clip, and each note stays inside it.
+    -- On the lines of the roll's grid on the song's time, and each note
+    -- stays inside its clip.
     local moved = transform.quantize(
-      picked, {grid = timegrid.step("note"), strength = strength, within = portion.length}
+      picked, {lines = lines, strength = strength, offset = portion.start, within = portion.length}
     )
     for i, place in ipairs(places) do
       local n = moved[i]

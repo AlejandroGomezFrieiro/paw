@@ -196,7 +196,7 @@ clip:set_notes(mo.transpose_scale(clip:notes(), 2, "D minor"))
 | Function | Options (defaults) |
 | --- | --- |
 | `humanize(notes, opts)` | `timing` 0.02 beats in each direction, `velocity` 8, `length` 0 (a fraction), `seed` 1 |
-| `quantize(notes, opts)` | `grid` 0.25, `strength` 1, `swing` 0 (the fraction of a step that every second grid line moves later. 1/3 is triplet swing at eighths), `lengths` false |
+| `quantize(notes, opts)` | `grid` 0.25, `strength` 1, `swing` 0 (the fraction of a step that every second line of a bar moves later, up to 1/2. 1/3 is triplet swing at eighths), `offset` 0 (the start of the clip in the song: the lines start again at each bar of the song), `lengths` false |
 | `legato(notes, opts)` | `gap` 0: each note continues until the next note starts. Chords go to the next chord. The last notes stay |
 | `staccato(notes, opts)` | `factor` 0.5 |
 | `set_length(notes, opts)` | `length` 0.25 |

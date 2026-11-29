@@ -3,27 +3,28 @@
 -- each note, with all of its fields. It changes no clip, so the key, the
 -- gesture, the Ex command and an extension all use the same rule.
 --
---   local moved = paw.notes.quantize(clip:notes(), { grid = 0.25, strength = 0.5 })
+--   local moved = paw.notes.quantize(clip:notes(), { lines = paw.timegrid.window(), strength = 0.5 })
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
 local type util = require("paw.util")
 
 local record M
   --- The options of `quantize`.
   record QuantizeOptions
-    --- The step of the grid in beats (0.25 when not given).
-    grid: number
+    --- The grid of time whose lines the notes go to (paw/timegrid.tl): its
+    --- setting, meter and swing. The bare grid of the note editors when not
+    --- given.
+    lines: timegrid.Grid
     --- How far a note moves to the grid, from 0 to 1 (1 when not given).
     strength: number
-    --- How much later every second grid line is, as a fraction of a step.
-    swing: number
-    --- Snap the lengths to the grid too, never shorter than one step.
+    --- Put the ends on the grid too, each note one cell long at least.
     lengths: boolean
     --- Beats to add to a start to find its place on the grid: the start of
     --- the clip, for a grid of the song and not of the clip.
     offset: number
-    --- The length of the clip: a note starts at least one step before its
+    --- The length of the clip: a note starts at least one cell before its
     --- end and stops at its end.
     within: number
   end
@@ -38,37 +39,57 @@ local function copy(note: types.Note): types.Note
   return out as types.Note
 end
 
+--- The grid of the options: the one given, else the bare grid of the
+--- note editors.
+local function lines_of(opts: M.QuantizeOptions): timegrid.Grid
+  return opts.lines or timegrid.window({note = true, bare = true})
+end
+
+--- A beat of the clip as a tick of the grid's time, and back.
+local function song_tick(beat: number, offset: number): integer
+  return timegrid.tick(beat + offset)
+end
+local function clip_beat(tick: integer, offset: number): number
+  return timegrid.beat(tick) - offset
+end
+
 --- The start that `quantize` gives a note that starts at `start`, with
 --- the same options (`lengths` changes no start). It makes no copy of a
 --- note, for code that snaps thousands of notes and keeps only their
 --- starts.
 function M.snap(start: number, opts?: M.QuantizeOptions): number
   opts = opts or {}
-  local grid, strength, swing, offset = opts.grid or 0.25, opts.strength or 1, opts.swing or 0, opts.offset or 0
-  -- The nearest grid line on the song's time, with its swing.
-  local line = math.floor((start + offset) / grid + 0.5)
-  local target = line * grid + (line % 2 == 1 and swing * grid or 0) - offset
+  local g = lines_of(opts)
+  local strength, offset = opts.strength or 1, opts.offset or 0
+  local target = clip_beat(g:nearest(math.max(0, song_tick(start, offset))), offset)
   -- All the way lands on the line exactly, with no error of rounding.
   local at = strength == 1 and target or start + (target - start) * strength
   if opts.within then
-    at = math.min(at, opts.within - grid)
+    at = math.min(at, clip_beat(g:prev(song_tick(opts.within, offset)), offset))
   end
   return math.max(0, at)
 end
 
---- Snap the starts of the notes to a grid. `opts.strength` says how far a
---- note moves, `opts.swing` moves every second grid line later, and
---- `opts.lengths` snaps the lengths too. With `opts.within`, a note stays
---- inside a clip of that length. No start goes below 0.
+--- Snap the starts of the notes to the lines of a grid of time.
+--- `opts.strength` says how far a note moves, and `opts.lengths` puts the
+--- ends on the lines too. With `opts.within`, a note stays inside a clip of
+--- that length. No start goes below 0.
 function M.quantize(notes: {types.Note}, opts?: M.QuantizeOptions): {types.Note}
   opts = opts or {}
-  local grid, strength, within = opts.grid or 0.25, opts.strength or 1, opts.within
+  local g = lines_of(opts)
+  local strength, offset, within = opts.strength or 1, opts.offset or 0, opts.within
+  local snap: M.QuantizeOptions = {lines = g, strength = strength, offset = offset, within = within}
   local out: {types.Note} = {}
   for i, note in ipairs(notes) do
     local n = copy(note)
-    n.start = M.snap(n.start, opts)
+    n.start = M.snap(n.start, snap)
     if opts.lengths then
-      local want = math.max(grid, math.floor(n.length / grid + 0.5) * grid)
+      local from = song_tick(n.start, offset)
+      local finish = g:nearest(song_tick(n.start + n.length, offset))
+      if finish <= from then
+        finish = g:next(from)
+      end
+      local want = clip_beat(finish, offset) - n.start
       n.length = n.length + (want - n.length) * strength
     end
     if within then

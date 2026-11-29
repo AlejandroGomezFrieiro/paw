@@ -6829,8 +6829,8 @@ function paw.modifiers.velocity(stack, velocity) end
 --- the drag puts it, and the thing keeps its distance after its line.
 ---@param t any
 ---@param dbeat any
----@param grid_of any
-function paw.motion.by(t, dbeat, grid_of) end
+---@param g any
+function paw.motion.by(t, dbeat, g) end
 
 --- The cell of the cursor, or of tick `t`, from it up to the next line.
 --- On a line, it's a whole cell, and between two lines it's the rest of one.
@@ -6911,8 +6911,8 @@ function paw.motion.pointer_press(beat, free, g) end
 --- in that cell.
 ---@param from any
 ---@param to any
----@param grid_of any
-function paw.motion.press(from, to, grid_of) end
+---@param g any
+function paw.motion.press(from, to, g) end
 
 --- Where a whole thing at tick `t` goes when it moves `n` lines (back when
 --- `n` is negative). It keeps the same distance after its line.
@@ -7265,10 +7265,10 @@ function paw.nest.windows(part) end
 ---@param folder any
 function paw.nest.write(folder) end
 
---- Snap the starts of the notes to a grid. `opts.strength` says how far a
---- note moves, `opts.swing` moves every second grid line later, and
---- `opts.lengths` snaps the lengths too. With `opts.within`, a note stays
---- inside a clip of that length. No start goes below 0.
+--- Snap the starts of the notes to the lines of a grid of time.
+--- `opts.strength` says how far a note moves, and `opts.lengths` puts the
+--- ends on the lines too. With `opts.within`, a note stays inside a clip of
+--- that length. No start goes below 0.
 ---@param notes any
 ---@param opts any
 function paw.notes.quantize(notes, opts) end

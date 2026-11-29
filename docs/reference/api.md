@@ -1642,7 +1642,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.motion
 
-- `paw.motion.by(t, dbeat, grid_of)`: The ticks that a whole thing at tick `t` moves when the pointer drags it `dbeat` beats. The line of the thing goes to the line nearest to where the drag puts it, and the thing keeps its distance after its line.
+- `paw.motion.by(t, dbeat, g)`: The ticks that a whole thing at tick `t` moves when the pointer drags it `dbeat` beats. The line of the thing goes to the line nearest to where the drag puts it, and the thing keeps its distance after its line.
 - `paw.motion.cell(t, g)`: The cell of the cursor, or of tick `t`, from it up to the next line. On a line, it's a whole cell, and between two lines it's the rest of one.
 - `paw.motion.edge(t, dir, count, g)`: Where one edge at tick `t` goes: `count` lines on, as a grid motion.
 - `paw.motion.grid(dir, count, from, g)`: The tick of a grid motion (`h`, `l`): `count` lines after the cursor (`dir` 1) or before it (`dir` -1), or after tick `from` when it's given, on the lines of `g` when it's given.
@@ -1653,7 +1653,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.motion.pointer_by(beat, dbeat, free, g)`: The beats that a whole thing at `beat` moves when the pointer drags it `dbeat` beats. It moves by whole lines and keeps its distance from the grid, or by `dbeat` itself when the option `snap` is off or `free` is true.
 - `paw.motion.pointer_edge(beat, free, g)`: Where an edge that the pointer drags to `beat` goes. It's the nearest line, or `beat` itself when the option `snap` is off or `free` is true.
 - `paw.motion.pointer_press(beat, free, g)`: Where a press of the pointer at `beat` puts the cursor. It's the line of the cell under the pointer, or `beat` itself when the option `snap` is off or `free` is true.
-- `paw.motion.press(from, to, grid_of)`: Where a press of the pointer goes in a cell that shows the beats from `from` up to `to`. It's the first line in the cell, or the line before the cell when no line starts in it, so a press goes to the line drawn in that cell.
+- `paw.motion.press(from, to, g)`: Where a press of the pointer goes in a cell that shows the beats from `from` up to `to`. It's the first line in the cell, or the line before the cell when no line starts in it, so a press goes to the line drawn in that cell.
 - `paw.motion.relative(t, n, g)`: Where a whole thing at tick `t` goes when it moves `n` lines (back when `n` is negative). It keeps the same distance after its line.
 - `paw.motion.under(list, t, g)`: The index of the first tick of `list` from tick `t` (the cursor when it's not given) up to the next line, or nil when there is none. It finds the thing under the cursor among things with no length, e.g., the points of a lane.
 
@@ -1720,7 +1720,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.notes
 
-- `paw.notes.quantize(notes, opts)`: Snap the starts of the notes to a grid. `opts.strength` says how far a note moves, `opts.swing` moves every second grid line later, and `opts.lengths` snaps the lengths too. With `opts.within`, a note stays inside a clip of that length. No start goes below 0.
+- `paw.notes.quantize(notes, opts)`: Snap the starts of the notes to the lines of a grid of time. `opts.strength` says how far a note moves, and `opts.lengths` puts the ends on the lines too. With `opts.within`, a note stays inside a clip of that length. No start goes below 0.
 - `paw.notes.snap(start, opts)`: The start that `quantize` gives a note that starts at `start`, with the same options (`lengths` changes no start). It makes no copy of a note, for code that snaps thousands of notes and keeps only their starts.
 
 ## Module paw.option

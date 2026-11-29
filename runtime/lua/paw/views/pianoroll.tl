@@ -42,6 +42,10 @@ local opt = options.opt
 local project_edits = api.project_get as function(key: string): integer
 
 local KEYS = 5 -- columns for the note names on the left
+--- The beats on each side of the cursor that `w` and `b` read first: a
+--- long clip gives no copy of all its notes for each key.
+local NEAR = 32
+local EPS = 1e-9
 
 -- Types ---------------------------------------------------------------------------
 
@@ -1727,18 +1731,31 @@ end
 --- wherever its pitch is (paw/motion.tl, rule 2). In a chord, the lowest
 --- pitch going on, the highest going back.
 function view:to_note(dir: integer, count?: integer)
-  local notes = self:ordered()
-  local at = self.tick
-  local function start(i: integer): integer
-    return song_tick(self, notes[i].start)
+  if not self:clip() then
+    return
   end
-  local found: integer
-  for _ = 1, count or 1 do
-    local i = dir > 0 and first_after(#notes, start, at) or first_after(#notes, start, at - 1) - 1
-    if i < 1 or i > #notes then
-      break
+  local function search(notes: {clips.Note}): integer, integer, integer
+    local at, steps = self.tick, 0
+    local function start(i: integer): integer
+      return song_tick(self, notes[i].start)
     end
-    found, at = i, start(i)
+    local found: integer
+    for _ = 1, count or 1 do
+      local i = dir > 0 and first_after(#notes, start, at) or first_after(#notes, start, at - 1) - 1
+      if i < 1 or i > #notes then
+        break
+      end
+      found, at, steps = i, start(i), steps + 1
+    end
+    return found, at, steps
+  end
+  local here = timegrid.beat(self.tick) - self:clip().start
+  local near = clips.notes(dir > 0 and {from = here, to = here + NEAR} or {from = here - NEAR, to = here + EPS})
+  local notes = near
+  local found, at, steps = search(near)
+  if steps < (count or 1) then
+    notes = self:ordered()
+    found, at = search(notes)
   end
   if not found then
     -- Past the last note there is the end of the clips; before the first, their start.

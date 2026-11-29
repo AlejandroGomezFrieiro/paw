@@ -314,3 +314,15 @@ test(
     end
   end
 )
+
+test(
+  "roll grid: 5w with only two notes after the cursor stops on the last note",
+  function()
+    T.check_keys(
+      "part T\n clip a 0+4\n 60 0+0.5\n 62 1+0.5\n 64 2+0.5\n cursor 60@0",
+      "5w",
+      "part T\n clip a 0+4\n 60 0+0.5\n 62 1+0.5\n 64 2+0.5\n cursor 64@2",
+      "5w goes as far as the notes go"
+    )
+  end
+)

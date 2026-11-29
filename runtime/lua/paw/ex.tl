@@ -2466,7 +2466,8 @@ ex(
     -- moves each note that part of the way. A note on the grid already is
     -- not sent. `snap` makes no copy of a note, and the new starts go to
     -- the kernel as columns: there can be thousands of notes.
-    local snap: transform.QuantizeOptions = {grid = grid, strength = strength / 100}
+    local lines = timegrid.window({note = true, bare = true, setting = grid})
+    local snap: transform.QuantizeOptions = {lines = lines, strength = strength / 100}
     local moved: types.NoteColumns = {clip = {}, place = {}, start = {}}
     local n = 0
     for _, item in ipairs(items) do
