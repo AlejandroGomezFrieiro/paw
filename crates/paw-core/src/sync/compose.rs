@@ -42,6 +42,9 @@ pub(crate) struct ProjectGraph {
     screen: Arc<[Id]>,
     placements: Placements,
     index: Arc<Index>,
+    /// What the converter read of the whole project, so that the next
+    /// compose converts again only the parts that it changes.
+    context: Arc<today::Context>,
     edges: Arc<[Edge]>,
     /// The nodes that have a slot, each after the nodes that feed it, the
     /// master of the song last.
@@ -324,7 +327,8 @@ impl ProjectGraph {
 /// Compose the project graph of `project`, and keep what did not change
 /// since `was`.
 pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectGraph {
-    let graphs = today::graphs(project, |id| was.and_then(|w| w.pieces.get(&id)).map(|p| &p.graph));
+    let (graphs, context) =
+        today::graphs(project, |id| was.and_then(|w| w.pieces.get(&id)).map(|p| (&p.part, &p.graph)), was.map(|w| &*w.context));
     let screen: Arc<[Id]> = graphs.iter().map(|(part, _)| part.id).collect();
     let placements = Placements::of(project);
     let mut stats = ComposeStats::default();
@@ -380,7 +384,7 @@ pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectG
         }
     };
     let (edges, order, mix) = resolved;
-    ProjectGraph { pieces, screen, placements, index, edges, order, mix, changed, removed, stats }
+    ProjectGraph { pieces, screen, placements, index, context: Arc::new(context), edges, order, mix, changed, removed, stats }
 }
 
 /// The indexes over all pieces that depend only on their shapes, kept

@@ -286,15 +286,45 @@ fn live(from: PortRef, to: PortRef) -> Wire {
 /// one, so that a graph that did not change keeps its `Arc`.
 pub(crate) fn graphs<'p, 'w>(
     project: &'p Project,
-    was: impl Fn(Id) -> Option<&'w Arc<PartGraph>>,
-) -> Vec<(&'p Arc<Part>, Arc<PartGraph>)> {
+    was: impl Fn(Id) -> Option<(&'w Arc<Part>, &'w Arc<PartGraph>)>,
+    before: Option<&Context>,
+) -> (Graphs<'p>, Context) {
     let today = Today::of(project);
-    project
+    // The graph of a part reads of the other parts their ids, roles,
+    // parents, names and nests, and the wires that they put into it. While
+    // none of these changed, the graph of a part that did not change is
+    // the same.
+    let read_the_same = |old: &Part, new: &Part| {
+        old.parent == new.parent && old.name == new.name && old.nest == new.nest
+    };
+    let same_context = before.is_some_and(|b| b.roles == today.roles)
+        && project.all_parts().all(|part| was(part.id).is_some_and(|(old, _)| Arc::ptr_eq(old, part) || read_the_same(old, part)));
+    let graphs = project
         .all_parts()
         .map(|part| {
+            let old = was(part.id);
+            let unchanged = same_context
+                && old.is_some_and(|(old, _)| Arc::ptr_eq(old, part))
+                && before.is_some_and(|b| b.incoming.get(&part.id) == today.incoming.get(&part.id));
+            if let (true, Some((_, graph))) = (unchanged, old) {
+                return (part, graph.clone());
+            }
             let graph = today.graph(part);
-            let kept = was(part.id).filter(|old| ***old == graph).cloned();
+            let kept = old.map(|(_, g)| g).filter(|old| ***old == graph).cloned();
             (part, kept.unwrap_or_else(|| Arc::new(graph)))
         })
-        .collect()
+        .collect();
+    let Today { roles, incoming, .. } = today;
+    (graphs, Context { roles, incoming })
+}
+
+/// The graph of each part, beside the part.
+pub(crate) type Graphs<'p> = Vec<(&'p Arc<Part>, Arc<PartGraph>)>;
+
+/// What the graph of each part reads of the other parts, kept between two
+/// conversions: the role of each head, and the wires that end in each part.
+#[derive(Debug, Default)]
+pub(crate) struct Context {
+    roles: HashMap<Id, Role>,
+    incoming: HashMap<Id, Vec<Wire>>,
 }

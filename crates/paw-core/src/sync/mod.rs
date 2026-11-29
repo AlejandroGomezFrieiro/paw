@@ -165,6 +165,7 @@ pub fn sync(
 ) {
     let before = events.len();
     let Mapper { held_files, audible, follow, measured, ledger, domains } = map;
+    let composed_before = ledger.graph.is_some();
     let graph = compose::compose(new, ledger.graph.as_ref());
     // Nest parts play their clips placed in the song (`nests.rs`).
     let placed = nests::Placed::of(new);
@@ -178,6 +179,7 @@ pub fn sync(
         old_shown: &old_shown,
         placed: &placed,
         old_parts: old.all_parts().map(|t| (t.id, t)).collect(),
+        composed_before,
         old_devices: old.all_parts().flat_map(|t| t.devices.iter().map(move |d| (d.id, (t.id, d)))).collect(),
         asked: Asked { held_files, audible: audible.as_ref(), follow: *follow, measured },
         map: ledger,

@@ -86,6 +86,9 @@ pub(super) struct Turn<'p, 'm, 'c> {
     /// Where each nest plays, and the part its master plays into.
     pub placed: &'p nests::Placed,
     pub old_parts: PartIndex<'p>,
+    /// The graph of the last sync was there: compose found the parts that
+    /// changed and that went.
+    pub composed_before: bool,
     /// Each device of the old snapshot, with the part it was on.
     pub old_devices: HashMap<Id, (Id, &'p Arc<DeviceInst>)>,
     pub asked: Asked<'m>,
@@ -140,6 +143,16 @@ pub(super) struct PlansMoved {
 impl Turn<'_, '_, '_> {
     pub(super) fn emit(&mut self, event: E) {
         self.events.push(event.into());
+    }
+
+    /// The parts of the old snapshot that the new one does not have.
+    pub(super) fn gone_parts(&self) -> Vec<Id> {
+        if self.composed_before {
+            return self.graph.removed().to_vec();
+        }
+        let mut gone: Vec<Id> = self.old_parts.keys().copied().filter(|id| self.graph.part(*id).is_none()).collect();
+        gone.sort_unstable();
+        gone
     }
 
     /// The parts whose head lost its slot in this sync, by id.

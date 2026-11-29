@@ -6,7 +6,6 @@ use paw_engine::{Msg, PartSlot};
 
 use super::domains::{Domain, Turn};
 use crate::events::{KernelEvent as E, PartId};
-use crate::model::Id;
 
 /// The domain of the removals. It keeps no record: the slots are in the
 /// [`Ledger`](super::mapper::Ledger).
@@ -21,10 +20,7 @@ impl Domain for Removals {
                 turn.map.free_parts.push(slot);
             }
         }
-        let graph = turn.graph;
-        let mut gone: Vec<Id> = turn.old_parts.keys().copied().filter(|id| graph.part(*id).is_none()).collect();
-        gone.sort_unstable();
-        for id in gone {
+        for id in turn.gone_parts() {
             let map = &mut *turn.map;
             map.pieces.remove(&id);
             map.cue_rows.remove(&id);

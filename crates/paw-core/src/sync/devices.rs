@@ -37,15 +37,18 @@ pub(super) struct Removed;
 
 impl Domain for Removed {
     fn reconcile(&mut self, turn: &mut Turn<'_, '_, '_>) {
-        let new_devices: HashSet<Id> = turn.new.all_parts().flat_map(|t| &t.devices).map(|d| d.id).collect();
-        // The part it was on, so that whoever listens looks at that part
-        // alone (it may be gone too).
-        let gone: Vec<(Id, Id)> = turn
-            .old_devices
-            .iter()
+        // Only a part that changed or went can have lost a device; a device
+        // may have moved to another part that changed.
+        let graph = turn.graph;
+        let changed = || graph.changed().iter().filter_map(|id| graph.part(*id));
+        let new_devices: HashSet<Id> = changed().flat_map(|t| &t.devices).map(|d| d.id).collect();
+        let looked = graph.changed().iter().copied().chain(turn.gone_parts());
+        let mut gone: Vec<(Id, Id)> = looked
+            .filter_map(|id| turn.old_parts.get(&id))
+            .flat_map(|t| t.devices.iter().map(move |d| (d.id, t.id)))
             .filter(|(id, _)| !new_devices.contains(id))
-            .map(|(&id, &(part, _))| (id, part))
             .collect();
+        gone.sort_unstable();
         for (id, part) in gone {
             turn.ctx.live.remove(&id);
             turn.told.device_slots = true;
