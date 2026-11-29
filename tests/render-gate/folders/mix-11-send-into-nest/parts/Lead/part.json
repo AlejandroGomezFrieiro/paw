@@ -1,0 +1,22 @@
+{
+  "armed": false,
+  "clip_lanes": [
+    "Notes"
+  ],
+  "color": null,
+  "id": 217,
+  "meta": {},
+  "monitor": false,
+  "mute": false,
+  "name": "Lead",
+  "output": null,
+  "pan": 0.0,
+  "sends": [
+    {
+      "level": -9.0,
+      "target": 222
+    }
+  ],
+  "solo": false,
+  "volume": -6.0
+}

@@ -48,7 +48,7 @@ struct MainLane<'a> {
 fn main_lanes<'a>(project: &'a Project, map: &'a Mapper) -> Vec<MainLane<'a>> {
     let mut out = Vec::new();
     for part in project.all_parts() {
-        if part.automation == AutoMode::Off {
+        if part.automation() == AutoMode::Off {
             continue;
         }
         for lane in &part.lanes {
@@ -79,7 +79,7 @@ fn index_at(lane: &Lane, beat: f64) -> Option<usize> {
 pub(crate) fn driven(project: &Project) -> Vec<Id> {
     project
         .all_parts()
-        .filter(|t| t.automation != AutoMode::Off)
+        .filter(|t| t.automation() != AutoMode::Off)
         .flat_map(|t| &t.lanes)
         .filter(|l| is_active(l))
         .filter_map(|l| match l.target {
@@ -94,7 +94,7 @@ pub(crate) fn driven(project: &Project) -> Vec<Id> {
 pub(crate) fn states_at(project: &Project, beat: f64) -> Vec<(Id, Arc<LaneState>)> {
     let mut out = Vec::new();
     for part in project.all_parts() {
-        if part.automation == AutoMode::Off {
+        if part.automation() == AutoMode::Off {
             continue;
         }
         for lane in part.lanes.iter().filter(|l| is_active(l)) {

@@ -1,0 +1,13 @@
+[
+  {
+    "bypass": false,
+    "id": 65,
+    "kind": "drums",
+    "meta": {},
+    "outputs": {
+      "2": 69,
+      "4": 70
+    },
+    "params": {}
+  }
+]

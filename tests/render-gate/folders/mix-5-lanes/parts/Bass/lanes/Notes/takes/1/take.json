@@ -1,0 +1,18 @@
+{
+  "clips": [
+    {
+      "content": {
+        "file": "parts/Bass/lanes/Notes/takes/1/Bass.midi2",
+        "kind": "midi"
+      },
+      "id": 88,
+      "length": 4.0,
+      "meta": {},
+      "muted": false,
+      "name": "Bass",
+      "start": 0.0
+    }
+  ],
+  "id": 90,
+  "name": "1"
+}

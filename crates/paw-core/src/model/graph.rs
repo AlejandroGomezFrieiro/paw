@@ -13,9 +13,12 @@
 //! device of the inserts of a strip is also a node, by the same number
 //! (`model/ids.rs`).
 //!
-//! The project still keeps the fields of the mix on [`Part`](super::Part).
-//! [`today`] gives the part graph of a part of today, and
-//! `sync/compose.rs` composes the project graph from the part graphs.
+//! Each [`Part`](super::Part) keeps its part graph. Until the roles and
+//! the wires move into it, the graph of a part holds one head strip with
+//! the fader, pan, mute, solo, inserts, automation mode and attribute map
+//! of the part, and [`today`] gives the role of each head and the wires
+//! from the other fields of the parts. `sync/compose.rs` composes the
+//! project graph from the part graphs that [`today`] gives.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -24,6 +27,7 @@ use super::ids::{LaneId, NodeId, ParamKey};
 use super::{AutoMode, Chain, DeviceInst, Id, MidiOutput};
 use crate::attr_map::AttrMap;
 
+mod head;
 #[cfg(test)]
 mod tests;
 pub(crate) mod today;
@@ -40,6 +44,18 @@ pub(crate) struct PartGraph {
 }
 
 impl PartGraph {
+    /// A graph with one node, `head`, as its head.
+    pub(crate) fn with_head(head: Node) -> Self {
+        let id = head.id;
+        Self { head: Some(id), nodes: BTreeMap::from([(id, head)]), wires: Vec::new() }
+    }
+
+    /// A graph with one strip at 0 dB, centered, as its head: the graph of
+    /// a new part.
+    pub(crate) fn strip_head(id: NodeId) -> Self {
+        Self::with_head(Node { id, name: String::new(), mute: false, body: Body::Strip(Strip::default()) })
+    }
+
     /// The head node, when the part has one.
     pub(crate) fn head_node(&self) -> Option<&Node> {
         self.head.and_then(|id| self.nodes.get(&id))
@@ -50,6 +66,8 @@ impl PartGraph {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Node {
     pub id: NodeId,
+    /// The name of the node. The head of a part in the graph of the part
+    /// has no name of its own: it takes the name of its part.
     pub name: String,
     /// A muted node passes no sound. A muted VCA mutes its members.
     pub mute: bool,
@@ -76,7 +94,7 @@ pub(crate) enum Body {
 }
 
 /// The fields of a strip, a bus and a master.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Strip {
     /// The fader, in dB.
     pub gain_db: f64,

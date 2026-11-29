@@ -65,7 +65,7 @@ impl Domain for Schedule {
             map.chain_latency
                 .get(&part)
                 .copied()
-                .unwrap_or_else(|| graph.part(part).map_or(0, |p| p.devices.iter().map(|d| device_latency(d)).sum()))
+                .unwrap_or_else(|| graph.part(part).map_or(0, |p| p.devices().iter().map(|d| device_latency(d)).sum()))
         };
         let plan = Plan { graph, slots: &map.slots, devices: &map.devices, latency: &latency, device_latency: &device_latency };
         let schedule = plan.build();
@@ -97,7 +97,7 @@ impl Plan<'_> {
     fn devices_before(&self, strip: NodeId, device: NodeId, with: bool) -> u32 {
         let Some(part) = self.graph.part_of(strip).and_then(|p| self.graph.part(p)) else { return 0 };
         let mut sum = 0;
-        for d in &part.devices {
+        for d in part.devices() {
             let own = d.id == device.get();
             if own && !with {
                 break;

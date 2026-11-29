@@ -1,0 +1,13 @@
+id = 125
+length = 8.0
+name = "Bridge"
+parts = [
+    "Part-1",
+    "Part-2",
+]
+
+[meter]
+mode = "follow"
+
+[tempo]
+mode = "follow"

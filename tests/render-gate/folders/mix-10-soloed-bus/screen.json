@@ -1,0 +1,80 @@
+{
+  "default": {
+    "tab": 1,
+    "tabs": [
+      {
+        "current": 1,
+        "layout": {
+          "children": [
+            {
+              "children": [
+                {
+                  "view": "arrange"
+                },
+                {
+                  "float_below": 80,
+                  "hidden": true,
+                  "size": 40,
+                  "view": "devices"
+                }
+              ],
+              "dir": "h"
+            },
+            {
+              "hidden": true,
+              "view": "pianoroll",
+              "weight": 2
+            },
+            {
+              "hidden": true,
+              "min": 14,
+              "view": "mixer",
+              "weight": 0.5
+            }
+          ],
+          "dir": "v"
+        }
+      }
+    ]
+  },
+  "seats": {
+    "window": {
+      "tab": 1,
+      "tabs": [
+        {
+          "current": 1,
+          "layout": {
+            "children": [
+              {
+                "children": [
+                  {
+                    "view": "arrange"
+                  },
+                  {
+                    "float_below": 80,
+                    "hidden": true,
+                    "size": 40,
+                    "view": "devices"
+                  }
+                ],
+                "dir": "h"
+              },
+              {
+                "hidden": true,
+                "view": "pianoroll",
+                "weight": 2
+              },
+              {
+                "hidden": true,
+                "min": 14,
+                "view": "mixer",
+                "weight": 0.5
+              }
+            ],
+            "dir": "v"
+          }
+        }
+      ]
+    }
+  }
+}

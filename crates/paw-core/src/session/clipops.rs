@@ -296,10 +296,14 @@ impl Session {
         }
         let t = Arc::make_mut(&mut project.parts[0]);
         t.clips.retain(|c| chosen.contains(&c.id));
-        t.devices.clear();
+        t.devices_mut().clear();
         t.lanes.clear();
         t.sends.clear();
-        (t.volume, t.pan, t.mute, t.solo, t.output) = (0.0, 0.0, false, false, None);
+        t.set_volume(0.0);
+        t.set_pan(0.0);
+        t.set_mute(false);
+        t.set_solo(false);
+        t.output = None;
         t.input = None;
         Ok(project)
     }

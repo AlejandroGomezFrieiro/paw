@@ -40,11 +40,11 @@ impl Domain for Removed {
     fn reconcile(&mut self, turn: &mut Turn<'_, '_, '_>) {
         let graph = turn.graph;
         let changed = || graph.changed().iter().filter_map(|id| graph.part(*id));
-        let new_devices: HashSet<Id> = changed().flat_map(|t| &t.devices).map(|d| d.id).collect();
+        let new_devices: HashSet<Id> = changed().flat_map(|t| t.devices()).map(|d| d.id).collect();
         let looked = graph.changed().iter().copied().chain(turn.gone_parts());
         let mut gone: Vec<(Id, Id)> = looked
             .filter_map(|id| turn.old_parts.get(&id))
-            .flat_map(|t| t.devices.iter().map(move |d| (d.id, t.id)))
+            .flat_map(|t| t.devices().iter().map(move |d| (d.id, t.id)))
             .filter(|(id, _)| !new_devices.contains(id))
             .collect();
         gone.sort_unstable();
@@ -56,7 +56,7 @@ impl Domain for Removed {
         }
         let unslotted: Vec<Id> = turn.unslotted_parts().collect();
         for part in unslotted {
-            let devices = |p: Option<&Arc<Part>>| p.into_iter().flat_map(|p| p.devices.iter().map(|d| d.id)).collect::<Vec<_>>();
+            let devices = |p: Option<&Arc<Part>>| p.into_iter().flat_map(|p| p.devices().iter().map(|d| d.id)).collect::<Vec<_>>();
             for id in devices(turn.old_parts.get(&part).copied()).into_iter().chain(devices(graph.part(part))) {
                 turn.ctx.live.remove(&id);
                 turn.told.device_slots |= turn.map.devices.contains_key(&id);
@@ -83,7 +83,7 @@ fn deliver_clips(project: &Project, parts: &HashSet<Id>, ctx: &mut SyncCtx) {
     let by_id: HashMap<Id, &Part> =
         project.all_parts().filter(|t| parts.contains(&t.id)).map(|t| (t.id, &**t)).collect();
     for part in by_id.values() {
-        for device in &part.devices {
+        for device in part.devices() {
             let Some(live) = ctx.live.get_mut(&device.id) else { continue };
             if !live.attached || live.clips == TakesClips::No || live.stopped.is_some() {
                 continue;

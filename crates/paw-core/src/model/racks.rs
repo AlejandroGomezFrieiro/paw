@@ -416,7 +416,7 @@ impl Part {
     /// The definitions that the chain of the part links, each once.
     pub(crate) fn linked_racks(&self) -> Vec<DefId<RackDef>> {
         let mut out = Vec::new();
-        for (_, of) in self.chain.iter().flat_map(|chain| chain.root.linked_racks()) {
+        for (_, of) in self.chain().iter().flat_map(|chain| chain.root.linked_racks()) {
             if !out.contains(&of) {
                 out.push(of);
             }
@@ -475,7 +475,7 @@ impl Project {
     /// Make each linked rack in the chain of part `id` a copy that follows
     /// no definition: its devices stay.
     pub(crate) fn unlink_racks_of(&mut self, id: Id) {
-        let Some(chain) = self.part_mut(id).and_then(|t| t.chain.as_mut()) else {
+        let Some(chain) = self.part_mut(id).and_then(|t| t.chain_mut().as_mut()) else {
             return;
         };
         Arc::make_mut(chain).root.each_split_mut(&mut |split| split.linked = None);
@@ -484,7 +484,7 @@ impl Project {
     /// The split `split` of the chain of `owner`.
     fn owned_split(&self, owner: OwnerRef, split: NodeId) -> Result<(&Part, &Split)> {
         let t = self.owner(owner).with_context(|| format!("no {owner}"))?;
-        let chain = t.chain.as_ref().with_context(|| format!("no split {split} in the chain of {owner}"))?;
+        let chain = t.chain().with_context(|| format!("no split {split} in the chain of {owner}"))?;
         let s = chain.root.split(split).with_context(|| format!("{split} is not a split of the chain of {owner}"))?;
         Ok((t, s))
     }
@@ -492,7 +492,7 @@ impl Project {
     /// The split `split` of the chain of `owner`, to change.
     fn owned_split_mut(&mut self, owner: OwnerRef, split: NodeId) -> Result<&mut Split> {
         let t = self.owner_mut(owner).with_context(|| format!("no {owner}"))?;
-        let chain = Arc::make_mut(t.chain.as_mut().context("no chain")?);
+        let chain = Arc::make_mut(t.chain_mut().as_mut().context("no chain")?);
         chain.root.split_mut(split).context("no split")
     }
 
@@ -506,7 +506,7 @@ impl Project {
         new_id: &mut dyn FnMut() -> NodeId,
     ) -> Result<DefId<RackDef>> {
         let (t, s) = self.owned_split(owner, split)?;
-        let chain = t.chain.as_ref().context("no chain")?;
+        let chain = t.chain().context("no chain")?;
         if chain.root.id == split {
             bail!("the root of a chain cannot be a linked rack: wrap its devices in a rack first");
         }
@@ -526,7 +526,7 @@ impl Project {
         let back = back_ids(&instance);
         let inside: HashSet<DeviceId> = s.devices().into_iter().collect();
         let devices = t
-            .devices
+            .devices()
             .iter()
             .filter(|d| inside.contains(&d.id.into()))
             .map(|d| Arc::new(DeviceInst { id: back[&NodeId::from(d.id)].get(), ..(**d).clone() }))
@@ -574,7 +574,7 @@ impl Project {
         let (t, here) = self.owned_split(owner, split)?;
         let instance = here.linked.clone().context("not linked")?;
         let def = self.rack(instance.of).context("no rack definition")?.clone();
-        let (made, devices) = def.instance(instance, Some((here, &t.devices)), old, new_id);
+        let (made, devices) = def.instance(instance, Some((here, t.devices())), old, new_id);
         let gone: HashSet<u64> = here.devices().into_iter().map(DeviceId::get).collect();
         *self.owned_split_mut(owner, split)? = made;
         let t = self.owner_mut(owner).context("no owner")?;
@@ -632,7 +632,7 @@ impl Project {
         });
         let inside: HashSet<DeviceId> = here.devices().into_iter().collect();
         let mut devices: Vec<DeviceInst> = t
-            .devices
+            .devices()
             .iter()
             .filter(|d| inside.contains(&d.id.into()))
             .map(|d| DeviceInst { id: back[&NodeId::from(d.id)].get(), ..(**d).clone() })
@@ -715,9 +715,9 @@ fn set_overrides(p: &mut Project, owner: OwnerRef, split: NodeId, values: Keyed<
 /// in place, and new ones join the list. The chain's order comes after.
 fn put_devices(t: &mut Part, gone: &HashSet<u64>, devices: Vec<DeviceInst>) {
     let mut made: HashMap<u64, DeviceInst> = devices.into_iter().map(|d| (d.id, d)).collect();
-    t.devices.retain(|d| !gone.contains(&d.id) || made.contains_key(&d.id));
+    t.devices_mut().retain(|d| !gone.contains(&d.id) || made.contains_key(&d.id));
     t.lanes.retain(|l| l.target.device().is_none_or(|d| !gone.contains(&d) || made.contains_key(&d)));
-    for d in &mut t.devices {
+    for d in t.devices_mut() {
         // Only the bypass and the parameters come from the rack.
         if let Some(new) = made.remove(&d.id)
             && (d.bypass != new.bypass || d.params != new.params)
@@ -727,7 +727,7 @@ fn put_devices(t: &mut Part, gone: &HashSet<u64>, devices: Vec<DeviceInst>) {
     }
     let mut rest: Vec<DeviceInst> = made.into_values().collect();
     rest.sort_by_key(|d| d.id);
-    t.devices.extend(rest.into_iter().map(Arc::new));
+    t.devices_mut().extend(rest.into_iter().map(Arc::new));
 }
 
 /// A split as a message names it: its name, else its kind and id.
@@ -766,7 +766,7 @@ mod tests {
             amp.clips[0].content
         );
         assert_eq!(amp.clips[0].id, 9, "its clip keeps its id");
-        assert!(amp.devices.iter().all(|d| d.id > 30), "its devices take ids after the project's");
+        assert!(amp.devices().iter().all(|d| d.id > 30), "its devices take ids after the project's");
         let of = amp.linked_racks()[0];
         assert_eq!(p.rack(of).map(|r| r.name.as_str()), Some("Glue"), "the chain links the definition that came");
     }

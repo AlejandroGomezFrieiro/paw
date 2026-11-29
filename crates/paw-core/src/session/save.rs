@@ -106,7 +106,7 @@ fn feeds(f: &Part, id: Id) -> bool {
     f.output == Some(id)
         || group_of(f) == Some(id)
         || f.sends.iter().any(|s| s.target == id)
-        || f.devices.iter().any(|d| d.outputs.values().any(|o| *o == id))
+        || f.devices().iter().any(|d| d.outputs.values().any(|o| *o == id))
 }
 
 /// The parts of `selected` that move into the subproject whole: all of
@@ -333,7 +333,7 @@ impl Session {
         // A side-chain or an output pair across the new boundary is refused.
         for t in p.all_parts() {
             let inside = taken.contains(&t.id);
-            for d in &t.devices {
+            for d in t.devices() {
                 if let Some(s) = d.sidechain.and_then(|s| p.part(s)) {
                     // From outside into the subproject, or from a part that
                     // leaves the song to one that stays.
@@ -442,8 +442,8 @@ impl Session {
                 inner.chain_origin = None;
                 // Copies of its devices, and of its lanes in the time.
                 let mut devices: HashMap<Id, Id> = HashMap::new();
-                inner.devices = t
-                    .devices
+                *inner.devices_mut() = t
+                    .devices()
                     .iter()
                     .map(|d| {
                         let copy = DeviceInst { id: self.doc.new_id(), ..(**d).clone() };
@@ -495,7 +495,7 @@ impl Session {
                 }
             }
             inner.sends = sends;
-            for d in inner.devices.iter_mut() {
+            for d in inner.devices_mut().iter_mut() {
                 if d.sidechain.is_some() || !d.outputs.is_empty() {
                     let d = Arc::make_mut(d);
                     d.sidechain = d.sidechain.and_then(|s| ids.get(&s).copied());

@@ -1,0 +1,22 @@
+---
+source: crates/paw-core/src/sync/compose/tests.rs
+assertion_line: 286
+expression: graph_text(&graph)
+---
+order
+  Kick
+  Bass
+  Keys
+  Lead
+  Master
+edges
+  Kick -> Master
+  Bass -> Master
+  Keys -> Master
+  Lead -> Master
+faders
+  Master 0 dB pan 0
+  Kick -3 dB pan 0
+  Bass -7 dB pan 0
+  Keys -11 dB pan 0.3
+  Lead -10 dB pan -0.4

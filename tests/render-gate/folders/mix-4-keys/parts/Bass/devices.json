@@ -1,0 +1,26 @@
+[
+  {
+    "bypass": false,
+    "id": 74,
+    "kind": "synth",
+    "meta": {},
+    "params": {
+      "attack": 0.004999999888241291,
+      "cutoff": 1800.0,
+      "release": 0.05000000074505806
+    }
+  },
+  {
+    "bypass": false,
+    "id": 84,
+    "kind": "compressor",
+    "meta": {},
+    "params": {
+      "attack": 0.5,
+      "ratio": 8.0,
+      "release": 40.0,
+      "threshold": -30.0
+    },
+    "sidechain": 64
+  }
+]

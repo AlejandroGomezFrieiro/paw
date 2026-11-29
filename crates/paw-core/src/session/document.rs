@@ -480,7 +480,7 @@ impl Document {
                 parts.push(t.id);
             } else if t.chain_source.is_some()
                 && t.chain_source == old.chain_source
-                && stateless(&old.devices) != stateless(&t.devices)
+                && stateless(old.devices()) != stateless(t.devices())
             {
                 chains.push(t.id);
             }
@@ -602,7 +602,7 @@ fn links_one_of(t: &Part, racks: &HashSet<DefId<RackDef>>) -> bool {
 fn without_states(t: &Part) -> Value {
     let mut v = serde_json::to_value(t).unwrap_or_default();
     if let Some(o) = v.as_object_mut() {
-        o.insert("devices".into(), Value::Array(stateless(&t.devices)));
+        o.insert("devices".into(), Value::Array(stateless(t.devices())));
     }
     v
 }
@@ -742,7 +742,7 @@ mod tests {
         doc.checkpoint(at(0), 0.0);
         let drag = |doc: &mut Document, gain: f64, now: ScheduleTime| {
             doc.edit(|p| {
-                p.part_mut(id).unwrap().volume = gain;
+                p.part_mut(id).unwrap().set_volume(gain);
                 Ok(())
             })
             .unwrap();
@@ -753,8 +753,8 @@ mod tests {
         assert!(!drag(&mut doc, -2.0, at(100) + SWEEP_GAP / 2), "a move within the gap joins it");
         assert!(drag(&mut doc, -3.0, at(100) + SWEEP_GAP / 2 + SWEEP_GAP), "a move after a pause makes a new step");
         doc.undo();
-        assert_eq!(doc.project.part(id).unwrap().volume, -2.0, "one undo takes back the last step");
+        assert_eq!(doc.project.part(id).unwrap().volume(), -2.0, "one undo takes back the last step");
         doc.undo();
-        assert_eq!(doc.project.part(id).unwrap().volume, Part::new(id).volume, "the next takes back the joined moves");
+        assert_eq!(doc.project.part(id).unwrap().volume(), Part::new(id).volume(), "the next takes back the joined moves");
     }
 }

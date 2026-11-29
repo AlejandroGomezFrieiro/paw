@@ -1,0 +1,16 @@
+{
+  "media/bass-di.wav": {
+    "hash": "b3:6d8565639a92cb3dcf7de88e8f1bb8397f181e487a9c96d39161fb1028941dda",
+    "size": 384044,
+    "probe": {
+      "streams": [
+        {
+          "kind": "sound",
+          "rate": 48000,
+          "channels": 2,
+          "frames": 96000
+        }
+      ]
+    }
+  }
+}

@@ -48,12 +48,12 @@ impl Project {
     /// The chain of `owner`, or `None` when it has none (its devices play
     /// in series).
     pub(crate) fn chain_of(&self, owner: OwnerRef) -> Option<&Arc<Chain>> {
-        self.owner(owner)?.chain.as_ref()
+        self.owner(owner)?.chain()
     }
 
     /// Each owner that has a chain, with the chain.
     pub(crate) fn chains(&self) -> impl Iterator<Item = (OwnerRef, &Arc<Chain>)> {
-        self.all_parts().filter_map(|t| t.chain.as_ref().map(|c| (OwnerRef::Part(t.id.into()), c)))
+        self.all_parts().filter_map(|t| t.chain().map(|c| (OwnerRef::Part(t.id.into()), c)))
     }
 
     /// Make each chain name its owner's devices again, and put the devices
@@ -64,8 +64,8 @@ impl Project {
     /// touched.
     pub fn fit_chains(&mut self) {
         for t in self.parts.iter_mut().chain(std::iter::once(&mut self.master)) {
-            let Some(chain) = &t.chain else { continue };
-            if !chain.names_in_order(t.devices.iter().map(|d| DeviceId::from(d.id))) {
+            let Some(chain) = &t.chain() else { continue };
+            if !chain.names_in_order(t.devices().iter().map(|d| DeviceId::from(d.id))) {
                 Arc::make_mut(t).fit_chain();
             }
         }
@@ -75,26 +75,26 @@ impl Project {
 impl Part {
     /// The ids of the devices, in the order of the list.
     pub(crate) fn device_ids(&self) -> Vec<DeviceId> {
-        self.devices.iter().map(|d| DeviceId::from(d.id)).collect()
+        self.devices().iter().map(|d| DeviceId::from(d.id)).collect()
     }
 
     /// Fit the chain to the devices, then sort the devices into the chain's
     /// signal order.
     pub(crate) fn fit_chain(&mut self) {
         let ids = self.device_ids();
-        let Some(chain) = &mut self.chain else { return };
+        let Some(chain) = &mut self.chain_mut() else { return };
         let chain = Arc::make_mut(chain);
         chain.fit(&ids);
         let order: HashMap<DeviceId, usize> = chain.devices().into_iter().enumerate().map(|(i, id)| (id, i)).collect();
-        self.devices.sort_by_key(|d| order.get(&DeviceId::from(d.id)).copied().unwrap_or(usize::MAX));
+        self.devices_mut().sort_by_key(|d| order.get(&DeviceId::from(d.id)).copied().unwrap_or(usize::MAX));
     }
 
     /// Remove the lanes of the macros that the chain no longer has: a lane
     /// of a macro goes with its macro.
     pub(crate) fn drop_lanes_of_gone_macros(&mut self) {
-        let chain = self.chain.as_deref();
+        let chain = self.chain().cloned();
         self.lanes.retain(|l| match l.target {
-            super::Target::Macro { node } => chain.is_some_and(|c| c.is_macro(node.into())),
+            super::Target::Macro { node } => chain.as_ref().is_some_and(|c| c.is_macro(node.into())),
             _ => true,
         });
     }

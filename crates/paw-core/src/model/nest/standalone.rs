@@ -291,7 +291,8 @@ fn cut_routes(t: &mut Part, ids: &HashSet<Id>, master: Id, name_of: &dyn Fn(Id) 
         changes.push(format!("the send of {} to {} is left out", t.name, name_of(s.target)));
     }
     t.sends.retain(|s| !outside(s.target));
-    for d in t.devices.iter_mut() {
+    let part_name = t.name.clone();
+    for d in t.devices_mut().iter_mut() {
         let listens = d.sidechain.filter(|s| outside(*s));
         let pairs: Vec<u32> = d.outputs.iter().filter(|(_, to)| outside(**to)).map(|(n, _)| *n).collect();
         if listens.is_none() && pairs.is_empty() {
@@ -300,12 +301,12 @@ fn cut_routes(t: &mut Part, ids: &HashSet<Id>, master: Id, name_of: &dyn Fn(Id) 
         let d = Arc::make_mut(d);
         let device = d.name.clone().unwrap_or_else(|| d.kind.clone());
         if let Some(source) = listens {
-            changes.push(format!("{device} on {} listened to {}: it has no side-chain", t.name, name_of(source)));
+            changes.push(format!("{device} on {} listened to {}: it has no side-chain", part_name, name_of(source)));
             d.sidechain = None;
         }
         for n in pairs {
             if let Some(to) = d.outputs.remove(&n) {
-                changes.push(format!("output pair {n} of {device} on {} played into {}: it is left out", t.name, name_of(to)));
+                changes.push(format!("output pair {n} of {device} on {} played into {}: it is left out", part_name, name_of(to)));
             }
         }
     }

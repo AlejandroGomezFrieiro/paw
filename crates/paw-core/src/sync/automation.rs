@@ -30,7 +30,7 @@ pub(super) fn build_automation(
 ) -> Automation {
     let mut set = Automation::default();
     // A part whose automation is off keeps its lanes and plays none.
-    let on = part.automation != crate::model::AutoMode::Off;
+    let on = part.automation() != crate::model::AutoMode::Off;
     let vca = vca_volume_lane(part, graph);
     if let Some(points) = &vca {
         set.lanes.push(AutoLane::new(AutoTarget::Volume, points.clone()));
@@ -143,7 +143,7 @@ type Points = [(f64, f64)];
 /// A fader's lane on its own: its points in dB, or `None` where the fader
 /// is still (or its automation is off).
 pub(super) fn fader_points(part: &Part) -> Option<&[(f64, f64)]> {
-    if part.automation == crate::model::AutoMode::Off {
+    if part.automation() == crate::model::AutoMode::Off {
         return None;
     }
     part
@@ -180,7 +180,7 @@ pub(super) fn vca_volume_lane(part: &Part, graph: &ProjectGraph) -> Option<Vec<(
     let sum = |at: &dyn Fn(&Points) -> f64| -> f64 {
         all.iter()
             .zip(&lanes)
-            .map(|(t, l)| l.map_or(t.volume, at))
+            .map(|(t, l)| l.map_or(t.volume(), at))
             .sum()
     };
     let mut out = Vec::new();
@@ -230,7 +230,7 @@ pub(super) fn release_targets(
             // of the part change.
             Target::Macro { .. } => {}
             Target::Param { device, param } => {
-                let Some(inst) = new.devices.iter().find(|d| d.id == *device) else {
+                let Some(inst) = new.devices().iter().find(|d| d.id == *device) else {
                     continue;
                 };
                 let (Some(&slot), Some(live)) = (map.devices.get(device), ctx.live.get_mut(device))
@@ -262,7 +262,7 @@ pub(super) fn release_targets(
             // The device takes back the state the project gives it, and
             // the parameters set in the project.
             Target::State { device } => {
-                let Some(inst) = new.devices.iter().find(|d| d.id == *device) else {
+                let Some(inst) = new.devices().iter().find(|d| d.id == *device) else {
                     continue;
                 };
                 let (Some(&slot), Some(live)) = (map.devices.get(device), ctx.live.get_mut(device))

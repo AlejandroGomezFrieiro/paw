@@ -404,7 +404,7 @@ impl Session {
         let plan = self
             .doc.project
             .part(part)
-            .and_then(|t| t.attr_map.as_ref())
+            .and_then(|t| t.attr_map())
             .and_then(|m| m.plan().ok());
         let (before, ch, keep) = match &plan {
             Some(plan) => plan.live(attr),
@@ -425,7 +425,7 @@ impl Session {
         let channels = self
             .doc.project
             .part(part)
-            .and_then(|t| t.attr_map.as_ref())
+            .and_then(|t| t.attr_map())
             .and_then(|m| m.plan().ok())
             .map(|plan| plan.channels())
             .unwrap_or_default();

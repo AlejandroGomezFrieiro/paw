@@ -194,7 +194,7 @@ fn apply(project: &mut Project, edit: &Edit) {
         }
         Edit::SetVolume { part, volume } => {
             if let Some(part) = part_mut(project, part) {
-                part.volume = *volume;
+                part.set_volume(*volume);
             }
         }
         Edit::AddPart => {
