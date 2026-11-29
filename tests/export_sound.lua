@@ -325,6 +325,15 @@ end)
 
 -- Presets ------------------------------------------------------------------------------
 
+--- Open the list of presets on a screen of `width` by `height`: the float
+--- is as tall as the rows that it needs at that width.
+local function list_presets(width, height)
+  local size = paw.api.ui_size
+  paw.api.ui_size = function() return width, height end
+  T.after(function() paw.api.ui_size = size end)
+  keys(":export.preset<CR>")
+end
+
 --- The text of the file of a preset in the template store.
 local function preset_file(value) return paw.api.json_encode({ data = value }) end
 
@@ -415,7 +424,7 @@ test(
     eq(files("stems"), "renders/mine/Drums.flac, renders/mine/Bass.flac", "the project's comes first")
     eq(files("stems out/"), "out/Drums.flac, out/Bass.flac", "a target typed after it takes the place of the preset's")
     eq(paw.export.find("stems").source, "project", "and says where it comes from")
-    keys(":export.preset<CR>")
+    list_presets(100, 24)
     T.expect_screen("preset_layers", 100, 24, { styles = false, rows = { 7, 17 }, cols = { 7, 94 } })
     keys("q")
     os.remove(user .. "/stems.json")
@@ -427,15 +436,18 @@ test("export presets: a file that does not parse shows as broken with its file, 
   song()
   local user = paw.store.user_dir() .. "/export"
   paw.api.fs_mkdir(user)
-  T.after(function() os.remove(user .. "/bad.json") end)
+  T.after(function()
+    os.remove(user .. "/bad.json")
+    os.remove(user .. "/nothing.json")
+  end)
   T.write_file(user .. "/bad.json", "{ not json")
-  keys(":export.preset<CR>")
-  local screen = T.screen(140, 30)
-  eq(screen:find("bad", 1, true) ~= nil, true, "the list names the broken preset")
-  eq(screen:find("BROKEN", 1, true) ~= nil, true, "and says it is broken")
-  eq(screen:find("review", 1, true) ~= nil, true, "the other presets are listed")
+  T.write_file(user .. "/nothing.json", "null")
+  list_presets(80, 24)
+  T.settle()
+  T.expect_screen("preset_broken", 80, 24, { styles = false, rows = { 3, 21 }, cols = { 1, 80 } })
   keys("q")
   T.fails(function() plan("bad") end, "bad.json is not JSON", "using it names the file and why")
+  T.fails(function() plan("nothing") end, "nothing.json is not a preset", "text that is null is not a preset")
   eq(#plan("stems").renders, 2, "a good preset still works")
 end)
 
@@ -454,7 +466,7 @@ test(":export.preset saves the words of the last export in the project, ! replac
   eq(saved(), "stems format=flac", "a preset of that name stays")
   keys(":export parts<CR><Esc>:export.preset! mine<CR>")
   eq(saved(), "parts", "! replaces it")
-  keys(":export.preset<CR>")
+  list_presets(100, 24)
   T.expect_screen("preset_list", 100, 24, { styles = false, rows = { 7, 17 }, cols = { 7, 94 } })
   keys("q")
   keys("u")

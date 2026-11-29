@@ -470,6 +470,42 @@ mod tests {
     }
 
     #[test]
+    fn a_state_in_the_undo_file_has_the_sections_of_its_project() {
+        let dir = std::env::temp_dir().join(format!("paw-undo-file-section-state-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut project = Project::default();
+        let section = RelPath::parse("ext/gone/state.bin").unwrap();
+        project.sections.set(section, Some(Arc::from(&[0u8, 255, 10][..]))).unwrap();
+        let mut book = Book::new(&dir.join("undo"));
+        let entry = StateEntry {
+            id: 0,
+            parent: None,
+            children: Vec::new(),
+            redo: None,
+            time: 0.0,
+            label: None,
+            keys: None,
+            name: None,
+            keep: false,
+            files: BlobId::of(b""),
+        };
+        let job = Job {
+            file: dir.join(PROJECT_FILE),
+            transport: json!({}),
+            screen: None,
+            home: folder::Home::default(),
+            root: 0,
+            saved: 0,
+            states: vec![(entry, Source::Project(Box::new(project)))],
+            byte_limit: 256 << 20,
+        };
+        job.run(&mut book).unwrap();
+        let files = book.store.read_files(book.written[&0]).unwrap();
+        assert_eq!(&*files[Path::new("ext/gone/state.bin")], [0u8, 255, 10]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn states_share_what_they_did_not_change() {
         let dir = std::env::temp_dir().join(format!("paw-undo-file-share-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

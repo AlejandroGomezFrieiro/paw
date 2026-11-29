@@ -27,8 +27,11 @@ end
 test("templates: the extension keeps its files in the user folder of the store", function()
   fresh()
   local t = load()
-  eq(t.dir(), paw.store.user_dir(), "one folder")
-  eq(t.dir(), T.scratch .. "/templates", "the one that paw.opt.templates_dir names")
+  local dir = T.scratch .. "/templates-elsewhere"
+  T.after(function() paw.opt.templates_dir = T.scratch .. "/templates" end)
+  paw.opt.templates_dir = dir
+  eq(t.dir(), dir, "the extension follows the option")
+  eq(paw.store.user_dir(), dir, "and the store keeps the same folder")
 end)
 
 test("templates: a part comes back with its devices and settings, in another project", function()

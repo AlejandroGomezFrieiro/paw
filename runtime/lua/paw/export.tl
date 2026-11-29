@@ -835,7 +835,7 @@ local function preset_value(t: store.Template): PresetValue
     error(string.format("the preset %s cannot be read: %s", where, err), 0)
   end
   local decoded, reason = api.json_decode(text) as ({string: PresetValue}, string)
-  if decoded == nil then
+  if decoded == nil and reason ~= nil then
     error(string.format("the preset %s is not JSON: %s", where, tostring(reason)), 0)
   end
   local value: PresetValue
@@ -879,7 +879,12 @@ local function inspect(name: string, after?: Source): Found
     return found
   end
   local t = store.find("export", name, "json", after)
-  return {name = name, source = t.layer, origin = t.origin, broken = tostring(found)}
+  local message = tostring(found)
+  local from, to = message:find(t.path or "", 1, true)
+  if from then
+    message = message:sub(1, from - 1) .. t.kind .. "/" .. t.file .. message:sub(to + 1)
+  end
+  return {name = name, source = t.layer, origin = t.origin, broken = message}
 end
 
 --- The names of the presets, in order.
@@ -2247,6 +2252,16 @@ local function preset_row(f: Found, width: integer): string
   )
 end
 
+--- The rows that a line takes in a page of `width` columns: the rows after
+--- the first are indented by two.
+local function rows_of(text: string, width: integer): integer
+  local cells = api.str_width(text)
+  if cells <= width then
+    return 1
+  end
+  return 1 + math.ceil((cells - width) / (width - 2))
+end
+
 --- Show the presets in a float, with where each comes from.
 local function show_presets()
   local found, width = presets_in_order()
@@ -2261,7 +2276,13 @@ local function show_presets()
     widest = math.max(widest, api.str_width(row))
   end
   lines[#lines + 1] = {text = footer, style = "Dim"}
-  paw.ui.page("Export presets", lines, {width = math.min(math.max(widest, 64) + 4, 120), height = #lines + 2})
+  local box = math.min(math.max(widest, 64) + 4, 120)
+  local inner = math.min(box, (api.ui_size())) - 4
+  local rows = 0
+  for _, line in ipairs(lines) do
+    rows = rows + rows_of(line is string and line or line.text, inner)
+  end
+  paw.ui.page("Export presets", lines, {width = box, height = rows + 2})
 end
 
 for _, bang in ipairs({"", "!"}) do
