@@ -308,7 +308,9 @@ end
 --- to the parameter, or only the link of `source`. The links add to what
 --- the lane plays, and their sum stays in the range of the parameter. A
 --- follower and a MIDI source are refused.
-function Chain.bake(h: types.ChainOwner, device: integer, param: string, from: number, to: number, source?: integer): Chain.Done
+function Chain.bake(
+  h: types.ChainOwner, device: integer, param: string, from: number, to: number, source?: integer
+): Chain.Done
   api.chain_mod_bake(h, device, param, from, to, source)
   local what = source and name_of(h, source) or "the links"
   return done(string.format("baked %s into the lane of %s.%s", what, name_of(h, device), param))

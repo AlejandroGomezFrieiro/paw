@@ -981,7 +981,11 @@ test("gm at the top level makes a macro of the chain and links the device, one u
   keys("gmin")
   eq(message(), "linked 1 device to the macro of the chain at 25 %", "gm says what it linked")
   local root = root_of(t)
-  eq({ #root.macros, #root.links, root.links[1].depth }, { 1, 1, 0.25 }, "a macro of the chain moves the device at 25 %")
+  eq(
+    { #root.macros, #root.links, root.links[1].depth },
+    { 1, 1, 0.25 },
+    "a macro of the chain moves the device at 25 %"
+  )
   keys("u")
   eq(#((root_of(t) or {}).macros or {}), 0, "one u takes the macro and the link back")
 end)
@@ -1086,7 +1090,11 @@ test("gM on a parameter in the inspector makes it a macro of the chain, linked i
   paw.ui.focus("inspector")
   keys("ggjgM")
   local root = root_of(t)
-  eq({ root.macros[1].name, root.links[1].param, root.links[1].depth }, { p.name, p.key, 1 }, "a macro of the parameter")
+  eq(
+    { root.macros[1].name, root.links[1].param, root.links[1].depth },
+    { p.name, p.key, 1 },
+    "a macro of the parameter"
+  )
   keys("u")
   eq(#((root_of(t) or {}).macros or {}), 0, "one u takes the macro and its link back")
 end)
@@ -1119,7 +1127,11 @@ test(":mod.bake adds the link to what the lane of the parameter plays, as the so
   open(t)
   keys(":mod.bake 0 4<CR>")
   local lane = api.lane_list(t.id)[1].id
-  eq(lane_at(lane, { 0.25, 0.75, 1.25, 4 }), { 15.5, 0, 17.5, 14 }, "the lane, 2 dB a beat up from 6 dB, plus 9 dB of LFO")
+  eq(
+    lane_at(lane, { 0.25, 0.75, 1.25, 4 }),
+    { 15.5, 0, 17.5, 14 },
+    "the lane, 2 dB a beat up from 6 dB, plus 9 dB of LFO"
+  )
   T.near(api.lane_points(lane)[#api.lane_points(lane)][2], 22, 1e-9, "and its last point stays")
 end)
 
@@ -1137,7 +1149,11 @@ test(":mod.bake of two sources on one parameter writes their sum, and one u take
   local lane = api.lane_list(t.id)[1].id
   eq(lane_at(lane, { 0, 0.25, 0.5 }), { 9.6, 18.6, 9.6 }, "6 dB, plus 3.6 dB of the macro, plus 9 dB of LFO at its top")
   keys("u")
-  eq({ #root_of(t).links, #api.lane_list(t.id), api.device_get(device).params.drive }, { 2, 0, 6 }, "one u brings both links back")
+  eq(
+    { #root_of(t).links, #api.lane_list(t.id), api.device_get(device).params.drive },
+    { 2, 0, 6 },
+    "one u brings both links back"
+  )
 end)
 
 test(":mod.bake leaves a smooth or a held lane as it played outside the stretch", function()

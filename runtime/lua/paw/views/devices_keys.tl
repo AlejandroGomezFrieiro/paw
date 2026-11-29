@@ -1477,7 +1477,11 @@ operator(
       sources,
       "Modulate with: ",
       function(source: ChainModule.Source)
-        try(function() link_main(source.id, all, source.kind == "macro" and ("the macro " .. source.name) or source.name) end)
+        try(
+          function()
+            link_main(source.id, all, source.kind == "macro" and ("the macro " .. source.name) or source.name)
+          end
+        )
       end
     )
   end,
@@ -2671,15 +2675,20 @@ paw.command(
         prompt = "Modulators: ",
         items = all,
         format = function(source: ChainModule.Source): string
-          local text = source.macro and string.format("macro %s %d %%", source.name, math.floor(source.macro.value * 100 + 0.5))
+          local text = source.macro
+            and string.format("macro %s %d %%", source.name, math.floor(source.macro.value * 100 + 0.5))
             or (source.name .. " " .. value_words(source.modulator.values))
-          return string.format("%s · %s · %s", text, split_name(source.split), count_of(links_of(source.id), "link", "links"))
+          return string.format(
+            "%s · %s · %s", text, split_name(source.split), count_of(links_of(source.id), "link", "links")
+          )
         end,
         on_choose = edit_source,
       } as contracts.PickSource<ChainModule.Source>
     )
   end,
-  {desc = "The macros and modulators of the chain: `:mod` lists and edits them, `:mod lfo 1/4` adds one, `:mod link <param> [depth %]` links one"}
+  {
+    desc = "The macros and modulators of the chain: `:mod` lists and edits them, `:mod lfo 1/4` adds one, `:mod link <param> [depth %]` links one",
+  }
 )
 
 paw.command(

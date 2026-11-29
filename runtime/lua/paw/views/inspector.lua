@@ -622,7 +622,12 @@ local function chain_row(buf, y, w, lay, index, row, chosen)
     end
     table.sort(words)
     local name = (m.name and m.name ~= "") and m.name or m.kind
-    buf:text(2, y, util.fit("~ " .. name .. "  " .. table.concat(words, "  "), math.max(1, w - 3)), chosen and "Bright" or "Param")
+    buf:text(
+      2,
+      y,
+      util.fit("~ " .. name .. "  " .. table.concat(words, "  "), math.max(1, w - 3)),
+      chosen and "Bright" or "Param"
+    )
   elseif row.link then
     local link = row.link
     local d = api.device_get(link.device)
@@ -753,10 +758,14 @@ function view:adjust(steps)
     return
   elseif row.modulator then
     local m = row.modulator
-    local key = (m.values or {}).sync and nil or ((m.kind == "lfo" or m.kind == "random") and "rate")
+    local key = (m.values or {}).sync and nil
+      or ((m.kind == "lfo" or m.kind == "random") and "rate")
       or (m.kind == "follower" and "release")
     if not key then
-      paw.notify("+ and - change the rate of an LFO or a random source, and the release of a follower: :mod edits the rest", "warn")
+      paw.notify(
+        "+ and - change the rate of an LFO or a random source, and the release of a follower: :mod edits the rest",
+        "warn"
+      )
       return
     end
     local now = (m.values or {})[key] or (key == "release" and 200 or (m.kind == "lfo" and 1 or 4))

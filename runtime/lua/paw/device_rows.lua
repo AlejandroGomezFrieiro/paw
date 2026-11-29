@@ -147,9 +147,7 @@ end
 local function modulate_row(macro)
   return function()
     local row = panel:rows()[panel.row]
-    if not (row and row.param) then
-      return paw.notify("gm and gM link a parameter: go to its row", "warn")
-    end
+    if not (row and row.param) then return paw.notify("gm and gM link a parameter: go to its row", "warn") end
     local part, id, key = panel:part_id(), row.device.id, row.param.key
     local home = home_of(part, id)
     local h = { part = part }
@@ -409,7 +407,11 @@ classic(">", "preset.next", "Next preset")
 classic("<lt>", "preset.prev", "Previous preset")
 classic("w", "preset.save", "Save as a preset")
 classic("W", "preset.default", "New ones start from this preset")
-classic("K", "device.sidechain", "Choose the key the device listens to: a node of its chain or another part (side-chain)")
+classic(
+  "K",
+  "device.sidechain",
+  "Choose the key the device listens to: a node of its chain or another part (side-chain)"
+)
 classic("x", "device.remove", "Remove the device")
 
 return M
