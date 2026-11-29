@@ -1,10 +1,10 @@
 ---
 id: TASK-422
 title: 'Piano roll frame: open in place, header, ruler, fit, folds (PR2)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T19:35:00Z'
+updated_date: '2026-11-29T19:45:00Z'
 labels:
   - agent:builder
   - ux
@@ -67,4 +67,6 @@ PO 2026-11-29: built, waiting for the merge (behind the merge chain).
 2026-11-29 review of the fixes: merge, no hard findings. Four small items go to the builder before the merge: a key test of the C4 fallback row, the empty hint clamped to the grid, the 1/64 floor only when no line comes before the end, a doc line.
 
 2026-11-29: the four small items are in (552dc9cf): a key test after zM and a delete of every note, the empty hint clamped to the grid, the 1/64 floor only with no line before the clip end (a Rust test keeps a short note short), the doc line. Merge checks run.
+
+On main in merge ce19b5d1 (2026-11-29), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
