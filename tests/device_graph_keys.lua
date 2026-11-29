@@ -782,7 +782,7 @@ test("\\b keeps an effect before the instrument on, and names the instrument it 
   t:add_device("eq")
   local ids = api.part_get(t.id).devices
   local before, second, after = ids[2], ids[3], ids[4]
-  paw.chain.move(paw.chain.of({ part = t.id }), before, { index = 1 })
+  paw.chain.move(paw.chain.of({ part = t.id }), before, { before = synth })
   eq(api.part_get(t.id).devices[1], before, "the first eq plays before the first synth")
   api.device_set_param(after, "fx_gain", 6)
   open(t)
