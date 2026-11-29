@@ -206,13 +206,14 @@ impl Project {
     }
 
     /// The rack definitions that the song's file keeps: all but those that
-    /// only the parts of a nest that refers to a folder link. The folder
+    /// only the parts that refer to a folder, or of a nest that refers to one, link. The folder
     /// holds those, and [`Project::adopt`] makes them again when the song
     /// opens.
     pub(crate) fn racks_of_the_song(&self) -> Defs<RackDef> {
         let used = self.nests_in_use();
         let by_reference = |t: &&Arc<Part>| {
-            t.nest.is_some_and(|n| used.contains(&n) && self.nest(n).is_some_and(|nest| nest.source.is_some()))
+            t.source.is_some()
+                || t.nest.is_some_and(|n| used.contains(&n) && self.nest(n).is_some_and(|nest| nest.source.is_some()))
         };
         let (referenced, others): (Vec<_>, Vec<_>) = self.all_parts().partition(by_reference);
         let owned = self.racks_linked_by(others.iter().map(|t| &***t));

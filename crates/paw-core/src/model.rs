@@ -1877,7 +1877,10 @@ impl Project {
         for (owner, chain) in self.chains() {
             for (split, of) in chain.root.linked_racks() {
                 if self.rack(of).is_none() {
-                    anyhow::bail!("split {split} of {owner} links the rack {of}, which the project does not have");
+                    let name = self.owner(owner).map_or("?", |t| t.name.as_str());
+                    anyhow::bail!(
+                        "the part {name} links the rack {of} in its split {split}, which the project does not have: look in the racks.json of the song folder that the part came from"
+                    );
                 }
             }
         }

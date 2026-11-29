@@ -1205,8 +1205,10 @@ fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
         Some((old, new))
     };
     let mut devices = HashMap::new();
+    let mut device_ids = BTreeSet::new();
     if let Some(Value::Array(list)) = part.get_mut("devices") {
         for d in list {
+            device_ids.extend(d.get("id").and_then(Value::as_u64));
             devices.extend(fresh(d, used));
         }
     }
@@ -1232,7 +1234,7 @@ fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
             .ids()
             .into_iter()
             .map(|id| id.get())
-            .filter(|id| !devices.contains_key(id))
+            .filter(|id| !device_ids.contains(id))
             .collect();
         let mut mapped: HashMap<u64, u64> = HashMap::new();
         for id in own {
@@ -1444,6 +1446,7 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
         part.check_lanes().with_context(|| format!("reading {}", dir.display()))?;
     }
     old_meta::convert(&mut project);
+    bring_outside_racks(fs, &mut project, &mut problems);
     nests::adopt_references(fs, home, dir, &mut project, references, &mut problems, depth)?;
     Ok(Read {
         project,
@@ -1487,6 +1490,36 @@ fn read_head(fs: &dyn ProjectFiles, head_path: &Path) -> Result<(Value, Vec<Stri
     };
     let transport = map.remove("transport").unwrap_or(Value::Null);
     Ok((head, order, nests, transport))
+}
+
+/// The linked rack definitions of the song that has the folder `root`:
+/// its `racks.json`, or none when it has no such file.
+fn read_song_racks(fs: &dyn ProjectFiles, root: &Path) -> Result<crate::model::linked::Defs<crate::model::RackDef>> {
+    let file = root.join("racks.json");
+    if !fs.exists(&file) {
+        return Ok(Default::default());
+    }
+    serde_json::from_value(read_json(fs, &file)?).with_context(|| format!("reading {}", file.display()))
+}
+
+/// Give each part that refers to a part folder outside the project the
+/// rack definitions that its chain links, from the racks.json of the song
+/// that the folder is in. The project does not save them: the folder has
+/// them. A part whose definition is not there plays as a copy, and a
+/// problem says so.
+fn bring_outside_racks(fs: &dyn ProjectFiles, project: &mut Project, problems: &mut Vec<String>) {
+    let outside: Vec<(u64, PathBuf)> = project
+        .all_parts()
+        .filter(|t| !t.linked_racks().is_empty())
+        .filter_map(|t| Some((t.id, t.source.clone()?)))
+        .collect();
+    for (id, folder) in outside {
+        let brought = read_song_racks(fs, &part_root(&folder)).and_then(|racks| project.bring_racks(id, &racks));
+        if let Err(e) = brought {
+            problems.push(format!("{e:#}; it plays as a copy until then"));
+            project.unlink_racks_of(id);
+        }
+    }
 }
 
 /// A part to read: from its folder in the project, or from a part folder
@@ -1926,13 +1959,21 @@ impl super::Session {
             }
             clip.source = Some(path.clone());
         }
+        let racks = if part.linked_racks().is_empty() {
+            Default::default()
+        } else {
+            read_song_racks(&DiskFiles, &part_root(&folder))?
+        };
+        let mut candidate = self.doc.project.clone();
+        let at = index.map_or(usize::MAX, |i| i.saturating_sub(1)).min(candidate.parts.len());
         let id = part.id;
-        self.doc.next_id = self.doc.next_id.max(used.last().map_or(0, |last| last + 1));
+        candidate.parts.insert(at, Arc::new(part));
+        let id = candidate.bring_racks(id, &racks)?;
         self.doc.edit(|p| {
-            let at = index.map_or(usize::MAX, |i| i.saturating_sub(1)).min(p.parts.len());
-            p.parts.insert(at, Arc::new(part));
+            *p = candidate;
             Ok(())
         })?;
+        self.doc.next_id = self.doc.next_id.max(used.last().map_or(0, |last| last + 1)).max(self.doc.project.max_id() + 1);
         self.doc.warnings.extend(problems);
         self.watch_project_files();
         Ok(id)
@@ -2687,5 +2728,103 @@ mod tests {
             folder[7], folder[0], folder[14], one[7], one[0], one[14]
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A session on the null backend with the project that it starts with.
+    fn a_session() -> crate::session::Session {
+        use paw_engine::Registry;
+        use paw_engine::backend::{BackendChoice, BackendOptions};
+        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
+        crate::session::Session::new(&backend, Registry::with_builtins()).unwrap()
+    }
+
+    /// The song `chains()` written in a new folder: its parts T1 and T2 link a rack.
+    fn song_with_a_rack(name: &str) -> PathBuf {
+        let dir = scratch(name);
+        let files = layout(&chains(), &json!({}), None, &dir, &Home::default()).unwrap();
+        commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_part_from_outside_keeps_the_chain_on_its_devices_when_only_one_device_id_is_taken() {
+        use crate::model::ids::{DeviceId, NodeId};
+        let mut node = 50;
+        let chain = Chain::serial([DeviceId::new(5), DeviceId::new(8)], &mut || {
+            node += 1;
+            NodeId::new(node)
+        });
+        let mut part = json!({ "devices": [{ "id": 5 }, { "id": 8 }], "graph": serde_json::to_value(&chain).unwrap() });
+        let mut used = BTreeSet::from([5]);
+        renumber(&mut part, &mut used, false);
+        let named: Chain = serde_json::from_value(part["graph"].clone()).unwrap();
+        let ids = |list: Vec<DeviceId>| list.into_iter().map(DeviceId::get).collect::<Vec<_>>();
+        let devices: Vec<u64> = part["devices"].as_array().unwrap().iter().map(|d| d["id"].as_u64().unwrap()).collect();
+        assert_eq!(devices[1], 8, "the device whose id is free keeps it");
+        assert_ne!(devices[0], 5, "the device whose id is taken gets a new one");
+        assert_eq!(ids(named.devices()), devices, "the chain names the devices as the part has them");
+    }
+
+    #[test]
+    fn a_part_folder_of_a_song_with_a_rack_brings_the_definition_and_the_song_opens_again() {
+        let (other, dir) = (song_with_a_rack("rack-other"), scratch("rack-here"));
+        let mut session = a_session();
+        session
+            .doc
+            .edit(|p| {
+                p.parts.push(Arc::new(Part::new(1)));
+                p.parts.push(Arc::new(Part::new(11)));
+                Ok(())
+            })
+            .unwrap();
+        let id = session.part_import_folder(&other.join("parts/T2"), None).unwrap();
+        let project = &session.doc.project;
+        project.validate().expect("a valid project");
+        let part = project.part(id).expect("the part, with the id that the import gave");
+        let of = part.linked_racks()[0];
+        let named = part.chain.as_ref().map(|c| c.devices());
+        assert_eq!(named, Some(part.device_ids()), "the chain names the devices of the part, the rack's one inside it");
+        let chain = part.chain.as_ref().expect("a chain");
+        let instance = chain.root.split(chain.root.linked_racks()[0].0).expect("the instance");
+        assert_eq!(instance.devices().len(), 1, "the instance keeps its device");
+        assert_eq!(project.rack(of).map(|r| r.name.as_str()), Some("Glue"), "the definition came along");
+        assert_eq!(project.racks.iter().count(), 1);
+        let files = layout(project, &json!({}), None, &dir, &Home::default()).unwrap();
+        assert!(!files.files.contains_key(Path::new("racks.json")), "the part folder has the definition");
+        commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+        let back = read(&Home::default(), &dir).unwrap();
+        back.project.validate().expect("the song opens again");
+        assert_eq!(back.project.racks.iter().count(), 1, "the definition comes from the part folder");
+        assert!(back.problems.is_empty(), "{:?}", back.problems);
+        for d in [other, dir] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn a_part_folder_of_a_song_without_its_rack_is_refused_and_a_song_that_names_it_plays_a_copy() {
+        let (other, dir) = (song_with_a_rack("rack-lost"), scratch("rack-lost-here"));
+        let mut session = a_session();
+        session.part_import_folder(&other.join("parts/T2"), None).unwrap();
+        let files = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
+        commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+        std::fs::remove_file(other.join("racks.json")).unwrap();
+        let mut fresh = a_session();
+        let before = fresh.doc.project.parts.len();
+        let error = fresh.part_import_folder(&other.join("parts/T2"), None).unwrap_err();
+        assert!(
+            format!("{error:#}").starts_with("the part T2 links the rack ") && format!("{error:#}").contains("has no racks.json"),
+            "{error:#}"
+        );
+        assert_eq!(fresh.doc.project.parts.len(), before, "nothing was added");
+        let back = read(&Home::default(), &dir).unwrap();
+        back.project.validate().expect("the song still opens");
+        assert!(back.problems.iter().any(|p| p.contains("plays as a copy")), "{:?}", back.problems);
+        let part = back.project.parts.iter().find(|t| t.name == "T2").expect("T2");
+        assert!(part.linked_racks().is_empty(), "the part keeps its devices and links nothing");
+        assert!(!part.devices.is_empty());
+        for d in [other, dir] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
     }
 }

@@ -314,7 +314,11 @@ folder, with the same rules:
   `~/library/parts/Lead` in a different project) gives a part that
   refers to the folder. `project.toml` names the folder in its list of
   parts, and a save writes nothing of the part. Its clips refer to
-  their files in the same way.
+  their files in the same way. When the chain of the part links a rack,
+  paw reads the definition from the `racks.json` of the song that holds
+  the part folder. Without it, `:import` of the part says which rack is
+  missing and adds nothing, and a song that names the part opens with the
+  rack as a copy and a message.
 - A chain file (a `devices.json`, with the `.state` files beside it)
   gives the devices of a part that refers to the file. `part.json`
   names the file as `devices_file`, and a save writes no `devices.json`.
