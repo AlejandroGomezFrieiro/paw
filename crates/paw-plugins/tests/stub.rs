@@ -185,3 +185,31 @@ fn a_plugin_set_offline_renders_offline_until_it_is_set_back() {
     instance.controller.as_mut().unwrap().set_offline(false);
     assert_eq!(render_modes(&mut instance), "offline realtime");
 }
+
+#[test]
+fn a_parameter_that_the_plugin_says_it_takes_a_modulation_of_gets_the_amount_as_a_modulation() {
+    use paw_engine::device::Change;
+    let dir = stub_dir();
+    let mut registry = Registry::default();
+    let mut dirs = PluginDirs::default();
+    let (kinds, notes) = paw_plugins::add_dir(&mut registry, None, &mut dirs, dir.path());
+    assert_eq!(kinds, ["clap:dev.paw.stub"], "the stub is found ({notes:?})");
+    let Instance { mut device, controller } = registry.get(&kinds[0]).unwrap().create(48000.0, 256).unwrap();
+    let mut controller = controller.unwrap();
+    let ctx = ProcessCtx::at(48000.0, 120.0, 4, 4, false);
+    let (mut left, mut right) = (vec![0.0; 256], vec![0.0; 256]);
+    let mut events = EventBuf::with_capacity(4);
+    let mut block = |device: &mut Box<dyn paw_engine::Device>| {
+        device.process(
+            &ctx,
+            &mut Io { left: &mut left, right: &mut right, events: &mut events, sidechain: None, outputs: &mut [] },
+        );
+    };
+    block(&mut device);
+    controller.take_changes();
+    assert!(device.modulate(0, 5.0), "the plugin's one parameter takes a modulation");
+    assert!(!device.modulate(1, 5.0), "a parameter that the plugin does not have does not");
+    block(&mut device);
+    let told: Vec<(usize, f64)> = controller.take_changes().iter().map(|c: &Change| (c.index, c.value)).collect();
+    assert_eq!(told, [(0, 5.0)], "the plugin got the amount 5");
+}

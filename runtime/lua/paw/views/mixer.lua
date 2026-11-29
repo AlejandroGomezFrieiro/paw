@@ -62,6 +62,17 @@ local function above_fader(height)
   return math.max(plain, vca)
 end
 
+--- The macros of the root of the chain of the part `id` on its strip: the
+--- first with its value, and how many more. Nil when it has none.
+function view.macro_words(id)
+  local ok, chain = pcall(api.chain_get, { part = id })
+  local macros = ok and chain and chain.root.macros or {}
+  local m = macros[1]
+  if not m then return nil end
+  local more = #macros > 1 and (" +" .. (#macros - 1)) or ""
+  return string.format("%s %d%%%s", m.name, math.floor(m.value * 100 + 0.5), more)
+end
+
 -- `here` is the row the cursor is on, on the strip it is on (paw/mixer_rows.lua).
 -- Its parts are roles (paw/roles/widgets.lua) and hit regions, which the
 -- pointer works through `view.gestures` in a terminal and in a window.
@@ -149,10 +160,15 @@ local function strip(buf, x, t, index, selected, height, sw, here)
       y = y + 1
     end
   end
-  -- The VCAs the part is under.
+  -- The VCAs the part is under, else the macros of its chain.
   if not vca and not t.master and height >= 12 then
     local words = paw.frontend.vca_words(t.id)
-    if words ~= "" then buf:text(x + 1, y, util.fit("vca " .. words, w - 1), "PartInfo") end
+    local macros = words == "" and view.macro_words(t.id) or nil
+    if words ~= "" then
+      buf:text(x + 1, y, util.fit("vca " .. words, w - 1), "PartInfo")
+    elseif macros then
+      buf:text(x + 1, y, util.fit(macros, w - 1), "PartInfo")
+    end
     y = y + 1
   end
   -- The sends, with more room.

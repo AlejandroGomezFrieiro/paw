@@ -226,6 +226,11 @@ fn lane_stem(target: &Target, part: &Part) -> String {
                 .unwrap_or_else(|| device.to_string());
             file_name(&format!("{device}-state"))
         }
+        Target::Macro { node } => {
+            let chain = part.chain.as_deref();
+            let name = chain.and_then(|c| c.find_macro((*node).into())).map_or_else(|| node.to_string(), |m| m.name.clone());
+            file_name(&format!("macro-{name}"))
+        }
     }
 }
 
@@ -1226,7 +1231,7 @@ fn ids_in(part: &Value, used: &mut BTreeSet<u64>) {
 
 /// Give a new id to each thing of a part from outside (its devices alone
 /// with `devices_only`) whose id a part of the project has, and take the
-/// ids. A lane follows its device to its new id.
+/// ids. A lane follows its device or its macro to its new id.
 fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
     let fresh = |v: &mut Value, used: &mut BTreeSet<u64>| -> Option<(u64, u64)> {
         let old = v.get("id").and_then(Value::as_u64)?;
@@ -1246,20 +1251,9 @@ fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
             devices.extend(fresh(d, used));
         }
     }
-    if let Some(Value::Array(lanes)) = part.get_mut("lanes") {
-        for lane in lanes {
-            if let Some(target) = lane.get_mut("target")
-                && let Some(new) = target.get("device").and_then(Value::as_u64).and_then(|d| devices.get(&d))
-            {
-                target["device"] = json!(new);
-            }
-            if !devices_only {
-                fresh(lane, used);
-            }
-        }
-    }
     // The chain follows its devices, and its own ids that the project has
-    // get new ones.
+    // get new ones. A lane follows its device or its macro.
+    let mut nodes = HashMap::new();
     if let Some(value) = part.get_mut("graph")
         && let Ok(mut chain) = serde_json::from_value::<Chain>(value.clone())
     {
@@ -1290,6 +1284,21 @@ fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
                 .into()
         });
         *value = serde_json::to_value(&chain).unwrap_or(Value::Null);
+        nodes = mapped;
+    }
+    if let Some(Value::Array(lanes)) = part.get_mut("lanes") {
+        for lane in lanes {
+            if let Some(target) = lane.get_mut("target") {
+                for (key, map) in [("device", &devices), ("node", &nodes)] {
+                    if let Some(new) = target.get(key).and_then(Value::as_u64).and_then(|d| map.get(&d)) {
+                        target[key] = json!(new);
+                    }
+                }
+            }
+            if !devices_only {
+                fresh(lane, used);
+            }
+        }
     }
     if devices_only {
         return;

@@ -171,6 +171,7 @@ impl Session {
                 self.doc.project.device(*device)?.params.get(param).copied()
             }
             Target::State { .. } => None,
+            Target::Macro { node } => t.chain.as_deref()?.find_macro((*node).into()).map(|m| m.value),
         }
     }
 
@@ -241,10 +242,11 @@ impl Session {
         if let Some(lane) = part.lanes.iter().find(|l| l.target == latch.target) {
             return Ok(Some(lane.id));
         }
-        let (target, device, param) = match &latch.target {
-            Target::Volume => (LaneKind::Volume, None, None),
-            Target::Pan => (LaneKind::Pan, None, None),
-            Target::Param { device, param } => (LaneKind::Param, Some(*device), Some(param.clone())),
+        let (target, device, param, node) = match &latch.target {
+            Target::Volume => (LaneKind::Volume, None, None, None),
+            Target::Pan => (LaneKind::Pan, None, None, None),
+            Target::Param { device, param } => (LaneKind::Param, Some(*device), Some(param.clone()), None),
+            Target::Macro { node } => (LaneKind::Macro, None, None, Some(*node)),
             // Nothing moves a state lane but its points.
             Target::State { .. } => return Ok(None),
         };
@@ -257,6 +259,7 @@ impl Session {
                 enabled: Some(true),
                 points: Vec::new(),
                 states: Vec::new(),
+                node,
             },
         )
         .map(Some)

@@ -396,13 +396,15 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.chain
 
 - `paw.chain.add_branch(h, split, opts)`: Add an empty branch to the split `split`, as one undo step: `opts.name`, and `opts.index` (from 1; the end when nil).
-- `paw.chain.add_macro(h, split, name)`: Add a macro named `name` to the split `split`, as one undo step.
+- `paw.chain.add_macro(h, split, name)`: Add a macro named `name` to the split `split`, or (nil) to the root of the chain, as one undo step.
+- `paw.chain.add_modulator(h, split, kind, values)`: Add a modulator of `kind` (`lfo`, `follower`, `midi`, `random`, or a kind of an extension) to the split `split`, or (nil) to the root of the chain, with the values `values` of its kind, as one undo step.
 - `paw.chain.apply_rack(h, split)`: Change the linked rack to what the instance `split` is now: each other instance follows, and keeps its own values.
+- `paw.chain.bake(h, device, param, from, to, source)`: Write the links to `param` of `device` into its automation lane from beat `from` to beat `to`, and remove them, as one undo step: each link to the parameter, or only the link of `source`. The links add to what the lane plays, and their sum stays in the range of the parameter. A follower and a MIDI source are refused.
 - `paw.chain.define_kind(name, spec)`: Let a chain have a split of a new kind, for an extension: `spec` gives the fewest (`min`) and the most (`max`) branches, and how many a new split of the kind gets (`first`). The name is words joined by dots, such as `drums.transient`. A kind of paw cannot be defined again.
-- `paw.chain.find(chain, id)`: The split, the branch or the macro with the id `id` in `chain`, and the splits around it. Nil when the chain does not have it.
+- `paw.chain.find(chain, id)`: The split, the branch, the macro or the modulator with the id `id` in `chain`, and the splits around it. Nil when the chain does not have it.
 - `paw.chain.get(h)`: The chain of the owner `h`, or nil when it has none: then its devices play in series, in the order of the owner's list.
 - `paw.chain.kinds()`: The names of the kinds of split: `chain`, `layer`, `band`, `ms`, `lr`, `key`, `vel`, `select`, `outs`, and the kinds that extensions defined.
-- `paw.chain.link(h, macro, device, param, depth)`: Link the macro `macro` to the parameter `param` of `device` in its split, with `depth` from -1 to 1; a nil depth removes the link. One undo step.
+- `paw.chain.link(h, macro, device, param, depth)`: Link the macro or the modulator `macro` to the parameter `param` of `device` in its split, with `depth` from -1 to 1; a nil depth removes the link. One undo step.
 - `paw.chain.link_rack(h, split, name)`: Make the split `split` the first instance of a new linked rack named `name`: a change of the rack in one instance reaches the others.
 - `paw.chain.meters(h)`: The meters of the chain of `h`, as the engine measured them last: `latency`, the latency of the chain in ms; `peaks`, the peak of each device, split and branch by its id (linear, falling as a meter of a part falls); `time`, the nanoseconds that each device ran since the engine started.
 - `paw.chain.move(h, id, place)`: Move the node `id` in its chain, as one undo step: `{ before = id }`, `{ after = id }` or `{ branch = id, index = n }` (from 1).
@@ -415,6 +417,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.chain.say`: the same as `paw.notify`.
 - `paw.chain.set(h, id, patch)`: Change a split (`name`, `mix`, `gain`, `kind`, `values`), a branch (`name`, `gain`, `pan`, `mute`, `solo`, `zone`) or a macro (`name`, `value`), as one undo step. A new `kind` keeps the branches.
 - `paw.chain.set_rack(rack, key, value)`: Change a value of the linked rack `rack` by its key, in each instance that does not override it. The key is a reference of the chain language with an id of the rack's definition: `"#<id>.gain"` for a split, a branch or a macro, `"#<id>.<param>"` for a parameter of a device.
+- `paw.chain.sources(h)`: The macros and the modulators of the chain of `h`, each with the split that holds it, the root first. Empty when the owner has no chain.
 - `paw.chain.tap(h, device, from)`: Let `device` take its key from the node `from` of its chain, from `"in"` (the input of the chain), or (nil) from no node of the chain. One undo step.
 - `paw.chain.unlink_rack(h, split)`: Turn the instance `split` into a copy that follows no linked rack.
 - `paw.chain.unwrap(h, split, keep)`: Take the split `split` away, as one undo step. With `keep` (a branch of it), that branch takes its place and the devices of the other branches leave the owner; without, its branches go in its place one after the other.
@@ -586,6 +589,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.curves.editor.add(on_curve)`: Add a point at the cursor: at the cursor's value, or with `on_curve` at the curve's value there.
 - `paw.curves.editor.automate(device_id, key)`: Automate a parameter of a device. paw makes its lane, with a first point at its current value at the beat of the arrange cursor. paw shows the lanes of the part as rows, with the cursor on the new lane, and tells you.
+- `paw.curves.editor.automate_macro(part, macro)`: Automate a macro of the chain of the part `part`. paw makes its lane, with a first point at the value of the macro at the beat of the arrange cursor, as one undo step, and shows the lanes of the part.
 - `paw.curves.editor.climb(n)`: Move the cursor's value `n` steps up.
 - `paw.curves.editor.current()`: The curve window the keyboard is in: the current window, or the one a graphical frontend shows.
 - `paw.curves.editor.cycle_shape()`: The next shape for the stretch from the point under the cursor.
@@ -2782,9 +2786,11 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.chain_kind_define(name, spec, by)`: Let a chain have a split of a new kind, of the extension `by` (the user's when nil): `spec` gives the fewest (`min`) and the most (`max`) branches, and how many a new split gets (`first`).
 - `paw.api.chain_kinds()`: The names of the kinds of split: the built-in kinds first, then the kinds that extensions defined.
 - `paw.api.chain_kinds_unload(by)`: Take away the kinds of split that the extension `by` defined, as it unloads: a split of such a kind stays, absent, with its values. Gives how many kinds went.
-- `paw.api.chain_link(owner, source, device, param, depth)`: Link a macro to a parameter of a device in its split, with a depth from -1 to 1; no depth removes the link. One undo step.
-- `paw.api.chain_macro_add(owner, split, name)`: Add a macro to a split, as one undo step. Gives its id.
+- `paw.api.chain_link(owner, source, device, param, depth)`: Link a macro or a modulator to a parameter of a device in its split, with a depth from -1 to 1; no depth removes the link. One undo step.
+- `paw.api.chain_macro_add(owner, split, name)`: Add a macro to a split, or (nil) to the root of the chain, as one undo step. Gives its id.
 - `paw.api.chain_meters(owner)`: The meters of the chain of an owner, as the engine measured them last: `latency`, the latency of the chain in ms; `peaks`, the peak of the output of each device, split and branch by its id, linear and falling as a part's meter falls; `time`, the nanoseconds each device has run since the engine was made; `loudness`, the short-term loudness of the output of each device, split and branch in LUFS (K-weighted, over about the last 3 seconds that played; -70 is silence); `loudness_in` and `loudness_out`, the same for what goes into the chain and what comes out of it; `loudness_seconds`, the seconds of sound behind them (up to 3, and 3 once a whole window played); `measured`, whether a watcher watches the part (`meter_watch_set`): the loudness is measured only then.
+- `paw.api.chain_mod_bake(owner, device, param, from, to, source)`: Write the links of macros, LFOs and random sources to the parameter `param` of `device` into its automation lane from beat `from` to beat `to`, and remove them, as one undo step: each link to the parameter, or only the link of `source`. The links add to what the lane plays, and their sum stays in the range of the parameter, as while the song plays. A follower and a MIDI source move with what plays, so they are refused, and so is a lane that is off.
+- `paw.api.chain_modulator_add(owner, split, kind, opts)`: Add a modulator of `kind` to a split, or (nil) to the root of the chain, as one undo step: `lfo`, `follower`, `midi`, `random`, or the kind of an extension. `opts` gives its `name` and `values`. Gives its id.
 - `paw.api.chain_move(owner, id, to)`: Move a node in its chain, as one undo step: `{ before = id }`, `{ after = id }` or `{ branch = id, index = n }` (from 1).
 - `paw.api.chain_remove(owner, id)`: Remove a split or a branch with its devices, a macro with its links, or a device, as one undo step.
 - `paw.api.chain_schema()`: paw's schema of the chain language, as JSON text: each kind of device that paw has now (with the plugins and the Lua devices of the extensions), and each kind of split and modulator. It is what `paw chain schema` prints, for a language server or another tool.

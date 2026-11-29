@@ -83,6 +83,12 @@ pub enum Msg {
         device: DeviceSlot,
         path: Box<crate::host::HostPath>,
     },
+    /// The parameters of a device that links of its chain move, each with
+    /// its base value (see [`crate::plan::modulation`]); `None` for none.
+    SetModTargets {
+        device: DeviceSlot,
+        targets: Option<Box<[crate::plan::modulation::ModTarget]>>,
+    },
     /// Frames the device's output is behind its input, for the dry signal.
     SetDeviceLatency {
         device: DeviceSlot,
@@ -234,6 +240,7 @@ pub(super) enum Garbage {
     Take(Box<Take>),
     Pool(Box<Pool>),
     Host(Box<crate::host::HostPath>),
+    ModTargets(Box<[crate::plan::modulation::ModTarget]>),
     Key(Box<KeyBuf>),
     Outs(Box<OutBufs>),
     MidiOut(Box<Producer<MidiOut>>),

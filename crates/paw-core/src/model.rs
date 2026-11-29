@@ -1412,6 +1412,8 @@ pub(crate) enum Target {
     /// points each name one of the lane's [`Lane::states`] and hold it up
     /// to the next point, with no curve between.
     State { device: Id },
+    /// A macro of the part's chain, by its node id: 0 to 1.
+    Macro { node: Id },
 }
 
 impl Target {
@@ -2113,6 +2115,12 @@ fn check_lane(t: &Part, l: &Lane) -> anyhow::Result<()> {
         Target::Pan => Some((-1.0, 1.0)),
         Target::Param { .. } => None,
         Target::State { .. } => Some((0.0, l.states.len().saturating_sub(1) as f64)),
+        Target::Macro { node } => {
+            if !t.chain.as_deref().is_some_and(|c| c.is_macro((*node).into())) {
+                bail!("automation lane {} is for macro {node}, which is not in the chain of its part", l.id);
+            }
+            Some((0.0, 1.0))
+        }
     };
     if let Some((lo, hi)) = limits {
         for (_, v) in &l.points {

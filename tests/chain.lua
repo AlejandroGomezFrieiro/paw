@@ -92,3 +92,20 @@ test("a split kind of an extension goes when it unloads, and a split of it stays
   keys(":w<CR>")
   eq(T.read_file(file), before, "and saves the same bytes")
 end)
+
+test("a macro that goes from a linked rack takes its lane in each part that holds the rack", function()
+  local _, d, h = part()
+  local first = paw.chain.wrap(h, { d[1] }, "chain").id
+  local rack = paw.chain.link_rack(h, first, "Glue").id
+  local other = paw.add_part({ name = "Keys" })
+  local device = other:add_device("gain").id
+  local h2 = paw.chain.of({ part = other.id })
+  local placed = paw.chain.place_rack(h2, rack, { after = device }).id
+  local macro = api.chain_macro_add(h, first, "Drive")
+  local copy = paw.chain.find(paw.chain.get(h2), placed).split.macros[1]
+  eq(copy and copy.name, "Drive", "the macro reaches the other instance")
+  api.lane_add(other.id, { target = "macro", node = copy.id })
+  paw.chain.remove(h, macro)
+  eq(#(paw.chain.find(paw.chain.get(h2), placed).split.macros or {}), 0, "the macro goes from the other instance")
+  eq(#api.lane_list(other.id), 0, "and its lane goes with it")
+end)

@@ -28,6 +28,7 @@ mod clips;
 mod devices;
 mod items;
 mod mapper;
+mod modulation;
 mod nests;
 pub(crate) use nests::passes;
 mod routing;
@@ -39,12 +40,14 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use paw_engine::launch::Slots;
-use paw_engine::{ClipSet, Controller, Msg, ParamInfo, Registry, PartRt, PartSlot, db_to_gain};
+use paw_engine::plan::modulation::ModTarget;
+use paw_engine::{ClipSet, Controller, DeviceSlot, Msg, ParamInfo, Registry, PartRt, PartSlot, db_to_gain};
 use paw_types::midi_form::Form;
 
 pub use self::audio::AudioCache;
 pub(crate) use self::audio::PlayedKey;
 pub(crate) use self::automation::is_active;
+pub(crate) use self::modulation::{narrow, source_of};
 pub(crate) use self::devices::{TakesClips, deliver_clips, install, is_host};
 pub use self::mapper::Mapper;
 pub(crate) use self::mapper::Follow;
@@ -768,8 +771,10 @@ impl<'p> Pass<'p, '_, '_> {
             }
             live.get(&d.id).map_or(0, |l| l.latency.min(paw_engine::MAX_DELAY as u32))
         };
-        let slots = chains::Slots { devices: &self.map.devices, latency: &latency, kinds: self.ctx.kinds };
-        let (tree, notes) = chains::tree_of(part, &slots);
+        let params = |id: Id| live.get(&id).map(|l| l.params.clone());
+        let slots = chains::Slots { devices: &self.map.devices, latency: &latency, kinds: self.ctx.kinds, params: &params };
+        let chains::Built { tree, notes, targets } = chains::tree_of(part, &slots);
+        self.mod_targets(part.id, targets);
         if !fresh && self.map.trees.get(&part.id) == Some(&tree) {
             return;
         }
@@ -779,6 +784,25 @@ impl<'p> Pass<'p, '_, '_> {
         self.map.trees.insert(part.id, tree);
         self.ctx.warnings.extend(notes);
         (self.send)(Msg::SetGraph { slot: slot.into(), plan });
+    }
+
+    /// Tell the engine which parameters of each device of `part` links
+    /// move, when that changed: a device that no link moves any more is
+    /// told so, and its parameters go back to their base values.
+    fn mod_targets(&mut self, part: Id, targets: HashMap<DeviceSlot, Vec<ModTarget>>) {
+        let shape = |t: &[ModTarget]| t.iter().map(|t| (t.param, t.min.to_bits(), t.max.to_bits())).collect::<Vec<_>>();
+        let old = self.map.mod_targets.remove(&part).unwrap_or_default();
+        for slot in old.keys().filter(|slot| !targets.contains_key(slot)) {
+            (self.send)(Msg::SetModTargets { device: *slot, targets: None });
+        }
+        for (slot, now) in &targets {
+            if old.get(slot).is_none_or(|was| shape(was) != shape(now)) {
+                (self.send)(Msg::SetModTargets { device: *slot, targets: Some(now.clone().into_boxed_slice()) });
+            }
+        }
+        if !targets.is_empty() {
+            self.map.mod_targets.insert(part, targets);
+        }
     }
 
     /// Side-chain and output buffers for the devices that are routed, and
@@ -885,6 +909,7 @@ impl<'p> Pass<'p, '_, '_> {
             let map = &mut *self.map;
             map.pieces.remove(&id);
             map.trees.remove(&id);
+            map.mod_targets.remove(&id);
             map.meters.remove(&id);
             map.cue_rows.remove(&id);
             map.cue_events.remove(&id);

@@ -142,6 +142,15 @@ pub trait Device: Send {
     fn message(&mut self, _frame: u32, _data: &[u8]) -> bool {
         false
     }
+    /// Move the parameter `index` by `offset` (in its own unit) from the
+    /// value that it was set to, from the next block, and keep that value
+    /// (a CLAP plugin gets `CLAP_EVENT_PARAM_MOD`). An offset of 0 ends the
+    /// move. True when the device does it; else the host sets the value
+    /// and the offset with [`Device::set_param`]. Audio thread: no
+    /// allocation.
+    fn modulate(&mut self, _index: u32, _offset: f32) -> bool {
+        false
+    }
 }
 
 /// Whether a buffer holds only silence (zeros, either sign).

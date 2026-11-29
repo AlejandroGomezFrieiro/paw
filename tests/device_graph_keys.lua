@@ -943,3 +943,238 @@ test("paw.insert.add with view refuses a key that inserts nothing, and gives a d
   T.after(function() paw.insert.remove("Q", "devices") end)
   eq(paw.insert.add("Q", { view = "devices", device = "chorus" }).desc, "A chorus", "the default description")
 end)
+
+--- The root split of the chain of the part `t`, or nil.
+local function root_of(t)
+  local chain = paw.chain.get({ part = t.id })
+  return chain and chain.root
+end
+
+--- The first parameter of the device `id` that is its own.
+local function own_param(id)
+  for _, p in ipairs(api.device_get(id).param_info) do
+    if p.key ~= "fx_wet" and p.key ~= "fx_gain" then return p end
+  end
+end
+
+test("gm at the top level makes a macro of the chain and links the device, one undo step", function()
+  T.start()
+  local t = part_with("Lead", { "saturation" })
+  open(t)
+  keys("gmin")
+  eq(message(), "linked 1 device to the macro of the chain at 25 %", "gm says what it linked")
+  local root = root_of(t)
+  eq({ #root.macros, #root.links, root.links[1].depth }, { 1, 1, 0.25 }, "a macro of the chain moves the device at 25 %")
+  keys("u")
+  eq(#((root_of(t) or {}).macros or {}), 0, "one u takes the macro and the link back")
+end)
+
+test(":mod adds an LFO, gm links it, ] in the inspector deepens the link, and :mod.bake writes it to a lane", function()
+  T.start()
+  local t = part_with("Pad", { "saturation" })
+  open(t)
+  keys(":mod lfo 1/4<CR>")
+  local lfo = root_of(t).modulators[1]
+  eq({ lfo.kind, lfo.values.sync }, { "lfo", "1/4" }, ":mod lfo 1/4 adds an LFO on a quarter note")
+  eq(message(), "added the modulator lfo to the chain", ":mod says what it added")
+  keys("gmin")
+  eq(root_of(t).links[1].source, lfo.id, "with one source, gm links it at once")
+  local device = api.part_get(t.id).devices[1]
+  local p = own_param(device)
+  paw.ui.focus("inspector")
+  keys("ggj")
+  keys("]")
+  T.near(root_of(t).links[1].depth, 0.30, 1e-9, "] on the row of the parameter deepens its one link by 5 %")
+  keys("u")
+  T.near(root_of(t).links[1].depth, 0.25, 1e-9, "one u takes the depth back")
+  paw.ui.focus("devices")
+  keys(":mod.bake 0 4<CR>")
+  eq(message(), "baked 1 link of Saturation into lanes", ":mod.bake says what it wrote")
+  eq(#(root_of(t).links or {}), 0, "the bake removes the link")
+  local lanes = api.lane_list(t.id)
+  eq({ #lanes, lanes[1].target, lanes[1].param }, { 1, "param", p.key }, "one lane of the parameter")
+  local points = api.lane_points(lanes[1].id)
+  eq(#points, 257, "64 points a beat over 4 beats")
+  local base = api.device_get(device).params[p.key]
+  T.near(points[1][2], base, 1e-6, "a sine starts at the base")
+  local top = math.min(p.max, base + 0.25 * (p.max - p.min))
+  T.near(points[17][2], top, 1e-6, "and a quarter of a beat later it is at the top of its depth")
+  keys("u")
+  eq({ #root_of(t).links, #api.lane_list(t.id) }, { 1, 0 }, "one u brings the link back and takes the lane")
+end)
+
+test(":mod with no words lists the sources, and a choice edits the values of one, one undo step", function()
+  T.start()
+  local t = part_with("Keys", { "saturation" })
+  open(t)
+  keys(":mod lfo 1/4<CR>")
+  keys(":mod<CR>")
+  keys("<CR>")
+  keys("<C-u>rate=2 shape=saw<CR>")
+  local values = root_of(t).modulators[1].values
+  eq({ values.rate, values.shape, values.sync }, { 2, "saw", "1/4" }, "the words set the values, and the others stay")
+  keys("u")
+  eq(root_of(t).modulators[1].values.rate, nil, "one u takes the values back")
+end)
+
+test(":mod refuses a word it does not know, and :mod.bake refuses a follower", function()
+  T.start()
+  local t = part_with("Drums", { "saturation" })
+  open(t)
+  keys(":mod wobble<CR>")
+  eq(message():match("^usage: :mod") ~= nil, true, "an unknown word gives the usage")
+  keys(":mod follower<CR>")
+  keys("gmin")
+  keys(":mod.bake 0 4<CR>")
+  eq(message(), "a follower moves with what plays: it has no lane to write", "a follower has no lane to write")
+  eq(#root_of(t).links, 1, "and the link stays")
+end)
+
+test("A on a macro in the inspector gives it a lane, and the lane goes with its macro", function()
+  T.start()
+  local t = with_layer()
+  open(t)
+  keys("zRl")
+  keys(":macro Drive<CR>")
+  local macro = top_split(t, 2).macros[1]
+  paw.ui.focus("inspector")
+  keys("ggjA")
+  local lanes = api.lane_list(t.id)
+  eq({ #lanes, lanes[1].target, lanes[1].node }, { 1, "macro", macro.id }, "a lane of the macro")
+  eq(api.lane_points(lanes[1].id), { { 0, 0 } }, "with a point at the value of the macro at the cursor")
+  keys("u")
+  eq(#api.lane_list(t.id), 0, "one u takes the lane back")
+  keys("<C-r>")
+  paw.chain.remove({ part = t.id }, macro.id)
+  eq(#api.lane_list(t.id), 0, "removing the macro removes its lane")
+end)
+
+test("the devices view shows the sources of the chain in the lane of mods, and the mixer the macros", function()
+  T.start()
+  local t = part_with("Bass", { "saturation" })
+  open(t)
+  keys(":mod lfo 1/4<CR>")
+  keys(":macro Drive<CR>")
+  local screen = T.screen(100, 24)
+  eq(screen:find("~ mods  Drive 0 % · lfo 1/4", 1, true) ~= nil, true, "the lane of mods names each source")
+  keys(":e mixer<CR>")
+  eq(T.screen(100, 24):find("Drive 0%", 1, true) ~= nil, true, "the strip of the part shows its macro")
+end)
+
+test("gM on a parameter in the inspector makes it a macro of the chain, linked in full, one undo step", function()
+  T.start()
+  local t = part_with("Lead", { "saturation" })
+  open(t)
+  local p = own_param(api.part_get(t.id).devices[1])
+  paw.ui.focus("inspector")
+  keys("ggjgM")
+  local root = root_of(t)
+  eq({ root.macros[1].name, root.links[1].param, root.links[1].depth }, { p.name, p.key, 1 }, "a macro of the parameter")
+  keys("u")
+  eq(#((root_of(t) or {}).macros or {}), 0, "one u takes the macro and its link back")
+end)
+
+--- A part with a saturation whose drive (0 to 36 dB) is 6 dB, an LFO on a
+--- quarter note in its chain, and the ids: the part, the device, the LFO.
+local function drive_with_lfo(name)
+  local t = part_with(name, { "saturation" })
+  local h = { part = t.id }
+  local device = api.part_get(t.id).devices[1]
+  api.device_set_param(device, "drive", 6)
+  local lfo = api.chain_modulator_add(h, nil, "lfo", { values = { sync = "1/4" } })
+  return t, device, lfo
+end
+
+--- The values of the lane `lane` at the beats `beats`, at 64 points a beat.
+local function lane_at(lane, beats)
+  local out = {}
+  for i, beat in ipairs(beats) do
+    out[i] = math.floor(api.lane_value_at(lane, beat) * 1000 + 0.5) / 1000
+  end
+  return out
+end
+
+test(":mod.bake adds the link to what the lane of the parameter plays, as the song does", function()
+  T.start()
+  local t, device, lfo = drive_with_lfo("Lead")
+  api.lane_add(t.id, { target = "param", device = device, param = "drive", points = { { 0, 6 }, { 8, 22 } } })
+  api.chain_link({ part = t.id }, lfo, device, "drive", 0.25)
+  open(t)
+  keys(":mod.bake 0 4<CR>")
+  local lane = api.lane_list(t.id)[1].id
+  eq(lane_at(lane, { 0.25, 0.75, 1.25, 4 }), { 15.5, 0, 17.5, 14 }, "the lane, 2 dB a beat up from 6 dB, plus 9 dB of LFO")
+  T.near(api.lane_points(lane)[#api.lane_points(lane)][2], 22, 1e-9, "and its last point stays")
+end)
+
+test(":mod.bake of two sources on one parameter writes their sum, and one u takes back a bake of two links", function()
+  T.start()
+  local t, device, lfo = drive_with_lfo("Pad")
+  local h = { part = t.id }
+  local macro = api.chain_macro_add(h, nil, "Drive")
+  api.chain_set(h, macro, { value = 0.5 })
+  api.chain_link(h, macro, device, "drive", 0.2)
+  api.chain_link(h, lfo, device, "drive", 0.25)
+  open(t)
+  keys(":mod.bake 0 4<CR>")
+  eq(message(), "baked 2 links of Saturation into lanes", ":mod.bake says what it wrote")
+  local lane = api.lane_list(t.id)[1].id
+  eq(lane_at(lane, { 0, 0.25, 0.5 }), { 9.6, 18.6, 9.6 }, "6 dB, plus 3.6 dB of the macro, plus 9 dB of LFO at its top")
+  keys("u")
+  eq({ #root_of(t).links, #api.lane_list(t.id), api.device_get(device).params.drive }, { 2, 0, 6 }, "one u brings both links back")
+end)
+
+test(":mod.bake leaves a smooth or a held lane as it played outside the stretch", function()
+  for _, shape in ipairs({ "smooth", "hold" }) do
+    T.start()
+    local t, device, lfo = drive_with_lfo("Lead " .. shape)
+    local lane = api.lane_add(t.id, {
+      target = "param",
+      device = device,
+      param = "drive",
+      points = { { 0, 0 }, { 5, 18 }, { 8, 36 } },
+    })
+    api.lane_set_shapes(lane, { { beat = 0, shape = shape, tension = 0 }, { beat = 5, shape = shape, tension = 0 } })
+    api.chain_link({ part = t.id }, lfo, device, "drive", 0.25)
+    local outside = { 1, 2, 3, 3.9, 6.1, 7, 7.9 }
+    local before = {}
+    for i, beat in ipairs(outside) do
+      before[i] = api.lane_value_at(lane, beat)
+    end
+    open(t)
+    keys(":mod.bake 4 6<CR>")
+    for i, beat in ipairs(outside) do
+      T.near(api.lane_value_at(lane, beat), before[i], 1e-9, "a " .. shape .. " lane at beat " .. beat)
+    end
+  end
+end)
+
+test(":mod.bake sums the links of a parameter before it keeps the sum in its range, as the song plays", function()
+  T.start()
+  local t = part_with("Bass", { "saturation" })
+  local h = { part = t.id }
+  local device = api.part_get(t.id).devices[1]
+  api.lane_add(t.id, { target = "param", device = device, param = "drive", points = { { 0, 35 }, { 8, 35 } } })
+  for _, depth in ipairs({ 5 / 36, -5 / 36 }) do
+    local macro = api.chain_macro_add(h, nil, "Macro")
+    api.chain_set(h, macro, { value = 1 })
+    api.chain_link(h, macro, device, "drive", depth)
+  end
+  open(t)
+  keys(":mod.bake 0 4<CR>")
+  local lane = api.lane_list(t.id)[1].id
+  for _, beat in ipairs({ 0, 2, 4 }) do
+    T.near(api.lane_value_at(lane, beat), 35, 1e-9, "35 dB, plus 5 dB, less 5 dB at beat " .. beat)
+  end
+end)
+
+test(":mod.bake refuses a lane that is off, and says why", function()
+  T.start()
+  local t, device, lfo = drive_with_lfo("Keys")
+  local lane = api.lane_add(t.id, { target = "param", device = device, param = "drive", points = { { 0, 6 } } })
+  api.lane_set(lane, { enabled = false })
+  api.chain_link({ part = t.id }, lfo, device, "drive", 0.25)
+  open(t)
+  keys(":mod.bake 0 4<CR>")
+  eq(message(), "the lane of `drive` is off: turn it on or remove it, then bake", "the message says what to do")
+  eq(#root_of(t).links, 1, "and the link stays")
+end)

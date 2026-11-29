@@ -255,6 +255,9 @@ fn each_field(split: &mut Split, f: &mut impl FnMut(NodeId, Field, Slot)) {
         for m in &mut s.macros {
             f(m.id, Field::Value, Slot::Number(&mut m.value));
         }
+        for m in &mut s.modulators {
+            f(m.id, Field::Values, Slot::Values(&mut m.values));
+        }
         for b in &mut s.branches {
             f(b.id, Field::Gain, Slot::Number(&mut b.gain));
             f(b.id, Field::Pan, Slot::Number(&mut b.pan));
@@ -575,7 +578,9 @@ impl Project {
         let (made, devices) = def.instance(instance, Some((here, &t.devices)), old, new_id);
         let gone: HashSet<u64> = here.devices().into_iter().map(DeviceId::get).collect();
         *self.owned_split_mut(owner, split)? = made;
-        put_devices(self.owner_mut(owner).context("no owner")?, &gone, devices);
+        let t = self.owner_mut(owner).context("no owner")?;
+        put_devices(t, &gone, devices);
+        t.drop_lanes_of_gone_macros();
         Ok(())
     }
 

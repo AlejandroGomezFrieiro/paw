@@ -45,6 +45,7 @@ pub(crate) use device_view::{DeviceView, ParamNow, ParamView};
 pub(crate) use devices::DeviceQuery;
 mod clips;
 mod automation;
+mod modulation;
 mod transport;
 mod recording;
 use recording::Recorder;
@@ -218,6 +219,7 @@ pub(crate) enum LaneKind {
     Pan,
     Param,
     State,
+    Macro,
 }
 
 impl std::str::FromStr for LaneKind {
@@ -229,7 +231,8 @@ impl std::str::FromStr for LaneKind {
             "pan" => Self::Pan,
             "param" => Self::Param,
             "state" => Self::State,
-            other => bail!("cannot automate `{other}`: use volume, pan, param or state"),
+            "macro" => Self::Macro,
+            other => bail!("cannot automate `{other}`: use volume, pan, param, state or macro"),
         })
     }
 }
@@ -254,6 +257,8 @@ pub(crate) struct LaneOpts {
     pub points: Vec<(f64, f64)>,
     /// For `state`: the states the lane gives its device.
     pub states: Vec<LaneState>,
+    /// For `macro`: the macro of the part's chain, by its id.
+    pub node: Option<Id>,
 }
 
 #[derive(Clone, Deserialize)]

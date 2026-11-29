@@ -59,12 +59,16 @@ local function device_rows(rows, device)
 end
 
 --- The rows of a split or a rack: its heading, a row for each macro (its
---- macro face), and a row for each link of a macro to a parameter.
+--- macro face) and each modulator, and a row for each link of a source to
+--- a parameter.
 local function container_rows(rows, place)
   local split = place.chain_split
   rows[#rows + 1] = { container = place }
   for _, macro in ipairs(split.macros or {}) do
     rows[#rows + 1] = { container = place, macro = macro }
+  end
+  for _, m in ipairs(split.modulators or {}) do
+    rows[#rows + 1] = { container = place, modulator = m }
   end
   for _, link in ipairs(split.links or {}) do
     rows[#rows + 1] = { container = place, link = link }
@@ -559,13 +563,23 @@ local function chain_row(buf, y, w, lay, index, row, chosen)
   if row.macro then
     local m = row.macro
     slider(m.name, m.value, string.format("%d %%", math.floor(m.value * 100 + 0.5)), "macro " .. m.name)
+  elseif row.modulator then
+    local m = row.modulator
+    local words = {}
+    for k, v in pairs(m.values or {}) do
+      words[#words + 1] = k .. " " .. tostring(v)
+    end
+    table.sort(words)
+    local name = (m.name and m.name ~= "") and m.name or m.kind
+    buf:text(2, y, util.fit("~ " .. name .. "  " .. table.concat(words, "  "), math.max(1, w - 3)), chosen and "Bright" or "Param")
   elseif row.link then
     local link = row.link
     local d = api.device_get(link.device)
-    local macro = paw.chain.find(row.container.chain_split and { root = row.container.chain_split }, link.source)
+    local found = paw.chain.find(row.container.chain_split and { root = row.container.chain_split }, link.source)
+    local source = found and (found.macro or found.modulator)
     local text = string.format(
       "↳ %s: %s.%s %+d %%",
-      macro and macro.macro and macro.macro.name or "?",
+      source and (source.name ~= "" and source.name or source.kind) or "?",
       d.name,
       link.param,
       math.floor(link.depth * 100 + 0.5)
@@ -683,6 +697,21 @@ function view:adjust(steps)
   if row.macro then
     paw.chain.set(h, row.macro.id, { value = util.clamp(row.macro.value + steps / 100, 0, 1) })
     return
+  elseif row.link then
+    view.depth(row.link, steps)
+    return
+  elseif row.modulator then
+    local m = row.modulator
+    local key = (m.values or {}).sync and nil or ((m.kind == "lfo" or m.kind == "random") and "rate")
+      or (m.kind == "follower" and "release")
+    if not key then
+      paw.notify("+ and - change the rate of an LFO or a random source, and the release of a follower: :mod edits the rest", "warn")
+      return
+    end
+    local now = (m.values or {})[key] or (key == "release" and 200 or (m.kind == "lfo" and 1 or 4))
+    local value = key == "release" and math.max(0, now + 10 * steps) or util.clamp(now + steps / 10, 0.01, 50)
+    paw.chain.set(h, m.id, { values = { [key] = value } })
+    return
   elseif row.field == "gain" then
     paw.chain.set(h, row.branch.id, { gain = util.clamp((row.branch.gain or 0) + steps, -60, 12) })
     return
@@ -702,6 +731,51 @@ function view:adjust(steps)
   -- drawn again, and keys typed faster than that (a macro, `.`) each count.
   local p = row.param
   api.device_set_param(row.device.id, p.key, paw.params.step(p, view.value(row), steps))
+end
+
+--- Change the depth of the link `link` by `steps` out of 100, from -100 %
+--- to 100 %, as one undo step, and say so.
+function view.depth(link, steps)
+  local depth = util.clamp(link.depth + steps / 100, -1, 1)
+  paw.chain.link({ part = view:part_id() }, link.source, link.device, link.param, depth)
+end
+
+--- The links that move the parameter of a parameter row.
+function view:links_of(row)
+  local out = {}
+  local chain = row and row.param and api.chain_get({ part = self:part_id() })
+  local function walk(split)
+    for _, link in ipairs(split.links or {}) do
+      if link.device == row.device.id and link.param == row.param.key then out[#out + 1] = link end
+    end
+    for _, b in ipairs(split.branches) do
+      for _, n in ipairs(b.nodes) do
+        if n.split then walk(n.split) end
+      end
+    end
+  end
+  if chain then walk(chain.root) end
+  return out
+end
+
+--- The second value of the selected row: the depth of a link, or of the
+--- one link of a parameter.
+function view:second(steps)
+  local row = self:rows()[self.row]
+  local link = row and row.link
+  if not link and row and row.param then
+    local links = self:links_of(row)
+    if #links > 1 then
+      paw.notify("more links move " .. row.param.name .. ": change each on its row under the container", "warn")
+      return
+    end
+    link = links[1]
+  end
+  if not link then
+    paw.notify("no link here: ] and [ change the depth of a link", "warn")
+    return
+  end
+  view.depth(link, steps)
 end
 
 --- A parameter row's value as it is now.

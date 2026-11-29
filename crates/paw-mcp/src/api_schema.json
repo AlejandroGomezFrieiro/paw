@@ -1105,6 +1105,15 @@
         "format": "double",
         "type": "number"
       },
+      "node": {
+        "description": "The macro of a macro lane, by its id in the part's chain.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "param": {
         "description": "The key of the parameter of a parameter lane.",
         "type": [
@@ -1173,7 +1182,8 @@
       "volume",
       "pan",
       "param",
-      "state"
+      "state",
+      "macro"
     ],
     "type": "string"
   },
