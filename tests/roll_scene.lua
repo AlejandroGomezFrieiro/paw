@@ -214,10 +214,10 @@ test("in a window the end of a note drags by a fraction of a cell", function()
   eq(notes_of(clip), "60@1+1.5", "half a beat longer")
 end)
 
-test("in a window the velocity strip is drawn on and a tool of the row is clicked", function()
+test("in a window the velocity lane is drawn on and a tool of the row is clicked", function()
   local clip, at = opened({ { pitch = 60, start = 0.1, length = 1 }, { pitch = 62, start = 1, length = 1 } })
   local g = roll.geometry
-  eq(g.vel > 0, true, "the strip shows")
+  eq(g.vel > 0, true, "the velocity lane shows")
   local top = g.head + g.rows
   local x0, x1 = at(60, 0.1), at(62, 1)
   drag(x0, top + 0.1, x1, top + 0.1)
@@ -406,17 +406,17 @@ test("in a window a note being dragged is shown where the pointer is, between ce
   eq(ghost ~= nil and ghost.r[1], 0.75, "six units on is three quarters of a beat")
 end)
 
-test("the velocity strip's name is a button that opens the menu of what it shows", function()
+test("the velocity lane's name is a button that opens the menu of what it shows", function()
   opened()
   local name
   for _, n in ipairs(nodes_of("button")) do
-    if n.hit and n.hit.kind == "velocity" then name = n end
+    if n.hit and n.hit.kind == "lane" then name = n end
   end
   eq(name ~= nil and name.props.label, "Velocity", "what it shows")
   input("down", name.r[1] + 1.5, name.r[2] + 0.5)
   input("up", name.r[1] + 1.5, name.r[2] + 0.5)
   local items = require("paw.menu").shown()
-  eq(items ~= nil and items[2].label, "Pitch wheel", "a menu of what it can show")
+  eq(items ~= nil and items[2].label, "CC 1 Modulation", "a menu of what it can show")
   paw.frontend.act.menu_dismiss()
 end)
 

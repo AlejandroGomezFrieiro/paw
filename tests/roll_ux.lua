@@ -23,8 +23,8 @@ local function notes(list)
   return out
 end
 
---- The song of the design: Keys (the verse, and a second verse that
---- starts off the grid at 16.3125) and Bass. A grid of 1/16 and four
+--- The song of the design: Keys (the verse with a modulation that rises,
+--- and a second verse that starts off the grid at 16.3125) and Bass. A grid of 1/16 and four
 --- columns a beat. Gives the parts and the clips by name.
 local function song()
   T.start()
@@ -63,6 +63,12 @@ local function song()
       { 79, 14, 2, 108 },
       { 67, G4_AT, 0.5, 64 },
     }),
+  })
+  verse:set_controls({
+    { start = 0, type = "cc", number = 1, value = 0.1 },
+    { start = 4, type = "cc", number = 1, value = 0.35 },
+    { start = 8, type = "cc", number = 1, value = 0.6 },
+    { start = 12, type = "cc", number = 1, value = 0.85 },
   })
   local verse2 = keys:add_clip({
     name = "verse 2",
@@ -297,9 +303,8 @@ test(
     local s = song()
     s.verse:set_controls({ { start = G4_AT, type = "bend", value = 0.5 } })
     open()
-    local strip_view = require("paw.views.pianoroll_strip")
-    strip_view.show("bend")
-    T.after(function() strip_view.show(nil) end)
+    local lanes = roll:lanes(roll:clip())
+    lanes.list, lanes.custom = { { kind = "bend" } }, true
     T.keys("20lw")
     for _, zoom in ipairs({ 2, 4, 8 }) do
       roll:set_note_zoom(zoom)
@@ -308,7 +313,7 @@ test(
       eq(above_status(4)[x + 1], "▆", zoom .. " columns a beat: the bend point starts in the G4's column")
       eq(above_status(4)[x], " ", zoom .. " columns a beat: and not before it")
     end
-    strip_view.show(nil)
+    lanes.list = { { kind = "velocity" } }
     for _, zoom in ipairs({ 2, 4, 8 }) do
       roll:set_note_zoom(zoom)
       roll.scroll = 0
@@ -621,4 +626,344 @@ test("roll frame: the screens of the roll at 80 by 24 and 120 by 40, in visual m
   paw.cursor.set_beat(0)
   open()
   T.expect_screen("empty-80", 80, 24)
+end)
+
+--- The lanes of the roll's window, as `kind` and the number of each, and
+--- the lane with the keys after a `>`.
+local function lanes_text()
+  local state = roll:lanes(roll:clip())
+  local out = {}
+  for i, lane in ipairs(state.list) do
+    out[i] = (state.focus == i and ">" or "") .. lane.kind .. (lane.number or "")
+  end
+  return table.concat(out, " ")
+end
+
+test(
+  "roll lanes: a new window shows the velocity and each controller the clip has, a short one the first lane",
+  function()
+    song()
+    open()
+    eq(lanes_text(), "velocity cc1", "the velocities, and the modulation of the verse")
+    T.screen(120, 40)
+    eq(#roll.geometry.lanes, 2, "a tall window shows both")
+    T.screen(80, 24)
+    eq(#roll.geometry.lanes, 1, "a short one the first")
+    T.keys("<C-w>j<C-w>j")
+    T.screen(80, 24)
+    eq(roll.geometry.lanes[1].lane.kind .. roll.geometry.lanes[1].index, "cc2", "and the lane with the keys")
+  end
+)
+
+test(
+  "roll lanes: Ctrl-w j and Ctrl-w k move the focus through the lanes, j and k in them, the window below after the last",
+  function()
+    song()
+    T.keys("<C-w>s<C-w>k")
+    open()
+    T.keys("<C-w>j")
+    eq(lanes_text(), ">velocity cc1", "Ctrl-w j: the first lane")
+    eq(paw.ui.message.text, "lane Velocity", "and it says so")
+    T.keys("j")
+    eq(lanes_text(), "velocity >cc1", "j: the lane below")
+    T.keys("k")
+    eq(lanes_text(), ">velocity cc1", "k: the lane above")
+    T.keys("k")
+    eq(lanes_text(), "velocity cc1", "k on the first lane: the notes")
+    T.keys("2<C-w>j<C-w>k")
+    eq(lanes_text(), ">velocity cc1", "Ctrl-w k: the lane above")
+    T.keys("<C-w>k")
+    eq(lanes_text(), "velocity cc1", "and the notes")
+    T.keys("<C-w>j<C-w>j")
+    eq(lanes_text(), "velocity >cc1", "the last lane")
+    T.keys("<C-w>j")
+    eq(paw.ui.focused, "arrange", "after the last lane, the window below")
+  end
+)
+
+test("roll lanes: a split shows the lanes of its window, and each keeps its own focus", function()
+  song()
+  open()
+  T.keys("<C-w>j<C-w>s")
+  eq(lanes_text(), ">velocity cc1", "the new window has the same lanes")
+  T.keys("j")
+  eq(lanes_text(), "velocity >cc1", "j moves the focus in it")
+  T.keys("<C-w>p")
+  eq(lanes_text(), ">velocity cc1", "and not in the other window")
+end)
+
+test("roll lanes: \\l adds a lane by its name or number and removes it, and lists every kind of lane", function()
+  song()
+  open()
+  local labels = {}
+  for _, lane in ipairs(paw.editor.lanes.choices()) do
+    labels[#labels + 1] = paw.editor.lanes.label(lane)
+  end
+  local all = table.concat(labels, "|")
+  for _, want in ipairs({
+    "Velocity",
+    "CC 0 Bank select",
+    "CC 74 Cutoff",
+    "CC 127 Poly",
+    "Pitch bend",
+    "Channel pressure",
+    "Program",
+    "Takes",
+  }) do
+    eq(all:find(want, 1, true) ~= nil, true, "the picker lists " .. want)
+  end
+  eq(#labels, 128 + 5, "velocity, 128 controllers, bend, pressure, program, takes")
+  T.keys("\\lcutoff<CR>")
+  eq(lanes_text(), "velocity cc1 >cc74", "the lane of CC 74 at the end, with the keys")
+  eq(paw.ui.message.text, "lane added: CC 74 Cutoff", "it says so")
+  T.keys("\\lcc74<CR>")
+  eq(lanes_text(), "velocity >cc1", "chosen again, it goes")
+  T.keys("u")
+  eq(lanes_text(), "velocity >cc1", "the set of lanes is no undo step")
+end)
+
+test(
+  "roll lanes: in a controller's lane the keys of the curve editor add, raise and remove a point at the roll's time",
+  function()
+    local s = song()
+    open()
+    T.keys("8l<C-w>j<C-w>j")
+    eq(
+      roll:curve_window().uri,
+      paw.address.clip(s.verse.id) .. "/control/cc/1",
+      "the lane gives the curve editor its curve"
+    )
+    eq(roll:curve_window().state.beat, 2, "at the roll's cursor, eight sixteenths on")
+    T.keys("o")
+    local function moves()
+      local out = {}
+      for _, q in ipairs(paw.curves.target(roll:curve_window().uri).points()) do
+        out[#out + 1] = string.format("%g:%d", q.beat, math.floor(q.value * 127 + 0.5))
+      end
+      return table.concat(out, " ")
+    end
+    local at_cursor = moves():match("2:%d+")
+    eq(at_cursor, "2:13", "o adds a point at the cursor, at the value of the curve there")
+    T.keys("5+")
+    eq(moves():match("2:%d+"), "2:18", "5+ raises it five steps")
+    T.keys("uu")
+    eq(moves(), "0:13 4:44 8:76 12:108", "one u for each")
+    T.keys("8l")
+    eq(roll:curve_window().state.beat, 4, "l moves the roll's cursor a step of its grid")
+    T.keys("x")
+    eq(moves(), "0:13 8:76 12:108", "x removes the point at the cursor")
+    T.keys("u")
+    eq(moves(), "0:13 4:44 8:76 12:108", "one u puts back what x took")
+    T.keys("w")
+    eq(roll:curve_window().state.beat, 8, "w goes to the next point")
+    eq(roll:beat(), 8, "and the roll's cursor with it")
+  end
+)
+
+test("roll lanes: i in a controller's lane draws the curve, and Esc writes it as one undo step", function()
+  local s = song()
+  open()
+  T.keys("<C-w>j<C-w>j")
+  local function points() return #paw.curves.target(roll:curve_window().uri).points() end
+  local before = #s.verse:controls()
+  T.keys("ill<Esc>")
+  eq(points() > 4, true, "the drawing adds points")
+  T.keys("u")
+  eq(#s.verse:controls(), before, "one u takes the drawing back")
+  eq(paw.ui.focused, "pianoroll", "the roll keeps the keys")
+end)
+
+test("roll lanes: gC focuses the lane of the controller at the cursor or adds it, Ctrl-w f opens its curve", function()
+  local s = song()
+  s.verse:set_controls({ { start = 0, type = "bend", value = 0.25 } })
+  open()
+  eq(lanes_text(), "velocity bend", "the lanes of the clip")
+  T.keys("gC")
+  eq(lanes_text(), "velocity >bend", "gC: the lane of the pitch wheel at the cursor")
+  T.keys("<C-w>k<C-w>k")
+  s.verse:set_controls({})
+  T.keys("gC")
+  eq(lanes_text(), "velocity bend >cc1", "with no controller at the cursor, modulation, added")
+  eq(paw.ui.message.text, "lane added: CC 1 Modulation", "it says so")
+  T.keys("<C-w>f")
+  eq(paw.layout.current().view, "curve", "Ctrl-w f: the curve in a window of its own")
+  eq(paw.buf.current().name, paw.address.clip(s.verse.id) .. "/control/cc/1", "the lane's curve")
+end)
+
+test("roll lanes: the set of lanes and their heights are window state, kept in the screen and never undone", function()
+  song()
+  open()
+  T.screen(120, 40)
+  T.keys("<C-w>j<C-w>jz+z+")
+  eq(paw.ui.message.text, "lane CC 1 Modulation: 7 rows", "z+ makes the lane taller")
+  T.screen(120, 40)
+  eq(roll.geometry.lanes[2].rows, 7, "and it draws so")
+  T.keys("u")
+  eq(roll:lanes(roll:clip()).list[2].height, 7, "no undo step")
+  local saved = paw.layout.capture(true)
+  local node
+  local function find(n)
+    if type(n) ~= "table" then return end
+    if n.lanes then node = n end
+    for _, child in ipairs(n.children or n) do
+      find(child)
+    end
+    for _, tab in ipairs(n.tabs or {}) do
+      find(tab.layout)
+    end
+  end
+  find(saved)
+  eq(node ~= nil and node.lanes.list[2].height, 7, "the screen keeps the lanes and their heights")
+  eq(node.lanes.custom, true, "as changed by the user")
+end)
+
+test(
+  "roll lanes: the velocity lane steps through each note of a chord, K lists the chord, + plays one note harder",
+  function()
+    local s = song()
+    open()
+    T.keys("<C-w>j")
+    T.keys("l")
+    eq(roll.pitch, 52, "l: the next note of the chord, E3")
+    T.keys("K")
+    local text = T.hover_text()
+    eq(text:find("E3 plays at 78 of 127", 1, true) ~= nil, true, "K names the note and how hard it plays:\n" .. text)
+    eq(text:find("a chord of 4 notes", 1, true) ~= nil, true, "and its chord:\n" .. text)
+    T.keys("<Esc>3+")
+    local function velocity(pitch, start)
+      for _, n in ipairs(s.verse:notes()) do
+        if n.pitch == pitch and n.start == start then return n.velocity end
+      end
+    end
+    eq(velocity(52, 0), 81, "3+ plays it 3 harder")
+    eq(velocity(48, 0), 80, "and not the others of the chord")
+    T.keys("u")
+    eq(velocity(52, 0), 78, "one u puts it back")
+    T.keys("w")
+    eq(roll:beat(), 0.5, "w: the note that starts next")
+  end
+)
+
+test("roll lanes: the screen of two lanes with the keys in the second", function()
+  song()
+  open()
+  T.keys("<C-w>j<C-w>j")
+  T.expect_screen("lanes-120", 120, 40)
+end)
+
+test(
+  "roll lanes: a selection of the notes stays when the velocity lane takes the keys, and + plays each chosen note harder",
+  function()
+    local s = song()
+    open()
+    T.keys("v<C-w>j3+")
+    local out = {}
+    for _, n in ipairs(s.verse:notes({ from = 0, to = 0.01 })) do
+      out[#out + 1] = n.pitch .. ":" .. n.velocity
+    end
+    table.sort(out)
+    eq(table.concat(out, " "), "48:83 52:81 55:79 72:115", "3+ on each chosen note")
+    T.keys("u")
+    eq(s.verse:notes({ from = 0, to = 0.01 })[1].velocity, 80, "one u puts them back")
+  end
+)
+
+--- The values of the modulation of `clip` in steps of 127, at each beat
+--- of the clip that has a point.
+local function modulation(clip)
+  local out = {}
+  for _, q in ipairs(paw.curves.target(paw.address.clip(clip.id) .. "/control/cc/1").points()) do
+    out[#out + 1] = string.format("%g:%d", q.beat - clip.start, math.floor(q.value * 127 + 0.5))
+  end
+  return table.concat(out, " ")
+end
+
+--- The song with a modulation in the second verse, which starts at
+--- 16.3125, and the roll open on it.
+local function second_verse()
+  local s = song()
+  s.verse2:set_controls({
+    { start = 0, type = "cc", number = 1, value = 20 / 127 },
+    { start = 1, type = "cc", number = 1, value = 20 / 127 },
+    { start = 2, type = "cc", number = 1, value = 20 / 127 },
+    { start = 3, type = "cc", number = 1, value = 20 / 127 },
+  })
+  api.undo_checkpoint()
+  paw.cursor.set_beat(17)
+  open()
+  eq(roll:clip().id, s.verse2.id, "the roll shows the second verse")
+  return s
+end
+
+test(
+  "roll lanes: on a clip that starts off beat 0, a selection made on the notes and ended in a lane chooses the points of its own beats",
+  function()
+    local s = second_verse()
+    T.keys("w")
+    eq(roll:beat(), 1, "on the note at beat 1 of the clip")
+    T.keys("v<C-w>j<C-w>j+")
+    eq(modulation(s.verse2), "0:20 1:21 2:20 3:20", "+ raises only the point at beat 1")
+    T.keys("u")
+    eq(modulation(s.verse2), "0:20 1:20 2:20 3:20", "one u puts it back")
+  end
+)
+
+test(
+  "roll lanes: on a clip that starts off beat 0, the marks of a selection that ends in a lane are in beats of the song",
+  function()
+    local s = second_verse()
+    T.keys("wv<C-w>j<C-w>jw<Esc>")
+    local marks = require("paw.keymap.marks")
+    eq(marks.auto("<").beat, s.verse2.start + 1, "'< at the note where it started")
+    eq(marks.auto(">").beat, s.verse2.start + 2, "'> at the point where it ended")
+  end
+)
+
+test("roll lanes: on a clip that starts off beat 0, > in a lane moves the point at the cursor and no other", function()
+  local s = second_verse()
+  T.keys("<C-w>j<C-w>jw")
+  eq(roll:beat(), 1, "w goes to the point at beat 1 of the clip")
+  T.keys("v>")
+  eq(modulation(s.verse2), "0:20 1.25:20 2:20 3:20", "> moves the point at beat 1 a step later")
+end)
+
+test(
+  "roll lanes: a count of Ctrl-w j past the last lane stops on it, and a lane that cannot show gives the keys back to the notes",
+  function()
+    song()
+    open()
+    T.keys("3<C-w>j")
+    eq(lanes_text(), "velocity >cc1", "3 Ctrl-w j with two lanes: the last lane")
+    eq(paw.ui.focused, "pianoroll", "in the roll")
+    T.keys("<C-w>s<C-w>s")
+    T.screen(120, 40)
+    eq(roll.geometry ~= nil and #roll.geometry.lanes, 0, "a window under 16 rows shows no lane")
+    eq(lanes_text(), "velocity cc1", "and the keys are on the notes")
+  end
+)
+
+test("roll lanes: in visual mode the velocity lane names the range of the chosen notes", function()
+  song()
+  open()
+  T.keys("v4l")
+  local text = T.screen(120, 40)
+  eq(text:find("v76-112", 1, true) ~= nil, true, "the range of the chord and the melody:\n" .. text)
+end)
+
+test("roll lanes: the lanes of a window come back when the screen is saved and opened", function()
+  song()
+  open()
+  T.keys("\\lcutoff<CR>")
+  T.keys("z-")
+  local saved = paw.layout.capture(true)
+  paw.layout.restore(saved)
+  T.settle()
+  local win = paw.vzoom.window("pianoroll")
+  local list = {}
+  for i, lane in ipairs(win.lanes.list) do
+    list[i] = lane.kind .. (lane.number or "") .. (lane.height and ("/" .. lane.height) or "")
+  end
+  eq(table.concat(list, " "), "velocity cc1 cc74/4", "the set and the heights")
+  eq(win.lanes.custom, true, "as changed by the user")
+  eq(win.lanes.focus, 0, "the keys on the notes")
 end)

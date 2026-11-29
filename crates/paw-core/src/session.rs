@@ -820,7 +820,7 @@ fn control_stamp(controls: &[crate::model::Control]) -> u64 {
         control.start.to_bits().hash(&mut hash);
         control.value.to_bits().hash(&mut hash);
         control.key.hash(&mut hash);
-        format!("{:?}", control.what).hash(&mut hash);
+        control.what.hash(&mut hash);
     }
     hash.finish() >> 11
 }

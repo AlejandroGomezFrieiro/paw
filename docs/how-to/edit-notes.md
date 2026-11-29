@@ -50,9 +50,10 @@ of the clip). `=` takes any selection or motion, for example `=ib` for the
 current bar.
 
 In the graphical window, drag a note to move it, and drag its end to
-change its length. The strip under the notes shows the velocities.
+change its length. The velocity lane under the notes shows the velocities, and `\l` adds a
+lane for a controller (see [Lanes](../reference/piano-roll.md#lanes)).
 
 ## See also
 
 - [How to undo, and return to an earlier state](undo-and-return-to-an-earlier-state.md)
-- [MIDI](../reference/midi.md#edit-controller-moves): the velocities and controllers in the strip, the event list.
+- [MIDI](../reference/midi.md#edit-controller-moves): the velocities and controllers in the lanes, the event list.

@@ -36,7 +36,7 @@ of other clips with it, and each action on notes works on all of them, as in the
 - operators and text objects (`d`, `y`, `>`, `=`, and `ic`, which is each
   note of each clip)
 - visual mode, `p`, and the keys on the note under the cursor
-- the clicks, boxes and drags of the pointer, and the velocity strip
+- the clicks, boxes and drags of the pointer, and the velocity lane
 - quantize, and the operators of musicops (each clip separately).
 
 Rules:
