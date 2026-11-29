@@ -140,19 +140,28 @@ function M.humanize(notes, opts)
   }))
 end
 
---- Snap starts to a grid of `grid` beats (default 0.25). `strength` from 0
---- to 1 says how far they move (default 1, all the way). `swing` delays
---- every second grid line by that fraction of a grid step: 1/3 turns even
---- eighths (grid 0.5) into triplet swing. With `lengths` the lengths are
---- snapped to the grid too, never shorter than one step.
+--- Snap starts to the lines of a grid of `grid` beats (default 0.25),
+--- which start again at each bar of the song. `strength` from 0 to 1 says
+--- how far they move (default 1, all the way). `swing` delays every second
+--- line of a bar by that fraction of a step, up to half a step: 1/3 turns
+--- even eighths (grid 0.5) into triplet swing. `offset` is the start of the
+--- clip in the song, so that the lines are the song's. With `lengths` the
+--- ends go to the lines too, each note one step long at least. The kernel
+--- checks `grid`, `swing` and `strength` first, and a bad value gives its
+--- message.
 function M.quantize(notes, opts)
   opts = opts or {}
-  -- The rule is the core's (`paw.notes.quantize`), so that the keys of
-  -- paw and of musicops snap a note to the same place.
+  local grid, swing = opts.grid or 0.25, opts.swing or 0
+  paw.api.notes_quantize({ start = {}, length = {} }, { grid = grid, swing = swing, strength = opts.strength or 1 })
+  local time_grid = paw.timegrid.new({
+    setting = grid,
+    meter = paw.timegrid.window({ bare = true }).meter,
+    swing = 50 + 50 * swing,
+  })
   return finish(paw.notes.quantize(sorted(notes), {
-    grid = opts.grid or 0.25,
+    time_grid = time_grid,
     strength = opts.strength or 1,
-    swing = opts.swing or 0,
+    offset = opts.offset or 0,
     lengths = opts.lengths,
   }))
 end

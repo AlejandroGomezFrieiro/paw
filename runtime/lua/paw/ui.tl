@@ -369,6 +369,7 @@ local record M
   focus_next: function(step?: integer)
   render_screen: function(buf: Buf)
   focus: function(name: string)
+  edit: function(name: string)
   wake: function()
   close: function()
   draw_hints: function(buf: Buf)
@@ -530,9 +531,16 @@ end
 
 --- Close the window of a view, in each tab. The view keeps its place for
 --- the next time. The last window of a tab does not close: it goes on
---- showing the view, as `Ctrl-w c` leaves it.
+--- showing the view, as `Ctrl-w c` leaves it. An editor of a clip that
+--- opened in a window (`paw.ui.edit`) gives the window back to what it
+--- showed before.
 function M.hide(name: string)
   local node = bar(name)
+  local edited = L.find(M.layout, name, true)
+  if edited and L.leave_editor(edited) then
+    api.ui_redraw()
+    return
+  end
   if node then
     node.hidden = true
   elseif L.conceal(name) then
@@ -549,6 +557,10 @@ end
 --- Show the view `name` in its window, or hide it if it shows now.
 function M.toggle(name: string)
   local win = L.find(M.layout, name)
+  if win and not win.hidden and L.leave_editor(win) then
+    api.ui_redraw()
+    return
+  end
   if (win and not win.hidden) or not (win or L.homes[name]) then
     -- The only window of the tab does not close, as `Ctrl-w c` does not:
     -- it goes on showing the view.
@@ -605,6 +617,22 @@ function M.focus(name: string)
     events.emit(view_focused, { view = name, old = old })
   end
   api.ui_redraw()
+end
+
+--- Go to the editor of a clip, the view `name`, as `paw.opt.roll_open`
+--- says. With "replace", the editor opens in the current window, and
+--- `<C-^>` shows again what the window showed. With "split", it opens at
+--- its own place beside the current window. A window that shows the
+--- editor already gets the keyboard in both cases.
+---   paw.ui.edit("pianoroll")
+function M.edit(name: string)
+  local shown = L.find(M.layout, name, true)
+  local cur = L.current()
+  if opt.roll_open == "split" or shown or not cur or cur.view == name then
+    return M.focus(name)
+  end
+  L.show_in(cur, name)
+  if cur.alt then cur.alt.edit = true end
 end
 
 --- Focus the next (or with -1 the previous) window that takes the keyboard.
@@ -1968,6 +1996,17 @@ local function clear_later(ms: number)
   end, ms)
 end
 
+--- Take the message off the command line at the next key, when it is
+--- still the one that the piano roll showed.
+local function clear_at_next_key(message: Message)
+  keymap().on_next_key(function()
+    if M.message == message then
+      M.message = nil
+      api.ui_redraw()
+    end
+  end)
+end
+
 --- @internal
 --- A message that came (paw/messages.tl) goes on the command line, until
 --- `paw.opt.message_time` passed. A graphical frontend shows `M.message`
@@ -1975,6 +2014,7 @@ end
 messages.show = function(message: Message)
   M.message = message
   if not clearing then clear_later(opt.message_time) end
+  if M.focused == "pianoroll" then clear_at_next_key(message) end
   api.ui_redraw()
 end
 M.notify = messages.notify

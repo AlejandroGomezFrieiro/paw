@@ -4,7 +4,7 @@ title: 'Takes and comps for every lane kind: the keys and the screens (TK)'
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T18:36:00Z'
+updated_date: '2026-11-29T19:38:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -49,4 +49,10 @@ Time motions (ADR 0036 proposed, backlog/docs/designs/time-motions.md): LA a lan
 PO 2026-11-29: built, waiting for the merge (behind the merge chain).
 
 Review 2026-11-29: send back. The whole-note rule is clip-wide, not per comp edge; MIDI export and two extensions ignore it; ADR 0063 needs a rewrite. Fix brief: .orchestrator/jobs/TASK-314-fix.txt
+
+2026-11-29: a fix builder works on the review findings.
+
+2026-11-29: the fix round is in (85ee16b3): whole notes only at an inner edge of a comp, the outer end and a trim cut (a kernel rule); paw.notes.as_played is the one reader for midifile, notation and sections; ADR 0063 rewritten. An opus review runs.
+
+2026-11-29 review of the fix round: sent back. The stored whole_notes flag goes stale after a trim, a delete, a move or a paste of another piece, so a note plays past the end of the comp or into a gap (playback and MIDI export agree, both too long). Direction: a whole note plays only to the end of its run of joined pieces, computed where the notes are read. RPP and DAWproject export cut the note that paw plays whole; they read through as_played. The same builder fixes.
 <!-- SECTION:NOTES:END -->

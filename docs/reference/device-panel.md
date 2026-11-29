@@ -6,7 +6,7 @@ The device panel shows the devices of a part, and `<Space>dd` shows it. It has t
 
 On a screen with fewer than 24 rows, the devices view keeps all the rows of the panel and the inspector has no window. `Enter` on a node then opens the inspector over the devices view, and `Esc` closes it. `\i` opens the inspector over the whole screen at any height.
 
-The terminal and the graphical window show the same panel, from the same Lua views (`runtime/lua/paw/views/devices.tl` and `runtime/lua/paw/views/inspector.lua`), and the window paints its parts as widgets, which are sliders, a power button and buttons with icons.
+The terminal and the graphical window show the same panel, from the same Lua views (`runtime/lua/paw/views/devices.tl` and `runtime/lua/paw/views/inspector.tl`), and the window paints its parts as widgets, which are sliders, a power button and buttons with icons.
 
 ## The devices view
 

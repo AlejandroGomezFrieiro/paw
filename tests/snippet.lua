@@ -164,6 +164,7 @@ test("snippet: it ends on C-y, Escape, leaving its span, or another edit", funct
 end)
 
 test("snippet: the keys do what they otherwise do when no snippet is active", function()
+  paw.opt.roll_open = "split"
   local clip = open()
   paw.ui.focus("pianoroll")
   keys("<Tab>")

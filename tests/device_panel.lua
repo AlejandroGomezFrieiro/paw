@@ -1,4 +1,4 @@
--- Tests of the inspector (paw/views/inspector.lua) as one view for both
+-- Tests of the inspector (paw/views/inspector.tl) as one view for both
 -- frontends: its buttons, menus, sliders and sends worked by the pointer in
 -- the terminal's cells, and its scene as a window gets it, the widget roles
 -- painted there, a press coming back in fractions of a cell, and a

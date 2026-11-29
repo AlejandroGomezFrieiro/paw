@@ -30,8 +30,8 @@ In normal mode, a key does an action at the cursor. A command starts with
 4. Press `i`, `m` and Enter, then `<Esc>`.
    - `i` starts insert mode in the arrange view, and `m` inserts an empty
      MIDI clip at the cursor. Enter opens the clip in the piano roll.
-     `<Esc>` leaves insert mode, and the piano roll stays open below the
-     parts.
+     The piano roll takes the place of the parts in the window. `<Esc>`
+     leaves insert mode, and the piano roll stays open.
 
 ## Write the beat
 

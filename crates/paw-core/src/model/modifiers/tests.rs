@@ -201,6 +201,61 @@ fn quantize_in_a_stack_moves_the_starts_in_its_scope_by_the_rule_of_paw_notes_qu
     assert_eq!(timeline(&stack, even), ["60@0+1", "62@0.75+1", "64@1+1", "65@1.5+1"], "the second line is late, in the scope only");
 }
 
+/// What `paw.notes.quantize` gives notes of `(start, length)` with
+/// `opts`, each note as `start+length`.
+fn quantized(notes: &[(f64, f64)], opts: Value) -> Result<Vec<String>, ModError> {
+    let placed = Placed { start: notes.iter().map(|n| n.0).collect(), length: notes.iter().map(|n| n.1).collect(), offset: vec![] };
+    let after = quantize(&placed, serde_json::from_value(opts).expect("options"))?;
+    Ok(after.start.iter().zip(&after.length).map(|(s, l)| format!("{s}+{l}")).collect())
+}
+
+#[test]
+fn quantize_on_the_lines_of_the_song_obeys_them_and_not_the_step() {
+    let seven_eighths = json!([0.0, 1.0, 2.0, 3.0, 3.5, 4.5, 5.5]);
+    let check = |notes: &[(f64, f64)], opts: Value, want: &[&str], what: &str| {
+        assert_eq!(quantized(notes, opts).unwrap(), want, "{what}");
+    };
+    check(&[(3.3, 0.5), (4.4, 0.5)], json!({ "lines": seven_eighths, "grid": 1.0 }), &["3.5+0.5", "4.5+0.5"], "the short last cell of a bar");
+    check(&[(2.4, 0.5)], json!({ "lines": seven_eighths, "offset": 1.0 }), &["2.5+0.5"], "an offset finds the place on the song's lines");
+    check(&[(3.1, 0.2)], json!({ "lines": seven_eighths, "lengths": true }), &["3+0.5"], "a short note ends one line after its start");
+    check(&[(1.1, 2.0)], json!({ "lines": seven_eighths, "lengths": true }), &["1+2"], "an end goes to the nearest line");
+    check(&[(5.4, 1.0)], json!({ "lines": seven_eighths, "within": 4.0 }), &["3.5+0.5"], "a note starts before the end of its clip");
+}
+
+#[test]
+fn quantize_with_swing_moves_a_note_to_the_nearest_late_line() {
+    let swung = json!({ "grid": 0.5, "swing": 0.5 });
+    assert_eq!(quantized(&[(0.3, 1.0), (0.45, 1.0)], swung).unwrap(), ["0+1", "0.75+1"], "the late line is at 0.75");
+}
+
+#[test]
+fn quantize_refuses_lines_out_of_order() {
+    let Err(error) = quantized(&[(1.0, 1.0)], json!({ "lines": [0.0, 2.0, 1.0] })) else { panic!("lines out of order were taken") };
+    assert_eq!(error.to_string(), "quantize: its lines are not numbers in order");
+}
+
+#[test]
+fn quantize_refuses_lines_that_are_not_numbers() {
+    let placed = Placed { start: vec![1.0], length: vec![1.0], offset: vec![] };
+    let options = QuantizeOptions { lines: vec![0.0, f64::NAN, 2.0], ..QuantizeOptions::default() };
+    let Err(error) = quantize(&placed, options) else { panic!("a line that is not a number was taken") };
+    assert_eq!(error.to_string(), "quantize: its lines are not numbers in order");
+}
+
+#[test]
+fn quantize_inside_a_clip_keeps_a_note_shorter_than_a_64th_as_short() {
+    let notes = [(1.1, 0.01)];
+    let opts = json!({ "lines": [0.0, 1.0, 2.0], "within": 4.0 });
+    assert_eq!(quantized(&notes, opts).unwrap(), ["1+0.01"], "the short note keeps its length");
+}
+
+#[test]
+fn quantize_inside_a_clip_with_no_line_before_its_end_keeps_the_note_inside() {
+    let notes = [(0.5, 1.0)];
+    let opts = json!({ "lines": [2.0, 3.0], "within": 1.5 });
+    assert_eq!(quantized(&notes, opts).unwrap(), ["0.5+1"], "the note does not move past the end of its clip");
+}
+
 #[test]
 fn velocity_scales_curves_or_fixes_before_it_adds() {
     let kinds = builtin_kinds();

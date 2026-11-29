@@ -5481,8 +5481,9 @@ function paw.layout.alternate(win) end
 function paw.layout.as_tabs(spec) end
 
 --- Give the keyboard to the window that had it before the current one
---- (`Ctrl-w p`), else to another window of the tab. Returns false when
---- the current window is the only one.
+--- (`Ctrl-w p`), else to another window of the tab. The only window of a
+--- tab shows again what it showed before (`Ctrl-^`), as when an editor
+--- opened in it. Returns false when nothing changes.
 function paw.layout.back() end
 
 --- Put the state of `win` in the table of its view, and keep the state of
@@ -5540,8 +5541,9 @@ function paw.layout.capture(scopes) end
 function paw.layout.clip_named(target) end
 
 --- Close a window. The window of a view keeps its place, hidden. Other
---- windows go. The last window of a tab closes the tab. The last window of
---- all does not close. Returns true if it closed.
+--- windows go. The last window of a tab shows again what it showed before
+--- (`Ctrl-^`), as when an editor opened in it, else it closes the tab. The
+--- last window of all does not close. Returns true if it closed.
 ---@param win any
 function paw.layout.close(win) end
 
@@ -5674,6 +5676,11 @@ function paw.layout.layout_spec(name) end
 ---@param view any
 ---@param fields any
 function paw.layout.leaf(view, fields) end
+
+--- Show again what the window showed before an editor of a clip opened
+--- in it (`paw.ui.edit`). Returns false when no editor opened there.
+---@param win any
+function paw.layout.leave_editor(win) end
 
 --- Put back layout `name`: the one saved, else the configuration's.
 ---@param name any
@@ -6616,18 +6623,18 @@ function paw.meta.owner(key) end
 function paw.meta.undeclared() end
 
 --- The bytes of a Standard MIDI File from the shape that `parse` returns
---- (`format` 0 or 1, `ppq`, `tracks`, and `tempos`, `signatures` and
---- `markers`, which go in the first track). Ticks can be fractions. paw
+--- (`format` 0 or 1, `ppq`, `tracks`, and `tempos`, `signatures`, `keys`
+--- and `markers`, which go in the first track). Ticks can be fractions. paw
 --- rounds them.
 ---@param file any
 function paw.midifile.encode(file) end
 
---- Write a format 1 MIDI file with the tempo map, time signatures and
---- markers. It contains the whole project, `opts.parts` (parts or ids),
---- or only `opts.clips` (ids), with one track of the file for each part
---- that has notes or moves. `opts.from` and `opts.to` keep the notes and
---- moves that start in that time, at their place in the song. Returns the
---- number of notes written.
+--- Write a format 1 MIDI file with the tempo map, time signatures, key
+--- changes and markers. It contains the whole project, `opts.parts`
+--- (parts or ids), or only `opts.clips` (ids), with one track of the file
+--- for each part that has notes or moves. `opts.from` and `opts.to` keep
+--- the notes and moves that start in that time, at their place in the
+--- song. Returns the number of notes written.
 ---@param path any
 ---@param opts any
 function paw.midifile.export(path, opts) end
@@ -6804,8 +6811,8 @@ function paw.modifiers.velocity(stack, velocity) end
 --- the drag puts it, and the thing keeps its distance after its line.
 ---@param t any
 ---@param dbeat any
----@param grid_of any
-function paw.motion.by(t, dbeat, grid_of) end
+---@param g any
+function paw.motion.by(t, dbeat, g) end
 
 --- The cell of the cursor, or of tick `t`, from it up to the next line.
 --- On a line, it's a whole cell, and between two lines it's the rest of one.
@@ -6886,8 +6893,8 @@ function paw.motion.pointer_press(beat, free, g) end
 --- in that cell.
 ---@param from any
 ---@param to any
----@param grid_of any
-function paw.motion.press(from, to, grid_of) end
+---@param g any
+function paw.motion.press(from, to, g) end
 
 --- Where a whole thing at tick `t` goes when it moves `n` lines (back when
 --- `n` is negative). It keeps the same distance after its line.
@@ -7337,11 +7344,10 @@ function paw.notes.chords(notes, together) end
 ---@param opts any
 function paw.notes.humanize(notes, opts) end
 
---- Snap the starts of the notes to a grid. `opts.strength` says how far a
---- note moves, `opts.swing` moves every second grid line later, and
---- `opts.lengths` snaps the lengths too. With `opts.within`, a note stays
---- inside a clip of that length. No start goes below 0. The notes stay in
---- their order.
+--- Snap the starts of the notes to the lines of a grid of time.
+--- `opts.strength` says how far a note moves, and `opts.lengths` puts the
+--- ends on the lines too. With `opts.within`, a note stays inside a clip of
+--- that length. No start goes below 0. The notes stay in their order.
 ---@param notes any
 ---@param opts any
 function paw.notes.quantize(notes, opts) end
@@ -10306,6 +10312,10 @@ function paw.timegrid.new(spec) end
 ---@param beats any
 function paw.timegrid.note_text(beats) end
 
+--- The columns per beat of the window: its own after a fit or a zoom,
+--- else `paw.opt.note_zoom`.
+function paw.timegrid.note_zoom() end
+
 --- What a grid setting stands for, or nil and what a setting can be.
 ---@param value any
 function paw.timegrid.parse(value) end
@@ -10398,6 +10408,15 @@ function paw.ui.draw_menu(buf) end
 ---@param buf any
 function paw.ui.draw_popup(buf) end
 
+--- Go to the editor of a clip, the view `name`, as `paw.opt.roll_open`
+--- says. With "replace", the editor opens in the current window, and
+--- `<C-^>` shows again what the window showed. With "split", it opens at
+--- its own place beside the current window. A window that shows the
+--- editor already gets the keyboard in both cases.
+---   paw.ui.edit("pianoroll")
+---@param name any
+function paw.ui.edit(name) end
+
 --- Give a view the keyboard, and show it first if it is hidden. The window
 --- that contains it gets the keys, and paw goes to the tab of that window.
 ---@param name any
@@ -10427,7 +10446,9 @@ function paw.ui.grab_keys(grabber) end
 
 --- Close the window of a view, in each tab. The view keeps its place for
 --- the next time. The last window of a tab does not close: it goes on
---- showing the view, as `Ctrl-w c` leaves it.
+--- showing the view, as `Ctrl-w c` leaves it. An editor of a clip that
+--- opened in a window (`paw.ui.edit`) gives the window back to what it
+--- showed before.
 ---@param name any
 function paw.ui.hide(name) end
 
@@ -12551,8 +12572,10 @@ function paw.api.notes_chords(starts, together) end
 --- rule of the `quantize` modifier: `opts` has its values (`grid`,
 --- `strength`, `swing`, `lengths`), `offset` (beats to add to a start
 --- to find its place on the grid) and `within` (the length of the
---- clip that the notes stay inside). An `offset` column gives each
---- note its own offset. Gives the new starts and lengths.
+--- clip that the notes stay inside). `lines`, the lines of the song's
+--- grid in beats and in order, takes the place of `grid` and `swing`.
+--- An `offset` column gives each note its own offset. Gives the new
+--- starts and lengths.
 ---@param columns any
 ---@param opts any
 function paw.api.notes_quantize(columns, opts) end

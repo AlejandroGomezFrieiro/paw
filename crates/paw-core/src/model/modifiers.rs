@@ -37,7 +37,7 @@ use serde_json::{Value, json};
 use super::kinds::{KindId, Kinds, ModifierFamily, Owner, Version};
 use super::{Control, Notes};
 use builtin::BUILTIN_VERSION;
-pub use builtin::{ArpMode, Builtin, BuiltinKind, Dynamics, Quantize, chords};
+pub use builtin::{ArpMode, Builtin, BuiltinKind, Dynamics, Lines, Quantize, chords};
 pub use columns::{Columns, Placed, QuantizeOptions, quantize, run};
 pub use fields::{Field, Take};
 

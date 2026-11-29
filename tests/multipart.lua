@@ -134,9 +134,9 @@ local function cells(width, height)
   local shot = api.ui_view_snapshot("pianoroll", width, height)
   local roll = paw.ui.views:get("pianoroll")
   local at = function(beat, pitch)
-    local x = roll.geometry.keys + math.floor((beat - roll.scroll) * paw.opt.note_zoom + 0.5)
-    -- Under the title, the chord row when it shows, and the ruler.
-    local y = (roll.head or 2) + roll.top - pitch
+    local x = roll.geometry.keys + math.floor((beat - roll.scroll) * roll.geometry.zoom + 0.5)
+    local g = roll.geometry
+    local y = g.head + g.map.index[pitch] - g.first
     for _, run in ipairs(shot.rows[y + 1] or {}) do
       if x >= run.x and x < run.x + run.w then
         local chars = {}
@@ -199,22 +199,14 @@ test("the terminal's piano roll draws every clip edited, says which is active an
   local at, text = cells(120, 30)
   local bass_colour = paw.draw.part_colour(api.part_get(s.parts.bass.id))
   local first = text:match("^[^\n]*")
-  eq(
-    first:find(" chords ", 1, true) ~= nil and first:find("Keys  +1 clip", 1, true) ~= nil,
-    true,
-    "the title: the active clip and one more"
-  )
+  eq(first:find("Keys › chords +1", 1, true) ~= nil, true, "the title: the active clip and one more")
   local note = at(3.5, 43) -- not the one under the cursor, which is drawn as the cursor
   eq(note.ch ~= "╌" and note.bg == bass_colour, true, "a bass note drawn as a note, in the bass's colour")
   eq(text:find("▏C2", 1, true) ~= nil, true, "and named")
   keys("ga")
   at, text = cells(120, 30)
   first = text:match("^[^\n]*")
-  eq(
-    first:find(" line ", 1, true) ~= nil and first:find("Bass  +1 clip", 1, true) ~= nil,
-    true,
-    "ga: the bass clip is active"
-  )
+  eq(first:find("Bass › line +1", 1, true) ~= nil, true, "ga: the bass clip is active")
   eq(at(1.5, 43).bg, bass_colour, "its notes where they were, a beat in now")
   -- A stretch of time across both, deleted, in the terminal.
   roll:set(40, -0.5)

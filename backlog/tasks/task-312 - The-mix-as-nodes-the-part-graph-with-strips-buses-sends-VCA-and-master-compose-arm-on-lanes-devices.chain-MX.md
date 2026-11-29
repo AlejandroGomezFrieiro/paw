@@ -3,10 +3,10 @@ id: TASK-312
 title: >-
   The mix as nodes: the part graph with strips, buses, sends, VCA and master;
   compose; arm on lanes; devices.chain (MX)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T14:08:00Z'
+updated_date: '2026-11-29T18:59:00Z'
 labels:
   - agent:builder
   - architecture
@@ -58,4 +58,6 @@ PO 2026-11-29: checkpoint after LA. Before the tickets of MX are made, the orche
 Design merged: backlog/docs/designs/mix-as-nodes.md. Page for the owner: https://claude.ai/artifact/R26A53KGdv2SMN56VrwPHq. Proposed ADRs 0051 to 0055 wait for the owner's answers to Q3, Q4, Q6, Q16, Q20 and Q21. Build tickets MX-1 to MX-6 are in section 12.
 
 2026-11-29: the owner took all six recommendations (Q3, Q4, Q6, Q16, Q20, Q21). ADRs 0051 to 0055 accepted, and 0027 superseded by 0051. Bundles MX-1 to MX-6 are TASK-312.1 to TASK-312.6.
+
+2026-11-29: the bundle is in progress: MX-1 (312.1) is Done, MX-2 (312.2) is in progress, MX-3 to MX-6 are to do.
 <!-- SECTION:NOTES:END -->

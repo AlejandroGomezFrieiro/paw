@@ -330,19 +330,21 @@ test("ex: the notes of a range come in the order of the song: by time, then pitc
   )
 end)
 
-test("paw.notes.snap gives the start that paw.notes.quantize gives a note", function()
+test("paw.notes.snap gives the start that paw.notes.quantize gives a note, on the lines of a grid of time", function()
+  local function lines(setting, swing) return paw.timegrid.new({ setting = setting, swing = swing }) end
   -- { start, options, the start on the grid }
   local cases = {
-    { 1.1, { grid = 0.25 }, 1 },
-    { 0.9, { grid = 0.25, offset = 0.1 }, 0.9 },
-    { 1.1, { grid = 0.25, strength = 0.5 }, 1.05 },
-    { 0.45, { grid = 0.5, swing = 0.5 }, 0.75 },
-    { 3.95, { grid = 0.25, within = 4 }, 3.75 },
-    { -0.3, { grid = 0.25 }, 0 },
+    { 1.1, { time_grid = lines(0.25) }, 1 },
+    { 0.9, { time_grid = lines(0.25), offset = 0.1 }, 0.9 },
+    { 1.1, { time_grid = lines(0.25), strength = 0.5 }, 1.05 },
+    { 0.45, { time_grid = lines(0.5, 75) }, 0.75 },
+    { 3.95, { time_grid = lines(0.25), within = 4 }, 3.75 },
+    { -0.3, { time_grid = lines(0.25) }, 0 },
+    { 4.4, { time_grid = lines("1/4"), offset = 0.3 }, 4.7 },
   }
   for _, case in ipairs(cases) do
     local start, opts, want = case[1], case[2], case[3]
-    local what = paw.inspect(opts) .. " from " .. start
+    local what = paw.inspect(opts.offset or 0) .. " from " .. start
     T.near(paw.notes.snap(start, opts), want, 1e-9, what)
     local moved = paw.notes.quantize({ { pitch = 60, start = start, length = 0.1, velocity = 100 } }, opts)
     T.near(moved[1].start, want, 1e-9, "quantize, " .. what)
