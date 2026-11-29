@@ -4,7 +4,7 @@ title: 'Piano roll frame: open in place, header, ruler, fit, folds (PR2)'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T18:57:00Z'
+updated_date: '2026-11-29T19:00:00Z'
 labels:
   - agent:builder
   - ux
@@ -59,4 +59,6 @@ From the PR1 review (2026-11-29), do in PR2:
 PO 2026-11-29: built, waiting for the merge (behind the merge chain).
 
 2026-11-29: the merge of main is done (the kernel quantizes on the song's grid lines, c119bb60); all 8 criteria met by the report; in review.
+
+2026-11-29 review: sent back. Hard: zM on an empty clip leaves no rows and the roll fails; per-window rulerrows has no setter (AC3); the small-window message contradicts itself; a keys.md sentence on <C-w>c is not true. Also: quantize sends one line per step (O(span)); it moves to O(notes). The same builder fixes them.
 <!-- SECTION:NOTES:END -->
