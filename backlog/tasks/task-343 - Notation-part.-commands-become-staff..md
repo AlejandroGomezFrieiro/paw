@@ -1,10 +1,10 @@
 ---
 id: TASK-343
 title: 'Notation: :part.* commands become :staff.*'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-24T06:09:00Z'
-updated_date: '2026-11-29T17:44:00Z'
+updated_date: '2026-11-29T18:05:00Z'
 labels:
   - notation
   - ux
@@ -44,4 +44,6 @@ Owner 2026-11-24: after W1 the notation extension's :part.* commands clash in na
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-29: built, waiting for the merge (in the merge chain now).
+
+Merged on main 2026-11-29 (0a05258d) after the full suite; one guide test fixed at the merge (paw.messages is a module).
 <!-- SECTION:NOTES:END -->

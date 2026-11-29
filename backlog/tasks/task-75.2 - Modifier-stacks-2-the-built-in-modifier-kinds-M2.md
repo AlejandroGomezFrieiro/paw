@@ -1,10 +1,10 @@
 ---
 id: TASK-75.2
 title: 'Modifier stacks 2: the built-in modifier kinds (M2)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T17:47:00Z'
+updated_date: '2026-11-29T18:05:00Z'
 labels:
   - nondestructive
   - midi
@@ -54,4 +54,6 @@ This ticket has a title and a description only. The product owner adds the accep
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-29: built, waiting for the merge (in the merge chain now).
+
+Merged on main 2026-11-29 (0a05258d) after the full suite; one guide test fixed at the merge (paw.messages is a module).
 <!-- SECTION:NOTES:END -->

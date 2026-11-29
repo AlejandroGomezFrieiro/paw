@@ -3,10 +3,10 @@ id: TASK-132
 title: >-
   API: @internal, public forms for what extensions use, and render_* into
   paw.render
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-22T19:00:00Z'
-updated_date: '2026-11-29T17:44:00Z'
+updated_date: '2026-11-29T18:05:00Z'
 labels:
   - agent:worker
 milestone: m-10
@@ -57,4 +57,6 @@ From TASK-209: also make a public palette for paw.theme (used by articulations r
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): Do not fold render_* into paw.render: architecture-plan.md V2.9 reserves paw.render(what, opts) for render with provenance (bundle RD, ADR 0025). Choose another name for the old render_* helpers. This ticket is part of LOCK (with TASK-105, 206, 220, 221).
 
 PO 2026-11-29: built, waiting for the merge (in the merge chain now).
+
+Merged on main 2026-11-29 (0a05258d) after the full suite; one guide test fixed at the merge (paw.messages is a module).
 <!-- SECTION:NOTES:END -->

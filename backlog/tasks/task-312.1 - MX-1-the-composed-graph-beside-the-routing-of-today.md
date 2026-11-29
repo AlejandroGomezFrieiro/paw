@@ -1,10 +1,10 @@
 ---
 id: TASK-312.1
 title: 'MX-1: the composed graph beside the routing of today'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-29T17:44:00Z'
+updated_date: '2026-11-29T18:05:00Z'
 labels:
   - agent:builder
   - mix
@@ -49,4 +49,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-29: built, waiting for the merge (in the merge chain now).
+
+Merged on main 2026-11-29 (0a05258d) after the full suite; one guide test fixed at the merge (paw.messages is a module).
 <!-- SECTION:NOTES:END -->

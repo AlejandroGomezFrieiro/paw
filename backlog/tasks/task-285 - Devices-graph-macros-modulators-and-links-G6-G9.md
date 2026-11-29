@@ -1,10 +1,10 @@
 ---
 id: TASK-285
 title: 'Devices graph: macros, modulators and links (G6, G9)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-29T17:44:00Z'
+updated_date: '2026-11-29T18:05:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -55,4 +55,6 @@ From G3 (2026-11-24): the inspector shows macro rows with sliders, but no modula
 PO 2026-11-29: merged TASK-416 (:mod in the devices view) into this ticket. It does not share files with the piano roll bundles.
 
 PO 2026-11-29: built, waiting for the merge (in the merge chain now).
+
+Merged on main 2026-11-29 (0a05258d) after the full suite; one guide test fixed at the merge (paw.messages is a module).
 <!-- SECTION:NOTES:END -->
