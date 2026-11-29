@@ -512,6 +512,27 @@ test("\\S makes the solo follow the cursor across the branches; again, it stays"
   eq(solos(), { true, false }, "after \\S again it stays")
 end)
 
+test("\\S keeps an edit made between its moves as a step of its own", function()
+  T.start()
+  local t = with_layer()
+  open(t)
+  keys("zRlll")
+  keys("\\S")
+  local function solos()
+    local s = top_split(t, 2)
+    return { s.branches[1].solo or false, s.branches[2].solo or false }
+  end
+  keys(":t* volume -6<CR>")
+  keys("k")
+  eq(solos(), { true, false }, "the solo followed")
+  keys("u")
+  eq({ solos(), api.part_get(t.id).volume }, { { false, true }, -6 }, "u takes back the move, not the volume")
+  keys("u")
+  eq({ solos(), api.part_get(t.id).volume }, { { false, true }, 0 }, "the next u takes back the volume")
+  keys("u")
+  eq(solos(), { false, false }, "and the next one \\S")
+end)
+
 test("\\b after u bypasses the chain again", function()
   T.start()
   local t = part_with("Bus", { "eq", "limiter" })

@@ -136,6 +136,9 @@ fn a_move_puts_the_devices_in_the_new_signal_order() {
     let second = chain(&doc, 1).root.split(split).unwrap().branches[1].id;
     doc.chain_move(part(1), n(11), &Place { branch: Some(second), ..Place::default() }).unwrap();
     assert_eq!(devices(&doc, 1), [12, 11, 13], "the engine plays them in this order");
+    let top = chain(&doc, 1).root.branches[0].id;
+    doc.chain_move(part(1), split, &Place { branch: Some(top), ..Place::default() }).unwrap();
+    assert_eq!(devices(&doc, 1), [13, 12, 11], "a place in a branch with no index is its end");
 }
 
 #[test]

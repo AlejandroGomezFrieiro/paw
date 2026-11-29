@@ -418,6 +418,9 @@ local record api
    undo_file_wait: function()
    undo_file_write: function(dir: string, bytes: integer)
    undo_goto: function(id: integer): boolean
+   undo_group_close: function(id: integer)
+   undo_group_join: function(id: integer): boolean
+   undo_group_open: function(): integer
    undo_join: function(id: integer): boolean
    undo_keep: function(id: integer, keep?: boolean)
    undo_keys: function(text: string)

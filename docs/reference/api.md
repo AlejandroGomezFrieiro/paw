@@ -3139,6 +3139,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.undo_file_wait()`: Wait until the undo file that is being written is complete.
 - `paw.api.undo_file_write(dir, bytes)`: Write the undo file in the folder `dir` after a save, in about `bytes` bytes at most. The write runs on a thread of its own.
 - `paw.api.undo_goto(id)`
+- `paw.api.undo_group_close(id)`: Close the group `id`: the next edits make steps of their own.
+- `paw.api.undo_group_join(id)`: The edits of this turn join the step of the group `id`, while it is open and its step is still the current state. A step of another edit, an undo or a redo closes the group, and then this gives false and the edits make a step of their own.
+- `paw.api.undo_group_open()`: Open a group of undo steps and give its id: the edits of this turn and of each later turn that joins it (`undo_group_join`) are one undo step. A tool that edits as the cursor moves uses it. A group opened before closes.
 - `paw.api.undo_join(id)`: The edits of this turn join undo state `id`, the current one, and do not make a step of their own. For example, a snippet changed its choice.
 - `paw.api.undo_keep(id, keep)`
 - `paw.api.undo_keys(text)`

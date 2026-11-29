@@ -195,6 +195,7 @@ impl Document {
     pub(crate) fn checkpoint(&mut self, now: ScheduleTime, wall: f64) -> bool {
         let sweep = std::mem::take(&mut self.undo.sweep);
         let join = self.undo.join.take();
+        let group_turn = self.undo.group.as_mut().is_some_and(|g| std::mem::take(&mut g.this_turn));
         self.undo.adjusting = None;
         if !self.undo.touched {
             self.undo.history.clear_labels();
@@ -236,6 +237,9 @@ impl Document {
         let previous = std::mem::replace(&mut self.undo.checkpoint, self.project.clone());
         self.undo.history.set_current_snapshot(previous);
         let state = self.undo.history.push(self.undo.checkpoint.clone(), wall);
+        if let Some(group) = self.undo.group.as_mut().filter(|g| group_turn && g.step.is_none()) {
+            group.step = Some(state);
+        }
         // The trail of the log: each undo step, with what made it.
         if let Some(step) = self.undo.history.get(state) {
             let label = step.label.as_deref().unwrap_or("edit");
@@ -564,6 +568,34 @@ mod tests {
         let parts: Vec<Id> = doc.project.parts.iter().map(|t| t.id).collect();
         assert_eq!(parts, [id], "the redo gives the part back");
         assert!(!doc.redo(), "nothing is left to redo");
+    }
+
+    #[test]
+    fn a_group_of_turns_is_one_undo_step_until_another_step_comes() {
+        let mut doc = Document::default();
+        let add = |doc: &mut Document| {
+            let id = doc.new_id();
+            doc.edit(|p| {
+                p.parts.push(Arc::new(Part::new(id)));
+                Ok(())
+            })
+            .unwrap();
+        };
+        let group = doc.undo_group_open();
+        add(&mut doc);
+        assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "the first turn of the group makes its step");
+        assert!(doc.undo_group_join(group), "the group is open");
+        add(&mut doc);
+        assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "a turn that joins goes into that step");
+        add(&mut doc);
+        assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "a turn that does not join makes its own step");
+        assert!(!doc.undo_group_join(group), "after the step of another edit the group is closed");
+        add(&mut doc);
+        assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "so this turn makes its own step too");
+        assert!(doc.undo() && doc.undo(), "the two steps after the group are undone");
+        assert_eq!(doc.project.parts.len(), 2, "the two parts of the group stay");
+        assert!(doc.undo(), "the step of the group is undone");
+        assert!(doc.project.parts.is_empty(), "one undo takes back both turns of the group");
     }
 
     #[test]

@@ -1698,7 +1698,7 @@ local function join_branches(split: integer, ids: {integer})
     for _, b in ipairs(split_now(split).branches) do
       if b.id == ids[i] then
         for _, node in ipairs(b.nodes) do
-          api.chain_move(owner(), node.split and node.split.id or node.device, {branch = into, index = 1000000})
+          api.chain_move(owner(), node.split and node.split.id or node.device, {branch = into})
         end
       end
     end
@@ -1749,33 +1749,15 @@ end
 --- The parts whose solo follows the cursor (`\S`).
 local follows: {integer: boolean} = {}
 
---- The undo steps of the solo that follows the cursor, by part: `base`,
---- the step before `\S`, and `step`, the step that `\S` and the moves of
---- its solo make together, once it is known.
-local record FollowSteps
-  base: integer
-  step: integer
-end
-local follow_steps: {integer: FollowSteps} = {}
+--- The undo group of the solo that follows the cursor, by part: `\S` and
+--- the moves of its solo are one undo step. A step of another edit closes
+--- the group, and the next move opens a new one.
+local follow_groups: {integer: integer} = {}
 
---- Make the edits of this turn join the undo step of the solo that
---- follows the cursor of `part`, so that all of `\S` is one step. A step
---- of another edit after it starts a new step.
-local function join_follow_step(part: integer)
-  local f = follow_steps[part]
-  if not f then
-    return
-  end
-  local now = api.undo_current()
-  if not f.step then
-    if now ~= f.base then
-      f.step = now
-      api.undo_join(now)
-    end
-  elseif now == f.step then
-    api.undo_join(now)
-  else
-    follow_steps[part] = {base = now}
+local function join_follow_group(part: integer)
+  local group = follow_groups[part]
+  if group and not api.undo_group_join(group) then
+    follow_groups[part] = api.undo_group_open()
   end
 end
 
@@ -1797,7 +1779,10 @@ map(
   function()
     local part = view:part_id()
     follows[part] = not follows[part] or nil
-    follow_steps[part] = follows[part] and {base = api.undo_current()} or nil
+    if follow_groups[part] then
+      api.undo_group_close(follow_groups[part])
+    end
+    follow_groups[part] = follows[part] and api.undo_group_open() or nil
     local b = cursor_branch()
     if follows[part] and b and view:places()[b.split].node.kind ~= "rack" then
       solo(b, false)
@@ -1815,7 +1800,7 @@ view.go = function(self: devices.Devices, id: integer)
   local b = cursor_branch()
   local part = view:part_id()
   if follows[part] and b and b ~= before and view:places()[b.split].node.kind ~= "rack" then
-    join_follow_step(part)
+    join_follow_group(part)
     solo(b, false)
   end
 end
