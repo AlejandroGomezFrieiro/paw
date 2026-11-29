@@ -39,6 +39,7 @@ mod words;
 mod golden;
 mod fs_api;
 mod history;
+mod tmpname;
 mod undofile;
 mod io;
 mod io_runtime;

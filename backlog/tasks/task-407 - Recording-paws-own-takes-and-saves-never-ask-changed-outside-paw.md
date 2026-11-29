@@ -1,9 +1,10 @@
 ---
 id: TASK-407
 title: 'Recording: paw''s own takes and saves never ask ''changed outside paw'''
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T07:34:00Z'
+updated_date: '2026-11-29T10:34:00Z'
 labels:
   - agent:builder
   - bug
@@ -43,3 +44,11 @@ Design to decide in the ticket: a file that paw writes over a long time (a take)
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge 2b3e67d8 (2026-11-29), set Done by tools/board-sync.sh.
+
+Merged 2b3e67d8 + 5fc68f22 (Store::root test-only) after four review rounds. Cause: the take writers and other writers wrote into the project folder with no claim. Fix: OwnWrites/OwnFile claims for every writer in paw-core, fs_api::Files and paw.api.fs_write / paw.util.write_file for the runtime, a hold during the transport, watches that follow new, removed and moved folders, media_new_path with name checks and a bounded reservation. Two lints keep the class closed: tools/ast-grep/writes (rustlint.sh) and tools/writelint.lua, each with an allow-list with reasons. Merge checks: full suite 187/187, nextest 814, clippy clean after the fix. Follow-ups: TASK-418, TASK-419.
+<!-- SECTION:NOTES:END -->

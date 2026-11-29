@@ -562,7 +562,12 @@ Run `nix flake check`, which builds paw and runs the following checks:
   rules refuse a function that only gives a constant, a
   `#[serde(default = "...")]`, a helper such as `is_zero`, `deny(warnings)` in
   the source, and a module of
-  the model that names a higher layer.
+  the model that names a higher layer. The rule of `tools/ast-grep/writes`
+  refuses a write of a file in paw-core that does not claim its path,
+  outside the files of `tools/ast-grep/writes/allowed.txt`.
+- The check of the writes of files by Lua (`tools/writelint.lua`), which
+  fails on `io.open` to write, `os.rename` or `os.remove` in the runtime
+  or an extension outside `tools/writelint-allowed.txt`.
 - `cargo machete`, which fails on a dependency that no code uses, and
   `cargo deny check bans licenses sources`, which fails on a license that
   `deny.toml` does not allow.

@@ -30,6 +30,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use super::Session;
+use super::files_watch::{OwnFile, OwnWrites};
 use super::folder::PROJECT_FILE;
 use crate::clock::Agenda;
 use crate::freeze;
@@ -804,7 +805,7 @@ impl Session {
                 same += 1;
                 continue;
             }
-            let copy = copy_into(file, &media, &mut self.sources)?;
+            let copy = copy_into(file, &media, &mut self.sources, &self.files_watch.own)?;
             have.insert(hash, copy.clone());
             copies.insert(file.clone(), copy);
         }
@@ -835,7 +836,7 @@ impl Session {
                 .with_context(|| format!("reading {}", file.display()))?;
             let copy = match by_hash.get(&hash) {
                 Some(copy) => copy.clone(),
-                None => copy_into(&file, &media, &mut self.sources)?,
+                None => copy_into(&file, &media, &mut self.sources, &self.files_watch.own)?,
             };
             by_hash.insert(hash, copy.clone());
             copies.insert(file, copy);
@@ -862,7 +863,7 @@ impl Session {
         if tidy(&file).starts_with(&dir) {
             return Ok(file);
         }
-        copy_into(&file, &dir.join("media"), &mut self.sources)
+        copy_into(&file, &dir.join("media"), &mut self.sources, &self.files_watch.own)
     }
 }
 
@@ -894,46 +895,35 @@ fn other_sound(missing: &Path, other: &Path) -> String {
 
 /// Copy `file` into `dir` under its own name, or with a number added when a
 /// different file has that name there already. A file with the same bytes
-/// there already is used. The copy is hashed as it is written.
-fn copy_into(file: &Path, dir: &Path, sources: &mut Sources) -> Result<PathBuf> {
+/// there already is used. The name of a new copy comes from `own`, which
+/// claims it; the copy is hashed as it is written, beside its place, and
+/// renamed there whole, so that a full disk leaves no half file.
+fn copy_into(file: &Path, dir: &Path, sources: &mut Sources, own: &OwnWrites) -> Result<PathBuf> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-    let ext = file
-        .extension()
-        .map(|e| format!(".{}", e.to_string_lossy()))
-        .unwrap_or_default();
+    let name = file.file_name().context("a file to copy needs a name")?.to_string_lossy().into_owned();
+    let (stem, ext) = crate::names::split_ext(&name);
     let size = std::fs::metadata(file)?.len();
-    let mut n = 1;
-    loop {
-        let name = if n == 1 {
-            format!("{stem}{ext}")
-        } else {
-            format!("{stem}-{n}{ext}")
-        };
-        let target = dir.join(name);
-        match std::fs::metadata(&target) {
-            Ok(meta) if meta.len() == size && same_bytes(file, &target, sources) => {
-                return Ok(target);
-            }
-            Ok(_) => n += 1,
-            Err(_) => {
-                // Copy beside it and rename, so that a full disk leaves no half file.
-                let tmp = dir.join(format!(".{stem}{ext}.part"));
-                let hash = copy_hashing(file, &tmp)
-                    .with_context(|| format!("copying {} to {}", file.display(), dir.display()))?;
-                std::fs::rename(&tmp, &target)
-                    .with_context(|| format!("writing {}", target.display()))?;
-                sources.wrote(&target, hash);
-                return Ok(target);
-            }
-        }
+    let same = (1..)
+        .map(|n| if n == 1 { dir.join(&name) } else { dir.join(format!("{stem}-{n}{ext}")) })
+        .map_while(|target| std::fs::metadata(&target).ok().map(|meta| (target, meta.len())))
+        .find(|(target, len)| *len == size && same_bytes(file, target, sources));
+    if let Some((target, _)) = same {
+        return Ok(target);
     }
+    let claim = own.new_file(dir, &name);
+    let target = claim.path().to_path_buf();
+    let tmp = own.begin(dir.join(format!(".{name}.part")));
+    let hash = copy_hashing(file, &tmp)
+        .with_context(|| format!("copying {} to {}", file.display(), dir.display()))?;
+    claim.rename_from(&tmp).with_context(|| format!("writing {}", target.display()))?;
+    sources.wrote(&target, hash);
+    Ok(target)
 }
 
 /// Copy `from` to `to`, hashing the bytes as they pass.
-fn copy_hashing(from: &Path, to: &Path) -> std::io::Result<SourceHash> {
+fn copy_hashing(from: &Path, to: &OwnFile) -> std::io::Result<SourceHash> {
     let mut source = std::fs::File::open(from)?;
-    let mut out = Hashing::new(std::fs::File::create(to)?);
+    let mut out = Hashing::new(to.create()?);
     std::io::copy(&mut source, &mut out)?;
     let (file, hash) = out.finish();
     file.sync_all()?;

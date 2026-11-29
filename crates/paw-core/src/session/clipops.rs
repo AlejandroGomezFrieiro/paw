@@ -13,7 +13,8 @@ use anyhow::{Context, Result, bail};
 use paw_engine::AudioData;
 use serde_json::{Value, json};
 
-use super::{RenderOpts, Session, unique_path};
+use super::files_watch::OwnFile;
+use super::{RenderOpts, Session};
 use crate::edits::AudioEdit;
 use crate::model::{Clip, ClipContent, Id, MASTER_ID};
 
@@ -95,13 +96,10 @@ impl Session {
     }
 
     /// A new file in the project's media directory, named after a clip.
-    fn new_media_file(&self, clip: &Clip, what: &str) -> Result<PathBuf> {
+    fn new_media_file(&self, clip: &Clip, what: &str) -> Result<OwnFile> {
         let dir = self.media_dir();
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-        Ok(unique_path(
-            &dir,
-            &format!("{}-{what}", super::file_safe(&clip.name)),
-        ))
+        Ok(self.files_watch.own.new_wav(&dir, &format!("{}-{what}", super::file_safe(&clip.name))))
     }
 
     /// Play an audio clip backwards: a `reverse` in its edit list (or one
@@ -249,7 +247,8 @@ impl Session {
             .find(|c| c.id == first)
             .context("no clip")?
             .clone();
-        let path = self.new_media_file(&first_clip, "glued")?;
+        let glued_file = self.new_media_file(&first_clip, "glued")?;
+        let path = glued_file.path().to_path_buf();
         let opts = RenderOpts {
             start,
             end: Some(end),

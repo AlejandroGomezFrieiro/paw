@@ -620,7 +620,11 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     crate::measure::install(lua, &api, shared)?;
     crate::tempo_api::install(lua, &api, shared)?;
     crate::luadev_api::install(lua, &api, shared)?;
-    crate::fs_api::install(lua, &api, &shared.session.borrow().dirs)?;
+    let files = {
+        let session = shared.session.borrow();
+        std::rc::Rc::new(crate::fs_api::Files::new(session.own_writes(), &session.dirs))
+    };
+    crate::fs_api::install(lua, &api, &files)?;
     crate::scene::install(lua, &api, shared)?;
 
     let loaded: Table = lua.globals().get::<Table>("package")?.get("loaded")?;

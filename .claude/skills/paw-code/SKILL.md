@@ -194,8 +194,8 @@ The hook `.githooks/pre-commit` runs at each commit, in each worktree.
 The command `git config core.hooksPath .githooks` turns it on once. It
 runs `tools/hygiene.sh`: no `*.orig` or `*.rej` file, and no id of the
 local task board. It also runs `tools/partlint.lua`,
-`tools/testlint.lua`, `tools/layers.lua` and `tools/zoomlint.lua`, and
-`tools/rustlint.sh` when that file exists.
+`tools/testlint.lua`, `tools/layers.lua`, `tools/zoomlint.lua` and
+`tools/writelint.lua`, and `tools/rustlint.sh` when that file exists.
 
 `tools/rustlint.sh` runs the ast-grep rules of `tools/ast-grep/rules` (`ast-grep scan` and
 `ast-grep test`). `nix flake check` also runs `cargo machete` (unused

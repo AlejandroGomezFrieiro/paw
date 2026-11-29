@@ -226,7 +226,7 @@ impl Session {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         }
-        crate::safe::write_file(path, serde_json::to_string(&file)?.as_bytes(), false)?;
+        self.files_watch.own.write_file(path, serde_json::to_string(&file)?.as_bytes(), false)?;
         Ok(())
     }
 
@@ -356,7 +356,7 @@ impl Session {
         let text = serde_json::to_string_pretty(&file)?;
         // Write beside the target, flush it and rename, so a crash cannot
         // leave half a file; what was there before is kept as `.bak`.
-        crate::safe::write_file(&path, text.as_bytes(), true)?;
+        self.files_watch.own.write_file(&path, text.as_bytes(), true)?;
         self.path = Some(path.clone());
         if let Some(name) = named {
             // Not an edit to undo: the saved state is the named one.

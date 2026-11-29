@@ -1,0 +1,17 @@
+id: own-writes-alias
+valid:
+  - |
+    use std::fs;
+  - |
+    use std::fs::{self, File, OpenOptions};
+  - |
+    use std::fs::read_to_string;
+invalid:
+  - |
+    use std::fs as disk;
+  - |
+    use std::fs::write;
+  - |
+    use std::fs::{read, rename};
+  - |
+    use std::fs::{self, remove_dir_all};

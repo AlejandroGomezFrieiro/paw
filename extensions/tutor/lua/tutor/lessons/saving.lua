@@ -50,7 +50,7 @@ paw does not make such a copy.]],
   at = function() paw.cursor.set_part(paw.part("Keys")) end,
   test = {
     -- The export writes into the renders folder of the practice project; the test tidies up.
-    after = function() os.remove(paw.files.here() .. "/renders/tutor-song.wav") end,
+    after = function() pcall(paw.api.fs_remove, paw.files.here() .. "/renders/tutor-song.wav") end,
   },
   steps = {
     {

@@ -1,0 +1,47 @@
+id: own-writes
+valid:
+  - |
+    fn save(own: &OwnWrites, path: &Path) -> Result<()> { own.write_file(path, b"{}", false) }
+  - |
+    fn take(file: &OwnFile) -> Result<Writer> { file.wav(48_000, WavFormat::Int16, 2) }
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn a() { std::fs::write("x.json", "{}").unwrap(); }
+    }
+  - |
+    #[test]
+    fn a_test() { std::fs::write("x.json", "{}").unwrap(); }
+  - |
+    #[cfg(test)]
+    #[expect(clippy::unwrap_used, reason = "a test")]
+    mod tests {
+        fn a() { std::fs::remove_dir_all("x").unwrap(); }
+    }
+invalid:
+  - |
+    fn save(path: &Path) { std::fs::write(path, "{}").unwrap(); }
+  - |
+    fn save(path: &Path) -> Result<()> { crate::safe::write_file(path, b"{}", false) }
+  - |
+    fn keep(a: &Path, b: &Path) { let _ = fs::rename(a, b); }
+  - |
+    fn take(path: &Path) { let _ = File::create(path); }
+  - |
+    fn drop_it(path: &Path) { let _ = std::fs::remove_file(path); }
+  - |
+    fn copy(a: &Path, b: &Path) { let _ = fs::copy(a, b); }
+  - |
+    fn link(a: &Path, b: &Path) { let _ = std::fs::hard_link(a, b); }
+  - |
+    fn empty(dir: &Path) { let _ = std::fs::remove_dir(dir); }
+  - |
+    fn all(dir: &Path) { let _ = fs::remove_dir_all(dir); }
+  - |
+    fn sound(path: &Path) { let _ = paw_engine::wav::Writer::with_channels(path, 48_000, WavFormat::Int16, 2); }
+  - |
+    fn sound(path: &Path) { let _ = wav::Writer::create(path, 48_000, WavFormat::Int16); }
+  - |
+    fn take(path: &Path) { let _ = TakeFile::create(path, 48_000, 2); }
+  - |
+    fn take(path: &Path, ring: Consumer<f32>, shared: Arc<TakeShared>) { let _ = record::spawn_writer(path, 48_000, 2, ring, shared); }

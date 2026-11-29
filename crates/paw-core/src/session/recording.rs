@@ -28,6 +28,7 @@ use paw_types::{EventKind, TempoMap};
 use rtrb::{Consumer, RingBuffer};
 
 use super::*;
+use super::files_watch::OwnFile;
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
 use crate::events::{KernelEvent as E, Record, Recorded};
@@ -108,7 +109,7 @@ struct Held {
 /// The file of one armed part with an input, and the thread that writes it.
 pub(super) struct TakeFile {
     pub part: Id,
-    pub path: PathBuf,
+    pub file: OwnFile,
     writer: JoinHandle<record::Written>,
 }
 
@@ -310,15 +311,15 @@ impl Session {
             let started = std::fs::create_dir_all(&dir)
                 .with_context(|| format!("creating {}", dir.display()))
                 .and_then(|()| {
-                    let path = unique_path(&dir, &format!("{}-take{number}", file_safe(&part.name)));
+                    let file = self.files_watch.own.new_wav(&dir, &format!("{}-take{number}", file_safe(&part.name)));
                     // Two seconds of room for the writer to fall behind by.
                     let (tx, rx) = RingBuffer::new(sample_rate as usize * channels * 2);
-                    let writer = record::spawn_writer(&path, sample_rate, channels as u16, rx, shared.clone())?;
-                    Ok((path, writer, tx))
+                    let writer = file.spawn_take(sample_rate, channels as u16, rx, shared.clone())?;
+                    Ok((file, writer, tx))
                 });
             match started {
-                Ok((path, writer, ring)) => {
-                    audio.push(TakeFile { part: part.id, path, writer });
+                Ok((file, writer, ring)) => {
+                    audio.push(TakeFile { part: part.id, file, writer });
                     captures.push(AudioCapture { first, channels, ring });
                 }
                 Err(err) => self.doc.warnings.push(format!("cannot record {}: {err:#}", part.name)),
@@ -349,7 +350,7 @@ impl Session {
         self.engine.handle.send(Msg::SetTake(Some(Box::new(capture))));
         // Where the files go and how fast they grow, for a warning when
         // the disk is nearly full; and the files, for a safety copy.
-        let files: Vec<PathBuf> = audio.iter().map(|file| file.path.clone()).collect();
+        let files: Vec<PathBuf> = audio.iter().map(|take| take.file.path().to_path_buf()).collect();
         self.rec.take = Some(Take {
             number,
             shared,
@@ -465,7 +466,8 @@ impl Session {
 
         self.checkpoint();
         let name = format!("take {}", take.number);
-        for TakeFile { part, path, writer } in std::mem::take(&mut take.audio) {
+        for TakeFile { part, file, writer } in std::mem::take(&mut take.audio) {
+            let path = file.path();
             // A writer that stopped on an error has kept what it wrote, as a
             // whole WAV file: that becomes the clip like any other.
             let frames = match writer.join() {
@@ -482,11 +484,11 @@ impl Session {
                 Err(_) => 0,
             };
             if frames == 0 || passes.is_empty() {
-                let _ = std::fs::remove_file(&path);
+                let _ = self.files_watch.own.remove(path);
                 continue;
             }
             let laid = Laid { passes: &passes, looped, punched: take.punch.is_some(), behind: take.behind.audio };
-            if let Err(err) = self.add_recorded_audio(part, &path, &name, &laid) {
+            if let Err(err) = self.add_recorded_audio(part, path, &name, &laid) {
                 self.doc.warnings
                     .push(format!("recorded {} but could not add it: {err:#}", path.display()));
             }
@@ -524,7 +526,7 @@ impl Session {
         let files: Vec<Value> = take
             .audio
             .iter()
-            .map(|file| json!({ "part": file.part, "file": file.path }))
+            .map(|take| json!({ "part": take.part, "file": take.file.path() }))
             .collect();
         json!({
             "name": format!("take {}", take.number), "start": start,
@@ -828,11 +830,11 @@ impl Session {
             }
             std::fs::create_dir_all(&media).with_context(|| format!("creating {}", media.display()))?;
             let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-            let target = unique_path(&media, &stem);
-            std::fs::hard_link(&file, &target)
-                .or_else(|_| std::fs::copy(&file, &target).map(|_| ()))
-                .with_context(|| format!("copying {} to {}", file.display(), target.display()))?;
-            moved.insert(file, target);
+            let target = self.files_watch.own.new_wav(&media, &stem);
+            self.files_watch.own.hard_link(&file, target.path())
+                .or_else(|_| self.files_watch.own.copy(&file, target.path()).map(|_| ()))
+                .with_context(|| format!("copying {} to {}", file.display(), target.path().display()))?;
+            moved.insert(file, target.path().to_path_buf());
         }
         if moved.is_empty() {
             return Ok(());

@@ -182,7 +182,7 @@ end
 
 --- A file that is deleted when the check is over.
 function Ctx:file(path)
-  self:cleanup(function() os.remove(path) end)
+  self:cleanup(function() pcall(api.fs_remove, path) end)
   return path
 end
 
@@ -236,7 +236,7 @@ local function close_scratch(run)
   if not run.shelved then return end
   api.project_unshelve()
   run.shelved = false
-  if run.copy then os.remove(run.copy) end
+  if run.copy then pcall(api.fs_remove, run.copy) end
 end
 
 -- Running ---------------------------------------------------------------------

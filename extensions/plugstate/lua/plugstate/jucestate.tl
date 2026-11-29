@@ -1002,9 +1002,7 @@ function M.write_preset(path: string, preset: M.Preset): string
     base = preset.base,
     edits = edits,
   }
-  local f = assert(io.open(path, "wb"))
-  f:write(api.json_encode(file))
-  f:close()
+  assert(paw.util.write_file(path, api.json_encode(file)))
   return path
 end
 

@@ -1,0 +1,7 @@
+# ast-grep: the writes of paw-core that can reach the project's folder.
+# tools/rustlint.sh scans them, past the files of
+# tools/ast-grep/writes/allowed.txt, and tests the examples.
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: tests

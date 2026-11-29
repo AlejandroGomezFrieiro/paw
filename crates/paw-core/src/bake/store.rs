@@ -166,8 +166,15 @@ impl Store {
         Self::new(dirs.paw_cache().join("bakes"), DEFAULT_LIMIT)
     }
 
+    #[cfg(test)]
     pub(crate) fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Remove the folder `peaks` beside the cache, where overviews were
+    /// kept before the bake cache.
+    pub(crate) fn forget_old_peaks(&self) {
+        let _ = fs::remove_dir_all(self.root.with_file_name("peaks"));
     }
 
     fn dir(&self, id: &str) -> PathBuf {

@@ -929,7 +929,7 @@ fn null_saved_and_loaded() -> Project {
     use crate::session::folder::{Home, commit, layout, read};
     let dir = tempfile::tempdir().unwrap();
     let files = layout(&null_mix(), &Value::Null, None, dir.path(), &Home::default()).unwrap();
-    commit(dir.path(), &files, None).unwrap();
+    commit(dir.path(), &files, None, &crate::session::OwnWrites::default()).unwrap();
     read(&Home::default(), dir.path()).unwrap().project
 }
 

@@ -295,7 +295,7 @@ mod tests {
 
     fn save(p: &Project, dir: &Path) -> Layout {
         let files = layout(p, &Value::Null, None, dir, &Home::default()).expect("a layout");
-        commit(dir, &files, None).expect("saved");
+        commit(dir, &files, None, &crate::session::OwnWrites::default()).expect("saved");
         files
     }
 

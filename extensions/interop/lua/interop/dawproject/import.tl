@@ -624,9 +624,7 @@ local function audio_path(file: Element, ctx: Ctx, label: string): string
   end
   pcall(api.fs_mkdir, ctx.media_dir)
   local out = ctx.media_dir .. "/" .. (path:match("([^/]+)$") or "audio.wav")
-  local f = assert(io.open(out, "wb"))
-  f:write(data)
-  f:close()
+  api.fs_write(out, data)
   ctx.extracted[path] = out
   return out
 end

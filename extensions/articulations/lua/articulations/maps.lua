@@ -436,10 +436,8 @@ M.read = read
 function M.write(path, text)
   local dir = path:match("^(.*)/[^/]*$")
   if dir then pcall(paw.api.fs_mkdir, dir) end
-  local f, err = io.open(path, "wb")
-  if not f then error("cannot write " .. path .. ": " .. tostring(err), 0) end
-  f:write(text)
-  f:close()
+  local ok, err = paw.util.write_file(path, text)
+  if not ok then error("cannot write " .. path .. ": " .. err, 0) end
   return path
 end
 

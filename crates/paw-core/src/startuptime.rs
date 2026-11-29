@@ -24,6 +24,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::session::OwnWrites;
+
 /// The first line, at the clock's start.
 pub(crate) const STARTING: &str = "--- PAW STARTING ---";
 /// The last line, after the first frame.
@@ -145,15 +147,15 @@ pub(crate) fn leave(label: &str) {
 /// # Errors
 ///
 /// When the file cannot be written.
-pub(crate) fn finish(label: &str) -> std::io::Result<bool> {
+pub(crate) fn finish(label: &str, own: &OwnWrites) -> std::io::Result<bool> {
     let now = Instant::now();
     let Some(mut recorder) = RECORDER.lock().unwrap_or_else(|e| e.into_inner()).take() else {
         return Ok(false);
     };
     recorder.event(label, now);
     recorder.event(STARTED, now);
-    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&recorder.path)?;
-    file.write_all(recorder.text.as_bytes())?;
+    let claim = own.begin(recorder.path.clone());
+    claim.append()?.write_all(recorder.text.as_bytes())?;
     Ok(true)
 }
 
