@@ -3,10 +3,10 @@ id: TASK-307
 title: >-
   Piano roll UX: the default MIDI editor, designed with golden screens (PR,
   design only)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23T16:01:00Z'
-updated_date: '2026-11-29T11:40:00Z'
+updated_date: '2026-11-29T12:05:00Z'
 labels:
   - agent:builder
 milestone: m-15
@@ -63,4 +63,6 @@ Time motions (ADR 0036 proposed, backlog/docs/designs/time-motions.md): LA a lan
 PO 2026-11-23: time motions (ADR 0036, proposed; backlog/docs/designs/time-motions.md 3.1 and 8): the piano roll's grid and cursor go to song ticks (TM3, TASK-329). Design the roll on paw.timegrid and the motion rules, and show an off-grid note in its cell in the golden screens.
 
 2026-11-29: design committed (piano-roll.md, commits 6a6c2873 and 85d68763); the owner approved it and its recommendations. Bundles TASK-421 to TASK-428.
+
+On main in merge 4efec828 (2026-11-29), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

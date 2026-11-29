@@ -3,9 +3,10 @@ id: TASK-410
 title: >-
   Stretch: the tonal mode smears an onset early, and Auto picks percussive for
   sparse transients
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T08:32:00Z'
+updated_date: '2026-11-29T12:05:00Z'
 labels:
   - agent:builder
   - bug
@@ -40,3 +41,9 @@ Found by TASK-408 (2026-11-29): the phase vocoder (tonal stretch) puts a click 3
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge ac452eea (2026-11-29), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
