@@ -280,19 +280,16 @@ impl Session {
         }
         let part = self.doc.project.owner(owner).with_context(|| format!("no {owner}"))?;
         let devices = part.devices().to_vec();
-        let (chain, ids) = (part.chain().cloned(), part.device_ids());
-        let doc = &mut self.doc;
-        let chain_now = match chain {
-            Some(chain) => (*chain).clone(),
-            None => Chain::serial(ids, &mut || NodeId::new(doc.new_id())),
-        };
-        let kinds = doc.split_kinds().clone();
+        let kinds = self.doc.split_kinds().clone();
         let registry = &self.registry;
         let plugin_name = |kind: &str| {
             registry.get(kind).map(|factory| factory.info()).filter(|info| info.format != paw_engine::DeviceFormat::Builtin).map(|info| info.name.clone())
         };
-        let inputs = apply::Inputs { now: &chain_now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: options.fresh };
-        let plan = match apply::plan(&parsed.document, &inputs, &mut || NodeId::new(doc.new_id())) {
+        let make = |now: &Chain, new_id: &mut dyn FnMut() -> NodeId| {
+            let inputs = apply::Inputs { now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: options.fresh };
+            apply::plan(&parsed.document, &inputs, new_id)
+        };
+        let plan = match self.doc.chain_plan(owner, &make) {
             Ok(plan) => plan,
             Err(error) => {
                 report.message = format!("{error:#}: nothing changed");
@@ -309,7 +306,7 @@ impl Session {
             report.message = format!("would apply: {}", plan.changes.join(", "));
             return Ok(report);
         }
-        self.doc.chain_replace(owner, plan)?;
+        self.doc.chain_apply_plan(owner, &make)?;
         report.applied = true;
         report.rev = rev_of(&self.chain_document(owner, &schema)?).unwrap_or_default();
         report.message = format!("applied: {}", report.changes.join(", "));

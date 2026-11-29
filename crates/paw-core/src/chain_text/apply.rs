@@ -164,15 +164,18 @@ impl Planner<'_, '_> {
                 values.entry(key.clone()).or_insert(*value);
             }
         }
-        if values != old.params {
-            let say = |key: &str, value: Option<&f64>| {
-                let model = value.copied().or_else(|| param_default(param(params, key))).unwrap_or_default();
-                value_text(&of_number(param(params, key), model))
-            };
-            let keys: std::collections::BTreeSet<&String> = values.keys().chain(old.params.keys()).collect();
-            for key in keys.into_iter().filter(|key| values.get(*key) != old.params.get(*key)) {
-                self.changes.push(format!("changed #{id} {key} {} to {}", say(key, old.params.get(key)), say(key, values.get(key))));
+        let value = |map: &BTreeMap<String, f64>, key: &str| map.get(key).copied().or_else(|| param_default(param(params, key)));
+        let say = |value: Option<f64>, key: &str| value_text(&of_number(param(params, key), value.unwrap_or_default()));
+        let keys: std::collections::BTreeSet<&String> = values.keys().chain(old.params.keys()).collect();
+        let mut changed = false;
+        for key in keys {
+            let (before, after) = (value(&old.params, key), value(&values, key));
+            if before != after {
+                changed = true;
+                self.changes.push(format!("changed #{id} {key} {} to {}", say(before, key), say(after, key)));
             }
+        }
+        if changed {
             self.params.push((id, values));
         }
         Ok(DeviceId::new(id))
@@ -357,10 +360,16 @@ fn zone(text: &str) -> Option<Zone> {
     (zone.low <= zone.high && zone.high <= 127).then_some(zone)
 }
 
-/// The default of a number parameter of a device, in its unit.
+/// The default of a parameter of a device as the number that the device
+/// keeps: in its unit, the step of a choice, 0 or 1 for a switch.
 fn param_default(param: Option<&Param>) -> Option<f64> {
     match &param?.value {
         chain_syntax::ParamValue::Number { default, .. } => *default,
+        chain_syntax::ParamValue::Switch { default } => default.map(|on| if on { 1.0 } else { 0.0 }),
+        chain_syntax::ParamValue::Choice { choices, default } => {
+            let at = choices.iter().position(|choice| Some(choice) == default.as_ref())?;
+            u32::try_from(at).ok().map(f64::from)
+        }
         _ => None,
     }
 }

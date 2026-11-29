@@ -2539,7 +2539,9 @@ local record types
 
   --- What a render wrote (`render.rs`): `gain` in dB, `loudness` in LUFS,
   --- `elapsed` and `processing` in milliseconds; `left_out` names devices
-  --- that stopped during it, and modifiers that it played unchanged.
+  --- that stopped during it, and modifiers that it played unchanged;
+  --- `invalid` holds the ids of the devices that put out NaN or infinity,
+  --- which the engine silenced.
   record RenderResult
     path: string
     frames: integer
@@ -2559,6 +2561,7 @@ local record types
     device_runs: integer
     device_sleeps: integer
     left_out: {string}
+    invalid: {integer}
   end
 
   enum RenderStage

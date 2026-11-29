@@ -11,7 +11,9 @@ local type types = require("paw.types")
 ---   gain pink -20dB = 0dB +- 1dB   the power out less the power in
 ---   peak <= -1dB                   the loudest sample out, for pink at -20 dB
 ---
---- Each render also fails on a sample that is not a number or is endless.
+--- Pink noise at -20 dB is rendered once in any case: a sample that is
+--- not a number or is endless fails the test, and so does a device that
+--- put one out.
 local record Test
   --- The result of one check: the value measured in the unit of the
   --- check, and whether it passed.
@@ -42,8 +44,8 @@ local function signal(kind: string, level: number): {number}
   local out: {number} = {}
   local seed = 22222
   local function noise(): number
-    seed = (seed * 1103515245 + 12345) % 2147483648
-    return seed / 1073741824 - 1
+    seed = (seed * 16807) % 2147483647
+    return seed / 1073741823.5 - 1
   end
   local rows: {number} = {0, 0, 0, 0, 0, 0, 0, 0}
   local sum = 0.0
@@ -141,6 +143,7 @@ local record Rendered
   peak: number
   power: number
   nonfinite: integer
+  invalid: integer
 end
 
 --- The power in dB of the left channel of a 16-bit stereo WAV file.
@@ -180,19 +183,22 @@ local function render(bench: Bench, kind: string, level: number): Rendered, stri
   local file = ("%s/%s%d.wav"):format(bench.dir, kind, math.floor(-level))
   write_wav(file, signal(kind, level))
   bench.files[#bench.files + 1] = file
-  local clip = api.clip_add(bench.part, {file = file, start = 0, length = SECONDS * 2})
+  local beats = api.tempo_beat(SECONDS)
+  local clip = api.clip_add(bench.part, {file = file, start = 0, length = beats})
   local out = ("%s/out.wav"):format(bench.dir)
   local ok, result = pcall(
     api.render,
     out,
-    {parts = {bench.part}, tap = "pre", bits = 16, dither = false, start = 0, ["end"] = SECONDS * 2, tail = 0}
+    {parts = {bench.part}, tap = "pre", bits = 16, dither = false, start = 0, ["end"] = beats, tail = 0}
   ) as (boolean, types.RenderResult)
   api.clip_remove(clip)
   bench.files[#bench.files + 1] = out
   if not ok then
     return nil, tostring(result)
   end
-  local rendered: Rendered = {peak = db(result.peak), power = power(out), nonfinite = result.nonfinite}
+  local rendered: Rendered = {
+    peak = db(result.peak), power = power(out), nonfinite = result.nonfinite, invalid = #(result.invalid or {})
+  }
   bench.renders[key] = rendered
   return rendered
 end
@@ -229,8 +235,50 @@ local function shown(value: number, unit: string): string
   return ("%.2fdB"):format(value)
 end
 
+local function failed(text: string, count: integer, message: string): Test.Result
+  return {line = 0, text = text, measured = count, unit = "", passed = false, message = message}
+end
+
+--- Measure each check of `linted` on `bench`, then render pink noise at
+--- -20 dB for the samples that are not finite.
+local function check_all(tested: Test.Tested, linted: types.ChainLinted, bench: Bench, dry: Bench)
+  for _, check in ipairs(linted.checks) do
+    local measured, unit, err = measure(bench, check, dry)
+    local result: Test.Result = {
+      line = check.line, text = check.text, measured = measured, unit = unit, passed = false, message = err
+    }
+    if measured then
+      result.passed = holds(measured, check)
+      result.message = ("%s %s (measured %s)"):format(
+        result.passed and "pass" or "FAIL", check.text, shown(measured, unit)
+      )
+    end
+    tested.results[#tested.results + 1] = result
+  end
+  local _, err = render(bench, "pink", -20)
+  if err then
+    tested.results[#tested.results + 1] = failed("render", 0, "FAIL the render of pink noise: " .. err)
+  end
+  local nonfinite, invalid = 0, 0
+  for _, rendered in pairs(bench.renders) do
+    nonfinite = nonfinite + rendered.nonfinite
+    invalid = invalid + rendered.invalid
+  end
+  if nonfinite > 0 then
+    tested.results[#tested.results + 1] = failed(
+      "finite", nonfinite, ("FAIL %d samples are not finite numbers"):format(nonfinite)
+    )
+  end
+  if invalid > 0 then
+    tested.results[#tested.results + 1] = failed(
+      "finite", invalid, "FAIL a device put out samples that are not finite numbers, and paw silenced it"
+    )
+  end
+end
+
 --- Run the checks of `text`: apply it to a new part, render the test
---- signals, and compare. The part goes again after the checks.
+--- signals, and compare. The parts and files go again after the checks,
+--- also when one fails with an error.
 function Test.run(text: string): Test.Tested
   local linted = api.chain_lint(text)
   local tested: Test.Tested = {passed = true, results = {}, diagnostics = linted.diagnostics, message = ""}
@@ -242,59 +290,45 @@ function Test.run(text: string): Test.Tested
     end
   end
   local dir = ("%s/chain-test-%d"):format(api.env().state_dir, api.env().pid)
-  api.fs_mkdir(dir)
-  local dry: Bench = {dir = dir .. "/dry", part = api.part_add({name = "chain test (dry)"}), files = {}, renders = {}}
-  api.fs_mkdir(dry.dir)
-  local bench: Bench = {dir = dir, part = api.part_add({name = "chain test"}), files = {}, renders = {}}
-  local applied = api.chain_apply({part = bench.part}, text, {fresh = true})
-  api.settle()
-  if applied.refused then
-    tested.passed = false
-    tested.message = applied.message
-  else
-    for _, check in ipairs(linted.checks) do
-      local measured, unit, err = measure(bench, check, dry)
-      local result: Test.Result = {
-        line = check.line, text = check.text, measured = measured, unit = unit, passed = false, message = err
+  local benches: {Bench} = {}
+  local ok, err = pcall(
+    function()
+      api.fs_mkdir(dir)
+      local dry: Bench = {
+        dir = dir .. "/dry", part = api.part_add({name = "chain test (dry)"}), files = {}, renders = {}
       }
-      if measured then
-        result.passed = holds(measured, check)
-        result.message = ("%s %s (measured %s)"):format(
-          result.passed and "pass" or "FAIL", check.text, shown(measured, unit)
-        )
-      end
-      tested.passed = tested.passed and result.passed
-      tested.results[#tested.results + 1] = result
-    end
-    for _, rendered in pairs(bench.renders) do
-      if rendered.nonfinite > 0 then
+      benches[#benches + 1] = dry
+      api.fs_mkdir(dry.dir)
+      local bench: Bench = {dir = dir, part = api.part_add({name = "chain test"}), files = {}, renders = {}}
+      benches[#benches + 1] = bench
+      local applied = api.chain_apply({part = bench.part}, text, {fresh = true})
+      api.settle()
+      if applied.refused then
         tested.passed = false
-        tested.results[#tested.results + 1] = {
-          line = 0,
-          text = "finite",
-          measured = rendered.nonfinite,
-          unit = "",
-          passed = false,
-          message = ("FAIL %d samples are not finite numbers"):format(rendered.nonfinite),
-        }
+        tested.message = applied.message
+        return
       end
+      check_all(tested, linted, bench, dry)
+      local fails = 0
+      for _, r in ipairs(tested.results) do
+        fails = fails + (r.passed and 0 or 1)
+      end
+      tested.passed = fails == 0
+      tested.message = fails == 0 and ("%d checks pass"):format(#tested.results)
+        or ("%d of %d checks fail"):format(fails, #tested.results)
     end
-    local failed = 0
-    for _, r in ipairs(tested.results) do
-      failed = failed + (r.passed and 0 or 1)
-    end
-    tested.message = failed == 0 and ("%d checks pass"):format(#tested.results)
-      or ("%d of %d checks fail"):format(failed, #tested.results)
-  end
-  api.part_remove(bench.part)
-  api.part_remove(dry.part)
-  for _, b in ipairs({bench, dry}) do
+  ) as (boolean, string)
+  for _, b in ipairs(benches) do
+    pcall(api.part_remove, b.part)
     for _, file in ipairs(b.files) do
       pcall(api.fs_remove, file)
     end
   end
-  pcall(api.fs_remove, dry.dir)
+  pcall(api.fs_remove, dir .. "/dry")
   pcall(api.fs_remove, dir)
+  if not ok then
+    error(err, 0)
+  end
   return tested
 end
 

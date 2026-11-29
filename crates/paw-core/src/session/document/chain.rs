@@ -8,7 +8,7 @@
 //! value) changes the rack's definition, and so each other instance.
 
 use crate::model::chain::SplitRegistry as _;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
@@ -64,14 +64,20 @@ pub(crate) struct WrapOpts {
 struct Edited<R> {
     chain: Chain,
     added: Vec<DeviceInst>,
+    /// New values of devices that stay, by device id.
+    params: Vec<(u64, BTreeMap<String, f64>)>,
     out: R,
 }
 
 impl<R> Edited<R> {
     fn of(chain: Chain, out: R) -> Self {
-        Self { chain, added: Vec::new(), out }
+        Self { chain, added: Vec::new(), params: Vec::new(), out }
     }
 }
+
+/// What makes the plan of an apply of a chain text, from the chain now
+/// and the source of new ids.
+pub(crate) type PlanFn<'a> = dyn Fn(&Chain, &mut dyn FnMut() -> NodeId) -> Result<crate::chain_text::Plan> + 'a;
 
 /// The ids of the linked racks that hold any of `ids`, or are one of them.
 fn linked_around(chain: &Chain, ids: &[NodeId]) -> BTreeSet<NodeId> {
@@ -110,7 +116,7 @@ impl Document {
         };
         let chain = self.chain_now(owner, &mut new_id)?;
         let mut linked = if structural { linked_around(&chain, touched) } else { BTreeSet::new() };
-        let Edited { chain: made, added, out } = f(&chain, &mut new_id)?;
+        let Edited { chain: made, added, params, out } = f(&chain, &mut new_id)?;
         let before: HashSet<DeviceId> = chain.devices().into_iter().collect();
         let after: HashSet<DeviceId> = made.devices().into_iter().collect();
         let gone: HashSet<u64> = before.difference(&after).map(|d| d.get()).collect();
@@ -131,6 +137,10 @@ impl Document {
                 Arc::make_mut(device).sidechain = None;
             }
             *t.chain_mut() = Some(Arc::new(made));
+            for (id, values) in params {
+                let device = t.devices_mut().iter_mut().find(|d| d.id == id).with_context(|| format!("no device {id}"))?;
+                Arc::make_mut(device).params = values;
+            }
             t.fit_chain();
             t.drop_lanes_of_gone_macros();
             for split in linked {
@@ -144,20 +154,24 @@ impl Document {
         result
     }
 
-    /// Put the chain, the new devices and the values of the devices of
-    /// `plan` (an apply of a chain text) on `owner`, in the one undo step
-    /// of the turn.
-    pub(crate) fn chain_replace(&mut self, owner: OwnerRef, plan: crate::chain_text::Plan) -> Result<()> {
-        let crate::chain_text::Plan { chain, added, params, .. } = plan;
-        self.chain_edit(owner, &[], false, |_, _| Ok(Edited { chain, added, out: () }))?;
-        if params.is_empty() {
-            return Ok(());
-        }
-        self.edit(|p| {
-            for (id, values) in params {
-                p.device_mut(id).with_context(|| format!("no device {id}"))?.params = values;
-            }
-            Ok(())
+    /// The plan of an apply of a chain text to `owner`, which `plan` makes
+    /// from the chain now: nothing changes, and no id is taken.
+    pub(crate) fn chain_plan(&self, owner: OwnerRef, plan: &PlanFn) -> Result<crate::chain_text::Plan> {
+        let mut next = self.next_id;
+        let mut new_id = || {
+            next += 1;
+            NodeId::new(next - 1)
+        };
+        let chain = self.chain_now(owner, &mut new_id)?;
+        plan(&chain, &mut new_id)
+    }
+
+    /// Apply the plan that `plan` makes from the chain now: the chain, the
+    /// new devices and the values of the devices that stay, as one edit.
+    pub(crate) fn chain_apply_plan(&mut self, owner: OwnerRef, plan: &PlanFn) -> Result<()> {
+        self.chain_edit(owner, &[], false, |now, new_id| {
+            let crate::chain_text::Plan { chain, added, params, .. } = plan(now, new_id)?;
+            Ok(Edited { chain, added, params, out: () })
         })
     }
 
@@ -429,7 +443,7 @@ impl Document {
             let (split, devices) = made;
             let id = split.id;
             let chain = edit::insert(chain, split, to)?;
-            Ok(Edited { chain, added: devices, out: id })
+            Ok(Edited { chain, added: devices, params: Vec::new(), out: id })
         })
     }
 
