@@ -601,6 +601,16 @@ test("two armed parts of one name record a take each, into two files", function(
   eq(files[1] ~= files[2], true, "two files: " .. table.concat(files, ", "))
 end)
 
+test("a clip file that paw writes into the project folder is not a change from outside", function()
+  song()
+  local dir = folder("midi2")
+  paw.project.save(dir)
+  advance(1000)
+  api.midi2_write(dir .. "/riff.midi2", { notes = { { pitch = 60, start = 0, length = 1 } }, length = 4 })
+  advance(1000)
+  eq(table.concat(api.project_changed_files(), ", "), "", "the clip file is paw's")
+end)
+
 test(":export to a MIDI 1.0 file says what it rounded and what it left out", function()
   fresh()
   local t = paw.add_part({ name = "Keys" })

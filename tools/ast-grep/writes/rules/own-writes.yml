@@ -1,0 +1,29 @@
+id: own-writes
+language: Rust
+severity: error
+message: 'A write, rename, copy or removal of a file in paw-core goes through OwnWrites (session/files_watch/own.rs) or fs_api::Files, which claim the path: else paw asks about its own file as a change from outside. A writer that never reaches the project folder (a cache, the data or state folder) goes in tools/ast-grep/writes/allowed.txt with its reason.'
+files:
+  - crates/paw-core/src/**/*.rs
+ignores:
+  - crates/paw-core/src/session/files_watch/own.rs
+  - crates/paw-core/src/fs_api.rs
+  - crates/paw-core/src/safe.rs
+  - crates/paw-core/src/**/tests.rs
+  - crates/paw-core/src/**/tests/**
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: '(^|::)(fs::(write|rename|remove_file|copy)|File::create|safe::write_file)$'
+  not:
+    inside:
+      stopBy: end
+      any:
+        - kind: mod_item
+          follows:
+            kind: attribute_item
+            regex: 'cfg\(test\)'
+        - kind: function_item
+          follows:
+            kind: attribute_item
+            regex: '^#\[(test|cfg\(test\))'

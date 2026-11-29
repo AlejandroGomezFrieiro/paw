@@ -135,6 +135,7 @@ local record api
    fs_stat: function(path: string): types.FileStat
    fs_tmpname: function(): string
    fs_trash: function(path: string): string
+   fs_write: function(path: string, data: string)
    grid_fill: function(x: number, y: number, w: number, h: number, fill?: string, style: integer | string | types.CellStyle, cx: number, cy: number, cw: number, ch: number)
    grid_image: function(key: string, x: number, y: number, w: number, h: number, cx: number, cy: number, cw: number, ch: number): boolean
    grid_keep: function(key: string, x: number, y: number, w: number, h: number, cx: number, cy: number, cw: number, ch: number)

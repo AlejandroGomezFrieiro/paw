@@ -30,7 +30,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use super::Session;
-use super::files_watch::OwnWrites;
+use super::files_watch::{OwnFile, OwnWrites};
 use super::folder::PROJECT_FILE;
 use crate::clock::Agenda;
 use crate::freeze;
@@ -896,7 +896,8 @@ fn other_sound(missing: &Path, other: &Path) -> String {
 /// Copy `file` into `dir` under its own name, or with a number added when a
 /// different file has that name there already. A file with the same bytes
 /// there already is used. The name of a new copy comes from `own`, which
-/// claims it; the copy is hashed as it is written.
+/// claims it; the copy is hashed as it is written, beside its place, and
+/// renamed there whole, so that a full disk leaves no half file.
 fn copy_into(file: &Path, dir: &Path, sources: &mut Sources, own: &OwnWrites) -> Result<PathBuf> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let name = file.file_name().context("a file to copy needs a name")?.to_string_lossy().into_owned();
@@ -911,19 +912,18 @@ fn copy_into(file: &Path, dir: &Path, sources: &mut Sources, own: &OwnWrites) ->
     }
     let claim = own.new_file(dir, &name);
     let target = claim.path().to_path_buf();
-    // Copy beside it and rename, so that a full disk leaves no half file.
-    let tmp = dir.join(format!(".{name}.part"));
+    let tmp = own.begin(dir.join(format!(".{name}.part")));
     let hash = copy_hashing(file, &tmp)
         .with_context(|| format!("copying {} to {}", file.display(), dir.display()))?;
-    std::fs::rename(&tmp, &target).with_context(|| format!("writing {}", target.display()))?;
+    claim.rename_from(&tmp).with_context(|| format!("writing {}", target.display()))?;
     sources.wrote(&target, hash);
     Ok(target)
 }
 
 /// Copy `from` to `to`, hashing the bytes as they pass.
-fn copy_hashing(from: &Path, to: &Path) -> std::io::Result<SourceHash> {
+fn copy_hashing(from: &Path, to: &OwnFile) -> std::io::Result<SourceHash> {
     let mut source = std::fs::File::open(from)?;
-    let mut out = Hashing::new(std::fs::File::create(to)?);
+    let mut out = Hashing::new(to.create()?);
     std::io::copy(&mut source, &mut out)?;
     let (file, hash) = out.finish();
     file.sync_all()?;

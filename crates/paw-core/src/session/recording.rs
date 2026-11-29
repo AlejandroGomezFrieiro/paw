@@ -461,7 +461,7 @@ impl Session {
                 Err(_) => 0,
             };
             if frames == 0 || passes.is_empty() {
-                let _ = std::fs::remove_file(path);
+                let _ = self.files_watch.own.remove(path);
                 continue;
             }
             if let Err(err) = self.add_recorded_audio(part, path, &name, &passes, looped, take.punch.is_some()) {
@@ -817,7 +817,7 @@ impl Session {
             let stem = file.file_stem().unwrap_or_default().to_string_lossy();
             let target = self.files_watch.own.new_wav(&media, &stem);
             std::fs::hard_link(&file, target.path())
-                .or_else(|_| std::fs::copy(&file, target.path()).map(|_| ()))
+                .or_else(|_| self.files_watch.own.copy(&file, target.path()).map(|_| ()))
                 .with_context(|| format!("copying {} to {}", file.display(), target.path().display()))?;
             moved.insert(file, target.path().to_path_buf());
         }

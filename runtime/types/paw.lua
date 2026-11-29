@@ -11625,6 +11625,11 @@ function paw.api.fs_tmpname() end
 ---@param path string
 function paw.api.fs_trash(path) end
 
+--- Write `data` to the file `path`, in place of what is there.
+---@param path string
+---@param data any
+function paw.api.fs_write(path, data) end
+
 --- Restyle the area `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, in
 --- `style` as `grid_text` takes it, and overwrite its characters when
 --- `fill` is given.
@@ -11973,9 +11978,11 @@ function paw.api.media_list() end
 
 function paw.api.media_missing() end
 
---- A path in the media folder for a new file named from `name`:
---- `name`, or `stem-2.ext` and so on when a file has that name or paw
---- writes one there now. The folder is made when it is missing.
+--- A path in the media folder for a new file named from `name` (a
+--- name, not a path): `name`, or `stem-2.ext` and so on when a file
+--- has that name or paw writes one there now. The folder is made when
+--- it is missing. paw keeps the path as its own until a render to it
+--- starts, or for ten minutes.
 ---@param name string
 function paw.api.media_new_path(name) end
 

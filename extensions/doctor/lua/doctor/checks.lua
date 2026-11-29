@@ -418,7 +418,7 @@ return function(M)
         local applied = clip:get().offset or 0
         local found, problem = M.round_trip(info, click_at, applied)
         clip:remove()
-        os.remove(file)
+        pcall(api.fs_remove, file)
         if not found then return "fail", problem end
         trips[#trips + 1], residuals[#residuals + 1] = found.round_trip, found.residual
         ctx:log(

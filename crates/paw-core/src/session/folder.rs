@@ -44,6 +44,7 @@ use serde_json::{Map, Value, json};
 use super::BASE64;
 use super::media::MEDIA_FILE;
 use super::project_files::{DiskFiles, MemoryFiles, ProjectFiles};
+use super::files_watch::OwnWrites;
 use crate::clipfile;
 use crate::model::{Chain, Clip, ClipContent, Control, KindData, Notes, Project, Target, Part};
 
@@ -826,7 +827,7 @@ fn unused_place(dir: &Path, rel: &Path) -> PathBuf {
 /// and then renamed over it, so a crash leaves each file old or new. Files
 /// paw wrote that the project does not use any more go to `unused/`, or are
 /// moved to where a file of the same bytes is wanted (a renamed part).
-pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf>>) -> Result<Committed> {
+pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf>>, own: &OwnWrites) -> Result<Committed> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let mut done = Committed::default();
     let before = managed_files(dir);
@@ -862,7 +863,7 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
         if !path.exists()
             && let Some(from) = by_bytes.get_mut(bytes).and_then(|list| list.pop())
         {
-            std::fs::rename(dir.join(&from), &path)
+            own.rename(&dir.join(&from), &path)
                 .with_context(|| format!("moving {} to {}", from.display(), rel.display()))?;
             gone.insert(from.clone());
             done.moved.push((from, rel.clone()));
@@ -873,8 +874,8 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
     // Each file in full on the disk beside its place before any is renamed.
     in_parallel(&staged, |(rel, bytes)| {
         use std::io::Write;
-        let tmp = tmp_of(&dir.join(rel));
-        let mut file = std::fs::File::create(&tmp)?;
+        let tmp = own.begin(tmp_of(&dir.join(rel)));
+        let mut file = tmp.create()?;
         file.write_all(bytes)?;
         file.sync_all()
     })
@@ -890,12 +891,12 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
             // The project file before is kept as `project.toml.bak`: a
             // damaged one is then put right from it (`:recover`).
             let bak = backup_of(dir);
-            let _ = std::fs::remove_file(&bak);
+            let _ = own.remove(&bak);
             if std::fs::hard_link(&path, &bak).is_err() {
-                let _ = std::fs::copy(&path, &bak);
+                let _ = own.copy(&path, &bak);
             }
         }
-        std::fs::rename(tmp_of(&path), &path)
+        own.rename(&tmp_of(&path), &path)
             .with_context(|| format!("writing {}", path.display()))?;
         done.written.push(rel.clone());
         touched_dirs.extend(path.parent().map(Path::to_path_buf));
@@ -908,7 +909,7 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
         if let Some(parent) = dir.join(&place).parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::rename(dir.join(rel), dir.join(&place))
+        own.rename(&dir.join(rel), &dir.join(&place))
             .with_context(|| format!("moving {} to {}", rel.display(), place.display()))?;
         done.unused.push(rel.clone());
         touched_dirs.extend(dir.join(&place).parent().map(Path::to_path_buf));
@@ -924,7 +925,7 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
         }
     }
     if dir.join(".gitattributes").metadata().is_err() {
-        std::fs::write(dir.join(".gitattributes"), GITATTRIBUTES)?;
+        own.write(&dir.join(".gitattributes"), GITATTRIBUTES.as_bytes())?;
         done.written.push(".gitattributes".into());
     }
     touched_dirs.insert(dir.to_path_buf());
@@ -1857,10 +1858,10 @@ impl super::Session {
         let mut written = Vec::new();
         for (name, bytes) in states {
             let path = dir.join(name);
-            crate::safe::write_file(&path, &bytes, false)?;
+            self.files_watch.own.write_file(&path, &bytes, false)?;
             written.push(path);
         }
-        crate::safe::write_file(file, &pretty(&Value::Array(devices)), false)?;
+        self.files_watch.own.write_file(file, &pretty(&Value::Array(devices)), false)?;
         written.push(file.to_path_buf());
         Ok(written)
     }
@@ -1922,7 +1923,7 @@ impl super::Session {
         let transport = serde_json::to_value(&self.transport)?;
         let mut layout = layout(&project, &transport, self.screen.as_ref(), &dir, &self.home)?;
         self.add_media_file(&mut layout, &dir);
-        let done = commit(&dir, &layout, only)?;
+        let done = commit(&dir, &layout, only, &self.files_watch.own)?;
         // Its own writes are not changes made outside paw.
         self.files_there.forget();
         for rel in &done.written {
@@ -2129,7 +2130,7 @@ mod tests {
         assert_eq!(saved[0]["to"]["body"], json!({ "a": 0, "b": 1000.0 }), "a body is JSON, not a string");
         assert_eq!(first.files[&clips.join("verse.lyrics.lrc")], b"[00:01.00]one\n[00:02.00]two");
         assert_eq!(first.clip_files[&2], first.clip_files[&3], "the halves share a data file");
-        commit(&dir, &first, None).unwrap();
+        commit(&dir, &first, None, &OwnWrites::default()).unwrap();
         // Read it back, with no kind defined anywhere: the same value, and
         // saved again as the same bytes.
         let read = read(&Home::default(), &dir).unwrap();
@@ -2144,7 +2145,7 @@ mod tests {
             panic!("a custom clip");
         };
         assert_eq!((c.version.get(), c.timeline), (2, crate::model::Timeline::Seconds));
-        assert!(commit(&dir, &again, None).unwrap().written.is_empty());
+        assert!(commit(&dir, &again, None, &OwnWrites::default()).unwrap().written.is_empty());
         // A data file that is not JSON is said with its name and the place.
         std::fs::write(dir.join(clips).join("intro.video.json"), "{\n  \"a\": }").unwrap();
         let err = format!("{:#}", read_err(&dir));
@@ -2174,7 +2175,7 @@ mod tests {
         let screen = json!({ "tabs": [{ "view": "arrange" }] });
         let dir = tempfile::tempdir().unwrap();
         let layout = layout(&song, &transport, Some(&screen), dir.path(), &Home::default()).unwrap();
-        commit(dir.path(), &layout, None).unwrap();
+        commit(dir.path(), &layout, None, &OwnWrites::default()).unwrap();
         crate::golden::settings(dir.path()).bind(|| {
             insta::assert_snapshot!(crate::golden::folder_text(dir.path()));
         });
@@ -2185,7 +2186,7 @@ mod tests {
         let dir = scratch("round");
         let p = project(3, 4);
         let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
-        commit(&dir, &layout, None).unwrap();
+        commit(&dir, &layout, None, &OwnWrites::default()).unwrap();
         let read = read(&Home::default(), &dir).unwrap();
         assert_eq!(read.project.parts.len(), 3);
         let mut named = read.project.clone();
@@ -2194,7 +2195,7 @@ mod tests {
         // The same project, the same bytes, and nothing written again.
         let again = super::layout(&read.project, &json!({}), None, &dir, &Home::default()).unwrap();
         assert_eq!(again.files, layout.files);
-        let done = commit(&dir, &again, None).unwrap();
+        let done = commit(&dir, &again, None, &OwnWrites::default()).unwrap();
         assert!(done.written.is_empty(), "{:?}", done.written);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2288,7 +2289,7 @@ mod tests {
         assert!(text.contains("[export.presets]"), "{text}");
         assert!(text.contains("mine = \"stems format=flac\""), "{text}");
         assert!(!layout.files.contains_key(Path::new("meta.json")));
-        commit(&dir, &layout, None).unwrap();
+        commit(&dir, &layout, None, &OwnWrites::default()).unwrap();
         let read = read(&Home::default(), &dir).unwrap();
         assert_eq!(read.project.export.get("presets"), Some(&presets));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2428,7 +2429,7 @@ mod tests {
         let dir = scratch("timing");
         let p = project(100, 8);
         let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
-        commit(&dir, &layout, None).unwrap();
+        commit(&dir, &layout, None, &OwnWrites::default()).unwrap();
         let text = serde_json::to_string_pretty(&p).unwrap();
         let mut folder = Vec::new();
         let mut one = Vec::new();

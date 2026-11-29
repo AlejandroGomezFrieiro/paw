@@ -179,15 +179,15 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn media_dir(_, sh, () => ()) {
             Ok(sh.session.borrow().media_dir().to_string_lossy().into_owned())
         }
-        // A path in the media folder for a new file named from `name`:
-        // `name`, or `stem-2.ext` and so on when a file has that name or paw
-        // writes one there now. The folder is made when it is missing.
+        // A path in the media folder for a new file named from `name` (a
+        // name, not a path): `name`, or `stem-2.ext` and so on when a file
+        // has that name or paw writes one there now. The folder is made when
+        // it is missing. paw keeps the path as its own until a render to it
+        // starts, or for ten minutes.
         // @return string
         fn media_new_path(_, sh, name => String) {
-            let session = sh.session.borrow();
-            let dir = session.media_dir();
-            std::fs::create_dir_all(&dir).map_err(|e| mlua::Error::runtime(format!("{}: {e}", dir.display())))?;
-            Ok(session.own_writes().free_path(&dir, &name).to_string_lossy().into_owned())
+            let path = sh.session.borrow_mut().media_new_path(&name).lua()?;
+            Ok(path.to_string_lossy().into_owned())
         }
         // The sound files of the project (session/media.rs): the files that paw
         // cannot find, links to new paths, and copies into the folder of the project.

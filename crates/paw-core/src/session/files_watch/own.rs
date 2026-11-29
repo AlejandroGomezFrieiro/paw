@@ -1,16 +1,22 @@
 //! The writes of paw itself into the folders that it watches.
 //!
-//! Each writer of paw into the project's folder gets its claim from
-//! [`OwnWrites`]: a save notes the bytes it wrote, and a writer that makes,
-//! moves or removes a file over a time (a take, a rendered file, a copy, an
-//! upload, the file manager) holds an [`OwnFile`] for each path it changes.
-//! A writer that makes a new file gets its name from
-//! [`OwnWrites::free_path`] (or [`OwnWrites::new_file`]), which skips the
-//! names on the disk and the names that other writers claim now. While an
-//! `OwnFile` lives, a change of its path is paw's; when it drops, the file
-//! as it is then is paw's. A change of such a path is never asked about.
+//! Each write, rename, copy and removal of a file by paw-core goes through
+//! this module (or `fs_api::Files`, which uses it): [`OwnWrites::write_file`],
+//! [`OwnWrites::write`], [`OwnWrites::rename`], [`OwnWrites::copy`],
+//! [`OwnWrites::remove`], and [`OwnFile::create`] for a writer that makes a
+//! file over a time (a take, a rendered file, an upload) and holds an
+//! [`OwnFile`] claim for it. A writer that makes a new file gets its name
+//! from [`OwnWrites::free_path`] (or [`OwnWrites::new_file`]), which skips
+//! the names on the disk and the names that other writers claim now. While
+//! an `OwnFile` lives, a change of its path is paw's; when it drops, the
+//! file as it is then is paw's. A change of such a path is never asked
+//! about. `tools/rustlint.sh` refuses a write elsewhere in paw-core, but for
+//! the writers outside the project folder that
+//! `tools/ast-grep/writes/allowed.txt` names.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::fs::File;
+use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -18,6 +24,11 @@ use std::time::SystemTime;
 
 use super::hash_of;
 use crate::names::{self, Scheme};
+
+/// `path` from the root, as the watch names the paths it sees.
+fn absolute(path: PathBuf) -> PathBuf {
+    std::path::absolute(&path).unwrap_or(path)
+}
 
 /// What paw left at a path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,12 +58,49 @@ impl Mark {
     }
 }
 
+/// The paths that the watch looks at: the project's folder and the files
+/// outside it that the project reads.
+struct Scope {
+    root: Option<PathBuf>,
+    outside: BTreeSet<PathBuf>,
+}
+
+impl Scope {
+    fn holds(&self, path: &Path) -> bool {
+        self.root.as_ref().is_some_and(|root| path.starts_with(root)) || self.outside.contains(path)
+    }
+}
+
 #[derive(Default)]
 struct Notes {
-    /// What paw last left at each path.
+    /// What paw last left at each path that the watch looks at.
     left: HashMap<PathBuf, Mark>,
     /// The paths that paw writes now, with the count of their writers.
     writing: HashMap<PathBuf, usize>,
+    /// What the watch looks at; `None` before a watch, when every path is
+    /// noted.
+    scope: Option<Scope>,
+}
+
+impl Notes {
+    fn note(&mut self, path: PathBuf, mark: Mark) {
+        if self.scope.as_ref().is_none_or(|scope| scope.holds(&path)) {
+            self.left.insert(path, mark);
+        }
+    }
+
+    fn free_path(&self, dir: &Path, name: &str) -> PathBuf {
+        let (stem, ext) = names::split_ext(name);
+        let taken = |n: &str| {
+            let path = dir.join(n);
+            path.symlink_metadata().is_ok() || self.writing.contains_key(&path)
+        };
+        dir.join(names::free(taken, stem, ext, Scheme::Dash))
+    }
+
+    fn claim(&mut self, path: &Path) {
+        *self.writing.entry(path.to_path_buf()).or_default() += 1;
+    }
 }
 
 /// The notes of what paw writes into the watched folders. A clone shares
@@ -68,33 +116,72 @@ impl OwnWrites {
     /// Note the bytes that paw wrote to a path, or `None` when paw moved or
     /// removed the file there.
     pub(crate) fn wrote(&self, path: PathBuf, bytes: Option<&[u8]>) {
-        self.notes().left.insert(path, Mark::Bytes(hash_of(bytes)));
+        self.notes().note(absolute(path), Mark::Bytes(hash_of(bytes)));
     }
 
     /// Claim `path` for a write that takes a time. Drop the claim after
     /// the last write, rename or removal of the file.
     pub(crate) fn begin(&self, path: PathBuf) -> OwnFile {
-        *self.notes().writing.entry(path.clone()).or_default() += 1;
+        let path = absolute(path);
+        self.notes().claim(&path);
         OwnFile { notes: self.clone(), path }
     }
 
     /// `dir/name`, or `dir/stem-2.ext` and so on when that name is taken:
     /// by a file or a link on the disk, or by a claim of another writer.
     pub(crate) fn free_path(&self, dir: &Path, name: &str) -> PathBuf {
-        let (stem, ext) = names::split_ext(name);
-        let notes = self.notes();
-        let taken = |n: &str| {
-            let path = dir.join(n);
-            path.symlink_metadata().is_ok() || notes.writing.contains_key(&path)
-        };
-        dir.join(names::free(taken, stem, ext, Scheme::Dash))
+        self.notes().free_path(dir, name)
     }
 
     /// Claim a new file in `dir` with a free name from `name`, as
     /// [`Self::free_path`] gives it.
     pub(crate) fn new_file(&self, dir: &Path, name: &str) -> OwnFile {
-        let path = self.free_path(dir, name);
-        self.begin(path)
+        let mut notes = self.notes();
+        let path = absolute(notes.free_path(dir, name));
+        notes.claim(&path);
+        drop(notes);
+        OwnFile { notes: self.clone(), path }
+    }
+
+    /// Write `bytes` to `path` as [`crate::safe::write_file`] does, with a
+    /// claim on the path and on the files it writes beside it, and note
+    /// the bytes.
+    pub(crate) fn write_file(&self, path: &Path, bytes: &[u8], keep_backup: bool) -> anyhow::Result<()> {
+        let claims: Vec<OwnFile> = std::iter::once(path.to_path_buf())
+            .chain(crate::safe::side_files(path))
+            .map(|p| self.begin(p))
+            .collect();
+        crate::safe::write_file(path, bytes, keep_backup)?;
+        drop(claims);
+        self.wrote(path.to_path_buf(), Some(bytes));
+        Ok(())
+    }
+
+    /// Write `bytes` to `path` in place, with a claim on it, and note them.
+    pub(crate) fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        let claim = self.begin(path.to_path_buf());
+        std::fs::write(path, bytes)?;
+        drop(claim);
+        self.wrote(path.to_path_buf(), Some(bytes));
+        Ok(())
+    }
+
+    /// Rename `from` to `to`, with a claim on both.
+    pub(crate) fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        let _claims = (self.begin(from.to_path_buf()), self.begin(to.to_path_buf()));
+        std::fs::rename(from, to)
+    }
+
+    /// Copy the file `from` to `to`, with a claim on `to`.
+    pub(crate) fn copy(&self, from: &Path, to: &Path) -> io::Result<u64> {
+        let _claim = self.begin(to.to_path_buf());
+        std::fs::copy(from, to)
+    }
+
+    /// Remove the file `path`, with a claim on it.
+    pub(crate) fn remove(&self, path: &Path) -> io::Result<()> {
+        let _claim = self.begin(path.to_path_buf());
+        std::fs::remove_file(path)
     }
 
     /// Claim a new sound file `dir/stem.wav`, or `dir/stem-2.wav` and so on.
@@ -102,10 +189,14 @@ impl OwnWrites {
         self.new_file(dir, &format!("{stem}.wav"))
     }
 
-    /// Forget what paw left at the paths that `keep` does not take: the
-    /// notes of a project that is not open any more.
-    pub(crate) fn keep_only(&self, keep: impl Fn(&Path) -> bool) {
-        self.notes().left.retain(|path, _| keep(path));
+    /// Note from now on only what paw leaves in the folder `root` and at
+    /// the paths of `outside`: what the watch looks at. The notes of other
+    /// paths (a project that is not open any more) are forgotten.
+    pub(crate) fn watch(&self, root: Option<PathBuf>, outside: BTreeSet<PathBuf>) {
+        let mut notes = self.notes();
+        let scope = Scope { root, outside };
+        notes.left.retain(|path, _| scope.holds(path));
+        notes.scope = Some(scope);
     }
 
     /// Whether the change of `path` is paw's own: paw writes it now, or it
@@ -139,6 +230,29 @@ impl OwnFile {
     pub(crate) fn path(&self) -> &Path {
         &self.path
     }
+
+    /// Write `bytes` to the file of this claim, in place.
+    pub(crate) fn write(&self, bytes: &[u8]) -> io::Result<()> {
+        std::fs::write(&self.path, bytes)
+    }
+
+    /// Make the file, empty, for the writes of this claim.
+    pub(crate) fn create(&self) -> io::Result<File> {
+        File::create(&self.path)
+    }
+
+    /// Put the file of the claim `from` at this claim's path.
+    pub(crate) fn rename_from(&self, from: &OwnFile) -> io::Result<()> {
+        std::fs::rename(&from.path, &self.path)
+    }
+
+    /// Remove the file of this claim; nothing there is no error.
+    pub(crate) fn remove(&self) -> io::Result<()> {
+        match std::fs::remove_file(&self.path) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+            _ => Ok(()),
+        }
+    }
 }
 
 impl Drop for OwnFile {
@@ -151,7 +265,7 @@ impl Drop for OwnFile {
                 notes.writing.remove(&self.path);
             }
         }
-        notes.left.insert(self.path.clone(), mark);
+        notes.note(self.path.clone(), mark);
     }
 }
 

@@ -36,6 +36,10 @@ use crate::model::{ClipContent, Project, Part};
 /// Changes that come closer together than this are one burst.
 const SETTLE: Duration = Duration::from_millis(300);
 
+/// How long a path that `media_new_path` gave out stays paw's when no
+/// render takes it: a render can wait in the queue behind another.
+const RESERVED: Duration = Duration::from_secs(600);
+
 /// A hash of a file's bytes, or of its absence.
 pub(super) fn hash_of(bytes: Option<&[u8]>) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -45,6 +49,10 @@ pub(super) fn hash_of(bytes: Option<&[u8]>) -> u64 {
     }
     h.finish()
 }
+
+/// What a test runs between the watch of a new folder and its listing.
+#[cfg(test)]
+type BeforeListing = Box<dyn FnMut(&Path)>;
 
 pub(super) struct FileWatch {
     fd: Option<OwnedFd>,
@@ -63,6 +71,13 @@ pub(super) struct FileWatch {
     held: BTreeSet<PathBuf>,
     /// Files changed outside paw that are not acted on yet.
     pub changed: BTreeSet<PathBuf>,
+    /// New files that [`super::Session::media_new_path`] gave out, until a
+    /// render takes them or [`RESERVED`] after.
+    reserved: Vec<(OwnFile, ScheduleTime)>,
+    /// Runs in [`Self::follow_new_folder`] between the watch of a folder
+    /// and its listing: a test makes a folder there.
+    #[cfg(test)]
+    before_listing: Option<BeforeListing>,
     /// Wakes the loop when the descriptor can be read.
     pub doorbell: Doorbell,
 }
@@ -80,6 +95,9 @@ impl Default for FileWatch {
             last: ScheduleTime::ZERO,
             held: BTreeSet::new(),
             changed: BTreeSet::new(),
+            reserved: Vec::new(),
+            #[cfg(test)]
+            before_listing: None,
             doorbell: Doorbell::default(),
         }
     }
@@ -167,6 +185,10 @@ impl FileWatch {
     /// each file there counts as a change.
     fn follow_new_folder(&mut self, dir: &Path, now: ScheduleTime) {
         self.add_watch(dir.to_path_buf());
+        #[cfg(test)]
+        if let Some(hook) = &mut self.before_listing {
+            hook(dir);
+        }
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
         };
@@ -249,6 +271,7 @@ impl FileWatch {
         remade: impl Fn(&Path) -> bool,
     ) -> (bool, Option<Vec<PathBuf>>) {
         let read = self.read_events(now);
+        self.reserved.retain(|(_, at)| now < *at + RESERVED);
         self.settle(now, remade);
         if !may_ask || self.held.is_empty() {
             return (read, None);
@@ -450,11 +473,8 @@ impl super::Session {
         }
         if self.files_watch.root != root {
             self.files_watch.pending.clear();
-            let new_root = root.clone();
-            self.files_watch
-                .own
-                .keep_only(|path| new_root.as_ref().is_some_and(|r| path.starts_with(r)) || outside.contains(path));
         }
+        self.files_watch.own.watch(root.clone(), outside.clone());
         self.files_watch.root = root;
         self.files_watch.outside = outside;
         self.files_watch.held.clear();
@@ -480,6 +500,28 @@ impl super::Session {
             self.doc.emit(E::FilesChanged(FilesChanged { paths: names }));
         }
         read
+    }
+
+    /// A path in the media folder for a new file named from `name`, which
+    /// stays paw's until a render to it starts or for [`RESERVED`]. `name`
+    /// is a file's name, not a path.
+    pub(crate) fn media_new_path(&mut self, name: &str) -> Result<PathBuf> {
+        let plain = !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\']);
+        if !plain {
+            bail!("a new media file needs a file name, not \"{name}\": no folder, no `/` or `\\`, not `.` or `..`");
+        }
+        let dir = self.media_dir();
+        std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+        let file = self.files_watch.own.new_file(&dir, name);
+        let path = file.path().to_path_buf();
+        self.files_watch.reserved.push((file, self.now));
+        Ok(path)
+    }
+
+    /// A render to `path` starts: it holds its own claim, so the path that
+    /// `media_new_path` gave out for it is not kept any more.
+    pub(super) fn render_takes(&mut self, path: &Path) {
+        self.files_watch.reserved.retain(|(file, _)| file.path() != path);
     }
 
     /// The notes of what paw writes into the project's folder, for a writer
@@ -738,6 +780,28 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_made_between_the_watch_of_a_new_folder_and_its_listing_is_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut watch = watch_without_media(dir.path());
+        let media = dir.path().join("media");
+        let (late, file) = (media.join("late"), media.join("late/kick.wav"));
+        let made = file.clone();
+        watch.before_listing = Some(Box::new(move |folder: &Path| {
+            if folder.ends_with("media") && !made.exists() {
+                std::fs::create_dir(made.parent().unwrap()).unwrap();
+                std::fs::write(&made, b"RIFF").unwrap();
+            }
+        }));
+        std::fs::create_dir(&media).unwrap();
+        reported(&mut watch, ScheduleTime::ZERO, true);
+        assert!(watch.by_dir.contains_key(&late), "the folder made in the gap is watched");
+        let after = late.join("snare.wav");
+        std::fs::write(&after, b"RIFF").unwrap();
+        reported(&mut watch, ScheduleTime::ZERO, true);
+        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), vec![file, after]);
+    }
+
+    #[test]
     fn a_new_unused_folder_is_not_followed() {
         let dir = tempfile::tempdir().unwrap();
         let mut watch = watch(dir.path());
@@ -828,6 +892,34 @@ mod tests {
         assert_eq!(session.files_watch.waiting(), 0, "the change of the last project is dropped");
         assert_eq!(settled(&mut session), Vec::<PathBuf>::new());
         assert!(!session.files_watch.own.is_own(&first.join(PROJECT_FILE)), "the notes of the last project are gone");
+    }
+
+    #[test]
+    fn a_new_media_path_needs_a_plain_name_and_stays_paws_for_a_time() {
+        let home = tempfile::tempdir().unwrap();
+        let mut session = session(home.path());
+        for bad in ["", ".", "..", "../up.wav", "drums/kick.wav", "drums\\kick.wav", "/abs.wav"] {
+            let err = session.media_new_path(bad).map(|_| ()).unwrap_err().to_string();
+            assert!(err.contains("needs a file name"), "{bad:?}: {err}");
+        }
+        let first = session.media_new_path("bounce.wav").unwrap();
+        assert_eq!(first.file_name().unwrap(), "bounce.wav");
+        assert_ne!(session.media_new_path("bounce.wav").unwrap(), first, "a path given out is kept");
+        session.set_now(session.now + RESERVED + LATER);
+        session.poll_file_changes();
+        assert_eq!(session.media_new_path("bounce.wav").unwrap(), first, "and let go when no render took it");
+    }
+
+    #[test]
+    fn a_checkpoint_written_and_deleted_is_not_reported() {
+        let home = tempfile::tempdir().unwrap();
+        let (mut session, _) = saved_with(home.path(), &home.path().join("elsewhere/drums.wav"));
+        let written = session.checkpoint_write("verse", None).unwrap();
+        let file = PathBuf::from(written["file"].as_str().unwrap());
+        assert!(file.is_file(), "the checkpoint is in the folder");
+        assert_eq!(settled(&mut session), Vec::<PathBuf>::new(), "written");
+        session.checkpoint_delete(&file.file_name().unwrap().to_string_lossy()).unwrap();
+        assert_eq!(settled(&mut session), Vec::<PathBuf>::new(), "deleted");
     }
 
     #[test]

@@ -17,7 +17,16 @@
 #   thread: the engine counts, and the kernel logs the counts.
 #
 # It also tests the comment rules of tools/ast-grep/comments, which
-# tools/comment-hook.py runs on each edit of an agent.
+# tools/comment-hook.py runs on each edit of an agent, and scans the rule
+# of tools/ast-grep/writes:
+#
+# - own-writes: no `std::fs::write`, `fs::rename`, `File::create`,
+#   `fs::remove_file`, `fs::copy` or `safe::write_file` in paw-core
+#   outside OwnWrites (session/files_watch/own.rs), fs_api.rs, safe.rs and
+#   the tests. A write there claims its path, so that paw does not ask
+#   about its own file as a change from outside. The files that write only
+#   outside a project folder are in tools/ast-grep/writes/allowed.txt, each
+#   with its reason.
 #
 # The lints of clippy (casts, unwrap, long functions) are in
 # [workspace.lints.clippy] of Cargo.toml, and `cargo clippy -- -D warnings`
@@ -32,4 +41,16 @@ fi
 ast-grep test --skip-snapshot-tests > /dev/null || exec ast-grep test --skip-snapshot-tests
 comments=tools/ast-grep/comments/sgconfig.yml
 ast-grep test -c "$comments" --skip-snapshot-tests > /dev/null || exec ast-grep test -c "$comments" --skip-snapshot-tests
+writes=tools/ast-grep/writes/sgconfig.yml
+ast-grep test -c "$writes" --skip-snapshot-tests > /dev/null || exec ast-grep test -c "$writes" --skip-snapshot-tests
+set --
+while read -r file reason; do
+  case "$file" in '' | '#'*) continue ;; esac
+  if [ -z "$reason" ]; then
+    echo "rustlint: $file in tools/ast-grep/writes/allowed.txt has no reason" >&2
+    exit 1
+  fi
+  set -- "$@" --globs "!$file"
+done < tools/ast-grep/writes/allowed.txt
+ast-grep scan -c "$writes" "$@" crates/paw-core/src || exit 1
 ast-grep scan crates extensions tests/harness

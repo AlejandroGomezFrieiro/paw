@@ -475,7 +475,9 @@
     # axis (runtime/lua/paw/axis.tl) and tools/zoomlint-allowed.txt.
     # tools/gridlint.lua: no such code does grid arithmetic of its own,
     # outside the grid of time (runtime/lua/paw/timegrid.tl) and
-    # tools/gridlint-allowed.txt.
+    # tools/gridlint-allowed.txt. tools/writelint.lua: no such code writes,
+    # renames or removes a file by Lua outside tools/writelint-allowed.txt;
+    # the kernel's functions claim the paths that they change.
     zoomLint = pkgs:
       pkgs.runCommand "paw-zoomlint" {
         src = nixpkgs.lib.fileset.toSource {
@@ -485,13 +487,15 @@
             ./tools/zoomlint-allowed.txt
             ./tools/gridlint.lua
             ./tools/gridlint-allowed.txt
+            ./tools/writelint.lua
+            ./tools/writelint-allowed.txt
             ./runtime
             ./extensions
           ];
         };
         nativeBuildInputs = [pkgs.luajit pkgs.findutils];
       } ''
-        cd $src && luajit tools/zoomlint.lua && luajit tools/gridlint.lua
+        cd $src && luajit tools/zoomlint.lua && luajit tools/gridlint.lua && luajit tools/writelint.lua
         touch $out
       '';
 

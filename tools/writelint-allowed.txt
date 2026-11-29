@@ -1,0 +1,47 @@
+# The files of the runtime and of the extensions that write, rename or
+# remove a file with Lua's own io.open or os.rename and os.remove, each
+# with its reason (tools/writelint.lua): what it writes never reaches the
+# files of a project folder that the watch counts (its .json, .toml,
+# .midi2 and .state files and media/). The list only gets shorter:
+# `<file> <count> <reason>`.
+extensions/articulations/lua/articulations/maps.lua 1 the articulation maps of the user, in the config folder
+extensions/doctor/lua/doctor/report.lua 2 the report of :doctor, in the state folder
+extensions/interop/lua/interop/dawproject/export.tl 1 a .dawproject file where the user exports it, a kind that the watch does not count
+extensions/interop/lua/interop/rpp/format.tl 2 an .rpp file where the user exports it, a kind that the watch does not count
+extensions/interop/tools/reaper-dump.lua 2 a tool of the developers, run inside REAPER
+extensions/notation/lua/notation/export.lua 1 a score where the user exports it (.ly, .musicxml, .abc), a kind that the watch does not count
+extensions/notation/lua/notation/files.lua 1 a score where the user exports it, a kind that the watch does not count
+extensions/notation/lua/notation/operators.lua 2 a temporary file of an external filter, in the temporary folder
+extensions/notation/lua/notation/part_keys.lua 1 a score where the user exports it (.musicxml, .mxl), a kind that the watch does not count
+extensions/plugstate/lua/plugstate/jucestate.tl 1 the state of a plugin in its own folder of presets, outside the project
+extensions/plugstate/lua/plugstate/soundshed.tl 1 a model of Soundshed in its own folder, outside the project
+extensions/plugstate/lua/plugstate/tone3000_api.tl 4 a model that TONE3000 sends, in the cache
+extensions/plugstate/lua/plugstate/tone3000_auth.tl 2 the sign-in of TONE3000, in the state folder
+extensions/projdiff/lua/projdiff/init.lua 2 a temporary copy of a merged project file, in the temporary folder
+extensions/templates/lua/templates/init.lua 2 the templates of the user, in the config folder
+extensions/tutor/lua/tutor/lessons/extensions.lua 1 the .rpp file that a lesson exports, a kind that the watch does not count
+extensions/tutor/lua/tutor/lessons/saving.lua 1 the .wav that a lesson renders to renders/, outside media/
+extensions/tutor/lua/tutor/store.lua 2 the progress of the tutor, in the state folder
+extensions/tutor/make-docs.lua 1 a tool of the developers that writes the pages of the course
+extensions/utau/lua/utau/engine.lua 2 the log of the engine, in its own temporary folder
+extensions/utau/lua/utau/export.lua 2 the input of the engine, in its own temporary folder
+extensions/utau/lua/utau/import.lua 1 the output of the engine, in its own temporary folder
+extensions/utau/lua/utau/singer_presets.lua 2 the presets of the singers, in the data folder
+extensions/utau/lua/utau/voices.lua 4 the voices and auditions of the engine, in the cache
+extensions/vinput/lua/vinput/init.lua 1 the settings of the virtual input, in the state folder
+extensions/vinput/lua/vinput/run.lua 2 the logs of the virtual input, in the state folder
+runtime/lua/paw/autosave.lua 2 the autosave files, in the state folder
+runtime/lua/paw/export.tl 1 the hidden file of a mix that is rendered for its gain, which the watch skips
+runtime/lua/paw/frontend/dialogs.tl 2 the layout of the window, in the state folder
+runtime/lua/paw/fx.lua 2 the presets of devices, in the config folder
+runtime/lua/paw/lang.tl 2 the compiled Teal, in the cache
+runtime/lua/paw/layout.tl 2 the saved layouts, in the state folder
+runtime/lua/paw/loading.tl 1 what is remembered of a project's plugins, in the state folder
+runtime/lua/paw/lsp/init.tl 4 the files that a language server reads, in the temporary folder
+runtime/lua/paw/midifile.tl 1 a .mid file where the user exports it, a kind that the watch does not count
+runtime/lua/paw/profile.tl 1 the report of the profiler where the user asks for it
+runtime/lua/paw/recent.tl 2 the list of recent projects, in the state folder
+runtime/lua/paw/scope.tl 1 the held renders of the scope, in the data folder
+runtime/lua/paw/shada.tl 2 the shared data of the sessions, in the state folder
+runtime/lua/paw/step.tl 2 the step controls, in the state folder
+runtime/lua/paw/views/files.lua 2 the record of a file in the trash, and an empty folder that an undo removes: the watch counts no folder

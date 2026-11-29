@@ -1,0 +1,14 @@
+# The files of paw-core that write, rename, copy or remove files without
+# OwnWrites (rule own-writes, tools/rustlint.sh), each with its reason: it
+# writes only outside a project folder. The list only gets shorter:
+# `<file> <reason>`.
+crates/paw-core/src/audio.rs the remembered audio settings, $XDG_STATE_HOME/paw/audio.json
+crates/paw-core/src/bake/store.rs the bake cache, $XDG_CACHE_HOME/paw/bakes
+crates/paw-core/src/io.rs the socket files of the listeners of extensions, in the runtime folder
+crates/paw-core/src/logging/file.rs the log files, $XDG_STATE_HOME/paw
+crates/paw-core/src/media/index.rs the media index of this machine, $XDG_STATE_HOME/paw/media-index
+crates/paw-core/src/peaks.rs the waveform overviews, in an entry of the bake cache
+crates/paw-core/src/rpc.rs the control socket, in the runtime folder
+crates/paw-core/src/session/panic.rs the recovery file after a panic, $XDG_STATE_HOME/paw/recovery
+crates/paw-core/src/tls.rs the certificate and key of the instance, $XDG_STATE_HOME/paw/tls
+crates/paw-core/src/undofile.rs the undo file of a project, $XDG_STATE_HOME/paw/projects/<project>/undo

@@ -14,6 +14,17 @@ pub(crate) fn backup_path(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// The files that [`write_file`] writes beside `path`: its temporary file,
+/// the backup and the backup's temporary file.
+pub(crate) fn side_files(path: &Path) -> [PathBuf; 3] {
+    let with = |suffix: &str| {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        PathBuf::from(name)
+    };
+    [with(".tmp"), with(".bak"), with(".bak.tmp")]
+}
+
 /// Write `bytes` to `path` so that at every moment `path` holds either all of
 /// the old contents or all of the new: write a temporary file beside it,
 /// flush it to the disk, rename it over `path` and flush the directory.

@@ -40,7 +40,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::encode::{self, Lossy, Quality};
-use super::files_watch::OwnFile;
+use super::files_watch::{OwnFile, OwnWrites};
 use super::tags::{self, Cover, Tags};
 use super::statelanes::{self, Settle, Stop};
 use super::{Dither, RenderOpts, Session, block_json, check_sample_rate, settle_plugins};
@@ -421,6 +421,8 @@ impl Drop for Ended {
 struct Plan {
     format: Format,
     path: PathBuf,
+    /// The claims of the files that the render writes.
+    own: OwnWrites,
     sample_rate: u32,
     bits: u16,
     channels: Channels,
@@ -569,6 +571,7 @@ impl Session {
         let (ask, asks) = std::sync::mpsc::channel();
         let (answers, answered) = std::sync::mpsc::channel();
         let plan = Plan {
+            own: self.files_watch.own.clone(),
             stops: stops.iter().map(|s| s.frame).collect(),
             ask,
             answered,
@@ -607,8 +610,10 @@ impl Session {
         #[expect(clippy::disallowed_methods, reason = "the seconds that a render took are a measure of work")]
         let started = Instant::now();
         let file = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        let claim = self.files_watch.own.begin(file.clone());
+        self.render_takes(&file);
         self.render_job = Some(Job {
-            file: self.files_watch.own.begin(file),
+            file: claim,
             started,
             progress,
             thread: Some(thread),
@@ -966,24 +971,24 @@ fn bypass_master(project: &mut Project) {
 /// What the render's thread does: play the engine through, write the file
 /// under a temporary name, and give it its name when it is complete.
 fn run(engine: Engine, plan: Plan) -> Result<Value> {
-    let part = partial(&plan.path, "part");
-    let raw = partial(&plan.path, "raw");
+    let part = plan.own.begin(partial(&plan.path, "part"));
+    let raw = plan.own.begin(partial(&plan.path, "raw"));
     let result = match &plan.encode {
         None => write(engine, &plan, &part, &raw).and_then(|info| {
             if plan.format == Format::Wav {
-                tags::write_wav(&part, &plan.tags).context("tagging the file")?;
+                tags::write_wav(part.path(), &plan.tags).context("tagging the file")?;
             }
             Ok(info)
         }),
         Some(encode) => {
             // The mix goes to a WAV beside the file, which ffmpeg then
             // encodes into the part; the WAV goes either way.
-            let wav = partial(&plan.path, "wav.part");
-            let metadata = partial(&plan.path, "meta");
-            let cover_file = partial(
+            let wav = plan.own.begin(partial(&plan.path, "wav.part"));
+            let metadata = plan.own.begin(partial(&plan.path, "meta"));
+            let cover_file = plan.own.begin(partial(
                 &plan.path,
                 &format!("cover.{}", plan.cover.as_ref().map_or("png", Cover::extension)),
-            );
+            ));
             let result = write(engine, &plan, &wav, &raw).and_then(|info| {
                 plan.progress.encoding.store(true, Ordering::Relaxed);
                 plan.progress.set(0.0);
@@ -992,8 +997,8 @@ fn run(engine: Engine, plan: Plan) -> Result<Value> {
                     &encode::Job {
                         format: encode.format,
                         program: &encode.program,
-                        input: &wav,
-                        output: &part,
+                        input: wav.path(),
+                        output: part.path(),
                         rate: plan.sample_rate,
                         seconds,
                         tags: &plan.tags,
@@ -1009,9 +1014,9 @@ fn run(engine: Engine, plan: Plan) -> Result<Value> {
                 plan.progress.set(1.0);
                 Ok(info)
             });
-            let _ = std::fs::remove_file(&wav);
-            let _ = std::fs::remove_file(&metadata);
-            let _ = std::fs::remove_file(&cover_file);
+            let _ = wav.remove();
+            let _ = metadata.remove();
+            let _ = cover_file.remove();
             result.map(|mut info| {
                 info["bits"] = Value::Null;
                 info["quality"] = json!(format!("{:?}", encode.quality).to_lowercase());
@@ -1020,15 +1025,16 @@ fn run(engine: Engine, plan: Plan) -> Result<Value> {
             })
         }
     };
-    let _ = std::fs::remove_file(&raw);
+    let _ = raw.remove();
     match result {
         Ok(info) => {
-            std::fs::rename(&part, &plan.path)
+            plan.own
+                .rename(part.path(), &plan.path)
                 .with_context(|| format!("writing {}", plan.path.display()))?;
             Ok(info)
         }
         Err(err) => {
-            let _ = std::fs::remove_file(&part);
+            let _ = part.remove();
             Err(err)
         }
     }
@@ -1153,14 +1159,14 @@ fn wait_for_state(plan: &Plan, at: usize) -> Result<()> {
     }
 }
 
-fn write(engine: Engine, plan: &Plan, part: &Path, raw: &Path) -> Result<Value> {
+fn write(engine: Engine, plan: &Plan, part: &OwnFile, raw: &OwnFile) -> Result<Value> {
     let normalizing = plan.peak.is_some() || plan.loudness.is_some();
     // `channels=auto` knows the channels of the file only at the end, as
     // normalizing knows its gain only at the end.
     let (pass, gain, channels) = if normalizing || plan.channels == Channels::Auto {
         // Play it all into a raw file, measuring, then encode from there.
         let mut out = BufWriter::new(
-            File::create(raw).with_context(|| format!("creating {}", raw.display()))?,
+            raw.create().with_context(|| format!("creating {}", raw.path().display()))?,
         );
         let pass = play(
             engine,
@@ -1197,7 +1203,7 @@ fn write(engine: Engine, plan: &Plan, part: &Path, raw: &Path) -> Result<Value> 
         };
         let mut encoder = Encoder::create(plan, channels, part)?;
         let mut input =
-            BufReader::new(File::open(raw).with_context(|| format!("reading {}", raw.display()))?);
+            BufReader::new(File::open(raw.path()).with_context(|| format!("reading {}", raw.path().display()))?);
         input.seek(SeekFrom::Start(0))?;
         let mut bytes = [0u8; 8];
         for i in 0..plan.frames {
@@ -1261,7 +1267,8 @@ enum Out {
 impl Encoder {
     /// A file of `channels` (1 or 2): a mono file takes the left side of
     /// each frame, which the render made the same as the right.
-    fn create(plan: &Plan, channels: u16, path: &Path) -> Result<Self> {
+    fn create(plan: &Plan, channels: u16, file: &OwnFile) -> Result<Self> {
+        let path = file.path();
         let out = match plan.format {
             Format::Wav | Format::Mp3 | Format::Vorbis | Format::Opus => Out::Wav(
                 wav::WavFormat::from_bits(plan.bits)
@@ -1271,7 +1278,7 @@ impl Encoder {
                     })
                     .with_context(|| format!("creating {}", path.display()))?,
             ),
-            Format::Flac => Out::Flac(Box::new(Flac::create(path, plan, channels)?)),
+            Format::Flac => Out::Flac(Box::new(Flac::create(file, plan, channels)?)),
         };
         Ok(Self {
             out,
@@ -1324,7 +1331,7 @@ struct Flac {
 const FLAC_BLOCK: usize = 4096;
 
 impl Flac {
-    fn create(path: &Path, plan: &Plan, channels: u16) -> Result<Self> {
+    fn create(file: &OwnFile, plan: &Plan, channels: u16) -> Result<Self> {
         use flacenc::error::Verify;
         let channels = usize::from(channels);
         let bits = plan.bits as usize;
@@ -1358,7 +1365,7 @@ impl Flac {
         if let Some(cover) = &plan.cover {
             block(6, &cover.picture_block())?;
         }
-        let file = File::create(path).with_context(|| format!("creating {}", path.display()))?;
+        let file = file.create().with_context(|| format!("creating {}", file.path().display()))?;
         let mut flac = Self {
             file: BufWriter::new(file),
             config,

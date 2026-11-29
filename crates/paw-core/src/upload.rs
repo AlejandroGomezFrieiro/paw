@@ -18,7 +18,7 @@ use base64::Engine;
 use serde_json::{Value, json};
 
 use crate::rpc::ClientId;
-use crate::session::OwnWrites;
+use crate::session::{OwnFile, OwnWrites};
 
 /// The largest file taken: more than any sound file a project holds.
 const MAX_SIZE: u64 = 8 << 30;
@@ -27,7 +27,7 @@ struct Upload {
     client: ClientId,
     file: std::fs::File,
     /// Where it is written, and the name it takes when whole.
-    part: PathBuf,
+    part: OwnFile,
     path: PathBuf,
     size: u64,
     written: u64,
@@ -67,8 +67,8 @@ impl Uploads {
                 std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
                 let path = own.free_path(dir, &name);
                 self.next += 1;
-                let part = dir.join(format!(".{name}.{}-{}.part", std::process::id(), self.next));
-                let file = std::fs::File::create(&part).with_context(|| format!("writing {}", part.display()))?;
+                let part = own.begin(dir.join(format!(".{name}.{}-{}.part", std::process::id(), self.next)));
+                let file = part.create().with_context(|| format!("writing {}", part.path().display()))?;
                 self.open.insert(self.next, Upload { client, file, part, path, size, written: 0 });
                 Ok(json!(self.next))
             }
@@ -81,11 +81,11 @@ impl Uploads {
                 if upload.written + bytes.len() as u64 > upload.size {
                     let gone = self.open.remove(&id);
                     if let Some(gone) = gone {
-                        let _ = std::fs::remove_file(&gone.part);
+                        let _ = gone.part.remove();
                     }
                     bail!("more was sent than the file's size");
                 }
-                upload.file.write_all(&bytes).with_context(|| format!("writing {}", upload.part.display()))?;
+                upload.file.write_all(&bytes).with_context(|| format!("writing {}", upload.part.path().display()))?;
                 upload.written += bytes.len() as u64;
                 Ok(json!(upload.written))
             }
@@ -96,20 +96,20 @@ impl Uploads {
                 }
                 let mut upload = self.open.remove(&id).context("no such upload")?;
                 if upload.written != upload.size {
-                    let _ = std::fs::remove_file(&upload.part);
+                    let _ = upload.part.remove();
                     bail!("{} of {} bytes arrived", upload.written, upload.size);
                 }
                 upload.file.flush()?;
                 // Taken now if another upload got there first.
                 let file = own.new_file(upload.path.parent().unwrap_or(dir), &upload.path.file_name().expect("an upload has a file name").to_string_lossy());
                 let path = file.path().to_path_buf();
-                std::fs::rename(&upload.part, &path).with_context(|| format!("keeping {}", path.display()))?;
+                file.rename_from(&upload.part).with_context(|| format!("keeping {}", path.display()))?;
                 Ok(json!(path.to_string_lossy()))
             }
             "file.abort" => {
                 let id = id_of(&params[0])?;
                 if let Some(upload) = self.open.remove(&id).filter(|u| u.client == client) {
-                    let _ = std::fs::remove_file(&upload.part);
+                    let _ = upload.part.remove();
                 }
                 Ok(Value::Null)
             }
@@ -121,7 +121,7 @@ impl Uploads {
     pub(crate) fn closed(&mut self, client: ClientId) {
         self.open.retain(|_, upload| {
             if upload.client == client {
-                let _ = std::fs::remove_file(&upload.part);
+                let _ = upload.part.remove();
             }
             upload.client != client
         });

@@ -10,14 +10,14 @@ fi
 # A worktree on an older base has no reformat check yet.
 [ ! -x tools/reformat-check.sh ] || tools/reformat-check.sh || exit 1
 if command -v luajit > /dev/null; then
-  for lint in partlint testlint layers zoomlint; do
+  for lint in partlint testlint layers zoomlint writelint; do
     out=$(luajit "tools/$lint.lua" 2>&1) || {
       echo "$out"
       exit 1
     }
   done
 else
-  echo "pre-commit: no luajit outside the dev shell; partlint, testlint, layers and zoomlint did not run" >&2
+  echo "pre-commit: no luajit outside the dev shell; partlint, testlint, layers, zoomlint and writelint did not run" >&2
 fi
 if [ -x tools/rustlint.sh ]; then
   tools/rustlint.sh > /dev/null || exec tools/rustlint.sh

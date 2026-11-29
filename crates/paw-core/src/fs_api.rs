@@ -65,8 +65,18 @@ impl Files {
         fs::OpenOptions::new().write(true).create_new(true).open(path).map(|_| ())
     }
 
-    /// Move `from` to `to`; see [`relocate`].
+    /// Write `bytes` to the file `path`, in place of what is there.
+    pub(crate) fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        self.own.write(path, bytes)
+    }
+
+    /// Move `from` to `to`; see [`relocate`]. The paths are claimed only
+    /// for a move that can be made.
     pub(crate) fn relocate(&self, from: &Path, to: &Path) -> Result<(), String> {
+        from.symlink_metadata().map_err(|e| format!("{}: {e}", from.display()))?;
+        if to.symlink_metadata().is_ok() {
+            return Err(format!("{} is there already", to.display()));
+        }
         let _claims = self.claims(from, &[from, to]);
         relocate(from, to)
     }
@@ -81,10 +91,15 @@ impl Files {
         copy_tree(from, to).map_err(|e| format!("{}: {e}", from.display()))
     }
 
-    /// Put a file or directory in the trash; returns where it is now.
+    /// Put a file or directory in the trash; returns where it is now. The
+    /// paths are claimed only when there is a file and a trash.
     pub(crate) fn trash(&self, path: &Path) -> Result<PathBuf, String> {
+        path.symlink_metadata().map_err(|e| format!("{}: {e}", path.display()))?;
+        let Some(root) = self.trash.as_deref() else {
+            return Err("there is no trash: no home directory".into());
+        };
         let _claims = self.claims(path, &[path]);
-        trash(path, self.trash.as_deref())
+        trash(path, Some(root))
     }
 
     /// Remove a file, or a directory with all it holds; nothing there is
@@ -294,6 +309,17 @@ pub(crate) fn install(lua: &Lua, api: &Table, files: &Rc<Files>) -> mlua::Result
         "fs_create",
         lua.create_function(guarded!("fs_create", move |_, path: String| {
             f.create(Path::new(&path)).map_err(|e| fail(format!("{path}: {e}")))
+        }))?,
+    )?;
+    let f = Rc::clone(files);
+    // Write `data` to the file `path`, in place of what is there.
+    // @param path string
+    // @param data string
+    // @return nil
+    api.set(
+        "fs_write",
+        lua.create_function(guarded!("fs_write", move |_, (path, data): (String, mlua::LuaString)| {
+            f.write(Path::new(&path), &data.as_bytes()).map_err(|e| fail(format!("{path}: {e}")))
         }))?,
     )?;
     let f = Rc::clone(files);

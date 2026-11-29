@@ -1,0 +1,25 @@
+id: own-writes
+valid:
+  - |
+    fn save(own: &OwnWrites, path: &Path) -> Result<()> { own.write_file(path, b"{}", false) }
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn a() { std::fs::write("x.json", "{}").unwrap(); }
+    }
+  - |
+    #[test]
+    fn a_test() { std::fs::write("x.json", "{}").unwrap(); }
+invalid:
+  - |
+    fn save(path: &Path) { std::fs::write(path, "{}").unwrap(); }
+  - |
+    fn save(path: &Path) -> Result<()> { crate::safe::write_file(path, b"{}", false) }
+  - |
+    fn keep(a: &Path, b: &Path) { let _ = fs::rename(a, b); }
+  - |
+    fn take(path: &Path) { let _ = File::create(path); }
+  - |
+    fn drop_it(path: &Path) { let _ = std::fs::remove_file(path); }
+  - |
+    fn copy(a: &Path, b: &Path) { let _ = fs::copy(a, b); }
