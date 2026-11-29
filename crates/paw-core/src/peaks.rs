@@ -244,7 +244,9 @@ pub(crate) fn peaks_in(
 mod tests {
     use super::*;
     use crate::bake::Store;
-    use crate::sync::AudioCache;
+    use crate::sync::{Ask, AudioCache};
+
+    const ASK: Ask = Ask { now: crate::clock::ScheduleTime::ZERO, rate: 48_000 };
 
     #[test]
     fn an_overview_is_kept_by_the_bytes_of_the_file_wherever_it_is() {
@@ -263,7 +265,7 @@ mod tests {
         let store = Store::new(dir.path().join("bakes"), crate::bake::store::DEFAULT_LIMIT);
         let entries = || store.tidy(&Default::default()).kept;
         let source = SourceHash::of_file(&wav).unwrap();
-        let first = AudioCache::with_bakes(store.clone()).peaks(&wav, Some(source), 0.0, 4.0, 100).unwrap();
+        let first = AudioCache::with_bakes(store.clone()).peaks(&wav, Some(source), 0.0, 4.0, 100, ASK).unwrap();
         assert!((first[50][1] - 0.5).abs() < 0.01, "{:?}", first[50]);
         let one = entries();
         assert!(one > 0, "one overview is kept");
@@ -278,7 +280,7 @@ mod tests {
         let moved = dir.path().join("moved").join("tone.wav");
         std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
         std::fs::rename(&wav, &moved).unwrap();
-        let again = AudioCache::with_bakes(store.clone()).peaks(&moved, Some(source), 0.0, 4.0, 100).unwrap();
+        let again = AudioCache::with_bakes(store.clone()).peaks(&moved, Some(source), 0.0, 4.0, 100, ASK).unwrap();
         assert!((again[50][1] - 0.25).abs() < 0.01, "drawn from the entry: {:?}", again[50]);
         assert_eq!(entries(), one, "no second entry");
     }
@@ -296,14 +298,14 @@ mod tests {
         w.finish().unwrap();
         let store = Store::new(dir.path().join("bakes"), crate::bake::store::DEFAULT_LIMIT);
         let source = SourceHash::of_file(&wav).unwrap();
-        AudioCache::with_bakes(store.clone()).peaks(&wav, Some(source), 0.0, 1.0, 10).unwrap();
+        AudioCache::with_bakes(store.clone()).peaks(&wav, Some(source), 0.0, 1.0, 10, ASK).unwrap();
         std::fs::remove_file(&wav).unwrap();
         let mut cache = AudioCache::with_bakes(store);
         let cut = [Span::whole((0.0, 0.01)), Span { from: 0.01, to: 0.0105, width: 0.01 }];
-        let drawn = cache.peaks_in(&wav, Some(source), &cut).expect("the overview alone, though the file is gone").expect("a short file");
+        let drawn = cache.peaks_in(&wav, Some(source), &cut, ASK).expect("the overview alone, though the file is gone").expect("a short file");
         assert!(drawn.iter().all(|p| (p[1] - 0.5).abs() < 0.01), "{drawn:?}");
         let narrow = [Span::whole((0.01, 0.0105))];
-        assert!(cache.peaks_in(&wav, Some(source), &narrow).is_err(), "a point under a block needs the samples");
+        assert!(cache.peaks_in(&wav, Some(source), &narrow, ASK).is_err(), "a point under a block needs the samples");
     }
 
     /// Silence of `frames` frames with one loud frame at `at`.

@@ -16,11 +16,7 @@ local M = { kinds = { "part", "group", "fx" } }
 
 local titles = { part = "part", group = "group of parts", fx = "device chain" }
 
-function M.dir()
-  local dir = paw.opt.templates_dir
-  if dir and dir ~= "" then return dir end
-  return paw.store.user_dir()
-end
+function M.dir() return paw.store.user_dir() end
 
 local function file_name(name)
   local text = tostring(name or ""):gsub('[/\\:%*%?"<>|%c]', "_"):gsub("^%s+", ""):gsub("%s+$", "")

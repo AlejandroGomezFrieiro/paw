@@ -68,9 +68,18 @@ The hash is the hash of [What a file is](#what-a-file-is). Until paw knows the h
 
 ## Long files
 
+paw decodes a sound file on a thread of its own when the file has more than 8 megabytes of decoded sound (about 22 seconds of stereo at 48 kHz), or when its header does not tell how long it is (an MP3 file with no length in its header, for example). No key waits for this decode. paw converts the file there too, and makes its waveform overview.
+
+- Until the decode ends, a clip of the file plays silence and shows a flat waveform.
+- When the decode ends, paw builds the clip again, and the clip plays and draws its file.
+- A clip that you add before the decode ends takes its length from the header of the file. When the header gives no length, paw guesses the length from the size of the file. If the decode finds another length, paw corrects each clip that plays to the end of the file. The correction is part of the last undo step, which is most often the step that added the clip.
+- A render waits for the decodes at its own sample rate, so it is the same to the bit.
+
+paw decodes a shorter file at once, when a clip first needs it.
+
 A file whose decoded sound is larger than `paw.opt.media_stream` megabytes (64, which is about three minutes of stereo at 48 kHz) does not stay in memory.
 
-- paw decodes the file one time into files in `~/.cache/paw/media` (and converts it there, if its rate is not the rate of the engine), and paw maps these files into memory.
+- paw writes the decoded sound into files in `~/.cache/paw/media` (converted there, if its rate is not the rate of the engine), and paw maps these files into memory.
 - The engine reads them as any other samples, and the system reads the pages from the disk and releases them when memory is low.
 - The kernel asks for the next seconds before the playhead (and before the loop start), so the audio thread does not wait for the disk.
 - paw keeps the decoded sound between runs, by the identity of the file, so a recording of one hour opens immediately the second time.
@@ -78,8 +87,6 @@ A file whose decoded sound is larger than `paw.opt.media_stream` megabytes (64, 
 - `paw.media.list()` tells for each file if it is `on_disk`.
 - `paw.opt.media_stream = 0` keeps all files in memory.
 - Renders read the same files, and are the same to the bit.
-
-paw decodes a file of more than 8 megabytes of decoded sound (about 22 seconds of stereo at 48 kHz) on a thread of its own, so that a key never waits for the decode. It converts the file there too, and makes its waveform overview. Until the decode ends, the clip plays silence and shows a flat waveform. Then paw builds the clip again, and it plays and draws its file. A render waits for the decode, so it is the same to the bit. paw decodes a shorter file at once, when a clip first needs it.
 
 ## Fades
 

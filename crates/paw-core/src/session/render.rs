@@ -540,7 +540,9 @@ impl Session {
     }
 
     /// Start rendering `project`, which need not be the session's: a glue
-    /// renders a few clips of it.
+    /// renders a few clips of it. It waits first for the decodes of long
+    /// files at the render's rate, then for the versions of stretched
+    /// clips, which are made from the decoded files.
     pub(super) fn render_snapshot(
         &mut self,
         mut project: Project,
@@ -551,9 +553,6 @@ impl Session {
         select_render_parts(&mut project, opts)?;
         let project = &project;
         let (sample_rate, frames) = self.render_extent(project, opts, format, bits)?;
-        // Long files are decoded apart, and stretched clips play versions
-        // made apart: wait for those too, the decodes first, as a stretch
-        // is made from the decoded file.
         self.await_decodes(project, sample_rate, Duration::from_secs(120))?;
         self.await_stretches(project, sample_rate, Duration::from_secs(120))?;
         check_render_target(opts, path)?;

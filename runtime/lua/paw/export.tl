@@ -105,6 +105,9 @@ local record Found
   origin: string
   text: string
   preset: Preset
+  --- Why the file of the preset cannot be used, when it cannot. Then `text`
+  --- and `preset` are nil. Only `inspect` gives such a preset.
+  broken: string
 end
 
 --- The gain of a set of files that play at the same time with
@@ -831,9 +834,12 @@ local function preset_value(t: store.Template): PresetValue
   if not text then
     error(string.format("the preset %s cannot be read: %s", where, err), 0)
   end
-  local ok, decoded = pcall(api.json_decode, text) as (boolean, {string: PresetValue})
+  local decoded, reason = api.json_decode(text) as ({string: PresetValue}, string)
+  if decoded == nil and reason ~= nil then
+    error(string.format("the preset %s is not JSON: %s", where, tostring(reason)), 0)
+  end
   local value: PresetValue
-  if ok and type(decoded) == "table" then
+  if type(decoded) == "table" then
     value = decoded.data
   end
   if value is string or value is Preset then
@@ -863,6 +869,22 @@ function M.find(name: string, after?: Source): Found
     found.preset = value
   end
   return found
+end
+
+--- Like `M.find`, but a file that cannot be used gives a preset with
+--- `broken` set, so that a list can show it with the other presets.
+local function inspect(name: string, after?: Source): Found
+  local ok, found = pcall(M.find, name, after) as (boolean, Found)
+  if ok then
+    return found
+  end
+  local t = store.find("export", name, "json", after)
+  local message = tostring(found)
+  local from, to = message:find(t.path or "", 1, true)
+  if from then
+    message = message:sub(1, from - 1) .. t.kind .. "/" .. t.file .. message:sub(to + 1)
+  end
+  return {name = name, source = t.layer, origin = t.origin, broken = message}
 end
 
 --- The names of the presets, in order.
@@ -2133,7 +2155,9 @@ commands.define(
 
 --- A preset in a few words: its words, its list, or what it is for.
 local function describe(found: Found): string
-  if found.text then
+  if found.broken then
+    return "BROKEN: " .. found.broken
+  elseif found.text then
     return found.text
   elseif is_list(found) then
     local lines: {string} = {}
@@ -2179,7 +2203,7 @@ local function save_preset(name: string, replace: boolean)
   end
   local text = unparse(kept)
   store.write("export", name .. ".json", preset_file(name, text))
-  local under = M.find(name, "project")
+  local under = inspect(name, "project")
   paw.notify(
     string.format("%s the preset %s in the project: %s", replace and "replaced" or "saved", name, text)
       .. (under and string.format("; it comes before the %s preset %s", under.origin, name) or "")
@@ -2193,7 +2217,7 @@ local function presets_in_order(): {Found}, integer
   local found: {Found} = {}
   local width = 0
   for _, name in ipairs(M.preset_names()) do
-    found[#found + 1] = M.find(name)
+    found[#found + 1] = inspect(name)
     width = math.max(width, api.str_width(name))
   end
   local order: {Source: integer} = {}
@@ -2217,7 +2241,7 @@ end
 --- The line of a preset in a list: its name, where it comes from, and its
 --- words, and the preset of the same name that it hides.
 local function preset_row(f: Found, width: integer): string
-  local under = M.find(f.name, f.source)
+  local under = inspect(f.name, f.source)
   return string.format(
     "%s%s  %-8s  %s%s",
     f.name,
@@ -2226,6 +2250,16 @@ local function preset_row(f: Found, width: integer): string
     describe(f),
     under and string.format(" (before the %s one)", under.origin) or ""
   )
+end
+
+--- The rows that a line takes in a page of `width` columns: the rows after
+--- the first are indented by two.
+local function rows_of(text: string, width: integer): integer
+  local cells = api.str_width(text)
+  if cells <= width then
+    return 1
+  end
+  return 1 + math.ceil((cells - width) / (width - 2))
 end
 
 --- Show the presets in a float, with where each comes from.
@@ -2242,7 +2276,13 @@ local function show_presets()
     widest = math.max(widest, api.str_width(row))
   end
   lines[#lines + 1] = {text = footer, style = "Dim"}
-  paw.ui.page("Export presets", lines, {width = math.min(math.max(widest, 64) + 4, 120), height = #lines + 2})
+  local box = math.min(math.max(widest, 64) + 4, 120)
+  local inner = math.min(box, (api.ui_size())) - 4
+  local rows = 0
+  for _, line in ipairs(lines) do
+    rows = rows + rows_of(line is string and line or line.text, inner)
+  end
+  paw.ui.page("Export presets", lines, {width = box, height = rows + 2})
 end
 
 for _, bang in ipairs({"", "!"}) do

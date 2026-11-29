@@ -24,6 +24,16 @@ local function order()
   return table.concat(out, " ")
 end
 
+test("templates: the extension keeps its files in the user folder of the store", function()
+  fresh()
+  local t = load()
+  local dir = T.scratch .. "/templates-elsewhere"
+  T.after(function() paw.opt.templates_dir = T.scratch .. "/templates" end)
+  paw.opt.templates_dir = dir
+  eq(t.dir(), dir, "the extension follows the option")
+  eq(paw.store.user_dir(), dir, "and the store keeps the same folder")
+end)
+
 test("templates: a part comes back with its devices and settings, in another project", function()
   fresh()
   load()

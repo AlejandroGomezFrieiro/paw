@@ -154,7 +154,8 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // Keep `bytes` as the file `path` of the project (see `section_get`),
         // or take the file away with nil, as one undo step. paw writes it at
         // the next save, and keeps it as it is when the extension that wrote
-        // it is not loaded.
+        // it is not loaded. It refuses a path that is the folder of another
+        // file, or that has a file as its folder.
         // @param bytes? string
         // @return nil
         fn section_set(_, sh, (path, bytes) => (String, Option<BString>)) {

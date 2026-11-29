@@ -580,6 +580,155 @@ test("a file changed outside paw while a take records is asked about once, after
   eq(prompt(), "", "asked once")
 end)
 
+--- A WAV file of half a second at a steady `level`, written as an editor
+--- writes it: beside the path, then renamed over it.
+local function steady(path, level)
+  local samples = {}
+  for i = 1, 24000 do
+    samples[i] = level
+  end
+  T.write_wav(path .. ".swp", samples)
+  os.rename(path .. ".swp", path)
+end
+
+--- The loudest point of the waveform of the clip `id`.
+local function loudest(id)
+  local top = 0
+  for _, point in ipairs(api.clip_peaks(id, 8)) do
+    top = math.max(top, point[2])
+  end
+  return top
+end
+
+--- What paw said since the message `from`, as one text.
+local function said_since(from)
+  local out = {}
+  for i = from + 1, #paw.ui.messages do
+    out[#out + 1] = paw.ui.messages[i].text
+  end
+  return table.concat(out, " | ")
+end
+
+--- A project folder whose clip plays `stems/kick.wav` at 0.25, relinked
+--- there from `media/kick.wav` and saved, with its waveform made. Gives
+--- the folder, the part and the clip.
+local function stems_project()
+  fresh()
+  local dir = folder("stems")
+  os.execute("mkdir -p '" .. dir .. "/media' '" .. dir .. "/stems' '" .. dir .. "/bounces'")
+  local drums = api.part_add({ name = "Drums" })
+  steady(dir .. "/media/kick.wav", 0.25)
+  local clip = api.clip_add(drums, { file = dir .. "/media/kick.wav", start = 0, length = 1 })
+  paw.project.save(dir)
+  steady(dir .. "/stems/kick.wav", 0.25)
+  advance(1000)
+  T.keys(":media.relink " .. dir .. "/media/kick.wav " .. dir .. "/stems/kick.wav<CR>")
+  eq(api.clip_get(clip).file, dir .. "/stems/kick.wav", "relinked")
+  T.keys(":w<CR>")
+  advance(1000)
+  eq(table.concat(api.project_changed_files(), ", "), "", "the relink and the save change no file")
+  T.until_(function() return loudest(clip) > 0.2 end, "the waveform of the old sound")
+  return dir, drums, clip
+end
+
+local READ_AGAIN = "stems/kick.wav changed outside paw: read again"
+
+--- How loud the engine plays the part `id`: its level in the first block
+--- that sounds, as the song plays from its start.
+local function engine_level(id)
+  local part
+  for _, p in ipairs(paw.parts()) do
+    if p.id == id then part = p end
+  end
+  paw.transport.position = 0
+  paw.transport.play()
+  local heard = 0
+  T.until_(function()
+    heard = T.level(part)
+    return heard > 0.1
+  end, "the engine to play the part")
+  T.stop()
+  return heard
+end
+
+test(
+  "a sound file that a clip plays from outside media/ is read again without a question, and plays the new sound",
+  function()
+    local dir, drums, clip = stems_project()
+    local from = #paw.ui.messages
+    steady(dir .. "/stems/kick.wav", 0.5)
+    T.advance_until(function() return loudest(clip) > 0.4 end, "the waveform of the new sound", 3000)
+    T.keys("j")
+    eq(prompt(), "", "no question")
+    eq(said_since(from), READ_AGAIN, "said once")
+    T.near(T.render({ tail = 0, bits = 16 }).peak, 0.5, 0.002, "a render plays the new sound")
+    T.near(engine_level(drums), 0.5, 0.01, "the engine plays the new sound")
+  end
+)
+
+test("the sound file of a frozen part is read again when it changes, and the part plays the new sound", function()
+  fresh()
+  local dir = folder("frozen")
+  os.execute("mkdir -p '" .. dir .. "/stems'")
+  local bus = api.part_add({ name = "Bus" })
+  steady(dir .. "/stems/bus.wav", 0.25)
+  api.part_set(bus, { meta = { frozen = { file = dir .. "/stems/bus.wav" } } })
+  paw.project.save(dir)
+  advance(1000)
+  T.near(engine_level(bus), 0.25, 0.01, "the engine plays the frozen file")
+  local from = #paw.ui.messages
+  steady(dir .. "/stems/bus.wav", 0.5)
+  T.advance_until(function() return said_since(from) ~= "" end, "paw to read the file again", 3000)
+  eq(said_since(from), "stems/bus.wav changed outside paw: read again", "said once")
+  T.near(engine_level(bus), 0.5, 0.01, "the engine plays the new sound")
+end)
+
+test("a sound file changed while the song plays is read again once, after the transport stops", function()
+  local dir, _, clip = stems_project()
+  local from = #paw.ui.messages
+  T.keys("<leader><Space>")
+  T.until_(function() return paw.transport.playing end, "the song to play")
+  steady(dir .. "/stems/kick.wav", 0.5)
+  advance(1000)
+  eq(said_since(from), "", "nothing said while the song plays")
+  eq(loudest(clip) < 0.3, true, "the old sound while the song plays")
+  T.keys("<leader><Space>")
+  T.advance_until(function() return loudest(clip) > 0.4 end, "the waveform of the new sound", 3000)
+  advance(1000)
+  T.keys("j")
+  eq(prompt(), "", "no question")
+  eq(said_since(from):find(READ_AGAIN, 1, true) ~= nil, true, "said: " .. said_since(from))
+  eq(select(2, said_since(from):gsub("changed outside paw", "")), 1, "said once: " .. said_since(from))
+end)
+
+test("a long sound file that changes while it is decoded is read again and plays the new sound", function()
+  fresh()
+  local dir = folder("long")
+  os.execute("mkdir -p '" .. dir .. "/stems'")
+  local drums = api.part_add({ name = "Drums" })
+  local path = T.steady_wav(dir .. "/stems/long.wav", 30, 0.25)
+  local clip = api.clip_add(drums, { file = path, start = 0 })
+  paw.project.save(dir)
+  T.steady_wav(path, 30, 0.5)
+  T.advance_until(function() return loudest(clip) > 0.4 end, "the waveform of the new sound", 3000)
+  T.near(engine_level(drums), 0.5, 0.01, "the engine plays the new sound")
+end)
+
+test("a sound file that no clip plays any more after a relink is not watched", function()
+  local dir, _, clip = stems_project()
+  steady(dir .. "/bounces/kick.wav", 0.25)
+  advance(1000)
+  T.keys(":media.relink " .. dir .. "/stems/kick.wav " .. dir .. "/bounces/kick.wav<CR>")
+  eq(api.clip_get(clip).file, dir .. "/bounces/kick.wav", "relinked away")
+  local from = #paw.ui.messages
+  steady(dir .. "/stems/kick.wav", 0.75)
+  advance(1000)
+  T.keys("j")
+  eq(prompt(), "", "no question")
+  eq(said_since(from):find("stems/kick.wav", 1, true), nil, "nothing said of the old file: " .. said_since(from))
+  eq(table.concat(api.project_changed_files(), ", "), "", "no change is seen")
+end)
+
 test("two armed parts of one name record a take each, into two files", function()
   studio_folder("twins")
   T.keys("o")

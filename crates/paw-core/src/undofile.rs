@@ -186,6 +186,11 @@ impl Store {
         self.dir.join(BLOBS).join(&hex[..2]).join(hex)
     }
 
+    /// Whether the blob `id` is in the store.
+    pub(crate) fn has(&self, id: BlobId) -> bool {
+        self.known.contains_key(&id)
+    }
+
     /// Keep `bytes` as a blob; nothing is written when it is there already.
     ///
     /// # Errors
@@ -242,6 +247,20 @@ impl Store {
     ///
     /// When a blob cannot be written.
     pub(crate) fn put_files<B: AsRef<[u8]>>(&mut self, files: &BTreeMap<PathBuf, B>) -> Result<BlobId> {
+        self.put_files_with(files, &BTreeMap::new())
+    }
+
+    /// [`Store::put_files`], with more files that are blobs of the store
+    /// already: their ids are known, so no byte is hashed again.
+    ///
+    /// # Errors
+    ///
+    /// When a blob cannot be written.
+    pub(crate) fn put_files_with<B: AsRef<[u8]>>(
+        &mut self,
+        files: &BTreeMap<PathBuf, B>,
+        blobs: &BTreeMap<PathBuf, BlobId>,
+    ) -> Result<BlobId> {
         /// A folder being put together: its files' ids and its folders.
         #[derive(Default)]
         struct Node {
@@ -259,14 +278,19 @@ impl Store {
             Ok(id)
         }
         let mut top = Node::default();
+        let mut entries: Vec<(&PathBuf, BlobId)> = Vec::with_capacity(files.len() + blobs.len());
         for (rel, bytes) in files {
+            entries.push((rel, self.put(bytes.as_ref())?));
+        }
+        entries.extend(blobs.iter().map(|(rel, id)| (rel, *id)));
+        for (rel, id) in entries {
             let mut node = &mut top;
             let mut parts: Vec<String> = rel.iter().map(|p| p.to_string_lossy().into_owned()).collect();
             let name = parts.pop().context("a file with no name")?;
             for part in parts {
                 node = node.dirs.entry(part).or_default();
             }
-            node.files.insert(name, self.put(bytes.as_ref())?);
+            node.files.insert(name, id);
         }
         put_node(self, top)
     }

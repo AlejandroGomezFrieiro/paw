@@ -28,7 +28,7 @@ use super::document::{ClipChange, check_pitch, check_ratio, check_tempo, check_w
 use super::{Change as _, ClipKind, Session};
 use crate::model::{Clip, ClipContent, Id, Project, Timebase, WarpMarker};
 use crate::peaks::{self, Span};
-use crate::sync::PlayedKey;
+use crate::sync::{Ask, PlayedKey};
 use crate::bake::Freshness;
 use crate::bake::scheduler::{Busy, Gate, Priority, Status};
 use crate::clock::Agenda;
@@ -690,7 +690,7 @@ impl Session {
         }
         let map = self.doc.project.tempo_map().clone();
         let sources = &self.sources;
-        touch_clips(&mut self.synced, |_| false, |c| {
+        super::editing::build_again(&mut self.synced, |c| {
             Key::of(c, rate, &map, sources).is_some_and(|k| finished.contains(&k) || hashed.contains(&k.file))
         });
         self.doc.dirty = true;
@@ -711,9 +711,16 @@ impl Session {
         Agenda { in_flight: u32::try_from(running).unwrap_or(u32::MAX), next_due, ..Agenda::default() }
     }
 
+    /// When a decode apart is asked for now, and the rate the engine plays
+    /// at: for the waveforms, whose decode makes what plays too.
+    pub(super) fn decode_ask(&self) -> Ask {
+        Ask { now: self.now, rate: self.engine.handle.sample_rate as u32 }
+    }
+
     /// Take in the decodes of long files that ended, and start those asked
     /// for. The clips that play a file decoded, or that could not be, are
-    /// built again: they played silence meanwhile. Gives true when a
+    /// built again: they played silence meanwhile. A clip that took a
+    /// length the decode found wrong is corrected first. Gives true when a
     /// decode ended.
     fn poll_decodes(&mut self) -> bool {
         if self.audio.decodes.is_empty() {
@@ -724,35 +731,88 @@ impl Session {
         if files.is_empty() {
             return false;
         }
-        let plays = |c: &Clip| sound_file(c).is_some_and(|f| files.contains(&f));
-        let frozen = |part: &crate::model::Part| crate::freeze::frozen_file(part).is_some_and(|f| files.contains(&f));
-        touch_clips(&mut self.synced, frozen, plays);
+        self.correct_lengths();
+        super::editing::build_again(&mut self.synced, |c| sound_file(c).is_some_and(|f| files.contains(&f)));
+        build_frozen_again(&mut self.synced, |part| crate::freeze::frozen_file(part).is_some_and(|f| files.contains(&f)));
         self.doc.dirty = true;
         self.flush();
         true
     }
 
-    /// Wait up to `limit` for the decodes of the long files that
-    /// `project` plays at `rate`, so that a render plays none of them as
-    /// silence. A short file is decoded here.
+    /// Give each clip that plays a file to its end, with the length told
+    /// before the file's decode ended (`AudioCache::length`), the length
+    /// that the decode found: a header that told too much would leave
+    /// silence at its end, and one that told too little would cut it. The
+    /// correction joins the undo step before it when nothing hangs on that
+    /// step (the clip's import, most often), and is a step of its own when
+    /// something does.
+    fn correct_lengths(&mut self) {
+        let corrections = std::mem::take(&mut self.audio.corrections);
+        if corrections.is_empty() {
+            return;
+        }
+        let map = self.doc.project.tempo_map().clone();
+        let fixes: Vec<(Id, f64)> = self
+            .doc
+            .project
+            .all_parts()
+            .flat_map(|part| part.clips.iter().chain(&part.cues))
+            .filter_map(|clip| {
+                let ClipContent::Audio { file, .. } = &clip.content else { return None };
+                let fix = corrections.iter().find(|c| c.file == *file)?;
+                let told = super::clips::beats_to_end(clip, &map, fix.told)?;
+                if (clip.length - told).abs() >= 1e-6 {
+                    return None;
+                }
+                Some((clip.id, super::clips::beats_to_end(clip, &map, fix.seconds)?))
+            })
+            .collect();
+        if fixes.is_empty() {
+            return;
+        }
+        self.checkpoint();
+        let before = self.doc.undo.history.current();
+        let fixed = self.doc.edit(|p| {
+            for (id, length) in &fixes {
+                p.clip_mut(*id).context("the clip went away")?.length = *length;
+            }
+            Ok(())
+        });
+        if let Err(err) = fixed {
+            self.doc.warnings.push(format!("{err:#}"));
+            return;
+        }
+        self.doc.undo_join(before);
+        self.checkpoint();
+    }
+
+    /// Wait up to `limit` until each sound file that `project` plays at
+    /// `rate` is decoded, or could not be, so that a render plays none of
+    /// them as silence. A short file is decoded here. A long file asks
+    /// again for its decode at `rate` each time round: a decode of it at
+    /// another rate (for the engine, say) runs first.
     #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the decodes of a render")]
     pub(super) fn await_decodes(&mut self, project: &Project, rate: u32, limit: Duration) -> Result<()> {
-        for part in project.all_parts() {
-            let clips = part.clips.iter().chain(&part.cues);
-            let files = clips.filter_map(|c| sound_file(c)).chain(crate::freeze::frozen_file(part));
-            for file in files {
-                self.audio.get(&file, rate, self.now, &mut self.doc.warnings);
-            }
-        }
+        let files: HashSet<std::path::PathBuf> = project
+            .all_parts()
+            .flat_map(|part| part.clips.iter().chain(&part.cues).filter_map(|c| sound_file(c)).chain(crate::freeze::frozen_file(part)))
+            .collect();
         let deadline = Instant::now() + limit;
-        while self.audio.decodes.making_any(|_| true) {
+        loop {
+            let mut missing = false;
+            for file in &files {
+                let played = self.audio.get(file, rate, self.now, &mut self.doc.warnings);
+                missing |= played.is_none() && !self.audio.unreadable(file);
+            }
+            if !missing {
+                return Ok(());
+            }
             if Instant::now() > deadline {
                 bail!("the long sound files are still being decoded");
             }
             self.poll_decodes();
             std::thread::sleep(Duration::from_millis(5));
         }
-        Ok(())
     }
 
     /// Wait up to `limit` for every version `project`'s clips play at
@@ -818,6 +878,7 @@ impl Session {
         let key = Key::of(clip, self.engine.handle.sample_rate as u32, &map, &self.sources);
         let source = self.sources.record(file).map(|r| r.hash);
         let tempo = self.doc.project.tempo_stamp();
+        let ask = self.decode_ask();
         let audio = &mut self.audio;
         let ready = key.as_ref().and_then(|k| audio.renders.ready(k));
         let kept = PlayedKey::of(clip, key.clone(), source, tempo, ready.is_some(), n, beats);
@@ -841,7 +902,7 @@ impl Session {
                     Span { from, to: warp.inverse(p.span.to).max(from), width }
                 })
                 .collect();
-            let Some(found) = audio.peaks_in(file, source, &in_file)? else {
+            let Some(found) = audio.peaks_in(file, source, &in_file, ask)? else {
                 return Ok(Arc::new(vec![[0.0; 3]; n]));
             };
             found
@@ -984,22 +1045,14 @@ fn sound_file(clip: &Clip) -> Option<std::path::PathBuf> {
     }
 }
 
-/// Make the clips of `synced` (the project as the engine was last told it)
-/// that `touched` takes differ from the project's, and all the clips of a
-/// part that `whole` takes: the engine builds a clip again when its copy
-/// differs from the one it last saw. Built again on the kernel thread and
-/// sent as any edit is, the clip's new regions take the place of its old
-/// ones (the preview's, say) at a block boundary. So do clips off the
-/// timeline (`session/cues.rs`).
-fn touch_clips(synced: &mut Project, whole: impl Fn(&crate::model::Part) -> bool, touched: impl Fn(&Clip) -> bool) {
+/// Make the engine build again each part of `synced` that `frozen` takes,
+/// as `editing::build_again` does a clip: a frozen part plays its file in
+/// place of its clips, and is built again when one of them differs.
+fn build_frozen_again(synced: &mut Project, frozen: impl Fn(&crate::model::Part) -> bool) {
     for part in std::iter::once(&mut synced.master).chain(synced.parts.iter_mut()) {
-        let all = whole(part);
-        if !all && !part.clips.iter().chain(&part.cues).any(|c| touched(c)) {
-            continue;
-        }
-        let part = Arc::make_mut(part);
-        for clip in part.clips.iter_mut().chain(part.cues.iter_mut()) {
-            if all || touched(clip) {
+        if frozen(part) {
+            let part = Arc::make_mut(part);
+            for clip in part.clips.iter_mut().chain(part.cues.iter_mut()) {
                 *clip = Arc::new((**clip).clone());
             }
         }
@@ -1008,9 +1061,78 @@ fn touch_clips(synced: &mut Project, whole: impl Fn(&crate::model::Part) -> bool
 
 #[cfg(test)]
 mod tests {
+    use paw_engine::Registry;
+    use paw_engine::backend::{BackendChoice, BackendOptions};
     use paw_types::TempoMap;
 
     use super::*;
+    use crate::doorbell::Waiter;
+    use crate::session::document::{ClipOpts, PartOpts};
+
+    /// A session on the null backend whose bakes ring `waiter`, and that
+    /// decodes apart each sound file, however short.
+    fn decoding_apart(waiter: &Waiter) -> Session {
+        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
+        let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
+        session.set_doorbell(waiter.doorbell().clone());
+        session.audio.decode_apart_past(0.0);
+        session
+    }
+
+    /// A clip of the sound file `file` at the start of a new part, as one
+    /// undo step.
+    fn clip_of(session: &mut Session, file: &std::path::Path) -> Id {
+        let part = session.doc.part_add(PartOpts::default()).unwrap();
+        let clip = session.clip_add(part, ClipOpts { file: Some(file.to_path_buf()), ..ClipOpts::default() }).unwrap();
+        session.checkpoint();
+        session.flush();
+        clip
+    }
+
+    #[test]
+    fn a_render_at_another_rate_than_the_engine_s_waits_for_the_decode_at_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("half.wav");
+        let mut w = paw_engine::wav::Writer::create(&wav, 44_100, paw_engine::wav::WavFormat::Int16).unwrap();
+        for _ in 0..44_100 {
+            w.write(0.5).unwrap();
+        }
+        w.finish().unwrap();
+        let waiter = Waiter::new().unwrap();
+        let mut session = decoding_apart(&waiter);
+        clip_of(&mut session, &wav);
+        let engine = session.engine.handle.sample_rate as u32;
+        let rate = if engine == 22_050 { 32_000 } else { 22_050 };
+        let project = session.doc.project.clone();
+        session.await_decodes(&project, rate, Duration::from_secs(600)).unwrap();
+        let played = session.audio.get(&wav, rate, session.now, &mut Vec::new()).expect("decoded at the render's rate");
+        assert_eq!(played.sample_rate, rate);
+    }
+
+    #[test]
+    fn a_clip_of_a_file_with_no_length_in_its_header_takes_the_decoded_length_in_the_undo_step_that_added_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mp3 = dir.path().join("stream.mp3");
+        crate::sync::an_mp3_with_no_length(&mp3);
+        let waiter = Waiter::new().unwrap();
+        let mut session = decoding_apart(&waiter);
+        let id = clip_of(&mut session, &mp3);
+        let guessed = session.doc.project.clip(id).unwrap().length;
+        let step = session.doc.undo.history.current();
+        session.poll_bakes();
+        assert!(session.audio.decodes.making_any(|_| true), "a decode runs, whose end rings");
+        waiter.wait(None).unwrap();
+        session.poll_bakes();
+        assert!(session.doc.project.clip(id).unwrap().length < guessed, "the guess was too long");
+        let seconds = session.audio.length(&mp3).unwrap();
+        let map = session.doc.project.tempo_map().clone();
+        let clip = session.doc.project.clip(id).unwrap();
+        let decoded = super::super::clips::beats_to_end(clip, &map, seconds).unwrap();
+        assert!((clip.length - decoded).abs() < 1e-9, "the decoded length: {} and {decoded}", clip.length);
+        assert_eq!(session.doc.undo.history.current(), step, "no undo step of its own");
+        assert!(session.undo());
+        assert!(session.doc.project.clip(id).is_none(), "one undo takes the clip away");
+    }
 
     fn clip(fields: serde_json::Value) -> Clip {
         let mut clip = serde_json::json!({

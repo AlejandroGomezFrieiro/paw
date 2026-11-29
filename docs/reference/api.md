@@ -2372,7 +2372,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.store.provide(kind, file, text)`: Give the template `file` of `kind` in code. From an extension, it is a template of the extension's layer, and it goes when the extension unloads; from paw, a template of the bundled layer.
 - `paw.store.read(t)`: The bytes of a template, or nil and the reason when they cannot be read.
 - `paw.store.remove(kind, file)`: Take the template `file` of `kind` out of the project, as one undo step. A save moves its file to `unused/`.
-- `paw.store.user_dir()`: The folder of the user's templates: `templates` in paw's data folder (`$XDG_DATA_HOME/paw`, else `~/.local/share/paw`).
+- `paw.store.user_dir()`: The folder of the user's templates: `paw.opt.templates_dir` when it is set, else `templates` in paw's data folder (`$XDG_DATA_HOME/paw`, else `~/.local/share/paw`).
 - `paw.store.write(kind, file, text, layer)`: Write `text` as the template `file` of `kind`, into the project (the default: one undo step, saved with the song) or into the user's folder. Gives the template.
 
 ## Module paw.stretch
@@ -3084,7 +3084,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.scope_export(opts, dir)`: Write a view as a project folder of its own at `dir`, a new or empty folder: copies of `parts` with their devices, their clips and lanes from `from` to `to` (beats of their place) from beat 0, the markers and regions inside, and the tempo and meter of the time. A route to a part outside the view is cut, and `changes` tells each cut. The song does not change. Returns what `nest_export` returns.
 - `paw.api.section_get(path)`: The bytes of a file that the project keeps for an extension or for the template store, by its path in the project folder: `ext/<name>/...` holds the files of the extension `name`, and `templates/<kind>/...` the project's templates. nil when the project has no such file.
 - `paw.api.section_list(folder)`: The paths of the files that the project keeps under the folder `folder` (`ext/<name>` or `templates/<kind>`), in order.
-- `paw.api.section_set(path, bytes)`: Keep `bytes` as the file `path` of the project (see `section_get`), or take the file away with nil, as one undo step. paw writes it at the next save, and keeps it as it is when the extension that wrote it is not loaded.
+- `paw.api.section_set(path, bytes)`: Keep `bytes` as the file `path` of the project (see `section_get`), or take the file away with nil, as one undo step. paw writes it at the next save, and keeps it as it is when the extension that wrote it is not loaded. It refuses a path that is the folder of another file, or that has a file as its folder.
 - `paw.api.settle()`: Turn the loop until nothing is ready and no work is in flight: the timers due now fire, and the loop waits for the bakes, the hashes, the plugin loads, the renders and the other work of threads and processes to end. No schedule time passes, and an idle timer is not waited for. Gives what `pending` gives then. It fails when work is still in flight after 30 seconds.
 - `paw.api.signature_remove(beat)`
 - `paw.api.signature_set(beat, num, den)`

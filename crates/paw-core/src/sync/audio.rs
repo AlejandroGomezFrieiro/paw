@@ -12,7 +12,7 @@ use paw_engine::probe::Probe;
 use paw_engine::{AudioData, DiskStore};
 
 use super::decode::{self, APART, Decode, DecodeKey, Decoded, Decodes};
-use crate::bake::scheduler::{Made, Priority};
+use crate::bake::scheduler::{Made, Priority, Status};
 use crate::bake::{self, Store};
 use crate::clock::ScheduleTime;
 use crate::media::SourceHash;
@@ -47,6 +47,13 @@ pub struct AudioCache {
     /// The header of each file asked for, when the file is decoded apart;
     /// `None` for a file decoded on the kernel thread.
     long: HashMap<PathBuf, Option<Probe>>,
+    /// The lengths in seconds that [`length`](Self::length) gave of files
+    /// decoded apart, from their headers or guessed, before their decodes
+    /// ended.
+    told: HashMap<PathBuf, f64>,
+    /// The files whose decodes found another length than the one told:
+    /// the session corrects the clips that took it.
+    pub(crate) corrections: Vec<Correction>,
     /// The size of decoded sound past which a file is decoded apart.
     apart: Apart,
     /// The work done on the kernel thread, counted, so that a test can
@@ -62,6 +69,23 @@ impl Default for Apart {
     fn default() -> Self {
         Self(APART)
     }
+}
+
+/// A file whose decode found another length than the one told of it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Correction {
+    pub file: PathBuf,
+    /// The length told, in seconds.
+    pub told: f64,
+    /// The length decoded, in seconds.
+    pub seconds: f64,
+}
+
+/// When a decode apart is asked for, and the rate that the file plays at.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Ask {
+    pub now: ScheduleTime,
+    pub rate: u32,
 }
 
 /// How many times the kernel thread decoded a file, converted one to
@@ -156,11 +180,11 @@ impl AudioCache {
         }
     }
 
-    /// A cache that decodes apart each file with more decoded sound than
+    /// Decode apart from now each file with more decoded sound than
     /// `bytes`.
     #[cfg(test)]
-    pub(crate) fn apart_past(bytes: f64) -> Self {
-        Self { apart: Apart(bytes), ..Self::default() }
+    pub(crate) fn decode_apart_past(&mut self, bytes: f64) {
+        self.apart = Apart(bytes);
     }
 
     /// Load a file, reporting why it could not be read. The kernel thread
@@ -176,22 +200,27 @@ impl AudioCache {
         loaded
     }
 
-    /// The length of a file in seconds: from its header when it is decoded
-    /// apart, so that the kernel thread does not wait for the decode.
+    /// The length of a file in seconds. A file decoded apart is not
+    /// waited for: its length comes from its header, or is guessed from
+    /// its size when the header gives none (`decode::guessed_seconds`).
+    /// When its decode finds another length, it is in
+    /// [`corrections`](Self::corrections).
     pub(crate) fn length(&mut self, path: &Path) -> anyhow::Result<f64> {
         if let Some(Some(data)) = self.files.get(path) {
             return Ok(data.seconds());
         }
-        if let Some(seconds) = self.long(path).and_then(|probe| probe.seconds) {
-            return Ok(seconds);
-        }
-        Ok(self.load(path)?.seconds())
+        let Some(probe) = self.long(path) else {
+            return Ok(self.load(path)?.seconds());
+        };
+        let seconds = probe.seconds.unwrap_or_else(|| decode::guessed_seconds(path));
+        self.told.insert(path.to_path_buf(), seconds);
+        Ok(seconds)
     }
 
-    /// The header of `path`, when its decoded sound is larger than the
-    /// limit and it is decoded apart. A file whose header cannot be read
-    /// or gives no length is decoded on the kernel thread: the decode
-    /// tells why it cannot be read, or how long it is.
+    /// The header of `path`, when the file is decoded apart: its decoded
+    /// sound is larger than the limit, or its header does not say how long
+    /// it is. A file whose header cannot be read is decoded on the kernel
+    /// thread: the decode stops at the same header, and tells why.
     fn long(&mut self, path: &Path) -> Option<Probe> {
         if let Some(known) = self.long.get(path) {
             return *known;
@@ -199,7 +228,7 @@ impl AudioCache {
         let limit = self.apart.0;
         let probe = paw_engine::probe::probe(path)
             .ok()
-            .filter(|p| p.seconds.is_some_and(|seconds| seconds * p.sample_rate as f64 * 8.0 > limit));
+            .filter(|p| p.seconds.is_none_or(|seconds| seconds * p.sample_rate as f64 * 8.0 > limit));
         self.long.insert(path.to_path_buf(), probe);
         probe
     }
@@ -209,8 +238,7 @@ impl AudioCache {
     /// is built again when it ends, and asks again), nor for a file that
     /// could not be decoded.
     fn decode_apart(&mut self, key: DecodeKey, now: ScheduleTime) {
-        let unreadable = matches!(self.files.get(&key.0), Some(None));
-        if unreadable || self.decodes.making_any(|(file, _)| *file == key.0) {
+        if self.unreadable(&key.0) || self.decodes.making_any(|(file, _)| *file == key.0) {
             return;
         }
         let decoded = self.files.get(&key.0).cloned().flatten();
@@ -218,9 +246,17 @@ impl AudioCache {
         self.decodes.ask(&key, now, || Some(Decode::bake(key.clone(), decoded, store)));
     }
 
+    /// Whether `path` could not be read: it plays nothing until it is
+    /// forgotten.
+    pub(crate) fn unreadable(&self, path: &Path) -> bool {
+        matches!(self.files.get(path), Some(None))
+    }
+
     /// Take in the decodes that ended, and start those asked for. Gives
-    /// the files that were decoded or could not be: what plays them is to
-    /// be built again.
+    /// the files that were decoded, could not be, or whose decodes were
+    /// stopped while something still wanted them: what plays them is to be
+    /// built again, which asks again for what is still missing. Only a
+    /// decode that failed makes its file unreadable.
     pub(crate) fn poll_decodes(&mut self, now: ScheduleTime) -> Vec<PathBuf> {
         let wants: HashMap<DecodeKey, Priority> =
             self.decodes.rows().map(|row| (row.key.clone(), Priority::Playing)).collect();
@@ -230,9 +266,10 @@ impl AudioCache {
         for key in finished {
             match self.decodes.take(&key) {
                 Some(Made::Decoded(decoded)) => self.keep_decoded(&key, decoded),
-                _ => {
+                _ if self.decodes.status(&key) == Status::Failed => {
                     self.files.entry(key.0.clone()).or_insert(None);
                 }
+                _ => {}
             }
             files.push(key.0);
         }
@@ -242,6 +279,11 @@ impl AudioCache {
     /// Keep what a decode made, as if the kernel thread had made it.
     fn keep_decoded(&mut self, (path, rate): &DecodeKey, decoded: Decoded) {
         let Decoded { file, playing, summary } = decoded;
+        if let Some(told) = self.told.remove(path)
+            && (told - file.seconds()).abs() * file.sample_rate as f64 >= 1.0
+        {
+            self.corrections.push(Correction { file: path.clone(), told, seconds: file.seconds() });
+        }
         if file.sample_rate != *rate {
             self.converted.insert((path.clone(), *rate), playing);
         }
@@ -251,7 +293,8 @@ impl AudioCache {
 
     /// `n` (min, max) pairs covering `seconds` of a file from `offset`.
     /// `source` is the hash of the file's bytes, when it is known. While a
-    /// long file is decoded apart, they are silent, and not kept.
+    /// long file is decoded apart, asked for by `ask`, they are silent, and
+    /// not kept.
     pub(crate) fn peaks(
         &mut self,
         path: &Path,
@@ -259,13 +302,14 @@ impl AudioCache {
         offset: f64,
         seconds: f64,
         n: usize,
+        ask: Ask,
     ) -> anyhow::Result<Arc<Vec<[f32; 3]>>> {
         let key = (path.to_path_buf(), offset.to_bits(), seconds.to_bits(), n);
         if let Some(peaks) = self.peaks.get(&key) {
             return Ok(peaks);
         }
         let spans: Vec<Span> = peaks::even(offset, offset + seconds, n).map(Span::whole).collect();
-        let Some(found) = self.peaks_in(path, source, &spans)? else {
+        let Some(found) = self.peaks_in(path, source, &spans, ask)? else {
             return Ok(Arc::new(vec![[0.0; 3]; n]));
         };
         let peaks = Arc::new(found);
@@ -277,14 +321,15 @@ impl AudioCache {
     /// [`peaks`](Self::peaks) gives them, not kept. A file not decoded yet
     /// is drawn from its overview where a point covers a block or more, and
     /// decoded only for a point that is narrower. `None` while a long file
-    /// is decoded apart for them.
+    /// is decoded apart for them, asked for by `ask`.
     pub(crate) fn peaks_in(
         &mut self,
         path: &Path,
         source: Option<SourceHash>,
         spans: &[Span],
+        ask: Ask,
     ) -> anyhow::Result<Option<Vec<[f32; 3]>>> {
-        let Some(summary) = self.summary(path, source)? else {
+        let Some(summary) = self.summary(path, source, ask)? else {
             return Ok(None);
         };
         let frames: Vec<Span> = spans.iter().map(|s| s.scaled(summary.sample_rate as f64)).collect();
@@ -297,8 +342,8 @@ impl AudioCache {
             .collect();
         let narrow: Vec<usize> = (0..frames.len()).filter(|&i| !frames[i].coarse()).collect();
         if !narrow.is_empty() {
-            if let Some(probe) = self.long(path) {
-                self.decode_apart((path.to_path_buf(), probe.sample_rate), ScheduleTime::ZERO);
+            if self.long(path).is_some() {
+                self.decode_apart((path.to_path_buf(), ask.rate), ask.now);
                 return Ok(None);
             }
             let data = self.load(path)?;
@@ -333,6 +378,22 @@ impl AudioCache {
         self.renders.retain(|k| keep.contains(&k.file));
         self.decodes.retain(|(file, _)| keep.contains(file));
         self.long.retain(|path, _| keep.contains(path));
+        self.told.retain(|path, _| keep.contains(path));
+    }
+
+    /// Forget the file at `path` and what was worked out from it: its bytes
+    /// changed, so each is made again from the new file when it is next
+    /// asked for. Whatever plays the old one keeps it until it lets go.
+    pub(crate) fn forget(&mut self, path: &Path) {
+        self.files.remove(path);
+        self.summaries.remove(path);
+        self.peaks.retain(|key| key.0 != path);
+        self.played.retain(|key| key.file != path);
+        self.converted.retain(|key, _| key.0 != path);
+        self.renders.retain(|key| key.file != path);
+        self.decodes.retain(|(file, _)| file != path);
+        self.long.remove(path);
+        self.told.remove(path);
     }
 
     /// What a stretched or shifted clip plays, if its bake has started (as
@@ -382,6 +443,7 @@ impl AudioCache {
         self.renders.retain(|_| false);
         self.decodes.retain(|_| false);
         self.long.clear();
+        self.told.clear();
     }
 
     /// How many files are held, decoded or known to be unreadable.
@@ -397,7 +459,7 @@ impl AudioCache {
     /// background), the overview is made from the samples and kept in
     /// memory only; it goes into the cache once the hash is known. A long
     /// file's overview is made apart, with its decode: `None` until then.
-    fn summary(&mut self, path: &Path, source: Option<SourceHash>) -> anyhow::Result<Option<Arc<Summary>>> {
+    fn summary(&mut self, path: &Path, source: Option<SourceHash>, ask: Ask) -> anyhow::Result<Option<Arc<Summary>>> {
         let bake = self
             .bakes
             .clone()
@@ -416,8 +478,8 @@ impl AudioCache {
         let summary = match kept {
             Some(summary) => summary,
             None => {
-                if let Some(probe) = self.long(path) {
-                    self.decode_apart((path.to_path_buf(), probe.sample_rate), ScheduleTime::ZERO);
+                if self.long(path).is_some() {
+                    self.decode_apart((path.to_path_buf(), ask.rate), ask.now);
                     return Ok(None);
                 }
                 let data = self.load(path)?;

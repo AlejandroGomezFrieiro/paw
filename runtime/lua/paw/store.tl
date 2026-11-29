@@ -3,7 +3,8 @@
 ---
 ---   project    templates/<kind>/ of the project folder, kept with the song
 ---              (`paw.api.section_get`); a write is one undo step
----   user       $XDG_DATA_HOME/paw/templates/<kind>/ (`paw.store.user_dir()`)
+---   user       `paw.opt.templates_dir`, else $XDG_DATA_HOME/paw/templates,
+---              then `<kind>/` (`paw.store.user_dir()`)
 ---   extension  templates/<kind>/ of each loaded extension, and the
 ---              templates that an extension gives with `paw.store.provide`
 ---   bundled    the templates that paw itself gives
@@ -13,6 +14,7 @@
 ---   paw.store.read(template)                      -- its bytes
 ---   paw.store.write("export", "mine.json", text)  -- into the project
 local api = require("paw.api")
+local options = require("paw.options")
 local registry = require("paw.registry")
 local util = require("paw.util")
 local type types = require("paw.types")
@@ -96,9 +98,16 @@ local function check(kind: string, file?: string)
   end
 end
 
---- The folder of the user's templates: `templates` in paw's data folder
---- (`$XDG_DATA_HOME/paw`, else `~/.local/share/paw`).
+local templates_dir = options.define("templates_dir", "")
+
+--- The folder of the user's templates: `paw.opt.templates_dir` when it is
+--- set, else `templates` in paw's data folder (`$XDG_DATA_HOME/paw`, else
+--- `~/.local/share/paw`).
 function M.user_dir(): string
+  local dir = templates_dir:get()
+  if dir ~= "" then
+    return dir
+  end
   return api.env().data_dir .. "/templates"
 end
 

@@ -69,8 +69,8 @@ does then.
 ## Long files from the disk
 
 A recording of one hour takes gigabytes of memory when it is decoded, so
-paw decodes such a file one time into a cache on the disk and maps the
-cache into memory. The system reads the pages when the engine needs them,
+paw writes the decoded sound of such a file into a cache on the disk and
+maps the cache into memory. The system reads the pages when the engine needs them,
 and it releases them when memory is low. The kernel asks for the next
 seconds before the playhead, so the audio thread never waits for the disk.
 The decoded sound stays in the cache between runs, so the second time you
@@ -78,5 +78,7 @@ open the file it is ready at once.
 
 The decode itself takes time too, and a key must not wait for it. So paw
 decodes a file of more than about 22 seconds on a thread of its own, and
-the clip plays silence until the decode ends. paw then builds the clip
-again, as it does when a stretched clip's new version is ready.
+so does it with a file whose header does not tell how long it is. A clip
+of the file plays silence and shows a flat waveform until the decode
+ends. paw then builds the clip again, as it does when a stretched clip's
+new version is ready.
