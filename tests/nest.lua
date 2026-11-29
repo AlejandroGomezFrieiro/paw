@@ -434,17 +434,31 @@ local ID_KEYS = {
   take = true,
 }
 
+--- The lists whose items have ids of their own, apart from the ids of the
+--- model: a value that two kinds of id share must not tie their numbers.
+local OWN_ID_LISTS = { markers = true, notes = true }
+
 --- The project as its file says it, with each id numbered in the order it
---- comes: two states that differ only in their ids give the same text.
+--- comes: two states that differ only in their ids give the same text. The
+--- ids of the model (parts, lanes, takes, clips, nests) share one numbering;
+--- the ids of the markers and of the notes each have their own.
 local function canonical()
-  local seen, count = {}, 0
-  local function walk(v, key)
+  local numbering = {}
+  local function number(space, v)
+    local seen = numbering[space]
+    if not seen then
+      seen = { count = 0 }
+      numbering[space] = seen
+    end
+    if not seen[v] then
+      seen.count = seen.count + 1
+      seen[v] = seen.count
+    end
+    return "#" .. seen[v]
+  end
+  local function walk(v, key, space)
     if type(v) == "number" and ID_KEYS[key] then
-      if not seen[v] then
-        count = count + 1
-        seen[v] = count
-      end
-      return "#" .. seen[v]
+      return number(space, v)
     elseif type(v) ~= "table" then
       return tostring(v)
     end
@@ -459,11 +473,12 @@ local function canonical()
     local parts = {}
     for _, k in ipairs(names) do
       -- The items of a list are of the list's key.
-      parts[#parts + 1] = tostring(k) .. "=" .. walk(v[k], type(k) == "number" and key or k)
+      local into = type(k) == "number" and key or k
+      parts[#parts + 1] = tostring(k) .. "=" .. walk(v[k], into, OWN_ID_LISTS[into] and into or space)
     end
     return "{" .. table.concat(parts, ",") .. "}"
   end
-  return walk(api.undo_project())
+  return walk(api.undo_project(), nil, "model")
 end
 
 --- A render of the song from `from` to `to` (beats), as the bytes of its file.
