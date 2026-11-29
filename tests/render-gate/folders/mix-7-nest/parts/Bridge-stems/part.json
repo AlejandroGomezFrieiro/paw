@@ -1,0 +1,17 @@
+{
+  "armed": false,
+  "color": null,
+  "id": 124,
+  "meta": {
+    "group_head": true,
+    "nest_stems": 125
+  },
+  "monitor": false,
+  "mute": false,
+  "name": "Bridge stems",
+  "output": null,
+  "pan": 0.0,
+  "sends": [],
+  "solo": false,
+  "volume": 0.0
+}

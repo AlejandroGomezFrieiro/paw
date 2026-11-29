@@ -1,0 +1,18 @@
+{
+  "clips": [
+    {
+      "content": {
+        "file": "parts/Drums/lanes/Notes/takes/1/Drums.midi2",
+        "kind": "midi"
+      },
+      "id": 115,
+      "length": 8.0,
+      "meta": {},
+      "muted": false,
+      "name": "Drums",
+      "start": 0.0
+    }
+  ],
+  "id": 117,
+  "name": "1"
+}

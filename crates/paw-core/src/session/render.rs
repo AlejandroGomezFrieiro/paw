@@ -176,8 +176,8 @@ fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> Result<()> {
             }
             for part in project.parts.iter_mut() {
                 let wanted = opts.parts.contains(&part.id);
-                if part.solo != wanted {
-                    Arc::make_mut(part).solo = wanted;
+                if part.solo() != wanted {
+                    Arc::make_mut(part).set_solo(wanted);
                 }
             }
         }
@@ -965,11 +965,11 @@ fn with_left_out(mut info: Value, left_out: Vec<String>) -> Value {
 fn bypass_master(project: &mut Project) {
     let master = Arc::make_mut(&mut project.master);
     debug_assert_eq!(master.id, MASTER_ID);
-    master.devices.clear();
+    master.devices_mut().clear();
     master.lanes.clear();
-    master.volume = 0.0;
-    master.pan = 0.0;
-    master.mute = false;
+    master.set_volume(0.0);
+    master.set_pan(0.0);
+    master.set_mute(false);
 }
 
 /// What the render's thread does: play the engine through, write the file

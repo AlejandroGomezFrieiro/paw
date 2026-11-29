@@ -1,0 +1,18 @@
+{
+  "clips": [
+    {
+      "content": {
+        "file": "nests/Bridge/parts/Part-1/lanes/Notes/takes/1/midi.midi2",
+        "kind": "midi"
+      },
+      "id": 129,
+      "length": 8.0,
+      "meta": {},
+      "muted": false,
+      "name": "midi",
+      "start": 0.0
+    }
+  ],
+  "id": 131,
+  "name": "1"
+}

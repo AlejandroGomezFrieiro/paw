@@ -281,7 +281,7 @@ impl Document {
         let part = |id: Id| parts.get(&id).copied().unwrap_or(id);
         let mut ids: HashMap<Id, Id> = HashMap::new();
         let devices = t
-            .devices
+            .devices()
             .iter()
             .map(|d| {
                 let made = DeviceInst {
@@ -322,8 +322,9 @@ impl Document {
         for s in copy.sends.iter_mut() {
             s.target = map(s.target);
         }
-        (copy.devices, copy.lanes) = self.copy_devices_and_lanes(t, ids);
-        copy.chain = t.chain.as_ref().map(|g| Arc::new(self.copy_chain(g, &t.devices, &copy.devices)));
+        let (devices, lanes) = self.copy_devices_and_lanes(t, ids);
+        (*copy.devices_mut(), copy.lanes) = (devices, lanes);
+        *copy.chain_mut() = t.chain().map(|g| Arc::new(self.copy_chain(g, t.devices(), copy.devices())));
         copy.clips = t.clips.iter().map(|c| Arc::new(Clip { id: self.new_id(), ..(**c).clone() })).collect();
         copy.cues = t.cues.iter().map(|c| Arc::new(Clip { id: self.new_id(), ..(**c).clone() })).collect();
         copy.renew_lanes(&mut || self.new_id());

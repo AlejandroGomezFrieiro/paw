@@ -48,7 +48,7 @@ fn wire(from: PortRef, to: PortRef) -> Wire {
 
 #[test]
 fn the_fader_pan_solo_and_mute_of_a_part_go_to_its_head_strip() {
-    let p = project(vec![Part { volume: -6.0, pan: 0.5, solo: true, mute: true, ..part(1, "Bass") }]);
+    let p = project(vec![part(1, "Bass").with_volume(-6.0).with_pan(0.5).with_solo(true).with_mute(true)]);
     let node = head(&p, 1);
     assert_eq!((node.name.as_str(), node.mute), ("Bass", true));
     let Body::Strip(strip) = &node.body else { panic!("a strip: {:?}", node.body) };
@@ -60,13 +60,7 @@ fn the_devices_chain_automation_mode_and_attribute_map_go_to_the_inserts_of_the_
     let synth = Arc::new(device(10));
     let chain = Arc::new(crate::model::Chain::serial([], &mut || NodeId::new(99)));
     let attr_map: crate::attr_map::AttrMap = serde_json::from_value(json!({})).unwrap();
-    let p = project(vec![Part {
-        devices: vec![synth.clone()],
-        chain: Some(chain.clone()),
-        automation: AutoMode::Latch,
-        attr_map: Some(attr_map.clone()),
-        ..part(1, "Bass")
-    }]);
+    let p = project(vec![part(1, "Bass").with_devices(vec![synth.clone()]).with_chain(Some(chain.clone())).with_automation(AutoMode::Latch).with_attr_map(Some(attr_map.clone()))]);
     let node = head(&p, 1);
     let strip = strip(&node);
     assert!(Arc::ptr_eq(&strip.inserts.devices[0], &synth), "the same device, with its state");
@@ -114,8 +108,8 @@ fn a_side_chain_is_a_wire_into_the_key_of_the_device_and_a_further_output_a_wire
     let mut kit = device(20);
     kit.outputs.insert(2, 3);
     let p = project(vec![
-        Part { devices: vec![Arc::new(comp)], ..part(1, "Bass") },
-        Part { devices: vec![Arc::new(kit)], ..part(2, "Kit") },
+        part(1, "Bass").with_devices(vec![Arc::new(comp)]),
+        part(2, "Kit").with_devices(vec![Arc::new(kit)]),
         part(3, "Toms"),
     ]);
     assert_eq!(
@@ -155,7 +149,7 @@ fn a_clip_lane_feeds_the_head_and_a_midi_lane_feeds_its_notes() {
 fn the_head_is_the_master_for_a_root_a_vca_for_a_vca_and_a_bus_for_a_group_or_a_return() {
     let meta = |key: &str| json!({ key: true }).as_object().unwrap().clone();
     let p = project(vec![
-        Part { meta: meta("vca"), volume: -3.0, solo: true, ..part(1, "Rhythm") },
+        Part { meta: meta("vca"), ..part(1, "Rhythm").with_volume(-3.0).with_solo(true) },
         Part { meta: meta("group_head"), ..part(2, "Drums") },
         part(3, "Keys"),
         Part { parent: Some(3), ..part(4, "Piano") },

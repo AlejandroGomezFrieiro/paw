@@ -1,0 +1,18 @@
+{
+  "clips": [
+    {
+      "content": {
+        "file": "parts/Kit/lanes/Notes/takes/1/Kit.midi2",
+        "kind": "midi"
+      },
+      "id": 66,
+      "length": 8.0,
+      "meta": {},
+      "muted": false,
+      "name": "Kit",
+      "start": 0.0
+    }
+  ],
+  "id": 68,
+  "name": "1"
+}

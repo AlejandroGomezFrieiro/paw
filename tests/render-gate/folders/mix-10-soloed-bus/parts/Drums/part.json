@@ -1,0 +1,16 @@
+{
+  "armed": false,
+  "color": null,
+  "id": 208,
+  "meta": {
+    "group_head": true
+  },
+  "monitor": false,
+  "mute": false,
+  "name": "Drums",
+  "output": null,
+  "pan": 0.0,
+  "sends": [],
+  "solo": true,
+  "volume": 0.0
+}

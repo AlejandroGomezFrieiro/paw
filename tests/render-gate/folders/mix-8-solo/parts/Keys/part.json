@@ -1,0 +1,26 @@
+{
+  "armed": false,
+  "clip_lanes": [
+    "Notes"
+  ],
+  "color": null,
+  "id": 167,
+  "meta": {
+    "vcas": [
+      181
+    ]
+  },
+  "monitor": false,
+  "mute": false,
+  "name": "Keys",
+  "output": null,
+  "pan": 0.0,
+  "sends": [
+    {
+      "level": -9.0,
+      "target": 179
+    }
+  ],
+  "solo": false,
+  "volume": -8.0
+}

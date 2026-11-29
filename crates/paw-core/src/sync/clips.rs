@@ -496,7 +496,7 @@ fn orders_taken(clip: &Clip) -> u64 {
 /// Whether a part's events go through its attribute map: then its clips
 /// are sent as one list, which the map changes as a whole.
 fn mapped(part: &Part) -> bool {
-    part.attr_map.as_ref().is_some_and(|m| m.plan().is_ok())
+    part.attr_map().is_some_and(|m| m.plan().is_ok())
 }
 
 /// Everything a part plays. A MIDI clip that is the very same as at the
@@ -651,7 +651,7 @@ fn has_comp(part: &Part) -> bool {
 fn downgrade(part: &Part, set: &mut ClipSet, tempo: &paw_types::TempoMap) {
     // A map is checked when it is set; one that no longer reads (from a
     // file edited by hand) plays as if there were none.
-    if let Some(plan) = part.attr_map.as_ref().and_then(|m| m.plan().ok()) {
+    if let Some(plan) = part.attr_map().and_then(|m| m.plan().ok()) {
         crate::attr_map::downgrade(set, &plan, tempo);
     }
 }

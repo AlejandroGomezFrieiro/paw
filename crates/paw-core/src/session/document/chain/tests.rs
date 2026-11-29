@@ -13,7 +13,7 @@ fn document() -> Document {
     doc.edit(|p| {
         for (part, devices) in [(1, [11, 12, 13].as_slice()), (2, &[21, 22])] {
             let mut t = Part::new(part);
-            t.devices = devices.iter().map(|id| Arc::new(device(*id))).collect();
+            *t.devices_mut() = devices.iter().map(|id| Arc::new(device(*id))).collect();
             p.parts.push(Arc::new(t));
         }
         Ok(())
@@ -39,7 +39,7 @@ fn device(id: Id) -> DeviceInst {
 }
 
 fn devices(doc: &Document, owner: u64) -> Vec<Id> {
-    doc.project.part(owner).unwrap().devices.iter().map(|d| d.id).collect()
+    doc.project.part(owner).unwrap().devices().iter().map(|d| d.id).collect()
 }
 
 fn chain(doc: &Document, owner: u64) -> Chain {
@@ -105,7 +105,7 @@ fn a_wrap_makes_the_chain_and_keeps_the_signal_order() {
     assert_eq!(devices(&doc, 1), [11, 12, 13]);
     // A device added at the end of the list goes at the end of the root.
     doc.edit(|p| {
-        p.part_mut(1).unwrap().devices.push(Arc::new(device(14)));
+        p.part_mut(1).unwrap().devices_mut().push(Arc::new(device(14)));
         Ok(())
     })
     .unwrap();

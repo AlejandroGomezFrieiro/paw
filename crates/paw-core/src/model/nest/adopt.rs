@@ -280,7 +280,7 @@ mod tests {
         p.adopt(library_with_a_rack(), NestId(50), "Bridge", Path::new("/lib/bridge"));
         p.validate().expect("a valid song");
         let amp = p.part(55).expect("Amp is the folder's 4 from the nest's id on");
-        let chain = amp.chain.as_ref().expect("its chain");
+        let chain = amp.chain().expect("its chain");
         let (_, of) = chain.root.linked_racks()[0];
         let def = p.rack(of).expect("the definition the chain links");
         assert_eq!(p.racks.iter().count(), 1, "one definition");
@@ -298,7 +298,7 @@ mod tests {
         p.validate().expect("a valid song");
         let linked: BTreeSet<u64> = p
             .all_parts()
-            .filter_map(|t| t.chain.as_ref())
+            .filter_map(|t| t.chain())
             .flat_map(|c| c.root.linked_racks())
             .map(|(_, of)| of.get())
             .collect();

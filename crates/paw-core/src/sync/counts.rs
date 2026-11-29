@@ -155,21 +155,27 @@ fn a_sync_with_no_change_does_no_work() {
 #[test]
 fn a_fader_of_a_strip_sends_one_mix() {
     let mut rig = Rig::new();
-    let w = rig.edit(|p| part(p, 10_003).volume += 1.0);
+    let w = rig.edit(|p| {
+        let t = part(p, 10_003);
+        t.set_volume(t.volume() + 1.0);
+    });
     assert_eq!((w.stats.parts, w.stats.order, w.mix, w.others), (1, false, 1, BTreeMap::new()));
 }
 
 #[test]
 fn a_fader_of_a_vca_of_three_members_sends_the_mix_of_each() {
     let mut rig = Rig::new();
-    let w = rig.edit(|p| part(p, 4000).volume -= 3.0);
+    let w = rig.edit(|p| {
+        let t = part(p, 4000);
+        t.set_volume(t.volume() - 3.0);
+    });
     assert_eq!((w.stats.parts, w.stats.order, w.mix, w.others), (1, false, 3, BTreeMap::new()));
 }
 
 #[test]
 fn a_solo_sends_the_mix_of_each_slot_whose_audibility_changed() {
     let mut rig = Rig::new();
-    let w = rig.edit(|p| part(p, 10_003).solo = true);
+    let w = rig.edit(|p| part(p, 10_003).set_solo(true));
     assert_eq!((w.stats.parts, w.stats.order, w.others), (1, false, BTreeMap::new()));
     assert_eq!(w.mix, 191 - 3, "all but the soloed strip, its bus and the master");
 }
@@ -266,7 +272,7 @@ fn a_strip_that_becomes_a_vca_gives_back_its_slot_and_the_slots_of_its_devices()
     let mut rig = Rig::new();
     let synth: crate::model::DeviceInst =
         serde_json::from_value(json!({ "id": 77, "kind": "synth", "bypass": false, "params": {} })).unwrap();
-    let w = rig.edit(|p| part(p, 10_007).devices.push(Arc::new(synth)));
+    let w = rig.edit(|p| part(p, 10_007).devices_mut().push(Arc::new(synth)));
     assert_eq!(w.others.get("insert device"), Some(&1));
     let devices = rig.map.ledger.devices.len();
 

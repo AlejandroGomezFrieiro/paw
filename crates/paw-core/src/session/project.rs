@@ -306,7 +306,7 @@ impl Session {
     /// `DeviceInst::param_ids`), for every place a chain is written.
     pub(crate) fn keep_param_ids(&self, part: &mut Arc<Part>) {
         let mut found = Vec::new();
-        for (at, d) in part.devices.iter().enumerate() {
+        for (at, d) in part.devices().iter().enumerate() {
             let Some(live) = self.live.get(&d.id) else { continue };
             let lanes = part.lanes.iter().filter_map(|l| match &l.target {
                 Target::Param { device, param } if *device == d.id => Some(param),
@@ -328,7 +328,7 @@ impl Session {
         }
         let part = Arc::make_mut(part);
         for (at, ids) in found {
-            Arc::make_mut(&mut part.devices[at]).param_ids = ids;
+            Arc::make_mut(&mut part.devices_mut()[at]).param_ids = ids;
         }
     }
 

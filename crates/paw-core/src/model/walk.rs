@@ -95,7 +95,7 @@ macro_rules! walk_device {
 /// `$raw` are the methods of the mode, and `$meta` and `$chain` walk the
 /// VCAs of the part's data and its chain.
 macro_rules! walk_part {
-    ($t:expr, $f:expr, $r:ident, $arc:ident, $iter:ident, $opt:ident, $values:ident, $raw:ident, $meta:path, $chain:path) => {{
+    ($t:expr, $f:expr, $r:ident, $arc:ident, $iter:ident, $opt:ident, $values:ident, $raw:ident, $meta:path, $chain:path, $devices:ident, $chainf:ident) => {{
         let t = $t;
         let f = $f;
         f(own(IdKind::Part), $r!(t.id));
@@ -112,10 +112,10 @@ macro_rules! walk_part {
             f(to(IdKind::Part), p);
         }
         $meta($r!(t.meta), f);
-        for d in t.devices.$iter() {
+        for d in t.$devices().$iter() {
             walk_device!($arc!(d), f, $r, $opt, $values);
         }
-        $chain($r!(t.chain), f);
+        $chain(t.$chainf(), f);
         for l in t.lanes.$iter() {
             let l = $arc!(l);
             f(own(IdKind::Lane), $r!(l.id));
@@ -190,7 +190,7 @@ fn chain_mut(chain: &mut Option<Arc<Chain>>, f: &mut impl FnMut(IdField, &mut Id
     });
 }
 
-fn chain_ref(chain: &Option<Arc<Chain>>, f: &mut impl FnMut(IdField, &Id)) {
+fn chain_ref(chain: Option<&Arc<Chain>>, f: &mut impl FnMut(IdField, &Id)) {
     let Some(chain) = chain else { return };
     chain.each_id(&mut |node| f(to(IdKind::Node), &node.get()));
     chain.root.each_split(&mut |split| {
@@ -236,14 +236,16 @@ impl Part {
     /// takes', clips' and cues'. Each `Arc` it passes is made the part's
     /// own.
     pub(crate) fn ids_mut(&mut self, f: &mut impl FnMut(IdField, &mut Id)) {
-        walk_part!(self, f, by_mut, arc_mut, iter_mut, as_mut, values_mut, raw_mut, vcas_mut, chain_mut);
+        let was = self.id;
+        walk_part!(&mut *self, f, by_mut, arc_mut, iter_mut, as_mut, values_mut, raw_mut, vcas_mut, chain_mut, devices_mut, chain_mut);
+        self.follow_id(was);
     }
 
     /// Give `f` each id field of the part, as [`Part::ids_mut`] does,
     /// to read.
     pub(crate) fn ids(&self, f: &mut impl FnMut(IdField, Id)) {
         let f = &mut |field, id: &Id| f(field, *id);
-        walk_part!(self, f, by_ref, arc_ref, iter, as_ref, values, raw, vcas_ref, chain_ref);
+        walk_part!(self, f, by_ref, arc_ref, iter, as_ref, values, raw, vcas_ref, chain_ref, devices, chain);
     }
 
     /// Give each own id of a kind that `renew` takes a new id from
@@ -362,8 +364,8 @@ pub(crate) mod tests {
         part.sends.push(Send { target: 104, level: 0.0, pre: false });
         part.sends.push(Send { target: 106, level: 0.0, pre: false });
         part.meta.insert("vcas".into(), json!([105, 107]));
-        part.devices.push(device(110, 111, json!({ "1": 112, "2": 108 })));
-        part.devices.push(device(115, 111, json!({})));
+        part.devices_mut().push(device(110, 111, json!({ "1": 112, "2": 108 })));
+        part.devices_mut().push(device(115, 111, json!({})));
         let mut node = 112;
         let mut next = || {
             node += 1;
@@ -384,7 +386,7 @@ pub(crate) mod tests {
         linked.overrides.ids.insert(NodeId::new(161), rack.id);
         rack.linked = Some(linked);
         chain.root.branches[0].nodes.push(Node::Split(Box::new(rack)));
-        part.chain = Some(Arc::new(chain));
+        *part.chain_mut() = Some(Arc::new(chain));
         for (id, target) in [
             (120, Target::Param { device: 110, param: "gain".into() }),
             (121, Target::State { device: 115 }),
@@ -480,7 +482,7 @@ pub(crate) mod tests {
     #[test]
     fn the_read_walk_of_a_chain_sees_what_its_map_changes_in_the_same_order() {
         let part = part_with_every_id();
-        let chain = part.chain.as_deref().expect("a chain");
+        let chain = part.chain().map(|c| &**c).expect("a chain");
         let mut read = Vec::new();
         chain.each_id(&mut |id| read.push(id));
         let mut mapped = Vec::new();

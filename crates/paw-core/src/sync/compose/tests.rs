@@ -94,7 +94,7 @@ fn big_song() -> Project {
         parts.push(Part { meta: meta(json!({ "group_head": true })), ..part(group, "Group") });
         for m in 0..8u64 {
             let id = group * 10 + m;
-            let mut member = Part { parent: Some(group), output: Some(group), volume: -3.0, ..part(id, "Member") };
+            let mut member = Part { parent: Some(group), output: Some(group), ..part(id, "Member").with_volume(-3.0) };
             if m == 0 {
                 member.sends.push(Send { target: 3000 + g % 10, level: -9.0, pre: g % 2 == 0 });
             }
@@ -125,7 +125,7 @@ fn on_200_parts_compose_reads_only_the_parts_that_changed() {
     let same = compose(&song, Some(&first));
     assert_eq!(same.stats(), ComposeStats { parts: 0, order: false, mix: false }, "no change");
 
-    song.part_mut(10_001).unwrap().volume = -6.0;
+    song.part_mut(10_001).unwrap().set_volume(-6.0);
     let fader = compose(&song, Some(&same));
     assert_eq!(fader.stats(), ComposeStats { parts: 1, order: false, mix: true }, "a fader");
 
@@ -192,8 +192,8 @@ fn a_side_chain_and_a_further_output_are_edges_of_the_strips_of_their_devices() 
         Arc::new(d)
     };
     let p = project(vec![
-        Part { devices: vec![device(10, &|d| d.sidechain = Some(2))], ..part(1, "Bass") },
-        Part { devices: vec![device(20, &|d| { d.outputs.insert(2, 3); })], ..part(2, "Kit") },
+        part(1, "Bass").with_devices(vec![device(10, &|d| d.sidechain = Some(2))]),
+        part(2, "Kit").with_devices(vec![device(20, &|d| { d.outputs.insert(2, 3); })]),
         part(3, "Toms"),
     ]);
     let graph = compose(&p, None);
@@ -248,15 +248,41 @@ fn a_song_with_a_group_a_vca_a_return_a_key_and_a_solo_composes_the_graph_of_the
         Arc::new(d)
     };
     let p = project(vec![
-        Part { meta: meta(json!({ "group_head": true })), volume: -2.0, ..part(1, "Drums") },
-        Part { parent: Some(1), output: Some(1), devices: vec![device(10, &|d| { d.outputs.insert(2, 3); })], ..part(2, "Kit") },
+        Part { meta: meta(json!({ "group_head": true })), ..part(1, "Drums").with_volume(-2.0) },
+        Part { parent: Some(1), output: Some(1), ..part(2, "Kit").with_devices(vec![device(10, &|d| { d.outputs.insert(2, 3); })]) },
         Part { parent: Some(1), output: Some(1), meta: meta(json!({ "vcas": [9] })), ..part(3, "Toms") },
-        Part { sends: vec![Send { target: 5, level: -12.0, pre: true }], meta: meta(json!({ "vcas": [9] })), volume: -1.0, ..part(4, "Bass") },
+        Part { sends: vec![Send { target: 5, level: -12.0, pre: true }], meta: meta(json!({ "vcas": [9] })), ..part(4, "Bass").with_volume(-1.0) },
         part(5, "Reverb"),
-        Part { devices: vec![device(20, &|d| d.sidechain = Some(2))], solo: true, ..part(6, "Pad") },
-        Part { meta: meta(json!({ "vca": true })), volume: -6.0, mute: false, ..part(9, "Low") },
+        part(6, "Pad").with_devices(vec![device(20, &|d| d.sidechain = Some(2))]).with_solo(true),
+        Part { meta: meta(json!({ "vca": true })), ..part(9, "Low").with_volume(-6.0).with_mute(false) },
     ]);
     let graph = compose(&p, None);
     assert_eq!(agrees(&p, &graph), Ok(()));
     insta::assert_snapshot!(graph_text(&graph));
+}
+
+/// The folders of the songs of the mix of the render gate, as paw saved
+/// them before the part graph was the truth (`tests/render-gate/folders`).
+fn corpus_folders() -> Vec<std::path::PathBuf> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/render-gate/folders");
+    let mut folders: Vec<_> = std::fs::read_dir(&root)
+        .expect("the folders of the corpus")
+        .map(|entry| entry.expect("a folder of the corpus").path())
+        .collect();
+    folders.sort();
+    folders
+}
+
+#[test]
+fn each_song_of_the_corpus_composes_the_graph_of_its_snapshot() {
+    let folders = corpus_folders();
+    assert_eq!(folders.len(), 11, "the songs of the mix of the render gate");
+    for folder in folders {
+        let song = folder.file_name().and_then(|n| n.to_str()).expect("a song name").to_owned();
+        let read = crate::session::folder::read(&crate::session::folder::Home::default(), &folder)
+            .unwrap_or_else(|e| panic!("{song} reads: {e:#}"));
+        let graph = compose(&read.project, None);
+        assert_eq!(agrees(&read.project, &graph), Ok(()), "{song}: compose agrees with the routing of today");
+        insta::assert_snapshot!(format!("corpus_{song}"), graph_text(&graph));
+    }
 }

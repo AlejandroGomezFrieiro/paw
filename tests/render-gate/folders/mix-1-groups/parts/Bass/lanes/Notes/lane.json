@@ -1,0 +1,9 @@
+{
+  "active": 15,
+  "id": 14,
+  "kind": "midi",
+  "name": "Notes",
+  "takes": [
+    "1"
+  ]
+}

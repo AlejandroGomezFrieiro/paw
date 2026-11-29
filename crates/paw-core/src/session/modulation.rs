@@ -60,7 +60,7 @@ impl Session {
             bail!("a bake needs a stretch of beats: from {from} to {to}");
         }
         let part = self.doc.project.owner(owner).with_context(|| format!("no {owner}"))?;
-        let chain = part.chain.as_deref().context("the chain has no links")?;
+        let chain = part.chain().map(|c| &**c).context("the chain has no links")?;
         let key = ParamKey::from(param);
         let info = self.live.get(&device.get()).and_then(|l| l.params.iter().find(|p| p.key == param).cloned());
         let info = info.with_context(|| format!("device {device} is not loaded"))?;
@@ -129,11 +129,11 @@ impl Session {
             let params = &mut p.device_in(device.get())?.params;
             params.entry(param.to_owned()).or_insert(base);
             let t = p.owner_mut(owner).context("no owner")?;
-            let mut chain = t.chain.as_deref().context("no chain")?.clone();
+            let mut chain = t.chain().map(|c| &**c).context("no chain")?.clone();
             for &source in &sources {
                 chain = edit::link(&chain, source, device, key.clone(), None)?;
             }
-            t.chain = Some(Arc::new(chain));
+            *t.chain_mut() = Some(Arc::new(chain));
             match t.lanes.iter_mut().find(|l| l.target == target) {
                 Some(lane) => {
                     let lane = Arc::make_mut(lane);

@@ -1,0 +1,20 @@
+{
+  "clips": [
+    {
+      "content": {
+        "file": "media/bass-di.wav",
+        "gain": 0.0,
+        "kind": "audio",
+        "offset": 0.0
+      },
+      "id": 92,
+      "length": 4.0,
+      "meta": {},
+      "muted": false,
+      "name": "bass DI",
+      "start": 4.0
+    }
+  ],
+  "id": 94,
+  "name": "1"
+}

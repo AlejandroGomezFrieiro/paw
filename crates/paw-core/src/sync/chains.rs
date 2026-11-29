@@ -47,14 +47,14 @@ pub(super) struct Built {
 /// The tree of `part`, with its warnings, the parameters that links move
 /// and the devices that its taps fill.
 pub(super) fn tree_of(part: &Part, slots: &Slots) -> Built {
-    let devices: HashMap<Id, &DeviceInst> = part.devices.iter().map(|d| (d.id, &**d)).collect();
+    let devices: HashMap<Id, &DeviceInst> = part.devices().iter().map(|d| (d.id, &**d)).collect();
     let mut listeners: HashMap<Option<NodeId>, Vec<Id>> = HashMap::new();
-    for tap in part.chain.iter().flat_map(|c| &c.taps) {
+    for tap in part.chain().iter().flat_map(|c| &c.taps) {
         listeners.entry(tap.from).or_default().push(tap.device.get());
     }
     let mut walk = Walk { slots, devices, notes: Vec::new(), modulation: Modulations::default(), listeners, tapped: Vec::new() };
-    let nodes = match &part.chain {
-        None => part.devices.iter().filter_map(|d| walk.device(d.id)).collect(),
+    let nodes = match &part.chain() {
+        None => part.devices().iter().filter_map(|d| walk.device(d.id)).collect(),
         Some(chain) => {
             let mut nodes = Vec::new();
             walk.taps(None, &mut nodes);
@@ -232,7 +232,7 @@ mod tests {
                 { "id": 54, "nodes": [] },
             ] } },
         ] }] } });
-        part.chain = Some(Arc::new(serde_json::from_value(chain).unwrap()));
+        *part.chain_mut() = Some(Arc::new(serde_json::from_value(chain).unwrap()));
         part
     }
 
@@ -260,7 +260,7 @@ mod tests {
         use paw_engine::ParamInfo;
         use paw_engine::plan::modulation::{ModLink, ModTarget, Source};
         let mut part = part("layer");
-        let mut chain: chain::Chain = (**part.chain.as_ref().unwrap()).clone();
+        let mut chain: chain::Chain = (**part.chain().unwrap()).clone();
         let split = chain.root.split_mut(52.into()).unwrap();
         split.macros.push(chain::Macro { id: 60.into(), name: "Drive".into(), value: 0.5 });
         split.modulators.push(chain::Modulator {
@@ -270,8 +270,8 @@ mod tests {
             values: serde_json::Map::new(),
         });
         split.links.push(chain::Link { source: 60.into(), device: 3.into(), param: "time".into(), depth: 0.5 });
-        part.chain = Some(Arc::new(chain));
-        Arc::make_mut(&mut part.devices[1]).params.insert("time".into(), 300.0);
+        *part.chain_mut() = Some(Arc::new(chain));
+        Arc::make_mut(&mut part.devices_mut()[1]).params.insert("time".into(), 300.0);
         let devices = HashMap::from([(2, DeviceSlot(7)), (3, DeviceSlot(8))]);
         let params = |id: Id| (id == 3).then(|| Arc::new(vec![ParamInfo::new("time").range(0.0, 1000.0)]));
         let slots = Slots { devices: &devices, latency: &|_| 0, kinds: &SplitKinds::builtin(), params: &params };
@@ -297,7 +297,7 @@ mod tests {
     /// Part 1 with `chain` of its devices 2 and 3.
     fn with_chain(chain: serde_json::Value) -> Part {
         let mut part = part("layer");
-        part.chain = Some(Arc::new(serde_json::from_value(chain).unwrap()));
+        *part.chain_mut() = Some(Arc::new(serde_json::from_value(chain).unwrap()));
         part
     }
 

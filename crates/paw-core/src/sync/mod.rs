@@ -180,7 +180,7 @@ pub fn sync(
         placed: &placed,
         old_parts: old.all_parts().map(|t| (t.id, t)).collect(),
         composed_before,
-        old_devices: old.all_parts().flat_map(|t| t.devices.iter().map(move |d| (d.id, (t.id, d)))).collect(),
+        old_devices: old.all_parts().flat_map(|t| t.devices().iter().map(move |d| (d.id, (t.id, d)))).collect(),
         asked: Asked { held_files, audible: audible.as_ref(), follow: *follow, measured },
         map: ledger,
         ctx,

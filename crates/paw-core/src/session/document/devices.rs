@@ -24,7 +24,7 @@ impl Document {
                 .find_device(id)
                 .with_context(|| format!("no device {id}"))?;
             let t = p.part_in(part)?;
-            t.devices.remove(index);
+            t.devices_mut().remove(index);
             t.lanes.retain(|l| l.target.device() != Some(id));
             Ok(())
         })
@@ -56,10 +56,10 @@ impl Document {
                 }
             }
             let source = p.part_in(from)?;
-            let device = source.devices.remove(at);
+            let device = source.devices_mut().remove(at);
             // In a chain, the device goes where the list puts it: after the
             // top node that holds the device before it (`Chain::fit`).
-            if let Some(chain) = &mut source.chain {
+            if let Some(chain) = &mut source.chain_mut() {
                 std::sync::Arc::make_mut(chain).root.take(id.into());
             }
             // A device's lanes live on the part it is on, so they go with it.
@@ -68,7 +68,8 @@ impl Document {
                 .partition(|l| l.target.device() == Some(id) && from != part);
             source.lanes = keep;
             let t = p.part_in(part)?;
-            t.devices.insert(index.min(t.devices.len()), device);
+            let at = index.min(t.devices().len());
+            t.devices_mut().insert(at, device);
             t.lanes.extend::<Vec<_>>(lanes);
             Ok(())
         })
@@ -150,7 +151,7 @@ impl Document {
 /// Take away the tap of the chain of `part` that gives device `id` its
 /// key: a side-chain from a part takes its place.
 fn untap(part: &mut Part, id: Id) {
-    if let Some(chain) = part.chain.as_mut().filter(|c| c.tap_of(id.into()).is_some()) {
+    if let Some(chain) = part.chain_mut().as_mut().filter(|c| c.tap_of(id.into()).is_some()) {
         Arc::make_mut(chain).taps.retain(|t| t.device.get() != id);
     }
 }

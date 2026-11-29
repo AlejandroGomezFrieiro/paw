@@ -1,0 +1,24 @@
+{
+  "armed": false,
+  "clip_lanes": [
+    "Notes"
+  ],
+  "color": null,
+  "id": 48,
+  "meta": {},
+  "monitor": false,
+  "mute": false,
+  "name": "Keys",
+  "output": 58,
+  "pan": 0.0,
+  "parent": 58,
+  "sends": [
+    {
+      "level": -15.0,
+      "pre": true,
+      "target": 60
+    }
+  ],
+  "solo": false,
+  "volume": -9.0
+}
