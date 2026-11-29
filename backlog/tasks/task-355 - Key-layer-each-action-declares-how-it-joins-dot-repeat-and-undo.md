@@ -4,7 +4,7 @@ title: 'Key layer: each action declares how it joins dot repeat and undo'
 status: To Do
 assignee: []
 created_date: '2026-11-24T11:10:00Z'
-updated_date: '2026-11-24T14:21:00Z'
+updated_date: '2026-11-29T17:52:00Z'
 labels:
   - agent:builder
   - ux
@@ -20,6 +20,11 @@ ordinal: 581000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Idea from modalkit (2026-11-24): its ApplicationAction gives each action a SequenceStatus (Atom, Break, Ignore) for dot repeat, undo grouping and selection memory. In paw, 'one user action is one undo step' and what '.' repeats are conventions in keymap.tl and commands.tl. Make them a declared property of each command and key action (for example repeat = 'atom'|'break'|'ignore', undo = 'own'|'join'|'none'), checked when a command registers, so a test or an agent can list the commands whose undo or repeat is undeclared. Design first (contract change: architecture skill, a proposed ADR), then build. Not a core-model change; it can wait for the foundation tickets.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 DP7: one region module gives the start and the inclusive or exclusive end of a visual selection, for every view and for text buffers (keymap.tl region and textbuf.tl inclusive tables merge). Deepening review candidate 7.
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

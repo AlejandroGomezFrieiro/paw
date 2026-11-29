@@ -6,11 +6,12 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:01:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-29T17:52:00Z'
 labels:
   - agent:builder
 milestone: m-16
-dependencies: []
+dependencies:
+  - TASK-451
 references:
   - architecture/decisions/0024-one-project-graph.md
   - architecture/decisions/0027-mix-as-graph-nodes.md
