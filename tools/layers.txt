@@ -182,6 +182,9 @@ paw.lazy
 [views]
 # What the windows show: the views, the pickers and the menus.
 paw.views.*
+# The editors of clips and the lanes under them.
+paw.editor
+paw.editor.*
 paw.cmdwin
 paw.logfile
 paw.vzoom

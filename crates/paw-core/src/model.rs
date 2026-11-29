@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 mod clips;
+pub(crate) mod comps;
 pub mod chain;
 mod custom;
 pub(crate) mod graph;
@@ -610,6 +611,11 @@ pub struct Clip {
     /// a repeat less back).
     #[serde(default, skip_serializing_if = "is_default")]
     pub loop_start: f64,
+    /// The comp that a MIDI clip is a piece of: the id of the clip that the
+    /// comp cut. It says only which comp the piece belongs to. How far a
+    /// note plays comes from the pieces as they are now ([`comps::reach`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comp: Option<Id>,
     #[serde(default)]
     pub meta: Map<String, Value>,
     /// The MIDI clip file outside the project's folder that the notes are
@@ -693,6 +699,7 @@ impl Clip {
             looped: false,
             loop_length: None,
             loop_start: 0.0,
+            comp: None,
             meta: Map::new(),
             source: None,
             origin: None,
@@ -806,7 +813,7 @@ pub struct Control {
     pub key: Option<u8>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ControlKind {
     /// A control change by number: 1 is the modulation wheel, 64 the

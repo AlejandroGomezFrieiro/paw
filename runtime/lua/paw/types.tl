@@ -701,6 +701,8 @@ local record types
   --- its kind is left out.
   record Clip
     bent: boolean
+    --- The comp that a MIDI clip is a piece of.
+    comp: integer
     control_count: integer
     --- The same for the controller moves.
     control_stamp: integer
@@ -757,6 +759,9 @@ local record types
   --- default (`clip_set(id, "loop_length", nil)`), and is refused for the
   --- others.
   record ClipChanges
+    --- The comp that a MIDI clip is a piece of: the id of the clip that
+    --- the comp cut. Nil for a clip of no comp.
+    comp: integer
     --- Beats an audio clip fades in over.
     fade_in: number
     --- Beats an audio clip fades out over.
@@ -1479,6 +1484,7 @@ local record types
     source_tempo: number
     warp: {WarpMarker}
     formants: boolean
+    comp: integer
     loop: boolean
     loop_length: number
     loop_start: number
@@ -2095,6 +2101,7 @@ local record types
     loop: boolean
     loop_length: number
     loop_start: number
+    comp: integer
     meta: Meta
     source: string
     origin: string
@@ -2649,6 +2656,24 @@ local record types
     --- The piano roll's columns per beat after a fit (nil: as
     --- `paw.opt.note_zoom` says): only in the screen a project keeps.
     note_zoom: number
+    --- The lanes of an editor under its rows (paw/editor/lanes.tl): only
+    --- in the screen a project keeps.
+    lanes: SavedEditorLanes
+  end
+
+  --- A lane of an editor as the project's screen keeps it: its kind, the
+  --- number of its controller and its rows.
+  record SavedEditorLane
+    kind: string
+    number: integer
+    height: integer
+  end
+
+  --- The lanes of a window of an editor as the project's screen keeps
+  --- them: the set in order, and whether the user changed it.
+  record SavedEditorLanes
+    list: {SavedEditorLane}
+    custom: boolean
   end
 
   --- The folds of the piano roll's rows as the project's screen keeps

@@ -975,8 +975,10 @@ names the types of the piano roll. In Teal that is a loop, so
 `paw/init.lua` now loads `paw.roll_draw` after the views.
 
 The velocity strip changed what the piano roll draws by putting its own
-function in place of `view:render`. The view now has a field `strip`,
-which `view:render` calls after it draws the roll. `view:render` was one
+function in place of `view:render`. The view got a field `strip`,
+which `view:render` called after it drew the roll. Today the field is
+`lane_host` (`paw/views/pianoroll_lanes.tl`), which draws the lanes
+under the notes. `view:render` was one
 function of about 300 lines, and it is now a short function that calls
 one function for each part: the title, the ruler, the rows, the
 playhead, the velocities, the cursor and the scroll bar.

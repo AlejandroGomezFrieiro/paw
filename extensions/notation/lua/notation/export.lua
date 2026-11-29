@@ -436,11 +436,8 @@ function M.part_layout(part, opts, bars_of)
     local c = clip:get()
     if c.kind == "midi" then
       finish = math.max(finish, c.start + c.length)
-      for _, n in ipairs(clip:notes()) do
-        if n.start >= 0 and n.start < c.length then
-          local copy = paw.util.merge(n, { start = c.start + n.start, length = math.min(n.length, c.length - n.start) })
-          notes[#notes + 1] = copy
-        end
+      for _, n in ipairs(paw.notes.as_played(clip:notes(), c)) do
+        notes[#notes + 1] = paw.util.merge(n, { start = c.start + n.start })
       end
     end
   end

@@ -1,10 +1,10 @@
 ---
 id: TASK-314
 title: 'Takes and comps for every lane kind: the keys and the screens (TK)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T20:56:00Z'
+updated_date: '2026-11-29T21:15:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -63,4 +63,8 @@ Review 2026-11-29: send back. The whole-note rule is clip-wide, not per comp edg
 2026-11-29: round 4 is in (8cc80b6a, main merged): each block of a nest gives its comp pieces their own comp (a sync test); the cache test keeps the first piece pointer-equal and fails without the reach compare; a looped clip reaches only its length, as the sync cuts at each repeat. The orchestrator checked the round; it waits for the merge tree.
 
 2026-11-29: after MX-2 and marks B merged, the branch conflicts in sync/clips.rs and the keys; the builder merges main.
+
+2026-11-29: main merged after MX-2 and marks B (503eeffa); merge checks run.
+
+On main in merge c24da4f5 (2026-11-29), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

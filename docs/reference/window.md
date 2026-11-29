@@ -609,9 +609,10 @@ The keyboard and the view:
 | `x`, `Delete` | Remove the selected notes. |
 | `Esc` | Clears the selection. |
 
-The strip under the roll shows the velocities. Its name at its left (Vel ▾)
-selects what it shows: velocities, or a controller (pitch wheel,
-modulation, expression, pedal).
+The lanes under the roll show the velocities and the controllers (see
+[Lanes](piano-roll.md#lanes)). The name of a lane at its left opens a menu
+of what it shows: velocities, a controller (pitch wheel, modulation,
+expression, pedal), More lanes, or Remove the lane.
 
 | Gesture | Effect |
 | --- | --- |
@@ -664,7 +665,7 @@ Several clips:
 | Double-click one of several selected clips in the timeline | Opens all of them, that one active. |
 
 With several clips edited, each clip's notes have the color of its part.
-A click, a box, a drag, `Delete`, the velocity strip and the keys reach the
+A click, a box, a drag, `Delete`, the velocity lane and the keys reach the
 notes of all of them, each note stays in its clip, and each edit is one undo
 step.
 

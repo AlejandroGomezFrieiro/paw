@@ -12,6 +12,7 @@ local api = require("paw.api")
 local axis = require("paw.axis")
 local type CursorModule = require("paw.cursor")
 local events = require("paw.events")
+local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local registry = require("paw.registry")
 local util = require("paw.util")
@@ -19,6 +20,7 @@ local music = require("paw.music")
 local statusline = require("paw.statusline")
 local clips = require("paw.roll_clips")
 local roll_rows = require("paw.roll_rows")
+local lanes = require("paw.editor.lanes")
 local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local type types = require("paw.types")
@@ -46,6 +48,8 @@ local opt = options.opt
 local project_edits = api.project_get as function(key: string): integer
 
 local KEYS = 5 -- columns for the note names on the left
+--- The lines of notes that the lanes under them leave at least.
+local LANE_ROOM = 8
 --- The beats on each side of the cursor that `w` and `b` read first: a
 --- long clip gives no copy of all its notes for each key.
 local NEAR = 32
@@ -56,7 +60,8 @@ local EPS = 1e-9
 --- Where a window of the roll drew its parts last: the pitches shown
 --- (`rows`) and the grid's lines (`lines`), the rows of a pitch (`per`),
 --- the zoom, the columns of the keyboard (`keys`), the rows above the notes
---- (`head`) and of the velocity strip (`vel`), the beats shown (`span`),
+--- (`head`) and of the lanes under the notes (`vel`, each lane in `lanes`,
+--- paw/editor/lanes.tl), the beats shown (`span`),
 --- and the time axis that placed the beats (`axis`, paw/axis.tl), the
 --- rows of pitch with the window's folds (`map`, paw/roll_rows.tl) and the
 --- first of them that shows (`first`). The pointer reads it to find what
@@ -71,6 +76,7 @@ local record Geometry
   keys: integer
   head: integer
   vel: integer
+  lanes: {lanes.Placed}
   span: number
   axis: axis.Axis
 end
@@ -205,25 +211,20 @@ local record Enterer is Provided
   fn: function(note: objects.NoteInput, clip: objects.Clip)
 end
 
---- What the strip under the notes shows: the velocities (`kind` nil) or a
---- controller, "bend" or "cc" with its `number`.
-local record StripKind
-  label: string
-  short: string
-  kind: string
-  number: integer
-end
-
---- The strip under the notes, which paw/views/pianoroll_strip.tl sets:
---- what it shows, and what it draws over the roll's velocity strip.
-local record Strip
-  shown: function(): StripKind
-  draw: function(view: PianoRoll, buf: Buf)
+--- The lanes under the notes, which paw/views/pianoroll_lanes.tl sets:
+--- `draw` draws them after the notes, `scopes` gives the scopes of keys of
+--- the lane that has the focus, `describe` what `K` says there, and `grid`
+--- the grid that the keys of a selection use there (nil: the roll's own).
+local record LaneHost
+  draw: function(view: PianoRoll, buf: Buf, layer: Layer, lines: {DrawModule.RulerLine})
+  scopes: function(view: PianoRoll): {string}
+  describe: function(view: PianoRoll): contracts.Description
+  grid: function(view: PianoRoll): contracts.Grid
 end
 
 --- A gesture of the pointer under way on the roll (`paw.mouse.grab`):
 --- what it draws over the notes (`roll`) and over the strip under them
---- (`strip`), and the last drag (`d`).
+--- (`strip`, the lanes), and the last drag (`d`).
 local record Grab is MouseModule.Handlers
   roll: function(layer: Layer)
   strip: function(view: PianoRoll, buf: Buf)
@@ -335,7 +336,7 @@ local record PianoRoll is contracts.View, clips.Window
   describers: {Describer}
   enterers: {Enterer}
   grids: {GridChoice}
-  strip: Strip
+  lane_host: LaneHost
 
   clip: function(self: PianoRoll): objects.Clip
   play_beat: function(self: PianoRoll): number
@@ -357,7 +358,7 @@ local record PianoRoll is contracts.View, clips.Window
   new_note: function(clip: objects.Clip, note: objects.NoteInput): objects.NoteInput
   draw_tools: function(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: contracts.RenderContext)
   title_tools: function(self: PianoRoll, buf: Buf, measure?: boolean): integer
-  velocity_rows: function(h: integer): integer
+  lanes: function(self: PianoRoll, clip: objects.Clip): contracts.EditorLanes
   audition: function(self: PianoRoll, pitch?: integer)
   span: function(self: PianoRoll): number, number
   origin: function(self: PianoRoll): integer
@@ -399,8 +400,7 @@ local record M
   type Band = Band
   type BandContext = BandContext
   type Described = Described
-  type StripKind = StripKind
-  type Strip = Strip
+  type LaneHost = LaneHost
   type Grab = Grab
   type NoteMark = NoteMark
   type NoteHit = NoteHit
@@ -420,6 +420,7 @@ M.opened = events.event("pianoroll.opened")
 local record RollDraw
   hidden: function(clip: integer): {integer: boolean}
   controls_of: function(clip: objects.Clip): {types.Control}
+  note_bends_of: function(clip: objects.Clip): {types.Control}
   bend_of: function(controls: {types.Control}, note: types.Note): number, number
   stepping: function(): boolean
   status: function(): string
@@ -486,10 +487,31 @@ local view: PianoRoll = {
 
 -- The clip -------------------------------------------------------------------------
 
+local project_field = api.project_get as function(key: string): integer
+
+--- The last answer of `exists`: the clip, the count of the project's edits
+--- then, and whether the clip was there. A read of a clip scans all its
+--- moves, and the keys of the roll ask many times in one turn.
+local record Seen
+  id: integer
+  edits: integer
+  there: boolean
+end
+local seen: Seen = {}
+
 --- True if the clip `id` is there (not undone or deleted).
 local function exists(id: integer): boolean
-  return id and pcall(api.clip_get, id)
+  if not id then
+    return false
+  end
+  local edits = project_field("edits")
+  if seen.id ~= id or seen.edits ~= edits then
+    seen = {id = id, edits = edits, there = pcall(api.clip_get, id)}
+  end
+  return seen.there
 end
+
+events.on(kernel.project_loaded, function() seen = {} end)
 
 function view:clip(): objects.Clip
   if exists(self.clip_id) then
@@ -584,6 +606,16 @@ local function window(): contracts.Window
   return paw.vzoom.window("pianoroll")
 end
 
+--- The lanes of the window under the notes (paw/editor/lanes.tl): the
+--- window's own, or the lanes of `clip` when no window draws.
+function view:lanes(clip: objects.Clip): contracts.EditorLanes
+  local win = window()
+  if win then
+    return lanes.of(win, clip)
+  end
+  return {list = lanes.defaults(clip), focus = 0}
+end
+
 --- The columns per beat of the window: its own after a fit or a zoom,
 --- else `paw.opt.note_zoom`.
 local function zoom_of(): number
@@ -644,11 +676,6 @@ function view.keys_width(w: integer): integer
   return (w or 0) >= 100 and 8 or KEYS
 end
 
---- Rows for the velocity lane on a panel `h` rows tall.
-function view.velocity_rows(h: integer): integer
-  return h >= 30 and 5 or h >= 16 and 3 or 0
-end
-
 -- What modules add -------------------------------------------------------------------
 
 --- Remove the entry `name` of `list`.
@@ -702,7 +729,8 @@ function view:key_scope(name: string, order: number, active: function(): boolean
 end
 
 function view:subscope(): string | {string}
-  local out: {string} = {}
+  local self = self as PianoRoll
+  local out: {string} = self.lane_host and self.lane_host.scopes(self) or {}
   for _, scope in ipairs(view.key_scopes) do
     local ok, on = pcall(scope.active) as (boolean, boolean)
     if ok and on then
@@ -925,7 +953,7 @@ view.layer(
       -- The notes insert mode's pencil holds show where it has them; each
       -- note's own bend shows on it.
       local held = paw.roll_draw.hidden(portion.id) or {}
-      local controls = #shown > 0 and paw.roll_draw.controls_of(portion.clip) or {}
+      local controls = #shown > 0 and paw.roll_draw.note_bends_of(portion.clip) or {}
       local ids: {integer: boolean} = named and named[portion.id] or {}
       for k, note in ipairs(shown) do
         if not held[note.id] then
@@ -1230,8 +1258,6 @@ local function frame_of(self: PianoRoll, buf: Buf, clip: objects.Clip): Frame
   local titled = shown and view.tools_in_title(w)
   local tools = shown and view.toolbar_rows(h, w) or 0
   local keys = view.keys_width(w)
-  -- With room to spare, the notes' velocities get a few rows of their own.
-  local vel = view.velocity_rows(h)
   local bands = h >= 12 and view.active_bands(clip) or {}
   local time = ruler_time(self, h)
   local places, ruler_lines = paw.ruler.places(time)
@@ -1242,6 +1268,8 @@ local function frame_of(self: PianoRoll, buf: Buf, clip: objects.Clip): Frame
   -- The grid's lines, and the keys on them: a key is `per` lines tall
   -- with the window's vertical zoom (paw/vzoom.tl).
   local per = paw.vzoom.key_rows()
+  local placed = lanes.place(self:lanes(clip), h, h - head - LANE_ROOM)
+  local vel = lanes.rows(placed)
   local grid_h, tw = h - head - vel, w - keys - bar
   return {
     w = w,
@@ -1254,6 +1282,7 @@ local function frame_of(self: PianoRoll, buf: Buf, clip: objects.Clip): Frame
       keys = keys,
       head = head,
       vel = vel,
+      lanes = placed,
     },
     tools = tools,
     titled = titled,
@@ -1589,52 +1618,6 @@ local function draw_playhead(self: PianoRoll, buf: Buf, f: Frame, c: types.Clip)
   buf:mark("playhead", g.keys, 1 + f.tools, f.tw, g.lines + g.head - 1 - f.tools, playhead)
 end
 
---- How hard each note on screen is played, along the bottom, with a button
---- at its left that chooses what the strip shows.
-local function draw_velocities(self: PianoRoll, buf: Buf, f: Frame, L: Layer, lines: {DrawModule.RulerLine})
-  local g = f.geometry
-  local vel, keys, tw, top = g.vel, g.keys, f.tw, g.head + g.lines
-  local glyphs = paw.draw.g
-  local lane = buf:sub(keys, top, tw, vel)
-  buf:fill(0, top, f.w, vel, " ", "VelocityLane")
-  buf:hit(0, top, f.w, vel, {kind = "velocity"})
-  -- What it shows, which a click on it chooses.
-  local shown = self.strip and self.strip.shown() or {label = "Velocity", short = "vel"}
-  local button: ButtonMark = {
-    text = " " .. shown.short .. " " .. (opt.ascii and "v" or "▾"),
-    menu = true,
-    style = "VelocityLane",
-    label = shown.label,
-    hit = {kind = "velocity"},
-  }
-  buf:mark("button", 0, top + vel - 1, keys, 1, button)
-  for _, line in ipairs(lines) do
-    if line.bar then
-      lane:fill(line.x, 0, 1, vel, glyphs.bar, "RollBar")
-    end
-  end
-  for i, portion in ipairs(L.portions) do
-    local fg = i == 1 and L.hue.fg or paw.draw.part_hue(api.part_get(portion.part)).fg
-    local all, places = portion.clip:notes(
-      {from = self.scroll - portion.offset, to = self.scroll + g.span - portion.offset}
-    )
-    for k, note in ipairs(all) do
-      local x0 = g.axis:x_of(note.start + portion.offset)
-      local level = note.velocity / 127 * vel * 8
-      local at_cursor = L.under_portion and L.under_portion.id == portion.id and places[k] == L.under_place
-      for row = 0, vel - 1 do
-        local amount = level - (vel - 1 - row) * 8
-        if amount >= 1 then
-          lane:text(x0, row, glyphs.eighths[math.min(8, math.floor(amount))], at_cursor and "Bright" or fg)
-        end
-      end
-      if at_cursor then
-        lane:text(x0 + 1, 0, tostring(note.velocity), "Bright")
-      end
-    end
-  end
-end
-
 --- The cursor's cells: its first column, how many, and whether it is off
 --- the grid. On the grid, the cells of its grid cell, up to the next line.
 --- Off the grid, the one column that holds it, so that it never covers
@@ -1805,8 +1788,8 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   }
   paint_layers(L)
 
-  if g.vel > 0 then
-    draw_velocities(self, buf, f, L, lines)
+  if self.lane_host then
+    self.lane_host.draw(self, buf, L, lines)
   end
   draw_cursor(self, roll, f, ctx, under_place)
   if #L.portions == 1 and c.note_count == 0 then
@@ -1839,10 +1822,6 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
     draw_roll(self, buf, clip, ctx)
   else
     draw_empty(buf, ctx)
-  end
-  -- The strip under the notes draws over their velocities.
-  if self.strip then
-    self.strip.draw(self, buf)
   end
 end
 
@@ -2276,18 +2255,45 @@ function view:set_step(length?: number)
   api.ui_redraw()
 end
 
+--- The grid of the lane that has the focus, when it has one of its own
+--- (a controller's curve): its rows are values and its columns beats of
+--- the clip, as in the rows of pitch, so that one region has one scale.
+local function lane_grid(): contracts.Grid
+  return view.lane_host and view.lane_host.grid(view)
+end
+
 -- What modal editing works on: rows are pitches, which count upwards.
 view.grid = {
   down = -1,
-  get = function(): number, number return view.pitch, view:beat() end,
-  set = function(row: number, col: number) view:set(row as integer, col) end,
-  step = function(): number return timegrid.step("note") end,
+  get = function(): number, number
+    local lane = lane_grid()
+    if lane then
+      return lane.get()
+    end
+    return view.pitch, view:beat()
+  end,
+  set = function(row: number, col: number)
+    local lane = lane_grid()
+    if lane then
+      return lane.set(row, col)
+    end
+    view:set(row as integer, col)
+  end,
+  step = function(): number local lane = lane_grid(); return lane and lane.step() or timegrid.step("note") end,
   cell = function(col: number): number
+    if lane_grid() then
+      return col
+    end
     local origin = view:origin()
     local _, to = motion.cell(origin + timegrid.tick(col), view:time_grid())
     return timegrid.beat(to - origin)
   end,
-  offset = function(): integer return motion.offset(view.tick, view:time_grid()) end,
+  offset = function(): integer
+    if lane_grid() then
+      return 0
+    end
+    return motion.offset(view.tick, view:time_grid())
+  end,
   label = function(): string return timegrid.label("note") end,
   time = true,
   origin = function(): number return timegrid.beat(view:origin()) end,
@@ -2295,6 +2301,9 @@ view.grid = {
   -- A selection takes in the note under its far end, as Vim's takes in the
   -- character under the cursor.
   extent = function(row: number, col: number): number
+    if lane_grid() then
+      return nil
+    end
     local note = view:note_at(row as integer, col)
     if note then
       return note.start + note.length
@@ -2348,7 +2357,7 @@ local function describe_more(lines: contracts.Description, note: types.Note, por
       attr = note.attr,
     }
   end
-  local bend, bend_at = paw.roll_draw.bend_of(paw.roll_draw.controls_of(portion.clip), own)
+  local bend, bend_at = paw.roll_draw.bend_of(paw.roll_draw.note_bends_of(portion.clip), own)
   if bend then
     lines[#lines + 1] = string.format(
       "  bends %s %g semitone%s by its end, from %d%% of it (its own pitch bend)",
@@ -2408,6 +2417,10 @@ end
 --- What `K` shows before the part: the note under the cursor.
 function view:describe(): contracts.Description
   local self = self as PianoRoll
+  local lane = self.lane_host and self.lane_host.describe(self)
+  if lane then
+    return lane
+  end
   local note, _, portion = self:note_at(self.pitch, self:beat())
   if not note then
     return nil

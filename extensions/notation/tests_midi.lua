@@ -648,3 +648,20 @@ test(
     eq(per < 4, true, string.format("each edit wrote %.1f of 64 measures again", per))
   end
 )
+
+test("the score of a whole part plays a note whole across an inner edge of a comp, as playback does", function()
+  local _, clip, part = song({ { pitch = 60, start = 1, length = 2, velocity = 80 } }, 8)
+  paw.takes.new(clip.id)
+  clip:set_notes({ { pitch = 72, start = 0, length = 8, velocity = 80 } })
+  paw.takes.comp(part.id, 1, 0, 2)
+  local layout = require("notation.export").part_layout(part, {})
+  local out = {}
+  for _, ev in ipairs(layout.measures[1].staves[1]) do
+    out[#out + 1] = ev.kind .. "@" .. ev.start .. "+" .. ev.length
+  end
+  eq(
+    table.concat(out, " "),
+    "rest@0+1 note@1+1 note@2+1 rest@3+1",
+    "take 1's note lasts from beat 1 to 3, tied over beat 2"
+  )
+end)

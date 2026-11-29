@@ -35,6 +35,70 @@ function M.name(pitch: integer): string
   return names[pitch % 12 + 1] .. (math.floor(pitch / 12) - 1)
 end
 
+local cc_names: {integer: string} = {
+  [0] = "Bank select",
+  [1] = "Modulation",
+  [2] = "Breath",
+  [4] = "Foot pedal",
+  [5] = "Portamento time",
+  [6] = "Data entry",
+  [7] = "Volume",
+  [8] = "Balance",
+  [10] = "Pan",
+  [11] = "Expression",
+  [12] = "Effect 1",
+  [13] = "Effect 2",
+  [16] = "General 1",
+  [17] = "General 2",
+  [18] = "General 3",
+  [19] = "General 4",
+  [64] = "Sustain pedal",
+  [65] = "Portamento",
+  [66] = "Sostenuto pedal",
+  [67] = "Soft pedal",
+  [68] = "Legato",
+  [69] = "Hold 2",
+  [70] = "Variation",
+  [71] = "Resonance",
+  [72] = "Release",
+  [73] = "Attack",
+  [74] = "Cutoff",
+  [75] = "Decay",
+  [76] = "Vibrato rate",
+  [77] = "Vibrato depth",
+  [78] = "Vibrato delay",
+  [84] = "Portamento control",
+  [91] = "Reverb",
+  [92] = "Tremolo",
+  [93] = "Chorus",
+  [94] = "Detune",
+  [95] = "Phaser",
+  [96] = "Data increment",
+  [97] = "Data decrement",
+  [98] = "NRPN fine",
+  [99] = "NRPN coarse",
+  [100] = "RPN fine",
+  [101] = "RPN coarse",
+  [120] = "All sound off",
+  [121] = "Reset controllers",
+  [122] = "Local control",
+  [123] = "All notes off",
+  [124] = "Omni off",
+  [125] = "Omni on",
+  [126] = "Mono",
+  [127] = "Poly",
+}
+
+--- The name of MIDI controller `number` as MIDI 1.0 defines it
+--- ("Modulation" for 1), the fine half of one for 32 to 63, or nil for a
+--- number that MIDI 1.0 leaves free.
+function M.cc_name(number: integer): string
+  if number >= 32 and number <= 63 and cc_names[number - 32] then
+    return cc_names[number - 32] .. " fine"
+  end
+  return cc_names[number]
+end
+
 --- True if a MIDI pitch is a black key.
 function M.is_black(pitch: integer): boolean
   return #names[pitch % 12 + 1] == 2

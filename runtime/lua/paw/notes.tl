@@ -66,6 +66,9 @@ local function copy(note: types.Note): types.Note
   return out as types.Note
 end
 
+--- Beats under which a start counts as on an edge of a clip.
+local EDGE = 1e-9
+
 --- Put into `set` the line of `g` at or before tick `t`, `before` lines
 --- before it and `after` lines after it.
 local function lines_around(g: timegrid.Grid, set: {integer: boolean}, t: integer, before: integer, after: integer)
@@ -164,6 +167,41 @@ function M.quantize(notes: {types.Note}, opts?: M.QuantizeOptions): {types.Note}
     local n = copy(note)
     n.start, n.length = placed.start[i], placed.length[i]
     out[i] = n
+  end
+  return out
+end
+
+--- How many beats after the start of a MIDI clip its notes play: its
+--- length, or for a piece of a comp the end of its run of pieces that
+--- touch end to start (`paw.api.clip_notes_reach`). A note that starts in
+--- the clip stops at the earlier of its own end and this beat. A looped
+--- clip cuts each note at the end of each repeat, so its reach is its
+--- length.
+function M.reach(clip: types.Clip): number
+  if clip.loop or not clip.comp or not clip.id then
+    return clip.length
+  end
+  return api.clip_notes_reach(clip.id)
+end
+
+--- The notes of a MIDI clip as the clip plays them, with starts counted
+--- from the start of the clip. A note that starts before the clip, or at
+--- its end or later, is left out. A note that goes past the end of the clip
+--- stops there. In a piece of a comp, a note plays on across the edge to
+--- the next piece of the comp, and stops at the end of the last piece that
+--- touches the one before it (`paw.api.clip_notes_reach`). Playback, MIDI
+--- export, notation and the interop exports all read a clip this way.
+---
+---   local played = paw.notes.as_played(clip:notes(), clip:get())
+function M.as_played(notes: {types.Note}, clip: types.Clip): {types.Note}
+  local reach = M.reach(clip)
+  local out: {types.Note} = {}
+  for _, note in ipairs(notes) do
+    if note.start >= -EDGE and note.start < clip.length - EDGE then
+      local n = copy(note)
+      n.length = math.min(note.length, reach - note.start)
+      out[#out + 1] = n
+    end
   end
   return out
 end

@@ -68,7 +68,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.Clip:add_notes(notes)`: Add several notes as one edit (as `add_note` takes each).
 - `paw.Clip:controls()`: The events of the clip that are not notes: controller moves, the pitch wheel, pressure and program changes. Each is `{ start, type, value }`, with `start` in beats from the start of the clip. `type` is "cc" (with `number`), "bend" (-1 to 1), "pressure", "registered" or "assignable" (with `bank` and `index`), or "program" (with `program` and maybe `bank`). Values go from 0 to 1 at any resolution. With `key`, a move is for the note on that key only, as in MIDI 2.0: its own bend, pressure or controller.
 - `paw.Clip:data()`: The data of a clip of a kind (`paw.clip_kinds.data`).
-- `paw.Clip:duplicate(opts)`: Copy the clip. By default the copy goes right after the original.
+- `paw.Clip:duplicate(opts)`: Copy the clip. By default the copy goes right after the original. A copy of a piece of a comp is a piece of no comp, so that a note does not play on into it.
 - `paw.Clip:edit_notes(edit)`: Change, remove and add several notes as one edit. Every index is a note's place before the call:
 
   ```lua
@@ -538,16 +538,16 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.controls.chosen(clip)`: The places of the chosen moves of `clip`, in order.
 - `paw.controls.clear(clip)`: Choose none of the clip's controller moves.
 - `paw.controls.edit(clip, row, column, text)`: Change one cell of a row from text written as the list shows it. Errors say what is wrong.
-- `paw.controls.fraction(kind, value)`: A move's value as a height in the strip, and a height as a value.
-- `paw.controls.is(control, kind, number)`: True if a move is of the kind of the strip.
-- `paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free)`: Draw a straight line of moves of the kind of the strip, from `beat0` at height `f0` to `beat1` at `f1`. It replaces the moves of that kind between them, with one move on each step of the grid (each 32nd of a beat when `free`), with the two ends. The new moves are then selected.
-- `paw.controls.move(clip, dbeat, dfraction, free)`: Move the selected moves `dbeat` later and `dfraction` of the height of the strip up. The first move goes onto the grid unless `free`. The other moves keep their distance from it. No move leaves the clip or the strip.
+- `paw.controls.fraction(kind, value)`: A move's value as a height in the lane, and a height as a value.
+- `paw.controls.is(control, kind, number)`: True if a move is of the kind of the lane.
+- `paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free)`: Draw a straight line of moves of the kind of the lane, from `beat0` at height `f0` to `beat1` at `f1`. It replaces the moves of that kind between them, with one move on each step of the grid (each 32nd of a beat when `free`), with the two ends. The new moves are then selected.
+- `paw.controls.move(clip, dbeat, dfraction, free)`: Move the selected moves `dbeat` later and `dfraction` of the height of the lane up. The first move goes onto the grid unless `free`. The other moves keep their distance from it. No move leaves the clip or the lane.
 - `paw.controls.remove(clip)`: Take the chosen moves away. Returns how many went.
 - `paw.controls.remove_row(clip, row)`: Take a row away.
 - `paw.controls.rows(clip)`: Every note and move of a clip, in time order, as rows of the list: a note `{ kind = "note", place, start, note }`, a move `{ kind = "control", place, start, control }`. Notes come before moves at the same time. Notes and moves hidden by a trim of the clip's edges are left out.
 - `paw.controls.select(clip, place, mode)`: Choose one move by its place: `mode` "only", "add" or "toggle".
-- `paw.controls.select_box(clip, kind, number, beat0, low, beat1, high, mode)`: Choose the moves of the strip's kind that a box touches: from `beat0` to `beat1` and from height `low` to `high`, in any order. `mode` as for `select`. Returns how many are chosen.
-- `paw.controls.value(kind, fraction)`: A height in the strip, from 0 to 1, as a move's value.
+- `paw.controls.select_box(clip, kind, number, beat0, low, beat1, high, mode)`: Choose the moves of the lane's kind that a box touches: from `beat0` to `beat1` and from height `low` to `high`, in any order. `mode` as for `select`. Returns how many are chosen.
+- `paw.controls.value(kind, fraction)`: A height in the lane, from 0 to 1, as a move's value.
 
 ## Module paw.cursor
 
@@ -564,11 +564,12 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.cursor.part_id()`: The id of the part of the cursor, or of the first part when that part does not exist now. Nil when the project has no parts. 0 when the cursor is on the master part (`on_master`).
 - `paw.cursor.row()`: 1-based row of the cursor part among the parts that are drawn: the same as `index` until a group is folded. On the master, the row after the last part.
 - `paw.cursor.set_beat(beat)`: Put the cursor at a beat: the nearest tick, as `set_tick`.
-- `paw.cursor.set_part(part, lane)`: Put the cursor on a part, or with `lane` on one of its lane rows.
+- `paw.cursor.set_part(part, lane, take)`: Put the cursor on a part, or with `lane` on one of its automation lane rows, or with `take` on one of its take lane rows.
 - `paw.cursor.set_tick(at)`: Put the cursor at a tick, as `place` does. `want` becomes the tick asked for, as Vim's `curswant`: a scope that stops the cursor does not change it. A hop over a closed block is a move that the user sees, so `want` becomes the tick where the cursor lands. A tick with a fraction is an error in the tests, and is rounded else.
 - `paw.cursor.shift(part, beat)`: For a part of a subproject shown in place under its return row: the beat of the window where the subproject's beat 0 is, for the block of the row at `beat` (the first block when none is there). Nil for any other part. The arrange view draws its clips that much later, and the cursor finds them there.
 - `paw.cursor.snap(beat)`: A position at the nearest line of the arrange grid.
 - `paw.cursor.stop(id, beat)`: The row that stands for a part at a beat when the cursor moves by rows: the first row of the closed block fold that holds the part there, or nil when no closed block holds it. A closed block is one row for `j` and `k`, as a closed fold is one line in Vim.
+- `paw.cursor.take()`: The take lane row of the cursor: the number of the take of a take lane of the cursor part that shows (see `paw.takes.lane_count`). Nil when the cursor is on the part or on an automation lane.
 
 ## Module paw.curves
 
@@ -592,8 +593,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.curves.editor.automate(device_id, key)`: Automate a parameter of a device. paw makes its lane, with a first point at its current value at the beat of the arrange cursor. paw shows the lanes of the part as rows, with the cursor on the new lane, and tells you.
 - `paw.curves.editor.automate_macro(part, macro)`: Automate a macro of the chain of the part `part`. paw makes its lane, with a first point at the value of the macro at the beat of the arrange cursor, as one undo step, and shows the lanes of the part.
 - `paw.curves.editor.climb(n)`: Move the cursor's value `n` steps up.
-- `paw.curves.editor.current()`: The curve window the keyboard is in: the current window, or the one a graphical frontend shows.
+- `paw.curves.editor.current()`: The curve window the keyboard is in: the current window, the one a graphical frontend shows, or the curve of a lane that another view shows (`view:curve_window()`: the piano roll's controller lanes). Such a window is `{ id, uri, state }`, its state the time of its view.
 - `paw.curves.editor.cycle_shape()`: The next shape for the stretch from the point under the cursor.
+- `paw.curves.editor.drawing(win)`: True while insert mode or a drag holds points of the window `win` that are not written yet.
 - `paw.curves.editor.gen_finish()`: Keep the wave as it is.
 - `paw.curves.editor.gen_next(by)`: Select the next shape (`by` 1) or the previous shape (-1) while you generate a wave.
 - `paw.curves.editor.gen_step(by)`: Step the current choice of the wave under way, or go to the next choice.
@@ -609,12 +611,13 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.curves.editor.paste(register, count)`: Put the points of a register at the cursor, over what is there.
 - `paw.curves.editor.picture(g, px, t, points, s)`: The plot in pixels (a strip below the cells, `buf:strip`): the grid, the curve and the area below it, through `paw.plot`. A value is as high as the middle of the dot where the cells would put it (`s.sub` dots for each cell, as `paw.opt.curve_glyphs` sets them). So the points and the cursor, which paw draws in cells over it, are on the line.
 - `paw.curves.editor.remove(n)`: Remove `n` points from the one under the cursor on.
+- `paw.curves.editor.shown_points(win, t)`: The points a window shows: the curve's, with what insert mode or a drag has not written yet in their place.
 - `paw.curves.editor.target(win)`: The curve a window shows, or nil and why not.
 - `paw.curves.editor.tension(by)`: Bend the smooth stretch from the point under the cursor.
 - `paw.curves.editor.to_end(dir)`: To the first (`dir` -1) or last point.
 - `paw.curves.editor.to_point(dir, n)`: Go to the next point (`dir` 1) or the previous point, `n` times. The cursor takes its value.
 - `paw.curves.editor.type_value()`: Type the value of the point under the cursor, or of a new one there.
-- `paw.curves.editor.under_cursor(note)`: The curve of the item under the cursor in the focused view. In the arrange view, it is a lane row or the tempo lane. In the device panel, it is a parameter. In the piano roll, it is the controller of the strip (with `note`, only that of the note under the cursor). Nil and the reason when there is none.
+- `paw.curves.editor.under_cursor(note)`: The curve of the item under the cursor in the focused view. In the arrange view, it is a lane row or the tempo lane. In the device panel, it is a parameter. In the piano roll, it is the controller of the lane that has the keys (with `note`, only that of the note under the cursor). Nil and the reason when there is none.
 - `paw.curves.editor.wave_menu(from, to, where)`: The wave menu, then the wave over a region.
 - `paw.curves.editor.zoom(factor)`: Zoom the editor's window in or out by `factor`.
 
@@ -708,6 +711,30 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.draw.vmeter(buf, x, y, height, peak, hold)`: A level meter `height` cells tall, lit from the bottom, with the peak held (`hold`, linear) marked by a line over its cell.
 - `paw.draw.wave_reach(a)`: How far a sample of size `a` (0 to 1) goes up a waveform, 0 to 1. With `paw.opt.wave_scale` "linear", the size does not change, and a kick shows over a hat. With `"db"`, the scale is in decibels from -48, and quiet sounds show.
 - `paw.draw.waveform(peaks, rows, halves)`: Peaks (`{ min, max }` pairs from -1 to 1, one for each column) as a waveform of `rows` text rows. Each column goes from its lowest to its highest sample around the middle of the rows, in eighths of a row. Returns the rows as text. It also returns, for each row, its runs `{ column, text, mark }` of cells with the same mark. The column counts from 0. The text of a run has the style of the mark, `nil` for none. "flip" is for cells whose upper part is the wave. Such a cell is an eighth block in reverse video, because blocks only grow from the bottom. "clip" is for a column that reaches full scale, and `clipflip` for both. With `halves`, `peaks` has two pairs for each column, its left and right half. A column whose sound starts in its right half, or ends in its left half, draws only that half where the wave covers three eighths of a row or more (not in ASCII), so that a sound starts and ends to the half cell.
+
+## Module paw.editor.lanes
+
+- `paw.editor.lanes.add(state, lane)`: Add `lane` at the end of the set, or find it there. Gives its place and whether it was new.
+- `paw.editor.lanes.auto_height(h)`: The rows of a lane with no height of its own, in a window `h` rows tall.
+- `paw.editor.lanes.choices()`: Every lane the picker lists, kind by kind in the order they were defined.
+- `paw.editor.lanes.defaults(clip)`: The lanes that a window shows for `clip` when it has no set of its own: the lanes that each kind finds in the clip.
+- `paw.editor.lanes.define(kind)`: Define a kind of lane, or define it again.
+- `paw.editor.lanes.find(state, lane)`: The place of a lane in `state`, or nil.
+- `paw.editor.lanes.focus(state, index)`: Give the keys to the lane at `index`, or to the rows of the editor with 0.
+- `paw.editor.lanes.focused(state)`: The lane that has the keys, and its place, or nil when the rows of the editor have them.
+- `paw.editor.lanes.kind(name)`: The kind `name`, or nil.
+- `paw.editor.lanes.label(lane)`: The name of a lane in full: "Velocity", "CC 74 Cutoff".
+- `paw.editor.lanes.most(h)`: How many lanes a window `h` rows tall shows at most: none under 16 rows, one under 30 rows, else four.
+- `paw.editor.lanes.move(state, index, by)`: Move the lane at `index` `by` places down the set (up when negative).
+- `paw.editor.lanes.name_text(lane, width, focused)`: The text of a lane's name in a column `width` wide: the short name, and `▸` at the right edge on the lane that has the keys.
+- `paw.editor.lanes.of(win, clip)`: The lanes of a window. A window that has none, or whose lanes came from another clip and were not changed since, takes the defaults of `clip`.
+- `paw.editor.lanes.place(state, h, room)`: Where the lanes of `state` show in a window `h` rows tall, with `room` rows for them: each lane at its height, in order, until the room or the most lanes of the window (`most`) end. The lane that has the keys always shows: in the place of the last lane, if it is after it, or alone if the others take its room. If it cannot show at all, the keys go back to the rows of the editor.
+- `paw.editor.lanes.remove(state, index)`: Remove the lane at `index`. The focus goes to the lane before, or to the rows.
+- `paw.editor.lanes.replace(state, index, lane)`: Put the lane of `kind` and `number` in place of the lane at `index`.
+- `paw.editor.lanes.resize(state, index, by, h)`: Make the lane at `index` `by` rows taller (shorter when negative), from 1 to 12 rows. Gives its new height.
+- `paw.editor.lanes.rows(placed)`: The rows that the lanes of `placed` take.
+- `paw.editor.lanes.short(lane)`: The name of a lane in its column of names: "vel", "cc74".
+- `paw.editor.lanes.step(state, by)`: Move the focus `by` lanes down (up when negative). Gives false when no lane is there: the focus stays.
 
 ## Module paw.events
 
@@ -1285,11 +1312,11 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.lanes
 
-- `paw.lanes.any_open()`: True if a part has its lanes open.
+- `paw.lanes.any_open()`: True if a part shows rows under it: its automation lanes or its take lanes.
 - `paw.lanes.edit(lane_id, fn)`: Change the lane's points with `fn(points)`, which edits the list in place.
 - `paw.lanes.format(lane, value)`: A value of a lane as its target shows it: "-6.0 dB", "L30", "800 Hz".
 - `paw.lanes.is_open(part)`: True if the lanes of a part show as rows.
-- `paw.lanes.lines()`: Every row of the arrange view in order: each part drawn, then its lanes when they are open.
+- `paw.lanes.lines()`: Every row of the arrange view in order: each part drawn, then its take lanes when they show, then its automation lanes when they are open.
 - `paw.lanes.name(lane)`: What a lane is called: Volume, Pan, or its device and parameter.
 - `paw.lanes.open(part, on)`: Show a part's lanes as rows, or hide them (`on` false).
 - `paw.lanes.param_of(lane)`: The parameter a lane moves: its name, and the parameter's description for a device's lane.
@@ -1678,6 +1705,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.music
 
+- `paw.music.cc_name(number)`: The name of MIDI controller `number` as MIDI 1.0 defines it ("Modulation" for 1), the fine half of one for 32 to 63, or nil for a number that MIDI 1.0 leaves free.
 - `paw.music.degree(root, scale, degree)`: Pitch of scale degree `degree` (1 is the root, 8 the octave above).
 - `paw.music.is_black(pitch)`: True if a MIDI pitch is a black key.
 - `paw.music.name(pitch)`: Name of a MIDI note number: 60 -> "C4".
@@ -1724,9 +1752,15 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.notes
 
 - `paw.notes.arpeggiate(notes, opts)`: Play each chord (notes that start within `opts.together` beats of its first note) as a broken chord: a note each `opts.step` beats while the chord lasts, each `opts.gate` of a step long, in the order of `opts.mode`. A lone note stays as it is. The notes come back in order of start, then pitch.
+- `paw.notes.as_played(notes, clip)`: The notes of a MIDI clip as the clip plays them, with starts counted from the start of the clip. A note that starts before the clip, or at its end or later, is left out. A note that goes past the end of the clip stops there. In a piece of a comp, a note plays on across the edge to the next piece of the comp, and stops at the end of the last piece that touches the one before it (`paw.api.clip_notes_reach`). Playback, MIDI export, notation and the interop exports all read a clip this way.
+
+  ```lua
+  local played = paw.notes.as_played(clip:notes(), clip:get())
+  ```
 - `paw.notes.chords(notes, together)`: The chords of `notes`: the notes that start within `together` beats of the first note of a chord (1/16 when not given). Each chord is a list of places in `notes`, in order of start; notes that start together keep their order. `arpeggiate` finds its chords by this rule.
 - `paw.notes.humanize(notes, opts)`: Move the notes as a player would, by numbers from a seed: each start moves by up to `opts.time` beats either way, each velocity by up to `opts.velocity`, each length by up to the fraction `opts.length`. The same seed gives the same notes on each machine. The notes come back in order of start, then pitch. No start goes below 0.
 - `paw.notes.quantize(notes, opts)`: Snap the starts of the notes to the lines of a grid of time. `opts.strength` says how far a note moves, and `opts.lengths` puts the ends on the lines too. With `opts.within`, a note stays inside a clip of that length. No start goes below 0. The notes stay in their order.
+- `paw.notes.reach(clip)`: How many beats after the start of a MIDI clip its notes play: its length, or for a piece of a comp the end of its run of pieces that touch end to start (`paw.api.clip_notes_reach`). A note that starts in the clip stops at the earlier of its own end and this beat. A looped clip cuts each note at the end of each repeat, so its reach is its length.
 - `paw.notes.snap(start, opts)`: The start that `quantize` gives a note that starts at `start`, with the same options (`lengths` changes no start).
 - `paw.notes.snap_all(starts, offsets, opts)`: The starts that `quantize` gives notes that start at `starts`, each with its own offset on the grid in `offsets`. It makes no copy of a note, for code that snaps thousands of notes of many clips and keeps only their starts.
 
@@ -2152,6 +2186,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.roll_draw.mark(kind)`: Put a mark of the song at the pencil's start (`m` then its kind): `k` a key change, `t` a tempo, `s` a time signature from the bar, `'` a marker. Each asks its value, and is in the insert's undo step.
 - `paw.roll_draw.name(letter)`: Set the pitch by its name (`r` then a letter): the nearest of that name, the chord with it. `#` and `b` next make it sharp or flat.
 - `paw.roll_draw.next(how)`: Keep the notes and go on. "legato" starts the next note at the end, "rest" a step (the note length, or count steps) after it; a note of the clip that starts there is taken up. "chord" draws another note at the same start and as long (`chord`'s count stacks).
+- `paw.roll_draw.note_bends_of(clip)`: The bends of single notes of a clip (the moves with a `key`), kept while the clip's `control_stamp` and the handle's transpose stay the same. The roll draws each note's bend from them in each frame.
 - `paw.roll_draw.nudge(steps)`: Move the notes being drawn `steps` grid steps later, or earlier: `>` `<`. They keep their distance from the grid.
 - `paw.roll_draw.pen()`: The notes being drawn now, as `{ pitch, start, length, velocity }` in project beats, the one under the cursor first. An extension's key changes them in place, then calls `paw.roll_draw.shown()`.
 - `paw.roll_draw.pick_chord(strum)`: Choose a chord to draw at the pencil (`c`): the diatonic chord on the pencil's pitch first (`4c` its seventh, `5c` its ninth), the others of the key, then common chords on the pitch. Typing searches them; a symbol typed (`V7/V`, `F#m9/C#`, `C4maj7`) is drawn as typed. The chord takes the note's place, its start and length, and the keys shape it as one note until Enter or Escape.
@@ -2414,26 +2449,31 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.takes
 
+- `paw.takes.any_lanes_shown()`: True if some part shows its take lanes.
 - `paw.takes.badge(c)`: A clip's takes in a few characters, for its label: "2/4", or nil.
 - `paw.takes.choose_at(part, take, beat)`: Make take `take` play in the piece of a part at `beat`, and join it to the pieces next to it where that is exact. Returns the clip, or nil if no piece there has such a take.
 - `paw.takes.comp(part, take, from, to)`: Make take `take` play on a part from beat `from` to `to`. paw cuts each clip there with that number of takes at the two ends where it goes across them. paw selects take `take` for each piece between them. Then it joins again the adjacent pieces that play the same take, where that is exact (`M.join_pieces`). Clips without takes do not change. Returns the number of pieces that got the take, or 0 when no clip there has it. A piece named after its recording or its take is named after the take that it plays.
 - `paw.takes.content(clip, index)`: What take `index` of a clip plays, as the clip would have it if that take were selected. For sound, it is `{ file, offset, gain }`, with the offset of the start of the clip in the file. For notes, it is `{ notes, controls }`, counted from the start of the clip. The take that plays is the content of the clip.
 - `paw.takes.count(clip)`: How many takes a clip has (1 without any others), and which plays.
+- `paw.takes.describe(clip, row)`: What `K` tells of the takes of a clip, in lines: the take that plays, the take of the take lane `row` when the cursor is on one, the seed of that take, and the pieces of the comp that the clip is part of. Empty for a clip without takes.
 - `paw.takes.explode(id)`: Each take as a separate clip, on new parts below the part of the clip, one take on each part. The clip keeps the take that plays. Returns the parts.
+- `paw.takes.fold_at_cursor()`: `za` on takes: on a take lane, fold the take lanes of the part and return to the part's row. On a clip with takes, show its part's take lanes or fold them. False when the cursor is on neither.
 - `paw.takes.join_pieces(part, from, to)`: Join the pieces of a part that continue exactly from one another (see `continues`). This applies to the pieces from beat `from` to `to`, with the pieces that touch each end. Returns the number of joins.
 - `paw.takes.keep(id)`: Throw away every take but the one that plays.
+- `paw.takes.key_name`: the same as `paw.keymap.human`.
 - `paw.takes.lane_count(part)`: The number of take lanes that a part shows: the highest number of takes of its clips. None while they are hidden or when no clip has takes.
 - `paw.takes.lanes_shown(part)`: True if a part shows its take lanes.
 - `paw.takes.named_by_take(c, takes)`: True if the name of a clip comes from its takes: the name of the take that plays, or of the recording ("take 1" for "take 1.2").
 - `paw.takes.new(id, name)`: Keep the sound of the clip as a take, and continue in a copy of it. The copy becomes the take that plays. Use it to try a variation. Returns its number.
 - `paw.takes.of(clip)`: The takes of a clip: { active, list = { { name }, ... } }, or nil for a clip that has only what it plays.
 - `paw.takes.peaks(clip, index, n, from, to)`: The waveform of take `index` of an audio clip, as `n` `{ min, max, rms }` across the beats `from` to `to` of the clip (all of it when not given), as `paw.api.clip_peaks` gives the clip's. The take that plays is the clip's own waveform, stretched. Another take is its file, stretched in time as the clip stretches it, and repeated as a looped clip repeats. A point is the sound that starts in its stretch of beats, and silence outside the clip. Nothing for a missing file.
-- `paw.takes.piece(c, from, to, shift)`: The takes of a piece of a clip, from beat `from` to `to` of the timeline: what a cut gives to each side. Sound keeps its entries as they are (the offset of the piece tells where it is in them). Notes are those of the range, counted from the start of the piece. Nil for a clip without takes. All notes of a looped clip go with each piece, moved by `shift` as the notes of the piece are (see `paw.stretch.moved`).
+- `paw.takes.piece(c, from, to, shift)`: The takes of a piece of a clip, from beat `from` to `to` of the timeline: what a cut gives to each side. Sound keeps its entries as they are (the offset of the piece tells where it is in them). Notes are those of the range, counted from the start of the piece, each whole: the pieces of the comp decide where a note stops. Nil for a clip without takes. All notes of a looped clip go with each piece, moved by `shift` as the notes of the piece are (see `paw.stretch.moved`).
 - `paw.takes.record_over(id)`: Make a new audio recording, clip `id`, the newest take of the audio clips under it on its part, instead of a clip on top of them. paw cuts those clips where the recording starts and ends. Each piece gets all the takes of the recording, lined up, and plays the take that the recording plays. What the piece played before stays as a take. The part of the recording where no clip was stays a clip. Returns the number of clips that got takes.
 - `paw.takes.remove(id, index)`: Discard a take: by default the take that plays. Then the take before it plays. With one take left, the clip becomes a clip without takes again.
 - `paw.takes.select(id, index)`: Play take `index` of a clip. One undo step. Returns the take's name.
 - `paw.takes.shift(id, by)`: Move the notes of a clip's other takes by `by` beats, as its own are moved when its start is trimmed or its content slipped.
-- `paw.takes.show_lanes(part, on)`: Show a part's take lanes, or hide them (`on` false).
+- `paw.takes.show_lanes(part, on)`: Show a part's take lanes, or hide them (`on` false). When they hide, a cursor on one of them moves to the row of the part.
+- `paw.takes.start_comp(c)`: Make clip `c` a comp of its own if it is a piece of none, so that the pieces that a cut makes of it are one comp (`comp`, the id of the clip). A note that crosses an edge between pieces of one comp that touch plays whole (`paw.notes.as_played`).
 - `paw.takes.step(id, by)`: Step through a clip's takes, round and round.
 - `paw.takes.toggle_lanes(part)`: Show the take lanes of a part, or hide them. Returns true if they show.
 
@@ -2818,6 +2858,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_note_set(id, index, fields)`
 - `paw.api.clip_notes(id, range)`: The notes of a MIDI clip, in the order of their start. With a range `{ from, to, low, high }` (beats in the clip, pitches), only the notes that sound in it. The second value is then the place of each note in the whole list.
 - `paw.api.clip_notes_edit(id, edit)`: Several at once, as one edit: `{ set = { { index = 3, start = 1 } }, remove = { 5, 6 }, add = { note, ... } }`. Every index is a note's place before the call.
+- `paw.api.clip_notes_reach(id)`: How many beats after its start a MIDI clip plays its notes: its length, or for a piece of a comp the end of its run of pieces that touch end to start, so a note plays whole across an edge between them. `paw.notes.as_played` reads it.
 - `paw.api.clip_peaks(id, n, from, to)`: `n` { min, max, rms } for the sound that an audio clip plays, each for an equal stretch of beats: from beat `from` to beat `to` of the clip (0 is its start), else all of it. A point gives the sound that starts in its stretch, and silence outside the clip. Kept, so a view can ask for it each frame.
 - `paw.api.clip_remove(id)`
 - `paw.api.clip_render(id, count)`: Render the first `count` modifiers of a MIDI clip, or all of them when `count` is nil, as one undo step. Their result becomes the notes and controller moves of the clip, and they leave its `modifiers`. It fails on a linked clip, and on a modifier in those entries that can't run. Gives the number of modifiers that it rendered, the number of notes of the clip after it, and the number of notes that a modifier left out.

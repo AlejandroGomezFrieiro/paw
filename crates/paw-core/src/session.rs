@@ -736,6 +736,9 @@ pub(crate) struct ClipView<'a> {
     loop_start: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     loop_length: Option<f64>,
+    /// The comp that a MIDI clip is a piece of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    comp: Option<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cue: Option<bool>,
     // A MIDI clip's.
@@ -817,7 +820,7 @@ fn control_stamp(controls: &[crate::model::Control]) -> u64 {
         control.start.to_bits().hash(&mut hash);
         control.value.to_bits().hash(&mut hash);
         control.key.hash(&mut hash);
-        format!("{:?}", control.what).hash(&mut hash);
+        control.what.hash(&mut hash);
     }
     hash.finish() >> 11
 }
@@ -836,6 +839,7 @@ fn clip_json<'a>(c: &'a Clip, part: Id, files: &file_check::FileCheck) -> ClipVi
         looped: c.looped,
         loop_start: c.loop_start,
         loop_length: c.loop_length,
+        comp: c.comp,
         cue: None,
         source: None,
         offline: None,
