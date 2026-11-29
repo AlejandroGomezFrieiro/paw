@@ -1,7 +1,8 @@
 -- Vertical zoom: how tall the rows of a view are, as `zi` and `zo` zoom
--- in time. `<C-=>` (or `z+`) makes the rows of the view under the cursor
--- taller, `<C-->` (`z-`) shorter, `<C-0>` (`z=`) gives back the height
--- the options say.
+-- in time. `z+` makes the rows of the view under the cursor taller, `z-`
+-- shorter, `z=` gives back the height the options say. `<C-=>`, `<C-->`
+-- and `<C-0>` do the same in the graphical window, as herdr and ghostty
+-- keep these keys for their font zoom.
 --
 --   paw.vzoom.step(1)                 -- taller: the focused view's rows
 --   paw.vzoom.step(-1, { count = 2 }) -- in the arrange view: two parts only
