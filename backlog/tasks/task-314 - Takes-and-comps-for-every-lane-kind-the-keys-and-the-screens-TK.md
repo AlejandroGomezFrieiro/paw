@@ -4,7 +4,7 @@ title: 'Takes and comps for every lane kind: the keys and the screens (TK)'
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T17:44:00Z'
+updated_date: '2026-11-29T18:36:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -47,4 +47,6 @@ Rows build on the one time axis (ADR 0035, TASK-325): no row computes a column f
 Time motions (ADR 0036 proposed, backlog/docs/designs/time-motions.md): LA a lane kind declares its time base and atom, lane rows use paw.timegrid and the motion layer; TK take and comp edges are objects for w/b/e, comp ranges exact; VD grid=frame and the frame atom; PR1 the roll's grid follows the song's bars, cursor in song ticks (TASK-329).
 
 PO 2026-11-29: built, waiting for the merge (behind the merge chain).
+
+Review 2026-11-29: send back. The whole-note rule is clip-wide, not per comp edge; MIDI export and two extensions ignore it; ADR 0063 needs a rewrite. Fix brief: .orchestrator/jobs/TASK-314-fix.txt
 <!-- SECTION:NOTES:END -->

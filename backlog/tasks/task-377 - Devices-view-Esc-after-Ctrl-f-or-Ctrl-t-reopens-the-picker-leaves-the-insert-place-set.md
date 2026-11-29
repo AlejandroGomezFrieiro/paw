@@ -3,10 +3,10 @@ id: TASK-377
 title: >-
   Devices view: Esc after Ctrl-f or Ctrl-t reopens the picker leaves the insert
   place set
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-24T15:31:00Z'
-updated_date: '2026-11-29T17:44:00Z'
+updated_date: '2026-11-29T18:36:00Z'
 labels:
   - bug
   - keys
@@ -14,6 +14,9 @@ labels:
 milestone: m-16
 dependencies:
   - TASK-283
+references:
+  - >-
+    architecture/decisions/0066-the-inspector-floats-below-24-rows-and-pin-is-of-the-part.md
 priority: low
 ordinal: 692000
 ---
@@ -40,4 +43,6 @@ From the review of the devices view keys (2026-11-24). pick_at opens the picker 
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-29: built, waiting for the merge (behind the merge chain).
+
+Merged on main in ea2e4f25 (2026-11-29).
 <!-- SECTION:NOTES:END -->

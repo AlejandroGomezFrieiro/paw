@@ -6,12 +6,14 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-29T08:38:00Z'
-updated_date: '2026-11-29T18:05:00Z'
+updated_date: '2026-11-29T18:13:00Z'
 labels:
   - agent:builder
   - performance
 milestone: m-10
 dependencies: []
+references:
+  - architecture/decisions/0060-a-long-sound-file-is-decoded-on-a-bake-thread.md
 priority: high
 ordinal: 514000
 ---
