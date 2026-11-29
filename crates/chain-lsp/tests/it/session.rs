@@ -202,3 +202,23 @@ fn the_context_of_the_part_gives_the_lanes_and_a_new_context_checks_the_open_tex
     let lanes = client.at("textDocument/completion", "chain 2\nstrip #1\n#1 => \"P$\n");
     assert_eq!(lanes[0]["label"], "\"Print\"");
 }
+
+#[test]
+fn a_lint_with_a_fix_is_a_quick_fix_that_edits_the_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut client = Client::with_schema_file(dir.path());
+    client.open("chain 1\ncompressor ratio=4 threshold=-20dB\n");
+    let range = json!({ "start": { "line": 1, "character": 12 }, "end": { "line": 1, "character": 12 } });
+    let params = json!({ "textDocument": { "uri": URI }, "range": range, "context": { "diagnostics": [] } });
+    let actions = client.request("textDocument/codeAction", params);
+    assert_eq!(actions[0]["title"], "Remove the field (L004)", "{actions}");
+    assert_eq!(actions[0]["kind"], "quickfix");
+    assert_eq!(
+        actions[0]["edit"]["changes"][URI],
+        json!([{ "range": { "start": { "line": 1, "character": 10 }, "end": { "line": 1, "character": 18 } }, "newText": "" }]),
+        "the fix takes `ratio=4` and its space away"
+    );
+    let elsewhere = json!({ "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } });
+    let none = client.request("textDocument/codeAction", json!({ "textDocument": { "uri": URI }, "range": elsewhere, "context": { "diagnostics": [] } }));
+    assert_eq!(none, json!([]), "no lint on the header");
+}

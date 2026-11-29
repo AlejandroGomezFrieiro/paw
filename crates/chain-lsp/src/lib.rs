@@ -8,6 +8,7 @@ use anyhow::Result;
 use lsp_server::{Connection, Message, Notification};
 use lsp_types::notification::{Notification as _, ShowMessage};
 use lsp_types::{
+    CodeActionProviderCapability,
     CompletionOptions, HoverProviderCapability, InitializeParams, MessageType, OneOf,
     ServerCapabilities, ServerInfo, ShowMessageParams, TextDocumentSyncCapability,
     TextDocumentSyncKind,
@@ -95,6 +96,7 @@ fn capabilities() -> ServerCapabilities {
         }),
         hover_provider: Some(HoverProviderCapability::Simple(true)),
         definition_provider: Some(OneOf::Left(true)),
+        code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
         ..ServerCapabilities::default()
     }
 }
