@@ -4,6 +4,7 @@
 use crate::events::{KernelEvent as E};
 use super::*;
 use crate::model::owner::OwnerRef;
+use std::collections::HashSet;
 
 /// The running engine: the handle that talks to it, the ids it knows the
 /// project's things by, the audio stream it plays on, and what it was
@@ -133,13 +134,23 @@ impl Session {
         Ok(())
     }
 
-    /// End the watch of each watcher whose name starts with `prefix`.
-    pub(crate) fn meter_watch_clear(&mut self, prefix: &str) {
-        let gone: Vec<String> = self.engine.watches.keys().filter(|w| w.starts_with(prefix)).cloned().collect();
+    /// End the watch of each watcher whose name starts with `prefix`, but
+    /// the watchers in `keep`: their parts go on being measured without a
+    /// pause.
+    pub(crate) fn meter_watch_clear(&mut self, prefix: &str, keep: &[String]) {
+        self.meter_watches_end(|who, _| who.starts_with(prefix) && !keep.iter().any(|k| k == who));
+    }
+
+    fn meter_watches_end(&mut self, gone: impl Fn(&str, Id) -> bool) {
+        let gone: Vec<String> = self.engine.watches.iter().filter(|(w, p)| gone(w, **p)).map(|(w, _)| w.clone()).collect();
+        let mut parts = HashSet::new();
         for who in gone {
             if let Some(part) = self.engine.watches.remove(&who) {
-                self.measure_if_watched(part);
+                parts.insert(part);
             }
+        }
+        for part in parts {
+            self.measure_if_watched(part);
         }
     }
 
@@ -153,21 +164,14 @@ impl Session {
         self.engine.map.measure_loudness(part, on);
     }
 
-    /// End the watches of the parts that the project no longer has (a part
-    /// removed, or another project open): a watcher never measures a part
-    /// that it did not name.
+    /// End the watches of the parts that the project no longer has: a
+    /// watcher never measures a part that it did not name.
     pub(crate) fn meter_watches_prune(&mut self) {
         if self.engine.watches.is_empty() {
             return;
         }
-        let project = &self.doc.project;
-        let gone: Vec<String> =
-            self.engine.watches.iter().filter(|(_, part)| project.part(**part).is_none()).map(|(w, _)| w.clone()).collect();
-        for who in gone {
-            if let Some(part) = self.engine.watches.remove(&who) {
-                self.measure_if_watched(part);
-            }
-        }
+        let parts: HashSet<Id> = self.doc.project.parts.iter().map(|p| p.id).collect();
+        self.meter_watches_end(|_, part| !parts.contains(&part));
     }
 
     /// The meters of the chain of `owner`, or `None` when the project has

@@ -127,6 +127,9 @@ impl Session {
         self.seek(0.0);
         self.doc.next_id = self.doc.next_id.max(project.max_id() + 1);
         self.doc.project = project;
+        // The ids of the parts of another project repeat those of this
+        // one: each watcher says its part again on `project.loaded`.
+        self.meter_watch_clear("", &[]);
         self.files_there.forget();
         self.doc.undo.checkpoint = self.doc.project.clone();
         if touched.is_none() {

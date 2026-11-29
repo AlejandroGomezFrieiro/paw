@@ -12015,9 +12015,12 @@ function paw.api.media_search(dir) end
 function paw.api.media_store(megabytes, keep) end
 
 --- End the watch of each watcher whose name starts with `prefix`, such
---- as `devices:2:` for the windows of seat 2.
+--- as `devices:2:` for the windows of seat 2, but the watchers named
+--- in `keep`. The kernel ends every watch when another project
+--- opens: say each one again on `project.loaded`.
 ---@param prefix string
-function paw.api.meter_watch_clear(prefix) end
+---@param keep string[]?
+function paw.api.meter_watch_clear(prefix, keep) end
 
 --- Say which part the watcher `who` watches the costly meters of: the
 --- loudness of its chain and of its devices. nil watches none. The

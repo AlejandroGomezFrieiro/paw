@@ -294,11 +294,14 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             sh.session.borrow_mut().meter_watch_set(&who, part).lua()
         }
         // End the watch of each watcher whose name starts with `prefix`, such
-        // as `devices:2:` for the windows of seat 2.
+        // as `devices:2:` for the windows of seat 2, but the watchers named
+        // in `keep`. The kernel ends every watch when another project
+        // opens: say each one again on `project.loaded`.
         // @param prefix string
+        // @param keep? {string}
         // @return nil
-        fn meter_watch_clear(_, sh, prefix => String) {
-            sh.session.borrow_mut().meter_watch_clear(&prefix);
+        fn meter_watch_clear(_, sh, (prefix, keep) => (String, Option<Vec<String>>)) {
+            sh.session.borrow_mut().meter_watch_clear(&prefix, &keep.unwrap_or_default());
             Ok(())
         }
         // The part that each watcher watches, by the name of the watcher.

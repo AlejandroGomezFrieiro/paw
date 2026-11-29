@@ -168,12 +168,12 @@ paw.seats.keep(
 )
 
 --- Say to the kernel which part each window of this seat measures: the
---- part that a window of the view in the current tab shows, and none for
---- every other window. The loudness of a chain costs work on the audio
+--- part that a window of the view in the current tab shows, and end the
+--- watches of the seat's other windows with one call. The loudness of a chain costs work on the audio
 --- thread, so only the parts that the windows show have it. It runs when
 --- a window shows the view, hides it, closes or shows another buffer, on
---- a pin, and when the cursor, the window, the tab, the parts or the
---- project change.
+--- a pin, and when the cursor, the window, the tab or the parts change,
+--- in a seat that opens, and in each seat when another project opens.
 local function sync_watches()
   local seat = paw.seats.current
   if not paw.layout.find(paw.ui.layout, "devices") then
@@ -184,23 +184,38 @@ local function sync_watches()
     return
   end
   declared = true
-  for _, at in ipairs(paw.layout.all_windows()) do
-    local win = at.win
-    local part: integer
-    if at.tab == paw.ui.tab and win.view == "devices" and not win.hidden then
-      part = paw.layout.within(win, function(): integer return view:part_id() end)
-    end
-    if not pcall(api.meter_watch_set, watcher(seat, win.id), part) then
-      api.meter_watch_set(watcher(seat, win.id), nil)
+  local keep: {string} = {}
+  for _, win in ipairs(paw.layout.windows()) do
+    if win.view == "devices" and not win.hidden then
+      local who = watcher(seat, win.id)
+      local part = paw.layout.within(win, function(): integer return view:part_id() end)
+      if part and pcall(api.meter_watch_set, who, part) then
+        keep[#keep + 1] = who
+      end
     end
   end
+  api.meter_watch_clear(watchers_of(seat), keep)
 end
-for _, name in ipairs(
-  {"cursor.changed", "win.enter", "buf.enter", "tab.enter", "part.added", "part.removed", "project.loaded"}
-) do
+for _, name in ipairs({"cursor.changed", "win.enter", "buf.enter", "tab.enter", "part.added", "part.removed"}) do
   local event: events.Event<events.Payload> = events.event(name)
   events.on(event, function() sync_watches() end)
 end
+
+--- The kernel ends every watch when another project opens: each seat
+--- says its windows' parts again, not only the seat whose turn it is.
+local loaded: events.Event<events.Payload> = events.event("project.loaded")
+events.on(
+  loaded,
+  function()
+    for _, seat in ipairs(paw.seats.list()) do
+      if seat == paw.seats.current then
+        sync_watches()
+      else
+        paw.seats.within(seat, sync_watches)
+      end
+    end
+  end
+)
 
 local record WinClosed
   win: integer
@@ -208,11 +223,17 @@ end
 local win_closed: events.Event<WinClosed> = events.event("win.closed")
 events.on(win_closed, function(e: WinClosed) api.meter_watch_set(watcher(paw.seats.current, e.win), nil) end)
 
-local record SeatClosing
+local record SeatEvent
   seat: integer
 end
-local seat_closing: events.Event<SeatClosing> = events.event("seat.closing")
-events.on(seat_closing, function(e: SeatClosing) api.meter_watch_clear(watchers_of(e.seat)) end)
+
+--- A new seat starts with a copy of the windows of the instance's seat:
+--- its devices windows measure from the start.
+local seat_opened: events.Event<SeatEvent> = events.event("seat.opened")
+events.on(seat_opened, function(e: SeatEvent) paw.seats.within(e.seat, sync_watches) end)
+
+local seat_closing: events.Event<SeatEvent> = events.event("seat.closing")
+events.on(seat_closing, function(e: SeatEvent) api.meter_watch_clear(watchers_of(e.seat)) end)
 
 function view:part(): types.Part
   local id = self:part_id()

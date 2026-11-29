@@ -511,20 +511,52 @@ test("a meter watch ends when its part is deleted", function()
   eq(api.meter_watches()["test:1"], nil, "the kernel ended the watch with its part")
 end)
 
-test("a project opened again with a devices window on its part measures it, and == matches", function()
+--- Type `typed` in the seat `seat`, one key a turn, as the kernel does.
+local function keys_in(seat, typed)
+  local K = paw._kernel
+  for _, key in ipairs(paw.keymap.parse(typed)) do
+    K.seat(seat)
+    local ok, err = pcall(K.key, key)
+    K.seat(0)
+    eq(ok, true, tostring(err))
+  end
+end
+
+--- The watchers whose names start with `prefix`.
+local function watchers(prefix)
+  local found = {}
+  for who in pairs(api.meter_watches()) do
+    if who:sub(1, #prefix) == prefix then found[#found + 1] = who end
+  end
+  return found
+end
+
+test("a project opened again measures the parts of the devices windows of each seat, and == matches", function()
   T.start()
   local t = T.tone("Tone", 32)
   t:add_device("eq")
   api.device_set_param(api.part_get(t.id).devices[2], "fx_gain", 6)
   local song = T.scratch .. "/graph-keys/reopen"
   open(t)
+  keys(":set noproject_screen<CR>")
+  T.after(function() paw.opt.project_screen = true end)
   keys(":w " .. song .. "<CR>")
+  local K = paw._kernel
+  K.seat_open(7, "terminal")
+  T.after(function() K.seat_close(7, "terminal") end)
+  keys_in(7, ":e devices<CR>")
+  eq(#watchers("devices:7:"), 1, "the window of seat 7 watches the part")
+  api.project_new()
+  paw.flush()
+  eq(next(api.meter_watches()), nil, "a new project has no watch")
   api.project_load(song)
   paw.flush()
   api.ui_snapshot(100, 24)
   local part = api.part_list()[1]
   local eq_id = api.part_get(part).devices[2]
-  eq(paw.chain.meters({ part = part }).measured, true, "the window measures the part of the project opened")
+  eq(#watchers("devices:0:"), 1, "the window of this seat watches the part again")
+  eq(#watchers("devices:7:"), 1, "and so does the window of seat 7, whose turn it is not")
+  eq(paw.chain.meters({ part = part }).measured, true, "the part of the project opened is measured")
   T.after(function() paw.transport.stop() end)
   paw.transport.seek(0)
   paw.transport.play()
@@ -545,10 +577,16 @@ test("a project that opens with a stored variant measures its part with no devic
   local song = T.scratch .. "/graph-keys/variant"
   keys(":w " .. song .. "<CR>")
   keys(":e mixer<CR>")
+  api.project_new()
+  paw.flush()
+  eq(next(api.meter_watches()), nil, "a new project has no watch")
   api.project_load(song)
   paw.flush()
   local part = api.part_list()[1]
-  eq(api.meter_watches()["ab:" .. part], part, "the stored variant keeps its watch")
+  eq(api.meter_watches()["ab:" .. part], part, "the stored variant has its watch")
+  api.project_load(song)
+  paw.flush()
+  eq(api.meter_watches()["ab:" .. part], part, "and again when the same project opens again, with the same part ids")
   T.after(function() paw.transport.stop() end)
   paw.transport.seek(0)
   paw.transport.play()
@@ -564,21 +602,10 @@ test("a seat that closes ends the meter watches of its devices windows", functio
   local K = paw._kernel
   paw.cursor.set_part(t)
   K.seat_open(7, "terminal")
-  for _, key in ipairs(paw.keymap.parse(":e devices<CR>")) do
-    K.seat(7)
-    local ok, err = pcall(K.key, key)
-    K.seat(0)
-    eq(ok, true, tostring(err))
-  end
-  local watched = false
-  for who in pairs(api.meter_watches()) do
-    watched = watched or who:find("^devices:7:") ~= nil
-  end
-  eq(watched, true, "the window of seat 7 watches its part")
+  keys_in(7, ":e devices<CR>")
+  eq(#watchers("devices:7:"), 1, "the window of seat 7 watches its part")
   K.seat_close(7, "terminal")
-  for who in pairs(api.meter_watches()) do
-    eq(who:find("^devices:7:"), nil, "no watch of seat 7 stays: " .. who)
-  end
+  eq(#watchers("devices:7:"), 0, "no watch of seat 7 stays")
 end)
 
 test("= names each device it leaves as it was, and why", function()

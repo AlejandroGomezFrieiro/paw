@@ -2925,7 +2925,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.media_relink(from, to, anyway)`: A file with other bytes than `from` had is refused, unless `anyway`.
 - `paw.api.media_search(dir)`
 - `paw.api.media_store(megabytes, keep)`: Long files are played from the disk: past how many megabytes of decoded sound (0: never), and how many gigabytes of it are kept between runs. With no arguments, what is set: megabytes, directory.
-- `paw.api.meter_watch_clear(prefix)`: End the watch of each watcher whose name starts with `prefix`, such as `devices:2:` for the windows of seat 2.
+- `paw.api.meter_watch_clear(prefix, keep)`: End the watch of each watcher whose name starts with `prefix`, such as `devices:2:` for the windows of seat 2, but the watchers named in `keep`. The kernel ends every watch when another project opens: say each one again on `project.loaded`.
 - `paw.api.meter_watch_set(who, part)`: Say which part the watcher `who` watches the costly meters of: the loudness of its chain and of its devices. nil watches none. The engine measures a part only while a watcher watches it, so a part that nothing shows costs nothing. The same call again changes nothing. `who` is a name of the caller's, such as `devices:0:3` for a window: one part for each name. The kernel ends the watch of a part that the project no longer has.
 - `paw.api.meter_watches()`: The part that each watcher watches, by the name of the watcher.
 - `paw.api.midi2_read(path)`: A MIDI 2.0 clip file (`.midi2`): `{ notes, controls, length, skipped }`, with times in beats; `skipped` says what the file held that a clip has no place for.
