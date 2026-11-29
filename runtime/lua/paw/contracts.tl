@@ -812,7 +812,8 @@ local record contracts
   --- folds (paw/folds.tl), and `foldlevel` how many levels of regions
   --- stay open (nil: all of them). `vzoom` is how tall its rows are
   --- (paw/vzoom.tl; nil: as the options say). `pitch_folds` are the folds
-  --- of the piano roll's rows (nil: all rows open).
+  --- of the piano roll's rows (nil: all rows open), and `note_zoom` its
+  --- columns per beat (nil: as `paw.opt.note_zoom` says).
   interface Window
     id: integer
     view: string
@@ -825,6 +826,7 @@ local record contracts
     foldlevel: integer
     vzoom: VZoom
     pitch_folds: PitchFolds
+    note_zoom: number
   end
 
   --- A buffer (paw/layout.tl): its number, its name, its type, the

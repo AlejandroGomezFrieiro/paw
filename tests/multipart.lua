@@ -134,7 +134,7 @@ local function cells(width, height)
   local shot = api.ui_view_snapshot("pianoroll", width, height)
   local roll = paw.ui.views:get("pianoroll")
   local at = function(beat, pitch)
-    local x = roll.geometry.keys + math.floor((beat - roll.scroll) * paw.opt.note_zoom + 0.5)
+    local x = roll.geometry.keys + math.floor((beat - roll.scroll) * roll.geometry.zoom + 0.5)
     local g = roll.geometry
     local y = g.head + g.map.index[pitch] - g.first
     for _, run in ipairs(shot.rows[y + 1] or {}) do

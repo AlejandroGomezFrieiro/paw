@@ -120,6 +120,8 @@ local record WindowOptions
   setting: number | string
   --- No folds and no scope: only the setting, the meter and the swing.
   bare: boolean
+  --- Columns per beat in place of the option's, for the setting "auto".
+  zoom: number
 end
 
 local record M
@@ -589,7 +591,7 @@ function M.window(opts?: WindowOptions): Grid
       swing = opt.swing,
       folds = not bare and window_folds() or nil,
       scope = not bare and window_scope() or nil,
-      zoom = opts.note and opt.note_zoom or opt.zoom,
+      zoom = opts.zoom or (opts.note and opt.note_zoom or opt.zoom),
       frame_rate = M.FRAME_RATE,
       seconds = function(t: integer): number return time.to_seconds(t / TPQ) end,
       tick_at = function(s: number): number return time.to_beat(s) * TPQ end,

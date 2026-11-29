@@ -95,6 +95,28 @@ local function rows_moved(d: MouseEvent, per?: integer): integer
   return math.floor(d.dy / (per or 1) + 0.5)
 end
 
+--- The pitch of a place on the axis of pitch of a window's plane, which
+--- counts the rows of the folds from the bottom one up.
+local function pitch_at_rank(self: PianoRoll, rank: number): integer
+  local map = self.geometry.map
+  if not map then
+    return math.floor(util.clamp(math.floor(rank), 0, 127))
+  end
+  local at = #map.list - math.floor(rank)
+  return map.list[math.floor(util.clamp(at, 1, #map.list))].pitch
+end
+
+--- The pitch `rows` rows of the view under `pitch` (over it when
+--- negative), so that a drag over a gap row of the folds crosses one row.
+local function pitch_moved(self: PianoRoll, pitch: integer, rows: integer): integer
+  local map = self.geometry.map
+  local at = map and map.index[pitch]
+  if not at then
+    return math.floor(util.clamp(pitch - rows, 0, 127))
+  end
+  return map.list[math.floor(util.clamp(at + rows, 1, #map.list))].pitch
+end
+
 --- A note as a press finds it: its pitch, and its start in the roll's beats.
 local record Note
   pitch: integer
@@ -123,7 +145,7 @@ local function hit_of(self: PianoRoll, e: MouseEvent): Hit
   local out: Hit = {area = a.kind == "note" and "grid" or a.kind, tx = e.x - g.keys}
   out.beat = beat_at(self, out.tx)
   if a.kind == "grid" and e.at then
-    out.pitch = math.floor(util.clamp(math.floor(e.at.y), 0, 127))
+    out.pitch = pitch_at_rank(self, e.at.y)
   elseif a.kind == "keys" or a.kind == "grid" then
     out.pitch = pitch_of(self, e.y)
   end
@@ -167,7 +189,7 @@ local function ghost(p: Roll.Layer, start: number, length: number, pitch: intege
     label = music.name(pitch),
     color = paw.draw.part_colour(api.part_get(p.data.part)),
   }
-  p.plane:mark("note", start, pitch, length, 1, mark)
+  p.plane:mark("note", start, p.rank(pitch), length, 1, mark)
 end
 
 --- The notes a gesture on the note at `place` of clip `owner` takes
@@ -225,7 +247,8 @@ local function press_note(self: PianoRoll, e: MouseEvent, h: Hit, clip: objects.
       if not (d and d.moved) then
         return
       end
-      local dbeat, dpitch = ax:beats(d.dx), -rows_moved(d, self.geometry.per)
+      local dbeat = ax:beats(d.dx)
+      local dpitch = pitch_moved(self, n.pitch, rows_moved(d, self.geometry.per)) - n.pitch
       for _, ref in ipairs(grabbed(id, place)) do
         local m = paw.clip(ref[1]):notes()[ref[2]]
         if m then
@@ -248,7 +271,7 @@ local function press_note(self: PianoRoll, e: MouseEvent, h: Hit, clip: objects.
       local shown: Note = part == "start" and {pitch = n.pitch, start = n.start + dbeat, length = n.length - dbeat}
         or part == "end" and {pitch = n.pitch, start = n.start, length = n.length + dbeat}
         or {
-          pitch = math.floor(util.clamp(n.pitch - rows_moved(d, self.geometry.per), 0, 127)),
+          pitch = pitch_moved(self, n.pitch, rows_moved(d, self.geometry.per)),
           start = math.max(0, n.start + dbeat),
           length = n.length,
         }
@@ -267,7 +290,8 @@ local function press_note(self: PianoRoll, e: MouseEvent, h: Hit, clip: objects.
       elseif part == "end" then
         A.stretch_notes(id, place, nil, dbeat, free)
       else
-        A.drag_notes(id, place, dbeat, -rows_moved(u), copy, free)
+        local dpitch = pitch_moved(self, n.pitch, rows_moved(u, self.geometry.per)) - n.pitch
+        A.drag_notes(id, place, dbeat, dpitch, copy, free)
       end
     end,
   }
@@ -451,8 +475,8 @@ local function wheel(self: PianoRoll, e: MouseEvent, h: Hit)
     -- Zoom in time, keeping the beat under the pointer where it is.
     local tx = math.max(0, h.tx)
     local at = beat_at(self, tx)
-    local zoom = util.clamp(opt.note_zoom * (step < 0 and math.sqrt(2) or 1 / math.sqrt(2)), 0.125, 64)
-    opt.note_zoom = zoom
+    local zoom = util.clamp(self:note_zoom() * (step < 0 and math.sqrt(2) or 1 / math.sqrt(2)), 0.125, 64)
+    self:set_note_zoom(zoom)
     self.scroll = math.max(leftmost(), at - axis.new(0, zoom):beats(tx))
   elseif mouse.has(e, "A") and not sideways then
     -- Taller or shorter keys: the vertical zoom (paw/vzoom.tl).
@@ -460,7 +484,7 @@ local function wheel(self: PianoRoll, e: MouseEvent, h: Hit)
   elseif sideways or mouse.has(e, "S") then
     self.scroll = math.max(leftmost(), self.scroll + step)
   else
-    self.top = math.floor(util.clamp(self.top - 2 * step, g.rows - 1, 127))
+    self.top = math.floor(util.clamp(pitch_moved(self, self.top, 2 * step), g.rows - 1, 127))
   end
   self:follow()
 end
@@ -525,7 +549,9 @@ local function press_pan(self: PianoRoll, e: MouseEvent)
     {
       drag = function(d: MouseEvent)
         self.scroll = math.max(leftmost(), scroll - ax:beats(d.dx))
-        self.top = math.floor(util.clamp(top + rows_moved(d, self.geometry.per), self.geometry.rows - 1, 127))
+        self.top = math.floor(
+          util.clamp(pitch_moved(self, top, -rows_moved(d, self.geometry.per)), self.geometry.rows - 1, 127)
+        )
         self:follow()
       end,
     }
@@ -613,8 +639,8 @@ local tool_actions: {string: function(
   step = function() paw.roll_draw.click_step() end,
   list = function(_: PianoRoll, clip: objects.Clip) A.open_event_list(clip.id) end,
   parts = function() paw.roll_clips.pick() end,
-  zoom_in = function() opt.note_zoom = util.clamp(opt.note_zoom * math.sqrt(2), 0.125, 64) end,
-  zoom_out = function() opt.note_zoom = util.clamp(opt.note_zoom * (1 / math.sqrt(2)), 0.125, 64) end,
+  zoom_in = function(self: PianoRoll) self:set_note_zoom(self:note_zoom() * math.sqrt(2)) end,
+  zoom_out = function(self: PianoRoll) self:set_note_zoom(self:note_zoom() / math.sqrt(2)) end,
   window = function() paw.commands.exec("view.window pianoroll") end,
   close = function() A.close_roll() end,
   layer = function(_: PianoRoll, clip: objects.Clip, _: contracts.MenuOptions, hit: Roll.ToolHit)

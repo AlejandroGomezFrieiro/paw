@@ -109,7 +109,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | Option | Default | Effect |
 | --- | --- | --- |
 | `paw.opt.zoom` | `2` | The columns for each beat in the arrange view. |
-| `paw.opt.note_zoom` | `8` | The columns for each beat in the piano roll. A clip that opens, and `zx`, set it to fit the clip. |
+| `paw.opt.note_zoom` | `8` | The columns for each beat in a window of the piano roll that has not fitted a clip yet. A clip that opens, `zx` and the zoom keys change the columns of the window only, not this option. |
 | `paw.opt.roll_open` | `"replace"` | Where `Enter` on a clip opens its editor, the piano roll or the drum grid. `"replace"` opens it in the same window, and `Ctrl-^` returns. `"split"` opens it in a window of its own beside the arrange view. |
 | `paw.opt.part_height` | `"auto"` | The rows for each part in the arrange view, 1 to 12. `"auto"` gives each part the most rows, from 1 to 3, that let every part fit on the screen. A song with more parts than fit at 1 row scrolls. When the parts have 2 rows or more, a part whose head asks for more rows gets them, up to 6. |
 | `paw.opt.header_width` | `"auto"` | The columns of the part headers, 8 to 60. `"auto"` gives 26, 22, 18 or 12 columns, by the width of the screen. The part column at their left is not in these columns. |

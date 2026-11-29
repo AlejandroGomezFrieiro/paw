@@ -44,6 +44,8 @@ local function empty()
   api.undo_checkpoint()
   paw.ui.show("pianoroll")
   roll:edit(clip)
+  api.ui_view_snapshot("pianoroll", 100, 30)
+  roll:set_note_zoom(8)
   roll:set(60, 0)
   return clip, part
 end

@@ -272,7 +272,7 @@ test("roll grid: a note that starts in the second half of its cell starts with a
   open()
   T.keys("20lw")
   for _, case in ipairs({ { 4, "▐" }, { 2, "▐" }, { 8, "▏" } }) do
-    paw.opt.note_zoom = case[1]
+    roll:set_note_zoom(case[1])
     local x = column_of(G4_AT)
     eq(row_named("G4")[x + 1], case[2], case[1] .. " columns a beat: the mark at the G4's start")
   end
@@ -302,7 +302,7 @@ test(
     T.after(function() strip_view.show(nil) end)
     T.keys("20lw")
     for _, zoom in ipairs({ 2, 4, 8 }) do
-      paw.opt.note_zoom = zoom
+      roll:set_note_zoom(zoom)
       roll.scroll = 0
       local x = column_of(G4_AT)
       eq(above_status(4)[x + 1], "▆", zoom .. " columns a beat: the bend point starts in the G4's column")
@@ -310,7 +310,7 @@ test(
     end
     strip_view.show(nil)
     for _, zoom in ipairs({ 2, 4, 8 }) do
-      paw.opt.note_zoom = zoom
+      roll:set_note_zoom(zoom)
       roll.scroll = 0
       local x = column_of(G4_AT)
       eq(above_status(1)[x + 1] ~= " ", true, zoom .. " columns a beat: the G4's velocity bar is in its column")
@@ -359,19 +359,88 @@ test(
   end
 )
 
+--- The views of the tab's windows, and the one with the keys.
+local function shown()
+  local out = {}
+  for _, w in ipairs(paw.layout.focusable_windows()) do
+    out[#out + 1] = w.view
+  end
+  return table.concat(out, " ") .. " · " .. tostring(paw.ui.focused)
+end
+
+test(
+  "roll frame: after Enter and Ctrl-^ twice, Ctrl-w p still leaves the roll, and Ctrl-w p in the arrange view stays",
+  function()
+    song()
+    open()
+    T.keys("<C-^>")
+    eq(shown(), "arrange · arrange", "Ctrl-^ shows the arrange view")
+    T.keys("<C-w>p")
+    eq(shown(), "arrange · arrange", "Ctrl-w p in the arrange view does not open the roll")
+    T.keys("<C-^>")
+    eq(shown(), "pianoroll · pianoroll", "Ctrl-^ again: the roll")
+    T.keys("<C-w>p")
+    eq(shown(), "arrange · arrange", "Ctrl-w p leaves it")
+  end
+)
+
+test("roll frame: Ctrl-w c, :q and :view.close on the only window leave the roll for the arrange view", function()
+  song()
+  for _, keys in ipairs({ "<C-w>c", ":q<CR>", ":view.close<CR>" }) do
+    open()
+    T.keys("<C-^><C-^>")
+    eq(shown(), "pianoroll · pianoroll", keys .. ": in the roll after Ctrl-^ twice")
+    T.keys(keys)
+    eq(shown(), "arrange · arrange", keys .. " leaves it")
+  end
+end)
+
+test(
+  "roll frame: <leader>vp hides the roll that opened in place, and with roll_open split leaves the arrange view",
+  function()
+    song()
+    open()
+    T.keys("<leader>vp")
+    eq(shown(), "arrange · arrange", "<leader>vp: the arrange view again")
+    paw.opt.roll_open = "split"
+    open()
+    eq(shown(), "arrange pianoroll · pianoroll", "split: the roll under the arrange view")
+    T.keys("<C-w>p")
+    eq(shown(), "arrange pianoroll · arrange", "Ctrl-w p goes to the arrange view, and the roll stays")
+  end
+)
+
+test("roll frame: a note added in a folded run of rows shows its row", function()
+  local s = song()
+  open()
+  T.keys("zM")
+  T.screen(80, 24)
+  eq(roll.geometry.map.list[roll.geometry.map.index[60]].count > 1, true, "C4 is in a gap row")
+  s.verse:add_note({ pitch = 60, start = 8, length = 1, velocity = 90 })
+  T.screen(80, 24)
+  eq(roll.geometry.map.list[roll.geometry.map.index[60]].count, 1, "C4 has a row of its own")
+end)
+
 test("roll frame: the roll opens fitted to the clip, and zx fits again", function()
   song()
   paw.opt.note_zoom = 16
   open()
   T.screen(80, 24)
   eq(folds(), "fit", "fitted at open")
-  eq(paw.opt.note_zoom, 4, "sixteen beats in the window: four columns a beat")
+  eq(roll:note_zoom(), 4, "sixteen beats in the window: four columns a beat")
+  eq(paw.opt.note_zoom, 16, "the option stays as the user set it")
   T.keys("zR")
   T.screen(80, 24)
   eq(folds(), nil, "zR opens every row")
   T.keys("zx")
   T.screen(80, 24)
   eq(folds(), "fit", "zx fits again")
+  T.keys("<C-^>")
+  paw.cursor.set_beat(17)
+  T.keys("<CR>")
+  T.screen(80, 24)
+  eq(roll:clip().name, "verse 2", "the short clip")
+  eq(roll:note_zoom(), 16, "four beats: the fit zooms in")
 end)
 
 test("roll frame: zM zR za zK fold the rows of the window, never an undo step, and say what they did", function()

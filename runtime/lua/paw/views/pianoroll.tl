@@ -316,10 +316,9 @@ local record PianoRoll is contracts.View, clips.Window
   seen_jump: integer
   geometry: Geometry
   length: number
-  --- Fit the time and the rows to the clips at the next draw: "open" when
-  --- they were opened, which keeps a zoom that shows them whole already,
-  --- or "all" when `zx` asked for it, which takes the widest zoom.
-  fit_next: string
+  --- Fit the time and the rows to the clips at the next draw: at open and
+  --- on `zx`.
+  fit_next: boolean
   --- The row of tools shows in the terminal too (`\T`).
   tools_shown: boolean
   --- The rows of the window's ruler (nil: by its height).
@@ -370,6 +369,8 @@ local record PianoRoll is contracts.View, clips.Window
   move_row: function(self: PianoRoll, drow: integer)
   fold: function(self: PianoRoll, how: string)
   toggle_tools: function(self: PianoRoll)
+  note_zoom: function(self: PianoRoll): number
+  set_note_zoom: function(self: PianoRoll, zoom: number)
   to_pitch: function(self: PianoRoll, pitch: integer)
   set: function(self: PianoRoll, pitch?: integer, beat?: number)
   ordered: function(self: PianoRoll): {clips.Note}
@@ -514,7 +515,7 @@ local function open(self: PianoRoll, clip: objects.Clip)
   self.clip_id, self.scroll = clip.id, 0
   self.tick = timegrid.tick(clip.start)
   self.want = self.tick
-  self.fit_next = "open"
+  self.fit_next = true
   clips.only()
   local notes = clip:notes()
   self.pitch = notes[1] and notes[1].pitch or 60
@@ -577,6 +578,18 @@ function view:on_show()
   clips.only()
 end
 
+--- The window of the roll that draws, or that has the keyboard.
+local function window(): contracts.Window
+  return paw.vzoom.window("pianoroll")
+end
+
+--- The columns per beat of the window: its own after a fit or a zoom,
+--- else `paw.opt.note_zoom`.
+local function zoom_of(): number
+  local win = window()
+  return win and win.note_zoom or opt.note_zoom
+end
+
 --- The time this view shows, for windows bound in time (`timebind`): the
 --- project's beat at the left edge, columns per beat, and beats shown.
 --- The roll counts beats from the active clip's start.
@@ -585,7 +598,7 @@ function view:time_axis(_ctx?: contracts.RenderContext): number, number, number
   if not clip then
     return nil
   end
-  return clip.start + self.scroll, opt.note_zoom, self.geometry and self.geometry.span
+  return clip.start + self.scroll, zoom_of(), self.geometry and self.geometry.span
 end
 
 function view:set_time_axis(left: number, zoom: number, _ctx?: contracts.RenderContext)
@@ -596,8 +609,8 @@ function view:set_time_axis(left: number, zoom: number, _ctx?: contracts.RenderC
   -- As far left as the earliest clip edited starts, as the roll scrolls.
   local lo = clips.span()
   self.scroll = math.max(math.min(0, math.floor(lo or 0)), left - clip.start)
-  if zoom and opt.note_zoom ~= zoom then
-    opt.note_zoom = zoom
+  if zoom and zoom_of() ~= zoom then
+    self:set_note_zoom(zoom)
   end
 end
 
@@ -1235,7 +1248,7 @@ local function frame_of(self: PianoRoll, buf: Buf, clip: objects.Clip): Frame
       rows = math.max(1, math.floor(grid_h / per)),
       lines = grid_h,
       per = per,
-      zoom = opt.note_zoom,
+      zoom = zoom_of(),
       keys = keys,
       head = head,
       vel = vel,
@@ -1262,11 +1275,6 @@ local function used_pitches(): {integer: boolean}
     out[n.pitch] = true
   end
   return out
-end
-
---- The window of the roll that draws, or that has the keyboard.
-local function window(): contracts.Window
-  return paw.vzoom.window("pianoroll")
 end
 
 --- The rows of pitch of the window, with its folds (paw/roll_rows.tl).
@@ -1306,16 +1314,14 @@ local function fit(self: PianoRoll, f: Frame)
   if not self.fit_next then
     return
   end
-  local wide = self.fit_next == "all"
   self.fit_next = nil
   local g = f.geometry
-  local zoom = fit_zoom(f.tw, f.hi - math.min(0, f.lo))
-  g.zoom = wide and zoom or math.min(zoom, g.zoom)
-  opt.note_zoom = g.zoom
+  g.zoom = fit_zoom(f.tw, f.hi - math.min(0, f.lo))
   local used = used_pitches()
   local win = window()
   if win then
     win.pitch_folds = roll_rows.fit(used, g.rows)
+    win.note_zoom = g.zoom
   end
   local map = roll_rows.rows(win and win.pitch_folds, used)
   local lo, hi: integer, integer
@@ -1846,6 +1852,7 @@ function view:stamp(ctx: contracts.RenderContext): string
       self.scroll,
       tostring(self.length),
       tostring(self.fit_next),
+      tostring(zoom_of()),
       tostring(self.seen_jump == paw.keymap.jump_serial),
       tostring(ctx.follower),
     } as {string | number},
@@ -1871,7 +1878,7 @@ end
 --- lines start again at each bar of the song. The folds and the scope of
 --- the arrange view are not the roll's.
 function view:time_grid(): timegrid.Grid
-  return timegrid.window({note = true, bare = true})
+  return timegrid.window({note = true, bare = true, zoom = zoom_of()})
 end
 
 --- Play the pitch under the cursor on the part of the clip it is in.
@@ -1970,7 +1977,7 @@ function view:fold(how: string)
   local used = used_pitches()
   local said: string
   if how == "fit" then
-    self.fit_next, said = "all", "fit the time and the rows to the notes"
+    self.fit_next, said = true, "fit the time and the rows to the notes"
   elseif how == "close" then
     win.pitch_folds, said = roll_rows.close_all(used), "hid every empty row"
   elseif how == "open" then
@@ -1989,6 +1996,25 @@ function view:fold(how: string)
   end
   api.ui_redraw()
   paw.notify(said)
+end
+
+--- The columns per beat of the window: its own after a fit or a zoom,
+--- else `paw.opt.note_zoom`.
+function view:note_zoom(): number
+  return zoom_of()
+end
+
+--- Set the columns per beat of the window (`zoom` in the roll, the wheel
+--- with Ctrl). Without a window, `paw.opt.note_zoom`.
+function view:set_note_zoom(zoom: number)
+  zoom = util.clamp(zoom, 0.125, 64)
+  local win = window()
+  if win then
+    win.note_zoom = zoom
+  else
+    opt.note_zoom = zoom
+  end
+  api.ui_redraw()
 end
 
 --- Show or hide the row of tools in the terminal (`\T`).

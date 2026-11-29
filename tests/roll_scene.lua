@@ -41,6 +41,7 @@ local function opened(notes)
   local clip = t:add_clip({ name = "riff", start = 0, length = 8, notes = notes or {} })
   roll:edit(clip)
   redraw()
+  roll:set_note_zoom(8)
   roll.top, roll.scroll = 72, 0
   roll:set(60, 0)
   api.undo_checkpoint()
@@ -136,6 +137,56 @@ test(
     eq(notes_of(clip), "62@1+1", "a beat on and two semitones up")
   end
 )
+
+--- The roll with its empty rows folded into gap rows, as a fit to a few
+--- rows folds them, and where a row of the folds is in the window's
+--- units: the row `i` of the rows that show.
+local function folded(notes)
+  local clip = opened(notes)
+  local used = {}
+  for _, n in ipairs(notes) do
+    used[n.pitch] = true
+  end
+  paw.vzoom.window("pianoroll").pitch_folds = require("paw.roll_rows").fit(used, 4)
+  redraw()
+  local g = roll.geometry
+  local function row(i, beat) return g.keys + (beat - roll.scroll) * g.zoom, g.head + (i - g.first) * g.per + 0.5 end
+  return clip, g.map, row
+end
+
+test("in a window with folded rows a click draws the note on the row under the pointer", function()
+  local clip, map, row = folded({ { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 0, length = 1 } })
+  local below = map.index[40]
+  while map.list[below - 1].count == 1 do
+    below = below - 1
+  end
+  local pitch = map.list[below].pitch
+  eq(pitch ~= 128 - below, true, "the row's pitch is not its place counted from the top")
+  local x, y = row(below, 4.1)
+  input("down", x, y)
+  input("up", x, y)
+  local drawn
+  for _, n in ipairs(clip:notes()) do
+    if n.start == 4 then drawn = n.pitch end
+  end
+  eq(drawn, pitch, "on the row under the gap")
+end)
+
+test("in a window a drag over a gap row of the folds moves the note by rows, not by semitones", function()
+  local clip, map, row = folded({ { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 2, length = 1 } })
+  local from = map.index[90]
+  local gap = from + 1
+  while map.list[gap].count == 1 do
+    gap = gap + 1
+  end
+  local to = gap + 1
+  local pitch = map.list[to].pitch
+  eq(90 - pitch > to - from, true, "the gap row hides more pitches than it takes rows")
+  local x, y = row(from, 0.5)
+  local _, y1 = row(to, 0.5)
+  drag(x, y, x, y1)
+  eq(notes_of(clip), pitch .. "@0+1 40@2+1", "onto the row under the gap row")
+end)
 
 test("in a window the end of a note drags by a fraction of a cell", function()
   local clip, at = opened({ { pitch = 60, start = 1, length = 1 } })
@@ -341,7 +392,7 @@ test("in the roll a jump to a note off screen puts it at the left margin", funct
     paw.opt.jumpview, paw.opt.jumpmargin = saved.view, saved.margin
   end)
   paw.opt.jumpview, paw.opt.jumpmargin = "left", 6
-  paw.opt.note_zoom = 32
+  roll:set_note_zoom(32)
   redraw()
   eq(roll.scroll, 0, "the note at 6 is off screen")
   paw.keymap.feed("*")

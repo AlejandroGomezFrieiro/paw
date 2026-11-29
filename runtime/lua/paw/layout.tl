@@ -64,13 +64,16 @@ end
 --- table through `__index`.
 local type Instance = {string: Kept}
 
---- What a window showed before (`Ctrl-^`). `edit` is true when an editor
---- of a clip opened in the window (`paw.ui.edit`): then `Ctrl-w p` and
---- `Ctrl-w c` in the only window of the tab show it again.
+--- What a window showed before (`Ctrl-^`). `edit` is true when the
+--- window shows an editor of a clip that opened in it (`paw.ui.edit`):
+--- then `Ctrl-w p` and `Ctrl-w c` in the only window of the tab show `view`
+--- again. `editor` is true when `view` is that editor, so that `Ctrl-^`
+--- back to it is an editor that opened in place again.
 local record Alt
   view: string
   buf: integer
   edit: boolean
+  editor: boolean
 end
 
 --- A node of a tab's tree: a split, which stacks its children, or a
@@ -247,6 +250,7 @@ local record SpecNode is {string | SpecNode}
   foldlevel: integer
   vzoom: types.SavedVZoom
   pitch_folds: types.SavedPitchFolds
+  note_zoom: number
 end
 local type Spec = string | SpecNode
 
@@ -2155,6 +2159,7 @@ function M.split(opts: SplitOptions): Node, string
   win.foldlevel = cur and cur.foldlevel
   win.vzoom = cur and copy(cur.vzoom)
   win.pitch_folds = cur and copy(cur.pitch_folds)
+  win.note_zoom = cur and cur.note_zoom
   local root = t.layout
   local parent, at: Node, integer
   if cur then
@@ -2281,7 +2286,11 @@ function M.alternate(win?: Node): Node
     return nil
   end
   -- A buffer closed since is made again, as `:e` would.
-  return M.show_in(win, alt.view, alt.buf and M.buffers[alt.buf] and alt.buf or nil)
+  local back = M.show_in(win, alt.view, alt.buf and M.buffers[alt.buf] and alt.buf or nil)
+  if back and back.alt then
+    back.alt.edit, back.alt.editor = alt.editor, alt.edit
+  end
+  return back
 end
 
 --- The window next to the current one in a direction ("h", "j", "k",
@@ -2801,6 +2810,7 @@ local function export(node: Node, scopes?: boolean): SpecNode
       out.foldlevel = node.foldlevel
       out.vzoom = copy(node.vzoom) as types.SavedVZoom
       out.pitch_folds = copy(node.pitch_folds) as types.SavedPitchFolds
+      out.note_zoom = node.note_zoom
     end
     if node.opts and next(node.opts) then
       out.opts = copy(node.opts)
@@ -2884,6 +2894,7 @@ local function import(spec: Spec): Node
     win.foldlevel = node_spec.foldlevel
     win.vzoom = copy(node_spec.vzoom) as contracts.VZoom
     win.pitch_folds = copy(node_spec.pitch_folds as contracts.PitchFolds)
+    win.note_zoom = node_spec.note_zoom
     if M.types:get(name) then
       win.buf = M.buf_create(name, node_spec.target).id
     else
@@ -3816,7 +3827,7 @@ function M.setup()
       local function wide()
         for _, tw in ipairs(M.all_windows()) do
           tw.win.scope, tw.win.folds, tw.win.foldlevel, tw.win.vzoom = nil, nil, nil, nil
-          tw.win.pitch_folds = nil
+          tw.win.pitch_folds, tw.win.note_zoom = nil, nil
         end
       end
       for _, id in ipairs(seats.list()) do

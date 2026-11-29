@@ -441,7 +441,7 @@ test("time bound windows scroll and zoom together, led by the one with the keybo
   arrange.scroll = 16
   screen()
   eq(roll.scroll, 8, "the roll shows from where the arrange view does, its clip starting at 8")
-  eq(paw.opt.note_zoom, paw.opt.zoom, "at its zoom")
+  eq(roll:note_zoom(), paw.opt.zoom, "at its zoom")
   keys("<C-w>l")
   screen()
   roll:set(nil, 6)

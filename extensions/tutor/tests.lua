@@ -109,8 +109,14 @@ local function play_lesson(tutor, n)
         true,
         where .. ": the panel says what to do"
       )
-      local titled = screen():find(string.format("step %d of %d", i, #lesson.steps), 1, true) ~= nil
-      eq(titled or (paw.ui.float ~= nil and paw.ui.visible("tutor")), true, where .. ": the panel is on screen")
+      local shown = screen()
+      local titled = shown:find(string.format("step %d of %d", i, #lesson.steps), 1, true) ~= nil
+      if not titled and paw.ui.float then
+        local asked = require("tutor.panel").keys(step.say):gsub("`", ""):sub(1, 40)
+        eq(shown:find(asked, 1, true) ~= nil, true, where .. ": what to do shows under the float: " .. asked)
+        titled = shown:find(paw.ui.float.title, 1, true) ~= nil
+      end
+      eq(titled, true, where .. ": the panel, or the float the step opened, is on screen")
       for _, item in ipairs(step.keys) do
         local list = type(item) == "string" and { item } or item.instead or {}
         for _, key in ipairs(list) do

@@ -49,7 +49,7 @@ When the piano roll opens a clip, it fits the time and the rows to the notes. Fo
 
 If the notes still don't fit, the rows scroll. `zx` does the fit again. `j` and `k` move by the rows that show, so a gap row is one row, and a row with a note always shows.
 
-The header names the fold, for example `fit, 2 gaps`, `zM` or `zK`. The folds belong to the window, as the vertical zoom does. A fold isn't an undo step, and the project keeps the folds in its `screen.json`.
+The header names the fold, for example `fit, 2 gaps`, `zM` or `zK`. The folds and the columns for each beat belong to the window, as the vertical zoom does. A fold or a zoom isn't an undo step, and the project keeps them in its `screen.json`. `paw.opt.note_zoom` stays as you set it, and gives the columns for each beat of a window that has not fitted a clip yet.
 
 ## What the view shows
 

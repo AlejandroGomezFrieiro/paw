@@ -67,7 +67,10 @@ command("view.only", function() paw.layout.only() end, { desc = "Close every win
 command("zoom", function(ctx)
   local name = paw.ui.focused == "pianoroll" and "note_zoom" or "zoom"
   local arrange = paw.ui.views:get("arrange")
-  if ctx.args.by then
+  local roll = paw.ui.views:get("pianoroll")
+  if name == "note_zoom" and (ctx.args.by or tonumber(ctx.args[1])) then
+    roll:set_note_zoom(ctx.args.by and roll:note_zoom() * ctx.args.by or tonumber(ctx.args[1]))
+  elseif ctx.args.by then
     paw.opt[name] = util.clamp(paw.opt[name] * ctx.args.by, 0.125, 64)
   elseif tonumber(ctx.args[1]) then
     paw.opt[name] = tonumber(ctx.args[1])
