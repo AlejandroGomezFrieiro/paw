@@ -56,6 +56,13 @@ hear the rhythm instead of silence.
 paw keeps each result by the bytes of its file and its settings. A large
 result goes into the bake cache for later runs and for other projects.
 
+When you open a project, paw makes no result until your first edit, so
+you can open a project to listen or to look without a wait for the
+whole project to bake. The clips that the song plays still get their
+result at once, and so do the clips that a render needs. The other
+clips play their preview until then, and `:bakes` lists what waits
+([Bakes](../reference/bakes.md)).
+
 ## Warp markers
 
 A uniform stretch cannot correct a part that is not in time, so paw has
