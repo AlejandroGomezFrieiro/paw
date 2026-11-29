@@ -1,0 +1,18 @@
+{
+  "clips": [
+    {
+      "content": {
+        "file": "parts/Pad/lanes/Notes/takes/1/Pad.midi2",
+        "kind": "midi"
+      },
+      "id": 80,
+      "length": 8.0,
+      "meta": {},
+      "muted": false,
+      "name": "Pad",
+      "start": 0.0
+    }
+  ],
+  "id": 82,
+  "name": "1"
+}

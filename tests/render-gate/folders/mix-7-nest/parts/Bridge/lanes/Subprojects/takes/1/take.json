@@ -1,0 +1,19 @@
+{
+  "clips": [
+    {
+      "content": {
+        "kind": "nest",
+        "nest": 125,
+        "play": "master"
+      },
+      "id": 137,
+      "length": 8.0,
+      "meta": {},
+      "muted": false,
+      "name": "Bridge",
+      "start": 0.0
+    }
+  ],
+  "id": 139,
+  "name": "1"
+}

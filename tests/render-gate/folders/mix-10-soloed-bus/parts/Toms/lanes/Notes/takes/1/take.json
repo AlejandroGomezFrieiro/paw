@@ -1,0 +1,18 @@
+{
+  "clips": [
+    {
+      "content": {
+        "file": "parts/Toms/lanes/Notes/takes/1/Toms.midi2",
+        "kind": "midi"
+      },
+      "id": 205,
+      "length": 8.0,
+      "meta": {},
+      "muted": false,
+      "name": "Toms",
+      "start": 0.0
+    }
+  ],
+  "id": 207,
+  "name": "1"
+}

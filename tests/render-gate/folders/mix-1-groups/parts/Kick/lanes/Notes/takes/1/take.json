@@ -1,0 +1,18 @@
+{
+  "clips": [
+    {
+      "content": {
+        "file": "parts/Kick/lanes/Notes/takes/1/Kick.midi2",
+        "kind": "midi"
+      },
+      "id": 3,
+      "length": 8.0,
+      "meta": {},
+      "muted": false,
+      "name": "Kick",
+      "start": 0.0
+    }
+  ],
+  "id": 5,
+  "name": "1"
+}

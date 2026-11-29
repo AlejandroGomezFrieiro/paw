@@ -1,0 +1,27 @@
+---
+source: crates/paw-core/src/sync/compose/tests.rs
+assertion_line: 286
+expression: graph_text(&graph)
+---
+order
+  Lead
+  Pad
+  Echo
+  Master
+  Bridge
+  Master
+edges
+  Lead -> Master
+  Lead -> Bridge send -9 dB
+  Bridge -> Master
+  Echo -> Master
+  Pad -> Master
+  Pad -> Echo send -6 dB
+  Master -> Bridge
+faders
+  Master 0 dB pan 0
+  Lead -6 dB pan 0
+  Bridge 0 dB pan 0
+  Master 0 dB pan 0
+  Echo -3 dB pan 0
+  Pad -9 dB pan 0

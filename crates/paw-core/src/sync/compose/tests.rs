@@ -260,3 +260,29 @@ fn a_song_with_a_group_a_vca_a_return_a_key_and_a_solo_composes_the_graph_of_the
     assert_eq!(agrees(&p, &graph), Ok(()));
     insta::assert_snapshot!(graph_text(&graph));
 }
+
+/// The folders of the songs of the mix of the render gate, as paw saved
+/// them before the part graph was the truth (`tests/render-gate/folders`).
+fn corpus_folders() -> Vec<std::path::PathBuf> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/render-gate/folders");
+    let mut folders: Vec<_> = std::fs::read_dir(&root)
+        .expect("the folders of the corpus")
+        .map(|entry| entry.expect("a folder of the corpus").path())
+        .collect();
+    folders.sort();
+    folders
+}
+
+#[test]
+fn each_song_of_the_corpus_composes_the_graph_of_its_snapshot() {
+    let folders = corpus_folders();
+    assert_eq!(folders.len(), 11, "the songs of the mix of the render gate");
+    for folder in folders {
+        let song = folder.file_name().and_then(|n| n.to_str()).expect("a song name").to_owned();
+        let read = crate::session::folder::read(&crate::session::folder::Home::default(), &folder)
+            .unwrap_or_else(|e| panic!("{song} reads: {e:#}"));
+        let graph = compose(&read.project, None);
+        assert_eq!(agrees(&read.project, &graph), Ok(()), "{song}: compose agrees with the routing of today");
+        insta::assert_snapshot!(format!("corpus_{song}"), graph_text(&graph));
+    }
+}
