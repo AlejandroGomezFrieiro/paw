@@ -65,7 +65,7 @@ test("a value at its default is the same with or without its key, and makes no u
   local plain =
     paw.chain.apply(h, "chain 1\ncompressor #" .. comp .. " ratio=2\ngain #" .. gain .. "\n", { force = true })
   eq(plain.message, "the text is the chain: nothing changed", "a default named in the text")
-  api.device_set_param(comp, "ratio", 3)
+  paw.chain.apply(h, "chain 1\ncompressor #" .. comp .. " ratio=3\ngain #" .. gain .. "\n", { force = true })
   api.undo_checkpoint()
   api.device_set_param(comp, "ratio", 2)
   api.undo_checkpoint()
