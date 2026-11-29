@@ -52,6 +52,7 @@ pub(crate) use self::automation::is_active;
 pub(crate) use self::modulation::{narrow, source_of};
 pub(crate) use self::devices::{TakesClips, deliver_clips, install, is_host};
 pub use self::mapper::Mapper;
+pub(crate) use self::stacks::Results;
 pub(crate) use self::mapper::Follow;
 pub use crate::events::ModelEvent;
 
@@ -192,6 +193,7 @@ pub fn sync(
     pass.local_times();
     pass.removed_parts();
     let Pass { ctx, send, removals, map, .. } = pass;
+    map.compiled.stacks.synced();
     // Removals go last, once nothing in the schedule or a chain refers to them.
     removals.into_iter().for_each(&mut *send);
 
@@ -241,6 +243,8 @@ struct PartPass<'p> {
     replayed: bool,
     /// Notes an attribute map moves by seconds land by the tempo map.
     retimed_notes: bool,
+    /// A clip of the part has a new result of its stack.
+    restacked: bool,
 }
 
 impl<'p> Pass<'p, '_, '_> {
@@ -354,7 +358,8 @@ impl<'p> Pass<'p, '_, '_> {
         let fresh = !self.map.parts.contains_key(&part.id);
         let retimed_notes = retimed && part.attr_map.as_ref().is_some_and(|m| m.has_delay());
         let replayed = self.map.played.get(&part.id).unwrap_or(&Played::Live) != &plays;
-        if !fresh && !replayed && !retimed_notes && !moved && prev.is_some_and(|p| Arc::ptr_eq(p, part)) {
+        let restacked = self.map.compiled.stacks.restacks(part);
+        if !fresh && !replayed && !retimed_notes && !moved && !restacked && prev.is_some_and(|p| Arc::ptr_eq(p, part)) {
             return None;
         }
         if fresh {
@@ -388,6 +393,7 @@ impl<'p> Pass<'p, '_, '_> {
             plays,
             replayed,
             retimed_notes,
+            restacked,
         })
     }
 
@@ -448,14 +454,14 @@ impl<'p> Pass<'p, '_, '_> {
         if !same_clips {
             self.clips_changed = true;
         }
-        if same_clips && !pass.replayed {
+        if same_clips && !pass.replayed && !pass.restacked {
             return;
         }
         let tempo = self.new.tempo_map();
         // A few clips changed: the engine is sent only theirs.
         let edit = match (&pass.plays, prev) {
             (Played::Live, Some(p))
-                if !pass.replayed && !pass.retimed_notes && p.attr_map == part.attr_map =>
+                if !pass.replayed && !pass.retimed_notes && !pass.restacked && p.attr_map == part.attr_map =>
             {
                 edit_pieces(p, part, tempo, self.map, self.ctx)
             }
@@ -493,7 +499,7 @@ impl<'p> Pass<'p, '_, '_> {
             && pass.prev.map_or(part.cues.is_empty(), |p| {
                 p.attr_map == part.attr_map && p.cues.same(&part.cues)
             });
-        if same_cues && (!pass.replayed || part.cues.is_empty()) {
+        if same_cues && (!(pass.replayed || pass.restacked) || part.cues.is_empty()) {
             return;
         }
         let rows = cue_rows(self.map.cue_rows.remove(&part.id).unwrap_or_default(), part);

@@ -135,7 +135,7 @@ pub(super) struct Compiled {
     swept: usize,
     /// What the clips with a modifier stack play, which their events are
     /// compiled from.
-    pub(super) stacks: Results,
+    pub(crate) stacks: Results,
 }
 
 /// One list of events and what it was compiled from. It holds the runs, so
@@ -377,8 +377,7 @@ fn pieces_of(
     let Some(ClipContent::Midi { notes, controls }) = clip.playable() else {
         return Vec::new();
     };
-    // The very same clip: nothing to look up.
-    if let Some(b) = before.filter(|b| std::ptr::eq(&*b.clip, clip)) {
+    if let Some(b) = before.filter(|b| std::ptr::eq(&*b.clip, clip) && !compiled.stacks.is_ready(clip.id)) {
         return b.pieces.clone();
     }
     // The result of its stack has as many runs as its notes, or fewer: its
@@ -704,7 +703,9 @@ pub(super) fn build_cues(
         match clip.playable() {
             Some(ClipContent::Midi { notes, controls }) => {
                 let events = match cached.get(&clip.id) {
-                    Some(was) if Arc::ptr_eq(&was.clip, clip) => was.events.clone(),
+                    Some(was) if Arc::ptr_eq(&was.clip, clip) && !map.compiled.stacks.is_ready(clip.id) => {
+                        was.events.clone()
+                    }
                     _ => {
                         let played = map.compiled.stacks.played(clip, notes, controls, ctx.modifiers, ctx.warnings);
                         match &played {

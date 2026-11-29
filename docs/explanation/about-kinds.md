@@ -3,7 +3,7 @@
 <!-- tags: kinds-of-things -->
 
 A kind is the name of a sort of thing in a project, e.g., a MIDI clip, a
-vocal part or the phonemes of a sung note. paw has four families of kinds,
+vocal part or the phonemes of a sung note. paw has five families of kinds,
 and one function defines a kind in each of them,
 `paw.kinds.define(family, name, spec)`. The page explains what each family
 holds, why the core keeps a list of every kind, and what happens to a
@@ -11,7 +11,7 @@ project when the extension that defined a kind is not loaded.
 [Extensions](../reference/extensions.md) describes the fields of each
 kind.
 
-## The four families
+## The five families
 
 The stream family names what a lane or a clip carries, and the core
 defines four stream kinds. A `midi` stream has notes, an `audio` stream
@@ -41,6 +41,14 @@ its own data under a key, and the extension declares each key with
 key, and the version of a key lets the extension move data of an older
 version.
 
+The modifier family names the entries of the modifier stack of a MIDI
+clip, e.g., `transpose` or `quantize`. The core defines nine of them, and
+their rules run in the kernel. An extension adds a kind with a Lua
+function that gets the notes before the entry and gives the notes after
+it. paw runs that function after a change of the stack and keeps its
+result, so the clip plays the result and a copy of the clip uses the same
+one.
+
 ## Why the core keeps every kind
 
 The Lua side of a kind holds functions, e.g., how a clip of the kind
@@ -61,7 +69,8 @@ core, because the rest of paw relies on what those kinds do.
 
 A project opens and plays when the extension that defined one of its
 kinds is not loaded. A clip of the kind keeps its data and its sound, and
-it plays the sound. A part of the kind shows the name of the kind, plays,
+it plays the sound. An entry of a modifier kind stays in the stack of its
+clip and lets the notes through as they are. A part of the kind shows the name of the kind, plays,
 and keeps its clips, its lanes and its devices. A key of `meta` that no
 loaded extension declares stays as it is, and `:checkhealth meta` lists
 it with the files that hold it. paw saves all of them again as it read

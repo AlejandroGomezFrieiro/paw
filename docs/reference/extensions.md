@@ -145,6 +145,7 @@ A registry holds entries by name and records which extension put each entry ther
 | `paw.heads.heads` | heads of parts |
 | `paw.heads.pieces` | pieces that heads draw with |
 | `paw.clip_kinds.kinds` | kinds of clip |
+| `paw.modifier_kinds.kinds` | kinds of modifier |
 | `paw.nest.kinds` | kinds of subproject |
 | `paw.meta.keys` | the keys of `meta` that a module declares |
 | `paw.ui.roles` | roles |
@@ -452,6 +453,40 @@ The functions of a kind must be fast, and each one stops after `paw.opt.clip_kin
 | `paw.clip_kinds.list()`, `spec(name)` | the kinds. `paw.kinds.remove("clip", name)` takes one away |
 
 Each clip keeps the version of its data. When the project opens, and when the kind is defined, paw migrates a clip with an older version, and a message tells how many clips changed. A clip with a newer version does not change, and paw shows a message such as `this clip was made by a newer film extension (data 2, this one knows 1)`. Without the extension, the clip keeps its data and its sound, and you can move, copy and delete it. When paw unloads the extension, its kinds go too.
+
+### Kinds of modifier
+
+A kind of modifier is an entry of the modifier stack of a MIDI clip ([Modifiers of a clip](arrange-view.md#modifiers-of-a-clip)). Its function gets the notes before the entry and gives the notes after it:
+
+```lua
+paw.kinds.define("modifier", "octaver", {
+  title = "Octaver",
+  main = "octaves",
+  schema = { octaves = { type = "integer", minimum = 1, maximum = 3, default = 1 } },
+  run = function(notes, params)
+    for i, pitch in ipairs(notes.pitch) do
+      notes.pitch[i] = pitch + 12 * params.octaves
+    end
+    return notes
+  end,
+  short = function(params) return "8va" end,
+  describe = function(params) return "octaver " .. params.octaves .. " up" end,
+})
+```
+
+| Field | What it is |
+| --- | --- |
+| `run(notes, params, version)` | gives the notes after the entry. `notes` has the columns `start`, `length`, `pitch`, `velocity` and `from`, one item for each note. `from` is the number of the note that each note comes from: keep it on the notes that you change, and give a new note the `from` of the note that it comes from. Change, add or remove items |
+| `main` | the value that `:clip.stack add octaver 2` sets |
+| `schema` | the values of an entry, in the words of JSON Schema. A tool such as the MCP server reads it |
+| `version` | a whole number from 1. Make it larger when `run` gives other notes for the same notes and values |
+| `short(params)`, `describe(params)` | the words of an entry in the label of a clip, and in `K` and `:clip.stack` |
+
+In Teal, the spec is a `paw.contracts.ModifierKind`, and `run` takes and gives `paw.contracts.ModifierNotes`, with the values of the entry as `paw.contracts.ModifierValues`.
+
+paw runs the entries of these kinds after each change, at the end of the key or the command, and keeps each result. A copy with the same notes and the same stack uses the same result. The functions of one key share `paw.opt.modifier_limit` milliseconds (50 by default, 0 for no limit). An entry that doesn't fit in that time runs after the next key, or a moment later. So does an entry that the end of that time stops: it runs again with all of the time, and its result never depends on the entries that ran before it. A function that runs past all of the time, gives an error or gives no notes lets the notes through, and paw says why in a message.
+
+A built-in kind (`transpose`, `quantize` and the others of the table) is not defined again. When paw unloads the extension, its kinds go, and their entries let the notes through until the extension is loaded again. The stack keeps each entry, so the project opens, plays and saves the same bytes without the extension.
 
 ### Kinds of subproject
 

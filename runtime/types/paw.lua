@@ -224,6 +224,9 @@ paw.midifile = {}
 ---@class paw.mixer_rows
 paw.mixer_rows = {}
 
+---@class paw.modifier_kinds
+paw.modifier_kinds = {}
+
 ---@class paw.modifiers
 paw.modifiers = {}
 
@@ -6804,15 +6807,31 @@ function paw.mixer_rows.to_kind(dir, n) end
 ---@param n any
 function paw.mixer_rows.to_kind_end(n) end
 
+paw.modifier_kinds.clock = paw.api.real_ms
+
+--- Run the jobs in their order, in the time that is left of
+--- `paw.opt.modifier_limit` in this turn (all of it when `first`; 0 is no
+--- limit). Gives what each one did, in the same order: a job that does not
+--- fit, or that the end of the time of the turn cuts short, waits.
+---@param jobs any
+---@param first any
+function paw.modifier_kinds.run_jobs(jobs, first) end
+
 --- A copy of the entries, to change and give to `clip_set`.
 ---@param stack any
 function paw.modifiers.copy(stack) end
 
---- The entry in words, as `transpose +3` or `velocity -10`. A kind that paw
---- doesn't have yet shows as its name and a `?`, and it waits for its
+--- The entry in words, as `transpose +3` or `quantize 1/16 60%`. A kind
+--- of an extension gives its own words. A kind that no extension that is
+--- loaded defines shows as its name and a `?`, and it waits for its
 --- extension.
 ---@param m any
 function paw.modifiers.describe(m) end
+
+--- The kind of an extension `kind` as defined now, or nil: its words and
+--- its main value.
+---@param kind any
+function paw.modifiers.extern(kind) end
 
 --- The first entry of `kind` in `stack`, and its place.
 ---@param stack any
@@ -6825,22 +6844,30 @@ function paw.modifiers.find(stack, kind) end
 ---@param stack any
 function paw.modifiers.key(stack) end
 
---- The label of a stack, as `+3 v-10`, with the short form of each entry
---- that is on. A kind that waits for its extension shows as `?`, and more
---- than three entries show as `ƒ4`. Gives nil when no entry is on.
+--- The names of the kinds that are defined now, sorted.
+function paw.modifiers.kinds() end
+
+--- The label of a stack, as `+3 v-10 q16`, with the short form of each
+--- entry that is on. A kind that waits for its extension shows as `?`, and
+--- more than three entries show as `ƒ4`. Gives nil when no entry is on.
 ---@param stack any
 function paw.modifiers.label(stack) end
 
+--- The name of the main value of the kind `kind`, which `+ -` change, or
+--- nil for a kind with none or that no one defines.
+---@param kind any
+function paw.modifiers.main(kind) end
+
 --- What the top of a stack does to the notes. The top is the entries at
---- the start of the stack that are a `transpose` or a `velocity` for all
---- of the clip, and an entry that is off doesn't end it. The piano roll
---- shows the notes after the top, and the export of a MIDI file and the
---- chord names read the notes through it.
+--- the start of the stack that are a `transpose` or a `velocity` that only
+--- adds, for all of the clip, and an entry that is off doesn't end it. The
+--- piano roll shows the notes after the top, and the export of a MIDI file
+--- and the chord names read the notes through it.
 ---@param stack any
 function paw.modifiers.prefix(stack) end
 
 --- Whether the top of the stack is all of it, so that each entry that is
---- on is a `transpose` or a `velocity` for all of the clip.
+--- on is a `transpose` or a `velocity` that only adds, for all of the clip.
 ---@param stack any
 function paw.modifiers.reversible(stack) end
 
@@ -6854,7 +6881,8 @@ function paw.modifiers.shift(stack) end
 ---@param stack any
 function paw.modifiers.text(stack) end
 
---- The one value of a built-in entry, or nil for another kind.
+--- The main value of an entry, or its default when the entry doesn't give
+--- it. Nil for a kind with no main value.
 ---@param m any
 function paw.modifiers.value(m) end
 
@@ -7305,21 +7333,55 @@ function paw.nest.windows(part) end
 ---@param folder any
 function paw.nest.write(folder) end
 
+--- Play each chord (notes that start within `opts.together` beats of its
+--- first note) as a broken chord: a note each `opts.step` beats while the chord
+--- lasts, each `opts.gate` of a step long, in the order of `opts.mode`. A
+--- lone note stays as it is. The notes come back in order of start, then
+--- pitch.
+---@param notes any
+---@param opts any
+function paw.notes.arpeggiate(notes, opts) end
+
+--- The chords of `notes`: the notes that start within `together` beats of
+--- the first note of a chord (1/16 when not given). Each chord is a list
+--- of places in `notes`, in order of start; notes that start together keep
+--- their order. `arpeggiate` finds its chords by this rule.
+---@param notes any
+---@param together any
+function paw.notes.chords(notes, together) end
+
+--- Move the notes as a player would, by numbers from a seed: each start
+--- moves by up to `opts.time` beats either way, each velocity by up to
+--- `opts.velocity`, each length by up to the fraction `opts.length`. The
+--- same seed gives the same notes on each machine. The notes come back in
+--- order of start, then pitch. No start goes below 0.
+---@param notes any
+---@param opts any
+function paw.notes.humanize(notes, opts) end
+
 --- Snap the starts of the notes to a grid. `opts.strength` says how far a
 --- note moves, `opts.swing` moves every second grid line later, and
 --- `opts.lengths` snaps the lengths too. With `opts.within`, a note stays
---- inside a clip of that length. No start goes below 0.
+--- inside a clip of that length. No start goes below 0. The notes stay in
+--- their order.
 ---@param notes any
 ---@param opts any
 function paw.notes.quantize(notes, opts) end
 
 --- The start that `quantize` gives a note that starts at `start`, with
---- the same options (`lengths` changes no start). It makes no copy of a
---- note, for code that snaps thousands of notes and keeps only their
---- starts.
+--- the same options (`lengths` changes no start).
 ---@param start any
 ---@param opts any
 function paw.notes.snap(start, opts) end
+
+--- The starts that `quantize` gives notes that start at `starts`, each with
+--- its own offset on the grid in `offsets`. It makes no copy of a note,
+--- for code that snaps thousands of notes of many clips and keeps only
+--- their starts.
+---@param starts any
+---@param offsets any
+---@param opts any
+function paw.notes.snap_all(starts, offsets, opts) end
 
 --- Tells if option `name` accepts `value`: true, or nil and an error that
 --- tells what it accepts. An option with no default accepts any value.
@@ -12327,6 +12389,30 @@ function paw.api.midi_test_ports(ports) end
 ---@param event any
 function paw.api.midi_ump(event) end
 
+--- The entries of modifier kinds of extensions that wait to run:
+--- `waiting` in all, and `stale`, those that didn't fit in the time
+--- of the turn before and run in the next.
+function paw.api.modifier_jobs() end
+
+--- Run the built-in modifier kind `kind` with `params` over notes
+--- given as columns: `start`, `length`, `pitch` and `velocity`, one
+--- number for each note. Gives the notes after it as columns, with
+--- `from`: for each note, the place of the note that it comes from.
+--- `paw.notes.quantize`, `humanize` and `arpeggiate` call it, so that
+--- a key and a stack move the notes by one rule.
+---@param kind string
+---@param params any
+---@param columns any
+function paw.api.modifier_run(kind, params, columns) end
+
+--- --- modifiers ---
+--- The entry `entry` of a modifier stack in words, when its kind is
+--- built in: `short` for the label of a clip (`q16`), `long` for `K`
+--- and `:clip.stack` (`quantize 1/16 60%`). Nil for a kind of an
+--- extension, or for values that the kind doesn't take.
+---@param entry any
+function paw.api.modifier_words(entry) end
+
 --- Make a subproject with its master part and no other part, as one
 --- undo step, for example `{ name = "Bridge", length = 32 }`. The length
 --- is in beats, and 32 when you leave it out. Add its parts with
@@ -12488,6 +12574,24 @@ function paw.api.note_off(part, pitch) end
 ---@param velocity number?
 ---@param attr any
 function paw.api.note_on(part, pitch, velocity, attr) end
+
+--- The chords of notes that start at `starts`, by the rule of the
+--- `arpeggiate` modifier: the notes that start within `together`
+--- beats of the first note of a chord. Each chord is a list of places
+--- in `starts`, from 1, in order of start.
+---@param starts number[]
+---@param together number
+function paw.api.notes_chords(starts, together) end
+
+--- Quantize notes given as columns of `start` and `length`, by the
+--- rule of the `quantize` modifier: `opts` has its values (`grid`,
+--- `strength`, `swing`, `lengths`), `offset` (beats to add to a start
+--- to find its place on the grid) and `within` (the length of the
+--- clip that the notes stay inside). An `offset` column gives each
+--- note its own offset. Gives the new starts and lengths.
+---@param columns any
+---@param opts any
+function paw.api.notes_quantize(columns, opts) end
 
 --- Many notes of many clips at once, as one edit, given as lists of the
 --- same length: `{ clip = { 4, 4, 7 }, place = { 1, 2, 1 }, start = { 0, 0.5, 2 } }`.

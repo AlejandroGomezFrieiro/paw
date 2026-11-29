@@ -585,6 +585,10 @@ local registries = {
     reg = paw.clip_kinds.kinds,
     put = "paw.kinds.define('clip', %q, { serialize = function(d) return d end, deserialize = function(d) return d end })",
   },
+  {
+    reg = paw.modifier_kinds.kinds,
+    put = "paw.kinds.define('modifier', %q, { run = function(notes) return notes end })",
+  },
   { reg = paw.nest.kinds, put = "paw.nest.define_kind(%q, { title = 'Mine' })" },
   { reg = paw.roles.registry, core = "chip", put = "paw.ui.role(%q, { cells = function() end })" },
   {

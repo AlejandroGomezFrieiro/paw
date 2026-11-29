@@ -245,6 +245,7 @@ M.real_time = {
   ["runtime/lua/paw/help.tl"] = {},
   ["runtime/lua/paw/limit.tl"] = { budget = true },
   ["runtime/lua/paw/lsp/init.tl"] = {},
+  ["runtime/lua/paw/modifier_kinds.tl"] = { budget = true },
   ["runtime/lua/paw/pick/sources.tl"] = { budget = true },
   ["runtime/lua/paw/profile.tl"] = { budget = true },
   ["runtime/lua/paw/slices.tl"] = { budget = true },

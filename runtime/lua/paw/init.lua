@@ -129,7 +129,7 @@ paw.edit = require("paw.edit")
 paw.lang = require("paw.lang")
 -- Entries by key with the extension that put each one (paw/registry.tl).
 paw.registry = require("paw.registry")
--- The kinds of each family: stream, clip, part and meta (paw/kinds.tl), and
+-- The kinds of each family: stream, clip, part, meta and modifier (paw/kinds.tl), and
 -- the declared keys of `meta` (paw/meta.tl).
 paw.kinds = require("paw.kinds")
 paw.meta = require("paw.meta")
@@ -156,6 +156,8 @@ paw.pick = require("paw.pick")
 paw.part_kinds = require("paw.part_kinds")
 -- Kinds of clip that extensions define (paw/clip_kinds.tl).
 paw.clip_kinds = require("paw.clip_kinds")
+-- Kinds of modifier that extensions define (paw/modifier_kinds.tl).
+paw.modifier_kinds = require("paw.modifier_kinds")
 paw.fx = require("paw.fx")
 paw.routes = require("paw.routes")
 paw.controls = require("paw.controls")
@@ -206,6 +208,10 @@ end
 -- Entry points the kernel calls. Not part of the scripting interface.
 local K = {}
 paw._kernel = K
+
+--- Run the entries of modifier kinds of extensions that the sync collected
+--- (paw/modifier_kinds.tl).
+function K.modifier_jobs(jobs, first) return paw.modifier_kinds.run_jobs(jobs, first) end
 
 function K.startup()
   paw.ui.theme(require("paw.theme").groups)

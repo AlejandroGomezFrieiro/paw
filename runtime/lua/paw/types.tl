@@ -578,7 +578,8 @@ local record types
   --- keeps of each family. `title` and `schema` (the words of each field
   --- of the kind's data) are of each family. `time`, `records`, `control`
   --- and `props` (its properties, in the words of `schema`) are of a
-  --- stream kind, `gives` of a clip kind and `version` of a `meta` key.
+  --- stream kind, `gives` of a clip kind, `version` of a `meta` key or a
+  --- modifier kind, and `main` of a modifier kind.
   record KindSpec
     title: string
     schema: {string: ParamSchema}
@@ -588,6 +589,7 @@ local record types
     props: {string: ParamSchema}
     gives: string
     version: integer
+    main: string
   end
 
   -- The records below come from paw.api.api_schema (tools/apidoc.lua): change the Rust types.
@@ -910,10 +912,12 @@ local record types
 
   --- One kind as `paw.api.kinds_list` gives it.
   record KindInfo
-    --- The family: `stream`, `clip`, `part` or `meta`.
+    --- The family: `stream`, `clip`, `part`, `meta` or `modifier`.
     family: string
     --- The stream that the clips of a clip kind give to their lane.
     gives: string
+    --- The value of a modifier kind that `+ -` change.
+    main: string
     name: string
     --- The extension that defined the kind, or `paw.<feature>` for the core.
     owner: string
@@ -921,7 +925,7 @@ local record types
     --- of each property). Nil when the kind gave none.
     schema: {string: ParamSchema}
     title: string
-    --- The version of the data of a `meta` key.
+    --- The version of the data of a `meta` key or of a modifier kind.
     version: integer
     --- A tool may write the data of the kind: the kind gave a schema.
     writable: boolean
@@ -979,7 +983,9 @@ local record types
   --- One modifier of a clip's stack: its kind, its values, whether it is off,
   --- the beats that it changes, and the version of its values.
   record Modifier
-    --- `transpose`, `velocity`, or a kind of an extension.
+    --- A built-in kind (`transpose`, `velocity`, `quantize`, `length`,
+    --- `humanize`, `range`, `delay`, `chance`, `arpeggiate`), or a kind of
+    --- an extension.
     kind: string
     --- The entry is off and changes nothing. The file leaves `off` out for
     --- an entry that is on.
@@ -1338,6 +1344,40 @@ local record types
     modifiers: integer
     notes: integer
     dropped: integer
+  end
+
+  --- What `paw.api.modifier_words` gives: an entry of a stack in a few
+  --- characters (`q16`) and in words (`quantize 1/16 60%`).
+  --- The entries of modifier kinds of extensions that wait to run
+  --- (`paw.api.modifier_jobs`): all of them, and those that did not fit in
+  --- the time of a turn.
+  record ModifierJobs
+    waiting: integer
+    stale: integer
+  end
+
+  record ModifierWords
+    short: string
+    long: string
+  end
+
+  --- Notes as columns of numbers, one for each note, as
+  --- `paw.api.modifier_run` takes and gives them. `from` gives, for each
+  --- note, the place of the note that it comes from (left out: its own).
+  record ModifierColumns
+    start: {number}
+    length: {number}
+    pitch: {number}
+    velocity: {number}
+    from: {number}
+  end
+
+  --- Starts and lengths, as `paw.api.notes_quantize` takes and gives
+  --- them, with the offset of each note on the grid when it has its own.
+  record PlacedColumns
+    start: {number}
+    length: {number}
+    offset: {number}
   end
 
   --- What `paw.api.clip_add` takes (`ClipOpts`): `kind` follows from
@@ -2296,7 +2336,7 @@ local record types
 
   --- What a render wrote (`render.rs`): `gain` in dB, `loudness` in LUFS,
   --- `elapsed` and `processing` in milliseconds; `left_out` names devices
-  --- that stopped during it.
+  --- that stopped during it, and modifiers that it played unchanged.
   record RenderResult
     path: string
     frames: integer

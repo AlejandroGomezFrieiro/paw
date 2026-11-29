@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::model::kinds::{ClipFamily, Family, KindId, Kinds, MetaFamily, Owner, PartFamily, StreamFamily, Version};
+use crate::model::modifiers::{BuiltinKind, ExternKind, ModImpl, ModKind, ModKinds, ModRegistry, builtin_kinds};
 
 /// The schema of the data of a kind: the words of each field, as the
 /// parameters of a Lua device have them (`ParamSchema`).
@@ -100,10 +101,11 @@ enum FamilyName {
     Clip,
     Part,
     Meta,
+    Modifier,
 }
 
 impl FamilyName {
-    const ALL: [Self; 4] = [Self::Stream, Self::Clip, Self::Part, Self::Meta];
+    const ALL: [Self; 5] = [Self::Stream, Self::Clip, Self::Part, Self::Meta, Self::Modifier];
 
     fn parse(word: &str) -> Result<Self> {
         Ok(match word {
@@ -111,7 +113,8 @@ impl FamilyName {
             "clip" => Self::Clip,
             "part" => Self::Part,
             "meta" => Self::Meta,
-            other => bail!("`{other}` is no family of kinds that the kernel keeps: stream, clip, part or meta"),
+            "modifier" => Self::Modifier,
+            other => bail!("`{other}` is no family of kinds that the kernel keeps: stream, clip, part, meta or modifier"),
         })
     }
 
@@ -123,6 +126,7 @@ impl FamilyName {
             Self::Clip => "paw.clips",
             Self::Part => "paw.parts",
             Self::Meta => "paw.meta",
+            Self::Modifier => "paw.modifiers",
         }
     }
 
@@ -141,7 +145,7 @@ impl FamilyName {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "KindInfo")]
 pub(crate) struct KindInfo {
-    /// The family: `stream`, `clip`, `part` or `meta`.
+    /// The family: `stream`, `clip`, `part`, `meta` or `modifier`.
     family: &'static str,
     name: String,
     /// The extension that defined the kind, or `paw.<feature>` for the core.
@@ -150,7 +154,7 @@ pub(crate) struct KindInfo {
     /// The stream that the clips of a clip kind give to their lane.
     #[serde(skip_serializing_if = "Option::is_none")]
     gives: Option<String>,
-    /// The version of the data of a `meta` key.
+    /// The version of the data of a `meta` key or of a modifier kind.
     #[serde(skip_serializing_if = "Option::is_none")]
     version: Option<u32>,
     /// The words of each field of the data of the kind (of a stream kind:
@@ -159,16 +163,38 @@ pub(crate) struct KindInfo {
     schema: Option<Value>,
     /// A tool may write the data of the kind: the kind gave a schema.
     writable: bool,
+    /// The value of a modifier kind that `+ -` change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    main: Option<String>,
 }
 
 /// The kinds of each family that the kernel mirrors, each with its entry
 /// on top and the owner of that entry.
-#[derive(Default)]
 pub(crate) struct KindBook {
     streams: Kinds<StreamFamily, StreamSpec>,
     clips: Kinds<ClipFamily, ClipSpec>,
     parts: Kinds<PartFamily, DataSpec>,
     metas: Kinds<MetaFamily, DataSpec>,
+    /// The kinds of modifier: the built-in kinds of the core, which Lua
+    /// does not put, and the kinds of extensions on top of them.
+    pub(crate) modifiers: ModKinds,
+}
+
+impl Default for KindBook {
+    fn default() -> Self {
+        Self {
+            streams: Kinds::default(),
+            clips: Kinds::default(),
+            parts: Kinds::default(),
+            metas: Kinds::default(),
+            modifiers: builtin_kinds(),
+        }
+    }
+}
+
+/// The schema of the values of the built-in kind `which`.
+fn builtin_schema(which: BuiltinKind) -> Option<Value> {
+    schema_json(which.fields().iter().map(|field| (field.name, field.schema())).collect::<Vec<_>>().iter().map(|(k, v)| (*k, v)))
 }
 
 /// Put `entry` at `name` in `kinds`, in place of every entry there, or
@@ -204,6 +230,7 @@ fn info_of<F: Family, S>(
             version,
             writable: schema.is_some(),
             schema,
+            main: None,
         }
     })
     .collect()
@@ -245,6 +272,18 @@ impl KindBook {
                 let given = spec.map(|spec| read::<DataSpec>(family, name, spec)).transpose()?;
                 mirror(&mut self.metas, name, given.map(|spec| (spec, owner)))
             }
+            FamilyName::Modifier => {
+                let kind: ModKind = name.parse()?;
+                if self.modifiers.owner(&kind) == Some(&Owner::Paw(family.core())) {
+                    bail!("`{name}` is a built-in kind of modifier: it is not defined again");
+                }
+                while self.modifiers.remove(&kind).is_some() {}
+                if let Some(spec) = spec {
+                    let spec = read::<ExternKind>(family, name, spec)?;
+                    self.modifiers.define(kind, spec, owner)?;
+                }
+                Ok(())
+            }
         }
     }
 
@@ -281,6 +320,19 @@ impl KindBook {
                 FamilyName::Meta => out.extend(info_of(&self.metas, |spec| {
                     (spec.title.clone(), data_schema(spec.schema.as_ref()), None, Some(spec.version.get()))
                 })),
+                FamilyName::Modifier => {
+                    let infos = info_of(&self.modifiers, |kind| match kind {
+                        ModImpl::Builtin(which) => (which.title().to_owned(), builtin_schema(*which), None, Some(1)),
+                        ModImpl::Extern(spec) => (spec.title.clone(), spec.schema.clone(), None, Some(spec.version.get())),
+                    });
+                    out.extend(infos.into_iter().zip(self.modifiers.iter()).map(|(info, (_, kind))| KindInfo {
+                        main: match kind {
+                            ModImpl::Builtin(which) => Some(which.main().to_owned()),
+                            ModImpl::Extern(spec) => spec.main.clone(),
+                        },
+                        ..info
+                    }));
+                }
             }
         }
         Ok(out)
@@ -377,7 +429,9 @@ mod tests {
         assert_eq!(listed[0]["writable"], true);
         assert_eq!(listed[0]["schema"], json!({ "frames": { "type": "integer" } }), "the schema of its data");
         book.put("stream", "video", None, None).unwrap();
-        assert!(book.list(None).unwrap().is_empty());
+        let left = serde_json::to_value(book.list(None).unwrap()).unwrap();
+        let owners: Vec<&str> = left.as_array().unwrap().iter().map(|k| k["owner"].as_str().unwrap()).collect();
+        assert_eq!(owners, ["paw.modifiers"; 9], "only the built-in modifier kinds, which Lua does not put");
         assert!(book.put("lane", "x", None, None).is_err(), "an unknown family");
     }
 
