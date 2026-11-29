@@ -166,6 +166,7 @@ impl Store {
         Self::new(dirs.paw_cache().join("bakes"), DEFAULT_LIMIT)
     }
 
+    #[cfg(test)]
     pub(crate) fn root(&self) -> &Path {
         &self.root
     }
