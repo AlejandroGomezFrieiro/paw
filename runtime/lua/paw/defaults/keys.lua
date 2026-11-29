@@ -618,6 +618,18 @@ amap("]t", "take next", "The clip's next take")
 amap("[t", "take prev", "The clip's take before")
 amap("zT", "tempo.lane", "Show or hide the tempo curve under the ruler")
 amap("zt", "take.lanes", "Show the part's takes as lanes under its clips, or hide them")
+paw.takes.key_name = keymap.human
+--- A key of a take lane row: the second value is the take that plays the
+--- piece under the cursor, and the local leader comps to the take of the row.
+local function takemap(lhs, rhs, desc, opts) map(lhs, rhs, util.merge({ view = "arrange.take", desc = desc }, opts)) end
+takemap("]", "take next", "The next take plays the piece under the cursor", { role = "second+" })
+takemap("[", "take prev", "The take before plays the piece under the cursor", { role = "second-" })
+takemap(
+  "<localleader>c",
+  "take.comp",
+  "This lane's take plays over the selection, or in the piece under the cursor",
+  { mode = nx }
+)
 amap("]r", "region.next", "The next region at the level of the one the cursor is in", far)
 amap("[r", "region.prev", "The region before, at the level of the one the cursor is in", far)
 amap("gX", "region.remove", "Remove the region the cursor is in; its clips stay")

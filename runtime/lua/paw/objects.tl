@@ -122,6 +122,8 @@ local record ClipSnapshot
   loop_start: number
   warp: {types.WarpMarker}
   formants: boolean
+  --- The comp that a MIDI clip is a piece of (`paw.takes.comp`).
+  comp: integer
   meta: types.Meta
   cue: boolean
   modifiers: {types.Modifier}
@@ -1519,6 +1521,7 @@ function Clip:snapshot(): ClipSnapshot
     loop_start = c.loop_start,
     warp = paw.stretch.markers(c),
     formants = c.formants or nil,
+    comp = c.comp,
     -- What extensions keep with the clip goes where the clip goes.
     meta = next(c.meta) and c.meta or nil,
     -- A clip off the timeline, played only when cued.
@@ -1537,10 +1540,13 @@ function Clip:snapshot(): ClipSnapshot
   return snap
 end
 
---- Copy the clip. By default the copy goes right after the original.
+--- Copy the clip. By default the copy goes right after the original. A
+--- copy of a piece of a comp is a piece of no comp, so that a note does not
+--- play on into it.
 function Clip:duplicate(opts?: M.DuplicateOptions): Clip
   opts = opts or {}
   local snap = self:snapshot()
+  snap.comp = nil
   snap.start = opts.start or (snap.start + snap.length)
   local part: integer | Part = opts.part
   if not part then

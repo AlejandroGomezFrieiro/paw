@@ -99,6 +99,8 @@ pub(crate) struct ClipOpts {
     pub looped: bool,
     pub loop_length: Option<f64>,
     pub loop_start: f64,
+    /// The comp that a MIDI clip is a piece of (`Clip::comp`).
+    pub comp: Option<Id>,
     /// A MIDI clip's modifiers (`model/modifiers.rs`), as `clip_get`
     /// gives them.
     pub modifiers: Stack,
@@ -465,6 +467,7 @@ impl Document {
                 (ClipChange::FadeIn(beats), ClipContent::Audio { .. }) => c.fade_in = check_fade(beats)?,
                 (ClipChange::FadeOut(beats), ClipContent::Audio { .. }) => c.fade_out = check_fade(beats)?,
                 (ClipChange::Modifiers(stack), ClipContent::Midi { .. }) => c.stack = stack,
+                (ClipChange::Comp(comp), ClipContent::Midi { .. }) => c.comp = comp,
                 _ => bail!("{} clips have no settable field `{key}`", c.content.kind()),
             }
             Ok(())
@@ -580,6 +583,7 @@ fn build_clip(
         looped: opts.looped && opts.loop_length.is_some(),
         loop_length: opts.loop_length,
         loop_start: opts.loop_start,
+        comp: opts.comp.filter(|_| kind == ClipKind::Midi),
         name: opts.name.unwrap_or(default_name),
         // A clip off the timeline starts at 0 whatever `start` says.
         start: if opts.cue { 0.0 } else { opts.start },
@@ -661,6 +665,9 @@ patch! {
         /// The markers of an audio clip; the `beat` of each is not read.
         #[schemars(with = "Option<Vec<crate::session::WarpView>>")]
         "warp" warp: Vec<WarpMarker> => Warp default,
+        /// The comp that a MIDI clip is a piece of: the id of the clip that
+        /// the comp cut. Nil for a clip of no comp.
+        "comp" comp: Id => Comp clear,
     }
 }
 
@@ -721,6 +728,7 @@ impl ClipChange {
             Self::SourceTempo(bpm) => audio.is_some() && clip.source_tempo == *bpm,
             Self::Timebase(timebase) => audio.is_some() && clip.timebase.unwrap_or_default() == *timebase,
             Self::Modifiers(stack) => midi && clip.stack == *stack,
+            Self::Comp(comp) => midi && clip.comp == *comp,
             // A change keeps no beat of a marker, so it cannot compare a
             // list with the view: a list of markers is always set.
             Self::Warp(_) => false,
