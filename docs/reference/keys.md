@@ -143,6 +143,7 @@ In the **curve editor**:
 | `gS` | the key that the device listens to: a node of its chain or another part (side-chain) |
 | `O` | where its further output pairs play |
 | `\p` | pin the panel to its part, or follow the cursor again |
+| `\i` | the inspector over the whole screen, and back |
 
 | Keys | D |
 | --- | --- |
@@ -154,6 +155,7 @@ In the **curve editor**:
 | `v` `V` `<C-v>` | select nodes, branches, a block |
 | `+` `-` `[` `]` | wet mix and output gain, branch gain and pan |
 | `\s` `\S` `\b` `\a` | solo a branch, solo follows, bypass the chain, flip variants |
+| `\i` | the inspector over the whole screen |
 
 The [devices view](device-panel.md#the-devices-view) lists every key of **D**, with its text objects and Ex commands.
 

@@ -322,6 +322,7 @@ local record M
   --- most `limit` entries: what the files picker lists.
   walk: function(root: string, limit: integer): {SourcesModule.FileLine}
   open: function<T>(spec: string | contracts.PickSource<T>, extra?: contracts.PickExtra): Picker
+  again: function(query: string): Picker
   metamethod __call: function<T>(self: M, spec: string | contracts.PickSource<T>, extra?: contracts.PickExtra): Picker
 end
 M.sources = registry.new("pickers", "picker sources")
@@ -1583,6 +1584,22 @@ function M.resume(): Picker
   p.query = chars_of(was.query or "")
   refilter(p)
   p.selected = max(1, min(was.selected or 1, #p.matches))
+  follow(p)
+  return p
+end
+
+--- Open the last picker again with `query` typed, from the fields that
+--- opened it, and read its items again. An action of a picker that
+--- changes its items calls it, so the picker keeps its own `on_choose`
+--- and `on_cancel`.
+function M.again(query: string): Picker
+  if not last_spec then
+    return nil
+  end
+  local was = last_spec
+  local p = open_spec(was.spec, was.source)
+  p.query = chars_of(query or "")
+  refilter(p)
   follow(p)
   return p
 end

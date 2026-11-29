@@ -35,7 +35,7 @@ local function span_of(index)
 end
 
 local function to(index)
-  panel.row = util.clamp(index, 1, math.max(1, #rows()))
+  panel:set_row(index)
   api.ui_redraw()
 end
 
@@ -386,6 +386,12 @@ end, {
   complete = { "parts" },
 })
 dmap("<localleader>p", "devices.pin", "Pin the devices view to its part, or follow the cursor again")
+dmap("<localleader>i", function()
+  if not panel.close_float() then panel.float_full() end
+end, "Show the inspector over all of the screen, or close it there")
+dmap("<Esc>", function()
+  if not panel.close_float() then keymap.escape_hint() end
+end, "Close the inspector where it floats", { repeatable = false })
 
 -- The keys the panel had before the rule (`paw.opt.keys = "classic"`).
 local function classic(lhs, rhs, desc, opts)

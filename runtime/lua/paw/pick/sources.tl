@@ -28,8 +28,10 @@ local type FrontendModule = require("paw.frontend")
 local opt = options.opt
 
 --- What these pickers call of `paw.pick` (paw/pick.tl, which requires this
---- module): its sources, hearing a file, and opening a picker by name.
+--- module): its sources, hearing a file, opening a picker by name, and
+--- opening the last picker again.
 local interface Pick is project.Pick
+  again: function(query: string)
   metamethod __call: function(self: Pick, name: string, extra?: contracts.PickExtra)
 end
 
@@ -964,7 +966,7 @@ local function make(pick: Pick): Sources
           if info then
             paw.fx.toggle_favourite(info.kind)
           end
-          pick("devices", {query = query})
+          pick.again(query)
         end,
       },
       ["<C-t>"] = {
@@ -974,7 +976,8 @@ local function make(pick: Pick): Sources
           local q = query:gsub("%s*@instrument", ""):gsub("%s*@effect", "")
           local was = query:find("@instrument") and 1 or query:find("@effect") and 2 or 0
           local tag = ({[0] = " @instrument", [1] = " @effect", [2] = ""} as {integer: string})[was]
-          pick("devices", {query = ((q .. tag):gsub("^%s+", ""))})
+          local filtered = (q .. tag):gsub("^%s+", "")
+          pick.again(filtered)
         end,
       },
     },
