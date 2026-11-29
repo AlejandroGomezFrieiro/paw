@@ -4,7 +4,7 @@ title: 'MX-2: the sync plans the slots from the composed graph'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-29T20:32:00Z'
+updated_date: '2026-11-29T20:38:00Z'
 labels:
   - agent:builder
   - mix
@@ -80,4 +80,6 @@ Deepening (DP1, DP2) folded in on 2026-11-29, owner: do it inside this bundle, b
 2026-11-29: the items before the merge are in (5139f5d4, main merged c7c7ae7c): new comments removed, a strip that becomes a VCA gives back its device slots (count test), a count test for a deletion, ADR 0068 text. Merge checks run.
 
 2026-11-29: merge checks failed on tests/scope.lua ':export stems shows a plan of one file per group' (the plan does not list the members of a group), every run; sent to the builder. The other failures: the known load-dependent Rust test (TASK-456), and Vale on bench/RESULTS.md (old lines of a dated log).
+
+2026-11-29: the stems test failed only because it read the screen and a long TMPDIR cut the plan line at 120 columns (it fails on main the same way); it now reads paw.export.plan (926b84d5); the product code is unchanged. MX-2 merges after marks B frees the merge tree.
 <!-- SECTION:NOTES:END -->
