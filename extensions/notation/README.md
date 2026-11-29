@@ -89,9 +89,9 @@ instruments. See [Scores](doc/reference.md#scores).
 
 ### How to print a part or the score
 
-- For the printed part of the part, type `:part.export flute.pdf`.
-- For every part, type `:part.export parts.pdf all`.
-- For the full score, type `:part.export score.pdf score`.
+- For the printed part of the part, type `:staff.export flute.pdf`.
+- For every part, type `:staff.export parts.pdf all`.
+- For the full score, type `:staff.export score.pdf score`.
 
 ### How to exchange MusicXML
 
