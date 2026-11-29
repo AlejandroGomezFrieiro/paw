@@ -190,8 +190,10 @@ end
 
 --- Run `fn(case, clip, cells)` for each case's clip, on a part of its own
 --- in a new project: `cells` is where its click is, in cells from the
---- left edge of the timeline.
-local function each_case(fn)
+--- left edge of the timeline. With `takes`, the clip has two takes, shown
+--- as lanes with `zt`, and both play the file. Take 2 plays now and is the
+--- clip itself, and take 1 has a lane under the part.
+local function each_case(fn, takes)
   local file = click_file()
   for _, case in ipairs(CASES) do
     T.fresh()
@@ -206,6 +208,11 @@ local function each_case(fn)
       api.clip_set(clip.id, "stretch_mode", case.mode)
       paw.stretch.set(clip.id, case.stretch)
       T.advance_until(function() return not api.clip_get(clip.id).stretching end, "the stretch to be made", 60000)
+    end
+    if takes then
+      paw.takes.new(clip.id)
+      paw.flush()
+      T.keys("zt")
     end
     fn(case, clip, beat_of(case) * case.zoom)
   end
@@ -233,4 +240,28 @@ test("an audio clip's sound starts in the half cell of its time in the cells", f
     eq(column, math.floor(cells), case.what)
     eq(RIGHT[block] == true, cells % 1 >= 0.5, case.what .. ": only the right half of the cell, " .. tostring(block))
   end)
+end)
+
+test("a take lane's sound starts at the pixel of its time in the picture under its cells", function()
+  T.after(function()
+    paw.opt.zoom, paw.opt.part_height = 2, "auto"
+    api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } })
+  end)
+  api.ui_caps_set({ graphics = true, cell = CELL, under = true })
+  each_case(function(case, clip, cells)
+    api.ui_snapshot(W, H)
+    local box = math.floor(case.start * case.zoom)
+    eq(first_pixel(strip("arrange:take:" .. clip.id .. ":1")), math.floor((cells - box) * CELL.w), case.what)
+  end, true)
+end)
+
+test("a take lane's sound starts in the half cell of its time in the cells", function()
+  T.after(function()
+    paw.opt.zoom, paw.opt.part_height = 2, "auto"
+  end)
+  each_case(function(case, _, cells)
+    local column, block = first_cell("↳ take 1")
+    eq(column, math.floor(cells), case.what)
+    eq(RIGHT[block] == true, cells % 1 >= 0.5, case.what .. ": only the right half of the cell, " .. tostring(block))
+  end, true)
 end)

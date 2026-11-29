@@ -111,62 +111,37 @@ end
 
 -- The clips -----------------------------------------------------------------------
 
---- An audio clip's waveform as `n` { min, max, rms } across a box `width`
---- cells wide, in which the clip begins `phase` of a cell into the first
---- cell, kept: for `paw.plot.wave` and its twin in cells. Each point is the
---- sound that starts under it, so that the sound is under the ruler's beat
---- (paw/axis.tl) to the point. Nothing for a missing file.
-local function wave_peaks(clip: Clip, n: integer, width: integer, phase: number, ax: Axis): {types.Peak}
+--- A waveform as `n` { min, max, rms } across a box `width` cells wide, in
+--- which the clip begins `phase` of a cell into the first cell, kept: for
+--- `paw.plot.wave` and its twin in cells. Each point is the sound that
+--- starts under it, so that the sound is under the ruler's beat
+--- (paw/axis.tl) to the point. `id` names the sound that `of(n, from, to)`
+--- gives for the clip's beats `from` to `to`.
+local function wave_in(
+  id: string,
+  of: function(n: integer, from: number, to: number): {types.Peak},
+  n: integer,
+  width: integer,
+  phase: number,
+  ax: Axis
+): {types.Peak}
   if n < 1 or width < 1 then
     return {}
   end
   local from, to = ax:beats(-phase), ax:beats(width - phase)
   return keep(
-    waves,
-    string.format("%d:%d:%.17g:%.17g", clip.id, n, from, to),
-    function(): {types.Peak}
-      local ok, peaks = pcall(api.clip_peaks, clip.id, n, from, to)
-      return ok and peaks or {}
-    end
+    waves, string.format("%s:%d:%.17g:%.17g", id, n, from, to), function(): {types.Peak} return of(n, from, to) end
   )
 end
 
---- The peaks of `n` points across a box `width` cells wide, in which a
---- clip begins `phase` of a cell into the first cell and takes `cells`
---- cells: each point gets the loudest of the clip's time under it, so that
---- the sound is under the ruler's beat (paw/axis.tl). `of(m)` gives the
---- clip's peaks at `m` points across all of it.
-local function aligned(
-  of: function(m: integer): {types.Peak}, n: integer, width: integer, phase: number, cells: number
-): {types.Peak}
-  if n < 1 or width < 1 or cells <= 0 then
-    return {}
+--- An audio clip's waveform across a box, as `wave_in` gives it. Nothing for
+--- a missing file.
+local function wave_peaks(clip: Clip, n: integer, width: integer, phase: number, ax: Axis): {types.Peak}
+  local function of(m: integer, from: number, to: number): {types.Peak}
+    local ok, peaks = pcall(api.clip_peaks, clip.id, m, from, to)
+    return ok and peaks or {}
   end
-  -- Four points of the clip at least for each point of the box.
-  local m = math.min(65536, math.max(n, math.ceil(n * cells / width)) * 4)
-  local fine = of(m) or {}
-  if #fine == 0 then
-    return {}
-  end
-  local out: {types.Peak} = {}
-  for j, p in ipairs(fine) do
-    local u = math.floor((phase + (j - 0.5) / #fine * cells) * n / width) + 1
-    if u >= 1 and u <= n then
-      local q = out[u]
-      if not q then
-        out[u] = {p[1], p[2], p[3]}
-      else
-        q[1], q[2] = math.min(q[1], p[1]), math.max(q[2], p[2])
-        if p[3] and q[3] then
-          q[3] = math.max(q[3], p[3])
-        end
-      end
-    end
-  end
-  for u = 1, n do
-    out[u] = out[u] or {0, 0, 0}
-  end
-  return out
+  return wave_in(tostring(clip.id), of, n, width, phase, ax)
 end
 
 --- Whether a clip's kept preview was drawn from what it would be drawn
@@ -280,7 +255,7 @@ local bodies: {roles.ClipProps: Body} = setmetatable({}, {__mode = "k"})
 
 --- A waveform in the rows of `box` under its first: in pixels under the
 --- cells where the terminal shows them, else in cells. `peaks(n)` gives it
---- at `n` points across the whole box (`aligned`). `key` names the
+--- at `n` points across the whole box (`wave_in`). `key` names the
 --- picture, so that scrolling moves pieces already made.
 local function waveform(box: Buf, key: string, colour: string, peaks: function(n: integer): {types.Peak})
   local cw, height = box.width, box.height
@@ -384,12 +359,11 @@ local function take_body(box: Buf, p: roles.ClipProps)
   local clip, take, rows = of.clip, of.take, box.height - 1
   local ax, phase = of.ax, p.phase or 0
   if clip.kind == "audio" then
-    local function whole(m: integer): {types.Peak}
-      return keep(waves, of.key .. ":" .. m, function(): {types.Peak} return paw.takes.peaks(clip, take, m) end)
+    local function sound(m: integer, from: number, to: number): {types.Peak}
+      return paw.takes.peaks(clip, take, m, from, to)
     end
-    local cells = ax:cells(clip.length)
     local function peaks(n: integer): {types.Peak}
-      return aligned(whole, n, box.width, phase, cells)
+      return wave_in(of.key, sound, n, box.width, phase, ax)
     end
     waveform(box, "arrange:take:" .. clip.id .. ":" .. take, of.colour, peaks)
     return

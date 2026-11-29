@@ -9723,14 +9723,18 @@ function paw.takes.new(id, name) end
 function paw.takes.of(clip) end
 
 --- The waveform of take `index` of an audio clip, as `n` `{ min, max, rms }`
---- across the clip, as `paw.api.clip_peaks` gives the clip's. The take that
---- plays is the clip's own waveform, stretched. Another take is its file,
---- stretched in time as the clip stretches it, and repeated as a looped
---- clip repeats. Nothing for a missing file.
+--- across the beats `from` to `to` of the clip (all of it when not given),
+--- as `paw.api.clip_peaks` gives the clip's. The take that plays is the
+--- clip's own waveform, stretched. Another take is its file, stretched in
+--- time as the clip stretches it, and repeated as a looped clip repeats. A
+--- point is the sound that starts in its stretch of beats, and silence
+--- outside the clip. Nothing for a missing file.
 ---@param clip any
 ---@param index any
 ---@param n any
-function paw.takes.peaks(clip, index, n) end
+---@param from any
+---@param to any
+function paw.takes.peaks(clip, index, n, from, to) end
 
 --- The takes of a piece of a clip, from beat `from` to `to` of the
 --- timeline: what a cut gives to each side. Sound keeps its entries as they

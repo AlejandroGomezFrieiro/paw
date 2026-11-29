@@ -111,6 +111,7 @@ local record Stretch
   carry: function(c: types.Clip, snap: objects.ClipSnapshot, by: number): Moved
   moved: function(c: types.Clip, by: number): Moved
   file_seconds: function(c: types.Clip, beats: number, at?: number): number
+  file_at: function(c: types.Clip, by: number): number
 end
 
 --- `paw.pick` (paw/pick.tl), the part of it that this module calls: opening
@@ -478,23 +479,67 @@ function M.content(clip: ClipRef, index: integer): Content
   return {notes = entry.notes or {}, controls = entry.controls or {}}
 end
 
+local SILENT: types.Peak = {0, 0, 0}
+
+--- Whether the file time of a clip is a straight line of its beats from
+--- `from` to `to`, as it is where no tempo change or warp marker is inside.
+local function straight(c: types.Clip, from: number, to: number): boolean
+  local first = paw.stretch.file_at(c, from)
+  local step = (paw.stretch.file_at(c, to) - first) / 4
+  for i = 1, 3 do
+    if math.abs(paw.stretch.file_at(c, from + (to - from) * i / 4) - first - step * i) > 1e-9 then
+      return false
+    end
+  end
+  return true
+end
+
+--- The sound of file `content` for the beats `from` to `to` of clip `c`, as
+--- `n` equal stretches of them: the file time of each stretch is the
+--- clip's own (`paw.stretch.file_at`), moved to the take's offset.
+local function take_stretches(c: types.Clip, content: Content, from: number, to: number, n: integer): {types.Peak}
+  local lead = content.offset - c.offset
+  local function file_time(beat: number): number
+    return math.max(0, paw.stretch.file_at(c, beat) + lead)
+  end
+  local function one(a: number, b: number, count: integer): {types.Peak}
+    local ok, got = pcall(api.media_peaks, content.file, file_time(a), file_time(b) - file_time(a), count)
+    return ok and got as {types.Peak} or {}
+  end
+  if straight(c, from, to) then
+    return one(from, to, n)
+  end
+  local out: {types.Peak} = {}
+  for i = 1, n do
+    out[i] = one(from + (to - from) * (i - 1) / n, from + (to - from) * i / n, 1)[1] or SILENT
+  end
+  return out
+end
+
 --- The waveform of take `index` of an audio clip, as `n` `{ min, max, rms }`
---- across the clip, as `paw.api.clip_peaks` gives the clip's. The take that
---- plays is the clip's own waveform, stretched. Another take is its file,
---- stretched in time as the clip stretches it, and repeated as a looped
---- clip repeats. Nothing for a missing file.
-function M.peaks(clip: ClipRef, index: integer, n: integer): {types.Peak}
+--- across the beats `from` to `to` of the clip (all of it when not given),
+--- as `paw.api.clip_peaks` gives the clip's. The take that plays is the
+--- clip's own waveform, stretched. Another take is its file, stretched in
+--- time as the clip stretches it, and repeated as a looped clip repeats. A
+--- point is the sound that starts in its stretch of beats, and silence
+--- outside the clip. Nothing for a missing file.
+function M.peaks(clip: ClipRef, index: integer, n: integer, from?: number, to?: number): {types.Peak}
   local c = clip_of(clip)
   local takes = M.of(c)
   if not takes or index == takes.active then
-    local ok, peaks = pcall(api.clip_peaks, c.id, n)
+    local ok, peaks = pcall(api.clip_peaks, c.id, n, from, to)
     return ok and peaks as {types.Peak} or {}
   end
+  from, to = from or 0, to or c.length
+  if n < 1 or to <= from then
+    return {}
+  end
   local content = M.content(c, index)
-  local seconds = paw.stretch.file_seconds(c, c.length)
-  local peaks: {types.Peak}
+  local gain = 10 ^ ((content.gain or 0) / 20)
+  local width = (to - from) / n
+  local peaks: {types.Peak} = {}
   if c.loop and c.loop_length then
-    -- One repeat's worth, laid along the clip as it repeats.
+    local seconds = paw.stretch.file_seconds(c, c.length)
     local period = paw.stretch.file_seconds(c, c.loop_length)
     local lead = c.loop_start / c.loop_length * period
     local per = math.max(1, math.min(4096, math.ceil(n * period / seconds)))
@@ -503,21 +548,44 @@ function M.peaks(clip: ClipRef, index: integer, n: integer): {types.Peak}
     if not ok or #repeat_peaks == 0 then
       return {}
     end
-    peaks = {}
     for i = 1, n do
-      local at = (i - 0.5) * seconds / n
-      local phase = ((at - lead) % period) / period
-      peaks[i] = repeat_peaks[math.min(#repeat_peaks, math.floor(phase * #repeat_peaks) + 1)]
+      local middle = from + (i - 0.5) * width
+      if middle < 0 or middle > c.length then
+        peaks[i] = SILENT
+      else
+        local at = paw.stretch.file_seconds(c, middle)
+        local phase = ((at - lead) % period) / period
+        peaks[i] = repeat_peaks[math.min(#repeat_peaks, math.floor(phase * #repeat_peaks) + 1)]
+      end
     end
   else
-    local ok, all = pcall(api.media_peaks, content.file, content.offset, seconds, n)
-    if not ok then
-      return {}
+    local first = math.max(1, math.ceil((0 - from) / width - 1e-9) + 1)
+    local last = math.min(n, math.floor((c.length - from) / width + 1e-9))
+    for i = 1, n do
+      peaks[i] = SILENT
     end
-    peaks = all as {types.Peak}
+    local function fill(i: integer, j: integer)
+      local lo, hi = math.max(from + (i - 1) * width, 0), math.min(from + j * width, c.length)
+      if hi > lo then
+        for k, p in ipairs(take_stretches(c, content, lo, hi, j - i + 1)) do
+          peaks[i + k - 1] = p
+        end
+      end
+    end
+    if first > last then
+      for i = 1, n do
+        fill(i, i)
+      end
+    else
+      for i = 1, first - 1 do
+        fill(i, i)
+      end
+      fill(first, last)
+      for i = last + 1, n do
+        fill(i, i)
+      end
+    end
   end
-  -- The take's own gain, as the clip would play it.
-  local gain = 10 ^ ((content.gain or 0) / 20)
   local out: {types.Peak} = {}
   for i, p in ipairs(peaks) do
     out[i] = {p[1] * gain, p[2] * gain, p[3] * gain}
