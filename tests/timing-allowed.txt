@@ -6,8 +6,8 @@
 # live tests, which run on the wall clock.
 crates/paw-core/src/bake/helper.rs Instant::now 2
 crates/paw-core/src/bake/helper.rs thread::sleep 1
-crates/paw-core/src/io.rs Instant::now 6
-crates/paw-core/src/io.rs thread::sleep 3
+crates/paw-core/src/io/unix.rs Instant::now 6
+crates/paw-core/src/io/unix.rs thread::sleep 3
 crates/paw-core/src/session/folder.rs Instant::now 2
 crates/paw-core/src/startuptime.rs Instant::now 1
 crates/paw-engine/src/backend/page.rs thread::sleep 1

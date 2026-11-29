@@ -6,12 +6,23 @@ license.workspace = true
 rust-version.workspace = true
 description = "The kernel: project model, engine sync, Lua host, cell grid, event loop, RPC."
 
+[features]
+default = ["native"]
+# The services of the host: the control socket and its TLS (rpc, tls),
+# helper processes and sockets for Lua (io), ffmpeg (session/encode), the
+# helper lane of bakes, and the watch of folders (session/files_watch).
+# Without it the kernel builds for a target with no processes and no
+# sockets, the web: each `paw.api` function of these services is there
+# and fails with a message.
+native = ["paw-proto/net", "dep:rustls", "dep:tokio-rustls", "dep:rcgen", "tokio/rt", "tokio/net", "tokio/io-util", "tokio/time", "tokio/macros", "tokio/process"]
+
 [dependencies]
 paw-types.workspace = true
 paw-engine = { workspace = true, features = ["schemars"] }
 paw-luadev.workspace = true
 paw-measure.workspace = true
-paw-proto.workspace = true
+# Without its connection (the feature `net`), unless `native` asks for it.
+paw-proto = { path = "../paw-proto", default-features = false }
 paw-raster.workspace = true
 paw-scene.workspace = true
 # The chain language: the schema of paw's kinds (`paw chain schema`).
@@ -57,15 +68,16 @@ realfft = "3.5"
 rustc-hash = "2.1"
 # Content hashes of source files (media/hash.rs).
 blake3.workspace = true
-rustls.workspace = true
+rustls = { workspace = true, optional = true }
 # I/O that waits (io_runtime.rs): the control socket and the network
-# server (rpc.rs) and the output of helper processes (io.rs), on one thread.
-tokio = { workspace = true, features = ["rt", "net", "io-util", "time", "sync", "macros", "process"] }
-# poll(2), for a write to a helper process or a socket to wait for room (io.rs).
+# server (rpc/server.rs) and the output of helper processes (io/unix.rs),
+# on one thread, with the feature `native`. Its channels in each build.
+tokio = { workspace = true, features = ["sync"] }
+# poll(2), for a write to a helper process or a socket to wait for room (io/unix.rs).
 rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "process"] }
-tokio-rustls.workspace = true
+tokio-rustls = { workspace = true, optional = true }
 # The self-signed certificate an instance listening on the network shows.
-rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"], optional = true }
 
 # LuaJIT, and the sound devices and MIDI ports of the machine. Not in a
 # BrowserPod pod (target_vendor "browserpod"): LuaJIT cannot run in

@@ -18,6 +18,7 @@ pub mod session;
 pub mod startuptime;
 pub mod stretch;
 pub mod sync;
+#[cfg(feature = "native")]
 pub mod tls;
 
 pub use kernel::{Frontend, InputEvent, Kernel, KernelMsg, KernelOpts, KernelSender};
@@ -41,7 +42,10 @@ mod fs_api;
 mod history;
 mod tmpname;
 mod undofile;
+#[cfg(not(feature = "native"))]
+mod host;
 mod io;
+#[cfg(feature = "native")]
 mod io_runtime;
 mod kernel;
 mod luadev_api;

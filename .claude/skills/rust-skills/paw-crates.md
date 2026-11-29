@@ -174,9 +174,9 @@ Found with grep at a72467cf. Each refactor part that owns the file fixes it.
   flag, its short form and its meaning, and keep `docs/reference` in step.
 - **I/O that waits, on threads:** (done: paw-core has one `tokio` runtime,
   `paw-core/src/io_runtime.rs`, on one thread, `paw-io`. The control
-  socket and the network server, `paw-core/src/rpc.rs`, run on it with
+  socket and the network server, `paw-core/src/rpc/server.rs`, run on it with
   `tokio-rustls`, and so do the readers of helper processes in
-  `paw-core/src/io.rs`. The sockets of `io.rs` stay polled from a timer,
+  `paw-core/src/io/unix.rs`. The sockets of `io/unix.rs` stay polled from a timer,
   because `paw.api` polls them. The runtime is `paw-proto/src/runtime.rs`
   (`paw_proto::runtime::handle()`), which the client's `Connection`
   (it waits for each reply) uses too: one I/O thread per process, kernel or client

@@ -502,7 +502,7 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         lua.create_function(guarded!("scene_end", move |_, (client, id): (u64, String)| {
             let patch = sh.scenes.borrow_mut().end(client, &id);
             let Some(patch) = patch else { return Ok((None, true)) };
-            let sent = client == 0 || sh.clients.send(client, format!(r#"{{"event":"scene.patch","payload":{patch}}}"#));
+            let sent = client == 0 || sh.seats.clients.send(client, format!(r#"{{"event":"scene.patch","payload":{patch}}}"#));
             if !sent {
                 sh.scenes.borrow_mut().forget(client, None);
             }

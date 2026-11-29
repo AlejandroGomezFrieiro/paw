@@ -1,13 +1,5 @@
-//! Helper processes and Unix sockets, for extensions that drive a program of
-//! their own (a renderer, a language server) from Lua.
-//!
-//! Everything is addressed by number and moves as plain bytes, so `paw.api`
-//! stays plain data. Reads never block. A process started with pipes is read
-//! by a task on the kernel's I/O runtime (`crate::io_runtime`), which wakes
-//! the kernel when bytes arrive, so that a script hears of them as an event
-//! instead of polling; sockets are polled from a timer. Writes wait in
-//! `poll(2)` for room, with a time limit. Handles live in the kernel, not in the Lua state, so they
-//! survive `:reload`.
+//! Helper processes and Unix sockets on a Unix system, with the feature
+//! `native`.
 
 #![expect(clippy::unwrap_used, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
@@ -30,6 +22,8 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::task::AbortHandle;
 
+use super::Wake;
+
 /// How long a write may wait for the other side to make room.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -45,9 +39,6 @@ pub(crate) struct SpawnOpts {
     /// language server is talked to.
     pub pipe: bool,
 }
-
-/// Called from the task reading a piped process's output when a piped process has written something.
-pub(crate) type Wake = Arc<dyn Fn() + Send + Sync>;
 
 /// What a piped process has written that has not been read yet.
 #[derive(Default)]

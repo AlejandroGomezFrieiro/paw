@@ -28,8 +28,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::clock::{Clock, ScheduleTime};
-use crate::grid::{Caps, Grid, Highlights, KeptCells};
+use crate::clock::Clock;
 use crate::io::Io;
 use crate::model::NoteAttr;
 use crate::session::Session;
@@ -45,57 +44,12 @@ pub(crate) struct Env {
     pub argv: Vec<String>,
 }
 
-pub(crate) struct Timer {
-    pub id: u64,
-    /// When it fires, on the schedule clock (`Shared::clock`).
-    pub due: ScheduleTime,
-    pub repeat: Option<Duration>,
-    /// Idle work (a job of `paw.slices` with `idle`, as the collector of
-    /// garbage): when it is due, it is not work that a wait of a test
-    /// waits for (`paw.api.settle`, `paw.api.pending().quiet`).
-    pub idle: bool,
-    /// In the registry, not held as a `Function`: each Lua value that Rust
-    /// holds takes a slot of a stack that has room for about 8000, and a
-    /// script that never lets the timers fire can start more than that.
-    pub func: Rc<mlua::RegistryKey>,
-}
-
 /// Everything the kernel and the Lua API functions both reach into.
 pub(crate) struct Shared {
     pub session: RefCell<Session>,
-    /// The screen of the seat whose turn it is (see runtime/lua/paw/seats.tl),
-    /// as big as that seat's terminal: `sizes`, by connection, 0 for the
-    /// program's own.
-    pub grid: RefCell<Grid>,
-    pub sizes: RefCell<HashMap<u64, (u16, u16)>>,
-    /// What each terminal can show besides cells, by connection.
-    pub caps: RefCell<HashMap<u64, Caps>>,
-    /// The connection whose turn it is (whose seat), 0 for the program's own.
-    pub seat: Cell<u64>,
-    pub highlights: RefCell<Highlights>,
-    /// The screen needs drawing again.
-    pub dirty: Cell<bool>,
-    /// Only the live parts of the screen need drawing again (the playhead,
-    /// the meters, the status line): `paw.api.ui_redraw_live`.
-    pub live_dirty: Cell<bool>,
-    /// Frames drawn: whole, live parts only, and live parts that changed
-    /// nothing and were not sent (`paw.api.ui_frames`).
-    pub frames: Cell<[u64; 3]>,
-    /// The frame `ui_frame_snapshot` drew last, for tests.
-    pub snapshot: RefCell<Option<Grid>>,
-    /// Areas of frames kept by name to be put back on later ones
-    /// (`grid_keep`, `grid_put`). A change of a highlight forgets them.
-    pub kept_cells: RefCell<HashMap<String, KeptCells>>,
-    /// How many times a redraw has been asked for: a window showing one
-    /// view draws it again only when this has moved.
-    pub redraws: Cell<u64>,
-    /// How many of those were `ui_redraw_line`: only the line and the list.
-    pub line_redraws: Cell<u64>,
-    /// A frontend is showing the grid.
-    pub attached: Cell<bool>,
-    pub cursor: Cell<Option<(u16, u16)>>,
-    pub timers: RefCell<Vec<Timer>>,
-    pub next_timer: Cell<u64>,
+    /// The screen and the terminals that show it.
+    pub screen: Screen,
+    pub timers: Timers,
     /// Values that outlive a reload of the Lua state.
     pub state: RefCell<HashMap<String, Value>>,
     pub quit: Cell<Option<i32>>,
@@ -110,33 +64,18 @@ pub(crate) struct Shared {
     /// it and gives its time to the session; the timers and `paw.api.now`
     /// read it.
     pub clock: Clock,
-    /// The kernel's messages: input, requests, MIDI and helper output.
-    pub rx: std::sync::mpsc::Receiver<crate::kernel::KernelMsg>,
-    /// Messages taken from `rx` and not handled yet, in the order they
-    /// came: the one wait of the loop puts the message that woke it here,
-    /// and a nested turn leaves the input and the requests here for the
-    /// turn around it.
-    pub inbox: RefCell<VecDeque<crate::kernel::KernelMsg>>,
+    /// What came in for the kernel and is not handled yet.
+    pub inbox: Inbox,
     /// A turn runs: a turn that starts now is nested in it (a handler that
     /// waits).
     pub turning: Cell<bool>,
     /// The terminals that show the screen, and what the connections
     /// upload and listen to.
     pub(crate) desk: RefCell<crate::kernel::Desk>,
-    /// The connections on the control socket, for pushing events to them.
-    pub clients: crate::rpc::Clients,
-    /// The connection whose terminal the input being handled came from, or
-    /// whose call is being answered, or 0 for the program's own; and the
-    /// connections whose terminals asked to leave, for the kernel to let go
-    /// after this turn.
-    pub input_from: Cell<u64>,
-    /// MIDI that came in from ports and has not been made into `midi.in`
-    /// events yet.
-    pub midi_in: Arc<Mutex<VecDeque<(u32, EventKind)>>>,
-    pub detach: RefCell<Vec<u64>>,
+    /// The connections, and which of them the turn is for.
+    pub seats: Seats,
     /// Interrupts Lua that has run past its time limit.
     pub watchdog: Watchdog,
-    /// The scenes graphical frontends are sent (`crate::scene`).
     /// The measurements that run on threads of their own.
     pub measures: crate::measure::Running,
     /// The one wait of the loop, and the doorbell that the workers ring.
@@ -156,8 +95,51 @@ pub(crate) struct Shared {
     /// The last wait of the loop ended on the safety tick, with no ring:
     /// the next turn counts the news it finds with no ring as missed.
     pub(crate) looked_on_a_tick: Cell<bool>,
+    /// The scenes graphical frontends are sent (`crate::scene`).
     pub scenes: RefCell<crate::scene::Scenes>,
     pub env: Env,
+}
+
+/// The connections on the control socket, and which of them the turn is
+/// for.
+pub(crate) struct Seats {
+    /// The connections on the control socket, for pushing events to them.
+    pub clients: crate::rpc::Clients,
+    /// The connection whose terminal the input being handled came from, or
+    /// whose call is being answered, or 0 for the program's own.
+    pub input_from: Cell<u64>,
+    /// The connections whose terminals asked to leave, for the kernel to
+    /// let go after this turn.
+    pub detach: RefCell<Vec<u64>>,
+}
+
+impl Seats {
+    pub(crate) fn new(clients: crate::rpc::Clients) -> Self {
+        Self { clients, input_from: Cell::new(0), detach: RefCell::default() }
+    }
+}
+
+/// What came in for the kernel and is not handled yet.
+pub(crate) struct Inbox {
+    /// The kernel's messages: input, requests, MIDI and helper output.
+    pub rx: std::sync::mpsc::Receiver<crate::kernel::KernelMsg>,
+    /// Messages taken from `rx` and not handled yet, in the order they
+    /// came: the one wait of the loop puts the message that woke it here,
+    /// and a nested turn leaves the input and the requests here for the
+    /// turn around it.
+    pub waiting: RefCell<VecDeque<crate::kernel::KernelMsg>>,
+    /// MIDI that came in from ports and has not been made into `midi.in`
+    /// events yet.
+    pub midi: Arc<Mutex<VecDeque<(u32, EventKind)>>>,
+}
+
+impl Inbox {
+    pub(crate) fn new(
+        rx: std::sync::mpsc::Receiver<crate::kernel::KernelMsg>,
+        midi: Arc<Mutex<VecDeque<(u32, EventKind)>>>,
+    ) -> Self {
+        Self { rx, waiting: RefCell::default(), midi }
+    }
 }
 
 impl Shared {
@@ -165,7 +147,7 @@ impl Shared {
     pub(crate) fn hear_midi(&self) {
         loop {
             // Not held while the session works: the port's thread adds to it.
-            let Some((port, kind)) = self.midi_in.lock().unwrap().pop_front() else {
+            let Some((port, kind)) = self.inbox.midi.lock().unwrap().pop_front() else {
                 return;
             };
             self.session.borrow_mut().midi_event(port, kind);
@@ -631,7 +613,8 @@ mod system;
 
 pub(crate) use screen::{render, render_live};
 pub(crate) use screen::draw_view;
-pub(crate) use timers::due_timers;
+pub(crate) use timers::{Timers, due_timers};
+pub(crate) use screen::Screen;
 
 /// Build the `paw.api` table and make it available as `require("paw.api")`.
 pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {

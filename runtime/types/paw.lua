@@ -12787,7 +12787,7 @@ function paw.api.render_status() end
 
 function paw.api.rpc_clients() end
 
---- Connections on the control socket (crates/paw-core/src/rpc.rs). Push an
+--- Connections on the control socket (crates/paw-core/src/rpc/). Push an
 --- event to one (false when it closed), list them, and tell the terminal
 --- of the input that paw handles now (0 for the terminal of paw). Also
 --- release the terminal of a connection.

@@ -170,6 +170,28 @@
             cargoClippyExtraArgs = "--workspace --exclude paw-gui --all-targets -- --deny warnings";
             doInstallCargoArtifacts = false;
           });
+        # The kernel without the services of the host (paw-core's feature
+        # `native`: sockets, helper processes, TLS, the watch of folders),
+        # where the build for the web starts: clippy on it, and the test
+        # that its functions of `paw.api` for those services say so.
+        clippy-portable = craneLib.cargoClippy (withDeps
+          // {
+            src = lib.fileset.toSource {
+              root = ./.;
+              fileset = cargoFiles;
+            };
+            cargoClippyExtraArgs = "-p paw-core --no-default-features --all-targets -- --deny warnings";
+            doInstallCargoArtifacts = false;
+          });
+        tests-portable = craneLib.cargoNextest (withDeps
+          // {
+            src = lib.fileset.toSource {
+              root = ./.;
+              fileset = lib.fileset.unions [cargoFiles ./tests/fixtures ./docs ./tools/dev-runtime.lua];
+            };
+            cargoNextestExtraArgs = "-p paw-core --no-default-features -E 'test(not_native_tests)'";
+            doInstallCargoArtifacts = false;
+          });
         # Licenses, banned crates and sources (deny.toml). Not the
         # advisories: they need the network and change with the day.
         deny = craneLib.cargoDeny (common

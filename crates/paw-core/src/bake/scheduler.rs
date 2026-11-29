@@ -98,6 +98,7 @@ pub(crate) enum Lane {
     /// A function on a worker thread of paw's (`bake::native`).
     Native,
     /// A helper process, read on the kernel's I/O runtime (`bake::helper`).
+    #[cfg_attr(not(feature = "native"), expect(dead_code, reason = "only the helper lane uses it, and a build without the feature native has none"))]
     Helper,
 }
 
@@ -112,6 +113,7 @@ pub(crate) enum Made {
     /// Sound to play, mapped from its entry when it is large.
     Sound(Arc<AudioData>),
     /// A cache entry: a helper's files.
+    #[cfg_attr(not(feature = "native"), expect(dead_code, reason = "only the helper lane uses it, and a build without the feature native has none"))]
     Entry(Entry),
 }
 
@@ -168,23 +170,6 @@ impl Task {
         &self.shared.cancel
     }
 
-    pub(crate) fn cancelled(&self) -> bool {
-        self.shared.cancel.load(Ordering::Relaxed)
-    }
-
-    /// Wait until the bake is cancelled (for a helper's task).
-    pub(crate) async fn until_cancelled(&self) {
-        while !self.cancelled() {
-            self.shared.woken.notified().await;
-        }
-    }
-
-    /// How far the bake is, from 0 to 1.
-    pub(crate) fn progress(&self, fraction: f64) {
-        let millionths = (fraction.clamp(0.0, 1.0) * 1e6) as u32;
-        self.shared.progress.store(millionths, Ordering::Relaxed);
-    }
-
     /// Sound that plays while it is made (a growing sink's): what plays the
     /// bake switches to it.
     pub(crate) fn partial(&self, data: Arc<AudioData>) {
@@ -203,16 +188,37 @@ impl Task {
         self.shared.kept.store(true, Ordering::Relaxed);
     }
 
-    /// The helper's process id, while it runs.
-    pub(crate) fn pid(&self, pid: u32) {
-        self.shared.pid.store(pid, Ordering::Relaxed);
-    }
-
     /// The bake ended: what it made, or why not.
     pub(crate) fn end(self, result: Result<Made>) {
         // A scheduler that is gone wants nothing.
         let _ = self.ended.send(Ended { serial: self.serial, result });
         self.bell.ring();
+    }
+}
+
+/// What the helper lane tells of a running bake.
+#[cfg_attr(not(feature = "native"), expect(dead_code, reason = "only the helper lane uses it, and a build without the feature native has none"))]
+impl Task {
+    pub(crate) fn cancelled(&self) -> bool {
+        self.shared.cancel.load(Ordering::Relaxed)
+    }
+
+    /// Wait until the bake is cancelled (for a helper's task).
+    pub(crate) async fn until_cancelled(&self) {
+        while !self.cancelled() {
+            self.shared.woken.notified().await;
+        }
+    }
+
+    /// How far the bake is, from 0 to 1.
+    pub(crate) fn progress(&self, fraction: f64) {
+        let millionths = (fraction.clamp(0.0, 1.0) * 1e6) as u32;
+        self.shared.progress.store(millionths, Ordering::Relaxed);
+    }
+
+    /// The helper's process id, while it runs.
+    pub(crate) fn pid(&self, pid: u32) {
+        self.shared.pid.store(pid, Ordering::Relaxed);
     }
 }
 

@@ -6,6 +6,7 @@
     reason = "debt: pay down"
 )]
 
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::Duration;
@@ -17,7 +18,29 @@ use crate::clock::ScheduleTime;
 use crate::kernel::Reactor;
 use crate::watchdog::Watchdog;
 
-use super::{LuaResult, Shared, Timer};
+use super::{LuaResult, Shared};
+
+pub(crate) struct Timer {
+    pub id: u64,
+    /// When it fires, on the schedule clock (`Shared::clock`).
+    pub due: ScheduleTime,
+    pub repeat: Option<Duration>,
+    /// Idle work (a job of `paw.slices` with `idle`, as the collector of
+    /// garbage): when it is due, it is not work that a wait of a test
+    /// waits for (`paw.api.settle`, `paw.api.pending().quiet`).
+    pub idle: bool,
+    /// In the registry, not held as a `Function`: each Lua value that Rust
+    /// holds takes a slot of a stack that has room for about 8000, and a
+    /// script that never lets the timers fire can start more than that.
+    pub func: Rc<mlua::RegistryKey>,
+}
+
+/// The timers that Lua started, and the id of the next one.
+#[derive(Default)]
+pub(crate) struct Timers {
+    pub queue: RefCell<Vec<Timer>>,
+    pub next_id: Cell<u64>,
+}
 
 /// The most sound that one `wait_blocks` plays: a count past it is a
 /// mistake, which would keep the main loop busy for ever.
@@ -26,7 +49,7 @@ const MOST_BLOCKS_TIME: Duration = Duration::from_secs(60);
 /// The functions of the timers due at `now`, with one-shot timers removed
 /// and repeating ones moved on.
 pub(crate) fn due_timers(shared: &Shared, now: ScheduleTime) -> Vec<Rc<mlua::RegistryKey>> {
-    let mut timers = shared.timers.borrow_mut();
+    let mut timers = shared.timers.queue.borrow_mut();
     let mut due = Vec::new();
     timers.retain_mut(|timer| {
         if timer.due > now {
@@ -103,7 +126,7 @@ impl Shared {
     pub(crate) fn pending(&self, lua: &Lua) -> Pending {
         let now = self.clock.now();
         let (timers_due, timers) = {
-            let timers = self.timers.borrow();
+            let timers = self.timers.queue.borrow();
             (timers.iter().filter(|t| !t.idle && t.due <= now).count(), timers.len())
         };
         let agenda = Reactor::new(self, lua).agenda(now);
@@ -126,7 +149,7 @@ impl Shared {
         }
         // One borrow each: a struct literal keeps its temporaries to the end,
         // so two `borrow_mut` calls in it would clash.
-        let midi = self.midi_in.lock().unwrap().len();
+        let midi = self.inbox.midi.lock().unwrap().len();
         let (helpers, helpers_busy) = {
             let mut io = self.io.borrow_mut();
             (io.working(), io.awaited())
@@ -162,18 +185,18 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @param func function()
         fn timer_start(lua, sh, (ms, repeat, func, idle) => (f64, bool, Function, Option<bool>)) {
             let func = Rc::new(lua.create_registry_value(func)?);
-            let id = sh.next_timer.get() + 1;
-            sh.next_timer.set(id);
+            let id = sh.timers.next_id.get() + 1;
+            sh.timers.next_id.set(id);
             let period = super::millis(ms);
             // A repeating timer with no period would starve everything else.
             let repeat = repeat.then(|| period.max(Duration::from_millis(1)));
             let idle = idle.unwrap_or(false);
-            sh.timers.borrow_mut().push(Timer { id, due: sh.clock.now() + period, repeat, idle, func });
+            sh.timers.queue.borrow_mut().push(Timer { id, due: sh.clock.now() + period, repeat, idle, func });
             Ok(id)
         }
         // @return nil
         fn timer_stop(_, sh, id => u64) {
-            sh.timers.borrow_mut().retain(|t| t.id != id);
+            sh.timers.queue.borrow_mut().retain(|t| t.id != id);
             Ok(())
         }
         // The schedule time in milliseconds since paw started: the time
