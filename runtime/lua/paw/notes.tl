@@ -174,9 +174,14 @@ end
 --- How many beats after the start of a MIDI clip its notes play: its
 --- length, or for a piece of a comp the end of its run of pieces that
 --- touch end to start (`paw.api.clip_notes_reach`). A note that starts in
---- the clip stops at the earlier of its own end and this beat.
+--- the clip stops at the earlier of its own end and this beat. A looped
+--- clip cuts each note at the end of each repeat, so its reach is its
+--- length.
 function M.reach(clip: types.Clip): number
-  return clip.comp and clip.id and api.clip_notes_reach(clip.id) or clip.length
+  if clip.loop or not clip.comp or not clip.id then
+    return clip.length
+  end
+  return api.clip_notes_reach(clip.id)
 end
 
 --- The notes of a MIDI clip as the clip plays them, with starts counted

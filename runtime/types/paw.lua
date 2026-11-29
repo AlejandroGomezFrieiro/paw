@@ -7378,7 +7378,9 @@ function paw.notes.quantize(notes, opts) end
 --- How many beats after the start of a MIDI clip its notes play: its
 --- length, or for a piece of a comp the end of its run of pieces that
 --- touch end to start (`paw.api.clip_notes_reach`). A note that starts in
---- the clip stops at the earlier of its own end and this beat.
+--- the clip stops at the earlier of its own end and this beat. A looped
+--- clip cuts each note at the end of each repeat, so its reach is its
+--- length.
 ---@param clip any
 function paw.notes.reach(clip) end
 

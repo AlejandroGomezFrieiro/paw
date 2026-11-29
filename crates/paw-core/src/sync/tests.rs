@@ -450,8 +450,8 @@ fn a_source_cuts_its_notes_where_they_reach() {
 }
 
 /// Two pieces of one comp: piece 7 from 0 to 2 with a note from 1 to 3,
-/// and an empty piece 8 that starts at `next` and ends at 8.
-fn comp(next: f64) -> Project {
+/// and an empty piece 8 from 2 to 8.
+fn comp() -> Project {
     let mut p = with_clip(json!({ "kind": "midi", "notes": [{ "start": 1.0, "length": 2.0, "pitch": 60, "velocity": 100 }] }), true);
     let part = p.part_mut(1).unwrap();
     let first = Arc::make_mut(&mut part.clips[0]);
@@ -459,15 +459,16 @@ fn comp(next: f64) -> Project {
     first.comp = Some(7);
     let mut second = first.clone();
     second.id = 8;
-    second.start = next;
-    second.length = 8.0 - next;
+    second.start = 2.0;
+    second.length = 6.0;
     second.content = serde_json::from_value(json!({ "kind": "midi", "notes": [] })).unwrap();
     part.clips.push(Arc::new(second));
     p
 }
 
 /// A note plays whole across an edge of a comp, and a trim of the start of
-/// the next piece, sent as an edit, cuts it at the end of the first piece.
+/// the next piece, sent as an edit, cuts it at the end of the first piece:
+/// the first piece is the same clip, but its notes reach less far.
 #[test]
 fn a_gap_after_a_piece_of_a_comp_cuts_its_note() {
     let whole = |length: f64| {
@@ -475,7 +476,10 @@ fn a_gap_after_a_piece_of_a_comp_cuts_its_note() {
         Arc::make_mut(&mut p.part_mut(1).unwrap().clips[0]).length = length;
         p
     };
-    let (joined, gap) = (comp(2.0), comp(5.0));
+    let joined = comp();
+    let mut gap = joined.clone();
+    let second = Arc::make_mut(&mut gap.part_mut(1).unwrap().clips[1]);
+    (second.start, second.length) = (5.0, 3.0);
     assert!(played(&joined) == played(&whole(3.0)), "the note plays from 1 to 3 across the edge");
     let (mut engine, mut handle, _) = engine(&[&joined, &gap]);
     let after_trim = play(&mut engine, &mut handle, 0.0);
@@ -841,6 +845,31 @@ fn a_subproject_plays_as_its_notes_on_a_song_part() {
         let worst = a.iter().zip(&b).fold(0.0f32, |m, (x, y)| m.max((x - y).abs()));
         assert!(worst < peak(&b) * 1e-6, "from {from} the subproject plays as the song part does: {worst}");
     }
+}
+
+/// Two pieces of one comp in a subproject of 4 beats, from 0 to 2 and 2
+/// to 4, with a note at 3 that is `length` beats long; and two blocks of
+/// it back to back, at 0 and 4.
+fn comp_in_nest(length: f64) -> Project {
+    let piece = |id: u64, start: f64, notes: Value| -> Clip {
+        serde_json::from_value(json!({ "id": id, "name": "", "start": start, "length": 2.0, "muted": false,
+            "comp": 14, "content": { "kind": "midi", "notes": notes } }))
+        .unwrap()
+    };
+    let note = json!([{ "start": 1.0, "length": length, "pitch": 60, "velocity": 100 }]);
+    let mut p = with_nest(vec![row(&[0.0, 4.0], 4.0, false)], 4.0, &piece(14, 0.0, json!([])), instrument(false));
+    p.part_mut(12).unwrap().clips.push(Arc::new(piece(15, 2.0, note)));
+    p
+}
+
+/// The copies of a comp in two blocks of a subproject are two comps: a
+/// note of the first block stops at its end, and does not play on into the
+/// second block.
+#[test]
+fn each_block_of_a_subproject_plays_its_own_comp() {
+    let (whole, cut) = (played_from(&comp_in_nest(3.0), 3.5), played_from(&comp_in_nest(1.0), 3.5));
+    assert!(whole.iter().any(|s| *s != 0.0), "the note plays");
+    assert!(whole == cut, "the note stops at the end of its block");
 }
 
 /// A muted block is silent; a reverb inside rings on past a block's end.
