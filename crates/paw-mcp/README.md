@@ -161,6 +161,9 @@ Middle C is C4. Parts, marks and regions can have names in place of numbers.
 | `set_project` | tempo, time signature, key, name, tempo and signature changes |
 | `mark` | marks and regions: add, change (name, letter, kind, note, color, a held time), move, remove, list |
 | `remove` | parts, clips, devices, automation lanes, marks and regions, any number in one call |
+| `chain_read` | the devices of a part as a text of the [chain language](../../docs/reference/chain-language.md), with the id of each device and the `rev` of the chain |
+| `chain_check` | the errors, warnings and hints of a chain text, each with its line, column, code and fix |
+| `chain_apply` | makes the devices of a part what a chain text says, and gives each change. It refuses a text with an error, and a text whose `rev` is older than the chain, unless `force`. `dry_run` only says what would change |
 | `batch` | several of the tools that write, as one named undo step, all or nothing |
 | `transport` | play, stop, seek, loop range and switch (or loop a region), metronome. Undo does not apply |
 | `undo` | undo or redo, with what each step was. `list` shows the history. Fails when there is nothing to undo |

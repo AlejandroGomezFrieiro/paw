@@ -318,6 +318,9 @@ fn handshake_and_tool_list() {
         "mark",
         "duplicate_clip",
         "repeat_bars",
+        "chain_read",
+        "chain_check",
+        "chain_apply",
         "batch",
     ] {
         assert!(names.contains(&expected), "missing tool {expected}");
@@ -1088,3 +1091,38 @@ fn the_mark_tool_works_on_the_song_while_the_window_is_in_a_subproject() {
     assert!(gone["marks"].as_array().unwrap().is_empty(), "{gone}");
     c.finish();
 }
+
+/// An agent reads the chain of a part as text, checks an edit, applies it
+/// as one undo step, and cannot write over a chain that changed after it
+/// read it.
+#[test]
+fn an_agent_reads_checks_and_applies_a_chain_as_one_undo_step() {
+    let dir = scratch("chain");
+    let mut args = vec!["--spawn", "--"];
+    args.extend(KERNEL_ARGS);
+    let mut c = Client::start(&dir, &args);
+    c.initialize("2025-11-25");
+    c.ok("add_part", json!({ "name": "Vox", "devices": ["compressor"] }));
+
+    let read = c.data("chain_read", json!({ "part": "Vox" }));
+    let text = read["text"].as_str().unwrap().to_owned();
+    let id = text.lines().nth(1).and_then(|line| line.strip_prefix("compressor #")).expect("the compressor and its id").to_owned();
+    let six = text.replace(&format!("#{id}"), &format!("#{id} ratio=6"));
+
+    let check = c.ok("chain_check", json!({ "text": format!("{six}gain gain=loud\n") }));
+    assert!(check.starts_with("3:6 error E203: `gain` takes a number"), "{check}");
+    let check = c.data("chain_check", json!({ "text": six }));
+    assert_eq!(check["diagnostics"], json!([]), "a correct text");
+
+    let applied = c.data("chain_apply", json!({ "part": "Vox", "text": six }));
+    assert_eq!(applied["chain"]["changes"], json!([format!("changed #{id} ratio 2 to 6")]));
+    assert_eq!(applied["chain"]["applied"], true);
+    let stale = c.fails("chain_apply", json!({ "part": "Vox", "text": text.replace(&format!("#{id}"), &format!("#{id} ratio=8")) }));
+    assert!(stale.contains("read it again, or apply with force"), "{stale}");
+
+    c.ok("undo", json!({}));
+    let after = c.data("chain_read", json!({ "part": "Vox" }));
+    assert_eq!(after["text"], text, "one undo takes the whole apply back");
+    c.finish();
+}
+
