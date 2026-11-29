@@ -4,7 +4,7 @@ title: 'Piano roll frame: open in place, header, ruler, fit, folds (PR2)'
 status: To Do
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T11:39:00Z'
+updated_date: '2026-11-29T12:40:00Z'
 labels:
   - agent:builder
   - ux
@@ -45,3 +45,14 @@ Bundle PR2 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+From the PR1 review (2026-11-29), do in PR2:
+- motion.tl: the by and press functions call the grid parameter grid_of. Rename it to g, as the other motions do.
+- = puts notes on the song's grid, but :quantize (notes.lua, musicops) keeps its own grid. Make both use paw.timegrid, and remove the gridlint exception.
+- 5w with only 2 notes left stops on the last note. Add a test of this.
+- In bench/roll.lua, the max time of w is 18.8 ms, above the 15 ms budget. Find the cause (sort or GC), or write the max in RESULTS.md.
+- paw-scene NoteProps and role_props.d.tl do not list the new note prop late. Add it to role_props.d.tl now. NoteProps waits until the window is resumed.
+<!-- SECTION:NOTES:END -->
