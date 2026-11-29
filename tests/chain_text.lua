@@ -140,13 +140,16 @@ test("paw chain test passes the checks of each bundled chain template", function
   end
 end)
 
-test("paw chain test fails a chain that puts out samples that are not numbers, with no checks", function()
+test("paw chain test fails a chain with a device that paw silenced, with no checks", function()
   T.fresh()
   api.test_devices()
   local parts = #api.part_list()
   local cli = require("paw.chain_cli")
-  local out, code = cli.run(api.json_encode({ verb = "test", text = "chain 1\ntest.nan fail=1\n", file = "nan.chain" }))
-  eq(code, 1, "it fails: " .. out)
-  eq(out:find("not finite numbers", 1, true) ~= nil, true, "it says why: " .. out)
-  eq(#api.part_list(), parts, "the test parts are gone")
+  for kind, why in pairs({ ["test.nan"] = "not finite numbers", ["test.panic"] = "crashed" }) do
+    local text = "chain 1\n" .. kind .. " fail=1\n"
+    local out, code = cli.run(api.json_encode({ verb = "test", text = text, file = "bad.chain" }))
+    eq(code, 1, kind .. " fails: " .. out)
+    eq(out:find(why, 1, true) ~= nil, true, kind .. ": it says why: " .. out)
+    eq(#api.part_list(), parts, kind .. ": the test parts are gone")
+  end
 end)

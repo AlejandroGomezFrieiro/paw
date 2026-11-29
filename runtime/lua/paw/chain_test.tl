@@ -143,7 +143,7 @@ local record Rendered
   peak: number
   power: number
   nonfinite: integer
-  invalid: integer
+  silenced: {types.RenderSilenced}
 end
 
 --- The power in dB of the left channel of a 16-bit stereo WAV file.
@@ -197,7 +197,7 @@ local function render(bench: Bench, kind: string, level: number): Rendered, stri
     return nil, tostring(result)
   end
   local rendered: Rendered = {
-    peak = db(result.peak), power = power(out), nonfinite = result.nonfinite, invalid = #(result.invalid or {})
+    peak = db(result.peak), power = power(out), nonfinite = result.nonfinite, silenced = result.silenced or {}
   }
   bench.renders[key] = rendered
   return rendered
@@ -259,19 +259,26 @@ local function check_all(tested: Test.Tested, linted: types.ChainLinted, bench: 
   if err then
     tested.results[#tested.results + 1] = failed("render", 0, "FAIL the render of pink noise: " .. err)
   end
-  local nonfinite, invalid = 0, 0
+  local nonfinite = 0
+  local silenced: {integer: types.SilenceReason} = {}
   for _, rendered in pairs(bench.renders) do
     nonfinite = nonfinite + rendered.nonfinite
-    invalid = invalid + rendered.invalid
+    for _, s in ipairs(rendered.silenced) do
+      silenced[s.device] = s.reason
+    end
   end
   if nonfinite > 0 then
     tested.results[#tested.results + 1] = failed(
       "finite", nonfinite, ("FAIL %d samples are not finite numbers"):format(nonfinite)
     )
   end
-  if invalid > 0 then
+  local why: {types.SilenceReason: string} = {
+    panicked = "crashed while it processed",
+    not_finite = "put out samples that are not finite numbers",
+  }
+  for device, reason in pairs(silenced) do
     tested.results[#tested.results + 1] = failed(
-      "finite", invalid, "FAIL a device put out samples that are not finite numbers, and paw silenced it"
+      "silenced", device, ("FAIL device #%d %s, and paw silenced it"):format(device, why[reason])
     )
   end
 end

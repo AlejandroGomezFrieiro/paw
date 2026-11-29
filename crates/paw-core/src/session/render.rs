@@ -1063,8 +1063,9 @@ struct Pass {
     device_blocks: (u64, u64),
     /// Integrated loudness of what was played, when it was measured.
     loudness: Option<f64>,
-    /// The devices that put out NaN or infinity, which the engine silenced.
-    invalid: Vec<Id>,
+    /// The devices that the engine silenced, each with why: `panicked`
+    /// or `not_finite` (it put out NaN or infinity).
+    silenced: Vec<(Id, &'static str)>,
 }
 
 /// Play the engine through, handing every frame of output (mono or stereo
@@ -1146,13 +1147,26 @@ fn play(
         threads: engine.shared().threads(),
         device_blocks: engine.shared().device_blocks(),
         loudness: analyzer.and_then(|a| a.finish().integrated),
-        invalid: plan
-            .devices
-            .iter()
-            .filter(|(_, slot)| engine.shared().fault(*slot, paw_engine::guard::Fault::empty()).contains(paw_engine::guard::Fault::NOT_FINITE))
-            .map(|(id, _)| *id)
-            .collect(),
+        silenced: silenced(&engine, &plan.devices),
     })
+}
+
+/// The devices of `devices` that the engine silenced, each with why.
+fn silenced(engine: &Engine, devices: &[(Id, paw_engine::DeviceSlot)]) -> Vec<(Id, &'static str)> {
+    use paw_engine::guard::Fault;
+    devices
+        .iter()
+        .filter_map(|(id, slot)| {
+            let fault = engine.shared().fault(*slot, Fault::empty());
+            if fault.contains(Fault::PANICKED) {
+                Some((*id, "panicked"))
+            } else if fault.contains(Fault::NOT_FINITE) {
+                Some((*id, "not_finite"))
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 /// Ask the main thread to give the state of stop `at`, and wait until the
@@ -1260,8 +1274,7 @@ fn write(engine: Engine, plan: &Plan, part: &OwnFile, raw: &OwnFile) -> Result<V
         "loudness": pass.loudness.map(|l| l + paw_engine::gain_to_db(gain)),
         // Samples that came out NaN or infinite, which the file holds as 0 or full scale.
         "nonfinite": pass.nonfinite,
-        // Devices that put out NaN or infinity, which the engine silenced.
-        "invalid": pass.invalid,
+        "silenced": pass.silenced.iter().map(|(device, reason)| json!({"device": device, "reason": reason})).collect::<Vec<_>>(),
         // Wall-clock time of the render loop, and of the engine alone
         // (without encoding and writing the file), in milliseconds.
         "elapsed": pass.elapsed, "processing": pass.processing,

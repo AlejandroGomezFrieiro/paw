@@ -2540,8 +2540,7 @@ local record types
   --- What a render wrote (`render.rs`): `gain` in dB, `loudness` in LUFS,
   --- `elapsed` and `processing` in milliseconds; `left_out` names devices
   --- that stopped during it, and modifiers that it played unchanged;
-  --- `invalid` holds the ids of the devices that put out NaN or infinity,
-  --- which the engine silenced.
+  --- `silenced` holds the devices that the engine silenced during it.
   record RenderResult
     path: string
     frames: integer
@@ -2561,7 +2560,20 @@ local record types
     device_runs: integer
     device_sleeps: integer
     left_out: {string}
-    invalid: {integer}
+    silenced: {RenderSilenced}
+  end
+
+  --- Why the engine silenced a device in a render: it panicked, or it put
+  --- out NaN or infinity.
+  enum SilenceReason
+    "panicked"
+    "not_finite"
+  end
+
+  --- A device that the engine silenced in a render, and why.
+  record RenderSilenced
+    device: integer
+    reason: SilenceReason
   end
 
   enum RenderStage
