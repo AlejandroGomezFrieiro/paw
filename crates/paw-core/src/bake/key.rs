@@ -10,14 +10,15 @@
 //! the entry ("paw.peaks/1"): a new baker is a new entry, never a wrong one.
 //!
 //! `H` is [`Hasher`], BLAKE3 (`media::hash`), the hash that names sources.
-#![expect(clippy::allow_attributes, reason = "debt: pay down")]
 
 use std::fmt;
+use std::str::FromStr;
 
-use serde::Serialize;
-use serde_json::Value;
+use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::edits::AudioEdit;
 use crate::media::{SourceHash, hash};
+use crate::stretch::Mode;
 
 /// The format of a key: a change of the canonical form is a new prefix.
 const PREFIX: &[u8] = b"paw.bake/2\n";
@@ -69,32 +70,50 @@ impl Serialize for Digest {
     }
 }
 
+/// Why a text is not a [`Digest`].
+#[derive(Debug, thiserror::Error)]
+#[error("{0:?} is not the key of a bake (64 hexadecimal digits)")]
+pub(crate) struct BadDigest(String);
+
+impl FromStr for Digest {
+    type Err = BadDigest;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        blake3::Hash::from_hex(text).map(|hash| Self(*hash.as_bytes())).map_err(|_| BadDigest(text.to_owned()))
+    }
+}
+
+impl<'de> Deserialize<'de> for Digest {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d)?.parse().map_err(serde::de::Error::custom)
+    }
+}
+
 /// The kind of output of a bake.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Stream {
     Sound,
-    #[allow(dead_code, reason = "no bake makes pictures yet (video proxies)")]
     Picture,
     Data,
 }
 
 /// What a bake makes.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Output {
     pub stream: Stream,
     /// Frames a second of sound or picture.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate: Option<u32>,
     /// The form of a data output ("peaks"), or of a helper's file.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
 }
 
 /// One input of a bake.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(untagged)]
-#[allow(dead_code, reason = "no bake takes a range or the output of another bake yet")]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
 pub(crate) enum Input {
     /// A whole source file, by the hash of its bytes.
     File { source: SourceHash },
@@ -110,15 +129,49 @@ pub(crate) enum Input {
     Bake { key: Digest },
 }
 
+/// What a bake does, with the parameters of that operation: `op` and
+/// `params` in the job. The operations are a closed set, so each has its
+/// own shape of parameters.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", content = "params", rename_all = "lowercase")]
+pub(crate) enum Operation {
+    /// Stretch, warp or shift a sound, after its edit list.
+    Stretch(StretchParams),
+    /// Apply the edit list of a sound, with no stretch.
+    Edit(StretchParams),
+    /// The waveform overview of a sound.
+    Peaks(PeaksParams),
+}
+
+/// The parameters of a stretch or of an edit list. The floats are kept as
+/// their bits: exact, and never NaN in the JSON.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StretchParams {
+    /// The warp, as `Warp::bits` gives it.
+    pub warp: Vec<u64>,
+    /// The shift in semitones.
+    pub pitch: u64,
+    pub mode: Mode,
+    pub formants: bool,
+    pub edits: Vec<AudioEdit>,
+}
+
+/// The parameters of a waveform overview.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PeaksParams {
+    /// The frames of each point of the overview.
+    pub block: u32,
+}
+
 /// Everything a bake needs, and nothing else: the key is the hash of this.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct BakeJob {
-    /// "peaks", "stretch", "video.proxy".
-    pub op: String,
-    /// Of the op's meaning.
+    #[serde(flatten)]
+    pub operation: Operation,
+    /// Of the operation's meaning.
     pub version: u32,
-    /// The op's parameters: plain data.
-    pub params: Value,
     pub inputs: Vec<Input>,
     pub output: Output,
 }
@@ -126,9 +179,9 @@ pub(crate) struct BakeJob {
 impl BakeJob {
     /// The job as one text: compact JSON with every map's keys sorted
     /// (`serde_json` without `preserve_order`, as paw builds it; CK-A6's
-    /// form), numbers as `float_roundtrip` writes them. `params` is a
-    /// `Value`, which holds no NaN or infinity: a caller that builds it
-    /// from floats refuses those first (`serde_json` would write `null`).
+    /// form), numbers as `float_roundtrip` writes them. The parameters hold
+    /// no NaN or infinity: the floats of a stretch are kept as bits, and a
+    /// gain or a pencil value is checked as the edit is made.
     pub(crate) fn canonical(&self) -> Vec<u8> {
         let value = serde_json::to_value(self).expect("a job is plain data");
         serde_json::to_vec(&value).expect("a value is JSON")
@@ -175,9 +228,14 @@ mod tests {
 
     fn job() -> BakeJob {
         BakeJob {
-            op: "stretch".into(),
+            operation: Operation::Stretch(StretchParams {
+                warp: vec![0, 1, 20, 3],
+                pitch: 0,
+                mode: Mode::Tonal,
+                formants: false,
+                edits: vec![AudioEdit::Reverse],
+            }),
             version: 3,
-            params: serde_json::json!({ "warp": [[0, 0], [20, 30.5]], "mode": "tonal", "formants": false }),
             inputs: vec![Input::Range {
                 hash: SourceHash::from_bytes([7; 32]),
                 stream: 0,
@@ -198,7 +256,7 @@ mod tests {
         let job = job();
         assert_eq!(
             String::from_utf8(job.canonical()).unwrap(),
-            r#"{"inputs":[{"from":0,"hash":"b3:0707070707070707070707070707070707070707070707070707070707070707","reverse":true,"stream":0,"to":960000}],"op":"stretch","output":{"rate":48000,"stream":"sound"},"params":{"formants":false,"mode":"tonal","warp":[[0,0],[20,30.5]]},"version":3}"#
+            r#"{"inputs":[{"from":0,"hash":"b3:0707070707070707070707070707070707070707070707070707070707070707","reverse":true,"stream":0,"to":960000}],"op":"stretch","output":{"rate":48000,"stream":"sound"},"params":{"edits":[{"kind":"reverse"}],"formants":false,"mode":"tonal","pitch":0,"warp":[0,1,20,3]},"version":3}"#
         );
         // Golden: a change here is a change of every key, so of the format
         // (a new PREFIX) or of the hash (a new Hasher). Checked with b3sum.
@@ -207,6 +265,20 @@ mod tests {
         assert_eq!(key.id(), GOLDEN_ENTRY);
     }
 
-    const GOLDEN_INPUT: &str = "5b857ed715d64e01e00bd80b88e59ddfadeb410d0461c27a7fe100e137503a52";
-    const GOLDEN_ENTRY: &str = "70ec6181f1e0a4052bd6c956e456c702";
+    #[test]
+    fn a_job_read_from_its_json_has_the_same_key_and_a_bad_key_is_refused() {
+        let text = serde_json::to_string(&job()).expect("a job is plain data");
+        let read: BakeJob = serde_json::from_str(&text).expect("the job reads back");
+        assert_eq!(read.input_key().to_string(), GOLDEN_INPUT);
+        let chained: Input = serde_json::from_value(serde_json::json!({ "key": GOLDEN_INPUT })).expect("a chained input");
+        assert_eq!(chained, Input::Bake { key: GOLDEN_INPUT.parse().expect("a key") });
+        let bad = serde_json::from_value::<Input>(serde_json::json!({ "key": "5b85" }));
+        assert!(bad.is_err(), "a key of 4 digits is no key");
+        let source = format!("b3:{}", "07".repeat(32));
+        let both = serde_json::from_value::<Input>(serde_json::json!({ "source": source, "hash": source }));
+        assert!(both.is_err(), "an input of two kinds is refused");
+    }
+
+    const GOLDEN_INPUT: &str = "765f75d4e2cd73eb42a8b17026510ba6913b024dcec1d413eb5ca46ddaf7bc41";
+    const GOLDEN_ENTRY: &str = "e2687f40088cdc8e309bbfc9fe4b2911";
 }

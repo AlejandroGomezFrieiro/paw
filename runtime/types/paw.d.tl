@@ -13,6 +13,7 @@ local type AnnotationModule = require("paw.annotation")
 local type AttrModule = require("paw.attr")
 local type AuditionModule = require("paw.audition")
 local type AxisModule = require("paw.axis")
+local type BakesModule = require("paw.bakes")
 local type BounceModule = require("paw.bounce")
 local type BytesModule = require("paw.bytes")
 local type CanvasModule = require("paw.canvas")
@@ -119,6 +120,7 @@ global record paw
    audition: AuditionModule
    autosave: Untyped
    axis: AxisModule
+   bakes: BakesModule
    bounce: BounceModule
    buf: LayoutModule.Bufs
    buftype: function<B is contracts.Buftype>(name: string, def: B): B

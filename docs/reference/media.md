@@ -125,6 +125,6 @@ An audio clip has two kinds of change that keep its file as it is.
 The edit list has more facts.
 
 - paw keeps a large version in the bake cache, `$XDG_CACHE_HOME/paw/bakes` (`paw.api.media_store` sets its size). The version comes again from the file and the list, so deleting the cache loses nothing.
-- In a project folder, the edit list is the file of the clip, `parts/<part>/clips/<clip>.edits.json`, and `part.json` names it as `edits_file`.
+- In a project folder, the edit list is the file of the clip, `parts/<part>/lanes/<lane>/takes/<take>/<clip>.edits.json`, and `take.json` names it as `edits_file`.
 
 For stretch, pitch and loops of clips, see [Stretched and repeating clips](stretch.md), and for import, see [Recording](recording.md#import-sound-files).

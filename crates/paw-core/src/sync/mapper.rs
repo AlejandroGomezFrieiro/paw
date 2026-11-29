@@ -195,6 +195,13 @@ impl Mapper {
         self.meters.get(&part)?.peak(node)
     }
 
+    /// Forget what the engine was told to play of each part that plays one
+    /// of `files` (frozen, or held from a file), so that the next sync
+    /// builds its clips again from the file as it is now.
+    pub(crate) fn replay_files(&mut self, files: &[PathBuf]) {
+        self.played.retain(|_, played| !matches!(played, Played::Frozen(file) if files.contains(file)));
+    }
+
     /// The latency of the chain of `part`, in frames, as last compiled.
     pub(crate) fn chain_latency(&self, part: Id) -> Option<u32> {
         self.trees.get(&part).map(paw_engine::plan::Tree::latency)

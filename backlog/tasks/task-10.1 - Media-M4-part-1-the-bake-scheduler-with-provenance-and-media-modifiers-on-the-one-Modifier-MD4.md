@@ -3,10 +3,10 @@ id: TASK-10.1
 title: >-
   Media M4 part 1: the bake scheduler with provenance, and media modifiers on
   the one Modifier (MD4)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-23T16:18:00Z'
+updated_date: '2026-11-29T11:27:00Z'
 labels:
   - media
   - bundle
@@ -42,3 +42,9 @@ This ticket has a title and a description only. The product owner adds the accep
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge 410c06f5 (2026-11-29), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

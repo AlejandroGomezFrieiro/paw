@@ -34,6 +34,9 @@ pub struct Sources {
     looked: Option<ScheduleTime>,
     /// What the worker rings as it learns a file.
     bell: paw_engine::Bell,
+    /// Changes learned off the hash worker, given by the next
+    /// [`poll`](Self::poll) (see [`tell_later`](Self::tell_later)).
+    later: Vec<Changed>,
 }
 
 /// How often the project is looked through for files that are new.
@@ -42,7 +45,12 @@ const LOOK_EVERY: Duration = Duration::from_millis(500);
 /// A source whose bytes are not those the project recorded: the clips play
 /// the new file, and the user is told once.
 #[derive(Debug, PartialEq)]
-pub(crate) struct Changed(pub PathBuf);
+pub(crate) struct Changed {
+    pub path: PathBuf,
+    /// The hash that the project recorded: what was made from the file
+    /// before is stale.
+    pub was: SourceHash,
+}
 
 impl Sources {
     pub(crate) fn table(&self) -> &MediaTable {
@@ -141,15 +149,23 @@ impl Sources {
     /// last call, else the files that hold other bytes than recorded. The
     /// index is written when the worker has nothing left to do.
     pub(crate) fn poll(&mut self) -> Option<Vec<Changed>> {
-        let worker = self.worker.take()?;
-        let learned: Vec<Learned> = worker.take().collect();
-        self.worker = Some(worker);
-        if learned.is_empty() {
+        let learned: Vec<Learned> = self.worker.as_ref().map(|w| w.take().collect()).unwrap_or_default();
+        if learned.is_empty() && self.later.is_empty() {
             return None;
         }
-        let changed = learned.into_iter().filter_map(|l| self.apply(l)).collect();
+        let mut changed = std::mem::take(&mut self.later);
+        changed.extend(learned.into_iter().filter_map(|l| self.apply(l)));
         self.settle();
         Some(changed)
+    }
+
+    /// Give `changed` with the next [`poll`](Self::poll), and ring for it:
+    /// what a query learned is told by the upkeep, not by the query.
+    pub(crate) fn tell_later(&mut self, changed: Vec<Changed>) {
+        if !changed.is_empty() {
+            self.later.extend(changed);
+            self.bell.ring();
+        }
     }
 
     /// How many files the worker has and has not answered for yet.
@@ -215,8 +231,8 @@ impl Sources {
             return None;
         }
         self.table.insert(path.clone(), record);
-        let other = old.is_some_and(|r| r.hash != hash);
-        (other && self.told.insert((path.clone(), hash))).then_some(Changed(path))
+        let was = old.map(|r| r.hash).filter(|was| *was != hash)?;
+        self.told.insert((path.clone(), hash)).then_some(Changed { path, was })
     }
 
     /// The hash of the file at `path` as it is now: from the index, or
@@ -286,7 +302,7 @@ mod tests {
         sources.open(recorded.clone());
         let mut changed = sources.check([wav.as_path()]);
         changed.extend(sources.finish());
-        assert_eq!(changed, [Changed(wav.clone())]);
+        assert_eq!(changed, [Changed { path: wav.clone(), was: before }]);
         let now = sources.record(&wav).unwrap();
         assert_ne!(now.hash, before);
         assert_eq!(now.size, 13);

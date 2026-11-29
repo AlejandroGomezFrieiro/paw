@@ -14,11 +14,15 @@ use std::path::{Path, PathBuf};
 
 use paw_engine::AudioData;
 
-use crate::bake::{BakeJob, EntryKey, Input, Output, Stream};
+use crate::bake::key::PeaksParams;
+use crate::bake::{BakeJob, EntryKey, Input, Operation, Output, Stream};
 use crate::media::SourceHash;
 
 /// Frames covered by each entry of a [`Summary`].
-const BLOCK: usize = 256;
+const BLOCK: u32 = 256;
+
+/// [`BLOCK`] as a count of frames.
+const FRAMES: usize = BLOCK as usize;
 
 /// The lowest and highest sample of each run of [`BLOCK`] frames and the
 /// mean of their squares, both channels together, so that drawing a long
@@ -34,8 +38,8 @@ const MAGIC: &[u8; 8] = b"PAWPKS01";
 
 impl Summary {
     pub(crate) fn new(data: &AudioData) -> Self {
-        let blocks = (0..data.frames().div_ceil(BLOCK))
-            .map(|b| scan(data, b * BLOCK, ((b + 1) * BLOCK).min(data.frames())))
+        let blocks = (0..data.frames().div_ceil(FRAMES))
+            .map(|b| scan(data, b * FRAMES, ((b + 1) * FRAMES).min(data.frames())))
             .collect();
         Self {
             blocks,
@@ -57,7 +61,7 @@ impl Summary {
         let sample_rate = u32::from_le_bytes(head[..4].try_into().ok()?);
         let frames = u64::from_le_bytes(head[4..12].try_into().ok()?) as usize;
         let count = u64::from_le_bytes(head[12..20].try_into().ok()?) as usize;
-        if count != frames.div_ceil(BLOCK) || body.len() != count * 12 || sample_rate == 0 {
+        if count != frames.div_ceil(FRAMES) || body.len() != count * 12 || sample_rate == 0 {
             return None;
         }
         let blocks = body
@@ -101,9 +105,8 @@ pub(crate) const FILE: &str = "peaks.bin";
 /// its key.
 pub(crate) fn bake(source: SourceHash) -> (BakeJob, EntryKey) {
     let job = BakeJob {
-        op: "peaks".into(),
+        operation: Operation::Peaks(PeaksParams { block: BLOCK }),
         version: 1,
-        params: serde_json::json!({ "block": BLOCK }),
         inputs: vec![Input::File { source }],
         output: Output {
             stream: Stream::Data,
@@ -151,7 +154,7 @@ impl Span {
     /// True when its point covers a block or more of frames, so that the
     /// overview draws it as the samples do.
     pub(crate) fn coarse(&self) -> bool {
-        self.width >= BLOCK as f64
+        self.width >= f64::from(BLOCK)
     }
 }
 
@@ -160,9 +163,9 @@ impl Span {
 /// sound is drawn at most half a block from its frame, early or late.
 pub(crate) fn coarse(summary: &Summary, from: f64, to: f64) -> [f32; 3] {
     let count = summary.blocks.len();
-    let block = |at: f64| ((at.max(0.0) / BLOCK as f64).round() as usize).min(count);
+    let block = |at: f64| ((at.max(0.0) / f64::from(BLOCK)).round() as usize).min(count);
     let (start, end) = (block(from), block(to).max(block(from) + 1).min(count));
-    if start >= end || start * BLOCK >= summary.frames {
+    if start >= end || start * FRAMES >= summary.frames {
         return [0.0, 0.0, 0.0];
     }
     let mut range = [f32::INFINITY, f32::NEG_INFINITY];
@@ -219,15 +222,15 @@ pub(crate) fn peaks_in(
             }
             // Partial blocks at either end come from the samples, whole ones
             // in between from the summary.
-            let head = end.min(start.next_multiple_of(BLOCK));
-            let tail = head.max(end / BLOCK * BLOCK);
+            let head = end.min(start.next_multiple_of(FRAMES));
+            let tail = head.max(end / FRAMES * FRAMES);
             let first = scan(data, start, head);
             let mut range = [first[0], first[1]];
             // Squares are added up by how many frames each part covers.
             let mut squares = first[2] as f64 * (head - start) as f64;
-            for block in &summary.blocks[head / BLOCK..tail / BLOCK] {
+            for block in &summary.blocks[head / FRAMES..tail / FRAMES] {
                 range = [range[0].min(block[0]), range[1].max(block[1])];
-                squares += block[2] as f64 * BLOCK as f64;
+                squares += block[2] as f64 * FRAMES as f64;
             }
             let last = scan(data, tail, end);
             squares += last[2] as f64 * (end - tail) as f64;

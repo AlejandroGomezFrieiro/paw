@@ -176,7 +176,7 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
-    use crate::bake::key::{Output, Stream};
+    use crate::bake::key::{Operation, Output, PeaksParams, Stream};
     use crate::bake::scheduler::{Priority, Scheduler, Status};
 
     fn helper(store: &Store, script: &str) -> Arc<dyn Bake> {
@@ -186,9 +186,8 @@ mod tests {
             progress: Some(ProgressLine { prefix: "done=".into(), whole: 100.0 }),
             store: store.clone(),
             job: BakeJob {
-                op: "test".into(),
-                version: 1,
-                params: serde_json::json!({ "script": script }),
+                operation: Operation::Peaks(PeaksParams { block: 1 }),
+                version: u32::try_from(script.len()).expect("a short script"),
                 inputs: vec![],
                 output: Output { stream: Stream::Data, rate: None, format: None },
             },

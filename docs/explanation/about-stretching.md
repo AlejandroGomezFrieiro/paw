@@ -53,8 +53,19 @@ a rough preview made of short pieces of the file at their own pitch, each
 at the place where the stretch puts it. The preview is not exact, but you
 hear the rhythm instead of silence.
 
-paw keeps each result by the bytes of its file and its settings. A large
-result goes into the bake cache for later runs and for other projects.
+paw keeps each result in the bake cache, by the bytes of its file and
+its settings, for later runs and for other projects. With the result,
+paw keeps what it was made from. So when a file changes after a save,
+paw can tell that the old result is stale, and it does not play an old
+version of the sound.
+
+When you open a project, the clips whose result is kept play it at once.
+paw makes no new result until your first edit, so you can open a project
+to listen or to look without a wait for the whole project to bake. The
+clips that the song plays still get their result at once, and so do the
+clips that a render needs. The other clips play their preview until then,
+and `:bakes` lists what waits
+([Bakes](../reference/bakes.md)).
 
 ## Warp markers
 

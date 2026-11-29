@@ -172,12 +172,13 @@ local record kernel
    end
 
    --- How much paw is baking (stretches, and later other bakes): the bakes
-   --- being made and waiting, and how far the running ones are together
-   --- (`fraction`, 0 to 1). Sent at most 4 times a second, and once when all
-   --- are done (both counts 0).
+   --- being made, waiting and held until the first edit, and how far the
+   --- running ones are together (`fraction`, 0 to 1). Sent at most 4 times a
+   --- second, and once when all are done (`running` and `waiting` 0).
    record BakeProgress is Payload
       running: integer
       waiting: integer
+      held: integer
       fraction: number
    end
 

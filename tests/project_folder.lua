@@ -54,15 +54,15 @@ test("a project saved to a folder name writes a folder of files and opens again 
     ".gitattributes",
     "parts/Keys/part.json",
     "parts/Keys/devices.json",
-    "parts/Keys/clips/riff.midi2",
-    "parts/Bass/clips/line.midi2",
+    "parts/Keys/lanes/Notes/takes/1/riff.midi2",
+    "parts/Bass/lanes/Notes/takes/1/line.midi2",
     "parts/Keys/automation/volume.json",
     "parts/Keys/automation/1-synth-wave.json",
     "master/part.json",
   }) do
     eq(exists(dir .. "/" .. file), true, file)
   end
-  eq(T.read_file(dir .. "/parts/Keys/clips/riff.midi2"):sub(1, 8), "SMF2CLIP", "a MIDI 2.0 clip file")
+  eq(T.read_file(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"):sub(1, 8), "SMF2CLIP", "a MIDI 2.0 clip file")
   eq(T.read_file(dir .. "/.gitattributes"), "*.midi2 diff=paw-midi2\n", ".gitattributes")
   eq(T.read_file(dir .. "/project.toml"):match("tempo = ([%d.]+)"), "96.0", "the tempo is in project.toml")
   local was = {}
@@ -121,8 +121,8 @@ test("saving a folder again changes no file, and the same project gives the same
   paw.project.save(dir2)
   eq(T.read_file(dir2 .. "/parts/Keys/part.json"), first, "the same bytes after a round trip")
   eq(
-    T.read_file(dir2 .. "/parts/Keys/clips/riff.midi2"),
-    T.read_file(dir .. "/parts/Keys/clips/riff.midi2"),
+    T.read_file(dir2 .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"),
+    T.read_file(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"),
     "the same clip file"
   )
 end)
@@ -134,7 +134,7 @@ test("repeats of a part share one file until one of them is edited", function()
   api.undo_checkpoint()
   local dir = folder("repeats")
   paw.project.save(dir)
-  eq(exists(dir .. "/parts/Keys/clips/riff-2.midi2"), false, "one file for both")
+  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff-2.midi2"), false, "one file for both")
   api.clip_note_set(copy, 1, { pitch = 61 })
   api.undo_checkpoint()
   paw.flush()
@@ -143,7 +143,7 @@ test("repeats of a part share one file until one of them is edited", function()
   paw.project.save()
   paw.flush()
   paw.off(off)
-  eq(exists(dir .. "/parts/Keys/clips/riff-2.midi2"), true, "the edited one has its own file")
+  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff-2.midi2"), true, "the edited one has its own file")
   local written = table.concat(events[1].written, " ")
   eq(written:find("riff.midi2", 1, true) ~= nil, false, "the first one's file stays: " .. written)
   local _ = riff
@@ -157,14 +157,14 @@ test("a renamed part's folder moves, and a removed clip's file goes to unused/",
   local line = api.clip_list(bass)[1]
   api.undo_checkpoint()
   paw.project.save()
-  eq(exists(dir .. "/parts/Low/clips/line.midi2"), true, "the folder has the new name")
+  eq(exists(dir .. "/parts/Low/lanes/Notes/takes/1/line.midi2"), true, "the folder has the new name")
   eq(exists(dir .. "/parts/Bass"), false, "the old folder is gone")
-  eq(exists(dir .. "/unused/parts/Bass/clips/line.midi2"), false, "a moved file is not unused")
+  eq(exists(dir .. "/unused/parts/Bass/lanes/Notes/takes/1/line.midi2"), false, "a moved file is not unused")
   api.clip_remove(line.id)
   api.undo_checkpoint()
   paw.project.save()
-  eq(exists(dir .. "/parts/Low/clips/line.midi2"), false, "not in the part any more")
-  eq(exists(dir .. "/unused/parts/Low/clips/line.midi2"), true, "kept in unused/")
+  eq(exists(dir .. "/parts/Low/lanes/Notes/takes/1/line.midi2"), false, "not in the part any more")
+  eq(exists(dir .. "/unused/parts/Low/lanes/Notes/takes/1/line.midi2"), true, "kept in unused/")
   -- A file of the same name in unused/ already stays, and the next goes beside it.
   api.clip_add(bass, { name = "line", start = 0, length = 1, notes = { { start = 0, length = 1, pitch = 40 } } })
   api.undo_checkpoint()
@@ -172,7 +172,7 @@ test("a renamed part's folder moves, and a removed clip's file goes to unused/",
   api.clip_remove(api.clip_list(bass)[1].id)
   api.undo_checkpoint()
   paw.project.save()
-  eq(exists(dir .. "/unused/parts/Low/clips/line-2.midi2"), true, "never over a file in unused/")
+  eq(exists(dir .. "/unused/parts/Low/lanes/Notes/takes/1/line-2.midi2"), true, "never over a file in unused/")
   local _ = keys
 end)
 
@@ -222,7 +222,7 @@ test(
     for _, f in ipairs(api.project_files()) do
       files[f.path] = f.modified
     end
-    eq(files["parts/Keys/clips/riff.midi2"], true, "the clip differs from the disk")
+    eq(files["parts/Keys/lanes/Notes/takes/1/riff.midi2"], true, "the clip differs from the disk")
     eq(files["parts/Bass/part.json"], true, "the bass part too")
     eq(files["parts/Keys/devices.json"], false, "the chain does not")
     T.keys("<Esc>:w<CR>")
@@ -231,7 +231,7 @@ test(
     for _, f in ipairs(api.project_files()) do
       files[f.path] = f.modified
     end
-    eq(files["parts/Keys/clips/riff.midi2"], false, "written")
+    eq(files["parts/Keys/lanes/Notes/takes/1/riff.midi2"], false, "written")
     eq(files["parts/Bass/part.json"], true, "the bass part is still to write")
     eq(api.project_get().modified, true, "the project still has a change that is not saved")
     T.keys(":wa<CR>")
@@ -271,11 +271,11 @@ test("a clip file from outside is referred to until its first edit, which makes 
   eq(#api.clip_notes(clip.id), 3, "its notes")
   local dir = folder("refers")
   paw.project.save(dir)
-  eq(exists(dir .. "/parts/Keys/clips/riff.midi2"), false, "no copy in the folder")
+  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"), false, "no copy in the folder")
   eq(
-    T.read_file(dir .. "/parts/Keys/part.json"):find(lib .. "/riff.midi2", 1, true) ~= nil,
+    T.read_file(dir .. "/parts/Keys/lanes/Notes/takes/1/take.json"):find(lib .. "/riff.midi2", 1, true) ~= nil,
     true,
-    "part.json names the file"
+    "the take's take.json names the file"
   )
   api.project_load(dir)
   paw.flush()
@@ -301,7 +301,7 @@ test("a clip file from outside is referred to until its first edit, which makes 
   eq(api.clip_get(clip.id).source, lib .. "/riff.midi2", "undo returns to the reference")
   api.redo()
   paw.project.save()
-  eq(exists(dir .. "/parts/Keys/clips/riff.midi2"), true, "the copy is in the folder")
+  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"), true, "the copy is in the folder")
 end)
 
 test(":collect makes every clip from outside the project's own", function()
@@ -320,7 +320,7 @@ test(":collect makes every clip from outside the project's own", function()
     "said"
   )
   T.keys(":wa<CR>")
-  eq(exists(dir .. "/parts/Keys/clips/hook.midi2"), true, "copied in")
+  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/hook.midi2"), true, "copied in")
   eq(api.clip_get(t:clips()[1].id).origin, lib .. "/hook.midi2", "where it came from")
 end)
 
@@ -600,52 +600,121 @@ local function loudest(id)
   return top
 end
 
+--- What paw said since the message `from`, as one text.
+local function said_since(from)
+  local out = {}
+  for i = from + 1, #paw.ui.messages do
+    out[#out + 1] = paw.ui.messages[i].text
+  end
+  return table.concat(out, " | ")
+end
+
+--- A project folder whose clip plays `stems/kick.wav` at 0.25, relinked
+--- there from `media/kick.wav` and saved, with its waveform made. Gives
+--- the folder, the part and the clip.
+local function stems_project()
+  fresh()
+  local dir = folder("stems")
+  os.execute("mkdir -p '" .. dir .. "/media' '" .. dir .. "/stems' '" .. dir .. "/bounces'")
+  local drums = api.part_add({ name = "Drums" })
+  steady(dir .. "/media/kick.wav", 0.25)
+  local clip = api.clip_add(drums, { file = dir .. "/media/kick.wav", start = 0, length = 1 })
+  paw.project.save(dir)
+  steady(dir .. "/stems/kick.wav", 0.25)
+  advance(1000)
+  T.keys(":media.relink " .. dir .. "/media/kick.wav " .. dir .. "/stems/kick.wav<CR>")
+  eq(api.clip_get(clip).file, dir .. "/stems/kick.wav", "relinked")
+  T.keys(":w<CR>")
+  advance(1000)
+  eq(table.concat(api.project_changed_files(), ", "), "", "the relink and the save change no file")
+  T.until_(function() return loudest(clip) > 0.2 end, "the waveform of the old sound")
+  return dir, drums, clip
+end
+
+local READ_AGAIN = "stems/kick.wav changed outside paw: read again"
+
+--- How loud the engine plays the part `id`: its level in the first block
+--- that sounds, as the song plays from its start.
+local function engine_level(id)
+  local part
+  for _, p in ipairs(paw.parts()) do
+    if p.id == id then part = p end
+  end
+  paw.transport.position = 0
+  paw.transport.play()
+  local heard = 0
+  T.until_(function()
+    heard = T.level(part)
+    return heard > 0.1
+  end, "the engine to play the part")
+  T.stop()
+  return heard
+end
+
 test(
-  "a sound file that a clip plays from outside media/ is asked about once when it changes, and plays the new sound",
+  "a sound file that a clip plays from outside media/ is read again without a question, and plays the new sound",
   function()
-    fresh()
-    local dir = folder("stems")
-    os.execute("mkdir -p '" .. dir .. "/media' '" .. dir .. "/stems' '" .. dir .. "/bounces'")
-    local drums = api.part_add({ name = "Drums" })
-    steady(dir .. "/media/kick.wav", 0.25)
-    local clip = api.clip_add(drums, { file = dir .. "/media/kick.wav", start = 0, length = 1 })
-    paw.project.save(dir)
-    steady(dir .. "/stems/kick.wav", 0.25)
-    advance(1000)
-    T.keys(":media.relink " .. dir .. "/media/kick.wav " .. dir .. "/stems/kick.wav<CR>")
-    eq(api.clip_get(clip).file, dir .. "/stems/kick.wav", "relinked")
-    T.keys(":w<CR>")
-    advance(1000)
-    eq(table.concat(api.project_changed_files(), ", "), "", "the relink and the save change no file")
-    T.until_(function() return loudest(clip) > 0.2 end, "the waveform of the old sound")
+    local dir, drums, clip = stems_project()
+    local from = #paw.ui.messages
     steady(dir .. "/stems/kick.wav", 0.5)
-    wait_for_change()
-    T.keys("j")
-    eq(prompt():match("^1 file changed outside paw %(stems/kick.wav%)") ~= nil, true, "asked: " .. prompt())
-    T.keys("y")
     T.until_(function() return loudest(clip) > 0.4 end, "the waveform of the new sound")
-    T.near(T.render({ tail = 0, bits = 16 }).peak, 0.5, 0.002, "a render plays the new sound")
-    local part
-    for _, p in ipairs(paw.parts()) do
-      if p.id == drums then part = p end
-    end
-    paw.transport.play()
-    T.until_(function() return T.level(part) > 0.4 end, "the engine to play the new sound")
-    T.stop()
-    advance(1000)
-    T.keys("<Esc>")
-    eq(prompt(), "", "asked once")
-    steady(dir .. "/bounces/kick.wav", 0.5)
-    advance(1000)
-    T.keys(":media.relink " .. dir .. "/stems/kick.wav " .. dir .. "/bounces/kick.wav<CR>")
-    eq(api.clip_get(clip).file, dir .. "/bounces/kick.wav", "relinked away")
-    steady(dir .. "/stems/kick.wav", 0.75)
-    advance(1000)
     T.keys("j")
-    eq(prompt(), "", "the old file is not watched any more")
-    eq(table.concat(api.project_changed_files(), ", "), "", "no change is seen")
+    eq(prompt(), "", "no question")
+    eq(said_since(from), READ_AGAIN, "said once")
+    T.near(T.render({ tail = 0, bits = 16 }).peak, 0.5, 0.002, "a render plays the new sound")
+    T.near(engine_level(drums), 0.5, 0.01, "the engine plays the new sound")
   end
 )
+
+test("the sound file of a frozen part is read again when it changes, and the part plays the new sound", function()
+  fresh()
+  local dir = folder("frozen")
+  os.execute("mkdir -p '" .. dir .. "/stems'")
+  local bus = api.part_add({ name = "Bus" })
+  steady(dir .. "/stems/bus.wav", 0.25)
+  api.part_set(bus, { meta = { frozen = { file = dir .. "/stems/bus.wav" } } })
+  paw.project.save(dir)
+  advance(1000)
+  T.near(engine_level(bus), 0.25, 0.01, "the engine plays the frozen file")
+  local from = #paw.ui.messages
+  steady(dir .. "/stems/bus.wav", 0.5)
+  T.until_(function() return said_since(from) ~= "" end, "paw to read the file again")
+  eq(said_since(from), "stems/bus.wav changed outside paw: read again", "said once")
+  T.near(engine_level(bus), 0.5, 0.01, "the engine plays the new sound")
+end)
+
+test("a sound file changed while the song plays is read again once, after the transport stops", function()
+  local dir, _, clip = stems_project()
+  local from = #paw.ui.messages
+  T.keys("<leader><Space>")
+  T.until_(function() return paw.transport.playing end, "the song to play")
+  steady(dir .. "/stems/kick.wav", 0.5)
+  advance(1000)
+  eq(said_since(from), "", "nothing said while the song plays")
+  eq(loudest(clip) < 0.3, true, "the old sound while the song plays")
+  T.keys("<leader><Space>")
+  T.until_(function() return loudest(clip) > 0.4 end, "the waveform of the new sound")
+  advance(1000)
+  T.keys("j")
+  eq(prompt(), "", "no question")
+  eq(said_since(from):find(READ_AGAIN, 1, true) ~= nil, true, "said: " .. said_since(from))
+  eq(select(2, said_since(from):gsub("changed outside paw", "")), 1, "said once: " .. said_since(from))
+end)
+
+test("a sound file that no clip plays any more after a relink is not watched", function()
+  local dir, _, clip = stems_project()
+  steady(dir .. "/bounces/kick.wav", 0.25)
+  advance(1000)
+  T.keys(":media.relink " .. dir .. "/stems/kick.wav " .. dir .. "/bounces/kick.wav<CR>")
+  eq(api.clip_get(clip).file, dir .. "/bounces/kick.wav", "relinked away")
+  local from = #paw.ui.messages
+  steady(dir .. "/stems/kick.wav", 0.75)
+  advance(1000)
+  T.keys("j")
+  eq(prompt(), "", "no question")
+  eq(said_since(from):find("stems/kick.wav", 1, true), nil, "nothing said of the old file: " .. said_since(from))
+  eq(table.concat(api.project_changed_files(), ", "), "", "no change is seen")
+end)
 
 test("two armed parts of one name record a take each, into two files", function()
   studio_folder("twins")
@@ -729,7 +798,7 @@ test("a project opened from one JSON file is saved by :w as a folder beside it, 
     "a project is a folder: saved it in old/ (old.json stays as it was): " .. dir .. "/old/project.toml",
     "said"
   )
-  eq(exists(dir .. "/old/parts/Keys/clips/riff.midi2"), true, "the folder has the clips")
+  eq(exists(dir .. "/old/parts/Keys/lanes/Notes/takes/1/riff.midi2"), true, "the folder has the clips")
   eq(T.read_file(dir .. "/old.json"), before, "the JSON file did not change")
   eq(api.project_get("path"), dir .. "/old/project.toml", "the project is the folder now")
   eq(api.project_get().modified, false, "and saved")
@@ -822,7 +891,7 @@ test(
     eq(lead:get().origin, lib .. "/parts/Lead", "it keeps where it came from")
     T.keys(":wa<CR>")
     eq(
-      exists(dir .. "/parts/Lead/part.json") and exists(dir .. "/parts/Lead/clips/hook.midi2"),
+      exists(dir .. "/parts/Lead/part.json") and exists(dir .. "/parts/Lead/lanes/Notes/takes/1/hook.midi2"),
       true,
       "now saved in the project, its clips too"
     )
@@ -871,7 +940,7 @@ test(
       "said"
     )
     T.keys(":wa<CR>")
-    eq(exists(dir .. "/parts/Lead/clips/hook.midi2"), true, "copied in")
+    eq(exists(dir .. "/parts/Lead/lanes/Notes/takes/1/hook.midi2"), true, "copied in")
   end
 )
 
@@ -911,4 +980,52 @@ test("a subproject made through the API has its own parts, and they route only i
   )
   api.nest_set(bridge, { name = "Ballad" })
   eq(paw.nest.get(bridge).name, "Ballad", "renamed")
+end)
+
+test("a part keeps its clips on a lane for each clip kind, which a folder saves and opens again", function()
+  fresh()
+  local part = api.part_add({ name = "Mixed" })
+  local riff = api.clip_add(part, { name = "riff", start = 0, length = 4, notes = notes(0) })
+  local samples = {}
+  for i = 1, 4800 do
+    samples[i] = 0
+  end
+  local wav = T.write_wav(T.scratch .. "/lanes-hit.wav", samples)
+  local hit = api.clip_add(part, { name = "hit", start = 4, file = wav })
+  local lanes = api.part_get(part).clip_lanes
+  eq(#lanes, 2, "a lane for the MIDI clip and one for the sound")
+  eq(lanes[1].name .. " " .. lanes[1].kind .. ", " .. lanes[2].name .. " " .. lanes[2].kind, "Notes midi, Audio audio")
+  eq(api.clip_get(riff).take, lanes[1].active, "the MIDI clip is on the playing take of the Notes lane")
+  eq(api.clip_get(hit).take, lanes[2].active, "the sound is on the Audio lane")
+  local dir = folder("lanes")
+  paw.project.save(dir)
+  for _, file in ipairs({
+    "parts/Mixed/lanes/Notes/lane.json",
+    "parts/Mixed/lanes/Notes/takes/1/take.json",
+    "parts/Mixed/lanes/Notes/takes/1/riff.midi2",
+    "parts/Mixed/lanes/Audio/takes/1/take.json",
+  }) do
+    eq(exists(dir .. "/" .. file), true, file)
+  end
+  api.project_load(dir)
+  paw.flush()
+  local back = api.part_list()[1]
+  eq(api.part_get(back).clip_lanes, lanes, "the same lanes and takes")
+  eq(api.clip_get(api.part_get(back).clips[1]).take, lanes[1].active, "each clip on its take")
+end)
+
+test("a project whose lane has no take, or plays a take it does not have, is refused and the open one stays", function()
+  fresh()
+  local part = api.part_add({ name = "Keys" })
+  api.clip_add(part, { name = "riff", start = 0, length = 4, notes = notes(0) })
+  api.undo_checkpoint()
+  for _, case in ipairs({
+    { "takes", api.json_decode("[]"), "lane Notes of Keys has no take" },
+    { "active", 7, "lane Notes of Keys plays take 7, which it does not have" },
+  }) do
+    local project = api.undo_project()
+    project.parts[1].clip_lanes[1][case[1]] = case[2]
+    T.fails(function() api.project_replace(project) end, case[3], case[1])
+    eq(#api.part_get(part).clip_lanes[1].takes, 1, "the open project as it was")
+  end
 end)

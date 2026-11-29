@@ -17,6 +17,7 @@
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 #![expect(clippy::float_cmp, reason = "debt: pay down")]
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -28,13 +29,34 @@ use super::{Change as _, ClipKind, Session};
 use crate::model::{Clip, ClipContent, Id, Project, Timebase, WarpMarker};
 use crate::peaks::{self, Span};
 use crate::sync::PlayedKey;
-use crate::bake::scheduler::{Busy, Priority, Status};
+use crate::bake::Freshness;
+use crate::bake::scheduler::{Busy, Gate, Priority, Status};
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
-use crate::events::{BakeProgress, KernelEvent as E};
+use crate::events::{BakeProgress, KernelEvent as E, ModelEvent};
 use crate::stretched::{Key, SETTLE, ViewRange};
 use crate::media::Sources;
 use crate::warp;
+
+/// One delivery of events to the handlers of Lua (`deliver` in
+/// runtime/lua/paw/init.lua, from the end of a turn, `paw.flush` or a
+/// handler), for as long as it lives: each exit ends it, also a panic.
+pub(crate) struct Delivery<'a>(&'a RefCell<Session>);
+
+impl<'a> Delivery<'a> {
+    pub(crate) fn begin(session: &'a RefCell<Session>) -> Self {
+        session.borrow_mut().delivery_begins();
+        Self(session)
+    }
+}
+
+impl Drop for Delivery<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut session) = self.0.try_borrow_mut() {
+            session.delivery_ends();
+        }
+    }
+}
 
 /// The refusal of an audio-only field (`what` is `have ...`) on a clip that
 /// has no audio sound: for a custom clip, it says what the clip has.
@@ -67,6 +89,50 @@ fn wanted(project: &Project, rate: u32, sources: &Sources) -> HashSet<Key> {
         .flat_map(|t| t.clips.iter().chain(&t.cues))
         .filter_map(|c| Key::of(c, rate, map, sources))
         .collect()
+}
+
+/// One bake, as `paw.api.bakes_list` gives it.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct BakeRow {
+    pub what: String,
+    /// `running`, `waiting`, `held`, `failed` or `ready`.
+    pub state: &'static str,
+    /// `playing`, `visible`, `export` or `background`.
+    pub why: &'static str,
+    pub progress: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// The input key of its job (`bake::BakeJob::input_key`), in hex.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// Made: found kept in the bake cache, not made in this run.
+    pub kept: bool,
+    /// The kept result was made from other bytes of its file: it waits to
+    /// be made again.
+    pub stale: bool,
+}
+
+/// The place of a state in the list of the bakes: the ones at work first.
+fn rank(status: Status) -> u8 {
+    match status {
+        Status::Running => 0,
+        Status::Waiting => 1,
+        Status::Held => 2,
+        Status::Failed => 3,
+        Status::Ready => 4,
+        Status::Unknown => 5,
+    }
+}
+
+fn state_name(status: Status) -> &'static str {
+    match status {
+        Status::Running => "running",
+        Status::Waiting => "waiting",
+        Status::Held => "held",
+        Status::Failed => "failed",
+        Status::Ready => "ready",
+        Status::Unknown => "unknown",
+    }
 }
 
 impl Session {
@@ -169,13 +235,16 @@ impl Session {
                 Status::Unknown if self.audio.upkeep.unhashed.contains(&key.file) => Status::Waiting,
                 status => status,
             };
-            if matches!(status, Status::Waiting | Status::Running) {
+            if matches!(status, Status::Waiting | Status::Held | Status::Running) {
                 // Played as far as it is made: how far that is.
                 view.stretching = Some(true);
                 view.made = Some(self.audio.renders.progress(key));
             }
-            if status == Status::Waiting {
+            if matches!(status, Status::Waiting | Status::Held) {
                 view.preview = Some(true);
+            }
+            if status != Status::Ready && self.audio.upkeep.stale.contains(key) {
+                view.stale = Some(true);
             }
         }
         if warp::is_bent(clip, map) {
@@ -322,12 +391,15 @@ impl Session {
     /// What the bakes of stretched clips are wanted for: those the
     /// playhead (or, stopped, the cursor) reaches in the next seconds
     /// first, then those a window shows, then those a running render
-    /// waits for, then the rest.
+    /// waits for, then the rest. While the gate of the bakes is closed,
+    /// the cursor of a stopped song wants nothing first: only a song that
+    /// plays is an action that waits for its bakes.
     fn bake_wants(&self) -> HashMap<Key, Priority> {
         let rate = self.engine.handle.sample_rate as u32;
         let map = self.doc.project.tempo_map();
         let from = self.position();
-        let to = map.beat(map.seconds(from) + AHEAD);
+        let ahead = self.play.playing || self.audio.renders.gate() == Gate::Open;
+        let to = if ahead { map.beat(map.seconds(from) + AHEAD) } else { from };
         let mut wants: HashMap<Key, Priority> = HashMap::new();
         let mut want = |key: Key, priority: Priority| {
             let was = wants.entry(key).or_default();
@@ -440,8 +512,143 @@ impl Session {
             return;
         }
         upkeep.reported = Some((self.now, busy));
-        let Busy { running, waiting, fraction } = busy;
-        self.doc.emit(E::BakeProgress(BakeProgress { running, waiting, fraction }));
+        let Busy { running, waiting, held, fraction } = busy;
+        self.doc.emit(E::BakeProgress(BakeProgress { running, waiting, held, fraction }));
+    }
+
+    /// A project opened: from now until its first edit, no bake starts
+    /// that no action of the user waits for ([`Gate::Closed`]).
+    pub(super) fn close_bakes(&mut self) {
+        self.audio.renders.set_gate(Gate::Closed);
+        self.audio.upkeep.closed_at = Some(self.doc.changes());
+        self.audio.upkeep.opening = true;
+        self.audio.upkeep.opening_from = None;
+    }
+
+    fn delivery_begins(&mut self) {
+        self.audio.upkeep.delivery_depth += 1;
+    }
+
+    /// The events to deliver next (`paw.api.events_take`). Inside a
+    /// delivery, when they hold the `project.loaded` of the project that
+    /// opened, the changes from now until the outermost delivery ends are
+    /// part of the opening. Outside a delivery they leave no mark.
+    pub(crate) fn take_events(&mut self) -> Vec<ModelEvent> {
+        let events = std::mem::take(&mut self.doc.events);
+        let changes = self.doc.changes();
+        let upkeep = &mut self.audio.upkeep;
+        let marks = upkeep.opening && upkeep.opening_from.is_none() && upkeep.delivery_depth > 0;
+        if marks && events.iter().any(|e| matches!(e.event, E::ProjectLoaded(_))) {
+            upkeep.opening_from = upkeep.closed_at.map(|at| (changes, at));
+        }
+        events
+    }
+
+    /// When the outermost delivery ends, the changes that its handlers made
+    /// since the `project.loaded` of the project that opened fix that
+    /// project (a kind of clip that migrates its clips), and are not an
+    /// action of the user: they do not open the gate. That ends the
+    /// opening.
+    fn delivery_ends(&mut self) {
+        let changes = self.doc.changes();
+        let upkeep = &mut self.audio.upkeep;
+        upkeep.delivery_depth = upkeep.delivery_depth.saturating_sub(1);
+        if upkeep.delivery_depth > 0 {
+            return;
+        }
+        let Some((before, base)) = upkeep.opening_from.take() else {
+            return;
+        };
+        upkeep.opening = false;
+        if let Some(at) = upkeep.closed_at.as_mut() {
+            *at = (*at).max(base + changes.saturating_sub(before));
+        }
+        self.open_bakes_after_an_edit();
+    }
+
+    /// Open the gate when the user changed the project since it opened.
+    pub(super) fn open_bakes_after_an_edit(&mut self) {
+        let upkeep = &self.audio.upkeep;
+        if !upkeep.opening && upkeep.closed_at.is_some_and(|at| at != self.doc.changes()) {
+            self.open_bakes();
+        }
+    }
+
+    /// The changes made until now in the turn that opened the project (a
+    /// recovered safety copy counts as changed) are part of the opening,
+    /// not an action of the user.
+    pub(super) fn count_as_opening(&mut self) {
+        if self.audio.upkeep.opening {
+            self.audio.upkeep.closed_at = Some(self.doc.changes());
+        }
+    }
+
+    /// Open the gate when the user changed the project, then give whether
+    /// it lets every bake start: kept over a project put aside and brought
+    /// back.
+    pub(super) fn settle_gate(&mut self) -> bool {
+        self.open_bakes_after_an_edit();
+        self.audio.renders.gate() == Gate::Open
+    }
+
+    /// Note the versions of `project` whose kept result was made from the
+    /// bytes that a file of `changed` had: they are stale until made again.
+    pub(super) fn note_stale(&mut self, project: &Project, changed: &[crate::media::Changed]) {
+        let rate = self.engine.handle.sample_rate as u32;
+        let bakes = self.audio.bakes.as_ref();
+        for key in wanted(project, rate, &self.sources) {
+            let Some(change) = changed.iter().find(|c| c.path == key.file) else {
+                continue;
+            };
+            let kept = key.with_source(change.was).kept(bakes);
+            if kept.is_some_and(|kept| key.freshness(&kept) == Some(Freshness::StaleSources)) {
+                self.audio.upkeep.stale.insert(key);
+            }
+        }
+    }
+
+    /// Let every bake start (`:bakes run`), as the first edit does. Gives
+    /// how many the gate held.
+    pub(crate) fn bakes_run(&mut self) -> usize {
+        let held = self.audio.renders.summary().held;
+        self.open_bakes();
+        held
+    }
+
+    pub(super) fn open_bakes(&mut self) {
+        self.audio.renders.set_gate(Gate::Open);
+        self.audio.upkeep.closed_at = None;
+        self.audio.upkeep.opening = false;
+        self.audio.upkeep.opening_from = None;
+    }
+
+    /// Forget the bakes that failed: the clips that play them ask for them
+    /// again (`:bakes retry`). Gives how many.
+    pub(crate) fn bakes_retry(&mut self) -> usize {
+        self.audio.renders.retry()
+    }
+
+    /// Each bake that is wanted or kept: what it makes, its state, why it
+    /// is wanted, how far it is, and the input key of its job once its file
+    /// has a hash. The ones at work first, then the ones that wait, are
+    /// held, failed and made; each group by how much it is wanted.
+    pub(crate) fn bakes_list(&self) -> Vec<BakeRow> {
+        let mut rows: Vec<_> = self.audio.renders.rows().collect();
+        rows.sort_by(|a, b| {
+            rank(a.status).cmp(&rank(b.status)).then(b.priority.cmp(&a.priority)).then(a.what.cmp(b.what))
+        });
+        rows.into_iter()
+            .map(|row| BakeRow {
+                what: row.what.to_owned(),
+                state: state_name(row.status),
+                why: row.priority.why(),
+                progress: row.progress,
+                error: row.error.map(str::to_owned),
+                key: row.key.job().map(|job| job.input_key().to_string()),
+                kept: row.kept,
+                stale: row.status != Status::Ready && self.audio.upkeep.stale.contains(row.key),
+            })
+            .collect()
     }
 
     /// Take in the bakes that ended or started, start those that have
@@ -451,6 +658,9 @@ impl Session {
     /// tidy ended, or a bake has sound to play: the news that they ring
     /// for.
     pub(super) fn poll_bakes(&mut self) -> bool {
+        self.open_bakes_after_an_edit();
+        let renders = &self.audio.renders;
+        self.audio.upkeep.stale.retain(|key| renders.status(key) != Status::Ready);
         let tidied = self.poll_tidy();
         if self.render_job.is_none() {
             self.audio.upkeep.exporting.clear();

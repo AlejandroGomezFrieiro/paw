@@ -18,8 +18,10 @@ apart.
 paw keeps a project as a folder. The settings that you can edit by hand,
 e.g., the tempo, the meter and the order of the parts, are in
 `project.toml`. Each part has a folder of its own with the name of the
-part. In the folder, `part.json` holds the part and its clips,
-`devices.json` holds the chain, and each clip has a file of its own.
+part. In the folder, `part.json` holds the part, `devices.json` holds
+the chain, and each lane of the part has a folder in `lanes/`. A lane
+holds clips of one kind in takes, and each take has a folder with a
+`take.json` for its clips and a file of its own for each clip.
 
 Each file has a name that a person can read, with the usual extension,
 e.g., `.toml`, `.json`, `.midi2` or `.wav`. paw adds no extension of its
@@ -83,7 +85,8 @@ and the part folders still hold the project, and `:recover` opens them.
 
 A save does not delete a file that the project no longer uses. Instead, it
 moves the file to the `unused` folder of the project, at the same path. For
-example, a clip that you removed is in `unused/parts/<part>/clips`. paw
+example, a clip that you removed is in
+`unused/parts/<part>/lanes/<lane>/takes/<take>`. paw
 never empties `unused`, so you decide when to delete it.
 
 When a file has the same bytes as a file that the save needs at another

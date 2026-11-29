@@ -427,17 +427,18 @@ impl Finder {
 
 /// "a.wav, b.wav and 3 more": names for a message.
 fn some_names(files: &[PathBuf]) -> String {
-    let names: Vec<String> = files
-        .iter()
-        .take(3)
-        .map(|f| {
-            f.file_name().map_or_else(
-                || f.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            )
-        })
-        .collect();
-    let more = files.len().saturating_sub(3);
+    listed(files.iter().map(|f| {
+        f.file_name().map_or_else(
+            || f.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        )
+    }))
+}
+
+/// The first three of `names`, and how many more there are.
+pub(super) fn listed(names: impl ExactSizeIterator<Item = String>) -> String {
+    let more = names.len().saturating_sub(3);
+    let names: Vec<String> = names.take(3).collect();
     if more > 0 {
         format!("{} and {more} more", names.join(", "))
     } else {
@@ -563,6 +564,7 @@ impl Session {
         map_files(project, |file| {
             file.is_relative().then(|| tidy(&dir.join(file)))
         });
+        self.audio.upkeep.stale.clear();
         let recorded = self.recorded_media(path);
         self.sources.open(recorded);
         let mut finder = Finder::default();
@@ -571,7 +573,7 @@ impl Session {
         let used = sources_of(project);
         let changed = self.sources.check(used.iter().map(PathBuf::as_path));
         let told = !changed.is_empty();
-        self.tell_changed(changed);
+        self.tell_changed_in(project, changed);
         !found.moved.is_empty() || told
     }
 
@@ -599,24 +601,53 @@ impl Session {
     }
 
     /// Tell once of each file that holds other bytes than the project
-    /// recorded, and make its clips play the new file: what was worked out
-    /// from the old one (its waveform, the versions of its stretched
-    /// clips) is made again, and the next flush builds its clips again.
+    /// recorded, and make its clips play the new file (see
+    /// [`play_new_files`](Self::play_new_files)).
     pub(super) fn tell_changed(&mut self, changed: Vec<Changed>) {
         if changed.is_empty() {
             return;
         }
-        for Changed(path) in &changed {
-            self.doc.warnings.push(format!(
-                "{} changed since the project was saved: its clips play the new file",
-                some_names(std::slice::from_ref(path))
-            ));
+        let project = self.doc.project.clone();
+        self.tell_changed_in(&project, changed);
+    }
+
+    /// [`tell_changed`](Self::tell_changed) for `project`, which may not be
+    /// the open one yet (a project being opened). A file that the watch
+    /// read again is not told of twice.
+    fn tell_changed_in(&mut self, project: &Project, changed: Vec<Changed>) {
+        if changed.is_empty() {
+            return;
+        }
+        self.note_stale(project, &changed);
+        let paths: Vec<PathBuf> = changed.into_iter().map(|Changed { path, .. }| path).collect();
+        for path in &paths {
+            if !self.files_watch.read_again.remove(path) {
+                self.doc.warnings.push(format!(
+                    "{} changed since the project was saved: its clips play the new file",
+                    some_names(std::slice::from_ref(path))
+                ));
+            }
+        }
+        self.play_new_files(&paths);
+    }
+
+    /// Make the clips and the frozen parts that play one of `files` play
+    /// it as it is on the disk now: what was worked out from the old bytes
+    /// (the decoded sound, its waveform, the versions of its stretched
+    /// clips) is made again, and the next flush builds them again.
+    pub(super) fn play_new_files(&mut self, files: &[PathBuf]) {
+        for path in files {
             self.audio.forget(path);
         }
-        let plays_changed = |clip: &Arc<Clip>| {
-            matches!(clip.playable(), Some(ClipContent::Audio { file, .. }) if changed.iter().any(|Changed(path)| path == file))
+        let plays_one = |clip: &Arc<Clip>| {
+            let sound = match clip.playable() {
+                Some(ClipContent::Audio { file, .. }) => Some(file.clone()),
+                _ => None,
+            };
+            sound.into_iter().chain(freeze::block_file(clip)).any(|file| files.contains(&file))
         };
-        super::editing::build_again(&mut self.synced, plays_changed);
+        super::editing::build_again(&mut self.synced, plays_one);
+        self.engine.map.replay_files(files);
         self.doc.dirty = true;
     }
 
@@ -640,10 +671,7 @@ impl Session {
     pub(super) fn media_for_folder(&mut self, dir: &Path) -> MediaTable {
         let used = sources_of(&self.doc.project);
         let changed = self.sources.complete(used.iter().map(PathBuf::as_path));
-        if !changed.is_empty() {
-            self.doc.undo.touched = true;
-            self.tell_changed(changed);
-        }
+        self.sources.tell_later(changed);
         let dir = tidy(dir);
         self.sources.table().renamed(|path| {
             used.contains(path).then(|| {
@@ -1054,35 +1082,7 @@ mod tests {
     }
 
     fn clip(id: u64, file: &str) -> crate::model::Clip {
-        crate::model::Clip {
-            timebase: None,
-            stretch: crate::model::Factor::default(),
-            pitch: 0.0,
-            stretch_mode: Default::default(),
-            source_tempo: None,
-            warp: Vec::new(),
-            formants: false,
-            looped: false,
-            loop_length: None,
-            loop_start: 0.0,
-            id,
-            name: String::new(),
-            start: 0.0,
-            length: 1.0,
-            muted: false,
-            content: ClipContent::Audio {
-                file: file.into(),
-                offset: 0.0,
-                gain: 0.0,
-                edits: Vec::new(),
-            },
-            fade_in: 0.0,
-            fade_out: 0.0,
-            meta: Default::default(),
-            source: None,
-            origin: None,
-            link: None,
-            stack: Default::default(),
-        }
+        let audio = ClipContent::Audio { file: file.into(), offset: 0.0, gain: 0.0, edits: Vec::new() };
+        crate::model::Clip { length: 1.0, ..crate::model::Clip::new(id, audio) }
     }
 }

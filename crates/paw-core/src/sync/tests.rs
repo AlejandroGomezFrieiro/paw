@@ -289,6 +289,39 @@ fn tone_wav(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     (dir, file)
 }
 
+/// A file forgotten after its bytes changed takes its copy at the engine's
+/// rate and the shifted version of its clip with it, and leaves those of
+/// another file.
+#[test]
+fn a_forgotten_file_takes_its_copy_at_another_rate_and_its_shifted_version() {
+    let (dir, file) = tone_wav("forget");
+    let other = dir.join("other.wav");
+    std::fs::copy(&file, &other).unwrap();
+    let mut sources = crate::media::Sources::default();
+    sources.complete([file.as_path(), other.as_path()]);
+    let (mut audio, mut warnings) = (AudioCache::default(), Vec::new());
+    let map = paw_types::TempoMap::constant(120.0, 4, 4);
+    let shifted = |path: &std::path::Path| {
+        let clip: Clip = serde_json::from_value(json!({
+            "id": 1, "name": "c", "start": 0.0, "length": 1.0, "muted": false, "pitch": 2.0,
+            "content": { "kind": "audio", "file": path, "offset": 0.0, "gain": 0.0 },
+        }))
+        .unwrap();
+        crate::stretched::Key::of(&clip, 44100, &map, &sources).unwrap()
+    };
+    let (key, other_key) = (shifted(&file), shifted(&other));
+    for (path, key) in [(&file, &key), (&other, &other_key)] {
+        audio.get(path, 44100, &mut warnings);
+        audio.stretched(key, crate::clock::ScheduleTime::ZERO, &mut warnings);
+    }
+    audio.forget(&file);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(audio.playing(&file, 44100).is_none(), "the copy of the file is gone");
+    assert!(!audio.renders.known(&key), "its shifted version is gone");
+    assert_eq!(audio.playing(&other, 44100).map(|d| d.sample_rate), Some(44100), "the other copy stays");
+    assert!(audio.renders.known(&other_key), "the other shifted version stays");
+}
+
 /// A custom clip with an audio sound is scheduled as the audio clip is.
 #[test]
 fn a_custom_clip_plays_its_audio_sound() {

@@ -2,9 +2,10 @@
 //! `nest.md` 3.6, 4.3): the other way of `standalone.rs`.
 //!
 //! The nest refers to the project folder (`Nest::source`): the song keeps
-//! no copy of it and reads it again when it opens. Its parts, devices,
-//! clips, lanes and the nests inside it take ids from the nest's own id
-//! on (`id + 1 + the id in the folder`), so the same song and folder give
+//! no copy of it and reads it again when it opens. Each id of it (each
+//! that `model/walk.rs` walks: parts, devices, clips, lanes, clip lanes,
+//! takes, the nests inside) takes an id from the nest's own id on
+//! (`id + 1 + the id in the folder`), so the same song and folder give
 //! the same ids each time; a song clip that plays one part of the nest
 //! (a stem) keeps naming it. The nests inside go along with the same
 //! `source`: with the nest, they are one reference ([`Project::references`]),
@@ -18,85 +19,11 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use super::{Nest, NestId, NestMeter, NestPlay, NestTempo};
-use crate::model::{Clip, ClipContent, Id, MASTER_ID, Project, SigChange, TempoChange, Target, Part};
+use crate::model::{Clip, ClipContent, Id, MASTER_ID, Project, SigChange, TempoChange, Part};
 
 /// The length of a nest from a project that plays nothing: 8 bars of its
 /// meter.
 const EMPTY_BARS: i64 = 8;
-
-/// Every id that a piece of `p` has: parts, devices, clips, lanes, nests.
-fn ids_of(p: &Project) -> impl Iterator<Item = Id> + '_ {
-    p.all_parts()
-        .flat_map(|t| {
-            std::iter::once(t.id)
-                .chain(t.devices.iter().map(|d| d.id))
-                .chain(t.clips.iter().chain(&t.cues).map(|c| c.id))
-                .chain(t.lanes.iter().map(|l| l.id))
-        })
-        .chain(p.nests.keys().map(|n| n.0))
-}
-
-/// Add `by` to every id of `p` and to every reference to one: a part's
-/// output, sends, group and VCAs, a device's side-chain and output pairs,
-/// a lane's device, a nest clip's nest and part, and the nests' own.
-fn shift_ids(p: &mut Project, by: Id) {
-    let shift = |id: Id| id + by;
-    let shift_list = |v: &mut Value| {
-        if let Some(list) = v.as_array_mut() {
-            for id in list.iter_mut() {
-                if let Some(n) = id.as_u64() {
-                    *id = json!(shift(n));
-                }
-            }
-        }
-    };
-    for t in p.parts.iter_mut().chain(std::iter::once(&mut p.master)) {
-        let t = Arc::make_mut(t);
-        t.id = shift(t.id);
-        t.output = t.output.map(shift);
-        t.nest = t.nest.map(|n| NestId(shift(n.0)));
-        t.sends.iter_mut().for_each(|s| s.target = shift(s.target));
-        t.parent = t.parent.map(shift);
-        if let Some(vcas) = t.meta.get_mut("vcas") {
-            shift_list(vcas);
-        }
-        for d in t.devices.iter_mut() {
-            let d = Arc::make_mut(d);
-            d.id = shift(d.id);
-            d.sidechain = d.sidechain.map(shift);
-            d.outputs.values_mut().for_each(|o| *o = shift(*o));
-        }
-        if let Some(chain) = &mut t.chain {
-            Arc::make_mut(chain).map_ids(&mut |id| shift(id.get()).into());
-        }
-        for l in t.lanes.iter_mut() {
-            let l = Arc::make_mut(l);
-            l.id = shift(l.id);
-            if let Target::Param { device, .. } | Target::State { device } = &mut l.target {
-                *device = shift(*device);
-            }
-        }
-        for c in t.clips.iter_mut().chain(t.cues.iter_mut()) {
-            let c = Arc::make_mut(c);
-            c.id = shift(c.id);
-            if let ClipContent::Nest { nest, play, .. } = &mut c.content {
-                *nest = NestId(shift(nest.0));
-                if let NestPlay::Part(part) = play {
-                    *part = shift(*part);
-                }
-            }
-        }
-    }
-    p.nests = std::mem::take(&mut p.nests)
-        .into_values()
-        .map(|n| {
-            let mut n = (*n).clone();
-            n.id = NestId(shift(n.id.0));
-            n.master = shift(n.master);
-            (n.id, Arc::new(n))
-        })
-        .collect();
-}
 
 /// The links of `sub`'s clips that a link of `song` has the name of,
 /// renamed `<name>-<nest>`: two links of one name would share their notes.
@@ -150,8 +77,8 @@ impl Project {
         // of those is taken (the folder has more parts than when it came),
         // and the song's stems of the nest follow.
         let natural = id.0 + 1;
-        let used: BTreeSet<Id> = ids_of(self).collect();
-        let base = if ids_of(&sub).any(|i| used.contains(&(i + natural))) {
+        let used: BTreeSet<Id> = self.own_ids().into_iter().collect();
+        let base = if sub.own_ids().into_iter().any(|i| used.contains(&(i + natural))) {
             used.last().copied().unwrap_or(0).max(id.0) + 1
         } else {
             natural
@@ -159,7 +86,7 @@ impl Project {
         if base != natural {
             self.move_stems(id, natural, base);
         }
-        shift_ids(&mut sub, base);
+        sub.ids_mut(&mut |_, id| *id += base);
         rename_links(&mut sub, self, id);
         let master = base + MASTER_ID;
         let nest = Nest {
@@ -342,6 +269,20 @@ mod tests {
             panic!("a stem");
         };
         assert_eq!(p.part(part).map(|t| t.name.as_str()), Some("Keys"), "the stem still plays Keys");
+    }
+
+    #[test]
+    fn a_folder_whose_lanes_would_take_ids_of_the_song_takes_ids_after_them() {
+        let mut lib = library();
+        lib.fit_lanes(None, &mut 20);
+        let mut p = song(50);
+        Arc::make_mut(&mut p.parts[0]).clips.push(nest_clip(71, 50, 4.0, json!("master")));
+        p.adopt(lib, NestId(50), "Bridge", Path::new("/lib/bridge"));
+        p.validate().expect("a valid song");
+        let keys = p.all_parts().find(|t| t.name == "Keys").expect("Keys");
+        let lane = &keys.clip_lanes[0];
+        assert!(lane.id.get() > 71, "the lane takes an id after the song's: {}", lane.id);
+        assert_eq!(keys.clips[0].take, Some(lane.active), "its clip is on its take");
     }
 
     #[test]

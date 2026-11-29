@@ -2,7 +2,7 @@
 //! `$XDG_CACHE_HOME/paw/bakes`, of entries named by their [`EntryKey`].
 //!
 //! ```text
-//! bakes/3f/3f9a…c1/meta.json   what was asked, who made it, when, how big
+//! bakes/3f/3f9a…c1/meta.json   its provenance (recipe, sources, key), when, how big
 //!                  peaks.bin   the entry's own files
 //! bakes/tmp/<entry>.<pid>/     an entry being written, renamed into place whole
 //! bakes/tmp/<entry>.lock       held while one process writes the entry
@@ -12,7 +12,6 @@
 //! last use (the mtime of `meta.json`, set on each [`Store::open`]) and
 //! never takes a pinned entry. Nothing here is the user's: the whole folder
 //! can go at any time.
-#![expect(clippy::allow_attributes, reason = "debt: pay down")]
 
 use std::collections::HashSet;
 use std::fs::{self, File};
@@ -21,9 +20,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::key::{BakeJob, EntryKey};
+use super::provenance::Provenance;
 
 /// The size of the cache when the user sets none: 16 GB.
 pub(crate) const DEFAULT_LIMIT: u64 = 16 << 30;
@@ -42,11 +41,9 @@ pub(crate) struct Store {
 /// What an entry says of itself, in its `meta.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct EntryMeta {
-    /// The whole input key, compared on each open (the name has 128 bits).
-    pub input_key: String,
-    pub tool: String,
-    /// The job, for a person who looks.
-    pub job: Value,
+    /// What the entry was made by and from. Its whole input key and its
+    /// tool are compared on each open (the name has 128 bits).
+    pub provenance: Provenance,
     /// When it was made, in seconds since 1970.
     pub made: u64,
     /// The bytes of its files.
@@ -57,8 +54,6 @@ pub(crate) struct EntryMeta {
 #[derive(Debug)]
 pub(crate) struct Entry {
     dir: PathBuf,
-    #[allow(dead_code, reason = "read by the tests only, until the helper lane has a bake")]
-    pub meta: EntryMeta,
 }
 
 impl Entry {
@@ -83,8 +78,7 @@ pub(crate) enum Write {
 pub(crate) struct EntryWriter {
     tmp: PathBuf,
     dest: PathBuf,
-    key: EntryKey,
-    job: Value,
+    provenance: Option<Box<Provenance>>,
     lock: Option<(File, PathBuf)>,
 }
 
@@ -95,33 +89,31 @@ impl EntryWriter {
     }
 
     /// Put the entry in place, whole. When another process put the same
-    /// entry first, its copy stays: the content is the same.
+    /// entry first, its copy stays: the content is the same. An entry in
+    /// place whose `meta.json` does not read (made by an older paw, or
+    /// broken) is moved aside, replaced, and then removed.
     pub(crate) fn commit(mut self) -> io::Result<Entry> {
         let bytes = dir_bytes(&self.tmp);
         let made = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        let meta = EntryMeta {
-            input_key: self.key.input.to_string(),
-            tool: self.key.tool.clone(),
-            job: std::mem::take(&mut self.job),
-            made,
-            bytes,
-        };
+        let provenance = *self.provenance.take().expect("a writer commits once");
+        let key = EntryKey { input: provenance.input_key, tool: provenance.recipe.tool.clone() };
+        let meta = EntryMeta { provenance, made, bytes };
         fs::write(self.tmp.join(META), serde_json::to_vec_pretty(&meta)?)?;
         if let Some(parent) = self.dest.parent() {
             fs::create_dir_all(parent)?;
         }
-        if fs::rename(&self.tmp, &self.dest).is_err() && !self.dest.join(META).is_file() {
-            return Err(io::Error::other(format!(
-                "cannot put the bake {} in place",
-                self.dest.display()
-            )));
+        if fs::rename(&self.tmp, &self.dest).is_ok() || read_meta(&self.dest, &key).is_some() {
+            return Ok(Entry { dir: self.dest.clone() });
         }
-        Ok(Entry {
-            dir: self.dest.clone(),
-            meta,
-        })
+        let aside = PathBuf::from(format!("{}.old", self.tmp.display()));
+        let _ = fs::remove_dir_all(&aside);
+        fs::rename(&self.dest, &aside)
+            .and_then(|()| fs::rename(&self.tmp, &self.dest))
+            .map_err(|err| io::Error::other(format!("cannot put the bake {} in place: {err}", self.dest.display())))?;
+        let _ = fs::remove_dir_all(&aside);
+        Ok(Entry { dir: self.dest.clone() })
     }
 }
 
@@ -181,19 +173,33 @@ impl Store {
         self.root.join(&id[..2]).join(id)
     }
 
+    /// Whether the entry of `key` is there whole, as [`open`](Self::open)
+    /// finds it, with no mark of use: one read of a small file, cheap
+    /// enough for the kernel thread.
+    pub(crate) fn has(&self, key: &EntryKey) -> bool {
+        self.meta(key).is_some()
+    }
+
+    /// The provenance of the entry of `key` when it is there whole, with no
+    /// mark of use.
+    pub(crate) fn provenance(&self, key: &EntryKey) -> Option<Provenance> {
+        self.meta(key).map(|meta| meta.provenance)
+    }
+
+    fn meta(&self, key: &EntryKey) -> Option<EntryMeta> {
+        read_meta(&self.dir(&key.id()), key)
+    }
+
     /// The entry of `key` when it is there whole, marked as used now.
     pub(crate) fn open(&self, key: &EntryKey) -> Option<Entry> {
         let dir = self.dir(&key.id());
         let meta_path = dir.join(META);
-        let meta: EntryMeta = serde_json::from_slice(&fs::read(&meta_path).ok()?).ok()?;
-        if meta.input_key != key.input.to_string() || meta.tool != key.tool {
-            return None;
-        }
+        self.meta(key)?;
         // Used now: the last to be evicted.
         if let Ok(file) = File::options().append(true).open(&meta_path) {
             let _ = file.set_modified(SystemTime::now());
         }
-        Some(Entry { dir, meta })
+        Some(Entry { dir })
     }
 
     /// Start to make the entry of `key` for `job`, unless it is there or
@@ -220,8 +226,7 @@ impl Store {
         Ok(Write::Make(EntryWriter {
             tmp,
             dest: self.dir(&id),
-            key: key.clone(),
-            job: serde_json::to_value(job)?,
+            provenance: Some(Box::new(Provenance::of(job, &key.tool))),
             lock: Some((lock, lock_path)),
         }))
     }
@@ -279,6 +284,12 @@ impl Store {
     }
 }
 
+/// The `meta.json` of the entry folder `dir` when it reads and is of `key`.
+fn read_meta(dir: &Path, key: &EntryKey) -> Option<EntryMeta> {
+    let meta: EntryMeta = serde_json::from_slice(&fs::read(dir.join(META)).ok()?).ok()?;
+    (meta.provenance.input_key == key.input && meta.provenance.recipe.tool == key.tool).then_some(meta)
+}
+
 /// The bytes of the files in `dir`.
 fn dir_bytes(dir: &Path) -> u64 {
     fs::read_dir(dir)
@@ -294,13 +305,12 @@ fn dir_bytes(dir: &Path) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bake::key::{Output, Stream};
+    use crate::bake::key::{Operation, Output, PeaksParams, Stream};
 
     fn job(n: u32) -> (BakeJob, EntryKey) {
         let job = BakeJob {
-            op: "test".into(),
-            version: n,
-            params: Value::Null,
+            operation: Operation::Peaks(PeaksParams { block: n }),
+            version: 1,
             inputs: vec![],
             output: Output {
                 stream: Stream::Data,
@@ -354,6 +364,25 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_whose_meta_does_not_read_is_absent_and_made_again_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().join("bakes"), DEFAULT_LIMIT);
+        let (job, key) = job(1);
+        let old = store.dir(&key.id());
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join(META), br#"{"input_key":"old","tool":"paw.test/1","job":null}"#).unwrap();
+        fs::write(old.join("out.bin"), b"old").unwrap();
+        assert!(!store.has(&key) && store.open(&key).is_none(), "an entry of an older paw is absent");
+        let Write::Make(writer) = store.writer(&job, &key).unwrap() else {
+            panic!("it is made again");
+        };
+        fs::write(writer.file("out.bin"), b"new").unwrap();
+        let entry = writer.commit().expect("the old entry is replaced");
+        assert_eq!(fs::read(entry.file("out.bin")).unwrap(), b"new");
+        assert!(matches!(store.writer(&job, &key).unwrap(), Write::Done(_)), "then it is kept");
+    }
+
+    #[test]
     fn a_writer_puts_the_entry_in_place_whole_and_one_process_makes_it() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path().join("bakes"), DEFAULT_LIMIT);
@@ -368,7 +397,8 @@ mod tests {
         assert!(matches!(store.writer(&job, &key).unwrap(), Write::Busy));
         let entry = writer.commit().unwrap();
         assert_eq!(fs::read(entry.file("out.bin")).unwrap(), b"data");
-        assert_eq!(store.open(&key).unwrap().meta.bytes, 4);
+        let kept = store.provenance(&key).expect("its provenance is kept");
+        assert_eq!(kept.input_key, job.input_key());
         assert!(matches!(store.writer(&job, &key).unwrap(), Write::Done(_)));
         assert_eq!(
             fs::read_dir(store.root().join("tmp")).unwrap().count(),
