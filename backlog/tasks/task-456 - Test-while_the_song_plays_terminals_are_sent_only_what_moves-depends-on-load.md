@@ -4,6 +4,7 @@ title: 'Test: while_the_song_plays_terminals_are_sent_only_what_moves depends on
 status: To Do
 assignee: []
 created_date: '2026-11-29T19:21:00Z'
+updated_date: '2026-11-29T20:24:00Z'
 labels:
   - bug
   - tests
@@ -36,3 +37,9 @@ crates/paw-tui/tests/remote.rs, the test while_the_song_plays_terminals_are_sent
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-29: a second load-dependent Rust test, paw-engine threads::only_a_group_with_enough_work_is_shared_between_threads: it failed in a nextest run under load during MX-2 and passed alone 3 times of 3. Fix both in this ticket.
+<!-- SECTION:NOTES:END -->
