@@ -24,7 +24,8 @@ another take.
 ## Comp in the terminal
 
 1. Put the cursor on the clip and press `za` to show the take lanes below
-   the part.
+   the part. If the clip is in a fold or a region, `za` folds that, so
+   press `zt` instead.
 2. Press `j` to go down onto the lane of a take. To hear the takes, press
    `]` and `[` there.
 3. For each range where a different take is better, do the following:

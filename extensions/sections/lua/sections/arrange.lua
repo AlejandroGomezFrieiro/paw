@@ -25,17 +25,22 @@ local INF = math.huge
 
 --- The part of a clip between two beats as a snapshot for `paw.restore_clip`,
 --- starting where it starts on the timeline; nil when there is none. Notes
---- belong to the part they start in and are shortened to fit it.
+--- belong to the part they start in and are shortened to fit it. A piece
+--- that keeps the end of a clip that plays its notes whole (`whole_notes`,
+--- the inner edge of a comp) keeps them whole.
 local function piece(c, notes, from, to)
   local a, b = math.max(c.start, from), math.min(c.start + c.length, to)
   if b - a <= EPS then return nil end
-  local snap = { name = c.name, start = a, length = b - a, kind = c.kind, muted = c.muted, meta = c.meta }
+  local whole = c.whole_notes and c.start + c.length - b < EPS or nil
+  local snap =
+    { name = c.name, start = a, length = b - a, kind = c.kind, muted = c.muted, meta = c.meta, whole_notes = whole }
   if c.kind == "midi" then
     snap.notes = {}
     for _, n in ipairs(notes) do
       local start = c.start + n.start
       if start >= a - EPS and start < b - EPS then
-        snap.notes[#snap.notes + 1] = paw.util.merge(n, { start = start - a, length = math.min(n.length, b - start) })
+        local length = whole and n.length or math.min(n.length, b - start)
+        snap.notes[#snap.notes + 1] = paw.util.merge(n, { start = start - a, length = length })
       end
     end
   else

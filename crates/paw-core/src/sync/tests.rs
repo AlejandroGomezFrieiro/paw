@@ -428,7 +428,6 @@ fn the_part_that_always_follows_hears_midi_while_another_is_armed() {
     assert!(follows(Follow { selected: None, always: Some(1) }));
 }
 
-/// A clip of `notes` notes over 32 beats, with two controller moves.
 /// A note that goes past the end of its clip stops there, unless the
 /// clip plays its notes whole (the pieces of a comp): then it stops at its
 /// own end.
@@ -449,6 +448,7 @@ fn a_clip_with_whole_notes_plays_a_note_past_its_end() {
     assert_eq!(last_event(true), (2, 2.5), "the note plays whole; a note after the end does not play");
 }
 
+/// A clip of `notes` notes over 32 beats, with two controller moves.
 fn source_clip(notes: usize) -> Clip {
     let list: Vec<Value> = (0..notes)
         .map(|k| {

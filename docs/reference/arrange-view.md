@@ -69,7 +69,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `gI` | Turns punch recording on or off. On a selection, punches over it. |
 | `:preroll 2` | Plays two bars (`3s`: seconds) before the punch in, when you record from a stop. |
 | `:click level=-6` | Sets the level, the accent (`accent=off`) and the output (`output=3`) of the metronome. |
-| `zt` | Shows or hides the take lanes of the part. `za` on a clip with takes does the same. |
+| `zt` | Shows or hides the take lanes of the part. `za` on a clip with takes that is in no fold or region does the same. |
 | `zT` | Shows or hides the tempo lane under the ruler. |
 | `:tempo.move 9` | Moves the tempo change at the cursor to bar 9. |
 | `]t` `[t` | Selects the next or the previous take of the clip. |

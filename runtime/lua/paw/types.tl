@@ -803,7 +803,8 @@ local record types
     --- The markers of an audio clip; the `beat` of each is not read.
     warp: {WarpMarker}
     --- A MIDI clip plays each note that starts in it to its end, also
-    --- past the end of the clip.
+    --- past the end of the clip: its end is an inner edge of a comp.
+    --- A change of the length that moves the end sets it to false.
     whole_notes: boolean
   end
 

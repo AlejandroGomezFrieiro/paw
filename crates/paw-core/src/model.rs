@@ -652,9 +652,11 @@ pub struct Clip {
     #[serde(default, skip_serializing_if = "is_default")]
     pub loop_start: f64,
     /// A MIDI clip plays each note that starts in it to the note's end,
-    /// also past the end of the clip. The pieces of a comp have it: a note
-    /// that goes across a comp boundary stays whole, from the take where
-    /// it starts (ADR 0026). Else a note stops at the end of the clip.
+    /// also past the end of the clip. A piece of a comp has it when its end
+    /// meets the next piece of the same comp (an inner edge): a note that
+    /// goes across the edge stays whole, from the take where it starts
+    /// (ADR 0026). Else a note stops at the end of the clip: at the outer
+    /// end of a comp, and after a trim (`Document::trim_cuts_notes`).
     #[serde(default, skip_serializing_if = "is_default")]
     pub whole_notes: bool,
     #[serde(default)]

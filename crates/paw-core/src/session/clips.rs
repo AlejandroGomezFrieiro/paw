@@ -158,12 +158,22 @@ impl Session {
     }
 
     /// Change clip `id` by a patch, one field after the other in the order
-    /// of their keys ([`ClipPatch::changes`]).
+    /// of their keys ([`ClipPatch::changes`]). A patch that changes the
+    /// length and moves the end of the clip is a trim, and a trim cuts the
+    /// notes at the new end ([`Document::trim_cuts_notes`]), unless the
+    /// patch also sets `whole_notes`.
     pub(crate) fn clip_patch(&mut self, id: Id, patch: ClipPatch) -> Result<()> {
-        for change in patch.changes()? {
+        let changes = patch.changes()?;
+        let trims = changes.iter().any(|change| matches!(change, ClipChange::Length(_)))
+            && !changes.iter().any(|change| matches!(change, ClipChange::WholeNotes(_)));
+        let end = self.doc.project.clip(id).map(|clip| clip.start + clip.length);
+        for change in changes {
             self.clip_set(id, change)?;
         }
-        Ok(())
+        match end {
+            Some(end) if trims => self.doc.trim_cuts_notes(id, end),
+            _ => Ok(()),
+        }
     }
 
     /// Make one change of clip `id` ([`Document::clip_set`]). A value the

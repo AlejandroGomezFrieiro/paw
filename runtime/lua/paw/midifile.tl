@@ -33,6 +33,7 @@ local type Attr = types.NoteAttr
 local api = require("paw.api")
 local util = require("paw.util")
 local modifiers = require("paw.modifiers")
+local note_lists = require("paw.notes")
 local type Untyped = require("paw.untyped")
 
 -- The `paw` global, for its parts still written in Lua. This module is a
@@ -1267,9 +1268,9 @@ local function export_part(part: Untyped, opts: M.ExportOptions, only: {integer:
       -- The clip as it plays: its notes through the top of its
       -- modifier stack (`paw.modifiers`), at the pitches and velocities they play.
       local played = clip:shifted(modifiers.shift(c.modifiers))
-      for _, n in ipairs(played:notes() as {types.Note}) do
-        if n.start >= -1e-9 and n.start < c.length - 1e-9 and in_time(c.start + n.start, opts) then
-          local length = math.min(n.length, c.length - n.start, (opts.to or math.huge) - c.start - n.start)
+      for _, n in ipairs(note_lists.as_played(played:notes() as {types.Note}, c)) do
+        if in_time(c.start + n.start, opts) then
+          local length = math.min(n.length, (opts.to or math.huge) - c.start - n.start)
           local note_meta = (n.meta or {}) as M.NoteMeta
           out.notes[#out.notes + 1] = {
             tick = (c.start + n.start) * EXPORT_PPQ,

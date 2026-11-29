@@ -32,9 +32,6 @@ paw.audio = {}
 ---@class paw.audition
 paw.audition = {}
 
----@class paw.autosave
-paw.autosave = {}
-
 ---@class paw.axis
 paw.axis = {}
 
@@ -58,6 +55,12 @@ paw.chords = {}
 
 ---@class paw.clip_kinds
 paw.clip_kinds = {}
+
+---@class paw.cmdline
+paw.cmdline = {}
+
+---@class paw.cmdline.history
+paw.cmdline.history = {}
 
 ---@class paw.command
 paw.command = {}
@@ -83,9 +86,6 @@ paw.curves = {}
 ---@class paw.curves.editor
 paw.curves.editor = {}
 
----@class paw.device_rows
-paw.device_rows = {}
-
 ---@class paw.diagnostic
 paw.diagnostic = {}
 
@@ -109,9 +109,6 @@ paw.ext = {}
 
 ---@class paw.ext.lazy
 paw.ext.lazy = {}
-
----@class paw.external
-paw.external = {}
 
 ---@class paw.files
 paw.files = {}
@@ -161,9 +158,6 @@ paw.health = {}
 ---@class paw.help
 paw.help = {}
 
----@class paw.hooks
-paw.hooks = {}
-
 ---@class paw.insert
 paw.insert = {}
 
@@ -191,9 +185,6 @@ paw.learn = {}
 ---@class paw.limit
 paw.limit = {}
 
----@class paw.loading
-paw.loading = {}
-
 ---@class paw.lsp
 paw.lsp = {}
 
@@ -215,14 +206,17 @@ paw.marks = {}
 ---@class paw.media
 paw.media = {}
 
+---@class paw.messages
+paw.messages = {}
+
 ---@class paw.meta
 paw.meta = {}
 
 ---@class paw.midifile
 paw.midifile = {}
 
----@class paw.mixer_rows
-paw.mixer_rows = {}
+---@class paw.modifier_kinds
+paw.modifier_kinds = {}
 
 ---@class paw.modifiers
 paw.modifiers = {}
@@ -232,6 +226,9 @@ paw.motion = {}
 
 ---@class paw.mouse
 paw.mouse = {}
+
+---@class paw.mouse_menus
+paw.mouse_menus = {}
 
 ---@class paw.music
 paw.music = {}
@@ -266,9 +263,6 @@ paw.plot = {}
 ---@class paw.plugins
 paw.plugins = {}
 
----@class paw.profile
-paw.profile = {}
-
 ---@class paw.qf
 paw.qf = {}
 
@@ -277,9 +271,6 @@ paw.query = {}
 
 ---@class paw.recent
 paw.recent = {}
-
----@class paw.reconnect
-paw.reconnect = {}
 
 ---@class paw.regex
 paw.regex = {}
@@ -317,9 +308,6 @@ paw.scope = {}
 ---@class paw.seats
 paw.seats = {}
 
----@class paw.shada
-paw.shada = {}
-
 ---@class paw.slices
 paw.slices = {}
 
@@ -350,11 +338,11 @@ paw.tempolane = {}
 ---@class paw.textbuf
 paw.textbuf = {}
 
+---@class paw.theme
+paw.theme = {}
+
 ---@class paw.timegrid
 paw.timegrid = {}
-
----@class paw.timers
-paw.timers = {}
 
 ---@class paw.ui
 paw.ui = {}
@@ -365,17 +353,11 @@ paw.ui.Buf = {}
 ---@class paw.ui.keybar
 paw.ui.keybar = {}
 
----@class paw.undofile
-paw.undofile = {}
-
 ---@class paw.util
 paw.util = {}
 
 ---@class paw.vca
 paw.vca = {}
-
----@class paw.vzoom
-paw.vzoom = {}
 
 ---@class paw.workspace
 paw.workspace = {}
@@ -546,23 +528,6 @@ function paw.part(which) end
 function paw.parts() end
 
 paw.redo = paw.api.redo
-
---- Stop the render in the background, and the renders that wait after it.
---- paw does not write its file. Returns true if a render ran.
-function paw.render_cancel() end
-
---- The render in the background: `{ path, fraction, seconds, cancelling,
---- stage, queued }`, or nil. `stage` is "rendering", or "encoding" when
---- ffmpeg makes a lossy file from the render. Then `fraction` tells how
---- far the encoding is.
-function paw.render_status() end
-
---- What the project's rendered files are tagged with (`project.meta.tags`):
---- `paw.render_tags()` gives `{ title, artist, album, track, year, genre, comment, cover }`
---- as far as set; `paw.render_tags({ artist = "Me" })` sets those fields and keeps the others,
---- an empty string takes one out. A relative `cover` is from the project's directory.
----@param set any
-function paw.render_tags(set) end
 
 --- Add a clip from a snapshot to a part.
 ---@param snap any
@@ -1307,54 +1272,6 @@ function paw.audition.through(part) end
 ---@param fn any
 function paw.audition.try(fn) end
 
---- The files that can replace the project file `path` when paw cannot open
---- it. These are its `.bak` (the file before the last save) and the newest
---- safety copy of it, newest first: { file, path, kind, time }.
----@param path any
-function paw.autosave.alternatives(path) end
-
---- Everything `:recover` offers: the stand-ins for a project that would not
---- open, then the copies left by sessions that ended badly.
-function paw.autosave.choices() end
-
---- Write a copy now, if the project changed after the last copy (or with
---- `force`, as when a take starts). Returns the written file, or nil.
----@param force any
-function paw.autosave.copy(force) end
-
---- The file this session's copy of the project goes in: one per project
---- file, or per session for a project that has no file yet.
-function paw.autosave.file() end
-
---- Import an orphaned take. It goes on the part that it was recorded for,
---- if a part has the name that it starts with. If not, it goes on a new
---- part. It goes at the start of the song.
----@param file any
-function paw.autosave.import_take(file) end
-
---- The copies left by sessions that are gone: { file, path, name, time }.
-function paw.autosave.left_behind() end
-
---- Offer the alternatives to a project that would not open, if there are
---- any: `:recover` lists them first. Returns how many there are.
----@param path any
----@param err any
-function paw.autosave.offer(path, err) end
-
---- Recorded takes in the `media` directory of the project that no clip
---- uses, written after the last save of the project. A session that
---- stopped during or after a take, without a save, leaves them. A take that
---- you undid before a save is not one of them. { file, name }.
-function paw.autosave.orphan_takes() end
-
---- Open a copy that a session left, as the project that it is a copy of.
---- `opts.as_path` opens it under that file name (a `.bak`, which paw keeps).
---- `opts.plugins_offline` opens it with all plugins offline, if a plugin
---- possibly stopped the session.
----@param file any
----@param opts any
-function paw.autosave.recover(file, opts) end
-
 --- The cell that a place `x` (in fractions of a cell) is in: the rule of
 --- rounding of each axis. Roles that place beats in cells use it too.
 ---@param x any
@@ -1683,17 +1600,40 @@ function paw.canvas.windows() end
 ---@param opts any
 function paw.chain.add_branch(h, split, opts) end
 
---- Add a macro named `name` to the split `split`, as one undo step.
+--- Add a macro named `name` to the split `split`, or (nil) to the root
+--- of the chain, as one undo step.
 ---@param h any
 ---@param split any
 ---@param name any
 function paw.chain.add_macro(h, split, name) end
+
+--- Add a modulator of `kind` (`lfo`, `follower`, `midi`, `random`, or a
+--- kind of an extension) to the split `split`, or (nil) to the root of the
+--- chain, with the values `values` of its kind, as one undo step.
+---@param h any
+---@param split any
+---@param kind any
+---@param values any
+function paw.chain.add_modulator(h, split, kind, values) end
 
 --- Change the linked rack to what the instance `split` is now: each other
 --- instance follows, and keeps its own values.
 ---@param h any
 ---@param split any
 function paw.chain.apply_rack(h, split) end
+
+--- Write the links to `param` of `device` into its automation lane from
+--- beat `from` to beat `to`, and remove them, as one undo step: each link
+--- to the parameter, or only the link of `source`. The links add to what
+--- the lane plays, and their sum stays in the range of the parameter. A
+--- follower and a MIDI source are refused.
+---@param h any
+---@param device any
+---@param param any
+---@param from any
+---@param to any
+---@param source any
+function paw.chain.bake(h, device, param, from, to, source) end
 
 --- Let a chain have a split of a new kind, for an extension: `spec` gives
 --- the fewest (`min`) and the most (`max`) branches, and how many a new
@@ -1703,8 +1643,8 @@ function paw.chain.apply_rack(h, split) end
 ---@param spec any
 function paw.chain.define_kind(name, spec) end
 
---- The split, the branch or the macro with the id `id` in `chain`, and
---- the splits around it. Nil when the chain does not have it.
+--- The split, the branch, the macro or the modulator with the id `id` in
+--- `chain`, and the splits around it. Nil when the chain does not have it.
 ---@param chain any
 ---@param id any
 function paw.chain.find(chain, id) end
@@ -1714,12 +1654,24 @@ function paw.chain.find(chain, id) end
 ---@param h any
 function paw.chain.get(h) end
 
+--- What a device listens to as text: a tap (`@in`, `@3 EQ`), or the name of
+--- a part, with `pre` when the device takes it before the fader. Nil when
+--- the device listens to nothing.
+---@param d any
+function paw.chain.key_text(d) end
+
+--- Each device of the chain of `h` that listens to a key, in the order of
+--- the devices of the owner.
+---@param h any
+function paw.chain.keys(h) end
+
 --- The names of the kinds of split: `chain`, `layer`, `band`, `ms`, `lr`,
 --- `key`, `vel`, `select`, `outs`, and the kinds that extensions defined.
 function paw.chain.kinds() end
 
---- Link the macro `macro` to the parameter `param` of `device` in its
---- split, with `depth` from -1 to 1; a nil depth removes the link. One
+--- Link the macro or the modulator `macro` to the parameter `param` of
+--- `device` in its split, with `depth` from -1 to 1; a nil depth removes
+--- the link. One
 --- undo step.
 ---@param h any
 ---@param macro any
@@ -1803,6 +1755,11 @@ function paw.chain.set(h, id, patch) end
 ---@param value any
 function paw.chain.set_rack(rack, key, value) end
 
+--- The macros and the modulators of the chain of `h`, each with the split
+--- that holds it, the root first. Empty when the owner has no chain.
+---@param h any
+function paw.chain.sources(h) end
+
 --- Let `device` take its key from the node `from` of its chain, from
 --- `"in"` (the input of the chain), or (nil) from no node of the chain.
 --- One undo step.
@@ -1810,6 +1767,19 @@ function paw.chain.set_rack(rack, key, value) end
 ---@param device any
 ---@param from any
 function paw.chain.tap(h, device, from) end
+
+--- The nodes of its chain that `device` can take its key from, in the
+--- order that the signal leaves them. `"in"`, the input of the chain, is
+--- one too and is not in the list.
+---@param h any
+---@param device any
+function paw.chain.tap_sources(h, device) end
+
+--- A tap as the user writes it: `@in` for the input of the chain, or `@`,
+--- the id and the name of the node.
+---@param h any
+---@param from any
+function paw.chain.tap_text(h, from) end
 
 --- Turn the instance `split` into a copy that follows no linked rack.
 ---@param h any
@@ -1943,6 +1913,33 @@ function paw.clip_kinds.split(clip, at) end
 ---@param from any
 ---@param to any
 function paw.clip_kinds.trim(clip, from, to) end
+
+--- Record a command line that an extension ran for the user, without the
+--- command line. `@:` runs the line again, and the line goes in the history
+--- of `:`.
+---@param line any
+function paw.cmdline.ran(line) end
+
+--- The lines of every prompt, by the name of the prompt (`cmdline` for `:`,
+--- `search` for `/`), oldest line first. The table is live: `paw.shada`
+--- reads it, and a prompt that is open holds one of its lists.
+function paw.cmdline.history.all() end
+
+--- The lines of one prompt, in a list that stays the same list. A name with
+--- no lines has an empty list.
+---@param name any
+function paw.cmdline.history.lines(name) end
+
+--- Add a line to the history of a prompt, as if the user typed it there. An
+--- empty line, and the line that the history ends with, are not added.
+---@param name any
+---@param line any
+function paw.cmdline.history.remember(name, line) end
+
+--- Replace the lines of the history of a prompt.
+---@param name any
+---@param lines any
+function paw.cmdline.history.set(name, lines) end
 
 --- Make `alias` another name for `target`.
 ---@param alias any
@@ -2441,6 +2438,13 @@ function paw.curves.editor.add(on_curve) end
 ---@param device_id any
 ---@param key any
 function paw.curves.editor.automate(device_id, key) end
+
+--- Automate a macro of the chain of the part `part`. paw makes its lane,
+--- with a first point at the value of the macro at the beat of the arrange
+--- cursor, as one undo step, and shows the lanes of the part.
+---@param part any
+---@param macro any
+function paw.curves.editor.automate_macro(part, macro) end
 
 --- Move the cursor's value `n` steps up.
 ---@param n any
@@ -3443,19 +3447,6 @@ function paw.ext.lazy.load(name, why) end
 ---@param why any
 function paw.ext.lazy.use(which, spec, why) end
 
---- Act on the changes as the option says: called when paw gets the focus,
---- or at the next key after them.
-function paw.external.act() end
-
---- True if paw asks now what to do with the changes.
-function paw.external.asking() end
-
---- Keep paw's version of the project.
-function paw.external.keep() end
-
---- Read the changed files again, as one undo step.
-function paw.external.reload() end
-
 --- The name of the buffer that lists a folder, as a tree or not.
 ---@param dir any
 ---@param tree any
@@ -4393,6 +4384,11 @@ function paw.harmony.is_drums(part) end
 ---@param latest any
 function paw.harmony.key(beat, latest) end
 
+--- The key changes of the song, `{ beat, key }` each, in order of time. A
+--- key change holds until the next one. `key` is the text that was set;
+--- the reading skips a text that is not a key.
+function paw.harmony.key_changes() end
+
 --- "D minor", "Bb major": the tonic spelled as its key writes it.
 ---@param key any
 function paw.harmony.key_name(key) end
@@ -4474,6 +4470,10 @@ function paw.harmony.provider() end
 ---@param part any
 function paw.harmony.range(part) end
 
+--- Remove the key change at beat `at` (one edit). True when there was one.
+---@param at any
+function paw.harmony.remove_key(at) end
+
 --- Names of the known scales, sorted.
 function paw.harmony.scale_names() end
 
@@ -4482,9 +4482,12 @@ function paw.harmony.scale_names() end
 --- comes even when nothing asks.
 function paw.harmony.schedule() end
 
---- Set the project's key (one edit), or clear it with nil. Returns the key.
+--- Set the project's key (one edit), or clear it with nil. With `at`, set
+--- a key change at that beat instead: the key from there on, in place of
+--- the one at that beat. Returns the key.
 ---@param spec any
-function paw.harmony.set_key(spec) end
+---@param at any
+function paw.harmony.set_key(spec, at) end
 
 --- The pitch of the key nearest to `pitch`: `dir` "nearest" (the default;
 --- halfway between two goes up), "up" or "down". Stays within 0..127.
@@ -4887,29 +4890,6 @@ function paw.help.tags_of_code(text, first) end
 ---@param view any
 function paw.help.topic_of(view) end
 
---- Before a key is dispatched: `key.pre` sees it first. False when a
---- handler took it, and the keymap is not to have it.
----@param key any
-function paw.hooks.key(key) end
-
---- Count an event of this turn as a part of the edit of the turn. Undo,
---- redo and the open of a project are not edits (`restored`).
----@param name any
----@param payload any
-function paw.hooks.note(name, payload) end
-
---- The current selection: the visual selection of the focused view and the
---- clips selected with the pointer. Also the selected notes of the clips that
---- the piano roll edits.
-function paw.hooks.selection() end
-
---- The end of a turn, after its events are delivered: the kernel's
---- `close_turn`.
-function paw.hooks.turn() end
-
---- The names of the views on screen.
-function paw.hooks.views_shown() end
-
 --- Add a key, or put a new kind in place of the one on it. It goes into
 --- `paw.opt.insertkeys` (unless `hidden`) at the place of its `order`, so
 --- it works at once.
@@ -5209,10 +5189,12 @@ function paw.keymap.search(text, dir) end
 function paw.keymap.search_next(dir, n) end
 
 --- The region selected in the focused view, or nil outside visual mode. It
---- goes from the cursor to the start of the selection. Both ends are
---- included when the view tells the size of the item under the cursor
---- (`grid.extent`). A selection that did not grow covers the cell of the
---- cursor (`grid.cell`), or one grid step.
+--- goes from the cursor to the start of the selection. The cell of the
+--- later end is included, as Vim includes the character under the cursor:
+--- the region ends at the end of that cell (`grid.cell`), or one grid step
+--- later. When the view tells the size of the item there (`grid.extent`),
+--- the region ends at the later of the two. A text object that the cursor
+--- has not left ends the region where the object ends.
 --- While a command runs with `:'<,'>`, it is the selection that the command names.
 function paw.keymap.selection() end
 
@@ -5226,7 +5208,10 @@ function paw.keymap.selection() end
 --- `desc`. `motion = true` is for a mapping that only moves the cursor.
 --- Such a mapping also works in visual mode and after an operator.
 --- 
---- `linewise = true` is for a motion across rows. `jump = true` keeps the
+--- `linewise = true` is for a motion across rows. `inclusive = true` is for
+--- a motion that lands on the last cell of a thing (`e`): an operator then
+--- takes that cell in. The motion can tell where the thing ends exactly
+--- with `paw.keymap.reach = { at = beat, to = beat }`. `jump = true` keeps the
 --- position of the cursor for `<C-o>`. With `repeatable = false`, `.` does
 --- not repeat the mapping. `nowait = true` makes a key that also starts
 --- longer mappings run at once, without the wait for more keys.
@@ -6088,38 +6073,6 @@ function paw.limit.untrusted(fn) end
 ---@param fn any
 function paw.limit.within(ms, name, fn, ...) end
 
---- What is remembered of a project's plugins: `stopped` maps device ids
---- (as strings) to `{ kind, name, reason }`.
----@param path any
-function paw.loading.memory(path) end
-
---- Set every plugin offline, devices written in Lua too. Returns how many.
-function paw.loading.offline() end
-
---- Bring every offline device up. Returns how many.
-function paw.loading.online() end
-
---- Open a project, offline as `opts` says (`plugins_offline`, or
---- `offline`, a list of device ids), and with the devices that could not
---- be loaded last time offline as well.
----@param path any
----@param opts any
-function paw.loading.open(path, opts) end
-
---- The directory the program keeps things about a project in, outside the
---- project file: one per project file.
----@param path any
-function paw.loading.project_dir(path) end
-
---- The devices of the project at `path` that could not be loaded last time,
---- as a list of `{ id, kind, name, reason }`.
----@param path any
-function paw.loading.suggested(path) end
-
---- Set one device offline, or back online.
----@param device any
-function paw.loading.toggle(device) end
-
 --- Ask each server that gives actions, and contains the location, for the
 --- actions there. `cb(actions)` gets `{ { title, source, edit | run } }`.
 ---@param location any
@@ -6632,6 +6585,27 @@ function paw.media.reverse(clip) end
 ---@param dir any
 function paw.media.search(dir) end
 
+paw.messages.failure = paw.failure
+
+paw.messages.notify = paw.notify
+
+--- Take the sink of the calling extension off. The sink that it took over
+--- from hears the messages again, or paw keeps them. If another extension
+--- pushed a sink after it, that sink keeps the messages, and the sink of the
+--- caller goes from under it. Does nothing when the calling extension has
+--- no sink.
+function paw.messages.pop_sink() end
+
+--- Take the messages of `paw.notify`. While the sink is the last one
+--- pushed, each message goes to `sink(text, level)`, and paw does not keep,
+--- log or show it. The extension that calls owns the sink, and its unload
+--- takes the sink off. A second push by the same extension replaces its
+--- sink.
+---@param sink any
+function paw.messages.push_sink(sink) end
+
+paw.messages.try = paw.try
+
 --- Declare the key `key` of `meta` (`paw.kinds.define("meta", key, spec)`).
 --- `spec.title` says what it holds, and `spec.version` (1 if not given)
 --- is the version of its data.
@@ -6748,43 +6722,31 @@ function paw.midifile.skipped_text(file) end
 --- Write the clip open alone back to its file. Returns its path.
 function paw.midifile.write_clip() end
 
---- The row under the cursor, and the part it is on.
-function paw.mixer_rows.current() end
+paw.modifier_kinds.clock = paw.api.real_ms
 
---- What a row is called and holds, for the title bar and `K`.
----@param id any
----@param row any
-function paw.mixer_rows.describe_row(id, row) end
-
---- The insert under the cursor, for `ge`.
-function paw.mixer_rows.device() end
-
---- The rows of a part's strip, top to bottom: { key, kind, index }.
----@param id any
-function paw.mixer_rows.rows(id) end
-
---- Put the cursor on row `i` (1 for the top) of the cursor part's strip.
----@param i any
-function paw.mixer_rows.to(i) end
-
---- Go to the first row of the next (`dir` 1) or previous kind.
----@param dir any
----@param n any
-function paw.mixer_rows.to_kind(dir, n) end
-
---- Move the mixer's cursor to the last row of its kind (or `n` kinds on).
----@param n any
-function paw.mixer_rows.to_kind_end(n) end
+--- Run the jobs in their order, in the time that is left of
+--- `paw.opt.modifier_limit` in this turn (all of it when `first`; 0 is no
+--- limit). Gives what each one did, in the same order: a job that does not
+--- fit, or that the end of the time of the turn cuts short, waits.
+---@param jobs any
+---@param first any
+function paw.modifier_kinds.run_jobs(jobs, first) end
 
 --- A copy of the entries, to change and give to `clip_set`.
 ---@param stack any
 function paw.modifiers.copy(stack) end
 
---- The entry in words, as `transpose +3` or `velocity -10`. A kind that paw
---- doesn't have yet shows as its name and a `?`, and it waits for its
+--- The entry in words, as `transpose +3` or `quantize 1/16 60%`. A kind
+--- of an extension gives its own words. A kind that no extension that is
+--- loaded defines shows as its name and a `?`, and it waits for its
 --- extension.
 ---@param m any
 function paw.modifiers.describe(m) end
+
+--- The kind of an extension `kind` as defined now, or nil: its words and
+--- its main value.
+---@param kind any
+function paw.modifiers.extern(kind) end
 
 --- The first entry of `kind` in `stack`, and its place.
 ---@param stack any
@@ -6797,22 +6759,30 @@ function paw.modifiers.find(stack, kind) end
 ---@param stack any
 function paw.modifiers.key(stack) end
 
---- The label of a stack, as `+3 v-10`, with the short form of each entry
---- that is on. A kind that waits for its extension shows as `?`, and more
---- than three entries show as `ƒ4`. Gives nil when no entry is on.
+--- The names of the kinds that are defined now, sorted.
+function paw.modifiers.kinds() end
+
+--- The label of a stack, as `+3 v-10 q16`, with the short form of each
+--- entry that is on. A kind that waits for its extension shows as `?`, and
+--- more than three entries show as `ƒ4`. Gives nil when no entry is on.
 ---@param stack any
 function paw.modifiers.label(stack) end
 
+--- The name of the main value of the kind `kind`, which `+ -` change, or
+--- nil for a kind with none or that no one defines.
+---@param kind any
+function paw.modifiers.main(kind) end
+
 --- What the top of a stack does to the notes. The top is the entries at
---- the start of the stack that are a `transpose` or a `velocity` for all
---- of the clip, and an entry that is off doesn't end it. The piano roll
---- shows the notes after the top, and the export of a MIDI file and the
---- chord names read the notes through it.
+--- the start of the stack that are a `transpose` or a `velocity` that only
+--- adds, for all of the clip, and an entry that is off doesn't end it. The
+--- piano roll shows the notes after the top, and the export of a MIDI file
+--- and the chord names read the notes through it.
 ---@param stack any
 function paw.modifiers.prefix(stack) end
 
 --- Whether the top of the stack is all of it, so that each entry that is
---- on is a `transpose` or a `velocity` for all of the clip.
+--- on is a `transpose` or a `velocity` that only adds, for all of the clip.
 ---@param stack any
 function paw.modifiers.reversible(stack) end
 
@@ -6826,7 +6796,8 @@ function paw.modifiers.shift(stack) end
 ---@param stack any
 function paw.modifiers.text(stack) end
 
---- The one value of a built-in entry, or nil for another kind.
+--- The main value of an entry, or its default when the entry doesn't give
+--- it. Nil for a kind with no main value.
 ---@param m any
 function paw.modifiers.value(m) end
 
@@ -7023,6 +6994,77 @@ function paw.mouse.to_view(view, event) end
 --- value tells if it goes to the side.
 ---@param event any
 function paw.mouse.wheel(event) end
+
+--- A clip, clicked at `beat`.
+---@param id any
+---@param beat any
+function paw.mouse_menus.clip(id, beat) end
+
+--- An automation lane shown as a row.
+---@param lane any
+function paw.mouse_menus.lane(lane) end
+
+--- What the diagnostics and language servers have for a location
+--- (paw/address.tl): its fixes and the servers' actions, and what they say
+--- about it. Empty when nothing is said of it and no server is running.
+---@param location any
+function paw.mouse_menus.lens(location) end
+
+--- A marker or region in the band under the ruler.
+---@param m any
+function paw.mouse_menus.marker(m) end
+
+--- A note with something to fix, by its place: the fixes the diagnostics
+--- offer (each a workspace edit, one undo step), what the servers say and
+--- can do about the note, and taking the note away.
+---@param clip any
+---@param place any
+function paw.mouse_menus.note(clip, place) end
+
+--- A device's parameter: automating it, and its curve.
+---@param device any
+---@param key any
+function paw.mouse_menus.param(device, key) end
+
+--- A part's header (or its mixer strip).
+---@param id any
+function paw.mouse_menus.part(id) end
+
+--- Empty grid in the piano roll, for `clip`.
+---@param clip any
+function paw.mouse_menus.roll(clip) end
+
+--- A stretch of time selected on the timeline.
+function paw.mouse_menus.selection() end
+
+--- The controller strip under the piano roll, showing `kind` (and `number`).
+---@param clip any
+---@param kind any
+---@param number any
+function paw.mouse_menus.strip(clip, kind, number) end
+
+--- A part's take lanes.
+---@param part any
+function paw.mouse_menus.takes(part) end
+
+--- The tempo lane under the ruler.
+function paw.mouse_menus.tempo_lane() end
+
+--- A tempo (`kind` "tempo") or signature change flagged on the ruler.
+---@param kind any
+---@param beat any
+function paw.mouse_menus.tempo_mark(kind, beat) end
+
+--- An empty stretch of the timeline, on `part` at `beat`: the cursor is
+--- put there first, as the window does.
+---@param part any
+---@param beat any
+function paw.mouse_menus.timeline(part, beat) end
+
+--- A warp marker of an audio clip, the marker at `index`.
+---@param id any
+---@param index any
+function paw.mouse_menus.warp(id, index) end
 
 --- Pitch of scale degree `degree` (1 is the root, 8 the octave above).
 ---@param root any
@@ -7277,21 +7319,67 @@ function paw.nest.windows(part) end
 ---@param folder any
 function paw.nest.write(folder) end
 
+--- Play each chord (notes that start within `opts.together` beats of its
+--- first note) as a broken chord: a note each `opts.step` beats while the chord
+--- lasts, each `opts.gate` of a step long, in the order of `opts.mode`. A
+--- lone note stays as it is. The notes come back in order of start, then
+--- pitch.
+---@param notes any
+---@param opts any
+function paw.notes.arpeggiate(notes, opts) end
+
+--- The notes of a MIDI clip as the clip plays them, with starts counted
+--- from the start of the clip. A note that starts before the clip, or at
+--- its end or later, is left out. A note that goes past the end of the clip
+--- stops there, unless the clip plays its notes whole (`whole_notes`, which
+--- the inner edge of a comp has). Playback, MIDI export and notation all
+--- read a clip this way.
+--- 
+---   local played = paw.notes.as_played(clip:notes(), clip:get())
+---@param notes any
+---@param clip any
+function paw.notes.as_played(notes, clip) end
+
+--- The chords of `notes`: the notes that start within `together` beats of
+--- the first note of a chord (1/16 when not given). Each chord is a list
+--- of places in `notes`, in order of start; notes that start together keep
+--- their order. `arpeggiate` finds its chords by this rule.
+---@param notes any
+---@param together any
+function paw.notes.chords(notes, together) end
+
+--- Move the notes as a player would, by numbers from a seed: each start
+--- moves by up to `opts.time` beats either way, each velocity by up to
+--- `opts.velocity`, each length by up to the fraction `opts.length`. The
+--- same seed gives the same notes on each machine. The notes come back in
+--- order of start, then pitch. No start goes below 0.
+---@param notes any
+---@param opts any
+function paw.notes.humanize(notes, opts) end
+
 --- Snap the starts of the notes to a grid. `opts.strength` says how far a
 --- note moves, `opts.swing` moves every second grid line later, and
 --- `opts.lengths` snaps the lengths too. With `opts.within`, a note stays
---- inside a clip of that length. No start goes below 0.
+--- inside a clip of that length. No start goes below 0. The notes stay in
+--- their order.
 ---@param notes any
 ---@param opts any
 function paw.notes.quantize(notes, opts) end
 
 --- The start that `quantize` gives a note that starts at `start`, with
---- the same options (`lengths` changes no start). It makes no copy of a
---- note, for code that snaps thousands of notes and keeps only their
---- starts.
+--- the same options (`lengths` changes no start).
 ---@param start any
 ---@param opts any
 function paw.notes.snap(start, opts) end
+
+--- The starts that `quantize` gives notes that start at `starts`, each with
+--- its own offset on the grid in `offsets`. It makes no copy of a note,
+--- for code that snaps thousands of notes of many clips and keeps only
+--- their starts.
+---@param starts any
+---@param offsets any
+---@param opts any
+function paw.notes.snap_all(starts, offsets, opts) end
 
 --- Tells if option `name` accepts `value`: true, or nil and an error that
 --- tells what it accepts. An option with no default accepts any value.
@@ -7585,6 +7673,13 @@ function paw.partcolumn.shows(name) end
 ---@param spec any
 function paw.partcolumn.sign(name, spec) end
 
+--- Open the last picker again with `query` typed, from the fields that
+--- opened it, and read its items again. An action of a picker that
+--- changes its items calls it, so the picker keeps its own `on_choose`
+--- and `on_cancel`.
+---@param query any
+function paw.pick.again(query) end
+
 --- Select a file from a tree of directories:
 --- 
 ---   paw.pick.file({ title = "Import audio", extensions = { "wav", "mp3" },
@@ -7786,25 +7881,6 @@ function paw.plugins.note_names(device) end
 --- there. The devices that exist continue to work.
 ---@param dir any
 function paw.plugins.remove_dir(dir) end
-
---- The functions of a report as entries of the quickfix list: the share
---- of the samples, the name, the file and the line.
----@param report any
-function paw.profile.entries(report) end
-
---- Whether `jit.profile` runs, and the samples it took so far.
-function paw.profile.running() end
-
---- Start `jit.profile`, which takes a sample of the Lua code each
---- millisecond. With `file`, `stop` writes the folded stacks there. Fails
---- when it runs already.
----@param file any
-function paw.profile.start(file) end
-
---- Stop `jit.profile`. Returns the samples, the seconds and the functions
---- that took the most time. Writes the folded stacks to the file that
---- `start` was given. Fails when it does not run.
-function paw.profile.stop() end
 
 --- Run a command line on each entry of the current list of a stack (`:cdo`),
 --- all as one undo step. For each entry, the cursor goes to the entry
@@ -8044,9 +8120,6 @@ function paw.recent.reopen_last() end
 ---@param file any
 function paw.recent.use(file) end
 
---- Try to open again the device that went away. Returns true if it is open.
-function paw.reconnect.reconnect() end
-
 --- Compile an expression so that it is ready to match. If it is not correct, raise an error
 --- that tells the problem. `opts.case` true matches case, and false ignores
 --- case. By default, an expression in lowercase ignores case.
@@ -8128,7 +8201,9 @@ function paw.remote.turn() end
 --- from now.
 function paw.remote.wake() end
 
-paw.render.cancel = paw.render_cancel
+--- Stop the render in the background, and the renders that wait after it.
+--- paw does not write its file. Returns true if a render ran.
+function paw.render.cancel() end
 
 --- The file a render writes when no file is named: the project's name, in `renders_dir()`.
 function paw.render.default_path() end
@@ -8138,7 +8213,7 @@ function paw.render.default_path() end
 --- the PATH), by the file's extension. A lossy file is rendered to a
 --- temporary WAV, which ffmpeg then encodes.
 --- `opts` (all optional):
----   range       "song" (the default), "loop", "selection", or a name in `paw.render_ranges`
+---   range       "song" (the default), "loop", "selection", or a name in `paw.render.ranges`
 ---   start, end  beats, instead of a range (`end` defaults to the end of the last clip)
 ---   tail        seconds after the end, for reverbs and delays to ring out (1)
 ---   sample_rate (or rate) Hz; the engine's by default
@@ -8149,7 +8224,7 @@ function paw.render.default_path() end
 ---   quality     for MP3, Ogg Vorbis and Opus: "low", "medium", "high" (the
 ---               default) or "best"; `bitrate` (kbit/s) instead of it for a number
 ---   tags        { title, artist, album, track, year, genre, comment, cover } written into
----               the file, over the project's own (`paw.render_tags`); `cover` is a PNG or
+---               the file, over the project's own (`paw.render.tags`); `cover` is a PNG or
 ---               JPEG file (a WAV holds no cover); the title of a lossy file is the project's name by default
 ---   normalize   bring the loudest sample to this level in dB, such as -1
 ---   loudness    bring the integrated loudness to this level in LUFS, such as -14;
@@ -8196,9 +8271,18 @@ function paw.render.render(path, opts) end
 --- of a project kept in one file; nil before the first save.
 function paw.render.renders_dir() end
 
-paw.render.status = paw.render_status
+--- The render in the background: `{ path, fraction, seconds, cancelling,
+--- stage, queued }`, or nil. `stage` is "rendering", or "encoding" when
+--- ffmpeg makes a lossy file from the render. Then `fraction` tells how
+--- far the encoding is.
+function paw.render.status() end
 
-paw.render.tags = paw.render_tags
+--- What the project's rendered files are tagged with (`project.meta.tags`):
+--- `paw.render.tags()` gives `{ title, artist, album, track, year, genre, comment, cover }`
+--- as far as set; `paw.render.tags({ artist = "Me" })` sets those fields and keeps the others,
+--- an empty string takes one out. A relative `cover` is from the project's directory.
+---@param set any
+function paw.render.tags(set) end
 
 --- A view is about to be drawn on the terminal's screen (`win`, the id of
 --- its window, if any): its hit regions start afresh.
@@ -8702,6 +8786,12 @@ function paw.routes.set_output(device, pair, part) end
 ---@param pre any
 function paw.routes.set_sidechain(device, part, pre) end
 
+--- Let a device listen to a node of its chain: `"in"` for the input of the
+--- chain, a node's id, or nil for no node.
+---@param device any
+---@param from any
+function paw.routes.set_tap(device, from) end
+
 --- Define the commands for sends and sidechains. The runtime calls this once at start.
 function paw.routes.setup() end
 
@@ -8711,8 +8801,9 @@ function paw.routes.setup() end
 ---@param device any
 function paw.routes.sidechain_sources(device) end
 
---- What a device listens to, as text: the name of the part, with `pre`
---- when it takes the sound before the fader. Nil if it listens to nothing.
+--- What a device listens to, as text: a node of its chain (`@in`, `@3 EQ`),
+--- or the name of the part, with `pre` when it takes the sound before the
+--- fader. Nil if it listens to nothing.
 ---@param d any
 function paw.routes.sidechain_text(d) end
 
@@ -9196,17 +9287,6 @@ function paw.seats.open(id, why) end
 ---@param id any
 ---@param fn any
 function paw.seats.within(id, fn, ...) end
-
---- Read what is kept: yours, and the current project's.
-function paw.shada.read() end
-
---- Keep the files in `file` (and the project files where they always are),
---- and keep for all start options, for tests. `use()` sets all back.
----@param file any
-function paw.shada.use(file) end
-
---- Write what is kept: yours, and the current project's.
-function paw.shada.write() end
 
 --- The job `name` while it runs, or nil.
 ---@param name any
@@ -9785,6 +9865,16 @@ function paw.takes.join_pieces(part, from, to) end
 ---@param id any
 function paw.takes.keep(id) end
 
+--- Make each MIDI piece of a comp on a part play its notes whole
+--- (`whole_notes`) where its end meets the next piece of the same comp:
+--- a note that goes across that inner edge stays whole, from the take where
+--- it starts (ADR 0026). At the outer end of a comp, and where the next
+--- piece is not there, a note stops at the end of the piece. A trim of a
+--- piece cuts too: the kernel sets `whole_notes` to false when the end of
+--- a clip moves.
+---@param part any
+function paw.takes.keep_notes_whole(part) end
+
 paw.takes.key_name = paw.keymap.human
 
 --- The number of take lanes that a part shows: the highest number of takes
@@ -9830,7 +9920,8 @@ function paw.takes.peaks(clip, index, n, from, to) end
 --- The takes of a piece of a clip, from beat `from` to `to` of the
 --- timeline: what a cut gives to each side. Sound keeps its entries as they
 --- are (the offset of the piece tells where it is in them). Notes are those
---- of the range, counted from the start of the piece. Nil for a clip
+--- of the range, counted from the start of the piece, each whole: the comp
+--- decides where a note stops (`M.keep_notes_whole`). Nil for a clip
 --- without takes. All notes of a looped clip go with each piece, moved by
 --- `shift` as the notes of the piece are (see `paw.stretch.moved`).
 ---@param c any
@@ -9866,7 +9957,8 @@ function paw.takes.select(id, index) end
 ---@param by any
 function paw.takes.shift(id, by) end
 
---- Show a part's take lanes, or hide them (`on` false).
+--- Show a part's take lanes, or hide them (`on` false). When they hide, a
+--- cursor on one of them moves to the row of the part.
 ---@param part any
 ---@param on any
 function paw.takes.show_lanes(part, on) end
@@ -10229,6 +10321,9 @@ function paw.textbuf.width(s) end
 ---@param force any
 function paw.textbuf.write(buf, force) end
 
+--- The highlight groups made from the palette as it is now.
+function paw.theme.build() end
+
 --- Ticks as a beat, for the API and the kernel.
 ---@param tick any
 function paw.timegrid.beat(tick) end
@@ -10371,6 +10466,14 @@ function paw.ui.frame_ms() end
 --- parameters, and the arrange view shows parts and time.
 ---@param location any
 function paw.ui.go(location) end
+
+--- Take every key and every pasted text until `release_keys`: `grabber(key,
+--- pasted)` gets each one. The extension that calls owns the grabber, and
+--- its unload gives the keys back. A grabber that another extension held
+--- before comes back then. A second call by the same extension replaces its
+--- grabber.
+---@param grabber any
+function paw.ui.grab_keys(grabber) end
 
 --- Close the window of a view, in each tab. The view keeps its place for
 --- the next time. The last window of a tab does not close: it goes on
@@ -10525,10 +10628,24 @@ function paw.ui.place(root, x, y, w, h) end
 ---@param ms any
 function paw.ui.poke(ms) end
 
+--- The prompt that is open (`paw.ui.input`, or the command line), for a
+--- view that draws its own: what it asks, the text before and after the
+--- caret, its candidates and its preview. Nil when no prompt is open.
+function paw.ui.prompt() end
+
 --- Set each group again. Call it after `paw.opt.termcolors` changes.
 function paw.ui.recolour() end
 
 paw.ui.redraw = paw.api.ui_redraw
+
+--- Give the keys back that the calling extension took with `grab_keys`.
+--- The grabber that it took over from comes back. When the extension took
+--- the keys from a prompt, the prompt has them again if it is still open.
+--- If another extension
+--- took the keys after it, that extension keeps them, and the grabber of
+--- the caller goes from under it. Does nothing when the calling extension
+--- holds no grabber.
+function paw.ui.release_keys() end
 
 --- Draw the whole screen. Called by the kernel.
 ---@param buf any
@@ -10638,8 +10755,11 @@ function paw.ui.transport() end
 ---   paw.ui.view("clock", { render = function(self, buf) buf:text(0, 0, os.date()) end })
 --- Optional fields: `focusable` (default true), `on_key(self, key)` for keys
 --- with no mapping, `modal` (each key goes to `on_key`), `on_mouse(self, event)`,
---- `on_show(self)`, `on_hide(self)`. A view is a buffer type with one
---- buffer, with the name of the view or the name from `bufname`.
+--- `on_show(self)`, `on_hide(self)`, and `hide_below`, a number of rows:
+--- on a screen with fewer rows, the view's window gives its rows to the
+--- others of its stack, and the view floats over them when it gets the keys. A
+--- view is a buffer type with one buffer, with the name of the view or the
+--- name from `bufname`.
 --- 
 --- `window_state` names the fields of the view's table that are each
 --- window's own (the cursor, the scroll, the open clip). Then any number of
@@ -10810,10 +10930,6 @@ function paw.ui.keybar.set(view, mode, entries) end
 ---@param lhs any
 function paw.ui.keybar.show(lhs) end
 
---- The undo folder of the project at `path`, or nil when paw keeps none.
----@param path any
-function paw.undofile.dir(path) end
-
 --- An amount with its word, in the plural unless it is 1:
 --- `paw.util.amount(1, "beat")` is "1 beat", `paw.util.amount(0.5, "beat")`
 --- is "0.5 beats".
@@ -10929,45 +11045,6 @@ function paw.vca.of(part) end
 ---@param part any
 ---@param vca any
 function paw.vca.unassign(part, vca) end
-
---- Whether some parts of the arrange view's window have rows of their own.
-function paw.vzoom.any_own() end
-
---- Add the vertical zoom of a view: `zoomer.step(by, opts)` and
---- `zoomer.fit(opts)`, each returning what it did. nil removes it.
----   paw.vzoom.define("notation", { step = function(by) ... return "staff size 5" end,
----     fit = function() ... return "staff size as the option says" end })
----@param view any
----@param zoomer any
-function paw.vzoom.define(view, zoomer) end
-
---- Give back the rows the options say: the focused view's, or `opts.view`'s.
----@param opts any
-function paw.vzoom.fit(opts) end
-
---- Rows per key in the piano roll: 1 at no zoom.
-function paw.vzoom.key_rows() end
-
---- Rows per automation lane shown as a row in the arrange view: 2 at no zoom.
-function paw.vzoom.lane_rows() end
-
---- Rows per part in the arrange view's window, or nil for the option's.
-function paw.vzoom.part_rows() end
-
---- The rows of a part of its own in the arrange view's window, or nil.
----@param id any
-function paw.vzoom.rows_of(id) end
-
---- Make the rows of a view `by` taller (shorter when negative): the
---- focused view's, or `opts.view`'s.
----@param by any
----@param opts any
-function paw.vzoom.step(by, opts) end
-
---- The window of `view` whose zoom is meant: the one being drawn, the
---- focused one, else the one whose state the view has now.
----@param view any
-function paw.vzoom.window(view) end
 
 --- The name of the workspace on the screen, or nil.
 function paw.workspace.current() end
@@ -11209,8 +11286,9 @@ function paw.api.chain_kinds() end
 ---@param by string
 function paw.api.chain_kinds_unload(by) end
 
---- Link a macro to a parameter of a device in its split, with a depth
---- from -1 to 1; no depth removes the link. One undo step.
+--- Link a macro or a modulator to a parameter of a device in its
+--- split, with a depth from -1 to 1; no depth removes the link. One
+--- undo step.
 ---@param owner any
 ---@param source integer
 ---@param device integer
@@ -11218,9 +11296,10 @@ function paw.api.chain_kinds_unload(by) end
 ---@param depth number?
 function paw.api.chain_link(owner, source, device, param, depth) end
 
---- Add a macro to a split, as one undo step. Gives its id.
+--- Add a macro to a split, or (nil) to the root of the chain, as one
+--- undo step. Gives its id.
 ---@param owner any
----@param split integer
+---@param split integer?
 ---@param name string
 function paw.api.chain_macro_add(owner, split, name) end
 
@@ -11239,6 +11318,31 @@ function paw.api.chain_macro_add(owner, split, name) end
 --- loudness is measured only then.
 ---@param owner any
 function paw.api.chain_meters(owner) end
+
+--- Write the links of macros, LFOs and random sources to the parameter
+--- `param` of `device` into its automation lane from beat `from` to
+--- beat `to`, and remove them, as one undo step: each link to the
+--- parameter, or only the link of `source`. The links add to what the
+--- lane plays, and their sum stays in the range of the parameter, as
+--- while the song plays. A follower and a MIDI source move with what
+--- plays, so they are refused, and so is a lane that is off.
+---@param owner any
+---@param device integer
+---@param param string
+---@param from number
+---@param to number
+---@param source integer?
+function paw.api.chain_mod_bake(owner, device, param, from, to, source) end
+
+--- Add a modulator of `kind` to a split, or (nil) to the root of the
+--- chain, as one undo step: `lfo`, `follower`, `midi`, `random`, or
+--- the kind of an extension. `opts` gives its `name` and `values`.
+--- Gives its id.
+---@param owner any
+---@param split integer?
+---@param kind string
+---@param opts any
+function paw.api.chain_modulator_add(owner, split, kind, opts) end
 
 --- Move a node in its chain, as one undo step: `{ before = id }`,
 --- `{ after = id }` or `{ branch = id, index = n }` (from 1).
@@ -11285,6 +11389,14 @@ function paw.api.chain_split_add(owner, kind, to, opts) end
 ---@param device integer
 ---@param from any
 function paw.api.chain_tap(owner, device, from) end
+
+--- The nodes of its chain that a device can take its key from, in the
+--- order that the signal leaves them: with no chain, the devices
+--- before it. `"in"`, the input of the chain, is one too and is not
+--- in the list. Empty for a device that the owner does not have.
+---@param owner any
+---@param device integer
+function paw.api.chain_tap_sources(owner, device) end
 
 --- Take a split away, as one undo step. With `keep` (a branch of it),
 --- that branch takes its place and the devices of the others leave the
@@ -12290,6 +12402,30 @@ function paw.api.midi_test_ports(ports) end
 ---@param event any
 function paw.api.midi_ump(event) end
 
+--- The entries of modifier kinds of extensions that wait to run:
+--- `waiting` in all, and `stale`, those that didn't fit in the time
+--- of the turn before and run in the next.
+function paw.api.modifier_jobs() end
+
+--- Run the built-in modifier kind `kind` with `params` over notes
+--- given as columns: `start`, `length`, `pitch` and `velocity`, one
+--- number for each note. Gives the notes after it as columns, with
+--- `from`: for each note, the place of the note that it comes from.
+--- `paw.notes.quantize`, `humanize` and `arpeggiate` call it, so that
+--- a key and a stack move the notes by one rule.
+---@param kind string
+---@param params any
+---@param columns any
+function paw.api.modifier_run(kind, params, columns) end
+
+--- --- modifiers ---
+--- The entry `entry` of a modifier stack in words, when its kind is
+--- built in: `short` for the label of a clip (`q16`), `long` for `K`
+--- and `:clip.stack` (`quantize 1/16 60%`). Nil for a kind of an
+--- extension, or for values that the kind doesn't take.
+---@param entry any
+function paw.api.modifier_words(entry) end
+
 --- Make a subproject with its master part and no other part, as one
 --- undo step, for example `{ name = "Bridge", length = 32 }`. The length
 --- is in beats, and 32 when you leave it out. Add its parts with
@@ -12379,8 +12515,9 @@ function paw.api.nest_promote(clip) end
 function paw.api.nest_save(opts) end
 
 --- Change a subproject: a table of the entries to change (`name`,
---- `length`, `tempo`, `meter`, `kind`, `meta`), as `nest_get` gives
---- them, or one `key` and its value.
+--- `length`, `tempo`, `meter`, `kind`, `marks`, `regions`,
+--- `key_changes`, `meta`), as `nest_get` gives them, or one `key` and
+--- its value.
 ---@param id integer
 ---@param key any
 ---@param value any
@@ -12451,6 +12588,24 @@ function paw.api.note_off(part, pitch) end
 ---@param velocity number?
 ---@param attr any
 function paw.api.note_on(part, pitch, velocity, attr) end
+
+--- The chords of notes that start at `starts`, by the rule of the
+--- `arpeggiate` modifier: the notes that start within `together`
+--- beats of the first note of a chord. Each chord is a list of places
+--- in `starts`, from 1, in order of start.
+---@param starts number[]
+---@param together number
+function paw.api.notes_chords(starts, together) end
+
+--- Quantize notes given as columns of `start` and `length`, by the
+--- rule of the `quantize` modifier: `opts` has its values (`grid`,
+--- `strength`, `swing`, `lengths`), `offset` (beats to add to a start
+--- to find its place on the grid) and `within` (the length of the
+--- clip that the notes stay inside). An `offset` column gives each
+--- note its own offset. Gives the new starts and lengths.
+---@param columns any
+---@param opts any
+function paw.api.notes_quantize(columns, opts) end
 
 --- Many notes of many clips at once, as one edit, given as lists of the
 --- same length: `{ clip = { 4, 4, 7 }, place = { 1, 2, 1 }, start = { 0, 0.5, 2 } }`.
@@ -12813,7 +12968,7 @@ function paw.api.render_status() end
 
 function paw.api.rpc_clients() end
 
---- Connections on the control socket (crates/paw-core/src/rpc.rs). Push an
+--- Connections on the control socket (crates/paw-core/src/rpc/). Push an
 --- event to one (false when it closed), list them, and tell the terminal
 --- of the input that paw handles now (0 for the terminal of paw). Also
 --- release the terminal of a connection.
@@ -13399,7 +13554,7 @@ function paw.api.view_ranges() end
 
 --- Tell paw which part of the song each window shows: a list of ranges of
 --- beats, each with the parts shown (all parts when `parts` is nil). The
---- stretched clips there bake before the others. paw.derived sends this
+--- stretched clips there bake before the others. The runtime sends this
 --- after each frame.
 ---@param ranges any
 function paw.api.view_ranges_set(ranges) end

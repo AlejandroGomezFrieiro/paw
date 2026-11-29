@@ -28,7 +28,18 @@
 -- parts show them is kept for the session, like open automation lanes,
 -- not in the project.
 --
---   :take.lanes           -- show or hide the take lanes of the cursor's part
+--   :take.lanes, zt       -- show or hide the take lanes of the cursor's part
+--   za                    -- the same on a clip with takes in no fold; on a take lane, hide them
+--   j k                   -- go onto a take lane and off it, as onto other rows
+--   ] [ on a take lane    -- the next take plays the piece under the cursor, the one before
+--   \c on a take lane     -- the take of the lane plays over the selection, or in the piece
+--   :take.comp 2          -- the same with take 2
+--   K                     -- the take that plays, its seed and the pieces of the comp
+--
+-- A MIDI note that goes across an inner edge of a comp, where a piece
+-- meets the next piece of the same comp, plays whole from the take where
+-- it starts (`M.keep_notes_whole`, `whole_notes`). The outer ends of a
+-- comp and a trim cut it.
 --
 -- Where they are kept: `clip.meta.takes = { active, origin, list }`. The
 -- playing take is the clip's own content and its entry holds only a name;
@@ -381,7 +392,8 @@ end
 --- The takes of a piece of a clip, from beat `from` to `to` of the
 --- timeline: what a cut gives to each side. Sound keeps its entries as they
 --- are (the offset of the piece tells where it is in them). Notes are those
---- of the range, counted from the start of the piece. Nil for a clip
+--- of the range, counted from the start of the piece, each whole: the comp
+--- decides where a note stops (`M.keep_notes_whole`). Nil for a clip
 --- without takes. All notes of a looped clip go with each piece, moved by
 --- `shift` as the notes of the piece are (see `paw.stretch.moved`).
 function M.piece(c: types.Clip, from: number, to: number, shift?: number): Takes
@@ -409,7 +421,6 @@ function M.piece(c: types.Clip, from: number, to: number, shift?: number): Takes
         elseif n.start >= a - EPS and n.start < b - EPS then
           local note = copy(n)
           note.start = n.start - a
-          note.length = c.whole_notes and n.length or math.min(n.length, b - n.start)
           e.notes[#e.notes + 1] = note
         end
       end
@@ -724,7 +735,6 @@ local function continues(a: types.Clip, b: types.Clip): boolean
     or a.loop ~= b.loop
     or a.loop_length ~= b.loop_length
     or a.formants ~= b.formants
-    or (a.whole_notes or false) ~= (b.whole_notes or false)
   then
     return false
   end
@@ -848,16 +858,39 @@ function M.join_pieces(part: integer, from: number, to: number): integer
   return joins
 end
 
---- Make the MIDI clips with takes of a part from beat `from` to `to`,
---- and those that touch either end, play their notes whole
---- (`whole_notes`): then a note that goes across a comp boundary stays
---- whole, from the take where it starts (ADR 0026). A cut of such a clip
---- keeps the notes whole too (paw/edit.tl).
-local function keep_notes_whole(part: integer, from: number, to: number)
-  for _, c in ipairs(api.clip_list(part)) do
-    local touches = c.start <= to + EPS and c.start + c.length >= from - EPS
-    if touches and c.kind == "midi" and not c.whole_notes and M.of(c) then
-      api.clip_set(c.id, {whole_notes = true})
+--- True if clips `a` and `b` are pieces of one comp: both have takes, the
+--- same number of them, with the same names.
+local function same_comp(a: types.Clip, b: types.Clip): boolean
+  local ta, tb = M.of(a), M.of(b)
+  if not (ta and tb) or #ta.list ~= #tb.list then
+    return false
+  end
+  for i, entry in ipairs(ta.list) do
+    if entry.name ~= tb.list[i].name then
+      return false
+    end
+  end
+  return true
+end
+
+--- Make each MIDI piece of a comp on a part play its notes whole
+--- (`whole_notes`) where its end meets the next piece of the same comp:
+--- a note that goes across that inner edge stays whole, from the take where
+--- it starts (ADR 0026). At the outer end of a comp, and where the next
+--- piece is not there, a note stops at the end of the piece. A trim of a
+--- piece cuts too: the kernel sets `whole_notes` to false when the end of
+--- a clip moves.
+function M.keep_notes_whole(part: integer)
+  local list = api.clip_list(part)
+  for _, c in ipairs(list) do
+    if c.kind == "midi" and M.of(c) then
+      local finish, inner = c.start + c.length, false
+      for _, next_piece in ipairs(list) do
+        inner = inner or (math.abs(next_piece.start - finish) < EPS and same_comp(c, next_piece))
+      end
+      if (c.whole_notes or false) ~= inner then
+        api.clip_set(c.id, {whole_notes = inner})
+      end
     end
   end
 end
@@ -904,7 +937,6 @@ function M.comp(part: integer, take: integer, from: number, to: number): integer
   if not some then
     return 0
   end
-  keep_notes_whole(part, from, to)
   cut(from)
   cut(to)
   local n = 0
@@ -916,6 +948,7 @@ function M.comp(part: integer, take: integer, from: number, to: number): integer
   end
   name_pieces(part)
   M.join_pieces(part, from, to)
+  M.keep_notes_whole(part)
   return n
 end
 
@@ -937,10 +970,10 @@ function M.choose_at(part: integer, take: number, beat: number): types.Clip
   if not c then
     return nil
   end
-  keep_notes_whole(part, c.start, c.start + c.length)
   M.select(c.id, math.floor(take))
   name_pieces(part)
   M.join_pieces(part, c.start, c.start + c.length)
+  M.keep_notes_whole(part)
   return c
 end
 
@@ -1085,9 +1118,14 @@ function M.lanes_shown(part: PartRef): boolean
   return lanes_open[id_of(part)] == true
 end
 
---- Show a part's take lanes, or hide them (`on` false).
+--- Show a part's take lanes, or hide them (`on` false). When they hide, a
+--- cursor on one of them moves to the row of the part.
 function M.show_lanes(part: PartRef, on?: boolean)
-  lanes_open[id_of(part)] = on ~= false or nil
+  local id = id_of(part)
+  if on == false and paw.cursor.part_id() == id and paw.cursor.take() then
+    paw.cursor.set_part(id)
+  end
+  lanes_open[id] = on ~= false or nil
   save_lanes()
 end
 
@@ -1199,7 +1237,6 @@ function M.fold_at_cursor(): boolean
   end
   if paw.cursor.take() then
     M.show_lanes(part, false)
-    paw.cursor.set_part(part)
     paw.notify("take lanes folded")
     return true
   end
@@ -1246,8 +1283,7 @@ function M.describe(clip: types.Clip, row?: integer): {string}
   lines[#lines + 1] = seed and string.format("seed %d", seed) or "no seed: a recorded take"
   local pieces: {types.Clip} = {}
   for _, c in ipairs(api.clip_list(clip.part)) do
-    local other = M.of(c)
-    if other and #other.list == #takes.list and other.list[1].name == takes.list[1].name then
+    if same_comp(c, clip) then
       pieces[#pieces + 1] = c
     end
   end

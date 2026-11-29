@@ -474,6 +474,18 @@ impl Document {
         })
     }
 
+    /// A trim cuts: clip `id`, whose end was at beat `end_before`, plays
+    /// its notes whole no more if its end moved. Its end is then no inner
+    /// edge of a comp (ADR 0026, `Clip::whole_notes`).
+    pub(crate) fn trim_cuts_notes(&mut self, id: Id, end_before: f64) -> Result<()> {
+        const SAME_BEAT: f64 = 1e-9;
+        let moved = self
+            .project
+            .clip(id)
+            .is_some_and(|c| c.whole_notes && (c.start + c.length - end_before).abs() > SAME_BEAT);
+        if moved { self.clip_set(id, ClipChange::WholeNotes(false)) } else { Ok(()) }
+    }
+
     /// Make every clip that refers to a file outside the project the
     /// project's own (`:collect`): the next save writes their files into
     /// its folder. Returns how many. `is_file` says whether a clip's file
@@ -666,7 +678,8 @@ patch! {
         #[schemars(with = "Option<Vec<crate::session::WarpView>>")]
         "warp" warp: Vec<WarpMarker> => Warp default,
         /// A MIDI clip plays each note that starts in it to its end, also
-        /// past the end of the clip.
+        /// past the end of the clip: its end is an inner edge of a comp.
+        /// A change of the length that moves the end sets it to false.
         "whole_notes" whole_notes: bool => WholeNotes value,
     }
 }

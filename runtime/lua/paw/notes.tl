@@ -65,6 +65,9 @@ local function copy(note: types.Note): types.Note
   return out as types.Note
 end
 
+--- Beats under which a start counts as on an edge of a clip.
+local EDGE = 1e-9
+
 --- The options of `quantize` as the kernel takes them: the values given.
 local function quantize_options(opts: M.QuantizeOptions): types.Meta
   return {
@@ -112,6 +115,28 @@ function M.quantize(notes: {types.Note}, opts?: M.QuantizeOptions): {types.Note}
     local n = copy(note)
     n.start, n.length = placed.start[i], placed.length[i]
     out[i] = n
+  end
+  return out
+end
+
+--- The notes of a MIDI clip as the clip plays them, with starts counted
+--- from the start of the clip. A note that starts before the clip, or at
+--- its end or later, is left out. A note that goes past the end of the clip
+--- stops there, unless the clip plays its notes whole (`whole_notes`, which
+--- the inner edge of a comp has). Playback, MIDI export and notation all
+--- read a clip this way.
+---
+---   local played = paw.notes.as_played(clip:notes(), clip:get())
+function M.as_played(notes: {types.Note}, clip: types.Clip): {types.Note}
+  local out: {types.Note} = {}
+  for _, note in ipairs(notes) do
+    if note.start >= -EDGE and note.start < clip.length - EDGE then
+      local n = copy(note)
+      if not clip.whole_notes then
+        n.length = math.min(note.length, clip.length - note.start)
+      end
+      out[#out + 1] = n
+    end
   end
   return out
 end
