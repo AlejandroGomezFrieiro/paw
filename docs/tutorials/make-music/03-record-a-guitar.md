@@ -79,7 +79,7 @@ take.
    - Two lanes show below the guitar part, one for each take. The take
      that plays is bright.
 2. Press `0` and `W` to put the cursor on bar 2.
-3. Press `v` to start a selection, and `W` to select bar 2.
+3. Press `v` to start a selection, and `ib` to select bar 2.
 4. Type `:take 1` and press Enter.
    - The command line starts with `:'<,'>`, which is the selection. paw
      cuts the clip at bar 2, and take 1 plays there.

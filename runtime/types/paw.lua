@@ -5146,10 +5146,12 @@ function paw.keymap.search(text, dir) end
 function paw.keymap.search_next(dir, n) end
 
 --- The region selected in the focused view, or nil outside visual mode. It
---- goes from the cursor to the start of the selection. Both ends are
---- included when the view tells the size of the item under the cursor
---- (`grid.extent`). A selection that did not grow covers the cell of the
---- cursor (`grid.cell`), or one grid step.
+--- goes from the cursor to the start of the selection. The cell of the
+--- later end is included, as Vim includes the character under the cursor:
+--- the region ends at the end of that cell (`grid.cell`), or one grid step
+--- later. When the view tells the size of the item there (`grid.extent`),
+--- the region ends at the later of the two. A text object that the cursor
+--- has not left ends the region where the object ends.
 --- While a command runs with `:'<,'>`, it is the selection that the command names.
 function paw.keymap.selection() end
 
@@ -5163,7 +5165,10 @@ function paw.keymap.selection() end
 --- `desc`. `motion = true` is for a mapping that only moves the cursor.
 --- Such a mapping also works in visual mode and after an operator.
 --- 
---- `linewise = true` is for a motion across rows. `jump = true` keeps the
+--- `linewise = true` is for a motion across rows. `inclusive = true` is for
+--- a motion that lands on the last cell of a thing (`e`): an operator then
+--- takes that cell in. The motion can tell where the thing ends exactly
+--- with `paw.keymap.reach = { at = beat, to = beat }`. `jump = true` keeps the
 --- position of the cursor for `<C-o>`. With `repeatable = false`, `.` does
 --- not repeat the mapping. `nowait = true` makes a key that also starts
 --- longer mappings run at once, without the wait for more keys.

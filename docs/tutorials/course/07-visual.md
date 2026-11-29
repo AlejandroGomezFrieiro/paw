@@ -24,7 +24,7 @@ In visual mode, the motions extend the selection, and `o` goes to its other end.
 
 The tutor opens a practice project for the lesson, and it checks each step when you do it.
 
-1. Press `v` to start a selection, and the status line shows VISUAL. Then press `W` to extend the selection over the first bar.
+1. Press `v` to start a selection, and the status line shows VISUAL. Then press `3l` to extend the selection over the four beats of the first bar. The selection includes the beat under the cursor, as Vim includes the character under it.
    - ✓ The first bar of Drums is selected.
 2. `j` extends the selection down to the next part. Press `j`.
    - ✓ The first bar of Drums and Bass is selected.

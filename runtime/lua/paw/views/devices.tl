@@ -713,7 +713,7 @@ function view:targets(reg: contracts.Region): {integer}
       take(id)
     end
   elseif reg.kind == "block" then
-    local first, last = reg.c0, reg.unstretched and reg.c0 or reg.c1
+    local first, last = reg.c0, math.max(reg.c0, reg.c1 - 1)
     for r = r0, r1 do
       local place = tree.places[stops[r]]
       if place and place.index and place.index >= first and place.index <= last then
@@ -894,7 +894,7 @@ end
 --- What a selection takes, in words: `3 nodes`, `2 branches`, `3 x 1 block`.
 local function selection_words(self: Devices, reg: contracts.Region, ids: {integer}): string
   if reg.kind == "block" then
-    local columns = math.tointeger((reg.unstretched and reg.c0 or reg.c1) - reg.c0 + 1)
+    local columns = math.tointeger(math.max(1, reg.c1 - reg.c0))
     local rows: {integer: boolean} = {}
     local n = 0
     for _, id in ipairs(ids) do

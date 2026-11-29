@@ -688,7 +688,7 @@ test("guide: loop a part of the song while you work", function()
   keys("gl2ib")
   eq(loop(), "16-24 true", "gl2ib two bars")
   paw.cursor.set_beat(0)
-  keys("vllllgl")
+  keys("vlllgl")
   keys("<Esc>")
   eq(loop(), "0-4 true", "a range in visual mode")
   paw.markers.add(8, "Chorus", { length = 8 })
@@ -699,7 +699,7 @@ test("guide: loop a part of the song while you work", function()
   keys(":region Bridge<CR>")
   eq(paw.markers.region("Bridge").beat, 24, ":region makes a region over the loop")
   paw.cursor.set_beat(40)
-  keys("vllll<Space>rn")
+  keys("vlll<Space>rn")
   keys("Outro<CR>")
   local outro = paw.markers.region("Outro")
   eq(
@@ -747,7 +747,7 @@ test("looping: v then gl sets the loop and says so; :loop works; the ruler and t
   local function said() return paw.ui.messages[#paw.ui.messages].text end
   -- Bars 5 to 8 are beats 16 to 32.
   paw.cursor.set_beat(16)
-  keys("v4W")
+  keys("v4ib")
   keys("gl")
   eq(loop(), "16-32 true", "v over bars 5 to 8, gl: the loop is bars 5 to 8 and on")
   eq(said(), "loop: bars 5 to 8, on", "and the message says so")
@@ -792,7 +792,7 @@ test("looping: v then gl sets the loop and says so; :loop works; the ruler and t
   paw.cursor.set_beat(8)
   tr.loop_enabled = false
   paw.cursor.set_beat(8)
-  keys("v4W<Esc>:'<,'>loop<CR>")
+  keys("v4ib<Esc>:'<,'>loop<CR>")
   eq(loop(), "8-24 true", ":'<,'>loop loops the selection")
   tr.loop_enabled = false
 end)
@@ -1423,7 +1423,7 @@ test("guide: work on a section in another meter", function()
   eq(meter(64) .. " " .. meter(88), "6/8 4/4", "bars 17 to 24 are in 6/8")
 
   -- Make a region over the section.
-  keys("17|v8W<Space>rn")
+  keys("17|v8ib<Space>rn")
   keys("Bridge<CR>")
   local bridge = paw.markers.region("Bridge")
   eq(bridge and bridge.beat .. "+" .. bridge.length, "64+24", "the region is eight bars of 6/8")

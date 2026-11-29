@@ -733,14 +733,36 @@ function view:to_event(dir, count)
   end
 end
 
---- To the end of the note under the cursor, or of the next to end.
+--- To the last cell of the note under the cursor, or of the next to end:
+--- its end less one entry step, or its start when it is shorter. Gives where
+--- that note ends (the latest end of the notes that share the cell), or nil
+--- when no note has its last cell at the cursor or after it.
 function view:to_event_end()
-  local best
-  for _, ev in ipairs(model.events(self:layout())) do
-    local finish = ev.start + ev.length
-    if ev.kind == "note" and finish > self.beat + EPS and (not best or finish < best) then best = finish end
+  local step = self:entry_length()
+  local best, finish
+  local function take(last, ends)
+    if not best or last < best - EPS then
+      best, finish = last, ends
+    elseif last < best + EPS then
+      finish = math.max(finish, ends)
+    end
   end
-  if best then self:set(nil, best) end
+  for _, ev in ipairs(model.events(self:layout())) do
+    local ends = ev.start + ev.length
+    local last = math.max(ev.start, ends - step)
+    if ev.kind == "note" and last > self.beat + EPS then take(last, ends) end
+  end
+  if best then
+    self:set(nil, best)
+    return finish
+  end
+  for _, ev in ipairs(model.events(self:layout())) do
+    local ends = ev.start + ev.length
+    if ev.kind == "note" and math.abs(math.max(ev.start, ends - step) - self.beat) < EPS then
+      finish = math.max(finish or 0, ends)
+    end
+  end
+  return finish
 end
 
 function view:to_bar(n)

@@ -110,7 +110,7 @@ test("a buffer type has a cursor per window, keys, motions, text objects and ope
   keys("v]tg!")
   eq(#heard, 2, "visual mode works through its grid")
   eq(heard[2].region.c0, 8, "from where it started")
-  eq(heard[2].region.c1, 12, "to where the motion went")
+  eq(heard[2].region.c1, 13, "to the end of the cell where the motion went")
   eq(win.state.col, 8, "and the cursor goes to the start, as after any operator")
   keys("K")
   eq(T.hover_text():find("at 8", 1, true) ~= nil, true, "K says what describe says: " .. T.hover_text())

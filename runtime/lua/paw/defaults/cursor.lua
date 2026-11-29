@@ -67,10 +67,44 @@ command("cursor.prev_clip", function(ctx)
   local to = motion.object(list, -1, ctx.count or 1)
   if to then cursor.set_tick(to) end
 end, { desc = "Start of the clip under the cursor, or of the one before" })
+--- The last cell of each clip on the cursor's part, with where the clip
+--- ends: the line before its end, or its start when it is shorter than a step.
+local function clip_last_cells()
+  local part, out = cursor.part(), {}
+  for _, c in ipairs(part and api.clip_list(part.id) or {}) do
+    local start, finish = timegrid.tick(c.start), timegrid.tick(c.start + c.length)
+    out[#out + 1] = { at = math.max(start, motion.grid(-1, 1, finish)), to = finish }
+  end
+  return out
+end
+local function reach(to) paw.keymap.reach = { at = cursor.beat, to = timegrid.beat(to) } end
 command("cursor.clip_end", function(ctx)
-  local to = motion.object(clip_edges("end"), 1, ctx.count or 1)
-  if to then cursor.set_tick(to) end
-end, { desc = "End of the clip under the cursor, or of the next one" })
+  local cells, ticks = clip_last_cells(), {}
+  for i, cell in ipairs(cells) do
+    ticks[i] = cell.at
+  end
+  local to = motion.object(ticks, 1, ctx.count or 1)
+  to = to or cursor.tick
+  local finish
+  for _, cell in ipairs(cells) do
+    if cell.at == to then finish = math.max(finish or 0, cell.to) end
+  end
+  if not finish then return end
+  cursor.set_tick(to)
+  reach(finish)
+end, { desc = "The last cell of the clip under the cursor, or of the next one" })
+command("cursor.bar_end", function(ctx)
+  local function last_of(bar) return motion.grid(-1, 1, timegrid.tick(paw.time.bar_start(bar + 1))) end
+  local at = cursor.tick
+  for _ = 1, ctx.count or 1 do
+    local bar = paw.time.bar_of(timegrid.beat(at))
+    local to = last_of(bar)
+    if to <= at then to = last_of(bar + 1) end
+    at = to
+  end
+  cursor.set_tick(at)
+  reach(timegrid.tick(paw.time.bar_start(paw.time.bar_of(cursor.beat) + 1)))
+end, { desc = "The last cell of the bar" })
 command("cursor.bar", function(ctx)
   -- In a scope with time, its own bars: bar 1 is where it starts.
   cursor.set_beat(paw.time.bar_start(paw.scope.song_bar(ctx.count or tonumber(ctx.args[1]) or 1)))

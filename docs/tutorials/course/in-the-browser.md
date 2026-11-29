@@ -291,7 +291,7 @@ Visual mode lets you see the items before you change them, because it changes th
 
 <span data-paw-open='{"lesson":7,"keys":"&lt;Esc&gt;"}' data-paw-label='Open lesson 7 in paw'></span>
 
-1. Press `v` to start a selection, and the status line shows VISUAL. Then press `W` to extend the selection over the first bar. <span data-paw-keys='["v",400,"W"]' data-paw-state='{"lesson":7,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
+1. Press `v` to start a selection, and the status line shows VISUAL. Then press `3l` to extend the selection over the four beats of the first bar. The selection includes the beat under the cursor, as Vim includes the character under it. <span data-paw-keys='["v",400,"3l"]' data-paw-state='{"lesson":7,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ The first bar of Drums is selected.
 2. `j` extends the selection down to the next part. Press `j`. <span data-paw-keys='["j"]' data-paw-state='{"lesson":7,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ The first bar of Drums and Bass is selected.

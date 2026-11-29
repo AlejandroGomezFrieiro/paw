@@ -1204,7 +1204,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.keymap.scopes()`: Where paw finds mappings, first to last. First comes the part of the focused view that has the cursor, if the view has such parts (`view:subscope()`). For example, "arrange.lane" on an automation lane row, or a list of parts, the first part first. Then comes the view, then all views.
 - `paw.keymap.search(text, dir)`: Search the focused view for `text`, forward (`dir` 1) or back (-1).
 - `paw.keymap.search_next(dir, n)`: Move to the next (`dir` 1) or previous (-1) thing in the focused view that matches the last search. Views say what matches through `grid.search`.
-- `paw.keymap.selection()`: The region selected in the focused view, or nil outside visual mode. It goes from the cursor to the start of the selection. Both ends are included when the view tells the size of the item under the cursor (`grid.extent`). A selection that did not grow covers the cell of the cursor (`grid.cell`), or one grid step. While a command runs with `:'<,'>`, it is the selection that the command names.
+- `paw.keymap.selection()`: The region selected in the focused view, or nil outside visual mode. It goes from the cursor to the start of the selection. The cell of the later end is included, as Vim includes the character under the cursor: the region ends at the end of that cell (`grid.cell`), or one grid step later. When the view tells the size of the item there (`grid.extent`), the region ends at the later of the two. A text object that the cursor has not left ends the region where the object ends. While a command runs with `:'<,'>`, it is the selection that the command names.
 - `paw.keymap.set(lhs, rhs, opts)`: Map keys.
 
   ```lua
@@ -1216,7 +1216,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
   The options are `mode` (one mode or a list, default "n"), `view` and `desc`. `motion = true` is for a mapping that only moves the cursor. Such a mapping also works in visual mode and after an operator.
 
-  `linewise = true` is for a motion across rows. `jump = true` keeps the position of the cursor for `<C-o>`. With `repeatable = false`, `.` does not repeat the mapping. `nowait = true` makes a key that also starts longer mappings run at once, without the wait for more keys.
+  `linewise = true` is for a motion across rows. `inclusive = true` is for a motion that lands on the last cell of a thing (`e`): an operator then takes that cell in. The motion can tell where the thing ends exactly with `paw.keymap.reach = { at = beat, to = beat }`. `jump = true` keeps the position of the cursor for `<C-o>`. With `repeatable = false`, `.` does not repeat the mapping. `nowait = true` makes a key that also starts longer mappings run at once, without the wait for more keys.
 
   Each key with `role` "second+" or "second-" (the `[` and `]` of a view) does so. The same key again is a second press. Another key soon after it that makes a longer mapping (`]g`, `]q`) takes back its change and runs that mapping. On a selection, the selection opens again for that mapping.
 - `paw.keymap.set_mode(mode)`: Change mode. When visual mode stops, the selection closes. `gv` opens it again.
