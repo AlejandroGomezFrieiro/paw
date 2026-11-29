@@ -73,6 +73,9 @@ pub(crate) struct ChainEdit {
 pub(crate) struct ChainApplied {
     /// True when the chain changed.
     pub applied: bool,
+    /// True when paw refused the text: it has an error, the `rev` of an
+    /// older chain, or a change that paw cannot make. Nothing changed.
+    pub refused: bool,
     /// Each change, in words: `added compressor #24`, `changed #5 ratio 4 to 6`.
     pub changes: Vec<String>,
     /// The diagnostics of the text. An error stops the apply.
@@ -218,6 +221,7 @@ impl Session {
         let rev_now = rev_of(&now).unwrap_or_default();
         let mut report = ChainApplied {
             applied: false,
+            refused: true,
             changes: Vec::new(),
             diagnostics: diagnostics(text, &parsed.diagnostics),
             stale: false,
@@ -258,6 +262,7 @@ impl Session {
                 return Ok(report);
             }
         };
+        report.refused = false;
         report.changes.clone_from(&plan.changes);
         if plan.changes.is_empty() {
             report.message = "the text is the chain: nothing changed".into();

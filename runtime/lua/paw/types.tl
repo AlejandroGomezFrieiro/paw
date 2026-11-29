@@ -711,6 +711,9 @@ local record types
     diagnostics: {ChainDiagnostic}
     --- What the apply did, or why it changed nothing, in one line.
     message: string
+    --- True when paw refused the text: it has an error, the `rev` of an
+    --- older chain, or a change that paw cannot make. Nothing changed.
+    refused: boolean
     --- The `rev` of the chain after the apply.
     rev: string
     --- The text names a `rev` that is not the chain now: someone changed

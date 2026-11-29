@@ -54,6 +54,10 @@
         "description": "What the apply did, or why it changed nothing, in one line.",
         "type": "string"
       },
+      "refused": {
+        "description": "True when paw refused the text: it has an error, the `rev` of an\nolder chain, or a change that paw cannot make. Nothing changed.",
+        "type": "boolean"
+      },
       "rev": {
         "description": "The `rev` of the chain after the apply.",
         "type": "string"
@@ -65,6 +69,7 @@
     },
     "required": [
       "applied",
+      "refused",
       "changes",
       "diagnostics",
       "stale",
@@ -317,6 +322,15 @@
       "bent": {
         "type": [
           "boolean",
+          "null"
+        ]
+      },
+      "comp": {
+        "description": "The comp that a MIDI clip is a piece of.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
           "null"
         ]
       },
@@ -623,6 +637,15 @@
     "additionalProperties": false,
     "description": "What `paw.api.clip_set` changes in a clip: each field as `clip_get`\ngives it, and what is left out stays. Nil clears a field that has a\ndefault (`clip_set(id, \"loop_length\", nil)`), and is refused for the\nothers.",
     "properties": {
+      "comp": {
+        "description": "The comp that a MIDI clip is a piece of: the id of the clip that\nthe comp cut. Nil for a clip of no comp.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "fade_in": {
         "description": "Beats an audio clip fades in over.",
         "format": "double",

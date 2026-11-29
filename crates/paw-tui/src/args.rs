@@ -65,6 +65,84 @@ pub(crate) enum ChainCommand {
     /// Print paw's schema of the chain language as JSON: each kind of
     /// device (built-in, plugins and Lua devices), split and modulator
     Schema(Box<ChainSchema>),
+    /// Print the chain of a part of a project as text, with its `rev`
+    Print(Box<ChainPrint>),
+    /// Find the errors of a chain file: the parse and the check against
+    /// paw's schema
+    Check(Box<ChainFile>),
+    /// Find the errors, warnings and hints of a chain file, the lints of
+    /// your extensions too
+    Lint(Box<ChainFile>),
+    /// Print a chain file in its one layout
+    Fmt(Box<ChainFmt>),
+    /// Apply a chain file to a part of a project as one undo step, and
+    /// save the project
+    Apply(Box<ChainApply>),
+}
+
+/// The options of `paw chain` that start the kernel: they decide the
+/// kinds of device and the lints of your extensions.
+#[derive(Args, Debug)]
+pub(crate) struct ChainKernel {
+    /// Skip your configuration and extensions
+    #[arg(long)]
+    pub clean: bool,
+    /// Skip the scan of the plugins of the machine
+    #[arg(long)]
+    pub no_plugins: bool,
+    /// Configuration directory (default: ~/.config/paw)
+    #[arg(long, value_name = "DIR")]
+    pub config: Option<PathBuf>,
+    /// Give the diagnostics and results as JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// `paw chain check|lint FILE`: a file of the chain language, `-` for the
+/// standard input.
+#[derive(Args, Debug)]
+pub(crate) struct ChainFile {
+    pub file: PathBuf,
+    #[command(flatten)]
+    pub kernel: ChainKernel,
+}
+
+/// `paw chain fmt FILE [--check]`.
+#[derive(Args, Debug)]
+pub(crate) struct ChainFmt {
+    pub file: PathBuf,
+    /// Print nothing, and fail when the file is not in its layout
+    #[arg(long)]
+    pub check: bool,
+    #[command(flatten)]
+    pub kernel: ChainKernel,
+}
+
+/// `paw chain print PROJECT PART`.
+#[derive(Args, Debug)]
+pub(crate) struct ChainPrint {
+    pub project: PathBuf,
+    /// The name of the part, or its number from 1
+    pub part: String,
+    #[command(flatten)]
+    pub kernel: ChainKernel,
+}
+
+/// `paw chain apply PROJECT PART FILE [--dry-run] [--force]`.
+#[derive(Args, Debug)]
+pub(crate) struct ChainApply {
+    pub project: PathBuf,
+    /// The name of the part, or its number from 1
+    pub part: String,
+    pub file: PathBuf,
+    /// Say what would change, and change nothing
+    #[arg(long)]
+    pub dry_run: bool,
+    /// Apply even when the part changed after the file was printed
+    #[arg(long)]
+    pub force: bool,
+    #[command(flatten)]
+    pub kernel: ChainKernel,
 }
 
 /// `paw chain schema [options]`: the options of `paw` that decide the

@@ -20,6 +20,13 @@ language, which needs nothing else of paw.
 | `paw doctor [options]` | Checks the audio, MIDI, plugins and environment, and prints a report. |
 | `paw clip cat <file.midi2>` | Prints a MIDI 2.0 clip file as text, one note to a line. Git uses it to show the changes of project folders. |
 | `paw chain schema [options]` | Prints paw's schema of the [chain language](chain-language.md) as JSON: the kinds of stream and the nodes of a part, each kind of device that paw has after it starts, with your plugins and the Lua devices of your extensions, and each kind of split and modulator. `--clean` leaves out your extensions, and `--no-plugins` leaves out your plugins. The [schema format](chain-schema.md) gives each field. |
+| `paw chain check <file>` | Prints each error of a chain file: a line that does not parse, or a kind, a parameter or a value that paw's schema does not take. It ends with code 1 when the file has an error. `-` reads the standard input. |
+| `paw chain lint <file>` | Prints each error, warning and hint of a chain file, with the [lints](chain-language.md#lints) of paw and of your extensions. It ends with code 1 when the file has an error or a warning. |
+| `paw chain fmt <file> [--check]` | Prints the file in its one layout. With `--check`, it prints nothing and ends with code 1 when the file is not in that layout. |
+| `paw chain print <project> <part>` | Prints the chain of a part as text: each device with its id, and the `rev` of the chain in the header. The part is its name or its number from 1. |
+| `paw chain apply <project> <part> <file> [--dry-run] [--force]` | Applies a chain file to a part as one undo step, saves the project, and prints each change, such as `changed #5 ratio 4 to 6`. A file with an error changes nothing. A file printed before the chain changed again (its `rev` is old) changes nothing unless you give `--force`. `--dry-run` prints what would change and changes nothing. |
+
+Each verb of `paw chain` takes `--clean`, `--no-plugins`, `--config <dir>` and `--json`. With `--json`, it prints its result as one JSON object. For `check`, `lint` and `fmt`, the object has `diagnostics`: each one has `line`, `column`, `end_line`, `end_column`, `code`, `severity`, `message` and, when the lint has one, a `fix` with its `title` and `edits`. For `apply`, the object has `applied`, `refused`, `stale`, `changes`, `diagnostics`, `rev` and `message`.
 
 | Option | Effect |
 | --- | --- |
