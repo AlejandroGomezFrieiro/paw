@@ -99,8 +99,10 @@ impl ViewRange {
     }
 }
 
-/// Who makes a stretch: a new version of the stretch is a new entry.
-const TOOL: &str = "paw.stretch/1";
+/// Who makes a stretch: a new version of the stretch is a new entry. Raise
+/// it when `stretch.rs` makes other sound from the same job, so that no
+/// version that an older stretch made plays again.
+const TOOL: &str = "paw.stretch/2";
 
 /// The name of the sound in its cache entry (`DiskStore` files).
 const SOUND: &str = "sound";

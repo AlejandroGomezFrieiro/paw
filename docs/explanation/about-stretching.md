@@ -13,16 +13,24 @@ and fields, see [Stretched and repeating clips](../reference/stretch.md).
 paw has two methods, both written for paw in Rust
 (`crates/paw-core/src/stretch.rs`):
 
-- `tonal` is a phase vocoder with identity phase lock, and it starts its
-  phases again at each onset. It is good for held and melodic sound, at any
-  ratio.
+- `tonal` is a phase vocoder with identity phase lock. It is good for held
+  and melodic sound, at any ratio. A phase vocoder by itself smears an
+  attack over its window of about 46 ms, and puts part of it early. So
+  around each onset, for one window on each side, `tonal` doesn't stretch
+  at all, and it starts its phases again from the file's. The sound
+  around the onset takes up that part of the stretch. The attack then
+  lands on its sample, complete, with no echo before it.
 - `percussive` overlaps pieces of the file at their own speed (WSOLA). It
   puts each piece where it best continues the last piece, and it plays each
   onset one time, complete, at its position. It is good for drums and
-  speech, where a phase vocoder smears the attacks.
+  speech, where onsets are too close together for `tonal` to keep each one.
 
 The default, `auto`, selects `percussive` for a sound with two or more
-onsets each second. Both methods keep the two channels as one stereo image.
+onsets each second, and for a sound that is mostly clicks or noise and has
+no clear tone. It measures that with the spectral flatness, which is near
+0 for a tone or a chord and near 1 for noise. Otherwise it selects `tonal`,
+which also keeps the onsets that the sound has. Both methods keep the two
+channels as one stereo image.
 
 ## Formants
 

@@ -96,6 +96,20 @@ impl Warp {
         )
     }
 
+    /// How fast it goes at the fastest anywhere from `a` to `b`.
+    pub(crate) fn fastest_between(&self, a: f64, b: f64) -> f64 {
+        let p = &self.points;
+        let outer = [
+            (a < p[0].0).then_some(self.before),
+            (b >= p[p.len() - 1].0).then_some(self.after),
+        ];
+        let inner = p
+            .windows(2)
+            .filter(|w| w[1].0 > a && w[0].0 < b)
+            .map(|w| (w[1].1 - w[0].1) / (w[1].0 - w[0].0));
+        outer.into_iter().flatten().chain(inner).fold(0.0, f64::max)
+    }
+
     /// The ratio it goes at throughout, from 0 to 0, if it is even.
     pub(crate) fn ratio(&self) -> Option<f64> {
         let even =

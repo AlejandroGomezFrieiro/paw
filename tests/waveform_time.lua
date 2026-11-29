@@ -122,10 +122,10 @@ local function first_cell(name)
 end
 
 --- The cases: where the clip starts, its offset into the file in seconds,
---- its stretch, a change of tempo inside it, and the zoom. `seconds` is the
---- time of the click from the song's start, worked out by hand at 120
---- beats a minute. A stretched clip is stretched in the percussive mode,
---- which keeps an onset at its time to the sample.
+--- its stretch and the mode of its stretch, a change of tempo inside it,
+--- and the zoom. `seconds` is the time of the click from the song's start,
+--- worked out by hand at 120 beats a minute. Each mode of stretch keeps an
+--- onset at its time to the sample.
 local CASES = {
   { what = "an offset into the file", start = 1, offset = 0.1, zoom = 8, seconds = 0.5 + CLICK / RATE - 0.1 },
   {
@@ -143,11 +143,30 @@ local CASES = {
     seconds = 0.525 + CLICK / RATE - 0.0137,
   },
   {
-    what = "a stretched clip",
+    what = "a clip stretched in the percussive mode",
     start = 1.05,
     offset = 0.0137,
     zoom = 8,
     stretch = 1.5,
+    mode = "percussive",
+    seconds = 0.525 + (CLICK / RATE - 0.0137) * 1.5,
+  },
+  {
+    what = "a clip stretched in the tonal mode",
+    start = 1.05,
+    offset = 0.0137,
+    zoom = 8,
+    stretch = 1.5,
+    mode = "tonal",
+    seconds = 0.525 + (CLICK / RATE - 0.0137) * 1.5,
+  },
+  {
+    what = "a clip stretched in the auto mode",
+    start = 1.05,
+    offset = 0.0137,
+    zoom = 8,
+    stretch = 1.5,
+    mode = "auto",
     seconds = 0.525 + (CLICK / RATE - 0.0137) * 1.5,
   },
   { what = "zoomed out", start = 1.05, offset = 0.0137, zoom = 0.25, seconds = 0.525 + CLICK / RATE - 0.0137 },
@@ -184,7 +203,7 @@ local function each_case(fn)
     paw.ui.views:get("arrange").scroll = 0
     local clip = part:add_clip({ start = case.start, file = file, offset = case.offset })
     if case.stretch then
-      api.clip_set(clip.id, "stretch_mode", "percussive")
+      api.clip_set(clip.id, "stretch_mode", case.mode)
       paw.stretch.set(clip.id, case.stretch)
       T.advance_until(function() return not api.clip_get(clip.id).stretching end, "the stretch to be made", 60000)
     end

@@ -9,16 +9,19 @@
 //! - [`Mode::Tonal`]: a phase vocoder with identity phase locking (Laroche
 //!   and Dolson): each spectral peak's phase moves on at its own frequency,
 //!   and the bins around a peak keep their phase relation to it, which
-//!   keeps a held note from sounding phasey. At an onset the phases start
-//!   again from the input's, so that an attack is not smeared by the phases
-//!   of what came before it. Good for held and melodic sound at any ratio.
+//!   keeps a held note from sounding phasey. Across an onset it is not
+//!   stretched at all, for a frame either side, and its phases start again
+//!   from the input's, so that the attack lands on its sample, whole and
+//!   with no echo before it (see [`Holds`]). Good for held and melodic
+//!   sound at any ratio.
 //! - [`Mode::Percussive`]: WSOLA, overlapping pieces of the input at its own
 //!   speed, each placed where it continues the last one best. An onset is
 //!   played once, whole and at the time it should be: the piece that holds
 //!   it is placed so that it lands there, and the next one carries on from
 //!   it without a jump. Good for drums and speech at modest ratios.
 //!
-//! [`Mode::Auto`] chooses by how many onsets the sound has a second.
+//! [`Mode::Auto`] chooses by how many onsets the sound has a second, and by
+//! how much like noise it is ([`choose`]).
 //!
 //! Stereo stays one image: the phases (for the vocoder) and the places
 //! (for WSOLA) are worked out on the sum of the channels and applied to
@@ -82,16 +85,68 @@ pub(crate) const PITCH_RANGE: f64 = 24.0;
 /// Onsets a second from which [`Mode::Auto`] takes the sound for drums.
 const PERCUSSIVE_DENSITY: f64 = 2.0;
 
-/// What [`Mode::Auto`] chooses for a sound.
-pub fn choose(data: &AudioData) -> Mode {
-    let onsets = onsets(&mid(data), data.sample_rate);
+/// The spectral flatness from which [`Mode::Auto`] takes the sound for
+/// noise and clicks. A held tone or chord is far under 0.01, white noise or
+/// a click near 1, and a sound with clicks or noise between quiet stretches
+/// near 1 too.
+const NOISE_FLATNESS: f64 = 0.25;
+
+/// What [`Mode::Auto`] chooses for a sound: [`Mode::Percussive`] for a
+/// sound with many onsets a second, or one with no tone in it (clicks,
+/// noise), else [`Mode::Tonal`], which keeps the time of the onsets that
+/// it has (see [`Holds`]).
+///
+/// # Errors
+///
+/// The measure of flatness fails (see [`flatness`]).
+pub fn choose(data: &AudioData) -> Result<Mode> {
+    let mono = mid([&data.channels[0], &data.channels[1]]);
+    let onsets = onsets(&mono, data.sample_rate);
     // The first onset is the sound starting, which says nothing of it.
     let seconds = data.seconds().max(1e-9);
-    if (onsets.len().saturating_sub(1)) as f64 / seconds >= PERCUSSIVE_DENSITY {
+    let dense = (onsets.len().saturating_sub(1)) as f64 / seconds >= PERCUSSIVE_DENSITY;
+    let noisy = flatness(&mono, data.sample_rate)? >= NOISE_FLATNESS;
+    Ok(if dense || noisy {
         Mode::Percussive
     } else {
         Mode::Tonal
+    })
+}
+
+/// How much like noise `mono` is, from 0 (pure tones) to 1 (white noise):
+/// the geometric mean of its mean power spectrum over the arithmetic mean
+/// (the spectral flatness), over 50 Hz to 16 kHz. Silence is 0. Each bin
+/// has a floor 120 dB under the mean, so that one silent bin does not make
+/// the whole sound a tone. An error of the FFT is an error.
+fn flatness(mono: &[f32], rate: u32) -> Result<f64> {
+    let n = frame_size(rate, 0.046);
+    let window = hann(n);
+    let fft = RealFftPlanner::<f32>::new().plan_fft_forward(n);
+    let mut frame = vec![0.0f32; n];
+    let mut spectrum = fft.make_output_vec();
+    let mut power = vec![0.0f64; n / 2 + 1];
+    let mut from = 0;
+    while from < mono.len() {
+        read(mono, from as i64, &mut frame);
+        for (x, w) in frame.iter_mut().zip(&window) {
+            *x *= w;
+        }
+        fft.process(&mut frame, &mut spectrum)
+            .map_err(|e| anyhow::anyhow!("measuring flatness: {e}"))?;
+        for (p, c) in power.iter_mut().zip(&spectrum) {
+            *p += c.norm_sqr() as f64;
+        }
+        from += n / 2;
     }
+    let bin = |hz: f64| ((hz * n as f64 / rate as f64) as usize).clamp(1, n / 2);
+    let band = &power[bin(50.0)..bin(16_000.0)];
+    let mean = band.iter().sum::<f64>() / band.len().max(1) as f64;
+    if mean <= 0.0 {
+        return Ok(0.0);
+    }
+    let floor = mean * 1e-12;
+    let log_mean = band.iter().map(|p| (p + floor).ln()).sum::<f64>() / band.len() as f64;
+    Ok(log_mean.exp() / mean)
 }
 
 /// What a sound is made into.
@@ -148,7 +203,7 @@ pub fn render(
     let formants = (params.formants && semitones != 0.0).then_some(shift);
     let mode = match params.mode {
         _ if formants.is_some() => Mode::Tonal,
-        Mode::Auto => choose(data),
+        Mode::Auto => choose(data)?,
         mode => mode,
     };
     let mut out = if semitones == 0.0 {
@@ -264,10 +319,10 @@ fn frame_size(rate: u32, seconds: f64) -> usize {
 }
 
 /// Both channels added, at half level.
-fn mid(data: &AudioData) -> Vec<f32> {
-    data.channels[0]
+fn mid(input: [&[f32]; 2]) -> Vec<f32> {
+    input[0]
         .iter()
-        .zip(data.channels[1].iter())
+        .zip(input[1])
         .map(|(l, r)| 0.5 * (l + r))
         .collect()
 }
@@ -341,6 +396,158 @@ fn wrap(phase: f64) -> f64 {
     phase - TAU * ((phase + PI) / TAU).floor()
 }
 
+/// The map that the vocoder follows: `map`, except across each onset that
+/// it can hold, where it goes at the input's own speed and puts the onset
+/// exactly where `map` puts it.
+///
+/// This is the transient handling of Bonada (2000, "Automatic technique in
+/// frequency domain for near-lossless time-scale modification of audio"):
+/// a frame that holds an onset is not stretched, and the stretch that it
+/// does not do is done by the sound around it. A hold reaches half a frame
+/// and one sample either side of the onset, so that no frame outside a hold
+/// sees the onset.
+///
+/// The first frame in a hold starts its phases again from the input's
+/// (Röbel 2003, "A new approach to transient processing in the phase
+/// vocoder"). Each later frame in the hold moves on by the synthesis hop,
+/// as the input does, so the phase advance gives back the input's own
+/// phases and the frames add up to the input itself, onset included.
+struct Holds {
+    map: Warp,
+    holds: Vec<Hold>,
+    /// Output frames: the end of the map.
+    length: f64,
+}
+
+/// One onset held: output frames `from..to` play the input at its own
+/// speed, with input frame `onset` at output frame `place`.
+struct Hold {
+    onset: f64,
+    place: f64,
+    from: f64,
+    to: f64,
+}
+
+impl Hold {
+    /// The input frame that goes to output frame `y`, at the input's speed.
+    fn input(&self, y: f64) -> f64 {
+        self.onset + (y - self.place)
+    }
+}
+
+impl Holds {
+    /// The holds of `onsets` through `map`, `half` frames either side of
+    /// each, in `length` output frames. A hold that ends within a frame of
+    /// the sound's start or end goes on past it, so that no frame there
+    /// sees its onset out of the hold.
+    ///
+    /// An onset is not held when its hold would overlap the last one, or
+    /// when the sound between two holds would have to change its speed by
+    /// more than half of the slowest speed of `map` there.
+    fn new(map: &Warp, onsets: &[usize], half: f64, length: f64) -> Self {
+        let mut holds = Self {
+            map: map.clone(),
+            holds: Vec::new(),
+            length,
+        };
+        let frame = 2.0 * half;
+        for &onset in onsets {
+            let onset = onset as f64;
+            let place = map.forward(onset);
+            let mut hold = Hold {
+                onset,
+                place,
+                from: place - half,
+                to: place + half,
+            };
+            if hold.from < frame {
+                hold.from = f64::NEG_INFINITY;
+            }
+            if hold.to > length - frame {
+                hold.to = f64::INFINITY;
+            }
+            let fits = match holds.holds.last() {
+                Some(last) => {
+                    hold.from >= last.to && holds.gap_fits(holds.after(last), holds.before(&hold))
+                }
+                None => {
+                    hold.from.is_infinite() || holds.gap_fits(holds.start(), holds.before(&hold))
+                }
+            };
+            if fits {
+                holds.holds.push(hold);
+            }
+        }
+        while let Some(last) = holds.holds.last()
+            && last.to.is_finite()
+            && !holds.gap_fits(holds.after(last), holds.end())
+        {
+            holds.holds.pop();
+        }
+        holds
+    }
+
+    /// The sound's start and end, and the edges of a hold, as (output
+    /// frame, input frame).
+    fn start(&self) -> (f64, f64) {
+        (0.0, self.map.inverse(0.0))
+    }
+
+    fn end(&self) -> (f64, f64) {
+        (self.length, self.map.inverse(self.length))
+    }
+
+    fn before(&self, hold: &Hold) -> (f64, f64) {
+        (hold.from, hold.input(hold.from))
+    }
+
+    fn after(&self, hold: &Hold) -> (f64, f64) {
+        (hold.to, hold.input(hold.to))
+    }
+
+    /// How far from the map an edge is, in input frames.
+    fn offset(&self, (y, x): (f64, f64)) -> f64 {
+        x - self.map.inverse(y)
+    }
+
+    /// Whether the sound from edge `a` to edge `b` can go from the one's
+    /// offset to the other's and keep close enough to the map's speed.
+    fn gap_fits(&self, a: (f64, f64), b: (f64, f64)) -> bool {
+        let span = b.0 - a.0;
+        let fastest = self
+            .map
+            .fastest_between(self.map.inverse(a.0), self.map.inverse(b.0));
+        span > 0.0 && (self.offset(b) - self.offset(a)).abs() / span <= 0.5 / fastest
+    }
+
+    /// The hold that output frame `y` is in, by its index.
+    fn at(&self, y: f64) -> Option<usize> {
+        let i = self.holds.partition_point(|h| h.to <= y);
+        self.holds.get(i).filter(|h| h.from <= y).map(|_| i)
+    }
+
+    /// The input frame that goes to output frame `y`. Between two holds the
+    /// offset from the map moves evenly from the one's to the other's.
+    fn inverse(&self, y: f64) -> f64 {
+        let i = self.holds.partition_point(|h| h.to <= y);
+        let next = self.holds.get(i);
+        if let Some(hold) = next.filter(|h| h.from <= y) {
+            return hold.input(y);
+        }
+        let a = i
+            .checked_sub(1)
+            .map_or(self.start(), |j| self.after(&self.holds[j]));
+        let b = next.map_or(self.end(), |h| self.before(h));
+        let t = if b.0 > a.0 {
+            ((y - a.0) / (b.0 - a.0)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let (from, to) = (self.offset(a), self.offset(b));
+        self.map.inverse(y) + from + (to - from) * t
+    }
+}
+
 /// The phase vocoder (see the module's description), following `map` (in
 /// frames). With `formants`, the shift that will follow, it moves each
 /// frame's spectral envelope by the inverse of the shift.
@@ -367,13 +574,11 @@ fn vocoder(
     let mut planner = RealFftPlanner::<f32>::new();
     let forward = planner.plan_fft_forward(n);
     let inverse = planner.plan_fft_inverse(n);
-    let mono: Vec<f32> = input[0]
-        .iter()
-        .zip(input[1])
-        .map(|(l, r)| 0.5 * (l + r))
-        .collect();
+    let mono = mid(input);
     let onsets = onsets(&mono, rate);
     let mut next_onset = 0;
+    let holds = Holds::new(map, &onsets, (n / 2 + 1) as f64, length as f64);
+    let mut last_hold = None;
 
     let mut frame = vec![0.0f32; n];
     let mut spectra: [Vec<Complex<f32>>; 3] = std::array::from_fn(|_| forward.make_output_vec());
@@ -399,12 +604,14 @@ fn vocoder(
         if m % 64 == 0 && cancel.load(Ordering::Relaxed) {
             bail!("cancelled");
         }
-        let centre = map.inverse((start + n as i64 / 2) as f64);
+        let synthesis_centre = (start + n as i64 / 2) as f64;
+        let centre = holds.inverse(synthesis_centre);
         let a_start = centre.round() as i64 - n as i64 / 2;
         // The analysis hop actually taken, for the phases' advance.
         let a_hop = last_start.map(|s| (a_start - s) as f64);
-        // A frame whose centre passed an onset starts its phases afresh.
-        let mut reset = a_hop.is_none_or(|h| h <= 0.0);
+        let hold = holds.at(synthesis_centre);
+        let mut reset = a_hop.is_none_or(|h| h <= 0.0) || (hold.is_some() && hold != last_hold);
+        last_hold = hold;
         while next_onset < onsets.len() && (onsets[next_onset] as f64) <= centre {
             reset |= onsets[next_onset] as f64 > last_centre;
             next_onset += 1;
@@ -522,11 +729,7 @@ fn wsola(
     // How far a piece may move from where it belongs to fit the last one.
     let tolerance = (hop / 2) as i64;
     let window = hann(w);
-    let mono: Vec<f32> = input[0]
-        .iter()
-        .zip(input[1])
-        .map(|(l, r)| 0.5 * (l + r))
-        .collect();
+    let mono = mid(input);
     let onsets = onsets(&mono, rate);
     let (w64, hop64) = (w as i64, hop as i64);
     // Where an input frame belongs in the output.
@@ -828,6 +1031,109 @@ mod tests {
         }
     }
 
+    /// The power of the middle of `s` away from `tones`, in dB of all of it:
+    /// what a stretch adds to a held chord, its phasiness among it.
+    fn off_the_tones(s: &[f32], tones: &[f64]) -> f64 {
+        let n = 16384;
+        let from = s.len() / 2 - n / 2;
+        let mut frame: Vec<f32> = s[from..from + n]
+            .iter()
+            .zip(&hann(n))
+            .map(|(x, w)| x * w)
+            .collect();
+        let fft = RealFftPlanner::<f32>::new().plan_fft_forward(n);
+        let mut spectrum = fft.make_output_vec();
+        fft.process(&mut frame, &mut spectrum).unwrap();
+        let near = |k: usize| {
+            tones
+                .iter()
+                .any(|f| (k as f64 - f * n as f64 / RATE as f64).abs() <= 8.0)
+        };
+        let (mut off, mut all) = (0.0f64, 0.0f64);
+        for (k, c) in spectrum.iter().enumerate() {
+            let p = f64::from(c.norm_sqr());
+            all += p;
+            if !near(k) {
+                off += p;
+            }
+        }
+        10.0 * (off / all).log10()
+    }
+
+    /// Sines of `tones` at 0.2 each, added, for `seconds`.
+    fn chord(tones: &[f64], seconds: f64) -> Vec<f32> {
+        let mut s = vec![0.0f32; (RATE as f64 * seconds) as usize];
+        for f in tones {
+            for (x, y) in s.iter_mut().zip(sine(*f, seconds, 0.2)) {
+                *x += y;
+            }
+        }
+        s
+    }
+
+    /// The tones are five bins of the vocoder's frame apart or more, so
+    /// that each is a peak of its own. The vocoder alone leaves up to
+    /// -46 dB off the tones at twice the length; the hold of the chord's
+    /// onset must not add to that.
+    #[test]
+    fn a_chord_that_starts_late_stays_a_clean_chord_through_the_vocoder() {
+        let tones = [220.0, 330.0, 440.0];
+        let mut src = vec![0.0f32; RATE as usize / 2];
+        src.extend(chord(&tones, 2.0));
+        let data = sound(src.clone(), src.clone());
+        for ratio in [0.5, 0.8, 1.25, 1.5, 2.0] {
+            let out = stretched(&data, &Params::even(ratio, 0.0, Mode::Tonal)).unwrap();
+            let off = off_the_tones(&out.channels[0], &tones);
+            assert!(off < -42.0, "x{ratio}: {off:.1} dB off the tones");
+        }
+    }
+
+    /// In a hold the output is the input moved in time, so a tone keeps the
+    /// input's phase there. Where the hold ends the vocoder moves the phases
+    /// on from those, and the tone goes on with no break: for 20 ms after
+    /// the end it stays within -40 dB of the tone that the hold played, and
+    /// no step from one sample to the next is larger than the tone's own.
+    #[test]
+    fn a_tone_goes_on_unbroken_where_the_hold_of_an_onset_ends() {
+        let (freq, amplitude) = (440.0, 0.5);
+        let mut src = sine(freq, 2.5, amplitude);
+        let onset = RATE as usize;
+        src[onset] += 0.9;
+        let data = sound(src.clone(), src.clone());
+        let half = frame_size(RATE, 0.046) / 2 + 1;
+        let tone_step = largest_step(&sine(freq, 0.1, amplitude));
+        for ratio in [0.5, 1.5, 2.0] {
+            let out = stretched(&data, &Params::even(ratio, 0.0, Mode::Tonal)).unwrap();
+            let left = &out.channels[0];
+            let place = (onset as f64 * ratio).round() as usize;
+            let end = place + half;
+            let after = &left[end..end + RATE as usize / 50];
+            let error: f64 = after
+                .iter()
+                .enumerate()
+                .map(|(i, y)| {
+                    let x = (end + i - place + onset) as f64 / RATE as f64;
+                    let want = amplitude * (TAU * freq * x).sin();
+                    (f64::from(*y) - want).powi(2)
+                })
+                .sum::<f64>()
+                / after.len() as f64;
+            let error = 10.0 * (error / (amplitude * amplitude / 2.0)).log10();
+            assert!(
+                error < -40.0,
+                "x{ratio}: {error:.1} dB from the tone after the hold"
+            );
+            let step = left[place + 2..end + 2 * half]
+                .windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0, f32::max);
+            assert!(
+                step < tone_step * 1.1,
+                "x{ratio}: a step of {step} after the click, the tone's {tone_step}"
+            );
+        }
+    }
+
     /// Clicks a quarter of a second apart, with a little noise between.
     fn clicks(count: usize) -> (Vec<f32>, Vec<usize>) {
         let spacing = RATE as usize / 4;
@@ -844,74 +1150,162 @@ mod tests {
         (s, at)
     }
 
-    /// Where the samples above half of `peak` are, one per click.
-    fn found(s: &[f32], peak: f32) -> Vec<usize> {
-        let mut out: Vec<usize> = Vec::new();
-        for (i, x) in s.iter().enumerate() {
-            if x.abs() > peak / 2.0 && out.last().is_none_or(|l| i > l + RATE as usize / 50) {
-                out.push(i);
+    /// How far, in frames, a stretched click may start from its place:
+    /// the vocoder reads its frames from whole input frames, so a click
+    /// can land up to a frame either way of the warp's fraction.
+    const CLICK_TOLERANCE: f64 = 2.0;
+
+    /// That each click of `at` lands in `out` where `place` puts it: its
+    /// first sample over half of its peak within [`CLICK_TOLERANCE`] of its place,
+    /// its peak at least `peak`, and nothing from 50 ms to 1 ms before it
+    /// louder than `echo` dB under 0.9.
+    fn assert_clicks(
+        out: &[f32],
+        at: &[usize],
+        place: impl Fn(usize) -> f64,
+        (peak, echo): (f32, f64),
+        what: &str,
+    ) {
+        let (before, gap) = (RATE as usize / 20, RATE as usize / 1000);
+        for (i, &a) in at.iter().enumerate() {
+            let want = place(a);
+            let from = want as usize - before;
+            let to = (want as usize + before).min(out.len());
+            let loudest = out[from..to].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+            let start = (from..to)
+                .find(|&i| out[i].abs() > loudest / 2.0)
+                .unwrap_or(from + gap);
+            let early = out[from..start - gap]
+                .iter()
+                .fold(1e-9f32, |m, x| m.max(x.abs()));
+            let early = 20.0 * f64::from(early / 0.9).log10();
+            let off = start as f64 - want;
+            assert!(
+                off.abs() <= CLICK_TOLERANCE,
+                "{what}, click {i}: {off} frames from its place"
+            );
+            assert!(loudest >= peak, "{what}, click {i}: a peak of {loudest}");
+            assert!(early < echo, "{what}, click {i}: pre-echo at {early:.1} dB");
+        }
+    }
+
+    /// What a stretched click keeps: all its level, and no echo before it.
+    const WHOLE: (f32, f64) = (0.8, -40.0);
+
+    #[test]
+    fn a_click_lands_on_its_sample_whole_and_with_no_pre_echo_in_each_mode() {
+        let (src, at) = clicks(8);
+        let data = sound(src.clone(), src);
+        for mode in [Mode::Tonal, Mode::Percussive] {
+            for ratio in [0.5, 0.8, 1.25, 1.5, 2.0, 3.0] {
+                let out = stretched(&data, &Params::even(ratio, 0.0, mode)).unwrap();
+                let what = format!("{mode:?} x{ratio}");
+                assert_clicks(&out.channels[0], &at, |a| a as f64 * ratio, WHOLE, &what);
             }
         }
-        out
+    }
+
+    /// The resampling that shifts the pitch takes the click's top off, and
+    /// rings for some milliseconds either side.
+    #[test]
+    fn a_click_shifted_in_pitch_lands_on_its_sample() {
+        let (src, at) = clicks(8);
+        let data = sound(src.clone(), src);
+        for (ratio, semitones) in [(1.5, 3.0), (0.8, -5.0)] {
+            for formants in [false, true] {
+                let params = Params {
+                    formants,
+                    ..Params::even(ratio, semitones, Mode::Tonal)
+                };
+                let out = stretched(&data, &params).unwrap();
+                let what = format!("x{ratio} {semitones:+} st, formants {formants}");
+                assert_clicks(
+                    &out.channels[0],
+                    &at,
+                    |a| a as f64 * ratio,
+                    (0.4, -30.0),
+                    &what,
+                );
+            }
+        }
     }
 
     #[test]
-    fn a_click_train_keeps_its_clicks_their_spacing_and_no_pre_echo() {
-        let (src, at) = clicks(8);
-        for ratio in [0.5, 0.8, 1.25, 2.0] {
-            let out = stretched(
-                &sound(src.clone(), src.clone()),
-                &Params::even(ratio, 0.0, Mode::Percussive),
-            )
-            .unwrap();
-            let left = &out.channels[0];
-            let got = found(left, 0.9);
-            assert_eq!(got.len(), at.len(), "x{ratio}: clicks at {got:?}");
-            let mut worst = 0.0f64;
-            for (g, a) in got.iter().zip(&at) {
-                let error = (*g as f64 - *a as f64 * ratio).abs() * 1000.0 / RATE as f64;
-                worst = worst.max(error);
-            }
-            assert!(
-                worst < 2.0,
-                "x{ratio}: a click {worst:.2} ms from its place: {got:?} {at:?}"
-            );
-            // Before each click, what is there is no louder than the noise.
-            let mut echo = 0.0f32;
-            for g in &got {
-                let from = g.saturating_sub(RATE as usize / 20);
-                for x in &left[from..g.saturating_sub(RATE as usize / 1000)] {
-                    echo = echo.max(x.abs());
+    fn the_holds_of_close_onsets_keep_the_map_increasing() {
+        let rate = 48_000.0;
+        let half = 1025.0;
+        let bent = Warp::new(vec![(0.0, 0.0), (rate, 0.5 * rate)], 0.5, 2.5);
+        for (what, map) in [
+            ("x0.5", Warp::even(0.5)),
+            ("x1.5", Warp::even(1.5)),
+            ("x4", Warp::even(4.0)),
+            ("bent", bent),
+        ] {
+            let length = map.forward(2.0 * rate);
+            for every in [400, 1500, 4000, 12_000] {
+                let onsets: Vec<usize> = (0..2 * rate as usize).step_by(every).collect();
+                let holds = Holds::new(&map, &onsets, half, length);
+                let mut last = holds.inverse(-2.0 * half - 16.0);
+                for y in (-2 * half as i64..length as i64 + 2 * half as i64).step_by(16) {
+                    let x = holds.inverse(y as f64);
+                    assert!(
+                        x > last,
+                        "{what}, onsets {every} apart: {x} after {last} at {y}"
+                    );
+                    last = x;
                 }
             }
-            let echo_db = 20.0 * (echo / 0.9).log10();
-            assert!(echo_db < -40.0, "x{ratio}: pre-echo at {echo_db:.1} dB");
-            let peak = got.iter().map(|g| left[*g].abs()).fold(1.0, f32::min);
-            eprintln!(
-                "clicks x{ratio}: {} of {}, worst {worst:.3} ms off, pre-echo {echo_db:.1} dB, \
-                 quietest click {peak:.3}",
-                got.len(),
-                at.len()
-            );
-        }
-        // The vocoder, for the record: it smears a click over its frame.
-        for ratio in [0.8, 1.25] {
-            let out = stretched(
-                &sound(src.clone(), src.clone()),
-                &Params::even(ratio, 0.0, Mode::Tonal),
-            )
-            .unwrap();
-            let got = found(&out.channels[0], 0.9);
-            eprintln!("clicks through the vocoder x{ratio}: {} found", got.len());
         }
     }
 
     #[test]
-    fn auto_takes_clicks_for_drums_and_a_sine_for_a_tone() {
-        let (c, _) = clicks(8);
-        assert_eq!(choose(&sound(c.clone(), c)), Mode::Percussive);
-        let s = sine(220.0, 2.0, 0.5);
-        assert_eq!(choose(&sound(s.clone(), s)), Mode::Tonal);
+    fn auto_keeps_onsets_for_drums_and_clicks_and_is_tonal_for_held_tones() {
+        let (dense, _) = clicks(8);
+        let spaced = |hit: &[f32], every: f64, seconds: f64| {
+            let mut s = vec![0.0f32; (RATE as f64 * seconds) as usize];
+            let step = (RATE as f64 * every) as usize;
+            for start in (step / 2..s.len()).step_by(step) {
+                for (x, h) in s[start..].iter_mut().zip(hit) {
+                    *x += h;
+                }
+            }
+            s
+        };
+        let kick: Vec<f32> = (0..RATE as usize / 5)
+            .map(|i| {
+                let t = i as f64 / RATE as f64;
+                (0.8 * (-t * 20.0).exp() * (TAU * 60.0 * t).sin()) as f32
+            })
+            .collect();
+        let mut seed = 7u32;
+        let hat: Vec<f32> = (0..RATE as usize / 50)
+            .map(|i| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let noise = (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5;
+                noise * 0.4 * (-(i as f32) / 200.0).exp()
+            })
+            .collect();
+        let kicks = spaced(&kick, 0.5, 2.0);
+        let hats = spaced(&hat, 0.25, 2.0);
+        let drums: Vec<f32> = kicks.iter().zip(&hats).map(|(k, h)| k + h).collect();
+        let mut one_click = vec![0.0f32; RATE as usize * 2];
+        one_click[RATE as usize] = 0.9;
+        let minor = chord(&[220.0, 261.63, 329.63], 2.0);
+        let mut late_tone = vec![0.0f32; RATE as usize];
+        late_tone.extend(sine(330.0, 1.0, 0.5));
+        let tone = sine(220.0, 2.0, 0.5);
+        let cases: [(&str, &[f32], Mode); 6] = [
+            ("a click train", &dense, Mode::Percussive),
+            ("a drum loop", &drums, Mode::Percussive),
+            ("one click", &one_click, Mode::Percussive),
+            ("a sine", &tone, Mode::Tonal),
+            ("a held chord", &minor, Mode::Tonal),
+            ("a tone that starts after a second", &late_tone, Mode::Tonal),
+        ];
+        for (what, s, mode) in cases {
+            let data = sound(s.to_vec(), s.to_vec());
+            assert_eq!(choose(&data).unwrap(), mode, "{what}");
+        }
     }
 
     #[test]
@@ -1006,16 +1400,7 @@ mod tests {
                 out.frames(),
                 (warp.forward(2.0) * RATE as f64).round() as usize
             );
-            // The vocoder smears a click over its frame: only its loudest
-            // sample is looked for, near where it belongs.
-            let peak = if mode == Mode::Tonal { 0.3 } else { 0.9 };
-            let got = found(&out.channels[0], peak);
-            assert_eq!(got.len(), at.len(), "{mode:?}: clicks at {got:?}");
-            for (g, a) in got.iter().zip(&at) {
-                let off = (*g as f64 - place(*a)).abs() * 1000.0 / RATE as f64;
-                let limit = if mode == Mode::Tonal { 25.0 } else { 2.0 };
-                assert!(off < limit, "{mode:?}: a click {off:.2} ms from its place");
-            }
+            assert_clicks(&out.channels[0], &at, place, WHOLE, &format!("{mode:?}"));
         }
     }
 
