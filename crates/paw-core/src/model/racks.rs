@@ -26,9 +26,10 @@ use serde_json::{Value, json};
 
 use super::chain::{Split, Zone};
 use super::ids::{DefId, DeviceId, NodeId, ParamKey};
-use super::linked::{Keyed, Linkable, Linked};
+use super::linked::{Defs, Keyed, Linkable, Linked};
 use super::owner::OwnerRef;
-use super::{DeviceInst, Project, Part};
+use super::walk::IdKind;
+use super::{DeviceInst, Id, Part, Project};
 
 /// A linked rack's definition.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -397,9 +398,85 @@ impl RackDef {
     }
 }
 
+/// The definitions of `defs` that the chains of `parts` link, in the order
+/// of `defs`.
+fn linked_in<'a>(defs: &Defs<RackDef>, parts: impl IntoIterator<Item = &'a Part>) -> Defs<RackDef> {
+    let linked: HashSet<DefId<RackDef>> = parts.into_iter().flat_map(Part::linked_racks).collect();
+    let mut out = Defs::default();
+    for def in defs.iter().filter(|def| linked.contains(&def.id)) {
+        out.push((**def).clone());
+    }
+    out
+}
+
+impl Part {
+    /// The definitions that the chain of the part links, each once.
+    pub(crate) fn linked_racks(&self) -> Vec<DefId<RackDef>> {
+        let mut out = Vec::new();
+        for (_, of) in self.chain.iter().flat_map(|chain| chain.root.linked_racks()) {
+            if !out.contains(&of) {
+                out.push(of);
+            }
+        }
+        out
+    }
+}
+
 impl Project {
     pub fn rack(&self, id: DefId<RackDef>) -> Option<&Arc<RackDef>> {
         self.racks.get(id)
+    }
+
+    /// The definitions of this project that the chains of `parts` link, with
+    /// their ids, in the order of the project.
+    pub(crate) fn racks_linked_by<'a>(&self, parts: impl IntoIterator<Item = &'a Part>) -> Defs<RackDef> {
+        linked_in(&self.racks, parts)
+    }
+
+    /// Make the part `id`, which came from another project whose rack
+    /// definitions are `from`, a part of this project with its linked racks:
+    /// the part and the definitions that its chain links take new ids, all
+    /// after the ids of this project, by the id walk that `adopt` uses (its
+    /// clips keep their ids, which the caller already made new). The part's
+    /// routes stay as they are. Returns the part's new id. An error, and no
+    /// change, when a rack that the chain links is not in `from`.
+    pub(crate) fn bring_racks(&mut self, id: Id, from: &Defs<RackDef>) -> Result<Id> {
+        let at = self.parts.iter().position(|t| t.id == id).with_context(|| format!("no part {id}"))?;
+        let part = (*self.parts[at]).clone();
+        let wanted = part.linked_racks();
+        if wanted.is_empty() {
+            return Ok(id);
+        }
+        if let Some(missing) = wanted.iter().find(|rack| from.get(**rack).is_none()) {
+            bail!(
+                "the part {} links the rack {missing}, but its song has no racks.json with it: copy the song folder or unlink the rack first",
+                part.name
+            );
+        }
+        let base = self.own_ids().into_iter().max().unwrap_or(0) + 1;
+        let (parent, output, sends, nest) = (part.parent, part.output, part.sends.clone(), part.nest);
+        let mut sub = Project { racks: linked_in(from, [&part]), ..Project::default() };
+        sub.parts.push(Arc::new(part));
+        sub.ids_mut(&mut |field, id| {
+            if field.kind != IdKind::Clip {
+                *id += base;
+            }
+        });
+        let mut moved = Arc::unwrap_or_clone(sub.parts.remove(0));
+        (moved.parent, moved.output, moved.sends, moved.nest) = (parent, output, sends, nest);
+        let new = moved.id;
+        self.parts[at] = Arc::new(moved);
+        self.racks.extend(sub.racks);
+        Ok(new)
+    }
+
+    /// Make each linked rack in the chain of part `id` a copy that follows
+    /// no definition: its devices stay.
+    pub(crate) fn unlink_racks_of(&mut self, id: Id) {
+        let Some(chain) = self.part_mut(id).and_then(|t| t.chain.as_mut()) else {
+            return;
+        };
+        Arc::make_mut(chain).root.each_split_mut(&mut |split| split.linked = None);
     }
 
     /// The split `split` of the chain of `owner`.

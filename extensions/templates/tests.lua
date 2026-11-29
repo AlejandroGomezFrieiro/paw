@@ -180,3 +180,23 @@ test("templates: the path a template is saved to is said from ~ when it is under
   T.keys(":template.save Home path<CR>")
   eq(paw.ui.message.text, "part “Home path” saved as a template (~/templates/part/Home path.json)", "the message")
 end)
+
+test(
+  "templates: a part whose chain links a rack comes back with its devices and no link to a rack the project lacks",
+  function()
+    fresh()
+    load()
+    local part = paw.add_part({ name = "Amp" })
+    part:add_device("synth")
+    local gain = part:add_device("gain").id
+    local handle = paw.chain.of({ part = part.id })
+    paw.chain.link_rack(handle, paw.chain.wrap(handle, { gain }, "chain").id, "Glue")
+    templates.save_part(part, "Amped")
+
+    fresh()
+    local made = templates.load("Amped")
+    eq(#made:devices(), 2, "the devices come back")
+    eq(#paw.chain.racks(), 0, "the project has no rack")
+    eq(paw.chain.get(paw.chain.of({ part = made.id })), nil, "and the part has no chain that links one")
+  end
+)

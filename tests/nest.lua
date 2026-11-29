@@ -434,17 +434,31 @@ local ID_KEYS = {
   take = true,
 }
 
+--- The lists whose items have ids of their own, apart from the ids of the
+--- model: a value that two kinds of id share must not tie their numbers.
+local OWN_ID_LISTS = { markers = true, notes = true }
+
 --- The project as its file says it, with each id numbered in the order it
---- comes: two states that differ only in their ids give the same text.
+--- comes: two states that differ only in their ids give the same text. The
+--- ids of the model (parts, lanes, takes, clips, nests) share one numbering;
+--- the ids of the markers and of the notes each have their own.
 local function canonical()
-  local seen, count = {}, 0
-  local function walk(v, key)
+  local numbering = {}
+  local function number(space, v)
+    local seen = numbering[space]
+    if not seen then
+      seen = { count = 0 }
+      numbering[space] = seen
+    end
+    if not seen[v] then
+      seen.count = seen.count + 1
+      seen[v] = seen.count
+    end
+    return "#" .. seen[v]
+  end
+  local function walk(v, key, space)
     if type(v) == "number" and ID_KEYS[key] then
-      if not seen[v] then
-        count = count + 1
-        seen[v] = count
-      end
-      return "#" .. seen[v]
+      return number(space, v)
     elseif type(v) ~= "table" then
       return tostring(v)
     end
@@ -459,11 +473,12 @@ local function canonical()
     local parts = {}
     for _, k in ipairs(names) do
       -- The items of a list are of the list's key.
-      parts[#parts + 1] = tostring(k) .. "=" .. walk(v[k], type(k) == "number" and key or k)
+      local into = type(k) == "number" and key or k
+      parts[#parts + 1] = tostring(k) .. "=" .. walk(v[k], into, OWN_ID_LISTS[into] and into or space)
     end
     return "{" .. table.concat(parts, ",") .. "}"
   end
-  return walk(api.undo_project())
+  return walk(api.undo_project(), nil, "model")
 end
 
 --- A render of the song from `from` to `to` (beats), as the bytes of its file.
@@ -917,6 +932,100 @@ test(
     eq({ n.source, n.origin }, { dir, nil }, "u: it refers to the folder again")
   end
 )
+
+test(
+  ":import of a folder whose part links a rack brings the rack definition, plays the same, and u takes both away",
+  function()
+    start()
+    local amp = paw.add_part({ name = "Amp" })
+    amp:add_device("synth", { attack = 0.001, release = 0.01 })
+    local gain = amp:add_device("gain").id
+    api.clip_add(amp.id, { start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 2 } } })
+    local handle = paw.chain.of({ part = amp.id })
+    local split = paw.chain.wrap(handle, { gain }, "chain").id
+    paw.chain.link_rack(handle, split, "Glue")
+    api.device_set_param(gain, "gain", -12)
+    paw.flush()
+    api.undo_checkpoint()
+    local dir = T.scratch .. "/rack-folder/Sub"
+    keys(":w " .. dir .. "<CR>")
+    local heard = sound(0, 8)
+    start()
+    eq(#paw.chain.racks(), 0, "the song has no rack")
+    api.undo_checkpoint()
+    keys(":import " .. dir .. "<CR>")
+    local racks = paw.chain.racks()
+    eq({ #racks, racks[1].name }, { 1, "Glue" }, "the song has the folder's rack definition")
+    local nest = api.nest_list()[1]
+    local row = api.nest_get(nest).parts[1]
+    local linked = paw.chain.get(paw.chain.of({ part = row })).root.branches[1].nodes[2].split
+    eq(linked.linked.of, racks[1].id, "the part of the subproject links that definition")
+    eq(apart(sound(0, 8), heard) <= 1, true, "it plays as the folder does alone")
+    keys("u")
+    eq({ #api.nest_list(), #paw.chain.racks() }, { 0, 0 }, "u takes away the subproject and the definition")
+  end
+)
+
+test(
+  ":import of a part folder whose part links a rack brings the rack, plays the same, saves and opens again, and u takes both away",
+  function()
+    start()
+    local amp = paw.add_part({ name = "Amp" })
+    amp:add_device("synth", { attack = 0.001, release = 0.01 })
+    local gain = amp:add_device("gain").id
+    api.clip_add(amp.id, { start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 2 } } })
+    local handle = paw.chain.of({ part = amp.id })
+    paw.chain.link_rack(handle, paw.chain.wrap(handle, { gain }, "chain").id, "Glue")
+    api.device_set_param(gain, "gain", -12)
+    paw.flush()
+    api.undo_checkpoint()
+    local song = T.scratch .. "/part-rack/Song"
+    keys(":w " .. song .. "<CR>")
+    local heard = sound(0, 8)
+    start()
+    api.undo_checkpoint()
+    keys(":import " .. song .. "/parts/Amp<CR>")
+    local racks = paw.chain.racks()
+    eq({ #racks, racks[1].name }, { 1, "Glue" }, "the song has the rack of the part folder")
+    local part = paw.parts()[1]
+    local chain = paw.chain.get(paw.chain.of({ part = part.id }))
+    eq(#chain.root.branches[1].nodes, 2, "the chain is the synth and the rack")
+    local split = chain.root.branches[1].nodes[2].split
+    eq(split.linked.of, racks[1].id, "the part links that definition")
+    eq(#split.branches[1].nodes, 1, "the rack keeps its device")
+    eq(apart(sound(0, 8), heard) <= 1, true, "it plays as the song it came from")
+    local out = T.scratch .. "/part-rack/Out"
+    keys(":w " .. out .. "<CR>")
+    api.project_new()
+    paw.flush()
+    keys(":e " .. out .. "<CR>")
+    eq(#paw.chain.racks(), 1, "the song opens again with the rack")
+    start()
+    api.undo_checkpoint()
+    keys(":import " .. song .. "/parts/Amp<CR>")
+    keys("u")
+    eq({ #paw.parts(), #paw.chain.racks() }, { 0, 0 }, "u takes away the part and the rack")
+  end
+)
+
+test(":import of a part folder whose song has no racks.json says which part and rack, and adds nothing", function()
+  start()
+  local amp = paw.add_part({ name = "Amp" })
+  amp:add_device("synth")
+  local gain = amp:add_device("gain").id
+  local handle = paw.chain.of({ part = amp.id })
+  paw.chain.link_rack(handle, paw.chain.wrap(handle, { gain }, "chain").id, "Glue")
+  paw.flush()
+  api.undo_checkpoint()
+  local song = T.scratch .. "/part-no-rack/Song"
+  keys(":w " .. song .. "<CR>")
+  os.remove(song .. "/racks.json")
+  start()
+  api.undo_checkpoint()
+  keys(":import " .. song .. "/parts/Amp<CR>")
+  eq(paw.ui.message.text:find("has no racks.json", 1, true) ~= nil, true, paw.ui.message.text)
+  eq({ #paw.parts(), #paw.chain.racks() }, { 0, 0 }, "nothing was added")
+end)
 
 test(":e of a subproject's folder in a song opens the song inside it; the song keeps a path, no copy", function()
   local dir = ballad_folder("open")

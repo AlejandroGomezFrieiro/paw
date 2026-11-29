@@ -161,6 +161,7 @@ impl Project {
                 .filter(|t| t.nest.is_some_and(|n| inner.contains(&n)))
                 .cloned(),
         );
+        out.racks = self.racks_linked_by(out.parts.iter().map(|t| &**t).chain([&*out.master]));
         out.nests = inner.iter().filter_map(|id| Some((*id, self.nest(*id)?.clone()))).collect();
         out.set_tempo_map(map);
         out
