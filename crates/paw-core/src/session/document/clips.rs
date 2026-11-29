@@ -404,23 +404,15 @@ impl Document {
     pub(crate) fn clip_set_notes(&mut self, id: Id, new: Vec<Note>, append: bool) -> Result<()> {
         check_notes(&new)?;
         self.edit(|p| {
-            match &mut p
-                .clip_mut(id)
-                .with_context(|| format!("no clip {id}"))?
-                .content
-            {
-                ClipContent::Midi { notes, .. } => {
-                    let mut all = if append { notes.to_vec() } else { Vec::new() };
-                    all.extend(new);
-                    // A list sent back whole with a few notes changed shares
-                    // the rest with the clip before it, and with the undo
-                    // history.
-                    notes.assign(sorted(all));
-                    Ok(())
-                }
-                ClipContent::Audio { .. } => bail!("clip {id} is an audio clip"),
-                other => bail!("clip {id} is a clip of the kind `{}`", other.kind()),
-            }
+            super::notes::edit_notes(p, id, |notes| {
+                let mut all = if append { notes.to_vec() } else { Vec::new() };
+                all.extend(new);
+                // A list sent back whole with a few notes changed shares
+                // the rest with the clip before it, and with the undo
+                // history.
+                notes.assign(sorted(all));
+                Ok(())
+            })
         })
     }
 

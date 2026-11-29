@@ -5,6 +5,7 @@ local mouse = require("paw.mouse")
 local axis = require("paw.axis")
 local menus = require("paw.mouse_menus")
 local lanes = require("paw.editor.lanes")
+local roll_draw = require("paw.roll_draw")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
 local type contracts = require("paw.contracts")
@@ -72,7 +73,6 @@ M.short_names = {[1] = "mod", [2] = "brth", [7] = "vol", [10] = "pan", [11] = "e
 --- by the lane's short name.
 local record Kept
   id: integer
-  stamp: integer
   all: {types.Control}
   lanes: {string: {Shown}}
 end
@@ -81,9 +81,9 @@ local kept: Kept = {lanes = {}}
 
 --- Every move of the clip, read from the kernel once for each change.
 function M.all_controls(clip: objects.Clip, info?: types.Clip): {types.Control}
-  local stamp = (info or api.clip_get(clip.id)).control_stamp
-  if kept.id ~= clip.id or kept.stamp ~= stamp then
-    kept = {id = clip.id, stamp = stamp, all = clip:controls(), lanes = {}}
+  local all = roll_draw.all_controls(clip, info)
+  if kept.all ~= all then
+    kept = {id = clip.id, all = all, lanes = {}}
   end
   return kept.all
 end

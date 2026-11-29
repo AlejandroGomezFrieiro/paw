@@ -28,6 +28,7 @@ local transform = require("paw.notes")
 local modifiers = require("paw.modifiers")
 local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
+local note_data = require("paw.note_data")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type registers = require("paw.keymap.registers")
@@ -48,8 +49,9 @@ local type Region = contracts.Region
 
 local type ClipSnapshot = objects.ClipSnapshot
 
---- A note that a register holds: a note of a clip, and the clip it came
---- from when it was yanked from several (`clip`).
+--- A note that a register holds: a note of a clip, the clip it came
+--- from when it was yanked from several (`clip`), and its own
+--- controllers, each from the note's start (`controls`).
 local record YankedNote
   start: number
   length: number
@@ -60,6 +62,7 @@ local record YankedNote
   meta: types.Meta
   attr: types.NoteAttr
   clip: integer
+  controls: {note_data.Relative}
 end
 
 --- What a register holds: whole parts (`kind = "parts"`), a stretch of
@@ -795,8 +798,11 @@ function R.yank(target: Target, region: Region): Yanked
   local portions, single = portions_of(target)
   local notes: {YankedNote} = {}
   for _, portion in ipairs(portions) do
+    local controls = note_data.controls_of(portion.clip)
+    local owner_of = #controls > 0 and note_data.owners(portion.clip.id, controls) or {}
     for _, n in ipairs((R.notes(portion.clip, shifted(region, portion.offset)))) do
       local start = n.start + portion.offset
+      local own = #controls > 0 and note_data.relative(controls, n, owner_of) or {}
       -- Whole pitches keep their place in time; anything else counts from
       -- where the region starts.
       notes[#notes + 1] = with(
@@ -804,6 +810,7 @@ function R.yank(target: Target, region: Region): Yanked
         {
           start = (region.kind == "line" and start or start - region.c0) as Value,
           clip = (not single and portion.clip.id or nil) as Value,
+          controls = (#own > 0 and own or nil) as Value,
         }
       )
     end
@@ -892,8 +899,23 @@ local function put(clip: objects.Clip, add: {YankedNote}, finish: number)
   if finish > clip.length + EPS then
     clip.length = math.ceil(finish / note_grid - EPS) * note_grid
   end
+  local own: {types.Control} = {}
+  for _, n in ipairs(add) do
+    for _, c in ipairs(note_data.placed(n.controls, n.start, n.pitch)) do
+      own[#own + 1] = c
+    end
+    n.controls = nil
+  end
   if #add > 0 or #remove > 0 then
     clip:edit_notes({remove = remove, add = add as {objects.NoteInput}})
+  end
+  if #own > 0 then
+    local list = clip:controls()
+    for _, c in ipairs(own) do
+      list[#list + 1] = c
+    end
+    table.sort(list, function(a: types.Control, b: types.Control): boolean return a.start < b.start end)
+    clip:set_controls(list as {objects.ControlInput})
   end
 end
 

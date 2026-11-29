@@ -1465,7 +1465,7 @@ paw.ui.keybar.set(
 paw.ui.keybar.set("curve.gen", "n", { { "<Tab>", "next choice" }, { "<C-n>", "change" }, { "<C-y>", "keep" } })
 
 -- Where it opens from: `gC` or Enter on a lane row, a parameter, the mixer's
--- fader or pan, the piano roll's lanes (`gX` the note's own expression).
+-- fader or pan, the piano roll's lanes (`gX` the pitch bend lane of a note).
 map("gC", "curve.open", { view = "arrange.lane", desc = "Edit this lane's curve" })
 map("<CR>", "curve.open", { view = "arrange.lane", desc = "Edit this lane's curve" })
 map("gC", "curve.open", { view = "inspector", desc = "Edit the parameter's curve" })
@@ -1479,7 +1479,6 @@ map(
   "curve.open lane",
   { view = "pianoroll", desc = "Focus the lane of the controller under the cursor, or add it" }
 )
-map("gX", "curve.open note", { view = "pianoroll", desc = "Edit the note's own expression as a curve" })
 
 -- The keys the curve editor had before the rule (`paw.opt.keys = "classic"`).
 local function classic(lhs, rhs, desc, opts)

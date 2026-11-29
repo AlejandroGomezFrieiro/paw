@@ -195,11 +195,7 @@ test("pencil: j and k bend the note at its end: its own pitch bend, shown and de
   for _, line in ipairs(roll:describe()) do
     said[#said + 1] = type(line) == "table" and line.text or line
   end
-  eq(
-    table.concat(said, "\n"):find("bends up 2 semitones by its end, from 50% of it", 1, true) ~= nil,
-    true,
-    "K says it"
-  )
+  eq(table.concat(said, "\n"):find("pitch bend +200 cents at its end, 16 moves", 1, true) ~= nil, true, "K says it")
   local mark
   for _, n in ipairs(T.roll_notes()) do
     if n.props.bend then mark = n end

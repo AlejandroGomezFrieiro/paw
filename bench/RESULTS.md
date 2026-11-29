@@ -9,6 +9,58 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-11-30: the keys of a lane of one note in the piano roll
+
+`bench/roll.lua 10000 9`, run through `tests/tools/run.sh --clean
+--no-plugins -l bench/roll.lua 10000 9` (the dev build and the dev
+runtime of the branch of the data of a note). The clip of the row below
+gets one more move for each note: a bend of its own from its middle, so
+the clip has 27 500 moves. The pitch bend lane of the note has the keys,
+on a note at the middle of the clip. Load average 9 to 10.
+
+| Key | Budget ms | median ms | min | max |
+| --- | --- | --- | --- | --- |
+| `l` (no lanes, for comparison) | 15 | 4.8 | 4.1 | 6.2 |
+| 8 lanes, a bend on each note: `l` in a controller lane | 15 | 10.0 | 9.4 | 40.9 |
+| 8 lanes, a bend on each note: `+` then `-` in a controller lane | 60 | 101.8 | 90.4 | 126.1 |
+| note lane: `w` in the pitch bend lane | 15 | 15.8 | 15.5 | 29.8 |
+| note lane: `w`, `+` then `-` on a move of the note | 75 | 118.2 | 108.2 | 146.9 |
+
+A second run after the review fixes (one pass over the notes and moves
+of each key in `carry`, owners from the kernel), load average 14 to 16,
+so each time is about twice that of the run above. A note edit on the
+clip with a bend on each note:
+
+| Key | Budget ms | median ms | min | max |
+| --- | --- | --- | --- | --- |
+| `+` then `-` with no lanes and no moves (for comparison) | 60 | 44.3 | 31.2 | 68.0 |
+| a bend on each note: `+` then `-` on a note, which carries its bend | 60 | 121.1 | 99.1 | 191.6 |
+| a bend on each note: `]` then `[` on a note (its velocity) | 60 | 47.1 | 41.2 | 81.4 |
+| note lane: `w` in the pitch bend lane | 15 | 16.4 | 15.5 | 25.2 |
+| note lane: `w`, `+` then `-` on a move of the note | 75 | 191.3 | 166.4 | 217.7 |
+
+A velocity edit moves no note, so `carry` stops at once. An edit that
+moves a note changes the moves, so the next frame reads all 27 500 moves
+and their owners again.
+
+The first measure gave 56 ms for `w` and 485 ms for `w`, `+`, `-`, and
+311 ms for `l` in a controller lane once each note had a bend. These
+changes brought them down:
+
+- The roll found the bend of each note that it draws in the list of
+  every bend of the clip. It now finds the moves of a note by a binary
+  search (`note_data.own`).
+- A curve of one note reads and writes only the moves of its note
+  (`api.clip_controls` with a range, `api.clip_replace_controls`).
+- The lanes and the bends of the notes share one list of the moves of
+  the clip for each `control_stamp` (`roll_draw.all_controls`).
+- The note at the cursor comes from `note_at`, not from `clip:note`,
+  which read every note.
+
+An edit of a move is still over its budget on this clip: after each
+edit, the next frame reads all 27 500 moves again. A list that changes
+in place is later work.
+
 ## 2026-11-29: the keys of the piano roll with eight lanes
 
 `bench/roll.lua 10000 25`, run through `tests/tools/run.sh --clean

@@ -814,9 +814,9 @@ local function join(a: types.Clip, b: types.Clip)
     end
   elseif a.kind == "midi" then
     local ta, tb = M.of(a), M.of(b)
+    local mine = a.control_count > 0 and api.clip_controls(a.id) or {}
     api.clip_set_notes(a.id, append(api.clip_notes(a.id), shifted(api.clip_notes(b.id), a.length)))
     if a.control_count > 0 or b.control_count > 0 then
-      local mine = a.control_count > 0 and api.clip_controls(a.id) or {}
       local theirs = b.control_count > 0 and api.clip_controls(b.id) or {}
       api.clip_set_controls(a.id, append(mine, shifted(theirs, a.length)))
     end

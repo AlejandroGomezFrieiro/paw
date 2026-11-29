@@ -115,4 +115,28 @@ measure("8 lanes: l in the velocity lane", { "l" }, 15, in_lane(1))
 measure("8 lanes: + then - in the velocity lane", { "+", "-" }, 60, in_lane(1))
 measure("8 lanes: l in a controller lane", { "l" }, 15, in_lane(6))
 measure("8 lanes: Ctrl-w j", { "<C-w>j" }, 15, in_lane(1))
+measure("8 lanes: + then - in a controller lane", { "+", "-" }, 60, in_lane(6))
+
+--- Each note with a bend of its own from its middle, and the pitch bend
+--- lane of the note: `w` from move to move and to the next note, and `+`
+--- then `-` on a move.
+for _, n in ipairs(clip:notes()) do
+  controls[#controls + 1] = { start = n.start + n.length / 2, type = "bend", key = n.pitch, value = 1 / 48 }
+end
+table.sort(controls, function(a, b) return a.start < b.start end)
+clip:set_controls(controls)
+paw.flush()
+api.undo_checkpoint()
+measure("8 lanes and a bend on each note: l in a controller lane", { "l" }, 15, in_lane(6))
+measure("8 lanes and a bend on each note: + then - in a controller lane", { "+", "-" }, 60, in_lane(6))
+local function on_note()
+  local n = middle_note()
+  roll:set(n.pitch, n.start)
+  paw.editor.lanes.focus(lanes, 0)
+end
+measure("a bend on each note: + then - on a note, which carries its bend", { "+", "-" }, 60, on_note)
+measure("a bend on each note: ] then [ on a note (its velocity)", { "]", "[" }, 60, on_note)
+local pitch = paw.editor.lanes.add(lanes, { kind = "pitch" })
+measure("note lane: w in the pitch bend lane", { "w" }, 15, in_lane(pitch))
+measure("note lane: w, + then - on a move of the note", { "w", "+", "-" }, 75, in_lane(pitch))
 os.exit(0)

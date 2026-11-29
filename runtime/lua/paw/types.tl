@@ -71,6 +71,19 @@ local record types
     high: integer
   end
 
+  --- Which moves `clip_controls` gives and `clip_replace_controls` takes
+  --- the place of (`ControlRange`): beats in the clip from `from` up to
+  --- `to`, not included, on the key `key`, of the type and the number of
+  --- a controller; what is left out matches each move.
+  record ControlRange
+    from: number
+    to: number
+    key: integer
+    type: ControlType
+    number: integer
+    note: integer
+  end
+
   enum MidiEventType
     "note_on"
     "note_off"

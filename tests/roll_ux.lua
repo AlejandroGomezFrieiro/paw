@@ -709,10 +709,18 @@ test("roll lanes: \\l adds a lane by its name or number and removes it, and list
     "Channel pressure",
     "Program",
     "Takes",
+    "Pitch bend of the note",
+    "Pressure of the note",
+    "CC 74 of the note",
+    "Note line",
   }) do
     eq(all:find(want, 1, true) ~= nil, true, "the picker lists " .. want)
   end
-  eq(#labels, 128 + 5, "velocity, 128 controllers, bend, pressure, program, takes")
+  eq(
+    #labels,
+    128 + 5 + 2 + 128 + 1,
+    "velocity, 128 controllers, bend, pressure, program, takes; the note's bend, pressure, 128 controllers and line"
+  )
   T.keys("\\lcutoff<CR>")
   eq(lanes_text(), "velocity cc1 >cc74", "the lane of CC 74 at the end, with the keys")
   eq(paw.ui.message.text, "lane added: CC 74 Cutoff", "it says so")

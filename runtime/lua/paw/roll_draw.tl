@@ -27,6 +27,7 @@ local registry = require("paw.registry")
 local music = require("paw.music")
 local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
+local note_data = require("paw.note_data")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -196,7 +197,12 @@ local record M
   --- A clip's controller moves, none read when it has none. The keys of a
   --- note's own moves are at the pitches that the handle gives.
   controls_of: function(clip: objects.Clip): {types.Control}
+  --- Every move of a clip, read from the kernel once for each change of
+  --- its moves (its `control_stamp`) and kept: the list is shared, so a
+  --- caller does not change it. `info` is the clip as `clip:get()` gives it.
+  all_controls: function(clip: objects.Clip, info?: types.Clip): {types.Control}
   note_bends_of: function(clip: objects.Clip): {types.Control}
+  owners_of: function(clip: objects.Clip, info?: types.Clip): {types.Control: integer}
 end
 M.keys = registry.new(
   "pencil",
@@ -216,7 +222,7 @@ local strum_dir = options.define("strum_dir", "up", {values = {"up", "down", "up
 
 local EPS = 1e-9
 -- How far a note's own bend reaches each way (MIDI 2.0's default, the engine's NOTE_BEND_RANGE).
-local BEND_RANGE = 48
+local BEND_RANGE = note_data.BEND_RANGE
 -- The finest step of a bend's ramp, in beats, and the most steps it takes.
 local RAMP_STEP, RAMP_STEPS = 1 / 32, 32
 
@@ -287,11 +293,12 @@ end
 
 --- A note's own bend, as its clip holds it: the per-note pitch bend moves
 --- on its key from its start to its end. Nil for none.
-local function bend_in(controls: {types.Control}, pitch: integer, start: number, length: number): Bend
+local function bend_in(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): Bend
+  local start, length = note.start, note.length
   local first: number
   local last: number
-  for _, c in ipairs(controls) do
-    if c.type == "bend" and c.key == pitch and c.start >= start - EPS and c.start < start + length - EPS then
+  for _, c in ipairs(note_data.own(controls, note, owner_of)) do
+    if c.type == "bend" then
       if not first and math.abs(c.value) > EPS then
         first = c.start
       end
@@ -314,7 +321,67 @@ local function controls_of(clip: objects.Clip): {types.Control}
   return clip:controls()
 end
 
+--- What is kept of the moves of one clip: the list for a change of its
+--- moves (`key`), and the owner of each of those moves for a change of
+--- its notes too (`owners_key`).
+local record Kept
+  key: string
+  list: {types.Control}
+  owners_key: string
+  owners: {types.Control: integer}
+end
+
+local kept_all: {integer: Kept} = {}
+local kept_count = 0
 local kept_bends: {string: {types.Control}} = {}
+
+local function kept_key(clip: objects.Clip, info: types.Clip): string
+  local shift = rawget(clip as {string: integer}, "shift") or 0
+  return clip.id .. ":" .. tostring(info.control_stamp) .. ":" .. shift
+end
+
+--- The entry of `clip`, with its list of moves read again when they changed.
+local function kept_of(clip: objects.Clip, info: types.Clip): Kept
+  local key = kept_key(clip, info)
+  local entry = kept_all[clip.id]
+  if not entry or entry.key ~= key then
+    if not entry then
+      kept_count = kept_count + 1
+      if kept_count > 64 then
+        kept_all, kept_count = {}, 1
+      end
+    end
+    entry = {key = key, list = clip:controls()}
+    kept_all[clip.id] = entry
+  end
+  return entry
+end
+
+--- Every move of a clip, read from the kernel once for each change of its
+--- moves and kept. The list is shared: a caller does not change it.
+local function all_controls(clip: objects.Clip, info?: types.Clip): {types.Control}
+  info = info or clip:get()
+  if (info.control_count or 0) == 0 then
+    return {}
+  end
+  return kept_of(clip, info).list
+end
+
+--- The note that owns each move of `all_controls(clip)`, by its id, kept
+--- with that list while the moves and the notes of the clip stay the
+--- same: for `note_data.own`.
+local function owners_of(clip: objects.Clip, info?: types.Clip): {types.Control: integer}
+  info = info or clip:get()
+  if (info.control_count or 0) == 0 then
+    return {}
+  end
+  local entry = kept_of(clip, info)
+  local key = tostring(info.stamp)
+  if entry.owners_key ~= key then
+    entry.owners, entry.owners_key = note_data.owners(clip.id, entry.list), key
+  end
+  return entry.owners
+end
 
 --- The bends of single notes of a clip (the moves with a `key`), kept
 --- while the clip's `control_stamp` and the handle's transpose stay the
@@ -324,12 +391,11 @@ local function note_bends_of(clip: objects.Clip): {types.Control}
   if (info.control_count or 0) == 0 then
     return {}
   end
-  local shift = rawget(clip as {string: integer}, "shift") or 0
-  local key = clip.id .. ":" .. tostring(info.control_stamp) .. ":" .. shift
+  local key = kept_key(clip, info)
   local list = kept_bends[key]
   if not list then
     list = {}
-    for _, c in ipairs(clip:controls()) do
+    for _, c in ipairs(all_controls(clip, info)) do
       if c.type == "bend" and c.key then
         list[#list + 1] = c
       end
@@ -342,8 +408,8 @@ end
 --- The bend of a note of a clip in the clip's beats, or nil: `semis` at
 --- its end and where its ramp starts, as a fraction of its length. The
 --- piano roll shows it on the note, `K` says it.
-function M.bend_of(controls: {types.Control}, note: types.Note): number, number
-  local b = bend_in(controls, note.pitch, note.start, note.length)
+function M.bend_of(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): number, number
+  local b = bend_in(controls, note, owner_of)
   if not b then
     return nil
   end
@@ -352,6 +418,8 @@ end
 
 M.controls_of = controls_of
 M.note_bends_of = note_bends_of
+M.all_controls = all_controls
+M.owners_of = owners_of
 
 --- The note of a clip edited in the roll that `fits(start, finish)` on a
 --- pitch, in project beats, and its part. Notes the pencil holds are left out.
@@ -382,7 +450,7 @@ local function took(n: types.Note, portion: Portion): Drawn
     length = n.length,
     velocity = n.velocity,
     source = {clip = portion.id, id = n.id, pitch = n.pitch, start = start, length = n.length},
-    bend = bend_in(note_bends_of(portion.clip), n.pitch, n.start, n.length),
+    bend = bend_in(note_bends_of(portion.clip), n, owners_of(portion.clip)),
   }
 end
 
@@ -1863,37 +1931,26 @@ local function write(): string
     -- Through the part's handle: the pitches drawn are those the clip
     -- plays, and the handle stores them back without its transpose.
     e.clip:edit_notes({set = e.set as {objects.NoteChangeInput}, remove = e.remove, add = e.add as {objects.NoteInput}})
-    -- A note's own controllers go with it; a bend drawn replaces its bend.
+    -- The kernel moves a note's own controllers with it; a bend drawn
+    -- replaces its bend.
     local moved = false
     local controls = controls_of(e.clip)
+    local owner_of: {types.Control: integer}
     for _, n in ipairs(e.moves) do
-      local s = n.source
-      local shift = s and (n.start - s.start) or 0
-      local new_start, new_finish = n.start - e.portion.start, n.start + n.length - e.portion.start
-      local old_start = s and s.start - e.portion.start
-      local old_finish = s and s.start + s.length - e.portion.start
-      if s and (shift ~= 0 or s.pitch ~= n.pitch or n.length <= EPS) then
-        local kept: {types.Control} = {}
-        for _, c in ipairs(controls) do
-          if c.key == s.pitch and c.start >= old_start - EPS and c.start < old_finish - EPS then
-            -- An erased note's own moves go with it.
-            if n.length > EPS then
-              c.key, c.start = n.pitch, c.start + shift
-              kept[#kept + 1] = c
-            end
-            moved = true
-          else
-            kept[#kept + 1] = c
+      local new_start = n.start - e.portion.start
+      if n.bent then
+        owner_of = owner_of or note_data.owners(e.clip.id, controls)
+        local id: integer
+        for _, found in ipairs(
+          (e.clip:notes({from = new_start, to = new_start + EPS, low = n.pitch, high = n.pitch}))
+        ) do
+          if math.abs(found.start - new_start) < EPS then
+            id = found.id
           end
         end
-        controls = kept
-      end
-      if n.bent then
         local kept: {types.Control} = {}
         for _, c in ipairs(controls) do
-          if not (
-            c.type == "bend" and c.key == n.pitch and c.start >= new_start - EPS and c.start < new_finish - EPS
-          ) then
+          if not (c.type == "bend" and id and owner_of[c] == id) then
             kept[#kept + 1] = c
           end
         end

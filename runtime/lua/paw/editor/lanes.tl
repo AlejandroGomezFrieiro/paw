@@ -47,8 +47,11 @@ end
 --- that a clip has data for. `draw` draws a lane and gives the text at the
 --- right of its first row. `describe` gives what `K` says in the lane.
 --- `curve` gives the address of the curve that the lane shows
---- (`paw.curves`), for the keys of the curve editor. `scope` names the
---- keys of the lane while it has the focus.
+--- (`paw.curves`), for the keys of the curve editor, or nil when it shows
+--- none now. `scope` names the keys of the lane while it has the focus;
+--- a lane with a curve has the keys of the curve editor after them.
+--- `over` is "note" for a lane that shows the data of one note, the note
+--- at the cursor (a note lane), and nil for a lane of the clip.
 local record Kind
   name: string
   label: function(lane: Lane): string
@@ -56,9 +59,10 @@ local record Kind
   choices: function(): {Lane}
   used: function(clip: objects.Clip): {Lane}
   draw: function(ctx: Context): string
-  describe: function(ctx: Context): contracts.Description
+  describe: function(lane: Lane, clip: objects.Clip): contracts.Description
   curve: function(lane: Lane, clip: objects.Clip): string
   scope: string
+  over: string
 end
 
 --- What a press on a lane finds (`buf:hit`): the lane's place among the

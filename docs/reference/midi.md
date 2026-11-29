@@ -100,7 +100,7 @@ The event list shows each note and move of the clip in the piano roll, with one 
 | time | bar.beat.hundredths |
 | kind | `note`, `cc`, `bend`, `pressure`, `registered`, `assignable`, `program` |
 | which | the pitch of a note, the number of a controller, the note that a move belongs to |
-| value | a velocity, seven-bit steps with the fine part as decimals, the wheel from -8192 to 8191, the bend of a note in semitones |
+| value | a velocity, seven-bit steps with the fine part as decimals, the wheel from -8192 to 8191, the bend of a note in cents, for example `+100 cents` |
 | length | the length of a note |
 
 `E` in the piano roll (`:notes.list`) shows the list over the terminal, and in the graphical window, List in the toolbar of the piano roll opens it in a window of its own.

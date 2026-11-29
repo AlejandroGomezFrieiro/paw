@@ -125,31 +125,38 @@ local function curve_state(clip: objects.Clip, own: contracts.CurveState): contr
   return setmetatable({} as contracts.CurveState, mt)
 end
 
---- The lane of a controller that has the keys, and the roll's clip.
-local function focused_control(): Lane, objects.Clip
+--- The lane with a curve that has the keys, the roll's clip and the
+--- address of the curve.
+local function focused_control(): Lane, objects.Clip, string
   local state, clip = M.state()
   local lane = state and lanes.focused(state)
-  if lane and strip.is_control(lane) then
-    return lane, clip
+  local kind = lane and lanes.kind(lane.kind)
+  local uri = kind and kind.curve and kind.curve(lane, clip)
+  if uri then
+    return lane, clip, uri
   end
   return nil
 end
 
 view.curve_window = function(_: contracts.View): contracts.CurveWindow
-  local lane, clip = focused_control()
+  local lane, clip, uri = focused_control()
   local win = lane and paw.vzoom.window("pianoroll")
   if not win then
     return nil
   end
   local id = "pianoroll:" .. win.id .. ":" .. lanes.short(lane)
   kept[id] = kept[id] or {}
-  return {id = id, uri = strip.curve_of(lane, clip), state = curve_state(clip, kept[id])}
+  return {id = id, uri = uri, state = curve_state(clip, kept[id])}
 end
 
 view.curve_uri = function(_: contracts.View, note?: boolean): string, string
   local state, clip = M.state()
   if not clip then
     return nil, "no clip in the piano roll"
+  end
+  local _, _, own = focused_control()
+  if own and not note then
+    return own
   end
   local lane = lanes.focused(state)
   if not (lane and strip.is_control(lane)) then
@@ -335,6 +342,10 @@ local function describe(_: PianoRoll): contracts.Description
   if lane.kind == "velocity" then
     return describe_velocity()
   end
+  local kind = lanes.kind(lane.kind)
+  if kind and kind.describe then
+    return kind.describe(lane, clip)
+  end
   if strip.is_control(lane) then
     return describe_control(lane, clip)
   end
@@ -348,7 +359,11 @@ local function scopes(_: PianoRoll): {string}
     return {}
   end
   local kind = lanes.kind(lane.kind)
-  return {"pianoroll.lane", kind and kind.scope or nil}
+  local out = {"pianoroll.lane", kind and kind.scope or nil}
+  if kind and kind.curve and kind.scope ~= "curve" then
+    out[#out + 1] = "curve"
+  end
+  return out
 end
 
 local function grid(_: PianoRoll): contracts.Grid
@@ -375,7 +390,9 @@ function M.open_picker()
       items = items,
       format = function(lane: Lane): string
         local mark = lanes.find(state, lane) and "[x] " or "[ ] "
-        return mark .. lanes.label(lane) .. (lane.number and "  cc" .. lane.number or "")
+        local kind = lanes.kind(lane.kind)
+        local over = kind and kind.over == "note" and "  of the note at the cursor" or ""
+        return mark .. lanes.label(lane) .. (lane.number and "  cc" .. lane.number or "") .. over
       end,
       on_choose = function(lane: Lane)
         local at = lanes.find(state, lane)

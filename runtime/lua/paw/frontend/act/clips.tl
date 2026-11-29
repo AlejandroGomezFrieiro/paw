@@ -414,10 +414,10 @@ local function shift_content(id: integer, by: number)
   for _, n in ipairs(notes) do
     n.start = n.start + by
   end
-  api.clip_set_notes(id, notes)
   local c = api.clip_get(id)
-  if c.control_count > 0 then
-    local controls = api.clip_controls(id)
+  local controls = c.control_count > 0 and api.clip_controls(id) or nil
+  api.clip_set_notes(id, notes)
+  if controls then
     for _, move in ipairs(controls) do
       move.start = move.start + by
     end
