@@ -1,8 +1,10 @@
 -- Markers and regions: named places and named stretches of the song.
 --
 -- A marker is a beat with a name; a region is a marker with a length. They
--- belong to the project (`project.meta.markers`), move with the beats when
--- the tempo changes, are saved with it and undone like any edit.
+-- belong to the project (its `marks` and `regions`), move with the beats
+-- when the tempo changes, are saved with it and undone like any edit. A
+-- marker keeps the other fields of its mark (`letter`, `kind`, `note`,
+-- `seconds`, `meta`, ...) through each change here.
 --
 --   :marker Chorus          -- a marker at the cursor
 --   :region Verse           -- a region over the selection, or over the loop
@@ -24,6 +26,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local type types = require("paw.types")
 local util = require("paw.util")
 local command = require("paw.command")
 local derived = require("paw.derived")
@@ -38,7 +41,9 @@ local type CursorModule = require("paw.cursor")
 local type RulerModule = require("paw.ruler")
 
 --- A marker, or a region when it has a `length` in beats. `id` is its own
---- for good; `color` is a colour of the theme, or nil.
+--- for good; `color` is a colour of the theme, or nil. A marker keeps the
+--- other fields of its mark: `letter`, `part`, `note`, `kind`, `seconds`
+--- and `meta` (see `types.Mark`).
 local record Marker
   id: integer
   beat: number
@@ -46,6 +51,12 @@ local record Marker
   length: number
   color: string
   key: string
+  letter: string
+  part: integer
+  note: string
+  kind: string
+  seconds: number
+  meta: types.Meta
 end
 
 --- What `paw.markers.add` takes besides the beat and the name.
@@ -131,16 +142,18 @@ local record M
   type ById = ById
 end
 
+--- `paw.api.project_get` of one key: the song's marks or its regions.
+local project_list = api.project_get as function(string): {Marker}
+
 --- Each marker and region, in order of time: { id, beat, name, length, color }.
 --- A region has a `length` in beats. A marker has no length.
 function M.list(): {Marker}
-  local list = api.project_get().meta.markers
-  if not (list is {Marker}) then
-    return {}
-  end
   local out: {Marker} = {}
-  for i, m in ipairs(list) do
-    out[i] = m
+  for _, key in ipairs({"marks", "regions"}) do
+    for _, m in ipairs(project_list(key) or {}) do
+      m.name = m.name or ""
+      out[#out + 1] = m
+    end
   end
   table.sort(
     out,
@@ -154,10 +167,40 @@ function M.list(): {Marker}
   return out
 end
 
+--- What the kernel keeps of `m` as a region: its own fields alone.
+local function as_region(m: Marker): Marker
+  return {
+    id = m.id, beat = m.beat, length = m.length, name = m.name ~= "" and m.name or nil, color = m.color, key = m.key
+  }
+end
+
+--- What the kernel keeps of `m` as a mark: each field of the mark, which
+--- has no length and no key.
+local function as_mark(m: Marker): Marker
+  return {
+    id = m.id,
+    beat = m.beat,
+    name = m.name ~= "" and m.name or nil,
+    color = m.color,
+    letter = m.letter,
+    part = m.part,
+    note = m.note,
+    kind = m.kind,
+    seconds = m.seconds,
+    meta = m.meta,
+  }
+end
+
 local function save(list: {Marker})
-  local meta = api.project_get().meta
-  meta.markers = #list > 0 and list or nil
-  api.project_set({meta = meta})
+  local marks, regions: {Marker}, {Marker} = {}, {}
+  for _, m in ipairs(list) do
+    if m.length then
+      regions[#regions + 1] = as_region(m)
+    else
+      marks[#marks + 1] = as_mark(m)
+    end
+  end
+  api.project_set({marks = marks, regions = regions} as types.ProjectChanges)
 end
 
 --- The regions alone.

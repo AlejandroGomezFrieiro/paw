@@ -139,6 +139,7 @@ impl Session {
         let id = NestId(self.doc.new_id());
         let mut candidate = self.doc.project.clone();
         candidate.adopt(read.project, id, &name, &dir);
+        let doubled = candidate.take_double_letters();
         self.doc.fit_candidate(&mut candidate);
         candidate.validate()?;
         self.doc.edit(|p| {
@@ -147,6 +148,7 @@ impl Session {
         })?;
         self.doc.next_id = self.doc.next_id.max(self.doc.project.max_id() + 1);
         self.doc.warnings.extend(read.problems);
+        self.doc.warnings.extend(doubled);
         Ok(id)
     }
 

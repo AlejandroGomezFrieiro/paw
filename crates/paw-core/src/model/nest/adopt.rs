@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{Nest, NestId, NestMeter, NestPlay, NestTempo};
 use crate::model::linked::Defs;
@@ -54,15 +54,11 @@ fn rename_links(sub: &mut Project, song: &Project, nest: NestId) {
 }
 
 /// How long a nest of `sub` is: to the end of the bar where its last clip,
-/// marker or region ends (an exported subproject keeps its regions), or 8
+/// mark, region or key change is (an exported subproject keeps its regions), or 8
 /// bars when it has none.
 fn length_of(sub: &Project) -> f64 {
     let map = sub.tempo_map();
-    let markers = sub.meta.get("markers").and_then(Value::as_array).into_iter().flatten();
-    let marked = markers
-        .filter_map(|m| Some(m.get("beat")?.as_f64()? + m.get("length").and_then(Value::as_f64).unwrap_or(0.0)))
-        .fold(0.0, f64::max);
-    let end = sub.end().max(marked);
+    let end = sub.end().max(sub.markings.end());
     if end <= 0.0 {
         return map.bar_start(EMPTY_BARS);
     }
@@ -73,7 +69,7 @@ fn length_of(sub: &Project) -> f64 {
 impl Project {
     /// Make the project `sub` (read from the folder `source`) nest `id`
     /// of this project, named `name`, as the module says: its parts are
-    /// the nest's, its master the nest's master, its markers, data, key
+    /// the nest's, its master the nest's master, its marks, data, key
     /// and sections the nest's. It follows the song's tempo and keeps its own in
     /// `kept`, and it keeps its own meter. Nothing places it yet. The
     /// caller checks the project after.
@@ -115,6 +111,7 @@ impl Project {
             },
             master,
             kind: None,
+            markings: std::mem::take(&mut sub.markings),
             meta: {
                 let mut meta = std::mem::take(&mut sub.meta);
                 // A subproject keeps its key in its meta; the song in `key`.

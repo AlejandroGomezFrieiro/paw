@@ -5,8 +5,8 @@
 //! ├── project.toml            `nests = ["Bridge"]`: the nests the song plays
 //! ├── nests/
 //! │   └── Bridge/
-//! │       ├── nest.toml       id, name, length, tempo, meter, kind, the order of its parts
-//! │       ├── meta.json       its markers and the data of extensions, if any
+//! │       ├── nest.toml       id, name, length, tempo, meter, kind, marks, the order of its parts
+//! │       ├── meta.json       the data of extensions, if any
 //! │       ├── ext/, templates/ its sections, as the song's (`model/sections.rs`)
 //! │       ├── master/         its mix part, as a part folder
 //! │       └── parts/<name>/  its parts, as part folders
@@ -353,7 +353,7 @@ mod tests {
         let bridge = p.nest_mut(NestId(10)).expect("Bridge");
         bridge.meter = serde_json::from_value(json!({ "mode": "own", "changes": [{ "beat": 0.0, "num": 6, "den": 8 }] }))
             .expect("a meter");
-        bridge.meta.insert("markers".into(), json!([{ "id": 1, "beat": 8.0, "name": "Lift" }]));
+        bridge.markings.marks.push(crate::model::Mark { name: Some("Lift".into()), ..crate::model::Mark::new(1, 8.0) });
         p.validate().expect("a valid project");
         p
     }
@@ -364,7 +364,6 @@ mod tests {
         let first = save(&ballad(), &dir);
         for file in [
             "nests/Bridge/nest.toml",
-            "nests/Bridge/meta.json",
             "nests/Bridge/master/part.json",
             "nests/Bridge/parts/Keys/part.json",
             "nests/Bridge/parts/Keys/lanes/Notes/takes/1/riff.midi2",

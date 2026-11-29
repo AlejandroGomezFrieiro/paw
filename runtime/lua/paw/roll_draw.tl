@@ -871,7 +871,7 @@ local MARKS: {string: MarkKind} = {
       if beat <= EPS and not paw.harmony.project_key() then
         paw.harmony.set_key(key)
       else
-        paw.markers.add(beat, "key " .. paw.harmony.key_name(key))
+        paw.harmony.set_key(key, beat)
       end
       return true
     end,

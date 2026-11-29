@@ -24,7 +24,7 @@ use super::*;
 use std::collections::HashSet;
 
 use crate::model::nest::{placed_clip, placed_lane};
-use crate::model::{Clip, Clips, Nest, NestId, NestMeter, NestTempo, Send, Target};
+use crate::model::{Clip, Clips, Markings, Nest, NestId, NestMeter, NestTempo, Send, Target};
 
 /// Two beats closer than this are one.
 const EPS: f64 = 1e-9;
@@ -221,6 +221,7 @@ impl Session {
             meter: opts.meter.clone(),
             master: master.id,
             kind: None,
+            markings: Markings::default(),
             meta: Map::new(),
             source: None,
             origin: None,

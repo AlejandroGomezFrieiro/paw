@@ -531,6 +531,18 @@ local function marker_text(m)
   return text
 end
 
+--- The marks and the regions of project `p` in one list, as `paw.markers`
+--- gives them: a region has a length.
+local function markers_of(p)
+  local out = {}
+  for _, key in ipairs({ "marks", "regions" }) do
+    for _, m in ipairs(p[key] or {}) do
+      out[#out + 1] = m
+    end
+  end
+  return out
+end
+
 local function markers_group(a, b)
   local head = node("~", "Markers", { address = "paw://project", trail = "markers" })
   for _, p in ipairs((match(a, b, "id"))) do
@@ -696,13 +708,13 @@ function M.diff(a, b)
 
   local project = node("~", "Project", { address = "paw://project", trail = "project" })
   local skip = setmetatable(
-    { parts = true, master = true, meta = true, nests = true },
+    { parts = true, master = true, meta = true, nests = true, marks = true, regions = true },
     { __index = function(_, k) return TEMPO_FIELDS[k] or k == "tempo_changes" or k == "sig_changes" or nil end }
   )
   fields(project, a, b, skip, { address = "paw://project", trail = "project" })
   local ma, mb = a.meta or {}, b.meta or {}
   for _, k in ipairs(union_keys(ma, mb)) do
-    if k ~= "markers" and not data.equal(ma[k], mb[k]) then
+    if not data.equal(ma[k], mb[k]) then
       add(
         project,
         node(
@@ -719,7 +731,7 @@ function M.diff(a, b)
   end
   add(root, #project.children > 0 and project or nil)
   add(root, tempo_group(a, b))
-  add(root, markers_group(ma.markers, mb.markers))
+  add(root, markers_group(markers_of(a), markers_of(b)))
   if a.master or b.master then add(root, part_node(a.master, b.master)) end
   -- A part shows under the subproject that holds it now, or held it when
   -- it was removed.

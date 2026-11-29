@@ -273,7 +273,7 @@ impl<'p> Pass<'p, '_, '_> {
             };
             (self.send)(Msg::SetTempoMap(Box::new(map)));
         }
-        if retimed || old.name != new.name || old.meta != new.meta {
+        if retimed || old.name != new.name || old.meta != new.meta || old.markings != new.markings {
             self.emit(E::ProjectChanged(Nothing {}));
         }
         // The same parts in another order: nothing the engine needs to hear of,
