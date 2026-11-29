@@ -69,7 +69,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 
 ### Visual mode
 
-`v` selects nodes along the signal, `V` selects whole branches, and `Ctrl-v` selects a block: the same places in several branches. An operator then acts on all the selected nodes, so `Ctrl-v` `jj` `gc` bypasses the device at one place in three branches. The title of the view says what is selected, for example `2 nodes`, `1 branch` or `2 x 3 block`, and the status line says `VISUAL`, `V-LINE` or `V-BLOCK`.
+`v` selects nodes along the signal, `V` selects whole branches, and `Ctrl-v` selects a block: the same places in several branches. An operator then acts on all the selected nodes, so `Ctrl-v` `jj` `gc` bypasses the device at one place in three branches. `J` on two or more branches of one split that `V` selects joins them: the nodes of each go in series in the first branch, and the other branches go. The title of the view says what is selected, for example `2 nodes`, `1 branch` or `2 x 3 block`, and the status line says `VISUAL`, `V-LINE` or `V-BLOCK`.
 
 ### Insert mode
 
@@ -78,12 +78,13 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | Keys | Effect |
 | --- | --- |
 | `c` `e` `s` `g` `l` `d` `r` `u` `m` | Insert a compressor, an EQ, a saturation, a gate, a limiter, a delay, a reverb, a utility and a meter. |
-| `R` `L` `B` `M` `S` | Insert a rack, a layer split, a band split, a mid/side split and a left/right split. The caret goes into its first branch. |
+| `R` `L` `B` `M` `S` | Insert a rack, a layer split, a band split, a mid/side split and a left/right split. The caret goes into its first branch. `R` asks for the name of the rack on the message line: type it and press `Enter`. `Enter` alone or `Esc` keeps the name that it shows, such as `Rack 1`. |
 | `Tab` | Chooses a device at the caret from the picker. |
 | `\|` | Adds a branch to the split around the caret, and moves the caret into it. |
 | `Ctrl-r` | Inserts the nodes of a register at the caret. |
 | `Backspace` `Ctrl-u` | Take back the node inserted last, and all that the insert added. |
 | Arrows | Move the caret along the branch and across the branches. |
+| `Ctrl-o` | Does one command of normal mode, then starts insert mode again with the caret before the node of the cursor. |
 | `Enter` | Goes to the inspector of the node inserted last. |
 | `K` | Says what each insert key adds. |
 

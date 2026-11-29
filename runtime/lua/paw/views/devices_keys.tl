@@ -1674,6 +1674,65 @@ for _, key in ipairs(
   map(lhs, value_key(main, sign), desc, {role = role, mode = {"n", "x"}, nowait = not main or nil})
 end
 
+--- The ids of the selected branches when they are two or more of one
+--- split, in the order of the split, and the split; else nil.
+local function selected_branches(reg: Region): {integer}, integer
+  local split: integer
+  local chosen: {integer: boolean} = {}
+  for _, id in ipairs(view:targets(reg)) do
+    local place = view:places()[id]
+    if not is_branch(place) or (split and place.split ~= split) then
+      return nil
+    end
+    split, chosen[id] = place.split, true
+  end
+  local s = split and split_now(split)
+  if not s then
+    return nil
+  end
+  local out: {integer} = {}
+  for _, b in ipairs(s.branches) do
+    if chosen[b.id] then
+      out[#out + 1] = b.id
+    end
+  end
+  return #out >= 2 and out or nil, split
+end
+
+--- Put the nodes of the branches `ids` of `split` in series in the first
+--- of them, and remove the others.
+local function join_branches(split: integer, ids: {integer})
+  local into = ids[1]
+  for i = 2, #ids do
+    for _, b in ipairs(split_now(split).branches) do
+      if b.id == ids[i] then
+        for _, node in ipairs(b.nodes) do
+          api.chain_move(owner(), node.split and node.split.id or node.device, {branch = into, index = 1000000})
+        end
+      end
+    end
+    api.chain_remove(owner(), ids[i])
+  end
+end
+
+map(
+  "J",
+  function()
+    local reg = paw.keymap.selection()
+    paw.keymap.set_mode("n")
+    local ids, split = selected_branches(reg)
+    if not ids then
+      return paw.notify("`J` joins two or more branches of one split: select them with `V`", "warn")
+    end
+    if try(function() join_branches(split, ids) end) then
+      view.cursor = ids[1]
+      paw.notify("joined " .. #ids .. " branches into one series")
+    end
+  end,
+  "Join the selected branches of a split into one series",
+  {mode = "x"}
+)
+
 -- States that change what you hear ---------------------------------------------------
 
 --- The branch of the cursor: its own on a head, else the one that holds it.
@@ -1785,6 +1844,35 @@ end
 
 local kinds = paw.insert.view_kinds("devices")
 
+--- Ask for the name of the rack `id` on the message line. `Enter` keeps
+--- the name typed, or `first` when none is typed, and `Esc` keeps `first`.
+--- The keys go to a grabber, so insert mode goes on and the name is in the
+--- undo step of the insert.
+local function ask_rack_name(id: integer, first: string)
+  local typed = ""
+  local function show()
+    paw.notify("Rack name (Enter keeps " .. first .. "): " .. typed)
+  end
+  show()
+  paw.ui.grabber = function(key: string)
+    if key == "<CR>" or key == "<Esc>" then
+      paw.ui.grabber = nil
+      if key == "<CR>" and typed ~= "" then
+        try(function() api.chain_set(owner(), id, {name = typed}) end)
+      end
+      paw.notify("inserted " .. name_of(id))
+      return
+    elseif key == "<BS>" then
+      typed = typed:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
+    elseif key == "<Space>" then
+      typed = typed .. " "
+    elseif not key:match("^<.+>$") then
+      typed = typed .. key
+    end
+    show()
+  end
+end
+
 --- What the key `key` inserts at the caret, as many as the count (for a
 --- split: the count of its branches).
 local function press(key: string)
@@ -1800,6 +1888,9 @@ local function press(key: string)
         local name = spec.split == "chain" and ("Rack " .. (#made + 1)) or nil
         local id = add_split(spec.split, caret_place(), {branches = count, name = name})
         inserted(id, true)
+        if name then
+          return ask_rack_name(id, name)
+        end
         paw.notify("inserted " .. name_of(id))
         return
       end
@@ -1975,6 +2066,21 @@ imap(
 )
 imap("<Tab>", function() pick_at(caret_place(), true) end, "Choose a device at the caret from the picker")
 imap(
+  "<C-o>",
+  function()
+    paw.keymap.set_mode("n")
+    paw.keymap.after_next(
+      function()
+        if paw.ui.focused == "devices" and paw.keymap.mode == "n" then
+          local place = view:node()
+          start_insert(place and caret_of(place) or {at = #view:items_of(nil)})
+        end
+      end
+    )
+  end,
+  "One command of normal mode, then insert again before the node of the cursor"
+)
+imap(
   "<C-r>",
   function(ctx: KeyContext)
     local copies = copies_in(paw.keymap.getreg(ctx.char))
@@ -2040,7 +2146,7 @@ imap(
         lines[#lines + 1] = string.format("  %-3s %s", key, spec.desc)
       end
     end
-    lines[#lines + 1] = "  |   a new branch    Tab the picker    <BS> take back"
+    lines[#lines + 1] = "  |   a new branch    Tab the picker    <BS> take back    <C-o> one normal command"
     paw.notify(table.concat(lines, "\n"))
   end,
   "Say what each key adds"
