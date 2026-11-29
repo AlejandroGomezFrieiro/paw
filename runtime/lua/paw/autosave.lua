@@ -1,3 +1,4 @@
+--- @internal
 -- Safety copies. Plugins run inside this program, and one that crashes takes
 -- the session with it, so every so often the project is written to a file
 -- of its own, beside nothing the user saved. A copy is removed when the

@@ -63,12 +63,12 @@ function M.push_sink(sink: function(text: string, level: string))
 end
 
 --- Take the sink of the calling extension off. The sink that it took over
---- from hears the messages again, or paw keeps them. Does nothing when the
---- calling extension has no sink.
+--- from hears the messages again, or paw keeps them. If another extension
+--- pushed a sink after it, that sink keeps the messages, and the sink of the
+--- caller goes from under it. Does nothing when the calling extension has
+--- no sink.
 function M.pop_sink()
-  if sinks:owner("messages") == registry.owner() then
-    sinks:remove("messages")
-  end
+  sinks:unload(registry.owner())
 end
 
 -- The most messages that `M.list` keeps.

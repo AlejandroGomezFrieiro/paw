@@ -290,18 +290,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.audition.through(part)`: Play what a part plays around the cursor, through the part, again and again (`part_phrase`). So you hear a sound that you try on the part with its own notes. The loop continues while only the sound changes. Returns what you hear, in words.
 - `paw.audition.try(fn)`: Make the edits of `fn` as a trial, in place of the last trial. You hear and see them, and `revert` removes them with no trace. Returns the results of `fn`. If `fn` fails, paw removes the edits and raises the error.
 
-## Module paw.autosave
-
-- `paw.autosave.alternatives(path)`: The files that can replace the project file `path` when paw cannot open it. These are its `.bak` (the file before the last save) and the newest safety copy of it, newest first: { file, path, kind, time }.
-- `paw.autosave.choices()`: Everything `:recover` offers: the stand-ins for a project that would not open, then the copies left by sessions that ended badly.
-- `paw.autosave.copy(force)`: Write a copy now, if the project changed after the last copy (or with `force`, as when a take starts). Returns the written file, or nil.
-- `paw.autosave.file()`: The file this session's copy of the project goes in: one per project file, or per session for a project that has no file yet.
-- `paw.autosave.import_take(file)`: Import an orphaned take. It goes on the part that it was recorded for, if a part has the name that it starts with. If not, it goes on a new part. It goes at the start of the song.
-- `paw.autosave.left_behind()`: The copies left by sessions that are gone: { file, path, name, time }.
-- `paw.autosave.offer(path, err)`: Offer the alternatives to a project that would not open, if there are any: `:recover` lists them first. Returns how many there are.
-- `paw.autosave.orphan_takes()`: Recorded takes in the `media` directory of the project that no clip uses, written after the last save of the project. A session that stopped during or after a take, without a save, leaves them. A take that you undid before a save is not one of them. { file, name }.
-- `paw.autosave.recover(file, opts)`: Open a copy that a session left, as the project that it is a copy of. `opts.as_path` opens it under that file name (a `.bak`, which paw keeps). `opts.plugins_offline` opens it with all plugins offline, if a plugin possibly stopped the session.
-
 ## Module paw.axis
 
 - `paw.axis.cell(x)`: The cell that a place `x` (in fractions of a cell) is in: the rule of rounding of each axis. Roles that place beats in cells use it too.
@@ -804,13 +792,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.ext.lazy.load(name, why)`: Load the waiting extension `name` now: its stubs go, and paw loads it. `why` says what loaded it (`:undotree`, `<leader>pu`). Failed, it waits again with its stubs. Gives the entry of `paw.ext.loaded`.
 - `paw.ext.lazy.use(which, spec, why)`: Use an extension as lazy.nvim does: it loads on its first command, key, event, kind or view (`spec`, then its manifest), or now when it has no trigger or `spec.lazy` is false. `which` is a path or the name of a bundled extension. `why` says what loads it now ("at start"). Gives the entry of `paw.ext.loaded` when it loaded, or nil when it waits.
 
-## Module paw.external
-
-- `paw.external.act()`: Act on the changes as the option says: called when paw gets the focus, or at the next key after them.
-- `paw.external.asking()`: True if paw asks now what to do with the changes.
-- `paw.external.keep()`: Keep paw's version of the project.
-- `paw.external.reload()`: Read the changed files again, as one undo step.
-
 ## Module paw.files
 
 - `paw.files.buffer_name(dir, tree)`: The name of the buffer that lists a folder, as a tree or not.
@@ -1132,14 +1113,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.help.tags_of_code(text, first)`: The tags that a piece of code names. A command line names its command, and `:set x` also names the option. A Lua name names itself and its modules. An address, an option, the name of a command and a key name themselves. With `first`, the code is where an item is described (the first column of a table), so each short word in it is a tag.
 - `paw.help.topic_of(view)`: The topic of help for a view, for the key line: its `help` field, a section of the manual, or the page of its extension.
 
-## Module paw.hooks
-
-- `paw.hooks.key(key)`: Before a key is dispatched: `key.pre` sees it first. False when a handler took it, and the keymap is not to have it.
-- `paw.hooks.note(name, payload)`: Count an event of this turn as a part of the edit of the turn. Undo, redo and the open of a project are not edits (`restored`).
-- `paw.hooks.selection()`: The current selection: the visual selection of the focused view and the clips selected with the pointer. Also the selected notes of the clips that the piano roll edits.
-- `paw.hooks.turn()`: The end of a turn, after its events are delivered: the kernel's `close_turn`.
-- `paw.hooks.views_shown()`: The names of the views on screen.
-
 ## Module paw.insert
 
 - `paw.insert.add(key, spec)`: Add a key, or put a new kind in place of the one on it. It goes into `paw.opt.insertkeys` (unless `hidden`) at the place of its `order`, so it works at once.
@@ -1439,16 +1412,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.limit.untrusted(fn)`: Mark a function that the runtime did not write. Where the limit can stop compiled code, this does nothing. Where it cannot, the JIT compiler does not compile the function and each function made inside it. So the limit can stop their loops (unless `paw.opt.lua_limit = 0` disables the limit before paw loads the code).
 - `paw.limit.within(ms, name, fn, ...)`: Call `fn(...)` with at most `ms` milliseconds, as `call` does: its error goes to the caller. Inside a limited call, the shorter of the two limits holds, and the rest of the outer one goes on after. Use it for code of an extension that must be fast, as a kind of clip's `compile` (`paw.opt.clip_kind_limit`).
 
-## Module paw.loading
-
-- `paw.loading.memory(path)`: What is remembered of a project's plugins: `stopped` maps device ids (as strings) to `{ kind, name, reason }`.
-- `paw.loading.offline()`: Set every plugin offline, devices written in Lua too. Returns how many.
-- `paw.loading.online()`: Bring every offline device up. Returns how many.
-- `paw.loading.open(path, opts)`: Open a project, offline as `opts` says (`plugins_offline`, or `offline`, a list of device ids), and with the devices that could not be loaded last time offline as well.
-- `paw.loading.project_dir(path)`: The directory the program keeps things about a project in, outside the project file: one per project file.
-- `paw.loading.suggested(path)`: The devices of the project at `path` that could not be loaded last time, as a list of `{ id, kind, name, reason }`.
-- `paw.loading.toggle(device)`: Set one device offline, or back online.
-
 ## Module paw.lsp
 
 - `paw.lsp.actions_at(location, cb)`: Ask each server that gives actions, and contains the location, for the actions there. `cb(actions)` gets `{ { title, source, edit | run } }`.
@@ -1592,7 +1555,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.messages.failure`: the same as `paw.failure`.
 - `paw.messages.notify`: the same as `paw.notify`.
-- `paw.messages.pop_sink()`: Take the sink of the calling extension off. The sink that it took over from hears the messages again, or paw keeps them. Does nothing when the calling extension has no sink.
+- `paw.messages.pop_sink()`: Take the sink of the calling extension off. The sink that it took over from hears the messages again, or paw keeps them. If another extension pushed a sink after it, that sink keeps the messages, and the sink of the caller goes from under it. Does nothing when the calling extension has no sink.
 - `paw.messages.push_sink(sink)`: Take the messages of `paw.notify`. While the sink is the last one pushed, each message goes to `sink(text, level)`, and paw does not keep, log or show it. The extension that calls owns the sink, and its unload takes the sink off. A second push by the same extension replaces its sink.
 - `paw.messages.try`: the same as `paw.try`.
 
@@ -2610,7 +2573,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.ui.prompt()`: The prompt that is open (`paw.ui.input`, or the command line), for a view that draws its own: what it asks, the text before and after the caret, its candidates and its preview. Nil when no prompt is open.
 - `paw.ui.recolour()`: Set each group again. Call it after `paw.opt.termcolors` changes.
 - `paw.ui.redraw`: the same as `paw.api.ui_redraw`.
-- `paw.ui.release_keys()`: Give the keys back that the calling extension took with `grab_keys`. The grabber that it took over from comes back. Does nothing when the calling extension holds no grabber.
+- `paw.ui.release_keys()`: Give the keys back that the calling extension took with `grab_keys`. The grabber that it took over from comes back. If another extension took the keys after it, that extension keeps them, and the grabber of the caller goes from under it. Does nothing when the calling extension holds no grabber.
 - `paw.ui.render(buf)`: Draw the whole screen. Called by the kernel.
 - `paw.ui.render_live(buf)`: Draw the live parts of the screen again, on the frame drawn last. Called by the kernel (`paw.api.ui_redraw_live`). False when the screen must be drawn whole instead.
 - `paw.ui.render_scene(name, w, h, cell, win)`: Draw one view alone as a scene for a graphical frontend (see crates/paw-scene). The scene is `w` by `h` units (fractions are permitted). `cell` is the cell `{ w, h }` of the frontend in pixels, and `win` is the window of the layout that it shows in, if any.
@@ -2716,23 +2679,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.vca.members(vca)`: The parts in a VCA, in the order of the part list.
 - `paw.vca.of(part)`: The VCAs of a part (their ids), in the order in which paw put the part in them.
 - `paw.vca.unassign(part, vca)`: Take a part out of a VCA, or out of all of them without `vca`.
-
-## Module paw.vzoom
-
-- `paw.vzoom.any_own()`: Whether some parts of the arrange view's window have rows of their own.
-- `paw.vzoom.define(view, zoomer)`: Add the vertical zoom of a view: `zoomer.step(by, opts)` and `zoomer.fit(opts)`, each returning what it did. nil removes it.
-
-  ```lua
-  paw.vzoom.define("notation", { step = function(by) ... return "staff size 5" end,
-    fit = function() ... return "staff size as the option says" end })
-  ```
-- `paw.vzoom.fit(opts)`: Give back the rows the options say: the focused view's, or `opts.view`'s.
-- `paw.vzoom.key_rows()`: Rows per key in the piano roll: 1 at no zoom.
-- `paw.vzoom.lane_rows()`: Rows per automation lane shown as a row in the arrange view: 2 at no zoom.
-- `paw.vzoom.part_rows()`: Rows per part in the arrange view's window, or nil for the option's.
-- `paw.vzoom.rows_of(id)`: The rows of a part of its own in the arrange view's window, or nil.
-- `paw.vzoom.step(by, opts)`: Make the rows of a view `by` taller (shorter when negative): the focused view's, or `opts.view`'s.
-- `paw.vzoom.window(view)`: The window of `view` whose zoom is meant: the one being drawn, the focused one, else the one whose state the view has now.
 
 ## Module paw.workspace
 
@@ -3190,7 +3136,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.undo_travel(seconds)`
 - `paw.api.undo_tree()`: The undo tree and checkpoints: crate::history, session/undo.rs.
 - `paw.api.view_ranges()`: The ranges that `view_ranges_set` gave last.
-- `paw.api.view_ranges_set(ranges)`: Tell paw which part of the song each window shows: a list of ranges of beats, each with the parts shown (all parts when `parts` is nil). The stretched clips there bake before the others. paw.derived sends this after each frame.
+- `paw.api.view_ranges_set(ranges)`: Tell paw which part of the song each window shows: a list of ranges of beats, each with the parts shown (all parts when `parts` is nil). The stretched clips there bake before the others. The runtime sends this after each frame.
 - `paw.api.wait(ms)`: Let `ms` milliseconds pass. Timers fire and events come, as between the key presses of a person. `sleep` stops all of that. A script that waits for the result of a timer uses `wait`. With `paw --clock manual`, the time passes at once: each timer fires in its order, at its own time.
 - `paw.api.wait_blocks(blocks)`: On the stepped audio backend (`paw --audio step --clock manual`, the tests), let the time of `blocks` audio blocks pass: the clock moves to the end of the last of them, the timers due on the way fire, and the engine plays exactly that many blocks. Gives the number of blocks. On another backend or clock, and for more than 60 seconds of blocks, it is an error.
 - `paw.api.warnings()`

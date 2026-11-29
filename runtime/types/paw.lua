@@ -32,9 +32,6 @@ paw.audio = {}
 ---@class paw.audition
 paw.audition = {}
 
----@class paw.autosave
-paw.autosave = {}
-
 ---@class paw.axis
 paw.axis = {}
 
@@ -113,9 +110,6 @@ paw.ext = {}
 ---@class paw.ext.lazy
 paw.ext.lazy = {}
 
----@class paw.external
-paw.external = {}
-
 ---@class paw.files
 paw.files = {}
 
@@ -164,9 +158,6 @@ paw.health = {}
 ---@class paw.help
 paw.help = {}
 
----@class paw.hooks
-paw.hooks = {}
-
 ---@class paw.insert
 paw.insert = {}
 
@@ -193,9 +184,6 @@ paw.learn = {}
 
 ---@class paw.limit
 paw.limit = {}
-
----@class paw.loading
-paw.loading = {}
 
 ---@class paw.lsp
 paw.lsp = {}
@@ -367,9 +355,6 @@ paw.util = {}
 
 ---@class paw.vca
 paw.vca = {}
-
----@class paw.vzoom
-paw.vzoom = {}
 
 ---@class paw.workspace
 paw.workspace = {}
@@ -1283,54 +1268,6 @@ function paw.audition.through(part) end
 --- results of `fn`. If `fn` fails, paw removes the edits and raises the error.
 ---@param fn any
 function paw.audition.try(fn) end
-
---- The files that can replace the project file `path` when paw cannot open
---- it. These are its `.bak` (the file before the last save) and the newest
---- safety copy of it, newest first: { file, path, kind, time }.
----@param path any
-function paw.autosave.alternatives(path) end
-
---- Everything `:recover` offers: the stand-ins for a project that would not
---- open, then the copies left by sessions that ended badly.
-function paw.autosave.choices() end
-
---- Write a copy now, if the project changed after the last copy (or with
---- `force`, as when a take starts). Returns the written file, or nil.
----@param force any
-function paw.autosave.copy(force) end
-
---- The file this session's copy of the project goes in: one per project
---- file, or per session for a project that has no file yet.
-function paw.autosave.file() end
-
---- Import an orphaned take. It goes on the part that it was recorded for,
---- if a part has the name that it starts with. If not, it goes on a new
---- part. It goes at the start of the song.
----@param file any
-function paw.autosave.import_take(file) end
-
---- The copies left by sessions that are gone: { file, path, name, time }.
-function paw.autosave.left_behind() end
-
---- Offer the alternatives to a project that would not open, if there are
---- any: `:recover` lists them first. Returns how many there are.
----@param path any
----@param err any
-function paw.autosave.offer(path, err) end
-
---- Recorded takes in the `media` directory of the project that no clip
---- uses, written after the last save of the project. A session that
---- stopped during or after a take, without a save, leaves them. A take that
---- you undid before a save is not one of them. { file, name }.
-function paw.autosave.orphan_takes() end
-
---- Open a copy that a session left, as the project that it is a copy of.
---- `opts.as_path` opens it under that file name (a `.bak`, which paw keeps).
---- `opts.plugins_offline` opens it with all plugins offline, if a plugin
---- possibly stopped the session.
----@param file any
----@param opts any
-function paw.autosave.recover(file, opts) end
 
 --- The cell that a place `x` (in fractions of a cell) is in: the rule of
 --- rounding of each axis. Roles that place beats in cells use it too.
@@ -3440,19 +3377,6 @@ function paw.ext.lazy.load(name, why) end
 ---@param why any
 function paw.ext.lazy.use(which, spec, why) end
 
---- Act on the changes as the option says: called when paw gets the focus,
---- or at the next key after them.
-function paw.external.act() end
-
---- True if paw asks now what to do with the changes.
-function paw.external.asking() end
-
---- Keep paw's version of the project.
-function paw.external.keep() end
-
---- Read the changed files again, as one undo step.
-function paw.external.reload() end
-
 --- The name of the buffer that lists a folder, as a tree or not.
 ---@param dir any
 ---@param tree any
@@ -4884,29 +4808,6 @@ function paw.help.tags_of_code(text, first) end
 ---@param view any
 function paw.help.topic_of(view) end
 
---- Before a key is dispatched: `key.pre` sees it first. False when a
---- handler took it, and the keymap is not to have it.
----@param key any
-function paw.hooks.key(key) end
-
---- Count an event of this turn as a part of the edit of the turn. Undo,
---- redo and the open of a project are not edits (`restored`).
----@param name any
----@param payload any
-function paw.hooks.note(name, payload) end
-
---- The current selection: the visual selection of the focused view and the
---- clips selected with the pointer. Also the selected notes of the clips that
---- the piano roll edits.
-function paw.hooks.selection() end
-
---- The end of a turn, after its events are delivered: the kernel's
---- `close_turn`.
-function paw.hooks.turn() end
-
---- The names of the views on screen.
-function paw.hooks.views_shown() end
-
 --- Add a key, or put a new kind in place of the one on it. It goes into
 --- `paw.opt.insertkeys` (unless `hidden`) at the place of its `order`, so
 --- it works at once.
@@ -6084,38 +5985,6 @@ function paw.limit.untrusted(fn) end
 ---@param fn any
 function paw.limit.within(ms, name, fn, ...) end
 
---- What is remembered of a project's plugins: `stopped` maps device ids
---- (as strings) to `{ kind, name, reason }`.
----@param path any
-function paw.loading.memory(path) end
-
---- Set every plugin offline, devices written in Lua too. Returns how many.
-function paw.loading.offline() end
-
---- Bring every offline device up. Returns how many.
-function paw.loading.online() end
-
---- Open a project, offline as `opts` says (`plugins_offline`, or
---- `offline`, a list of device ids), and with the devices that could not
---- be loaded last time offline as well.
----@param path any
----@param opts any
-function paw.loading.open(path, opts) end
-
---- The directory the program keeps things about a project in, outside the
---- project file: one per project file.
----@param path any
-function paw.loading.project_dir(path) end
-
---- The devices of the project at `path` that could not be loaded last time,
---- as a list of `{ id, kind, name, reason }`.
----@param path any
-function paw.loading.suggested(path) end
-
---- Set one device offline, or back online.
----@param device any
-function paw.loading.toggle(device) end
-
 --- Ask each server that gives actions, and contains the location, for the
 --- actions there. `cb(actions)` gets `{ { title, source, edit | run } }`.
 ---@param location any
@@ -6633,8 +6502,10 @@ paw.messages.failure = paw.failure
 paw.messages.notify = paw.notify
 
 --- Take the sink of the calling extension off. The sink that it took over
---- from hears the messages again, or paw keeps them. Does nothing when the
---- calling extension has no sink.
+--- from hears the messages again, or paw keeps them. If another extension
+--- pushed a sink after it, that sink keeps the messages, and the sink of the
+--- caller goes from under it. Does nothing when the calling extension has
+--- no sink.
 function paw.messages.pop_sink() end
 
 --- Take the messages of `paw.notify`. While the sink is the last one
@@ -10563,9 +10434,11 @@ function paw.ui.recolour() end
 
 paw.ui.redraw = paw.api.ui_redraw
 
---- Give the keys back that the calling extension took with `grab_keys`. The
---- grabber that it took over from comes back. Does nothing when the calling
---- extension holds no grabber.
+--- Give the keys back that the calling extension took with `grab_keys`.
+--- The grabber that it took over from comes back. If another extension
+--- took the keys after it, that extension keeps them, and the grabber of
+--- the caller goes from under it. Does nothing when the calling extension
+--- holds no grabber.
 function paw.ui.release_keys() end
 
 --- Draw the whole screen. Called by the kernel.
@@ -10963,45 +10836,6 @@ function paw.vca.of(part) end
 ---@param part any
 ---@param vca any
 function paw.vca.unassign(part, vca) end
-
---- Whether some parts of the arrange view's window have rows of their own.
-function paw.vzoom.any_own() end
-
---- Add the vertical zoom of a view: `zoomer.step(by, opts)` and
---- `zoomer.fit(opts)`, each returning what it did. nil removes it.
----   paw.vzoom.define("notation", { step = function(by) ... return "staff size 5" end,
----     fit = function() ... return "staff size as the option says" end })
----@param view any
----@param zoomer any
-function paw.vzoom.define(view, zoomer) end
-
---- Give back the rows the options say: the focused view's, or `opts.view`'s.
----@param opts any
-function paw.vzoom.fit(opts) end
-
---- Rows per key in the piano roll: 1 at no zoom.
-function paw.vzoom.key_rows() end
-
---- Rows per automation lane shown as a row in the arrange view: 2 at no zoom.
-function paw.vzoom.lane_rows() end
-
---- Rows per part in the arrange view's window, or nil for the option's.
-function paw.vzoom.part_rows() end
-
---- The rows of a part of its own in the arrange view's window, or nil.
----@param id any
-function paw.vzoom.rows_of(id) end
-
---- Make the rows of a view `by` taller (shorter when negative): the
---- focused view's, or `opts.view`'s.
----@param by any
----@param opts any
-function paw.vzoom.step(by, opts) end
-
---- The window of `view` whose zoom is meant: the one being drawn, the
---- focused one, else the one whose state the view has now.
----@param view any
-function paw.vzoom.window(view) end
 
 --- The name of the workspace on the screen, or nil.
 function paw.workspace.current() end
@@ -13432,7 +13266,7 @@ function paw.api.view_ranges() end
 
 --- Tell paw which part of the song each window shows: a list of ranges of
 --- beats, each with the parts shown (all parts when `parts` is nil). The
---- stretched clips there bake before the others. paw.derived sends this
+--- stretched clips there bake before the others. The runtime sends this
 --- after each frame.
 ---@param ranges any
 function paw.api.view_ranges_set(ranges) end

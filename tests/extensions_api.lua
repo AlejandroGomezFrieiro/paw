@@ -833,12 +833,8 @@ test("an unload gives back the messages that the extension took with paw.message
   eq(_G.SUNK, "warn:heard by the sink;", "the extension heard nothing more")
 end)
 
-test("a message sink that an extension took over comes back, and pop_sink pops only its own", function()
-  taking(
-    "sink_low",
-    "paw.messages.push_sink(function(text) LOW_SAID = text end)\n"
-      .. "paw.command('sink_low.pop', function() paw.messages.pop_sink() end)"
-  )
+test("a message sink that an extension took over comes back when the extension on top unloads", function()
+  taking("sink_low", "paw.messages.push_sink(function(text) LOW_SAID = text end)")
   taking("sink_high", "paw.messages.push_sink(function(text) HIGH_SAID = text end)")
   T.after(function()
     _G.LOW_SAID, _G.HIGH_SAID = nil, nil
@@ -846,13 +842,79 @@ test("a message sink that an extension took over comes back, and pop_sink pops o
   paw.notify("one")
   eq(_G.HIGH_SAID, "one", "the last sink has the message")
   eq(_G.LOW_SAID, nil, "the other has none")
-  paw.commands.exec("sink_low.pop")
-  paw.notify("two")
-  eq(_G.HIGH_SAID, "two", "an extension cannot pop the sink of another")
   paw.ext.unload("sink_high")
+  paw.notify("two")
+  eq(_G.LOW_SAID, "two", "the sink below comes back")
+end)
+
+test("pop_sink takes off the sink of the extension that calls, also under another sink", function()
+  local pop = "paw.command('%s.pop', function() paw.messages.pop_sink() end)"
+  taking("sink_a", "paw.messages.push_sink(function(text) A_SAID = text end)\n" .. pop:format("sink_a"))
+  taking("sink_b", "paw.messages.push_sink(function(text) B_SAID = text end)\n" .. pop:format("sink_b"))
+  T.after(function()
+    _G.A_SAID, _G.B_SAID = nil, nil
+  end)
+  local before = #paw.messages.list
+  paw.messages.pop_sink()
+  paw.notify("one")
+  eq(_G.B_SAID, "one", "the core cannot pop the sink of an extension")
+  paw.commands.exec("sink_a.pop")
+  paw.notify("two")
+  eq(_G.B_SAID, "two", "the sink on top keeps the messages when another extension pops")
+  paw.ext.unload("sink_b")
   paw.notify("three")
-  eq(_G.LOW_SAID, "three", "the sink below comes back")
-  paw.commands.exec("sink_low.pop")
-  paw.notify("four")
-  eq(paw.messages.list[#paw.messages.list].text, "four", "a popped sink hears nothing more")
+  eq(_G.A_SAID, nil, "and the sink that went from under it does not come back")
+  eq(#paw.messages.list, before + 1, "paw keeps the message")
+  eq(paw.messages.list[#paw.messages.list].text, "three", "this one")
+end)
+
+test("a grab after the core cleared the grabber installs the new one", function()
+  taking(
+    "regrab",
+    "paw.command('regrab.first', function() paw.ui.grab_keys(function(key) FIRST = key end) end)\n"
+      .. "paw.command('regrab.second', function() paw.ui.grab_keys(function(key) SECOND = key end) end)"
+  )
+  T.after(function()
+    _G.FIRST, _G.SECOND = nil, nil
+  end)
+  paw.commands.exec("regrab.first")
+  T.keys("a")
+  eq(_G.FIRST, "a", "the first grabber has the keys")
+  paw.ui.grabber = nil
+  paw.commands.exec("regrab.second")
+  T.keys("b")
+  eq(_G.SECOND, "b", "the second has them after a prompt of the core cleared the first")
+  eq(_G.FIRST, "a", "and the first has no more")
+end)
+
+test("a grab while a prompt is open takes the keys, and the unload gives them back", function()
+  taking("grab_over", "paw.command('grab_over.take', function() paw.ui.grab_keys(function(key) OVER = key end) end)")
+  T.after(function()
+    _G.OVER = nil
+    paw.ext.unload("grab_over")
+    if paw.ui.prompt() then require("paw.views.cmdline").detach() end
+    paw.ui.grabber = nil
+    paw.keymap.set_mode("n")
+  end)
+  T.start()
+  T.keys(":")
+  eq(paw.ui.prompt() ~= nil, true, "the prompt is open")
+  paw.commands.exec("grab_over.take")
+  T.keys("w")
+  eq(_G.OVER, "w", "the extension has the key")
+  eq(paw.ui.prompt().before, "", "the prompt has none")
+end)
+
+test("release_keys under the grabber of another extension keeps the keys with that extension", function()
+  local rel = "paw.command('%s.release', function() paw.ui.release_keys() end)"
+  taking("rel_a", "paw.ui.grab_keys(function(key) A_KEY = key end)\n" .. rel:format("rel_a"))
+  taking("rel_b", "paw.ui.grab_keys(function(key) B_KEY = key end)")
+  T.after(function()
+    _G.A_KEY, _G.B_KEY = nil, nil
+  end)
+  paw.commands.exec("rel_a.release")
+  T.keys("c")
+  eq(_G.B_KEY, "c", "the extension on top keeps the keys")
+  paw.ext.unload("rel_b")
+  eq(paw.ui.grabber, nil, "and the keys of the extension that released do not come back")
 end)

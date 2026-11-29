@@ -380,9 +380,11 @@ M.views = registry.new("views", "views", {
   changed = function() api.ui_redraw() end,
 })
 
+local installing = false
+
 local grabbers: registry.Registry<function(key: string, pasted?: boolean)> = registry.new("key grabbers", "key grabbers", {
   changed = function(_: string, grabber: function(key: string, pasted?: boolean), old: function(key: string, pasted?: boolean))
-    if (grabber ~= nil and old == nil) or M.grabber == old then
+    if installing or M.grabber == old then
       M.grabber = grabber
     end
   end,
@@ -394,16 +396,18 @@ local grabbers: registry.Registry<function(key: string, pasted?: boolean)> = reg
 --- before comes back then. A second call by the same extension replaces its
 --- grabber.
 function M.grab_keys(grabber: function(key: string, pasted?: boolean))
+  installing = true
   grabbers:put("keys", grabber)
+  installing = false
 end
 
---- Give the keys back that the calling extension took with `grab_keys`. The
---- grabber that it took over from comes back. Does nothing when the calling
---- extension holds no grabber.
+--- Give the keys back that the calling extension took with `grab_keys`.
+--- The grabber that it took over from comes back. If another extension
+--- took the keys after it, that extension keeps them, and the grabber of
+--- the caller goes from under it. Does nothing when the calling extension
+--- holds no grabber.
 function M.release_keys()
-  if grabbers:owner("keys") == registry.owner() then
-    grabbers:remove("keys")
-  end
+  grabbers:unload(registry.owner())
 end
 
 M.stamp_misses = {}
