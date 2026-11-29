@@ -420,3 +420,53 @@ fn a_device_that_moves_a_parameter_itself_gets_the_offset_and_keeps_its_base() {
     rig.run(BLOCK, steady);
     assert_eq!(*seen.lock().unwrap(), [0.25, 0.0], "one offset while it stays the same, then 0 when the link goes");
 }
+
+/// Puts out what its side-chain hears, or silence with no side-chain.
+struct Listen;
+
+impl Device for Listen {
+    fn process(&mut self, _ctx: &ProcessCtx, io: &mut Io) {
+        let key = io.sidechain;
+        for (ch, out) in [&mut *io.left, &mut *io.right].into_iter().enumerate() {
+            match key {
+                Some(key) => out.copy_from_slice(key[ch]),
+                None => out.fill(0.0),
+            }
+        }
+    }
+    fn set_param(&mut self, _index: u32, _value: f32) {}
+}
+
+/// Scale(0.5) in slot 0 and Listen in slot 1.
+fn scale_and_listen() -> Vec<Box<dyn Device>> {
+    vec![Box::new(Scale(0.5)), Box::new(Listen)]
+}
+
+#[test]
+fn a_device_hears_the_tap_of_the_node_it_listens_to() {
+    let tap = || Node::Tap { key: DeviceSlot(1) };
+    let cases = [
+        ("a tap of the input", plan(vec![tap(), device(0), device(1)]), 1.0),
+        ("a tap after the device", plan(vec![device(0), tap(), device(1)]), 0.5),
+        (
+            "a tap in one branch, heard in the next",
+            plan(vec![split(Splitter::Layer, vec![branch(1, vec![device(0), tap()]), branch(2, vec![device(1)])])]),
+            1.0,
+        ),
+    ];
+    for (name, plan, gain) in cases {
+        let mut rig = Rig::new(scale_and_listen());
+        send(&mut rig.handle, Msg::SetKey { device: DeviceSlot(1), key: Some(paw_engine::key_buf()) });
+        rig.set(plan);
+        let got = rig.run(4096, music);
+        let want: Vec<[f32; 2]> = (0..4096).map(|f| music(f).map(|v| v * gain)).collect();
+        let difference = largest_difference(&got[BLOCK..], &want[BLOCK..]);
+        assert!(difference < 1e-4, "{name}: off by {difference}");
+    }
+}
+
+#[test]
+fn a_tap_to_a_device_with_no_buffer_for_a_key_changes_nothing() {
+    let got = render(scale_and_listen(), plan(vec![Node::Tap { key: DeviceSlot(1) }, device(1)]), 1024, music);
+    assert!(got.iter().all(|f| *f == [0.0, 0.0]), "the listener hears no key");
+}

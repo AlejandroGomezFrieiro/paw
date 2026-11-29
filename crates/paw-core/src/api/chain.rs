@@ -239,6 +239,25 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             sh.session.borrow_mut().doc.chain_tap(owner, device.into(), from).lua()
         }
 
+        // The nodes of its chain that a device can take its key from, in the
+        // order that the signal leaves them: with no chain, the devices
+        // before it. `"in"`, the input of the chain, is one too and is not
+        // in the list. Empty for a device that the owner does not have.
+        // @param owner types.ChainOwner
+        // @return {integer}
+        fn chain_tap_sources(lua, sh, (owner, device) => (LuaValue, Id)) {
+            let owner = owner_of(lua, owner)?;
+            let session = sh.session.borrow();
+            let t = session.doc.project.owner(owner).ok_or_else(|| mlua::Error::runtime(format!("no {owner}")))?;
+            if !t.devices.iter().any(|d| d.id == device) {
+                return Ok(Vec::new());
+            }
+            Ok(match &t.chain {
+                Some(chain) => chain.tap_sources(device.into()).into_iter().map(NodeId::get).collect::<Vec<u64>>(),
+                None => t.devices.iter().map(|d| d.id).take_while(|&d| d != device).collect(),
+            })
+        }
+
         // --- linked racks ---
 
         // Make a split the first instance of a new linked rack named `name`.

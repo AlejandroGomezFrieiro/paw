@@ -313,6 +313,10 @@ The limits page lists what paw does not do, and the known limits of what it does
     MPE and note-off velocity.
 - Plugins with main buses wider than stereo (surround), and inputs other
   than the main pair and one side-chain.
+- A key from a node of the chain (a tap) comes with no delay for the
+  latency of the devices between the node and the device that listens. A
+  tap from a branch that a `select` split does not choose gives no key.
+  See [Routing](routing.md#keys-from-the-chain).
 - ARA plugins ([ara](../../extensions/ara/README.md)):
   - Only CLAP plugins with ARA 2. Not ARA as VST3, and not ARA 1.
   - Windows plugins through yabridge give no ARA. See

@@ -320,7 +320,7 @@ mod tests {
     fn a_project_made_a_nest_keeps_its_sections_in_the_nest_and_gives_them_back_standalone() {
         let mut lib = library();
         let path = RelPath::parse("ext/score/state.bin").expect("a section path");
-        lib.sections.set(path.clone(), Some(Arc::from(&[0u8, 255, 10][..])));
+        lib.sections.set(path.clone(), Some(Arc::from(&[0u8, 255, 10][..]))).expect("a section in the library");
         let mut p = song(50);
         p.adopt(lib, NestId(50), "Bridge", Path::new("/lib/bridge"));
         assert!(p.sections.is_empty(), "the song's own sections stay its own");

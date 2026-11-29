@@ -220,7 +220,7 @@ end, "Move the device earlier in the chain")
 dmap("s", "part.solo", "Solo the part")
 dmap("M", "part.mute", "Mute the part")
 dmap("r", "part.armed", "Arm the part for recording")
-dmap("gS", "device.sidechain", "Choose the part the device listens to (side-chain)")
+dmap("gS", "device.sidechain", "Choose the key the device listens to: a node of its chain or another part (side-chain)")
 
 --- What `K` shows: the device, or the parameter, under the cursor.
 function panel:describe()
@@ -403,7 +403,7 @@ classic(">", "preset.next", "Next preset")
 classic("<lt>", "preset.prev", "Previous preset")
 classic("w", "preset.save", "Save as a preset")
 classic("W", "preset.default", "New ones start from this preset")
-classic("K", "device.sidechain", "Choose the part the device listens to (side-chain)")
+classic("K", "device.sidechain", "Choose the key the device listens to: a node of its chain or another part (side-chain)")
 classic("x", "device.remove", "Remove the device")
 
 return M

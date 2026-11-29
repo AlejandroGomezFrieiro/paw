@@ -495,10 +495,10 @@ mod tests {
     fn ballad_with_sections() -> Project {
         let mut p = ballad();
         let section = |text: &str| RelPath::parse(text).expect("a section path");
-        p.sections.set(section("ext/score/state.bin"), Some(Arc::from(&STATE[..])));
-        p.sections.set(section("templates/export/mine.json"), Some(Arc::from(&b"{}\n"[..])));
+        p.sections.set(section("ext/score/state.bin"), Some(Arc::from(&STATE[..]))).expect("a section of the song");
+        p.sections.set(section("templates/export/mine.json"), Some(Arc::from(&b"{}\n"[..]))).expect("a section of the song");
         let bridge = p.nest_mut(NestId(10)).expect("Bridge");
-        bridge.sections.set(section("ext/drums/map.bin"), Some(Arc::from(&STATE[1..])));
+        bridge.sections.set(section("ext/drums/map.bin"), Some(Arc::from(&STATE[1..]))).expect("a section of Bridge");
         p
     }
 
