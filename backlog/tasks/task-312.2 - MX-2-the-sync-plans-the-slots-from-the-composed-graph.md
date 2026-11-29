@@ -4,7 +4,7 @@ title: 'MX-2: the sync plans the slots from the composed graph'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-29T20:05:00Z'
+updated_date: '2026-11-29T20:24:00Z'
 labels:
   - agent:builder
   - mix
@@ -76,4 +76,6 @@ Deepening (DP1, DP2) folded in on 2026-11-29, owner: do it inside this bundle, b
 2026-11-29: the builder reports ACs 1-8 and 10-12 met; AC 9 partly (a snapshot of a Rust fixture, not of the corpus songs). Render gate the same bytes on 1 and 16 threads; edits at 1000 parts faster. ADR 0068 proposed (sync domains and the Mirror). An opus review runs.
 
 2026-11-29 review: merge, no hard findings (deletes, output moves, latency, solo, take switch, undo and the compose cache key traced). Before the merge the builder merges main, removes new plain comments, frees the device slots of a strip that becomes a VCA, adds count tests for a deletion and a VCA, and fixes ADR 0068's text. Later (MX-3 notes): a session refusal of an audio output to a VCA is a choice for MX-3.
+
+2026-11-29: the items before the merge are in (5139f5d4, main merged c7c7ae7c): new comments removed, a strip that becomes a VCA gives back its device slots (count test), a count test for a deletion, ADR 0068 text. Merge checks run.
 <!-- SECTION:NOTES:END -->
