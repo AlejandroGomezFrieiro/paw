@@ -324,6 +324,7 @@ fn the_engine_measures_loudness_only_while_someone_reads_it() {
     meters.measure_loudness(false);
     rig.run(1024, sine);
     assert_eq!(rig.engine.shared().loudness_frames(), 5 * 1024, "no more work after it stops");
+    assert_eq!(meters.loudness_seconds(), 0.0, "and no seconds of sound behind a loudness that is not measured");
 }
 
 #[test]

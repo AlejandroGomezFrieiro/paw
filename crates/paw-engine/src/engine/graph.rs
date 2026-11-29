@@ -153,6 +153,9 @@ impl Work<'_> {
                         reading
                     } else {
                         window.rest();
+                        if meters.is_output(meter) {
+                            meters.hear(0.0);
+                        }
                         LOUDNESS_FLOOR
                     };
                     meters.store(meter, [peak_of(left), peak_of(right)], meter_fall, reading);

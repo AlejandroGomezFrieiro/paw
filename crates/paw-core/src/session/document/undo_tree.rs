@@ -187,8 +187,9 @@ impl Document {
 
     /// Open a group of undo steps and give its id. The edits of this turn,
     /// and of each later turn that joins the group (`undo_group_join`), are
-    /// one undo step. One group is open at a time: while one is, this fails
-    /// and the open group stays as it is.
+    /// one undo step. A step of a turn that is not the group's, an undo or
+    /// a redo closes the group at once. One group is open at a time: while
+    /// one is, this fails and the open group stays as it is.
     pub(crate) fn undo_group_open(&mut self) -> Result<u64> {
         if let Some(open) = self.undo.group {
             bail!("undo group {} is open: one group is open at a time, close it first", open.id);
@@ -200,8 +201,7 @@ impl Document {
 
     /// Make the edits of this turn part of the step of the group `id`. It
     /// joins while the group is open and its step is still the current
-    /// state: a step of another edit, an undo or a redo closes the group.
-    /// Returns whether the edits join.
+    /// state. Returns whether the edits join.
     pub(crate) fn undo_group_join(&mut self, id: u64) -> bool {
         let Some(group) = self.undo.group.as_mut().filter(|g| g.id == id) else { return false };
         let joins = match group.step {

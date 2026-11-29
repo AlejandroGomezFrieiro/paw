@@ -121,6 +121,7 @@ impl Session {
         // part of the new project.
         self.audition.trial = None;
         self.engine.map.held_files.clear();
+        self.meter_watches_end();
         self.stop();
         // A take that closes belongs to this project, not the next one.
         self.finish_takes_now();

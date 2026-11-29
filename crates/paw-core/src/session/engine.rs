@@ -130,6 +130,28 @@ impl Session {
         true
     }
 
+    /// End the watches of the parts that the project no longer has: a
+    /// watch is of one part, and never measures another.
+    pub(crate) fn meter_watches_prune(&mut self) {
+        if self.engine.watches.is_empty() {
+            return;
+        }
+        let project = &self.doc.project;
+        let gone: Vec<u64> =
+            self.engine.watches.iter().filter(|(_, part)| project.part(**part).is_none()).map(|(id, _)| *id).collect();
+        for id in gone {
+            self.meter_unwatch(id);
+        }
+    }
+
+    /// End every watch: another project opens.
+    pub(crate) fn meter_watches_end(&mut self) {
+        let ids: Vec<u64> = self.engine.watches.keys().copied().collect();
+        for id in ids {
+            self.meter_unwatch(id);
+        }
+    }
+
     /// The meters of the chain of `owner`, or `None` when the project has
     /// no such owner.
     pub(crate) fn chain_meters(&self, owner: OwnerRef) -> Option<ChainMeters> {

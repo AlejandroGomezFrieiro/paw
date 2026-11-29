@@ -459,6 +459,57 @@ test("= matches the output gain of a device to its input, from what played", fun
   T.until_meters_at_rest()
 end)
 
+test("= after more than 3 seconds of play matches on the whole window", function()
+  T.start()
+  local t = T.tone("Tone", 32)
+  t:add_device("eq")
+  local eq_id = api.part_get(t.id).devices[2]
+  api.device_set_param(eq_id, "fx_gain", 6)
+  open(t)
+  T.after(function() paw.transport.stop() end)
+  paw.transport.seek(0)
+  paw.transport.play()
+  T.advance(3500)
+  keys("G==")
+  T.near(api.device_get(eq_id).params.fx_gain, 0, 0.05, "= takes the 6 dB off")
+  eq(message(), "matched the loudness of 1 device", "a full window: the message gives no time")
+  paw.transport.stop()
+  T.until_meters_at_rest()
+end)
+
+test("two devices windows on two parts each keep the loudness of their part", function()
+  T.start()
+  local a, b = T.tone("Alpha", 8), T.tone("Beta", 8)
+  open(a)
+  keys(":devices.pin Alpha<CR>")
+  keys(":vs<CR>")
+  keys(":devices.pin Beta<CR>")
+  api.ui_snapshot(100, 24)
+  T.after(function() paw.transport.stop() end)
+  paw.transport.seek(0)
+  paw.transport.play()
+  T.next_block(20)
+  for _, t in ipairs({ a, b }) do
+    local meters = paw.chain.meters({ part = t.id })
+    eq({ meters.measured, meters.loudness_out > -70 }, { true, true }, t.name .. " is measured")
+  end
+  keys(":close<CR>")
+  eq(paw.chain.meters({ part = b.id }).measured, false, "the window of Beta closed: Beta is not measured")
+  eq(paw.chain.meters({ part = a.id }).measured, true, "Alpha still is")
+  paw.transport.stop()
+  T.until_meters_at_rest()
+end)
+
+test("a meter watch ends when its part is deleted", function()
+  T.start()
+  local t = T.tone("Tone", 8)
+  local id = api.meter_watch({ part = t.id })
+  eq(paw.chain.meters({ part = t.id }).measured, true, "the watch measures the part")
+  api.part_remove(t.id)
+  paw.flush()
+  eq(api.meter_unwatch(id), false, "the kernel ended the watch with its part")
+end)
+
 test("the loudness is measured only for the part that the devices window shows", function()
   T.start()
   local shown, other = T.tone("Shown", 8), T.tone("Other", 8)
@@ -568,6 +619,74 @@ test("\\S keeps an edit made between its moves as a step of its own", function()
   eq({ solos(), api.part_get(t.id).volume }, { { false, true }, 0 }, "the next u takes back the volume")
   keys("u")
   eq(solos(), { false, false }, "and the next one \\S")
+end)
+
+test("\\S on one part, then on another: each part's solo moves are one undo step", function()
+  T.start()
+  local a, b = with_layer(), with_layer()
+  local function solos(t)
+    local s = top_split(t, 2)
+    return { s.branches[1].solo or false, s.branches[2].solo or false }
+  end
+  open(a)
+  keys("zRlll")
+  keys("\\S")
+  keys("k")
+  open(b)
+  keys("zRlll")
+  keys("\\S")
+  keys("k")
+  eq({ solos(a), solos(b) }, { { true, false }, { true, false } }, "each solo followed its cursor")
+  keys("u")
+  eq(
+    { solos(a), solos(b) },
+    { { true, false }, { false, false } },
+    "one u takes back \\S on the second part and its move"
+  )
+  keys("u")
+  eq(solos(a), { false, false }, "the next u takes back the first part's")
+end)
+
+test("\\S, then the devices view closes: another tool can open an undo group", function()
+  T.start()
+  local t = with_layer()
+  open(t)
+  keys("zRlll")
+  keys("\\S")
+  keys(":e mixer<CR>")
+  local ok, group = pcall(api.undo_group_open)
+  eq(ok, true, tostring(group))
+  api.undo_group_close(group)
+end)
+
+test("\\b keeps an effect before the instrument on, and names the instrument it matched to", function()
+  T.start()
+  local t = T.tone("Tone", 32)
+  local synth = api.part_get(t.id).devices[1]
+  t:add_device("eq")
+  t:add_device("synth")
+  t:add_device("eq")
+  local ids = api.part_get(t.id).devices
+  local before, second, after = ids[2], ids[3], ids[4]
+  paw.chain.move(paw.chain.of({ part = t.id }), before, { index = 1 })
+  eq(api.part_get(t.id).devices[1], before, "the first eq plays before the first synth")
+  api.device_set_param(after, "fx_gain", 6)
+  open(t)
+  T.after(function() paw.transport.stop() end)
+  paw.transport.seek(0)
+  paw.transport.play()
+  T.advance(3500)
+  keys("\\b")
+  eq(
+    { api.device_get(before).bypass or false, api.device_get(synth).bypass or false, api.device_get(after).bypass },
+    { false, false, true },
+    "only the effect after the instruments is bypassed"
+  )
+  local name = api.device_get(second).name
+  eq(message():find("(level matched to " .. name .. ", ", 1, true) ~= nil, true, message())
+  keys("\\b")
+  paw.transport.stop()
+  T.until_meters_at_rest()
 end)
 
 test("\\b after u bypasses the chain again", function()

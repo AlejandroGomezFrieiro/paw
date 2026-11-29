@@ -344,6 +344,7 @@ end
 
 local win_leave: events.Event<WinEvent> = events.event("win.leave")
 local win_enter: events.Event<WinEvent> = events.event("win.enter")
+local win_closed: events.Event<WinEvent> = events.event("win.closed")
 local buf_leave: events.Event<BufEvent> = events.event("buf.leave")
 local buf_enter: events.Event<BufEvent> = events.event("buf.enter")
 local view_focused: events.Event<ViewFocused> = events.event("view.focused")
@@ -2033,6 +2034,7 @@ function M.close(win?: Node): boolean
     if bound[win.view] == win then
       bound[win.view] = nil
     end
+    events.emit(win_closed, {win = win.id})
   else
     win.hidden = true
     local view = u.views:get(win.view)

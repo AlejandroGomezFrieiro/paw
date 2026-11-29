@@ -272,7 +272,7 @@ keys.
 | `paw.layout` | `capture()` gives the tabs and windows as plain data. `restore(data)` makes them again |
 | `paw.layouts` | `paw.layouts.name = {...}` names a layout for `:layout name` and `:workspace name` |
 
-The events are `win.enter`, `win.leave`, `win.resized`, `buf.enter`,
+The events are `win.enter`, `win.leave`, `win.closed`, `win.resized`, `buf.enter`,
 `buf.leave`, `tab.enter` and `view.focused` (see [Events](events.md)).
 
 A view keeps a window of its own size and time with `view:time_axis()` and `view:set_time_axis(left, zoom)`, as the arrange view and the piano roll do, and `ctx.follower` draws a window that follows another window.

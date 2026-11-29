@@ -45,7 +45,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `c` | Cuts the nodes, then opens the picker of devices at their place in insert mode. `cc` on a device chooses a preset, and on a split or a branch it asks for a name. |
 | `>` `<` | Move nodes later or earlier in the signal. `3>>` moves the node three places. At the end of a branch, the node goes out of the split. |
 | `gc` `gcc` `~` | Bypass devices and mute branches. Again, they play. |
-| `=` | Matches the output gain of each device to the loudness of its input (short-term loudness in LUFS) over the last 3 seconds that played. `==` matches the device, and `=ib` each device of the branch. If less than 3 seconds played since the window opened, `=` matches on what played, and the message gives the time, for example `matched the loudness of 1 device over the 1.2 s that played since the window opened`. |
+| `=` | Matches the output gain of each device to the loudness of its input (short-term loudness in LUFS) over the last 3 seconds that played. `==` matches the device, and `=ib` each device of the branch. If less than 3 seconds played since the window opened, `=` matches on what played, and the message gives the time, for example `matched the loudness of 1 device over the 1.2 s that played since the window opened`. The message also names each device that `=` left as it was, and why, for example `skipped EQ (no input measured)`. |
 | `gs{kind}` | Wraps nodes in a split. The letter after it names the kind: `r` rack, `l` layer, `b` band, `m` mid/side, `s` left/right, `k` key, `v` velocity, `x` select and `o` outputs. A count before the letter gives the branches, as in `gs3b`. A rack asks for its name. |
 | `ds` | Unwraps the split around the cursor. The branch of the cursor stays, and the other branches go into the register. |
 | `cs{kind}` | Changes the kind of the split, with the letters of `gs`. |
@@ -98,16 +98,16 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | --- | --- |
 | `\s` | Solos the branch under the cursor alone. Again: no solo. |
 | `\S` | The solo follows the cursor across the branches, and the title says `SOLO follows`. Again: the solo stays where it is. One `u` takes back `\S` and each move of its solo. |
-| `\b` | Bypasses the effects of the chain and keeps the state of each one. An instrument stays on, so you hear the instrument alone. Again: each effect plays as it was. |
+| `\b` | Bypasses the effects after the instrument and keeps the state of each one. The instrument stays on, so you hear the instrument alone, and so does an effect before the first instrument, such as one that changes the notes. Again: each effect plays as it was. |
 | `:chain.ab.store`, `\a` | `:chain.ab.store` keeps the chain as a second variant, and `\a` flips between the two variants. The title says `B` while the second plays. |
 | `:chain.ab.clear` | Forgets the second variant. |
 | `s` `M` | Solo and mute the part. |
 
 The project saves the states that `\b` keeps and the second variant of `\a`, in the `meta` of the part. Each `\b`, `\a`, `:chain.ab.store` and `:chain.ab.clear` is one undo step. After `u` takes back a `\b`, the next `\b` bypasses the chain again.
 
-With `paw.opt.ab_match`, which is on by default, `\b` and `\a` move the volume of the part, so that what you hear next is as loud as the chain was over the last 3 seconds. paw measures how loud the sound is as the EBU R 128 standard does: the short-term loudness in LUFS, which weights the frequencies as the ear hears them. The message says by how much the volume moved, for example `bypassed the effects, the instrument plays (level matched, +6.0 dB)`. The next `\b` takes its move back. `\a` matches a variant only after it played once, so play each variant for 3 seconds before you compare them.
+With `paw.opt.ab_match`, which is on by default, `\b` and `\a` move the volume of the part, so that what you hear next is as loud as the chain was over the last 3 seconds. paw measures how loud the sound is as the EBU R 128 standard does: the short-term loudness in LUFS, which weights the frequencies as the ear hears them. The message says by how much the volume moved, for example `bypassed the effects, the instrument plays (level matched, +6.0 dB)`. On a part with more than one instrument, `\b` matches to the last one, and the message names it: `(level matched to Synth, +6.0 dB)`. The next `\b` takes its move back. `\a` matches a variant only after it played once, so play each variant for 3 seconds before you compare them.
 
-paw measures loudness only where you need it, because it costs work while the song plays. A part is measured while a devices window shows it, and while it has a variant that `\a` matches. Other parts read silence, so play a few seconds after you open the window, before you use `=` or `\b`.
+paw measures loudness only where you need it, because it costs work while the song plays. A part is measured while a devices window shows it, and while it has a variant that `\a` matches. Two devices windows on two parts measure both parts. Other parts read silence, so play a few seconds after you open the window, before you use `=` or `\b`.
 
 ### Other keys and commands
 

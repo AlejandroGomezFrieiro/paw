@@ -237,7 +237,9 @@ impl Document {
         let previous = std::mem::replace(&mut self.undo.checkpoint, self.project.clone());
         self.undo.history.set_current_snapshot(previous);
         let state = self.undo.history.push(self.undo.checkpoint.clone(), wall);
-        if let Some(group) = self.undo.group.as_mut().filter(|g| group_turn && g.step.is_none()) {
+        if !group_turn {
+            self.undo.group = None;
+        } else if let Some(group) = self.undo.group.as_mut().filter(|g| g.step.is_none()) {
             group.step = Some(state);
         }
         // The trail of the log: each undo step, with what made it.
@@ -302,6 +304,7 @@ impl Document {
         self.undo.history.set_current_snapshot(self.undo.checkpoint.clone());
         let from = self.undo.history.current();
         let id = go(&mut self.undo.history)?;
+        self.undo.group = None;
         Some((from, id))
     }
 
@@ -591,6 +594,7 @@ mod tests {
         assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "a turn that joins goes into that step");
         add(&mut doc);
         assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "a turn that does not join makes its own step");
+        assert_eq!(doc.undo.group, None, "the step of another edit closed the group at once");
         assert!(!doc.undo_group_join(group), "after the step of another edit the group is closed");
         add(&mut doc);
         assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "so this turn makes its own step too");
@@ -599,6 +603,8 @@ mod tests {
         assert!(doc.undo(), "the step of the group is undone");
         assert!(doc.project.parts.is_empty(), "one undo takes back both turns of the group");
         assert_eq!(doc.undo_group_open().unwrap(), 2, "a group can open after the first closed");
+        assert!(doc.redo());
+        assert_eq!(doc.undo.group, None, "a redo closes the group at once");
     }
 
     #[test]

@@ -1182,22 +1182,26 @@ operator(
   function(reg: Region)
     local meters = meters_now()
     local done = 0
+    local skipped: {string} = {}
     for _, id in ipairs(devices_in(targets(reg))) do
-      local place = view:places()[id]
-      local db = meters and ab.gain_to_match(loudness_into(meters, place), meters.loudness[id])
+      local into = meters and loudness_into(meters, view:places()[id])
+      local db = meters and ab.gain_to_match(into, meters.loudness[id])
       if db then
         local d = api.device_get(id)
         api.device_set_param(id, "fx_gain", util.clamp((d.params.fx_gain or 0) + db, -60, 24))
         done = done + 1
+      else
+        local why = (into and into > ab.SILENCE) and "no output measured" or "no input measured"
+        skipped[#skipped + 1] = name_of(id) .. " (" .. why .. ")"
       end
     end
     if done == 0 then
       return paw.notify("play the song first: `=` sets the output gain from the last 3 seconds that played", "warn")
     end
     local heard = meters.loudness_seconds
-    local over = heard < 2.95 and string.format(" over the %.1f s that played since the window opened", heard)
-      or " over the last 3 s"
-    paw.notify("matched the loudness of " .. count_of(done, "device", "devices") .. over)
+    local over = heard < 2.99 and string.format(" over the %.1f s that played since the window opened", heard) or ""
+    local rest = #skipped > 0 and ("; skipped " .. table.concat(skipped, ", ")) or ""
+    paw.notify("matched the loudness of " .. count_of(done, "device", "devices") .. over .. rest)
   end,
   "Match the output gain of devices to the loudness of their input over the last 3 seconds"
 )
@@ -1752,15 +1756,32 @@ end
 --- The parts whose solo follows the cursor (`\S`).
 local follows: {integer: boolean} = {}
 
---- The undo group of the solo that follows the cursor, by part: `\S` and
---- the moves of its solo are one undo step. A step of another edit closes
---- the group, and the next move opens a new one.
-local follow_groups: {integer: integer} = {}
+--- The undo group of the solo that follows the cursor, and its part:
+--- `\S` and the moves of its solo are one undo step. The kernel closes the
+--- group at a step of another edit, and the next move opens a new one. One
+--- group is open at a time, so `\S` on another part closes it first.
+local follow_group: integer
+local follow_part: integer
+
+local function close_follow_group()
+  if follow_group then
+    api.undo_group_close(follow_group)
+  end
+  follow_group, follow_part = nil, nil
+end
+
+--- While another tool has a group open, the moves make steps of their own.
+local function open_follow_group(part: integer)
+  close_follow_group()
+  local ok, id = pcall(api.undo_group_open) as (boolean, integer)
+  if ok then
+    follow_group, follow_part = id, part
+  end
+end
 
 local function join_follow_group(part: integer)
-  local group = follow_groups[part]
-  if group and not api.undo_group_join(group) then
-    follow_groups[part] = api.undo_group_open()
+  if not (follow_part == part and api.undo_group_join(follow_group)) then
+    open_follow_group(part)
   end
 end
 
@@ -1782,10 +1803,11 @@ map(
   function()
     local part = view:part_id()
     follows[part] = not follows[part] or nil
-    if follow_groups[part] then
-      api.undo_group_close(follow_groups[part])
+    if follows[part] then
+      open_follow_group(part)
+    elseif follow_part == part then
+      close_follow_group()
     end
-    follow_groups[part] = follows[part] and api.undo_group_open() or nil
     local b = cursor_branch()
     if follows[part] and b and view:places()[b.split].node.kind ~= "rack" then
       solo(b, false)
@@ -1807,6 +1829,10 @@ view.go = function(self: devices.Devices, id: integer)
     solo(b, false)
   end
 end
+
+--- A hidden view moves no solo: its group closes.
+local on_hide = view.on_hide
+view.on_hide = function(self: devices.Devices) close_follow_group(); on_hide(self) end
 
 view.chips_of = function(part: integer): {string}
   local out: {string} = {}

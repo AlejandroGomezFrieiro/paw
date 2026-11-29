@@ -51,6 +51,7 @@ impl Session {
             &mut self.doc.events,
         );
         self.synced = self.doc.project.clone();
+        self.meter_watches_prune();
         self.remember_for_panic();
         self.note_deferred();
         // Whoever answers edits with edits of their own (in the same undo

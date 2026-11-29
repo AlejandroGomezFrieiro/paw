@@ -48,6 +48,8 @@ local record Ab
   --- The dB that makes the loudness `to` as loud as `from`, both in
   --- LUFS, or nil when either is silent or unknown.
   gain_to_match: function(from: number, to: number): number
+  --- The loudness in LUFS that a meter reads for silence, and under it.
+  SILENCE: number
 end
 
 local part_meta = api.part_get as function(integer, string): types.Meta
@@ -64,7 +66,7 @@ end
 local pending: {integer: integer} = {}
 
 local function watch_pending(part: integer, s: State)
-  local want = s.other ~= nil and paw.opt.ab_match == true
+  local want = s and s.other ~= nil and paw.opt.ab_match == true
   if want and not pending[part] then
     local ok, id = pcall(api.meter_watch, {part = part}) as (boolean, integer)
     pending[part] = ok and id or nil
@@ -73,6 +75,35 @@ local function watch_pending(part: integer, s: State)
     pending[part] = nil
   end
 end
+
+local kernel = require("paw.events.kernel")
+local options = require("paw.options")
+local events = require("paw.events")
+
+-- An undo, a redo or another tool changes the meta: the watch follows it.
+events.on(
+  kernel.part_changed,
+  function(e: kernel.PartChange)
+    for _, field in ipairs(e.fields or {}) do
+      if field == "meta" then
+        watch_pending(e.id, state_of(e.id))
+      end
+    end
+  end
+)
+
+events.on(kernel.part_removed, function(e: kernel.PartId) watch_pending(e.id, nil) end)
+
+events.on(
+  options.changed,
+  function(e: options.Changed)
+    if e.name == "ab_match" then
+      for _, part in ipairs(api.part_list()) do
+        watch_pending(part, state_of(part))
+      end
+    end
+  end
+)
 
 --- Keep `s` in the part's `meta`, or take it away when it holds nothing.
 local function keep(part: integer, s: State)
@@ -118,9 +149,11 @@ local function move_volume(part: integer, db: number)
   end
 end
 
---- " (level matched, +2.5 dB)" for a move of the volume, or "".
-local function matched(db: number): string
-  return db and string.format(" (level matched, %+.1f dB)", db) or ""
+--- " (level matched, +2.5 dB)" for a move of the volume, or "", with the
+--- device it matched to when there is a choice.
+local function matched(db: number, to?: string): string
+  local against = to and (" to " .. to) or ""
+  return db and string.format(" (level matched%s, %+.1f dB)", against, db) or ""
 end
 
 local function devices_of(part: integer): {integer}
@@ -128,8 +161,10 @@ local function devices_of(part: integer): {integer}
 end
 
 --- `\b`: bypass the effects of the chain and keep the state of each one;
---- again, each effect as it was. An instrument stays on: what plays is
---- the instrument alone, and the level match is against its output. The
+--- again, each effect as it was. An instrument stays on, and so does an
+--- effect before the first instrument (it plays on the notes): what plays
+--- is the instrument alone, and the level match is against the output of
+--- the last instrument. The
 --- kept states count only while each effect is still bypassed: after a
 --- change by hand, `\b` bypasses the effects again.
 local function toggle_bypass()
@@ -138,12 +173,20 @@ local function toggle_bypass()
     return paw.notify("no part here", "warn")
   end
   local s = state_of(part)
+  local list = devices_of(part)
   local effects: {integer} = {}
   local instrument: integer
-  for _, id in ipairs(devices_of(part)) do
+  local instruments = 0
+  for _, id in ipairs(list) do
     if is_instrument(id) then
-      instrument = id
-    else
+      instrument, instruments = id, instruments + 1
+    end
+  end
+  local after = instruments == 0
+  for _, id in ipairs(list) do
+    if is_instrument(id) then
+      after = true
+    elseif after then
       effects[#effects + 1] = id
     end
   end
@@ -181,7 +224,8 @@ local function toggle_bypass()
   s.bypass_db = db
   keep(part, s)
   local what = instrument and "bypassed the effects, the instrument plays" or "bypassed the effects"
-  paw.notify(what .. matched(db) .. ": `\\b` again brings them back")
+  local source = db and instruments > 1 and api.device_get(instrument).name or nil
+  paw.notify(what .. matched(db, source) .. ": `\\b` again brings them back")
 end
 
 local function variant_now(part: integer): Variant
@@ -269,7 +313,7 @@ map("<localleader>a", flip, "Flip between the two variants of the chain")
 paw.command("chain.ab.store", store, {desc = "Store the chain of the part as the other variant, which `\\a` flips to"})
 paw.command("chain.ab.clear", clear, {desc = "Forget the other variant of the chain of the part"})
 
-local M: Ab = {gain_to_match = gain_to_match}
+local M: Ab = {gain_to_match = gain_to_match, SILENCE = SILENCE}
 
 function M.chips(part: integer): {string}
   return state_of(part).b and {"B"} or {}

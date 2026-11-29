@@ -13114,9 +13114,10 @@ function paw.api.undo_group_join(id) end
 
 --- Open a group of undo steps and give its id: the edits of this turn
 --- and of each later turn that joins it (`undo_group_join`) are one
---- undo step. A tool that edits as the cursor moves uses it. One group
---- is open at a time: while one is, this is an error, and the open
---- group stays.
+--- undo step. A tool that edits as the cursor moves uses it. A step of
+--- a turn that is not the group's, an undo or a redo closes the group
+--- at once. One group is open at a time: while one is, this is an
+--- error, and the open group stays.
 function paw.api.undo_group_open() end
 
 --- The edits of this turn join undo state `id`, the current one, and do

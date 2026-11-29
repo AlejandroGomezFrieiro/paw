@@ -73,6 +73,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `view.focused` | `{ view, old }` | another view gets the keys |
 | `view.opened`, `view.closed` | `{ name }` | a view came on the screen, or went off the screen |
 | `win.enter`, `win.leave` | `{ win }` | the keys went into a window, or left it |
+| `win.closed` | `{ win }` | a window closed and left the tab. A window of the only view of its kind is hidden, not closed: its view gets `on_hide` |
 | `win.resized` | `{ win }` | a window changed size |
 | `win.option` | `{ win, name, value }` | a window option changed |
 | `buf.enter`, `buf.leave` | `{ buf, name }` | a window shows a different buffer |

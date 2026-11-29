@@ -281,6 +281,8 @@ pub(crate) struct LoudnessWindow {
     /// It measured the last block: what it holds goes on. A window that
     /// starts to measure again starts empty.
     measuring: bool,
+    /// Each part has been filled once: the window holds its whole time.
+    full: bool,
 }
 
 impl LoudnessWindow {
@@ -290,9 +292,11 @@ impl LoudnessWindow {
         self.measuring = false;
     }
 
-    /// The seconds of sound that the window holds, at most its time.
+    /// The seconds of sound that the window holds: its whole time once it
+    /// went round, though it then holds 11 to 12 of its 12 parts.
     pub(crate) fn seconds(&self, spec: &LoudnessSpec) -> f32 {
-        self.frames.iter().sum::<u32>() as f32 / spec.rate.max(1.0)
+        let frames = if self.full { spec.bucket * LOUDNESS_BUCKETS as u32 } else { self.frames.iter().sum() };
+        frames as f32 / spec.rate.max(1.0)
     }
 
     fn start(&mut self) {
@@ -335,6 +339,7 @@ impl LoudnessWindow {
     fn add_power(&mut self, sum: f64, frames: u32, spec: &LoudnessSpec) -> f32 {
         if self.frames[self.at] >= spec.bucket {
             self.at = (self.at + 1) % LOUDNESS_BUCKETS;
+            self.full |= self.at == 0;
             self.sums[self.at] = 0.0;
             self.frames[self.at] = 0;
         }
@@ -371,7 +376,9 @@ impl PlanMeters {
     /// The audio thread reads the flag at each block, so a change takes
     /// no message, no lock and no allocation.
     pub fn measure_loudness(&self, on: bool) {
-        self.measuring.store(on, Relaxed);
+        if self.measuring.swap(on, Relaxed) != on {
+            self.heard.store(0.0, Relaxed);
+        }
     }
 
     /// Whether the loudness is measured.
@@ -379,8 +386,9 @@ impl PlanMeters {
         self.measuring.load(Relaxed)
     }
 
-    /// The seconds of sound behind the loudness of the output, from 0
-    /// when the measure started up to 3.
+    /// The seconds of sound behind the loudness of the output: 0 while it
+    /// is not measured and until the first block of a new measure, then up
+    /// to 3, and 3 once the window is full.
     pub fn loudness_seconds(&self) -> f32 {
         self.heard.load(Relaxed)
     }
@@ -832,11 +840,21 @@ mod tests {
         let spec = LoudnessSpec::new(48000.0, 144_000);
         let mut w = LoudnessWindow::default();
         let mut reading = LOUDNESS_FLOOR;
-        for block in 0..300 {
+        for block in 0..150 {
+            let loud = sine(997.0, 1.0, block * 480, 480);
+            reading = w.add(&loud, &loud, &spec);
+        }
+        assert_eq!(w.seconds(&spec), 1.5, "after 1.5 s the window holds 1.5 s");
+        for block in 150..300 {
             let loud = sine(997.0, 1.0, block * 480, 480);
             reading = w.add(&loud, &loud, &spec);
         }
         assert!((reading - 0.0).abs() < 0.05, "a full-scale sine on both channels is about 0 LUFS, not {reading}");
+        for block in 300..330 {
+            let loud = sine(997.0, 1.0, block * 480, 480);
+            reading = w.add(&loud, &loud, &spec);
+        }
+        assert_eq!(w.seconds(&spec), 3.0, "a window that went round holds its whole time, whatever its last part holds");
         for block in 300..600 {
             let quiet = sine(997.0, 0.1, block * 480, 480);
             reading = w.add(&quiet, &quiet, &spec);

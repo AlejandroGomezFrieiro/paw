@@ -87,10 +87,6 @@ local record Devices is contracts.View
   open: {integer: boolean}
   --- The part that the window shows whatever the cursor is on, or nil.
   pin: integer
-  --- The meter watch (`api.meter_watch`) that keeps the loudness of the
-  --- shown part measured, and that part.
-  watch: integer
-  watched: integer
   scroll: integer
   --- The part the cursor and the folds were chosen on.
   row_part: integer
@@ -147,6 +143,56 @@ function view:part_id(): integer
   return pinned(self) or paw.cursor.part_id()
 end
 
+-- The meters --------------------------------------------------------------------------
+
+--- A meter watch (`api.meter_watch`) of a window, and the part it is of.
+local record Watch
+  part: integer
+  id: integer
+end
+
+--- The watch of each window of this seat that shows the view, by the id of
+--- the window. The loudness of a chain costs work on the audio thread, so
+--- only the parts that the windows show have it.
+local watches: {integer: Watch} = {}
+paw.seats.keep(
+  "devices.watches",
+  function(): {integer: Watch} return watches end,
+  function(w: {integer: Watch}) watches = w end,
+  function(): {integer: Watch} return {} end
+)
+
+--- Give each window that shows the view one watch, on the part that it
+--- shows, and end the watches of the windows that show no part now. It
+--- runs when a window shows the view, hides it or closes, on a pin, and
+--- when the cursor, the window or the tab changes.
+local function sync_watches()
+  local want: {integer: integer} = {}
+  for _, win in ipairs(paw.layout.windows()) do
+    if win.view == "devices" then
+      want[win.id] = paw.layout.within(win, function(): integer return view:part_id() end)
+    end
+  end
+  for win, w in pairs(watches) do
+    if want[win] ~= w.part then
+      api.meter_unwatch(w.id)
+      watches[win] = nil
+    end
+  end
+  for win, part in pairs(want) do
+    if not watches[win] then
+      local ok, id = pcall(api.meter_watch, {part = part}) as (boolean, integer)
+      if ok then
+        watches[win] = {part = part, id = id}
+      end
+    end
+  end
+end
+for _, name in ipairs({"cursor.changed", "win.enter", "win.closed", "tab.enter"}) do
+  local event: events.Event<events.Payload> = events.event(name)
+  events.on(event, function() sync_watches() end)
+end
+
 function view:part(): types.Part
   local id = self:part_id()
   return id and api.part_get(id) or nil
@@ -183,6 +229,7 @@ end
 --- Pin the window to `part` (an id), or with nil follow the cursor again.
 function view:set_pin(part: integer)
   self.pin, self.cursor, self.scroll = part, nil, 0
+  sync_watches()
   if part then
     paw.notify("the devices view stays on " .. api.part_get(part).name .. "; `:devices.pin` again follows the cursor")
   else
@@ -885,27 +932,8 @@ local function paint_caret(self: Devices, buf: contracts.Buf, laid: Laid, top: i
   end
 end
 
---- Keep the loudness of `part` measured, and of no other part: it costs
---- work on the audio thread, so only the part that the window shows has it.
-local function watch(self: Devices, part: integer)
-  if self.watched == part then
-    return
-  end
-  if self.watch then
-    api.meter_unwatch(self.watch)
-  end
-  self.watch, self.watched = nil, nil
-  if part then
-    local ok, id = pcall(api.meter_watch, {part = part}) as (boolean, integer)
-    if ok then
-      self.watch, self.watched = id, part
-    end
-  end
-end
-
 function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
   local part = self:part()
-  watch(self, part and part.id)
   local tree = current_tree(self)
   local name, context = title(self, part, tree, ctx.focused)
   local inner = paw.ui.titlebar(
@@ -979,13 +1007,14 @@ end
 
 -- The inspector goes with the graph: it shows when the graph shows, under it.
 function view:on_show()
+  sync_watches()
   if paw.ui.views:get("inspector") then
     paw.layout.reveal("inspector")
   end
 end
 
 function view:on_hide()
-  watch(self, nil)
+  sync_watches()
   if paw.ui.views:get("inspector") then
     paw.ui.hide("inspector")
   end

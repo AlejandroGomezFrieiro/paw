@@ -74,6 +74,8 @@ const PLAN_FADE_SECONDS: f64 = 0.005;
 #[expect(clippy::struct_excessive_bools, reason = "independent flags of the engine; one bitflags type for them is open work")]
 pub struct Engine {
     sample_rate: f64,
+    /// The K-weighting and the parts of a loudness window at this rate.
+    loudness: crate::plan::LoudnessSpec,
     parts: Vec<Guarded<Option<Box<PartRt>>>>,
     devices: Vec<Guarded<Option<DeviceRt>>>,
     pool: Option<Box<Pool>>,
@@ -169,8 +171,11 @@ impl Engine {
         *parts[PartSlot::MASTER.index()].get_mut() = Some(PartRt::new());
         let schedule = Schedule::new(vec![SchedEntry::new(PartSlot::MASTER, PartSlot::NONE)], 0);
         let waker = Waker::default();
+        #[expect(clippy::cast_sign_loss, reason = "a sample rate is positive")]
+        let loudness = crate::plan::LoudnessSpec::new(sample_rate, (sample_rate * LOUDNESS_SECONDS) as u32);
         let engine = Engine {
             sample_rate,
+            loudness,
             parts,
             devices: (0..MAX_DEVICES).map(|_| Guarded::new(None)).collect(),
             pool: None,
