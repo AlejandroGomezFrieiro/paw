@@ -1,10 +1,10 @@
 ---
 id: TASK-420
 title: 'Nested projects: adopt keeps the rack definitions of a subproject'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T10:57:00Z'
-updated_date: '2026-11-29T12:08:00Z'
+updated_date: '2026-11-29T14:37:00Z'
 labels:
   - agent:worker
   - bug
@@ -44,4 +44,6 @@ Found in the review of the lanes bundle (2026-11-29): adopting a subproject fold
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-29: merged TASK-412 (a red nest.lua comparison on take ids) into this ticket: both change tests/nest.lua and the nest code. Do AC 4 first, so that main has no red test.
+
+Merged 2026-11-29 (ecd3178d). Full suite: one failure, tests/warp.lua 'a long stretched clip is heard at once': a bake stalled past 30 s of wall time at load 86. It passes alone in 7 s. Not caused by this ticket.
 <!-- SECTION:NOTES:END -->

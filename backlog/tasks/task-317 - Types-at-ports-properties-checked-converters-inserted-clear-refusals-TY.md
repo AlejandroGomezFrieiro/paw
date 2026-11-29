@@ -4,12 +4,12 @@ title: 'Types at ports: properties checked, converters inserted, clear refusals 
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-29T14:08:00Z'
 labels:
   - agent:builder
 milestone: m-17
 dependencies:
-  - TASK-312
+  - TASK-312.3
 references:
   - architecture/decisions/0028-typed-lanes-and-converters.md
 priority: medium

@@ -1,0 +1,50 @@
+---
+id: TASK-312.2
+title: 'MX-2: the sync plans the slots from the composed graph'
+status: To Do
+assignee: []
+created_date: '2026-11-29T14:07:00Z'
+labels:
+  - agent:builder
+  - mix
+  - bundle
+milestone: m-17
+dependencies:
+  - TASK-312.1
+  - TASK-418
+  - TASK-413
+parent_task_id: TASK-312
+priority: high
+ordinal: 505000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The sync plans the slots from the composed graph". ADRs 0051 to 0055.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The sync gives one slot to each strip, bus and master node of the composed graph. A group has the slot of its bus, a VCA has none, and the master of the song has slot 0.
+- [ ] #2 `mix()`, `vca_lanes()`, `routing()` and the loops of `inputs()` over all parts go. `SetMix` goes only to slots whose gain, pan, mute or audibility changed, and `SetSchedule` only when compose built the order.
+- [ ] #3 `removed_parts` costs the number of parts, and `deliver_clips` runs only for the parts that changed.
+- [ ] #4 The clips of a slot are those that `Part::plays` keeps. A test: a lane with two takes plays only the active take.
+- [ ] #5 A frozen part plays its file and its feeders are held, as today. The master of a nest feeds the head of its host part, and a stem plays the head of its part.
+- [ ] #6 `tools/render-gate.sh` passes with no change of `tests/render-gate/hashes.sha256`.
+- [ ] #7 A render on 1 and on 16 threads gives the same bytes, and the test of no allocation passes, with a case for a bus slot and for gains with VCAs.
+- [ ] #8 The count tests of [the count tests](#92-the-count-tests) pass. `bench/RESULTS.md` has `bench/edit.lua scale 200` and `scale 1000` before and after, with the spread.
+- [ ] #9 `MAX_PARTS` is `MAX_SLOTS`. The graph of each corpus song is a snapshot of chain text.
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->

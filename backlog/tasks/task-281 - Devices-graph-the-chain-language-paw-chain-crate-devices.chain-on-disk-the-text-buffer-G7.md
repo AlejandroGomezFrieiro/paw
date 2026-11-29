@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-23T20:11:00Z'
+updated_date: '2026-11-29T14:08:00Z'
 labels:
   - devices-graph
 milestone: m-16
@@ -55,6 +55,8 @@ The owner wants the text form of a chain to be a proper language that a person a
 Branch worktree-agent-ad8bc9b308ad8837e (base 0d19ed40, main merged). Commits 9f27d5dc (crate chain-syntax: parse with recovery, print, format, check against a JSON host schema; proptest, insta goldens of bad chains, fuzz target chain_text, tools/chaindeps.lua + flake check chaindeps, paw chain schema in paw-core chain_schema.rs + paw-tui), db0acf49 (docs/reference/chain-language.md and chain-schema.md with tested examples, crate README, docs index), 303d0c54 (merge main). Parser crate: winnow. Deferred to after TASK-279: AC1 and AC5 (devices.chain on disk, paw://track/<n>/devices buffer, :w as one undo step). Orchestrator runs after build: cargo nextest run -p chain-syntax -p paw-core -E 'test(chain)'; cargo test --doc -p chain-syntax; cargo nextest run -p paw-tui --test chain.
 
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): Lands as built in batch 19. Keep winnow (plan C1). Chain language 2 (a document is the graph of one part) is bundle CL2.
+
+AC 1 and AC 5 moved to MX-5 (TASK-312.5), ADR 0054.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

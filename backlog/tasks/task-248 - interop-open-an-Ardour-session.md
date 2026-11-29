@@ -4,7 +4,7 @@ title: 'interop: open an Ardour session'
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:16:00Z'
-updated_date: '2026-11-23T16:18:00Z'
+updated_date: '2026-11-29T14:08:00Z'
 labels:
   - parity
   - size-M
@@ -13,7 +13,7 @@ labels:
   - blocked-by-plan
 milestone: m-14
 dependencies:
-  - TASK-312
+  - TASK-312.3
 documentation:
   - backlog/docs/designs/daw-feature-comparison.md
 priority: low
