@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-29T20:51:00Z'
+updated_date: '2026-11-29T22:26:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -69,4 +69,6 @@ PO 2026-11-23 (after batch 18+19, c04f8ae9): on main: the crate chain-lsp (stdio
 Reuse from CL2 (05b4a95e), do not write again: chain_syntax::check(doc, schema, Option<&Context>) and check_text; Context::from_json; chain_lsp::read_context; complete(text, offset, schema, Option<&Context>); Code::ALL (page order); the golden harness tests/it/bad.rs (a no-context* file runs without a context); fixtures tests/fixtures/schema.json and context.json; Document::graph_nodes(), wires(), to_version_2(); Schema::ports(kind), insert(kind), graph_kind(role, kind). Also build 'paw chain context <track>' (ChainCommand::Context in paw-tui args.rs, a kernel request that builds chain_syntax::Context from the part's lanes and other parts' lanes and strips, print via Context::to_json) unless A1's follow-up does.
 
 2026-11-29: a builder builds it on branch task-287-chain-tools, criterion by criterion, each committed when green.
+
+2026-11-30 report: criteria 1-6 and 9 done (lints L001-L010 with fixes; paw chain print/check/lint/fmt/test/apply with --json; render checks; rev as a hash, stale rev refused unless force; MCP chain_read/check/apply; three bundled chain templates; standalone chain binary with no paw dependency). 8 and 11 partly done (quick fixes in chain-lsp; no go to definition, there is no linked-rack syntax; no real-key quick-fix test, chain files are not paw buffers). 7 not done (no tree-sitter CLI here). ADR 0071 proposed. Owner questions: chain templates in the bundled layer now or after linked racks; gain measured as power dB, not LUFS. An opus review runs.
 <!-- SECTION:NOTES:END -->
