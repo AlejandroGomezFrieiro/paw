@@ -97,7 +97,7 @@ fn music(seconds: f64) -> AudioData {
 fn run_stretch() {
     let data = music(60.0);
     println!("stretch: 60 s stereo 44.1 kHz synthetic music; speed = output seconds per wall second");
-    println!("auto picks: {}", stretch::choose(&data).name());
+    println!("auto picks: {}", stretch::choose(&data).unwrap().name());
     let cancel = AtomicBool::new(false);
     for (mode, ratio, semis) in [
         (Mode::Tonal, 0.5, 0.0),

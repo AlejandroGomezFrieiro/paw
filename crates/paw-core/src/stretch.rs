@@ -95,25 +95,30 @@ const NOISE_FLATNESS: f64 = 0.25;
 /// sound with many onsets a second, or one with no tone in it (clicks,
 /// noise), else [`Mode::Tonal`], which keeps the time of the onsets that
 /// it has (see [`Holds`]).
-pub fn choose(data: &AudioData) -> Mode {
-    let mono = mid(data);
+///
+/// # Errors
+///
+/// The measure of flatness fails (see [`flatness`]).
+pub fn choose(data: &AudioData) -> Result<Mode> {
+    let mono = mid([&data.channels[0], &data.channels[1]]);
     let onsets = onsets(&mono, data.sample_rate);
     // The first onset is the sound starting, which says nothing of it.
     let seconds = data.seconds().max(1e-9);
     let dense = (onsets.len().saturating_sub(1)) as f64 / seconds >= PERCUSSIVE_DENSITY;
-    if dense || flatness(&mono, data.sample_rate) >= NOISE_FLATNESS {
+    let noisy = flatness(&mono, data.sample_rate)? >= NOISE_FLATNESS;
+    Ok(if dense || noisy {
         Mode::Percussive
     } else {
         Mode::Tonal
-    }
+    })
 }
 
 /// How much like noise `mono` is, from 0 (pure tones) to 1 (white noise):
 /// the geometric mean of its mean power spectrum over the arithmetic mean
 /// (the spectral flatness), over 50 Hz to 16 kHz. Silence is 0. Each bin
 /// has a floor 120 dB under the mean, so that one silent bin does not make
-/// the whole sound a tone.
-fn flatness(mono: &[f32], rate: u32) -> f64 {
+/// the whole sound a tone. An error of the FFT is an error.
+fn flatness(mono: &[f32], rate: u32) -> Result<f64> {
     let n = frame_size(rate, 0.046);
     let window = hann(n);
     let fft = RealFftPlanner::<f32>::new().plan_fft_forward(n);
@@ -127,7 +132,7 @@ fn flatness(mono: &[f32], rate: u32) -> f64 {
             *x *= w;
         }
         fft.process(&mut frame, &mut spectrum)
-            .expect("the buffers are the plan's own");
+            .map_err(|e| anyhow::anyhow!("measuring flatness: {e}"))?;
         for (p, c) in power.iter_mut().zip(&spectrum) {
             *p += c.norm_sqr() as f64;
         }
@@ -137,11 +142,11 @@ fn flatness(mono: &[f32], rate: u32) -> f64 {
     let band = &power[bin(50.0)..bin(16_000.0)];
     let mean = band.iter().sum::<f64>() / band.len().max(1) as f64;
     if mean <= 0.0 {
-        return 0.0;
+        return Ok(0.0);
     }
     let floor = mean * 1e-12;
     let log_mean = band.iter().map(|p| (p + floor).ln()).sum::<f64>() / band.len() as f64;
-    log_mean.exp() / mean
+    Ok(log_mean.exp() / mean)
 }
 
 /// What a sound is made into.
@@ -198,7 +203,7 @@ pub fn render(
     let formants = (params.formants && semitones != 0.0).then_some(shift);
     let mode = match params.mode {
         _ if formants.is_some() => Mode::Tonal,
-        Mode::Auto => choose(data),
+        Mode::Auto => choose(data)?,
         mode => mode,
     };
     let mut out = if semitones == 0.0 {
@@ -314,10 +319,10 @@ fn frame_size(rate: u32, seconds: f64) -> usize {
 }
 
 /// Both channels added, at half level.
-fn mid(data: &AudioData) -> Vec<f32> {
-    data.channels[0]
+fn mid(input: [&[f32]; 2]) -> Vec<f32> {
+    input[0]
         .iter()
-        .zip(data.channels[1].iter())
+        .zip(input[1])
         .map(|(l, r)| 0.5 * (l + r))
         .collect()
 }
@@ -401,6 +406,7 @@ fn wrap(phase: f64) -> f64 {
 /// does not do is done by the sound around it. A hold reaches half a frame
 /// and one sample either side of the onset, so that no frame outside a hold
 /// sees the onset.
+///
 /// The first frame in a hold starts its phases again from the input's
 /// (Röbel 2003, "A new approach to transient processing in the phase
 /// vocoder"). Each later frame in the hold moves on by the synthesis hop,
@@ -568,11 +574,7 @@ fn vocoder(
     let mut planner = RealFftPlanner::<f32>::new();
     let forward = planner.plan_fft_forward(n);
     let inverse = planner.plan_fft_inverse(n);
-    let mono: Vec<f32> = input[0]
-        .iter()
-        .zip(input[1])
-        .map(|(l, r)| 0.5 * (l + r))
-        .collect();
+    let mono = mid(input);
     let onsets = onsets(&mono, rate);
     let mut next_onset = 0;
     let holds = Holds::new(map, &onsets, (n / 2 + 1) as f64, length as f64);
@@ -727,11 +729,7 @@ fn wsola(
     // How far a piece may move from where it belongs to fit the last one.
     let tolerance = (hop / 2) as i64;
     let window = hann(w);
-    let mono: Vec<f32> = input[0]
-        .iter()
-        .zip(input[1])
-        .map(|(l, r)| 0.5 * (l + r))
-        .collect();
+    let mono = mid(input);
     let onsets = onsets(&mono, rate);
     let (w64, hop64) = (w as i64, hop as i64);
     // Where an input frame belongs in the output.
@@ -1083,12 +1081,56 @@ mod tests {
         let mut src = vec![0.0f32; RATE as usize / 2];
         src.extend(chord(&tones, 2.0));
         let data = sound(src.clone(), src.clone());
-        let source = off_the_tones(&src, &tones);
         for ratio in [0.5, 0.8, 1.25, 1.5, 2.0] {
             let out = stretched(&data, &Params::even(ratio, 0.0, Mode::Tonal)).unwrap();
             let off = off_the_tones(&out.channels[0], &tones);
-            eprintln!("x{ratio}: {off:.1} dB off the tones, the source {source:.1} dB");
             assert!(off < -42.0, "x{ratio}: {off:.1} dB off the tones");
+        }
+    }
+
+    /// In a hold the output is the input moved in time, so a tone keeps the
+    /// input's phase there. Where the hold ends the vocoder moves the phases
+    /// on from those, and the tone goes on with no break: for 20 ms after
+    /// the end it stays within -40 dB of the tone that the hold played, and
+    /// no step from one sample to the next is larger than the tone's own.
+    #[test]
+    fn a_tone_goes_on_unbroken_where_the_hold_of_an_onset_ends() {
+        let (freq, amplitude) = (440.0, 0.5);
+        let mut src = sine(freq, 2.5, amplitude);
+        let onset = RATE as usize;
+        src[onset] += 0.9;
+        let data = sound(src.clone(), src.clone());
+        let half = frame_size(RATE, 0.046) / 2 + 1;
+        let tone_step = largest_step(&sine(freq, 0.1, amplitude));
+        for ratio in [0.5, 1.5, 2.0] {
+            let out = stretched(&data, &Params::even(ratio, 0.0, Mode::Tonal)).unwrap();
+            let left = &out.channels[0];
+            let place = (onset as f64 * ratio).round() as usize;
+            let end = place + half;
+            let after = &left[end..end + RATE as usize / 50];
+            let error: f64 = after
+                .iter()
+                .enumerate()
+                .map(|(i, y)| {
+                    let x = (end + i - place + onset) as f64 / RATE as f64;
+                    let want = amplitude * (TAU * freq * x).sin();
+                    (f64::from(*y) - want).powi(2)
+                })
+                .sum::<f64>()
+                / after.len() as f64;
+            let error = 10.0 * (error / (amplitude * amplitude / 2.0)).log10();
+            assert!(
+                error < -40.0,
+                "x{ratio}: {error:.1} dB from the tone after the hold"
+            );
+            let step = left[place + 2..end + 2 * half]
+                .windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0, f32::max);
+            assert!(
+                step < tone_step * 1.1,
+                "x{ratio}: a step of {step} after the click, the tone's {tone_step}"
+            );
         }
     }
 
@@ -1138,9 +1180,6 @@ mod tests {
                 .fold(1e-9f32, |m, x| m.max(x.abs()));
             let early = 20.0 * f64::from(early / 0.9).log10();
             let off = start as f64 - want;
-            eprintln!(
-                "{what}, click {i}: {off} frames off, a peak of {loudest}, pre-echo at {early:.1} dB"
-            );
             assert!(
                 off.abs() <= CLICK_TOLERANCE,
                 "{what}, click {i}: {off} frames from its place"
@@ -1265,8 +1304,7 @@ mod tests {
         ];
         for (what, s, mode) in cases {
             let data = sound(s.to_vec(), s.to_vec());
-            eprintln!("{what}: flatness {:.4}", flatness(&mid(&data), RATE));
-            assert_eq!(choose(&data), mode, "{what}");
+            assert_eq!(choose(&data).unwrap(), mode, "{what}");
         }
     }
 
