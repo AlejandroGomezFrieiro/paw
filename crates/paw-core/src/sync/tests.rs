@@ -361,7 +361,7 @@ fn a_forgotten_file_takes_its_copy_at_another_rate_and_its_shifted_version() {
     };
     let (key, other_key) = (shifted(&file), shifted(&other));
     for (path, key) in [(&file, &key), (&other, &other_key)] {
-        audio.get(path, 44100, &mut warnings);
+        audio.get(path, 44100, crate::clock::ScheduleTime::ZERO, &mut warnings);
         audio.stretched(key, crate::clock::ScheduleTime::ZERO, &mut warnings);
     }
     audio.forget(&file);

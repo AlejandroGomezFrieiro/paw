@@ -546,7 +546,13 @@ impl Session {
     }
 
     /// Start rendering `project`, which need not be the session's: a glue
-    /// renders a few clips of it.
+    /// renders a few clips of it. It waits first for the decodes of long
+    /// files at the render's rate, then for the versions of stretched
+    /// clips, which are made from the decoded files. A clip whose length
+    /// was told before its decode ended renders with the length that the
+    /// decode found; the session's own clip is corrected at the end of the
+    /// turn ([`correct_lengths`](Self::correct_lengths)), and the render
+    /// makes no undo step.
     pub(super) fn render_snapshot(
         &mut self,
         mut project: Project,
@@ -555,9 +561,15 @@ impl Session {
     ) -> Result<()> {
         let (format, quality, bits) = self.check_render_opts(path, opts)?;
         select_render_parts(&mut project, opts)?;
+        let (sample_rate, _) = self.render_extent(&project, opts, format, bits)?;
+        self.await_decodes(&project, sample_rate, Duration::from_secs(120))?;
+        for (id, length) in super::stretching::length_fixes(&project, &self.audio.corrections) {
+            if let Some(clip) = project.clip_mut(id) {
+                clip.length = length;
+            }
+        }
         let project = &project;
         let (sample_rate, frames) = self.render_extent(project, opts, format, bits)?;
-        // Stretched clips play versions made apart: wait for those too.
         self.await_stretches(project, sample_rate, Duration::from_secs(120))?;
         check_render_target(opts, path)?;
 

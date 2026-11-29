@@ -624,3 +624,93 @@ test("an audio clip is reversed, normalized and glued without touching its file"
   eq(#t:clips(), 3, "one undo step brings the clips back")
   T.fails(function() paw.media.glue(apart) end, "nothing to glue", "a clip with nothing beside it")
 end)
+
+--- Thirty seconds at a level of one half: long enough to be decoded apart
+--- from the kernel.
+local function long_wav(name)
+  return T.steady_wav(T.scratch .. "/" .. name, 30, 0.5)
+end
+
+test("a long sound file is decoded apart, and its clip plays and draws it once the decode ends", function()
+  fresh()
+  local path = long_wav("long.wav")
+  T.keys(":import " .. path .. "<CR>")
+  local part = paw.parts()[1]
+  local clip = part:clips()[1]
+  eq(clip:peaks(4)[2][2], 0, "the import does not wait for the decode: the waveform is flat")
+  T.settle()
+  T.near(clip:peaks(4)[2][2], 0.5, 0.01, "its waveform")
+  paw.transport.seek(0)
+  T.keys("<leader><Space>")
+  T.until_(function() return T.level(part) > 0.4 end, "the long file to sound")
+  T.stop()
+end)
+
+test("two clips of one long file both draw it once its one decode ends", function()
+  fresh()
+  local path = long_wav("twice.wav")
+  T.keys(":import " .. path .. "<CR>")
+  local part = paw.parts()[1]
+  api.clip_add(part.id, { file = path, start = 64 })
+  local clips = part:clips()
+  eq(#clips, 2, "two clips")
+  T.settle()
+  T.near(clips[1]:peaks(4)[2][2], 0.5, 0.01, "the first clip's waveform")
+  T.near(clips[2]:peaks(4)[2][2], 0.5, 0.01, "the second clip's waveform")
+end)
+
+test("a render at another rate than the engine's, while a long file is decoded, plays it", function()
+  fresh()
+  local path = long_wav("render.wav")
+  T.keys(":import " .. path .. "<CR>")
+  local rate = api.engine_get().sample_rate == 44100 and 32000 or 44100
+  local peak = T.render({ tail = 0, bits = 16, sample_rate = rate }).peak
+  eq(peak > 0.4, true, "the render plays the file, not silence: peak " .. peak)
+end)
+
+--- The MP3 fixture without the frame that tells its length, at `path`:
+--- a file whose header gives no length.
+local function mp3_with_no_length(path)
+  local bytes = T.read_file("tests/fixtures/tone-stereo-44k.mp3")
+  local info = assert(bytes:find("Info", 1, true), "a frame that tells the length")
+  local frame, at = nil, 1
+  while true do
+    local found = bytes:find("\255\251", at, true)
+    if not found or found > info then break end
+    frame, at = found, found + 1
+  end
+  local next = assert(bytes:find("\255\251", info, true))
+  T.write_file(path, bytes:sub(1, frame - 1) .. bytes:sub(next))
+  return path
+end
+
+test("a render while a file with no length in its header is decoded has the file's true length", function()
+  fresh()
+  local path = mp3_with_no_length(T.scratch .. "/stream.mp3")
+  T.keys(":import " .. path .. "<CR>")
+  local during = T.render({ tail = 0, bits = 16 }).seconds
+  T.settle()
+  local after = T.render({ tail = 0, bits = 16 }).seconds
+  eq(during < 0.9, true, "not the guessed second: " .. during)
+  T.near(during, after, 1e-3, "the length that the decode found")
+  local said = paw.ui.messages[#paw.ui.messages].text
+  eq(said:find("stream.mp3: length set from the decoded file (was 0:01.0, now 0:00.", 1, true), 1, said)
+end)
+
+test("a long clip deleted while its file is decoded, then brought back by undo, plays its file", function()
+  fresh()
+  local path = long_wav("undo.wav")
+  T.keys(":import " .. path .. "<CR>")
+  local part = paw.parts()[1]
+  api.clip_remove(part:clips()[1].id)
+  paw.flush()
+  api.undo_checkpoint()
+  paw.undo()
+  T.settle()
+  local clip = part:clips()[1]
+  T.near(clip:peaks(4)[2][2], 0.5, 0.01, "its waveform")
+  paw.transport.seek(0)
+  T.keys("<leader><Space>")
+  T.until_(function() return T.level(part) > 0.4 end, "the long file to sound")
+  T.stop()
+end)

@@ -29,6 +29,7 @@ use crate::bake::scheduler::{Bake, Made, Scheduler, Task};
 use crate::bake::{BakeJob, Freshness, Input, Operation, Output, Provenance, Store, Stream, StretchParams};
 use crate::edits::AudioEdit;
 use crate::media::{SourceHash, Sources};
+use crate::peaks::Summary;
 use crate::model::{Clip, ClipContent, Id};
 use crate::stretch::{self, Mode, Params};
 use crate::warp::{self, Warp};
@@ -287,8 +288,10 @@ impl Stretch {
     }
 
     /// A sound in files, read into memory when it is no larger than the
-    /// limit of the disk store: a small version plays from memory.
+    /// limit of the disk store: a small version plays from memory. Its
+    /// overview is made here, off the kernel thread.
     fn in_memory_if_small(&self, data: AudioData, task: &Task) -> Result<Arc<AudioData>> {
+        task.summary(Summary::new(&data));
         let small = self.disk.as_ref().is_none_or(|disk| (data.frames() as u64) * 8 <= disk.limit);
         if small && data.on_disk() {
             return Ok(Arc::new(copy(&data, Sink::memory(), task.stop_flag())?));

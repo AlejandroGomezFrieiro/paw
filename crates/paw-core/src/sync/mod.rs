@@ -23,6 +23,7 @@
 
 mod audio;
 mod automation;
+mod decode;
 mod chains;
 mod clips;
 #[cfg(test)]
@@ -47,7 +48,10 @@ use paw_engine::{ClipSet, Controller, DeviceSlot, Msg, ParamInfo, Registry, Part
 use paw_types::midi_form::Form;
 
 pub use self::audio::AudioCache;
-pub(crate) use self::audio::PlayedKey;
+pub(crate) use self::audio::{Ask, Correction, PlayedKey};
+pub(crate) use self::decode::{Decode, Decoded};
+#[cfg(test)]
+pub(crate) use self::decode::an_mp3_with_no_length;
 pub(crate) use self::automation::is_active;
 pub(crate) use self::modulation::{narrow, source_of};
 pub(crate) use self::devices::{TakesClips, deliver_clips, install, is_host};
