@@ -183,6 +183,7 @@ local defaults: {string: Value} = {
   swing = 50, -- percent: each second line of a bar of the grid moves later, from 50 (none) to 75
   snap = true, -- a press of the pointer goes to a grid line, and what it drags moves by lines
   note_zoom = 8, -- piano roll columns per beat
+  roll_open = "replace",
   phrase_rest = 0.5, -- beats: a longer rest ends a phrase (`ip`, `(` `)` in the piano roll)
   message_time = 4000, -- ms a message stays on the command line
   -- A sound file whose decoded audio is larger than this many megabytes is
@@ -238,6 +239,7 @@ local specs: {string: Spec} = {
   note_grid = {type = {"number", "string"}, min = 1 / 128, max = 64},
   swing = {min = 50, max = 75},
   note_zoom = {min = 0.125, max = 64},
+  roll_open = {values = {"replace", "split"}},
   phrase_rest = {min = 0, max = 64},
   message_time = {min = 0, max = 600000},
   media_stream = {min = 0},

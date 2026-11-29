@@ -4,7 +4,7 @@ title: 'Marks B: one kind of mark in the runtime, the keys, the ruler and paw://
 status: In Progress
 assignee: []
 created_date: '2026-11-29T15:32:00Z'
-updated_date: '2026-11-29T18:57:00Z'
+updated_date: '2026-11-29T20:06:00Z'
 labels:
   - agent:builder
   - marks
@@ -61,4 +61,6 @@ Bundle of TASK-436. Design: backlog/docs/designs/marks.md, part "6.2 Ticket B". 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-29: an agent builds this on branch task-436.2-*.
+
+2026-11-29: the builder reports it done (d64bf02b): paw.marks and paw.regions, the keys and the five owner answers, :mark, :marks, :delmarks, K, paw://marks, two ruler rows, exports; the full Lua suite passes. ADR 0067 proposed. It conflicts with marks C in midifile.tl and two docs: the builder merges main, then an opus review.
 <!-- SECTION:NOTES:END -->

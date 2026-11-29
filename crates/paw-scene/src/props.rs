@@ -233,7 +233,8 @@ pub struct BandProps<'a> {
 /// A note: its part's `color` (`#rrggbb`), its `velocity` (1 to 127), its
 /// name as `label`; `selected`, `cursor`, `ghost` while it is dragged and
 /// `pending` while it is drawn; `bend`, its own pitch bend at its end in
-/// semitones, reached from `bend_at` (0 to 1) of its length.
+/// semitones, reached from `bend_at` (0 to 1) of its length; `late` when
+/// it starts in the second half of its first cell of the terminal.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 #[expect(clippy::struct_excessive_bools, reason = "the fields are the props of a node on the scene wire")]
@@ -247,6 +248,7 @@ pub struct NoteProps<'a> {
     pub pending: bool,
     pub bend: f64,
     pub bend_at: f64,
+    pub late: bool,
 }
 
 /// A piano down a roll: `top` the pitch of its first row, `per` the rows

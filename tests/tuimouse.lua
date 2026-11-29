@@ -629,6 +629,8 @@ local function rolled(notes)
   roll:set(60, 0)
   api.undo_checkpoint()
   shot()
+  roll:set_note_zoom(8)
+  shot()
   local rect
   for _, r in ipairs(paw.ui.rects) do
     if r.name == "pianoroll" then rect = r end
@@ -685,15 +687,15 @@ test("a click on a note chooses it, a drag moves it, and Ctrl leaves a copy behi
   eq(notes_of(clip), "60@0+1 62@2+1 60@4+1", "a copy four beats on")
 end)
 
-test("a clip opened by keys after one the pointer opened keeps the zoom", function()
+test("a clip opened by keys after one the pointer opened is fitted to itself", function()
   start()
   local t = paw.add_part({ name = "keys" })
   local short = t:add_clip({ name = "short", start = 0, length = 1, notes = {} })
-  t:add_clip({ name = "long", start = 4, length = 8, notes = {} })
+  t:add_clip({ name = "long", start = 4, length = 64, notes = {} })
   paw.frontend.act.open_clip(short.id)
   paw.keymap.feed(":e roll://long<CR>")
   shot()
-  eq(roll:clip().name .. " " .. paw.opt.note_zoom, "long 8", "the zoom to fit the short clip is not used")
+  eq(roll:clip().name .. " " .. roll:note_zoom(), "long 2", "the zoom to fit the short clip is not used")
 end)
 
 test("dragging a note's last cell resizes it, and its first cell moves its start", function()
@@ -834,7 +836,7 @@ test("the wheel in the piano roll scrolls the pitches, and Ctrl zooms in time", 
   m("scroll_up", x, y, "", "")
   eq(roll.top, 74, "two rows up")
   m("scroll_down", x, y, "", "C")
-  eq(paw.opt.note_zoom < 8, true, "zoomed out")
+  eq(roll:note_zoom() < 8, true, "zoomed out")
 end)
 
 -- The mixer and the device panel -------------------------------------------------------------------
@@ -971,6 +973,8 @@ test(
     roll:edit(first)
     paw.roll_clips.open({ first.id, second.id }, first.id)
     roll.top, roll.scroll = 72, 0
+    shot()
+    roll:set_note_zoom(8)
     shot()
     local rect
     for _, r in ipairs(paw.ui.rects) do

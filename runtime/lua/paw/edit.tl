@@ -504,10 +504,11 @@ function A.shift(region: Region, steps: integer): number
 end
 
 --- Snap the clips that start in a region to the nearest lines of the
---- grid, and the notes in them to the grid of the piano roll. It's the one
---- edit that puts a clip that's between two lines back on the grid.
+--- grid, and the notes in them to the lines of the piano roll's grid on
+--- the song's time. It's the one edit that puts a clip that's between two
+--- lines back on the grid.
 function A.quantize(region: Region)
-  local note_grid = timegrid.step("note")
+  local note_lines = timegrid.window({note = true, bare = true})
   for _, id in ipairs(A.parts(region)) do
     for _, c in ipairs(starting_in(id, region)) do
       local start = motion.nearest(timegrid.tick(c.start))
@@ -518,7 +519,8 @@ function A.quantize(region: Region)
       end
       api.clip_set(c.id, {start = timegrid.beat(start), length = timegrid.beat(finish - start)})
       if c.kind == "midi" then
-        api.clip_set_notes(c.id, transform.quantize(api.clip_notes(c.id), {grid = note_grid}))
+        local snap: transform.QuantizeOptions = {time_grid = note_lines, offset = timegrid.beat(start)}
+        api.clip_set_notes(c.id, transform.quantize(api.clip_notes(c.id), snap))
       end
     end
   end

@@ -110,10 +110,10 @@ end
 --- The ticks that a whole thing at tick `t` moves when the pointer drags it
 --- `dbeat` beats. The line of the thing goes to the line nearest to where
 --- the drag puts it, and the thing keeps its distance after its line.
-function M.by(t: integer, dbeat: number, grid_of?: timegrid.Grid): integer
-  local g = bare(grid_of)
-  local line = g:floor(t)
-  local to = g:nearest(math.max(0, line + timegrid.tick(dbeat)))
+function M.by(t: integer, dbeat: number, g?: timegrid.Grid): integer
+  local lines_of = bare(g)
+  local line = lines_of:floor(t)
+  local to = lines_of:nearest(math.max(0, line + timegrid.tick(dbeat)))
   return to - line
 end
 
@@ -131,14 +131,14 @@ end
 --- `from` up to `to`. It's the first line in the cell, or the line before
 --- the cell when no line starts in it, so a press goes to the line drawn
 --- in that cell.
-function M.press(from: number, to: number, grid_of?: timegrid.Grid): integer
-  local g = bare(grid_of)
+function M.press(from: number, to: number, g?: timegrid.Grid): integer
   local a, b = timegrid.tick(from), timegrid.tick(to)
-  local first = g:ceil(math.max(0, a))
+  local lines_of = bare(g)
+  local first = lines_of:ceil(math.max(0, a))
   if first < b then
     return first
   end
-  return g:floor(math.max(0, a))
+  return lines_of:floor(math.max(0, a))
 end
 
 -- The pointer, in beats: with `paw.opt.snap` on (the default) it follows

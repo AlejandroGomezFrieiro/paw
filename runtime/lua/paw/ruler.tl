@@ -284,6 +284,8 @@ local function own(ctx: Context, glyphs: {string: string}, styles: {string: stri
     folded = ctx.folded,
     closed = ctx.closed,
     cursor = ctx.cursor,
+    rows = ctx.rows,
+    view = ctx.view,
     glyphs = glyphs or {},
     styles = styles or {},
   }
@@ -345,11 +347,12 @@ local function namespace_marks(ns: Namespace, ctx: Context, kept_only?: boolean)
   return out, err
 end
 
---- The rows of `paw.opt.rulerrows` that exist, each once, in order.
-local function shown_rows(): {Row}
+--- The rows of `ctx.rows` (else of `paw.opt.rulerrows`) that exist,
+--- each once, in order.
+local function shown_rows(ctx: Context): {Row}
   local out: {Row} = {}
   local seen: {string: boolean} = {}
-  for _, name in ipairs(opt.rulerrows as {string}) do
+  for _, name in ipairs(ctx.rows or opt.rulerrows as {string}) do
     local r = M.rows:get(name)
     if r and not seen[name] then
       seen[name] = true
@@ -384,7 +387,7 @@ function M.places(ctx: Context): {M.Place}, integer
   end
   local out: {M.Place} = {}
   local y = 0
-  for _, r in ipairs(shown_rows()) do
+  for _, r in ipairs(shown_rows(ctx)) do
     if not r.over then
       local h = 1
       if r.height then
@@ -624,7 +627,7 @@ function M.compose(places: {M.Place}, ctx: Context, width: integer): M.Compositi
     end
   end
   -- The rows' own marks, and the marks of the rows drawn over them.
-  for _, r in ipairs(shown_rows()) do
+  for _, r in ipairs(shown_rows(ctx)) do
     local place = index[r.over or r.name]
     if place and r.marks then
       local ok, list = pcall(r.marks, own(ctx, r.glyphs, r.styles)) as (boolean, {Mark} | string)

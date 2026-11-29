@@ -129,8 +129,9 @@ test(":vs roll puts the piano roll beside the arrange view, both drawn and both 
   reset()
 end)
 
-test("Enter on a clip opens the piano roll below the arrange view, as before", function()
+test('with roll_open = "split" Enter on a clip opens the piano roll below the arrange view', function()
   start()
+  paw.opt.roll_open = "split"
   local _, clip = riff()
   paw.ui.views:get("pianoroll"):edit(clip)
   local r = rects()
@@ -440,7 +441,7 @@ test("time bound windows scroll and zoom together, led by the one with the keybo
   arrange.scroll = 16
   screen()
   eq(roll.scroll, 8, "the roll shows from where the arrange view does, its clip starting at 8")
-  eq(paw.opt.note_zoom, paw.opt.zoom, "at its zoom")
+  eq(roll:note_zoom(), paw.opt.zoom, "at its zoom")
   keys("<C-w>l")
   screen()
   roll:set(nil, 6)

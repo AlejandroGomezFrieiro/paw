@@ -76,8 +76,10 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // rule of the `quantize` modifier: `opts` has its values (`grid`,
         // `strength`, `swing`, `lengths`), `offset` (beats to add to a start
         // to find its place on the grid) and `within` (the length of the
-        // clip that the notes stay inside). An `offset` column gives each
-        // note its own offset. Gives the new starts and lengths.
+        // clip that the notes stay inside). `lines`, the lines of the song's
+        // grid in beats and in order, takes the place of `grid` and `swing`.
+        // An `offset` column gives each note its own offset. Gives the new
+        // starts and lengths.
         // @type function(columns: types.PlacedColumns, opts?: types.Meta): types.PlacedColumns
         fn notes_quantize(lua, _sh, (columns, opts) => (LuaValue, LuaValue)) {
             let placed: Placed = from_lua(lua, columns)?;

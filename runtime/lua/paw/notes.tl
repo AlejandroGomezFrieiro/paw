@@ -3,28 +3,29 @@
 -- each note, with all of its fields. It changes no clip, so the key, the
 -- gesture, the Ex command and an extension all use the same rule.
 --
---   local moved = paw.notes.quantize(clip:notes(), { grid = 0.25, strength = 0.5 })
+--   local moved = paw.notes.quantize(clip:notes(), { time_grid = paw.timegrid.window(), strength = 0.5 })
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
 local type util = require("paw.util")
 
 local record M
   --- The options of `quantize`.
   record QuantizeOptions
-    --- The step of the grid in beats (0.25 when not given).
-    grid: number
+    --- The grid of time whose lines the notes go to (paw/timegrid.tl): its
+    --- setting, meter and swing. The bare grid of the note editors when not
+    --- given.
+    time_grid: timegrid.Grid
     --- How far a note moves to the grid, from 0 to 1 (1 when not given).
     strength: number
-    --- How much later every second grid line is, as a fraction of a step.
-    swing: number
-    --- Snap the lengths to the grid too, never shorter than one step.
+    --- Put the ends on the grid too, each note one cell long at least.
     lengths: boolean
     --- Beats to add to a start to find its place on the grid: the start of
     --- the clip, for a grid of the song and not of the clip.
     offset: number
-    --- The length of the clip: a note starts at least one step before its
+    --- The length of the clip: a note starts at least one cell before its
     --- end and stops at its end.
     within: number
   end
@@ -68,23 +69,77 @@ end
 --- Beats under which a start counts as on an edge of a clip.
 local EDGE = 1e-9
 
---- The options of `quantize` as the kernel takes them: the values given.
-local function quantize_options(opts: M.QuantizeOptions): types.Meta
+--- Put into `set` the line of `g` at or before tick `t`, `before` lines
+--- before it and `after` lines after it.
+local function lines_around(g: timegrid.Grid, set: {integer: boolean}, t: integer, before: integer, after: integer)
+  local line = g:floor(t)
+  set[line] = true
+  local back = line
+  for _ = 1, before do
+    back = g:prev(back)
+    set[back] = true
+  end
+  local on = line
+  for _ = 1, after do
+    on = g:next(on)
+    set[on] = true
+  end
+end
+
+--- The options of `quantize` as the kernel takes them, with the lines of
+--- the grid that each note needs (`lines`, in beats, in order): each note
+--- starts at `starts[i]`, ends `lengths[i]` later, and has the offset
+--- `offsets[i]` (else `opts.offset`). The lines are those around each
+--- start and each end, and the line before the end of the clip with
+--- `opts.within`, so that their count grows with the notes and not with
+--- the span of time.
+local function quantize_options(
+  opts: M.QuantizeOptions, starts: {number}, lengths: {number}, offsets?: {number}
+): types.Meta
+  local g = opts.time_grid or timegrid.window({note = true, bare = true})
+  local set: {integer: boolean} = {}
+  for i, start in ipairs(starts) do
+    local offset = offsets and offsets[i] or opts.offset or 0
+    local at = start + offset
+    lines_around(g, set, timegrid.tick(math.max(0, at)), 0, 2)
+    lines_around(g, set, timegrid.tick(math.max(0, at + lengths[i])), 2, 3)
+    if opts.within then
+      local finish = timegrid.tick(math.max(0, opts.within + offset))
+      set[g:prev(finish)] = true
+    end
+  end
+  local ticks: {integer} = {}
+  for t in pairs(set) do
+    ticks[#ticks + 1] = t
+  end
+  table.sort(ticks)
+  local lines: {number} = {}
+  for i, t in ipairs(ticks) do
+    lines[i] = timegrid.beat(t)
+  end
   return {
-    grid = opts.grid,
+    lines = lines,
     strength = opts.strength,
-    swing = opts.swing,
     lengths = opts.lengths,
     offset = opts.offset,
     within = opts.within,
   }
 end
 
+--- Ones for each note, where only the starts count.
+local function ones(n: integer): {number}
+  local out: {number} = {}
+  for i = 1, n do
+    out[i] = 1
+  end
+  return out
+end
+
 --- The start that `quantize` gives a note that starts at `start`, with
 --- the same options (`lengths` changes no start).
 function M.snap(start: number, opts?: M.QuantizeOptions): number
-  local placed = api.notes_quantize({start = {start}, length = {1}}, quantize_options(opts or {}))
-  return placed.start[1]
+  local starts, lengths = {start}, ones(1)
+  return api.notes_quantize({start = starts, length = lengths}, quantize_options(opts or {}, starts, lengths)).start[1]
 end
 
 --- The starts that `quantize` gives notes that start at `starts`, each with
@@ -92,24 +147,21 @@ end
 --- for code that snaps thousands of notes of many clips and keeps only
 --- their starts.
 function M.snap_all(starts: {number}, offsets: {number}, opts?: M.QuantizeOptions): {number}
-  local lengths: {number} = {}
-  for i = 1, #starts do
-    lengths[i] = 1
-  end
-  return api.notes_quantize({start = starts, length = lengths, offset = offsets}, quantize_options(opts or {})).start
+  local lengths = ones(#starts)
+  local kernel = quantize_options(opts or {}, starts, lengths, offsets)
+  return api.notes_quantize({start = starts, length = lengths, offset = offsets}, kernel).start
 end
 
---- Snap the starts of the notes to a grid. `opts.strength` says how far a
---- note moves, `opts.swing` moves every second grid line later, and
---- `opts.lengths` snaps the lengths too. With `opts.within`, a note stays
---- inside a clip of that length. No start goes below 0. The notes stay in
---- their order.
+--- Snap the starts of the notes to the lines of a grid of time.
+--- `opts.strength` says how far a note moves, and `opts.lengths` puts the
+--- ends on the lines too. With `opts.within`, a note stays inside a clip of
+--- that length. No start goes below 0. The notes stay in their order.
 function M.quantize(notes: {types.Note}, opts?: M.QuantizeOptions): {types.Note}
   local starts, lengths: {number}, {number} = {}, {}
   for i, note in ipairs(notes) do
     starts[i], lengths[i] = note.start, note.length
   end
-  local placed = api.notes_quantize({start = starts, length = lengths}, quantize_options(opts or {}))
+  local placed = api.notes_quantize({start = starts, length = lengths}, quantize_options(opts or {}, starts, lengths))
   local out: {types.Note} = {}
   for i, note in ipairs(notes) do
     local n = copy(note)

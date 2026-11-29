@@ -40,6 +40,8 @@ local function opened(notes)
   local t = paw.add_part({ name = "keys" })
   local clip = t:add_clip({ name = "riff", start = 0, length = 8, notes = notes or {} })
   roll:edit(clip)
+  redraw()
+  roll:set_note_zoom(8)
   roll.top, roll.scroll = 72, 0
   roll:set(60, 0)
   api.undo_checkpoint()
@@ -136,6 +138,74 @@ test(
   end
 )
 
+--- The roll with its empty rows folded into gap rows, as a fit to a few
+--- rows folds them, and where a row of the folds is in the window's
+--- units: the row `i` of the rows that show.
+local function folded(notes, room)
+  local clip = opened(notes)
+  local used = {}
+  for _, n in ipairs(notes) do
+    used[n.pitch] = true
+  end
+  paw.vzoom.window("pianoroll").pitch_folds = require("paw.roll_rows").fit(used, room or 4)
+  redraw()
+  local g = roll.geometry
+  local function row(i, beat) return g.keys + (beat - roll.scroll) * g.zoom, g.head + (i - g.first) * g.per + 0.5 end
+  return clip, g.map, row
+end
+
+test("in a window with folded rows a click draws the note on the row under the pointer", function()
+  local clip, map, row = folded({ { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 0, length = 1 } })
+  local below = map.index[40]
+  while map.list[below - 1].count == 1 do
+    below = below - 1
+  end
+  local pitch = map.list[below].pitch
+  eq(pitch ~= 128 - below, true, "the row's pitch is not its place counted from the top")
+  local x, y = row(below, 4.1)
+  input("down", x, y)
+  input("up", x, y)
+  local drawn
+  for _, n in ipairs(clip:notes()) do
+    if n.start == 4 then drawn = n.pitch end
+  end
+  eq(drawn, pitch, "on the row under the gap")
+end)
+
+test("in a window a drag over a gap row of the folds moves the note by rows, not by semitones", function()
+  local clip, map, row = folded({ { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 2, length = 1 } })
+  local from = map.index[90]
+  local gap = from + 1
+  while map.list[gap].count == 1 do
+    gap = gap + 1
+  end
+  local to = gap + 1
+  local pitch = map.list[to].pitch
+  eq(90 - pitch > to - from, true, "the gap row hides more pitches than it takes rows")
+  local x, y = row(from, 0.5)
+  local _, y1 = row(to, 0.5)
+  drag(x, y, x, y1)
+  eq(notes_of(clip), pitch .. "@0+1 40@2+1", "onto the row under the gap row")
+end)
+
+test("in a window chosen notes on either side of a gap row move by the same rows of the folds", function()
+  local clip, map, row = folded({ { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 2, length = 1 } })
+  local from = map.index[90]
+  local gap = from + 1
+  while map.list[gap].count == 1 do
+    gap = gap + 1
+  end
+  local rows = gap + 1 - from
+  local low = map.index[40]
+  local want_high, want_low = map.list[from + rows].pitch, map.list[math.min(#map.list, low + rows)].pitch
+  eq(40 - want_low ~= 90 - want_high, true, "rows of the folds and semitones differ here")
+  paw.frontend.act.select_all_notes(clip.id)
+  local x, y = row(from, 0.5)
+  local _, y1 = row(from + rows, 0.5)
+  drag(x, y, x, y1)
+  eq(notes_of(clip), want_high .. "@0+1 " .. want_low .. "@2+1", "each note the same rows down")
+end)
+
 test("in a window the end of a note drags by a fraction of a cell", function()
   local clip, at = opened({ { pitch = 60, start = 1, length = 1 } })
   -- Within the last unit of the note's eight: its end.
@@ -152,7 +222,7 @@ test("in a window the velocity strip is drawn on and a tool of the row is clicke
   local x0, x1 = at(60, 0.1), at(62, 1)
   drag(x0, top + 0.1, x1, top + 0.1)
   eq(clip:notes()[1].velocity > 110 and clip:notes()[2].velocity > 110, true, "both near the top")
-  -- The quantize button, at the right of the title row of a wide roll.
+  roll.tools_shown = true
   local snap = api.ui_view_snapshot("pianoroll", W, H)
   local row, text = snap.rows[1], ""
   for _, run in ipairs(row) do
@@ -164,6 +234,7 @@ test("in a window the velocity strip is drawn on and a tool of the row is clicke
   input("down", x, 0.5)
   input("up", x, 0.5)
   eq(notes_of(clip), "60@0+1 62@1+1", "the notes quantized")
+  roll.tools_shown = nil
 end)
 
 test(
@@ -188,10 +259,9 @@ test(
   end
 )
 
-test("the roll's row of tools works from the terminal too, under the title of a narrow roll", function()
+test("the roll's row of tools works from the terminal too, under the title, after \\T", function()
   local clip = opened({ { pitch = 60, start = 0.1, length = 1 } })
-  paw.ui.show("pianoroll")
-  paw.ui.focus("pianoroll")
+  T.keys("<localleader>T")
   api.ui_snapshot(90, 40)
   local rect
   for _, r in ipairs(paw.ui.rects) do
@@ -305,6 +375,23 @@ test("in a window a scroll bar dragged scrolls the pitches", function()
   eq(roll.top < top, true, "dragged down, lower pitches: " .. top .. " to " .. roll.top)
 end)
 
+test("in a window the scroll bar dragged over folded rows scrolls by the rows it counts", function()
+  local _, map = folded({ { pitch = 110, start = 0, length = 1 }, { pitch = 20, start = 0, length = 1 } }, 60)
+  local bar
+  for _, n in ipairs(nodes_of("scrollbar")) do
+    if n.props.axis == "y" then bar = n end
+  end
+  local g = roll.geometry
+  eq(bar.props.total, #map.list, "the bar counts the rows of the folds")
+  eq(#map.list > g.rows and #map.list < 128, true, "more rows than the window shows, fewer than the pitches")
+  roll.top = map.list[1].pitch
+  redraw()
+  local x, y = bar.r[1] + 0.5, bar.r[2] + 2.5
+  drag(x, y, x, y + 4)
+  local want = math.min(1 + math.floor(4 * #map.list / g.lines + 0.5), #map.list - g.rows + 1)
+  eq(roll.top, map.list[want].pitch, "four cells down: the rows that four cells of the bar stand for")
+end)
+
 test("in a window a note being dragged is shown where the pointer is, between cells", function()
   local _, at = opened({ { pitch = 60, start = 0, length = 1 } })
   local x, y = at(60, 0.5)
@@ -340,7 +427,7 @@ test("in the roll a jump to a note off screen puts it at the left margin", funct
     paw.opt.jumpview, paw.opt.jumpmargin = saved.view, saved.margin
   end)
   paw.opt.jumpview, paw.opt.jumpmargin = "left", 6
-  paw.opt.note_zoom = 32
+  roll:set_note_zoom(32)
   redraw()
   eq(roll.scroll, 0, "the note at 6 is off screen")
   paw.keymap.feed("*")

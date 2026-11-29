@@ -748,7 +748,8 @@ and `path`, so the File menu casts the list. `paw.frontend`, `paw.remote`,
 `paw.panes` and `paw.ui`. Since wave 5, `paw.frontend` has no record of its
 own for `paw.ui`: it uses the module `paw.ui`, and the views that it reads
 have their own types (`paw.views.pianoroll`). Only the inspector is still a
-record of the frontend, because the inspector is a view in Lua.
+record of the frontend, because its callers keep a small record of the part
+that they call.
 
 `paw.seats.keep` takes values of one type, so `paw.ui` and `paw.panes` keep
 the state of each seat in a record. `paw.layout.within` and

@@ -21,7 +21,7 @@ local record Dir
   rank: integer
 end
 
---- The inspector (paw/views/inspector.lua), as far as this module calls it.
+--- The inspector (paw/views/inspector.tl), as far as this module calls it.
 local record Inspector
   selected: function(self: Inspector): objects.Device
 end
