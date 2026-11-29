@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-29T19:34:00Z'
+updated_date: '2026-11-29T20:25:00Z'
 labels:
   - agent:builder
   - takes
@@ -47,4 +47,6 @@ The first take keys keep the takes of a clip in clip.meta.takes and use whole_no
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-29, from the TASK-314 fix round: this ticket also moves the take keys (za, ] [, \c, :take.comp, K, the take lanes, describe) from clip.meta.takes onto ClipLane.takes and active, adds Comp to the model, makes the sync slice the lane by the comp with the inner-edge rule (ADR 0063), then removes Clip.whole_notes and paw.takes.keep_notes_whole; an old project with meta.takes still opens. Also: roll_context.tl and harmony/song.tl read notes through paw.notes.as_played, and whole_notes joins the harmony cache key.
+
+2026-11-29, from TASK-314 round 3: the field is now Clip.comp (the id of the clip that the comp cut; membership only), not whole_notes; a note plays to the end of its run of touching pieces of the same comp, computed at read (model/comps.rs reach, paw.notes.reach and as_played; ADR 0063). Where this ticket says whole_notes, read comp; it removes Clip.comp and paw.takes.start_comp when the comp of the model gives the run rule. The harmony cache key holds the reach.
 <!-- SECTION:NOTES:END -->
