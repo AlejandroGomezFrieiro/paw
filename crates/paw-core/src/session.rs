@@ -739,9 +739,9 @@ pub(crate) struct ClipView<'a> {
     loop_start: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     loop_length: Option<f64>,
-    /// A MIDI clip that plays its notes whole, past its end.
+    /// The comp that a MIDI clip is a piece of.
     #[serde(skip_serializing_if = "Option::is_none")]
-    whole_notes: Option<bool>,
+    comp: Option<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cue: Option<bool>,
     // A MIDI clip's.
@@ -842,7 +842,7 @@ fn clip_json<'a>(c: &'a Clip, part: Id, files: &file_check::FileCheck) -> ClipVi
         looped: c.looped,
         loop_start: c.loop_start,
         loop_length: c.loop_length,
-        whole_notes: c.whole_notes.then_some(true),
+        comp: c.comp,
         cue: None,
         source: None,
         offline: None,

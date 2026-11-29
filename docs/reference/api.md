@@ -68,7 +68,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.Clip:add_notes(notes)`: Add several notes as one edit (as `add_note` takes each).
 - `paw.Clip:controls()`: The events of the clip that are not notes: controller moves, the pitch wheel, pressure and program changes. Each is `{ start, type, value }`, with `start` in beats from the start of the clip. `type` is "cc" (with `number`), "bend" (-1 to 1), "pressure", "registered" or "assignable" (with `bank` and `index`), or "program" (with `program` and maybe `bank`). Values go from 0 to 1 at any resolution. With `key`, a move is for the note on that key only, as in MIDI 2.0: its own bend, pressure or controller.
 - `paw.Clip:data()`: The data of a clip of a kind (`paw.clip_kinds.data`).
-- `paw.Clip:duplicate(opts)`: Copy the clip. By default the copy goes right after the original.
+- `paw.Clip:duplicate(opts)`: Copy the clip. By default the copy goes right after the original. A copy of a piece of a comp is a piece of no comp, so that a note does not play on into it.
 - `paw.Clip:edit_notes(edit)`: Change, remove and add several notes as one edit. Every index is a note's place before the call:
 
   ```lua
@@ -1727,7 +1727,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.notes
 
 - `paw.notes.arpeggiate(notes, opts)`: Play each chord (notes that start within `opts.together` beats of its first note) as a broken chord: a note each `opts.step` beats while the chord lasts, each `opts.gate` of a step long, in the order of `opts.mode`. A lone note stays as it is. The notes come back in order of start, then pitch.
-- `paw.notes.as_played(notes, clip)`: The notes of a MIDI clip as the clip plays them, with starts counted from the start of the clip. A note that starts before the clip, or at its end or later, is left out. A note that goes past the end of the clip stops there, unless the clip plays its notes whole (`whole_notes`, which the inner edge of a comp has). Playback, MIDI export and notation all read a clip this way.
+- `paw.notes.as_played(notes, clip)`: The notes of a MIDI clip as the clip plays them, with starts counted from the start of the clip. A note that starts before the clip, or at its end or later, is left out. A note that goes past the end of the clip stops there. In a piece of a comp, a note plays on across the edge to the next piece of the comp, and stops at the end of the last piece that touches the one before it (`paw.api.clip_notes_reach`). Playback, MIDI export, notation and the interop exports all read a clip this way.
 
   ```lua
   local played = paw.notes.as_played(clip:notes(), clip:get())
@@ -1735,6 +1735,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.notes.chords(notes, together)`: The chords of `notes`: the notes that start within `together` beats of the first note of a chord (1/16 when not given). Each chord is a list of places in `notes`, in order of start; notes that start together keep their order. `arpeggiate` finds its chords by this rule.
 - `paw.notes.humanize(notes, opts)`: Move the notes as a player would, by numbers from a seed: each start moves by up to `opts.time` beats either way, each velocity by up to `opts.velocity`, each length by up to the fraction `opts.length`. The same seed gives the same notes on each machine. The notes come back in order of start, then pitch. No start goes below 0.
 - `paw.notes.quantize(notes, opts)`: Snap the starts of the notes to a grid. `opts.strength` says how far a note moves, `opts.swing` moves every second grid line later, and `opts.lengths` snaps the lengths too. With `opts.within`, a note stays inside a clip of that length. No start goes below 0. The notes stay in their order.
+- `paw.notes.reach(clip)`: How many beats after the start of a MIDI clip its notes play: its length, or for a piece of a comp the end of its run of pieces that touch end to start (`paw.api.clip_notes_reach`). A note that starts in the clip stops at the earlier of its own end and this beat.
 - `paw.notes.snap(start, opts)`: The start that `quantize` gives a note that starts at `start`, with the same options (`lengths` changes no start).
 - `paw.notes.snap_all(starts, offsets, opts)`: The starts that `quantize` gives notes that start at `starts`, each with its own offset on the grid in `offsets`. It makes no copy of a note, for code that snaps thousands of notes of many clips and keeps only their starts.
 
@@ -2413,7 +2414,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.takes.fold_at_cursor()`: `za` on takes: on a take lane, fold the take lanes of the part and return to the part's row. On a clip with takes, show its part's take lanes or fold them. False when the cursor is on neither.
 - `paw.takes.join_pieces(part, from, to)`: Join the pieces of a part that continue exactly from one another (see `continues`). This applies to the pieces from beat `from` to `to`, with the pieces that touch each end. Returns the number of joins.
 - `paw.takes.keep(id)`: Throw away every take but the one that plays.
-- `paw.takes.keep_notes_whole(part)`: Make each MIDI piece of a comp on a part play its notes whole (`whole_notes`) where its end meets the next piece of the same comp: a note that goes across that inner edge stays whole, from the take where it starts (ADR 0026). At the outer end of a comp, and where the next piece is not there, a note stops at the end of the piece. A trim of a piece cuts too: the kernel sets `whole_notes` to false when the end of a clip moves.
 - `paw.takes.key_name`: the same as `paw.keymap.human`.
 - `paw.takes.lane_count(part)`: The number of take lanes that a part shows: the highest number of takes of its clips. None while they are hidden or when no clip has takes.
 - `paw.takes.lanes_shown(part)`: True if a part shows its take lanes.
@@ -2421,12 +2421,13 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.takes.new(id, name)`: Keep the sound of the clip as a take, and continue in a copy of it. The copy becomes the take that plays. Use it to try a variation. Returns its number.
 - `paw.takes.of(clip)`: The takes of a clip: { active, list = { { name }, ... } }, or nil for a clip that has only what it plays.
 - `paw.takes.peaks(clip, index, n, from, to)`: The waveform of take `index` of an audio clip, as `n` `{ min, max, rms }` across the beats `from` to `to` of the clip (all of it when not given), as `paw.api.clip_peaks` gives the clip's. The take that plays is the clip's own waveform, stretched. Another take is its file, stretched in time as the clip stretches it, and repeated as a looped clip repeats. A point is the sound that starts in its stretch of beats, and silence outside the clip. Nothing for a missing file.
-- `paw.takes.piece(c, from, to, shift)`: The takes of a piece of a clip, from beat `from` to `to` of the timeline: what a cut gives to each side. Sound keeps its entries as they are (the offset of the piece tells where it is in them). Notes are those of the range, counted from the start of the piece, each whole: the comp decides where a note stops (`M.keep_notes_whole`). Nil for a clip without takes. All notes of a looped clip go with each piece, moved by `shift` as the notes of the piece are (see `paw.stretch.moved`).
+- `paw.takes.piece(c, from, to, shift)`: The takes of a piece of a clip, from beat `from` to `to` of the timeline: what a cut gives to each side. Sound keeps its entries as they are (the offset of the piece tells where it is in them). Notes are those of the range, counted from the start of the piece, each whole: the pieces of the comp decide where a note stops. Nil for a clip without takes. All notes of a looped clip go with each piece, moved by `shift` as the notes of the piece are (see `paw.stretch.moved`).
 - `paw.takes.record_over(id)`: Make a new audio recording, clip `id`, the newest take of the audio clips under it on its part, instead of a clip on top of them. paw cuts those clips where the recording starts and ends. Each piece gets all the takes of the recording, lined up, and plays the take that the recording plays. What the piece played before stays as a take. The part of the recording where no clip was stays a clip. Returns the number of clips that got takes.
 - `paw.takes.remove(id, index)`: Discard a take: by default the take that plays. Then the take before it plays. With one take left, the clip becomes a clip without takes again.
 - `paw.takes.select(id, index)`: Play take `index` of a clip. One undo step. Returns the take's name.
 - `paw.takes.shift(id, by)`: Move the notes of a clip's other takes by `by` beats, as its own are moved when its start is trimmed or its content slipped.
 - `paw.takes.show_lanes(part, on)`: Show a part's take lanes, or hide them (`on` false). When they hide, a cursor on one of them moves to the row of the part.
+- `paw.takes.start_comp(c)`: Make clip `c` a comp of its own if it is a piece of none, so that the pieces that a cut makes of it are one comp (`comp`, the id of the clip). A note that crosses an edge between pieces of one comp that touch plays whole (`paw.notes.as_played`).
 - `paw.takes.step(id, by)`: Step through a clip's takes, round and round.
 - `paw.takes.toggle_lanes(part)`: Show the take lanes of a part, or hide them. Returns true if they show.
 
@@ -2805,6 +2806,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_note_set(id, index, fields)`
 - `paw.api.clip_notes(id, range)`: The notes of a MIDI clip, in the order of their start. With a range `{ from, to, low, high }` (beats in the clip, pitches), only the notes that sound in it. The second value is then the place of each note in the whole list.
 - `paw.api.clip_notes_edit(id, edit)`: Several at once, as one edit: `{ set = { { index = 3, start = 1 } }, remove = { 5, 6 }, add = { note, ... } }`. Every index is a note's place before the call.
+- `paw.api.clip_notes_reach(id)`: How many beats after its start a MIDI clip plays its notes: its length, or for a piece of a comp the end of its run of pieces that touch end to start, so a note plays whole across an edge between them. `paw.notes.as_played` reads it.
 - `paw.api.clip_peaks(id, n, from, to)`: `n` { min, max, rms } for the sound that an audio clip plays, each for an equal stretch of beats: from beat `from` to beat `to` of the clip (0 is its start), else all of it. A point gives the sound that starts in its stretch, and silence outside the clip. Kept, so a view can ask for it each frame.
 - `paw.api.clip_remove(id)`
 - `paw.api.clip_render(id, count)`: Render the first `count` modifiers of a MIDI clip, or all of them when `count` is nil, as one undo step. Their result becomes the notes and controller moves of the clip, and they leave its `modifiers`. It fails on a linked clip, and on a modifier in those entries that can't run. Gives the number of modifiers that it rendered, the number of notes of the clip after it, and the number of notes that a modifier left out.

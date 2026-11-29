@@ -99,8 +99,8 @@ pub(crate) struct ClipOpts {
     pub looped: bool,
     pub loop_length: Option<f64>,
     pub loop_start: f64,
-    /// A MIDI clip plays its notes whole, past its end (`Clip::whole_notes`).
-    pub whole_notes: bool,
+    /// The comp that a MIDI clip is a piece of (`Clip::comp`).
+    pub comp: Option<Id>,
     /// A MIDI clip's modifiers (`model/modifiers.rs`), as `clip_get`
     /// gives them.
     pub modifiers: Stack,
@@ -467,23 +467,11 @@ impl Document {
                 (ClipChange::FadeIn(beats), ClipContent::Audio { .. }) => c.fade_in = check_fade(beats)?,
                 (ClipChange::FadeOut(beats), ClipContent::Audio { .. }) => c.fade_out = check_fade(beats)?,
                 (ClipChange::Modifiers(stack), ClipContent::Midi { .. }) => c.stack = stack,
-                (ClipChange::WholeNotes(on), ClipContent::Midi { .. }) => c.whole_notes = on,
+                (ClipChange::Comp(comp), ClipContent::Midi { .. }) => c.comp = comp,
                 _ => bail!("{} clips have no settable field `{key}`", c.content.kind()),
             }
             Ok(())
         })
-    }
-
-    /// A trim cuts: clip `id`, whose end was at beat `end_before`, plays
-    /// its notes whole no more if its end moved. Its end is then no inner
-    /// edge of a comp (ADR 0026, `Clip::whole_notes`).
-    pub(crate) fn trim_cuts_notes(&mut self, id: Id, end_before: f64) -> Result<()> {
-        const SAME_BEAT: f64 = 1e-9;
-        let moved = self
-            .project
-            .clip(id)
-            .is_some_and(|c| c.whole_notes && (c.start + c.length - end_before).abs() > SAME_BEAT);
-        if moved { self.clip_set(id, ClipChange::WholeNotes(false)) } else { Ok(()) }
     }
 
     /// Make every clip that refers to a file outside the project the
@@ -595,7 +583,7 @@ fn build_clip(
         looped: opts.looped && opts.loop_length.is_some(),
         loop_length: opts.loop_length,
         loop_start: opts.loop_start,
-        whole_notes: opts.whole_notes && kind == ClipKind::Midi,
+        comp: opts.comp.filter(|_| kind == ClipKind::Midi),
         name: opts.name.unwrap_or(default_name),
         // A clip off the timeline starts at 0 whatever `start` says.
         start: if opts.cue { 0.0 } else { opts.start },
@@ -677,10 +665,9 @@ patch! {
         /// The markers of an audio clip; the `beat` of each is not read.
         #[schemars(with = "Option<Vec<crate::session::WarpView>>")]
         "warp" warp: Vec<WarpMarker> => Warp default,
-        /// A MIDI clip plays each note that starts in it to its end, also
-        /// past the end of the clip: its end is an inner edge of a comp.
-        /// A change of the length that moves the end sets it to false.
-        "whole_notes" whole_notes: bool => WholeNotes value,
+        /// The comp that a MIDI clip is a piece of: the id of the clip that
+        /// the comp cut. Nil for a clip of no comp.
+        "comp" comp: Id => Comp clear,
     }
 }
 
@@ -741,7 +728,7 @@ impl ClipChange {
             Self::SourceTempo(bpm) => audio.is_some() && clip.source_tempo == *bpm,
             Self::Timebase(timebase) => audio.is_some() && clip.timebase.unwrap_or_default() == *timebase,
             Self::Modifiers(stack) => midi && clip.stack == *stack,
-            Self::WholeNotes(on) => midi && clip.whole_notes == *on,
+            Self::Comp(comp) => midi && clip.comp == *comp,
             // A change keeps no beat of a marker, so it cannot compare a
             // list with the view: a list of markers is always set.
             Self::Warp(_) => false,

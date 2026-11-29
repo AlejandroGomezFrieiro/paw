@@ -119,22 +119,30 @@ function M.quantize(notes: {types.Note}, opts?: M.QuantizeOptions): {types.Note}
   return out
 end
 
+--- How many beats after the start of a MIDI clip its notes play: its
+--- length, or for a piece of a comp the end of its run of pieces that
+--- touch end to start (`paw.api.clip_notes_reach`). A note that starts in
+--- the clip stops at the earlier of its own end and this beat.
+function M.reach(clip: types.Clip): number
+  return clip.comp and clip.id and api.clip_notes_reach(clip.id) or clip.length
+end
+
 --- The notes of a MIDI clip as the clip plays them, with starts counted
 --- from the start of the clip. A note that starts before the clip, or at
 --- its end or later, is left out. A note that goes past the end of the clip
---- stops there, unless the clip plays its notes whole (`whole_notes`, which
---- the inner edge of a comp has). Playback, MIDI export and notation all
---- read a clip this way.
+--- stops there. In a piece of a comp, a note plays on across the edge to
+--- the next piece of the comp, and stops at the end of the last piece that
+--- touches the one before it (`paw.api.clip_notes_reach`). Playback, MIDI
+--- export, notation and the interop exports all read a clip this way.
 ---
 ---   local played = paw.notes.as_played(clip:notes(), clip:get())
 function M.as_played(notes: {types.Note}, clip: types.Clip): {types.Note}
+  local reach = M.reach(clip)
   local out: {types.Note} = {}
   for _, note in ipairs(notes) do
     if note.start >= -EDGE and note.start < clip.length - EDGE then
       local n = copy(note)
-      if not clip.whole_notes then
-        n.length = math.min(note.length, clip.length - note.start)
-      end
+      n.length = math.min(note.length, reach - note.start)
       out[#out + 1] = n
     end
   end

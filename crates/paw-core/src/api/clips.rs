@@ -173,6 +173,12 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         }
         // @return types.Clip
         fn clip_get(lua, sh, id => Id) { to_lua(lua, &sh.session.borrow().clip_view(id).lua()?) }
+        // How many beats after its start a MIDI clip plays its notes: its
+        // length, or for a piece of a comp the end of its run of pieces
+        // that touch end to start, so a note plays whole across an edge
+        // between them. `paw.notes.as_played` reads it.
+        // @return number
+        fn clip_notes_reach(_, sh, id => Id) { sh.session.borrow().clip_notes_reach(id).lua() }
         // Where new recordings and bounces go: `media` beside the project
         // file, or the user's data directory before the project has one.
         // @return string

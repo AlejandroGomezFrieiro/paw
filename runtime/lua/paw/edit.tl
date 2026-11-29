@@ -153,9 +153,9 @@ local function with<T>(t: T, changes: {string: Value}): T
 end
 
 --- The part of a clip between two beats as a snapshot, or nil if there is none.
---- A piece of a clip with takes keeps each note whole past the cut, as the
---- comp decides where a note stops (`whole_notes`, paw/takes.tl). A piece
---- keeps `whole_notes` only when it keeps the end of the clip.
+--- A piece of a clip with takes keeps each note whole past the cut, and
+--- the comp of the clip: the pieces of a comp decide where a note stops
+--- (`paw.notes.as_played`).
 local function piece(c: types.Clip, notes: {types.Note}, from: number, to: number): ClipSnapshot
   local a, b = math.max(c.start, from), math.min(c.start + c.length, to)
   if b - a <= EPS then
@@ -168,7 +168,7 @@ local function piece(c: types.Clip, notes: {types.Note}, from: number, to: numbe
     length = b - a,
     kind = c.kind,
     muted = c.muted,
-    whole_notes = keeps_end and c.whole_notes or nil,
+    comp = c.comp,
   }
   -- It plays as the clip does: stretched, shifted, looped from where it begins.
   local moved = paw.stretch.carry(c, snap, a - c.start)
@@ -205,7 +205,7 @@ local function piece(c: types.Clip, notes: {types.Note}, from: number, to: numbe
           n,
           {
             start = (start - a) as Value,
-            length = ((takes or snap.whole_notes) and n.length or math.min(n.length, b - start)) as Value,
+            length = ((takes ~= nil or c.comp ~= nil) and n.length or math.min(n.length, b - start)) as Value,
           }
         )
       end
@@ -392,6 +392,22 @@ local function edits(): integer
   return (api.project_get as function(string): integer)("edits")
 end
 
+--- Put the clips of one row of a register on a part from beat `at`. The
+--- copies of the pieces of one comp are a comp of their own, so that a note
+--- of the comp does not play on into a copy beside it.
+local function paste_clips(clips: {ClipSnapshot}, at: number, part: integer)
+  local comps: {integer: integer} = {}
+  for _, snap in ipairs(clips) do
+    local copy = with(snap, {start = (at + snap.start) as Value})
+    copy.comp = nil
+    local clip = paw.restore_clip(copy, part)
+    if snap.comp then
+      comps[snap.comp] = comps[snap.comp] or clip.id
+      api.clip_set(clip.id, {comp = comps[snap.comp]})
+    end
+  end
+end
+
 --- Put a register's value at the cursor, `count` times one after another.
 --- Parts go below the cursor's part, or above it with `before`. A stretch
 --- of time goes after the clip under the cursor, or right at the cursor with
@@ -451,9 +467,7 @@ function A.paste(value: Yanked, before?: boolean, count?: integer)
         else
           A.clear(part, at, at + value.length)
         end
-        for _, snap in ipairs(clips) do
-          paw.restore_clip(with(snap, {start = (at + snap.start) as Value}), part)
-        end
+        paste_clips(clips, at, part)
       end
     end
     at = at + value.length

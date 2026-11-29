@@ -122,7 +122,8 @@ T.test("a MIDI note that crosses a comp boundary stays whole, from the take wher
   eq(#clips, 2, "two pieces")
   local first = clips[1]:notes()
   eq(#first .. " " .. first[1].pitch .. " " .. first[1].length, "1 60 2", "take 1's note goes on past beat 2")
-  eq(clips[1]:get().whole_notes, true, "its piece plays its notes whole")
+  local comp = clips[1]:get().comp
+  eq(comp ~= nil and comp == clips[2]:get().comp, true, "the pieces are one comp")
   eq(#clips[2]:notes(), 0, "take 2's note started before the boundary: the second piece does not play it")
   local back = paw.takes.comp(part.id, 2, 0, 8)
   eq(back > 0 and #part:clips(), 1, "a comp of take 2 over all joins the pieces")
@@ -171,6 +172,48 @@ T.test("only an inner edge of a comp keeps a note whole: the outer end and a tri
   paw.cursor.set_tick(1 * TPQ)
   T.keys("<A-h>")
   eq(played_ends(lead), "72:1 | 60:3 | 74:8", "a trim of an inner edge cuts there too")
+end)
+
+--- A part "Lead" with a clip of eight beats and two takes: take 1 has
+--- `notes`, take 2, which plays, a note from 0 to 1. The arrange view has
+--- the cursor on the part.
+local function comp_of(notes)
+  T.start()
+  paw.opt.zoom, paw.opt.grid = 1, 1
+  local lead = paw.add_part({ name = "Lead" })
+  local clip = lead:add_clip({ name = "Lead", start = 0, length = 8, notes = notes })
+  paw.takes.new(clip.id)
+  clip:set_notes({ { pitch = 72, start = 0, length = 1 } })
+  paw.ui.focus("arrange")
+  paw.cursor.set_part(lead)
+  api.undo_checkpoint()
+  return lead
+end
+
+T.test("a note across an edge of a comp plays to the end of the pieces that touch, after a trim or a move", function()
+  local lead = comp_of({ { pitch = 60, start = 3, length = 5 } })
+  T.keys("zaj")
+  paw.cursor.set_tick(2 * TPQ)
+  T.keys("vl<localleader>cza")
+  eq(played_ends(lead), "72:1 | 60:8 | ", "the note from beat 3 plays whole to 8")
+  paw.cursor.set_tick(7 * TPQ)
+  T.keys("2<A-h>")
+  eq(played_ends(lead), "72:1 | 60:6 | ", "a trim of the last piece to 6 stops the note at 6")
+  T.keys("u")
+  paw.cursor.set_tick(5 * TPQ)
+  T.keys("L")
+  eq(played_ends(lead), "72:1 | 60:4 | ", "a gap after its piece stops it at the end of the piece")
+  T.keys("u")
+  eq(played_ends(lead), "72:1 | 60:8 | ", "one u undoes the move")
+end)
+
+T.test("a delete of the next piece of a comp stops a note at the end of its piece", function()
+  local lead = comp_of({ { pitch = 60, start = 1, length = 2 } })
+  paw.takes.comp(lead.id, 1, 0, 2)
+  api.undo_checkpoint()
+  paw.cursor.set_tick(4 * TPQ)
+  T.keys("x")
+  eq(played_ends(lead), "60:2", "the note does not play on into empty time")
 end)
 
 T.test("MIDI export plays a note across a comp edge whole, as playback does", function()

@@ -36,10 +36,12 @@
 --   :take.comp 2          -- the same with take 2
 --   K                     -- the take that plays, its seed and the pieces of the comp
 --
--- A MIDI note that goes across an inner edge of a comp, where a piece
--- meets the next piece of the same comp, plays whole from the take where
--- it starts (`M.keep_notes_whole`, `whole_notes`). The outer ends of a
--- comp and a trim cut it.
+-- The pieces that a comp cuts of a MIDI clip keep the id of the comp
+-- (`comp`, `M.start_comp`). A note that goes across an edge where a piece
+-- meets the next piece of the same comp plays whole, from the take where
+-- it starts, to the end of the run of pieces that touch
+-- (`paw.notes.as_played`, `paw.api.clip_notes_reach`). A gap, a trim, a
+-- delete and the outer end of a comp cut it.
 --
 -- Where they are kept: `clip.meta.takes = { active, origin, list }`. The
 -- playing take is the clip's own content and its entry holds only a name;
@@ -392,8 +394,8 @@ end
 --- The takes of a piece of a clip, from beat `from` to `to` of the
 --- timeline: what a cut gives to each side. Sound keeps its entries as they
 --- are (the offset of the piece tells where it is in them). Notes are those
---- of the range, counted from the start of the piece, each whole: the comp
---- decides where a note stops (`M.keep_notes_whole`). Nil for a clip
+--- of the range, counted from the start of the piece, each whole: the
+--- pieces of the comp decide where a note stops. Nil for a clip
 --- without takes. All notes of a looped clip go with each piece, moved by
 --- `shift` as the notes of the piece are (see `paw.stretch.moved`).
 function M.piece(c: types.Clip, from: number, to: number, shift?: number): Takes
@@ -735,6 +737,7 @@ local function continues(a: types.Clip, b: types.Clip): boolean
     or a.loop ~= b.loop
     or a.loop_length ~= b.loop_length
     or a.formants ~= b.formants
+    or a.comp ~= b.comp
   then
     return false
   end
@@ -858,40 +861,18 @@ function M.join_pieces(part: integer, from: number, to: number): integer
   return joins
 end
 
---- True if clips `a` and `b` are pieces of one comp: both have takes, the
---- same number of them, with the same names.
+--- True if clips `a` and `b` are pieces of one comp (`comp`).
 local function same_comp(a: types.Clip, b: types.Clip): boolean
-  local ta, tb = M.of(a), M.of(b)
-  if not (ta and tb) or #ta.list ~= #tb.list then
-    return false
-  end
-  for i, entry in ipairs(ta.list) do
-    if entry.name ~= tb.list[i].name then
-      return false
-    end
-  end
-  return true
+  return a.comp ~= nil and a.comp == b.comp
 end
 
---- Make each MIDI piece of a comp on a part play its notes whole
---- (`whole_notes`) where its end meets the next piece of the same comp:
---- a note that goes across that inner edge stays whole, from the take where
---- it starts (ADR 0026). At the outer end of a comp, and where the next
---- piece is not there, a note stops at the end of the piece. A trim of a
---- piece cuts too: the kernel sets `whole_notes` to false when the end of
---- a clip moves.
-function M.keep_notes_whole(part: integer)
-  local list = api.clip_list(part)
-  for _, c in ipairs(list) do
-    if c.kind == "midi" and M.of(c) then
-      local finish, inner = c.start + c.length, false
-      for _, next_piece in ipairs(list) do
-        inner = inner or (math.abs(next_piece.start - finish) < EPS and same_comp(c, next_piece))
-      end
-      if (c.whole_notes or false) ~= inner then
-        api.clip_set(c.id, {whole_notes = inner})
-      end
-    end
+--- Make clip `c` a comp of its own if it is a piece of none, so that the
+--- pieces that a cut makes of it are one comp (`comp`, the id of the clip).
+--- A note that crosses an edge between pieces of one comp that touch plays
+--- whole (`paw.notes.as_played`).
+function M.start_comp(c: types.Clip)
+  if c.kind == "midi" and not c.comp then
+    api.clip_set(c.id, {comp = c.id})
   end
 end
 
@@ -937,6 +918,11 @@ function M.comp(part: integer, take: integer, from: number, to: number): integer
   if not some then
     return 0
   end
+  for _, c in ipairs(api.clip_list(part)) do
+    if has(c) and c.start < to - EPS and c.start + c.length > from + EPS then
+      M.start_comp(c)
+    end
+  end
   cut(from)
   cut(to)
   local n = 0
@@ -948,7 +934,6 @@ function M.comp(part: integer, take: integer, from: number, to: number): integer
   end
   name_pieces(part)
   M.join_pieces(part, from, to)
-  M.keep_notes_whole(part)
   return n
 end
 
@@ -973,7 +958,6 @@ function M.choose_at(part: integer, take: number, beat: number): types.Clip
   M.select(c.id, math.floor(take))
   name_pieces(part)
   M.join_pieces(part, c.start, c.start + c.length)
-  M.keep_notes_whole(part)
   return c
 end
 

@@ -157,23 +157,24 @@ impl Session {
         Ok(beats_to_end(clip, &map, length).unwrap_or(0.0))
     }
 
+    /// How many beats after its start the notes of clip `id` play: to the
+    /// end of its run of joined pieces of a comp, else its length
+    /// ([`crate::model::comps::notes_reach`]). A clip off the timeline
+    /// plays them to its end.
+    pub(crate) fn clip_notes_reach(&self, id: Id) -> Result<f64> {
+        let project = &self.doc.project;
+        let clip = project.clip(id).with_context(|| format!("no clip {id}"))?;
+        let part = project.find_clip(id).and_then(|(part, _)| project.part(part));
+        Ok(part.map_or(clip.length, |part| crate::model::comps::notes_reach(&part.clips, clip)))
+    }
+
     /// Change clip `id` by a patch, one field after the other in the order
-    /// of their keys ([`ClipPatch::changes`]). A patch that changes the
-    /// length and moves the end of the clip is a trim, and a trim cuts the
-    /// notes at the new end ([`Document::trim_cuts_notes`]), unless the
-    /// patch also sets `whole_notes`.
+    /// of their keys ([`ClipPatch::changes`]).
     pub(crate) fn clip_patch(&mut self, id: Id, patch: ClipPatch) -> Result<()> {
-        let changes = patch.changes()?;
-        let trims = changes.iter().any(|change| matches!(change, ClipChange::Length(_)))
-            && !changes.iter().any(|change| matches!(change, ClipChange::WholeNotes(_)));
-        let end = self.doc.project.clip(id).map(|clip| clip.start + clip.length);
-        for change in changes {
+        for change in patch.changes()? {
             self.clip_set(id, change)?;
         }
-        match end {
-            Some(end) if trims => self.doc.trim_cuts_notes(id, end),
-            _ => Ok(()),
-        }
+        Ok(())
     }
 
     /// Make one change of clip `id` ([`Document::clip_set`]). A value the

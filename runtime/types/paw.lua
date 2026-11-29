@@ -580,7 +580,9 @@ function paw.Clip:controls() end
 --- The data of a clip of a kind (`paw.clip_kinds.data`).
 function paw.Clip:data() end
 
---- Copy the clip. By default the copy goes right after the original.
+--- Copy the clip. By default the copy goes right after the original. A
+--- copy of a piece of a comp is a piece of no comp, so that a note does not
+--- play on into it.
 ---@param opts any
 function paw.Clip:duplicate(opts) end
 
@@ -7331,9 +7333,10 @@ function paw.notes.arpeggiate(notes, opts) end
 --- The notes of a MIDI clip as the clip plays them, with starts counted
 --- from the start of the clip. A note that starts before the clip, or at
 --- its end or later, is left out. A note that goes past the end of the clip
---- stops there, unless the clip plays its notes whole (`whole_notes`, which
---- the inner edge of a comp has). Playback, MIDI export and notation all
---- read a clip this way.
+--- stops there. In a piece of a comp, a note plays on across the edge to
+--- the next piece of the comp, and stops at the end of the last piece that
+--- touches the one before it (`paw.api.clip_notes_reach`). Playback, MIDI
+--- export, notation and the interop exports all read a clip this way.
 --- 
 ---   local played = paw.notes.as_played(clip:notes(), clip:get())
 ---@param notes any
@@ -7365,6 +7368,13 @@ function paw.notes.humanize(notes, opts) end
 ---@param notes any
 ---@param opts any
 function paw.notes.quantize(notes, opts) end
+
+--- How many beats after the start of a MIDI clip its notes play: its
+--- length, or for a piece of a comp the end of its run of pieces that
+--- touch end to start (`paw.api.clip_notes_reach`). A note that starts in
+--- the clip stops at the earlier of its own end and this beat.
+---@param clip any
+function paw.notes.reach(clip) end
 
 --- The start that `quantize` gives a note that starts at `start`, with
 --- the same options (`lengths` changes no start).
@@ -9865,16 +9875,6 @@ function paw.takes.join_pieces(part, from, to) end
 ---@param id any
 function paw.takes.keep(id) end
 
---- Make each MIDI piece of a comp on a part play its notes whole
---- (`whole_notes`) where its end meets the next piece of the same comp:
---- a note that goes across that inner edge stays whole, from the take where
---- it starts (ADR 0026). At the outer end of a comp, and where the next
---- piece is not there, a note stops at the end of the piece. A trim of a
---- piece cuts too: the kernel sets `whole_notes` to false when the end of
---- a clip moves.
----@param part any
-function paw.takes.keep_notes_whole(part) end
-
 paw.takes.key_name = paw.keymap.human
 
 --- The number of take lanes that a part shows: the highest number of takes
@@ -9920,8 +9920,8 @@ function paw.takes.peaks(clip, index, n, from, to) end
 --- The takes of a piece of a clip, from beat `from` to `to` of the
 --- timeline: what a cut gives to each side. Sound keeps its entries as they
 --- are (the offset of the piece tells where it is in them). Notes are those
---- of the range, counted from the start of the piece, each whole: the comp
---- decides where a note stops (`M.keep_notes_whole`). Nil for a clip
+--- of the range, counted from the start of the piece, each whole: the
+--- pieces of the comp decide where a note stops. Nil for a clip
 --- without takes. All notes of a looped clip go with each piece, moved by
 --- `shift` as the notes of the piece are (see `paw.stretch.moved`).
 ---@param c any
@@ -9962,6 +9962,13 @@ function paw.takes.shift(id, by) end
 ---@param part any
 ---@param on any
 function paw.takes.show_lanes(part, on) end
+
+--- Make clip `c` a comp of its own if it is a piece of none, so that the
+--- pieces that a cut makes of it are one comp (`comp`, the id of the clip).
+--- A note that crosses an edge between pieces of one comp that touch plays
+--- whole (`paw.notes.as_played`).
+---@param c any
+function paw.takes.start_comp(c) end
 
 --- Step through a clip's takes, round and round.
 ---@param id any
@@ -11544,6 +11551,13 @@ function paw.api.clip_notes(id, range) end
 ---@param id integer
 ---@param edit any
 function paw.api.clip_notes_edit(id, edit) end
+
+--- How many beats after its start a MIDI clip plays its notes: its
+--- length, or for a piece of a comp the end of its run of pieces
+--- that touch end to start, so a note plays whole across an edge
+--- between them. `paw.notes.as_played` reads it.
+---@param id integer
+function paw.api.clip_notes_reach(id) end
 
 --- `n` { min, max, rms } for the sound that an audio clip plays, each
 --- for an equal stretch of beats: from beat `from` to beat `to` of the

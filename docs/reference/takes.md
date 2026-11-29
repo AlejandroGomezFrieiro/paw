@@ -52,10 +52,17 @@ To comp is to select the best part of each take.
 - A MIDI note that goes across the edge between two pieces of the comp
   stays whole, from the take where it starts. The piece plays the note to
   its end, past the edge, and the next piece does not play a note of its
-  take that starts before the edge. At the outer ends of the comp, and
-  after you trim the end of a piece, a note stops at the end of the piece,
-  as in any clip. MIDI export and the score of a part play the notes in
-  the same way.
+  take that starts before the edge.
+- The note plays on only while the pieces of the comp touch, end to
+  start. It stops at the end of the last piece that touches, at a gap, and
+  at the outer ends of the comp, as in any clip. So after you trim, move or
+  delete a piece, the note stops where the pieces stop touching.
+- A copy of a piece, with paste or a duplicate, is not part of the comp,
+  so a note does not play on into the copy.
+- MIDI export, the score of a part, and the REAPER and DAWproject exports
+  play the notes in the same way. REAPER and DAWproject keep the full note,
+  but they stop it at the end of its clip, so the export lists each such
+  note.
 - A piece has the name of the take that it plays. A recording round the
   loop is `take 1`, and its takes are `take 1.1`, `take 1.2` and so on, so a
   piece that plays the second take is `take 1.2`. A name that you gave the
@@ -129,8 +136,9 @@ loops.
 | `paw.takes.comp(part, n, from, to)` | Play take n over beats `from` to `to`, then join the pieces as above. |
 | `paw.takes.choose_at(part, n, beat)` | Play take n in the piece at a beat. |
 | `paw.takes.join_pieces(part, from, to)` | Join the pieces in a range where the join is exact. |
-| `paw.takes.keep_notes_whole(part)` | Make each MIDI piece of a comp play its notes whole where it meets the next piece. |
-| `paw.notes.as_played(notes, clip)` | The notes of a MIDI clip as it plays them, cut at its end or whole. |
+| `paw.takes.start_comp(clip)` | Make a MIDI clip a comp of its own, so that the pieces that a cut makes of it are one comp. |
+| `paw.notes.as_played(notes, clip)` | The notes of a MIDI clip as it plays them: cut at its end, or for a piece of a comp at the end of the pieces that touch. |
+| `paw.notes.reach(clip)` | How many beats after its start a MIDI clip plays its notes. |
 | `paw.takes.content(clip, n)` | What take n plays: the file, offset and gain, or the notes. |
 | `paw.takes.show_lanes(part, on)` | Show or hide the take lanes. |
 | `paw.takes.lane_count(part)` | The number of lanes. |

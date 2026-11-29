@@ -277,6 +277,9 @@ After each import or export, paw lists the following items.
   - note attributes (MIDI 2.0 articulations: a REAPER project keeps MIDI
     1.0)
   - note times finer than 1/960 beat are rounded
+  - a note that plays on across the edge between two pieces of a comp:
+    the item keeps the whole note, and REAPER stops it at the end of the
+    item
   - clips in the slots of the clip launcher
 - paw does not read the settings of a REAPER project that it has no place
   for (render settings, grid, view, metronome, project notes). It writes
@@ -347,6 +350,9 @@ After each import or export, paw lists the following items.
     written as on)
   - registered, assignable and per-note controllers, the bank of program
     changes, note attributes (MIDI 2.0 articulations)
+  - a note that plays on across the edge between two pieces of a comp:
+    the clip keeps the whole note, and a DAW stops it at the end of the
+    clip
   - the loop of the transport, record arm, inputs and monitoring
   - clips in the slots of the clip launcher
 

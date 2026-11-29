@@ -471,11 +471,23 @@ local function control_points(controls: {types.Control}, shift: number, ctx: Ctx
   return order
 end
 
---- The notes of a MIDI clip as a <Notes> element, times from `shift`.
-local function notes_element(notes: {types.Note}, shift: number, ctx: Ctx, label: string): Element
+--- The notes of a MIDI clip as a <Notes> element, times from `shift`. In a
+--- piece of a comp whose notes play on past its end (`paw.notes.reach`), a
+--- note that starts in the clip is as long as it plays. A program stops
+--- such a note at the end of the clip, so it is counted.
+local function notes_element(clip: types.Clip, notes: {types.Note}, shift: number, ctx: Ctx, label: string): Element
   local list = node("Notes", "id", ctx.id())
-  local attrs = 0
+  local attrs, past = 0, 0
+  local reach = paw.notes.reach(clip)
+  local plays_on = not clip.loop and reach > clip.length + 1e-9
   for _, n in ipairs(notes) do
+    local length = n.length
+    if plays_on and n.start >= 0 and n.start < clip.length then
+      length = math.min(n.length, reach - n.start)
+      if n.start + length > clip.length + 1e-9 then
+        past = past + 1
+      end
+    end
     local note_channel = n.meta and tonumber(n.meta.channel)
     add(
       list,
@@ -484,7 +496,7 @@ local function notes_element(notes: {types.Note}, shift: number, ctx: Ctx, label
         "time",
         n.start + shift,
         "duration",
-        n.length,
+        length,
         "channel",
         note_channel and note_channel - 1 or 0,
         "key",
@@ -501,6 +513,11 @@ local function notes_element(notes: {types.Note}, shift: number, ctx: Ctx, label
   end
   if attrs > 0 then
     ctx.report:count("Note attributes (MIDI 2.0 articulations)", label, attrs)
+  end
+  if past > 0 then
+    ctx.report:count(
+      "Notes that play on across the edge of a comp, which a program stops at the end of the clip", label, past
+    )
   end
   return list
 end
@@ -537,7 +554,7 @@ local function midi_clip(clip: types.Clip, ctx: Ctx, label: string): Element
     "name",
     clip.name ~= "" and clip.name or nil
   )
-  local list = notes_element(notes, shift, ctx, label)
+  local list = notes_element(clip, notes, shift, ctx, label)
   local points = control_points(controls, shift, ctx, label)
   if #points == 0 then
     add(e, list)

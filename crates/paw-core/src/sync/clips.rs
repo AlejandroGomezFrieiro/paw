@@ -20,7 +20,7 @@ use paw_engine::{AudioData, AudioRegion, ClipSet, MidiEv, Piece, PieceEdit, db_t
 use super::SyncCtx;
 use super::mapper::{CueEvents, Mapper};
 use super::stacks::Results;
-use crate::model::{Clip, ClipContent, Control, Id, Note, Notes, Part, repeats};
+use crate::model::{Clip, ClipContent, Control, Id, Note, Notes, Part, comps, repeats};
 
 /// What a piece of a MIDI clip's events is compiled from, and all that
 /// they depend on: runs of the notes that it plays, its controllers, its
@@ -36,8 +36,9 @@ pub(super) struct Source<'a> {
     controls: &'a [Control],
     length: f64,
     repeat: Option<(f64, f64)>,
-    /// Notes play to their end past `length` (`Clip::whole_notes`).
-    whole_notes: bool,
+    /// Beats from the start of the clip where its notes stop: `length`,
+    /// or more for a piece of a comp ([`crate::model::comps::reach`]).
+    reach: f64,
 }
 
 type Run = Arc<Vec<Note>>;
@@ -50,8 +51,14 @@ impl<'a> Source<'a> {
             controls,
             length: clip.length,
             repeat: clip.repeat(),
-            whole_notes: clip.whole_notes,
+            reach: clip.length,
         }
+    }
+
+    /// The same, with its notes stopping `reach` beats after the start of
+    /// the clip, not at its end.
+    pub(super) fn reaching(self, reach: f64) -> Self {
+        Self { reach: reach.max(self.length), ..self }
     }
 
     /// What tells it apart from other sources: runs by where they are
@@ -63,7 +70,7 @@ impl<'a> Source<'a> {
         }
         self.length.to_bits().hash(&mut hash);
         self.repeat.map(|(a, b)| (a.to_bits(), b.to_bits())).hash(&mut hash);
-        self.whole_notes.hash(&mut hash);
+        self.reach.to_bits().hash(&mut hash);
         self.controls.len().hash(&mut hash);
         for c in self.controls {
             (c.start.to_bits(), c.value.to_bits(), c.key).hash(&mut hash);
@@ -89,11 +96,7 @@ impl<'a> Source<'a> {
                 set.push_event(origin + control.start, control.event(0));
             }
             for note in self.notes().filter(|n| n.start >= 0.0 && n.start < length) {
-                let end = if self.whole_notes {
-                    note.start + note.length
-                } else {
-                    (note.start + note.length).min(length)
-                };
+                let end = (note.start + note.length).min(self.reach);
                 let vel = note.velocity.unit();
                 let (start, end) = (origin + note.start, origin + end);
                 set.push_note_attr(start, end, note.pitch, vel, attr_of(note));
@@ -153,14 +156,14 @@ struct Entry {
     controls: Vec<Control>,
     length: f64,
     repeat: Option<(f64, f64)>,
-    whole_notes: bool,
+    reach: f64,
     events: Arc<[MidiEv]>,
 }
 
 impl Entry {
     fn is(&self, s: &Source) -> bool {
         self.length.to_bits() == s.length.to_bits()
-            && self.whole_notes == s.whole_notes
+            && self.reach.to_bits() == s.reach.to_bits()
             && self.repeat.map(|(a, b)| (a.to_bits(), b.to_bits()))
                 == s.repeat.map(|(a, b)| (a.to_bits(), b.to_bits()))
             && self.runs.len() == s.runs.len()
@@ -187,7 +190,7 @@ impl Compiled {
                 controls: source.controls.to_vec(),
                 length: source.length,
                 repeat: source.repeat,
-                whole_notes: source.whole_notes,
+                reach: source.reach,
                 events: events.clone(),
             },
         );
@@ -353,6 +356,8 @@ pub(super) struct SentClip {
     pub pieces: Vec<Arc<[MidiEv]>>,
     /// It has a piece of sound, of its order.
     sounds: bool,
+    /// Where its notes stop, in beats from its start (see [`Source::reaching`]).
+    reach: f64,
 }
 
 impl SentClip {
@@ -381,6 +386,7 @@ const PIECE: usize = 256;
 /// copy anywhere) is not compiled again.
 fn pieces_of(
     clip: &Clip,
+    reach: f64,
     before: Option<&SentClip>,
     compiled: &mut Compiled,
     ctx: &mut SyncCtx,
@@ -388,7 +394,8 @@ fn pieces_of(
     let Some(ClipContent::Midi { notes, controls }) = clip.playable() else {
         return Vec::new();
     };
-    if let Some(b) = before.filter(|b| std::ptr::eq(&*b.clip, clip) && !compiled.stacks.is_ready(clip.id)) {
+    let unchanged = |b: &&SentClip| std::ptr::eq(&*b.clip, clip) && b.reach.to_bits() == reach.to_bits();
+    if let Some(b) = before.filter(|b| unchanged(b) && !compiled.stacks.is_ready(clip.id)) {
         return b.pieces.clone();
     }
     // The result of its stack has as many runs as its notes, or fewer: its
@@ -398,7 +405,7 @@ fn pieces_of(
         Some(result) => (&result.notes, &result.controls[..]),
         None => (notes, &controls[..]),
     };
-    let whole = Source::whole(clip, notes, controls);
+    let whole = Source::whole(clip, notes, controls).reaching(reach);
     if notes.len() <= PIECE || whole.repeat.is_some() {
         return vec![compiled.events(whole)];
     }
@@ -421,11 +428,18 @@ fn pieces_of(
     out
 }
 
-/// A clip's pieces from `order` on, put in `out`, compiling only what no
+/// A clip to send: its first order, and how many beats after its start
+/// its notes play ([`comps::reach`]).
+struct ToSend<'a> {
+    clip: &'a Arc<Clip>,
+    order: u64,
+    reach: f64,
+}
+
+/// A clip's pieces from its order on, put in `out`, compiling only what no
 /// clip sent has; and the clip as sent.
 fn send_pieces(
-    clip: &Arc<Clip>,
-    order: u64,
+    ToSend { clip, order, reach }: ToSend,
     before: Option<&SentClip>,
     tempo: &paw_types::TempoMap,
     compiled: &mut Compiled,
@@ -437,7 +451,7 @@ fn send_pieces(
     if !clip.muted {
         // A custom clip plays its sound, if it has one, as its own.
         match clip.playable() {
-            Some(ClipContent::Midi { .. }) => pieces = pieces_of(clip, before, compiled, ctx),
+            Some(ClipContent::Midi { .. }) => pieces = pieces_of(clip, reach, before, compiled, ctx),
             Some(ClipContent::Audio { file, offset, gain, .. }) => {
                 clip_audio(clip, (file, *offset, *gain), tempo, ctx, &mut audio)
             }
@@ -453,6 +467,7 @@ fn send_pieces(
         order,
         pieces,
         sounds,
+        reach,
     };
     for (k, events) in sent.pieces.iter().enumerate().filter(|(_, e)| !e.is_empty()) {
         let piece = Piece::new(clip.id, order + k as u64, events.clone(), Vec::new());
@@ -486,6 +501,8 @@ pub(super) fn build_clips(
     ctx: &mut SyncCtx,
 ) -> ClipSet {
     let cached = map.pieces.remove(&part.id).unwrap_or_default();
+    let reach = comps::reach(&part.clips);
+    let reach_of = |clip: &Clip| reach.get(&clip.id).map_or(clip.length, |end| end - clip.start);
     let mut kept = Pieces {
         clips: FxHashMap::with_capacity_and_hasher(part.clips.len(), Default::default()),
         flat: mapped(part),
@@ -498,7 +515,8 @@ pub(super) fn build_clips(
         let mut pieces = Vec::new();
         for clip in part.clips.iter() {
             let before = cached.clips.get(&clip.id);
-            let sent = send_pieces(clip, 0, before, tempo, &mut map.compiled, ctx, &mut pieces);
+            let to_send = ToSend { clip, order: 0, reach: reach_of(clip) };
+            let sent = send_pieces(to_send, before, tempo, &mut map.compiled, ctx, &mut pieces);
             for piece in pieces.drain(..) {
                 set.midi.extend(piece.events());
                 set.audio.extend(piece.into_audio());
@@ -516,7 +534,8 @@ pub(super) fn build_clips(
     for (i, clip) in part.clips.iter().enumerate() {
         let order = (i as u64 + 1) * ORDER_GAP;
         let before = cached.clips.get(&clip.id);
-        let sent = send_pieces(clip, order, before, tempo, &mut map.compiled, ctx, &mut pieces);
+        let to_send = ToSend { clip, order, reach: reach_of(clip) };
+        let sent = send_pieces(to_send, before, tempo, &mut map.compiled, ctx, &mut pieces);
         kept.clips.insert(clip.id, sent);
     }
     kept.len = pieces.len();
@@ -541,7 +560,7 @@ pub(super) fn edit_pieces(
     ctx: &mut SyncCtx,
 ) -> Option<PieceEdit> {
     let kept = map.pieces.get_mut(&part.id)?;
-    if kept.flat || mapped(part) {
+    if kept.flat || mapped(part) || has_comp(prev) || has_comp(part) {
         return None;
     }
     let (old, new) = part.clips.changed(&prev.clips);
@@ -581,7 +600,8 @@ pub(super) fn edit_pieces(
     for (k, clip) in part.clips.range(new).enumerate() {
         let order = low + (k as u64 + 1) * step;
         let before = gone.get(&clip.id);
-        sent.push(send_pieces(clip, order, before, tempo, &mut map.compiled, ctx, &mut edit.add));
+        let to_send = ToSend { clip, order, reach: clip.length };
+        sent.push(send_pieces(to_send, before, tempo, &mut map.compiled, ctx, &mut edit.add));
     }
     let len = kept.len - edit.remove.len() + edit.add.len();
     if len > kept.room {
@@ -597,6 +617,13 @@ pub(super) fn edit_pieces(
     drop(gone);
     map.compiled.sweep();
     Some(edit)
+}
+
+/// Whether a part holds a piece of a comp. An edit of one piece can change
+/// how far the notes of the pieces before it play ([`comps::reach`]), so
+/// such a part is sent whole.
+fn has_comp(part: &Part) -> bool {
+    part.clips.iter().any(|clip| clip.comp.is_some())
 }
 
 /// What the part's attribute map sends, put among its events.

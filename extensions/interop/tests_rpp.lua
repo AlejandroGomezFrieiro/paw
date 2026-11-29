@@ -977,6 +977,22 @@ test("rpp: sections go out as regions and note attributes are listed as left out
   near(regions[1].length, 4, 1e-9, "a section runs to the next")
 end)
 
+test("rpp: a note that plays across the edge of a comp keeps its length and is listed, as REAPER cuts it", function()
+  local r = load()
+  T.fresh()
+  local t = paw.add_part({ name = "Lead" })
+  local clip = t:add_clip({ start = 0, length = 8, notes = { { pitch = 60, start = 1, length = 2, velocity = 90 } } })
+  paw.takes.new(clip.id)
+  clip:set_notes({ { pitch = 72, start = 0, length = 8, velocity = 90 } })
+  paw.takes.comp(t.id, 1, 0, 2)
+  paw.flush()
+  local result = r.export(T.scratch .. "/comp.rpp")
+  local group = "Notes that play on across the edge of a comp, which REAPER stops at the end of the item"
+  eq(has_item(result.report, group, "Lead"), true, "the note is listed: " .. result.report:text())
+  local text = T.read_file(T.scratch .. "/comp.rpp")
+  eq(text:find("E 960 90 3c 5a%s+E 1920 80 3c 00") ~= nil, true, "the note keeps its two beats in the source")
+end)
+
 -- The real REAPER ------------------------------------------------------------------------
 
 --- What REAPER read from a project (tools/reaper-dump.lua): tables of the

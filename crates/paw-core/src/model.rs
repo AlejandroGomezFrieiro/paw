@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 mod clips;
+pub(crate) mod comps;
 pub mod chain;
 mod custom;
 #[cfg(test)]
@@ -651,14 +652,11 @@ pub struct Clip {
     /// a repeat less back).
     #[serde(default, skip_serializing_if = "is_default")]
     pub loop_start: f64,
-    /// A MIDI clip plays each note that starts in it to the note's end,
-    /// also past the end of the clip. A piece of a comp has it when its end
-    /// meets the next piece of the same comp (an inner edge): a note that
-    /// goes across the edge stays whole, from the take where it starts
-    /// (ADR 0026). Else a note stops at the end of the clip: at the outer
-    /// end of a comp, and after a trim (`Document::trim_cuts_notes`).
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub whole_notes: bool,
+    /// The comp that a MIDI clip is a piece of: the id of the clip that the
+    /// comp cut. It says only which comp the piece belongs to. How far a
+    /// note plays comes from the pieces as they are now ([`comps::reach`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comp: Option<Id>,
     #[serde(default)]
     pub meta: Map<String, Value>,
     /// The MIDI clip file outside the project's folder that the notes are
@@ -742,7 +740,7 @@ impl Clip {
             looped: false,
             loop_length: None,
             loop_start: 0.0,
-            whole_notes: false,
+            comp: None,
             meta: Map::new(),
             source: None,
             origin: None,

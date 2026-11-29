@@ -25,21 +25,20 @@ local INF = math.huge
 
 --- The part of a clip between two beats as a snapshot for `paw.restore_clip`,
 --- starting where it starts on the timeline; nil when there is none. Notes
---- belong to the part they start in and are shortened to fit it. A piece
---- that keeps the end of a clip that plays its notes whole (`whole_notes`,
---- the inner edge of a comp) keeps them whole.
+--- belong to the part they start in and are shortened to fit it. A piece of
+--- a comp keeps its notes whole and the comp: its pieces decide where a note
+--- stops (`paw.notes.as_played`).
 local function piece(c, notes, from, to)
   local a, b = math.max(c.start, from), math.min(c.start + c.length, to)
   if b - a <= EPS then return nil end
-  local whole = c.whole_notes and c.start + c.length - b < EPS or nil
   local snap =
-    { name = c.name, start = a, length = b - a, kind = c.kind, muted = c.muted, meta = c.meta, whole_notes = whole }
+    { name = c.name, start = a, length = b - a, kind = c.kind, muted = c.muted, meta = c.meta, comp = c.comp }
   if c.kind == "midi" then
     snap.notes = {}
     for _, n in ipairs(notes) do
       local start = c.start + n.start
       if start >= a - EPS and start < b - EPS then
-        local length = whole and n.length or math.min(n.length, b - start)
+        local length = c.comp and n.length or math.min(n.length, b - start)
         snap.notes[#snap.notes + 1] = paw.util.merge(n, { start = start - a, length = length })
       end
     end
@@ -60,6 +59,25 @@ local function restore(snap, part)
   local clip = paw.restore_clip(copy, part)
   if type(meta) == "table" and next(meta) ~= nil then api.clip_set(clip.id, "meta", meta) end
   return clip
+end
+
+--- Put copies of clips on a part, each `{ snap, use }` with the number of
+--- the piece of the plan that uses it. The copies of the pieces of one comp
+--- in one use are a comp of their own, so that a note of the comp does not
+--- play on into its copy.
+local function restore_copies(copies, part)
+  local comps = {}
+  for _, copy in ipairs(copies) do
+    local old = copy.snap.comp
+    local snap = paw.util.merge(copy.snap, {})
+    snap.comp = nil
+    local clip = restore(snap, part)
+    if old then
+      local key = copy.use .. ":" .. old
+      comps[key] = comps[key] or clip.id
+      api.clip_set(clip.id, "comp", comps[key])
+    end
+  end
 end
 
 --- Cut the clips of a part that reach across a beat in two there.
@@ -231,7 +249,7 @@ function M.rebuild(plan)
       local copies = {}
       for _, c in ipairs(clips) do
         local used = false
-        for _, p in ipairs(plan) do
+        for k, p in ipairs(plan) do
           if covers(p, c.start) then
             local start = c.start - p.from + p.at
             if not used then
@@ -240,21 +258,19 @@ function M.rebuild(plan)
             else
               local snap = piece(c, notes_of(c), c.start, c.start + c.length)
               snap.start = start
-              copies[#copies + 1] = snap
+              copies[#copies + 1] = { snap = snap, use = k }
             end
           end
         end
         if not used then api.clip_remove(c.id) end
       end
-      for _, p in ipairs(plan) do
+      for k, p in ipairs(plan) do
         local rows = p.value and p.value.rows
         for _, snap in ipairs(rows and rows[t.row] or {}) do
-          copies[#copies + 1] = paw.util.merge(snap, { start = p.at + snap.start })
+          copies[#copies + 1] = { snap = paw.util.merge(snap, { start = p.at + snap.start }), use = k }
         end
       end
-      for _, snap in ipairs(copies) do
-        restore(snap, t.id)
-      end
+      restore_copies(copies, t.id)
     end
   end
 

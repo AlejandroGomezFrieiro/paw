@@ -701,6 +701,8 @@ local record types
   --- its kind is left out.
   record Clip
     bent: boolean
+    --- The comp that a MIDI clip is a piece of.
+    comp: integer
     control_count: integer
     --- The same for the controller moves.
     control_stamp: integer
@@ -750,8 +752,6 @@ local record types
     take: integer
     timebase: Timebase
     warp: {WarpMarker}
-    --- A MIDI clip that plays its notes whole, past its end.
-    whole_notes: boolean
   end
 
   --- What `paw.api.clip_set` changes in a clip: each field as `clip_get`
@@ -759,6 +759,9 @@ local record types
   --- default (`clip_set(id, "loop_length", nil)`), and is refused for the
   --- others.
   record ClipChanges
+    --- The comp that a MIDI clip is a piece of: the id of the clip that
+    --- the comp cut. Nil for a clip of no comp.
+    comp: integer
     --- Beats an audio clip fades in over.
     fade_in: number
     --- Beats an audio clip fades out over.
@@ -802,10 +805,6 @@ local record types
     timebase: Timebase
     --- The markers of an audio clip; the `beat` of each is not read.
     warp: {WarpMarker}
-    --- A MIDI clip plays each note that starts in it to its end, also
-    --- past the end of the clip: its end is an inner edge of a comp.
-    --- A change of the length that moves the end sets it to false.
-    whole_notes: boolean
   end
 
   --- A row of a part that holds clips of one kind, in takes.
@@ -1485,7 +1484,7 @@ local record types
     source_tempo: number
     warp: {WarpMarker}
     formants: boolean
-    whole_notes: boolean
+    comp: integer
     loop: boolean
     loop_length: number
     loop_start: number
@@ -2102,7 +2101,7 @@ local record types
     loop: boolean
     loop_length: number
     loop_start: number
-    whole_notes: boolean
+    comp: integer
     meta: Meta
     source: string
     origin: string

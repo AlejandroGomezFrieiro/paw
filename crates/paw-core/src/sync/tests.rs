@@ -428,24 +428,58 @@ fn the_part_that_always_follows_hears_midi_while_another_is_armed() {
     assert!(follows(Follow { selected: None, always: Some(1) }));
 }
 
-/// A note that goes past the end of its clip stops there, unless the
-/// clip plays its notes whole (the pieces of a comp): then it stops at its
-/// own end.
+/// A source plays each note that starts in its clip to the end of the
+/// note, cut where its notes reach (the end of the clip, or the end of the
+/// run of pieces of a comp). A note after the end of the clip does not play.
 #[test]
-fn a_clip_with_whole_notes_plays_a_note_past_its_end() {
-    let last_event = |whole_notes: bool| {
-        let clip: Clip = serde_json::from_value(json!({ "id": 7, "name": "", "start": 0.0, "length": 1.0,
-            "muted": false, "whole_notes": whole_notes, "content": { "kind": "midi", "notes": [
-                { "start": 0.5, "length": 2.0, "pitch": 60, "velocity": 100 },
-                { "start": 1.0, "length": 1.0, "pitch": 62, "velocity": 100 },
-            ] } }))
-        .unwrap();
-        let Some(ClipContent::Midi { notes, controls }) = clip.playable() else { panic!("a MIDI clip") };
-        let events = clips::Source::whole(&clip, notes, controls).compile(0.0);
+fn a_source_cuts_its_notes_where_they_reach() {
+    let clip: Clip = serde_json::from_value(json!({ "id": 7, "name": "", "start": 0.0, "length": 1.0,
+        "muted": false, "content": { "kind": "midi", "notes": [
+            { "start": 0.5, "length": 2.0, "pitch": 60, "velocity": 100 },
+            { "start": 1.0, "length": 1.0, "pitch": 62, "velocity": 100 },
+        ] } }))
+    .unwrap();
+    let Some(ClipContent::Midi { notes, controls }) = clip.playable() else { panic!("a MIDI clip") };
+    let last_event = |reach: f64| {
+        let events = clips::Source::whole(&clip, notes, controls).reaching(reach).compile(0.0);
         (events.len(), events.iter().map(|e| e.beat).fold(0.0, f64::max))
     };
-    assert_eq!(last_event(false), (2, 1.0), "the note stops at the end of the clip");
-    assert_eq!(last_event(true), (2, 2.5), "the note plays whole; a note after the end does not play");
+    assert_eq!(last_event(1.0), (2, 1.0), "the note stops at the end of the clip");
+    assert_eq!(last_event(2.0), (2, 2.0), "the note stops at the end of the run");
+    assert_eq!(last_event(3.0), (2, 2.5), "the note plays whole; a note after the end does not play");
+}
+
+/// Two pieces of one comp: piece 7 from 0 to 2 with a note from 1 to 3,
+/// and an empty piece 8 that starts at `next` and ends at 8.
+fn comp(next: f64) -> Project {
+    let mut p = with_clip(json!({ "kind": "midi", "notes": [{ "start": 1.0, "length": 2.0, "pitch": 60, "velocity": 100 }] }), true);
+    let part = p.part_mut(1).unwrap();
+    let first = Arc::make_mut(&mut part.clips[0]);
+    first.length = 2.0;
+    first.comp = Some(7);
+    let mut second = first.clone();
+    second.id = 8;
+    second.start = next;
+    second.length = 8.0 - next;
+    second.content = serde_json::from_value(json!({ "kind": "midi", "notes": [] })).unwrap();
+    part.clips.push(Arc::new(second));
+    p
+}
+
+/// A note plays whole across an edge of a comp, and a trim of the start of
+/// the next piece, sent as an edit, cuts it at the end of the first piece.
+#[test]
+fn a_gap_after_a_piece_of_a_comp_cuts_its_note() {
+    let whole = |length: f64| {
+        let mut p = with_clip(json!({ "kind": "midi", "notes": [{ "start": 1.0, "length": 2.0, "pitch": 60, "velocity": 100 }] }), true);
+        Arc::make_mut(&mut p.part_mut(1).unwrap().clips[0]).length = length;
+        p
+    };
+    let (joined, gap) = (comp(2.0), comp(5.0));
+    assert!(played(&joined) == played(&whole(3.0)), "the note plays from 1 to 3 across the edge");
+    let (mut engine, mut handle, _) = engine(&[&joined, &gap]);
+    let after_trim = play(&mut engine, &mut handle, 0.0);
+    assert!(after_trim == played(&whole(2.0)), "after the trim the note stops at 2");
 }
 
 /// A clip of `notes` notes over 32 beats, with two controller moves.
