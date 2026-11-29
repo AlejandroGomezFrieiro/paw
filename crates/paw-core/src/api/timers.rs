@@ -67,7 +67,8 @@ pub(crate) struct Pending {
     /// kind: `bakes`, `hashes`, `loads` (plugins), `renders`, `takes`
     /// (their writers), `preview`, `measures`. A kind with none is left out.
     pub in_flight: BTreeMap<&'static str, u32>,
-    /// Timers due now: the next turn fires them.
+    /// Timers due now that are work: the next turn fires them. An idle
+    /// timer is not counted, as in `ready`.
     pub timers_due: usize,
     /// All the timers, also the ones that wait for the clock.
     pub timers: usize,
@@ -103,7 +104,7 @@ impl Shared {
         let now = self.clock.now();
         let (timers_due, timers) = {
             let timers = self.timers.borrow();
-            (timers.iter().filter(|t| t.due <= now).count(), timers.len())
+            (timers.iter().filter(|t| !t.idle && t.due <= now).count(), timers.len())
         };
         let agenda = Reactor::new(self, lua).agenda(now);
         // To ask an attachment whether its plugin works takes the session

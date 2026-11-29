@@ -60,7 +60,7 @@ local function arrange_alone()
 end
 
 -- The height of parts, lanes and keys is the vertical zoom
--- (paw/vzoom.tl: `<C-=>`, `<C-->`, `<C-0>`, `z+`, `z-`, `z=`); these
+-- (paw/vzoom.tl: `z+`, `z-`, `z=`, and `<C-=>`, `<C-->`, `<C-0>` in the graphical window); these
 -- keys size windows only.
 command("view.height", function(ctx)
   local by = (tonumber(ctx.args[1]) or 1) * (ctx.count or 1)
@@ -68,7 +68,7 @@ command("view.height", function(ctx)
   local node, in_row = layout_node(name)
   if name ~= "arrange" and node and not in_row then return resize(name .. "_height", by, name, "height", 3) end
   if paw.layout.resize(nil, "height", by, true) then return end
-  paw.notify("no window above or below to share the height with · `Ctrl-=` or `z+` makes the rows taller", "warn")
+  paw.notify("no window above or below to share the height with · `z+` makes the rows taller", "warn")
 end, { desc = "A taller window, or a taller panel: `view.height 2`, `view.height -1`" })
 command("view.width", function(ctx)
   local by = (tonumber(ctx.args[1]) or 2) * (ctx.count or 1)
@@ -97,9 +97,9 @@ map("<C-w>+", "view.height 1", { desc = "Taller window" })
 map("<C-w>-", "view.height -1", { desc = "Shorter window" })
 map("<C-w>=", "view.equal", { desc = "Windows of equal size" })
 
--- Vertical zoom (paw/vzoom.tl). Most terminals send nothing of their own
--- for Ctrl with = - 0 (paw-tui asks for no keyboard protocol), so `z+`
--- `z-` `z=` do the same everywhere; the graphical window sends both.
+-- Vertical zoom (paw/vzoom.tl). `z+` `z-` `z=` work in every terminal.
+-- The terminals herdr and ghostty keep Ctrl with = - 0 for their own font
+-- zoom, so the Ctrl keys are for the graphical window.
 local nx = { "n", "x" }
 local taller = "Taller rows: parts (a selection or a count: those parts), the lane at the cursor, piano roll keys"
 local shorter = "Shorter rows: parts (a selection or a count: those parts), the lane at the cursor, piano roll keys"
@@ -112,7 +112,7 @@ for _, k in ipairs({
   for _, lhs in ipairs(k[1]) do
     map(lhs, k[3], {
       mode = nx,
-      desc = k[4] .. " (the graphical window; most terminals do not send it: `" .. k[2] .. "` works everywhere)",
+      desc = k[4] .. " (a key of the graphical window; `" .. k[2] .. "` works in every terminal)",
     })
   end
   map(k[2], k[3], { mode = nx, desc = k[4] })

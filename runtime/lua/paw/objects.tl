@@ -1434,9 +1434,11 @@ function Clip:edit_notes(edit: NotesEditInput)
 end
 
 --- The waveform of an audio clip: `n` { min, max, rms } entries. Each entry
---- covers an equal part of the sound of the clip, scaled by its gain. It
---- gives how far the wave goes each way (-1 to 1) and how loud it is there.
---- paw keeps the result, so the code that draws can ask for it each frame.
+--- is the sound that starts in an equal stretch of the clip's beats, as it
+--- plays (stretched, and repeated as a looped clip repeats), scaled by its
+--- gain. It gives how far the wave goes each way (-1 to 1) and how loud it
+--- is there. paw keeps the result, so the code that draws can ask for it
+--- each frame.
 function Clip:peaks(n: integer): {types.Peak}
   return api.clip_peaks(self.id, n)
 end

@@ -14,7 +14,7 @@ The arrange view shows the parts as rows and the time as columns, and it is the 
 - A muted clip has `⊘` before its name (`x` with `paw.opt.ascii`) and a faint body, as in `⊘ riff`.
 - The master part, pinned at the bottom. Its header is like the others, with the levels of both sides in one row, and the timeline beside it shows its volume automation if it has any. `j` on the last part goes to the master, and `/master` finds it. On the master, `+` `-` `grv` change its volume and `a` adds a device to it. It has no clips, and `dd` does not remove it.
 
-The parts share the rows of the window, and each part gets one to three rows, the most that let every part fit (`paw.opt.part_height`). `Ctrl-=` and `Ctrl--` make the parts of the window taller or shorter, and `Ctrl-0` fits them to the window again (see [Vertical zoom](#vertical-zoom)). The headers are 26, 22, 18 or 12 columns wide, depending on the width of the screen (`paw.opt.header_width`). The part column and the bar numbers of the ruler are described in [The part column](#the-part-column) and [Relative bars](#relative-bars).
+The parts share the rows of the window, and each part gets one to three rows, the most that let every part fit (`paw.opt.part_height`). `z+` and `z-` make the parts of the window taller or shorter, and `z=` fits them to the window again (see [Vertical zoom](#vertical-zoom)). The headers are 26, 22, 18 or 12 columns wide, depending on the width of the screen (`paw.opt.header_width`). The part column and the bar numbers of the ruler are described in [The part column](#the-part-column) and [Relative bars](#relative-bars).
 
 A clip has a name row and a darker body that shows its notes or waveform in the color of its part. Each column of the body shows the notes or the sound of its own stretch of time, from the first column on, so a note on the first beat of a clip fills the first column. A thin line at the left end of the name row marks where the clip starts. The clip under the cursor shows in the full color, and the part of the cursor has a brighter header and a tinted lane.
 
@@ -74,7 +74,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `:tempo.move 9` | Moves the tempo change at the cursor to bar 9. |
 | `]t` `[t` | Selects the next or the previous take of the clip. |
 | `zi` `zo` | Zooms in and out. |
-| `Ctrl-=` `Ctrl--` `Ctrl-0`, `z+` `z-` `z=` | Taller rows, shorter rows, rows that fit the window again. See [Vertical zoom](#vertical-zoom). |
+| `z+` `z-` `z=` | Taller rows, shorter rows, rows that fit the window again. See [Vertical zoom](#vertical-zoom). |
 | `zs` `zz` `ze` | Puts the cursor at the left, in the middle or at the right of the timeline. |
 | `zh` `zl` | Scrolls a bar left or right. |
 | `[g` `]g` | Makes the grid finer or coarser. |
@@ -92,13 +92,13 @@ For the keys of windows, see [Windows, buffers and tabs](windows.md).
 
 ## Vertical zoom
 
-`Ctrl-=` (or `Ctrl-+`) makes the rows of the arrange view a row taller, `Ctrl--` makes them a row shorter, and `Ctrl-0` gives them the height of `paw.opt.part_height` again, which is "auto" and fits the parts to the window unless your configuration sets a number. Most terminals don't send `Ctrl` with `=`, `-` or `0` to a program, so `z+`, `z-` and `z=` do the same in every terminal and in the graphical window.
+`z+` makes the rows of the arrange view a row taller, `z-` makes them a row shorter, and `z=` gives them the height of `paw.opt.part_height` again, which is "auto" and fits the parts to the window unless your configuration sets a number. The terminals herdr and ghostty keep `Ctrl-=`, `Ctrl--` and `Ctrl-0` for their own font zoom, so these keys are the keys of the graphical window, where they do the same as `z+`, `z-` and `z=`.
 
 | Keys | Effect |
 | --- | --- |
-| `Ctrl-=` `z+` | Makes every part a row taller, up to 12 rows. On a selection of parts (`Vj`), or with a count (`3z+`), only those parts. With the cursor on an automation lane, the lanes get a row more, up to 8. |
-| `Ctrl--` `z-` | Makes the rows shorter: a part down to 1 row, a lane down to 2. |
-| `Ctrl-0` `z=` | Gives every part the height of the option again, and the lanes 2 rows. On a selection or with a count, those parts get the height of the others. |
+| `z+` | Makes every part a row taller, up to 12 rows. On a selection of parts (`Vj`), or with a count (`3z+`), only those parts. With the cursor on an automation lane, the lanes get a row more, up to 8. |
+| `z-` | Makes the rows shorter: a part down to 1 row, a lane down to 2. |
+| `z=` | Gives every part the height of the option again, and the lanes 2 rows. On a selection or with a count, those parts get the height of the others. |
 | `Alt` and the wheel | The same as `z+` and `z-`. `Ctrl` and the wheel over the part headers does the same, and over the timeline it zooms in time. |
 
 The message line says what changed, for example `part height 5`. The zoom belongs to the window, as its folds do. A split starts with the zoom of the window that it comes from, a change of zoom is not an undo step, and the project keeps the zoom of each window in its `screen.json`. The piano roll has its own vertical zoom (see [The piano roll](piano-roll.md#vertical-zoom)).

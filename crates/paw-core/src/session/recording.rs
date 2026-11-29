@@ -13,7 +13,6 @@
 //!    [`Session::poll_takes`], called from `idle`, makes the clips of each
 //!    take that is [done](Take::is_done), as one undo step, and emits
 //!    `transport.recorded`.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
@@ -73,6 +72,28 @@ pub(super) struct Take {
     /// sends them, and as collected so far.
     wraps: Consumer<u64>,
     wrapped: Vec<u64>,
+    /// How far behind the song what it records is, read when it began, so
+    /// that a device added while it records does not move all of it.
+    behind: Behind,
+}
+
+/// Seconds by which what is recorded is behind the song it was played to:
+/// sound, and notes (which arrive with no delay of the input).
+#[derive(Clone, Copy, Debug, Default)]
+struct Behind {
+    audio: f64,
+    notes: f64,
+}
+
+/// How a take's sound lies on the timeline: its passes, the loop it went
+/// round, whether it was punched in, and the seconds it is behind the song
+/// (left off the front of its file).
+#[derive(Clone, Copy)]
+struct Laid<'a> {
+    passes: &'a [Pass],
+    looped: Option<(f64, f64)>,
+    punched: bool,
+    behind: f64,
 }
 
 /// A note still held: the beat it began on, its velocity, which time round
@@ -310,11 +331,12 @@ impl Session {
         let looped = (t.loop_enabled && t.loop_end > t.loop_start).then_some((t.loop_start, t.loop_end));
         let punch = (t.punch_enabled && t.punch_end > t.punch_start).then_some((t.punch_start, t.punch_end));
         let mut capture = record::Take::new(captures, midi_tx, shared.clone(), wraps_tx);
+        let behind = Behind { audio: self.record_latency(true), notes: self.record_latency(false) };
         if let Some((from, to)) = punch {
             // What is played at the punch out arrives as late as the
             // recording is behind the song: capture that much past it.
             let map = self.doc.project.tempo_map();
-            capture.punch = Some((from, map.beat(map.seconds(to) + self.record_latency(true))));
+            capture.punch = Some((from, map.beat(map.seconds(to) + behind.audio)));
             let at = self.position();
             let comes_round = looped.is_some_and(|(start, end)| at < end && start < to);
             if at >= to - 1e-9 && !comes_round {
@@ -340,6 +362,7 @@ impl Session {
             punch,
             wraps: wraps_rx,
             wrapped: Vec::new(),
+            behind,
         });
         let record = Record {
             position: self.position(),
@@ -462,14 +485,15 @@ impl Session {
                 let _ = std::fs::remove_file(&path);
                 continue;
             }
-            if let Err(err) = self.add_recorded_audio(part, &path, &name, &passes, looped, take.punch.is_some()) {
+            let laid = Laid { passes: &passes, looped, punched: take.punch.is_some(), behind: take.behind.audio };
+            if let Err(err) = self.add_recorded_audio(part, &path, &name, &laid) {
                 self.doc.warnings
                     .push(format!("recorded {} but could not add it: {err:#}", path.display()));
             }
         }
         if let Some(start) = start.filter(|_| !passes.is_empty()) {
             // Notes are only late by what the player heard late.
-            let late = start - map.beat(map.seconds(start) - self.record_latency(false));
+            let late = start - map.beat(map.seconds(start) - take.behind.notes);
             let parts: BTreeSet<Id> =
                 take.notes.keys().chain(take.controls.keys()).map(|(part, _)| *part).collect();
             for part in parts {
@@ -504,7 +528,7 @@ impl Session {
             .collect();
         json!({
             "name": format!("take {}", take.number), "start": start,
-            "offset": self.record_latency(true), "files": files,
+            "offset": take.behind.audio, "files": files,
         })
     }
 
@@ -552,13 +576,9 @@ impl Session {
         part: Id,
         path: &Path,
         name: &str,
-        passes: &[Pass],
-        looped: Option<(f64, f64)>,
-        punched: bool,
+        laid: &Laid<'_>,
     ) -> Result<()> {
-        // What was played along with the song was heard late and arrived
-        // late: leave that much off the front of the file.
-        let latency = self.record_latency(true);
+        let Laid { passes, looped, punched, behind: latency } = *laid;
         let Some((loop_start, loop_end)) = looped else {
             let pass = &passes[0];
             let opts = ClipOpts {
@@ -785,18 +805,13 @@ impl Session {
     }
 
     /// Seconds by which what is recorded is behind the song it was played
-    /// to: how late the output is heard, how late the input arrives (for
-    /// audio), and the offset set by hand for what the system does not report.
+    /// to: the delays of the engine ([`delays`](Self::delays)), without
+    /// the input for notes, and the offset set by hand for what the system
+    /// does not report.
     pub(super) fn record_latency(&self, audio: bool) -> f64 {
-        let info = &self.engine.stream.info;
-        let mut seconds = self.rec.offset / 1000.0;
-        if !info.backend.is_null() {
-            seconds += info.buffer_size as f64 / info.sample_rate as f64;
-            if audio {
-                seconds += self.engine.handle.shared.input_latency() as f64;
-            }
-        }
-        seconds.max(0.0)
+        let delays = self.delays();
+        let input = if audio { delays.input } else { 0.0 };
+        (self.rec.offset / 1000.0 + delays.devices + delays.output + input).max(0.0)
     }
 
     /// Recordings made before the project had a file live in the user's data
@@ -872,6 +887,7 @@ mod tests {
             punch,
             wraps: wraps_rx,
             wrapped: Vec::new(),
+            behind: Behind::default(),
         };
         Captured { take, midi, wraps }
     }

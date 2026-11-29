@@ -1724,11 +1724,13 @@ local record types
     lost: AudioLost
   end
 
-  --- A sine for the null backend to take as input.
+  --- What the null backend takes as input: a sine, or with `loopback` its
+  --- own output one block later.
   record TestInput
     frequency: number
     level: number
     channels: integer
+    loopback: boolean
   end
 
   --- What `paw.api.engine_restart` takes (`EngineOpts`).

@@ -121,33 +121,58 @@ pub(crate) fn media_dir(dirs: &paw_proto::dirs::Dirs) -> PathBuf {
     dirs.paw_cache().join("media")
 }
 
-/// As [`peaks`], from the overview alone, when each point covers at least a
-/// block; `None` when zoomed in further, where the samples are needed.
-pub(crate) fn coarse(summary: &Summary, from: f64, to: f64, n: usize) -> Option<Vec<[f32; 3]>> {
-    let step = (to - from) / n as f64;
-    if n == 0 || step < BLOCK as f64 {
-        return None;
+/// `n` equal ranges of frames that cover `from..to`.
+pub(crate) fn even(from: f64, to: f64, n: usize) -> impl Iterator<Item = (f64, f64)> + Clone {
+    let step = (to - from) / n.max(1) as f64;
+    (0..n).map(move |i| (from + step * i as f64, from + step * (i + 1) as f64))
+}
+
+/// A stretch to draw as one point: `from..to`, of a point `width` wide,
+/// in one unit. A point is wider than its stretch where the end of a clip
+/// or of a repeat cuts it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Span {
+    pub from: f64,
+    pub to: f64,
+    pub width: f64,
+}
+
+impl Span {
+    /// A stretch that is all of its point.
+    pub(crate) fn whole((from, to): (f64, f64)) -> Self {
+        Self { from, to, width: to - from }
     }
+
+    /// The same stretch in a unit `k` times smaller.
+    pub(crate) fn scaled(self, k: f64) -> Self {
+        Self { from: self.from * k, to: self.to * k, width: self.width * k }
+    }
+
+    /// True when its point covers a block or more of frames, so that the
+    /// overview draws it as the samples do.
+    pub(crate) fn coarse(&self) -> bool {
+        self.width >= BLOCK as f64
+    }
+}
+
+/// As [`peaks_in`] gives it for the frames `from..to`, from the overview
+/// alone: each block whose middle the range holds, at least one, so that a
+/// sound is drawn at most half a block from its frame, early or late.
+pub(crate) fn coarse(summary: &Summary, from: f64, to: f64) -> [f32; 3] {
     let count = summary.blocks.len();
-    let at = |i: usize| ((from + step * i as f64).max(0.0) as usize / BLOCK).min(count);
-    Some(
-        (0..n)
-            .map(|i| {
-                let (start, end) = (at(i), at(i + 1).max(at(i) + 1).min(count));
-                if start >= end || start * BLOCK >= summary.frames {
-                    return [0.0, 0.0, 0.0];
-                }
-                let mut range = [f32::INFINITY, f32::NEG_INFINITY];
-                let mut squares = 0.0f64;
-                for block in &summary.blocks[start..end] {
-                    range = [range[0].min(block[0]), range[1].max(block[1])];
-                    squares += block[2] as f64;
-                }
-                let rms = (squares / (end - start) as f64).sqrt() as f32;
-                [range[0], range[1], rms]
-            })
-            .collect(),
-    )
+    let block = |at: f64| ((at.max(0.0) / BLOCK as f64).round() as usize).min(count);
+    let (start, end) = (block(from), block(to).max(block(from) + 1).min(count));
+    if start >= end || start * BLOCK >= summary.frames {
+        return [0.0, 0.0, 0.0];
+    }
+    let mut range = [f32::INFINITY, f32::NEG_INFINITY];
+    let mut squares = 0.0f64;
+    for block in &summary.blocks[start..end] {
+        range = [range[0].min(block[0]), range[1].max(block[1])];
+        squares += block[2] as f64;
+    }
+    let rms = (squares / (end - start) as f64).sqrt() as f32;
+    [range[0], range[1], rms]
 }
 
 /// The lowest sample, the highest, and the mean of the squares of the
@@ -170,19 +195,25 @@ fn scan(data: &AudioData, from: usize, to: usize) -> [f32; 3] {
     [range[0], range[1], mean as f32]
 }
 
-/// `n` (min, max, rms) triples, each covering an equal part of the frames
-/// `from..to`: where the waveform reaches, and how loud it is there, which
-/// is what its body looks like. Frames past the end of the file are
-/// silence. A part narrower than a frame shows the frame it falls in, so
-/// zooming in past the samples still draws.
-pub(crate) fn peaks(data: &AudioData, summary: &Summary, from: f64, to: f64, n: usize) -> Vec<[f32; 3]> {
+/// A (min, max, rms) triple for each range of frames, exact to the frame:
+/// a range holds each frame that starts in it. Frames past the end of the
+/// file are silence. A range narrower than a frame shows the frame it falls
+/// in, so zooming in past the samples still draws.
+pub(crate) fn peaks_in(
+    data: &AudioData,
+    summary: &Summary,
+    ranges: impl Iterator<Item = (f64, f64)>,
+) -> Vec<[f32; 3]> {
     let frames = data.frames();
-    let step = (to - from) / n as f64;
-    let at = |i: usize| (from + step * i as f64).floor().max(0.0) as usize;
-    (0..n)
-        .map(|i| {
-            let start = at(i).min(frames);
-            let end = at(i + 1).max(start + 1).min(frames);
+    let at = |x: f64| x.max(0.0) as usize;
+    ranges
+        .map(|(a, b)| {
+            let (mut start, mut end) = (at(a.ceil()), at(b.ceil()));
+            if end <= start {
+                start = at(a);
+                end = start + 1;
+            }
+            let (start, end) = (start.min(frames), end.min(frames));
             if start >= end {
                 return [0.0, 0.0, 0.0];
             }
@@ -250,6 +281,58 @@ mod tests {
     }
 
     #[test]
+    fn zoomed_out_a_clip_that_ends_inside_a_block_is_drawn_from_the_overview_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("tone.wav");
+        let mut w = paw_engine::wav::Writer::create(&wav, 48_000, paw_engine::wav::WavFormat::Int16).unwrap();
+        for i in 0..48_000 {
+            let s = 0.5 * (i as f32 * 0.05).sin();
+            w.write(s).unwrap();
+            w.write(s).unwrap();
+        }
+        w.finish().unwrap();
+        let store = Store::new(dir.path().join("bakes"), crate::bake::store::DEFAULT_LIMIT);
+        let source = SourceHash::of_file(&wav).unwrap();
+        AudioCache::with_bakes(store.clone()).peaks(&wav, Some(source), 0.0, 1.0, 10).unwrap();
+        std::fs::remove_file(&wav).unwrap();
+        let mut cache = AudioCache::with_bakes(store);
+        let cut = [Span::whole((0.0, 0.01)), Span { from: 0.01, to: 0.0105, width: 0.01 }];
+        let drawn = cache.peaks_in(&wav, Some(source), &cut).expect("the overview alone, though the file is gone");
+        assert!(drawn.iter().all(|p| (p[1] - 0.5).abs() < 0.01), "{drawn:?}");
+        let narrow = [Span::whole((0.01, 0.0105))];
+        assert!(cache.peaks_in(&wav, Some(source), &narrow).is_err(), "a point under a block needs the samples");
+    }
+
+    /// Silence of `frames` frames with one loud frame at `at`.
+    fn click(frames: usize, at: usize) -> AudioData {
+        let mut left = vec![0.0f32; frames];
+        left[at] = 1.0;
+        AudioData { sample_rate: 48_000, channels: [left.into(), vec![0.0; frames].into()] }
+    }
+
+    #[test]
+    fn a_range_holds_the_frames_that_start_in_it() {
+        let data = click(4096, 1000);
+        let summary = Summary::new(&data);
+        let loud = |ranges: &[(f64, f64)]| -> Vec<bool> {
+            peaks_in(&data, &summary, ranges.iter().copied()).iter().map(|p| p[1] > 0.5).collect()
+        };
+        assert_eq!(loud(&[(990.7, 1000.7), (1000.7, 1010.7)]), [true, false], "the frame at 1000 starts in the first");
+        assert_eq!(loud(&[(990.0, 1000.0), (1000.0, 1010.0)]), [false, true], "a range ends before its end");
+        assert_eq!(loud(&[(1000.25, 1000.5), (999.5, 999.75)]), [true, false], "narrower than a frame: the frame it is in");
+    }
+
+    #[test]
+    fn zoomed_out_a_block_goes_to_the_range_that_holds_its_middle() {
+        let summary = Summary::new(&click(4096, 1030));
+        let loud = |ranges: &[(f64, f64)]| -> Vec<bool> {
+            ranges.iter().map(|&(a, b)| coarse(&summary, a, b)[1] > 0.5).collect()
+        };
+        assert_eq!(loud(&[(850.0, 1150.0), (1150.0, 1450.0)]), [false, true], "the block of frames 1024 to 1279");
+        assert_eq!(loud(&[(860.0, 1160.0), (1160.0, 1460.0)]), [true, false]);
+    }
+
+    #[test]
     fn the_overview_alone_draws_what_the_samples_do_when_zoomed_out() {
         let data = AudioData {
             sample_rate: 48_000,
@@ -262,17 +345,13 @@ mod tests {
             ],
         };
         let summary = Summary::new(&data);
-        let exact = peaks(&data, &summary, 0.0, 100_000.0, 50);
-        let rough = coarse(&summary, 0.0, 100_000.0, 50).unwrap();
+        let exact = peaks_in(&data, &summary, even(0.0, 100_000.0, 50));
+        let rough: Vec<[f32; 3]> = even(0.0, 100_000.0, 50).map(|(a, b)| coarse(&summary, a, b)).collect();
         for (a, b) in exact.iter().zip(&rough) {
             assert!(
                 (a[0] - b[0]).abs() < 0.05 && (a[1] - b[1]).abs() < 0.05,
                 "{a:?} {b:?}"
             );
         }
-        assert!(
-            coarse(&summary, 0.0, 1000.0, 50).is_none(),
-            "zoomed in, it needs the samples"
-        );
     }
 }

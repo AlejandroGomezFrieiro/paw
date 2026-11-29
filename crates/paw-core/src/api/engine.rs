@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use paw_engine::backend::{BackendChoice, BackendOptions, TestInput};
+use paw_engine::backend::{BackendChoice, BackendOptions, TestInput, TestSignal};
 use mlua::{Lua, Table, Value as LuaValue};
 use serde::Deserialize;
 
@@ -59,7 +59,8 @@ struct AudioUseOpts {
     rate: Option<u32>,
 }
 
-/// A sine for the null backend to use as input: `{ frequency = 440, level = -12, channels = 2 }`.
+/// What the null backend gives as input: a sine, `{ frequency = 440, level = -12, channels = 2 }`, or
+/// its own output one block later, `{ loopback = true, channels = 2 }`.
 #[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct TestInputOpts {
@@ -67,6 +68,8 @@ struct TestInputOpts {
     /// Peak level in dB.
     level: f64,
     channels: u16,
+    /// Give the output back as the input, one block later, in place of a sine.
+    loopback: bool,
 }
 
 impl Default for TestInputOpts {
@@ -75,7 +78,19 @@ impl Default for TestInputOpts {
             frequency: 440.0,
             level: -12.0,
             channels: 2,
+            loopback: false,
         }
+    }
+}
+
+impl From<TestInputOpts> for TestInput {
+    fn from(opts: TestInputOpts) -> Self {
+        let signal = if opts.loopback {
+            TestSignal::Loopback
+        } else {
+            TestSignal::Sine { frequency: opts.frequency, level: opts.level }
+        };
+        Self { signal, channels: opts.channels }
     }
 }
 
@@ -195,11 +210,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 input: opts.input.unwrap_or(true),
                 output_device: opts.output_device,
                 input_device: opts.input_device,
-                test_input: opts.test_input.map(|t| TestInput {
-                    frequency: t.frequency,
-                    level: t.level,
-                    channels: t.channels,
-                }),
+                test_input: opts.test_input.map(TestInput::from),
             };
             let mut session = sh.session.borrow_mut();
             session.set_test_ports(opts.test_midi.unwrap_or_default());

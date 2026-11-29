@@ -97,10 +97,10 @@ local record Preview
 end
 
 local previews: {integer: Preview} = {}
-local waves: {string: {types.Peak}} = {}
+local waves: Kept<{types.Peak}> = kept_store()
 local rolls: Kept<{string}> = kept_store()
 
-paw.on(kernel.changed, function() previews, waves = {}, {} end)
+paw.on(kernel.changed, function() previews, waves = {}, kept_store() end)
 
 --- ` ×2` after the name of a subproject that the song plays in more
 --- places than one; else nothing.
@@ -111,15 +111,24 @@ end
 
 -- The clips -----------------------------------------------------------------------
 
---- An audio clip's waveform as `n` { min, max, rms } across it, kept: for
---- `paw.plot.wave` and its twin in cells. Nothing for a missing file.
-local function wave_peaks(clip: Clip, n: integer): {types.Peak}
-  local key = clip.id .. ":" .. n
-  if not waves[key] then
-    local ok, peaks = pcall(api.clip_peaks, clip.id, n)
-    waves[key] = ok and peaks or {}
+--- An audio clip's waveform as `n` { min, max, rms } across a box `width`
+--- cells wide, in which the clip begins `phase` of a cell into the first
+--- cell, kept: for `paw.plot.wave` and its twin in cells. Each point is the
+--- sound that starts under it, so that the sound is under the ruler's beat
+--- (paw/axis.tl) to the point. Nothing for a missing file.
+local function wave_peaks(clip: Clip, n: integer, width: integer, phase: number, ax: Axis): {types.Peak}
+  if n < 1 or width < 1 then
+    return {}
   end
-  return waves[key]
+  local from, to = ax:beats(-phase), ax:beats(width - phase)
+  return keep(
+    waves,
+    string.format("%d:%d:%.17g:%.17g", clip.id, n, from, to),
+    function(): {types.Peak}
+      local ok, peaks = pcall(api.clip_peaks, clip.id, n, from, to)
+      return ok and peaks or {}
+    end
+  )
 end
 
 --- The peaks of `n` points across a box `width` cells wide, in which a
@@ -220,12 +229,7 @@ local function preview(
       )
     end
   else
-    -- A file that has gone missing has been reported already; draw nothing.
-    local function of(m: integer): {types.Peak}
-      local ok, peaks = pcall(api.clip_peaks, clip.id, m)
-      return ok and peaks or {}
-    end
-    out, runs = draw.waveform(aligned(of, width, width, phase, ax:cells(clip.length)), rows)
+    out, runs = draw.waveform(wave_peaks(clip, width * 2, width, phase, ax), rows, true)
   end
   previews[clip.id] = {
     width = width,
@@ -308,12 +312,8 @@ end
 --- An audio clip's waveform, the whole clip's.
 local function audio_body(box: Buf, of: Body)
   local clip = of.clip
-  local cells = of.ax:cells(clip.length)
-  local function whole(m: integer): {types.Peak}
-    return wave_peaks(clip, m)
-  end
   local function peaks(n: integer): {types.Peak}
-    return aligned(whole, n, box.width, of.phase, cells)
+    return wave_peaks(clip, n, box.width, of.phase, of.ax)
   end
   waveform(box, "arrange:wave:" .. clip.id, body_colour(of.colour, of.kind), peaks)
 end
@@ -385,11 +385,7 @@ local function take_body(box: Buf, p: roles.ClipProps)
   local ax, phase = of.ax, p.phase or 0
   if clip.kind == "audio" then
     local function whole(m: integer): {types.Peak}
-      local key = of.key .. ":" .. m
-      if not waves[key] then
-        waves[key] = paw.takes.peaks(clip, take, m)
-      end
-      return waves[key]
+      return keep(waves, of.key .. ":" .. m, function(): {types.Peak} return paw.takes.peaks(clip, take, m) end)
     end
     local cells = ax:cells(clip.length)
     local function peaks(n: integer): {types.Peak}
