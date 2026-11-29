@@ -20,17 +20,23 @@ song/
 ├── master/                 the master part, as a part folder
 ├── parts/
 │   └── Keys/               one folder for each part, with the name of the part
-│       ├── part.json      the part and its clips, without the notes, and its chain
+│       ├── part.json      the part, its chain and the order of its lanes
 │       ├── devices.json    the chain and its parameters
 │       ├── 1-synth.state   the state of a plugin, as the plugin gives it
 │       ├── 2-clap-….ara    a file of an attachment, beside the state (the ARA archive)
 │       ├── automation/volume.json
-│       ├── clips/riff.midi2
-│       ├── clips/take.edits.json  the edit list of an audio clip, if it has one
-│       ├── clips/intro.video.json   the data of a custom clip of the kind `video`
-│       ├── clips/intro.signals.json the signals of a custom clip, if it has some
-│       ├── clips/intro.sound.midi2  the sound of a custom clip, if it is MIDI
-│       └── clips/verse.lyrics.lrc   the data of a custom clip that is text
+│       ├── lanes/
+│       │   ├── Notes/      one folder for each lane, with the name of the lane
+│       │   │   ├── lane.json         its id, name, clip kind, takes and the take that plays
+│       │   │   └── takes/1/          one folder for each take, with the name of the take
+│       │   │       ├── take.json     the take and its clips, without the notes
+│       │   │       └── riff.midi2
+│       │   ├── Audio/takes/1/take.edits.json  the edit list of an audio clip, if it has one
+│       │   └── video/takes/1/
+│       │       ├── intro.video.json    the data of a custom clip of the kind `video`
+│       │       ├── intro.signals.json  the signals of a custom clip, if it has some
+│       │       └── intro.sound.midi2   the sound of a custom clip, if it is MIDI
+│       └── clips/riff.midi2  the files of the clips that wait to be cued
 ├── linked/riff.midi2       the notes of the linked clips of the link `riff`
 ├── media/take1.wav         sound files
 │   └── derived/            files that a kind of clip makes from other files
@@ -47,20 +53,40 @@ song/
 
 - The project's file is `song/project.toml`. `:e song`, `:open song`
   and `paw song` open the folder.
-- A part folder and a clip file have the name of the part and of the
-  clip. Letters, digits, `-`, `_` and `.` stay as they are, and paw changes
-  other characters to `-`. Two of the same name get `-2`, `-3`.
+- A part folder, a lane folder, a take folder and a clip file have the
+  name of the part, the lane, the take and the clip. Letters, digits, `-`,
+  `_` and `.` stay as they are, and paw changes other characters to `-`.
+  Two of the same name get `-2`, `-3`.
+- A part keeps its clips on its lanes. A lane holds clips of one kind:
+  `midi`, `audio`, `nest`, or a kind that an extension defines. Its clips
+  are in takes, and one take of each lane plays. A new part has no lane.
+  The first clip of a kind gets a lane of that kind with one take, `1`,
+  and the next clips of that kind go on its take. paw names a new lane
+  after its kind: `Notes`, `Audio`, `Subprojects`, or the name of the
+  kind. When the last clip of such a lane goes, the lane goes too, unless
+  it has another name, more takes, modifiers or data of an extension.
+- `part.json` lists the folders of its lanes in order as `"clip_lanes"`,
+  and `lane.json` lists the folders of its takes as `"takes"`, with the
+  id of the take that plays as `"active"`. paw refuses a project whose
+  take holds a clip of another kind than its lane, a lane with no take,
+  and a lane whose `"active"` is not one of its takes.
+- When the clips of a part are in another order than the lanes and takes
+  give, for example a MIDI clip, then a sound, then a MIDI clip again,
+  `part.json` keeps their order as `"clip_order"`, a list of the ids of
+  the clips.
+- The clips that wait to be cued are not on a lane: `part.json` keeps
+  them as `"cues"`, and their files are in `clips/`.
 - An automation file has the name of what it automates: `volume.json`
   or `pan.json`, or the device and the parameter, as in `1-synth-wave.json`.
 - The JSON files have their keys in alphabetical order.
-- `part.json` names each clip file by its path in the folder. It names a
+- The entry of a clip names each clip file by its path in the folder. It names a
   file outside the folder by its full path, or from the home folder as
   `~/…`.
 - Clips with the same notes, controller moves and length share one file.
-- Each clip of a link has `"link": "riff"` in `part.json`, and all the
+- Each clip of a link has `"link": "riff"` in its entry, and all the
   clips of the link name one file, `linked/riff.midi2`, wherever their
   parts are. The file holds the notes and the controller moves, and each
-  clip keeps its own start and length in `part.json`. Without its `link`,
+  clip keeps its own start and length in its entry. Without its `link`,
   a clip is a plain MIDI clip with the notes of that file. paw refuses a
   project whose linked clips have different notes. See
   [Linked clips](arrange-view.md#linked-clips).
@@ -76,7 +102,7 @@ song/
   Each place of a linked rack in a chain names the rack by its id, and
   keeps the values that it changes on its own, by keys such as `"7.mix"`
   and `"12.params.gain"`.
-- A MIDI clip with modifiers has its stack in its entry in `part.json`, as
+- A MIDI clip with modifiers has its stack in its entry in `take.json`, as
   a list in the order that paw runs it, for example
   `"modifiers": [{ "kind": "transpose", "params": { "semitones": 3 } }]`.
   An entry that is off has `"off": true`. Each entry writes its keys in
@@ -86,7 +112,7 @@ song/
   `"overrides": { "transpose": 3, "velocity": -10 }` as two entries, and
   writes `"modifiers"` when it saves. See
   [Modifiers of a clip](arrange-view.md#modifiers-of-a-clip).
-- A custom clip is a clip of a kind that an extension defines. `part.json`
+- A custom clip is a clip of a kind that an extension defines. Its entry
   keeps its kind, its version, its timeline, its offset, its media and the
   names of its files. Its data is a file of its own:
   `<clip>.<kind>.json` for a value and `<clip>.<kind>.<ext>` for text.
@@ -139,7 +165,8 @@ places in the song. In commands and in the files, a subproject is a
   has its tempo and meter (`follow` the song's, or `own`) and the list
   of its part folders in order.
 - A part folder of a subproject is the same as a part folder of the
-  song. A clip that places a subproject is a line in `part.json`, with
+  song. A clip that places a subproject is a line in the `take.json` of a
+  lane of the kind `nest`, with
   the kind `nest`, the subproject's id and what it plays: `"master"` for
   the mix, or `{ "part": id }` for one part.
 - The folders are all in `nests/`, also for a subproject inside another
@@ -178,7 +205,7 @@ places in the song. In commands and in the files, a subproject is a
 | --- | --- |
 | `:w song` | Save the project as the folder `song`. |
 | `:w song.json` | Also save the project as the folder `song`, and say so. |
-| `:w` | In the piano roll: write the file of the clip. In the device panel: write the files of the chain. Also the `part.json` and `project.toml` if they changed. Elsewhere: write all the files. |
+| `:w` | In the piano roll: write the file of the clip. In the device panel: write the files of the chain. Also the `part.json`, `lane.json`, `take.json` and `project.toml` of its part if they changed. Elsewhere: write all the files. |
 | `:wa`, `:wall` | Write all the files of the project. |
 | `:ls` | Also list the files of the project. `+` marks a file that is different from the file on the disk. |
 

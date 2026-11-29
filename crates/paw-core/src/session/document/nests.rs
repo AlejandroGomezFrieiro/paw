@@ -293,8 +293,8 @@ impl Document {
     }
 
     /// A copy of a nest's part for the nest `nest`, with the new part ids
-    /// `ids` (by old id), and new ids for its devices, lanes and clips. Its
-    /// routes to parts of the nest follow the copies.
+    /// `ids` (by old id), and new ids for its devices, lanes, clip lanes,
+    /// takes and clips. Its routes to parts of the nest follow the copies.
     fn copy_part(&mut self, t: &Part, nest: NestId, ids: &HashMap<Id, Id>) -> Part {
         let map = |id: Id| ids.get(&id).copied().unwrap_or(id);
         let mut copy = t.clone();
@@ -308,6 +308,7 @@ impl Document {
         copy.chain = t.chain.as_ref().map(|g| Arc::new(self.copy_chain(g, &t.devices, &copy.devices)));
         copy.clips = t.clips.iter().map(|c| Arc::new(Clip { id: self.new_id(), ..(**c).clone() })).collect();
         copy.cues = t.cues.iter().map(|c| Arc::new(Clip { id: self.new_id(), ..(**c).clone() })).collect();
+        copy.renew_lanes(&mut || self.new_id());
         copy.parent = t.parent.map(map);
         copy.source = None;
         copy.origin = t.source.clone().or_else(|| t.origin.clone());

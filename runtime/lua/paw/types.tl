@@ -713,6 +713,9 @@ local record types
     stretch: number
     stretch_mode: StretchMode
     stretching: boolean
+    --- The take of the part's lane that the clip is on. A cue keeps the
+    --- take of the clip that it was, and a clip of an old file has none.
+    take: integer
     timebase: Timebase
     warp: {WarpMarker}
   end
@@ -765,6 +768,24 @@ local record types
     timebase: Timebase
     --- The markers of an audio clip; the `beat` of each is not read.
     warp: {WarpMarker}
+  end
+
+  --- A row of a part that holds clips of one kind, in takes.
+  record ClipLane
+    --- The take that plays: one of `takes`.
+    active: integer
+    id: integer
+    --- The one kind of clip that the lane holds: `midi`, `audio`, `nest`,
+    --- or a kind that an extension defines.
+    kind: ClipKind
+    --- Free-form data for extensions.
+    meta: Meta
+    --- The modifiers of the lane, after the stack of each clip. Kept, not
+    --- played yet.
+    modifiers: {Modifier}
+    name: string
+    --- The versions of the lane's content, in order. Never empty.
+    takes: {Take}
   end
 
   --- A controller moving to a value at a point in a MIDI clip: a control
@@ -1053,6 +1074,9 @@ local record types
     chain_origin: string
     --- A chain read from a chain file outside the project's folder.
     chain_source: string
+    --- The rows of the part that hold its clips, one clip kind each,
+    --- with their takes.
+    clip_lanes: {ClipLane}
     clips: {integer}
     color: string
     devices: {integer}
@@ -1199,6 +1223,12 @@ local record types
     num: integer
   end
 
+  --- One version of a lane's content: the clips that name it.
+  record Take
+    id: integer
+    name: string
+  end
+
   --- A tempo change along the song.
   record TempoChange
     beat: number
@@ -1290,6 +1320,8 @@ local record types
   --- clip (`kind = "nest"`, or `nest` given) places the subproject `nest`
   --- and plays its mix, or one part with `play = { part = id }`;
   --- `offset` is then the beat of the subproject where it starts.
+  --- `lane` puts it on the playing take of that lane of the part, which
+  --- must hold clips of its kind.
   record ClipOptions
     kind: ClipKind
     name: string
@@ -1314,6 +1346,7 @@ local record types
     loop_length: number
     loop_start: number
     cue: boolean
+    lane: integer
     modifiers: {Modifier}
     version: integer
     timeline: Timeline

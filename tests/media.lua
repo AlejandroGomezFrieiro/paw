@@ -557,7 +557,7 @@ test(
     local dir = T.scratch .. "/edits-song"
     paw.project.save(dir)
     local name = clip.name
-    local list = api.json_decode(T.read_file(dir .. "/parts/Take/clips/" .. name .. ".edits.json"))
+    local list = api.json_decode(T.read_file(dir .. "/parts/Take/lanes/Audio/takes/1/" .. name .. ".edits.json"))
     eq(#list .. " " .. list[1].kind .. " " .. list[2].kind, "2 gain pencil", "the clip's file holds its edit list")
     -- Without the cache, it is made again.
     os.execute("rm -rf '" .. store .. "' '" .. bakes .. "'")

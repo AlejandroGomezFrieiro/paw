@@ -306,6 +306,7 @@ impl Session {
         }
         p.parts.retain(|t| t.nest != Some(b.nest));
         p.nests.remove(&b.nest);
+        self.doc.fit_candidate(&mut p);
         p.validate()?;
         self.doc.edit(|project| {
             *project = p;

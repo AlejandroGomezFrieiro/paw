@@ -333,7 +333,7 @@ mod tests {
             "nests/Bridge/meta.json",
             "nests/Bridge/master/part.json",
             "nests/Bridge/parts/Keys/part.json",
-            "nests/Bridge/parts/Keys/clips/riff.midi2",
+            "nests/Bridge/parts/Keys/lanes/Notes/takes/1/riff.midi2",
             "nests/Bridge/parts/Strings/part.json",
         ] {
             assert!(dir.join(file).is_file(), "{file} is written");
@@ -355,14 +355,14 @@ mod tests {
         save(&p, &dir);
         assert!(!dir.join("nests/Bridge").exists());
         assert!(dir.join("unused/nests/Bridge/nest.toml").is_file());
-        assert!(dir.join("unused/nests/Bridge/parts/Keys/clips/riff.midi2").is_file());
+        assert!(dir.join("unused/nests/Bridge/parts/Keys/lanes/Notes/takes/1/riff.midi2").is_file());
         assert!(!read(&Home::default(), &dir).expect("read").project.nests.contains_key(&NestId(10)));
         // Another unused nest of the same name keeps the first where it is.
         let mut other = song(40);
         other.part_mut(1).expect("Ballad").clips = Default::default();
         add_nest(&mut other, 40, "Bridge", Vec::new());
         save(&other, &dir);
-        assert!(dir.join("unused/nests/Bridge/parts/Keys/clips/riff.midi2").is_file());
+        assert!(dir.join("unused/nests/Bridge/parts/Keys/lanes/Notes/takes/1/riff.midi2").is_file());
         assert_eq!(id_in(&dir.join("unused/nests/Bridge")), Some(10));
         assert_eq!(id_in(&dir.join("unused/nests/Bridge-2")), Some(40));
         let _ = std::fs::remove_dir_all(&dir);
@@ -404,6 +404,28 @@ mod tests {
         save(&changed, &lib);
         let again = read(&Home::default(), &dir).expect("read again").project;
         assert_eq!(again.part(113).map(|t| t.name.as_str()), Some("Piano"));
+        for d in [lib, dir] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn a_song_whose_lanes_have_the_ids_of_its_subproject_folders_lanes_opens_again() {
+        let (lib, dir) = (scratch("same-lib"), scratch("same-song"));
+        save(&ballad(), &lib);
+        let sub = read(&Home::default(), &lib).expect("the folder").project;
+        let keys = sub.part(12).expect("Keys");
+        let (lane, take) = (keys.clip_lanes[0].id, keys.clip_lanes[0].active);
+        let mut p = song(100);
+        p.fit_lanes(None, &mut lane.get());
+        assert_eq!((p.parts[0].clip_lanes[0].id, p.parts[0].clip_lanes[0].active), (lane, take), "the same ids");
+        p.adopt(sub, NestId(100), "Lib", &lib);
+        p.validate().expect("a valid song");
+        save(&p, &dir);
+        let back = read(&Home::default(), &dir).expect("the song opens");
+        back.project.validate().expect("valid when read back");
+        let keys = back.project.part(113).expect("Keys from the folder");
+        assert_eq!(keys.clips[0].take, Some(keys.clip_lanes[0].active));
         for d in [lib, dir] {
             let _ = std::fs::remove_dir_all(&d);
         }

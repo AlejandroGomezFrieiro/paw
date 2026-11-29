@@ -275,6 +275,7 @@ impl Session {
         }
         p.parts.extend(made);
         p.nests.insert(id, Arc::new(nest));
+        self.doc.fit_candidate(&mut p);
         p.validate()?;
         self.doc.edit(|project| {
             *project = p;
@@ -556,6 +557,7 @@ impl Session {
         list.extend(made);
         p.parts = list;
         p.nests.insert(id, Arc::new(nest));
+        self.doc.fit_candidate(&mut p);
         p.validate()?;
         self.doc.edit(|project| {
             *project = p;

@@ -26,6 +26,9 @@ mod clips;
 pub mod chain;
 mod custom;
 pub mod ids;
+pub(crate) use ids::{LaneId, TakeId};
+mod lanes;
+pub(crate) mod walk;
 /// The kinds core lives in `paw-types`, so that the model and other
 /// crates that build for wasm32 share it.
 pub use paw_types::kinds;
@@ -48,6 +51,8 @@ pub(crate) use custom::{
 };
 pub(crate) use nest::{MAX_DEPTH, Nest, NestId, NestMeter, NestPlay, NestTempo, Route, Standalone, check_nest};
 pub(crate) use chain::Chain;
+pub(crate) use lanes::ClipLane;
+pub(crate) use walk::{IdField, IdKind};
 pub(crate) use links::Links;
 pub(crate) use notes::Notes;
 pub(crate) use modifiers::{Modifier, Stack};
@@ -171,8 +176,14 @@ pub struct Part {
     /// the mix hold it.
     #[serde(rename = "graph", default, skip_serializing_if = "Option::is_none")]
     pub(crate) chain: Option<Arc<Chain>>,
+    /// The clips of every take of every lane in `clip_lanes`; each names
+    /// its take (`Clip::take`).
     pub clips: Clips,
-    /// At most one lane per target.
+    /// The rows of the part that hold its clips, one clip kind each, in
+    /// order (`model/lanes.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) clip_lanes: Vec<Arc<ClipLane>>,
+    /// The automation lanes: at most one lane per target.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) lanes: Vec<Arc<Lane>>,
     pub color: Option<String>,
@@ -381,6 +392,7 @@ impl Part {
             devices: Vec::new(),
             chain: None,
             clips: Clips::new(),
+            clip_lanes: Vec::new(),
             lanes: Vec::new(),
             color: None,
             meta: Map::new(),
@@ -409,7 +421,7 @@ impl Part {
         fn same_arcs<T>(a: &[Arc<T>], b: &[Arc<T>]) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Arc::ptr_eq(x, y))
         }
-        let checks: [(&'static str, bool); 29] = [
+        let checks: [(&'static str, bool); 30] = [
             ("name", self.name == before.name),
             ("volume", self.volume == before.volume),
             ("pan", self.pan == before.pan),
@@ -421,6 +433,7 @@ impl Part {
             ("devices", same_arcs(&self.devices, &before.devices)),
             ("graph", self.chain == before.chain),
             ("clips", self.clips.same(&before.clips)),
+            ("clip_lanes", same_arcs(&self.clip_lanes, &before.clip_lanes)),
             ("lanes", same_arcs(&self.lanes, &before.lanes)),
             ("color", self.color == before.color),
             ("meta", self.meta == before.meta),
@@ -653,6 +666,12 @@ pub struct Clip {
     /// as two entries.
     #[serde(default, rename = "modifiers", alias = "overrides", skip_serializing_if = "Stack::is_empty")]
     pub stack: Stack,
+    /// The take of the part's lane that the clip is on (`model/lanes.rs`).
+    /// `None` in a clip of an old undo file or project file, and in a new
+    /// clip until the edit that made it ends: the fit then puts it on a
+    /// lane. A cue keeps the take of the clip that it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub take: Option<TakeId>,
 }
 
 /// What an audio clip keeps when the tempo changes. Either way it keeps its
@@ -684,6 +703,38 @@ pub struct WarpMarker {
 }
 
 impl Clip {
+    /// A clip with the id `id` and the content `content`, at beat 0, of no
+    /// length, on no take yet. Other fields take their defaults: a caller
+    /// sets them with `Clip { start, length, ..Clip::new(id, content) }`.
+    pub fn new(id: Id, content: ClipContent) -> Self {
+        Self {
+            id,
+            name: String::new(),
+            start: 0.0,
+            length: 0.0,
+            muted: false,
+            content,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            timebase: None,
+            stretch: Factor::default(),
+            pitch: 0.0,
+            stretch_mode: StretchMode::default(),
+            source_tempo: None,
+            warp: Vec::new(),
+            formants: false,
+            looped: false,
+            loop_length: None,
+            loop_start: 0.0,
+            meta: Map::new(),
+            source: None,
+            origin: None,
+            link: None,
+            stack: Stack::default(),
+            take: None,
+        }
+    }
+
     /// The stamp of a MIDI clip's notes ([`Notes::stamp`]); `None` for audio.
     pub fn stamp(&self) -> Option<u64> {
         match &self.content {
@@ -743,6 +794,19 @@ pub enum ClipContent {
 }
 
 impl ClipContent {
+    /// The kind of the clip, as a lane names the kind of its clips.
+    pub fn kind_id(&self) -> KindId<kinds::ClipFamily> {
+        static BUILT_IN: std::sync::LazyLock<[KindId<kinds::ClipFamily>; 3]> = std::sync::LazyLock::new(|| {
+            ["midi", "audio", "nest"].map(|k| k.parse().expect("a built-in clip kind is a word"))
+        });
+        match self {
+            ClipContent::Midi { .. } => BUILT_IN[0].clone(),
+            ClipContent::Audio { .. } => BUILT_IN[1].clone(),
+            ClipContent::Custom(custom) => custom.kind.clone(),
+            ClipContent::Nest { .. } => BUILT_IN[2].clone(),
+        }
+    }
+
     /// `midi`, `audio`, or the name of a custom clip's kind.
     pub fn kind(&self) -> &str {
         match self {
@@ -1609,23 +1673,9 @@ impl Project {
 
     /// The largest id in use.
     pub(crate) fn max_id(&self) -> Id {
-        self.all_parts()
-            .flat_map(|t| {
-                std::iter::once(t.id)
-                    .chain(t.devices.iter().map(|d| d.id))
-                    .chain(t.clips.iter().map(|c| c.id))
-                    .chain(t.cues.iter().map(|c| c.id))
-                    .chain(t.lanes.iter().map(|l| l.id))
-                    .chain(t.chain.iter().flat_map(|g| g.root.ids().into_iter().map(ids::NodeId::get)))
-            })
-            .chain(self.nests.keys().map(|n| n.0))
-            .chain(self.racks.iter().flat_map(|r| {
-                std::iter::once(r.id.get())
-                    .chain(r.split.ids().into_iter().map(ids::NodeId::get))
-                    .chain(r.devices.iter().map(|d| d.id))
-            }))
-            .max()
-            .unwrap_or(0)
+        let mut max = 0;
+        self.ids(&mut |_, id| max = max.max(id));
+        max
     }
 
     /// The tempo map, for converting between beats, seconds and bars.
@@ -1814,6 +1864,7 @@ impl Project {
             self.all_parts().map(|t| (t.id, &**t)).collect();
         for t in self.all_parts() {
             check_part(t, &parts)?;
+            t.check_lanes()?;
         }
         self.check_routing_loops(&parts)?;
         self.check_links()?;
@@ -1857,23 +1908,20 @@ impl Project {
             bail!("the master part must have id {MASTER_ID} and no output or sends");
         }
         let mut ids = std::collections::HashSet::new();
-        let mut unique = |id: Id| -> anyhow::Result<()> {
-            if !ids.insert(id) {
-                bail!("id {id} is used twice");
-            }
-            Ok(())
-        };
+        let mut twice = None;
         for t in self.all_parts() {
-            unique(t.id)?;
-            for d in &t.devices {
-                unique(d.id)?;
-            }
-            for c in t.clips.iter().chain(&t.cues) {
-                unique(c.id)?;
-            }
-            for l in &t.lanes {
-                unique(l.id)?;
-            }
+            t.ids(&mut |field, id| {
+                if !field.own {
+                    return;
+                }
+                let lane_on_nest = matches!(field.kind, IdKind::ClipLane | IdKind::Take) && self.nests.contains_key(&NestId(id));
+                if !ids.insert(id) || lane_on_nest {
+                    twice.get_or_insert(id);
+                }
+            });
+        }
+        if let Some(id) = twice {
+            bail!("id {id} is used twice");
         }
         Ok(())
     }
