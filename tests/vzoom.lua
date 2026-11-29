@@ -150,7 +150,9 @@ test("z+ is no change to repeat: . after it repeats the edit before it", functio
   keys("z+")
   keys(".")
   local left = 0
-  for _ in pairs(heights()) do left = left + 1 end
+  for _ in pairs(heights()) do
+    left = left + 1
+  end
   eq(left, #ids - 2, "dd then . removed two parts, z+ in between")
 end)
 
