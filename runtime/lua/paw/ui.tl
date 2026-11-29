@@ -295,6 +295,7 @@ local record M
   --- and the one it took over from comes back. Does nothing when the
   --- calling extension holds no grabber.
   release_keys: function()
+  prompt: function(): contracts.PromptState
   --- The floating view, if one is open.
   float: contracts.Float
   --- The float that `paw.ui.hover` shows next to the cursor, if one is
@@ -382,10 +383,18 @@ M.views = registry.new("views", "views", {
 
 local installing = false
 
+local displaced: function(key: string, pasted?: boolean)
+
 local grabbers: registry.Registry<function(key: string, pasted?: boolean)> = registry.new("key grabbers", "key grabbers", {
   changed = function(_: string, grabber: function(key: string, pasted?: boolean), old: function(key: string, pasted?: boolean))
-    if installing or M.grabber == old then
+    if installing then
       M.grabber = grabber
+    elseif M.grabber == old then
+      local prompt_back = grabber == nil and displaced ~= nil and M.prompt() ~= nil
+      M.grabber = prompt_back and displaced or grabber
+    end
+    if grabber == nil then
+      displaced = nil
     end
   end,
 })
@@ -396,13 +405,18 @@ local grabbers: registry.Registry<function(key: string, pasted?: boolean)> = reg
 --- before comes back then. A second call by the same extension replaces its
 --- grabber.
 function M.grab_keys(grabber: function(key: string, pasted?: boolean))
+  if grabbers:entries()["keys"] == nil then
+    displaced = M.grabber
+  end
   installing = true
   grabbers:put("keys", grabber)
   installing = false
 end
 
 --- Give the keys back that the calling extension took with `grab_keys`.
---- The grabber that it took over from comes back. If another extension
+--- The grabber that it took over from comes back. When the extension took
+--- the keys from a prompt, the prompt has them again if it is still open.
+--- If another extension
 --- took the keys after it, that extension keeps them, and the grabber of
 --- the caller goes from under it. Does nothing when the calling extension
 --- holds no grabber.

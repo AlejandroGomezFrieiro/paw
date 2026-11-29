@@ -887,22 +887,59 @@ test("a grab after the core cleared the grabber installs the new one", function(
   eq(_G.FIRST, "a", "and the first has no more")
 end)
 
-test("a grab while a prompt is open takes the keys, and the unload gives them back", function()
-  taking("grab_over", "paw.command('grab_over.take', function() paw.ui.grab_keys(function(key) OVER = key end) end)")
+local function over(name)
+  taking(
+    name,
+    "paw.command('"
+      .. name
+      .. ".take', function() paw.ui.grab_keys(function(key) OVER = key end) end)\n"
+      .. "paw.command('"
+      .. name
+      .. ".release', function() paw.ui.release_keys() end)\n"
+      .. "paw.command('"
+      .. name
+      .. ".ran', function() RAN = true end)"
+  )
   T.after(function()
-    _G.OVER = nil
-    paw.ext.unload("grab_over")
+    _G.OVER, _G.RAN = nil, nil
     if paw.ui.prompt() then require("paw.views.cmdline").detach() end
     paw.ui.grabber = nil
     paw.keymap.set_mode("n")
   end)
   T.start()
+end
+
+test("a grab while a prompt is open takes the keys, and the release gives them back to the prompt", function()
+  over("grab_over")
   T.keys(":")
   eq(paw.ui.prompt() ~= nil, true, "the prompt is open")
   paw.commands.exec("grab_over.take")
   T.keys("w")
   eq(_G.OVER, "w", "the extension has the key")
   eq(paw.ui.prompt().before, "", "the prompt has none")
+  paw.commands.exec("grab_over.release")
+  T.keys("grab_over.ran<CR>")
+  eq(_G.RAN, true, "after the release the prompt takes the line and runs it")
+end)
+
+test("the unload of the extension gives the keys back to the prompt that it took them from", function()
+  over("grab_unload")
+  T.keys(":")
+  paw.commands.exec("grab_unload.take")
+  paw.ext.unload("grab_unload")
+  T.keys("zz")
+  eq(paw.ui.prompt().before, "zz", "the prompt has the keys again")
+end)
+
+test("a prompt that closed while the extension held the keys is not given back", function()
+  over("grab_closed")
+  T.keys(":")
+  paw.commands.exec("grab_closed.take")
+  require("paw.views.cmdline").detach()
+  paw.commands.exec("grab_closed.take")
+  paw.commands.exec("grab_closed.release")
+  eq(paw.ui.prompt(), nil, "no prompt")
+  eq(paw.ui.grabber, nil, "and no grabber is left for it")
 end)
 
 test("release_keys under the grabber of another extension keeps the keys with that extension", function()

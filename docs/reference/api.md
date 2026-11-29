@@ -2573,7 +2573,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.ui.prompt()`: The prompt that is open (`paw.ui.input`, or the command line), for a view that draws its own: what it asks, the text before and after the caret, its candidates and its preview. Nil when no prompt is open.
 - `paw.ui.recolour()`: Set each group again. Call it after `paw.opt.termcolors` changes.
 - `paw.ui.redraw`: the same as `paw.api.ui_redraw`.
-- `paw.ui.release_keys()`: Give the keys back that the calling extension took with `grab_keys`. The grabber that it took over from comes back. If another extension took the keys after it, that extension keeps them, and the grabber of the caller goes from under it. Does nothing when the calling extension holds no grabber.
+- `paw.ui.release_keys()`: Give the keys back that the calling extension took with `grab_keys`. The grabber that it took over from comes back. When the extension took the keys from a prompt, the prompt has them again if it is still open. If another extension took the keys after it, that extension keeps them, and the grabber of the caller goes from under it. Does nothing when the calling extension holds no grabber.
 - `paw.ui.render(buf)`: Draw the whole screen. Called by the kernel.
 - `paw.ui.render_live(buf)`: Draw the live parts of the screen again, on the frame drawn last. Called by the kernel (`paw.api.ui_redraw_live`). False when the screen must be drawn whole instead.
 - `paw.ui.render_scene(name, w, h, cell, win)`: Draw one view alone as a scene for a graphical frontend (see crates/paw-scene). The scene is `w` by `h` units (fractions are permitted). `cell` is the cell `{ w, h }` of the frontend in pixels, and `win` is the window of the layout that it shows in, if any.

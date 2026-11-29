@@ -10435,7 +10435,9 @@ function paw.ui.recolour() end
 paw.ui.redraw = paw.api.ui_redraw
 
 --- Give the keys back that the calling extension took with `grab_keys`.
---- The grabber that it took over from comes back. If another extension
+--- The grabber that it took over from comes back. When the extension took
+--- the keys from a prompt, the prompt has them again if it is still open.
+--- If another extension
 --- took the keys after it, that extension keeps them, and the grabber of
 --- the caller goes from under it. Does nothing when the calling extension
 --- holds no grabber.
