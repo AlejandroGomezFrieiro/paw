@@ -1,0 +1,18 @@
+{
+  "clips": [
+    {
+      "content": {
+        "file": "parts/Lead/lanes/Notes/takes/1/Lead.midi2",
+        "kind": "midi"
+      },
+      "id": 37,
+      "length": 8.0,
+      "meta": {},
+      "muted": false,
+      "name": "Lead",
+      "start": 0.0
+    }
+  ],
+  "id": 39,
+  "name": "1"
+}

@@ -1,0 +1,12 @@
+[
+  {
+    "bypass": false,
+    "id": 112,
+    "kind": "compressor",
+    "meta": {},
+    "params": {
+      "ratio": 3.0,
+      "threshold": -18.0
+    }
+  }
+]

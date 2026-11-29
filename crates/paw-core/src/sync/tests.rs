@@ -966,7 +966,7 @@ fn the_return_row_mixes_the_subproject() {
     let loud = with_nest(vec![row(&[32.0], 8.0, false)], 8.0, &phrase(), instrument(false));
     let full = played_from(&loud, 31.5);
     let mut half = loud.clone();
-    Arc::make_mut(half.parts.iter_mut().find(|t| t.id == 1).unwrap()).volume = 20.0 * 0.5f64.log10();
+    Arc::make_mut(half.parts.iter_mut().find(|t| t.id == 1).unwrap()).set_volume(20.0 * 0.5f64.log10());
     let quiet = played_from(&half, 31.5);
     assert!((peak(&quiet) / peak(&full) - 0.5).abs() < 1e-3, "-6 dB on the row halves it");
     // A send of the row to a song part with a reverb.
@@ -1103,14 +1103,14 @@ fn null_saved_and_loaded() -> Project {
 /// The mix with the delay of Keys bypassed.
 fn null_bypassed() -> Project {
     let mut p = null_mix();
-    Arc::make_mut(&mut p.part_mut(1).unwrap().devices[1]).bypass = true;
+    Arc::make_mut(&mut p.part_mut(1).unwrap().devices_mut()[1]).bypass = true;
     p
 }
 
 /// The mix with no delay on Keys.
 fn null_without_delay() -> Project {
     let mut p = null_mix();
-    p.part_mut(1).unwrap().devices.remove(1);
+    p.part_mut(1).unwrap().devices_mut().remove(1);
     p
 }
 
@@ -1149,7 +1149,7 @@ fn null_chained(kind: &str, rest: usize) -> Project {
         { "device": 2 },
         { "split": { "id": 52, "kind": kind, "name": "Inner", "branches": branches } },
     ] }] } });
-    p.part_mut(1).unwrap().chain = Some(Arc::new(serde_json::from_value(chain).unwrap()));
+    *p.part_mut(1).unwrap().chain_mut() = Some(Arc::new(serde_json::from_value(chain).unwrap()));
     p
 }
 
@@ -1280,7 +1280,7 @@ fn a_part_is_as_late_as_the_slowest_path_of_its_chain() {
             { "id": 54, "nodes": [{ "device": 3 }] },
         ] } },
     ] }] } });
-    layered.part_mut(1).unwrap().chain = Some(Arc::new(serde_json::from_value(chain).unwrap()));
+    *layered.part_mut(1).unwrap().chain_mut() = Some(Arc::new(serde_json::from_value(chain).unwrap()));
     let one = compiles(&[&series]).0.latency() / 2;
     assert!(one > 0, "a limiter looks ahead");
     assert_eq!(compiles(&[&layered]).0.latency(), one, "two limiters side by side");

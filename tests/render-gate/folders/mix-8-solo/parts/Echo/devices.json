@@ -1,0 +1,13 @@
+[
+  {
+    "bypass": false,
+    "id": 180,
+    "kind": "delay",
+    "meta": {},
+    "params": {
+      "feedback": 0.30000001192092896,
+      "mix": 1.0,
+      "time": 250.0
+    }
+  }
+]

@@ -1,0 +1,18 @@
+{
+  "clips": [
+    {
+      "content": {
+        "file": "parts/Snare/lanes/Notes/takes/1/Snare.midi2",
+        "kind": "midi"
+      },
+      "id": 8,
+      "length": 8.0,
+      "meta": {},
+      "muted": false,
+      "name": "Snare",
+      "start": 0.0
+    }
+  ],
+  "id": 10,
+  "name": "1"
+}

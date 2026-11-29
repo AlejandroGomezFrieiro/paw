@@ -201,7 +201,7 @@ test("an audio clip's waveform is a strip under its cells, of the whole clip, ke
   eq(screen("loop", 4), cells, "graphics off draws the same cells")
 end)
 
-test("the piano roll's controller strip is a strip under its cells, the moves marked", function()
+test("the piano roll's lane of a controller is a strip under its cells, the moves marked", function()
   fresh()
   local roll = paw.ui.views:get("pianoroll")
   local t = paw.add_part({ name = "keys" })
@@ -215,13 +215,10 @@ test("the piano roll's controller strip is a strip under its cells, the moves ma
   roll:edit(clip)
   roll.top, roll.scroll = 72, 0
   roll:set(60, 0)
-  local strip_view = require("paw.views.pianoroll_strip")
-  strip_view.show("bend")
-  T.after(function() strip_view.show(nil) end)
   local cells = screen("pianoroll", 30)
   pictures()
   api.ui_snapshot(W, H)
-  local s = strip("pianoroll:strip")
+  local s = strip("pianoroll:strip:bend")
   eq(s ~= nil and s.under, true, "a strip under the controller's cells")
   local ops = ops_of(s)
   eq(count(ops, "p") >= 1, true, "the value held, as a line")

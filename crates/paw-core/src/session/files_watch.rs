@@ -515,8 +515,8 @@ fn keep_same(old: &Project, new: &mut Project) {
             continue;
         }
         let t = Arc::make_mut(part);
-        for d in &mut t.devices {
-            if let Some(o) = was.devices.iter().find(|o| o.id == d.id)
+        for d in t.devices_mut() {
+            if let Some(o) = was.devices().iter().find(|o| o.id == d.id)
                 && same(&**o, &**d)
             {
                 *d = Arc::clone(o);

@@ -270,14 +270,14 @@ impl Session {
         let mut peaks = HashMap::new();
         let mut time = HashMap::new();
         let mut loudness = HashMap::new();
-        for device in &part.devices {
+        for device in part.devices() {
             if let Some(slot) = map.device_slots().get(&device.id) {
                 peaks.insert(device.id, shared.device_peak(*slot));
                 time.insert(device.id, shared.device_time(*slot));
                 loudness.insert(device.id, shared.device_loudness(*slot));
             }
         }
-        if let Some(chain) = &part.chain {
+        if let Some(chain) = &part.chain() {
             chain.root.each_split(&mut |split| {
                 for id in std::iter::once(split.id).chain(split.branches.iter().map(|b| b.id)) {
                     if let Some((l, r)) = map.chain_peak(part.id, id.get()) {

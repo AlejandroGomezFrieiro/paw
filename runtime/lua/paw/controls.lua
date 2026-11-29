@@ -1,9 +1,9 @@
--- Controller moves of a MIDI clip, one at a time: the moves of the strip
+-- Controller moves of a MIDI clip, one at a time: the moves of a lane
 -- under the piano roll chosen, moved and taken away with the pointer, and
 -- drawn as a straight line; and every note and move of a clip as the rows
 -- of a list (the event list), each cell changed in place.
 --
--- The strip shows one kind of move: `kind` is "bend", "pressure" or "cc"
+-- A lane shows one kind of move: `kind` is "bend", "pressure" or "cc"
 -- with `number`, moves of the whole channel (not those of one note).
 -- Heights in it are fractions, 0 at the bottom; the wheel rests in the
 -- middle.
@@ -49,16 +49,16 @@ local function choose(clip, places)
   api.ui_redraw()
 end
 
---- True if a move is of the kind of the strip.
+--- True if a move is of the kind of the lane.
 --- @type function(control: types.Control, kind: string, number: integer): boolean
 function M.is(control, kind, number)
   return control.type == kind and control.key == nil and (kind ~= "cc" or control.number == number)
 end
 
---- A move's value as a height in the strip, and a height as a value.
+--- A move's value as a height in the lane, and a height as a value.
 --- @type function(kind: string, value: number): number
 function M.fraction(kind, value) return kind == "bend" and (value + 1) / 2 or value end
---- A height in the strip, from 0 to 1, as a move's value.
+--- A height in the lane, from 0 to 1, as a move's value.
 function M.value(kind, fraction)
   fraction = util.clamp(fraction, 0, 1)
   return kind == "bend" and fraction * 2 - 1 or fraction
@@ -111,7 +111,7 @@ function M.select(clip, place, mode)
   choose(clip, out)
 end
 
---- Choose the moves of the strip's kind that a box touches: from `beat0`
+--- Choose the moves of the lane's kind that a box touches: from `beat0`
 --- to `beat1` and from height `low` to `high`, in any order. `mode` as for
 --- `select`. Returns how many are chosen.
 function M.select_box(clip, kind, number, beat0, low, beat1, high, mode)
@@ -155,8 +155,8 @@ end
 function M.clear(clip) choose(clip, {}) end
 
 --- Move the selected moves `dbeat` later and `dfraction` of the height of
---- the strip up. The first move goes onto the grid unless `free`. The other
---- moves keep their distance from it. No move leaves the clip or the strip.
+--- the lane up. The first move goes onto the grid unless `free`. The other
+--- moves keep their distance from it. No move leaves the clip or the lane.
 function M.move(clip, dbeat, dfraction, free)
   local places = M.chosen(clip)
   if #places == 0 then return 0 end
@@ -197,7 +197,7 @@ function M.remove(clip)
   return #places
 end
 
---- Draw a straight line of moves of the kind of the strip, from `beat0` at
+--- Draw a straight line of moves of the kind of the lane, from `beat0` at
 --- height `f0` to `beat1` at `f1`. It replaces the moves of that kind
 --- between them, with one move on each step of the grid (each 32nd of a
 --- beat when `free`), with the two ends. The new moves are then selected.

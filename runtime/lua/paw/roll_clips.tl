@@ -180,13 +180,35 @@ local function shown(): {integer: boolean}
   return set
 end
 
+local project_field = api.project_get as function(key: string): integer
+
+--- The clips that `midi` read since the count of the project's edits was
+--- `edits` (false for a clip that is not there). A read of a clip scans
+--- all its moves, and one frame of the roll asks for each clip many times.
+local record Read
+  edits: integer
+  clips: {integer: types.Clip | boolean}
+end
+local read: Read = {clips = {}}
+
+events.on(kernel.project_loaded, function() read = {clips = {}} end)
+
 --- The clip `id` if it is a MIDI clip that is there, else nil.
 local function midi(id: integer): types.Clip
   if not id then
     return nil
   end
-  local ok, c = pcall(api.clip_get, id) as (boolean, types.Clip)
-  return ok and c.kind == "midi" and c or nil
+  local edits = project_field("edits")
+  if read.edits ~= edits then
+    read = {edits = edits, clips = {}}
+  end
+  local c = read.clips[id]
+  if c == nil then
+    local ok, got = pcall(api.clip_get, id) as (boolean, types.Clip)
+    c = ok and got.kind == "midi" and got or false
+    read.clips[id] = c
+  end
+  return c ~= false and c as types.Clip or nil
 end
 
 --- The id of the active clip, or nil with no clip open.

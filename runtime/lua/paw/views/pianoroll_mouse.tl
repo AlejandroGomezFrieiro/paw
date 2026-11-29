@@ -26,6 +26,7 @@ local menus = require("paw.mouse_menus")
 local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local strip = require("paw.views.pianoroll_strip")
+local type lanes = require("paw.editor.lanes")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 local type Roll = require("paw.views.pianoroll")
@@ -125,12 +126,14 @@ local record Note
 end
 
 --- What a press is on, from the hit region it found: `area` "ruler",
---- "keys", "grid", "velocity" or "tool", the column of the roll, the beat
+--- "keys", "grid", "lane" or "tool", the column of the roll, the beat
 --- and the pitch there, and on a note the note (its start in the roll's
 --- beats), the clip it is in (`owner`) with its place there, and the part
---- pressed ("start", "end" or "body").
+--- pressed ("start", "end" or "body"). On a lane, its place among the
+--- lanes that show (`lane`).
 local record Hit
   area: string
+  lane: integer
   tx: number
   beat: number
   pitch: integer
@@ -148,6 +151,9 @@ local function hit_of(self: PianoRoll, e: MouseEvent): Hit
     out.pitch = pitch_at_rank(self, e.at.y)
   elseif a.kind == "keys" or a.kind == "grid" then
     out.pitch = pitch_of(self, e.y)
+  end
+  if a.kind == "lane" then
+    out.lane = (a as lanes.Hit).lane
   end
   if a.kind ~= "note" then
     return out
@@ -438,15 +444,15 @@ end
 
 --- The velocity strip: what is drawn over it sets how hard the notes
 --- under the stroke are played (only the chosen, if any are).
-local function press_velocity(self: PianoRoll, e: MouseEvent, clip: objects.Clip)
+local function press_velocity(self: PianoRoll, e: MouseEvent, clip: objects.Clip, placed: lanes.Placed)
   local g = self.geometry
-  local top = g.head + g.lines
+  local top, rows = g.head + g.lines + placed.top, placed.rows
   -- A terminal's cell at its middle, a window's pointer where it is.
   local half = e.fine and 0 or 0.5
   local ax = axis_of(self)
   local reach = ax:beats(0.5)
   local function point(x: number, y: number): {number, number}
-    return {ax:beat_of(x - g.keys + half), util.clamp(1 - (y - top + half) / g.vel, 0, 1)}
+    return {ax:beat_of(x - g.keys + half), util.clamp(1 - (y - top + half) / rows, 0, 1)}
   end
   local stroke = {point(e.x, e.y)}
   mouse.grab(
@@ -515,17 +521,18 @@ local hints = {
   ruler = "click moves the playhead",
 }
 
-local function hover(h: Hit, clip: objects.Clip)
+local function hover(self: PianoRoll, h: Hit, clip: objects.Clip)
   local text: string
   if h.area == "grid" then
     local at = music.name(h.pitch) .. "  " .. paw.time.format(clip.start + math.max(0, h.beat))
     text = h.note and (say(h.note, clip) .. " · " .. hints.note) or (at .. " · " .. hints.grid)
   elseif h.area == "keys" then
     text = music.name(h.pitch) .. " · " .. hints.keys
-  elseif h.area == "velocity" then
-    text = h.tx < 0 and "click to choose what the strip shows: velocity or a controller"
-      or strip.shown().kind and hints.controller
-      or hints.velocity
+  elseif h.area == "lane" then
+    local placed = self.geometry.lanes[h.lane]
+    text = h.tx < 0 and "click to choose what the lane shows: velocity, a controller, the takes"
+      or (placed and placed.lane.kind == "velocity") and hints.velocity
+      or hints.controller
   elseif h.area == "ruler" then
     text = hints.ruler
   end
@@ -570,7 +577,7 @@ local function pointer(self: PianoRoll, e: MouseEvent): boolean
   end
   local h = hit_of(self, e)
   if e.kind == "move" then
-    return hover(h, clip)
+    return hover(self, h, clip)
   end
   if mouse.wheel(e) then
     return wheel(self, e, h)
@@ -590,12 +597,13 @@ local function pointer(self: PianoRoll, e: MouseEvent): boolean
   if h.area == "keys" then
     return press_keys(self, e, h, clip)
   end
-  if h.area == "velocity" then
-    if strip.press(self, e, clip) then
+  if h.area == "lane" then
+    local placed = self.geometry.lanes[h.lane]
+    if not placed or strip.press(self, e, clip, placed) then
       return
     end
     if h.tx >= 0 and e.button == "left" then
-      press_velocity(self, e, clip)
+      press_velocity(self, e, clip, placed)
     end
     return
   end
@@ -728,7 +736,7 @@ view.gestures = {
   keys = pointer as Gesture,
   grid = pointer as Gesture,
   note = pointer as Gesture,
-  velocity = pointer as Gesture,
+  lane = pointer as Gesture,
   tool = tool as Gesture,
   act = chip as Gesture,
   scrollbar = scrollbar as Gesture,

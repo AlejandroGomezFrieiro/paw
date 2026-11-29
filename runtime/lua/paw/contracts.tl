@@ -542,6 +542,43 @@ local record contracts
     part: function(): integer
   end
 
+  --- A curve that a view shows in one of its lanes, as the curve editor
+  --- edits it (paw/views/curve.lua): an id of its own, the address of the
+  --- curve (`paw.curves`), and the state of the editor. The state reads
+  --- and writes the time of the view: `beat` the cursor, `left` and `zoom`
+  --- the time axis, `grid` the step of `h` and `l`, both in beats of the
+  --- song; `value` is the cursor's value.
+  record CurveWindow
+    id: string
+    uri: string
+    state: CurveState
+  end
+
+  --- Where the curve editor last drew its plot in a window: the first
+  --- column and row, the width in cells and the rows.
+  record CurveGeo
+    x: number
+    y: number
+    w: number
+    rows: number
+  end
+
+  --- The state of the curve editor in a window: `beat` the cursor, `left`
+  --- and `zoom` the time axis, `grid` the step of `h` and `l` (all in beats
+  --- of the song), `value` the cursor's value, `geo` the last plot.
+  --- `origin` is the beat of the curve at column 0 of the keys: nil (0) in
+  --- a window of the curve, the start of the clip in a lane of the roll,
+  --- whose columns are beats of the clip.
+  record CurveState
+    beat: number
+    left: number
+    zoom: number
+    grid: number
+    value: number
+    origin: number
+    geo: CurveGeo
+  end
+
   --- What `K` shows: lines, with `title`. With `only`, that is all there
   --- is to say.
   record Description is {string | PageLine}
@@ -653,6 +690,16 @@ local record contracts
     open_target: function(self: View, target: string): boolean, string
     window_target: function(self: View): string | integer
     share: Share
+    --- The curve of what is under the cursor, for `:curve.open`: an
+    --- address of `paw.curves`, with `note` the curve of the note's own.
+    --- Nil and the reason when there is none.
+    curve_uri: function(self: View, note?: boolean): string, string
+    --- The curve of a lane of the view that has the keys, for the keys of
+    --- the curve editor (paw/views/curve.lua), or nil.
+    curve_window: function(self: View): CurveWindow
+    --- Focus the lane of the controller under the cursor, or add it
+    --- (`:curve.open lane`). Gives nil and the reason when it cannot.
+    curve_lane: function(self: View): boolean, string
     time_axis: function(self: View, ctx?: RenderContext): number, number, number
     set_time_axis: function(self: View, left: number, zoom: number, ctx?: RenderContext)
     buftype: Buftype
@@ -876,6 +923,27 @@ local record contracts
     hidden: {integer}
   end
 
+  --- A lane of an editor (paw/editor/lanes.tl): its kind ("velocity",
+  --- "cc", "bend"), the number of a controller, and its rows (nil: as the
+  --- height of the window gives).
+  record EditorLane
+    kind: string
+    number: integer
+    height: integer
+  end
+
+  --- The lanes of a window of an editor (paw/editor/lanes.tl): the set in
+  --- order, the lane that has the keys (`focus`, 0 for the rows of the
+  --- editor), the clip whose lanes the set shows (`clip`), and whether the
+  --- user changed the set (`custom`). View state: never in the project,
+  --- never an undo step.
+  record EditorLanes
+    list: {EditorLane}
+    focus: integer
+    clip: integer
+    custom: boolean
+  end
+
   --- A window of the layout (paw/layout.tl): its id, the view or buffer
   --- type it shows, its buffer, its options and its own state. An
   --- interface: a window of the layout is a node of a tab's tree too
@@ -885,7 +953,8 @@ local record contracts
   --- stay open (nil: all of them). `vzoom` is how tall its rows are
   --- (paw/vzoom.tl; nil: as the options say). `pitch_folds` are the folds
   --- of the piano roll's rows (nil: all rows open), and `note_zoom` its
-  --- columns per beat (nil: as `paw.opt.note_zoom` says).
+  --- columns per beat (nil: as `paw.opt.note_zoom` says). `lanes` are the
+  --- lanes of an editor under its rows (paw/editor/lanes.tl).
   interface Window
     id: integer
     view: string
@@ -899,6 +968,7 @@ local record contracts
     vzoom: VZoom
     pitch_folds: PitchFolds
     note_zoom: number
+    lanes: EditorLanes
   end
 
   --- A buffer (paw/layout.tl): its number, its name, its type, the

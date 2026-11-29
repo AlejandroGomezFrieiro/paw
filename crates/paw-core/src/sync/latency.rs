@@ -34,7 +34,7 @@ impl Domain for Latency {
             return;
         }
         for part in turn.new.all_parts() {
-            if part.devices.iter().any(|d| changed.contains(&d.id)) && turn.map.parts.contains_key(&part.id) {
+            if part.devices().iter().any(|d| changed.contains(&d.id)) && turn.map.parts.contains_key(&part.id) {
                 turn.told.plans.push((part.id, false));
             }
         }

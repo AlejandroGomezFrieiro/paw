@@ -71,7 +71,7 @@ impl Session {
         let mode = self
             .doc.project
             .part(part)
-            .map_or(AutoMode::Read, |t| t.automation);
+            .map_or(AutoMode::Read, |t| t.automation());
         // The transport's switch latches every part that does not write
         // in a way of its own.
         if self.writing.on && !mode.writes() {
@@ -165,13 +165,13 @@ impl Session {
     fn target_value(&self, part: Id, target: &Target) -> Option<f64> {
         let t = self.doc.project.part(part)?;
         match target {
-            Target::Volume => Some(t.volume),
-            Target::Pan => Some(t.pan),
+            Target::Volume => Some(t.volume()),
+            Target::Pan => Some(t.pan()),
             Target::Param { device, param } => {
                 self.doc.project.device(*device)?.params.get(param).copied()
             }
             Target::State { .. } => None,
-            Target::Macro { node } => t.chain.as_deref()?.find_macro((*node).into()).map(|m| m.value),
+            Target::Macro { node } => t.chain().map(|c| &**c)?.find_macro((*node).into()).map(|m| m.value),
         }
     }
 
@@ -179,7 +179,7 @@ impl Session {
     fn hold_written_parts(&mut self) {
         let mut wanted = Vec::new();
         for part in self.doc.project.all_parts() {
-            if part.automation != AutoMode::Write {
+            if part.automation() != AutoMode::Write {
                 continue;
             }
             for lane in &part.lanes {

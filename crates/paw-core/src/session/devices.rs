@@ -132,8 +132,8 @@ impl Session {
             .find_device(id)
             .with_context(|| format!("no device {id}"))?;
         let owner = self.doc.project.part(part).with_context(|| format!("no part {part}"))?;
-        let d = &owner.devices[index];
-        let tap = owner.chain.as_ref().and_then(|c| c.tap_of(id.into())).map(|t| TapView { from: t.from.map(NodeId::get) });
+        let d = &owner.devices()[index];
+        let tap = owner.chain().and_then(|c| c.tap_of(id.into())).map(|t| TapView { from: t.from.map(NodeId::get) });
         let info = self.registry.get(&d.kind).map(|f| f.info());
         let live = self.live.get(&id);
         let (mut params, param_info) = self.device_params(id, part, d, live);
@@ -225,8 +225,8 @@ impl Session {
             let index = opts
                 .index
                 .map_or(usize::MAX, |i| i.saturating_sub(1))
-                .min(t.devices.len());
-            t.devices.insert(index, Arc::new(device));
+                .min(t.devices().len());
+            t.devices_mut().insert(index, Arc::new(device));
             Ok(())
         })?;
         // Create it now: a plugin's parameters are only known once it exists,
@@ -526,7 +526,7 @@ impl Session {
         // Take it out of the engine and put it back, behind the project's back.
         let mut without = self.doc.project.clone();
         if let Some(part) = without.part_mut(part) {
-            part.devices.retain(|d| d.id != id);
+            part.devices_mut().retain(|d| d.id != id);
         }
         self.bring_engine(Some(without));
         self.doc.dirty = true;

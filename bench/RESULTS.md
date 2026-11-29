@@ -9,6 +9,39 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-11-29: the keys of the piano roll with eight lanes
+
+`bench/roll.lua 10000 25`, run through `tests/tools/run.sh --clean
+--no-plugins -l bench/roll.lua 10000 25` (the dev build and the dev
+runtime of the branch of the lane host, after main with MX-2 and marks
+B). The clip of 10 000 notes gets 17 500 controller moves: one each beat
+for CC 1, 7, 10, 11 and 74, the pitch wheel and the pressure. The window
+shows four of the eight lanes. The key has the focus in the lane, on a
+note. Load average 10 to 15: the keys without lanes took twice their
+time of the row below.
+
+| Key | Budget ms | median ms | min | max |
+| --- | --- | --- | --- | --- |
+| `l` (no lanes, for comparison) | 15 | 3.96 | 3.38 | 11.01 |
+| 8 lanes: `l` in the velocity lane | 15 | 24.32 | 14.59 | 49.64 |
+| 8 lanes: `+` then `-` in the velocity lane | 60 | 62.16 | 37.38 | 105.41 |
+| 8 lanes: `l` in a controller lane | 15 | 15.72 | 9.08 | 32.68 |
+| 8 lanes: `Ctrl-w j` | 15 | 15.06 | 13.70 | 25.48 |
+
+The first measure of the branch gave 214 ms for `Ctrl-w j`. These
+changes brought it down:
+
+- The kernel hashes the kind of each move with no `format!` for
+  `control_stamp`, in each `api.clip_get`.
+- The roll keeps the bends of single notes, the lanes the moves, for
+  each `control_stamp`.
+- `view:clip()` and the clips of the roll (`roll_clips`) keep what
+  `api.clip_get` gave until the count of the project's edits changes.
+
+A run at load 7 gave 10.5 ms for `l` in the velocity lane and 4.5 ms for
+`Ctrl-w j`. The velocity lane is still the slowest: its `l` orders the
+notes of the clip.
+
 ## 2026-11-29: the sync plans the slots from the composed graph
 
 `bench/edit.lua scale 200` and `scale 1000`, run through `tests/tools/run.sh

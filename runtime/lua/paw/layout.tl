@@ -251,6 +251,7 @@ local record SpecNode is {string | SpecNode}
   vzoom: types.SavedVZoom
   pitch_folds: types.SavedPitchFolds
   note_zoom: number
+  lanes: types.SavedEditorLanes
 end
 local type Spec = string | SpecNode
 
@@ -505,6 +506,29 @@ end
 
 local function copy<T>(value: T): T
   return seats.copy(value)
+end
+
+--- The lanes of an editor's window, for a window split from it: a copy.
+local function copy_lanes(lanes: contracts.EditorLanes): contracts.EditorLanes
+  return lanes and copy(lanes)
+end
+
+--- The lanes of an editor's window as the project's screen keeps them:
+--- the set and whether the user changed it, not the focus.
+local function saved_lanes(lanes: contracts.EditorLanes): types.SavedEditorLanes
+  if not lanes then
+    return nil
+  end
+  return {list = copy(lanes.list) as {types.SavedEditorLane}, custom = lanes.custom}
+end
+
+--- The lanes of an editor's window from the project's screen: the focus on
+--- the rows of the editor.
+local function loaded_lanes(saved: types.SavedEditorLanes): contracts.EditorLanes
+  if not saved then
+    return nil
+  end
+  return {list = copy(saved.list) as {contracts.EditorLane}, custom = saved.custom, focus = 0}
 end
 
 --- A window's folds as plain data, or from it: a copy, for a window of
@@ -2161,6 +2185,7 @@ function M.split(opts: SplitOptions): Node, string
   win.vzoom = cur and copy(cur.vzoom)
   win.pitch_folds = cur and copy(cur.pitch_folds)
   win.note_zoom = cur and cur.note_zoom
+  win.lanes = cur and copy_lanes(cur.lanes)
   local root = t.layout
   local parent, at: Node, integer
   if cur then
@@ -2812,6 +2837,7 @@ local function export(node: Node, scopes?: boolean): SpecNode
       out.vzoom = copy(node.vzoom) as types.SavedVZoom
       out.pitch_folds = copy(node.pitch_folds) as types.SavedPitchFolds
       out.note_zoom = node.note_zoom
+      out.lanes = saved_lanes(node.lanes)
     end
     if node.opts and next(node.opts) then
       out.opts = copy(node.opts)
@@ -2896,6 +2922,7 @@ local function import(spec: Spec): Node
     win.vzoom = copy(node_spec.vzoom) as contracts.VZoom
     win.pitch_folds = copy(node_spec.pitch_folds as contracts.PitchFolds)
     win.note_zoom = node_spec.note_zoom
+    win.lanes = loaded_lanes(node_spec.lanes)
     if M.types:get(name) then
       win.buf = M.buf_create(name, node_spec.target).id
     else
@@ -3828,7 +3855,7 @@ function M.setup()
       local function wide()
         for _, tw in ipairs(M.all_windows()) do
           tw.win.scope, tw.win.folds, tw.win.foldlevel, tw.win.vzoom = nil, nil, nil, nil
-          tw.win.pitch_folds, tw.win.note_zoom = nil, nil
+          tw.win.pitch_folds, tw.win.note_zoom, tw.win.lanes = nil, nil, nil
         end
       end
       for _, id in ipairs(seats.list()) do

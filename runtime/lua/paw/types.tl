@@ -2780,6 +2780,24 @@ local record types
     --- The piano roll's columns per beat after a fit (nil: as
     --- `paw.opt.note_zoom` says): only in the screen a project keeps.
     note_zoom: number
+    --- The lanes of an editor under its rows (paw/editor/lanes.tl): only
+    --- in the screen a project keeps.
+    lanes: SavedEditorLanes
+  end
+
+  --- A lane of an editor as the project's screen keeps it: its kind, the
+  --- number of its controller and its rows.
+  record SavedEditorLane
+    kind: string
+    number: integer
+    height: integer
+  end
+
+  --- The lanes of a window of an editor as the project's screen keeps
+  --- them: the set in order, and whether the user changed it.
+  record SavedEditorLanes
+    list: {SavedEditorLane}
+    custom: boolean
   end
 
   --- The folds of the piano roll's rows as the project's screen keeps

@@ -1,0 +1,13 @@
+[
+  {
+    "bypass": false,
+    "id": 31,
+    "kind": "synth",
+    "meta": {},
+    "params": {
+      "attack": 0.004999999888241291,
+      "cutoff": 1800.0,
+      "release": 0.05000000074505806
+    }
+  }
+]

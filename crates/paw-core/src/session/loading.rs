@@ -368,14 +368,14 @@ impl Session {
             .iter_mut()
             .chain(std::iter::once(&mut project.master))
         {
-            if !part.devices.iter().any(|d| {
+            if !part.devices().iter().any(|d| {
                 !d.offline
                     && ((opts.plugins_offline && plugin(&d.kind)) || opts.offline.contains(&d.id))
             }) {
                 continue;
             }
             let part = std::sync::Arc::make_mut(part);
-            for device in part.devices.iter_mut() {
+            for device in part.devices_mut().iter_mut() {
                 if !device.offline
                     && ((opts.plugins_offline && plugin(&device.kind))
                         || opts.offline.contains(&device.id))

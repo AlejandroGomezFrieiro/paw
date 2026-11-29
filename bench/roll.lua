@@ -79,4 +79,40 @@ measure("+ then -", { "+", "-" }, 60, at_middle)
 measure("x then u", { "x", "u" }, 60, at_middle)
 measure("v62W> (about 1 000 notes)", { "v62W>" }, 60, at_middle)
 measure(":%quantize 1/32 (every note, on the grid already)", { ":%quantize 1/32<CR>" }, 60, at_middle)
+
+--- Eight lanes under the notes: velocity, five controllers with a move
+--- each beat, the pitch wheel and the pressure. The keys move in the
+--- velocity lane and in the last controller lane, which the curve editor
+--- drives.
+local controls = {}
+for beat = 0, count / 4 - 1 do
+  for _, number in ipairs({ 1, 7, 10, 11, 74 }) do
+    controls[#controls + 1] = { start = beat, type = "cc", number = number, value = (beat % 8) / 8 }
+  end
+  controls[#controls + 1] = { start = beat, type = "bend", value = 0.5 }
+  controls[#controls + 1] = { start = beat, type = "pressure", value = (beat % 4) / 4 }
+end
+clip:set_controls(controls)
+paw.flush()
+api.undo_checkpoint()
+roll:edit(clip)
+local lanes = roll:lanes(clip)
+--- The note at the middle of the clip or after it: the keys before moved
+--- some notes (`v62W>`).
+local function middle_note()
+  for _, n in ipairs(roll:ordered()) do
+    if n.start >= middle then return n end
+  end
+end
+local function in_lane(index)
+  return function()
+    local n = middle_note()
+    roll:set(n.pitch, n.start)
+    paw.editor.lanes.focus(lanes, index)
+  end
+end
+measure("8 lanes: l in the velocity lane", { "l" }, 15, in_lane(1))
+measure("8 lanes: + then - in the velocity lane", { "+", "-" }, 60, in_lane(1))
+measure("8 lanes: l in a controller lane", { "l" }, 15, in_lane(6))
+measure("8 lanes: Ctrl-w j", { "<C-w>j" }, 15, in_lane(1))
 os.exit(0)

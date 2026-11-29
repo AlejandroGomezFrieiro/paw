@@ -74,7 +74,7 @@ impl Domain for Parts {
             // model keeps its own bypass, which comes back when it thaws.
             let held = look.plays != Played::Live;
             if held || look.replayed {
-                for device in &part.devices {
+                for device in part.devices() {
                     if let Some(&device_slot) = turn.map.devices.get(&device.id) {
                         (turn.send)(Msg::SetBypass { device: device_slot, bypass: device.bypass || held });
                     }
@@ -138,7 +138,7 @@ impl Parts {
 fn look<'p>(turn: &mut Turn<'p, '_, '_>, part: &'p Arc<Part>, plays: Played, moved: bool) -> Option<Look<'p>> {
     let prev = turn.old_parts.get(&part.id).copied();
     let fresh = turn.told.fresh.contains(&part.id);
-    let retimed_notes = turn.told.retimed && part.attr_map.as_ref().is_some_and(|m| m.has_delay());
+    let retimed_notes = turn.told.retimed && part.attr_map().is_some_and(|m| m.has_delay());
     let replayed = turn.map.played.get(&part.id).unwrap_or(&Played::Live) != &plays;
     let restacked = turn.map.compiled.stacks.restacks(part);
     if !fresh && !replayed && !retimed_notes && !moved && !restacked && prev.is_some_and(|p| Arc::ptr_eq(p, part)) {
@@ -168,7 +168,7 @@ fn devices(turn: &mut Turn<'_, '_, '_>, part: &Part, look: &Look) -> bool {
     // Devices set offline or back online since: gone from the engine,
     // or made, and the chain sent again.
     let mut toggled = false;
-    for device in &part.devices {
+    for device in part.devices() {
         let item = Item::on(device.id, Some(part.id));
         match turn.old_devices.get(&device.id).map(|&(_, d)| d).filter(|_| look.prev.is_some()) {
             Some(before) if before.offline != device.offline => {
@@ -197,7 +197,7 @@ fn devices(turn: &mut Turn<'_, '_, '_>, part: &Part, look: &Look) -> bool {
         }
     }
     let same_chain = !toggled
-        && look.prev.is_some_and(|p| p.devices.iter().map(|d| d.id).eq(part.devices.iter().map(|d| d.id)));
+        && look.prev.is_some_and(|p| p.devices().iter().map(|d| d.id).eq(part.devices().iter().map(|d| d.id)));
     turn.told.plans.push((part.id, look.prev.is_none()));
     same_chain
 }
@@ -208,7 +208,7 @@ fn devices(turn: &mut Turn<'_, '_, '_>, part: &Part, look: &Look) -> bool {
 fn clips(turn: &mut Turn<'_, '_, '_>, part: &Part, prev: Option<&Part>, look: &Look) {
     let same_takes = prev.is_some_and(|p| p.playing_takes().eq(part.playing_takes()));
     let same_clips =
-        !look.retimed_notes && same_takes && prev.is_some_and(|p| p.attr_map == part.attr_map && p.clips.same(&part.clips));
+        !look.retimed_notes && same_takes && prev.is_some_and(|p| p.attr_map() == part.attr_map() && p.clips.same(&part.clips));
     if !same_clips {
         turn.told.items.clips = true;
     }
@@ -219,7 +219,7 @@ fn clips(turn: &mut Turn<'_, '_, '_>, part: &Part, prev: Option<&Part>, look: &L
     // A few clips changed: the engine is sent only theirs.
     let edit = match (&look.plays, prev) {
         (Played::Live, Some(p))
-            if same_takes && !look.replayed && !look.retimed_notes && !look.restacked && p.attr_map == part.attr_map =>
+            if same_takes && !look.replayed && !look.retimed_notes && !look.restacked && p.attr_map() == part.attr_map() =>
         {
             edit_pieces(p, part, tempo, turn.map, turn.ctx)
         }
@@ -248,7 +248,7 @@ fn clips(turn: &mut Turn<'_, '_, '_>, part: &Part, prev: Option<&Part>, look: &L
 /// A part's clips off the timeline, each in its row.
 fn cues(turn: &mut Turn<'_, '_, '_>, part: &Part, look: &Look, held: bool) {
     let same_cues = (!look.retimed_notes || part.cues.is_empty())
-        && look.prev.map_or(part.cues.is_empty(), |p| p.attr_map == part.attr_map && p.cues.same(&part.cues));
+        && look.prev.map_or(part.cues.is_empty(), |p| p.attr_map() == part.attr_map() && p.cues.same(&part.cues));
     if same_cues && (!(look.replayed || look.restacked) || part.cues.is_empty()) {
         return;
     }

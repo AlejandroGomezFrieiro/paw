@@ -1,0 +1,20 @@
+{
+  "armed": false,
+  "clip_lanes": [
+    "Subprojects"
+  ],
+  "color": null,
+  "id": 143,
+  "meta": {
+    "nest_stem": 125
+  },
+  "monitor": false,
+  "mute": false,
+  "name": "Part 1",
+  "output": 124,
+  "pan": 0.0,
+  "parent": 124,
+  "sends": [],
+  "solo": false,
+  "volume": 0.0
+}

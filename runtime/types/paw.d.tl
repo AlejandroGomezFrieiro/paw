@@ -30,6 +30,7 @@ local type CurvesModule = require("paw.curves")
 local type DiagnosticModule = require("paw.diagnostic")
 local type DrawModule = require("paw.draw")
 local type EditModule = require("paw.edit")
+local type EditorModule = require("paw.editor")
 local type EventsModule = require("paw.events")
 local type ExModule = require("paw.ex")
 local type ExportModule = require("paw.export")
@@ -154,6 +155,7 @@ global record paw
    diagnostic: DiagnosticModule
    draw: DrawModule
    edit: EditModule
+   editor: EditorModule
    emit: function<P>(event: string | EventsModule.Event<P>, payload?: P): boolean, string
    events: EventsModule
    every: function(ms: number, fn: function()): integer

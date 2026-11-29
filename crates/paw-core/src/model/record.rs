@@ -1,0 +1,249 @@
+//! A part as the files keep it today: the fields of the mix are fields of
+//! the part. [`Part`] keeps them in its part graph, and converts from and
+//! to this record when serde reads or writes it.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use paw_types::kinds::{KindId, PartFamily};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use super::graph::{Body, Inserts, Node, PartGraph, Strip};
+use super::ids::NodeId;
+use super::{AutoMode, Chain, ClipLane, Clips, DeviceInst, Id, InputChannels, Lane, MidiInput, MidiOutput, NestId, Part, Send, is_default};
+
+/// A part as `part.json` and the project as JSON keep it: the fields of
+/// the mix are fields of the part.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct PartRecord {
+    pub(crate) id: Id,
+    pub(crate) name: String,
+    /// Fader level in dB.
+    pub(crate) volume: f64,
+    /// -1 (left) to 1 (right).
+    pub(crate) pan: f64,
+    pub(crate) mute: bool,
+    pub(crate) solo: bool,
+    pub(crate) armed: bool,
+    /// The part this one feeds, or `None` for the master part.
+    pub(crate) output: Option<Id>,
+    pub(crate) sends: Vec<Send>,
+    /// Every device of the part. With no chain, the devices play in
+    /// series in this order. With one, this is the chain's signal order.
+    pub(crate) devices: Vec<Arc<DeviceInst>>,
+    /// The chain of the part's devices: splits and branches that name the
+    /// devices by id (`model/chain.rs`). `None` plays the devices in
+    /// series. Its key in `part.json` stays `graph` until the strips of
+    /// the mix hold it.
+    #[serde(rename = "graph", default, skip_serializing_if = "Option::is_none")]
+    pub(crate) chain: Option<Arc<Chain>>,
+    /// The clips of every take of every lane in `clip_lanes`; each names
+    /// its take (`Clip::take`).
+    pub(crate) clips: Clips,
+    /// The rows of the part that hold its clips, one clip kind each, in
+    /// order (`model/lanes.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) clip_lanes: Vec<Arc<ClipLane>>,
+    /// The automation lanes: at most one lane per target.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) lanes: Vec<Arc<Lane>>,
+    pub(crate) color: Option<String>,
+    #[serde(default)]
+    pub(crate) meta: Map<String, Value>,
+    /// Audio input channels, counting from 1: `"1"` for a mono input, `"1/2"`
+    /// for a stereo pair, `None` for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) input: Option<InputChannels>,
+    /// Hear the input even when the part is not armed.
+    #[serde(default)]
+    pub(crate) monitor: bool,
+    /// Which MIDI input the part plays and records when it is armed and
+    /// has no audio input; `None` for every port and channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) midi_input: Option<MidiInput>,
+    /// The MIDI output port the part sends what it plays to (its clips'
+    /// notes and controllers, and MIDI input passing through), and on which
+    /// channel; `None` for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) midi_output: Option<MidiOutput>,
+    /// How tall the part is drawn, as a share of the height all parts
+    /// have at the frontend's zoom; `None` for that height.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) height: Option<f64>,
+    /// What moving a fader, the pan or a parameter of the part does to
+    /// its automation while the song plays, and whether its lanes play.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub(crate) automation: AutoMode,
+    /// Clips kept off the timeline, which play only when cued (see
+    /// `session/cues.rs`). Each starts at 0 and repeats every `length`
+    /// beats while it plays.
+    #[serde(default, skip_serializing_if = "Clips::is_empty")]
+    pub(crate) cues: Clips,
+    /// How its notes' MIDI 2.0 attributes reach an instrument that does
+    /// not take them: see `attr_map.rs`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) attr_map: Option<crate::attr_map::AttrMap>,
+    /// The part folder outside the project's folder that the part is
+    /// read from: the project refers to it and keeps no copy. The first
+    /// edit of the part makes it the project's own (`origin`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) source: Option<PathBuf>,
+    /// The part folder outside the project that the part was copied from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) origin: Option<PathBuf>,
+    /// The chain file (a `devices.json`) outside the project's folder that
+    /// the devices are read from, kept as `source` is for the part.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) chain_source: Option<PathBuf>,
+    /// The chain file outside the project that the devices were copied from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) chain_origin: Option<PathBuf>,
+    /// The nest (subproject) the part belongs to; `None` for the song's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) nest: Option<NestId>,
+    /// What the part is for: a kind of the part family, which an extension
+    /// defines (`paw.kinds.define("part", ...)`). `None` for an ordinary
+    /// part. A part keeps a kind that no loaded extension defines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) kind: Option<KindId<PartFamily>>,
+    /// The group that the part is in: a part that holds it in the tree and
+    /// that it plays into unless it was sent elsewhere. `None` at the top
+    /// level. The groups of the tree never make a cycle
+    /// (`Project::check_parent`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) parent: Option<Id>,
+}
+
+impl From<PartRecord> for Part {
+    fn from(record: PartRecord) -> Self {
+        let PartRecord {
+            id,
+            name,
+            volume,
+            pan,
+            mute,
+            solo,
+            armed,
+            output,
+            sends,
+            devices,
+            chain,
+            clips,
+            clip_lanes,
+            lanes,
+            color,
+            meta,
+            input,
+            monitor,
+            midi_input,
+            midi_output,
+            height,
+            automation,
+            cues,
+            attr_map,
+            source,
+            origin,
+            chain_source,
+            chain_origin,
+            nest,
+            kind,
+            parent,
+        } = record;
+        let strip = Strip { gain_db: volume, pan, solo, inserts: Inserts { devices, chain }, attr_map, automation };
+        let head = Node { id: NodeId::new(id), name: String::new(), mute, body: Body::Strip(strip) };
+        Part {
+            id,
+            name,
+            armed,
+            output,
+            sends,
+            graph: Arc::new(PartGraph::with_head(head)),
+            clips,
+            clip_lanes,
+            lanes,
+            color,
+            meta,
+            input,
+            monitor,
+            midi_input,
+            midi_output,
+            height,
+            cues,
+            source,
+            origin,
+            chain_source,
+            chain_origin,
+            nest,
+            kind,
+            parent,
+        }
+    }
+}
+
+impl From<Part> for PartRecord {
+    fn from(part: Part) -> Self {
+        let (volume, pan, mute, solo) = (part.volume(), part.pan(), part.is_muted(), part.solo());
+        let (automation, attr_map) = (part.automation(), part.attr_map().cloned());
+        let Inserts { devices, chain } = part.inserts().cloned().unwrap_or_default();
+        let Part {
+            id,
+            name,
+            armed,
+            output,
+            sends,
+            graph: _,
+            clips,
+            clip_lanes,
+            lanes,
+            color,
+            meta,
+            input,
+            monitor,
+            midi_input,
+            midi_output,
+            height,
+            cues,
+            source,
+            origin,
+            chain_source,
+            chain_origin,
+            nest,
+            kind,
+            parent,
+        } = part;
+        PartRecord {
+            id,
+            name,
+            volume,
+            pan,
+            mute,
+            solo,
+            armed,
+            output,
+            sends,
+            devices,
+            chain,
+            clips,
+            clip_lanes,
+            lanes,
+            color,
+            meta,
+            input,
+            monitor,
+            midi_input,
+            midi_output,
+            height,
+            automation,
+            cues,
+            attr_map,
+            source,
+            origin,
+            chain_source,
+            chain_origin,
+            nest,
+            kind,
+            parent,
+        }
+    }
+}
