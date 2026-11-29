@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T13:09:00Z'
+updated_date: '2026-11-29T14:08:00Z'
 labels:
   - agent:builder
   - architecture
@@ -56,4 +56,6 @@ From A1: Track.chain is serialized with the key 'graph' in track.json; rename th
 PO 2026-11-29: checkpoint after LA. Before the tickets of MX are made, the orchestrator examines the screens and a saved project folder, then grills the owner on MX (list in the PO report of this date). Open point: Part.clip_lanes and the automation lanes (CV) share the word lanes until CV.
 
 Design merged: backlog/docs/designs/mix-as-nodes.md. Page for the owner: https://claude.ai/artifact/R26A53KGdv2SMN56VrwPHq. Proposed ADRs 0051 to 0055 wait for the owner's answers to Q3, Q4, Q6, Q16, Q20 and Q21. Build tickets MX-1 to MX-6 are in section 12.
+
+2026-11-29: the owner took all six recommendations (Q3, Q4, Q6, Q16, Q20, Q21). ADRs 0051 to 0055 accepted, and 0027 superseded by 0051. Bundles MX-1 to MX-6 are TASK-312.1 to TASK-312.6.
 <!-- SECTION:NOTES:END -->
