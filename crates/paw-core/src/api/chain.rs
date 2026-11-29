@@ -67,7 +67,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let owner = owner_of(lua, owner)?;
             let session = sh.session.borrow();
             let t = session.doc.project.owner(owner).ok_or_else(|| mlua::Error::runtime(format!("no {owner}")))?;
-            match &t.chain {
+            match &t.chain() {
                 Some(chain) => to_lua(lua, &**chain),
                 None => Ok(LuaValue::Nil),
             }
@@ -249,12 +249,12 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let owner = owner_of(lua, owner)?;
             let session = sh.session.borrow();
             let t = session.doc.project.owner(owner).ok_or_else(|| mlua::Error::runtime(format!("no {owner}")))?;
-            if !t.devices.iter().any(|d| d.id == device) {
+            if !t.devices().iter().any(|d| d.id == device) {
                 return Ok(Vec::new());
             }
-            Ok(match &t.chain {
+            Ok(match &t.chain() {
                 Some(chain) => chain.tap_sources(device.into()).into_iter().map(NodeId::get).collect::<Vec<u64>>(),
-                None => t.devices.iter().map(|d| d.id).take_while(|&d| d != device).collect(),
+                None => t.devices().iter().map(|d| d.id).take_while(|&d| d != device).collect(),
             })
         }
 

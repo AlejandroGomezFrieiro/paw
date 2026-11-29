@@ -39,6 +39,7 @@ pub(crate) mod marks;
 pub mod modifiers;
 pub(crate) mod nest;
 mod notes;
+mod record;
 pub mod owner;
 pub mod racks;
 pub mod sections;
@@ -161,102 +162,68 @@ impl Default for Project {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(from = "record::PartRecord", into = "record::PartRecord")]
 pub struct Part {
     pub id: Id,
     pub name: String,
-    /// Fader level in dB.
-    pub volume: f64,
-    /// -1 (left) to 1 (right).
-    pub pan: f64,
-    pub mute: bool,
-    pub solo: bool,
     pub armed: bool,
     /// The part this one feeds, or `None` for the master part.
     pub output: Option<Id>,
     pub(crate) sends: Vec<Send>,
-    /// Every device of the part. With no chain, the devices play in
-    /// series in this order. With one, this is the chain's signal order.
-    pub(crate) devices: Vec<Arc<DeviceInst>>,
-    /// The chain of the part's devices: splits and branches that name the
-    /// devices by id (`model/chain.rs`). `None` plays the devices in
-    /// series. Its key in `part.json` stays `graph` until the strips of
-    /// the mix hold it.
-    #[serde(rename = "graph", default, skip_serializing_if = "Option::is_none")]
-    pub(crate) chain: Option<Arc<Chain>>,
+    /// The nodes of the mix that the part owns: its head strip with the
+    /// fader, pan, mute, solo, devices, chain, automation mode and
+    /// attribute map (`model/graph.rs`).
+    pub(crate) graph: Arc<graph::PartGraph>,
     /// The clips of every take of every lane in `clip_lanes`; each names
     /// its take (`Clip::take`).
     pub clips: Clips,
     /// The rows of the part that hold its clips, one clip kind each, in
     /// order (`model/lanes.rs`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) clip_lanes: Vec<Arc<ClipLane>>,
     /// The automation lanes: at most one lane per target.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) lanes: Vec<Arc<Lane>>,
     pub color: Option<String>,
-    #[serde(default)]
     pub meta: Map<String, Value>,
     /// Audio input channels, counting from 1: `"1"` for a mono input, `"1/2"`
     /// for a stereo pair, `None` for none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<InputChannels>,
     /// Hear the input even when the part is not armed.
-    #[serde(default)]
     pub monitor: bool,
     /// Which MIDI input the part plays and records when it is armed and
     /// has no audio input; `None` for every port and channel.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) midi_input: Option<MidiInput>,
     /// The MIDI output port the part sends what it plays to (its clips'
     /// notes and controllers, and MIDI input passing through), and on which
     /// channel; `None` for none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) midi_output: Option<MidiOutput>,
     /// How tall the part is drawn, as a share of the height all parts
     /// have at the frontend's zoom; `None` for that height.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<f64>,
-    /// What moving a fader, the pan or a parameter of the part does to
-    /// its automation while the song plays, and whether its lanes play.
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub(crate) automation: AutoMode,
     /// Clips kept off the timeline, which play only when cued (see
     /// `session/cues.rs`). Each starts at 0 and repeats every `length`
     /// beats while it plays.
-    #[serde(default, skip_serializing_if = "Clips::is_empty")]
     pub cues: Clips,
-    /// How its notes' MIDI 2.0 attributes reach an instrument that does
-    /// not take them: see `attr_map.rs`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) attr_map: Option<crate::attr_map::AttrMap>,
     /// The part folder outside the project's folder that the part is
     /// read from: the project refers to it and keeps no copy. The first
     /// edit of the part makes it the project's own (`origin`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<PathBuf>,
     /// The part folder outside the project that the part was copied from.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<PathBuf>,
     /// The chain file (a `devices.json`) outside the project's folder that
     /// the devices are read from, kept as `source` is for the part.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chain_source: Option<PathBuf>,
     /// The chain file outside the project that the devices were copied from.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chain_origin: Option<PathBuf>,
     /// The nest (subproject) the part belongs to; `None` for the song's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nest: Option<NestId>,
     /// What the part is for: a kind of the part family, which an extension
     /// defines (`paw.kinds.define("part", ...)`). `None` for an ordinary
     /// part. A part keeps a kind that no loaded extension defines.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<KindId<PartFamily>>,
     /// The group that the part is in: a part that holds it in the tree and
     /// that it plays into unless it was sent elsewhere. `None` at the top
     /// level. The groups of the tree never make a cycle
     /// (`Project::check_parent`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<Id>,
 }
 
@@ -389,15 +356,10 @@ impl Part {
         Self {
             id,
             name: String::new(),
-            volume: 0.0,
-            pan: 0.0,
-            mute: false,
-            solo: false,
             armed: false,
             output: None,
             sends: Vec::new(),
-            devices: Vec::new(),
-            chain: None,
+            graph: Arc::new(graph::PartGraph::strip_head(ids::NodeId::new(id))),
             clips: Clips::new(),
             clip_lanes: Vec::new(),
             lanes: Vec::new(),
@@ -408,9 +370,7 @@ impl Part {
             midi_input: None,
             midi_output: None,
             height: None,
-            automation: AutoMode::Read,
             cues: Clips::new(),
-            attr_map: None,
             source: None,
             origin: None,
             chain_source: None,
@@ -430,15 +390,15 @@ impl Part {
         }
         let checks: [(&'static str, bool); 30] = [
             ("name", self.name == before.name),
-            ("volume", self.volume == before.volume),
-            ("pan", self.pan == before.pan),
-            ("mute", self.mute == before.mute),
-            ("solo", self.solo == before.solo),
+            ("volume", self.volume() == before.volume()),
+            ("pan", self.pan() == before.pan()),
+            ("mute", self.is_muted() == before.is_muted()),
+            ("solo", self.solo() == before.solo()),
             ("armed", self.armed == before.armed),
             ("output", self.output == before.output),
             ("sends", self.sends == before.sends),
-            ("devices", same_arcs(&self.devices, &before.devices)),
-            ("graph", self.chain == before.chain),
+            ("devices", same_arcs(self.devices(), before.devices())),
+            ("graph", self.chain() == before.chain()),
             ("clips", self.clips.same(&before.clips)),
             ("clip_lanes", same_arcs(&self.clip_lanes, &before.clip_lanes)),
             ("lanes", same_arcs(&self.lanes, &before.lanes)),
@@ -449,9 +409,9 @@ impl Part {
             ("midi_input", self.midi_input == before.midi_input),
             ("midi_output", self.midi_output == before.midi_output),
             ("height", self.height == before.height),
-            ("automation", self.automation == before.automation),
+            ("automation", self.automation() == before.automation()),
             ("cues", self.cues.same(&before.cues)),
-            ("attr_map", self.attr_map == before.attr_map),
+            ("attr_map", self.attr_map() == before.attr_map()),
             ("source", self.source == before.source),
             ("origin", self.origin == before.origin),
             ("chain_source", self.chain_source == before.chain_source),
@@ -1508,8 +1468,8 @@ impl Project {
                     bytes += clip.weight_over(was.map(|c| &***c));
                 }
             }
-            let mut devices = ById::new(was.map_or(&[][..], |w| &w.devices[..]), |d: &Arc<DeviceInst>| d.id);
-            for device in &part.devices {
+            let mut devices = ById::new(was.map_or(&[][..], |w| w.devices()), |d: &Arc<DeviceInst>| d.id);
+            for device in part.devices() {
                 if !devices.find(device.id).is_some_and(|d| Arc::ptr_eq(d, device)) {
                     bytes += size_of::<DeviceInst>()
                         + device.state.as_ref().map_or(0, String::len)
@@ -1542,7 +1502,7 @@ impl Project {
     /// The part that holds a device, and the device's position in its chain.
     pub(crate) fn find_device(&self, id: Id) -> Option<(Id, usize)> {
         self.all_parts()
-            .find_map(|t| t.devices.iter().position(|d| d.id == id).map(|i| (t.id, i)))
+            .find_map(|t| t.devices().iter().position(|d| d.id == id).map(|i| (t.id, i)))
     }
 
     /// The part that holds an automation lane, and the lane's index on it.
@@ -1599,7 +1559,7 @@ impl Project {
 
     pub(crate) fn device(&self, id: Id) -> Option<&Arc<DeviceInst>> {
         let (part, index) = self.find_device(id)?;
-        Some(&self.part(part)?.devices[index])
+        Some(&self.part(part)?.devices()[index])
     }
 
     /// A clip on the timeline or off it, for cues.
@@ -1621,7 +1581,7 @@ impl Project {
 
     pub(crate) fn device_mut(&mut self, id: Id) -> Option<&mut DeviceInst> {
         let (part, index) = self.find_device(id)?;
-        Some(Arc::make_mut(&mut self.part_mut(part)?.devices[index]))
+        Some(Arc::make_mut(&mut self.part_mut(part)?.devices_mut()[index]))
     }
 
     /// A clip on the timeline or off it, to change.
@@ -1668,12 +1628,12 @@ impl Project {
             if let Some(t) = parts.get(&id) {
                 stack.extend(t.output);
                 stack.extend(t.sends.iter().map(|s| s.target));
-                stack.extend(t.devices.iter().flat_map(|d| d.outputs.values()));
+                stack.extend(t.devices().iter().flat_map(|d| d.outputs.values()));
             }
             // A part feeds the parts of the devices that listen to it.
             stack.extend(
                 self.all_parts()
-                    .filter(|t| t.devices.iter().any(|d| d.sidechain == Some(id)))
+                    .filter(|t| t.devices().iter().any(|d| d.sidechain == Some(id)))
                     .map(|t| t.id),
             );
         }
@@ -2010,8 +1970,8 @@ fn check_range(what: &str, v: f64, lo: f64, hi: f64) -> anyhow::Result<()> {
 fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>) -> anyhow::Result<()> {
     use anyhow::bail;
     let name = format!("part {} ({})", t.id, t.name);
-    check_range(&format!("the volume of {name}"), t.volume, -120.0, 24.0)?;
-    check_range(&format!("the pan of {name}"), t.pan, -1.0, 1.0)?;
+    check_range(&format!("the volume of {name}"), t.volume(), -120.0, 24.0)?;
+    check_range(&format!("the pan of {name}"), t.pan(), -1.0, 1.0)?;
     for target in t.output.iter().chain(t.sends.iter().map(|s| &s.target)) {
         if *target == t.id || *target == MASTER_ID || !parts.contains_key(target) {
             bail!("{name} is routed to part {target}, which it cannot be");
@@ -2020,7 +1980,7 @@ fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>) -> anyhow:
     if let Some(group) = t.parent.filter(|g| !parts.contains_key(g)) {
         bail!("{name} is in the group {group}, which the project does not have");
     }
-    for d in &t.devices {
+    for d in t.devices() {
         let mut heard = d.sidechain.iter().chain(d.outputs.values());
         if let Some(other) = heard.find(|p| !parts.contains_key(p)) {
             bail!("device {} of {name} is routed to part {other}, which the project does not have", d.id);
@@ -2029,7 +1989,7 @@ fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>) -> anyhow:
     for s in &t.sends {
         check_range(&format!("a send level of {name}"), s.level, -120.0, 24.0)?;
     }
-    for d in &t.devices {
+    for d in t.devices() {
         if let Some((key, v)) = d.params.iter().find(|(_, v)| !v.is_finite()) {
             bail!("parameter {key} of device {} is {v}", d.id);
         }
@@ -2135,7 +2095,7 @@ fn check_lane(t: &Part, l: &Lane) -> anyhow::Result<()> {
         Target::Param { .. } => None,
         Target::State { .. } => Some((0.0, l.states.len().saturating_sub(1) as f64)),
         Target::Macro { node } => {
-            if !t.chain.as_deref().is_some_and(|c| c.is_macro((*node).into())) {
+            if !t.chain().map(|c| &**c).is_some_and(|c| c.is_macro((*node).into())) {
                 bail!("automation lane {} is for macro {node}, which is not in the chain of its part", l.id);
             }
             Some((0.0, 1.0))
@@ -2150,7 +2110,7 @@ fn check_lane(t: &Part, l: &Lane) -> anyhow::Result<()> {
         bail!("state lane {} has points but no states", l.id);
     }
     if let Some(device) = l.target.device()
-        && !t.devices.iter().any(|d| d.id == device)
+        && !t.devices().iter().any(|d| d.id == device)
     {
         bail!(
             "automation lane {} is for device {device}, which is not on its part",
@@ -2224,12 +2184,12 @@ mod tests {
             ("device 5 of part 1 (Keys) is routed to part 9, which the project does not have", |t| {
                 let mut device = gain(5);
                 device.sidechain = Some(9);
-                t.devices.push(Arc::new(device));
+                t.devices_mut().push(Arc::new(device));
             }),
             ("device 5 of part 1 (Keys) is routed to part 9, which the project does not have", |t| {
                 let mut device = gain(5);
                 device.outputs.insert(2, 9);
-                t.devices.push(Arc::new(device));
+                t.devices_mut().push(Arc::new(device));
             }),
         ];
         for (want, break_it) in cases {

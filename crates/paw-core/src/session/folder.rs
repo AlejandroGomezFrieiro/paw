@@ -206,11 +206,11 @@ fn lane_stem(target: &Target, part: &Part) -> String {
         Target::Pan => "pan".into(),
         Target::Param { device, param } => {
             let device = part
-                .devices
+                .devices()
                 .iter()
                 .position(|d| d.id == *device)
                 .map(|i| {
-                    let d = &part.devices[i];
+                    let d = &part.devices()[i];
                     format!("{}-{}", i + 1, d.name.as_deref().unwrap_or(&d.kind))
                 })
                 .unwrap_or_else(|| device.to_string());
@@ -218,18 +218,18 @@ fn lane_stem(target: &Target, part: &Part) -> String {
         }
         Target::State { device } => {
             let device = part
-                .devices
+                .devices()
                 .iter()
                 .position(|d| d.id == *device)
                 .map(|i| {
-                    let d = &part.devices[i];
+                    let d = &part.devices()[i];
                     format!("{}-{}", i + 1, d.name.as_deref().unwrap_or(&d.kind))
                 })
                 .unwrap_or_else(|| device.to_string());
             file_name(&format!("{device}-state"))
         }
         Target::Macro { node } => {
-            let chain = part.chain.as_deref();
+            let chain = part.chain().map(|c| &**c);
             let name = chain.and_then(|c| c.find_macro((*node).into())).map_or_else(|| node.to_string(), |m| m.name.clone());
             file_name(&format!("macro-{name}"))
         }
@@ -269,7 +269,7 @@ impl Writer<'_> {
             .insert(part.id, folder.to_path_buf());
         let mut taken = BTreeSet::new();
         let mut entry = part.clone();
-        entry.devices = Vec::new();
+        *entry.devices_mut() = Vec::new();
         entry.clips = Default::default();
         entry.clip_lanes = Vec::new();
         entry.lanes = Vec::new();
@@ -484,7 +484,7 @@ fn chain_files(part: &Part) -> Result<(Vec<Value>, StateFiles)> {
     let mut devices = Vec::new();
     let mut files = Vec::new();
     let mut states = BTreeSet::new();
-    for (i, device) in part.devices.iter().enumerate() {
+    for (i, device) in part.devices().iter().enumerate() {
         let mut d = serde_json::to_value(&**device)?;
         if let Some(state) = device.state.as_deref() {
             let bytes = BASE64
@@ -2130,9 +2130,9 @@ impl super::Session {
         let count = devices.len();
         self.doc.edit(|p| {
             let t = p.part_mut(part).with_context(|| format!("no part {part}"))?;
-            t.devices = devices;
+            *t.devices_mut() = devices;
             // Lanes of the devices that went go with them.
-            let ids: BTreeSet<u64> = t.devices.iter().map(|d| d.id).collect();
+            let ids: BTreeSet<u64> = t.devices().iter().map(|d| d.id).collect();
             t.lanes.retain(|l| l.target.device().is_none_or(|d| ids.contains(&d)));
             t.chain_source = refer.then(|| file.clone());
             t.chain_origin = None;
@@ -2286,7 +2286,7 @@ mod tests {
                 walked.insert(id);
             }
         });
-        walked.extend(part.chain.iter().flat_map(|c| c.root.ids()).map(|id| id.get()));
+        walked.extend(part.chain().iter().flat_map(|c| c.root.ids()).map(|id| id.get()));
         let mut read = BTreeSet::new();
         ids_in(&serde_json::to_value(&part).expect("json"), &mut read);
         assert_eq!(read, walked);
@@ -2827,7 +2827,7 @@ mod tests {
                 let mut t = Part::new(part);
                 t.name = format!("T{part}");
                 let value = json!({ "id": device, "kind": "gain", "bypass": false, "params": { "gain": -2.0 } });
-                t.devices.push(Arc::new(serde_json::from_value(value).unwrap()));
+                t.devices_mut().push(Arc::new(serde_json::from_value(value).unwrap()));
                 p.parts.push(Arc::new(t));
             }
             Ok(())
@@ -2958,9 +2958,9 @@ mod tests {
         project.validate().expect("a valid project");
         let part = project.part(id).expect("the part, with the id that the import gave");
         let of = part.linked_racks()[0];
-        let named = part.chain.as_ref().map(|c| c.devices());
+        let named = part.chain().map(|c| c.devices());
         assert_eq!(named, Some(part.device_ids()), "the chain names the devices of the part, the rack's one inside it");
-        let chain = part.chain.as_ref().expect("a chain");
+        let chain = part.chain().expect("a chain");
         let instance = chain.root.split(chain.root.linked_racks()[0].0).expect("the instance");
         assert_eq!(instance.devices().len(), 1, "the instance keeps its device");
         assert_eq!(project.rack(of).map(|r| r.name.as_str()), Some("Glue"), "the definition came along");
@@ -3049,7 +3049,7 @@ mod tests {
             Arc::make_mut(p.parts.iter_mut().find(|t| t.id == t2).context("T2")?).id = 1000;
             let bus = p.part_mut(1).context("Bus")?;
             let gain = json!({ "id": 999, "kind": "gain", "bypass": false, "params": { "gain": -2.0 } });
-            bus.devices.push(Arc::new(serde_json::from_value(gain)?));
+            bus.devices_mut().push(Arc::new(serde_json::from_value(gain)?));
             let lead = p.part_mut(2).context("Lead")?;
             lead.sends.push(crate::model::Send { target: 1000, level: -6.0, pre: false });
             Ok(())
@@ -3070,7 +3070,7 @@ mod tests {
         back.validate().expect("the song opens again");
         assert_eq!(back.part(1000).map(|t| (t.name.as_str(), t.source.is_some())), Some(("T2", true)), "T2 keeps its id");
         assert_eq!(back.part(2).unwrap().sends[0].target, 1000, "the send names T2");
-        let lead_device = back.part(2).unwrap().devices[0].id;
+        let lead_device = back.part(2).unwrap().devices()[0].id;
         assert!(![999, 1000].contains(&lead_device), "the device of the chain file takes a free id, not {lead_device}");
         assert_eq!(layout(&back, &json!({}), None, &dir, &Home::default()).unwrap().files, files.files);
         for d in [other, dir, library] {
@@ -3153,7 +3153,7 @@ mod tests {
         assert!(back.problems.iter().any(|p| p.contains("plays as a copy")), "{:?}", back.problems);
         let part = back.project.parts.iter().find(|t| t.name == "T2").expect("T2");
         assert!(part.linked_racks().is_empty(), "the part keeps its devices and links nothing");
-        assert!(!part.devices.is_empty());
+        assert!(!part.devices().is_empty());
         for d in [other, dir] {
             let _ = std::fs::remove_dir_all(&d);
         }

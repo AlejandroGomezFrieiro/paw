@@ -164,7 +164,7 @@ impl<'p> Today<'p> {
             }
         }
         for part in self.project.all_parts().filter(|t| t.id != MASTER_ID) {
-            for device in &part.devices {
+            for device in part.devices() {
                 for (&pair, &target) in &device.outputs {
                     if pair >= 2 && self.exists(target) && target != part.id {
                         let wire = live(node(NodeId::new(device.id), Some(Port::Pair(pair))), node(head_id(target), None));
@@ -216,8 +216,8 @@ impl<'p> Today<'p> {
     /// source. A device that a tap of the chain feeds hears the tap, not
     /// its side-chain.
     fn keys(&self, part: &Part, graph: &mut PartGraph) {
-        let tapped = |device: &DeviceInst| part.chain.as_ref().is_some_and(|c| c.tap_of(device.id.into()).is_some());
-        for device in part.devices.iter().filter(|d| !tapped(d)) {
+        let tapped = |device: &DeviceInst| part.chain().is_some_and(|c| c.tap_of(device.id.into()).is_some());
+        for device in part.devices().iter().filter(|d| !tapped(d)) {
             let Some(source) = device.sidechain.filter(|s| self.exists(*s) && *s != part.id && *s != MASTER_ID) else {
                 continue;
             };
@@ -257,20 +257,20 @@ fn role_of(project: &Project, part: &Part, has_children: bool, fed_by_sends: boo
 /// The head node of `part` in the role `role`, with the fields of the mix.
 fn head_node(part: &Part, id: NodeId, role: Role) -> Node {
     let strip = || Strip {
-        gain_db: part.volume,
-        pan: part.pan,
-        solo: part.solo,
-        inserts: Inserts { devices: part.devices.clone(), chain: part.chain.clone() },
-        attr_map: part.attr_map.clone(),
-        automation: part.automation,
+        gain_db: part.volume(),
+        pan: part.pan(),
+        solo: part.solo(),
+        inserts: Inserts { devices: part.devices().to_vec(), chain: part.chain().cloned() },
+        attr_map: part.attr_map().cloned(),
+        automation: part.automation(),
     };
     let body = match role {
         Role::Master => Body::Master(strip()),
-        Role::Vca => Body::Vca(Vca { gain_db: part.volume, solo: part.solo }),
+        Role::Vca => Body::Vca(Vca { gain_db: part.volume(), solo: part.solo() }),
         Role::Bus => Body::Bus(strip()),
         Role::Strip => Body::Strip(strip()),
     };
-    Node { id, name: part.name.clone(), mute: part.mute, body }
+    Node { id, name: part.name.clone(), mute: part.is_muted(), body }
 }
 
 fn node(id: NodeId, port: Option<Port>) -> PortRef {

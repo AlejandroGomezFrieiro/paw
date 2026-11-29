@@ -131,17 +131,17 @@ impl Session {
         let (row_devices, row_lanes) = if b.keep_row {
             self.doc.copy_devices_and_lanes(&row, &Default::default())
         } else {
-            (row.devices.clone(), row.lanes.clone())
+            (row.devices().to_vec(), row.lanes.clone())
         };
         if b.keep_row {
-            group.chain = row
-                .chain
+            *group.chain_mut() = row
+                .chain()
                 .as_ref()
-                .map(|g| Arc::new(self.doc.copy_chain(g, &row.devices, &row_devices)));
+                .map(|g| Arc::new(self.doc.copy_chain(g, row.devices(), &row_devices)));
         }
         let p = &self.doc.project;
-        group.devices = master.devices.iter().chain(row_devices.iter()).cloned().collect();
-        group.volume = master.volume + row.volume;
+        *group.devices_mut() = master.devices().iter().chain(row_devices.iter()).cloned().collect();
+        group.set_volume(master.volume() + row.volume());
         group.meta.insert("group_head".into(), json!(true));
         let mut combined = Vec::new();
         let mut lanes: Vec<Arc<Lane>> = row_lanes;

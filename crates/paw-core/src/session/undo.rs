@@ -436,7 +436,7 @@ pub(super) fn share_with(new: &mut Project, old: &Project) {
                     }
                 }
             }
-            share(&mut t.devices, &prev.devices, |d| d.id);
+            share(t.devices_mut(), prev.devices(), |d| d.id);
             share(&mut t.clips, &prev.clips, |c| c.id);
             share(&mut t.lanes, &prev.lanes, |l| l.id);
         }
@@ -684,10 +684,10 @@ fn part_name(t: &Part) -> String {
 fn part_changes(prev: &Part, part: &Part) -> Vec<&'static str> {
     let checks: [(&str, bool); 16] = [
         ("name", prev.name != part.name),
-        ("volume", prev.volume != part.volume),
-        ("pan", prev.pan != part.pan),
-        ("mute", prev.mute != part.mute),
-        ("solo", prev.solo != part.solo),
+        ("volume", prev.volume() != part.volume()),
+        ("pan", prev.pan() != part.pan()),
+        ("mute", prev.is_muted() != part.is_muted()),
+        ("solo", prev.solo() != part.solo()),
         ("armed", prev.armed != part.armed),
         ("output", prev.output != part.output),
         ("sends", prev.sends != part.sends),
@@ -705,14 +705,14 @@ fn part_changes(prev: &Part, part: &Part) -> Vec<&'static str> {
         .filter_map(|(field, differs)| differs.then_some(field))
         .collect();
     // The same devices in another order.
-    let order = |t: &Part| t.devices.iter().map(|d| d.id).collect::<Vec<_>>();
+    let order = |t: &Part| t.devices().iter().map(|d| d.id).collect::<Vec<_>>();
     if order(prev) != order(part)
         && order(prev)
             .iter()
-            .all(|i| part.devices.iter().any(|d| d.id == *i))
+            .all(|i| part.devices().iter().any(|d| d.id == *i))
         && order(part)
             .iter()
-            .all(|i| prev.devices.iter().any(|d| d.id == *i))
+            .all(|i| prev.devices().iter().any(|d| d.id == *i))
     {
         fields.push("device order");
     }
@@ -853,7 +853,7 @@ pub(super) fn diff(a: &Project, b: &Project) -> Value {
     let mut d = Diff::default();
     d.project(a, b);
     d.parts(a, b);
-    d.members(&index(a, |t| &t.devices, |x| x.id), &index(b, |t| &t.devices, |x| x.id));
+    d.members(&index(a, |t| t.devices(), |x| x.id), &index(b, |t| t.devices(), |x| x.id));
     d.members(&index(a, |t| &t.clips, |x| x.id), &index(b, |t| &t.clips, |x| x.id));
     d.members(&index(a, |t| &t.lanes, |x| x.id), &index(b, |t| &t.lanes, |x| x.id));
     d.finish()
@@ -927,7 +927,7 @@ mod tests {
         let mut a = Project::default();
         let mut part = Part::new(1);
         part.name = "Bass".into();
-        part.devices.push(Arc::new(DeviceInst {
+        part.devices_mut().push(Arc::new(DeviceInst {
             id: 2,
             kind: "synth".into(),
             bypass: false,
@@ -966,10 +966,10 @@ mod tests {
         }))
         .unwrap();
         part.clips.push(Arc::new(custom));
-        let mut eq = (*part.devices[0]).clone();
+        let mut eq = (*part.devices()[0]).clone();
         eq.id = 6;
         eq.kind = "eq".into();
-        part.devices.push(Arc::new(eq));
+        part.devices_mut().push(Arc::new(eq));
         let lane = |id: Id, target: Target| Lane {
             id,
             target,
@@ -991,10 +991,10 @@ mod tests {
         {
             let t = Arc::make_mut(&mut b.parts[0]);
             t.name = "Low".into();
-            t.volume = -6.0;
-            t.devices.remove(1);
+            t.set_volume(-6.0);
+            t.devices_mut().remove(1);
             Arc::make_mut(&mut t.lanes[0]).points.push((4.0, -6.0));
-            Arc::make_mut(&mut t.devices[0])
+            Arc::make_mut(&mut t.devices_mut()[0])
                 .params
                 .insert("cutoff".into(), 500.0);
             let clip = Arc::make_mut(&mut t.clips[0]);
@@ -1064,7 +1064,7 @@ mod tests {
         a.parts.push(Arc::new(u));
         let text = serde_json::to_string(&a).unwrap();
         let mut b: Project = serde_json::from_str(&text).unwrap();
-        Arc::make_mut(&mut b.parts[1]).volume = -3.0;
+        Arc::make_mut(&mut b.parts[1]).set_volume(-3.0);
         share_with(&mut b, &a);
         assert!(Arc::ptr_eq(&a.parts[0], &b.parts[0]));
         assert!(!Arc::ptr_eq(&a.parts[1], &b.parts[1]));

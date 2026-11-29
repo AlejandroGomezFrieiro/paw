@@ -84,10 +84,10 @@ fn project_of(plans: &[PartPlan], master: (i8, usize, bool)) -> Project {
     for (rank, plan) in plans.iter().enumerate() {
         let mut part = Part::new(id(rank));
         part.name = format!("Part {}", id(rank));
-        part.volume = f64::from(plan.volume);
-        part.pan = PANS[plan.pan];
-        part.mute = plan.mute;
-        part.solo = plan.solo;
+        part.set_volume(f64::from(plan.volume));
+        part.set_pan(PANS[plan.pan]);
+        part.set_mute(plan.mute);
+        part.set_solo(plan.solo);
         part.parent = plan.parent.as_ref().and_then(|i| pick(i, later(rank))).map(id);
         let mut meta = serde_json::Map::new();
         if plan.vca {
@@ -120,7 +120,7 @@ fn project_of(plans: &[PartPlan], master: (i8, usize, bool)) -> Project {
                         d.outputs.insert(*pair, id(target));
                     }
                 }
-                part.devices.push(Arc::new(d));
+                part.devices_mut().push(Arc::new(d));
             }
             let mut members: Vec<Value> = plan.vcas.iter().filter_map(|i| pick(i, vcas.clone())).map(|r| json!(id(r))).collect();
             if plan.lost_vca {
@@ -137,9 +137,9 @@ fn project_of(plans: &[PartPlan], master: (i8, usize, bool)) -> Project {
     let mut project = Project::default();
     project.parts.extend(parts.into_iter().map(|(_, part)| Arc::new(part)));
     let master_part = Arc::make_mut(&mut project.master);
-    master_part.volume = f64::from(master.0);
-    master_part.pan = PANS[master.1];
-    master_part.mute = master.2;
+    master_part.set_volume(f64::from(master.0));
+    master_part.set_pan(PANS[master.1]);
+    master_part.set_mute(master.2);
     project
 }
 
@@ -218,10 +218,10 @@ fn toggle(meta: &mut serde_json::Map<String, Value>, key: &str) {
 /// that changes is a new `Arc`, the others are shared.
 fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
     match edit {
-        Edit::Volume(p, v) => at(project, p).into_iter().for_each(|t| t.volume = f64::from(*v)),
-        Edit::Pan(p, v) => at(project, p).into_iter().for_each(|t| t.pan = PANS[*v]),
-        Edit::Mute(p) => at(project, p).into_iter().for_each(|t| t.mute = !t.mute),
-        Edit::Solo(p) => at(project, p).into_iter().for_each(|t| t.solo = !t.solo),
+        Edit::Volume(p, v) => at(project, p).into_iter().for_each(|t| t.set_volume(f64::from(*v))),
+        Edit::Pan(p, v) => at(project, p).into_iter().for_each(|t| t.set_pan(PANS[*v])),
+        Edit::Mute(p) => at(project, p).into_iter().for_each(|t| t.set_mute(!t.is_muted())),
+        Edit::Solo(p) => at(project, p).into_iter().for_each(|t| t.set_solo(!t.solo())),
         Edit::Output(p, to) => {
             let to = to.as_ref().and_then(|i| id_at(project, i));
             at(project, p).into_iter().for_each(|t| t.output = to.filter(|to| *to != t.id));
@@ -299,17 +299,17 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
                 project.parts.insert(place, part);
             }
         }
-        Edit::MasterVolume(v) => Arc::make_mut(&mut project.master).volume = f64::from(*v),
+        Edit::MasterVolume(v) => Arc::make_mut(&mut project.master).set_volume(f64::from(*v)),
     }
 }
 
 /// The first device of `part`, made with id `id` when it has none.
 fn device_of(part: &mut Part, id: Id) -> &mut DeviceInst {
-    if part.devices.is_empty() {
+    if part.devices().is_empty() {
         let device = json!({ "id": id, "kind": "compressor", "bypass": false, "params": {} });
-        part.devices.push(Arc::new(serde_json::from_value(device).expect("a device")));
+        part.devices_mut().push(Arc::new(serde_json::from_value(device).expect("a device")));
     }
-    Arc::make_mut(&mut part.devices[0])
+    Arc::make_mut(&mut part.devices_mut()[0])
 }
 
 proptest! {

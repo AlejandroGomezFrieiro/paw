@@ -230,10 +230,10 @@ pub(crate) fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader) -> Re
     for part in project.parts.iter_mut() {
         // A VCA carries no sound, and muting it would mute its members.
         let mute = !heard.contains(&part.id) && !is_vca(part);
-        if part.solo || (mute && !part.mute) {
+        if part.solo() || (mute && !part.is_muted()) {
             let t = Arc::make_mut(part);
-            t.solo = false;
-            t.mute |= mute;
+            t.set_solo(false);
+            t.set_mute(t.is_muted() || mute);
         }
     }
     for id in outer {
@@ -242,9 +242,9 @@ pub(crate) fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader) -> Re
         part.output = None;
         part.sends.clear();
         if fader == Fader::Out {
-            part.volume = 0.0;
-            part.pan = 0.0;
-            part.mute = false;
+            part.set_volume(0.0);
+            part.set_pan(0.0);
+            part.set_mute(false);
             part
                 .lanes
                 .retain(|l| !matches!(l.target, Target::Volume | Target::Pan));
@@ -380,25 +380,25 @@ pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Re
         // A VCA carries no sound, and muting it would mute its members.
         let mute = on && !passes && !is_vca(part);
         let cut = part.clips.iter().any(|c| !kept(c));
-        if !(cut || part.solo || (mute && !part.mute)) {
+        if !(cut || part.solo() || (mute && !part.is_muted())) {
             continue;
         }
         let t = Arc::make_mut(part);
         t.clips.retain(|c| kept(c));
-        t.solo = false;
-        t.mute |= mute;
+        t.set_solo(false);
+        t.set_mute(t.is_muted() || mute);
     }
     for id in passing {
         let Some(part) = project.part_mut(id) else {
             continue;
         };
         // Before the row: its devices, fader, lanes and sends stay live.
-        part.devices.clear();
+        part.devices_mut().clear();
         part.lanes.clear();
         part.sends.clear();
-        part.volume = 0.0;
-        part.pan = 0.0;
-        part.mute = false;
+        part.set_volume(0.0);
+        part.set_pan(0.0);
+        part.set_mute(false);
         part.output = None;
         part.meta.remove("vcas");
         part.meta.remove("frozen");
@@ -431,7 +431,7 @@ mod tests {
         strings
             .meta
             .insert("frozen".into(), json!({ "file": "/m/strings.wav" }));
-        strings.volume = -6.0;
+        strings.set_volume(-6.0);
         let mut violins = Part::new(2);
         violins.output = Some(1);
         let mut cellos = Part::new(3);
@@ -466,29 +466,29 @@ mod tests {
         let mut p = song();
         alone(&mut p, 1).unwrap();
         let t = p.part(1).unwrap();
-        assert_eq!((t.volume, t.mute, t.output), (0.0, false, None));
+        assert_eq!((t.volume(), t.is_muted(), t.output), (0.0, false, None));
         assert!(frozen_file(t).is_none(), "the part itself plays live");
         assert!(
-            !p.part(2).unwrap().mute && !p.part(3).unwrap().mute,
+            !p.part(2).unwrap().is_muted() && !p.part(3).unwrap().is_muted(),
             "its members play"
         );
-        assert!(p.part(4).unwrap().mute, "the rest is silent");
+        assert!(p.part(4).unwrap().is_muted(), "the rest is silent");
         assert!(alone(&mut p, MASTER_ID).is_err());
     }
 
     #[test]
     fn a_member_listed_with_its_group_is_heard_once_inside_the_group() {
         let mut p = song();
-        Arc::make_mut(&mut p.parts[1]).volume = -3.0;
+        Arc::make_mut(&mut p.parts[1]).set_volume(-3.0);
         parts_alone(&mut p, &[2, 1], Fader::In).unwrap();
         let violins = p.part(2).unwrap();
         assert_eq!(
-            (violins.output, violins.volume),
+            (violins.output, violins.volume()),
             (Some(1), -3.0),
             "the violins still go into the strings, with their fader"
         );
         let strings = p.part(1).unwrap();
-        assert_eq!((strings.output, strings.volume), (None, -6.0), "after the fader");
+        assert_eq!((strings.output, strings.volume()), (None, -6.0), "after the fader");
     }
 
     fn clip(id: Id, content: Value) -> Arc<Clip> {
@@ -502,7 +502,7 @@ mod tests {
         let block = json!({ "kind": "nest", "nest": 10, "play": "master" });
         let midi = json!({ "kind": "midi", "notes": [] });
         let mut row = Part::new(1);
-        row.volume = -6.0;
+        row.set_volume(-6.0);
         row.output = Some(4);
         for c in [clip(100, block.clone()), clip(101, block.clone()), clip(102, midi.clone())] {
             let mut c = (*c).clone();
@@ -528,12 +528,12 @@ mod tests {
         let ids: Vec<Id> = row.clips.iter().map(|c| c.id).collect();
         assert_eq!(ids, vec![100], "the row keeps the block alone");
         assert!(block_file(row.clips.iter().next().unwrap()).is_none(), "the block plays live");
-        assert_eq!((row.volume, row.output), (0.0, None), "before the row's fader");
+        assert_eq!((row.volume(), row.output), (0.0, None), "before the row's fader");
         let drums = p.part(4).unwrap();
         let ids: Vec<Id> = drums.clips.iter().map(|c| c.id).collect();
-        assert_eq!((drums.mute, ids), (true, vec![103]), "the rest is silent, its blocks gone");
+        assert_eq!((drums.is_muted(), ids), (true, vec![103]), "the rest is silent, its blocks gone");
         let keys = p.part(12).unwrap();
-        assert_eq!((keys.mute, keys.clips.len()), (false, 1), "the subproject plays as it is");
+        assert_eq!((keys.is_muted(), keys.clips.len()), (false, 1), "the subproject plays as it is");
         assert!(block_alone(&mut blocks(), 102, &[]).is_err(), "a clip that is not a block");
     }
 
@@ -549,13 +549,13 @@ mod tests {
         let ids: Vec<Id> = row.clips.iter().map(|c| c.id).collect();
         assert_eq!(ids, vec![101], "the song's row keeps the block of the path alone");
         assert!(block_file(row.clips.iter().next().unwrap()).is_none(), "which plays live");
-        assert_eq!((row.volume, row.output), (0.0, None), "and passes the sound on");
+        assert_eq!((row.volume(), row.output), (0.0, None), "and passes the sound on");
         let drums = p.part(4).unwrap();
         let ids: Vec<Id> = drums.clips.iter().map(|c| c.id).collect();
-        assert_eq!((drums.mute, ids), (true, vec![103]), "the rest of the song is silent, its blocks gone");
+        assert_eq!((drums.is_muted(), ids), (true, vec![103]), "the rest of the song is silent, its blocks gone");
         let keys = p.part(12).unwrap();
         let ids: Vec<Id> = keys.clips.iter().map(|c| c.id).collect();
-        assert_eq!((keys.mute, ids), (false, vec![105]), "the block's row plays it");
+        assert_eq!((keys.is_muted(), ids), (false, vec![105]), "the block's row plays it");
         let mut alone = blocks();
         Arc::make_mut(&mut alone.parts[0]).clips.retain(|c| c.id == 102);
         Arc::make_mut(&mut alone.parts[1]).clips.retain(|c| c.id == 103);

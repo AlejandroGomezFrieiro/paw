@@ -162,14 +162,14 @@ impl<'a> PartView<'a> {
         Self {
             id: t.id,
             name: &t.name,
-            volume: t.volume,
-            pan: t.pan,
-            mute: t.mute,
-            solo: t.solo,
+            volume: t.volume(),
+            pan: t.pan(),
+            mute: t.is_muted(),
+            solo: t.solo(),
             armed: t.armed,
             output: t.output,
             sends: &t.sends,
-            devices: DeviceIds(&t.devices),
+            devices: DeviceIds(t.devices()),
             clips: ClipIds(&t.clips),
             clip_lanes: &t.clip_lanes,
             color: t.color.as_deref(),
@@ -181,10 +181,10 @@ impl<'a> PartView<'a> {
             midi_input: t.midi_input.as_ref(),
             midi_output: t.midi_output.as_ref(),
             height: t.height,
-            automation: t.automation,
-            attr_map: t.attr_map.as_ref(),
-            listens: Lazy::new(t, |t| t.devices.iter().filter_map(|d| d.sidechain).collect()),
-            pairs_into: Lazy::new(t, |t| t.devices.iter().flat_map(|d| d.outputs.values().copied()).collect()),
+            automation: t.automation(),
+            attr_map: t.attr_map(),
+            listens: Lazy::new(t, |t| t.devices().iter().filter_map(|d| d.sidechain).collect()),
+            pairs_into: Lazy::new(t, |t| t.devices().iter().flat_map(|d| d.outputs.values().copied()).collect()),
             source: t.source.as_deref(),
             origin: t.origin.as_deref(),
             chain_source: t.chain_source.as_deref(),
@@ -231,8 +231,8 @@ impl Document {
                 .filter(|t| t.nest == opts.nest && !masters.contains(&t.id))
                 .count();
             part.name = opts.name.unwrap_or_else(|| format!("Part {}", count + 1));
-            part.volume = volume;
-            part.pan = pan;
+            part.set_volume(volume);
+            part.set_pan(pan);
             part.output = opts.output.filter(|o| *o != MASTER_ID);
             part.color = opts.color;
             let index = opts.index.map_or(usize::MAX, |i| i.saturating_sub(1));
@@ -273,8 +273,8 @@ impl Document {
                 d.sidechain == Some(id) || d.outputs.values().any(|to| *to == id)
             };
             for part in std::iter::once(&mut p.master).chain(&mut p.parts) {
-                if part.devices.iter().any(|d| routed(d)) {
-                    for device in &mut Arc::make_mut(part).devices {
+                if part.devices().iter().any(|d| routed(d)) {
+                    for device in Arc::make_mut(part).devices_mut() {
                         if routed(device) {
                             let device = Arc::make_mut(device);
                             if device.sidechain == Some(id) {
@@ -324,8 +324,8 @@ impl Document {
             return Ok(None);
         }
         let control = match change {
-            PartChange::Volume(to) => Some(ControlMove { target: Target::Volume, before: part.volume, to }),
-            PartChange::Pan(to) => Some(ControlMove { target: Target::Pan, before: part.pan, to }),
+            PartChange::Volume(to) => Some(ControlMove { target: Target::Volume, before: part.volume(), to }),
+            PartChange::Pan(to) => Some(ControlMove { target: Target::Pan, before: part.pan(), to }),
             _ => None,
         };
         let key = control.as_ref().map(|_| super::values::Change::key(&change));
@@ -370,7 +370,7 @@ impl Document {
             .project
             .part(part)
             .with_context(|| format!("no part {part}"))?;
-        Ok(match &part.attr_map {
+        Ok(match &part.attr_map() {
             Some(map) => map.plan()?.delay_of(attr),
             None => 0.0,
         })
@@ -456,24 +456,24 @@ impl PartChange {
     fn holds(&self, t: &Part) -> bool {
         match self {
             Self::Armed(on) => t.armed == *on,
-            Self::Automation(mode) => t.automation == *mode,
+            Self::Automation(mode) => t.automation() == *mode,
             Self::Color(color) => t.color == *color,
             Self::Height(height) => t.height == *height,
             Self::Kind(kind) => t.kind == *kind,
             Self::Parent(parent) => t.parent == *parent,
             Self::Meta(meta) => t.meta == *meta,
             Self::Monitor(on) => t.monitor == *on,
-            Self::Mute(on) => t.mute == *on,
+            Self::Mute(on) => t.is_muted() == *on,
             Self::Name(name) => t.name == *name,
             Self::Output(output) => t.output == *output,
-            Self::Pan(pan) => t.pan == *pan,
+            Self::Pan(pan) => t.pan() == *pan,
             Self::Sends(sends) => t.sends == *sends,
-            Self::Solo(on) => t.solo == *on,
-            Self::Volume(volume) => t.volume == *volume,
+            Self::Solo(on) => t.solo() == *on,
+            Self::Volume(volume) => t.volume() == *volume,
             Self::Input(given) => input_of(given.clone()).is_ok_and(|input| t.input == input),
             Self::MidiInput(given) => midi_input_of(given.clone()).is_ok_and(|midi| t.midi_input == midi),
             Self::MidiOutput(given) => midi_output_of(given.clone()).is_ok_and(|midi| t.midi_output == midi),
-            Self::AttrMap(given) => attr_map_of(given.clone()).is_ok_and(|map| t.attr_map == map),
+            Self::AttrMap(given) => attr_map_of(given.clone()).is_ok_and(|map| t.attr_map() == map.as_ref()),
         }
     }
 
@@ -491,17 +491,17 @@ impl PartChange {
             Self::Output(output) => t.output = output,
             Self::Sends(sends) => t.sends = sends,
             Self::Name(name) => t.name = name,
-            Self::Volume(volume) => t.volume = finite("volume", volume)?.clamp(-120.0, 24.0),
-            Self::Pan(pan) => t.pan = finite("pan", pan)?.clamp(-1.0, 1.0),
-            Self::Mute(on) => t.mute = on,
-            Self::Solo(on) => t.solo = on,
+            Self::Volume(volume) => t.set_volume(finite("volume", volume)?.clamp(-120.0, 24.0)),
+            Self::Pan(pan) => t.set_pan(finite("pan", pan)?.clamp(-1.0, 1.0)),
+            Self::Mute(on) => t.set_mute(on),
+            Self::Solo(on) => t.set_solo(on),
             Self::Armed(on) => t.armed = check_records(id, on)?,
             Self::Monitor(on) => t.monitor = check_records(id, on)?,
             Self::Color(color) => t.color = color,
             Self::Meta(meta) => t.meta = meta,
             Self::Kind(kind) => t.kind = kind,
             Self::Parent(parent) => t.parent = parent,
-            Self::Automation(mode) => t.automation = mode,
+            Self::Automation(mode) => t.set_automation(mode),
             // A share of the zoom's height, a quarter to eight times; 1 or
             // nothing is that height.
             Self::Height(height) => {
@@ -512,7 +512,7 @@ impl PartChange {
             Self::Input(given) => t.input = check_input(id, input_of(given)?)?,
             Self::MidiInput(given) => t.midi_input = check_input(id, midi_input_of(given)?)?,
             Self::MidiOutput(given) => t.midi_output = midi_output_of(given)?,
-            Self::AttrMap(given) => t.attr_map = attr_map_of(given)?,
+            Self::AttrMap(given) => t.set_attr_map(attr_map_of(given)?),
         }
         Ok(())
     }

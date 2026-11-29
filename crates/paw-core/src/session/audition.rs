@@ -137,11 +137,11 @@ impl Session {
         let before: std::collections::HashMap<Id, &Option<String>> = self
             .doc.undo.checkpoint
             .all_parts()
-            .flat_map(|t| &t.devices)
+            .flat_map(|t| t.devices())
             .map(|d| (d.id, &d.state))
             .collect();
         for part in self.doc.project.all_parts() {
-            for device in &part.devices {
+            for device in part.devices() {
                 // Only what differs is copied, so that what did not change
                 // is the same to the engine and left alone.
                 if !trial.loaded.contains(&device.id)

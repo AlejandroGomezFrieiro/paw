@@ -82,7 +82,7 @@ const NOWHERE: Id = Id::MAX;
 pub(super) fn soloed_parts(project: &Project) -> HashSet<Id> {
     let mut out = HashSet::new();
     for t in project.all_parts() {
-        if (t.solo && !is_vca(t)) || vcas_of(t, project).iter().any(|v| v.solo) {
+        if (t.solo() && !is_vca(t)) || vcas_of(t, project).iter().any(|v| v.solo()) {
             out.insert(t.id);
         }
     }
@@ -146,10 +146,10 @@ pub(super) fn routing_of(project: &Project, placed: &crate::sync::nests::Placed)
     // side-chain from a part.
     let mut keys: HashMap<Id, Vec<Key>> = HashMap::new();
     for t in project.all_parts() {
-        for d in &t.devices {
+        for d in t.devices() {
             if let Some(source) = d
                 .sidechain
-                .filter(|_| t.chain.as_ref().and_then(|c| c.tap_of(d.id.into())).is_none())
+                .filter(|_| t.chain().and_then(|c| c.tap_of(d.id.into())).is_none())
                 .filter(|s| exists(*s) && *s != t.id && *s != MASTER_ID)
             {
                 keys.entry(source).or_default().push(Key {
@@ -164,7 +164,7 @@ pub(super) fn routing_of(project: &Project, placed: &crate::sync::nests::Placed)
     // master feeds nothing, so its devices' pairs go nowhere.
     let outs_of = |t: &Part| -> Vec<Out> {
         let mut outs = Vec::new();
-        for d in &t.devices {
+        for d in t.devices() {
             for (&pair, &target) in &d.outputs {
                 if t.id != MASTER_ID && pair >= 2 && exists(target) && target != t.id {
                     outs.push(Out {
@@ -263,8 +263,8 @@ pub(super) fn faders(project: &Project) -> HashMap<Id, (f32, f64, bool, bool)> {
         .map(|part| {
             let quiet = part.id != MASTER_ID && !soloed.is_empty() && !sounding.contains(&part.id);
             let vcas = vcas_of(part, project);
-            let gain = db_to_gain(part.volume + vcas.iter().map(|v| v.volume).sum::<f64>());
-            (part.id, (gain, part.pan, part.mute || vcas.iter().any(|v| v.mute), quiet))
+            let gain = db_to_gain(part.volume() + vcas.iter().map(|v| v.volume()).sum::<f64>());
+            (part.id, (gain, part.pan(), part.is_muted() || vcas.iter().any(|v| v.is_muted()), quiet))
         })
         .collect()
 }

@@ -283,7 +283,7 @@ fn stem_of(play: NestPlay) -> Option<Id> {
 /// Whether a nest part has no sound of its own, so that a clip that plays
 /// it alone places its clips on the row of that clip (the pass mode).
 pub(crate) fn passes(t: &Part) -> bool {
-    t.devices.is_empty() && t.volume == 0.0 && t.pan == 0.0 && t.lanes.is_empty() && !t.mute
+    t.devices().is_empty() && t.volume() == 0.0 && t.pan() == 0.0 && t.lanes.is_empty() && !t.is_muted()
 }
 
 /// Clips that a part plays: those of `part` at each of `places`, or, with
