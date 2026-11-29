@@ -183,6 +183,24 @@ local record Tallest
   style: string
 end
 
+--- In visual mode in the roll, the velocities of the chosen notes as
+--- "v75-85" (one value when they agree), or nil.
+local function chosen_range(ctx: Context): string
+  local region = paw.ui.focused == "pianoroll" and paw.keymap.selection()
+  if not (region and region.view == "pianoroll") then
+    return nil
+  end
+  local low, high: integer, integer = nil, nil
+  for _, note in ipairs((paw.edit.roll.notes(ctx.clip, region))) do
+    low = math.min(low or note.velocity, note.velocity)
+    high = math.max(high or note.velocity, note.velocity)
+  end
+  if not low then
+    return nil
+  end
+  return low == high and "v" .. low or string.format("v%d-%d", low, high)
+end
+
 --- The notes of the velocity lane: one bar for each note at the column of
 --- its start. Where several notes start in one column (a chord), the
 --- tallest bar shows, and the bar of the note under the cursor is drawn in
@@ -211,9 +229,12 @@ local function draw_velocity(ctx: Context): string
   end
   if under then
     bar(ctx.buf, front_x, rows, under.velocity / 127 * rows * 8, "Bright")
-    return "v" .. under.velocity
   end
-  return nil
+  local range = chosen_range(ctx)
+  if range then
+    return range
+  end
+  return under and "v" .. under.velocity or nil
 end
 
 --- The value of a controller at a beat of the clip, or nil before its

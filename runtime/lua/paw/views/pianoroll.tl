@@ -12,6 +12,7 @@ local api = require("paw.api")
 local axis = require("paw.axis")
 local type CursorModule = require("paw.cursor")
 local events = require("paw.events")
+local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local registry = require("paw.registry")
 local util = require("paw.util")
@@ -487,9 +488,30 @@ local view: PianoRoll = {
 -- The clip -------------------------------------------------------------------------
 
 --- True if the clip `id` is there (not undone or deleted).
-local function exists(id: integer): boolean
-  return id and pcall(api.clip_get, id)
+local project_field = api.project_get as function(key: string): integer
+
+--- The last answer of `exists`: the clip, the count of the project's edits
+--- then, and whether the clip was there. A read of a clip scans all its
+--- moves, and the keys of the roll ask many times in one turn.
+local record Seen
+  id: integer
+  edits: integer
+  there: boolean
 end
+local seen: Seen = {}
+
+local function exists(id: integer): boolean
+  if not id then
+    return false
+  end
+  local edits = project_field("edits")
+  if seen.id ~= id or seen.edits ~= edits then
+    seen = {id = id, edits = edits, there = pcall(api.clip_get, id)}
+  end
+  return seen.there
+end
+
+events.on(kernel.project_loaded, function() seen = {} end)
 
 function view:clip(): objects.Clip
   if exists(self.clip_id) then
@@ -1246,7 +1268,6 @@ local function frame_of(self: PianoRoll, buf: Buf, clip: objects.Clip): Frame
   -- The grid's lines, and the keys on them: a key is `per` lines tall
   -- with the window's vertical zoom (paw/vzoom.tl).
   local per = paw.vzoom.key_rows()
-  -- The lanes take the rows that leave the notes eight lines at least.
   local placed = lanes.place(self:lanes(clip), h, h - head - LANE_ROOM)
   local vel = lanes.rows(placed)
   local grid_h, tw = h - head - vel, w - keys - bar
@@ -2236,13 +2257,12 @@ end
 
 --- The grid of the lane that has the focus, when it has one of its own
 --- (a controller's curve): its rows are values and its columns beats of
---- the song.
+--- the clip, as in the rows of pitch, so that one region has one scale.
 local function lane_grid(): contracts.Grid
   return view.lane_host and view.lane_host.grid(view)
 end
 
--- What modal editing works on: rows are pitches, which count upwards. In
--- a lane of a curve, the lane's values.
+-- What modal editing works on: rows are pitches, which count upwards.
 view.grid = {
   down = -1,
   get = function(): number, number

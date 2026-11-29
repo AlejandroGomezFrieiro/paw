@@ -13,26 +13,35 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 `bench/roll.lua 10000 25`, run through `tests/tools/run.sh --clean
 --no-plugins -l bench/roll.lua 10000 25` (the dev build and the dev
-runtime of the branch of the lane host). The clip of 10 000 notes gets
-17 500 controller moves: one each beat for CC 1, 7, 10, 11 and 74, the
-pitch wheel and the pressure. The window shows four of the eight lanes.
-The key has the focus in the lane. Load average 15 to 20.
+runtime of the branch of the lane host, after main with MX-2 and marks
+B). The clip of 10 000 notes gets 17 500 controller moves: one each beat
+for CC 1, 7, 10, 11 and 74, the pitch wheel and the pressure. The window
+shows four of the eight lanes. The key has the focus in the lane, on a
+note. Load average 10 to 15: the keys without lanes took twice their
+time of the row below.
 
 | Key | Budget ms | median ms | min | max |
 | --- | --- | --- | --- | --- |
-| `l` (no lanes, for comparison) | 15 | 3.24 | 2.69 | 10.62 |
-| 8 lanes: `l` in the velocity lane | 15 | 31.33 | 30.16 | 52.66 |
-| 8 lanes: `+` then `-` in the velocity lane | 60 | 40.80 | 39.75 | 48.37 |
-| 8 lanes: `l` in a controller lane | 15 | 21.45 | 20.62 | 24.64 |
-| 8 lanes: `Ctrl-w j` | 15 | 19.29 | 18.29 | 28.48 |
+| `l` (no lanes, for comparison) | 15 | 3.96 | 3.38 | 11.01 |
+| 8 lanes: `l` in the velocity lane | 15 | 24.32 | 14.59 | 49.64 |
+| 8 lanes: `+` then `-` in the velocity lane | 60 | 62.16 | 37.38 | 105.41 |
+| 8 lanes: `l` in a controller lane | 15 | 15.72 | 9.08 | 32.68 |
+| 8 lanes: `Ctrl-w j` | 15 | 15.06 | 13.70 | 25.48 |
 
-Before two fixes of the branch, `Ctrl-w j` took 214 ms. First, the kernel
-hashed each move with a `format!` in each `api.clip_get` (the
-`control_stamp`). The roll calls `api.clip_get` about 30 times in a frame.
-Second, the roll scanned every move for each note to find its bend. The
-lanes now read the moves once for each `control_stamp`. The keys are
-still over budget: most of the time is the many `api.clip_get` calls of
-the roll, each a scan of 17 500 moves.
+The first measure of the branch gave 214 ms for `Ctrl-w j`. These
+changes brought it down:
+
+- The kernel hashes the kind of each move with no `format!` for
+  `control_stamp`, in each `api.clip_get`.
+- The roll keeps the bends of single notes, the lanes the moves, for
+  each `control_stamp`.
+- `view:clip()` and the clips of the roll (`roll_clips`) keep what
+  `api.clip_get` gave until the count of the project's edits changes.
+
+A run at load 7 gave 10.5 ms for `l` in the velocity lane and 4.5 ms for
+`Ctrl-w j`. The velocity lane is still the slowest: its `l` orders the
+notes of the clip.
+
 ## 2026-11-29: the sync plans the slots from the composed graph
 
 `bench/edit.lua scale 200` and `scale 1000`, run through `tests/tools/run.sh

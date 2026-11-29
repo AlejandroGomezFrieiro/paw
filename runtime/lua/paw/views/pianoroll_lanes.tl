@@ -1,4 +1,5 @@
 local api = require("paw.api")
+local events = require("paw.events")
 local util = require("paw.util")
 local mouse = require("paw.mouse")
 local timegrid = require("paw.timegrid")
@@ -60,44 +61,68 @@ function M.focus_step(by: integer): boolean
   return true
 end
 
---- What the curve editor keeps for each lane besides the roll's time: the
---- value of its cursor.
-local kept: {string: {string: number}} = {}
+--- What the curve editor keeps for each lane besides the roll's time
+--- (the value of its cursor, its last plot), by the id of the lane's
+--- curve window. A window that closes takes its entries with it.
+local kept: {string: contracts.CurveState} = {}
+
+local record WinClosed
+  win: integer
+end
+local win_closed: events.Event<WinClosed> = events.event("win.closed")
+events.on(
+  win_closed,
+  function(e: WinClosed)
+    local prefix = "pianoroll:" .. e.win .. ":"
+    for id in pairs(kept) do
+      if id:sub(1, #prefix) == prefix then
+        kept[id] = nil
+      end
+    end
+  end
+)
+
+local type Field = number | contracts.CurveGeo
 
 --- The state of the curve editor for a lane: its beat, scroll and zoom are
---- the roll's, in beats of the song; the rest is the lane's own.
-local function curve_state(clip: objects.Clip, own: {string: number}): {string: number}
-  local mt: metatable<{string: number}> = {
-    __index = function(_: {string: number}, key: string): number
+--- the roll's, in beats of the song, and its columns start at the clip
+--- (`origin`); the rest is the lane's own.
+local function curve_state(clip: objects.Clip, own: contracts.CurveState): contracts.CurveState
+  local start = clip.start
+  local fields = own as {string: Field}
+  local mt: metatable<contracts.CurveState> = {
+    __index = function(_: contracts.CurveState, key: string): Field
       if key == "beat" then
-        return clip.start + view:beat()
+        return start + view:beat()
       elseif key == "left" then
-        return clip.start + view.scroll
+        return start + view.scroll
       elseif key == "zoom" then
         return view:note_zoom()
       elseif key == "grid" then
         return timegrid.step("note")
+      elseif key == "origin" then
+        return start
       end
-      return own[key]
+      return fields[key]
     end,
-    __newindex = function(_: {string: number}, key: string, value: number)
+    __newindex = function(_: contracts.CurveState, key: string, value: Field)
       if key == "beat" then
-        local tick = view:origin() + timegrid.tick(value - clip.start)
+        local tick = view:origin() + timegrid.tick(value as number - start)
         if tick ~= view.tick then
           view:set_tick(tick)
         end
       elseif key == "left" then
-        view.scroll = value - clip.start
+        view.scroll = value as number - start
       elseif key == "zoom" then
         if value ~= view:note_zoom() then
-          view:set_note_zoom(value)
+          view:set_note_zoom(value as number)
         end
-      elseif key ~= "grid" then
-        own[key] = value
+      elseif key ~= "grid" and key ~= "origin" then
+        fields[key] = value
       end
     end,
   }
-  return setmetatable({} as {string: number}, mt)
+  return setmetatable({} as contracts.CurveState, mt)
 end
 
 --- The lane of a controller that has the keys, and the roll's clip.
@@ -385,7 +410,9 @@ map(
 map(
   "<C-w>j",
   function(ctx: contracts.KeyContext)
-    if not M.focus_step(ctx.count or 1) then
+    local state = M.state()
+    local left = state and #state.list - (state.focus or 0) or 0
+    if not (left > 0 and M.focus_step(math.min(ctx.count or 1, left))) then
       paw.commands.run("wincmd", {"j"})
     end
   end,
@@ -595,7 +622,7 @@ vmap(
 paw.ui.keybar.set(
   "pianoroll.lane.velocity",
   "n",
-  {{"h", "note"}, {"+", "louder"}, {"-", "softer"}, {"c", "type"}, {"k", "lane above"}, {"K", "chord"}}
+  {{"h", "note"}, {"+", "louder"}, {"-", "softer"}, {"c", "type"}, {"K", "chord"}}
 )
 
 return M

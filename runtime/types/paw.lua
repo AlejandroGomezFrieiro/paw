@@ -2182,18 +2182,18 @@ function paw.controls.clear(clip) end
 ---@param text any
 function paw.controls.edit(clip, row, column, text) end
 
---- A move's value as a height in the strip, and a height as a value.
+--- A move's value as a height in the lane, and a height as a value.
 ---@param kind any
 ---@param value any
 function paw.controls.fraction(kind, value) end
 
---- True if a move is of the kind of the strip.
+--- True if a move is of the kind of the lane.
 ---@param control any
 ---@param kind any
 ---@param number any
 function paw.controls.is(control, kind, number) end
 
---- Draw a straight line of moves of the kind of the strip, from `beat0` at
+--- Draw a straight line of moves of the kind of the lane, from `beat0` at
 --- height `f0` to `beat1` at `f1`. It replaces the moves of that kind
 --- between them, with one move on each step of the grid (each 32nd of a
 --- beat when `free`), with the two ends. The new moves are then selected.
@@ -2208,8 +2208,8 @@ function paw.controls.is(control, kind, number) end
 function paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free) end
 
 --- Move the selected moves `dbeat` later and `dfraction` of the height of
---- the strip up. The first move goes onto the grid unless `free`. The other
---- moves keep their distance from it. No move leaves the clip or the strip.
+--- the lane up. The first move goes onto the grid unless `free`. The other
+--- moves keep their distance from it. No move leaves the clip or the lane.
 ---@param clip any
 ---@param dbeat any
 ---@param dfraction any
@@ -2238,7 +2238,7 @@ function paw.controls.rows(clip) end
 ---@param mode any
 function paw.controls.select(clip, place, mode) end
 
---- Choose the moves of the strip's kind that a box touches: from `beat0`
+--- Choose the moves of the lane's kind that a box touches: from `beat0`
 --- to `beat1` and from height `low` to `high`, in any order. `mode` as for
 --- `select`. Returns how many are chosen.
 ---@param clip any
@@ -2251,7 +2251,7 @@ function paw.controls.select(clip, place, mode) end
 ---@param mode any
 function paw.controls.select_box(clip, kind, number, beat0, low, beat1, high, mode) end
 
---- A height in the strip, from 0 to 1, as a move's value.
+--- A height in the lane, from 0 to 1, as a move's value.
 ---@param kind any
 ---@param fraction any
 function paw.controls.value(kind, fraction) end
@@ -3141,7 +3141,9 @@ function paw.editor.lanes.of(win, clip) end
 --- Where the lanes of `state` show in a window `h` rows tall, with `room`
 --- rows for them: each lane at its height, in order, until the room or
 --- the most lanes of the window (`most`) end. The lane that has the keys
---- always shows: in the place of the last lane, if it is after it.
+--- always shows: in the place of the last lane, if it is after it, or
+--- alone if the others take its room. If it cannot show at all, the keys
+--- go back to the rows of the editor.
 ---@param state any
 ---@param h any
 ---@param room any

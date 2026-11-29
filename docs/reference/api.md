@@ -538,16 +538,16 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.controls.chosen(clip)`: The places of the chosen moves of `clip`, in order.
 - `paw.controls.clear(clip)`: Choose none of the clip's controller moves.
 - `paw.controls.edit(clip, row, column, text)`: Change one cell of a row from text written as the list shows it. Errors say what is wrong.
-- `paw.controls.fraction(kind, value)`: A move's value as a height in the strip, and a height as a value.
-- `paw.controls.is(control, kind, number)`: True if a move is of the kind of the strip.
-- `paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free)`: Draw a straight line of moves of the kind of the strip, from `beat0` at height `f0` to `beat1` at `f1`. It replaces the moves of that kind between them, with one move on each step of the grid (each 32nd of a beat when `free`), with the two ends. The new moves are then selected.
-- `paw.controls.move(clip, dbeat, dfraction, free)`: Move the selected moves `dbeat` later and `dfraction` of the height of the strip up. The first move goes onto the grid unless `free`. The other moves keep their distance from it. No move leaves the clip or the strip.
+- `paw.controls.fraction(kind, value)`: A move's value as a height in the lane, and a height as a value.
+- `paw.controls.is(control, kind, number)`: True if a move is of the kind of the lane.
+- `paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free)`: Draw a straight line of moves of the kind of the lane, from `beat0` at height `f0` to `beat1` at `f1`. It replaces the moves of that kind between them, with one move on each step of the grid (each 32nd of a beat when `free`), with the two ends. The new moves are then selected.
+- `paw.controls.move(clip, dbeat, dfraction, free)`: Move the selected moves `dbeat` later and `dfraction` of the height of the lane up. The first move goes onto the grid unless `free`. The other moves keep their distance from it. No move leaves the clip or the lane.
 - `paw.controls.remove(clip)`: Take the chosen moves away. Returns how many went.
 - `paw.controls.remove_row(clip, row)`: Take a row away.
 - `paw.controls.rows(clip)`: Every note and move of a clip, in time order, as rows of the list: a note `{ kind = "note", place, start, note }`, a move `{ kind = "control", place, start, control }`. Notes come before moves at the same time. Notes and moves hidden by a trim of the clip's edges are left out.
 - `paw.controls.select(clip, place, mode)`: Choose one move by its place: `mode` "only", "add" or "toggle".
-- `paw.controls.select_box(clip, kind, number, beat0, low, beat1, high, mode)`: Choose the moves of the strip's kind that a box touches: from `beat0` to `beat1` and from height `low` to `high`, in any order. `mode` as for `select`. Returns how many are chosen.
-- `paw.controls.value(kind, fraction)`: A height in the strip, from 0 to 1, as a move's value.
+- `paw.controls.select_box(clip, kind, number, beat0, low, beat1, high, mode)`: Choose the moves of the lane's kind that a box touches: from `beat0` to `beat1` and from height `low` to `high`, in any order. `mode` as for `select`. Returns how many are chosen.
+- `paw.controls.value(kind, fraction)`: A height in the lane, from 0 to 1, as a move's value.
 
 ## Module paw.cursor
 
@@ -727,7 +727,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.editor.lanes.move(state, index, by)`: Move the lane at `index` `by` places down the set (up when negative).
 - `paw.editor.lanes.name_text(lane, width, focused)`: The text of a lane's name in a column `width` wide: the short name, and `▸` at the right edge on the lane that has the keys.
 - `paw.editor.lanes.of(win, clip)`: The lanes of a window. A window that has none, or whose lanes came from another clip and were not changed since, takes the defaults of `clip`.
-- `paw.editor.lanes.place(state, h, room)`: Where the lanes of `state` show in a window `h` rows tall, with `room` rows for them: each lane at its height, in order, until the room or the most lanes of the window (`most`) end. The lane that has the keys always shows: in the place of the last lane, if it is after it.
+- `paw.editor.lanes.place(state, h, room)`: Where the lanes of `state` show in a window `h` rows tall, with `room` rows for them: each lane at its height, in order, until the room or the most lanes of the window (`most`) end. The lane that has the keys always shows: in the place of the last lane, if it is after it, or alone if the others take its room. If it cannot show at all, the keys go back to the rows of the editor.
 - `paw.editor.lanes.remove(state, index)`: Remove the lane at `index`. The focus goes to the lane before, or to the rows.
 - `paw.editor.lanes.replace(state, index, lane)`: Put the lane of `kind` and `number` in place of the lane at `index`.
 - `paw.editor.lanes.resize(state, index, by, h)`: Make the lane at `index` `by` rows taller (shorter when negative), from 1 to 12 rows. Gives its new height.

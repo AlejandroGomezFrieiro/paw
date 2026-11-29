@@ -551,7 +551,32 @@ local record contracts
   record CurveWindow
     id: string
     uri: string
-    state: {string: number}
+    state: CurveState
+  end
+
+  --- Where the curve editor last drew its plot in a window: the first
+  --- column and row, the width in cells and the rows.
+  record CurveGeo
+    x: number
+    y: number
+    w: number
+    rows: number
+  end
+
+  --- The state of the curve editor in a window: `beat` the cursor, `left`
+  --- and `zoom` the time axis, `grid` the step of `h` and `l` (all in beats
+  --- of the song), `value` the cursor's value, `geo` the last plot.
+  --- `origin` is the beat of the curve at column 0 of the keys: nil (0) in
+  --- a window of the curve, the start of the clip in a lane of the roll,
+  --- whose columns are beats of the clip.
+  record CurveState
+    beat: number
+    left: number
+    zoom: number
+    grid: number
+    value: number
+    origin: number
+    geo: CurveGeo
   end
 
   --- What `K` shows: lines, with `title`. With `only`, that is all there

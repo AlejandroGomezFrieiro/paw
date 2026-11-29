@@ -139,13 +139,26 @@ end
 
 -- Drawing ----------------------------------------------------------------------------
 
+--- The columns that a wave over "what shows" covers before the plot was
+--- drawn once (`s.geo` gives the width after that).
+local PLOT_COLUMNS = 40
+
+--- The beat of the curve at column 0 of the keys: 0 in a window of the
+--- curve, the start of the clip in a lane of another view, whose columns
+--- are in that view's beats (`state.origin`).
+local function column_origin()
+  local win = M.current()
+  return win and win.state.origin or 0
+end
+
 --- The beats a region covers, as points are chosen by it: from its start
 --- to its end, and the whole curve for whole rows. A point at the start is
 --- in. A point at the end is out after a selection, which ends after the
 --- cell of its later end, and in after a motion.
 local function span_of(region)
   if region.kind == "line" then return -math.huge, math.huge end
-  return region.c0, region.visual and region.c1 - 2 * EPS or region.c1 - EPS
+  local o = column_origin()
+  return o + region.c0, o + (region.visual and region.c1 - 2 * EPS or region.c1 - EPS)
 end
 
 local function in_span(q, from, to) return q.beat >= from - EPS and q.beat <= to + EPS end
@@ -377,14 +390,14 @@ view.grid = {
     if not t then return 0, 0 end
     local s = state(win, t)
     local row = t.param and math.floor(t.frac(s.value) * 100 + 0.5) or math.floor((s.value - t.lo) / t.step + 0.5)
-    return row, s.beat
+    return row, s.beat - (s.origin or 0)
   end,
   set = function(row, col)
     local win = M.current()
     local t = win and M.target(win)
     if not t then return end
     local s = state(win, t)
-    s.beat = math.max(0, col)
+    s.beat = math.max(0, col + (s.origin or 0))
     s.value = t.param and t.unfrac(row / 100) or util.clamp(t.lo + row * t.step, t.min, t.max)
     api.ui_redraw()
   end,
@@ -465,8 +478,6 @@ function M.under_cursor(note)
         "<leader>al"
       ) .. "` chooses one"
   end
-  -- A view that knows the curve of what is under its cursor (the mixer's
-  -- fader, the piano roll's controller lanes).
   local view = paw.ui.views:get(focused)
   if view and view.curve_uri then return view:curve_uri(note) end
   return nil, "no curve under the cursor here"
@@ -1254,7 +1265,6 @@ command("curve.open", function(ctx)
   if uri == "window" or uri == "here" or uri == "note" or uri == "lane" or uri == "split" then
     opts[uri], uri = true, nil
   end
-  -- A view with lanes shows the curve in a lane of its own time.
   local view = paw.ui.views:get(paw.ui.focused)
   if opts.lane and view and view.curve_lane then
     local ok, why = view:curve_lane()
@@ -1307,9 +1317,9 @@ command("curve.generate", function(ctx)
   local win, _, s = here()
   if not win then return end
   local sel = paw.keymap.selection()
-  local from, to = s.left, axis_of(s):beat_of(s.geo and s.geo.w or 40)
+  local from, to = s.left, axis_of(s):beat_of(s.geo and s.geo.w or PLOT_COLUMNS)
   if sel and sel.view == "curve" then
-    from, to = sel.c0, sel.c1
+    from, to = column_origin() + sel.c0, column_origin() + sel.c1
   end
   paw.keymap.set_mode("n")
   M.generate(
@@ -1384,9 +1394,10 @@ function M.ops.wave(region)
   if region.kind == "line" then
     local win, _, s = here()
     if not win then return end
-    return wave_menu(s.left, axis_of(s):beat_of(s.geo and s.geo.w or 40))
+    return wave_menu(s.left, axis_of(s):beat_of(s.geo and s.geo.w or PLOT_COLUMNS))
   end
-  wave_menu(region.c0, region.c1)
+  local o = column_origin()
+  wave_menu(o + region.c0, o + region.c1)
 end
 -- `~` looks like a wave.
 op("g~", M.ops.wave, "Draw a wave")

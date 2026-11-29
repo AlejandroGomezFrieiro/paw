@@ -284,7 +284,9 @@ end
 --- Where the lanes of `state` show in a window `h` rows tall, with `room`
 --- rows for them: each lane at its height, in order, until the room or
 --- the most lanes of the window (`most`) end. The lane that has the keys
---- always shows: in the place of the last lane, if it is after it.
+--- always shows: in the place of the last lane, if it is after it, or
+--- alone if the others take its room. If it cannot show at all, the keys
+--- go back to the rows of the editor.
 function M.place(state: Lanes, h: integer, room: integer): {Placed}
   local out: {Placed} = {}
   local most = M.most(h)
@@ -307,6 +309,18 @@ function M.place(state: Lanes, h: integer, room: integer): {Placed}
     end
     out[#out + 1] = {index = i, lane = lane, top = top, rows = rows}
     top = top + rows
+  end
+  local placed = focus == 0
+  for _, p in ipairs(out) do
+    placed = placed or p.index == focus
+  end
+  if not placed then
+    local lane = state.list[focus]
+    local rows = lane and (lane.height or M.auto_height(h)) or 0
+    if lane and most > 0 and rows <= room then
+      return {{index = focus, lane = lane, top = 0, rows = rows}}
+    end
+    state.focus = 0
   end
   return out
 end

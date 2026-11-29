@@ -97,9 +97,17 @@ paw.flush()
 api.undo_checkpoint()
 roll:edit(clip)
 local lanes = roll:lanes(clip)
+--- The note at the middle of the clip or after it: the keys before moved
+--- some notes (`v62W>`).
+local function middle_note()
+  for _, n in ipairs(roll:ordered()) do
+    if n.start >= middle then return n end
+  end
+end
 local function in_lane(index)
   return function()
-    roll:set(60, middle)
+    local n = middle_note()
+    roll:set(n.pitch, n.start)
     paw.editor.lanes.focus(lanes, index)
   end
 end

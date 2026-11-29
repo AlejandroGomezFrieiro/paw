@@ -665,7 +665,7 @@ Several clips:
 | Double-click one of several selected clips in the timeline | Opens all of them, that one active. |
 
 With several clips edited, each clip's notes have the color of its part.
-A click, a box, a drag, `Delete`, the velocity strip and the keys reach the
+A click, a box, a drag, `Delete`, the velocity lane and the keys reach the
 notes of all of them, each note stays in its clip, and each edit is one undo
 step.
 

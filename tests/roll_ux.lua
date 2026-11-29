@@ -867,3 +867,103 @@ test(
     eq(s.verse:notes({ from = 0, to = 0.01 })[1].velocity, 80, "one u puts them back")
   end
 )
+
+--- The values of the modulation of `clip` in steps of 127, at each beat
+--- of the clip that has a point.
+local function modulation(clip)
+  local out = {}
+  for _, q in ipairs(paw.curves.target(paw.address.clip(clip.id) .. "/control/cc/1").points()) do
+    out[#out + 1] = string.format("%g:%d", q.beat - clip.start, math.floor(q.value * 127 + 0.5))
+  end
+  return table.concat(out, " ")
+end
+
+--- The song with a modulation in the second verse, which starts at
+--- 16.3125, and the roll open on it.
+local function second_verse()
+  local s = song()
+  s.verse2:set_controls({
+    { start = 0, type = "cc", number = 1, value = 20 / 127 },
+    { start = 1, type = "cc", number = 1, value = 20 / 127 },
+    { start = 2, type = "cc", number = 1, value = 20 / 127 },
+    { start = 3, type = "cc", number = 1, value = 20 / 127 },
+  })
+  api.undo_checkpoint()
+  paw.cursor.set_beat(17)
+  open()
+  eq(roll:clip().id, s.verse2.id, "the roll shows the second verse")
+  return s
+end
+
+test(
+  "roll lanes: on a clip that starts off beat 0, a selection made on the notes and ended in a lane chooses the points of its own beats",
+  function()
+    local s = second_verse()
+    T.keys("w")
+    eq(roll:beat(), 1, "on the note at beat 1 of the clip")
+    T.keys("v<C-w>j<C-w>j+")
+    eq(modulation(s.verse2), "0:20 1:21 2:20 3:20", "+ raises only the point at beat 1")
+    T.keys("u")
+    eq(modulation(s.verse2), "0:20 1:20 2:20 3:20", "one u puts it back")
+  end
+)
+
+test(
+  "roll lanes: on a clip that starts off beat 0, the marks of a selection that ends in a lane are in beats of the song",
+  function()
+    local s = second_verse()
+    T.keys("wv<C-w>j<C-w>jw<Esc>")
+    local marks = require("paw.keymap.marks")
+    eq(marks.auto("<").beat, s.verse2.start + 1, "'< at the note where it started")
+    eq(marks.auto(">").beat, s.verse2.start + 2, "'> at the point where it ended")
+  end
+)
+
+test("roll lanes: on a clip that starts off beat 0, > in a lane moves the point at the cursor and no other", function()
+  local s = second_verse()
+  T.keys("<C-w>j<C-w>jw")
+  eq(roll:beat(), 1, "w goes to the point at beat 1 of the clip")
+  T.keys("v>")
+  eq(modulation(s.verse2), "0:20 1.25:20 2:20 3:20", "> moves the point at beat 1 a step later")
+end)
+
+test(
+  "roll lanes: a count of Ctrl-w j past the last lane stops on it, and a lane that cannot show gives the keys back to the notes",
+  function()
+    song()
+    open()
+    T.keys("3<C-w>j")
+    eq(lanes_text(), "velocity >cc1", "3 Ctrl-w j with two lanes: the last lane")
+    eq(paw.ui.focused, "pianoroll", "in the roll")
+    T.keys("<C-w>s<C-w>s")
+    T.screen(120, 40)
+    eq(roll.geometry ~= nil and #roll.geometry.lanes, 0, "a window under 16 rows shows no lane")
+    eq(lanes_text(), "velocity cc1", "and the keys are on the notes")
+  end
+)
+
+test("roll lanes: in visual mode the velocity lane names the range of the chosen notes", function()
+  song()
+  open()
+  T.keys("v4l")
+  local text = T.screen(120, 40)
+  eq(text:find("v76-112", 1, true) ~= nil, true, "the range of the chord and the melody:\n" .. text)
+end)
+
+test("roll lanes: the lanes of a window come back when the screen is saved and opened", function()
+  song()
+  open()
+  T.keys("\\lcutoff<CR>")
+  T.keys("z-")
+  local saved = paw.layout.capture(true)
+  paw.layout.restore(saved)
+  T.settle()
+  local win = paw.vzoom.window("pianoroll")
+  local list = {}
+  for i, lane in ipairs(win.lanes.list) do
+    list[i] = lane.kind .. (lane.number or "") .. (lane.height and ("/" .. lane.height) or "")
+  end
+  eq(table.concat(list, " "), "velocity cc1 cc74/4", "the set and the heights")
+  eq(win.lanes.custom, true, "as changed by the user")
+  eq(win.lanes.focus, 0, "the keys on the notes")
+end)
