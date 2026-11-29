@@ -87,6 +87,10 @@ local record Devices is contracts.View
   open: {integer: boolean}
   --- The part that the window shows whatever the cursor is on, or nil.
   pin: integer
+  --- The meter watch (`api.meter_watch`) that keeps the loudness of the
+  --- shown part measured, and that part.
+  watch: integer
+  watched: integer
   scroll: integer
   --- The part the cursor and the folds were chosen on.
   row_part: integer
@@ -881,8 +885,27 @@ local function paint_caret(self: Devices, buf: contracts.Buf, laid: Laid, top: i
   end
 end
 
+--- Keep the loudness of `part` measured, and of no other part: it costs
+--- work on the audio thread, so only the part that the window shows has it.
+local function watch(self: Devices, part: integer)
+  if self.watched == part then
+    return
+  end
+  if self.watch then
+    api.meter_unwatch(self.watch)
+  end
+  self.watch, self.watched = nil, nil
+  if part then
+    local ok, id = pcall(api.meter_watch, {part = part}) as (boolean, integer)
+    if ok then
+      self.watch, self.watched = id, part
+    end
+  end
+end
+
 function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
   local part = self:part()
+  watch(self, part and part.id)
   local tree = current_tree(self)
   local name, context = title(self, part, tree, ctx.focused)
   local inner = paw.ui.titlebar(
@@ -962,6 +985,7 @@ function view:on_show()
 end
 
 function view:on_hide()
+  watch(self, nil)
   if paw.ui.views:get("inspector") then
     paw.ui.hide("inspector")
   end

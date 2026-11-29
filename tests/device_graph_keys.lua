@@ -447,9 +447,46 @@ test("= matches the output gain of a device to its input, from what played", fun
   T.next_block(40)
   keys("==")
   T.near(api.device_get(last).params.fx_gain, 0, 0.01, "6 dB louder out than in: = takes the 6 dB off")
+  eq(
+    message():match("^matched the loudness of 1 device over the 0%.%d s that played since the window opened$") ~= nil,
+    true,
+    "less than 3 s played: the message gives the time it matched on, " .. message()
+  )
   keys("u")
   eq(api.device_get(last).params.fx_gain, 6, "one u")
   -- The meters of the tests after this one must start at rest.
+  paw.transport.stop()
+  T.until_meters_at_rest()
+end)
+
+test("the loudness is measured only for the part that the devices window shows", function()
+  T.start()
+  local shown, other = T.tone("Shown", 8), T.tone("Other", 8)
+  shown:add_device("eq")
+  other:add_device("eq")
+  T.after(function() paw.transport.stop() end)
+  paw.transport.seek(0)
+  paw.transport.play()
+  local frames = api.engine_get().loudness_frames
+  T.next_block(10)
+  eq(api.engine_get().loudness_frames, frames, "no window shows a chain: no loudness work")
+  eq(paw.chain.meters({ part = shown.id }).loudness_out, -70, "and no loudness")
+  open(shown)
+  eq(paw.chain.meters({ part = shown.id }).measured, true, "the shown part is measured")
+  eq(paw.chain.meters({ part = other.id }).measured, false, "the other part is not")
+  T.next_block(10)
+  eq(api.engine_get().loudness_frames > frames, true, "the engine measures while the window shows it")
+  eq(paw.chain.meters({ part = shown.id }).loudness_out > -70, true, "the output of the shown part has a loudness")
+  eq(paw.chain.meters({ part = other.id }).loudness_out, -70, "the part that no window shows has none")
+  paw.cursor.set_part(other)
+  api.ui_snapshot(100, 24)
+  eq(paw.chain.meters({ part = shown.id }).measured, false, "the window follows the cursor: the first part stops")
+  eq(paw.chain.meters({ part = other.id }).measured, true, "and the part it shows now is measured")
+  keys(":e mixer<CR>")
+  eq(paw.chain.meters({ part = other.id }).measured, false, "the window shows another view: nothing is measured")
+  frames = api.engine_get().loudness_frames
+  T.next_block(10)
+  eq(api.engine_get().loudness_frames, frames, "and the engine does no loudness work")
   paw.transport.stop()
   T.until_meters_at_rest()
 end)
@@ -622,6 +659,24 @@ test("\\a with ab_match keeps the variant that plays as loud as the one before",
   paw.transport.stop()
   T.until_meters_at_rest()
 end)
+
+test(
+  "a stored variant keeps the loudness of its part measured while no window shows it, until it is forgotten",
+  function()
+    T.start()
+    local t = T.tone("Tone", 8)
+    t:add_device("eq")
+    local function measured() return paw.chain.meters({ part = t.id }).measured end
+    open(t)
+    keys(":chain.ab.store<CR>")
+    keys(":e mixer<CR>")
+    eq(measured(), true, "`\\a` will match the level of what plays")
+    keys(":e devices<CR>")
+    keys(":chain.ab.clear<CR>")
+    keys(":e mixer<CR>")
+    eq(measured(), false, "the variant is forgotten: nothing is measured")
+  end
+)
 
 test(
   "in insert mode | adds a branch, Tab picks, Ctrl-r pastes, Ctrl-u takes back and Enter goes to the inspector",

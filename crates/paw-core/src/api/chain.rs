@@ -269,7 +269,9 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // branch in LUFS (K-weighted, over about the last 3 seconds that
         // played; -70 is silence); `loudness_in` and
         // `loudness_out`, the same for what goes into the chain and what
-        // comes out of it.
+        // comes out of it; `loudness_seconds`, the seconds of sound behind
+        // them (up to 3); `measured`, whether a watch is open
+        // (`meter_watch`): the loudness is measured only then.
         // @param owner types.ChainOwner
         // @return types.ChainMeters
         fn chain_meters(lua, sh, owner => LuaValue) {
@@ -277,6 +279,19 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let meters = sh.session.borrow().chain_meters(owner).ok_or_else(|| mlua::Error::runtime(format!("no {owner}")))?;
             to_lua(lua, &meters)
         }
+        // Watch the costly meters of the chain of an owner: its loudness and
+        // that of its devices. The engine measures them only while a watch
+        // of the part is open, so a part that nothing shows costs nothing.
+        // Gives the id of the watch; `meter_unwatch` ends it.
+        // @param owner types.ChainOwner
+        // @return integer
+        fn meter_watch(lua, sh, owner => LuaValue) {
+            let owner = owner_of(lua, owner)?;
+            sh.session.borrow_mut().meter_watch(owner).ok_or_else(|| mlua::Error::runtime(format!("no {owner}")))
+        }
+        // End the watch `id` of `meter_watch`. False when no such watch is open.
+        // @return boolean
+        fn meter_unwatch(_, sh, id => u64) { Ok(sh.session.borrow_mut().meter_unwatch(id)) }
         // The definitions of the linked racks of the project.
         // @return {types.RackDef}
         fn rack_list(lua, sh, () => ()) {

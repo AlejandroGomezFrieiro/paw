@@ -1194,7 +1194,10 @@ operator(
     if done == 0 then
       return paw.notify("play the song first: `=` sets the output gain from the last 3 seconds that played", "warn")
     end
-    paw.notify("matched the loudness of " .. count_of(done, "device", "devices"))
+    local heard = meters.loudness_seconds
+    local over = heard < 2.95 and string.format(" over the %.1f s that played since the window opened", heard)
+      or " over the last 3 s"
+    paw.notify("matched the loudness of " .. count_of(done, "device", "devices") .. over)
   end,
   "Match the output gain of devices to the loudness of their input over the last 3 seconds"
 )

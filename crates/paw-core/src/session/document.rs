@@ -581,7 +581,9 @@ mod tests {
             })
             .unwrap();
         };
-        let group = doc.undo_group_open();
+        let group = doc.undo_group_open().unwrap();
+        let Err(error) = doc.undo_group_open() else { panic!("a second group opened") };
+        assert_eq!(error.to_string(), "undo group 1 is open: one group is open at a time, close it first");
         add(&mut doc);
         assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "the first turn of the group makes its step");
         assert!(doc.undo_group_join(group), "the group is open");
@@ -596,6 +598,7 @@ mod tests {
         assert_eq!(doc.project.parts.len(), 2, "the two parts of the group stay");
         assert!(doc.undo(), "the step of the group is undone");
         assert!(doc.project.parts.is_empty(), "one undo takes back both turns of the group");
+        assert_eq!(doc.undo_group_open().unwrap(), 2, "a group can open after the first closed");
     }
 
     #[test]

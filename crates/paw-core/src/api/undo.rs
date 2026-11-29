@@ -165,10 +165,11 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn undo_join(_, sh, id => u64) { Ok(sh.session.borrow_mut().doc.undo_join(id)) }
         // Open a group of undo steps and give its id: the edits of this turn
         // and of each later turn that joins it (`undo_group_join`) are one
-        // undo step. A tool that edits as the cursor moves uses it. A group
-        // opened before closes.
+        // undo step. A tool that edits as the cursor moves uses it. One group
+        // is open at a time: while one is, this is an error, and the open
+        // group stays.
         // @return integer
-        fn undo_group_open(_, sh, () => ()) { Ok(sh.session.borrow_mut().doc.undo_group_open()) }
+        fn undo_group_open(_, sh, () => ()) { sh.session.borrow_mut().doc.undo_group_open().lua() }
         // The edits of this turn join the step of the group `id`, while it is
         // open and its step is still the current state. A step of another
         // edit, an undo or a redo closes the group, and then this gives false

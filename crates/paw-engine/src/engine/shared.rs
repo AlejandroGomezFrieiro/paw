@@ -46,6 +46,9 @@ pub struct Shared {
     /// [`Device::resting`]), since the engine was made.
     pub(super) device_runs: AtomicU64,
     pub(super) device_sleeps: AtomicU64,
+    /// Frames measured for loudness (a stereo pair each, through two
+    /// stages of K-weighting) since the engine was made.
+    pub(super) loudness_frames: AtomicU64,
     /// Blocks in which the whole engine rested, since it was made.
     pub(super) engine_rests: AtomicU64,
     /// Groups of parts shared out between threads, since the engine was made.
@@ -95,6 +98,7 @@ impl Shared {
             preview_id: AtomicU32::new(0),
             preview_seconds: AtomicF64::new(0.0),
             device_runs: AtomicU64::new(0),
+            loudness_frames: AtomicU64::new(0),
             device_sleeps: AtomicU64::new(0),
             engine_rests: AtomicU64::new(0),
             shared_groups: AtomicU64::new(0),
@@ -113,6 +117,13 @@ impl Shared {
             self.device_runs.load(Relaxed),
             self.device_sleeps.load(Relaxed),
         )
+    }
+
+    /// Frames measured for loudness since the engine was made, a stereo
+    /// pair each: each costs 4 biquads in f64. It stays still while no
+    /// chain is asked to measure ([`crate::plan::PlanMeters::measure_loudness`]).
+    pub fn loudness_frames(&self) -> u64 {
+        self.loudness_frames.load(Relaxed)
     }
 
     /// Blocks in which the whole engine rested since it was made: stopped,

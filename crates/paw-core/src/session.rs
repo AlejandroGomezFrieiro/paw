@@ -469,6 +469,8 @@ impl Session {
                 sleep: true,
                 quality: Quality::Full,
                 backend: opts.clone(),
+                watches: HashMap::new(),
+                last_watch: 0,
             },
             steps: Default::default(),
             registry,

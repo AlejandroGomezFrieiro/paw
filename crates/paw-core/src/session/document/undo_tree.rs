@@ -187,11 +187,15 @@ impl Document {
 
     /// Open a group of undo steps and give its id. The edits of this turn,
     /// and of each later turn that joins the group (`undo_group_join`), are
-    /// one undo step. A group opened before closes.
-    pub(crate) fn undo_group_open(&mut self) -> u64 {
+    /// one undo step. One group is open at a time: while one is, this fails
+    /// and the open group stays as it is.
+    pub(crate) fn undo_group_open(&mut self) -> Result<u64> {
+        if let Some(open) = self.undo.group {
+            bail!("undo group {} is open: one group is open at a time, close it first", open.id);
+        }
         self.undo.groups += 1;
         self.undo.group = Some(UndoGroup { id: self.undo.groups, step: None, this_turn: true });
-        self.undo.groups
+        Ok(self.undo.groups)
     }
 
     /// Make the edits of this turn part of the step of the group `id`. It

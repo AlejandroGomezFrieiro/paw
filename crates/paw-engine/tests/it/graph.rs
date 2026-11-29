@@ -286,6 +286,7 @@ fn the_engine_measures_each_device_and_branch() {
 fn the_engine_measures_the_loudness_of_each_node_and_of_the_input_and_output() {
     let tree = plan(vec![split(Splitter::Layer, vec![branch(7, vec![device(0)])])]);
     let meters = tree.meters().clone();
+    meters.measure_loudness(true);
     let mut rig = Rig::new(vec![Box::new(Scale(0.25))]);
     rig.set(tree);
     rig.run(3 * 48_000, |frame| {
@@ -301,6 +302,28 @@ fn the_engine_measures_the_loudness_of_each_node_and_of_the_input_and_output() {
     near(Some(device), -12.04, "a quarter of the level is 12.04 dB quieter");
     near(meters.loudness(7), -12.04, "the branch after the device");
     near(meters.loudness(OUTPUT_TAG), -12.04, "the output of the chain");
+}
+
+#[test]
+fn the_engine_measures_loudness_only_while_someone_reads_it() {
+    let tree = plan(vec![split(Splitter::Layer, vec![branch(7, vec![device(0)])])]);
+    let meters = tree.meters().clone();
+    let mut rig = Rig::new(vec![Box::new(Scale(0.25))]);
+    rig.set(tree);
+    let sine = |frame: usize| {
+        let v = (std::f64::consts::TAU * 997.0 * frame as f64 / SR).sin() as f32;
+        [v, v]
+    };
+    rig.run(1024, sine);
+    assert_eq!(rig.engine.shared().loudness_frames(), 0, "no loudness work while nobody reads it");
+    assert_eq!(meters.loudness(OUTPUT_TAG), Some(-70.0), "the output reads silence");
+    meters.measure_loudness(true);
+    rig.run(1024, sine);
+    assert_eq!(rig.engine.shared().loudness_frames(), 5 * 1024, "the input, the split, the branch, the output and the device: 1024 frames each");
+    assert_eq!(meters.loudness_seconds(), 1024.0 / 48_000.0, "the window holds the frames since it started");
+    meters.measure_loudness(false);
+    rig.run(1024, sine);
+    assert_eq!(rig.engine.shared().loudness_frames(), 5 * 1024, "no more work after it stops");
 }
 
 #[test]

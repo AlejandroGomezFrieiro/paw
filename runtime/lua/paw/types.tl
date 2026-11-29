@@ -438,6 +438,8 @@ local record types
   --- device ran since the engine started; `loudness`, the short-term
   --- loudness of the output of each device, split and branch in LUFS
   --- (K-weighted, over about the last 3 s; -70 is silence);
+  --- `loudness_seconds`, the seconds of sound behind it (up to 3);
+  --- `measured`, whether a watch is open (`meter_watch`);
   --- `loudness_in` and `loudness_out`, the same of
   --- what goes into the chain and of what comes out.
   record ChainMeters
@@ -447,6 +449,8 @@ local record types
     loudness: {integer: number}
     loudness_in: number
     loudness_out: number
+    loudness_seconds: number
+    measured: boolean
   end
 
   --- What a kind of split takes (`KindSpec`): the fewest and the most
@@ -1688,6 +1692,7 @@ local record types
     device_sleep: boolean
     device_runs: integer
     device_sleeps: integer
+    loudness_frames: integer
     engine_rests: integer
     shared_groups: integer
     late_blocks: integer

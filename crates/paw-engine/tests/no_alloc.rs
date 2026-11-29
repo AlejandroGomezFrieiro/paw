@@ -317,6 +317,7 @@ fn the_audio_thread_never_allocates() {
     });
     // Three in a chain, and three more beside them that nothing feeds.
     let parts: Vec<PartSlot> = (1..=6).map(PartSlot).collect();
+    let mut plan_meters = Vec::new();
     let kinds = KINDS;
     for (i, &slot) in parts.iter().enumerate() {
         send(
@@ -339,7 +340,9 @@ fn the_audio_thread_never_allocates() {
         let chain: Box<[DeviceSlot]> = (0..kinds.len())
             .map(|k| DeviceSlot((i * kinds.len() + k) as u32))
             .collect();
-        send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: GraphPlan::serial(&chain) });
+        let plan = GraphPlan::serial(&chain);
+        plan_meters.push(plan.meters().clone());
+        send(&mut handle, Msg::SetGraph { slot: slot.into(), plan });
         // The saturation at 4x (its parameter 2), which edit quality plays
         // without oversampling.
         send(
@@ -495,6 +498,11 @@ fn the_audio_thread_never_allocates() {
     send(&mut handle, Msg::SetMetronome(true));
     send(&mut handle, Msg::Play);
     assert_eq!(run(&mut engine, 200, 512, 4), 0, "set-up and playback");
+    plan_meters.iter().for_each(|m| m.measure_loudness(true));
+    assert_eq!(run(&mut engine, 20, 512, 4), 0, "loudness measured from now on");
+    plan_meters.iter().for_each(|m| m.measure_loudness(false));
+    assert_eq!(run(&mut engine, 20, 512, 4), 0, "loudness no longer measured");
+    plan_meters.iter().for_each(|m| m.measure_loudness(true));
     send(&mut handle, Msg::SetQuality(Quality::Edit));
     assert_eq!(run(&mut engine, 20, 512, 4), 0, "playback in edit quality");
     send(&mut handle, Msg::SetQuality(Quality::Full));

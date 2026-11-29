@@ -200,6 +200,8 @@ local record api
    media_relink: function(from: string, to: string, anyway?: boolean): types.MediaFound
    media_search: function(dir: string): types.MediaFound
    media_store: function(megabytes?: number, keep?: number): number, string
+   meter_unwatch: function(id: integer): boolean
+   meter_watch: function(owner: types.ChainOwner): integer
    midi2_read: function(path: string): types.Midi2Clip
    midi2_text: function(path: string): string
    midi2_write: function(path: string, clip: types.Midi2Clip)

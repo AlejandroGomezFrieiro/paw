@@ -25,6 +25,7 @@
 mod crossover;
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering::Relaxed;
 
 use atomic_float::AtomicF32;
@@ -253,13 +254,14 @@ pub const LOUDNESS_FLOOR: f32 = -70.0;
 #[derive(Clone, Copy)]
 pub(crate) struct LoudnessSpec {
     bucket: u32,
+    rate: f32,
     k: [Biquad; 2],
 }
 
 impl LoudnessSpec {
     /// The spec of a window of `frames` frames at the sample rate `rate`.
     pub(crate) fn new(rate: f64, frames: u32) -> Self {
-        Self { bucket: (frames / LOUDNESS_BUCKETS as u32).max(1), k: k_weighting(rate) }
+        Self { bucket: (frames / LOUDNESS_BUCKETS as u32).max(1), rate: rate as f32, k: k_weighting(rate) }
     }
 }
 
@@ -276,12 +278,33 @@ pub(crate) struct LoudnessWindow {
     at: usize,
     /// The state of the two stages of the K-weighting of each channel.
     k: [[Biquad; 2]; 2],
+    /// It measured the last block: what it holds goes on. A window that
+    /// starts to measure again starts empty.
+    measuring: bool,
 }
 
 impl LoudnessWindow {
+    /// Measure nothing: nobody reads this window now. It costs nothing,
+    /// and the next block that it measures starts it empty.
+    pub(crate) fn rest(&mut self) {
+        self.measuring = false;
+    }
+
+    /// The seconds of sound that the window holds, at most its time.
+    pub(crate) fn seconds(&self, spec: &LoudnessSpec) -> f32 {
+        self.frames.iter().sum::<u32>() as f32 / spec.rate.max(1.0)
+    }
+
+    fn start(&mut self) {
+        if !self.measuring {
+            *self = Self { measuring: true, ..Self::default() };
+        }
+    }
+
     /// Add a stereo block and give the loudness of the window in LUFS, at
     /// least [`LOUDNESS_FLOOR`].
     pub(crate) fn add(&mut self, left: &[f32], right: &[f32], spec: &LoudnessSpec) -> f32 {
+        self.start();
         for channel in &mut self.k {
             for (stage, design) in channel.iter_mut().zip(&spec.k) {
                 stage.b = design.b;
@@ -304,6 +327,7 @@ impl LoudnessWindow {
 
     /// Add `frames` frames of silence, as a device that sleeps plays.
     pub(crate) fn add_silence(&mut self, frames: u32, spec: &LoudnessSpec) -> f32 {
+        self.start();
         self.k = Default::default();
         self.add_power(0.0, frames, spec)
     }
@@ -334,9 +358,41 @@ pub struct PlanMeters {
     tags: Box<[u64]>,
     peaks: Box<[[AtomicF32; 2]]>,
     loudness: Box<[AtomicF32]>,
+    /// The loudness of the chain and of its devices is measured: someone
+    /// reads it ([`PlanMeters::measure_loudness`]).
+    measuring: AtomicBool,
+    /// The seconds of sound that the window of the output holds.
+    heard: AtomicF32,
 }
 
 impl PlanMeters {
+    /// Measure the loudness of this chain and of its devices, or stop.
+    /// It costs nothing while it is off: the peaks are measured always.
+    /// The audio thread reads the flag at each block, so a change takes
+    /// no message, no lock and no allocation.
+    pub fn measure_loudness(&self, on: bool) {
+        self.measuring.store(on, Relaxed);
+    }
+
+    /// Whether the loudness is measured.
+    pub fn measures_loudness(&self) -> bool {
+        self.measuring.load(Relaxed)
+    }
+
+    /// The seconds of sound behind the loudness of the output, from 0
+    /// when the measure started up to 3.
+    pub fn loudness_seconds(&self) -> f32 {
+        self.heard.load(Relaxed)
+    }
+
+    pub(crate) fn is_output(&self, meter: u16) -> bool {
+        self.tags.get(meter as usize) == Some(&OUTPUT_TAG)
+    }
+
+    pub(crate) fn hear(&self, seconds: f32) {
+        self.heard.store(seconds, Relaxed);
+    }
+
     fn at(&self, tag: u64) -> Option<usize> {
         self.tags.iter().position(|t| *t == tag)
     }
@@ -447,6 +503,7 @@ impl GraphPlan {
         for (new, old) in self.meters.loudness.iter().zip(old.meters.loudness.iter()) {
             new.store(old.load(Relaxed), Relaxed);
         }
+        self.meters.hear(old.meters.loudness_seconds());
         for (new, old) in self.windows.iter_mut().zip(old.windows.iter()) {
             *new = *old;
         }
@@ -531,6 +588,8 @@ pub fn compile(tree: &Tree, sample_rate: f32) -> Box<GraphPlan> {
     let meters = PlanMeters {
         peaks: c.meters.iter().map(|_| [AtomicF32::new(0.0), AtomicF32::new(0.0)]).collect(),
         loudness: c.meters.iter().map(|_| AtomicF32::new(LOUDNESS_FLOOR)).collect(),
+        measuring: AtomicBool::new(false),
+        heard: AtomicF32::new(0.0),
         tags: c.meters.into(),
     };
     Box::new(GraphPlan {

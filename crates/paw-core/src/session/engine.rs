@@ -23,6 +23,10 @@ pub(super) struct EngineLink {
     /// What the engine was last started with, to start it again with a
     /// device changed.
     pub backend: BackendOptions,
+    /// The parts whose costly meters someone watches, by the id of each
+    /// watch (`paw.api.meter_watch`).
+    pub watches: HashMap<u64, Id>,
+    pub last_watch: u64,
 }
 
 /// The engine as Lua reads it (`paw.api.engine_get`): latencies in
@@ -58,6 +62,9 @@ pub(crate) struct EngineView<'a> {
     pub device_sleep: bool,
     pub device_runs: u64,
     pub device_sleeps: u64,
+    /// Frames measured for loudness since the engine started, a stereo
+    /// pair each: it stays still while no meter watch is open.
+    pub loudness_frames: u64,
     /// Blocks in which the whole engine rested: stopped and silent.
     pub engine_rests: u64,
     /// Groups of parts shared out between threads since the engine
@@ -92,9 +99,37 @@ pub(crate) struct ChainMeters {
     /// The loudness of what goes into the chain, and of what comes out.
     pub loudness_in: f32,
     pub loudness_out: f32,
+    /// The seconds of sound behind the loudness, from 0 when the watch
+    /// started up to 3.
+    pub loudness_seconds: f32,
+    /// Someone watches the loudness (`meter_watch`): without a watch, the
+    /// engine does not measure it, and each loudness reads -70.
+    pub measured: bool,
 }
 
 impl Session {
+    /// Watch the costly meters of the chain of `owner` (its loudness and
+    /// that of its devices): the engine measures them while one watch of
+    /// the part or more is open. Gives the id of the watch, or `None` when
+    /// the project has no such owner.
+    pub(crate) fn meter_watch(&mut self, owner: OwnerRef) -> Option<u64> {
+        let part = self.doc.project.owner(owner)?.id;
+        self.engine.last_watch += 1;
+        self.engine.watches.insert(self.engine.last_watch, part);
+        self.engine.map.measure_loudness(part, true);
+        Some(self.engine.last_watch)
+    }
+
+    /// End the watch `id`. The engine stops measuring when it was the last
+    /// watch of its part. False when no such watch is open.
+    pub(crate) fn meter_unwatch(&mut self, id: u64) -> bool {
+        let Some(part) = self.engine.watches.remove(&id) else { return false };
+        if !self.engine.watches.values().any(|p| *p == part) {
+            self.engine.map.measure_loudness(part, false);
+        }
+        true
+    }
+
     /// The meters of the chain of `owner`, or `None` when the project has
     /// no such owner.
     pub(crate) fn chain_meters(&self, owner: OwnerRef) -> Option<ChainMeters> {
@@ -126,7 +161,9 @@ impl Session {
         let loudness_out = map.chain_loudness(part.id, paw_engine::plan::OUTPUT_TAG).unwrap_or(paw_engine::plan::LOUDNESS_FLOOR);
         let rate = f64::from(self.engine.stream.info.sample_rate.max(1));
         let latency = map.chain_latency(part.id).map_or(0.0, |frames| f64::from(frames) * 1000.0 / rate);
-        Some(ChainMeters { latency, peaks, time, loudness, loudness_in, loudness_out })
+        let loudness_seconds = map.chain_loudness_seconds(part.id);
+        let measured = map.measured.contains(&part.id);
+        Some(ChainMeters { latency, peaks, time, loudness, loudness_in, loudness_out, loudness_seconds, measured })
     }
 
     /// What changes of the engine by itself, without a table: the share
@@ -187,6 +224,7 @@ impl Session {
             device_sleep: self.engine.sleep,
             device_runs,
             device_sleeps,
+            loudness_frames: shared.loudness_frames(),
             engine_rests: shared.engine_rests(),
             shared_groups: shared.shared_groups(),
             late_blocks: self.live.values().filter_map(|l| l.controller.as_ref()).map(|c| c.late_blocks()).sum(),
@@ -471,8 +509,10 @@ impl Session {
         let held = std::mem::take(&mut self.engine.map.held_files);
         let audible = self.engine.map.audible.take();
         let follow = self.engine.map.follow;
+        let measured = std::mem::take(&mut self.engine.map.measured);
         self.engine.map = Mapper::new();
         self.engine.map.follow = follow;
+        self.engine.map.measured = measured;
         self.engine.map.defer = self.loads.on;
         (self.engine.map.held_files, self.engine.map.audible) = (held, audible);
         self.loads.devices.clear();

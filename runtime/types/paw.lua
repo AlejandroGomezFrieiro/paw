@@ -11075,7 +11075,9 @@ function paw.api.chain_macro_add(owner, split, name) end
 --- branch in LUFS (K-weighted, over about the last 3 seconds that
 --- played; -70 is silence); `loudness_in` and
 --- `loudness_out`, the same for what goes into the chain and what
---- comes out of it.
+--- comes out of it; `loudness_seconds`, the seconds of sound behind
+--- them (up to 3); `measured`, whether a watch is open
+--- (`meter_watch`): the loudness is measured only then.
 ---@param owner any
 function paw.api.chain_meters(owner) end
 
@@ -12010,6 +12012,17 @@ function paw.api.media_search(dir) end
 ---@param megabytes number?
 ---@param keep number?
 function paw.api.media_store(megabytes, keep) end
+
+--- End the watch `id` of `meter_watch`. False when no such watch is open.
+---@param id integer
+function paw.api.meter_unwatch(id) end
+
+--- Watch the costly meters of the chain of an owner: its loudness and
+--- that of its devices. The engine measures them only while a watch
+--- of the part is open, so a part that nothing shows costs nothing.
+--- Gives the id of the watch; `meter_unwatch` ends it.
+---@param owner any
+function paw.api.meter_watch(owner) end
 
 --- A MIDI 2.0 clip file (`.midi2`): `{ notes, controls, length,
 --- skipped }`, with times in beats; `skipped` says what the file held
@@ -13101,8 +13114,9 @@ function paw.api.undo_group_join(id) end
 
 --- Open a group of undo steps and give its id: the edits of this turn
 --- and of each later turn that joins it (`undo_group_join`) are one
---- undo step. A tool that edits as the cursor moves uses it. A group
---- opened before closes.
+--- undo step. A tool that edits as the cursor moves uses it. One group
+--- is open at a time: while one is, this is an error, and the open
+--- group stays.
 function paw.api.undo_group_open() end
 
 --- The edits of this turn join undo state `id`, the current one, and do

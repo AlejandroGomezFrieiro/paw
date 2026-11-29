@@ -58,12 +58,29 @@ local function state_of(part: integer): State
   return s or {}
 end
 
+--- The meter watch of each part with a stored variant whose level `\a`
+--- matches: the loudness of each variant is measured as it plays, also
+--- while no devices window shows the part.
+local pending: {integer: integer} = {}
+
+local function watch_pending(part: integer, s: State)
+  local want = s.other ~= nil and paw.opt.ab_match == true
+  if want and not pending[part] then
+    local ok, id = pcall(api.meter_watch, {part = part}) as (boolean, integer)
+    pending[part] = ok and id or nil
+  elseif not want and pending[part] then
+    api.meter_unwatch(pending[part])
+    pending[part] = nil
+  end
+end
+
 --- Keep `s` in the part's `meta`, or take it away when it holds nothing.
 local function keep(part: integer, s: State)
   local meta = util.copy(part_meta(part, "meta") or {}) as {string: State}
   local empty = not (s.other or s.b or s.held or s.bypass_db or s.variant_db)
   meta.chain_ab = (not empty) and s or nil
   api.part_set(part, {meta = meta as types.Meta})
+  watch_pending(part, s)
 end
 
 --- The loudness in LUFS that a meter reads for silence, and under it.
