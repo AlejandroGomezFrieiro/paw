@@ -825,7 +825,11 @@ local wave_reach = M.wave_reach
 --- "flip" is for cells whose upper part is the wave. Such a cell is an
 --- eighth block in reverse video, because blocks only grow from the bottom.
 --- "clip" is for a column that reaches full scale, and `clipflip` for both.
-function M.waveform(peaks: {{number}}, rows: integer): {string}, {{WaveRun}}
+--- With `halves`, `peaks` has two pairs for each column, its left and right
+--- half. A column whose sound starts in its right half, or ends in its left
+--- half, draws only that half where the wave covers three eighths of a row
+--- or more (not in ASCII), so that a sound starts and ends to the half cell.
+function M.waveform(peaks: {{number}}, rows: integer, halves?: boolean): {string}, {{WaveRun}}
   local g = M.g
   local plain = opt.ascii
   local half = rows * 4
@@ -835,12 +839,28 @@ function M.waveform(peaks: {{number}}, rows: integer): {string}, {{WaveRun}}
   for row = 1, rows do
     cells[row], flips[row] = {}, {}
   end
+  local function sounds(p: {number}): boolean
+    return p ~= nil and (p[2] - p[1] > 1e-4 or math.abs(p[2]) > 1e-4)
+  end
+  local columns: {{number}} = peaks
+  local sides: {string} = {}
+  if halves then
+    columns = {}
+    for i = 1, #peaks // 2 do
+      local l, r = peaks[2 * i - 1], peaks[2 * i]
+      columns[i] = {math.min(l[1], r[1]), math.max(l[2], r[2])}
+      if not plain and sounds(l) ~= sounds(r) then
+        sides[i] = sounds(r) and "right" or "left"
+      end
+    end
+  end
+  local half_blocks: {string: {string}} = {right = {"▐", "▗", "▝"}, left = {"▌", "▖", "▘"}}
   local count = 0
-  for i, p in ipairs(peaks) do
+  for i, p in ipairs(columns) do
     count = i
     local low, high = p[1], p[2]
     clips[i] = high >= 0.999 or low <= -0.999
-    local lit = high - low > 1e-4 or math.abs(high) > 1e-4
+    local lit = sounds(p)
     -- Eighths from the top of the rows, the wave covering [top, bottom).
     local top = math.floor(half - (high < 0 and -1 or 1) * wave_reach(high) * half + 0.5)
     local bottom = math.floor(half - (low < 0 and -1 or 1) * wave_reach(low) * half + 0.5)
@@ -865,6 +885,11 @@ function M.waveform(peaks: {{number}}, rows: integer): {string}, {{WaveRun}}
             or mid < 4 and g.upper
             or g.lower
         end
+      end
+      local blocks = half_blocks[sides[i]]
+      if blocks and cell ~= " " and to - from >= 3 then
+        local mid = (from + to) / 2
+        cell, flip = to - from >= 6 and blocks[1] or mid >= 4 and blocks[2] or blocks[3], false
       end
       cells[row][i], flips[row][i] = cell, flip
     end

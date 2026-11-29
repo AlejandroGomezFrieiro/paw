@@ -1,5 +1,4 @@
 //! The engine and the audio device: starting, options and statistics.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
 
 use crate::events::{KernelEvent as E};
 use super::*;
@@ -23,6 +22,17 @@ pub(super) struct EngineLink {
     /// What the engine was last started with, to start it again with a
     /// device changed.
     pub backend: BackendOptions,
+}
+
+/// How late the engine's sound is, in seconds: the delay of the devices
+/// (the song and the click wait for the slowest chain), the output latency
+/// (as the backend measures it, else one block; none on the null backend
+/// unless its test input sends the output back), and the input latency.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Delays {
+    pub devices: f64,
+    pub output: f64,
+    pub input: f64,
 }
 
 /// The engine as Lua reads it (`paw.api.engine_get`): latencies in
@@ -144,12 +154,28 @@ impl Session {
         &self.engine.stream.info.backend
     }
 
+    /// How late the engine's sound is: what `engine_get` shows and what a
+    /// recording is moved by.
+    pub(crate) fn delays(&self) -> Delays {
+        let info = &self.engine.stream.info;
+        let shared = &self.engine.handle.shared;
+        let rate = f64::from(info.sample_rate.max(1));
+        let measured = f64::from(shared.output_latency());
+        let output = if measured > 0.0 || info.backend.is_null() {
+            measured
+        } else {
+            f64::from(if info.buffer_size > 0 { info.buffer_size } else { shared.period() }) / rate
+        };
+        Delays { devices: f64::from(self.engine.map.latency) / rate, output, input: f64::from(shared.input_latency()) }
+    }
+
     /// The engine as `paw.api.engine_get` gives it: typed, so that Lua gets
     /// its table with no JSON between (the status line reads it each frame).
     pub(crate) fn engine_view(&self) -> EngineView<'_> {
         let info: &StreamInfo = &self.engine.stream.info;
         let shared = &self.engine.handle.shared;
         let (device_runs, device_sleeps) = shared.device_blocks();
+        let delays = self.delays();
         EngineView {
             backend: &info.backend,
             device: &info.device,
@@ -162,9 +188,9 @@ impl Session {
             xruns: shared.xruns(),
             input_device: &info.input_device,
             input_channels: info.input_channels,
-            input_latency: shared.input_latency() as f64 * 1000.0,
-            output_latency: shared.output_latency() as f64 * 1000.0,
-            latency: self.engine.map.latency as f64 * 1000.0 / info.sample_rate as f64,
+            input_latency: delays.input * 1000.0,
+            output_latency: delays.output * 1000.0,
+            latency: delays.devices * 1000.0,
             midi: self.midi.inputs.is_some(),
             blocks: BlockTimes::new(&shared.blocks.summary(), info.sample_rate),
             leaked: shared.leaked(),

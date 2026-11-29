@@ -249,9 +249,18 @@ The timeline menu of the graphical window has the same entries.
 ## Recording offset
 
 Sound that you play with the song is heard late and arrives late, so paw
-moves each take earlier by the latency that the audio system reports, plus
-`paw.transport.record_offset` milliseconds for the latency that it does not
-report. See
+moves each take earlier by the sum of these delays:
+
+- The delay of the devices. paw delays the song and the metronome by the
+  latency of the slowest chain, so that all chains stay in time.
+- The output latency that the audio system reports, or one block when it
+  reports none.
+- The input latency that the audio system reports, for an audio take.
+- `paw.transport.record_offset` milliseconds, for the latency that the
+  audio system does not report.
+
+`paw.api.engine_get()` gives the first three, in milliseconds, as
+`latency`, `output_latency` and `input_latency`. See
 [How to set the recording offset](../how-to/set-the-recording-offset.md).
 
 ## Files

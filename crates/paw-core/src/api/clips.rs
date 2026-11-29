@@ -386,10 +386,17 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let patch: crate::session::ClipPatch = patch(lua, key, value)?;
             sh.session.borrow_mut().clip_patch(id, patch).lua()
         }
-        // `n` { min, max } pairs for all of the sound that an audio clip plays.
+        // `n` { min, max, rms } for the sound that an audio clip plays, each
+        // for an equal stretch of beats: from beat `from` to beat `to` of the
+        // clip (0 is its start), else all of it. A point gives the sound
+        // that starts in its stretch, and silence outside the clip. Kept, so
+        // a view can ask for it each frame.
+        // @param from? number
+        // @param to? number
         // @return {types.Peak}
-        fn clip_peaks(lua, sh, (id, n) => (Id, usize)) {
-            to_lua(lua, &sh.session.borrow_mut().clip_peaks(id, n).lua()?)
+        fn clip_peaks(lua, sh, (id, n, from, to) => (Id, usize, Option<f64>, Option<f64>)) {
+            let peaks = sh.session.borrow_mut().clip_peaks(id, n, from, to).lua()?;
+            to_lua(lua, &peaks)
         }
         // `n` { min, max, rms } for `seconds` of a sound file from `offset`
         // seconds: the sound that the other takes of a clip would play.

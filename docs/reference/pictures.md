@@ -97,7 +97,7 @@ The curve editor (`paw.curves.editor.picture`), the controller strip of the pian
 | --- | --- |
 | `paw.plot.lines(w, from, pixels_per_beat, cell_w)` | the lines of the bars and the beats only |
 | `paw.plot.bars(g, px, opts)` | a bar from the bottom for each of `opts.items`, `{ beat, value, color, bright }`, with `value` from 0 to 1. The options are `from`, `pixels_per_beat`, `width` and `color` |
-| `paw.plot.wave(g, px, opts)` | a waveform. `opts.peaks(n)` gives `n` values `{ min, max, rms }` across the strip (`api.clip_peaks`), and the RMS is a brighter band inside (`rms`, false for none). A column at full scale is in `clipped` (red). The scale is `paw.opt.wave_scale`, and the function draws in parts of eight cells. The arrange view draws its audio clips this way |
+| `paw.plot.wave(g, px, opts)` | a waveform. `opts.peaks(n)` gives `n` values `{ min, max, rms }` across the strip (`api.clip_peaks`), and the RMS is a brighter band inside (`rms`, false for none). Each column of pixels shows its own value, so a sound starts at the pixel of its time. A column at full scale is in `clipped` (red). The scale is `paw.opt.wave_scale`, and the function draws in parts of eight cells. The arrange view draws its audio clips this way |
 
 Each function has a version in cells, for where there are no pictures, and the version takes the same options, with `zoom` (cells for each beat) in place of `pixels_per_beat`.
 

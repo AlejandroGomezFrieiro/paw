@@ -84,12 +84,22 @@ impl Session {
     }
 
     /// The waveform of the part of its file an audio clip plays, as `n`
-    /// (min, max, rms) triples scaled by the clip's gain. Cached, so a view
-    /// can ask for it every time it draws.
-    pub(crate) fn clip_peaks(&mut self, id: Id, n: usize) -> Result<Vec<[f32; 3]>> {
+    /// (min, max, rms) triples scaled by the clip's gain, each for an equal
+    /// stretch of beats from beat `from` to beat `to` of the clip (all of
+    /// it when not given). Kept, so a view can ask for it every time it
+    /// draws.
+    pub(crate) fn clip_peaks(
+        &mut self,
+        id: Id,
+        n: usize,
+        from: Option<f64>,
+        to: Option<f64>,
+    ) -> Result<Vec<[f32; 3]>> {
         if n > MAX_PEAKS {
             bail!("a waveform has at most {MAX_PEAKS} points, not {n}");
         }
+        let from = from.map(|b| finite("from", b)).transpose()?;
+        let to = to.map(|b| finite("to", b)).transpose()?;
         let clip = self
             .doc.project
             .clip(id)
@@ -102,7 +112,8 @@ impl Session {
             );
         };
         let gain = paw_engine::db_to_gain(*gain);
-        let peaks = self.playing_peaks(&clip, n)?;
+        let beats = (from.unwrap_or(0.0), to.unwrap_or(clip.length));
+        let peaks = self.playing_peaks(&clip, n, beats)?;
         Ok(peaks
             .iter()
             .map(|[lo, hi, rms]| [lo * gain, hi * gain, rms * gain])
