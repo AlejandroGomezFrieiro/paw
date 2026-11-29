@@ -4,7 +4,7 @@ title: Piano roll per-note data (PR4)
 status: Done
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T23:48:00Z'
+updated_date: '2026-11-29T23:49:00Z'
 labels:
   - agent:builder
   - ux
@@ -62,4 +62,6 @@ Bundle PR4 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 2026-11-30: merged in the scratch tree; merge checks run.
 
 On main in merge f131467394 (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (f131467394); only the Rust flake failed. ADR 0072 accepted. The speed follow-up is TASK-462.
 <!-- SECTION:NOTES:END -->

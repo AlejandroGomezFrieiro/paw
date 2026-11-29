@@ -1,0 +1,34 @@
+---
+id: TASK-462
+title: >-
+  Piano roll: keep the moves of a clip and their owners in a cache that changes
+  in place
+status: To Do
+assignee: []
+created_date: '2026-11-29T23:49:00Z'
+labels:
+  - perf
+  - agent:builder
+  - follow-up
+milestone: m-15
+dependencies: []
+ordinal: 726000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Follow-up of TASK-423 and TASK-424. After each edit of notes or moves, the next frame of the roll reads all the moves of the clip and their owners again. On 10 000 notes with a bend on each (dev build, under load), + then - on a note takes 121 ms (budget 60), and l in the velocity lane 24 ms (15). Keep the moves and owners in a cache that the kernel changes in place with each edit. Bench rows in bench/RESULTS.md.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->
