@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-29T08:38:00Z'
-updated_date: '2026-11-29T08:52:00Z'
+updated_date: '2026-11-29T08:53:00Z'
 labels:
   - agent:worker
   - tests
@@ -44,4 +44,6 @@ Found by TASK-10.1: tests/clock.lua 'T.advance fires each timer at its own time.
 
 <!-- SECTION:NOTES:BEGIN -->
 On main in merge 5639bde4 (2026-11-29), set Done by tools/board-sync.sh.
+
+Cause: paw.api.pending().timers_due counted idle timers (paw.slices idle jobs such as the collector), which the agenda (reactor.rs agenda, ready) does not count as work. Fix: count only !idle timers (api/timers.rs). Assertion unchanged; a mutation (10 ms -> 11 ms) still fails the test. Merged 5639bde4 after clippy, apidoc check and the timer tests on the merged tree.
 <!-- SECTION:NOTES:END -->
