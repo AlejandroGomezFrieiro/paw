@@ -799,9 +799,10 @@ function R.yank(target: Target, region: Region): Yanked
   local notes: {YankedNote} = {}
   for _, portion in ipairs(portions) do
     local controls = note_data.controls_of(portion.clip)
+    local owner_of = #controls > 0 and note_data.owners(portion.clip.id, controls) or {}
     for _, n in ipairs((R.notes(portion.clip, shifted(region, portion.offset)))) do
       local start = n.start + portion.offset
-      local own = #controls > 0 and note_data.relative(controls, n) or {}
+      local own = #controls > 0 and note_data.relative(controls, n, owner_of) or {}
       -- Whole pitches keep their place in time; anything else counts from
       -- where the region starts.
       notes[#notes + 1] = with(

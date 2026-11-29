@@ -229,7 +229,7 @@ test("lane rows, the device panel and the piano roll open their curves with gC",
   paw.ui.views:get("pianoroll"):edit(clip)
   paw.ui.views:get("pianoroll"):set(60, 0)
   keys("gX")
-  local own = paw.address.clip(clip.id) .. "/control/bend#key=60&from=0&to=2"
+  local own = paw.address.clip(clip.id) .. "/control/bend#key=60&from=0&to=2&note=" .. clip:notes()[1].id
   eq(roll:curve_window().uri, own, "gX: the lane of the note's own pitch bend")
   keys("<C-w>f")
   eq(paw.buf.current().name, own, "Ctrl-w f opens it")

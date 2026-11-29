@@ -422,7 +422,8 @@ local record RollDraw
   hidden: function(clip: integer): {integer: boolean}
   controls_of: function(clip: objects.Clip): {types.Control}
   note_bends_of: function(clip: objects.Clip): {types.Control}
-  bend_of: function(controls: {types.Control}, note: types.Note): number, number
+  owners_of: function(clip: objects.Clip): {types.Control: integer}
+  bend_of: function(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): number, number
   stepping: function(): boolean
   status: function(): string
   label: function(): string
@@ -955,6 +956,7 @@ view.layer(
       -- note's own bend shows on it.
       local held = paw.roll_draw.hidden(portion.id) or {}
       local controls = #shown > 0 and paw.roll_draw.note_bends_of(portion.clip) or {}
+      local owner_of = #controls > 0 and paw.roll_draw.owners_of(portion.clip) or {}
       local ids: {integer: boolean} = named and named[portion.id] or {}
       for k, note in ipairs(shown) do
         if not held[note.id] then
@@ -970,7 +972,7 @@ view.layer(
           -- Long enough notes say which they are, or the articulation
           -- (MIDI 2.0 attribute) they carry.
           local said = note.attr and paw.attr.describe(note.attr)
-          local bend, bend_at = paw.roll_draw.bend_of(controls, note)
+          local bend, bend_at = paw.roll_draw.bend_of(controls, note, owner_of)
           local at = L.axis:exact(start)
           local hit: NoteHit = {
             kind = "note",
@@ -2358,7 +2360,9 @@ local function describe_more(lines: contracts.Description, note: types.Note, por
       attr = note.attr,
     }
   end
-  local bend = note_data.bend_text(paw.roll_draw.note_bends_of(portion.clip), own)
+  local bend = note_data.bend_text(
+    paw.roll_draw.note_bends_of(portion.clip), own, paw.roll_draw.owners_of(portion.clip)
+  )
   if bend then
     lines[#lines + 1] = "  pitch bend " .. bend
   end

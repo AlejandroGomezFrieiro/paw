@@ -81,6 +81,7 @@ local record types
     key: integer
     type: ControlType
     number: integer
+    note: integer
   end
 
   enum MidiEventType

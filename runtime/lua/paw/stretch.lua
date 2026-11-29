@@ -106,9 +106,9 @@ function M.move_content(id, by)
     for _, n in ipairs(notes) do
       n.start = n.start + m.shift
     end
+    local controls = c.control_count > 0 and api.clip_controls(id) or nil
     api.clip_set_notes(id, notes)
-    if c.control_count > 0 then
-      local controls = api.clip_controls(id)
+    if controls then
       for _, move in ipairs(controls) do
         move.start = move.start + m.shift
       end

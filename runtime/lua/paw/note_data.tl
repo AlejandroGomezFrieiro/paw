@@ -128,16 +128,33 @@ end
 
 --- The moves of a clip that belong to `note`, in the order they happen.
 --- `controls` is a list of moves of the clip in the order of their start.
-function M.own(controls: {types.Control}, note: types.Note): {types.Control}
+--- `owner_of` gives the id of the note that owns each move, as the kernel
+--- tells it (`api.clip_control_owners`): of two notes on a key that sound
+--- at a move, the one that started last. Without it, every move on the
+--- key in the time of the note is the note's.
+function M.own(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): {types.Control}
   local out: {types.Control} = {}
   local finish = note.start + note.length - EPS
+  local by_id = owner_of and note.id
   for i = first_at(controls, note.start - EPS), #controls do
     local c = controls[i]
     if c.start >= finish then
       break
     end
-    if c.key == note.pitch then
+    if c.key == note.pitch and (not by_id or owner_of[c] == note.id) then
       out[#out + 1] = c
+    end
+  end
+  return out
+end
+
+--- The owner of each move of `controls` (the list of the moves of the
+--- clip `id`, in the kernel's order), by the move: for `own`.
+function M.owners(id: integer, controls: {types.Control}): {types.Control: integer}
+  local out: {types.Control: integer} = {}
+  for i, owner in ipairs(api.clip_control_owners(id)) do
+    if owner ~= 0 and controls[i] then
+      out[controls[i]] = owner
     end
   end
   return out
@@ -152,9 +169,9 @@ function M.controls_of(clip: objects.Clip): {types.Control}
 end
 
 --- The moves of `note`, each with its start from the note's start.
-function M.relative(controls: {types.Control}, note: types.Note): {Relative}
+function M.relative(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): {Relative}
   local out: {Relative} = {}
-  for _, c in ipairs(M.own(controls, note)) do
+  for _, c in ipairs(M.own(controls, note, owner_of)) do
     out[#out + 1] = {start = c.start - note.start, type = c.type, number = c.number, value = c.value}
   end
   return out
@@ -171,10 +188,10 @@ end
 
 --- A text of a note's own pitch bend: the bend where the note ends, and
 --- how many moves make it ("+100 cents at its end, 3 moves"), or nil.
-function M.bend_text(controls: {types.Control}, note: types.Note): string
+function M.bend_text(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): string
   local last: types.Control
   local count = 0
-  for _, c in ipairs(M.own(controls, note)) do
+  for _, c in ipairs(M.own(controls, note, owner_of)) do
     if c.type == "bend" then
       last, count = c, count + 1
     end

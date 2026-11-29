@@ -513,8 +513,9 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         }
         // Controller, pitch wheel and pressure moves of a MIDI clip:
         // { start, type = "cc" | "bend" | "pressure", number, value }. With a
-        // range `{ from, to, key, type, number }` (beats in the clip, `to` not
-        // included), only the moves in it.
+        // range `{ from, to, key, type, number, note }` (beats in the clip, `to`
+        // not included; `note` the id of the note that owns the moves), only
+        // the moves in it.
         // @param range? types.ControlRange
         // @return {types.Control}
         fn clip_controls(lua, sh, (id, range) => (Id, LuaValue)) {
@@ -525,8 +526,15 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let range: ControlRange = from_lua(lua, range)?;
             to_lua(lua, &session.doc.clip_controls_in(id, &range).lua()?)
         }
+        // The id of the note that owns each move of a MIDI clip, in the order
+        // of `clip_controls`: the note on its key that sounds at its start,
+        // and of two such notes the one that started last; 0 for none.
+        // @return {integer}
+        fn clip_control_owners(lua, sh, id => Id) {
+            to_lua(lua, &sh.session.borrow().doc.clip_control_owners(id).lua()?)
+        }
         // Put `controls` in place of the moves of a MIDI clip in `range`
-        // (as `clip_controls` takes it), as one edit.
+        // (as `clip_controls` takes it), as one edit. Each move is in the range.
         // @param range types.ControlRange
         // @param controls {types.Control}
         // @return nil

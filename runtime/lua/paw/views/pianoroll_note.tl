@@ -4,6 +4,7 @@ local music = require("paw.music")
 local lanes = require("paw.editor.lanes")
 local note_data = require("paw.note_data")
 local strip = require("paw.views.pianoroll_strip")
+local roll_draw = require("paw.roll_draw")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
 local type contracts = require("paw.contracts")
@@ -54,8 +55,9 @@ end
 --- The moves of `note` that the lane `lane` shows, in time order.
 local function moves(lane: Lane, note: types.Note, portion: Portion, info?: types.Clip): {types.Control}
   local out: {types.Control} = {}
-  local all = strip.all_controls(portion.clip, portion.clip.id == (info and info.id) and info or nil)
-  for _, c in ipairs(note_data.own(all, note)) do
+  local mine = portion.clip.id == (info and info.id) and info or nil
+  local all = strip.all_controls(portion.clip, mine)
+  for _, c in ipairs(note_data.own(all, note, roll_draw.owners_of(portion.clip, mine))) do
     if of_lane(lane, c) then
       out[#out + 1] = c
     end
@@ -67,13 +69,14 @@ end
 local function curve_of(lane: Lane, note: types.Note, portion: Portion): string
   local kind = CONTROL[lane.kind]
   return string.format(
-    "%s/control/%s%s#key=%d&from=%s&to=%s",
+    "%s/control/%s%s#key=%d&from=%.17g&to=%.17g&note=%d",
     paw.address.clip(portion.id),
     kind,
     kind == "cc" and "/" .. lane.number or "",
     note.pitch - (rawget(portion.clip as {string: integer}, "shift") or 0),
-    tostring(note.start),
-    tostring(note.start + note.length)
+    note.start,
+    note.start + note.length,
+    note.id
   )
 end
 
@@ -280,7 +283,7 @@ local function draw_note_line(ctx: Context): string
       x = x + api.str_width(shown) + 1
     end
   end
-  local bend = note_data.bend_text(strip.all_controls(portion.clip), note)
+  local bend = note_data.bend_text(strip.all_controls(portion.clip), note, roll_draw.owners_of(portion.clip))
   if bend and x < ctx.width then
     ctx.buf:text(x, 0, util.fit("· pitch bend " .. bend, ctx.width - x), "Faint")
   end

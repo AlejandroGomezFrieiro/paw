@@ -216,6 +216,95 @@ test("roll note: a paste to another pitch carries the controllers on the new key
   T.keys("P")
   eq(notes_of(clip), "60@0+1, 64@1+1 ku pizz, 67@2+2, 72@5+1 ku pizz", "the block pasted with its top at C5")
   eq(own_moves(clip), BEFORE .. ", bend 72@5=+0, bend 72@5.5=+100", "the bend on the key of C5")
+  T.keys("u")
+  eq(own_moves(clip), BEFORE, "one u takes the paste and its bend away")
+end)
+
+test("roll note: of two notes on one key, a move belongs to the note that started last, also in a paste", function()
+  local clip = melody()
+  clip:set_notes({
+    { pitch = 60, start = 0, length = 2 },
+    { pitch = 60, start = 1, length = 2 },
+  })
+  clip:set_controls({
+    { start = 0.5, type = "bend", key = 60, value = 50 / 4800 },
+    { start = 1.5, type = "bend", key = 60, value = 100 / 4800 },
+  })
+  api.undo_checkpoint()
+  roll:set(60, 0)
+  T.keys("gXK")
+  eq(T.hover_text():find("1 move on the note", 1, true) ~= nil, true, "the lane of the first note: one move")
+  T.keys("<Esc><C-w>k<C-w>k")
+  T.keys("v$y")
+  roll:set(60, 4)
+  T.keys("P")
+  eq(
+    own_moves(clip),
+    "bend 60@0.5=+50, bend 60@1.5=+100, bend 60@4.5=+50, bend 60@5.5=+100",
+    "each pasted move once, with the note that owned it"
+  )
+end)
+
+test("roll note: the curve of a triplet note holds the move at its start, and a write replaces it", function()
+  local clip = melody()
+  clip:set_notes({ { pitch = 64, start = 2 / 3, length = 1 / 3 } })
+  clip:set_controls({ { start = 2 / 3, type = "bend", key = 64, value = 0 } })
+  api.undo_checkpoint()
+  roll:set(64, 2 / 3)
+  T.keys("gX")
+  local target = paw.curves.target(roll:curve_window().uri)
+  eq(#target.points(), 1, "the move at 2/3 is a point of the curve")
+  T.keys("+")
+  eq(own_moves(clip), "bend 64@0.666667=+10", "+ raises it and adds no second move")
+end)
+
+test("note data: S splits a clip and each half keeps the own moves of its notes", function()
+  local clip = melody()
+  T.keys("<C-w>p")
+  paw.ui.focus("arrange")
+  paw.cursor.set_beat(2)
+  T.keys("S")
+  local right
+  for _, c in ipairs(api.clip_list(clip:get().part)) do
+    if c.id ~= clip.id then right = paw.clip(c.id) end
+  end
+  eq(own_moves(clip), "bend 64@1=+0, bend 64@1.5=+100", "the left half keeps the bend of E4")
+  eq(own_moves(right), "pressure 67@0.5=64", "the right half keeps the pressure of G4")
+end)
+
+test("note data: a trim of the start edge and a slip keep the own moves with their notes", function()
+  local clip = melody()
+  local act = paw.frontend.act
+  act.select_clip(clip.id, 0, "only")
+  api.undo_checkpoint()
+  act.trim_clips(clip.id, "start", 1, false, false)
+  eq(notes_of(clip), "60@-1+1, 64@0+1 ku pizz, 67@1+2", "the notes stay where they were in time")
+  eq(own_moves(clip), "bend 64@0=+0, bend 64@0.5=+100, pressure 67@1.5=64", "and their moves with them")
+  act.trim_clips(clip.id, "start", 0.5, false, true)
+  eq(notes_of(clip), "60@-0.5+1, 64@0.5+1 ku pizz, 67@1.5+2", "Alt moves what plays inside")
+  eq(own_moves(clip), "bend 64@0.5=+0, bend 64@1=+100, pressure 67@2=64", "the moves go as far as their notes")
+end)
+
+test("note data: a looped clip slipped keeps the own moves with their notes", function()
+  local clip = melody()
+  paw.stretch.loop(clip.id, true)
+  api.undo_checkpoint()
+  paw.stretch.move_content(clip.id, 1)
+  local e4 = clip:notes()[2]
+  eq(
+    own_moves(clip):find("bend 64@" .. string.format("%g", e4.start) .. "=+0", 1, true) ~= nil,
+    true,
+    "the bend starts with E4: " .. own_moves(clip)
+  )
+end)
+
+test("note data: vic Ctrl-a in the arrange view transposes the notes with their own moves", function()
+  local clip = melody()
+  T.keys("<C-w>p")
+  paw.ui.focus("arrange")
+  paw.cursor.set_beat(1)
+  T.keys("vic<C-a>")
+  eq(own_moves(clip), "bend 65@1=+0, bend 65@1.5=+100, pressure 68@2.5=64", "each move on the key of its note")
 end)
 
 test("roll note: = carries a note's own controllers to the grid", function()

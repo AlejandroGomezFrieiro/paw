@@ -13,9 +13,10 @@
 --   paw://clip/7/control/bend                  `bend` and `pressure` too, and
 --   paw://clip/7/control/pressure#key=60       one note's own (per-note
 --                                              expression) with `#key=`,
---   paw://clip/7/control/bend#key=60&from=2&to=3  in cents, and only from
---                                              beat 2 up to 3 of the clip:
---                                              the moves of one note
+--   paw://clip/7/control/bend#key=60&from=2&to=3&note=5  in cents, from
+--                                              beat 2 up to 3 of the clip,
+--                                              and with `note=` only the
+--                                              moves that note 5 owns
 --   paw://tempo                                the tempo map
 --
 --   local c = paw.curves.target("paw://lane/9")
@@ -256,8 +257,9 @@ local function control_target(parts: Parts, uri: string): Target, string
   end
   local fragment = parts.fragment or ""
   local key = tonumber(fragment:match("^key=(%d+)")) as integer
-  local from = key and tonumber(fragment:match("&from=([-%d.]+)"))
-  local to = key and tonumber(fragment:match("&to=([-%d.]+)"))
+  local from = key and tonumber(fragment:match("&from=([-%d.eE+]+)"))
+  local to = key and tonumber(fragment:match("&to=([-%d.eE+]+)"))
+  local note = key and tonumber(fragment:match("&note=(%d+)")) as integer
   local bend = kind == "bend"
   local cents = bend and key ~= nil
   local t: Target = {
@@ -293,10 +295,10 @@ local function control_target(parts: Parts, uri: string): Target, string
     return c.type == kind
       and (kind ~= "cc" or c.number == number)
       and c.key == key
-      and (not from or c.start >= from - 1e-9)
-      and (not to or c.start < to - 1e-9)
+      and (not from or c.start >= from - 1e-6)
+      and (not to or c.start < to - 1e-6)
   end
-  local range: types.ControlRange = key and {from = from, to = to, key = key, type = kind, number = number}
+  local range: types.ControlRange = key and {from = from, to = to, key = key, type = kind, number = number, note = note}
   t.points = function(): {Point}
     local start = api.clip_get(parts.clip).start
     local out: {Point} = {}

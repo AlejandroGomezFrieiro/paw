@@ -683,12 +683,13 @@ command("clip.split", function()
         move[#move + 1] = note
       end
     end
+    local controls = c.control_count > 0 and clip:controls() or nil
     clip:set_notes(keep)
     right.notes = move
     -- Controller moves go to the half they happen in.
-    if c.control_count > 0 then
+    if controls then
       local stay, go = {}, {}
-      for _, control in ipairs(clip:controls()) do
+      for _, control in ipairs(controls) do
         if control.start < at then
           stay[#stay + 1] = control
         else

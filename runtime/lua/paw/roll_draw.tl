@@ -202,6 +202,7 @@ local record M
   --- caller does not change it. `info` is the clip as `clip:get()` gives it.
   all_controls: function(clip: objects.Clip, info?: types.Clip): {types.Control}
   note_bends_of: function(clip: objects.Clip): {types.Control}
+  owners_of: function(clip: objects.Clip, info?: types.Clip): {types.Control: integer}
 end
 M.keys = registry.new(
   "pencil",
@@ -292,10 +293,11 @@ end
 
 --- A note's own bend, as its clip holds it: the per-note pitch bend moves
 --- on its key from its start to its end. Nil for none.
-local function bend_in(controls: {types.Control}, pitch: integer, start: number, length: number): Bend
+local function bend_in(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): Bend
+  local start, length = note.start, note.length
   local first: number
   local last: number
-  for _, c in ipairs(note_data.own(controls, {pitch = pitch, start = start, length = length})) do
+  for _, c in ipairs(note_data.own(controls, note, owner_of)) do
     if c.type == "bend" then
       if not first and math.abs(c.value) > EPS then
         first = c.start
@@ -320,6 +322,7 @@ local function controls_of(clip: objects.Clip): {types.Control}
 end
 
 local kept_all: {string: {types.Control}} = {}
+local kept_owners: {string: {types.Control: integer}} = {}
 local kept_bends: {string: {types.Control}} = {}
 
 local function kept_key(clip: objects.Clip, info: types.Clip): string
@@ -341,6 +344,23 @@ local function all_controls(clip: objects.Clip, info?: types.Clip): {types.Contr
     kept_all = {[key] = list}
   end
   return list
+end
+
+--- The note that owns each move of `all_controls(clip)`, by its id, kept
+--- while the moves and the notes of the clip stay the same: for
+--- `note_data.own`.
+local function owners_of(clip: objects.Clip, info?: types.Clip): {types.Control: integer}
+  info = info or clip:get()
+  if (info.control_count or 0) == 0 then
+    return {}
+  end
+  local key = kept_key(clip, info) .. ":" .. tostring(info.stamp)
+  local map = kept_owners[key]
+  if not map then
+    map = note_data.owners(clip.id, all_controls(clip, info))
+    kept_owners = {[key] = map}
+  end
+  return map
 end
 
 --- The bends of single notes of a clip (the moves with a `key`), kept
@@ -368,8 +388,8 @@ end
 --- The bend of a note of a clip in the clip's beats, or nil: `semis` at
 --- its end and where its ramp starts, as a fraction of its length. The
 --- piano roll shows it on the note, `K` says it.
-function M.bend_of(controls: {types.Control}, note: types.Note): number, number
-  local b = bend_in(controls, note.pitch, note.start, note.length)
+function M.bend_of(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): number, number
+  local b = bend_in(controls, note, owner_of)
   if not b then
     return nil
   end
@@ -379,6 +399,7 @@ end
 M.controls_of = controls_of
 M.note_bends_of = note_bends_of
 M.all_controls = all_controls
+M.owners_of = owners_of
 
 --- The note of a clip edited in the roll that `fits(start, finish)` on a
 --- pitch, in project beats, and its part. Notes the pencil holds are left out.
@@ -409,7 +430,7 @@ local function took(n: types.Note, portion: Portion): Drawn
     length = n.length,
     velocity = n.velocity,
     source = {clip = portion.id, id = n.id, pitch = n.pitch, start = start, length = n.length},
-    bend = bend_in(note_bends_of(portion.clip), n.pitch, n.start, n.length),
+    bend = bend_in(note_bends_of(portion.clip), n, owners_of(portion.clip)),
   }
 end
 

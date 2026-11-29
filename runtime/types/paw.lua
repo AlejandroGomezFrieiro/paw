@@ -8803,7 +8803,8 @@ function paw.roll_draw.bend(dir) end
 --- piano roll shows it on the note, `K` says it.
 ---@param controls any
 ---@param note any
-function paw.roll_draw.bend_of(controls, note) end
+---@param owner_of any
+function paw.roll_draw.bend_of(controls, note, owner_of) end
 
 --- Make the notes being drawn these pitches, the first under the cursor:
 --- a chord at the same start and as long.
@@ -8914,6 +8915,13 @@ function paw.roll_draw.note_bends_of(clip) end
 --- They keep their distance from the grid.
 ---@param steps any
 function paw.roll_draw.nudge(steps) end
+
+--- The note that owns each move of `all_controls(clip)`, by its id, kept
+--- while the moves and the notes of the clip stay the same: for
+--- `note_data.own`.
+---@param clip any
+---@param info any
+function paw.roll_draw.owners_of(clip, info) end
 
 --- The notes being drawn now, as `{ pitch, start, length, velocity }` in
 --- project beats, the one under the cursor first. An extension's key
@@ -11726,10 +11734,17 @@ function paw.api.clip_add_notes(id, notes) end
 --- project the project's own. Returns how many.
 function paw.api.clip_collect() end
 
+--- The id of the note that owns each move of a MIDI clip, in the order
+--- of `clip_controls`: the note on its key that sounds at its start,
+--- and of two such notes the one that started last; 0 for none.
+---@param id integer
+function paw.api.clip_control_owners(id) end
+
 --- Controller, pitch wheel and pressure moves of a MIDI clip:
 --- { start, type = "cc" | "bend" | "pressure", number, value }. With a
---- range `{ from, to, key, type, number }` (beats in the clip, `to` not
---- included), only the moves in it.
+--- range `{ from, to, key, type, number, note }` (beats in the clip, `to`
+--- not included; `note` the id of the note that owns the moves), only
+--- the moves in it.
 ---@param id integer
 ---@param range any
 function paw.api.clip_controls(id, range) end
@@ -11857,7 +11872,7 @@ function paw.api.clip_remove(id) end
 function paw.api.clip_render(id, count) end
 
 --- Put `controls` in place of the moves of a MIDI clip in `range`
---- (as `clip_controls` takes it), as one edit.
+--- (as `clip_controls` takes it), as one edit. Each move is in the range.
 ---@param id integer
 ---@param range any
 ---@param controls any

@@ -3,7 +3,8 @@
 //! MIDI 2.0 gives a note controllers of its own: its pitch bend, its
 //! pressure, its registered and assignable controllers. A clip keeps them
 //! in its list of moves, each with the `key` of its note. A move belongs to
-//! the note on its key that sounds at its start. An edit of the notes keeps
+//! the note on its key that sounds at its start, and of two such notes to
+//! the one that started last ([`owners`]). An edit of the notes keeps
 //! that link: a note that moves in time or to another key takes its moves
 //! with it, and a note that goes takes its moves away. Each edit of notes
 //! calls [`carry`] with the notes before and after it, so every operator,
@@ -16,43 +17,66 @@ use crate::model::{Control, Note, Notes};
 /// A move at the start of a note is the note's. A move at its end is not.
 const EPS: f64 = 1e-9;
 
-/// The note before the edit that owned a move: its id, start and key.
-#[derive(Clone, Copy)]
-struct Owner {
-    id: u64,
-    start: f64,
-    pitch: u8,
-}
-
 fn sounds_at(note: &Note, beat: f64) -> bool {
     note.start - EPS <= beat && beat < note.start + note.length - EPS
 }
 
-/// The owner of each move with a key, by its place in `controls`.
-fn owners(before: &Notes, controls: &[Control]) -> HashMap<usize, Owner> {
+/// The notes of one key in the order of their start, the next one that has
+/// not started yet, and the ones that have started and may still sound.
+#[derive(Default)]
+struct Key<'a> {
+    notes: Vec<&'a Note>,
+    next: usize,
+    started: Vec<&'a Note>,
+}
+
+impl<'a> Key<'a> {
+    /// The note that owns a move at `beat`: of the notes that sound there,
+    /// the one that started last. `beat` never goes back between calls.
+    fn owner_at(&mut self, beat: f64) -> Option<&'a Note> {
+        while let Some(&note) = self.notes.get(self.next) {
+            if note.start - EPS > beat {
+                break;
+            }
+            self.started.push(note);
+            self.next += 1;
+        }
+        self.started.retain(|n| n.start + n.length - EPS > beat);
+        self.started.iter().rev().find(|n| sounds_at(n, beat)).copied()
+    }
+}
+
+/// The owner of each move with a key, by its place in `controls`, which
+/// is in the order of the starts. One pass over the notes and the moves.
+pub(crate) fn owners<'a>(notes: &'a Notes, controls: &[Control]) -> HashMap<usize, &'a Note> {
     let keys: HashSet<u8> = controls.iter().filter_map(|c| c.key).collect();
-    let mut by_key: HashMap<u8, Vec<&Note>> = HashMap::new();
-    for note in before.iter().filter(|n| keys.contains(&n.pitch)) {
-        by_key.entry(note.pitch).or_default().push(note);
+    let mut by_key: HashMap<u8, Key<'a>> = HashMap::with_capacity(keys.len());
+    for note in notes.iter().filter(|n| keys.contains(&n.pitch)) {
+        by_key.entry(note.pitch).or_default().notes.push(note);
     }
     controls
         .iter()
         .enumerate()
-        .filter_map(|(place, c)| {
-            let note = by_key.get(&c.key?)?.iter().find(|n| sounds_at(n, c.start))?;
-            Some((place, Owner { id: note.id, start: note.start, pitch: note.pitch }))
-        })
+        .filter_map(|(place, c)| Some((place, by_key.get_mut(&c.key?)?.owner_at(c.start)?)))
         .collect()
+}
+
+/// Whether no note changed its id, start or key, and none came or went.
+fn same_places(before: &Notes, after: &Notes) -> bool {
+    before.len() == after.len()
+        && before
+            .iter()
+            .zip(after.iter())
+            .all(|(a, b)| a.id == b.id && a.pitch == b.pitch && (a.start - b.start).abs() <= EPS)
 }
 
 /// Give the moves of each note of `before` to the same note in `after`
 /// (by its id): moved by the change of its start, on its new key. The
 /// moves of a note that is not in `after` go, unless a note of `after`
-/// sounds on their key at their start (a list sent back without ids).
-/// Moves that no note owned stay as they are. Returns whether `controls`
-/// changed.
+/// owns them by the same rule (a list sent back without ids). Moves that
+/// no note owned stay as they are. Returns whether `controls` changed.
 pub(crate) fn carry(before: &Notes, after: &Notes, controls: &mut Vec<Control>) -> bool {
-    if !controls.iter().any(|c| c.key.is_some()) || before.same_runs(after) {
+    if !controls.iter().any(|c| c.key.is_some()) || before.same_runs(after) || same_places(before, after) {
         return false;
     }
     let owners = owners(before, controls);
@@ -64,6 +88,8 @@ pub(crate) fn carry(before: &Notes, after: &Notes, controls: &mut Vec<Control>) 
     for note in after.iter().filter(|n| ids.contains(&n.id)) {
         now.entry(note.id).or_insert(note);
     }
+    let lost = owners.values().any(|o| !now.contains_key(&o.id));
+    let again = if lost { self::owners(after, controls) } else { HashMap::new() };
     let mut changed = false;
     let mut kept = Vec::with_capacity(controls.len());
     for (place, mut c) in controls.drain(..).enumerate() {
@@ -80,7 +106,7 @@ pub(crate) fn carry(before: &Notes, after: &Notes, controls: &mut Vec<Control>) 
                 }
                 kept.push(c);
             }
-            None if after.iter().any(|n| n.pitch == owner.pitch && sounds_at(n, c.start)) => kept.push(c),
+            None if again.contains_key(&place) => kept.push(c),
             None => changed = true,
         }
     }
@@ -165,5 +191,20 @@ mod tests {
             [(0.5, None, 0.5), (1.0, Some(60), 0.5), (4.5, Some(60), 0.25)],
             "the controller of the channel and the bend at the note's end stay; the note's own bend moves"
         );
+    }
+
+    #[test]
+    fn of_two_notes_on_a_key_the_one_that_started_last_owns_the_move() {
+        let before = notes(json!([
+            { "start": 0.0, "length": 2.0, "pitch": 60, "id": 1 },
+            { "start": 1.0, "length": 2.0, "pitch": 60, "id": 2 },
+        ]));
+        let moves = [bend(0.5, 60, 0.1), bend(1.5, 60, 0.2), bend(2.5, 60, 0.3)];
+        let owned: Vec<(usize, u64)> = {
+            let mut o: Vec<(usize, u64)> = owners(&before, &moves).into_iter().map(|(p, n)| (p, n.id)).collect();
+            o.sort();
+            o
+        };
+        assert_eq!(owned, [(0, 1), (1, 2), (2, 2)], "the move at 1.5 is the second note's, which started last");
     }
 }

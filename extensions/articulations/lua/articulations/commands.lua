@@ -720,15 +720,12 @@ function M.from_keyswitches(clip_id)
   for _, n in ipairs(api.clip_notes(clip_id)) do
     if by_key[n.pitch] then changes[#changes + 1] = { at = n.start, art = by_key[n.pitch] } end
   end
-  local controls, kept = paw.clip(clip_id):controls(), {}
   local dropped = false
-  for _, ctl in ipairs(controls) do
+  for _, ctl in ipairs(paw.clip(clip_id):controls()) do
     local found = ctl.type == "cc" and by_cc(ctl.number, math.floor(ctl.value * 127 + 0.5))
     if found then
       changes[#changes + 1] = { at = ctl.start, art = found }
       dropped = true
-    else
-      kept[#kept + 1] = ctl
     end
   end
   table.sort(changes, function(a, b) return a.at < b.at end)
@@ -750,7 +747,13 @@ function M.from_keyswitches(clip_id)
     end
   end
   paw.clip(clip_id):edit_notes({ set = set, remove = remove })
-  if dropped then paw.clip(clip_id):set_controls(kept) end
+  if dropped then
+    local kept = {}
+    for _, ctl in ipairs(paw.clip(clip_id):controls()) do
+      if not (ctl.type == "cc" and by_cc(ctl.number, math.floor(ctl.value * 127 + 0.5))) then kept[#kept + 1] = ctl end
+    end
+    paw.clip(clip_id):set_controls(kept)
+  end
   return count, #remove
 end
 

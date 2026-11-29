@@ -4,16 +4,59 @@
 //! bend in a lane of the piano roll) reads and writes only the moves of
 //! that note, so a key does not send each move of the clip to Lua and back.
 
+use std::collections::HashSet;
+
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
 use super::Document;
+use super::carry::owners;
 use super::values::check_controls;
-use crate::model::{ClipContent, Control, ControlKind, Id, Project};
+use crate::model::{ClipContent, Control, ControlKind, Id, Notes, Project};
+
+/// The ends of a range are found to a millionth of a beat, far under a
+/// tick: a time in Lua as text (a triplet) is a little off its true value.
+const EPS: f64 = 1e-6;
+
+/// A type of move, as Lua names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum KindName {
+    Cc,
+    Bend,
+    Pressure,
+    Registered,
+    Assignable,
+    Program,
+}
+
+impl KindName {
+    fn of(kind: &ControlKind) -> Self {
+        match kind {
+            ControlKind::Cc { .. } => Self::Cc,
+            ControlKind::Bend => Self::Bend,
+            ControlKind::Pressure => Self::Pressure,
+            ControlKind::Registered { .. } => Self::Registered,
+            ControlKind::Assignable { .. } => Self::Assignable,
+            ControlKind::Program { .. } => Self::Program,
+        }
+    }
+}
+
+/// The number of a controller: a CC's number, the index of a registered or
+/// assignable controller.
+fn number_of(kind: &ControlKind) -> Option<u8> {
+    match *kind {
+        ControlKind::Cc { number } => Some(number),
+        ControlKind::Registered { index, .. } | ControlKind::Assignable { index, .. } => Some(index),
+        _ => None,
+    }
+}
 
 /// Which moves of a clip: from `from` up to `to` (beats of the clip, `to`
 /// not included), on the key `key`, of the type `kind` and the controller
-/// `number`. A field that is not given matches each move.
+/// `number`, and with `note`, only the moves that the note of that id owns
+/// (see `carry`). A field that is not given matches each move.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ControlRange {
@@ -21,60 +64,66 @@ pub(crate) struct ControlRange {
     pub to: Option<f64>,
     pub key: Option<u8>,
     #[serde(rename = "type")]
-    pub kind: Option<String>,
+    pub kind: Option<KindName>,
     pub number: Option<u8>,
-}
-
-/// The name of a type of move, as Lua gives it.
-fn kind_name(kind: &ControlKind) -> &'static str {
-    match kind {
-        ControlKind::Cc { .. } => "cc",
-        ControlKind::Bend => "bend",
-        ControlKind::Pressure => "pressure",
-        ControlKind::Registered { .. } => "registered",
-        ControlKind::Assignable { .. } => "assignable",
-        ControlKind::Program { .. } => "program",
-    }
+    pub note: Option<u64>,
 }
 
 impl ControlRange {
+    fn within(&self, c: &Control) -> bool {
+        self.from.is_none_or(|from| c.start >= from - EPS) && self.to.is_none_or(|to| c.start < to - EPS)
+    }
+
     fn matches(&self, c: &Control) -> bool {
-        self.to.is_none_or(|to| c.start < to)
+        self.within(c)
             && self.key.is_none_or(|key| c.key == Some(key))
-            && self.kind.as_deref().is_none_or(|kind| kind_name(&c.what) == kind)
-            && self.number.is_none_or(|number| matches!(c.what, ControlKind::Cc { number: n } if n == number))
+            && self.kind.is_none_or(|kind| KindName::of(&c.what) == kind)
+            && self.number.is_none_or(|number| number_of(&c.what) == Some(number))
     }
 
-    /// The place of the first move at or after `from`: the moves are in
-    /// the order of their start.
-    fn first(&self, controls: &[Control]) -> usize {
-        self.from.map_or(0, |from| controls.partition_point(|c| c.start < from))
-    }
-
-    /// The moves of `controls` in the range.
-    fn of<'a>(&self, controls: &'a [Control]) -> Vec<&'a Control> {
+    /// The places from the first move at `from` or after it up to the
+    /// first at `to` or after it: the moves are in the order of their start.
+    fn window(&self, controls: &[Control]) -> (usize, usize) {
+        let first = self.from.map_or(0, |from| controls.partition_point(|c| c.start < from - EPS));
         let to = self.to.unwrap_or(f64::INFINITY);
-        controls[self.first(controls)..].iter().take_while(|c| c.start < to).filter(|c| self.matches(c)).collect()
+        (first, first + controls[first..].partition_point(|c| c.start < to - EPS))
+    }
+
+    /// The places in `controls` of the moves in the range.
+    fn picked(&self, notes: &Notes, controls: &[Control]) -> HashSet<usize> {
+        let (first, end) = self.window(controls);
+        let window = &controls[first..end];
+        let owned: Option<HashSet<usize>> = self.note.map(|id| {
+            owners(notes, window).into_iter().filter(|(_, n)| n.id == id).map(|(place, _)| place).collect()
+        });
+        window
+            .iter()
+            .enumerate()
+            .filter(|(place, c)| self.matches(c) && owned.as_ref().is_none_or(|o| o.contains(place)))
+            .map(|(place, _)| first + place)
+            .collect()
     }
 }
 
 /// Put `new` in place of the moves of `controls` in `range`.
-fn replace(controls: &mut Vec<Control>, range: &ControlRange, new: Vec<Control>) {
-    let first = range.first(controls);
-    let to = range.to.unwrap_or(f64::INFINITY);
-    let end = first + controls[first..].partition_point(|c| c.start < to);
-    let mut middle: Vec<Control> = controls.drain(first..end).filter(|c| !range.matches(c)).collect();
-    middle.extend(new);
-    middle.sort_by(|a, b| a.start.total_cmp(&b.start));
-    controls.splice(first..first, middle);
-    if !controls.is_sorted_by(|a, b| a.start <= b.start) {
-        controls.sort_by(|a, b| a.start.total_cmp(&b.start));
+fn replace(notes: &Notes, controls: &mut Vec<Control>, range: &ControlRange, new: Vec<Control>) -> Result<()> {
+    if let Some(c) = new.iter().find(|c| !range.matches(c)) {
+        bail!("the move {c:?} is outside the range {range:?}");
     }
+    let picked = range.picked(notes, controls);
+    let mut place = 0;
+    controls.retain(|_| {
+        place += 1;
+        !picked.contains(&(place - 1))
+    });
+    controls.extend(new);
+    controls.sort_by(|a, b| a.start.total_cmp(&b.start));
+    Ok(())
 }
 
-fn controls_mut(project: &mut Project, id: Id) -> Result<&mut Vec<Control>> {
+fn midi_mut(project: &mut Project, id: Id) -> Result<(&Notes, &mut Vec<Control>)> {
     match &mut project.clip_mut(id).with_context(|| format!("no clip {id}"))?.content {
-        ClipContent::Midi { controls, .. } => Ok(controls),
+        ClipContent::Midi { notes, controls } => Ok((notes, controls)),
         ClipContent::Audio { .. } => bail!("clip {id} is an audio clip"),
         other => bail!("clip {id} is a clip of the kind `{}`", other.kind()),
     }
@@ -83,15 +132,26 @@ fn controls_mut(project: &mut Project, id: Id) -> Result<&mut Vec<Control>> {
 impl Document {
     /// The moves of a MIDI clip in `range`, in the order of their start.
     pub(crate) fn clip_controls_in(&self, id: Id, range: &ControlRange) -> Result<Vec<&Control>> {
-        Ok(range.of(self.clip_controls(id)?))
+        let controls = self.clip_controls(id)?;
+        let picked = range.picked(self.clip_notes(id)?, controls);
+        Ok(controls.iter().enumerate().filter(|(place, _)| picked.contains(place)).map(|(_, c)| c).collect())
     }
 
-    /// Put `new` in place of the moves of a MIDI clip in `range`, as one edit.
+    /// The id of the note that owns each move of a MIDI clip, in the order
+    /// of the moves: 0 for a move of no note.
+    pub(crate) fn clip_control_owners(&self, id: Id) -> Result<Vec<u64>> {
+        let controls = self.clip_controls(id)?;
+        let owners = owners(self.clip_notes(id)?, controls);
+        Ok((0..controls.len()).map(|place| owners.get(&place).map_or(0, |n| n.id)).collect())
+    }
+
+    /// Put `new` in place of the moves of a MIDI clip in `range`, as one
+    /// edit. Each move of `new` is in the range.
     pub(crate) fn clip_replace_controls(&mut self, id: Id, range: &ControlRange, new: Vec<Control>) -> Result<()> {
         let new = check_controls(new)?;
         self.edit(|p| {
-            replace(controls_mut(p, id)?, range, new);
-            Ok(())
+            let (notes, controls) = midi_mut(p, id)?;
+            replace(notes, controls, range, new)
         })
     }
 }
@@ -101,39 +161,75 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::model::Note;
 
     fn control(value: serde_json::Value) -> Control { serde_json::from_value(value).unwrap() }
 
     fn range(value: serde_json::Value) -> ControlRange { serde_json::from_value(value).unwrap() }
 
-    /// A modulation at 0, 1 and 2, and the bend of the note on key 60 at 1
-    /// and 1.5.
+    /// C4 (id 1) at 1 for two beats, and C4 (id 2) at 1.5 over it.
+    fn notes() -> Notes {
+        let list: Vec<Note> = serde_json::from_value(json!([
+            { "start": 1.0, "length": 2.0, "pitch": 60, "id": 1 },
+            { "start": 1.5, "length": 1.0, "pitch": 60, "id": 2 },
+        ]))
+        .unwrap();
+        let mut notes = Notes::new();
+        notes.assign(list);
+        notes
+    }
+
+    /// A modulation at 0, 1 and 3, and bends on key 60 at 1, 1.25 and 2.
     fn moves() -> Vec<Control> {
         vec![
             control(json!({ "start": 0.0, "type": "cc", "number": 1, "value": 0.1 })),
             control(json!({ "start": 1.0, "type": "cc", "number": 1, "value": 0.2 })),
             control(json!({ "start": 1.0, "type": "bend", "key": 60, "value": 0.0 })),
-            control(json!({ "start": 1.5, "type": "bend", "key": 60, "value": 0.25 })),
-            control(json!({ "start": 2.0, "type": "cc", "number": 1, "value": 0.3 })),
+            control(json!({ "start": 1.25, "type": "bend", "key": 60, "value": 0.25 })),
+            control(json!({ "start": 2.0, "type": "bend", "key": 60, "value": 0.5 })),
+            control(json!({ "start": 3.0, "type": "cc", "number": 1, "value": 0.3 })),
         ]
+    }
+
+    fn values(all: &[Control], places: &HashSet<usize>) -> Vec<f64> {
+        let mut out: Vec<f64> = places.iter().map(|&p| all[p].value).collect();
+        out.sort_by(f64::total_cmp);
+        out
     }
 
     #[test]
     fn a_range_finds_the_moves_of_one_note() {
-        let all = moves();
-        let note = range(json!({ "from": 1.0, "to": 2.0, "key": 60, "type": "bend" }));
-        let found: Vec<f64> = note.of(&all).iter().map(|c| c.value).collect();
-        assert_eq!(found, [0.0, 0.25], "the bend of the note, not the modulation at 1 nor the move at 2");
+        let (notes, all) = (notes(), moves());
+        let first = range(json!({ "from": 1.0, "to": 3.0, "key": 60, "type": "bend", "note": 1 }));
+        assert_eq!(values(&all, &first.picked(&notes, &all)), [0.0, 0.25], "the move at 2 is the note that started later");
+        let second = range(json!({ "from": 1.5, "to": 2.5, "key": 60, "type": "bend", "note": 2 }));
+        assert_eq!(values(&all, &second.picked(&notes, &all)), [0.5], "its own move");
         let modulation = range(json!({ "type": "cc", "number": 1 }));
-        assert_eq!(modulation.of(&all).len(), 3, "with no times, every move of CC 1");
+        assert_eq!(modulation.picked(&notes, &all).len(), 3, "with no times, every move of CC 1");
     }
 
     #[test]
-    fn a_replace_keeps_the_moves_outside_the_range() {
-        let mut all = moves();
-        let note = range(json!({ "from": 1.0, "to": 2.0, "key": 60, "type": "bend" }));
-        replace(&mut all, &note, vec![control(json!({ "start": 1.25, "type": "bend", "key": 60, "value": 0.5 }))]);
+    fn the_ends_of_a_range_allow_a_time_written_as_text() {
+        let (notes, mut all) = (notes(), moves());
+        all.push(control(json!({ "start": 2.0 / 3.0, "type": "pressure", "key": 60, "value": 0.5 })));
+        all.sort_by(|a, b| a.start.total_cmp(&b.start));
+        let triplet = range(json!({ "from": 0.66666666666667, "to": 1.0, "type": "pressure" }));
+        assert_eq!(values(&all, &triplet.picked(&notes, &all)), [0.5], "the move at 2/3 is in a range from 0.66666666666667");
+    }
+
+    #[test]
+    fn a_replace_keeps_the_moves_outside_the_range_and_refuses_a_move_outside_it() {
+        let (notes, mut all) = (notes(), moves());
+        let first = range(json!({ "from": 1.0, "to": 3.0, "key": 60, "type": "bend", "note": 1 }));
+        replace(&notes, &mut all, &first, vec![control(json!({ "start": 1.125, "type": "bend", "key": 60, "value": 0.75 }))])
+            .unwrap();
         let after: Vec<(f64, f64)> = all.iter().map(|c| (c.start, c.value)).collect();
-        assert_eq!(after, [(0.0, 0.1), (1.0, 0.2), (1.25, 0.5), (2.0, 0.3)], "the new bend in place of the old two");
+        assert_eq!(
+            after,
+            [(0.0, 0.1), (1.0, 0.2), (1.125, 0.75), (2.0, 0.5), (3.0, 0.3)],
+            "the new bend in place of the two of the first note"
+        );
+        let outside = control(json!({ "start": 5.0, "type": "bend", "key": 60, "value": 0.1 }));
+        assert!(replace(&notes, &mut all, &first, vec![outside]).is_err(), "a move after the range");
     }
 }

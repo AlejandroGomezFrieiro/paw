@@ -58,6 +58,7 @@ local record api
    clip_add: function(part: integer, opts?: types.ClipOptions): integer
    clip_add_notes: function(id: integer, notes: {types.Note})
    clip_collect: function(): integer
+   clip_control_owners: function(id: integer): {integer}
    clip_controls: function(id: integer, range?: types.ControlRange): {types.Control}
    clip_custom: function(id: integer): types.CustomContent
    clip_edit_add: function(id: integer, edit: types.AudioEdit): integer
