@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-29T22:47:00Z'
+updated_date: '2026-11-29T22:49:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -75,4 +75,6 @@ Reuse from CL2 (05b4a95e), do not write again: chain_syntax::check(doc, schema, 
 2026-11-30 review: send back, two hard findings: an apply of the printed text reports a false change when a param is stored at its default (an empty undo step, and paw chain apply saves); paw chain test checks non-finite samples only when a gain or peak check renders, so a NaN chain with only a latency check passes. Soft: plan inside chain_edit (no next_id leak, new_id back to pub(super)), clean the test parts on error, the LCG period, clip length by tempo, three ADR points. The same builder fixes.
 
 2026-11-30 fix round in: the apply compare fills schema defaults on both sides (switches and choices too), with a real-key test; paw chain test always renders pink noise once, and the render result gains invalid (the devices the engine silenced for NaN), so a NaN chain fails; the plan runs inside chain_edit (no ids used on a dry run); the soft points and the ADR points are done. A short opus review runs.
+
+2026-11-30 review of the fix round: merge, no hard findings (the silenced-device read runs on the offline render engine only; the default fill keeps unknown and plugin params raw). Before the merge, one small round: the render field invalid becomes silenced (it clashed with the event device.invalid) and also reports devices that panicked.
 <!-- SECTION:NOTES:END -->
