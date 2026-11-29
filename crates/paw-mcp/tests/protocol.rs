@@ -1054,3 +1054,37 @@ fn analyze_audio_and_mix_give_the_same_numbers() {
         );
     }
 }
+
+/// While the user is inside a subproject with its own tempo, the `mark`
+/// tool still adds, holds and removes the marks of the song, in the song's
+/// tempo map.
+#[test]
+fn the_mark_tool_works_on_the_song_while_the_window_is_in_a_subproject() {
+    let dir = scratch("mark-nest");
+    let mut args = vec!["--spawn", "--allow-eval", "--"];
+    args.extend(KERNEL_ARGS);
+    let mut c = Client::start(&dir, &args);
+    c.initialize("2025-06-18");
+    c.ok("set_project", json!({ "tempo": 120 }));
+    c.ok(
+        "lua",
+        json!({ "code": "local p = paw.add_part({ name = 'Bass' }); p:add_clip({ start = 0, length = 8 }); paw.cursor.set_part(p); paw.cursor.set_beat(0); paw.flush(); return 1" }),
+    );
+    c.ok("run_command", json!({ "line": "nest.new Fill 2" }));
+    c.ok("run_command", json!({ "line": "nest.time own 60" }));
+    assert_eq!(c.ok("lua", json!({ "code": "return paw.scope.nest() ~= nil" })), "true");
+
+    let added = c.data("mark", json!({ "action": "add", "at": 32, "name": "Drop" }));
+    let id = added["mark"]["id"].as_u64().unwrap();
+    assert!(
+        added["marks"].as_array().unwrap().iter().any(|m| m["id"] == id),
+        "the new mark is in the list of the song's marks: {added}"
+    );
+    let held = c.data("mark", json!({ "action": "set", "mark": id, "hold": true }));
+    assert_eq!(held["mark"]["beat"], 32.0, "{held}");
+    let seconds = held["mark"]["seconds"].as_f64().unwrap();
+    assert!((seconds - 16.0).abs() < 1e-6, "beat 32 at 120 bpm is 16 s, not {seconds}");
+    let gone = c.data("mark", json!({ "action": "remove", "mark": id }));
+    assert!(gone["marks"].as_array().unwrap().is_empty(), "{gone}");
+    c.finish();
+}

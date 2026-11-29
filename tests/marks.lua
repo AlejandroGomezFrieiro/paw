@@ -186,6 +186,28 @@ test(
   end
 )
 
+test("one :w of paw://marks that renames a mark, changes its note and adds a mark is one undo step", function()
+  start()
+  paw.marks.add(24, { name = "Solo", letter = "s", note = "double the fill on the second pass" })
+  paw.flush()
+  api.undo_checkpoint()
+  keys(":e paw://marks<CR>")
+  keys('cc7.1  Lead solo  \'s  note "double it"<Esc>')
+  keys("o13.1  Outro<Esc>")
+  local states = #api.undo_tree().states
+  keys(":w<CR>y")
+  local function state()
+    local solo = paw.marks.get("s")
+    return solo.name .. " | " .. solo.note .. " | " .. tostring(paw.marks.get("Outro") ~= nil)
+  end
+  eq(state(), "Lead solo | double it | true", "the name, the note and the new mark")
+  eq(#api.undo_tree().states, states + 1, "one undo step")
+  keys(":q!<CR>")
+  paw.ui.focus("arrange")
+  keys("u")
+  eq(state(), "Solo | double the fill on the second pass | false", "one u takes all three back")
+end)
+
 test("mA in a subproject and 'A from the song go inside the subproject", function()
   start()
   T.after(function() paw.nest.show() end)
@@ -219,7 +241,54 @@ test(":delmarks removes a name, a range and every lowercase letter, and keeps th
   keys(":delmarks d-a<CR>")
   eq(message(), "`d-a` is not a range of marks", "a range that goes down says so")
   keys(":delmarks Nope<CR>")
-  eq(message(), "no mark `Nope`", "an unknown name says so")
+  eq(message(), "N, o, p, e are not set", "a word that names no mark is letters, as in Vim")
+end)
+
+test(":delmarks abc removes the letters that are set and names the ones that are not", function()
+  start()
+  for i, letter in ipairs({ "a", "c" }) do
+    paw.cursor.set_beat(i * 4)
+    keys("m" .. letter)
+  end
+  keys(":delmarks abc<CR>")
+  eq(letters(), "", "a and c go")
+  eq(message(), "removed marks a, c; b is not set", "and b is named")
+  keys("u")
+  eq(letters(), "ac", "one u brings both back")
+end)
+
+test(":mark, :delmarks, :mark.move and :mark.remove are each one undo step", function()
+  local cases = {
+    { ":mark Solo note=fill<CR>", function() return paw.marks.get("Solo") == nil end },
+    { ":delmarks a<CR>", function() return paw.marks.get("a") ~= nil end },
+    { ":mark.move a<CR>", function() return paw.marks.get("a").beat == 8 end },
+    { ":mark.remove a<CR>", function() return paw.marks.get("a") ~= nil end },
+  }
+  for _, c in ipairs(cases) do
+    start()
+    paw.cursor.set_beat(8)
+    keys("ma")
+    paw.cursor.set_beat(c[1]:find("remove") and 8 or 16)
+    local before = #api.undo_tree().states
+    keys(c[1])
+    eq(#api.undo_tree().states, before + 1, c[1] .. " adds one undo step")
+    keys("u")
+    eq(c[2](), true, c[1] .. ": one u takes it back")
+  end
+end)
+
+test("a held time comes from the tempo map of the mark's own timeline, also while the window is in a subproject", function()
+  start()
+  T.after(function() paw.nest.show() end)
+  local song = paw.marks.add(32, { name = "Drop" })
+  paw.cursor.set_beat(4)
+  keys(":nest.new Fill 2<CR>")
+  keys(":nest.time own 60<CR>")
+  eq(paw.scope.nest() ~= nil, true, "the window is in the subproject")
+  local held = paw.marks.hold(song.id, true, 0)
+  eq(held.beat .. " " .. held.seconds, "32 16", "beat 32 at the song's 120 bpm is 16 s")
+  local inside = paw.marks.add(2, { kind = "sync" })
+  eq(inside.seconds, 2, "a sync mark of the subproject holds its own time: beat 2 at 60 bpm")
 end)
 
 test(

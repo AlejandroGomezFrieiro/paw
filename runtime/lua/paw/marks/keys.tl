@@ -428,14 +428,18 @@ command.define(
 --- every lowercase letter.
 local function delmarks(spec: string, all: boolean)
   label(all and ":delmarks!" or ":delmarks " .. spec)
-  local gone, err = marks.delete(spec, all)
+  local gone, err, missing = marks.delete(spec, all)
   if not gone then
     return paw.notify(err, "warn")
   end
+  local unset = missing and #missing > 0
+    and (table.concat(missing, ", ") .. (#missing == 1 and " is" or " are") .. " not set")
+    or nil
   if #gone == 0 then
-    return paw.notify("no such mark is set", "warn")
+    return paw.notify(unset or "no such mark is set", "warn")
   end
-  paw.notify("removed " .. (#gone == 1 and "mark " or "marks ") .. table.concat(gone, ", "))
+  local text = "removed " .. (#gone == 1 and "mark " or "marks ") .. table.concat(gone, ", ")
+  paw.notify(unset and (text .. "; " .. unset) or text)
 end
 
 command.define(

@@ -303,9 +303,38 @@ function M.label(m: Mark): string
   return m.name or m.letter or ("mark " .. m.id)
 end
 
---- The seconds of a beat of the timeline of the window, from its start.
-local function seconds_of(beat: number): number
-  return paw.time.seconds(beat)
+--- The first block of subproject `nest` in the project, or nil.
+local function first_block(nest: integer): types.Clip
+  local found: types.Clip
+  for _, part in ipairs(api.part_list({all = true}) as {integer}) do
+    for _, c in ipairs(api.clip_list(part) as {types.Clip}) do
+      if c.nest == nest and (not found or c.start < found.start) then
+        found = c
+      end
+    end
+  end
+  return found
+end
+
+--- The seconds of `beat` of timeline `nest` (nil for the song) from its
+--- start, in the tempo map of that timeline: the song's map, the own map
+--- of a subproject, or the song's map from the first block of a
+--- subproject that follows the song.
+local function seconds_of(beat: number, nest: integer): number
+  if not nest then
+    return api.tempo_seconds(beat)
+  end
+  if nest == M.timeline() then
+    return paw.time.seconds(beat)
+  end
+  local block = first_block(nest)
+  if not block then
+    return api.tempo_seconds(beat)
+  end
+  if api.nest_own_tempo(block.id) ~= nil then
+    return api.nest_tempo_seconds(block.id, beat)
+  end
+  return api.tempo_seconds(block.start + beat) - api.tempo_seconds(block.start)
 end
 
 --- The text of a held time: `0:22.000`.
@@ -314,7 +343,7 @@ function M.clock(seconds: number): string
 end
 
 --- Put each field of `fields` on `m`: `false` takes it off.
-local function apply(m: Mark, fields: Fields)
+local function apply(m: Mark, fields: Fields, nest: integer)
   local function text(value: string | boolean): string
     if value == false or value == "" then
       return nil
@@ -340,7 +369,7 @@ local function apply(m: Mark, fields: Fields)
     m.kind = text(fields.kind)
   end
   if fields.seconds == true then
-    m.seconds = seconds_of(m.beat)
+    m.seconds = seconds_of(m.beat, nest)
   elseif fields.seconds ~= nil then
     m.seconds = fields.seconds ~= false and fields.seconds as number or nil
   end
@@ -408,14 +437,23 @@ local function free_letter(letter: string, nest: integer, list: {Mark}, keep: Ma
   end
 end
 
---- Put a mark at `beat` of the timeline of the window, or change the mark
---- there, with `fields`. A letter that another mark has moves to this
---- mark, and a mark that had only that letter goes, as `ma` again moves
---- mark `a`. A new `sync` mark holds its time. Returns the mark.
-function M.set(beat: number, fields?: Fields): Mark
+--- The timeline that `nest` names: 0 is the song, nil the window's.
+local function timeline_of(nest: integer): integer
+  if nest == nil then
+    return M.timeline()
+  end
+  return nest ~= 0 and nest or nil
+end
+
+--- Put a mark at `beat` of timeline `nest` (0 for the song; the window's
+--- when nil), or change the mark there, with `fields`. A letter that
+--- another mark has moves to this mark, and a mark that had only that
+--- letter goes, as `ma` again moves mark `a`. A new `sync` mark holds its
+--- time. Returns the mark.
+function M.set(beat: number, fields?: Fields, nest?: integer): Mark
   fields = fields or {}
   assert(beat is number and beat >= 0, "a mark is at a beat from 0 up")
-  local nest = M.timeline()
+  nest = timeline_of(nest)
   local list = read(nest)
   local here = under(list, beat)
   local letter = fields.letter
@@ -432,21 +470,22 @@ function M.set(beat: number, fields?: Fields): Mark
     here = {id = next_id(nest, list), beat = beat, nest = nest}
     list[#list + 1] = here
   end
-  apply(here, fields)
+  apply(here, fields, nest)
   if new and here.kind == "sync" and fields.seconds == nil then
-    here.seconds = seconds_of(beat)
+    here.seconds = seconds_of(beat, nest)
   end
   write(nest, list)
   return M.get(here.id, nest or 0)
 end
 
---- Put a new mark at `beat` of the timeline of the window with `fields`,
---- also where a mark is already. A letter that another mark has moves to
---- the new mark. A new `sync` mark holds its time. Returns the mark.
-function M.add(beat: number, fields?: Fields): Mark
+--- Put a new mark at `beat` of timeline `nest` (0 for the song; the
+--- window's when nil) with `fields`, also where a mark is already. A
+--- letter that another mark has moves to the new mark. A new `sync` mark
+--- holds its time. Returns the mark.
+function M.add(beat: number, fields?: Fields, nest?: integer): Mark
   fields = fields or {}
   assert(beat is number and beat >= 0, "a mark is at a beat from 0 up")
-  local nest = M.timeline()
+  nest = timeline_of(nest)
   local list = read(nest)
   local m: Mark = {id = next_id(nest, list), beat = beat, nest = nest}
   local letter = fields.letter
@@ -455,9 +494,9 @@ function M.add(beat: number, fields?: Fields): Mark
     free_letter(letter, nest, list, m)
   end
   list[#list + 1] = m
-  apply(m, fields)
+  apply(m, fields, nest)
   if m.kind == "sync" and fields.seconds == nil then
-    m.seconds = seconds_of(beat)
+    m.seconds = seconds_of(beat, nest)
   end
   write(nest, list)
   return M.get(m.id, nest or 0)
@@ -489,7 +528,7 @@ function M.update(id: integer, fields: Fields, nest?: integer): Mark
   if letter is string then
     free_letter(letter, timeline, list, m)
   end
-  apply(m, fields)
+  apply(m, fields, timeline)
   write(timeline, list)
   return M.get(id, timeline or 0)
 end
@@ -505,7 +544,7 @@ function M.move(id: integer, beat: number, nest?: integer): Mark
   local m, list, timeline = find(id, nest)
   m.beat = math.max(0, beat)
   if m.seconds then
-    m.seconds = seconds_of(m.beat)
+    m.seconds = seconds_of(m.beat, timeline)
   end
   write(timeline, list)
   return M.get(id, timeline or 0)
@@ -536,19 +575,9 @@ local function named(word: string): boolean
   return false
 end
 
---- True when each letter of `word` is the letter of a mark: `:delmarks ab`
---- is two letters, and `:delmarks Solo` a name.
-local function letters_set(word: string): boolean
-  for c in word:gmatch(".") do
-    if not M.get(c) or M.get(c).letter ~= c then
-      return false
-    end
-  end
-  return true
-end
-
 --- The letters and names of a spec of `:delmarks`: letters, ranges
---- (`a-d`), letters together (`abc`) and names, apart by spaces. Nil and
+--- (`a-d`), letters together (`abc`, unless a mark has that name) and
+--- names, apart by spaces. Nil and
 --- what is wrong for a range that does not go up, or goes from one case
 --- to the other.
 local function delmarks_words(spec: string): {string}, string
@@ -562,7 +591,7 @@ local function delmarks_words(spec: string): {string}, string
       for c = first:byte(), last:byte() do
         out[#out + 1] = string.char(c)
       end
-    elseif #word > 1 and word:match("^%a+$") and not named(word) and letters_set(word) then
+    elseif #word > 1 and word:match("^%a+$") and not named(word) then
       for c in word:gmatch(".") do
         out[#out + 1] = c
       end
@@ -576,12 +605,14 @@ end
 --- Remove marks as `:delmarks` does. `spec` lists letters, ranges
 --- (`a-c`) and names; a letter on a mark with a name takes off the letter
 --- only. `all` removes every lowercase letter of the timeline and keeps
---- the uppercase ones. Returns the labels of what went, or nil and what is
---- wrong.
-function M.delete(spec: string, all?: boolean): {string}, string
+--- the uppercase ones. Returns the labels of what went and the letters
+--- that no mark has, as Vim removes the marks that are set; or nil and
+--- what is wrong.
+function M.delete(spec: string, all?: boolean): {string}, string, {string}
   local nest = M.timeline()
   local list = read(nest)
   local gone: {string} = {}
+  local missing: {string} = {}
   local changed = false
   local function take(m: Mark, list_of: {Mark}, by_letter: boolean)
     gone[#gone + 1] = by_letter and m.letter or M.label(m)
@@ -628,9 +659,13 @@ function M.delete(spec: string, all?: boolean): {string}, string
       end
       if m then
         take(m, list, by_letter)
-      elseif by_letter and word:match("%u") then
+      elseif by_letter and word:match("%l") then
+        missing[#missing + 1] = word
+      elseif by_letter then
         local other = project_letter(word)
-        if other then
+        if not other then
+          missing[#missing + 1] = word
+        else
           local theirs = read(other.nest)
           for _, x in ipairs(theirs) do
             if x.letter == word then
@@ -645,7 +680,7 @@ function M.delete(spec: string, all?: boolean): {string}, string
   if changed then
     write(nest, list)
   end
-  return gone
+  return gone, nil, missing
 end
 
 return M

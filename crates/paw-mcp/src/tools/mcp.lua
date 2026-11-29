@@ -869,7 +869,7 @@ function T.mark(a)
     if a.length then
       made_region = region_view(paw.regions.add(a.at, a.length, a.name, { color = a.color }))
     else
-      made_mark = mark_view(paw.marks.add(a.at, mark_fields(a)))
+      made_mark = mark_view(paw.marks.add(a.at, mark_fields(a), 0))
     end
     local out = places_view()
     out.mark, out.region = made_mark, made_region
