@@ -938,9 +938,7 @@ function M.file(path: string, opts?: interop.Options): interop.Result
   opts = opts or {}
   opts.name = path:match("([^/]+)$") or path
   local files, report = M.build(opts)
-  local f = assert(io.open(path, "wb"))
-  f:write(paw.zip.write(files))
-  f:close()
+  assert(paw.util.write_file(path, paw.zip.write(files)))
   return {report = report, files = files}
 end
 

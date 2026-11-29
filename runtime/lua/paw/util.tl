@@ -132,6 +132,23 @@ function M.tmpname(): string
   return path
 end
 
+--- Write `data` to the file `path` through the kernel, in place of what is
+--- there: the file holds the old bytes or all of the new ones at each
+--- moment, and paw does not ask about the change as one made outside it.
+--- Gives true, or nil and the reason without the path.
+function M.write_file(path: string, data: string): boolean, string
+  local ok, err = pcall(api.fs_write, path, data) as (boolean, string)
+  if ok then
+    return true
+  end
+  local why = tostring(err):match("^[^\n]*"):gsub("^runtime error: ", "")
+  local prefix = path .. ": "
+  if why:sub(1, #prefix) == prefix then
+    why = why:sub(#prefix + 1)
+  end
+  return nil, why
+end
+
 -- The travel of a fader and a send: -60 to +6 dB. A level typed
 -- (`grv`) can go past it, as far as the engine's own limits, -120 to
 -- +24 dB.

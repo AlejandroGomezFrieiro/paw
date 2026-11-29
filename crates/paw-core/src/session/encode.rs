@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 
+use super::files_watch::OwnFile;
 use super::tags::{self, Cover, Tags};
 
 /// A lossy format ffmpeg can make.
@@ -159,8 +160,8 @@ pub(super) struct Job<'a> {
     /// Files this writes for ffmpeg to read, and the caller removes: the
     /// tags (a cover can be larger than one command-line argument may be),
     /// and for MP3 the cover.
-    pub metadata: &'a Path,
-    pub cover_file: &'a Path,
+    pub metadata: &'a OwnFile,
+    pub cover_file: &'a OwnFile,
     pub quality: Quality,
     /// kbit/s, instead of the quality's.
     pub bitrate: Option<u32>,
@@ -180,12 +181,14 @@ impl Job<'_> {
     /// Write the files `args` names.
     fn prepare(&self) -> Result<()> {
         if self.has_metadata() {
-            std::fs::write(self.metadata, tags::ffmetadata(self.tags, self.cover_in_comments()))
-                .with_context(|| format!("writing {}", self.metadata.display()))?;
+            self.metadata
+                .write(tags::ffmetadata(self.tags, self.cover_in_comments()).as_bytes())
+                .with_context(|| format!("writing {}", self.metadata.path().display()))?;
         }
         if let (Some(cover), Lossy::Mp3) = (self.cover, self.format) {
-            std::fs::write(self.cover_file, &cover.data)
-                .with_context(|| format!("writing {}", self.cover_file.display()))?;
+            self.cover_file
+                .write(&cover.data)
+                .with_context(|| format!("writing {}", self.cover_file.path().display()))?;
         }
         Ok(())
     }
@@ -201,13 +204,13 @@ impl Job<'_> {
         let mut inputs = 1;
         if self.has_metadata() {
             args.extend(["-f", "ffmetadata", "-i"].map(str::to_owned));
-            args.push(self.metadata.display().to_string());
+            args.push(self.metadata.path().display().to_string());
             inputs += 1;
         }
         let mp3_cover = self.cover.filter(|_| self.format == Lossy::Mp3);
         if mp3_cover.is_some() {
             args.push("-i".to_owned());
-            args.push(self.cover_file.display().to_string());
+            args.push(self.cover_file.path().display().to_string());
         }
         args.extend(["-map", "0:a"].map(str::to_owned));
         if mp3_cover.is_some() {

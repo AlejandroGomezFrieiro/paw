@@ -11,6 +11,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local util = require("paw.util")
 local commands = require("paw.commands")
 local A = require("paw.address")
 local type contracts = require("paw.contracts")
@@ -155,14 +156,14 @@ function M.stop(): Report
     top[i] = all[i]
   end
   if run.file then
-    local f, err = io.open(run.file, "w")
-    if not f then
-      error("cannot write the folded stacks: " .. tostring(err), 0)
-    end
+    local lines: {string} = {}
     for stack, count in pairs(run.folded) do
-      f:write(stack, " ", count, "\n")
+      lines[#lines + 1] = stack .. " " .. count .. "\n"
     end
-    f:close()
+    local ok, err = util.write_file(run.file, table.concat(lines))
+    if not ok then
+      error("cannot write the folded stacks: " .. err, 0)
+    end
   end
   return {samples = run.samples, seconds = (api.real_ms() - run.started) / 1000, top = top}
 end

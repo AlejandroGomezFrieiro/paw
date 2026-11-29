@@ -431,7 +431,8 @@ impl Kernel {
     /// the file written, and `require` as it was. Nothing when the start
     /// was not timed, or after the first time.
     pub fn startup_done(&mut self, label: &str) {
-        match startuptime::finish(label) {
+        let own = self.shared.session.borrow().own_writes();
+        match startuptime::finish(label, &own) {
             Ok(false) => {}
             Ok(true) => {
                 let unwrap = self.lua.load("require('paw.startuptime').unwrap()").set_name("=startuptime").exec();

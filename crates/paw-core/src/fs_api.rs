@@ -1,12 +1,14 @@
 //! `paw.api.fs_*`: what the file manager (`paw/files.lua`) does to files.
-//! Nothing here removes a file: a file leaves its place by being moved, to
-//! another place or to the trash, and what would overwrite is refused
-//! (`paw.api.fs_remove`, in api/system.rs, is for what paw made itself).
+//! A file of the user leaves its place by being moved, to another place or
+//! to the trash, and what would overwrite is refused (`paw.api.fs_remove`
+//! is for what paw made itself). Each change goes through [`Files`], which
+//! claims the paths it changes.
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use mlua::{Lua, Table};
 use paw_proto::dirs::Dirs;
@@ -14,6 +16,7 @@ use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 
 use crate::api::guarded;
 use crate::names::{self, Scheme};
+use crate::session::{OwnFile, OwnWrites};
 
 fn fail(what: String) -> mlua::Error {
     mlua::Error::runtime(what)
@@ -23,6 +26,107 @@ fn seconds(t: io::Result<std::time::SystemTime>) -> Option<f64> {
     t.ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs_f64())
+}
+
+/// What the file manager changes on the disk. Each change gets a claim
+/// from [`OwnWrites`] for every path that it makes, moves or removes, so
+/// that a change in the project's folder made here is not asked about as
+/// one from outside paw. The functions of `paw.api` that change files go
+/// through it.
+pub(crate) struct Files {
+    own: OwnWrites,
+    trash: Option<PathBuf>,
+}
+
+impl Files {
+    pub(crate) fn new(own: OwnWrites, dirs: &Dirs) -> Self {
+        Self { own, trash: trash_dir(dirs) }
+    }
+
+    /// Claims for each path in `places` and for each path under it that
+    /// `walk` has: what a change of the tree at `walk` changes there.
+    fn claims(&self, walk: &Path, places: &[&Path]) -> Vec<OwnFile> {
+        let mut rels = Vec::new();
+        tree_paths(walk, PathBuf::new(), &mut rels);
+        let mut claims = Vec::new();
+        for place in places {
+            let place = std::path::absolute(place).unwrap_or_else(|_| place.to_path_buf());
+            for rel in &rels {
+                let path = if rel.as_os_str().is_empty() { place.clone() } else { place.join(rel) };
+                claims.push(self.own.begin(path));
+            }
+        }
+        claims
+    }
+
+    /// Make an empty file where there is none.
+    pub(crate) fn create(&self, path: &Path) -> io::Result<()> {
+        let _claims = self.claims(path, &[path]);
+        fs::OpenOptions::new().write(true).create_new(true).open(path).map(|_| ())
+    }
+
+    /// Write `bytes` to the file `path`, in place of what is there, at
+    /// once: through a temporary file beside it and a rename, both claimed.
+    pub(crate) fn write(&self, path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+        self.own.write_file(path, bytes, false)
+    }
+
+    /// Move `from` to `to`; see [`relocate`]. The paths are claimed only
+    /// for a move that can be made.
+    pub(crate) fn relocate(&self, from: &Path, to: &Path) -> Result<(), String> {
+        from.symlink_metadata().map_err(|e| format!("{}: {e}", from.display()))?;
+        if to.symlink_metadata().is_ok() {
+            return Err(format!("{} is there already", to.display()));
+        }
+        let _claims = self.claims(from, &[from, to]);
+        relocate(from, to)
+    }
+
+    /// Copy a file, or a directory with all it holds, to where there is
+    /// nothing.
+    pub(crate) fn copy(&self, from: &Path, to: &Path) -> Result<(), String> {
+        if to.symlink_metadata().is_ok() {
+            return Err(format!("{} is there already", to.display()));
+        }
+        let _claims = self.claims(from, &[to]);
+        copy_tree(from, to).map_err(|e| format!("{}: {e}", from.display()))
+    }
+
+    /// Put a file or directory in the trash; returns where it is now. The
+    /// paths are claimed only when there is a file and a trash.
+    pub(crate) fn trash(&self, path: &Path) -> Result<PathBuf, String> {
+        path.symlink_metadata().map_err(|e| format!("{}: {e}", path.display()))?;
+        let Some(root) = self.trash.as_deref() else {
+            return Err("there is no trash: no home directory".into());
+        };
+        let _claims = self.claims(path, &[path]);
+        trash(path, Some(root))
+    }
+
+    /// Remove a file, or a directory with all it holds; nothing there is
+    /// no error.
+    pub(crate) fn remove(&self, path: &Path) -> io::Result<()> {
+        let Ok(meta) = path.symlink_metadata() else { return Ok(()) };
+        let _claims = self.claims(path, &[path]);
+        if meta.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) }
+    }
+}
+
+/// `rel` and the path under it, from `root`, of each entry that `root/rel`
+/// holds. A link is not followed.
+fn tree_paths(root: &Path, rel: PathBuf, out: &mut Vec<PathBuf>) {
+    let here = root.join(&rel);
+    let is_dir = here.symlink_metadata().is_ok_and(|m| m.is_dir());
+    out.push(rel.clone());
+    if !is_dir {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(&here) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        tree_paths(root, rel.join(entry.file_name()), out);
+    }
 }
 
 /// Move `from` to `to`, across file systems too (a file is copied and then
@@ -153,8 +257,7 @@ fn trash(path: &Path, root: Option<&Path>) -> Result<PathBuf, String> {
     }
 }
 
-pub(crate) fn install(lua: &Lua, api: &Table, dirs: &Dirs) -> mlua::Result<()> {
-    let trash_root = trash_dir(dirs);
+pub(crate) fn install(lua: &Lua, api: &Table, files: &Rc<Files>) -> mlua::Result<()> {
     // `{ kind = "file" | "dir" | "link", dir, size, mtime }`, or nil when
     // nothing is there. A link is looked at, not followed, for its kind,
     // and `dir` is true if it leads to a directory.
@@ -200,46 +303,67 @@ pub(crate) fn install(lua: &Lua, api: &Table, dirs: &Dirs) -> mlua::Result<()> {
             fs::create_dir_all(&path).map_err(|e| fail(format!("{path}: {e}")))
         }))?,
     )?;
+    let f = Rc::clone(files);
     // Make an empty file where there is none.
     // @return nil
     api.set(
         "fs_create",
-        lua.create_function(guarded!("fs_create", |_, path: String| {
-            fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-                .map(|_| ())
-                .map_err(|e| fail(format!("{path}: {e}")))
+        lua.create_function(guarded!("fs_create", move |_, path: String| {
+            f.create(Path::new(&path)).map_err(|e| fail(format!("{path}: {e}")))
         }))?,
     )?;
+    let f = Rc::clone(files);
+    // Write `data` to the file `path`, in place of what is there. The file
+    // holds the old bytes or all of the new ones at each moment: they go to
+    // a temporary file beside it, which then takes its name.
+    // @param path string
+    // @param data string
+    // @return nil
+    api.set(
+        "fs_write",
+        lua.create_function(guarded!("fs_write", move |_, (path, data): (String, mlua::LuaString)| {
+            f.write(Path::new(&path), &data.as_bytes()).map_err(|e| fail(format!("{path}: {}", e.root_cause())))
+        }))?,
+    )?;
+    let f = Rc::clone(files);
     // Move a file or directory; it is refused where `to` is there already.
     // @return nil
     api.set(
         "fs_move",
-        lua.create_function(guarded!("fs_move", |_, (from, to): (String, String)| {
-            relocate(Path::new(&from), Path::new(&to)).map_err(fail)
+        lua.create_function(guarded!("fs_move", move |_, (from, to): (String, String)| {
+            f.relocate(Path::new(&from), Path::new(&to)).map_err(fail)
         }))?,
     )?;
+    let f = Rc::clone(files);
     // Copy a file, or a directory with all it holds, to where there is nothing.
     // @return nil
     api.set(
         "fs_copy",
-        lua.create_function(guarded!("fs_copy", |_, (from, to): (String, String)| {
-            if Path::new(&to).symlink_metadata().is_ok() {
-                return Err(fail(format!("{to} is there already")));
-            }
-            copy_tree(Path::new(&from), Path::new(&to)).map_err(|e| fail(format!("{from}: {e}")))
+        lua.create_function(guarded!("fs_copy", move |_, (from, to): (String, String)| {
+            f.copy(Path::new(&from), Path::new(&to)).map_err(fail)
         }))?,
     )?;
+    let f = Rc::clone(files);
     // Put a file or directory in the freedesktop trash; returns where it is.
     // @return string
     api.set(
         "fs_trash",
         lua.create_function(guarded!("fs_trash", move |_, path: String| {
-            trash(Path::new(&path), trash_root.as_deref())
+            f.trash(Path::new(&path))
                 .map(|p| p.to_string_lossy().into_owned())
                 .map_err(fail)
+        }))?,
+    )?;
+    let f = Rc::clone(files);
+    // Remove a file, or a directory with all it holds: only for what paw
+    // or an extension made for itself, a cache or a temporary folder.
+    // The files of the user go to the trash (`fs_trash`) instead.
+    // Nothing there is no error.
+    // @return nil
+    api.set(
+        "fs_remove",
+        lua.create_function(guarded!("fs_remove", move |_, path: String| {
+            f.remove(Path::new(&path)).map_err(|e| fail(format!("{path}: {e}")))
         }))?,
     )?;
     Ok(())
@@ -247,7 +371,39 @@ pub(crate) fn install(lua: &Lua, api: &Table, dirs: &Dirs) -> mlua::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::percent_encode;
+    use super::*;
+
+    fn files(home: &Path) -> (Files, OwnWrites) {
+        let own = OwnWrites::default();
+        let dirs = Dirs { data: Some(home.join("data")), ..Dirs::default() };
+        (Files::new(own.clone(), &dirs), own)
+    }
+
+    #[test]
+    fn a_move_and_a_copy_are_paws_at_both_ends() {
+        let home = tempfile::tempdir().unwrap();
+        let (files, own) = files(home.path());
+        let media = home.path().join("media");
+        fs::create_dir_all(media.join("takes")).unwrap();
+        fs::write(media.join("takes/Mic-take1.wav"), b"RIFF").unwrap();
+        files.relocate(&media.join("takes"), &media.join("kept")).unwrap();
+        assert!(own.is_own(&media.join("takes/Mic-take1.wav")), "the file that left");
+        assert!(own.is_own(&media.join("kept/Mic-take1.wav")), "the file where it went");
+        files.copy(&media.join("kept/Mic-take1.wav"), &media.join("copy.wav")).unwrap();
+        assert!(own.is_own(&media.join("copy.wav")), "the copy");
+    }
+
+    #[test]
+    fn a_file_put_in_the_trash_is_paws_where_it_was() {
+        let home = tempfile::tempdir().unwrap();
+        let (files, own) = files(home.path());
+        let take = home.path().join("media/Mic-take1.wav");
+        fs::create_dir_all(take.parent().unwrap()).unwrap();
+        fs::write(&take, b"RIFF").unwrap();
+        files.trash(&take).unwrap();
+        assert!(!take.exists());
+        assert!(own.is_own(&take));
+    }
 
     #[test]
     fn percent_encode_escapes_all_but_the_safe_bytes() {

@@ -117,7 +117,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // a MIDI 2.0 clip file, all or nothing.
         // @param clip types.Midi2Clip
         // @return nil
-        fn midi2_write(lua, _sh, (path, clip) => (String, LuaValue)) {
+        fn midi2_write(lua, sh, (path, clip) => (String, LuaValue)) {
             #[derive(Deserialize)]
             struct Given {
                 #[serde(default)]
@@ -129,7 +129,8 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             }
             let given: Given = from_lua(lua, clip)?;
             let bytes = crate::clipfile::encode(&given.notes, &given.controls, given.length).lua()?;
-            crate::safe::write_file(Path::new(&path), &bytes, false).lua()
+            let own = sh.session.borrow().own_writes();
+            own.write_file(Path::new(&path), &bytes, false).lua()
         }
         // A MIDI 2.0 clip file as text, one note or controller move to a line,
         // as `paw clip cat` prints it.

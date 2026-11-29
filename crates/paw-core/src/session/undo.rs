@@ -287,7 +287,7 @@ impl Session {
             .max();
         let ms = ((time * 1000.0) as u64).max(newest.map_or(0, |ms| ms + 1));
         let path = dir.join(format!("{ms}-{}.json", encode(name)));
-        crate::safe::write_file(&path, serde_json::to_string(&file)?.as_bytes(), false)?;
+        self.files_watch.own.write_file(&path, serde_json::to_string(&file)?.as_bytes(), false)?;
         Ok(json!({ "file": path, "name": name, "time": time, "state": id }))
     }
 
@@ -364,7 +364,7 @@ impl Session {
     /// Delete a checkpoint file.
     pub(crate) fn checkpoint_delete(&mut self, file: &str) -> Result<()> {
         let path = self.checkpoint_path(file)?;
-        std::fs::remove_file(&path).with_context(|| format!("deleting {}", path.display()))
+        self.files_watch.own.remove(&path).with_context(|| format!("deleting {}", path.display()))
     }
 }
 

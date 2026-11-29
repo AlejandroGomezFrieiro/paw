@@ -56,6 +56,7 @@ mod clipops;
 mod encode;
 mod file_check;
 mod files_watch;
+pub(crate) use files_watch::{OwnFile, OwnWrites};
 pub mod folder;
 pub mod project_files;
 mod undo_file;
@@ -574,17 +575,6 @@ fn file_safe(name: &str) -> String {
     } else {
         safe
     }
-}
-
-/// `dir/stem.wav`, or `dir/stem-2.wav` and so on if that is taken.
-fn unique_path(dir: &Path, stem: &str) -> PathBuf {
-    let mut path = dir.join(format!("{stem}.wav"));
-    let mut n = 2;
-    while path.exists() {
-        path = dir.join(format!("{stem}-{n}.wav"));
-        n += 1;
-    }
-    path
 }
 
 /// More threads than this are not started, whatever is asked for.

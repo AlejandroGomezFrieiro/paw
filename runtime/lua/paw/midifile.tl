@@ -31,6 +31,7 @@
 local type types = require("paw.types")
 local type Attr = types.NoteAttr
 local api = require("paw.api")
+local util = require("paw.util")
 local modifiers = require("paw.modifiers")
 local type Untyped = require("paw.untyped")
 
@@ -1393,12 +1394,10 @@ function M.export(path: string, opts?: M.ExportOptions): integer
   for _, m in ipairs(paw.markers.list() as {MarkerPoint}) do
     file.markers[#file.markers + 1] = {tick = m.beat * EXPORT_PPQ, text = m.name}
   end
-  local f, err = io.open(path, "wb")
-  if not f then
-    error((tostring(err):gsub("^[^:]*: ", "")), 0)
+  local ok, err = util.write_file(path, M.encode(file))
+  if not ok then
+    error(err, 0)
   end
-  f:write(M.encode(file))
-  f:close()
   return notes
 end
 

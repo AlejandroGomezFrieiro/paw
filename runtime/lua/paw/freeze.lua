@@ -132,10 +132,8 @@ end
 --- The file a freeze of `part` is rendered to: in the project's media
 --- folder, so that saving keeps it with the project.
 local function file_for(part)
-  local dir = api.media_dir()
-  pcall(paw.api.fs_mkdir, dir)
   local name = api.part_get(part, "name"):gsub("[^%w%-_]", "_")
-  return string.format("%s/%s-frozen-%d-%d.wav", dir, name, os.time(), part)
+  return api.media_new_path(string.format("%s-frozen-%d-%d.wav", name, os.time(), part))
 end
 
 --- The render options of a freeze: the whole song from its start, the

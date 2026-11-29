@@ -2683,6 +2683,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.util.tilde(path)`: A path with the home folder as `~` at its start, for a message: the other way of `expand_path`.
 - `paw.util.tmpname()`: The path of a new empty file in the temporary folder: `$TMPDIR`, or `/tmp` when it is not set. The kernel makes the file in one exclusive step, so two callers never get the same one. An error comes back when the folder cannot be written, and its message names the folder and the reason. Lua's `os.tmpname` always uses `/tmp`, which a program that runs in a sandbox can not write. The caller removes the file.
 - `paw.util.wrap(text, width)`: Break text into lines of at most `width` columns, at spaces. A word wider than `width` gets a line of its own. Empty text gives one empty line.
+- `paw.util.write_file(path, data)`: Write `data` to the file `path` through the kernel, in place of what is there: the file holds the old bytes or all of the new ones at each moment, and paw does not ask about the change as one made outside it. Gives true, or nil and the reason without the path.
 
 ## Module paw.vca
 
@@ -2861,6 +2862,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.fs_stat(path)`: `{ kind = "file" | "dir" | "link", dir, size, mtime }`, or nil when nothing is there. A link is looked at, not followed, for its kind, and `dir` is true if it leads to a directory.
 - `paw.api.fs_tmpname()`: The path of a new empty file in the temporary folder: `$TMPDIR`, or `/tmp` when it is not set. It is made with an exclusive create, so two callers never get the same name. An error comes back when the folder cannot be written, and it names the folder and the reason. The caller removes the file.
 - `paw.api.fs_trash(path)`: Put a file or directory in the freedesktop trash; returns where it is.
+- `paw.api.fs_write(path, data)`: Write `data` to the file `path`, in place of what is there. The file holds the old bytes or all of the new ones at each moment: they go to a temporary file beside it, which then takes its name.
 - `paw.api.grid_fill(x, y, w, h, fill, style, cx, cy, cw, ch)`: Restyle the area `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, in `style` as `grid_text` takes it, and overwrite its characters when `fill` is given.
 - `paw.api.grid_image(key, x, y, w, h, cx, cy, cw, ch)`: Draw the picture of pixels kept under `key` over the cells `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, two pixels a cell in half blocks (`▀`): what a terminal that shows no images shows of it. False for a key not kept (any more).
 - `paw.api.grid_keep(key, x, y, w, h, cx, cy, cw, ch)`: Keep the cells of the area `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, under `key`, to put back on a later frame with `grid_put` when what they were drawn from has not changed.
@@ -2920,6 +2922,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.media_dir()`: Where new recordings and bounces go: `media` beside the project file, or the user's data directory before the project has one.
 - `paw.api.media_list()`: The sound files of the project (session/media.rs): the files that paw cannot find, links to new paths, and copies into the folder of the project.
 - `paw.api.media_missing()`
+- `paw.api.media_new_path(name)`: A path in the media folder for a new file named from `name` (a name, not a path): `name`, or `stem-2.ext` and so on when a file has that name or paw writes one there now. The folder is made when it is missing. paw keeps the path as its own until a render to it starts, or for ten minutes.
 - `paw.api.media_peaks(file, offset, seconds, n)`: `n` { min, max, rms } for `seconds` of a sound file from `offset` seconds: the sound that the other takes of a clip would play.
 - `paw.api.media_relink(from, to, anyway)`: A file with other bytes than `from` had is refused, unless `anyway`.
 - `paw.api.media_search(dir)`

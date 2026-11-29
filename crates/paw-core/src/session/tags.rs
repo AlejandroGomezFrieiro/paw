@@ -8,7 +8,6 @@
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
-use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -18,6 +17,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
+use super::files_watch::OwnFile;
 use crate::model::Project;
 
 /// The largest cover taken: a FLAC metadata block holds under 16 MiB.
@@ -279,12 +279,12 @@ fn wav_info(tags: &Tags) -> Vec<u8> {
 /// Add the tags to a finished WAV file: a `LIST` chunk after its data, and
 /// the file's size in its header put right. A WAV has no place for a cover
 /// that players read, so that is left out.
-pub(crate) fn write_wav(path: &Path, tags: &Tags) -> Result<()> {
+pub(crate) fn write_wav(own: &OwnFile, tags: &Tags) -> Result<()> {
     let chunk = wav_info(tags);
     if chunk.is_empty() {
         return Ok(());
     }
-    let mut file = OpenOptions::new().read(true).write(true).open(path)?;
+    let mut file = own.open_rw()?;
     let mut end = file.seek(SeekFrom::End(0))?;
     // Chunks start on even offsets: the data chunk of an odd number of
     // bytes (24-bit mono) is padded.
@@ -366,7 +366,7 @@ mod tests {
             w.write(0.5).unwrap();
         }
         w.finish().unwrap();
-        write_wav(&path, &tags()).unwrap();
+        write_wav(&super::super::files_watch::OwnWrites::default().begin(path.clone()), &tags()).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize, bytes.len() - 8);
         let list = bytes.windows(8).position(|w| &w[..4] == b"LIST").unwrap();

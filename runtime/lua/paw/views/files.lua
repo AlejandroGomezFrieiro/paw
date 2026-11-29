@@ -411,7 +411,7 @@ local function plan(ch, ctx)
         if from and from.dir then error(c.from .. " is a directory: only files are copied", 0) end
         make_dirs(dirname(c.to), state)
         api.fs_copy(c.from, c.to)
-        table.insert(state.undo, function() os.remove(c.to) end)
+        table.insert(state.undo, function() api.fs_remove(c.to) end)
       end,
     }
   end
@@ -421,7 +421,7 @@ local function plan(ch, ctx)
       run = function(state)
         make_dirs(dirname(m.to), state)
         api.fs_create(m.to)
-        table.insert(state.undo, function() os.remove(m.to) end)
+        table.insert(state.undo, function() api.fs_remove(m.to) end)
       end,
     }
   end

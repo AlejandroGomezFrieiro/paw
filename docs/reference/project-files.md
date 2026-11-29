@@ -312,11 +312,19 @@ folder, with the same rules:
 ## Changes from outside paw
 
 paw watches the folders of a project folder, and the folders of the files
-outside it that the project uses. A save by paw is not a change, and changes
-that happen close together (a `git checkout`) count as one change. paw acts
-when you come back to it, which is when its terminal or its window gets the
-focus of the desktop, or on the next key in a terminal that does not report
-the focus (mode 1004). paw acts as `paw.opt.on_external_change` says:
+outside it that the project uses. A file that paw writes itself is not a
+change: a save, a take, a sound file that a save or `:collect` copies into
+`media`, a file that paw renders (a freeze, a bounce, a glue), a file that a
+remote frontend sends, a file that a kind of clip makes again, and what the
+file manager (`:files`, `:media.unused`) moves, copies or puts in the trash.
+A folder that you make, remove or rename in the project folder is watched at
+its new place. Changes
+that happen close together (a `git checkout`) count as one change. While the
+song plays or a take is still being written, paw holds a change, and asks
+about it once, after the transport stops. paw acts when you come back to it,
+which is when its terminal or its window gets the focus of the desktop, or
+on the next key in a terminal that does not report the focus (mode 1004).
+paw acts as `paw.opt.on_external_change` says:
 
 | Value | Effect |
 | --- | --- |

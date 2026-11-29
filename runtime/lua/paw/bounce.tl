@@ -92,15 +92,7 @@ end
 --- taken gets a number: the audio of a file is kept by its path, so a file
 --- must not be written again under the same name.
 local function new_file(part: types.Part): string
-  local dir = api.media_dir()
-  pcall(api.fs_mkdir, dir)
-  local base = string.format("%s/%s-bounce-%d-%d", dir, (part.name:gsub("[^%w%-_]", "_")), os.time(), part.id)
-  local path, n = base .. ".wav", 1
-  while api.fs_exists(path) do
-    n = n + 1
-    path = string.format("%s-%d.wav", base, n)
-  end
-  return path
+  return api.media_new_path(string.format("%s-bounce-%d-%d.wav", (part.name:gsub("[^%w%-_]", "_")), os.time(), part.id))
 end
 
 --- Give the new part the fader of the old one: its volume, pan, sends
