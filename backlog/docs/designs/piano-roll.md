@@ -809,8 +809,8 @@ that `x` still deletes).
  Keys › verse
 
 
-  The piano roll needs 24 columns
-  and 6 rows. This window has 40 by 7.
+  The piano roll needs 24 by 8.
+  This window is 40 by 7.
   <C-w>o makes it the only window.
 
 
@@ -1522,7 +1522,7 @@ vel  │▃   ▁                           ▁                       ▄       
 | A derived take | Ghosts only | See Takes and comps |
 | A producer that is absent | The kept data, read-only, `absent:` on its lanes | `K` names the extension to install |
 | A stack entry that waits (`?`) | The header shows `≡ q8 ?` | `K` on the header: "humanize waits for the extension humanize" |
-| A window that is too small | One message in place of the grid | "The piano roll needs 24 columns and 6 rows." |
+| A window that is too small | One message in place of the grid | "The piano roll needs 24 by 8." and "This window is W by H." (8 rows: the header, the ruler, 6 rows of pitch, the strip) |
 | A key that does nothing here | Nothing changes | "not here: \c needs a take to show (\t)" |
 | A lane of a controller that the clip does not use | An empty lane with its name | "no CC 74 in this clip: i draws, o adds a point" |
 | 10 000 notes or more | As usual | Nothing; the speed limits below hold |
