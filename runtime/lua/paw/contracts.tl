@@ -60,6 +60,11 @@ local record contracts
     device: integer
     lane: integer
     index: integer
+    --- The key of a parameter, and the width in cells of its slider.
+    key: string
+    bar: integer
+    --- The state of a device that a click on its status changes.
+    status: string
   end
 
   --- The props of a mark (`buf:mark(role, x, y, w, h, props)`): what the
@@ -203,6 +208,37 @@ local record contracts
     text: string
     style: Style
     round: boolean
+    label: string
+  end
+
+  --- A `param`: a slider `bar` cells long, filled to `fraction` (0 to 1)
+  --- in `style` over `off_style`, from the middle when `centred`, with a
+  --- mark for each of `steps`; its value `text` in `value_style`; `dim`
+  --- when it does not apply.
+  record ParamMark is MarkProps
+    fraction: number
+    text: string
+    bar: number
+    centred: boolean
+    steps: integer
+    dim: boolean
+    style: Style
+    off_style: Style
+    value_style: Style
+    label: string
+  end
+
+  --- A `power`: a device's power button, `on` while it plays.
+  record PowerMark is MarkProps
+    on: boolean
+    label: string
+  end
+
+  --- A `band`: the heading of a group of rows, `selected` where the cursor
+  --- is, `off` dimmed.
+  record BandMark is MarkProps
+    selected: boolean
+    off: boolean
     label: string
   end
 

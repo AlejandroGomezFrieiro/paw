@@ -21,7 +21,7 @@ local record DeviceRow
   picture: boolean
 end
 
---- The inspector (paw/views/inspector.lua), as far as this module reads
+--- The inspector (paw/views/inspector.tl), as far as this module reads
 --- it: its rows, the row of its cursor, and `show`, which puts the cursor
 --- of the devices view on a device and gives the row of a parameter.
 local record Devices
