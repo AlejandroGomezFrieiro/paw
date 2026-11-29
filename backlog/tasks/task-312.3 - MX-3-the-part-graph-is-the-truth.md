@@ -1,10 +1,10 @@
 ---
 id: TASK-312.3
 title: 'MX-3: the part graph is the truth'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-29T19:59:00Z'
+updated_date: '2026-11-29T21:07:00Z'
 labels:
   - agent:builder
   - mix
@@ -52,4 +52,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-29, from MX-2: before compose/reference.rs goes, give a way to write the graph of each Lua corpus song as chain text (a Lua API or saved fixtures) and snapshot them (the rest of MX-2 AC 9); and widen the property-test generator of compose (MX-1 review note 7).
+
+2026-11-29: a builder builds it on branch task-312.3-mx3-graph-is-truth, after MX-2 merged, step by step with each step committed when green.
 <!-- SECTION:NOTES:END -->
