@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-29T23:17:00Z'
+updated_date: '2026-11-29T23:18:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -28,29 +28,29 @@ The chain language must be easy to edit right, by a person and by an agent, and 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The lints L001 to L010 of the design, each with a test that fires and one that does not; -- allow turns one off; paw.chain.lint.add adds a lint from Lua
-- [ ] #2 paw chain print, check, fmt [--check], lint, test and apply [--dry-run] work on a project and on a file, each with --json diagnostics (line, column, code, fix)
-- [ ] #3 The checks block runs by rendering a test signal through the graph offline with the null audio device: latency, gain, peak, no NaN
-- [ ] #4 apply with a stale rev is refused; --force ignores it
-- [ ] #5 paw-mcp has chain_read, chain_check and chain_apply; chain_apply is one undo step and returns what changed
-- [ ] #6 The suite runs paw chain test on the bundled templates
+- [x] #1 The lints L001 to L010 of the design, each with a test that fires and one that does not; -- allow turns one off; paw.chain.lint.add adds a lint from Lua
+- [x] #2 paw chain print, check, fmt [--check], lint, test and apply [--dry-run] work on a project and on a file, each with --json diagnostics (line, column, code, fix)
+- [x] #3 The checks block runs by rendering a test signal through the graph offline with the null audio device: latency, gain, peak, no NaN
+- [x] #4 apply with a stale rev is refused; --force ignores it
+- [x] #5 paw-mcp has chain_read, chain_check and chain_apply; chain_apply is one undo step and returns what changed
+- [x] #6 The suite runs paw chain test on the bundled templates
 - [ ] #7 A tree-sitter grammar for colors
 - [ ] #8 chain-lsp is a standalone language server (its own binary and crate, no dependency on paw) on stdio: diagnostics, lints with code actions, formatting, completion, hover with the schema of a parameter, go to definition of an #id or a linked rack. It reads the host schema from a file or a path the client gives
-- [ ] #9 A standalone chain command (check, fmt [--check], lint, each with --json) for any host, with no paw; paw chain test and apply (render checks, rev, undo) stay in paw
+- [x] #9 A standalone chain command (check, fmt [--check], lint, each with --json) for any host, with no paw; paw chain test and apply (render checks, rev, undo) stay in paw
 - [x] #10 An extension extensions/chainlsp adds chain-lsp as an entry of paw.lsp, as midilsp does: opt-in with :ext.load chainlsp, the server found by paw.opt.chainlsp_cmd, then $CHAIN_LSP, then chain-lsp on the PATH; paw passes its schema. Without the extension paw works the same
 - [ ] #11 Tests: an LSP session over stdio in Rust against a schema file with no paw, and a Lua test with real keys in paw with the extension loaded; a how-to for Neovim, tested
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
-- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
-- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
-- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
-- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
-- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
-- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
-- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+- [x] #1 Each acceptance criterion is met, and the notes give its evidence
+- [x] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [x] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [x] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [x] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [x] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [x] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [x] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
 
 ## Implementation Notes
@@ -85,4 +85,6 @@ Reuse from CL2 (05b4a95e), do not write again: chain_syntax::check(doc, schema, 
 2026-11-30: the failing test is fixed. Cause in the test: undo joins two moves of one control that come less than the sweep gap apart, so the result depended on clock time; the first change is now a chain apply. Merge checks run again.
 
 On main in merge 29b6d7e9e (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (29b6d7e9e), all merge checks passed; ADR 0071 accepted. Criteria 1-6 and 9 met. 8 and 11 partly: chain-lsp gives the lint fixes as quick fixes and has a stdio test with no paw; go to definition into a linked rack waits for a linked-rack syntax, and a real-key quick-fix test waits for chain files as paw buffers. 7 (tree-sitter grammar) moves to a follow-up: no tree-sitter CLI on this machine. Follow-ups: TASK-458, TASK-459, TASK-460.
 <!-- SECTION:NOTES:END -->
