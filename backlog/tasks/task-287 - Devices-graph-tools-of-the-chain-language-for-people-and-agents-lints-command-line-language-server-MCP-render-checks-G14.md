@@ -3,10 +3,10 @@ id: TASK-287
 title: >-
   Devices graph: tools of the chain language for people and agents (lints,
   command line, language server, MCP, render checks) (G14)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-29T23:12:00Z'
+updated_date: '2026-11-29T23:17:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -83,4 +83,6 @@ Reuse from CL2 (05b4a95e), do not write again: chain_syntax::check(doc, schema, 
 2026-11-30 merge check: the new test 'a value at its default ... no undo step' fails every time under the nextest runner of the Lua suite (also on the branch head) and passes under suite.sh; the Rust flake again. Back to the builder to find the cause.
 
 2026-11-30: the failing test is fixed. Cause in the test: undo joins two moves of one control that come less than the sweep gap apart, so the result depended on clock time; the first change is now a chain apply. Merge checks run again.
+
+On main in merge 29b6d7e9e (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
