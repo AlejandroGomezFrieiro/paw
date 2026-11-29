@@ -15,8 +15,9 @@
 -- channel, is split by channel), one clip on each, spanning its bars, with
 -- the controller moves, pitch bend, pressure and program changes as the
 -- clip's controls; the tempo map, time signatures, key signatures (key
--- changes) and markers are the project's, each lyric goes on the note at its tick, or on the next note
--- (`note.lyric`; the opening message names each lyric moved or dropped), a
+-- changes) and markers are the project's, each lyric goes on the note at
+-- its tick, or on the next note (`note.lyric`; the opening message names
+-- each lyric moved or dropped), a
 -- note's MIDI 2.0 attribute (an articulation) comes back from the
 -- sequencer-specific event this program writes it as (below), and a
 -- part that plays on channel 10 alone gets the built-in drum kit. The
@@ -1129,7 +1130,9 @@ local function key_name_of(sig: M.KeySignature): string
 end
 
 --- The sharps and the minor flag of a key named `"D minor"` or `"Bb"`, or
---- nil when it is not a major or minor key.
+--- nil when it is not a major or minor key. A name that `key_name_of`
+--- makes gives back its own signature. Another spelling gets the nearest
+--- signature: a flat name has flats (or none), a sharp name has sharps.
 local function key_signature_of(name: string): integer, boolean
   local letter, accidental, scale = name:match("^%s*([A-Ga-g])([#b]?)%s*(%a*)%s*$")
   scale = scale and scale:lower()
@@ -1137,10 +1140,24 @@ local function key_signature_of(name: string): integer, boolean
   if not letter or not (minor or scale == "" or scale == "major" or scale == "ionian" or scale == "maj") then
     return nil
   end
+  local tonic = letter:upper() .. accidental
+  for index, known in ipairs(minor and MINOR_BY_SHARPS or MAJOR_BY_SHARPS) do
+    if known == tonic then
+      return index - 8, minor
+    end
+  end
   local pitch_class = TONIC_PITCH_CLASS[letter:upper()] + (accidental == "#" and 1 or accidental == "b" and -1 or 0)
   local major = (pitch_class + (minor and 3 or 0)) % 12
   local sharps = (major * 7) % 12
-  return sharps > 6 and sharps - 12 or sharps, minor
+  local flats = sharps - 12
+  local first, second = sharps, flats
+  if accidental == "b" then
+    first, second = flats, sharps
+  end
+  if first >= -7 and first <= 7 then
+    return first, minor
+  end
+  return second, minor
 end
 
 local function add_markers(file: File, at: number)
@@ -1419,11 +1436,11 @@ function M.lost_text(): string
 end
 
 --- Write a format 1 MIDI file with the tempo map, time signatures, key
---- changes and markers. It contains the whole project, `opts.parts` (parts or ids),
---- or only `opts.clips` (ids), with one track of the file for each part
---- that has notes or moves. `opts.from` and `opts.to` keep the notes and
---- moves that start in that time, at their place in the song. Returns the
---- number of notes written.
+--- changes and markers. It contains the whole project, `opts.parts`
+--- (parts or ids), or only `opts.clips` (ids), with one track of the file
+--- for each part that has notes or moves. `opts.from` and `opts.to` keep
+--- the notes and moves that start in that time, at their place in the
+--- song. Returns the number of notes written.
 function M.export(path: string, opts?: M.ExportOptions): integer
   opts = opts or {}
   local parts: {Untyped} = {}

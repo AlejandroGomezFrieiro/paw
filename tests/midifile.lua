@@ -259,6 +259,52 @@ test("a MIDI file with key signatures opens with them as key changes, and :impor
     "the beats of the file from the start, and the one at 4 and 8 replaced"
   )
   paw.keymap.feed("u")
+  eq(#paw.harmony.key_changes(), 0, "one undo takes back the key changes with the notes")
+  eq(#paw.parts(), 0, "and the parts")
+end)
+
+test("every key signature from 7 flats to 7 sharps, in both modes, is written as it was read", function()
+  local keys = {}
+  for sharps = -7, 7 do
+    for _, minor in ipairs({ false, true }) do
+      keys[#keys + 1] = key_bytes(#keys == 0 and 0 or 96, sharps, minor)
+    end
+  end
+  local read = assert(smf.parse(header(0, 1, 96) .. track(unpack(keys))))
+  eq(#read.keys, 30, "all the signatures are read")
+  start()
+  local path =
+    file("all-keys.mid", header(1, 2, 96) .. track(unpack(keys)) .. track(ev(0, 0x90, 60, 100), ev(96, 0x80, 60, 0)))
+  smf.open(path)
+  smf.export(T.scratch .. "/all-keys-out.mid")
+  local again = assert(smf.read(T.scratch .. "/all-keys-out.mid"))
+  local got, want = {}, {}
+  for i, k in ipairs(again.keys) do
+    got[i] = k.sharps .. ":" .. tostring(k.minor)
+    want[i] = read.keys[i].sharps .. ":" .. tostring(read.keys[i].minor)
+  end
+  eq(got, want, "each signature comes back as it was")
+end)
+
+test("a key spelled another way gets the nearest signature, by its accidental", function()
+  start()
+  paw
+    .add_part({ name = "Lead" })
+    :add_clip({ start = 0, length = 8, notes = { { start = 0, length = 1, pitch = 60, velocity = 90 } } })
+  api.project_set({
+    key_changes = { { beat = 0, key = "Db minor" }, { beat = 2, key = "G# major" }, { beat = 4, key = "Gb major" } },
+  })
+  smf.export(T.scratch .. "/spelled.mid")
+  local f = assert(smf.read(T.scratch .. "/spelled.mid"))
+  local got = {}
+  for i, k in ipairs(f.keys) do
+    got[i] = k.sharps .. ":" .. tostring(k.minor)
+  end
+  eq(
+    got,
+    { "4:true", "-4:false", "-6:false" },
+    "the nearest signature that exists, flats for a flat name where they exist"
+  )
 end)
 
 test("key changes are written as key signatures and read back, in the files that paw makes", function()
