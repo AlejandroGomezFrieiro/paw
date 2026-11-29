@@ -118,7 +118,7 @@ impl Session {
             .doc.project
             .parts
             .iter()
-            .filter_map(|t| self.engine.mirror.map.part_slot(t.id))
+            .filter_map(|t| self.engine.mirror.map.part_slot(t.id()))
             .map(|part| Launch {
                 part,
                 target: Target::Arrangement,
@@ -142,20 +142,20 @@ impl Session {
         for part in &self.doc.project.parts {
             let Some(state) = self
                 .engine.mirror.map
-                .part_slot(part.id)
+                .part_slot(part.id())
                 .and_then(|slot| self.engine.handle.shared.launch(slot))
             else {
                 continue;
             };
             let name = |target: Target| match target {
-                Target::Slot(row) => json!(self.engine.mirror.map.cue_clip(part.id, row)),
+                Target::Slot(row) => json!(self.engine.mirror.map.cue_clip(part.id(), row)),
                 Target::Stop => json!("stop"),
                 Target::Arrangement => json!("timeline"),
             };
-            let mut view = json!({ "part": part.id, "since": state.since });
+            let mut view = json!({ "part": part.id(), "since": state.since });
             match state.playing {
                 Target::Slot(row) => {
-                    let id = self.engine.mirror.map.cue_clip(part.id, row);
+                    let id = self.engine.mirror.map.cue_clip(part.id(), row);
                     view["clip"] = json!(id);
                     view["phase"] = json!(state.phase);
                     if let Some(c) = id.and_then(|id| part.cues.iter().find(|c| c.id == id)) {

@@ -124,13 +124,14 @@ impl Document {
         let tapped: HashSet<u64> = made.taps.iter().map(|tap| tap.device.get()).collect();
         let result = self.edit(|p| {
             let t = p.owner_mut(owner).context("no owner")?;
-            t.devices_mut().retain(|d| !gone.contains(&d.id));
             t.lanes.retain(|l| l.target.device().is_none_or(|d| !gone.contains(&d)));
-            t.devices_mut().extend(added.into_iter().map(Arc::new));
-            for device in t.devices_mut().iter_mut().filter(|d| d.sidechain.is_some() && tapped.contains(&d.id)) {
+            let inserts = t.inserts_mut()?;
+            inserts.devices.retain(|d| !gone.contains(&d.id));
+            inserts.devices.extend(added.into_iter().map(Arc::new));
+            for device in inserts.devices.iter_mut().filter(|d| d.sidechain.is_some() && tapped.contains(&d.id)) {
                 Arc::make_mut(device).sidechain = None;
             }
-            *t.chain_mut() = Some(Arc::new(made));
+            inserts.chain = Some(Arc::new(made));
             t.fit_chain();
             t.drop_lanes_of_gone_macros();
             for split in linked {

@@ -648,13 +648,13 @@ pub(crate) mod tests {
         };
         let mut amp = Part::new(4);
         amp.name = "Amp".into();
-        *amp.devices_mut() = vec![gain(5), gain(6)];
+        *amp.devices_mut().unwrap() = vec![gain(5), gain(6)];
         let mut chain = Chain::serial([DeviceId::new(5)], &mut new_id);
         let mut inner = Split::new(BuiltinSplit::Chain.kind(), serde_json::Map::new(), 1, &mut new_id);
         inner.branches[0].nodes.push(Node::Device(DeviceId::new(6)));
         let split = inner.id;
         chain.root.branches[0].nodes.push(Node::Split(Box::new(inner)));
-        *amp.chain_mut() = Some(Arc::new(chain));
+        *amp.chain_mut().unwrap() = Some(Arc::new(chain));
         p.parts.push(Arc::new(amp));
         p.rack_define(OwnerRef::Part(PartId::new(4)), split, "Glue", &mut new_id).expect("a linked rack");
     }

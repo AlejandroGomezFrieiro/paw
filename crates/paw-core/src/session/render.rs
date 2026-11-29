@@ -175,7 +175,7 @@ fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> Result<()> {
                 bail!("no part {id} to render");
             }
             for part in project.parts.iter_mut() {
-                let wanted = opts.parts.contains(&part.id);
+                let wanted = opts.parts.contains(&part.id());
                 if part.solo() != wanted {
                     Arc::make_mut(part).set_solo(wanted);
                 }
@@ -964,8 +964,8 @@ fn with_left_out(mut info: Value, left_out: Vec<String>) -> Value {
 /// automation, so that what reaches it is what is written.
 fn bypass_master(project: &mut Project) {
     let master = Arc::make_mut(&mut project.master);
-    debug_assert_eq!(master.id, MASTER_ID);
-    master.devices_mut().clear();
+    debug_assert_eq!(master.id(), MASTER_ID);
+    master.retain_devices(|_| false);
     master.lanes.clear();
     master.set_volume(0.0);
     master.set_pan(0.0);

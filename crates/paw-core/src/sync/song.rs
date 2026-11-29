@@ -35,8 +35,8 @@ impl Domain for Song {
         }
         // The same parts in another order: nothing the engine needs to hear of,
         // but whoever draws the part list does.
-        if old.parts.len() == new.parts.len() && old.parts.iter().zip(&new.parts).any(|(a, b)| a.id != b.id) {
-            let order: Vec<Id> = new.parts.iter().map(|t| t.id).collect();
+        if old.parts.len() == new.parts.len() && old.parts.iter().zip(&new.parts).any(|(a, b)| a.id() != b.id()) {
+            let order: Vec<Id> = new.parts.iter().map(|t| t.id()).collect();
             turn.emit(E::PartMoved(Order { order }));
         }
         turn.told.retimed = retimed;

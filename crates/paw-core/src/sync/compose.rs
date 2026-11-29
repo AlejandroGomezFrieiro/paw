@@ -329,7 +329,7 @@ impl ProjectGraph {
 pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectGraph {
     let (graphs, context) =
         today::graphs(project, |id| was.and_then(|w| w.pieces.get(&id)).map(|p| (&p.part, &p.graph)), was.map(|w| &*w.context));
-    let screen: Arc<[Id]> = graphs.iter().map(|(part, _)| part.id).collect();
+    let screen: Arc<[Id]> = graphs.iter().map(|(part, _)| part.id()).collect();
     let placements = Placements::of(project);
     let mut stats = ComposeStats::default();
     let mut shape_changed = was.is_none_or(|w| w.screen != screen || w.placements != placements);
@@ -338,12 +338,12 @@ pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectG
     let mut pieces = BTreeMap::new();
     let mut changed = Vec::new();
     for (part, graph) in graphs {
-        let old = was.and_then(|w| w.pieces.get(&part.id));
+        let old = was.and_then(|w| w.pieces.get(&part.id()));
         let piece = match old {
             Some(old) if Arc::ptr_eq(&old.part, part) && Arc::ptr_eq(&old.graph, &graph) => old.clone(),
             _ => {
                 stats.parts += 1;
-                changed.push(part.id);
+                changed.push(part.id());
                 let read = Read::of(part, &graph);
                 let before = old.map(|o| &*o.read);
                 shape_changed |= before.is_none_or(|b| b.shape != read.shape);
@@ -352,7 +352,7 @@ pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectG
                 Piece { part: part.clone(), graph, read: Arc::new(read) }
             }
         };
-        pieces.insert(part.id, piece);
+        pieces.insert(part.id(), piece);
     }
     let removed: Vec<Id> = was.map_or_else(Vec::new, |w| w.pieces.keys().copied().filter(|id| !pieces.contains_key(id)).collect());
     let index = match was {
@@ -508,7 +508,7 @@ impl<'g> Resolver<'g> {
     /// wire that leaves the node, or the default ([`default_feed`]).
     fn output_of(&self, piece: &Piece, role: Role, wire: Option<NodeId>) -> Option<NodeId> {
         let shape = &piece.read.shape;
-        if let Some(head) = self.placements.stems.get(&piece.part.id).and_then(|row| self.slot_head(*row)) {
+        if let Some(head) = self.placements.stems.get(&piece.part.id()).and_then(|row| self.slot_head(*row)) {
             return Some(head);
         }
         if role == Role::Master {
@@ -520,7 +520,7 @@ impl<'g> Resolver<'g> {
         }
         let parent_of = |id: Id| self.piece(id).and_then(|p| p.read.shape.parent).filter(|p| self.pieces.contains_key(p));
         let takes_children = |id: Id| self.piece(id).and_then(|p| p.read.shape.head).is_some_and(|(_, r)| r.takes_children());
-        let target = default_feed(piece.part.id, self.pieces.len(), parent_of, takes_children, self.root_of(piece));
+        let target = default_feed(piece.part.id(), self.pieces.len(), parent_of, takes_children, self.root_of(piece));
         self.slot_head(target).or_else(|| self.slot_head(MASTER_ID))
     }
 
@@ -563,7 +563,7 @@ impl<'g> Resolver<'g> {
             }
         }
         let mut edges = Vec::new();
-        for piece in self.pieces.values().filter(|p| p.part.id != MASTER_ID) {
+        for piece in self.pieces.values().filter(|p| p.part.id() != MASTER_ID) {
             for (node, role) in piece.read.shape.nodes.iter().filter(|(_, role)| role.has_slot()) {
                 let to = self.output_of(piece, *role, outputs.get(node).copied());
                 edges.push(Edge::Output { from: *node, to });

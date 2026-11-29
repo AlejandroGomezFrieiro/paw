@@ -120,7 +120,7 @@ fn project_of(plans: &[PartPlan], master: (i8, usize, bool)) -> Project {
                         d.outputs.insert(*pair, id(target));
                     }
                 }
-                part.devices_mut().push(Arc::new(d));
+                part.devices_mut().unwrap().push(Arc::new(d));
             }
             let mut members: Vec<Value> = plan.vcas.iter().filter_map(|i| pick(i, vcas.clone())).map(|r| json!(id(r))).collect();
             if plan.lost_vca {
@@ -133,7 +133,7 @@ fn project_of(plans: &[PartPlan], master: (i8, usize, bool)) -> Project {
         part.meta = meta;
         parts.push((plan.screen, part));
     }
-    parts.sort_by_key(|(screen, part)| (*screen, part.id));
+    parts.sort_by_key(|(screen, part)| (*screen, part.id()));
     let mut project = Project::default();
     project.parts.extend(parts.into_iter().map(|(_, part)| Arc::new(part)));
     let master_part = Arc::make_mut(&mut project.master);
@@ -205,7 +205,7 @@ fn at<'p>(project: &'p mut Project, index: &Index) -> Option<&'p mut Part> {
 
 /// The id of the part at place `index`.
 fn id_at(project: &Project, index: &Index) -> Option<Id> {
-    (!project.parts.is_empty()).then(|| project.parts[index.index(project.parts.len())].id)
+    (!project.parts.is_empty()).then(|| project.parts[index.index(project.parts.len())].id())
 }
 
 fn toggle(meta: &mut serde_json::Map<String, Value>, key: &str) {
@@ -224,11 +224,11 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
         Edit::Solo(p) => at(project, p).into_iter().for_each(|t| t.set_solo(!t.solo())),
         Edit::Output(p, to) => {
             let to = to.as_ref().and_then(|i| id_at(project, i));
-            at(project, p).into_iter().for_each(|t| t.output = to.filter(|to| *to != t.id));
+            at(project, p).into_iter().for_each(|t| t.output = to.filter(|to| *to != t.id()));
         }
         Edit::Parent(p, to) => {
             let to = to.as_ref().and_then(|i| id_at(project, i));
-            at(project, p).into_iter().for_each(|t| t.parent = to.filter(|to| *to != t.id));
+            at(project, p).into_iter().for_each(|t| t.parent = to.filter(|to| *to != t.id()));
         }
         Edit::Group(p) => at(project, p).into_iter().for_each(|t| toggle(&mut t.meta, "group_head")),
         Edit::Vca(p) => at(project, p).into_iter().for_each(|t| toggle(&mut t.meta, "vca")),
@@ -247,7 +247,7 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
         }
         Edit::AddSend(p, to, level, pre) => {
             let Some(target) = id_at(project, to) else { return };
-            at(project, p).into_iter().filter(|t| t.id != target).for_each(|t| {
+            at(project, p).into_iter().filter(|t| t.id() != target).for_each(|t| {
                 t.sends.push(Send { target, level: f64::from(*level), pre: *pre });
             });
         }
@@ -263,7 +263,7 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
             let id = *next_id;
             *next_id += 1;
             let Some(t) = at(project, p) else { return };
-            let own = t.id;
+            let own = t.id();
             let device = device_of(t, id);
             device.sidechain = source.map(|(s, _)| s).filter(|s| *s != own);
             device.sidechain_pre = source.is_some_and(|(_, pre)| pre);
@@ -273,7 +273,7 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
             let id = *next_id;
             *next_id += 1;
             let Some(t) = at(project, p) else { return };
-            let own = t.id;
+            let own = t.id();
             let device = device_of(t, id);
             match to.filter(|to| *to != own) {
                 Some(to) => device.outputs.insert(*pair, to),
@@ -283,7 +283,7 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
         Edit::AddPart => {
             let mut part = Part::new(*next_id);
             *next_id += 1;
-            part.name = format!("Part {}", part.id);
+            part.name = format!("Part {}", part.id());
             project.parts.push(Arc::new(part));
         }
         Edit::RemovePart(p) => {
@@ -307,9 +307,9 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
 fn device_of(part: &mut Part, id: Id) -> &mut DeviceInst {
     if part.devices().is_empty() {
         let device = json!({ "id": id, "kind": "compressor", "bypass": false, "params": {} });
-        part.devices_mut().push(Arc::new(serde_json::from_value(device).expect("a device")));
+        part.devices_mut().unwrap().push(Arc::new(serde_json::from_value(device).expect("a device")));
     }
-    Arc::make_mut(&mut part.devices_mut()[0])
+    Arc::make_mut(&mut part.devices_mut().unwrap()[0])
 }
 
 proptest! {

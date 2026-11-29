@@ -50,16 +50,16 @@ impl Domain for Parts {
         // frozen part does.
         for nest in turn.placed.resting() {
             for t in new.nest_parts(nest) {
-                played.entry(t.id).or_insert(Played::Held);
+                played.entry(t.id()).or_insert(Played::Held);
             }
         }
         let (shown, old_shown) = (turn.shown, turn.old_shown);
         for part in new.all_parts() {
-            let plays = played.remove(&part.id);
+            let plays = played.remove(&part.id());
             // A nest part plays a copy of its clips for each place of its
             // nest; a row also the clips of the parts in pass mode it holds.
-            let now = shown.get(&part.id).map(|e| &e.part);
-            let was = old_shown.get(&part.id);
+            let now = shown.get(&part.id()).map(|e| &e.part);
+            let was = old_shown.get(&part.id());
             let moved = match (now, was) {
                 (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
                 (None, None) => false,
@@ -68,7 +68,7 @@ impl Domain for Parts {
             let Some(look) = look(turn, part, plays.clone().unwrap_or(Played::Live), moved) else {
                 continue;
             };
-            turn.told.looked.insert(part.id);
+            turn.told.looked.insert(part.id());
             let same_chain = devices(turn, part, &look);
             // A frozen or held part's devices are held in the engine only: the
             // model keeps its own bypass, which comes back when it thaws.
@@ -89,8 +89,8 @@ impl Domain for Parts {
             clips(turn, now.unwrap_or(part), prev, &look);
             cues(turn, part, &look, held);
             match plays {
-                Some(plays) => turn.map.played.insert(part.id, plays),
-                None => turn.map.played.remove(&part.id),
+                Some(plays) => turn.map.played.insert(part.id(), plays),
+                None => turn.map.played.remove(&part.id()),
             };
             // A nest part's lanes play at the places of its nest, as its clips do.
             lanes(turn, now.map_or(part, |t| &**t), prev, &look, same_chain);
@@ -136,25 +136,25 @@ impl Parts {
 /// Whether a part needs looking at, its slot and its events. `None` for a
 /// part that did not change, or that has no slot.
 fn look<'p>(turn: &mut Turn<'p, '_, '_>, part: &'p Arc<Part>, plays: Played, moved: bool) -> Option<Look<'p>> {
-    let prev = turn.old_parts.get(&part.id).copied();
-    let fresh = turn.told.fresh.contains(&part.id);
+    let prev = turn.old_parts.get(&part.id()).copied();
+    let fresh = turn.told.fresh.contains(&part.id());
     let retimed_notes = turn.told.retimed && part.attr_map().is_some_and(|m| m.has_delay());
-    let replayed = turn.map.played.get(&part.id).unwrap_or(&Played::Live) != &plays;
+    let replayed = turn.map.played.get(&part.id()).unwrap_or(&Played::Live) != &plays;
     let restacked = turn.map.compiled.stacks.restacks(part);
     if !fresh && !replayed && !retimed_notes && !moved && !restacked && prev.is_some_and(|p| Arc::ptr_eq(p, part)) {
         return None;
     }
     match prev {
-        None => turn.emit(E::PartAdded(PartId { id: part.id })),
+        None => turn.emit(E::PartAdded(PartId { id: part.id() })),
         Some(p) if !Arc::ptr_eq(p, part) => {
-            turn.emit(E::PartChanged(PartChange { id: part.id, fields: part.changed_fields(p) }));
+            turn.emit(E::PartChanged(PartChange { id: part.id(), fields: part.changed_fields(p) }));
         }
         Some(_) => {}
     }
     Some(Look {
         // From here on, a part that has only now got a slot counts as new.
         prev: prev.filter(|_| !fresh),
-        slot: *turn.map.parts.get(&part.id)?,
+        slot: *turn.map.parts.get(&part.id())?,
         plays,
         replayed,
         retimed_notes,
@@ -169,7 +169,7 @@ fn devices(turn: &mut Turn<'_, '_, '_>, part: &Part, look: &Look) -> bool {
     // or made, and the chain sent again.
     let mut toggled = false;
     for device in part.devices() {
-        let item = Item::on(device.id, Some(part.id));
+        let item = Item::on(device.id, Some(part.id()));
         match turn.old_devices.get(&device.id).map(|&(_, d)| d).filter(|_| look.prev.is_some()) {
             Some(before) if before.offline != device.offline => {
                 toggled = true;
@@ -198,7 +198,7 @@ fn devices(turn: &mut Turn<'_, '_, '_>, part: &Part, look: &Look) -> bool {
     }
     let same_chain = !toggled
         && look.prev.is_some_and(|p| p.devices().iter().map(|d| d.id).eq(part.devices().iter().map(|d| d.id)));
-    turn.told.plans.push((part.id, look.prev.is_none()));
+    turn.told.plans.push((part.id(), look.prev.is_none()));
     same_chain
 }
 
@@ -231,11 +231,11 @@ fn clips(turn: &mut Turn<'_, '_, '_>, part: &Part, prev: Option<&Part>, look: &L
             let clips = match &look.plays {
                 Played::Live => build_clips(part, tempo, turn.map, turn.ctx),
                 Played::Frozen(file) => {
-                    turn.map.pieces.remove(&part.id);
+                    turn.map.pieces.remove(&part.id());
                     frozen_clips(file, tempo, turn.ctx)
                 }
                 Played::Held => {
-                    turn.map.pieces.remove(&part.id);
+                    turn.map.pieces.remove(&part.id());
                     ClipSet::default()
                 }
             };
@@ -252,14 +252,14 @@ fn cues(turn: &mut Turn<'_, '_, '_>, part: &Part, look: &Look, held: bool) {
     if same_cues && (!(look.replayed || look.restacked) || part.cues.is_empty()) {
         return;
     }
-    let rows = cue_rows(turn.map.cue_rows.remove(&part.id).unwrap_or_default(), part);
+    let rows = cue_rows(turn.map.cue_rows.remove(&part.id()).unwrap_or_default(), part);
     let slots = if held { Slots::default() } else { build_cues(part, &rows, turn.new.tempo_map(), turn.map, turn.ctx) };
     if !rows.is_empty() {
-        turn.map.cue_rows.insert(part.id, rows);
+        turn.map.cue_rows.insert(part.id(), rows);
     }
     (turn.send)(Msg::SetSlots { part: look.slot, slots: Box::new(slots) });
     if !same_cues {
-        turn.emit(E::CueChanged(Cue { part: part.id }));
+        turn.emit(E::CueChanged(Cue { part: part.id() }));
     }
 }
 

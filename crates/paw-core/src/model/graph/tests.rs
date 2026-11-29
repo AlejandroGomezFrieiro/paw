@@ -5,10 +5,43 @@ use serde_json::json;
 
 use super::today::{Today, head_id};
 use super::*;
+use crate::model::walk::IdKind;
 use crate::model::{AutoMode, ClipLane, DeviceInst, MidiOutput, Part, Project, Send};
 
 fn part(id: Id, name: &str) -> Part {
     Part { name: name.into(), ..Part::new(id) }
+}
+
+#[test]
+fn a_part_that_takes_a_new_id_in_a_walk_of_its_ids_gives_its_head_the_new_id() {
+    let mut bass = part(1, "Bass").with_volume(-6.0);
+    bass.ids_mut(&mut |field, id| {
+        if field.own && field.kind == IdKind::Part {
+            *id = 7;
+        }
+    });
+    assert_eq!(bass.graph.head, Some(NodeId::new(7)));
+    assert_eq!(bass.graph.nodes.keys().copied().collect::<Vec<_>>(), [NodeId::new(7)]);
+    assert_eq!(bass.volume(), -6.0);
+}
+
+#[test]
+fn a_part_whose_head_is_a_vca_refuses_a_device_and_keeps_none() {
+    let mut low = part(1, "Low");
+    let vca = Node { id: NodeId::new(1), name: String::new(), mute: false, body: Body::Vca(Vca { gain_db: 0.0, solo: false }) };
+    low.graph = Arc::new(PartGraph::with_head(vca));
+    let Err(error) = low.devices_mut() else { panic!("a VCA took a device") };
+    assert_eq!(error.to_string(), "Low is a VCA, and a VCA has no devices");
+    low.retain_devices(|_| false);
+    assert!(low.devices().is_empty());
+}
+
+#[test]
+fn a_copy_with_a_new_id_has_a_head_of_its_own() {
+    let source = part(1, "Bass");
+    let mut copy = source.clone();
+    copy.set_id(2);
+    assert_eq!((source.graph.head, copy.graph.head), (Some(NodeId::new(1)), Some(NodeId::new(2))));
 }
 
 fn project(parts: Vec<Part>) -> Project {

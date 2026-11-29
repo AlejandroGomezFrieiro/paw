@@ -123,7 +123,7 @@ impl Session {
         let master = p.part(nest.master).context("no master")?.clone();
         // The group part: the row's place, name and mix, and the master's devices first.
         let mut group = (*row).clone();
-        group.id = group_id;
+        group.set_id(group_id);
         group.name = nest.name.clone();
         group.clips = Default::default();
         // The row's devices and lanes move to the group, or are copied when
@@ -134,13 +134,13 @@ impl Session {
             (row.devices().to_vec(), row.lanes.clone())
         };
         if b.keep_row {
-            *group.chain_mut() = row
+            *group.chain_mut()? = row
                 .chain()
                 .as_ref()
                 .map(|g| Arc::new(self.doc.copy_chain(g, row.devices(), &row_devices)));
         }
         let p = &self.doc.project;
-        *group.devices_mut() = master.devices().iter().chain(row_devices.iter()).cloned().collect();
+        *group.devices_mut()? = master.devices().iter().chain(row_devices.iter()).cloned().collect();
         group.set_volume(master.volume() + row.volume());
         group.meta.insert("group_head".into(), json!(true));
         let mut combined = Vec::new();
@@ -161,7 +161,7 @@ impl Session {
         group.lanes = lanes;
         // The subproject's parts, now the place's, their clips in the song's time.
         let mut members = Vec::new();
-        for t in p.nest_parts(b.nest).filter(|t| t.id != nest.master) {
+        for t in p.nest_parts(b.nest).filter(|t| t.id() != nest.master) {
             let mut moved = (**t).clone();
             moved.nest = row.nest;
             if moved.output.is_none_or(|o| o == nest.master) {
@@ -178,12 +178,12 @@ impl Session {
             moved.lanes = t.lanes.iter().map(|l| Arc::new(placed_lane(l, &place))).collect();
             members.push(Arc::new(moved));
         }
-        let parts: Vec<Id> = members.iter().map(|t| t.id).collect();
-        let at = p.parts.iter().position(|t| t.id == b.row).context("no row")? + usize::from(b.keep_row);
+        let parts: Vec<Id> = members.iter().map(|t| t.id()).collect();
+        let at = p.parts.iter().position(|t| t.id() == b.row).context("no row")? + usize::from(b.keep_row);
         self.doc.edit(|p| {
             let gone: HashSet<Id> = p
                 .nest_parts(b.nest)
-                .map(|t| t.id)
+                .map(|t| t.id())
                 .chain((!b.keep_row).then_some(b.row))
                 .collect();
             let mut list: Vec<Arc<Part>> = Vec::with_capacity(p.parts.len() + members.len() + 1);
@@ -192,7 +192,7 @@ impl Session {
                     list.push(Arc::new(group.clone()));
                     list.extend(members.iter().cloned());
                 }
-                if !gone.contains(&t.id) {
+                if !gone.contains(&t.id()) {
                     list.push(t.clone());
                 }
             }
@@ -254,7 +254,7 @@ impl Session {
                 }
                 let same = (o.start - c.start).abs() < 1e-9 && (o.length - c.length).abs() < 1e-9 && (off - offset).abs() < 1e-9;
                 match play {
-                    NestPlay::Part(part) if same && !is_stem_row(t.id) => blocks.push(RowBlock { row: t.id, clip: o.id, part: *part }),
+                    NestPlay::Part(part) if same && !is_stem_row(t.id()) => blocks.push(RowBlock { row: t.id(), clip: o.id, part: *part }),
                     _ => {
                         let bar = p.tempo_map().bar_of(o.start) + 1;
                         bail!(
@@ -266,7 +266,7 @@ impl Session {
                 }
             }
         }
-        for t in p.nest_parts(*nest).filter(|t| t.id != held.master) {
+        for t in p.nest_parts(*nest).filter(|t| t.id() != held.master) {
             if !crate::sync::passes(t) {
                 bail!(
                     "{} in {} has a sound of its own (devices, fader, pan or lanes): its clips cannot go back to a row as they are",
@@ -274,7 +274,7 @@ impl Session {
                     held.name
                 );
             }
-            if !t.clips.is_empty() && !blocks.iter().any(|b| b.part == t.id) {
+            if !t.clips.is_empty() && !blocks.iter().any(|b| b.part == t.id()) {
                 bail!("{} in {} has clips that no block plays", t.name, held.name);
             }
         }

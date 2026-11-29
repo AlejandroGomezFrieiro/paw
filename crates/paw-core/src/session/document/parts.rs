@@ -160,7 +160,7 @@ impl<'a> PartView<'a> {
     /// The view of part `t` of project `p`.
     fn of(p: &'a Project, t: &'a Part) -> Self {
         Self {
-            id: t.id,
+            id: t.id(),
             name: &t.name,
             volume: t.volume(),
             pan: t.pan(),
@@ -174,8 +174,8 @@ impl<'a> PartView<'a> {
             clip_lanes: &t.clip_lanes,
             color: t.color.as_deref(),
             meta: &t.meta,
-            index: Lazy::new((p, t.id), |(p, id)| p.parts.iter().position(|x| x.id == *id).map(|i| i + 1)),
-            master: t.id == MASTER_ID,
+            index: Lazy::new((p, t.id()), |(p, id)| p.parts.iter().position(|x| x.id() == *id).map(|i| i + 1)),
+            master: t.id() == MASTER_ID,
             input: t.input,
             monitor: t.monitor,
             midi_input: t.midi_input.as_ref(),
@@ -228,7 +228,7 @@ impl Document {
             let count = p
                 .parts
                 .iter()
-                .filter(|t| t.nest == opts.nest && !masters.contains(&t.id))
+                .filter(|t| t.nest == opts.nest && !masters.contains(&t.id()))
                 .count();
             part.name = opts.name.unwrap_or_else(|| format!("Part {}", count + 1));
             part.set_volume(volume);
@@ -253,7 +253,7 @@ impl Document {
             let index = p
                 .parts
                 .iter()
-                .position(|t| t.id == id)
+                .position(|t| t.id() == id)
                 .with_context(|| format!("no part {id}"))?;
             p.parts.remove(index);
             // Anything that was routed into the removed part falls back to
@@ -274,7 +274,7 @@ impl Document {
             };
             for part in std::iter::once(&mut p.master).chain(&mut p.parts) {
                 if part.devices().iter().any(|d| routed(d)) {
-                    for device in Arc::make_mut(part).devices_mut() {
+                    for device in Arc::make_mut(part).devices_in_place_mut() {
                         if routed(device) {
                             let device = Arc::make_mut(device);
                             if device.sidechain == Some(id) {
@@ -294,9 +294,9 @@ impl Document {
     /// of both (`all`), in their order.
     pub(crate) fn part_ids(&self, opts: &PartListOpts) -> Vec<Id> {
         if opts.all {
-            return self.project.parts.iter().map(|t| t.id).collect();
+            return self.project.parts.iter().map(|t| t.id()).collect();
         }
-        self.project.place_parts(opts.nest).map(|t| t.id).collect()
+        self.project.place_parts(opts.nest).map(|t| t.id()).collect()
     }
 
     /// Move a part to `index` (from 0) among the parts of its place: the
@@ -306,7 +306,7 @@ impl Document {
             let from = p
                 .parts
                 .iter()
-                .position(|t| t.id == id)
+                .position(|t| t.id() == id)
                 .with_context(|| format!("no part {id}"))?;
             let part = p.parts.remove(from);
             let at = p.place_position(part.nest, index);

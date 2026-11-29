@@ -266,10 +266,10 @@ impl Writer<'_> {
     fn part(&mut self, part: &Part, folder: &Path) -> Result<()> {
         self.layout
             .part_folders
-            .insert(part.id, folder.to_path_buf());
+            .insert(part.id(), folder.to_path_buf());
         let mut taken = BTreeSet::new();
         let mut entry = part.clone();
-        *entry.devices_mut() = Vec::new();
+        entry.retain_devices(|_| false);
         entry.clips = Default::default();
         entry.clip_lanes = Vec::new();
         entry.lanes = Vec::new();
@@ -358,7 +358,7 @@ impl Writer<'_> {
                     }
                 }
                 let folder = self.home.outside_name(source, self.dir).to_string_lossy().into_owned();
-                order.push(PartListEntry::Outside { folder, id: part.id });
+                order.push(PartListEntry::Outside { folder, id: part.id() });
                 continue;
             }
             let name = unique(&mut folders, &file_name(&part.name), "");
@@ -710,7 +710,7 @@ impl PartCache {
         for (path, bytes) in &entry.files {
             w.layout.files.insert(path.clone(), bytes.clone());
         }
-        w.layout.part_folders.insert(part.id, folder.to_path_buf());
+        w.layout.part_folders.insert(part.id(), folder.to_path_buf());
         self.now.insert(key, entry);
         Ok(())
     }
@@ -1622,7 +1622,7 @@ fn bring_outside_racks(fs: &dyn ProjectFiles, project: &mut Project, problems: &
     let outside: Vec<(u64, PathBuf)> = project
         .all_parts()
         .filter(|t| !t.linked_racks().is_empty())
-        .filter_map(|t| Some((t.id, t.source.clone()?)))
+        .filter_map(|t| Some((t.id(), t.source.clone()?)))
         .collect();
     for (id, folder) in outside {
         let brought = read_song_racks(fs, &part_root(&folder)).and_then(|racks| project.bring_racks(id, &racks));
@@ -2098,7 +2098,7 @@ impl super::Session {
         };
         let mut candidate = self.doc.project.clone();
         let at = index.map_or(usize::MAX, |i| i.saturating_sub(1)).min(candidate.parts.len());
-        let id = part.id;
+        let id = part.id();
         candidate.parts.insert(at, Arc::new(part));
         candidate.bring_racks(id, &racks)?;
         self.doc.edit(|p| {
@@ -2130,7 +2130,7 @@ impl super::Session {
         let count = devices.len();
         self.doc.edit(|p| {
             let t = p.part_mut(part).with_context(|| format!("no part {part}"))?;
-            *t.devices_mut() = devices;
+            *t.devices_mut()? = devices;
             // Lanes of the devices that went go with them.
             let ids: BTreeSet<u64> = t.devices().iter().map(|d| d.id).collect();
             t.lanes.retain(|l| l.target.device().is_none_or(|d| ids.contains(&d)));
@@ -2570,7 +2570,7 @@ mod tests {
     #[test]
     fn a_part_kind_a_group_tree_and_a_lyric_come_back_from_the_folder() {
         let mut p = project(4, 1);
-        let ids: Vec<u64> = p.parts.iter().map(|t| t.id).collect();
+        let ids: Vec<u64> = p.parts.iter().map(|t| t.id()).collect();
         for (i, part) in p.parts.iter_mut().enumerate().skip(1) {
             Arc::make_mut(part).parent = Some(ids[i - 1]);
         }
@@ -2589,7 +2589,7 @@ mod tests {
     #[test]
     fn an_open_moves_the_old_keys_of_meta_to_their_fields_and_a_save_writes_only_the_fields() {
         let mut old = project(2, 1);
-        let group = old.parts[0].id;
+        let group = old.parts[0].id();
         let part = Arc::make_mut(&mut old.parts[1]);
         part.meta.insert("kind".into(), json!("vocal"));
         part.meta.insert("group".into(), json!(group));
@@ -2827,7 +2827,7 @@ mod tests {
                 let mut t = Part::new(part);
                 t.name = format!("T{part}");
                 let value = json!({ "id": device, "kind": "gain", "bypass": false, "params": { "gain": -2.0 } });
-                t.devices_mut().push(Arc::new(serde_json::from_value(value).unwrap()));
+                t.devices_mut().unwrap().push(Arc::new(serde_json::from_value(value).unwrap()));
                 p.parts.push(Arc::new(t));
             }
             Ok(())
@@ -3046,10 +3046,10 @@ mod tests {
         let dir = scratch("chain-file-here");
         let (mut session, other, t2) = a_song_with_t2_from_outside("chain-file-other");
         let arrange = |p: &mut Project| {
-            Arc::make_mut(p.parts.iter_mut().find(|t| t.id == t2).context("T2")?).id = 1000;
+            Arc::make_mut(p.parts.iter_mut().find(|t| t.id() == t2).context("T2")?).set_id(1000);
             let bus = p.part_mut(1).context("Bus")?;
             let gain = json!({ "id": 999, "kind": "gain", "bypass": false, "params": { "gain": -2.0 } });
-            bus.devices_mut().push(Arc::new(serde_json::from_value(gain)?));
+            bus.devices_mut().unwrap().push(Arc::new(serde_json::from_value(gain)?));
             let lead = p.part_mut(2).context("Lead")?;
             lead.sends.push(crate::model::Send { target: 1000, level: -6.0, pre: false });
             Ok(())
@@ -3095,7 +3095,7 @@ mod tests {
         read.project.validate().expect("the song opens");
         assert_eq!(read.project.part(1).map(|t| t.name.as_str()), Some("Bus"), "Bus keeps its id");
         let t2 = read.project.parts.iter().find(|t| t.name == "T2").expect("T2");
-        assert_ne!(t2.id, 1, "T2 takes a new id");
+        assert_ne!(t2.id(), 1, "T2 takes a new id");
         assert!(read.problems.iter().any(|p| p.contains("parts/T2") && p.contains("takes a new id")), "{:?}", read.problems);
         for d in [other, dir] {
             let _ = std::fs::remove_dir_all(&d);

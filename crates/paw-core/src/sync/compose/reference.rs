@@ -27,7 +27,7 @@ fn vcas_of<'a>(part: &Part, project: &'a Project) -> Vec<&'a Part> {
     project
         .parts
         .iter()
-        .filter(|t| is_vca(t) && ids.iter().any(|id| id.as_u64() == Some(t.id)))
+        .filter(|t| is_vca(t) && ids.iter().any(|id| id.as_u64() == Some(t.id())))
         .map(|t| &**t)
         .collect()
 }
@@ -83,7 +83,7 @@ pub(super) fn soloed_parts(project: &Project) -> HashSet<Id> {
     let mut out = HashSet::new();
     for t in project.all_parts() {
         if (t.solo() && !is_vca(t)) || vcas_of(t, project).iter().any(|v| v.solo()) {
-            out.insert(t.id);
+            out.insert(t.id());
         }
     }
     out
@@ -95,10 +95,10 @@ pub(super) fn soloed_parts(project: &Project) -> HashSet<Id> {
 /// it, and the stems of a song add up to its mix). The parts that still
 /// sound, found in one pass over the outputs.
 pub(super) fn solo_paths(project: &Project, soloed: &HashSet<Id>) -> HashSet<Id> {
-    let by_id: HashMap<Id, &Part> = project.parts.iter().map(|t| (t.id, &**t)).collect();
+    let by_id: HashMap<Id, &Part> = project.parts.iter().map(|t| (t.id(), &**t)).collect();
     let mut sounding = HashSet::new();
     // Soloed parts, and every part their sound passes through.
-    let mut ahead: Vec<Id> = project.parts.iter().map(|t| t.id).filter(|id| soloed.contains(id)).collect();
+    let mut ahead: Vec<Id> = project.parts.iter().map(|t| t.id()).filter(|id| soloed.contains(id)).collect();
     while let Some(id) = ahead.pop() {
         if !sounding.insert(id) {
             continue;
@@ -115,8 +115,8 @@ pub(super) fn solo_paths(project: &Project, soloed: &HashSet<Id>) -> HashSet<Id>
         let mut beyond = false;
         let mut at = t.output;
         while let Some(&next) = at.and_then(|id| by_id.get(&id)) {
-            if let Some(&known) = feeds.get(&next.id) {
-                beyond = known || soloed.contains(&next.id);
+            if let Some(&known) = feeds.get(&next.id()) {
+                beyond = known || soloed.contains(&next.id());
                 break;
             }
             if path.len() > by_id.len() {
@@ -126,12 +126,12 @@ pub(super) fn solo_paths(project: &Project, soloed: &HashSet<Id>) -> HashSet<Id>
             at = next.output;
         }
         for n in path.iter().rev() {
-            feeds.insert(n.id, beyond);
-            beyond |= soloed.contains(&n.id);
+            feeds.insert(n.id(), beyond);
+            beyond |= soloed.contains(&n.id());
         }
-        feeds.insert(t.id, beyond);
+        feeds.insert(t.id(), beyond);
         if beyond {
-            sounding.insert(t.id);
+            sounding.insert(t.id());
         }
     }
     sounding
@@ -139,7 +139,7 @@ pub(super) fn solo_paths(project: &Project, soloed: &HashSet<Id>) -> HashSet<Id>
 
 /// Where the signal of each part goes.
 pub(super) fn routing_of(project: &Project, placed: &crate::sync::nests::Placed) -> Routing {
-    let ids: HashSet<Id> = project.all_parts().map(|t| t.id).collect();
+    let ids: HashSet<Id> = project.all_parts().map(|t| t.id()).collect();
     let exists = |id: Id| ids.contains(&id);
     // Side-chains, by the part they are taken from. The master feeds
     // nothing, so it keys nothing. A tap of the chain comes before a
@@ -150,10 +150,10 @@ pub(super) fn routing_of(project: &Project, placed: &crate::sync::nests::Placed)
             if let Some(source) = d
                 .sidechain
                 .filter(|_| t.chain().and_then(|c| c.tap_of(d.id.into())).is_none())
-                .filter(|s| exists(*s) && *s != t.id && *s != MASTER_ID)
+                .filter(|s| exists(*s) && *s != t.id() && *s != MASTER_ID)
             {
                 keys.entry(source).or_default().push(Key {
-                    part: t.id,
+                    part: t.id(),
                     device: d.id,
                     pre: d.sidechain_pre,
                 });
@@ -166,7 +166,7 @@ pub(super) fn routing_of(project: &Project, placed: &crate::sync::nests::Placed)
         let mut outs = Vec::new();
         for d in t.devices() {
             for (&pair, &target) in &d.outputs {
-                if t.id != MASTER_ID && pair >= 2 && exists(target) && target != t.id {
+                if t.id() != MASTER_ID && pair >= 2 && exists(target) && target != t.id() {
                     outs.push(Out {
                         device: d.id,
                         pair: pair as usize - 2,
@@ -180,14 +180,14 @@ pub(super) fn routing_of(project: &Project, placed: &crate::sync::nests::Placed)
     project
         .all_parts()
         .map(|t| Route {
-            keys: keys.remove(&t.id).unwrap_or_default(),
+            keys: keys.remove(&t.id()).unwrap_or_default(),
             outs: outs_of(t),
-            part: t.id,
+            part: t.id(),
             output: output_of(project, t, placed, &exists),
             sends: t
                 .sends
                 .iter()
-                .filter(|s| exists(s.target) && s.target != t.id)
+                .filter(|s| exists(s.target) && s.target != t.id())
                 .map(|s| SendRoute { target: s.target, gain: db_to_gain(s.level), pre: s.pre })
                 .collect(),
         })
@@ -199,12 +199,12 @@ pub(super) fn routing_of(project: &Project, placed: &crate::sync::nests::Placed)
 /// into the part that holds the nest's clip: its return row. A nest's
 /// part that a clip plays alone (a stem) plays into that clip's row.
 fn output_of(project: &Project, t: &Part, placed: &crate::sync::nests::Placed, exists: &dyn Fn(Id) -> bool) -> Id {
-    let own = t.output.filter(|id| exists(*id) && *id != t.id);
-    if let Some(&row) = placed.stems.get(&t.id).filter(|row| exists(**row)) {
+    let own = t.output.filter(|id| exists(*id) && *id != t.id());
+    if let Some(&row) = placed.stems.get(&t.id()).filter(|row| exists(**row)) {
         return row;
     }
     match t.nest.and_then(|n| Some((n, project.nest(n)?))) {
-        Some((n, nest)) if nest.master == t.id => {
+        Some((n, nest)) if nest.master == t.id() => {
             placed.hosts.get(&n).copied().filter(|h| exists(*h)).unwrap_or(NOWHERE)
         }
         Some((_, nest)) => own.unwrap_or(nest.master),
@@ -261,10 +261,10 @@ pub(super) fn faders(project: &Project) -> HashMap<Id, (f32, f64, bool, bool)> {
         .all_parts()
         .filter(|part| !is_vca(part))
         .map(|part| {
-            let quiet = part.id != MASTER_ID && !soloed.is_empty() && !sounding.contains(&part.id);
+            let quiet = part.id() != MASTER_ID && !soloed.is_empty() && !sounding.contains(&part.id());
             let vcas = vcas_of(part, project);
             let gain = db_to_gain(part.volume() + vcas.iter().map(|v| v.volume()).sum::<f64>());
-            (part.id, (gain, part.pan(), part.is_muted() || vcas.iter().any(|v| v.is_muted()), quiet))
+            (part.id(), (gain, part.pan(), part.is_muted() || vcas.iter().any(|v| v.is_muted()), quiet))
         })
         .collect()
 }

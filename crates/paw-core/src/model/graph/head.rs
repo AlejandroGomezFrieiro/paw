@@ -7,6 +7,8 @@
 
 use std::sync::Arc;
 
+use anyhow::{Context, Result};
+
 use super::{Body, Inserts, Node, Strip};
 use crate::attr_map::AttrMap;
 use crate::model::ids::NodeId;
@@ -26,10 +28,22 @@ impl Part {
         graph.nodes.get_mut(&id)
     }
 
+    /// The id of the part.
+    pub fn id(&self) -> Id {
+        self.id
+    }
+
+    /// Give the part the id `id`. A head with the old id of the part
+    /// takes `id` too (ADR 0070), so a copy of a part has a head of its
+    /// own.
+    pub(crate) fn set_id(&mut self, id: Id) {
+        let was = std::mem::replace(&mut self.id, id);
+        self.follow_id(was);
+    }
+
     /// Give the head the id of the part again, after the id of the part
-    /// changed from `was`. A part keeps the head that it got when it was
-    /// made, with the id of the part.
-    pub(crate) fn follow_id(&mut self, was: Id) {
+    /// changed from `was`.
+    pub(in crate::model) fn follow_id(&mut self, was: Id) {
         let old = NodeId::new(was);
         if self.id == was || self.graph.head != Some(old) {
             return;
@@ -117,12 +131,14 @@ impl Part {
 
     /// The inserts of the head strip, to change.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// When the head is not a strip, a bus or a master. Each part has a
-    /// head strip until the roles move into the graph.
-    pub(crate) fn inserts_mut(&mut self) -> &mut Inserts {
-        &mut self.strip_mut().expect("each part has a head strip").inserts
+    /// When the head of the part is not a strip, a bus or a master: a VCA,
+    /// a folder and a port have no devices.
+    pub(crate) fn inserts_mut(&mut self) -> Result<&mut Inserts> {
+        let name = self.name.clone();
+        let role = self.head().map_or("folder", |node| node.body.role());
+        self.strip_mut().map(|s| &mut s.inserts).with_context(|| format!("{name} is a {role}, and a {role} has no devices"))
     }
 
     /// Each device of the head strip, in signal order when there is no
@@ -132,8 +148,33 @@ impl Part {
     }
 
     /// The devices of the head strip, to change.
-    pub(crate) fn devices_mut(&mut self) -> &mut Vec<Arc<DeviceInst>> {
-        &mut self.inserts_mut().devices
+    ///
+    /// # Errors
+    ///
+    /// As [`Part::inserts_mut`].
+    pub(crate) fn devices_mut(&mut self) -> Result<&mut Vec<Arc<DeviceInst>>> {
+        Ok(&mut self.inserts_mut()?.devices)
+    }
+
+    /// Keep only the devices of the head strip that `keep` takes. A head
+    /// with no inserts has none to keep.
+    pub(crate) fn retain_devices(&mut self, keep: impl FnMut(&Arc<DeviceInst>) -> bool) {
+        if let Some(strip) = self.strip_mut() {
+            strip.inserts.devices.retain(keep);
+        }
+    }
+
+    /// The devices of the head strip, to change each in its place: none
+    /// for a head with no inserts.
+    pub(crate) fn devices_in_place_mut(&mut self) -> &mut [Arc<DeviceInst>] {
+        self.strip_mut().map_or(&mut [], |s| s.inserts.devices.as_mut_slice())
+    }
+
+    /// The chain of the head strip, to change in its place: `None` when
+    /// the part has no chain.
+    pub(crate) fn chain_in_place_mut(&mut self) -> Option<&mut Arc<Chain>> {
+        self.chain()?;
+        self.strip_mut().and_then(|s| s.inserts.chain.as_mut())
     }
 
     /// The chain of the devices of the head strip: `None` plays them in
@@ -143,8 +184,12 @@ impl Part {
     }
 
     /// The chain of the head strip, to change.
-    pub(crate) fn chain_mut(&mut self) -> &mut Option<Arc<Chain>> {
-        &mut self.inserts_mut().chain
+    ///
+    /// # Errors
+    ///
+    /// As [`Part::inserts_mut`].
+    pub(crate) fn chain_mut(&mut self) -> Result<&mut Option<Arc<Chain>>> {
+        Ok(&mut self.inserts_mut()?.chain)
     }
 
     /// How the MIDI 2.0 attributes of the notes of the part reach an
@@ -173,6 +218,18 @@ impl Part {
 }
 
 impl Body {
+    /// The name of the role of the node, as a message names it.
+    pub(crate) fn role(&self) -> &'static str {
+        match self {
+            Body::Strip(_) => "strip",
+            Body::Bus(_) => "bus",
+            Body::Master(_) => "master",
+            Body::Send(_) => "send",
+            Body::Vca(_) => "VCA",
+            Body::Io(_) => "port",
+        }
+    }
+
     /// The fields of a strip, a bus or a master.
     pub(crate) fn strip(&self) -> Option<&Strip> {
         match self {
@@ -213,12 +270,12 @@ impl Part {
     }
 
     pub(crate) fn with_devices(mut self, devices: Vec<Arc<DeviceInst>>) -> Self {
-        *self.devices_mut() = devices;
+        *self.devices_mut().expect("a head strip") = devices;
         self
     }
 
     pub(crate) fn with_chain(mut self, chain: Option<Arc<Chain>>) -> Self {
-        *self.chain_mut() = chain;
+        *self.chain_mut().expect("a head strip") = chain;
         self
     }
 

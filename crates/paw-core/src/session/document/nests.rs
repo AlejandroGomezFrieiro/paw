@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use super::Document;
 use super::values::{de, de_list, de_meta, holds};
 use crate::words::from_word;
+use crate::model::graph::Inserts;
 use crate::model::{
     Clip, ClipContent, DeviceInst, Id, Lane, Markings, Nest, NestId, NestMeter, NestPlay, NestTempo, Target, Part,
 };
@@ -119,7 +120,7 @@ impl Document {
         let parts: Vec<Id> = self
             .project
             .nest_parts(id)
-            .map(|t| t.id)
+            .map(|t| t.id())
             .filter(|t| *t != nest.master)
             .collect();
         let mut view = serde_json::to_value(&**nest)?;
@@ -235,7 +236,7 @@ impl Document {
         let mut ids: HashMap<Id, Id> = HashMap::new();
         for t in &sources {
             let made = self.new_id();
-            ids.insert(t.id, made);
+            ids.insert(t.id(), made);
         }
         let copies: Vec<Arc<Part>> = sources.iter().map(|t| Arc::new(self.copy_part(t, id, &ids))).collect();
         let mut nest = Nest {
@@ -316,15 +317,18 @@ impl Document {
     fn copy_part(&mut self, t: &Part, nest: NestId, ids: &HashMap<Id, Id>) -> Part {
         let map = |id: Id| ids.get(&id).copied().unwrap_or(id);
         let mut copy = t.clone();
-        copy.id = map(t.id);
+        copy.set_id(map(t.id()));
         copy.nest = Some(nest);
         copy.output = t.output.map(map);
         for s in copy.sends.iter_mut() {
             s.target = map(s.target);
         }
         let (devices, lanes) = self.copy_devices_and_lanes(t, ids);
-        (*copy.devices_mut(), copy.lanes) = (devices, lanes);
-        *copy.chain_mut() = t.chain().map(|g| Arc::new(self.copy_chain(g, t.devices(), copy.devices())));
+        let chain = t.chain().map(|g| Arc::new(self.copy_chain(g, t.devices(), &devices)));
+        copy.lanes = lanes;
+        if let Some(strip) = copy.strip_mut() {
+            strip.inserts = Inserts { devices, chain };
+        }
         copy.clips = t.clips.iter().map(|c| Arc::new(Clip { id: self.new_id(), ..(**c).clone() })).collect();
         copy.cues = t.cues.iter().map(|c| Arc::new(Clip { id: self.new_id(), ..(**c).clone() })).collect();
         copy.renew_lanes(&mut || self.new_id());

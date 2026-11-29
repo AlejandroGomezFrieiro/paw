@@ -165,7 +165,7 @@ impl Default for Project {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(from = "record::PartRecord", into = "record::PartRecord")]
 pub struct Part {
-    pub id: Id,
+    id: Id,
     pub name: String,
     pub armed: bool,
     /// The part this one feeds, or `None` for the master part.
@@ -1588,7 +1588,7 @@ impl Project {
 
     pub(crate) fn device_mut(&mut self, id: Id) -> Option<&mut DeviceInst> {
         let (part, index) = self.find_device(id)?;
-        Some(Arc::make_mut(&mut self.part_mut(part)?.devices_mut()[index]))
+        Some(Arc::make_mut(self.part_mut(part)?.devices_in_place_mut().get_mut(index)?))
     }
 
     /// A clip on the timeline or off it, to change.
@@ -2191,12 +2191,12 @@ mod tests {
             ("device 5 of part 1 (Keys) is routed to part 9, which the project does not have", |t| {
                 let mut device = gain(5);
                 device.sidechain = Some(9);
-                t.devices_mut().push(Arc::new(device));
+                t.devices_mut().unwrap().push(Arc::new(device));
             }),
             ("device 5 of part 1 (Keys) is routed to part 9, which the project does not have", |t| {
                 let mut device = gain(5);
                 device.outputs.insert(2, 9);
-                t.devices_mut().push(Arc::new(device));
+                t.devices_mut().unwrap().push(Arc::new(device));
             }),
         ];
         for (want, break_it) in cases {

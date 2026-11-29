@@ -44,7 +44,7 @@ impl Session {
                 bail!("no part with id {id}");
             }
             for part in project.parts.iter_mut() {
-                let wanted = part.id == id;
+                let wanted = part.id() == id;
                 if part.solo() != wanted {
                     Arc::make_mut(part).set_solo(wanted);
                 }

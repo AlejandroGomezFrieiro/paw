@@ -328,7 +328,7 @@ impl Session {
         }
         let part = Arc::make_mut(part);
         for (at, ids) in found {
-            Arc::make_mut(&mut part.devices_mut()[at]).param_ids = ids;
+            Arc::make_mut(&mut part.devices_in_place_mut()[at]).param_ids = ids;
         }
     }
 
@@ -507,7 +507,7 @@ mod tests {
         let file = dir.join("song.json");
         std::fs::write(&file, text.to_string()).unwrap();
         let fields = |session: &Session| {
-            let read = session.doc.project.parts.iter().find(|p| p.id == part).unwrap();
+            let read = session.doc.project.parts.iter().find(|p| p.id() == part).unwrap();
             (read.kind.as_ref().map(ToString::to_string), read.parent, read.meta.len())
         };
         let markings = |session: &Session| {

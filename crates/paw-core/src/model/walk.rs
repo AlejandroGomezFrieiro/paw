@@ -166,7 +166,7 @@ fn vcas_ref(meta: &Map<String, Value>, f: &mut impl FnMut(IdField, &Id)) {
     }
 }
 
-fn chain_mut(chain: &mut Option<Arc<Chain>>, f: &mut impl FnMut(IdField, &mut Id)) {
+fn chain_mut(chain: Option<&mut Arc<Chain>>, f: &mut impl FnMut(IdField, &mut Id)) {
     let Some(chain) = chain else { return };
     let chain = Arc::make_mut(chain);
     chain.map_ids(&mut |node| {
@@ -237,7 +237,7 @@ impl Part {
     /// own.
     pub(crate) fn ids_mut(&mut self, f: &mut impl FnMut(IdField, &mut Id)) {
         let was = self.id;
-        walk_part!(&mut *self, f, by_mut, arc_mut, iter_mut, as_mut, values_mut, raw_mut, vcas_mut, chain_mut, devices_mut, chain_mut);
+        walk_part!(&mut *self, f, by_mut, arc_mut, iter_mut, as_mut, values_mut, raw_mut, vcas_mut, chain_mut, devices_in_place_mut, chain_in_place_mut);
         self.follow_id(was);
     }
 
@@ -364,8 +364,8 @@ pub(crate) mod tests {
         part.sends.push(Send { target: 104, level: 0.0, pre: false });
         part.sends.push(Send { target: 106, level: 0.0, pre: false });
         part.meta.insert("vcas".into(), json!([105, 107]));
-        part.devices_mut().push(device(110, 111, json!({ "1": 112, "2": 108 })));
-        part.devices_mut().push(device(115, 111, json!({})));
+        part.devices_mut().unwrap().push(device(110, 111, json!({ "1": 112, "2": 108 })));
+        part.devices_mut().unwrap().push(device(115, 111, json!({})));
         let mut node = 112;
         let mut next = || {
             node += 1;
@@ -386,7 +386,7 @@ pub(crate) mod tests {
         linked.overrides.ids.insert(NodeId::new(161), rack.id);
         rack.linked = Some(linked);
         chain.root.branches[0].nodes.push(Node::Split(Box::new(rack)));
-        *part.chain_mut() = Some(Arc::new(chain));
+        *part.chain_mut().unwrap() = Some(Arc::new(chain));
         for (id, target) in [
             (120, Target::Param { device: 110, param: "gain".into() }),
             (121, Target::State { device: 115 }),

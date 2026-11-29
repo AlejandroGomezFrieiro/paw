@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::model::graph::{Arrow, End, PortRef, Wire};
 use crate::model::nest::tests::{add_nest, nest_clip, song};
-use crate::model::{DeviceInst, Send};
+use crate::model::{AutoMode, DeviceInst, Send};
 use super::reference;
 
 /// One entry of a schedule, by the ids of the parts and devices.
@@ -54,7 +54,7 @@ pub(super) fn agrees(project: &Project, graph: &ProjectGraph) -> Result<(), Stri
     let skip = |id: Id| project.part(id).is_some_and(|t| reference::is_vca(t));
     let placed = crate::sync::nests::Placed::of(project);
     let old = reference::entries(&reference::routing_of(project, &placed), &skip);
-    let parts = project.all_parts().filter(|t| !skip(t.id) && t.id != MASTER_ID).count();
+    let parts = project.all_parts().filter(|t| !skip(t.id()) && t.id() != MASTER_ID).count();
     if old.len() != parts {
         return Err(format!("today's schedule has {} entries for {parts} parts", old.len()));
     }
@@ -64,10 +64,10 @@ pub(super) fn agrees(project: &Project, graph: &ProjectGraph) -> Result<(), Stri
     }
     let old_mix: BTreeMap<Id, (f32, f64, bool, bool)> = reference::faders(project).into_iter().collect();
     let mut new_mix = BTreeMap::new();
-    for part in project.all_parts().filter(|t| !skip(t.id)) {
-        let mix = graph.head_of(part.id).and_then(|head| graph.mix().get(&head));
+    for part in project.all_parts().filter(|t| !skip(t.id())) {
+        let mix = graph.head_of(part.id()).and_then(|head| graph.mix().get(&head));
         if let Some(m) = mix {
-            new_mix.insert(part.id, (db_to_gain(m.gain_db), m.pan, m.mute, m.quiet));
+            new_mix.insert(part.id(), (db_to_gain(m.gain_db), m.pan, m.mute, m.quiet));
         }
     }
     if old_mix != new_mix {
@@ -77,7 +77,12 @@ pub(super) fn agrees(project: &Project, graph: &ProjectGraph) -> Result<(), Stri
 }
 
 fn part(id: Id, name: &str) -> Part {
-    Part { name: name.into(), ..Part::new(id) }
+    with(Part::new(id), |p| p.name = name.into())
+}
+
+fn with(mut part: Part, change: impl FnOnce(&mut Part)) -> Part {
+    change(&mut part);
+    part
 }
 
 fn meta(value: Value) -> serde_json::Map<String, Value> {
@@ -91,10 +96,10 @@ fn big_song() -> Project {
     let mut parts = Vec::new();
     for g in 0..20u64 {
         let group = 1000 + g;
-        parts.push(Part { meta: meta(json!({ "group_head": true })), ..part(group, "Group") });
+        parts.push(with(part(group, "Group"), |p| p.meta = meta(json!({ "group_head": true }))));
         for m in 0..8u64 {
             let id = group * 10 + m;
-            let mut member = Part { parent: Some(group), output: Some(group), ..part(id, "Member").with_volume(-3.0) };
+            let mut member = with(part(id, "Member").with_volume(-3.0), |p| { p.parent = Some(group); p.output = Some(group); });
             if m == 0 {
                 member.sends.push(Send { target: 3000 + g % 10, level: -9.0, pre: g % 2 == 0 });
             }
@@ -105,7 +110,7 @@ fn big_song() -> Project {
         }
     }
     parts.extend((0..10).map(|r| part(3000 + r, "Return")));
-    parts.extend((0..10).map(|v| Part { meta: meta(json!({ "vca": true })), ..part(4000 + v, "VCA") }));
+    parts.extend((0..10).map(|v| with(part(4000 + v, "VCA"), |p| p.meta = meta(json!({ "vca": true })))));
     project(parts)
 }
 
@@ -209,7 +214,7 @@ fn a_side_chain_and_a_further_output_are_edges_of_the_strips_of_their_devices() 
 fn graph_text(graph: &ProjectGraph) -> String {
     use std::fmt::Write as _;
     let name = |node: NodeId| match graph.part_of(node).and_then(|id| graph.part(id)) {
-        Some(part) if graph.head_of(part.id) == Some(node) => part.name.clone(),
+        Some(part) if graph.head_of(part.id()) == Some(node) => part.name.clone(),
         _ => format!("#{}", node.get() & 0xfff),
     };
     let mut out = String::from("order\n");
@@ -236,6 +241,13 @@ fn graph_text(graph: &ProjectGraph) -> String {
         let flags = [(mix.mute, " mute"), (mix.quiet, " quiet")].iter().filter(|(on, _)| *on).map(|(_, f)| *f).collect::<String>();
         let _ = writeln!(out, "  {} {} dB pan {}{flags}", name(*node), mix.gain_db, mix.pan);
     }
+    out.push_str("inserts\n");
+    for piece in graph.pieces.values() {
+        let Some(strip) = piece.graph.head_node().and_then(|node| node.body.strip()) else { continue };
+        let devices = strip.inserts.devices.iter().map(|d| format!(" {} {}", d.kind, d.id)).collect::<String>();
+        let chain = if strip.inserts.chain.is_some() { " chain" } else { "" };
+        let _ = writeln!(out, "  {}{devices}{chain} automation {:?}", piece.part.name, strip.automation);
+    }
     out
 }
 
@@ -248,13 +260,13 @@ fn a_song_with_a_group_a_vca_a_return_a_key_and_a_solo_composes_the_graph_of_the
         Arc::new(d)
     };
     let p = project(vec![
-        Part { meta: meta(json!({ "group_head": true })), ..part(1, "Drums").with_volume(-2.0) },
-        Part { parent: Some(1), output: Some(1), ..part(2, "Kit").with_devices(vec![device(10, &|d| { d.outputs.insert(2, 3); })]) },
-        Part { parent: Some(1), output: Some(1), meta: meta(json!({ "vcas": [9] })), ..part(3, "Toms") },
-        Part { sends: vec![Send { target: 5, level: -12.0, pre: true }], meta: meta(json!({ "vcas": [9] })), ..part(4, "Bass").with_volume(-1.0) },
+        with(part(1, "Drums").with_volume(-2.0), |p| p.meta = meta(json!({ "group_head": true }))),
+        with(part(2, "Kit").with_devices(vec![device(10, &|d| { d.outputs.insert(2, 3); })]), |p| { p.parent = Some(1); p.output = Some(1); }),
+        with(part(3, "Toms"), |p| { p.parent = Some(1); p.output = Some(1); p.meta = meta(json!({ "vcas": [9] })); }),
+        with(part(4, "Bass").with_volume(-1.0), |p| { p.sends = vec![Send { target: 5, level: -12.0, pre: true }]; p.meta = meta(json!({ "vcas": [9] })); }),
         part(5, "Reverb"),
-        part(6, "Pad").with_devices(vec![device(20, &|d| d.sidechain = Some(2))]).with_solo(true),
-        Part { meta: meta(json!({ "vca": true })), ..part(9, "Low").with_volume(-6.0).with_mute(false) },
+        part(6, "Pad").with_devices(vec![device(20, &|d| d.sidechain = Some(2))]).with_solo(true).with_automation(AutoMode::Touch),
+        with(part(9, "Low").with_volume(-6.0).with_mute(false), |p| p.meta = meta(json!({ "vca": true }))),
     ]);
     let graph = compose(&p, None);
     assert_eq!(agrees(&p, &graph), Ok(()));

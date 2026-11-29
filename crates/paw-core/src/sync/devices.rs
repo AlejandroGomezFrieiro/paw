@@ -44,7 +44,7 @@ impl Domain for Removed {
         let looked = graph.changed().iter().copied().chain(turn.gone_parts());
         let mut gone: Vec<(Id, Id)> = looked
             .filter_map(|id| turn.old_parts.get(&id))
-            .flat_map(|t| t.devices().iter().map(move |d| (d.id, t.id)))
+            .flat_map(|t| t.devices().iter().map(move |d| (d.id, t.id())))
             .filter(|(id, _)| !new_devices.contains(id))
             .collect();
         gone.sort_unstable();
@@ -66,7 +66,7 @@ impl Domain for Removed {
         let mut parts: HashSet<Id> = std::mem::take(&mut turn.map.deliver);
         parts.extend(turn.told.looked.iter().copied());
         if turn.told.retimed {
-            parts.extend(turn.new.all_parts().map(|t| t.id));
+            parts.extend(turn.new.all_parts().map(|t| t.id()));
         }
         deliver_clips(turn.new, &parts, turn.ctx);
     }
@@ -81,7 +81,7 @@ fn deliver_clips(project: &Project, parts: &HashSet<Id>, ctx: &mut SyncCtx) {
         return;
     }
     let by_id: HashMap<Id, &Part> =
-        project.all_parts().filter(|t| parts.contains(&t.id)).map(|t| (t.id, &**t)).collect();
+        project.all_parts().filter(|t| parts.contains(&t.id())).map(|t| (t.id(), &**t)).collect();
     for part in by_id.values() {
         for device in part.devices() {
             let Some(live) = ctx.live.get_mut(&device.id) else { continue };
@@ -170,7 +170,7 @@ pub(crate) fn clips_json(project: &Project, part: &Part) -> Value {
         .map(|s| json!({ "beat": s.beat, "num": s.num, "den": s.den }))
         .collect();
     json!({
-        "part": { "id": part.id, "name": part.name },
+        "part": { "id": part.id(), "name": part.name },
         "clips": clips,
         "tempo": tempo,
         "signatures": signatures,

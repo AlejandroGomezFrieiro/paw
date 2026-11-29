@@ -19,7 +19,7 @@ impl Domain for Items {
         if !clips && !lanes {
             return;
         }
-        let new_parts: PartIndex = turn.new.all_parts().map(|t| (t.id, t)).collect();
+        let new_parts: PartIndex = turn.new.all_parts().map(|t| (t.id(), t)).collect();
         let old_parts = &turn.old_parts;
         let touched = |id: Id| match (old_parts.get(&id), new_parts.get(&id)) {
             (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
@@ -75,8 +75,8 @@ fn item_events<T>(
 ) {
     let changed: Vec<(&Arc<Part>, Option<&&Arc<Part>>)> = new
         .values()
-        .filter(|t| touched(t.id))
-        .map(|t| (*t, old.get(&t.id)))
+        .filter(|t| touched(t.id()))
+        .map(|t| (*t, old.get(&t.id())))
         .collect();
     // Each changed part against itself as it was: items in the same place
     // are found at once, and only what is left over (added, removed, or
@@ -93,15 +93,15 @@ fn item_events<T>(
                 Some(k) => {
                     matched[k] = true;
                     if !Arc::ptr_eq(before[k], item) {
-                        emit(changed_event(Item { id, part: Some(t.id), stamp }));
+                        emit(changed_event(Item { id, part: Some(t.id()), stamp }));
                     }
                 }
-                None => added.push((id, t.id, stamp)),
+                None => added.push((id, t.id(), stamp)),
             }
         }
         for (k, _) in matched.iter().enumerate().filter(|(_, m)| !**m) {
             let (id, stamp) = id_of(before[k]);
-            removed.push((id, (t.id, stamp)));
+            removed.push((id, (t.id(), stamp)));
         }
     }
     // Parts that are gone take their items with them.

@@ -25,7 +25,8 @@ fn song() -> Project {
         head.meta.insert("group_head".into(), json!(true));
         parts.push(head);
         for m in 0..8u64 {
-            let mut strip = Part { parent: Some(bus), output: Some(bus), ..Part::new(bus * 10 + m) };
+            let mut strip = Part::new(bus * 10 + m);
+            (strip.parent, strip.output) = (Some(bus), Some(bus));
             match m {
                 0 => strip.sends.push(Send { target: 3000 + g % 10, level: -9.0, pre: false }),
                 1 => {
@@ -261,7 +262,7 @@ fn a_lane_with_two_takes_plays_only_the_take_that_plays() {
 #[test]
 fn a_part_deleted_removes_its_slot_and_sends_one_schedule() {
     let mut rig = Rig::new();
-    let w = rig.edit(|p| p.parts.retain(|t| t.id != 10_006));
+    let w = rig.edit(|p| p.parts.retain(|t| t.id() != 10_006));
     assert_eq!(w.mix, 0);
     assert_eq!(w.others, BTreeMap::from([("remove part", 1), ("schedule", 1)]));
     assert_eq!(rig.map.ledger.parts.len(), 190);
@@ -272,7 +273,7 @@ fn a_strip_that_becomes_a_vca_gives_back_its_slot_and_the_slots_of_its_devices()
     let mut rig = Rig::new();
     let synth: crate::model::DeviceInst =
         serde_json::from_value(json!({ "id": 77, "kind": "synth", "bypass": false, "params": {} })).unwrap();
-    let w = rig.edit(|p| part(p, 10_007).devices_mut().push(Arc::new(synth)));
+    let w = rig.edit(|p| part(p, 10_007).devices_mut().unwrap().push(Arc::new(synth)));
     assert_eq!(w.others.get("insert device"), Some(&1));
     let devices = rig.map.ledger.devices.len();
 
