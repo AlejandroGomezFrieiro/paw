@@ -4,7 +4,7 @@ title: Vocal editor and notation open in place, as the piano roll
 status: In Progress
 assignee: []
 created_date: '2026-11-29T15:41:00Z'
-updated_date: '2026-11-29T23:30:00Z'
+updated_date: '2026-11-29T23:32:00Z'
 labels:
   - agent:worker
   - ux
@@ -47,4 +47,6 @@ Follow-up of TASK-422: the piano roll opens in place through paw.ui.edit (ADR 00
 2026-11-30: a worker builds it on branch task-441-editors-open-in-place. Criteria given in the brief: the vocal editor and the notation view open in place by default and in a split with the option, real-key tests, docs updated.
 
 2026-11-30 report: done; both views call paw.ui.edit; roll_open keeps its name and its docs name all four editors; real-key tests in both extensions; options.md, the notation README and reference, the utau README updated. The notation GIFs still show the old split. A review runs.
+
+2026-11-30 review: merge, no hard findings (moving the score and parts commands is right: they show one notation view). Before the merge: one options.md sentence, and the notation and utau GIFs made again. The worker does both.
 <!-- SECTION:NOTES:END -->
