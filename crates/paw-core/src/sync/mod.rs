@@ -44,7 +44,7 @@ use paw_engine::{ClipSet, Controller, Msg, ParamInfo, Registry, PartRt, PartSlot
 use paw_types::midi_form::Form;
 
 pub use self::audio::AudioCache;
-pub(crate) use self::audio::{Ask, PlayedKey};
+pub(crate) use self::audio::{Ask, Correction, PlayedKey};
 pub(crate) use self::decode::{Decode, Decoded};
 #[cfg(test)]
 pub(crate) use self::decode::an_mp3_with_no_length;

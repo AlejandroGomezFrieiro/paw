@@ -72,8 +72,10 @@ paw decodes a sound file on a thread of its own when the file has more than 8 me
 
 - Until the decode ends, a clip of the file plays silence and shows a flat waveform.
 - When the decode ends, paw builds the clip again, and the clip plays and draws its file.
-- A clip that you add before the decode ends takes its length from the header of the file. When the header gives no length, paw guesses the length from the size of the file. If the decode finds another length, paw corrects each clip that plays to the end of the file. The correction is part of the last undo step, which is most often the step that added the clip.
-- A render waits for the decodes at its own sample rate, so it is the same to the bit.
+- A clip that you add before the decode ends takes its length from the header of the file. When the header gives no length, paw guesses the length from the size of the file.
+- If the decode finds a length that differs by more than 10 ms, paw corrects each clip that still has the length it took, and says so: `stream.mp3: length set from the decoded file (was 0:01.0, now 0:00.2)`. A clip that you trimmed or looped before the decode ended keeps its length.
+- The correction is part of the undo step that added the clip, when that is the last step. Otherwise it is an undo step of its own, "set the length of" the clip "from its decoded file". While an undo group is open, the correction waits until the group closes.
+- A render waits for the decodes at its own sample rate, so it is the same to the bit, and it plays each clip with the length that the decode found.
 
 paw decodes a shorter file at once, when a clip first needs it.
 

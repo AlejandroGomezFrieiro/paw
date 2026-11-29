@@ -668,6 +668,35 @@ test("a render at another rate than the engine's, while a long file is decoded, 
   eq(peak > 0.4, true, "the render plays the file, not silence: peak " .. peak)
 end)
 
+--- The MP3 fixture without the frame that tells its length, at `path`:
+--- a file whose header gives no length.
+local function mp3_with_no_length(path)
+  local bytes = T.read_file("tests/fixtures/tone-stereo-44k.mp3")
+  local info = assert(bytes:find("Info", 1, true), "a frame that tells the length")
+  local frame, at = nil, 1
+  while true do
+    local found = bytes:find("\255\251", at, true)
+    if not found or found > info then break end
+    frame, at = found, found + 1
+  end
+  local next = assert(bytes:find("\255\251", info, true))
+  T.write_file(path, bytes:sub(1, frame - 1) .. bytes:sub(next))
+  return path
+end
+
+test("a render while a file with no length in its header is decoded has the file's true length", function()
+  fresh()
+  local path = mp3_with_no_length(T.scratch .. "/stream.mp3")
+  T.keys(":import " .. path .. "<CR>")
+  local during = T.render({ tail = 0, bits = 16 }).seconds
+  T.settle()
+  local after = T.render({ tail = 0, bits = 16 }).seconds
+  eq(during < 0.9, true, "not the guessed second: " .. during)
+  T.near(during, after, 1e-3, "the length that the decode found")
+  local said = paw.ui.messages[#paw.ui.messages].text
+  eq(said:find("stream.mp3: length set from the decoded file (was 0:01.0, now 0:00.", 1, true), 1, said)
+end)
+
 test("a long clip deleted while its file is decoded, then brought back by undo, plays its file", function()
   fresh()
   local path = long_wav("undo.wav")

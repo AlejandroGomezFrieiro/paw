@@ -75,6 +75,7 @@ impl Session {
         if self.doc.checkpoint(self.now, history::now()) {
             self.trim_audio_now_and_then();
         }
+        self.correct_lengths();
     }
 
     /// Make every clip that refers to a file outside the project the

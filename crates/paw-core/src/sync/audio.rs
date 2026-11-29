@@ -71,7 +71,12 @@ impl Default for Apart {
     }
 }
 
-/// A file whose decode found another length than the one told of it.
+/// How far in seconds the length a decode finds may be from the length
+/// told before it, and the told length kept.
+const CORRECTED_PAST: f64 = 0.010;
+
+/// A file whose decode found another length than the one told of it, by
+/// more than [`CORRECTED_PAST`].
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Correction {
     pub file: PathBuf,
@@ -280,7 +285,7 @@ impl AudioCache {
     fn keep_decoded(&mut self, (path, rate): &DecodeKey, decoded: Decoded) {
         let Decoded { file, playing, summary } = decoded;
         if let Some(told) = self.told.remove(path)
-            && (told - file.seconds()).abs() * file.sample_rate as f64 >= 1.0
+            && (told - file.seconds()).abs() > CORRECTED_PAST
         {
             self.corrections.push(Correction { file: path.clone(), told, seconds: file.seconds() });
         }
@@ -394,6 +399,7 @@ impl AudioCache {
         self.decodes.retain(|(file, _)| file != path);
         self.long.remove(path);
         self.told.remove(path);
+        self.corrections.retain(|c| c.file != path);
     }
 
     /// What a stretched or shifted clip plays, if its bake has started (as

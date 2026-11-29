@@ -720,7 +720,8 @@ impl Session {
     /// Take in the decodes of long files that ended, and start those asked
     /// for. The clips that play a file decoded, or that could not be, are
     /// built again: they played silence meanwhile. A clip that took a
-    /// length the decode found wrong is corrected first. Gives true when a
+    /// length the decode found wrong is corrected at the end of the turn
+    /// ([`correct_lengths`](Self::correct_lengths)). Gives true when a
     /// decode ended.
     fn poll_decodes(&mut self) -> bool {
         if self.audio.decodes.is_empty() {
@@ -731,7 +732,6 @@ impl Session {
         if files.is_empty() {
             return false;
         }
-        self.correct_lengths();
         super::editing::build_again(&mut self.synced, |c| sound_file(c).is_some_and(|f| files.contains(&f)));
         build_frozen_again(&mut self.synced, |part| crate::freeze::frozen_file(part).is_some_and(|f| files.contains(&f)));
         self.doc.dirty = true;
@@ -739,39 +739,33 @@ impl Session {
         true
     }
 
-    /// Give each clip that plays a file to its end, with the length told
-    /// before the file's decode ended (`AudioCache::length`), the length
-    /// that the decode found: a header that told too much would leave
-    /// silence at its end, and one that told too little would cut it. The
-    /// correction joins the undo step before it when nothing hangs on that
-    /// step (the clip's import, most often), and is a step of its own when
-    /// something does.
-    fn correct_lengths(&mut self) {
-        let corrections = std::mem::take(&mut self.audio.corrections);
-        if corrections.is_empty() {
+    /// Give each clip that plays a file to the end the file was told to
+    /// have before its decode ended (`AudioCache::length`) the length that
+    /// the decode found: a header that told too much would leave silence at
+    /// the clip's end, and one that told too little would cut it. A clip
+    /// trimmed or looped since keeps its length. Called when a turn's undo
+    /// step is closed; while an undo group or a trial is open, the
+    /// correction waits for a later turn, so that it closes no open edit.
+    /// The correction joins the current undo step when that step added
+    /// every clip it corrects, and is a step of its own, named, when not.
+    /// Each file corrected says so.
+    pub(super) fn correct_lengths(&mut self) {
+        if self.audio.corrections.is_empty()
+            || self.audition.trial.is_some()
+            || self.doc.undo.group.is_some()
+            || self.doc.undo.touched
+        {
             return;
         }
-        let map = self.doc.project.tempo_map().clone();
-        let fixes: Vec<(Id, f64)> = self
-            .doc
-            .project
-            .all_parts()
-            .flat_map(|part| part.clips.iter().chain(&part.cues))
-            .filter_map(|clip| {
-                let ClipContent::Audio { file, .. } = &clip.content else { return None };
-                let fix = corrections.iter().find(|c| c.file == *file)?;
-                let told = super::clips::beats_to_end(clip, &map, fix.told)?;
-                if (clip.length - told).abs() >= 1e-6 {
-                    return None;
-                }
-                Some((clip.id, super::clips::beats_to_end(clip, &map, fix.seconds)?))
-            })
-            .collect();
+        let corrections = std::mem::take(&mut self.audio.corrections);
+        let fixes = length_fixes(&self.doc.project, &corrections);
         if fixes.is_empty() {
             return;
         }
-        self.checkpoint();
-        let before = self.doc.undo.history.current();
+        let history = &self.doc.undo.history;
+        let current = history.current();
+        let before = history.get(current).and_then(|state| state.parent).and_then(|parent| history.get(parent));
+        let added_here = before.is_some_and(|before| fixes.iter().all(|(id, _)| before.snapshot.clip(*id).is_none()));
         let fixed = self.doc.edit(|p| {
             for (id, length) in &fixes {
                 p.clip_mut(*id).context("the clip went away")?.length = *length;
@@ -782,8 +776,22 @@ impl Session {
             self.doc.warnings.push(format!("{err:#}"));
             return;
         }
-        self.doc.undo_join(before);
-        self.checkpoint();
+        if !(added_here && self.doc.undo_join(current)) {
+            let names: Vec<String> = fixes
+                .iter()
+                .filter_map(|(id, _)| self.doc.project.clip(*id).map(|c| c.name.clone()))
+                .collect();
+            self.doc.undo_label(Some(format!("set the length of {} from its decoded file", names.join(", "))));
+        }
+        for fix in corrections.iter().filter(|c| fixes.iter().any(|(id, _)| plays(&self.doc.project, *id, &c.file))) {
+            let name = fix.file.file_name().unwrap_or(fix.file.as_os_str()).to_string_lossy();
+            self.doc.warnings.push(format!(
+                "{name}: length set from the decoded file (was {}, now {})",
+                minutes(fix.told),
+                minutes(fix.seconds)
+            ));
+        }
+        self.doc.checkpoint(self.now, crate::history::now());
     }
 
     /// Wait up to `limit` until each sound file that `project` plays at
@@ -1045,6 +1053,38 @@ fn sound_file(clip: &Clip) -> Option<std::path::PathBuf> {
     }
 }
 
+/// The clips of `project` that play a file to the end told of it in one of
+/// `corrections`, with the length in beats that they take to play it to
+/// the end its decode found.
+pub(super) fn length_fixes(project: &Project, corrections: &[crate::sync::Correction]) -> Vec<(Id, f64)> {
+    let map = project.tempo_map();
+    project
+        .all_parts()
+        .flat_map(|part| part.clips.iter().chain(&part.cues))
+        .filter_map(|clip| {
+            let ClipContent::Audio { file, .. } = &clip.content else { return None };
+            let fix = corrections.iter().find(|c| c.file == *file)?;
+            let told = super::clips::beats_to_end(clip, map, fix.told)?;
+            if (clip.length - told).abs() >= 1e-6 {
+                return None;
+            }
+            Some((clip.id, super::clips::beats_to_end(clip, map, fix.seconds)?))
+        })
+        .collect()
+}
+
+/// Whether the clip `id` of `project` plays the sound file `file`.
+fn plays(project: &Project, id: Id, file: &std::path::Path) -> bool {
+    project.clip(id).is_some_and(|clip| matches!(&clip.content, ClipContent::Audio { file: f, .. } if f == file))
+}
+
+/// Seconds as minutes and seconds to a tenth: `2:10.0`.
+fn minutes(seconds: f64) -> String {
+    let tenths = (seconds.max(0.0) * 10.0).round();
+    let minutes = (tenths / 600.0).floor();
+    format!("{minutes}:{:04.1}", (tenths - minutes * 600.0) / 10.0)
+}
+
 /// Make the engine build again each part of `synced` that `frozen` takes,
 /// as `editing::build_again` does a clip: a frozen part plays its file in
 /// place of its clips, and is built again when one of them differs.
@@ -1112,26 +1152,88 @@ mod tests {
     #[test]
     fn a_clip_of_a_file_with_no_length_in_its_header_takes_the_decoded_length_in_the_undo_step_that_added_it() {
         let dir = tempfile::tempdir().unwrap();
-        let mp3 = dir.path().join("stream.mp3");
-        crate::sync::an_mp3_with_no_length(&mp3);
-        let waiter = Waiter::new().unwrap();
-        let mut session = decoding_apart(&waiter);
+        let (mut session, waiter, mp3) = with_an_mp3_with_no_length(dir.path());
         let id = clip_of(&mut session, &mp3);
         let guessed = session.doc.project.clip(id).unwrap().length;
         let step = session.doc.undo.history.current();
+        end_the_decode(&mut session, &waiter);
+        session.checkpoint();
+        let length = session.doc.project.clip(id).unwrap().length;
+        assert!(length < guessed, "the guess was too long");
+        assert!((length - decoded_beats(&mut session, id, &mp3)).abs() < 1e-9, "the decoded length");
+        assert_eq!(session.doc.undo.history.current(), step, "no undo step of its own");
+        let said = session.doc.warnings.last().cloned().unwrap_or_default();
+        assert!(said.starts_with("stream.mp3: length set from the decoded file (was 0:01.0, now 0:00."), "{said}");
+        assert!(session.undo());
+        assert!(session.doc.project.clip(id).is_none(), "one undo takes the clip away");
+    }
+
+    #[test]
+    fn a_correction_after_another_edit_is_a_named_step_that_undoes_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut session, waiter, mp3) = with_an_mp3_with_no_length(dir.path());
+        let id = clip_of(&mut session, &mp3);
+        let guessed = session.doc.project.clip(id).unwrap().length;
+        let other = session.doc.part_add(PartOpts::default()).unwrap();
+        session.checkpoint();
+        let edited = session.doc.undo.history.current();
+        end_the_decode(&mut session, &waiter);
+        session.checkpoint();
+        let step = session.doc.undo.history.current();
+        assert_ne!(step, edited, "a step of its own");
+        let label = session.doc.undo.history.get(step).unwrap().label.clone().unwrap_or_default();
+        assert!(label.starts_with("set the length of ") && label.ends_with(" from its decoded file"), "{label}");
+        let decoded = decoded_beats(&mut session, id, &mp3);
+        session.doc.part_add(PartOpts::default()).unwrap();
+        session.checkpoint();
+        assert!(session.undo());
+        assert!((session.doc.project.clip(id).unwrap().length - decoded).abs() < 1e-9, "an edit after it undoes and the length stays");
+        assert!(session.undo());
+        assert!((session.doc.project.clip(id).unwrap().length - guessed).abs() < 1e-9, "the correction undoes alone");
+        assert!(session.doc.project.part(other).is_some(), "and leaves the other edit");
+    }
+
+    #[test]
+    fn a_correction_waits_while_an_undo_group_is_open_and_closes_none_of_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut session, waiter, mp3) = with_an_mp3_with_no_length(dir.path());
+        let id = clip_of(&mut session, &mp3);
+        let guessed = session.doc.project.clip(id).unwrap().length;
+        let group = session.doc.undo_group_open().unwrap();
+        session.doc.part_add(PartOpts::default()).unwrap();
+        session.checkpoint();
+        end_the_decode(&mut session, &waiter);
+        session.checkpoint();
+        assert!(session.doc.undo.group.is_some(), "the group stays open");
+        assert!((session.doc.project.clip(id).unwrap().length - guessed).abs() < 1e-9, "the correction waits");
+        session.doc.undo_group_close(group);
+        session.checkpoint();
+        assert!((session.doc.project.clip(id).unwrap().length - decoded_beats(&mut session, id, &mp3)).abs() < 1e-9, "then it is made");
+    }
+
+    /// A session that decodes apart, and an MP3 file in `dir` whose header
+    /// gives no length.
+    fn with_an_mp3_with_no_length(dir: &std::path::Path) -> (Session, Waiter, std::path::PathBuf) {
+        let mp3 = dir.join("stream.mp3");
+        crate::sync::an_mp3_with_no_length(&mp3);
+        let waiter = Waiter::new().unwrap();
+        (decoding_apart(&waiter), waiter, mp3)
+    }
+
+    /// Start the decode that `session` asked for, wait for its end, and
+    /// take it in.
+    fn end_the_decode(session: &mut Session, waiter: &Waiter) {
         session.poll_bakes();
         assert!(session.audio.decodes.making_any(|_| true), "a decode runs, whose end rings");
         waiter.wait(None).unwrap();
         session.poll_bakes();
-        assert!(session.doc.project.clip(id).unwrap().length < guessed, "the guess was too long");
-        let seconds = session.audio.length(&mp3).unwrap();
+    }
+
+    /// The beats that the clip `id` takes to play `file` to its decoded end.
+    fn decoded_beats(session: &mut Session, id: Id, file: &std::path::Path) -> f64 {
+        let seconds = session.audio.length(file).unwrap();
         let map = session.doc.project.tempo_map().clone();
-        let clip = session.doc.project.clip(id).unwrap();
-        let decoded = super::super::clips::beats_to_end(clip, &map, seconds).unwrap();
-        assert!((clip.length - decoded).abs() < 1e-9, "the decoded length: {} and {decoded}", clip.length);
-        assert_eq!(session.doc.undo.history.current(), step, "no undo step of its own");
-        assert!(session.undo());
-        assert!(session.doc.project.clip(id).is_none(), "one undo takes the clip away");
+        super::super::clips::beats_to_end(session.doc.project.clip(id).unwrap(), &map, seconds).unwrap()
     }
 
     fn clip(fields: serde_json::Value) -> Clip {
