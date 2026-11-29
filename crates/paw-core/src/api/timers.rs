@@ -99,6 +99,14 @@ pub(crate) struct Pending {
 }
 
 impl Shared {
+    /// The missed wakes counted, and one more while a suspect has still
+    /// no ring in the bits: a suspect that the next turn has not judged
+    /// yet counts as missed, so a loop that ends has no hidden one.
+    pub(crate) fn missed_wakes_now(&self) -> u64 {
+        let unrung = self.suspected.get() & !self.waiter.doorbell().peek();
+        self.missed_wakes.get() + u64::from(!unrung.is_empty())
+    }
+
     /// The work that is not done yet.
     pub(crate) fn pending(&self, lua: &Lua) -> Pending {
         let now = self.clock.now();
@@ -145,7 +153,7 @@ impl Shared {
             helpers_busy,
             plugins_busy,
             plugins_owe,
-            missed_wakes: self.missed_wakes.get(),
+            missed_wakes: self.missed_wakes_now(),
         }
     }
 }
