@@ -778,7 +778,7 @@ local function bar_break(kind)
   local layout = view:layout()
   if not layout or view:readonly() then return end
   -- In a part, its own breaks: the score's stay as they are.
-  if view.parts and view.parts.kind == "part" then return paw.cmd(kind == "break" and "part.break" or "part.join") end
+  if view.parts and view.parts.kind == "part" then return paw.cmd(kind == "break" and "staff.break" or "staff.join") end
   local _, index = view:measure_at(view.beat, layout)
   if not index or index <= 1 then return paw.notify("the first bar starts the first system", "warn") end
   local now

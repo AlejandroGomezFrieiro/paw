@@ -322,7 +322,7 @@ for _, case in ipairs({
       local view, clips = quartet()
       local clip = clips["Clarinet"]
       view:activate(clip.id)
-      paw.commands.exec("part.transpose " .. key)
+      paw.commands.exec("staff.transpose " .. key)
       paw.commands.exec("part Clarinet")
       api.undo_checkpoint()
       eq(active(view), "Clarinet", "the shown part is the one edited")
@@ -354,7 +354,7 @@ for _, case in ipairs({
       eq(table.concat(written, " "), "C D E F", "written in the part as typed")
       keys("u")
       eq(#clip:notes(), 12, "one undo takes the letters back")
-      paw.commands.exec("part.transpose off")
+      paw.commands.exec("staff.transpose off")
     end
   )
 end
@@ -376,7 +376,7 @@ test(
     end
     f2:set_notes(notes)
     api.undo_checkpoint()
-    paw.commands.exec("part.condense on")
+    paw.commands.exec("staff.condense on")
     api.undo_checkpoint()
     local F = view:frame()
     eq(#F.layout.staves, 5, "the flutes share a staff")
@@ -402,7 +402,7 @@ test(
     view:set(42, 12)
     keys("x")
     eq(count(clips["Flute 1"]) .. " " .. count(clips["Flute 2"]), "15 16", "an edit there is the first player's alone")
-    paw.commands.exec("part.condense off")
+    paw.commands.exec("staff.condense off")
   end
 )
 
