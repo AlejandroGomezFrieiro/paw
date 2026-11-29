@@ -655,9 +655,11 @@ function paw.Clip:notes(range) end
 function paw.Clip:part() end
 
 --- The waveform of an audio clip: `n` { min, max, rms } entries. Each entry
---- covers an equal part of the sound of the clip, scaled by its gain. It
---- gives how far the wave goes each way (-1 to 1) and how loud it is there.
---- paw keeps the result, so the code that draws can ask for it each frame.
+--- is the sound that starts in an equal stretch of the clip's beats, as it
+--- plays (stretched, and repeated as a looped clip repeats), scaled by its
+--- gain. It gives how far the wave goes each way (-1 to 1) and how loud it
+--- is there. paw keeps the result, so the code that draws can ask for it
+--- each frame.
 ---@param n any
 function paw.Clip:peaks(n) end
 
@@ -3009,9 +3011,14 @@ function paw.draw.wave_reach(a) end
 --- "flip" is for cells whose upper part is the wave. Such a cell is an
 --- eighth block in reverse video, because blocks only grow from the bottom.
 --- "clip" is for a column that reaches full scale, and `clipflip` for both.
+--- With `halves`, `peaks` has two pairs for each column, its left and right
+--- half. A column whose sound starts in its right half, or ends in its left
+--- half, draws only that half (not in ASCII), so that a sound starts and
+--- ends to the half cell.
 ---@param peaks any
 ---@param rows any
-function paw.draw.waveform(peaks, rows) end
+---@param halves any
+function paw.draw.waveform(peaks, rows, halves) end
 
 --- Check the names of events that `paw.on` got as text. paw calls it when
 --- it has started: the runtime, the extensions and the configuration have
@@ -7695,7 +7702,8 @@ function paw.plot.wave(g, px, opts) end
 
 --- `M.wave` in cells: each column from its lowest to its highest sample in
 --- eighth blocks (`paw.draw.waveform`), a column at full scale in red.
---- `opts.peaks(n)` is asked for one a column.
+--- `opts.peaks(n)` is asked for one a half column, so that a sound starts
+--- to the half cell.
 ---@param buf any
 ---@param opts any
 function paw.plot.wave_cells(buf, opts) end
@@ -11263,7 +11271,8 @@ function paw.api.clip_notes_edit(id, edit) end
 --- `n` { min, max, rms } for the sound that an audio clip plays, each
 --- for an equal stretch of beats: from beat `from` to beat `to` of the
 --- clip (0 is its start), else all of it. A point gives the sound
---- that starts in its stretch, and silence outside the clip.
+--- that starts in its stretch, and silence outside the clip. Kept, so
+--- a view can ask for it each frame.
 ---@param id integer
 ---@param n integer
 ---@param from number?

@@ -454,9 +454,10 @@ local wave_styles: {string: string} = {flip = "ClipWaveFlip", clip = "ClipWaveCl
 
 --- `M.wave` in cells: each column from its lowest to its highest sample in
 --- eighth blocks (`paw.draw.waveform`), a column at full scale in red.
---- `opts.peaks(n)` is asked for one a column.
+--- `opts.peaks(n)` is asked for one a half column, so that a sound starts
+--- to the half cell.
 function M.wave_cells(buf: Buf, opts: WaveOptions)
-  local _, runs = paw.draw.waveform(opts.peaks(buf.width) or {}, buf.height)
+  local _, runs = paw.draw.waveform(opts.peaks(buf.width * 2) or {}, buf.height, true)
   for row, list in ipairs(runs) do
     for _, run in ipairs(list) do
       buf:text(run.column, row - 1, run.text, wave_styles[run.mark] or opts.style)

@@ -91,7 +91,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
   A handle from `Clip:shifted` leaves out each note that the shift takes below 0 or above 127. The places in the second value still count every note of the clip.
 - `paw.Clip:part()`: The part the clip is on.
-- `paw.Clip:peaks(n)`: The waveform of an audio clip: `n` { min, max, rms } entries. Each entry covers an equal part of the sound of the clip, scaled by its gain. It gives how far the wave goes each way (-1 to 1) and how loud it is there. paw keeps the result, so the code that draws can ask for it each frame.
+- `paw.Clip:peaks(n)`: The waveform of an audio clip: `n` { min, max, rms } entries. Each entry is the sound that starts in an equal stretch of the clip's beats, as it plays (stretched, and repeated as a looped clip repeats), scaled by its gain. It gives how far the wave goes each way (-1 to 1) and how loud it is there. paw keeps the result, so the code that draws can ask for it each frame.
 - `paw.Clip:remove()`: Take the clip out of its part.
 - `paw.Clip:remove_note(index)`: Remove the note at a place among the clip's notes (from 1).
 - `paw.Clip:set_controls(controls)`
@@ -695,7 +695,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.draw.use_glyphs()`: Take the glyphs `paw.opt.ascii` asks for into `paw.draw.g`.
 - `paw.draw.vmeter(buf, x, y, height, peak, hold)`: A level meter `height` cells tall, lit from the bottom, with the peak held (`hold`, linear) marked by a line over its cell.
 - `paw.draw.wave_reach(a)`: How far a sample of size `a` (0 to 1) goes up a waveform, 0 to 1. With `paw.opt.wave_scale` "linear", the size does not change, and a kick shows over a hat. With `"db"`, the scale is in decibels from -48, and quiet sounds show.
-- `paw.draw.waveform(peaks, rows)`: Peaks (`{ min, max }` pairs from -1 to 1, one for each column) as a waveform of `rows` text rows. Each column goes from its lowest to its highest sample around the middle of the rows, in eighths of a row. Returns the rows as text. It also returns, for each row, its runs `{ column, text, mark }` of cells with the same mark. The column counts from 0. The text of a run has the style of the mark, `nil` for none. "flip" is for cells whose upper part is the wave. Such a cell is an eighth block in reverse video, because blocks only grow from the bottom. "clip" is for a column that reaches full scale, and `clipflip` for both.
+- `paw.draw.waveform(peaks, rows, halves)`: Peaks (`{ min, max }` pairs from -1 to 1, one for each column) as a waveform of `rows` text rows. Each column goes from its lowest to its highest sample around the middle of the rows, in eighths of a row. Returns the rows as text. It also returns, for each row, its runs `{ column, text, mark }` of cells with the same mark. The column counts from 0. The text of a run has the style of the mark, `nil` for none. "flip" is for cells whose upper part is the wave. Such a cell is an eighth block in reverse video, because blocks only grow from the bottom. "clip" is for a column that reaches full scale, and `clipflip` for both. With `halves`, `peaks` has two pairs for each column, its left and right half. A column whose sound starts in its right half, or ends in its left half, draws only that half (not in ASCII), so that a sound starts and ends to the half cell.
 
 ## Module paw.events
 
@@ -1865,7 +1865,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   ```
 
   Heights obey `paw.opt.wave_scale`, as the cells do.
-- `paw.plot.wave_cells(buf, opts)`: `M.wave` in cells: each column from its lowest to its highest sample in eighth blocks (`paw.draw.waveform`), a column at full scale in red. `opts.peaks(n)` is asked for one a column.
+- `paw.plot.wave_cells(buf, opts)`: `M.wave` in cells: each column from its lowest to its highest sample in eighth blocks (`paw.draw.waveform`), a column at full scale in red. `opts.peaks(n)` is asked for one a half column, so that a sound starts to the half cell.
 
 ## Module paw.plugins
 
@@ -2794,7 +2794,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_note_set(id, index, fields)`
 - `paw.api.clip_notes(id, range)`: The notes of a MIDI clip, in the order of their start. With a range `{ from, to, low, high }` (beats in the clip, pitches), only the notes that sound in it. The second value is then the place of each note in the whole list.
 - `paw.api.clip_notes_edit(id, edit)`: Several at once, as one edit: `{ set = { { index = 3, start = 1 } }, remove = { 5, 6 }, add = { note, ... } }`. Every index is a note's place before the call.
-- `paw.api.clip_peaks(id, n, from, to)`: `n` { min, max, rms } for the sound that an audio clip plays, each for an equal stretch of beats: from beat `from` to beat `to` of the clip (0 is its start), else all of it. A point gives the sound that starts in its stretch, and silence outside the clip.
+- `paw.api.clip_peaks(id, n, from, to)`: `n` { min, max, rms } for the sound that an audio clip plays, each for an equal stretch of beats: from beat `from` to beat `to` of the clip (0 is its start), else all of it. A point gives the sound that starts in its stretch, and silence outside the clip. Kept, so a view can ask for it each frame.
 - `paw.api.clip_remove(id)`
 - `paw.api.clip_render(id, count)`: Render the first `count` modifiers of a MIDI clip, or all of them when `count` is nil, as one undo step. Their result becomes the notes and controller moves of the clip, and they leave its `modifiers`. It fails on a linked clip, and on a modifier in those entries that can't run. Gives the number of modifiers that it rendered, the number of notes of the clip after it, and the number of notes that a modifier left out.
 - `paw.api.clip_reverse(id)`: Audio clip operations that leave the source file alone (session/clipops.rs).

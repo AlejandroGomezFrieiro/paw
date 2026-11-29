@@ -78,8 +78,9 @@ local function first_pixel(s)
   return first and math.floor(first)
 end
 
-local WAVE = { ["─"] = true, ["▀"] = true }
-for _, ch in ipairs({ "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█" }) do
+local RIGHT = { ["▐"] = true, ["▗"] = true, ["▝"] = true }
+local WAVE = { ["─"] = true, ["▀"] = true, ["▌"] = true, ["▖"] = true, ["▘"] = true }
+for _, ch in ipairs({ "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█", "▐", "▗", "▝" }) do
   WAVE[ch] = true
 end
 
@@ -92,7 +93,7 @@ local function chars(text)
 end
 
 --- The first column of the timeline (from 0) in which the rows of the part
---- `name` under its first show a block of a waveform.
+--- `name` under its first show a block of a waveform, and a block there.
 local function first_cell(name)
   local lines = api.ui_snapshot(W, H)
   local at
@@ -104,16 +105,18 @@ local function first_cell(name)
   end
   for y, line in ipairs(lines) do
     if line:find(name, 1, true) then
-      local best
+      local best, block
       for r = y + 1, math.min(#lines, y + paw.opt.part_height - 1) do
         for x, ch in ipairs(chars(lines[r])) do
           if x > at and WAVE[ch] then
-            best = math.min(best or x, x)
+            if not best or x < best then
+              best, block = x, ch
+            end
             break
           end
         end
       end
-      return best and best - at - 1
+      return best and best - at - 1, block
     end
   end
 end
@@ -125,6 +128,13 @@ end
 --- which keeps an onset at its time to the sample.
 local CASES = {
   { what = "an offset into the file", start = 1, offset = 0.1, zoom = 8, seconds = 0.5 + CLICK / RATE - 0.1 },
+  {
+    what = "a sound that starts in the right half of a cell",
+    start = 1,
+    offset = 0.07,
+    zoom = 8,
+    seconds = 0.5 + CLICK / RATE - 0.07,
+  },
   {
     what = "a start inside a cell",
     start = 1.05,
@@ -195,9 +205,13 @@ test("an audio clip's sound starts at the pixel of its time in the picture under
   end)
 end)
 
-test("an audio clip's sound starts in the cell of its time in the cells", function()
+test("an audio clip's sound starts in the half cell of its time in the cells", function()
   T.after(function()
     paw.opt.zoom, paw.opt.part_height = 2, "auto"
   end)
-  each_case(function(case, _, cells) eq(first_cell("drums"), math.floor(cells), case.what) end)
+  each_case(function(case, _, cells)
+    local column, block = first_cell("drums")
+    eq(column, math.floor(cells), case.what)
+    eq(RIGHT[block] == true, cells % 1 >= 0.5, case.what .. ": only the right half of the cell, " .. tostring(block))
+  end)
 end)

@@ -97,10 +97,10 @@ local record Preview
 end
 
 local previews: {integer: Preview} = {}
-local waves: {string: {types.Peak}} = {}
+local waves: Kept<{types.Peak}> = kept_store()
 local rolls: Kept<{string}> = kept_store()
 
-paw.on(kernel.changed, function() previews, waves = {}, {} end)
+paw.on(kernel.changed, function() previews, waves = {}, kept_store() end)
 
 --- ` ×2` after the name of a subproject that the song plays in more
 --- places than one; else nothing.
@@ -121,12 +121,14 @@ local function wave_peaks(clip: Clip, n: integer, width: integer, phase: number,
     return {}
   end
   local from, to = ax:beats(-phase), ax:beats(width - phase)
-  local key = string.format("%d:%d:%.17g:%.17g", clip.id, n, from, to)
-  if not waves[key] then
-    local ok, peaks = pcall(api.clip_peaks, clip.id, n, from, to)
-    waves[key] = ok and peaks or {}
-  end
-  return waves[key]
+  return keep(
+    waves,
+    string.format("%d:%d:%.17g:%.17g", clip.id, n, from, to),
+    function(): {types.Peak}
+      local ok, peaks = pcall(api.clip_peaks, clip.id, n, from, to)
+      return ok and peaks or {}
+    end
+  )
 end
 
 --- The peaks of `n` points across a box `width` cells wide, in which a
@@ -227,7 +229,7 @@ local function preview(
       )
     end
   else
-    out, runs = draw.waveform(wave_peaks(clip, width, width, phase, ax), rows)
+    out, runs = draw.waveform(wave_peaks(clip, width * 2, width, phase, ax), rows, true)
   end
   previews[clip.id] = {
     width = width,
@@ -383,11 +385,7 @@ local function take_body(box: Buf, p: roles.ClipProps)
   local ax, phase = of.ax, p.phase or 0
   if clip.kind == "audio" then
     local function whole(m: integer): {types.Peak}
-      local key = of.key .. ":" .. m
-      if not waves[key] then
-        waves[key] = paw.takes.peaks(clip, take, m)
-      end
-      return waves[key]
+      return keep(waves, of.key .. ":" .. m, function(): {types.Peak} return paw.takes.peaks(clip, take, m) end)
     end
     local cells = ax:cells(clip.length)
     local function peaks(n: integer): {types.Peak}
