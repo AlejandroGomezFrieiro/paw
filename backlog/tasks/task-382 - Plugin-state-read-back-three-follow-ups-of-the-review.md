@@ -4,13 +4,15 @@ title: 'Plugin state read back: three follow-ups of the review'
 status: To Do
 assignee: []
 created_date: '2026-11-24T16:31:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - engine
   - test
   - agent:worker
+milestone: m-6
 dependencies: []
 priority: low
-ordinal: 451000
+ordinal: 693000
 ---
 
 ## Description

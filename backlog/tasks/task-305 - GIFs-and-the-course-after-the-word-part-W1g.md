@@ -16,7 +16,7 @@ dependencies:
 references:
   - architecture/decisions/0030-the-user-word-part.md
 priority: medium
-ordinal: 368000
+ordinal: 570000
 ---
 
 ## Description

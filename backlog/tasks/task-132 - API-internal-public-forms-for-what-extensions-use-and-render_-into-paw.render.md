@@ -3,16 +3,16 @@ id: TASK-132
 title: >-
   API: @internal, public forms for what extensions use, and render_* into
   paw.render
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-22T19:00:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-29T17:44:00Z'
 labels:
   - agent:worker
 milestone: m-10
 dependencies: []
 priority: medium
-ordinal: 144000
+ordinal: 548000
 ---
 
 ## Description
@@ -55,4 +55,6 @@ Board review 2026-11-23: still open (apidoc.lua has no @internal; init.lua still
 From TASK-209: also make a public palette for paw.theme (used by articulations roll.lua:13, sections ui.lua:376, utau editor.lua:18 and strips.lua:18) and a public form for the paw.state.last_cmdline write (articulations commands.lua:510, notation popover.lua:146; read by defaults/keys.lua:95 for @:). Internal modules used by extensions: paw.mouse_menus (launcher), paw.views.curve, paw.views.cmdline, paw.lsp.rpc (midilsp).
 
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): Do not fold render_* into paw.render: architecture-plan.md V2.9 reserves paw.render(what, opts) for render with provenance (bundle RD, ADR 0025). Choose another name for the old render_* helpers. This ticket is part of LOCK (with TASK-105, 206, 220, 221).
+
+PO 2026-11-29: built, waiting for the merge (in the merge chain now).
 <!-- SECTION:NOTES:END -->

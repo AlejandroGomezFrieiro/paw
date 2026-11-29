@@ -13,7 +13,7 @@ dependencies:
 references:
   - architecture/decisions/0028-typed-lanes-and-converters.md
 priority: medium
-ordinal: 384000
+ordinal: 575000
 ---
 
 ## Description

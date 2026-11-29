@@ -3,9 +3,10 @@ id: TASK-434
 title: >-
   Outside part folders: a rack edit is kept, and sends to a brought part keep
   their target
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T13:47:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - agent:builder
   - nest
@@ -13,7 +14,7 @@ labels:
 milestone: m-10
 dependencies: []
 priority: high
-ordinal: 503000
+ordinal: 523000
 ---
 
 ## Description
@@ -41,3 +42,11 @@ Follow-ups from the review of TASK-420. A part with a source (an outside part fo
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-11-29: built, waiting for the merge (in the merge chain now).
+
+PO 2026-11-29: the builder of TASK-433 reports that the VCA and group membership of outside parts are still kept by index. AC 2 and 3 must cover them by path.
+<!-- SECTION:NOTES:END -->

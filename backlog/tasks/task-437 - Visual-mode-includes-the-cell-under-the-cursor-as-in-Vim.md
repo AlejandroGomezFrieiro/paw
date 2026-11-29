@@ -1,9 +1,10 @@
 ---
 id: TASK-437
 title: Visual mode includes the cell under the cursor, as in Vim
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T15:10:00Z'
+updated_date: '2026-11-29T17:44:00Z'
 labels:
   - agent:worker
   - ux
@@ -11,7 +12,7 @@ labels:
 milestone: m-15
 dependencies: []
 priority: high
-ordinal: 512000
+ordinal: 528000
 ---
 
 ## Description
@@ -41,3 +42,9 @@ Owner 2026-11-29: selecting 4 bars with hjkl needs 4 bars and one more step, bec
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-11-29: built, waiting for the merge (in the merge chain now).
+<!-- SECTION:NOTES:END -->

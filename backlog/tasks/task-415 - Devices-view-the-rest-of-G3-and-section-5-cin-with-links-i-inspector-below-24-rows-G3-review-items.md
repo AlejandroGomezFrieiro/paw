@@ -3,15 +3,16 @@ id: TASK-415
 title: >-
   Devices view: the rest of G3 and section 5 (cin with links, \i, inspector
   below 24 rows, G3 review items)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T09:02:00Z'
+updated_date: '2026-11-29T17:44:00Z'
 labels:
   - agent:builder
 milestone: m-16
 dependencies: []
 priority: medium
-ordinal: 484000
+ordinal: 594000
 ---
 
 ## Description
@@ -31,3 +32,9 @@ Left from TASK-283 (2026-11-29). cin that keeps the macro links; \i; the inspect
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-11-29: built, waiting for the merge (behind the merge chain).
+<!-- SECTION:NOTES:END -->

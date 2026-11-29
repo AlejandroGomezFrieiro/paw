@@ -4,12 +4,14 @@ title: 'Board: set again the topic labels that a product owner pass erased'
 status: To Do
 assignee: []
 created_date: '2026-11-24T14:30:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - board
   - agent:worker
+milestone: m-7
 dependencies: []
 priority: low
-ordinal: 444000
+ordinal: 691000
 ---
 
 ## Description

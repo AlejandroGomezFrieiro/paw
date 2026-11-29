@@ -20,7 +20,7 @@ references:
   - architecture/decisions/0019-lanes-are-the-truth.md
   - architecture/decisions/0026-takes-and-comps-for-every-lane.md
 priority: high
-ordinal: 383000
+ordinal: 510000
 ---
 
 ## Description

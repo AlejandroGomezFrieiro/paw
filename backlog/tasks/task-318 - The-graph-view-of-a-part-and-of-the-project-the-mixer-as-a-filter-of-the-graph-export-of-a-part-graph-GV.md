@@ -17,7 +17,7 @@ references:
   - architecture/decisions/0027-mix-as-graph-nodes.md
   - architecture/decisions/0003-one-view-two-frontends.md
 priority: medium
-ordinal: 385000
+ordinal: 576000
 ---
 
 ## Description

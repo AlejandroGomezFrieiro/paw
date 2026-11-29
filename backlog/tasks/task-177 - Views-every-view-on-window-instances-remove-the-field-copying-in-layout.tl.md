@@ -16,7 +16,7 @@ references:
   - architecture/decisions/0003-one-view-two-frontends.md
   - backlog/docs/designs/architecture-plan.md
 priority: medium
-ordinal: 189000
+ordinal: 549000
 ---
 
 ## Description

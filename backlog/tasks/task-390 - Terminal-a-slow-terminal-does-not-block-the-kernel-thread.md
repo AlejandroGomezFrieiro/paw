@@ -4,11 +4,13 @@ title: 'Terminal: a slow terminal does not block the kernel thread'
 status: To Do
 assignee: []
 created_date: '2026-11-24T18:01:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - agent:builder
+milestone: m-6
 dependencies: []
 priority: low
-ordinal: 459000
+ordinal: 695000
 ---
 
 ## Description

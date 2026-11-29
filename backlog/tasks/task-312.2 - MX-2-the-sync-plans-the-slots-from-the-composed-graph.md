@@ -4,7 +4,7 @@ title: 'MX-2: the sync plans the slots from the composed graph'
 status: To Do
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-29T15:14:00Z'
+updated_date: '2026-11-29T17:52:00Z'
 labels:
   - agent:builder
   - mix
@@ -36,6 +36,9 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 - [ ] #7 A render on 1 and on 16 threads gives the same bytes, and the test of no allocation passes, with a case for a bus slot and for gains with VCAs.
 - [ ] #8 The count tests of [the count tests](#92-the-count-tests) pass. `bench/RESULTS.md` has `bench/edit.lua scale 200` and `scale 1000` before and after, with the spread.
 - [ ] #9 `MAX_PARTS` is `MAX_SLOTS`. The graph of each corpus song is a snapshot of chain text.
+- [ ] #10 DP1: each domain of the sync (mix, routing, plans, latency, schedule, inputs) owns its last-sent record and its reconcile step, in its own file. sync() runs the domains in one declared order (parts, devices, schedule, removals last), written in code, not in comments. Pass goes. A new domain adds one file and one line of the order.
+- [ ] #11 DP1: a test of one domain builds a context of that domain only, not the whole SyncCtx.
+- [ ] #12 DP2: one engine-side module owns the engine's copy of the project and builds the SyncCtx. The live sync and the offline render (render.rs, offline.rs) go through it. The five hand-built SyncCtx go. 'Keep this device state in every copy' (readback, devices) is one call, not lock-step writes in four places.
 <!-- AC:END -->
 
 ## Definition of Done
@@ -65,4 +68,6 @@ From the MX-1 review (2026-11-29), MX-2 must:
 9. Add the count test: an output that moves from X to Y re-reads 3 parts.
 10. Compose ignores Store wires; MX-4 and CV keep that rule.
 Soft: one device-JSON helper (3 copies), one Role (2 copies).
+
+Deepening (DP1, DP2) folded in on 2026-11-29, owner: do it inside this bundle, because MX-2 rewrites the sync. Deepening review 2026-11-29: https://claude.ai/artifact/BA73QsK4AiRK7GWpSBTYz9, candidates 1 and 2.
 <!-- SECTION:NOTES:END -->
