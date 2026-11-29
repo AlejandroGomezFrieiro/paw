@@ -115,14 +115,14 @@ impl Session {
     /// they ask otherwise. Returns what it was.
     pub(crate) fn set_load_apart(&mut self, on: bool) -> bool {
         self.flush();
-        self.engine.map.defer = on;
+        self.engine.map.set_defer(on);
         std::mem::replace(&mut self.loads.on, on)
     }
 
     /// Take note of the devices the last sync gave stand-ins, and forget
     /// those that are no longer in the engine. Called after every sync.
     pub(super) fn note_deferred(&mut self) {
-        for id in std::mem::take(&mut self.engine.map.deferred) {
+        for id in self.engine.map.take_deferred() {
             // A device made again (restarted, or undone and done again)
             // starts over: dropping what was under way ends its helper.
             self.loads.devices.insert(id, Load::Queued);
@@ -131,7 +131,7 @@ impl Session {
         let map = &self.engine.map;
         self.loads
             .devices
-            .retain(|id, _| map.devices.contains_key(id));
+            .retain(|id, _| map.device_slots().contains_key(id));
         let loads = &self.loads.devices;
         self.loads.tests.retain(|id, _| loads.contains_key(id));
     }
@@ -243,9 +243,12 @@ impl Session {
                 };
                 let handle = &mut self.engine.handle;
                 let mut send = |msg| handle.send(msg);
-                install(&device, instance, &self.engine.map, &mut ctx, &mut send);
+                install(&device, instance, self.engine.map.device_slots(), &mut ctx, &mut send);
             }
             let part = self.doc.project.find_device(id).map(|(part, _)| part);
+            if let Some(part) = part {
+                self.engine.map.deliver_clips_to(part);
+            }
             let name = self.device_name(&device.kind);
             self.doc.emit(E::DeviceReady(DeviceReady { id, part, name }));
             self.doc.emit(E::DeviceChanged(Item::on(id, part)));

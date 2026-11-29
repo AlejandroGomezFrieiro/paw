@@ -770,9 +770,9 @@ impl Session {
         let unchanged = self.unchanged(project, &mapper);
         Ok(BuiltEngine {
             unchanged,
-            latency: mapper.latency as usize,
-            mapper_states: mapper.state_main.clone(),
-            mapper_devices: mapper.devices.clone(),
+            latency: mapper.latency() as usize,
+            mapper_states: mapper.state_main().clone(),
+            mapper_devices: mapper.device_slots().clone(),
             engine,
             handle,
             live,
@@ -794,7 +794,7 @@ impl Session {
         // given now, the others where the render stops for them.
         let (first, stops) = {
             let mut mapper = Mapper::new();
-            mapper.state_main = mapper_states.clone();
+            mapper.set_state_main(mapper_states.clone());
             let map = project.tempo_map().clone();
             let t0 = map.seconds(opts.start);
             let sr = sample_rate as f64;

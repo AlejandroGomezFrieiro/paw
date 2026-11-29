@@ -35,7 +35,7 @@ use super::{
     default_feed, gain_param,
 };
 use crate::model::ids::NodeId;
-use crate::model::{Id, MASTER_ID, Part, Project};
+use crate::model::{DeviceInst, Id, MASTER_ID, Part, Project};
 
 /// The ids of the nodes that the converter makes: the top bit, then the id
 /// of the part, then the place of the node in the part.
@@ -213,9 +213,11 @@ impl<'p> Today<'p> {
     }
 
     /// The side-chain of each device of the part, from the head of its
-    /// source.
+    /// source. A device that a tap of the chain feeds hears the tap, not
+    /// its side-chain.
     fn keys(&self, part: &Part, graph: &mut PartGraph) {
-        for device in &part.devices {
+        let tapped = |device: &DeviceInst| part.chain.as_ref().is_some_and(|c| c.tap_of(device.id.into()).is_some());
+        for device in part.devices.iter().filter(|d| !tapped(d)) {
             let Some(source) = device.sidechain.filter(|s| self.exists(*s) && *s != part.id && *s != MASTER_ID) else {
                 continue;
             };

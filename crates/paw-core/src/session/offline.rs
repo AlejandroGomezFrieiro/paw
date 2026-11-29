@@ -112,7 +112,7 @@ impl Session {
         // Devices that look ahead make the output late by this much. Run it
         // now and throw it away, so that what is measured starts where the
         // song does, as a render to a file does.
-        let mut late = map.latency as usize;
+        let mut late = map.latency() as usize;
         let mut scratch = vec![0.0f32; 2 * paw_engine::MAX_BLOCK];
         while late > 0 {
             let n = late.min(paw_engine::MAX_BLOCK);
@@ -126,7 +126,7 @@ impl Session {
             live,
             sample_rate,
             frames,
-            slots: map.parts.iter().map(|(id, slot)| (*id, *slot)).collect(),
+            slots: map.part_slots().iter().map(|(id, slot)| (*id, *slot)).collect(),
             start: opts.start,
             tempo: project.tempo,
         })

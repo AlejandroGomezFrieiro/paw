@@ -18,7 +18,7 @@ use paw_engine::launch::{SlotClip, Slots};
 use paw_engine::{AudioData, AudioRegion, ClipSet, MidiEv, Piece, PieceEdit, db_to_gain};
 
 use super::SyncCtx;
-use super::mapper::{CueEvents, Mapper};
+use super::mapper::{CueEvents, Ledger};
 use super::stacks::Results;
 use crate::model::{Clip, ClipContent, Control, Id, Note, Notes, Part, repeats};
 
@@ -125,7 +125,7 @@ thread_local! {
 
 /// Events compiled, by what they were compiled from: every clip of the
 /// same notes, controllers, length and loop shares one list, wherever it
-/// starts and on whichever part. Shared by all the parts of a [`Mapper`].
+/// starts and on whichever part. Shared by all the parts of a [`Ledger`].
 #[derive(Default)]
 pub(super) struct Compiled {
     entries: FxHashMap<u64, Entry>,
@@ -345,6 +345,11 @@ pub(super) struct SentClip {
 }
 
 impl SentClip {
+    /// A clip that plays nothing: it is on a take that does not play.
+    fn silent(clip: &Arc<Clip>, order: u64) -> Self {
+        Self { clip: clip.clone(), order, pieces: Vec::new(), sounds: false }
+    }
+
     /// The orders of the pieces the engine has of it: those not empty.
     fn orders(&self) -> impl Iterator<Item = u64> + '_ {
         let sound = self.sounds.then_some(self.order);
@@ -471,7 +476,7 @@ fn mapped(part: &Part) -> bool {
 pub(super) fn build_clips(
     part: &Part,
     tempo: &paw_types::TempoMap,
-    map: &mut Mapper,
+    map: &mut Ledger,
     ctx: &mut SyncCtx,
 ) -> ClipSet {
     let cached = map.pieces.remove(&part.id).unwrap_or_default();
@@ -487,7 +492,11 @@ pub(super) fn build_clips(
         let mut pieces = Vec::new();
         for clip in part.clips.iter() {
             let before = cached.clips.get(&clip.id);
-            let sent = send_pieces(clip, 0, before, tempo, &mut map.compiled, ctx, &mut pieces);
+            let sent = if part.plays(clip) {
+                send_pieces(clip, 0, before, tempo, &mut map.compiled, ctx, &mut pieces)
+            } else {
+                SentClip::silent(clip, 0)
+            };
             for piece in pieces.drain(..) {
                 set.midi.extend(piece.events());
                 set.audio.extend(piece.into_audio());
@@ -505,7 +514,11 @@ pub(super) fn build_clips(
     for (i, clip) in part.clips.iter().enumerate() {
         let order = (i as u64 + 1) * ORDER_GAP;
         let before = cached.clips.get(&clip.id);
-        let sent = send_pieces(clip, order, before, tempo, &mut map.compiled, ctx, &mut pieces);
+        let sent = if part.plays(clip) {
+            send_pieces(clip, order, before, tempo, &mut map.compiled, ctx, &mut pieces)
+        } else {
+            SentClip::silent(clip, order)
+        };
         kept.clips.insert(clip.id, sent);
     }
     kept.len = pieces.len();
@@ -526,7 +539,7 @@ pub(super) fn edit_pieces(
     prev: &Part,
     part: &Part,
     tempo: &paw_types::TempoMap,
-    map: &mut Mapper,
+    map: &mut Ledger,
     ctx: &mut SyncCtx,
 ) -> Option<PieceEdit> {
     let kept = map.pieces.get_mut(&part.id)?;
@@ -570,7 +583,11 @@ pub(super) fn edit_pieces(
     for (k, clip) in part.clips.range(new).enumerate() {
         let order = low + (k as u64 + 1) * step;
         let before = gone.get(&clip.id);
-        sent.push(send_pieces(clip, order, before, tempo, &mut map.compiled, ctx, &mut edit.add));
+        sent.push(if part.plays(clip) {
+            send_pieces(clip, order, before, tempo, &mut map.compiled, ctx, &mut edit.add)
+        } else {
+            SentClip::silent(clip, order)
+        });
     }
     let len = kept.len - edit.remove.len() + edit.add.len();
     if len > kept.room {
@@ -684,7 +701,7 @@ pub(super) fn build_cues(
     part: &Part,
     rows: &[Option<Id>],
     tempo: &paw_types::TempoMap,
-    map: &mut Mapper,
+    map: &mut Ledger,
     ctx: &mut SyncCtx,
 ) -> Slots {
     // A clip that did not change is not compiled again.

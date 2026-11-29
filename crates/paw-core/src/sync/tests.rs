@@ -6,7 +6,7 @@ use crate::model::chain::SplitRegistry as _;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use paw_engine::{
+use paw_engine::{ClipSet, 
     Controller, Device, DeviceFactory, DeviceInfo, Engine, EngineHandle, Instance, Io, MidiEv, Msg, ParamInfo,
     ProcessCtx, Registry,
 };
@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::devices::rekey;
 use super::*;
+use crate::freeze::Played;
 use crate::model::{Clip, ClipContent, Project};
 
 
@@ -56,7 +57,7 @@ fn project(clips: usize) -> Project {
 
 /// The events compiled for part 1, by where they are kept.
 fn compiled(map: &Mapper) -> HashMap<*const MidiEv, usize> {
-    let Some(sent) = map.pieces.get(&1) else { return HashMap::new() };
+    let Some(sent) = map.ledger.pieces.get(&1) else { return HashMap::new() };
     let pieces = sent.clips.values().flat_map(|s| &s.pieces);
     pieces.map(|p| (p.as_ptr(), p.len())).collect()
 }
@@ -417,7 +418,7 @@ fn follows(follow: Follow) -> bool {
     map.follow = follow;
     let mut sent = Vec::new();
     sync(&Project::default(), &project, &mut map, &mut ctx, &mut |msg| sent.push(msg), &mut Vec::new());
-    let slot = map.parts[&1];
+    let slot = map.ledger.parts[&1];
     sent.iter().any(|m| matches!(m, Msg::SetInput { part, monitor: true, .. } if *part == slot))
 }
 
@@ -871,8 +872,8 @@ fn a_subproject_inside_a_frozen_block_rests_and_plays_again_when_unfrozen() {
     let (unfrozen, _) = compiles(&[&frozen, &live]);
     std::fs::remove_dir_all(&dir).unwrap();
     for part in [11, 12, 21, 22] {
-        assert_eq!(map.played.get(&part), Some(&Played::Held), "part {part} rests while the block is frozen");
-        assert_eq!(unfrozen.played.get(&part), None, "part {part} plays again when it is unfrozen");
+        assert_eq!(map.ledger.played.get(&part), Some(&Played::Held), "part {part} rests while the block is frozen");
+        assert_eq!(unfrozen.ledger.played.get(&part), None, "part {part} plays again when it is unfrozen");
     }
 }
 
@@ -1197,9 +1198,9 @@ fn a_part_is_as_late_as_the_slowest_path_of_its_chain() {
         ] } },
     ] }] } });
     layered.part_mut(1).unwrap().chain = Some(Arc::new(serde_json::from_value(chain).unwrap()));
-    let one = compiles(&[&series]).0.latency / 2;
+    let one = compiles(&[&series]).0.latency() / 2;
     assert!(one > 0, "a limiter looks ahead");
-    assert_eq!(compiles(&[&layered]).0.latency, one, "two limiters side by side");
+    assert_eq!(compiles(&[&layered]).0.latency(), one, "two limiters side by side");
 }
 
 /// What a plugin hears of the host, in order: "offline" or "realtime"

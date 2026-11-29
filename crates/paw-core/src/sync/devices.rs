@@ -3,7 +3,7 @@
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -11,9 +11,11 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use paw_engine::{Category, Controller, DeviceSlot, MAX_BLOCK, Msg, ParamInfo};
 use serde_json::{Value, json};
 
-use super::mapper::Mapper;
+use super::domains::{Domain, Turn};
+use super::mapper::Ledger;
 use super::{LiveDevice, SyncCtx};
-use crate::model::{ClipContent, DeviceInst, Project, Part};
+use crate::events::{Item, KernelEvent as E};
+use crate::model::{ClipContent, DeviceInst, Id, Part, Project};
 
 /// Whether a device takes its part's clips ([`paw_engine::device::CLIPS`]).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -27,34 +29,69 @@ pub(crate) enum TakesClips {
     Given(String),
 }
 
-/// Give each device that keeps files (a plugin an attachment took) the
-/// audio clips of its part and the tempo, when they changed since it was
-/// given them last; the first time, to find out whether it takes them.
-pub(crate) fn deliver_clips(project: &Project, ctx: &mut SyncCtx) {
-    for (id, live) in ctx.live.iter_mut() {
-        if !live.attached || live.clips == TakesClips::No || live.stopped.is_some() {
-            continue;
+/// The domain of the devices that are in no part any more, and of the
+/// clips that the devices that read whole clips are given. The slots of
+/// the devices are in the [`Ledger`], since each part sends to them.
+#[derive(Default)]
+pub(super) struct Removed;
+
+impl Domain for Removed {
+    fn reconcile(&mut self, turn: &mut Turn<'_, '_, '_>) {
+        let new_devices: HashSet<Id> = turn.new.all_parts().flat_map(|t| &t.devices).map(|d| d.id).collect();
+        // The part it was on, so that whoever listens looks at that part
+        // alone (it may be gone too).
+        let gone: Vec<(Id, Id)> = turn
+            .old_devices
+            .iter()
+            .filter(|(id, _)| !new_devices.contains(id))
+            .map(|(&id, &(part, _))| (id, part))
+            .collect();
+        for (id, part) in gone {
+            turn.ctx.live.remove(&id);
+            turn.told.device_slots = true;
+            turn.map.free_device(id, &mut turn.removals);
+            turn.emit(E::DeviceRemoved(Item::on(id, Some(part))));
         }
-        let Some(controller) = live.controller.as_mut() else {
-            continue;
-        };
-        let Some(part) = project
-            .find_device(*id)
-            .and_then(|(part, _)| project.all_parts().find(|t| t.id == part))
-        else {
-            continue;
-        };
-        let text = clips_json(project, part).to_string();
-        if live.clips == TakesClips::Given(text.clone()) {
-            continue;
+        let mut parts: HashSet<Id> = std::mem::take(&mut turn.map.deliver);
+        parts.extend(turn.told.looked.iter().copied());
+        if turn.told.retimed {
+            parts.extend(turn.new.all_parts().map(|t| t.id));
         }
-        match controller.call(paw_engine::device::CLIPS, text.as_bytes()) {
-            Ok(_) => live.clips = TakesClips::Given(text),
-            Err(err) => {
-                if matches!(live.clips, TakesClips::Given(_)) {
-                    ctx.warnings.push(format!("a device did not take the clips: {err:#}"));
+        deliver_clips(turn.new, &parts, turn.ctx);
+    }
+}
+
+/// Give each device of `parts` that keeps files (a plugin an attachment
+/// took) the audio clips of its part and the tempo, when they changed
+/// since it was given them last; the first time, to find out whether it
+/// takes them.
+fn deliver_clips(project: &Project, parts: &HashSet<Id>, ctx: &mut SyncCtx) {
+    if parts.is_empty() {
+        return;
+    }
+    let by_id: HashMap<Id, &Part> =
+        project.all_parts().filter(|t| parts.contains(&t.id)).map(|t| (t.id, &**t)).collect();
+    for part in by_id.values() {
+        for device in &part.devices {
+            let Some(live) = ctx.live.get_mut(&device.id) else { continue };
+            if !live.attached || live.clips == TakesClips::No || live.stopped.is_some() {
+                continue;
+            }
+            let Some(controller) = live.controller.as_mut() else {
+                continue;
+            };
+            let text = clips_json(project, part).to_string();
+            if live.clips == TakesClips::Given(text.clone()) {
+                continue;
+            }
+            match controller.call(paw_engine::device::CLIPS, text.as_bytes()) {
+                Ok(_) => live.clips = TakesClips::Given(text),
+                Err(err) => {
+                    if matches!(live.clips, TakesClips::Given(_)) {
+                        ctx.warnings.push(format!("a device did not take the clips: {err:#}"));
+                    }
+                    live.clips = TakesClips::No;
                 }
-                live.clips = TakesClips::No;
             }
         }
     }
@@ -130,8 +167,8 @@ pub(crate) fn clips_json(project: &Project, part: &Part) -> Value {
 }
 
 /// Make a device and put it in the engine, or a stand-in for it when it is
-/// made apart (see [`Mapper::defer`]).
-pub(super) fn add_device(device: &DeviceInst, map: &mut Mapper, ctx: &mut SyncCtx, send: &mut dyn FnMut(Msg)) {
+/// made apart (see [`Ledger::defer`]).
+pub(super) fn add_device(device: &DeviceInst, map: &mut Ledger, ctx: &mut SyncCtx, send: &mut dyn FnMut(Msg)) {
     // Set offline: not made, and passed over in the chain.
     if device.offline {
         return;
@@ -198,17 +235,17 @@ pub(super) fn add_device(device: &DeviceInst, map: &mut Mapper, ctx: &mut SyncCt
     put_in(device, slot, instance.device, controller, fallback, ctx, send);
 }
 
-/// Put a device that was made apart (see [`Mapper::defer`]) in place of its
+/// Put a device that was made apart (see [`Ledger::defer`]) in place of its
 /// stand-in, its state already loaded, with the project's parameters and
 /// bypass applied.
 pub(crate) fn install(
     device: &DeviceInst,
     instance: paw_engine::Instance,
-    map: &Mapper,
+    devices: &HashMap<Id, DeviceSlot>,
     ctx: &mut SyncCtx,
     send: &mut dyn FnMut(Msg),
 ) {
-    let Some(&slot) = map.devices.get(&device.id) else {
+    let Some(&slot) = devices.get(&device.id) else {
         return;
     };
     let registry = ctx.registry;
@@ -402,7 +439,7 @@ impl paw_engine::Device for Standin {
 pub(super) fn update_device(
     before: &DeviceInst,
     device: &DeviceInst,
-    map: &Mapper,
+    map: &Ledger,
     ctx: &mut SyncCtx,
     send: &mut dyn FnMut(Msg),
 ) {

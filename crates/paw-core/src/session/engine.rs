@@ -193,7 +193,7 @@ impl Session {
         let mut time = HashMap::new();
         let mut loudness = HashMap::new();
         for device in &part.devices {
-            if let Some(slot) = map.devices.get(&device.id) {
+            if let Some(slot) = map.device_slots().get(&device.id) {
                 peaks.insert(device.id, shared.device_peak(*slot));
                 time.insert(device.id, shared.device_time(*slot));
                 loudness.insert(device.id, shared.device_loudness(*slot));
@@ -261,7 +261,7 @@ impl Session {
         } else {
             f64::from(if info.buffer_size > 0 { info.buffer_size } else { shared.period() }) / rate
         };
-        Delays { devices: f64::from(self.engine.map.latency) / rate, output, input: f64::from(shared.input_latency()) }
+        Delays { devices: f64::from(self.engine.map.latency()) / rate, output, input: f64::from(shared.input_latency()) }
     }
 
     /// The engine as `paw.api.engine_get` gives it: typed, so that Lua gets
@@ -495,7 +495,7 @@ impl Session {
         let shared = &self.engine.handle.shared;
         match device {
             None => Some(shared.processed()),
-            Some(id) => self.engine.map.devices.get(&id).map(|&slot| shared.device_processed(slot)),
+            Some(id) => self.engine.map.device_slots().get(&id).map(|&slot| shared.device_processed(slot)),
         }
     }
 
@@ -583,7 +583,7 @@ impl Session {
         self.engine.map = Mapper::new();
         self.engine.map.follow = follow;
         self.engine.map.measured = measured;
-        self.engine.map.defer = self.loads.on;
+        self.engine.map.set_defer(self.loads.on);
         (self.engine.map.held_files, self.engine.map.audible) = (held, audible);
         self.loads.devices.clear();
         self.synced = Project::default();

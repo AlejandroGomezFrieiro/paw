@@ -378,7 +378,7 @@ impl Session {
 
     /// Collect the notes the engine has captured for the take so far.
     pub(super) fn collect_take(&mut self) {
-        let parts = &self.engine.map.parts;
+        let parts = self.engine.map.part_slots();
         if let Some(take) = self.rec.take.as_mut() {
             take.collect(|slot| slot_part(parts, slot));
         }
@@ -454,7 +454,7 @@ impl Session {
     /// Turn what a closed take captured into clips where it began, as one
     /// undo step, and say that it is done.
     fn finish_take(&mut self, mut take: Take) {
-        let parts = &self.engine.map.parts;
+        let parts = self.engine.map.part_slots();
         take.collect(|slot| slot_part(parts, slot));
         let shared = take.shared.clone();
         let (start, end) = (shared.start(), shared.end());

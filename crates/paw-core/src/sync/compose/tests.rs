@@ -1,164 +1,74 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use paw_engine::{Msg, PartSlot, Registry, SchedEntry, Schedule, db_to_gain};
+use paw_engine::db_to_gain;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::model::chain::SplitRegistry as _;
 use crate::model::graph::{Arrow, End, PortRef, Wire};
 use crate::model::nest::tests::{add_nest, nest_clip, song};
 use crate::model::{DeviceInst, Send};
-use crate::sync::{AudioCache, LiveDevices, Mapper, SyncCtx, sync};
-
-/// What the engine was sent when it was brought from an empty project to
-/// `project` by today's sync: the slots, the last schedule and the last
-/// fader of each slot.
-pub(super) struct Sent {
-    map: Mapper,
-    schedule: Option<Schedule>,
-    mix: HashMap<PartSlot, (f32, f32, bool, bool)>,
-}
-
-pub(super) fn sent(project: &Project) -> Sent {
-    let registry = Registry::with_builtins();
-    let sources = crate::media::Sources::default();
-    let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
-    let mut ctx = SyncCtx {
-        registry: &registry,
-        sources: &sources,
-        audio: &mut audio,
-        live: &mut live,
-        sample_rate: 48000.0,
-        warnings: &mut warnings,
-        offline: true,
-        waker: Default::default(),
-        bell: paw_engine::Bell::none(),
-        now: crate::clock::ScheduleTime::ZERO,
-        kinds: &crate::model::chain::SplitKinds::builtin(),
-        modifiers: &crate::model::modifiers::builtin_kinds(),
-    };
-    let mut map = Mapper::new();
-    let mut messages = Vec::new();
-    sync(&Project::default(), project, &mut map, &mut ctx, &mut |m| messages.push(m), &mut Vec::new());
-    let mut schedule = None;
-    let mut mix = HashMap::new();
-    for message in messages {
-        match message {
-            Msg::SetSchedule(s) => schedule = Some(*s),
-            Msg::SetMix { slot, gain, pan, mute, quiet } => {
-                mix.insert(slot, (gain, pan, mute, quiet));
-            }
-            _ => {}
-        }
-    }
-    Sent { map, schedule, mix }
-}
+use super::reference;
 
 /// One entry of a schedule, by the ids of the parts and devices.
 #[derive(Debug, PartialEq)]
 pub(super) struct Entry {
-    part: Id,
-    output: Option<Id>,
-    sends: Vec<(Id, f32, bool)>,
-    keys: Vec<(Id, Id, bool)>,
-    outs: Vec<(Id, usize, Id)>,
+    pub part: Id,
+    pub output: Option<Id>,
+    pub sends: Vec<(Id, f32, bool)>,
+    pub keys: Vec<(Id, Id, bool)>,
+    pub outs: Vec<(Id, usize, Id)>,
 }
 
-impl Sent {
-    fn part(&self, slot: PartSlot) -> Option<Id> {
-        self.map.parts.iter().find(|(_, s)| **s == slot).map(|(id, _)| *id)
-    }
-
-    fn device(&self, slot: paw_engine::DeviceSlot) -> Option<Id> {
-        self.map.devices.iter().find(|(_, s)| **s == slot).map(|(id, _)| *id)
-    }
-
-    /// The entries of `schedule` by ids, without those of the parts that
-    /// `skip` names.
-    fn entries(&self, schedule: &Schedule, skip: &dyn Fn(Id) -> bool) -> Vec<Entry> {
-        schedule
-            .entries
-            .iter()
-            .filter_map(|e| {
-                let part = self.part(e.slot)?;
-                (!skip(part)).then(|| Entry {
-                    part,
-                    output: self.part(e.output),
-                    sends: e.sends.iter().filter_map(|s| Some((self.part(s.target)?, s.gain, s.pre))).collect(),
-                    keys: e.keys.iter().filter_map(|k| Some((self.device(k.device)?, self.part(k.part)?, k.pre))).collect(),
-                    outs: e.outs.iter().filter_map(|o| Some((self.device(o.device)?, o.pair, self.part(o.target)?))).collect(),
-                })
-            })
-            .collect()
-    }
-
-    /// The schedule that the composed graph gives, in the slots of today's
-    /// sync: an entry for each node of the order, with its edges.
-    fn composed(&self, graph: &ProjectGraph) -> Schedule {
-        let slot = |node: NodeId| graph.part_of(node).and_then(|part| self.map.parts.get(&part).copied());
-        let device = |node: NodeId| self.map.devices.get(&node.get()).copied();
-        let entries = graph
-            .order()
-            .iter()
-            .filter_map(|node| {
-                let mut entry = SchedEntry::new(slot(*node)?, PartSlot::NONE);
-                for edge in graph.edges().iter().filter(|e| e.from() == *node) {
-                    match edge {
-                        Edge::Output { to, .. } => entry.output = to.and_then(slot).unwrap_or(PartSlot::NONE),
-                        Edge::Send { to, level_db, pre, .. } => {
-                            let mut send = paw_engine::SendRt::new(slot(*to)?, db_to_gain(*level_db));
-                            send.pre = *pre;
-                            entry.sends.push(send);
+/// The entries of the schedule that the composed graph gives, by ids: one
+/// for each node of the order, with its edges, but the master's.
+fn composed(graph: &ProjectGraph) -> Vec<Entry> {
+    let part = |node: NodeId| graph.part_of(node);
+    graph
+        .order()
+        .iter()
+        .filter_map(|node| {
+            let id = part(*node).filter(|id| *id != MASTER_ID)?;
+            let mut entry = Entry { part: id, output: None, sends: Vec::new(), keys: Vec::new(), outs: Vec::new() };
+            for edge in graph.edges().iter().filter(|e| e.from() == *node) {
+                match edge {
+                    Edge::Output { to, .. } => entry.output = to.and_then(part),
+                    Edge::Send { to, level_db, pre, .. } => entry.sends.extend(part(*to).map(|to| (to, db_to_gain(*level_db), *pre))),
+                    Edge::Key { device, to, pre, .. } => entry.keys.extend(part(*to).map(|to| (device.get(), to, *pre))),
+                    Edge::Out { device, pair, to, .. } => {
+                        if let (Some(to), Ok(pair)) = (part(*to), usize::try_from(pair - 2)) {
+                            entry.outs.push((device.get(), pair, to));
                         }
-                        Edge::Key { device: d, to, pre, .. } => entry.keys.push(paw_engine::KeyRt {
-                            device: device(*d)?,
-                            part: slot(*to)?,
-                            pre: *pre,
-                            delay: Default::default(),
-                        }),
-                        Edge::Out { device: d, pair, to, .. } => entry.outs.push(paw_engine::OutRt {
-                            device: device(*d)?,
-                            pair: usize::try_from(pair - 2).ok()?,
-                            target: slot(*to)?,
-                            delay: Default::default(),
-                        }),
                     }
                 }
-                Some(entry)
-            })
-            .collect();
-        Schedule::new(entries, 0)
-    }
-}
-
-/// Whether part `id` of `project` is a VCA: today each VCA has a slot
-/// that plays nothing, and the composed graph gives it none.
-fn is_vca(project: &Project, id: Id) -> bool {
-    project.part(id).is_some_and(|t| crate::sync::automation::is_vca(t))
+            }
+            Some(entry)
+        })
+        .collect()
 }
 
 /// Whether the composed graph of `project` gives the edges, the order and
-/// the faders that today's sync sends: `Err` names the first difference.
+/// the faders that the routing of today's model gives: `Err` names the
+/// first difference.
 pub(super) fn agrees(project: &Project, graph: &ProjectGraph) -> Result<(), String> {
-    let sent = sent(project);
-    let skip = |id: Id| is_vca(project, id);
-    let old = sent.entries(sent.schedule.as_ref().ok_or("no schedule was sent")?, &skip);
-    let parts = project.all_parts().filter(|t| !skip(t.id)).count();
+    let skip = |id: Id| project.part(id).is_some_and(|t| reference::is_vca(t));
+    let placed = crate::sync::nests::Placed::of(project);
+    let old = reference::entries(&reference::routing_of(project, &placed), &skip);
+    let parts = project.all_parts().filter(|t| !skip(t.id) && t.id != MASTER_ID).count();
     if old.len() != parts {
         return Err(format!("today's schedule has {} entries for {parts} parts", old.len()));
     }
-    let new = sent.entries(&sent.composed(graph), &skip);
+    let new = composed(graph);
     if old != new {
         return Err(format!("the schedules differ:\ntoday    {old:?}\ncomposed {new:?}"));
     }
-    let mut old_mix = BTreeMap::new();
+    let old_mix: BTreeMap<Id, (f32, f64, bool, bool)> = reference::faders(project).into_iter().collect();
     let mut new_mix = BTreeMap::new();
     for part in project.all_parts().filter(|t| !skip(t.id)) {
-        let slot = sent.map.parts[&part.id];
-        old_mix.insert(part.id, sent.mix.get(&slot).map(|(gain, pan, mute, quiet)| (*gain, f64::from(*pan), *mute, *quiet)));
         let mix = graph.head_of(part.id).and_then(|head| graph.mix().get(&head));
-        new_mix.insert(part.id, mix.map(|m| (db_to_gain(m.gain_db), m.pan, m.mute, m.quiet)));
+        if let Some(m) = mix {
+            new_mix.insert(part.id, (db_to_gain(m.gain_db), m.pan, m.mute, m.quiet));
+        }
     }
     if old_mix != new_mix {
         return Err(format!("the faders differ:\ntoday    {old_mix:?}\ncomposed {new_mix:?}"));
@@ -266,7 +176,8 @@ fn a_wire_that_a_lane_keeps_plays_nothing() {
     piece.read = Arc::new(Read::of(&piece.part, &pad));
     let mut pieces = graph.pieces.clone();
     pieces.insert(2, piece);
-    let resolver = Resolver::new(&pieces, &graph.screen, &graph.placements);
+    let index = Index::of(&pieces, &graph.screen);
+    let resolver = Resolver { pieces: &pieces, placements: &graph.placements, index: &index };
     let bass = graph.head_of(1).unwrap();
     let to_master = Edge::Output { from: bass, to: graph.head_of(0) };
     assert!(resolver.edges().contains(&to_master), "Bass still plays into the master: {:?}", resolver.edges());

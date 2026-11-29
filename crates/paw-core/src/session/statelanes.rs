@@ -52,7 +52,7 @@ fn main_lanes<'a>(project: &'a Project, map: &'a Mapper) -> Vec<MainLane<'a>> {
             continue;
         }
         for lane in &part.lanes {
-            let (Target::State { device }, Some(main)) = (&lane.target, map.state_main.get(&lane.id))
+            let (Target::State { device }, Some(main)) = (&lane.target, map.state_main().get(&lane.id))
             else {
                 continue;
             };
@@ -172,7 +172,7 @@ impl Session {
     /// While the song plays, give each device the main-thread part of the
     /// state its lane is at, when that changes. Called from `idle`.
     pub(super) fn play_states(&mut self) {
-        if self.engine.map.state_main.is_empty() || !self.play.playing {
+        if self.engine.map.state_main().is_empty() || !self.play.playing {
             return;
         }
         let beat = self.position();
@@ -199,7 +199,7 @@ impl Session {
             };
             match give(live, &state) {
                 Ok(params) => {
-                    if let Some(&slot) = self.engine.map.devices.get(&device) {
+                    if let Some(&slot) = self.engine.map.device_slots().get(&device) {
                         for (param, value) in params {
                             self.engine.handle.send(Msg::SetParam {
                                 device: slot,

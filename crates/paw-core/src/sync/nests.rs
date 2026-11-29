@@ -41,6 +41,7 @@ use std::sync::Arc;
 
 use rustc_hash::FxHasher;
 
+use super::domains::{Domain, Turn};
 use crate::model::nest::{Timing, timed_lane};
 use crate::model::{Clip, ClipContent, Clips, Id, NestId, NestPlay, Project, Part};
 
@@ -231,6 +232,43 @@ impl Local {
     /// As the engine takes it.
     pub(super) fn time(&self) -> paw_engine::LocalTime {
         paw_engine::LocalTime::new(self.places.clone(), &self.meter).with_tempo(&self.tempo)
+    }
+}
+
+/// The domain of the time that the devices of each nest part see, sent
+/// when it changes.
+#[derive(Default)]
+pub(super) struct LocalTimes {
+    /// The time each nest part's devices were last told.
+    sent: HashMap<Id, Local>,
+}
+
+impl Domain for LocalTimes {
+    fn reconcile(&mut self, turn: &mut Turn<'_, '_, '_>) {
+        let new = turn.new;
+        if new.nests.is_empty() && self.sent.is_empty() {
+            return;
+        }
+        let mut now: HashMap<Id, Local> = HashMap::new();
+        for t in &new.parts {
+            if let Some(local) = t.nest.and_then(|n| Local::of(new, n, t.id, turn.placed)) {
+                now.insert(t.id, local);
+            }
+        }
+        for (id, local) in &now {
+            if self.sent.get(id) == Some(local) {
+                continue;
+            }
+            if let Some(&part) = turn.map.parts.get(id) {
+                (turn.send)(paw_engine::Msg::SetLocalTime { part, time: Some(Box::new(local.time())) });
+            }
+        }
+        for id in self.sent.keys().filter(|id| !now.contains_key(id)) {
+            if let Some(&part) = turn.map.parts.get(id) {
+                (turn.send)(paw_engine::Msg::SetLocalTime { part, time: None });
+            }
+        }
+        self.sent = now;
     }
 }
 

@@ -582,7 +582,7 @@ impl Session {
         for (id, live) in &mut self.live {
             // Any device, built in or not, that panicked or put out NaN or
             // infinity: the engine has bypassed or silenced it.
-            if let Some(&slot) = self.engine.map.devices.get(id) {
+            if let Some(&slot) = self.engine.map.device_slots().get(id) {
                 let fault = self
                     .engine.handle
                     .shared

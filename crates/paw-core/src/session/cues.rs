@@ -79,7 +79,7 @@ impl Session {
             if self.doc.project.part(opts.part).is_none() {
                 bail!("no part {}", opts.part);
             }
-            let Some(&slot) = self.engine.map.parts.get(&opts.part) else {
+            let Some(slot) = self.engine.map.part_slot(opts.part) else {
                 continue;
             };
             let target = match (opts.clip, opts.stop, opts.timeline) {
@@ -118,8 +118,8 @@ impl Session {
             .doc.project
             .parts
             .iter()
-            .filter_map(|t| self.engine.map.parts.get(&t.id))
-            .map(|&part| Launch {
+            .filter_map(|t| self.engine.map.part_slot(t.id))
+            .map(|part| Launch {
                 part,
                 target: Target::Arrangement,
                 quantize: paw_types::Quantize::Off,
@@ -142,9 +142,8 @@ impl Session {
         for part in &self.doc.project.parts {
             let Some(state) = self
                 .engine.map
-                .parts
-                .get(&part.id)
-                .and_then(|&slot| self.engine.handle.shared.launch(slot))
+                .part_slot(part.id)
+                .and_then(|slot| self.engine.handle.shared.launch(slot))
             else {
                 continue;
             };
