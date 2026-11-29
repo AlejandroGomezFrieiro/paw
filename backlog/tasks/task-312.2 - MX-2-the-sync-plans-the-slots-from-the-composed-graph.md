@@ -4,6 +4,7 @@ title: 'MX-2: the sync plans the slots from the composed graph'
 status: To Do
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
+updated_date: '2026-11-29T15:14:00Z'
 labels:
   - agent:builder
   - mix
@@ -48,3 +49,20 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+From the MX-1 review (2026-11-29), MX-2 must:
+1. Remove the cfg(test) gates on mod graph (model.rs) and mod compose (sync/mod.rs). Accept ADR 0059. Drop the Today::of full pass once possible; the props helper agrees() is the bridge to retire with routing.rs.
+2. Keep the made node ids (1<<63 | part<<12 | place) private: Lua numbers lose bits above 2^53. Use a smaller range before any id crosses paw.api or JSON.
+3. Give a VCA no slot and no SetSchedule entry (ADR 0053). Today a VCA has a no-op slot, so the slot count changes.
+4. Handle loops and loop breaking: the generator never makes one.
+5. Plan the engine from edges, order and mix. Move the Entry conversion out of the test helper composed into the sync.
+6. Read takes parent and nest from Part: MX-3 must move them into the graph.
+7. Widen the generator: nests and stems, clip parts as send targets, VCAs as outputs, MIDI outputs, frozen parts, master solo, pairs above 4.
+8. Add render-gate songs: a muted VCA, a soloed bus, a send into a nest, a loop.
+9. Add the count test: an output that moves from X to Y re-reads 3 parts.
+10. Compose ignores Store wires; MX-4 and CV keep that rule.
+Soft: one device-JSON helper (3 copies), one Role (2 copies).
+<!-- SECTION:NOTES:END -->
