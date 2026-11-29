@@ -50,6 +50,9 @@ paw.canvas = {}
 ---@class paw.chain
 paw.chain = {}
 
+---@class paw.chain.lint
+paw.chain.lint = {}
+
 ---@class paw.chords
 paw.chords = {}
 
@@ -1631,6 +1634,15 @@ function paw.chain.add_macro(h, split, name) end
 ---@param values any
 function paw.chain.add_modulator(h, split, kind, values) end
 
+--- Apply `text` to the chain of the owner `h` as one undo step, and say
+--- what changed. A text with an error, or with the `rev` of an older
+--- chain, changes nothing: `opts.force` applies over a newer chain, and
+--- `opts.dry_run` only says what would change.
+---@param h any
+---@param text any
+---@param opts any
+function paw.chain.apply(h, text, opts) end
+
 --- Change the linked rack to what the instance `split` is now: each other
 --- instance follows, and keeps its own values.
 ---@param h any
@@ -1796,6 +1808,12 @@ function paw.chain.tap_sources(h, device) end
 ---@param from any
 function paw.chain.tap_text(h, from) end
 
+--- The chain of the owner `h` as a text of the chain language: the
+--- inserts of its strip, each with its id, and the `rev` of the chain in
+--- the header.
+---@param h any
+function paw.chain.text(h) end
+
 --- Turn the instance `split` into a copy that follows no linked rack.
 ---@param h any
 ---@param split any
@@ -1820,6 +1838,19 @@ function paw.chain.unwrap(h, split, keep) end
 ---@param kind any
 ---@param opts any
 function paw.chain.wrap(h, nodes, kind, opts) end
+
+--- Add the lint `check` with the code `code`, such as `X001`. A code of a
+--- letter E, W or L and three digits belongs to the language.
+---@param code any
+---@param check any
+function paw.chain.lint.add(code, check) end
+
+--- The diagnostics of `text`: those of the parser, the check and the lints
+--- of the kernel, then those of the lints of the extensions, in the order
+--- of the text. A lint of an extension does not run on a text with an
+--- error, and `-- allow` turns its code off as it does a code of the kernel.
+---@param text any
+function paw.chain.lint.run(text) end
 
 --- The chords to offer at the pencil, in this order: the diatonic triads
 --- and sevenths of `key`, then the common qualities on the pitch `near`.
@@ -8917,8 +8948,8 @@ function paw.roll_draw.note_bends_of(clip) end
 function paw.roll_draw.nudge(steps) end
 
 --- The note that owns each move of `all_controls(clip)`, by its id, kept
---- while the moves and the notes of the clip stay the same: for
---- `note_data.own`.
+--- with that list while the moves and the notes of the clip stay the
+--- same: for `note_data.own`.
 ---@param clip any
 ---@param info any
 function paw.roll_draw.owners_of(clip, info) end
@@ -11540,12 +11571,27 @@ function paw.api.canvas_image(bytes, w, h, format) end
 ---@param key string
 function paw.api.canvas_pixels(key) end
 
+--- Apply a text to the chain of an owner as one undo step, and say
+--- what changed. A text with an error changes nothing. A text whose
+--- `rev` is not the chain now changes nothing unless `opts.force`.
+--- `opts.dry_run` says what would change and changes nothing.
+---@param owner any
+---@param text string
+---@param opts any
+function paw.api.chain_apply(owner, text, opts) end
+
 --- Add an empty branch to a split, as one undo step: `{ name =, index = }`
 --- (from 1; the end when not given). Gives its id.
 ---@param owner any
 ---@param split integer
 ---@param opts any
 function paw.api.chain_branch_add(owner, split, opts) end
+
+--- A text in its one layout, with the fields in the order of paw's
+--- schema and no field at its default; nil and the diagnostics when
+--- the text has an error.
+---@param text string
+function paw.api.chain_format(text) end
 
 --- The chain of an owner's devices, or nil when it has none (its
 --- devices play in series, in the order of `part.devices`).
@@ -11579,6 +11625,11 @@ function paw.api.chain_kinds_unload(by) end
 ---@param param string
 ---@param depth number?
 function paw.api.chain_link(owner, source, device, param, depth) end
+
+--- Check and lint a text with paw's schema: its diagnostics, and its
+--- nodes for the lints of extensions (none when it has an error).
+---@param text string
+function paw.api.chain_lint(text) end
 
 --- Add a macro to a split, or (nil) to the root of the chain, as one
 --- undo step. Gives its id.
@@ -11681,6 +11732,11 @@ function paw.api.chain_tap(owner, device, from) end
 ---@param owner any
 ---@param device integer
 function paw.api.chain_tap_sources(owner, device) end
+
+--- The chain of an owner as a text of the chain language (version 1,
+--- the inserts of its strip), with its `rev` in the header.
+---@param owner any
+function paw.api.chain_text(owner) end
 
 --- Take a split away, as one undo step. With `keep` (a branch of it),
 --- that branch takes its place and the devices of the others leave the
