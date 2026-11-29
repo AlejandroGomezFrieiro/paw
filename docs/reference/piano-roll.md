@@ -2,7 +2,9 @@
 
 <!-- tags: pianoroll roll -->
 
-The piano roll shows the notes of a MIDI clip, with pitches as rows and time as columns. `Enter` on a clip in the arrange view opens it, and `<Space>vp` shows it. The keys that it shares with the arrange view are in [Motions, operators and modes](grammar.md). Its text objects name the objects of the music, which are the note, the chord, the phrase, the voice and the pitch (see [Objects of the piano roll](grammar.md#objects-of-the-piano-roll)).
+The piano roll shows the notes of a MIDI clip, with pitches as rows and time as columns. `Enter` on a clip in the arrange view opens it in the same window, and `Ctrl-^` shows the arrange view again, with its cursor and scroll as they were. With `paw.opt.roll_open = "split"`, `Enter` opens the piano roll in a window under the arrange view. A window that shows the piano roll already gets the clip in both cases.
+
+`<Space>vp` shows or hides the piano roll, on the clip under the cursor. `Enter` on a clip of another kind keeps the arrange view and says so, for example `verse is an audio clip: no editor for kind audio`. The keys that it shares with the arrange view are in [Motions, operators and modes](grammar.md). Its text objects name the objects of the music, which are the note, the chord, the phrase, the voice and the pitch (see [Objects of the piano roll](grammar.md#objects-of-the-piano-roll)).
 
 ## Keys
 
@@ -19,9 +21,15 @@ The piano roll shows the notes of a MIDI clip, with pitches as rows and time as 
 | `gC` | Opens the curve of the controller that the strip shows. |
 | `gX` | Opens the curve of the note's own expression. |
 | `Esc` | Releases the notes chosen with the pointer. The view stays. |
-| `Ctrl-w p` | Returns to the window before (the arrange view). |
+| `Ctrl-w p` | Returns to the window before (the arrange view). When the piano roll is the only window, it shows the arrange view again, as `Ctrl-^` does. |
 | `Ctrl-s` | Writes a snippet, e.g., the dominant of the next chord, and `Tab` and `Ctrl-n` step through its choices. See [Completion](completion.md). |
 | `z+` `z-` `z=` | Gives each key more rows, fewer rows, one row again. See [Vertical zoom](#vertical-zoom). |
+| `zx` | Fits the time and the rows to the notes again, as at open. See [Fit and folds](#fit-and-folds). |
+| `zM` | Hides every row without a note. |
+| `zR` | Opens every row. |
+| `za` | Opens the gap row at the cursor, or folds the run of empty rows at the cursor into a gap row. |
+| `zK` | Shows the rows of the scale of the key at the cursor, and the rows with notes. |
+| `\T` | Shows or hides the row of tools in the terminal. The graphical window always shows it. |
 
 ## Vertical zoom
 
@@ -31,13 +39,31 @@ The terminals herdr and ghostty keep `Ctrl-=`, `Ctrl--` and `Ctrl-0` for their o
 
 The zoom belongs to the window of the piano roll. A change of zoom is not an undo step, and the project keeps it in its `screen.json`.
 
+## Fit and folds
+
+When the piano roll opens a clip, it fits the time and the rows to the notes. For the time, it takes the most columns for each beat, out of 16, 8, 4, 2 and 1, that show all of the clip. For the rows, it takes these steps, and stops at the first one that fits the window:
+
+1. It shows the notes from the lowest to the highest, with one more row above and below.
+2. It folds the longest run of empty rows between the notes into one gap row, then the next longest, until the notes fit. A gap row shows `┄` and how many rows it holds, for example `┄11`.
+3. It hides every row without a note, and only a run of 3 empty rows or more shows as a gap row.
+
+If the notes still don't fit, the rows scroll. `zx` does the fit again. `j` and `k` move by the rows that show, so a gap row is one row, and a row with a note always shows.
+
+The header names the fold, for example `fit, 2 gaps`, `zM` or `zK`. The folds belong to the window, as the vertical zoom does. A fold isn't an undo step, and the project keeps the folds in its `screen.json`.
+
 ## What the view shows
+
+The first row is the header. It names the part and the clip (`Keys › verse`), and the fold. On the right it gives the note at the cursor, its place in bars and beats, its velocity, and the grid, for example `C3 1.1.00 v80 · 1/16`.
+
+Under the header is the ruler, with the bar numbers and the edges of the clips (`[` at a start, `]` at an end). In a window of 30 rows or more, the ruler has a second row with the key of the song at the left and the chords that sound, read over every pitched part. In a smaller window the chord names go on the row of the bars, where there is room. The chords show when `paw.opt.chords` asks for them.
+
+A window that is too small to show the grid, under 24 columns or 6 rows of pitches, shows a message in place of the grid, and the keys still work. A clip without notes shows the rows around C4, the cursor on C4, and how to add notes.
 
 A note can have an articulation (its MIDI 2.0 attribute), and such a note shows a short tag of it (`pz` for pizzicato) in place of its pitch, and `K` names the articulation. The instrument of the part can name a key (a drum of a kit, a keyswitch of a sampler), and such a key shows its name on the keyboard, and `K` gives it.
 
 A clip with a `transpose` at the top of its stack (`:clip.override transpose=3`, see [Modifiers of a clip](arrange-view.md#modifiers-of-a-clip)) shows each note at the pitch it plays at, 3 semitones above its stored pitch, and a note that you add or move there is stored 3 semitones lower. For example, a note that you add at E4 is stored as C#4, and the clips of its link get C#4 too. A `velocity` entry doesn't change the notes that the piano roll shows.
 
-A row over the ruler names the chords that sound, read over every pitched part, with the key on the left (`paw.opt.chords`). A dot on the keyboard marks the keys that sound at the cursor, and the title names the chord there.
+A dot on the keyboard marks the keys that sound at the cursor.
 
 ### Notes of other parts
 

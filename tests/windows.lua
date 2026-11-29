@@ -129,8 +129,9 @@ test(":vs roll puts the piano roll beside the arrange view, both drawn and both 
   reset()
 end)
 
-test("Enter on a clip opens the piano roll below the arrange view, as before", function()
+test('with roll_open = "split" Enter on a clip opens the piano roll below the arrange view', function()
   start()
+  paw.opt.roll_open = "split"
   local _, clip = riff()
   paw.ui.views:get("pianoroll"):edit(clip)
   local r = rects()

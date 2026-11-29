@@ -83,7 +83,7 @@ cursor on its row and type `:drums.pad level=-3 pan=0.2`.
 | --- | --- | --- |
 | `drums.part [name] [map=] [kit=] [bars=]` | `\kn` | makes a part below the cursor part, with the built-in `drums` kit, the General MIDI map, a name, a color and a bar to program, and opens it in the grid. `kit=<folder>` plays samples |
 | `drums.map [name]` | `\km` | makes the part under the cursor a drum part with a map, with any instrument. Without a name, you choose. `drums.map off` makes it an ordinary part |
-| `drums.edit` | `Enter` | opens the clip under the cursor in the grid. `Enter` (`clip.edit`) does this on the clips of a drum part, and opens the piano roll on other clips |
+| `drums.edit` | `Enter` | opens the clip under the cursor in the grid, in the same window as `paw.opt.roll_open` says (`Ctrl-^` returns). `Enter` (`clip.edit`) does this on the clips of a drum part, and opens the piano roll on other clips |
 | `drums.kit <folder>` | | plays the drum part (or a new part) from a folder of sound files, by their names |
 | `drums.pad level= pan= tune= group= file=` | | changes the sample of the row of the grid |
 | `drums.beat [name]` | `gb` in the grid | fills the clip with a beat to start from, in place of its notes |
@@ -131,7 +131,7 @@ and the step under the cursor, and the velocity of the hit there.
 | `gp` | moves the playhead to the cursor |
 | `gb` | a beat to start from |
 | `Esc` | cancels. The grid stays |
-| `Ctrl-w p` | returns to the window before |
+| `Ctrl-w p` | returns to the window before, or with the grid alone in its window, to the arrange view |
 
 - Text objects: `ih` `ah` the cell, `ir` `ar` the row, `ib` the bar on every row,
   `ic` every hit.

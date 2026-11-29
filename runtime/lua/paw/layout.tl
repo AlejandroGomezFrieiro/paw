@@ -64,10 +64,13 @@ end
 --- table through `__index`.
 local type Instance = {string: Kept}
 
---- What a window showed before (`Ctrl-^`).
+--- What a window showed before (`Ctrl-^`). `edit` is true when an editor
+--- of a clip opened in the window (`paw.ui.edit`): then `Ctrl-w p` and
+--- `Ctrl-w c` in the only window of the tab show it again.
 local record Alt
   view: string
   buf: integer
+  edit: boolean
 end
 
 --- A node of a tab's tree: a split, which stacks its children, or a
@@ -243,6 +246,7 @@ local record SpecNode is {string | SpecNode}
   folds: {types.SavedFold}
   foldlevel: integer
   vzoom: types.SavedVZoom
+  pitch_folds: types.SavedPitchFolds
 end
 local type Spec = string | SpecNode
 
@@ -446,6 +450,8 @@ local record M
   get: function(id: integer): Node, integer
   find_id: function(root: Node, id: integer): Node
   find: function(root: Node, name: string, on_screen?: boolean): Node
+  alternate: function(win?: Node): Node
+  leave_editor: function(win: Node): boolean
   view_named: function(name: string): string
   title: function(buf: Buffer): string
   all_windows: function(): {TabWindow}
@@ -1993,8 +1999,9 @@ end
 M.focusable_windows = focusable_windows
 
 --- Close a window. The window of a view keeps its place, hidden. Other
---- windows go. The last window of a tab closes the tab. The last window of
---- all does not close. Returns true if it closed.
+--- windows go. The last window of a tab shows again what it showed before
+--- (`Ctrl-^`), as when an editor opened in it, else it closes the tab. The
+--- last window of all does not close. Returns true if it closed.
 function M.close(win?: Node): boolean
   local u, t = ui(), tab()
   win = win or M.current()
@@ -2008,6 +2015,9 @@ function M.close(win?: Node): boolean
     end
   end
   if others == 0 then
+    if M.leave_editor(win) then
+      return true
+    end
     if #u.tabs > 1 then
       M.tab_close()
       return true
@@ -2062,8 +2072,9 @@ function M.close(win?: Node): boolean
 end
 
 --- Give the keyboard to the window that had it before the current one
---- (`Ctrl-w p`), else to another window of the tab. Returns false when
---- the current window is the only one.
+--- (`Ctrl-w p`), else to another window of the tab. The only window of a
+--- tab shows again what it showed before (`Ctrl-^`), as when an editor
+--- opened in it. Returns false when nothing changes.
 function M.back(): boolean
   local t = tab()
   local cur = M.current()
@@ -2078,7 +2089,7 @@ function M.back(): boolean
     end
   end
   if not win then
-    return false
+    return M.leave_editor(cur)
   end
   M.enter(win)
   return true
@@ -2143,6 +2154,7 @@ function M.split(opts: SplitOptions): Node, string
   win.folds = cur and copy_folds(cur.folds)
   win.foldlevel = cur and cur.foldlevel
   win.vzoom = cur and copy(cur.vzoom)
+  win.pitch_folds = cur and copy(cur.pitch_folds)
   local root = t.layout
   local parent, at: Node, integer
   if cur then
@@ -2251,6 +2263,12 @@ function M.show_in(win: Node, name: string, buf?: integer, target?: string): Nod
     paw.notify(why, "warn")
   end
   return win
+end
+
+--- Show again what the window showed before an editor of a clip opened
+--- in it (`paw.ui.edit`). Returns false when no editor opened there.
+function M.leave_editor(win: Node): boolean
+  return win ~= nil and win.alt ~= nil and win.alt.edit == true and M.alternate(win) ~= nil
 end
 
 --- Show again what a window (the current one) showed before what it shows
@@ -2782,6 +2800,7 @@ local function export(node: Node, scopes?: boolean): SpecNode
     if scopes then
       out.foldlevel = node.foldlevel
       out.vzoom = copy(node.vzoom) as types.SavedVZoom
+      out.pitch_folds = copy(node.pitch_folds) as types.SavedPitchFolds
     end
     if node.opts and next(node.opts) then
       out.opts = copy(node.opts)
@@ -2864,6 +2883,7 @@ local function import(spec: Spec): Node
     win.folds = copy_folds(node_spec.folds as {contracts.Fold})
     win.foldlevel = node_spec.foldlevel
     win.vzoom = copy(node_spec.vzoom) as contracts.VZoom
+    win.pitch_folds = copy(node_spec.pitch_folds as contracts.PitchFolds)
     if M.types:get(name) then
       win.buf = M.buf_create(name, node_spec.target).id
     else
@@ -3702,8 +3722,11 @@ function M.setup()
     p = function()
       local t = tab()
       local win = t.prev and M.find_id(t.layout, t.prev)
-      if win and not win.hidden and focusable(win.view) then
+      local cur = M.current()
+      if win and win ~= cur and not win.hidden and focusable(win.view) then
         M.enter(win)
+      elseif #focusable_windows() == 1 then
+        M.leave_editor(cur)
       end
     end,
   }
@@ -3793,6 +3816,7 @@ function M.setup()
       local function wide()
         for _, tw in ipairs(M.all_windows()) do
           tw.win.scope, tw.win.folds, tw.win.foldlevel, tw.win.vzoom = nil, nil, nil, nil
+          tw.win.pitch_folds = nil
         end
       end
       for _, id in ipairs(seats.list()) do

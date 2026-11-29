@@ -390,7 +390,7 @@ Stop half way through a sequence and the keys that can follow are listed.
 | `<C-^>` | show again what this window showed before (`:b #`) |
 | `<Space>mm` `<Space>dd` `<Space>vp` `<Space>vs` | mixer, device panel, piano roll, session view (with the clip launcher extension) |
 | `E` | in R: the clip's notes and controller moves as a list to change in place |
-| `<C-w>c` `<C-w>o` | close this window, close every other window |
+| `<C-w>c` `<C-w>o` | close this window (the only window of a tab shows again what it showed before, as `<C-^>` does), close every other window |
 | `<C-w>s` `<C-w>v` | split the window, one above the other, side by side (`:vs roll` shows the piano roll beside) |
 | `<C-w>h` `<C-w>j` `<C-w>k` `<C-w>l` | the window left, below, above, right |
 | `<C-w>H` `<C-w>J` `<C-w>K` `<C-w>L` | move the window to the far left, bottom, top, right |

@@ -55,10 +55,13 @@ role("note", {
 --- keyboard's cursor (`cursor`) lit and named, `names` (`{ pitch, name }`
 --- each: what the instrument calls a key) and `labels` (`{ pitch, label,
 --- style }`: what a module says of a row) written on them, a dot on the
---- keys `sounding` at the cursor.
+--- keys `sounding` at the cursor. With `rows` (`{ pitch, count }` each,
+--- from the top), the rows that show when some are folded: a row of
+--- `count` above 1 is a gap row of that many hidden pitches.
 role("keyboard", {
   props = {
     top = "pitch of the first row",
+    rows = "list of { pitch, count }",
     per = "rows of a pitch",
     cursor = "pitch",
     names = "list of { pitch, name }",
@@ -78,8 +81,14 @@ role("keyboard", {
     end
     local w, per = buf.width, math.max(1, p.per or 1)
     for row = 0, buf.height - 1 do
-      local pitch = p.top - math.floor(row / per)
-      if pitch < 0 then break end
+      local entry = p.rows and p.rows[math.floor(row / per) + 1]
+      local pitch = entry and entry[1] or p.top - math.floor(row / per)
+      if pitch < 0 or (p.rows and not entry) then break end
+      if entry and entry[2] > 1 then
+        buf:fill(0, row, w, 1, " ", "PianoBlack")
+        buf:text(0, row, paw.draw.g.gap .. entry[2], "PianoC")
+        goto continue
+      end
       -- A key's names and marks on its first row, the line between E and
       -- F (B and C) under its last.
       local first, last = row % per == 0, row % per == per - 1
@@ -89,6 +98,7 @@ role("keyboard", {
         buf:text(0, row, paw.util.fit(look[2], w - 1) .. " ", look[3] or "PianoWhite")
       end
       if first and sounds[pitch] then buf:text(w - 1, row, "•", "PianoCursor") end
+      ::continue::
     end
   end,
 })

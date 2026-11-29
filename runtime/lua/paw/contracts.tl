@@ -794,6 +794,16 @@ local record contracts
     key_rows: integer
   end
 
+  --- The folds of a window of the piano roll (paw/roll_rows.tl): the
+  --- pitches it hides (`hidden`) and how they were chosen (`mode`: "fit",
+  --- "zM" or "zK"). A run of three hidden pitches or more shows as one gap
+  --- row, but with "zM". A pitch that has a note always shows. View state:
+  --- never in the project, never an undo step.
+  record PitchFolds
+    mode: string
+    hidden: {integer}
+  end
+
   --- A window of the layout (paw/layout.tl): its id, the view or buffer
   --- type it shows, its buffer, its options and its own state. An
   --- interface: a window of the layout is a node of a tab's tree too
@@ -801,7 +811,8 @@ local record contracts
   --- innermost level of its stack (nil: the whole song). `folds` are its
   --- folds (paw/folds.tl), and `foldlevel` how many levels of regions
   --- stay open (nil: all of them). `vzoom` is how tall its rows are
-  --- (paw/vzoom.tl; nil: as the options say).
+  --- (paw/vzoom.tl; nil: as the options say). `pitch_folds` are the folds
+  --- of the piano roll's rows (nil: all rows open).
   interface Window
     id: integer
     view: string
@@ -813,6 +824,7 @@ local record contracts
     folds: {Fold}
     foldlevel: integer
     vzoom: VZoom
+    pitch_folds: PitchFolds
   end
 
   --- A buffer (paw/layout.tl): its number, its name, its type, the
@@ -1006,6 +1018,8 @@ local record contracts
     clip_start: string
     --- At the start of a note that starts in the second half of its cell.
     late_start: string
+    --- Along a gap row of the piano roll: empty rows folded into one.
+    gap: string
     --- In the last cell of a block of a subproject, at its right edge.
     clip_end: string
     --- Before the name of a block of a subproject.
@@ -1393,6 +1407,12 @@ local record contracts
     folded: function(beat: number): boolean
     closed: function(region: integer): boolean
     cursor: number
+    --- The rows that show, from the top (nil: `paw.opt.rulerrows`): a view
+    --- with rows of its own, as the piano roll, gives them.
+    rows: {string}
+    --- The view whose ruler it is ("arrange", "pianoroll"): a namespace of
+    --- one view gives marks only to its ruler.
+    view: string
     glyphs: {string: string}
     styles: {string: string}
     buf: Buf

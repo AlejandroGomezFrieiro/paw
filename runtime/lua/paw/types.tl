@@ -2516,6 +2516,16 @@ local record types
     --- The window's vertical zoom (paw/vzoom.tl): only in the screen a
     --- project keeps.
     vzoom: SavedVZoom
+    --- The folds of the piano roll's rows (paw/roll_rows.tl): only in the
+    --- screen a project keeps.
+    pitch_folds: SavedPitchFolds
+  end
+
+  --- The folds of the piano roll's rows as the project's screen keeps
+  --- them: how they were chosen and the pitches they hide.
+  record SavedPitchFolds
+    mode: string
+    hidden: {integer}
   end
 
   --- A window's vertical zoom as the project's screen keeps it: rows

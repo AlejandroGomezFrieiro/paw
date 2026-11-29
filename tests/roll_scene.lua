@@ -40,6 +40,7 @@ local function opened(notes)
   local t = paw.add_part({ name = "keys" })
   local clip = t:add_clip({ name = "riff", start = 0, length = 8, notes = notes or {} })
   roll:edit(clip)
+  redraw()
   roll.top, roll.scroll = 72, 0
   roll:set(60, 0)
   api.undo_checkpoint()
@@ -152,7 +153,7 @@ test("in a window the velocity strip is drawn on and a tool of the row is clicke
   local x0, x1 = at(60, 0.1), at(62, 1)
   drag(x0, top + 0.1, x1, top + 0.1)
   eq(clip:notes()[1].velocity > 110 and clip:notes()[2].velocity > 110, true, "both near the top")
-  -- The quantize button, at the right of the title row of a wide roll.
+  roll.tools_shown = true
   local snap = api.ui_view_snapshot("pianoroll", W, H)
   local row, text = snap.rows[1], ""
   for _, run in ipairs(row) do
@@ -164,6 +165,7 @@ test("in a window the velocity strip is drawn on and a tool of the row is clicke
   input("down", x, 0.5)
   input("up", x, 0.5)
   eq(notes_of(clip), "60@0+1 62@1+1", "the notes quantized")
+  roll.tools_shown = nil
 end)
 
 test(
@@ -188,10 +190,9 @@ test(
   end
 )
 
-test("the roll's row of tools works from the terminal too, under the title of a narrow roll", function()
+test("the roll's row of tools works from the terminal too, under the title, after \\T", function()
   local clip = opened({ { pitch = 60, start = 0.1, length = 1 } })
-  paw.ui.show("pianoroll")
-  paw.ui.focus("pianoroll")
+  T.keys("<localleader>T")
   api.ui_snapshot(90, 40)
   local rect
   for _, r in ipairs(paw.ui.rects) do

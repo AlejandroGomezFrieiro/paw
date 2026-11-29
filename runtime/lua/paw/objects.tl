@@ -1796,8 +1796,8 @@ local discarding = false
 -- `paw.project.tempo = 140`, `paw.project.save("song")`
 local project: M.Project = {
   new = api.project_new,
-  load = api.project_load,
-  save = api.project_save,
+  load = function(path: string, opts?: types.OpenOptions) api.project_load(path, opts) end,
+  save = function(path?: string): string return api.project_save(path) end,
   get = api.project_get,
 }
 M.project = project

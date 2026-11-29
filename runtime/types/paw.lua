@@ -5492,8 +5492,9 @@ function paw.layout.alternate(win) end
 function paw.layout.as_tabs(spec) end
 
 --- Give the keyboard to the window that had it before the current one
---- (`Ctrl-w p`), else to another window of the tab. Returns false when
---- the current window is the only one.
+--- (`Ctrl-w p`), else to another window of the tab. The only window of a
+--- tab shows again what it showed before (`Ctrl-^`), as when an editor
+--- opened in it. Returns false when nothing changes.
 function paw.layout.back() end
 
 --- Put the state of `win` in the table of its view, and keep the state of
@@ -5551,8 +5552,9 @@ function paw.layout.capture(scopes) end
 function paw.layout.clip_named(target) end
 
 --- Close a window. The window of a view keeps its place, hidden. Other
---- windows go. The last window of a tab closes the tab. The last window of
---- all does not close. Returns true if it closed.
+--- windows go. The last window of a tab shows again what it showed before
+--- (`Ctrl-^`), as when an editor opened in it, else it closes the tab. The
+--- last window of all does not close. Returns true if it closed.
 ---@param win any
 function paw.layout.close(win) end
 
@@ -5685,6 +5687,11 @@ function paw.layout.layout_spec(name) end
 ---@param view any
 ---@param fields any
 function paw.layout.leaf(view, fields) end
+
+--- Show again what the window showed before an editor of a clip opened
+--- in it (`paw.ui.edit`). Returns false when no editor opened there.
+---@param win any
+function paw.layout.leave_editor(win) end
 
 --- Put back layout `name`: the one saved, else the configuration's.
 ---@param name any
@@ -10267,6 +10274,15 @@ function paw.ui.draw_menu(buf) end
 ---@param buf any
 function paw.ui.draw_popup(buf) end
 
+--- Go to the editor of a clip, the view `name`, as `paw.opt.roll_open`
+--- says. With "replace", the editor opens in the current window, and
+--- `<C-^>` shows again what the window showed. With "split", it opens at
+--- its own place beside the current window. A window that shows the
+--- editor already gets the keyboard in both cases.
+---   paw.ui.edit("pianoroll")
+---@param name any
+function paw.ui.edit(name) end
+
 --- Give a view the keyboard, and show it first if it is hidden. The window
 --- that contains it gets the keys, and paw goes to the tab of that window.
 ---@param name any
@@ -10288,7 +10304,9 @@ function paw.ui.go(location) end
 
 --- Close the window of a view, in each tab. The view keeps its place for
 --- the next time. The last window of a tab does not close: it goes on
---- showing the view, as `Ctrl-w c` leaves it.
+--- showing the view, as `Ctrl-w c` leaves it. An editor of a clip that
+--- opened in a window (`paw.ui.edit`) gives the window back to what it
+--- showed before.
 ---@param name any
 function paw.ui.hide(name) end
 

@@ -265,6 +265,7 @@ test(
     local b = u:add_clip({ start = 2, length = 4, notes = { { pitch = 48, start = 0.5, length = 2 } } })
     paw.roll_clips.open({ a.id, b.id }, a.id)
     local roll = paw.ui.views:get("pianoroll")
+    roll.tools_shown = true
     roll.top, roll.scroll = 70, 0
     roll:set(64, 1.25)
     paw.frontend.act.select_note(a.id, 3, "only")

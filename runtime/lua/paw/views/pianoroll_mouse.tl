@@ -76,10 +76,18 @@ local function end_at(self: PianoRoll, tx: number, free: boolean, fine: boolean)
   return timegrid.beat(self:time_grid():ceil(origin + timegrid.tick(beat) - 1) - origin)
 end
 
---- The pitch of a row of the view, which may be a fraction of one.
+--- The pitch of a row of the view, which may be a fraction of one. A row
+--- of the folds (paw/roll_rows.tl) gives its first pitch, a gap row the
+--- top pitch of its run.
 local function pitch_of(self: PianoRoll, y: number): integer
   local g = self.geometry
-  return math.floor(util.clamp(self.top - math.floor((y - g.head) / (g.per or 1)), 0, 127))
+  local down = math.floor((y - g.head) / (g.per or 1))
+  local map = g.map
+  if map and g.first then
+    local row = map.list[math.floor(util.clamp(g.first + down, 1, #map.list))]
+    return row.pitch
+  end
+  return math.floor(util.clamp(self.top - down, 0, 127))
 end
 
 --- Rows a drag went, as whole pitches: a pitch is `per` rows tall.

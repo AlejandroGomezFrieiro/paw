@@ -1306,7 +1306,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.layout.all_windows()`: Every window of every tab, as `{ win, tab }`.
 - `paw.layout.alternate(win)`: Show again what a window (the current one) showed before what it shows now: Vim's alternate buffer, `Ctrl-^` and `:b#`.
 - `paw.layout.as_tabs(spec)`: A layout as `M.restore` takes it, from any of the forms a configuration writes: a view's name (`"notation"`), a tree (`{ dir = "h", "roll", "notation" }`), a list of tabs, or what `M.capture` gives.
-- `paw.layout.back()`: Give the keyboard to the window that had it before the current one (`Ctrl-w p`), else to another window of the tab. Returns false when the current window is the only one.
+- `paw.layout.back()`: Give the keyboard to the window that had it before the current one (`Ctrl-w p`), else to another window of the tab. The only window of a tab shows again what it showed before (`Ctrl-^`), as when an editor opened in it. Returns false when nothing changes.
 - `paw.layout.bind(win)`: Put the state of `win` in the table of its view, and keep the state of the window before. A window new to the view starts from that state (`fresh`). Nothing happens for a view with one state.
 - `paw.layout.border_at(rects, x, y)`: The border between two windows at a cell of an arrangement (`paw.ui.arrange`). This is the rule between windows side by side, or the top row of a window below a different window.
 - `paw.layout.bound(name)`: The window whose state the table of a view holds now, if any.
@@ -1318,7 +1318,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.layout.buftype`: the same as `paw.buftype`.
 - `paw.layout.capture(scopes)`: The tabs and windows as plain data: what `:layout save` writes. With `scopes`, the windows' scope stacks too (what the project keeps).
 - `paw.layout.clip_named(target)`: The clip a name of a window's thing stands for: an id (`7`), an address (`paw://clip/7`) or the name of a clip, the first in the order of the parts. Nil if there is none.
-- `paw.layout.close(win)`: Close a window. The window of a view keeps its place, hidden. Other windows go. The last window of a tab closes the tab. The last window of all does not close. Returns true if it closed.
+- `paw.layout.close(win)`: Close a window. The window of a view keeps its place, hidden. Other windows go. The last window of a tab shows again what it showed before (`Ctrl-^`), as when an editor opened in it, else it closes the tab. The last window of all does not close. Returns true if it closed.
 - `paw.layout.conceal(name)`: Hide the windows of a view in each tab, but the last window of a tab, which stays. Returns true if one that was on the screen went.
 - `paw.layout.copy_tabs(tabs)`: A copy of a seat's tabs for a new seat: the windows keep their places and options, and start from that seat's state.
 - `paw.layout.current()`: The window that has the keyboard, in the current tab. This is the last window entered, or the window of the focused view when paw gave focus by the name of the view.
@@ -1341,6 +1341,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.layout.layout_names()`: The names of the layouts there are: the configuration's and those saved.
 - `paw.layout.layout_spec(name)`: Layout `name` as `M.restore` takes it: the one saved with `:layout save`, else the configuration's (`paw.layouts`). Nil and the reason when there is none.
 - `paw.layout.leaf(view, fields)`: A new window that shows `view`, with fields such as `size` or `hidden`.
+- `paw.layout.leave_editor(win)`: Show again what the window showed before an editor of a clip opened in it (`paw.ui.edit`). Returns false when no editor opened there.
 - `paw.layout.load(name)`: Put back layout `name`: the one saved, else the configuration's.
 - `paw.layout.loose(name, from)`: A window in no tab for the view `name`: a view in a window of its own of a graphical frontend. It starts from the state of the window `from` (the pane that it leaves), else of the window whose state the view holds now. It keeps its own state from then on.
 - `paw.layout.maximize()`: Give the current window the whole tab, or put the others back.
@@ -2543,11 +2544,16 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.ui.draw_hints(buf)`: List the keys that can follow a half-typed command, in a box along the bottom of the screen.
 - `paw.ui.draw_menu(buf)`: Draw the menus over the screen. Called last by `paw.ui.render`.
 - `paw.ui.draw_popup(buf)`: The list of candidates, over the bottom of the screen immediately above the command line. It starts below the word that they complete.
+- `paw.ui.edit(name)`: Go to the editor of a clip, the view `name`, as `paw.opt.roll_open` says. With "replace", the editor opens in the current window, and `<C-^>` shows again what the window showed. With "split", it opens at its own place beside the current window. A window that shows the editor already gets the keyboard in both cases.
+
+  ```lua
+  paw.ui.edit("pianoroll")
+  ```
 - `paw.ui.focus(name)`: Give a view the keyboard, and show it first if it is hidden. The window that contains it gets the keys, and paw goes to the tab of that window.
 - `paw.ui.focus_next(step)`: Focus the next (or with -1 the previous) window that takes the keyboard.
 - `paw.ui.frame_ms()`: How many milliseconds at least go between two frames while something moves: 1000 / `paw.opt.fps`, as the option is now.
 - `paw.ui.go(location)`: Go to a location in the view that shows it best, and focus that view. The piano roll shows notes, the inspector shows devices and parameters, and the arrange view shows parts and time.
-- `paw.ui.hide(name)`: Close the window of a view, in each tab. The view keeps its place for the next time. The last window of a tab does not close: it goes on showing the view, as `Ctrl-w c` leaves it.
+- `paw.ui.hide(name)`: Close the window of a view, in each tab. The view keeps its place for the next time. The last window of a tab does not close: it goes on showing the view, as `Ctrl-w c` leaves it. An editor of a clip that opened in a window (`paw.ui.edit`) gives the window back to what it showed before.
 - `paw.ui.hl(name, def)`: Define a highlight group: a table of `fg`, `bg`, `bold`, `dim`, `italic`, `underline`, `reverse`, `strike`, or the name of a group to follow. Colors are `#rrggbb`, or a number for one of the 256 colors of the terminal. On a terminal without 24-bit color, each `#rrggbb` shows as the nearest of the 256.
 - `paw.ui.hover(title, lines)`: Show lines next to the cursor of the focused window, in a small float that leaves the keys where they are: the next key closes it and does what it does. Each line is a string or `{ text = ..., style = ... }`.
 

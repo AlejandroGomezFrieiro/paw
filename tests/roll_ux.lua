@@ -81,10 +81,10 @@ local function song()
   return { keys = keys, verse = verse, verse2 = verse2 }
 end
 
---- Open the roll on the clip under the arrange cursor with `Enter`, alone
---- in the tab.
+--- Open the roll on the clip under the arrange cursor with `Enter`, in
+--- the arrange view's window.
 local function open()
-  T.keys("<CR><C-w>o")
+  T.keys("<CR>")
   T.settle()
 end
 
@@ -246,7 +246,11 @@ test(
     T.settle()
     T.expect_screen("offgrid-80", 80, 24)
     local wide = T.screen(120, 30)
-    eq(wide:find("G4  2.2.40", 1, true) ~= nil, true, "the header: the pitch and the exact place")
+    eq(
+      wide:find("G4 2.2.40 v64 · 1/16", 1, true) ~= nil,
+      true,
+      "the header: the pitch, the place, the velocity, the grid"
+    )
     eq(wide:find("grid 1/16 · +.15", 1, true) ~= nil, true, "the status line: the grid and the offset")
   end
 )
@@ -259,7 +263,7 @@ test("roll grid: after l the cursor is a block on the next line and the note sta
   T.expect_screen("offgrid-after-l-80", 80, 24)
   eq(start_of(s.verse, 67), G4_AT, "l moves only the cursor")
   local wide = T.screen(120, 30)
-  eq(wide:find("G4  2.2.50", 1, true) ~= nil, true, "the header: on the line")
+  eq(wide:find("G4 2.2.50 v64", 1, true) ~= nil, true, "the header: on the line")
   eq(wide:find("+.", 1, true) == nil, true, "no offset on the line")
 end)
 
@@ -326,3 +330,120 @@ test(
     )
   end
 )
+
+--- The mode of the folds of the roll's window, nil when every row shows.
+local function folds()
+  local win = paw.vzoom.window("pianoroll")
+  return win and win.pitch_folds and win.pitch_folds.mode
+end
+
+test(
+  "roll frame: Enter opens the roll in the arrange view's window, Ctrl-^ gives back its cursor and scroll",
+  function()
+    local s = song()
+    local arrange = paw.ui.views:get("arrange")
+    paw.cursor.set_beat(8)
+    T.screen(80, 24)
+    arrange.scroll = 4
+    T.screen(80, 24)
+    T.keys("<CR>")
+    eq(paw.ui.focused, "pianoroll", "the roll has the keys")
+    eq(#paw.layout.focusable_windows(), 1, "in the same window: no split")
+    eq(roll:clip().id, s.verse.id, "on the clip under the cursor")
+    T.keys("<C-^>")
+    T.screen(80, 24)
+    eq(paw.ui.focused, "arrange", "Ctrl-^ shows the arrange view again")
+    eq(#paw.layout.focusable_windows(), 1, "still one window")
+    eq(paw.cursor.tick, 8 * TPQ, "the cursor of the arrange view is where it was")
+    eq(arrange.scroll, 4, "and its scroll")
+  end
+)
+
+test("roll frame: the roll opens fitted to the clip, and zx fits again", function()
+  song()
+  paw.opt.note_zoom = 16
+  open()
+  T.screen(80, 24)
+  eq(folds(), "fit", "fitted at open")
+  eq(paw.opt.note_zoom, 4, "sixteen beats in the window: four columns a beat")
+  T.keys("zR")
+  T.screen(80, 24)
+  eq(folds(), nil, "zR opens every row")
+  T.keys("zx")
+  T.screen(80, 24)
+  eq(folds(), "fit", "zx fits again")
+end)
+
+test("roll frame: zM zR za zK fold the rows of the window, never an undo step, and say what they did", function()
+  song()
+  open()
+  T.screen(80, 24)
+  local edits = api.project_get().edits
+  T.keys("zM")
+  eq(folds(), "zM", "zM hides the empty rows")
+  eq(paw.ui.message.text, "hid every empty row", "zM says so")
+  eq(T.screen(80, 24):find("zM", 1, true) ~= nil, true, "the header names the fold")
+  T.keys("zR")
+  eq(folds(), nil, "zR opens them")
+  roll:set(48)
+  T.keys("12k")
+  eq(roll.pitch, 60, "on C4, in the run of empty rows between G3 and G4")
+  T.keys("za")
+  eq(paw.ui.message.text, "folded 11 empty rows", "za folds the run at the cursor")
+  T.keys("za")
+  eq(paw.ui.message.text, "opened 11 rows", "za again opens it")
+  T.keys("zK")
+  eq(folds(), "zK", "zK shows the rows of the key")
+  eq(api.project_get().edits, edits, "no edit of the project: no undo step")
+end)
+
+test("roll frame: the folds are the window's, and the project's screen keeps them", function()
+  song()
+  open()
+  T.keys("zM")
+  local path = T.scratch .. "/roll-folds"
+  T.keys(":w " .. path .. "<CR>")
+  T.keys("zR")
+  T.keys(":e " .. path .. "<CR>")
+  eq(folds(), "zM", "the fold comes back with the project")
+end)
+
+test("roll frame: \\T shows the row of tools in the terminal, and again hides it", function()
+  song()
+  open()
+  T.screen(80, 24)
+  local head = roll.geometry.head
+  T.keys("<localleader>T")
+  T.screen(80, 24)
+  eq(roll.geometry.head, head + 1, "a row more over the grid")
+  T.keys("<localleader>T")
+  T.screen(80, 24)
+  eq(roll.geometry.head, head, "and gone again")
+end)
+
+test("roll frame: a message of the roll goes at the next key", function()
+  song()
+  open()
+  T.keys("z+")
+  eq(paw.ui.message.text, "piano roll: 2 rows per key", "z+ says what it did")
+  T.keys("l")
+  eq(paw.ui.message, nil, "the next key takes it away")
+end)
+
+test("roll frame: the screens of the roll at 80 by 24 and 120 by 40, in visual mode, empty and small", function()
+  song()
+  open()
+  T.expect_screen("open-80", 80, 24)
+  T.expect_screen("open-120", 120, 40)
+  T.keys("v8l")
+  T.expect_screen("visual-80", 80, 24)
+  T.keys("<Esc><C-w>v<C-w>s<C-w>s")
+  T.expect_screen("small-40", 80, 24)
+  T.start()
+  local part = paw.add_part({ name = "Keys" })
+  part:add_clip({ name = "blank", start = 0, length = 8 })
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(0)
+  open()
+  T.expect_screen("empty-80", 80, 24)
+end)
