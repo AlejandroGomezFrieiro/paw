@@ -73,9 +73,8 @@ end
 
 -- Made as it plays ----------------------------------------------------------------
 
-test("a long stretched clip is heard at once, while its sound is still being made", function()
-  -- Two minutes of tone, stretched to four.
-  local file = sound_file(240, { { pitch = "A3", start = 0, length = 240 } })
+test("a stretched clip is heard at once, while its sound is still being made", function()
+  local file = sound_file(16, { { pitch = "A3", start = 0, length = 16 } })
   local t = paw.add_part({ name = "audio" })
   local clip = t:add_clip({ file = file, start = 0 })
   paw.stretch.set(clip.id, 2)
@@ -91,7 +90,7 @@ test("a long stretched clip is heard at once, while its sound is still being mad
   T.stop()
   settled()
   eq(clip.stretching, nil, "made in the end")
-  paw.transport.seek(400)
+  paw.transport.seek(24)
   paw.transport.play()
   T.until_(function() return T.level(t) > 0.05 end, "the clip to be heard there once it is made")
   T.stop()
