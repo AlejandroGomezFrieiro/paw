@@ -976,7 +976,7 @@ fn run(engine: Engine, plan: Plan) -> Result<Value> {
     let result = match &plan.encode {
         None => write(engine, &plan, &part, &raw).and_then(|info| {
             if plan.format == Format::Wav {
-                tags::write_wav(part.path(), &plan.tags).context("tagging the file")?;
+                tags::write_wav(&part, &plan.tags).context("tagging the file")?;
             }
             Ok(info)
         }),
@@ -1273,9 +1273,7 @@ impl Encoder {
             Format::Wav | Format::Mp3 | Format::Vorbis | Format::Opus => Out::Wav(
                 wav::WavFormat::from_bits(plan.bits)
                     .ok_or_else(|| anyhow!("cannot write a WAV file at {} bits", plan.bits))
-                    .and_then(|format| {
-                        wav::Writer::with_channels(path, plan.sample_rate, format, channels)
-                    })
+                    .and_then(|format| file.wav(plan.sample_rate, format, channels))
                     .with_context(|| format!("creating {}", path.display()))?,
             ),
             Format::Flac => Out::Flac(Box::new(Flac::create(file, plan, channels)?)),

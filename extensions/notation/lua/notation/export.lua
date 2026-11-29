@@ -452,12 +452,6 @@ function M.part_layout(part, opts, bars_of)
 end
 
 --- Write a file; returns nil and the error when it cannot be written.
-function M.write(path, text)
-  local file, err = io.open(path, "wb")
-  if not file then return nil, err end
-  file:write(text)
-  file:close()
-  return true
-end
+function M.write(path, text) return paw.util.write_file(path, text) end
 
 return M

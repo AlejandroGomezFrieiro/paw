@@ -496,11 +496,7 @@ end
 
 --- Write a document to a file, through a temporary file and a rename.
 function M.save(doc: Node, path: string)
-  local tmp = path .. ".tmp"
-  local file = assert(io.open(tmp, "wb"))
-  file:write(M.write(doc))
-  file:close()
-  assert(os.rename(tmp, path))
+  assert(paw.util.write_file(path, M.write(doc)))
 end
 
 --- A new, empty document whose lines will end in `eol` (default "\n").

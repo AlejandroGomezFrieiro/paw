@@ -40,6 +40,10 @@ const SETTLE: Duration = Duration::from_millis(300);
 /// render takes it: a render can wait in the queue behind another.
 const RESERVED: Duration = Duration::from_secs(600);
 
+/// The most paths that [`Session::media_new_path`] keeps at once: a new
+/// one lets go of the oldest.
+const RESERVED_MAX: usize = 64;
+
 /// A hash of a file's bytes, or of its absence.
 pub(super) fn hash_of(bytes: Option<&[u8]>) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -473,6 +477,7 @@ impl super::Session {
         }
         if self.files_watch.root != root {
             self.files_watch.pending.clear();
+            self.files_watch.reserved.clear();
         }
         self.files_watch.own.watch(root.clone(), outside.clone());
         self.files_watch.root = root;
@@ -514,7 +519,11 @@ impl super::Session {
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
         let file = self.files_watch.own.new_file(&dir, name);
         let path = file.path().to_path_buf();
-        self.files_watch.reserved.push((file, self.now));
+        let reserved = &mut self.files_watch.reserved;
+        if reserved.len() >= RESERVED_MAX {
+            drop(reserved.remove(0));
+        }
+        reserved.push((file, self.now));
         Ok(path)
     }
 
@@ -908,6 +917,20 @@ mod tests {
         session.set_now(session.now + RESERVED + LATER);
         session.poll_file_changes();
         assert_eq!(session.media_new_path("bounce.wav").unwrap(), first, "and let go when no render took it");
+    }
+
+    #[test]
+    fn the_paths_kept_for_new_media_files_are_bounded_and_end_with_the_project() {
+        let home = tempfile::tempdir().unwrap();
+        let (mut session, _) = saved_with(home.path(), &home.path().join("elsewhere/drums.wav"));
+        let first = session.media_new_path("bounce.wav").unwrap();
+        for _ in 0..RESERVED_MAX {
+            session.media_new_path("bounce.wav").unwrap();
+        }
+        assert_eq!(session.files_watch.reserved.len(), RESERVED_MAX);
+        assert_eq!(session.media_new_path("bounce.wav").unwrap(), first, "the oldest is let go");
+        session.project_save(Some(&home.path().join("other"))).unwrap();
+        assert!(session.files_watch.reserved.is_empty(), "a project in another folder keeps none");
     }
 
     #[test]

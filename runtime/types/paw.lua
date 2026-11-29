@@ -10757,6 +10757,14 @@ function paw.util.tmpname() end
 ---@param width any
 function paw.util.wrap(text, width) end
 
+--- Write `data` to the file `path` through the kernel, in place of what is
+--- there: the file holds the old bytes or all of the new ones at each
+--- moment, and paw does not ask about the change as one made outside it.
+--- Gives true, or nil and the reason without the path.
+---@param path any
+---@param data any
+function paw.util.write_file(path, data) end
+
 --- Put a part under a VCA.
 ---@param part any
 ---@param vca any
@@ -11625,7 +11633,9 @@ function paw.api.fs_tmpname() end
 ---@param path string
 function paw.api.fs_trash(path) end
 
---- Write `data` to the file `path`, in place of what is there.
+--- Write `data` to the file `path`, in place of what is there. The file
+--- holds the old bytes or all of the new ones at each moment: they go to
+--- a temporary file beside it, which then takes its name.
 ---@param path string
 ---@param data any
 function paw.api.fs_write(path, data) end

@@ -28,7 +28,7 @@ test("writelint: io.open to write, os.rename and os.remove count, and reading do
     table.concat(writelint.check(root), "\n"),
     table.concat({
       'runtime/lua/paw/save.tl:1: 4 uses of a write of a file by Lua (`io.open(.., "w")`, `io.open(.., "a")`,'
-        .. " `os.rename`, `os.remove`), 0 allowed. Write through the kernel (paw.api.fs_write, fs_create, fs_move,"
+        .. " `os.rename`, `os.remove`), 0 allowed. Write through the kernel (paw.util.write_file, paw.api.fs_create, fs_move,"
         .. " fs_copy, fs_trash, fs_remove, sound_write), which claims the path, or name a file that never reaches a"
         .. " project folder in tools/writelint-allowed.txt with its reason",
       "tools/writelint-allowed.txt:2: 1 now: make the line `extensions/ext/lua/cache.lua 1 ...`",

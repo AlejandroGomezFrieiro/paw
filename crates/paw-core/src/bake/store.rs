@@ -170,6 +170,12 @@ impl Store {
         &self.root
     }
 
+    /// Remove the folder `peaks` beside the cache, where overviews were
+    /// kept before the bake cache.
+    pub(crate) fn forget_old_peaks(&self) {
+        let _ = fs::remove_dir_all(self.root.with_file_name("peaks"));
+    }
+
     fn dir(&self, id: &str) -> PathBuf {
         self.root.join(&id[..2]).join(id)
     }

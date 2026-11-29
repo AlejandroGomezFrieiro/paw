@@ -377,10 +377,8 @@ function P.musicxml(path)
   end
   local text = mx.write(parts, heading())
   if path:lower():match("%.mxl$") then text = mx.mxl(text, (path:match("([^/]+)%.%w+$") or "score")) end
-  local f, err = io.open(path, "wb")
-  if not f then error((tostring(err):gsub("^[^:]*: ", "")), 0) end
-  f:write(text)
-  f:close()
+  local ok, err = paw.util.write_file(path, text)
+  if not ok then error(err, 0) end
   return #parts
 end
 

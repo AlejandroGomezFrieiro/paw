@@ -216,8 +216,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                     let bakes = bakes.clone();
                     std::thread::spawn(move || {
                         bakes.tidy(&pins);
-                        // Where overviews were kept before the bake cache.
-                        let _ = std::fs::remove_dir_all(bakes.root().with_file_name("peaks"));
+                        bakes.forget_old_peaks();
                     });
                 }
             }

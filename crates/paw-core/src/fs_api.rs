@@ -65,9 +65,10 @@ impl Files {
         fs::OpenOptions::new().write(true).create_new(true).open(path).map(|_| ())
     }
 
-    /// Write `bytes` to the file `path`, in place of what is there.
-    pub(crate) fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
-        self.own.write(path, bytes)
+    /// Write `bytes` to the file `path`, in place of what is there, at
+    /// once: through a temporary file beside it and a rename, both claimed.
+    pub(crate) fn write(&self, path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+        self.own.write_file(path, bytes, false)
     }
 
     /// Move `from` to `to`; see [`relocate`]. The paths are claimed only
@@ -312,14 +313,16 @@ pub(crate) fn install(lua: &Lua, api: &Table, files: &Rc<Files>) -> mlua::Result
         }))?,
     )?;
     let f = Rc::clone(files);
-    // Write `data` to the file `path`, in place of what is there.
+    // Write `data` to the file `path`, in place of what is there. The file
+    // holds the old bytes or all of the new ones at each moment: they go to
+    // a temporary file beside it, which then takes its name.
     // @param path string
     // @param data string
     // @return nil
     api.set(
         "fs_write",
         lua.create_function(guarded!("fs_write", move |_, (path, data): (String, mlua::LuaString)| {
-            f.write(Path::new(&path), &data.as_bytes()).map_err(|e| fail(format!("{path}: {e}")))
+            f.write(Path::new(&path), &data.as_bytes()).map_err(|e| fail(format!("{path}: {}", e.root_cause())))
         }))?,
     )?;
     let f = Rc::clone(files);

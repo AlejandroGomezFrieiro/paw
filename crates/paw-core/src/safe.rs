@@ -7,22 +7,28 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
+/// `path` with `suffix` added to its name.
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+/// The temporary file that a new version of `path` is written to before it
+/// takes the name: `song.json.tmp`.
+pub(crate) fn temp_path(path: &Path) -> PathBuf {
+    with_suffix(path, ".tmp")
+}
+
 /// The file the previous version of `path` is kept in: `song.json.bak`.
 pub(crate) fn backup_path(path: &Path) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(".bak");
-    PathBuf::from(name)
+    with_suffix(path, ".bak")
 }
 
 /// The files that [`write_file`] writes beside `path`: its temporary file,
 /// the backup and the backup's temporary file.
 pub(crate) fn side_files(path: &Path) -> [PathBuf; 3] {
-    let with = |suffix: &str| {
-        let mut name = path.as_os_str().to_owned();
-        name.push(suffix);
-        PathBuf::from(name)
-    };
-    [with(".tmp"), with(".bak"), with(".bak.tmp")]
+    [temp_path(path), backup_path(path), temp_path(&backup_path(path))]
 }
 
 /// Write `bytes` to `path` so that at every moment `path` holds either all of
@@ -38,9 +44,7 @@ pub(crate) fn write_file(path: &Path, bytes: &[u8], keep_backup: bool) -> Result
         Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
         _ => PathBuf::from("."),
     };
-    let mut tmp_name = path.as_os_str().to_owned();
-    tmp_name.push(".tmp");
-    let tmp = PathBuf::from(tmp_name);
+    let tmp = temp_path(path);
     let written = (|| -> std::io::Result<()> {
         let mut file = OpenOptions::new()
             .write(true)
@@ -71,9 +75,7 @@ pub(crate) fn write_file(path: &Path, bytes: &[u8], keep_backup: bool) -> Result
 /// Either way the `.bak` is replaced in one step, so it is never half there.
 fn keep_previous(path: &Path) -> std::io::Result<()> {
     let bak = backup_path(path);
-    let mut staged = bak.as_os_str().to_owned();
-    staged.push(".tmp");
-    let staged = PathBuf::from(staged);
+    let staged = temp_path(&bak);
     let _ = std::fs::remove_file(&staged);
     if std::fs::hard_link(path, &staged).is_err() {
         std::fs::copy(path, &staged)?;

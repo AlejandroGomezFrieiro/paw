@@ -51,7 +51,7 @@ local WRITES = {
   own = {},
   uses = M.uses,
   what = 'a write of a file by Lua (`io.open(.., "w")`, `io.open(.., "a")`, `os.rename`, `os.remove`)',
-  fix = "Write through the kernel (paw.api.fs_write, fs_create, fs_move, fs_copy, fs_trash, fs_remove, sound_write),"
+  fix = "Write through the kernel (paw.util.write_file, paw.api.fs_create, fs_move, fs_copy, fs_trash, fs_remove, sound_write),"
     .. " which claims the path, or name a file that never reaches a project folder in "
     .. M.ALLOWED
     .. " with its reason",

@@ -3,9 +3,11 @@
 //! Each write, rename, copy and removal of a file by paw-core goes through
 //! this module (or `fs_api::Files`, which uses it): [`OwnWrites::write_file`],
 //! [`OwnWrites::write`], [`OwnWrites::rename`], [`OwnWrites::copy`],
-//! [`OwnWrites::remove`], and [`OwnFile::create`] for a writer that makes a
-//! file over a time (a take, a rendered file, an upload) and holds an
-//! [`OwnFile`] claim for it. A writer that makes a new file gets its name
+//! [`OwnWrites::remove`], [`OwnWrites::hard_link`],
+//! [`OwnWrites::remove_dir`], and the writers of an [`OwnFile`] claim
+//! ([`OwnFile::create`], [`OwnFile::open_rw`], [`OwnFile::wav`],
+//! [`OwnFile::spawn_take`]) for a writer that makes a file over a time (a
+//! take, a rendered file, an upload). A writer that makes a new file gets its name
 //! from [`OwnWrites::free_path`] (or [`OwnWrites::new_file`]), which skips
 //! the names on the disk and the names that other writers claim now. While
 //! an `OwnFile` lives, a change of its path is paw's; when it drops, the
@@ -15,7 +17,7 @@
 //! `tools/ast-grep/writes/allowed.txt` names.
 
 use std::collections::{BTreeSet, HashMap};
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -184,6 +186,18 @@ impl OwnWrites {
         std::fs::remove_file(path)
     }
 
+    /// Make `to` a second name of the file `from`, with a claim on `to`.
+    pub(crate) fn hard_link(&self, from: &Path, to: &Path) -> io::Result<()> {
+        let _claim = self.begin(to.to_path_buf());
+        std::fs::hard_link(from, to)
+    }
+
+    /// Remove the empty folder `dir`, with a claim on it.
+    pub(crate) fn remove_dir(&self, dir: &Path) -> io::Result<()> {
+        let _claim = self.begin(dir.to_path_buf());
+        std::fs::remove_dir(dir)
+    }
+
     /// Claim a new sound file `dir/stem.wav`, or `dir/stem-2.wav` and so on.
     pub(crate) fn new_wav(&self, dir: &Path, stem: &str) -> OwnFile {
         self.new_file(dir, &format!("{stem}.wav"))
@@ -239,6 +253,39 @@ impl OwnFile {
     /// Make the file, empty, for the writes of this claim.
     pub(crate) fn create(&self) -> io::Result<File> {
         File::create(&self.path)
+    }
+
+    /// Open the file of this claim to add to its end, made when it is not
+    /// there.
+    pub(crate) fn append(&self) -> io::Result<File> {
+        OpenOptions::new().create(true).append(true).open(&self.path)
+    }
+
+    /// Open the file of this claim to read and change it in place.
+    pub(crate) fn open_rw(&self) -> io::Result<File> {
+        OpenOptions::new().read(true).write(true).open(&self.path)
+    }
+
+    /// A WAV writer of the file of this claim.
+    pub(crate) fn wav(
+        &self,
+        rate: u32,
+        format: paw_engine::wav::WavFormat,
+        channels: u16,
+    ) -> anyhow::Result<paw_engine::wav::Writer> {
+        paw_engine::wav::Writer::with_channels(&self.path, rate, format, channels)
+    }
+
+    /// Start the thread that writes a take of `channels` from `ring` into
+    /// the file of this claim.
+    pub(crate) fn spawn_take(
+        &self,
+        rate: u32,
+        channels: u16,
+        ring: rtrb::Consumer<f32>,
+        shared: Arc<paw_engine::record::TakeShared>,
+    ) -> anyhow::Result<std::thread::JoinHandle<paw_engine::record::Written>> {
+        paw_engine::record::spawn_writer(&self.path, rate, channels, ring, shared)
     }
 
     /// Put the file of the claim `from` at this claim's path.

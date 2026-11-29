@@ -892,7 +892,7 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
             // damaged one is then put right from it (`:recover`).
             let bak = backup_of(dir);
             let _ = own.remove(&bak);
-            if std::fs::hard_link(&path, &bak).is_err() {
+            if own.hard_link(&path, &bak).is_err() {
                 let _ = own.copy(&path, &bak);
             }
         }
@@ -918,7 +918,7 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
     for rel in leaving.iter() {
         let mut parent = rel.parent();
         while let Some(p) = parent.filter(|p| !p.as_os_str().is_empty()) {
-            if std::fs::remove_dir(dir.join(p)).is_err() {
+            if own.remove_dir(&dir.join(p)).is_err() {
                 break;
             }
             parent = p.parent();

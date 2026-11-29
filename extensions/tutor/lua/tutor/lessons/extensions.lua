@@ -42,7 +42,7 @@ the loaded extensions.]],
   end,
   at = function() paw.cursor.set_part(paw.part("Drums")) end,
   test = {
-    after = function() os.remove("tutor-song.rpp") end,
+    after = function() pcall(paw.api.fs_remove, "tutor-song.rpp") end,
   },
   steps = {
     {
