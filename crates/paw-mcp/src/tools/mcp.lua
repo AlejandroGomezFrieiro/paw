@@ -1121,9 +1121,7 @@ function T.chain_apply(a)
   if r.refused then
     local lines = { r.message }
     for _, d in ipairs(r.diagnostics) do
-      if d.severity == "error" then
-        lines[#lines + 1] = ("%d:%d %s: %s"):format(d.line, d.column, d.code, d.message)
-      end
+      if d.severity == "error" then lines[#lines + 1] = ("%d:%d %s: %s"):format(d.line, d.column, d.code, d.message) end
     end
     fail(table.concat(lines, "\n"))
   end
