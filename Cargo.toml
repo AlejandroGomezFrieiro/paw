@@ -134,7 +134,7 @@ blake3 = { version = "1", default-features = false, features = ["std", "mmap", "
 walkdir = "2"
 # TLS for network connections, pure Rust with ring: no OpenSSL.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-# TLS on tokio's sockets (the network server, paw-core's rpc.rs), over the
+# TLS on tokio's sockets (the network server, paw-core's rpc/server.rs), over the
 # rustls above: no provider of its own.
 tokio-rustls = { version = "0.26", default-features = false }
 # The log (paw-core's logging.rs): the macros in each crate, and one

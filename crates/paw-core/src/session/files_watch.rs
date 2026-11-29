@@ -15,29 +15,35 @@
 //! by the `files.changed` event, which the Lua runtime acts on
 //! (`paw.opt.on_external_change`). While the song plays or a take is
 //! written, a change is held until the transport stops.
+//!
+//! The watch itself is `watcher`: inotify with the feature `native`, and
+//! no watch in a build without it.
 
 use crate::events::{FilesChanged, KernelEvent as E};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::ffi::OsStr;
-use std::mem::MaybeUninit;
-use std::os::fd::{AsRawFd, OwnedFd};
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::OsString;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use rustix::fs::inotify;
 
 mod own;
 mod reads;
+#[cfg(feature = "native")]
+#[path = "files_watch/inotify.rs"]
+mod watcher;
+#[cfg(not(feature = "native"))]
+#[path = "files_watch/none.rs"]
+mod watcher;
 pub(crate) use own::{OwnFile, OwnWrites};
 use reads::{Access, ReadFiles};
+use watcher::Watcher;
 
 use super::folder::{self, PROJECT_FILE};
 use crate::clock::ScheduleTime;
-use crate::doorbell::{Doorbell, Woken};
+use crate::doorbell::Doorbell;
 use crate::model::{Project, Part};
 
 /// Changes that come closer together than this are one burst.
@@ -69,8 +75,32 @@ pub(super) fn hash_of(bytes: Option<&[u8]>) -> u64 {
 #[cfg(test)]
 type BeforeListing = Box<dyn FnMut(&Path)>;
 
+/// What the watch of folders told of one event.
+struct Change {
+    /// The watch of the folder where it happened.
+    wd: i32,
+    /// The name in that folder, empty for an event of the folder itself.
+    name: OsString,
+    kind: ChangeKind,
+}
+
+#[cfg_attr(not(feature = "native"), expect(dead_code, reason = "a build without the feature native watches no folder"))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ChangeKind {
+    /// The watch ended, because its folder was removed.
+    Ended,
+    /// A folder was made or moved into the folder.
+    FolderArrived,
+    /// A folder was moved out of the folder.
+    FolderLeft,
+    /// Another change of a folder in the folder.
+    OtherFolder,
+    /// A file in the folder changed, or the watch lost events.
+    File,
+}
+
 pub(super) struct FileWatch {
-    fd: Option<OwnedFd>,
+    watcher: Option<Watcher>,
     dirs: HashMap<i32, PathBuf>,
     by_dir: HashMap<PathBuf, i32>,
     /// The project's folder: every file in it but those of `unused/` counts.
@@ -110,7 +140,7 @@ pub(super) struct FileWatch {
 impl Default for FileWatch {
     fn default() -> Self {
         Self {
-            fd: None,
+            watcher: None,
             dirs: HashMap::new(),
             by_dir: HashMap::new(),
             root: None,
@@ -145,17 +175,10 @@ impl FileWatch {
 
     /// Watch these folders and no others.
     fn set_dirs(&mut self, dirs: BTreeSet<PathBuf>) {
-        if self.fd.is_none() && !dirs.is_empty() {
-            match inotify::init(inotify::CreateFlags::NONBLOCK | inotify::CreateFlags::CLOEXEC) {
-                Ok(fd) => {
-                    // A loop that cannot watch it looks at the next turn.
-                    let _ = self.doorbell.watch(fd.as_raw_fd(), Woken::FILES);
-                    self.fd = Some(fd);
-                }
-                Err(_) => return,
-            }
+        if self.watcher.is_none() && !dirs.is_empty() {
+            self.watcher = Watcher::open(&self.doorbell);
         }
-        if self.fd.is_none() {
+        if self.watcher.is_none() {
             return;
         }
         let gone: Vec<PathBuf> = self
@@ -174,19 +197,13 @@ impl FileWatch {
 
     /// Watch one more folder, when it is not watched yet.
     fn add_watch(&mut self, dir: PathBuf) {
-        let Some(fd) = &self.fd else {
+        let Some(watcher) = &self.watcher else {
             return;
         };
         if self.by_dir.contains_key(&dir) {
             return;
         }
-        let mask = inotify::WatchFlags::CLOSE_WRITE
-            | inotify::WatchFlags::MOVED_TO
-            | inotify::WatchFlags::MOVED_FROM
-            | inotify::WatchFlags::CREATE
-            | inotify::WatchFlags::DELETE
-            | inotify::WatchFlags::ONLYDIR;
-        if let Ok(wd) = inotify::add_watch(fd, &dir, mask) {
+        if let Some(wd) = watcher.add(&dir) {
             self.dirs.insert(wd, dir.clone());
             self.by_dir.insert(dir, wd);
         }
@@ -209,7 +226,7 @@ impl FileWatch {
         };
         !rel.starts_with("unused")
             && !rel.as_os_str().is_empty()
-            && rel.components().all(|part| !part.as_os_str().as_bytes().starts_with(b"."))
+            && rel.components().all(|part| !part.as_os_str().as_encoded_bytes().starts_with(b"."))
     }
 
     /// Watch a new folder of the project and the folders in it. The watch
@@ -253,9 +270,8 @@ impl FileWatch {
     fn remove_watch(&mut self, dir: &Path) {
         if let Some(wd) = self.by_dir.remove(dir) {
             self.dirs.remove(&wd);
-            if let Some(fd) = &self.fd {
-                // The watch may be gone already (its folder was removed).
-                let _ = inotify::remove_watch(fd, wd);
+            if let Some(watcher) = &self.watcher {
+                watcher.remove(wd);
             }
         }
     }
@@ -388,44 +404,34 @@ impl FileWatch {
         polled
     }
 
-    /// Take in the events of the descriptor: gives true when it had some.
+    /// Take in the events of the watch: gives true when it had some.
     fn read_events(&mut self, now: ScheduleTime) -> bool {
-        let Some(fd) = self.fd.as_ref() else {
+        let Some(watcher) = self.watcher.as_ref() else {
             return false;
         };
-        let mut read = false;
+        let changes = watcher.read();
+        let read = !changes.is_empty();
         let mut new_folders = Vec::new();
-        let mut buf = [MaybeUninit::<u8>::uninit(); 8192];
-        let mut events = inotify::Reader::new(fd, &mut buf);
-        // The descriptor does not block: an error ends the reading, and
-        // so does "nothing more to read". The loop is woken only when it
-        // gets more, so it is read to its end.
         let mut moved_away = Vec::new();
         let mut ended = Vec::new();
-        while let Ok(event) = events.next() {
-            read = true;
-            if event.events().contains(inotify::ReadFlags::IGNORED) {
-                ended.push(event.wd());
+        for Change { wd, name, kind } in changes {
+            if kind == ChangeKind::Ended {
+                ended.push(wd);
                 continue;
             }
             // An overflow (watch -1) and a watch we dropped match no folder.
-            let Some(dir) = self.dirs.get(&event.wd()) else {
+            let Some(dir) = self.dirs.get(&wd) else {
                 continue;
             };
-            let name = event.file_name().map_or(&[][..], |n| n.to_bytes());
-            let path = dir.join(OsStr::from_bytes(name));
-            if event.events().contains(inotify::ReadFlags::ISDIR) {
-                let arrived = inotify::ReadFlags::CREATE | inotify::ReadFlags::MOVED_TO;
-                if event.events().intersects(arrived) && self.is_project_folder(&path) {
-                    new_folders.push(path);
-                } else if event.events().contains(inotify::ReadFlags::MOVED_FROM) {
-                    moved_away.push(path);
+            let path = dir.join(name);
+            match kind {
+                ChangeKind::FolderArrived if self.is_project_folder(&path) => new_folders.push(path),
+                ChangeKind::FolderLeft => moved_away.push(path),
+                ChangeKind::File if self.counts(&path) => {
+                    self.pending.insert(path);
+                    self.last = now;
                 }
-                continue;
-            }
-            if self.counts(&path) {
-                self.pending.insert(path);
-                self.last = now;
+                ChangeKind::FolderArrived | ChangeKind::File | ChangeKind::OtherFolder | ChangeKind::Ended => {}
             }
         }
         for wd in ended {

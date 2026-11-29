@@ -16,7 +16,7 @@ references:
   - architecture/decisions/0027-mix-as-graph-nodes.md
   - architecture/decisions/0018-parts-and-typed-lanes.md
 priority: medium
-ordinal: 382000
+ordinal: 574000
 ---
 
 ## Description

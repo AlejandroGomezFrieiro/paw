@@ -122,6 +122,9 @@ local record model
     name: string
     table: Table
     module: string
+    --- The head of the module's file has `@internal`: the reference and
+    --- the LuaLS file leave it out.
+    internal: boolean
   end
 
   --- A public function of a module of the runtime. A function reached
@@ -139,6 +142,9 @@ local record model
     params: {string}
     --- Written with `:`: its `self` is not in `params`.
     method: boolean
+    --- Its module or its comment has `@internal`: the reference and the
+    --- LuaLS file leave it out, and it needs no doc comment.
+    internal: boolean
   end
 
   --- A module of the runtime in Teal. `hidden` when it is no value of

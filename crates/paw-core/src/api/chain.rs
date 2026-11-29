@@ -39,6 +39,14 @@ fn node(id: Id) -> NodeId {
     NodeId::new(id)
 }
 
+/// What `chain_modulator_add` takes.
+#[derive(Default, Deserialize)]
+struct ModulatorOpts {
+    name: Option<String>,
+    /// The values of its kind, as `chain_set(owner, id, "values", ...)` takes them.
+    values: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
 /// What `chain_branch_add` takes.
 #[derive(Default, Deserialize)]
 struct BranchOpts {
@@ -167,15 +175,48 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             }
             Ok(())
         }
-        // Add a macro to a split, as one undo step. Gives its id.
+        // Add a macro to a split, or (nil) to the root of the chain, as one
+        // undo step. Gives its id.
         // @param owner types.ChainOwner
+        // @param split integer
         // @return integer
-        fn chain_macro_add(lua, sh, (owner, split, name) => (LuaValue, Id, String)) {
+        fn chain_macro_add(lua, sh, (owner, split, name) => (LuaValue, Option<Id>, String)) {
             let owner = owner_of(lua, owner)?;
-            sh.session.borrow_mut().doc.chain_macro_add(owner, node(split), &name).map(NodeId::get).lua()
+            sh.session.borrow_mut().doc.chain_macro_add(owner, split.map(node), &name).map(NodeId::get).lua()
         }
-        // Link a macro to a parameter of a device in its split, with a depth
-        // from -1 to 1; no depth removes the link. One undo step.
+        // Add a modulator of `kind` to a split, or (nil) to the root of the
+        // chain, as one undo step: `lfo`, `follower`, `midi`, `random`, or
+        // the kind of an extension. `opts` gives its `name` and `values`.
+        // Gives its id.
+        // @param owner types.ChainOwner
+        // @param split integer
+        // @param opts? types.ModulatorOpts
+        // @return integer
+        fn chain_modulator_add(lua, sh, (owner, split, kind, opts) => (LuaValue, Option<Id>, String, LuaValue)) {
+            let owner = owner_of(lua, owner)?;
+            let opts: ModulatorOpts = options(lua, opts)?;
+            let values = opts.values.unwrap_or_default();
+            let name = opts.name.unwrap_or_default();
+            sh.session.borrow_mut().doc.chain_modulator_add(owner, split.map(node), &kind, &name, values).map(NodeId::get).lua()
+        }
+        // Write the links of macros, LFOs and random sources to the parameter
+        // `param` of `device` into its automation lane from beat `from` to
+        // beat `to`, and remove them, as one undo step: each link to the
+        // parameter, or only the link of `source`. The links add to what the
+        // lane plays, and their sum stays in the range of the parameter, as
+        // while the song plays. A follower and a MIDI source move with what
+        // plays, so they are refused, and so is a lane that is off.
+        // @param owner types.ChainOwner
+        // @param source? integer
+        // @return nil
+        fn chain_mod_bake(lua, sh, (owner, device, param, from, to, source) => (LuaValue, Id, String, f64, f64, Option<Id>)) {
+            let owner = owner_of(lua, owner)?;
+            let mut session = sh.session.borrow_mut();
+            session.mod_bake(owner, device.into(), &param, (from, to), source.map(node)).lua()
+        }
+        // Link a macro or a modulator to a parameter of a device in its
+        // split, with a depth from -1 to 1; no depth removes the link. One
+        // undo step.
         // @param owner types.ChainOwner
         // @return nil
         fn chain_link(lua, sh, (owner, source, device, param, depth) => (LuaValue, Id, Id, String, Option<f64>)) {
@@ -196,6 +237,25 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 other => Some(KeyFrom::Node(node(from_lua::<Id>(lua, other)?))),
             };
             sh.session.borrow_mut().doc.chain_tap(owner, device.into(), from).lua()
+        }
+
+        // The nodes of its chain that a device can take its key from, in the
+        // order that the signal leaves them: with no chain, the devices
+        // before it. `"in"`, the input of the chain, is one too and is not
+        // in the list. Empty for a device that the owner does not have.
+        // @param owner types.ChainOwner
+        // @return {integer}
+        fn chain_tap_sources(lua, sh, (owner, device) => (LuaValue, Id)) {
+            let owner = owner_of(lua, owner)?;
+            let session = sh.session.borrow();
+            let t = session.doc.project.owner(owner).ok_or_else(|| mlua::Error::runtime(format!("no {owner}")))?;
+            if !t.devices.iter().any(|d| d.id == device) {
+                return Ok(Vec::new());
+            }
+            Ok(match &t.chain {
+                Some(chain) => chain.tap_sources(device.into()).into_iter().map(NodeId::get).collect::<Vec<u64>>(),
+                None => t.devices.iter().map(|d| d.id).take_while(|&d| d != device).collect(),
+            })
         }
 
         // --- linked racks ---

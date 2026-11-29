@@ -68,9 +68,20 @@ The hash is the hash of [What a file is](#what-a-file-is). Until paw knows the h
 
 ## Long files
 
+paw decodes a sound file on a thread of its own when the file has more than 8 megabytes of decoded sound (about 22 seconds of stereo at 48 kHz), or when its header does not tell how long it is (an MP3 file with no length in its header, for example). No key waits for this decode. paw converts the file there too, and makes its waveform overview.
+
+- Until the decode ends, a clip of the file plays silence and shows a flat waveform.
+- When the decode ends, paw builds the clip again, and the clip plays and draws its file.
+- A clip that you add before the decode ends takes its length from the header of the file. When the header gives no length, paw guesses the length from the size of the file.
+- If the decode finds a length that differs by more than 10 ms, paw corrects each clip that still has the length it took, and says so: `stream.mp3: length set from the decoded file (was 0:01.0, now 0:00.2)`. A clip that you trimmed or looped before the decode ended keeps its length.
+- The correction is part of the undo step that added the clip, when that is the last step. Otherwise it is an undo step of its own, "set the length of" the clip "from its decoded file". While an undo group is open, the correction waits until the group closes.
+- A render waits for the decodes at its own sample rate, so it is the same to the bit, and it plays each clip with the length that the decode found.
+
+paw decodes a shorter file at once, when a clip first needs it.
+
 A file whose decoded sound is larger than `paw.opt.media_stream` megabytes (64, which is about three minutes of stereo at 48 kHz) does not stay in memory.
 
-- paw decodes the file one time into files in `~/.cache/paw/media` (and converts it there, if its rate is not the rate of the engine), and paw maps these files into memory.
+- paw writes the decoded sound into files in `~/.cache/paw/media` (converted there, if its rate is not the rate of the engine), and paw maps these files into memory.
 - The engine reads them as any other samples, and the system reads the pages from the disk and releases them when memory is low.
 - The kernel asks for the next seconds before the playhead (and before the loop start), so the audio thread does not wait for the disk.
 - paw keeps the decoded sound between runs, by the identity of the file, so a recording of one hour opens immediately the second time.

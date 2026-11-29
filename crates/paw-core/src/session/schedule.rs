@@ -64,6 +64,7 @@ impl Session {
     /// the kernel's loop. The kernel calls it once, at the start.
     pub(crate) fn set_doorbell(&mut self, doorbell: Doorbell) {
         self.audio.renders.set_bell(doorbell.bell(Woken::BAKES));
+        self.audio.decodes.set_bell(doorbell.bell(Woken::BAKES));
         self.sources.set_bell(doorbell.bell(Woken::HASHES));
         self.files_watch.doorbell = doorbell.clone();
         self.bell = doorbell;

@@ -6,13 +6,13 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-23T16:01:00Z'
-updated_date: '2026-11-24T10:19:00Z'
+updated_date: '2026-11-29T17:47:00Z'
 labels:
   - nondestructive
   - midi
   - bundle
   - agent:builder
-milestone: m-5
+milestone: m-10
 dependencies:
   - TASK-301
 references:

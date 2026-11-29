@@ -11,6 +11,8 @@ pub(crate) use audio_watch::{AudioWatch, COUNTERS as AUDIO_COUNTERS};
 mod reactor;
 #[cfg(test)]
 mod turn_tests;
+#[cfg(all(test, not(feature = "native")))]
+mod not_native_tests;
 
 pub(crate) use reactor::{Desk, Reactor};
 
@@ -29,10 +31,10 @@ use include_dir::{Dir, include_dir};
 use mlua::{Function, Lua, Table, Value as LuaValue};
 use serde_json::Value;
 
-use crate::api::{self, Env, Shared};
+use crate::api::{self, Env, Inbox, Screen, Seats, Shared, Timers};
 use crate::clock::{Agenda, Clock, ScheduleTime};
 use crate::doorbell::{Waiter, Woken};
-use crate::grid::{Caps, Grid, Highlights};
+use crate::grid::{Caps, Grid};
 use crate::rpc::{ClientId, Clients};
 use crate::session::Session;
 use crate::startuptime;
@@ -87,7 +89,7 @@ pub enum InputEvent {
 pub enum KernelMsg {
     Input(InputEvent),
     /// A message that arrived at a MIDI port.
-    /// MIDI came in: it waits in `Shared::midi_in`.
+    /// MIDI came in: it waits in `Inbox::midi`.
     Midi,
     /// A helper process started with pipes wrote something or ended.
     Output,
@@ -198,22 +200,8 @@ impl Kernel {
         let started = Instant::now();
         let shared = Rc::new(Shared {
             session: RefCell::new(session),
-            grid: RefCell::new(Grid::new(80, 24)),
-            sizes: RefCell::new(HashMap::new()),
-            caps: RefCell::new(HashMap::new()),
-            seat: Cell::new(0),
-            highlights: RefCell::new(Highlights::default()),
-            dirty: Cell::new(true),
-            live_dirty: Cell::new(false),
-            frames: Cell::new([0; 3]),
-            snapshot: RefCell::new(None),
-            kept_cells: RefCell::new(HashMap::new()),
-            redraws: Cell::new(0),
-            line_redraws: Cell::new(0),
-            attached: Cell::new(false),
-            cursor: Cell::new(None),
-            timers: RefCell::new(Vec::new()),
-            next_timer: Cell::new(0),
+            screen: Screen::default(),
+            timers: Timers::default(),
             state: RefCell::new(HashMap::new()),
             quit: Cell::new(None),
             reload: Cell::new(false),
@@ -221,14 +209,10 @@ impl Kernel {
             io: RefCell::new(Default::default()),
             started,
             clock: opts.clock,
-            rx,
-            inbox: RefCell::new(VecDeque::new()),
+            inbox: Inbox::new(rx, midi_in),
             turning: Cell::new(false),
             desk: RefCell::new(reactor::Desk::new(clients.clone())),
-            clients,
-            midi_in,
-            input_from: Cell::new(0),
-            detach: RefCell::new(Vec::new()),
+            seats: Seats::new(clients),
             watchdog: Watchdog::new(started),
             measures: crate::measure::Running::with_bell(waiter.doorbell().bell(Woken::MEASURES)),
             waiter,
@@ -261,27 +245,27 @@ impl Kernel {
 
     /// Show the screen on a frontend of the given size.
     pub fn attach(&mut self, frontend: Box<dyn Frontend>, width: u16, height: u16) {
-        self.shared.grid.borrow_mut().resize(width, height);
-        self.shared.sizes.borrow_mut().insert(0, (width, height));
-        self.shared.attached.set(true);
+        self.shared.screen.grid.borrow_mut().resize(width, height);
+        self.shared.screen.sizes.borrow_mut().insert(0, (width, height));
+        self.shared.screen.attached.set(true);
         self.shared.desk.borrow_mut().frontends.push((0, frontend));
     }
 
     /// Say what the program's own terminal can show besides cells.
     pub fn set_caps(&mut self, caps: Caps) {
-        self.shared.caps.borrow_mut().insert(0, caps);
+        self.shared.screen.caps.borrow_mut().insert(0, caps);
     }
 
     /// The connections open on the control socket, to serve them with and
     /// to push events to.
     pub fn clients(&self) -> Clients {
-        self.shared.clients.clone()
+        self.shared.seats.clients.clone()
     }
 
     /// Start a fresh Lua state and run the runtime, the user's configuration
     /// and their extensions in it. The session is untouched.
     pub fn boot(&mut self) -> Result<()> {
-        self.shared.timers.borrow_mut().clear();
+        self.shared.timers.queue.borrow_mut().clear();
         // Extensions get the whole standard library, including `ffi` and `debug`.
         // SAFETY: the kernel's own Lua, as trusted as a user's extension; it is used only on
         // this thread, and the watchdog is detached from the old state before the new one
@@ -330,7 +314,7 @@ impl Kernel {
             }
         }
         self.close_turn();
-        self.shared.dirty.set(true);
+        self.shared.screen.dirty.set(true);
         startuptime::event("runtime ready");
         // Loading the runtime frees many megabytes that the C library keeps
         // for later: give them back to the system.
@@ -397,7 +381,7 @@ impl Kernel {
         // What the start made (the runtime, the project opened, the
         // expressions run) is shown now, not after the first message or
         // timer, which can be a second away.
-        if self.shared.dirty.get() {
+        if self.shared.screen.dirty.get() {
             self.reactor().render();
         }
         let shown = if self.shared.desk.borrow().frontends.is_empty() { "ready, no screen" } else { "first frame" };
@@ -422,7 +406,7 @@ impl Kernel {
                 }
                 return Ok(code);
             }
-            if self.shared.dirty.get() || self.shared.live_dirty.get() {
+            if self.shared.screen.dirty.get() || self.shared.screen.live_dirty.get() {
                 self.reactor().render();
             }
         }

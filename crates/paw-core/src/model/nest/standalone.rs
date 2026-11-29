@@ -50,28 +50,6 @@ fn signatures_over(map: &TempoMap, zero: f64, length: f64) -> Vec<SigPoint> {
     sigs
 }
 
-/// The markers and regions of `meta.markers` that fit in `from..to`,
-/// moved so that `from` is beat 0. None when none fits.
-fn markers_over(meta: &Map<String, Value>, from: f64, to: f64) -> Option<Value> {
-    let markers = meta.get("markers")?.as_array()?;
-    let fits = |m: &Value| {
-        let beat = m.get("beat").and_then(Value::as_f64).unwrap_or(f64::NAN);
-        let end = beat + m.get("length").and_then(Value::as_f64).unwrap_or(0.0);
-        beat >= from - EPS && beat < to - EPS && end <= to + EPS
-    };
-    let kept: Vec<Value> = markers
-        .iter()
-        .filter(|m| fits(m))
-        .map(|m| {
-            let mut m = m.clone();
-            let beat = m["beat"].as_f64().unwrap_or(0.0) - from;
-            m["beat"] = Value::from(beat);
-            m
-        })
-        .collect();
-    (!kept.is_empty()).then_some(Value::Array(kept))
-}
-
 /// The key that a subproject's meta gives (`meta.key`, as `paw.harmony`
 /// names it), taken out of the meta. None when it has none.
 fn key_of(meta: &mut Map<String, Value>) -> Option<String> {
@@ -168,7 +146,7 @@ impl Project {
     }
 
     /// Nest `id` as a project of its own: its parts are the song's, its
-    /// master the master, its markers and data the project's, its key
+    /// master the master, its marks, data and sections the project's, its key
     /// (`meta.key`) the project's key, and its tempo and meter as its
     /// first block plays them. The nests inside it stay nests.
     pub(crate) fn nest_standalone(&self, id: NestId) -> Result<Standalone> {
@@ -191,6 +169,8 @@ impl Project {
         let map = map_over(&self.played_map(nest), 0.0, nest.length);
         let mut project = self.made_of(&nest.name, master, parts, map);
         project.meta = nest.meta.clone();
+        project.sections = nest.sections.clone();
+        project.markings = nest.markings.clone();
         project.key = key_of(&mut project.meta).or_else(|| self.key.clone());
         project.validate()?;
         Ok(Standalone { project, changes: Vec::new() })
@@ -198,9 +178,9 @@ impl Project {
 
     /// The parts `parts` (of one place) from beat `from` to `to` of that
     /// place as a project named `name`: copies of the parts with their
-    /// devices, their clips and lanes in the time from beat 0, the markers
-    /// and regions that fit in the time, the tempo and meter of the time,
-    /// and a master with no devices. A route to a part that is not in the
+    /// devices, their clips and lanes in the time from beat 0, the marks,
+    /// regions and key changes that fit in the time, the data and sections of the
+    /// place, the tempo and meter of the time, and a master with no devices. A route to a part that is not in the
     /// view is cut, and each cut is told. A clip that crosses an edge and
     /// cannot be cut there is an error.
     pub(crate) fn view_standalone(&self, name: &str, parts: &[Id], from: f64, to: f64) -> Result<Standalone> {
@@ -235,19 +215,17 @@ impl Project {
         let length = to - from;
         let map = map_over(&self.place_map(place), from, length);
         let mut project = self.made_of(name, master, copies, map);
-        let meta = match place.and_then(|n| self.nest(n)) {
-            Some(nest) => &nest.meta,
-            None => &self.meta,
+        let (meta, sections, markings) = match place.and_then(|n| self.nest(n)) {
+            Some(nest) => (&nest.meta, &nest.sections, &nest.markings),
+            None => (&self.meta, &self.sections, &self.markings),
         };
         project.meta = meta.clone();
+        project.sections = sections.clone();
+        project.markings = markings.over(from, to, self.place_map(place).seconds(from));
         // A subproject keeps its key in its meta; the song in `key`.
         if place.is_some() {
             project.key = key_of(&mut project.meta).or_else(|| self.key.clone());
         }
-        match markers_over(meta, from, to) {
-            Some(markers) => project.meta.insert("markers".into(), markers),
-            None => project.meta.remove("markers"),
-        };
         project.validate()?;
         Ok(Standalone { project, changes })
     }
@@ -341,7 +319,7 @@ fn cut_routes(t: &mut Part, ids: &HashSet<Id>, master: Id, name_of: &dyn Fn(Id) 
 mod tests {
     use super::*;
     use crate::model::nest::tests::{add_nest, nest_clip, song};
-    use crate::model::{Clip, Note, Notes, Send, TempoChange};
+    use crate::model::{Clip, KeyChange, Mark, Note, Notes, Send, TempoChange};
     use serde_json::json;
 
     fn names(p: &Project) -> Vec<&str> {
@@ -385,7 +363,9 @@ mod tests {
         bass.sends.push(Send { target: 2, level: -6.0, pre: false });
         let mut verb = Part::new(2);
         verb.name = "Verb".into();
-        let p = Project { parts: vec![Arc::new(bass), Arc::new(verb)], ..Project::default() };
+        let mut p = Project { parts: vec![Arc::new(bass), Arc::new(verb)], ..Project::default() };
+        p.markings.marks = vec![Mark { seconds: Some(2.5), ..Mark::new(1, 5.0) }, Mark::new(2, 9.0)];
+        p.markings.key_changes = vec![KeyChange { beat: 6.0, key: "D minor".into() }];
 
         let made = p.view_standalone("Bridge", &[1], 4.0, 8.0).expect("a project");
 
@@ -398,5 +378,8 @@ mod tests {
         let ClipContent::Midi { notes, .. } = &clip.content else { panic!("a MIDI clip") };
         assert_eq!(notes.iter().map(|n| n.start).collect::<Vec<_>>(), [1.0], "the note at beat 5, now at 1");
         assert_eq!(p.parts[0].sends.len(), 1, "the song keeps its send");
+        let marks = &made.project.markings.marks;
+        assert_eq!(marks.iter().map(|m| (m.id, m.beat, m.seconds)).collect::<Vec<_>>(), [(1, 1.0, Some(0.5))], "the mark in the time, 2 seconds earlier");
+        assert_eq!(made.project.markings.key_changes, [KeyChange { beat: 2.0, key: "D minor".into() }]);
     }
 }

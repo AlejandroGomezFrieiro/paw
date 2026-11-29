@@ -3,7 +3,7 @@
 -- Two people who changed different parts, different clips, different notes
 -- or different parameters have not conflicted, whatever the order of the
 -- lines in the file: lists of things with ids (parts, devices, clips,
--- lanes, notes, markers) are merged item by item, lists of sends, tempo
+-- lanes, notes, marks, regions) are merged item by item, lists of sends, tempo
 -- changes and automation points by what names each, and lists with nothing
 -- to name their items (controllers) as sets. What is left is a real
 -- conflict: the same thing changed in two ways, or changed in one and
@@ -20,7 +20,7 @@ local SORTED = { notes = "start", controls = "start", points = 1, tempo_changes 
 
 -- Lists whose items are told apart by an id of the list's own, which two
 -- sides adding different items may give the same number.
-local OWN_IDS = { notes = true, markers = true }
+local OWN_IDS = { notes = true, marks = true, regions = true }
 
 --- How a list item is named in a path: `{ id = 3 }`, `{ target = 2 }`, `{ at = 16 }`.
 local function segment(field, key)
@@ -584,7 +584,8 @@ local ITEM_WORDS = {
   lanes = "lane",
   cues = "cue",
   notes = "note",
-  markers = "marker",
+  marks = "mark",
+  regions = "region",
   nests = "subproject",
 }
 

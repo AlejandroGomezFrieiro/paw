@@ -6,13 +6,15 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-26T22:56:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - tests
   - flaky
   - agent:worker
+milestone: m-6
 dependencies: []
 priority: high
-ordinal: 475000
+ordinal: 513000
 ---
 
 ## Description

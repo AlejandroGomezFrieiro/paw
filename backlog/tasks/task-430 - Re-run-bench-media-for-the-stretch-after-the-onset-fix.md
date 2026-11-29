@@ -4,13 +4,14 @@ title: Re-run bench/media for the stretch after the onset fix
 status: To Do
 assignee: []
 created_date: '2026-11-29T11:46:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - agent:worker
   - performance
 milestone: m-15
 dependencies: []
 priority: low
-ordinal: 499000
+ordinal: 704000
 ---
 
 ## Description
@@ -35,3 +36,9 @@ The tonal stretch now holds onsets and Auto also measures spectral flatness (one
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-11-29: run this after TASK-448 (adaptive resolution), so one run measures both.
+<!-- SECTION:NOTES:END -->

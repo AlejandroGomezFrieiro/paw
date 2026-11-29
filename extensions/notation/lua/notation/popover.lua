@@ -17,7 +17,6 @@ local api = paw.api
 local view = require("notation")
 local D = require("notation.doc")
 local W = require("notation.write")
-local cmdline = require("paw.views.cmdline")
 local keymap = paw.keymap
 
 local P = { specs = {}, order = {} }
@@ -44,12 +43,11 @@ function P.current() return open_now and open_now.spec end
 --- whether they warn.
 local function quietly(fn)
   local said, level
-  local notify = paw.notify
-  paw.notify = function(text, lvl)
+  paw.messages.push_sink(function(text, lvl)
     said, level = tostring(text), lvl
-  end
+  end)
   local ok, err = pcall(fn)
-  paw.notify = notify
+  paw.messages.pop_sink()
   if not ok then return tostring(err), "error" end
   return said, (level == "warn" or level == "error") and "error" or nil
 end
@@ -143,8 +141,7 @@ local function commit(state, text)
   if not text:match("%S") and not state.spec.empty then return end
   local line = line_of(state, text)
   P.last = { name = state.spec.name, text = text }
-  paw.state.last_cmdline = line
-  cmdline.remember("cmdline", line)
+  paw.cmdline.ran(line)
   api.undo_label(state.spec.label)
   W.entering = state.mode == "i"
   local ok, err = pcall(over, state, function() paw.commands.exec(line) end)
@@ -178,7 +175,7 @@ function P.open(name, opts)
   local entering = mode == "i" or view.once_normal
   open_now = { spec = spec, range = range, mode = entering and "i" or "n", region = opts.region }
   local state = open_now
-  cmdline.open({
+  paw.ui.input({
     prompt = spec.prompt,
     history = "notation." .. spec.name,
     label = spec.label,
@@ -585,7 +582,7 @@ end)
 --- `x`, its bottom at `y`, with the prompt, the text and the caret, the
 --- preview's words, and the candidates under it.
 function P.paint(g, x, y, width, colours)
-  local st = cmdline.state()
+  local st = paw.ui.prompt()
   if not (open_now and st) then return end
   local text = st.before .. st.after
   local note = st.note or ""

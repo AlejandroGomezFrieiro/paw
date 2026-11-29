@@ -11,8 +11,8 @@ local counter = 0
 
 --- What a new start has in memory: nothing.
 local function forget()
-  cmdline.set_history("cmdline", {})
-  cmdline.set_history("search", {})
+  paw.cmdline.history.set("cmdline", {})
+  paw.cmdline.history.set("search", {})
   paw.keymap.search_text = nil
   for name in pairs(paw.keymap.registers) do
     paw.keymap.registers[name] = nil
@@ -93,7 +93,7 @@ end)
 
 test("shada: two writers keep the history of both", function()
   keeping(function(file)
-    cmdline.set_history("cmdline", { "mine" })
+    paw.cmdline.history.set("cmdline", { "mine" })
     paw.shada.write()
     -- Another paw writes its line in the meantime.
     local data = api.json_decode(io.open(file, "rb"):read("*a"))
@@ -101,21 +101,21 @@ test("shada: two writers keep the history of both", function()
     local out = io.open(file, "wb")
     out:write(api.json_encode(data))
     out:close()
-    cmdline.remember("cmdline", "later")
+    paw.cmdline.history.remember("cmdline", "later")
     paw.shada.write()
     local text = {}
     for _, row in ipairs(api.json_decode(io.open(file, "rb"):read("*a")).histories.cmdline) do
       text[#text + 1] = row.t
     end
     eq(table.concat(text, " "), "mine later theirs", "all three, by time")
-    eq(table.concat(cmdline.histories().cmdline, " "), "mine later theirs", "and this paw has them")
+    eq(table.concat(paw.cmdline.history.all().cmdline, " "), "mine later theirs", "and this paw has them")
   end)
 end)
 
 test("shada: --clean and shada = false read and write nothing", function()
   local file = api.env().state_dir .. "/shada.json"
   os.remove(file)
-  cmdline.set_history("cmdline", { "x" })
+  paw.cmdline.history.set("cmdline", { "x" })
   paw.shada.write()
   eq(api.fs_exists(file), false, "under --clean there is no file")
   keeping(function(own)
@@ -126,8 +126,8 @@ test("shada: --clean and shada = false read and write nothing", function()
     paw.shada.write()
     eq(api.fs_exists(own), true, "and with it there is")
     paw.opt.shada = false
-    cmdline.set_history("cmdline", {})
+    paw.cmdline.history.set("cmdline", {})
     paw.shada.read()
-    eq(#cmdline.histories().cmdline, 0, "nothing is read when it is off")
+    eq(#paw.cmdline.history.all().cmdline, 0, "nothing is read when it is off")
   end)
 end)

@@ -1345,21 +1345,17 @@ local function span(region: Region, ctx: KeyContext, t: Text): Span
       kind = "line", r0 = math.tointeger(math.max(1, region.r0)), r1 = math.tointeger(math.min(t:count(), region.r1))
     }
   end
-  local a, b = math.tointeger(region.c0), math.tointeger(region.c1)
+  local inclusive_end = region.visual and not region.object
+  local last = inclusive_end and region.c1 - 1 or region.c1
+  local a, b = math.tointeger(region.c0), math.tointeger(last)
   local r0, c0 = a // BIG, a % BIG
   local r1, c1 = b // BIG, b % BIG
   if region.kind == "block" then
     local lo, hi = math.min(c0, c1), math.max(c0, c1)
-    if region.unstretched then
-      hi = lo
-    end
     return {kind = "block", r0 = math.tointeger(region.r0), r1 = math.tointeger(region.r1), c0 = lo, c1 = hi + 1}
   end
-  if region.unstretched then
-    r1, c1 = r0, c0
-  end
   -- A selection takes its last character; so does a motion that lands on it.
-  if region.visual or (region.object == nil and ctx and inclusive[ctx.keys or ""]) then
+  if inclusive_end or (region.object == nil and ctx and inclusive[ctx.keys or ""]) then
     if c1 < t:len(r1) then
       c1 = c1 + 1
     elseif r1 < t:count() and region.visual then

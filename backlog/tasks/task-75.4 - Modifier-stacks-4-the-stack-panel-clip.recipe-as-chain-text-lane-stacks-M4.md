@@ -6,13 +6,13 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T12:07:00Z'
+updated_date: '2026-11-29T17:47:00Z'
 labels:
   - nondestructive
   - midi
   - bundle
   - agent:builder
-milestone: m-5
+milestone: m-10
 dependencies:
   - TASK-75.2
   - TASK-75.3
@@ -23,7 +23,7 @@ references:
   - architecture/decisions/0012-generic-chain-language.md
 parent_task_id: TASK-75
 priority: medium
-ordinal: 376000
+ordinal: 542000
 ---
 
 ## Description

@@ -6,7 +6,8 @@
 
 use crate::events::{DeviceTrouble, Item, KernelEvent as E, ParamTouched, StateApplied};
 use paw_engine::DeviceFormat;
-use super::device_view::{DevicePlugin, DeviceStatus, EditorState, PairOutputs};
+use super::device_view::{DevicePlugin, DeviceStatus, EditorState, PairOutputs, TapView};
+use crate::model::ids::NodeId;
 use super::*;
 
 /// What `paw.api.device_find` looks for; each part is optional.
@@ -130,7 +131,9 @@ impl Session {
             .doc.project
             .find_device(id)
             .with_context(|| format!("no device {id}"))?;
-        let d = &self.doc.project.part(part).with_context(|| format!("no part {part}"))?.devices[index];
+        let owner = self.doc.project.part(part).with_context(|| format!("no part {part}"))?;
+        let d = &owner.devices[index];
+        let tap = owner.chain.as_ref().and_then(|c| c.tap_of(id.into())).map(|t| TapView { from: t.from.map(NodeId::get) });
         let info = self.registry.get(&d.kind).map(|f| f.info());
         let live = self.live.get(&id);
         let (mut params, param_info) = self.device_params(id, part, d, live);
@@ -181,6 +184,7 @@ impl Session {
             status,
             sidechain: d.sidechain,
             sidechain_pre: d.sidechain_pre,
+            tap,
             outputs: PairOutputs(&d.outputs),
             ports: self.device_ports(id).into(),
         })
@@ -541,7 +545,7 @@ impl Session {
                 bell: self.bell.bell(crate::doorbell::Woken::PLUGINS),
                 now: self.now,
                 kinds: &self.doc.split_kinds,
-                modifiers: &self.doc.modifier_kinds,
+                modifiers: &self.doc.kinds.modifiers,
             };
             let handle = &mut self.engine.handle;
             let mut send = |msg| handle.send(msg);

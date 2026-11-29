@@ -54,3 +54,9 @@ names what a review looks for first.
   architecture documentation tells about it.
 - A feature that not all users need is an extension. A change of the
   core for an extension is generic.
+
+## The report
+
+- Read the risks of the report as findings. A risk that a user meets in
+  normal use (a wrong note, a key that goes to the wrong place, a grid
+  that is not the grid on the screen) is a bug: send it back.

@@ -76,7 +76,7 @@ end
 function run.undocumented(m: model.Model): {string}
   local out: {string} = {}
   for _, f in ipairs(m.functions) do
-    if not f.alias_of and f.path and #f.doc == 0 then
+    if not f.alias_of and not f.internal and f.path and #f.doc == 0 then
       out[#out + 1] = f.name .. "  " .. f.path .. ":" .. f.line
     end
   end

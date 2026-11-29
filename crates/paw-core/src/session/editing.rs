@@ -37,7 +37,7 @@ impl Session {
             bell: self.bell.bell(crate::doorbell::Woken::PLUGINS),
             now: self.now,
             kinds: &self.doc.split_kinds,
-            modifiers: &self.doc.modifier_kinds,
+            modifiers: &self.doc.kinds.modifiers,
         };
         let handle = &mut self.engine.handle;
         let mut send = |msg| handle.send(msg);
@@ -75,6 +75,7 @@ impl Session {
         if self.doc.checkpoint(self.now, history::now()) {
             self.trim_audio_now_and_then();
         }
+        self.correct_lengths();
     }
 
     /// Make every clip that refers to a file outside the project the

@@ -17,7 +17,7 @@ references:
   - architecture/decisions/0010-extension-clip-kinds.md
   - architecture/decisions/0018-parts-and-typed-lanes.md
 priority: medium
-ordinal: 380000
+ordinal: 572000
 ---
 
 ## Description

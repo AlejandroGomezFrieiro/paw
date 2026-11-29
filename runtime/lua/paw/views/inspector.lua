@@ -31,6 +31,20 @@ paw.seats.fields("inspector", view, { "row", "scroll", "geometry", "row_node", "
 -- window moves it as the song plays with no new scene.
 view.live_roles = { "param" }
 
+--- The devices window whose node the inspector shows: the one with the
+--- keys, else the one that had the keys last in this tab. Two devices
+--- windows pinned to two parts each keep their own cursor, and the
+--- inspector reads the state of this one, not of the window drawn last.
+local function graph_window() return paw.layout.find(paw.ui.layout, "devices", true) end
+
+--- Run `fn` with the state of the graph window in the table of the devices
+--- view.
+local function on_graph(fn)
+  local win = graph_window()
+  if win then return paw.layout.within(win, fn) end
+  return fn()
+end
+
 -- Built-in effects that show what they do under their name: how many rows,
 -- and the function that draws them (in `paw.views.device_pictures`).
 local pictures = require("paw.views.device_pictures")
@@ -59,12 +73,16 @@ local function device_rows(rows, device)
 end
 
 --- The rows of a split or a rack: its heading, a row for each macro (its
---- macro face), and a row for each link of a macro to a parameter.
+--- macro face) and each modulator, and a row for each link of a source to
+--- a parameter.
 local function container_rows(rows, place)
   local split = place.chain_split
   rows[#rows + 1] = { container = place }
   for _, macro in ipairs(split.macros or {}) do
     rows[#rows + 1] = { container = place, macro = macro }
+  end
+  for _, m in ipairs(split.modulators or {}) do
+    rows[#rows + 1] = { container = place, modulator = m }
   end
   for _, link in ipairs(split.links or {}) do
     rows[#rows + 1] = { container = place, link = link }
@@ -104,7 +122,7 @@ local function rows_for(part_id, place)
     container_rows(rows, place)
   elseif place then
     if not place.device then branch_rows(rows, place, paw.chain.get({ part = part_id })) end
-    for _, id in ipairs(graph:series(place)) do
+    for _, id in ipairs(on_graph(function() return graph:series(place) end)) do
       device_rows(rows, api.device_get(id))
     end
   end
@@ -112,8 +130,16 @@ local function rows_for(part_id, place)
   return rows
 end
 
+--- The part and the node of the graph that the inspector shows.
+local function graph_node()
+  return on_graph(function()
+    local id = graph:part_id()
+    return id, id and graph:node() or nil
+  end)
+end
+
 --- The id of the part whose devices the inspector shows: the graph's.
-function view:part_id() return graph:part_id() end
+function view:part_id() return (graph_node()) end
 
 --- The part the window shows, as a `paw.Part`, or nil.
 function view:part()
@@ -123,8 +149,8 @@ end
 
 --- The node of the graph that the inspector shows, or nil.
 function view:node()
-  if not self:part_id() then return nil end
-  return graph:node()
+  local _, place = graph_node()
+  return place
 end
 
 --- The row of the heading of the device `id` in `rows`, or nil.
@@ -134,33 +160,60 @@ local function heading_of(rows, id)
   end
 end
 
-function view:rows()
-  local id = self:part_id()
-  local place = self:node()
-  -- Another series: the cursor starts again on its first row.
+--- What the inspector shows now, with no write: the rows, the row of the
+--- cursor, the node of the graph and the key of its series. On another
+--- series the row starts again on the first row. When the cursor of the
+--- graph moved since the last `rows()`, the row is the heading of its
+--- device.
+local function shown(self)
+  local id, place = graph_node()
   local key = series_key(id, place)
-  if self.row_node ~= key then
-    self.row_node, self.row, self.scroll, self.seen = key, 1, 0, nil
-  end
   local rows = rows_for(id, place)
+  local again = self.row_node ~= key
+  local row = again and 1 or self.row
   local cursor = place and place.node.id
+  if again or cursor ~= self.seen then row = place and place.device and heading_of(rows, cursor) or row end
+  return rows, row, place, key
+end
+
+--- Put the cursor of the graph on the device of the row, when the row is
+--- on another device than the cursor.
+local function follow_row(self, rows, place)
   local row = rows[self.row]
-  if cursor ~= self.seen then
-    -- The cursor of the graph moved: the row goes to its device.
-    self.seen = cursor
-    self.row = place and place.device and heading_of(rows, cursor) or self.row
-  elseif row and row.device and row.device.id ~= cursor then
-    -- The row moved to another device: the cursor of the graph goes there.
-    graph.cursor, self.seen = row.device.id, row.device.id
+  if row and row.device and row.device.id ~= (place and place.node.id) then
+    on_graph(function() graph.cursor = row.device.id end)
+    self.seen = row.device.id
+  end
+end
+
+--- The rows, after the row and the cursor of the graph agree: keys and
+--- commands call it before they act. A window draws with `shown`.
+function view:rows()
+  local rows, row, place, key = shown(self)
+  if self.row_node ~= key then self.scroll = 0 end
+  self.row_node, self.row = key, row
+  if (place and place.node.id) ~= self.seen then
+    self.seen = place and place.node.id
+  else
+    follow_row(self, rows, place)
   end
   return rows
+end
+
+--- Put the cursor on the row `index`: the cursor of the graph goes to its
+--- device.
+function view:set_row(index)
+  local rows = self:rows()
+  self.row = util.clamp(index, 1, math.max(1, #rows))
+  local _, place = graph_node()
+  follow_row(self, rows, place)
 end
 
 --- Show the device `device` in the inspector, on the row of its parameter
 --- `key` when one is given: the cursor of the graph goes to the device.
 --- Gives the row.
 function view:show(device, key)
-  graph:go(device)
+  on_graph(function() graph:go(device) end)
   local rows = self:rows()
   for i, row in ipairs(rows) do
     if key and row.param and row.device.id == device and row.param.key == key then
@@ -183,7 +236,9 @@ function view:title_of()
 end
 
 --- Pin the devices view to a part (an id), or with nil follow the cursor.
-function view:set_pin(part) graph:set_pin(part) end
+function view:set_pin(part)
+  on_graph(function() graph:set_pin(part) end)
+end
 
 -- Automation ------------------------------------------------------------------------------
 
@@ -559,13 +614,28 @@ local function chain_row(buf, y, w, lay, index, row, chosen)
   if row.macro then
     local m = row.macro
     slider(m.name, m.value, string.format("%d %%", math.floor(m.value * 100 + 0.5)), "macro " .. m.name)
+  elseif row.modulator then
+    local m = row.modulator
+    local words = {}
+    for k, v in pairs(m.values or {}) do
+      words[#words + 1] = k .. " " .. tostring(v)
+    end
+    table.sort(words)
+    local name = (m.name and m.name ~= "") and m.name or m.kind
+    buf:text(
+      2,
+      y,
+      util.fit("~ " .. name .. "  " .. table.concat(words, "  "), math.max(1, w - 3)),
+      chosen and "Bright" or "Param"
+    )
   elseif row.link then
     local link = row.link
     local d = api.device_get(link.device)
-    local macro = paw.chain.find(row.container.chain_split and { root = row.container.chain_split }, link.source)
+    local found = paw.chain.find(row.container.chain_split and { root = row.container.chain_split }, link.source)
+    local source = found and (found.macro or found.modulator)
     local text = string.format(
       "↳ %s: %s.%s %+d %%",
-      macro and macro.macro and macro.macro.name or "?",
+      source and (source.name ~= "" and source.name or source.kind) or "?",
       d.name,
       link.param,
       math.floor(link.depth * 100 + 0.5)
@@ -604,9 +674,9 @@ end
 function view:render(buf, ctx)
   local g = paw.draw.g
   local part = self:part()
-  local rows = self:rows()
+  local rows, row_now, place, key = shown(self)
+  if self.row_node ~= key then self.scroll = 0 end
   local devices = part and #api.part_get(part.id).devices or 0
-  local place = self:node()
   local inner = paw.ui.titlebar(buf, {
     name = "Inspector",
     context = place and place.node.name or nil,
@@ -635,9 +705,9 @@ function view:render(buf, ctx)
     return
   end
   local list = math.max(1, h - (foot > 0 and foot + 1 or 0))
-  self.row = util.clamp(self.row, 1, #rows)
-  if self.row <= self.scroll then self.scroll = self.row - 1 end
-  if self.row > self.scroll + list then self.scroll = self.row - list end
+  local cursor_row = util.clamp(row_now, 1, #rows)
+  if cursor_row <= self.scroll then self.scroll = cursor_row - 1 end
+  if cursor_row > self.scroll + list then self.scroll = cursor_row - list end
   self.scroll = util.clamp(self.scroll, 0, math.max(0, #rows - list))
   local lay = view.layout(w)
   local lanes = playing_lanes(part)
@@ -647,7 +717,7 @@ function view:render(buf, ctx)
     local row = rows[index]
     if not row then break end
     shown = y + 1
-    local chosen = index == self.row and ctx.focused
+    local chosen = index == cursor_row and ctx.focused
     local d = row.device
     -- The row of the keyboard's cursor, lit under what is drawn there.
     if chosen then inner:fill(0, y, w, 1, " ", "Selected") end
@@ -683,6 +753,25 @@ function view:adjust(steps)
   if row.macro then
     paw.chain.set(h, row.macro.id, { value = util.clamp(row.macro.value + steps / 100, 0, 1) })
     return
+  elseif row.link then
+    view.depth(row.link, steps)
+    return
+  elseif row.modulator then
+    local m = row.modulator
+    local key = (m.values or {}).sync and nil
+      or ((m.kind == "lfo" or m.kind == "random") and "rate")
+      or (m.kind == "follower" and "release")
+    if not key then
+      paw.notify(
+        "+ and - change the rate of an LFO or a random source, and the release of a follower: :mod edits the rest",
+        "warn"
+      )
+      return
+    end
+    local now = (m.values or {})[key] or (key == "release" and 200 or (m.kind == "lfo" and 1 or 4))
+    local value = key == "release" and math.max(0, now + 10 * steps) or util.clamp(now + steps / 10, 0.01, 50)
+    paw.chain.set(h, m.id, { values = { [key] = value } })
+    return
   elseif row.field == "gain" then
     paw.chain.set(h, row.branch.id, { gain = util.clamp((row.branch.gain or 0) + steps, -60, 12) })
     return
@@ -704,12 +793,80 @@ function view:adjust(steps)
   api.device_set_param(row.device.id, p.key, paw.params.step(p, view.value(row), steps))
 end
 
+--- Change the depth of the link `link` by `steps` out of 100, from -100 %
+--- to 100 %, as one undo step, and say so.
+function view.depth(link, steps)
+  local depth = util.clamp(link.depth + steps / 100, -1, 1)
+  paw.chain.link({ part = view:part_id() }, link.source, link.device, link.param, depth)
+end
+
+--- The links that move the parameter of a parameter row.
+function view:links_of(row)
+  local out = {}
+  local chain = row and row.param and api.chain_get({ part = self:part_id() })
+  local function walk(split)
+    for _, link in ipairs(split.links or {}) do
+      if link.device == row.device.id and link.param == row.param.key then out[#out + 1] = link end
+    end
+    for _, b in ipairs(split.branches) do
+      for _, n in ipairs(b.nodes) do
+        if n.split then walk(n.split) end
+      end
+    end
+  end
+  if chain then walk(chain.root) end
+  return out
+end
+
+--- The second value of the selected row: the depth of a link, or of the
+--- one link of a parameter.
+function view:second(steps)
+  local row = self:rows()[self.row]
+  local link = row and row.link
+  if not link and row and row.param then
+    local links = self:links_of(row)
+    if #links > 1 then
+      paw.notify("more links move " .. row.param.name .. ": change each on its row under the container", "warn")
+      return
+    end
+    link = links[1]
+  end
+  if not link then
+    paw.notify("no link here: ] and [ change the depth of a link", "warn")
+    return
+  end
+  view.depth(link, steps)
+end
+
 --- A parameter row's value as it is now.
 function view.value(row) return api.device_get(row.device.id).params[row.param.key] end
 
 function view:selected()
   local row = self:rows()[self.row]
   return row and row.device and paw.device(row.device.id) or nil, row
+end
+
+-- The float -------------------------------------------------------------------------------
+
+--- The inspector is a window under the graph on a screen with this many
+--- rows or more. With less, the graph keeps the rows, and the inspector
+--- floats over it when it gets the keys (`paw.ui.focus`).
+view.hide_below = 24
+
+--- Whether the inspector floats now.
+local function floating() return paw.ui.float ~= nil and paw.ui.float.name == "inspector" end
+
+--- Float the inspector over all of the screen.
+function view.float_full()
+  local width, height = paw.ui.size()
+  paw.ui.open("inspector", { width = width - 2, height = height - 2 })
+end
+
+--- Close the float of the inspector. False when it does not float.
+function view.close_float()
+  if not floating() then return false end
+  paw.ui.close()
+  return true
 end
 
 paw.ui.view("inspector", view)

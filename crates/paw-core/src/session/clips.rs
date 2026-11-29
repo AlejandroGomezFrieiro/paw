@@ -55,7 +55,7 @@ impl Session {
         // The clip keeps its sound file by the whole path.
         opts.file = opts.file.map(|file| std::path::absolute(&file).unwrap_or(file));
         let audio = &mut self.audio;
-        self.doc.clip_add(part, opts, source, |file| Ok(audio.load(file)?.seconds()))
+        self.doc.clip_add(part, opts, source, |file| audio.length(file))
     }
 
     /// A MIDI clip file: a MIDI clip that refers to it, as long as it is
@@ -138,26 +138,23 @@ impl Session {
             return Ok(Vec::new());
         }
         let source = self.sources.record(file).map(|r| r.hash);
-        Ok(self.audio.peaks(file, source, offset.max(0.0), seconds, n)?.to_vec())
+        let ask = self.decode_ask();
+        Ok(self.audio.peaks(file, source, offset.max(0.0), seconds, n, ask)?.to_vec())
     }
 
     /// How many beats of sound an audio clip's file holds from where the
     /// clip starts playing it: as long as the clip can be made.
     pub(crate) fn clip_source_length(&mut self, id: Id) -> Result<f64> {
+        let map = self.doc.project.tempo_map().clone();
         let clip = self
             .doc.project
             .clip(id)
             .with_context(|| format!("no clip {id}"))?;
-        let ClipContent::Audio { file, offset, .. } = &clip.content else {
+        let ClipContent::Audio { file, .. } = &clip.content else {
             bail!("clip {id} is not an audio clip");
         };
-        let (file, offset, start) = (file.clone(), *offset, clip.start);
-        let map = self.doc.project.tempo_map().clone();
-        let warp = crate::warp::of(clip, &map).unwrap_or_else(|| crate::warp::Warp::even(1.0));
-        let data = self.audio.load(&file)?;
-        let seconds = (warp.forward(data.seconds()) - warp.forward(offset)).max(0.0);
-
-        Ok(map.beat(map.seconds(start) + seconds) - start)
+        let length = self.audio.length(file)?;
+        Ok(beats_to_end(clip, &map, length).unwrap_or(0.0))
     }
 
     /// Change clip `id` by a patch, one field after the other in the order
@@ -186,11 +183,21 @@ impl Session {
             // that can be read, before the clip is changed.
             ClipChange::File(path) => {
                 let path = std::path::absolute(&path).unwrap_or(path);
-                self.audio.load(&path)?;
+                self.audio.length(&path)?;
                 self.doc.clip_set(id, ClipChange::File(path))
             }
             change if change.is_playing() => self.set_playing(id, change),
             change => self.doc.clip_set(id, change),
         }
     }
+}
+
+/// How many beats an audio clip plays from where it starts in its file to
+/// the end of a file of `seconds`, through its warp and the tempo map:
+/// `None` for a clip that is not audio.
+pub(super) fn beats_to_end(clip: &Clip, map: &paw_types::TempoMap, seconds: f64) -> Option<f64> {
+    let ClipContent::Audio { offset, .. } = &clip.content else { return None };
+    let warp = crate::warp::of(clip, map).unwrap_or_else(|| crate::warp::Warp::even(1.0));
+    let played = (warp.forward(seconds) - warp.forward(*offset)).max(0.0);
+    Some(map.beat(map.seconds(clip.start) + played) - clip.start)
 }

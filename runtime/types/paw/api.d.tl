@@ -37,6 +37,8 @@ local record api
    chain_link: function(owner: types.ChainOwner, source: integer, device: integer, param: string, depth?: number)
    chain_macro_add: function(owner: types.ChainOwner, split: integer, name: string): integer
    chain_meters: function(owner: types.ChainOwner): types.ChainMeters
+   chain_mod_bake: function(owner: types.ChainOwner, device: integer, param: string, from: number, to: number, source?: integer)
+   chain_modulator_add: function(owner: types.ChainOwner, split: integer, kind: string, opts?: types.ModulatorOpts): integer
    chain_move: function(owner: types.ChainOwner, id: integer, to: types.ChainPlace)
    chain_remove: function(owner: types.ChainOwner, id: integer)
    chain_schema: function(): string
@@ -44,6 +46,7 @@ local record api
    chain_set: function(owner: types.ChainOwner, id: integer, key: string, value: nil)
    chain_split_add: function(owner: types.ChainOwner, kind: string, to?: types.ChainPlace, opts?: types.ChainWrapOptions): integer
    chain_tap: function(owner: types.ChainOwner, device: integer, from: integer | string)
+   chain_tap_sources: function(owner: types.ChainOwner, device: integer): {integer}
    chain_unwrap: function(owner: types.ChainOwner, split: integer, keep?: integer): integer
    chain_wrap: function(owner: types.ChainOwner, nodes: {integer}, kind: string, opts?: types.ChainWrapOptions): integer
    chain_write: function(part: integer, file: string): {string}
@@ -225,6 +228,9 @@ local record api
    midi_send: function(part: integer, event: types.MidiEvent)
    midi_test_ports: function(ports: {string})
    midi_ump: function(event: types.MidiEvent): {integer}
+   modifier_jobs: function(): types.ModifierJobs
+   modifier_run: function(kind: string, params: types.Meta, columns: types.ModifierColumns): types.ModifierColumns
+   modifier_words: function(entry: types.Modifier): types.ModifierWords
    nest_add: function(opts?: types.NestOptions): integer
    nest_beat: function(clip: integer, beat: number): number
    nest_export: function(id: integer, dir: string): types.NestExported
@@ -251,6 +257,8 @@ local record api
    nest_unique: function(clip: integer): integer
    note_off: function(part: integer, pitch?: integer)
    note_on: function(part: integer, pitch: integer, velocity?: number, attr?: types.NoteAttr)
+   notes_chords: function(starts: {number}, together: number): {{integer}}
+   notes_quantize: function(columns: types.PlacedColumns, opts?: types.Meta): types.PlacedColumns
    notes_set: function(columns: types.NoteColumns)
    now: function(): number
    part_add: function(opts?: types.PartOptions): integer

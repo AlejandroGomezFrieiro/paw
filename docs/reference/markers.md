@@ -51,7 +51,7 @@ paw.ruler.set("paw.regions", { styles = { level1 = "Title" }, glyphs = { open = 
 
 ## Key changes
 
-A marker named `key D minor` is a key change, and the harmony reading uses it from its beat (see [Harmony](harmony.md)). The pencil's `mk` writes one, and so does `:key D minor at 17`, at bar 17. A region can have a `key` field, as in `paw.markers.add(32, "Verse", { length = 16, key = "E minor" })`, and `paw.markers.set(id, { key = "A minor" })` changes it. The region's key holds over its time.
+A key change is not a marker. The project keeps the key changes in a list of their own, and the harmony reading uses each one from its beat (see [Harmony](harmony.md)). The pencil's `mk` writes one, and so does `:key D minor at 17`, at bar 17. A region can have a `key` field, as in `paw.markers.add(32, "Verse", { length = 16, key = "E minor" })`, and `paw.markers.set(id, { key = "A minor" })` changes it. The region's key holds over its time.
 
 ## Keys and commands
 

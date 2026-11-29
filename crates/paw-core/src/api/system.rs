@@ -11,17 +11,30 @@ use super::{Shared, from_lua, to_lua};
 
 // What `paw.api.build()` gives, so that the loader of extensions refuses one
 // whose `needs` this build does not have (runtime/lua/paw/ext.lua). The Lua
-// follows the mlua feature of Cargo.toml. A planned split of the kernel puts processes and network
-// behind the cargo feature `native`; its gates go here too.
+// follows the mlua feature of Cargo.toml.
 #[cfg(not(target_vendor = "browserpod"))]
 const BUILD_VM: &str = "luajit";
-#[cfg(not(target_vendor = "browserpod"))]
-const BUILD_FEATURES: &[&str] = &["ffi", "processes", "network", "native"];
 // A BrowserPod pod: PUC Lua 5.2 without `ffi`, and no plugins.
 #[cfg(target_vendor = "browserpod")]
 const BUILD_VM: &str = "lua52";
-#[cfg(target_vendor = "browserpod")]
-const BUILD_FEATURES: &[&str] = &["processes", "network"];
+
+/// The names of `paw.api.build().features`: LuaJIT's `ffi` and the parts
+/// that Nix builds outside a pod, and helper processes and sockets with
+/// the cargo feature `native`.
+fn build_features() -> Vec<&'static str> {
+    let outside_a_pod = cfg!(not(target_vendor = "browserpod"));
+    let mut features = Vec::new();
+    if outside_a_pod {
+        features.push("ffi");
+    }
+    if cfg!(feature = "native") {
+        features.extend(["processes", "network"]);
+    }
+    if outside_a_pod {
+        features.push("native");
+    }
+    features
+}
 
 /// A folder as the Lua side sees it.
 fn lua_path(path: &Path) -> String {
@@ -115,7 +128,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn build(lua, _sh, () => ()) {
             let t = lua.create_table()?;
             t.set("vm", BUILD_VM)?;
-            t.set("features", BUILD_FEATURES)?;
+            t.set("features", build_features())?;
             Ok(t)
         }
         // @return types.Env

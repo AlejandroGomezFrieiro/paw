@@ -5,9 +5,10 @@ status: In Progress
 assignee:
   - '@pi'
 created_date: '2026-11-25T19:11:00Z'
-updated_date: '2026-11-26T20:58:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - ci
+milestone: m-7
 dependencies: []
 references:
   - flake.nix

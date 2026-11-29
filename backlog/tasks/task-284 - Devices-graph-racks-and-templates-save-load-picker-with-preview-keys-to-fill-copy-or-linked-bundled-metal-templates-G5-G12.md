@@ -6,12 +6,13 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-29T14:08:00Z'
+updated_date: '2026-11-29T17:52:00Z'
 labels:
   - agent:builder
 milestone: m-16
 dependencies:
   - TASK-312.3
+  - TASK-451
 references:
   - architecture/decisions/0021-one-template-store.md
   - architecture/decisions/0031-templates-shape-content-linked.md
@@ -19,7 +20,7 @@ references:
 documentation:
   - backlog/docs/designs/devices-graph.md
 priority: medium
-ordinal: 346000
+ordinal: 565000
 ---
 
 ## Description

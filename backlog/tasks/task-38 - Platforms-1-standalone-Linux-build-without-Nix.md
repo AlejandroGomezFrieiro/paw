@@ -17,7 +17,7 @@ modified_files:
   - .github/workflows/cargo-linux.yml
   - docs/how-to/run-the-tests.md
 priority: medium
-ordinal: 38000
+ordinal: 536000
 ---
 
 ## Description

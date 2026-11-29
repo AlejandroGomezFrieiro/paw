@@ -206,11 +206,13 @@ impl Session {
             bail!("{} was saved by a newer version", path.display());
         }
         folder::old_meta::convert(&mut file.project);
+        let doubled = file.project.take_double_letters();
         file.project
             .validate()
             .with_context(|| format!("{} cannot be loaded", path.display()))?;
         let moved = self.find_media(&mut file.project, path);
         self.replace_project(file.project, file.transport, Some(path.to_path_buf()));
+        self.doc.warnings.extend(doubled);
         self.screen = file.screen;
         // Files found elsewhere are a change the file does not have yet.
         self.doc.undo.touched |= moved;
@@ -263,6 +265,7 @@ impl Session {
             bail!("{} was saved by a newer version", path.display());
         }
         folder::old_meta::convert(&mut file.project);
+        let doubled = file.project.take_double_letters();
         file.project
             .validate()
             .with_context(|| format!("{} cannot be recovered", path.display()))?;
@@ -275,6 +278,7 @@ impl Session {
             self.find_media(&mut file.project, original);
         }
         self.replace_project(file.project, file.transport, original);
+        self.doc.warnings.extend(doubled);
         self.restore_take(&take);
         // It differs from what is on disk, if anything is.
         self.doc.undo.touched = true;
@@ -476,8 +480,9 @@ mod tests {
     }
 
     /// A project in one JSON file, or a safety copy, that an older paw
-    /// wrote with the kind and the group of a part in `meta`: each open
-    /// moves them into their fields.
+    /// wrote with the kind and the group of a part in `meta`, and markers
+    /// in the `meta` of the song and of a nest: each open moves them into
+    /// their fields.
     #[test]
     fn an_old_project_in_one_file_and_its_safety_copy_open_with_the_fields() {
         let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
@@ -487,6 +492,10 @@ mod tests {
         let part = session.doc.part_add(PartOpts::default()).unwrap();
         let meta = json!({ "meta": { "kind": "vocal", "group": group } });
         session.part_patch(part, serde_json::from_value(meta).unwrap()).unwrap();
+        let markers = json!({ "markers": [{ "id": 2, "beat": 4.0, "name": "key A minor" }, { "id": 3, "beat": 8.0, "name": "Drop" }] });
+        session.project_patch(serde_json::from_value(json!({ "meta": markers })).unwrap()).unwrap();
+        let nest_markers = json!({ "markers": [{ "id": 1, "beat": 0.0, "length": 4.0, "name": "Lift" }] });
+        let nest = session.doc.nest_add(serde_json::from_value(json!({ "meta": nest_markers })).unwrap()).unwrap();
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
         let copy = dir.join("song.recovery.json");
@@ -501,11 +510,65 @@ mod tests {
             let read = session.doc.project.parts.iter().find(|p| p.id == part).unwrap();
             (read.kind.as_ref().map(ToString::to_string), read.parent, read.meta.len())
         };
+        let markings = |session: &Session| {
+            let p = &session.doc.project;
+            let song = &p.markings;
+            let regions = &p.nests[&nest].markings.regions;
+            (song.key_changes.len(), song.marks.iter().map(|m| m.id).collect::<Vec<_>>(), regions.len(), p.meta.len())
+        };
         let mut opened = new();
         opened.project_load(&file).unwrap();
         assert_eq!(fields(&opened), (Some("vocal".into()), Some(group), 0), "a project in one file");
+        assert_eq!(markings(&opened), (1, vec![3], 1, 0), "its markers in one file");
         let mut recovered = new();
         recovered.project_recover(&copy, None).unwrap();
         assert_eq!(fields(&recovered), (Some("vocal".into()), Some(group), 0), "a safety copy");
+        assert_eq!(markings(&recovered), (1, vec![3], 1, 0), "its markers in a safety copy");
+    }
+
+    fn null_session() -> Session {
+        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
+        Session::new(&backend, Registry::with_builtins()).unwrap()
+    }
+
+    /// The patch of `project_set` that `value` gives.
+    fn patch(value: Value) -> crate::session::ProjectPatch {
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn a_change_of_the_marks_is_one_undo_step_and_a_letter_twice_is_refused() {
+        let mut session = null_session();
+        let marks = json!([{ "id": 1, "beat": 4.0, "letter": "a" }, { "id": 2, "beat": 8.0, "name": "Hit", "kind": "sync" }]);
+        session.project_patch(patch(json!({ "marks": marks, "regions": [{ "id": 3, "beat": 0.0, "length": 8.0 }] }))).unwrap();
+        session.checkpoint();
+        session.project_patch(patch(json!({ "key_changes": [{ "beat": 4.0, "key": "D minor" }] }))).unwrap();
+        session.checkpoint();
+        assert_eq!(session.doc.project.markings.marks.len(), 2);
+
+        let twice = json!([{ "id": 1, "beat": 4.0, "letter": "a" }, { "id": 2, "beat": 8.0, "letter": "a" }]);
+        let refused = session.project_patch(patch(json!({ "marks": twice })));
+
+        assert!(refused.unwrap_err().to_string().contains("two marks with the letter a"));
+        assert_eq!(session.doc.project.markings.marks[1].letter, None, "a refused change changes nothing");
+        assert!(session.undo());
+        assert!(session.doc.project.markings.key_changes.is_empty(), "undo takes back the key change");
+        assert_eq!(session.doc.project.markings.regions.len(), 1, "and only it");
+        assert!(session.undo());
+        assert!(session.doc.project.markings.marks.is_empty() && session.doc.project.markings.regions.is_empty());
+    }
+
+    #[test]
+    fn a_tempo_change_moves_a_held_mark_to_its_time_and_keeps_the_beat_of_the_others() {
+        let mut session = null_session();
+        let marks = json!([{ "id": 1, "beat": 0.0, "seconds": 10.0 }, { "id": 2, "beat": 8.0 }]);
+        session.project_patch(patch(json!({ "marks": marks }))).unwrap();
+        let beats = |session: &Session| session.doc.project.markings.marks.iter().map(|m| m.beat).collect::<Vec<_>>();
+        assert_eq!(beats(&session), [20.0, 8.0], "10 seconds at 120 bpm is beat 20");
+
+        session.project_patch(patch(json!({ "tempo": 60.0 }))).unwrap();
+
+        assert_eq!(beats(&session), [10.0, 8.0], "10 seconds at 60 bpm is beat 10");
+        assert_eq!(session.doc.project.markings.marks[0].seconds, Some(10.0));
     }
 }

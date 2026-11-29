@@ -229,7 +229,7 @@ test("the vocal editor takes operators, and notes keep their lyrics", function()
   paw.keymap.feed("0wdw")
   eq(#clip:notes(), 3, "dw deletes a note")
   paw.keymap.feed("0vWy")
-  eq(#paw.keymap.getreg().notes, 2, "a selection yanks the notes in a bar")
+  eq(#paw.keymap.getreg().notes, 3, "a selection yanks the notes up to the cell of the cursor too")
   local second = clip:notes()[2]
   paw.keymap.feed("0/" .. second.lyric .. "<CR>")
   eq(editor.pitch .. "@" .. editor.beat, second.pitch .. "@" .. second.start, "/ finds a note by its lyric")

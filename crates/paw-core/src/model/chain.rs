@@ -8,7 +8,7 @@
 //! branch. A branch holds devices and splits in series. A split sends its
 //! input into each of its branches and sums them again.
 //!
-//! The ids of splits, branches and macros come from the project's one space
+//! The ids of splits, branches, macros and modulators come from the project's one space
 //! of ids, as the ids of devices do: one id names one node of the project.
 //!
 //! What stays true after each edit (`Project::fit_chains`): each device of
@@ -37,7 +37,10 @@ use super::serde_util::{Factor, is_default};
 
 pub mod edit;
 mod kinds;
-pub use kinds::{BuiltinSplit, KindSpec, SplitImpl, SplitKind, SplitKinds, SplitRegistry, default_crossovers};
+pub use kinds::{
+    BuiltinModulator, BuiltinSplit, KindSpec, ModulatorKind, SplitImpl, SplitKind, SplitKinds, SplitRegistry,
+    default_crossovers,
+};
 
 #[cfg(test)]
 pub(crate) mod props;
@@ -81,7 +84,12 @@ pub struct Split {
     /// The macros of the container: values that links set parameters from.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub macros: Vec<Macro>,
-    /// What the macros move: parameters of devices inside this split.
+    /// The sources of the container that move by themselves: an LFO, a
+    /// follower, a MIDI source, a random source, or a kind of an extension.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modulators: Vec<Modulator>,
+    /// What the macros and the modulators move: parameters of devices
+    /// inside this split.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<Link>,
     /// The definition this split is an instance of (a linked rack).
@@ -138,10 +146,26 @@ pub struct Macro {
     pub value: f64,
 }
 
-/// A macro of a split that moves a parameter of a device inside it.
+/// A source of a container that moves by itself. The engine runs the
+/// kinds it knows (`BuiltinModulator`). A kind that it does not know moves
+/// nothing: its links leave the base values (`ModulatorFamily::ABSENT`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Modulator {
+    pub id: NodeId,
+    pub kind: ModulatorKind,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// The values of its kind (the `rate` and `shape` of an LFO).
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub values: Map<String, Value>,
+}
+
+/// A source of a split (a macro or a modulator) that moves a parameter of
+/// a device inside the split. The project keeps the base value of the
+/// parameter: the link adds to it while the engine plays.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Link {
-    /// The macro.
+    /// The macro or the modulator.
     pub source: NodeId,
     pub device: DeviceId,
     pub param: ParamKey,
@@ -208,7 +232,7 @@ pub enum ChainError {
     TapTwice(DeviceId),
     #[error("the link from {macro_id} moves device {device}, which is not in its split")]
     LinkOutside { macro_id: NodeId, device: DeviceId },
-    #[error("the link from {0} does not start at a macro of its split")]
+    #[error("the link from {0} does not start at a macro or a modulator of its split")]
     LinkSource(NodeId),
     // The edits (`chain/edit.rs`).
     #[error("no node {0} in the chain")]
@@ -217,9 +241,9 @@ pub enum ChainError {
     NoBranch(NodeId),
     #[error("{0} is not a split")]
     NotSplit(NodeId),
-    #[error("{0} is not a macro")]
-    NotMacro(NodeId),
-    #[error("no split, branch or macro {0} in the chain")]
+    #[error("{0} is not a macro or a modulator")]
+    NotSource(NodeId),
+    #[error("no split, branch, macro or modulator {0} in the chain")]
     NoItem(NodeId),
     #[error("nothing to wrap")]
     NothingToWrap,
@@ -280,6 +304,7 @@ impl Split {
             gain: 0.0,
             branches: (0..branches).map(|_| Branch::new(new_id())).collect(),
             macros: Vec::new(),
+            modulators: Vec::new(),
             links: Vec::new(),
             linked: None,
         }
@@ -328,13 +353,13 @@ impl Split {
         }
     }
 
-    /// Every id the tree uses for itself (splits, branches, macros), and
-    /// the ids of its devices.
+    /// Every id the tree uses for itself (splits, branches, macros,
+    /// modulators), and the ids of its devices.
     pub fn ids(&self) -> Vec<NodeId> {
         let mut out = Vec::new();
         self.each_split(&mut |split| {
             out.push(split.id);
-            out.extend(split.macros.iter().map(|m| m.id));
+            out.extend(split.sources());
             for branch in &split.branches {
                 out.push(branch.id);
                 out.extend(branch.nodes.iter().filter_map(|n| match n {
@@ -351,8 +376,8 @@ impl Split {
     pub fn each_id(&self, f: &mut impl FnMut(NodeId)) {
         self.each_split(&mut |split| {
             f(split.id);
-            for m in &split.macros {
-                f(m.id);
+            for id in split.sources() {
+                f(id);
             }
             for link in &split.links {
                 f(link.source);
@@ -384,6 +409,9 @@ impl Split {
         self.each_split_mut(&mut |split| {
             split.id = f(split.id);
             for m in &mut split.macros {
+                m.id = f(m.id);
+            }
+            for m in &mut split.modulators {
                 m.id = f(m.id);
             }
             for link in &mut split.links {
@@ -476,12 +504,16 @@ impl Split {
         found
     }
 
-    /// The splits from this one down to the node, branch or macro `id`,
-    /// outermost first; empty when the tree does not hold it.
+    /// The ids of the macros, then of the modulators, of this split only.
+    pub fn sources(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.macros.iter().map(|m| m.id).chain(self.modulators.iter().map(|m| m.id))
+    }
+
+    /// The splits from this one down to the node, branch, macro or
+    /// modulator `id`, outermost first; empty when the tree does not hold it.
     pub fn path_to(&self, id: NodeId) -> Vec<&Split> {
-        let holds = |split: &Split| {
-            split.id == id || split.macros.iter().any(|m| m.id == id) || split.branches.iter().any(|b| b.id == id)
-        };
+        let holds =
+            |split: &Split| split.id == id || split.sources().any(|s| s == id) || split.branches.iter().any(|b| b.id == id);
         if holds(self) {
             return vec![self];
         }
@@ -526,14 +558,42 @@ impl Chain {
         Self { root, taps: Vec::new() }
     }
 
+    /// The tap that gives `device` its key, if it takes it from the chain.
+    pub fn tap_of(&self, device: DeviceId) -> Option<&Tap> {
+        self.taps.iter().find(|t| t.device == device)
+    }
+
+    /// The nodes that `device` can take its key from, in the order that
+    /// the signal leaves them: each node that ends before the device
+    /// starts. Empty when the chain does not hold the device. The input of
+    /// the chain is a source too, and not in the list.
+    pub fn tap_sources(&self, device: DeviceId) -> Vec<NodeId> {
+        let order = Order::of(&self.root);
+        let Some(&(listener, _)) = order.span.get(&device.into()) else { return Vec::new() };
+        let mut sources: Vec<(usize, NodeId)> =
+            order.span.iter().filter(|(_, (_, end))| *end <= listener).map(|(id, (_, end))| (*end, *id)).collect();
+        sources.sort_unstable();
+        sources.into_iter().map(|(_, id)| id).collect()
+    }
+
     /// The devices of the chain, in signal order.
     pub fn devices(&self) -> Vec<DeviceId> {
         self.root.devices()
     }
 
-    /// True when the chain holds the node, branch or macro `id`.
+    /// True when the chain holds the node, branch, macro or modulator `id`.
     pub fn holds(&self, id: NodeId) -> bool {
         !self.root.path_to(id).is_empty()
+    }
+
+    /// True when `id` is a macro of a split of the chain.
+    pub fn is_macro(&self, id: NodeId) -> bool {
+        self.root.path_to(id).last().is_some_and(|s| s.macros.iter().any(|m| m.id == id))
+    }
+
+    /// The macro `id`, if the chain has it.
+    pub fn find_macro(&self, id: NodeId) -> Option<&Macro> {
+        self.root.path_to(id).last().and_then(|s| s.macros.iter().find(|m| m.id == id))
     }
 
     /// Call `f` with each id of the chain and each id it refers to, in the
@@ -710,7 +770,7 @@ fn check_split(split: &Split, held: &HashSet<DeviceId>) -> Result<(), ChainError
     }
     let inside = split.devices();
     for link in &split.links {
-        if !split.macros.iter().any(|m| m.id == link.source) {
+        if !split.sources().any(|s| s == link.source) {
             return Err(ChainError::LinkSource(link.source));
         }
         if !inside.contains(&link.device) {

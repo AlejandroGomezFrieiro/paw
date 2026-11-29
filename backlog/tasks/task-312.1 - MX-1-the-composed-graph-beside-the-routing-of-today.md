@@ -1,15 +1,18 @@
 ---
 id: TASK-312.1
 title: 'MX-1: the composed graph beside the routing of today'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
+updated_date: '2026-11-29T18:13:00Z'
 labels:
   - agent:builder
   - mix
   - bundle
 milestone: m-17
 dependencies: []
+references:
+  - architecture/decisions/0059-a-port-of-the-part-graph-is-a-closed-enum.md
 parent_task_id: TASK-312
 priority: high
 ordinal: 504000
@@ -43,3 +46,11 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-11-29: built, waiting for the merge (in the merge chain now).
+
+Merged on main 2026-11-29 (0a05258d) after the full suite; one guide test fixed at the merge (paw.messages is a module).
+<!-- SECTION:NOTES:END -->

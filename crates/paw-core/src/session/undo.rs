@@ -612,6 +612,7 @@ impl Member for Lane {
             Target::Pan => "pan",
             Target::Param { param, .. } => param,
             Target::State { .. } => "state",
+            Target::Macro { .. } => "macro",
         };
         format!("{target} automation")
     }

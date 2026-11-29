@@ -1,3 +1,4 @@
+--- @internal
 -- Timers: run a function later (`paw.defer`), or again and again
 -- (`paw.every`), and stop it (`paw.cancel`). The kernel keeps the clock
 -- and fires each timer between keys. This module keeps the timers that

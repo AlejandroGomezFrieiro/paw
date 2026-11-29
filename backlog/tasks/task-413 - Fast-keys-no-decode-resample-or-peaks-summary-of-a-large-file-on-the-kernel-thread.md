@@ -3,16 +3,19 @@ id: TASK-413
 title: >-
   Fast keys: no decode, resample or peaks summary of a large file on the kernel
   thread
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T08:38:00Z'
+updated_date: '2026-11-29T18:13:00Z'
 labels:
   - agent:builder
   - performance
 milestone: m-10
 dependencies: []
+references:
+  - architecture/decisions/0060-a-long-sound-file-is-decoded-on-a-bake-thread.md
 priority: high
-ordinal: 482000
+ordinal: 514000
 ---
 
 ## Description
@@ -38,3 +41,11 @@ Found by TASK-10.1 (2026-11-29): some work still runs on the kernel thread and c
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-11-29: built, waiting for the merge (in the merge chain now).
+
+Merged on main 2026-11-29 (0a05258d) after the full suite; one guide test fixed at the merge (paw.messages is a module).
+<!-- SECTION:NOTES:END -->

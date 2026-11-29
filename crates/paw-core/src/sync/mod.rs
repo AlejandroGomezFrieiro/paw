@@ -23,11 +23,15 @@
 
 mod audio;
 mod automation;
+mod decode;
 mod chains;
 mod clips;
+#[cfg(test)]
+mod compose;
 mod devices;
 mod items;
 mod mapper;
+mod modulation;
 mod nests;
 pub(crate) use nests::passes;
 mod routing;
@@ -39,14 +43,20 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use paw_engine::launch::Slots;
-use paw_engine::{ClipSet, Controller, Msg, ParamInfo, Registry, PartRt, PartSlot, db_to_gain};
+use paw_engine::plan::modulation::ModTarget;
+use paw_engine::{ClipSet, Controller, DeviceSlot, Msg, ParamInfo, Registry, PartRt, PartSlot, db_to_gain};
 use paw_types::midi_form::Form;
 
 pub use self::audio::AudioCache;
-pub(crate) use self::audio::PlayedKey;
+pub(crate) use self::audio::{Ask, Correction, PlayedKey};
+pub(crate) use self::decode::{Decode, Decoded};
+#[cfg(test)]
+pub(crate) use self::decode::an_mp3_with_no_length;
 pub(crate) use self::automation::is_active;
+pub(crate) use self::modulation::{narrow, source_of};
 pub(crate) use self::devices::{TakesClips, deliver_clips, install, is_host};
 pub use self::mapper::Mapper;
+pub(crate) use self::stacks::Results;
 pub(crate) use self::mapper::Follow;
 pub use crate::events::ModelEvent;
 
@@ -187,6 +197,7 @@ pub fn sync(
     pass.local_times();
     pass.removed_parts();
     let Pass { ctx, send, removals, map, .. } = pass;
+    map.compiled.stacks.synced();
     // Removals go last, once nothing in the schedule or a chain refers to them.
     removals.into_iter().for_each(&mut *send);
 
@@ -236,6 +247,8 @@ struct PartPass<'p> {
     replayed: bool,
     /// Notes an attribute map moves by seconds land by the tempo map.
     retimed_notes: bool,
+    /// A clip of the part has a new result of its stack.
+    restacked: bool,
 }
 
 impl<'p> Pass<'p, '_, '_> {
@@ -260,7 +273,7 @@ impl<'p> Pass<'p, '_, '_> {
             };
             (self.send)(Msg::SetTempoMap(Box::new(map)));
         }
-        if retimed || old.name != new.name || old.meta != new.meta {
+        if retimed || old.name != new.name || old.meta != new.meta || old.markings != new.markings {
             self.emit(E::ProjectChanged(Nothing {}));
         }
         // The same parts in another order: nothing the engine needs to hear of,
@@ -349,7 +362,8 @@ impl<'p> Pass<'p, '_, '_> {
         let fresh = !self.map.parts.contains_key(&part.id);
         let retimed_notes = retimed && part.attr_map.as_ref().is_some_and(|m| m.has_delay());
         let replayed = self.map.played.get(&part.id).unwrap_or(&Played::Live) != &plays;
-        if !fresh && !replayed && !retimed_notes && !moved && prev.is_some_and(|p| Arc::ptr_eq(p, part)) {
+        let restacked = self.map.compiled.stacks.restacks(part);
+        if !fresh && !replayed && !retimed_notes && !moved && !restacked && prev.is_some_and(|p| Arc::ptr_eq(p, part)) {
             return None;
         }
         if fresh {
@@ -383,6 +397,7 @@ impl<'p> Pass<'p, '_, '_> {
             plays,
             replayed,
             retimed_notes,
+            restacked,
         })
     }
 
@@ -443,14 +458,14 @@ impl<'p> Pass<'p, '_, '_> {
         if !same_clips {
             self.clips_changed = true;
         }
-        if same_clips && !pass.replayed {
+        if same_clips && !pass.replayed && !pass.restacked {
             return;
         }
         let tempo = self.new.tempo_map();
         // A few clips changed: the engine is sent only theirs.
         let edit = match (&pass.plays, prev) {
             (Played::Live, Some(p))
-                if !pass.replayed && !pass.retimed_notes && p.attr_map == part.attr_map =>
+                if !pass.replayed && !pass.retimed_notes && !pass.restacked && p.attr_map == part.attr_map =>
             {
                 edit_pieces(p, part, tempo, self.map, self.ctx)
             }
@@ -488,7 +503,7 @@ impl<'p> Pass<'p, '_, '_> {
             && pass.prev.map_or(part.cues.is_empty(), |p| {
                 p.attr_map == part.attr_map && p.cues.same(&part.cues)
             });
-        if same_cues && (!pass.replayed || part.cues.is_empty()) {
+        if same_cues && (!(pass.replayed || pass.restacked) || part.cues.is_empty()) {
             return;
         }
         let rows = cue_rows(self.map.cue_rows.remove(&part.id).unwrap_or_default(), part);
@@ -768,8 +783,15 @@ impl<'p> Pass<'p, '_, '_> {
             }
             live.get(&d.id).map_or(0, |l| l.latency.min(paw_engine::MAX_DELAY as u32))
         };
-        let slots = chains::Slots { devices: &self.map.devices, latency: &latency, kinds: self.ctx.kinds };
-        let (tree, notes) = chains::tree_of(part, &slots);
+        let params = |id: Id| live.get(&id).map(|l| l.params.clone());
+        let slots = chains::Slots { devices: &self.map.devices, latency: &latency, kinds: self.ctx.kinds, params: &params };
+        let chains::Built { tree, notes, targets, tapped } = chains::tree_of(part, &slots);
+        self.mod_targets(part.id, targets);
+        if tapped.is_empty() {
+            self.map.tapped.remove(&part.id);
+        } else {
+            self.map.tapped.insert(part.id, tapped);
+        }
         if !fresh && self.map.trees.get(&part.id) == Some(&tree) {
             return;
         }
@@ -781,18 +803,39 @@ impl<'p> Pass<'p, '_, '_> {
         (self.send)(Msg::SetGraph { slot: slot.into(), plan });
     }
 
+    /// Tell the engine which parameters of each device of `part` links
+    /// move, when that changed: a device that no link moves any more is
+    /// told so, and its parameters go back to their base values.
+    fn mod_targets(&mut self, part: Id, targets: HashMap<DeviceSlot, Vec<ModTarget>>) {
+        let shape = |t: &[ModTarget]| t.iter().map(|t| (t.param, t.min.to_bits(), t.max.to_bits())).collect::<Vec<_>>();
+        let old = self.map.mod_targets.remove(&part).unwrap_or_default();
+        for slot in old.keys().filter(|slot| !targets.contains_key(slot)) {
+            (self.send)(Msg::SetModTargets { device: *slot, targets: None });
+        }
+        for (slot, now) in &targets {
+            if old.get(slot).is_none_or(|was| shape(was) != shape(now)) {
+                (self.send)(Msg::SetModTargets { device: *slot, targets: Some(now.clone().into_boxed_slice()) });
+            }
+        }
+        if !targets.is_empty() {
+            self.map.mod_targets.insert(part, targets);
+        }
+    }
+
     /// Side-chain and output buffers for the devices that are routed, and
     /// the schedule when the routing changed.
     fn routing(&mut self) {
         let map = &mut *self.map;
         let send = &mut *self.send;
         let routing = routing_of(self.new, self.ctx.live, map, self.placed);
-        // Devices that listen to a side-chain get a buffer for it, before the
-        // schedule that fills it; those that no longer do give theirs back.
+        // Devices that listen to a side-chain or a tap get a buffer for it,
+        // before the schedule or the plan fills it; those that no longer do
+        // give theirs back.
         let keyed: HashSet<Id> = routing
             .iter()
             .flat_map(|r| &r.keys)
             .map(|k| k.device)
+            .chain(map.tapped.values().flatten().copied())
             .filter(|id| map.devices.contains_key(id))
             .collect();
         for id in keyed.difference(&map.keyed) {
@@ -885,6 +928,8 @@ impl<'p> Pass<'p, '_, '_> {
             let map = &mut *self.map;
             map.pieces.remove(&id);
             map.trees.remove(&id);
+            map.mod_targets.remove(&id);
+            map.tapped.remove(&id);
             map.meters.remove(&id);
             map.cue_rows.remove(&id);
             map.cue_events.remove(&id);

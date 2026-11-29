@@ -77,7 +77,7 @@ test("yank and paste work on clips, stretches of time and whole parts", function
   -- A stretch of time across parts.
   paw.cursor.set_part(paw.parts()[1])
   paw.cursor.set_beat(4)
-  keys("vjWy")
+  keys("vjEy")
   local value = paw.keymap.getreg()
   eq(value.kind .. value.length .. #value.rows, "range42", "v with j selects the same stretch on two parts")
   keys("3Wk")
@@ -105,9 +105,13 @@ test("visual mode selects time, parts, and what a text object names", function()
   keys("v")
   local sel = paw.keymap.selection()
   eq(paw.keymap.mode .. sel.c0 .. "-" .. sel.c1, "x0-1", "v starts with one grid step")
-  keys("WW")
+  keys("WWh")
   sel = paw.keymap.selection()
-  eq(sel.c0 .. "-" .. sel.c1 .. " rows " .. sel.r0 .. "-" .. sel.r1, "0-8 rows 1-1", "motions stretch it")
+  eq(
+    sel.c0 .. "-" .. sel.c1 .. " rows " .. sel.r0 .. "-" .. sel.r1,
+    "0-8 rows 1-1",
+    "motions stretch it, and the cell of the cursor is in"
+  )
   keys("j")
   eq(paw.keymap.selection().r1, 2, "onto other parts too")
   keys("o")
@@ -189,8 +193,8 @@ test("a transposition in the arrange view moves the notes of the selection only,
     },
     {
       typed = "vl3<C-x>",
-      keys = bar1 .. " 57@4+1 61@5+1 62@6+1 63@7+1 " .. bar3,
-      said = "moved 1 note down 3 semitones in Keys",
+      keys = bar1 .. " 57@4+1 58@5+1 62@6+1 63@7+1 " .. bar3,
+      said = "moved 2 notes down 3 semitones in Keys",
     },
   }
   for _, case in ipairs(cases) do
@@ -399,7 +403,7 @@ test("the piano roll has the same grammar for notes", function()
   local bar_later = { "+60 4+0.5", "+64 4.5+0.5", "+67 5+1", "+72 5+1", "+60 6+0.5", "+62 7.1+0.3" }
   for _, case in ipairs({
     { "60@0", "w", riff("64@0.5"), "w goes to the next note, whatever its pitch" },
-    { "64@0.5", "e", riff("64@1"), "e to where it ends" },
+    { "64@0.5", "e", riff("64@0.75"), "e to the last cell of the note" },
     { "64@1", "b", riff("64@0.5"), "b back to where it starts" },
     { "64@0", "dw", riff("64@0", { "-60 0+0.5" }), "dw deletes up to the next note" },
     { "64@0", "dwu", riff("64@0"), "u undoes it in one step" },

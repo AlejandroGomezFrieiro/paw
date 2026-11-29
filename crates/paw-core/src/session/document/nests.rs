@@ -10,10 +10,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::Document;
-use super::values::{de, de_meta, holds};
+use super::values::{de, de_list, de_meta, holds};
 use crate::words::from_word;
 use crate::model::{
-    Clip, ClipContent, DeviceInst, Id, Lane, Nest, NestId, NestMeter, NestPlay, NestTempo, Target, Part,
+    Clip, ClipContent, DeviceInst, Id, Lane, Markings, Nest, NestId, NestMeter, NestPlay, NestTempo, Target, Part,
 };
 
 /// The length of a nest made with none: 8 bars of 4/4.
@@ -42,6 +42,9 @@ enum NestField {
     Meter,
     Kind,
     Meta,
+    Marks,
+    Regions,
+    KeyChanges,
 }
 
 impl std::str::FromStr for NestField {
@@ -61,6 +64,9 @@ impl NestField {
             Self::Meter => nest.meter = de(key, value)?,
             Self::Kind => nest.kind = de(key, value)?,
             Self::Meta => nest.meta = de_meta(key, value)?,
+            Self::Marks => nest.markings.marks = de_list(key, value)?,
+            Self::Regions => nest.markings.regions = de_list(key, value)?,
+            Self::KeyChanges => nest.markings.key_changes = de_list(key, value)?,
         }
         Ok(())
     }
@@ -83,9 +89,11 @@ impl Document {
             meter: opts.meter.unwrap_or_default(),
             master,
             kind: opts.kind,
+            markings: Markings::default(),
             meta: opts.meta.map_or_else(|| Ok(Map::new()), |m| de_meta("meta", m))?,
             source: None,
             origin: None,
+            sections: Default::default(),
         };
         let mut part = Part::new(master);
         part.name = "Master".into();
@@ -101,7 +109,8 @@ impl Document {
     }
 
     /// A nest as a table: its fields, `parts` (its parts in order, without
-    /// the master) and `used` (whether the song plays it).
+    /// the master) and `used` (whether the song plays it). `meta` and the
+    /// lists of its marks, regions and key changes are there when empty.
     pub(crate) fn nest_view(&self, id: NestId) -> Result<Value> {
         let nest = self
             .project
@@ -115,9 +124,13 @@ impl Document {
             .collect();
         let mut view = serde_json::to_value(&**nest)?;
         let map = view.as_object_mut().context("a subproject")?;
+        map.remove("sections");
         map.insert("parts".into(), json!(parts));
         map.insert("used".into(), json!(self.project.nests_in_use().contains(&id)));
         map.entry("meta").or_insert_with(|| json!({}));
+        for list in ["marks", "regions", "key_changes"] {
+            map.entry(list).or_insert_with(|| json!([]));
+        }
         Ok(view)
     }
 
@@ -185,8 +198,9 @@ impl Document {
     /// Make the instance of block `clip` a nest of its own (FL Studio's
     /// "make unique"): a copy of its nest, its parts, devices, lanes and
     /// clips with new ids, named `Ballad 2`. The block, and the stems of
-    /// the same instance, then place the copy. One undo step. Returns the
-    /// copy's id.
+    /// the same instance, then place the copy. The marks of the copy have
+    /// no uppercase letter: the held nest keeps each. One undo step.
+    /// Returns the copy's id.
     pub(crate) fn nest_unique(&mut self, clip: Id) -> Result<NestId> {
         let p = &self.project;
         let block = p.clip(clip).with_context(|| format!("no clip {clip}"))?.clone();
@@ -224,7 +238,7 @@ impl Document {
             ids.insert(t.id, made);
         }
         let copies: Vec<Arc<Part>> = sources.iter().map(|t| Arc::new(self.copy_part(t, id, &ids))).collect();
-        let nest = Nest {
+        let mut nest = Nest {
             id,
             name,
             master: ids[&held.master],
@@ -232,6 +246,10 @@ impl Document {
             origin: held.source.clone().or_else(|| held.origin.clone()),
             ..(*held).clone()
         };
+        for mark in &mut nest.markings.marks {
+            mark.letter = mark.letter.filter(|l| !l.is_uppercase());
+            mark.part = mark.part.map(|part| ids.get(&part).copied().unwrap_or(part));
+        }
         let mut candidate = self.project.clone();
         candidate.parts.extend(copies);
         candidate.nests.insert(id, Arc::new(nest));

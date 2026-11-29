@@ -4,13 +4,14 @@ title: 'Modifier stacks 6: stack templates (M6)'
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T12:07:00Z'
+updated_date: '2026-11-29T17:47:00Z'
 labels:
   - nondestructive
   - templates
   - bundle
   - agent:builder
-milestone: m-5
+  - agent:worker
+milestone: m-10
 dependencies:
   - TASK-75.4
   - TASK-298
@@ -19,7 +20,7 @@ references:
   - architecture/decisions/0022-modifier-stack-ux.md
 parent_task_id: TASK-75
 priority: low
-ordinal: 389000
+ordinal: 621000
 ---
 
 ## Description

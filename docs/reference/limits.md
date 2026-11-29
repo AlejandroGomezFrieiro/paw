@@ -33,6 +33,13 @@ The limits page lists what paw does not do, and the known limits of what it does
     24 semitones at most in each direction.
   - paw always makes a stretch from the start of its file, so if you put the playhead far into a long clip that changed a short time before, the clip is silent there until paw reaches that point.
   - Only the `tonal` method keeps formants.
+  - The `tonal` method blurs two tones closer than about 40 Hz under
+    500 Hz, or closer than about 150 Hz above it. It adds roughness
+    between them, and their beat slows down or speeds up with the stretch.
+    For about a quarter of a second before and after each onset, it blurs
+    tones closer than about 150 Hz at any height.
+  - Under 500 Hz, the `tonal` method can make a vibrato up to a third
+    deeper or a quarter shallower.
   - A looped clip that follows the tempo stretches evenly. paw does not
     bend it along a ramp inside it.
   - paw does not find warp markers at onsets, so you put each marker by hand, and the other takes of a clip share its markers.
@@ -306,6 +313,10 @@ The limits page lists what paw does not do, and the known limits of what it does
     MPE and note-off velocity.
 - Plugins with main buses wider than stereo (surround), and inputs other
   than the main pair and one side-chain.
+- A key from a node of the chain (a tap) comes with no delay for the
+  latency of the devices between the node and the device that listens. A
+  tap from a branch that a `select` split does not choose gives no key.
+  See [Routing](routing.md#keys-from-the-chain).
 - ARA plugins ([ara](../../extensions/ara/README.md)):
   - Only CLAP plugins with ARA 2. Not ARA as VST3, and not ARA 1.
   - Windows plugins through yabridge give no ARA. See

@@ -26,7 +26,10 @@
 # profiles lua and lua-one). Each part also takes one of the slots of the
 # machine ($PAW_SUITE_SLOTS lock files in $PAW_SUITE_LOCKS, else 4 in
 # /tmp/paw-suite-locks), so all runs together start at most 4 paw
-# processes. The plugins run does not use it: it needs the
+# processes. They run on a third of the cores ($PAW_SUITE_CPUS, a taskset
+# list), so that their bake and engine threads, which count the cores they
+# may use, leave the rest to the builds. A part that runs longer than
+# $PAW_SUITE_SLOW seconds (60) is named at the end. The plugins run does not use it: it needs the
 # plugin folders of the dev shell in place of the empty ones of env.sh.
 #
 # Prints what nextest reports (the parts that fail, run long or leak), the
@@ -90,7 +93,20 @@ out=$SCRATCH/suite.out
 
 # Print the quarantined tests of the output and the last line, and exit: 0
 # when the run passed, else 1. $1 is the code of the run.
+slowest() {
+  junit=$ROOT/target/nextest/${profile:-}/junit.xml
+  [ -n "${profile:-}" ] && [ -f "$junit" ] || return 0
+  python3 -I - "$junit" "${PAW_SUITE_SLOW:-60}" << 'PY'
+import sys, xml.etree.ElementTree as tree
+parts = sorted(((float(case.get("time")), case.get("name")) for case in tree.parse(sys.argv[1]).iter("testcase")), reverse=True)
+print("slowest parts: " + ", ".join("%s %.0fs" % (name, time) for time, name in parts[:5] if time >= 0.5))
+for time, name in parts:
+    if time > float(sys.argv[2]):
+        print("SLOW PART: %s took %.0fs; a part over %ss makes more work than its tests check" % (name, time, sys.argv[2]))
+PY
+}
 finish() {
+  slowest
   grep "^quarantined\|(quarantined, and it passed\|^repeat: " "$out"
   # Each pass ends with "all passed" or "N failed": the last line adds them.
   failed=$(sed -n 's/^\([0-9]*\) failed$/\1/p' "$out" | awk '{ n += $1 } END { print n + 0 }')
@@ -156,8 +172,12 @@ if [ "$1" = only ]; then
 fi
 [ -n "$PAW_TEST_REPEAT" ] && profile=lua-one
 rm -rf "$SCRATCH/parts"
+pin=
+if command -v taskset > /dev/null; then
+  pin="taskset -c ${PAW_SUITE_CPUS:-0-$(($(nproc) / 3 - 1))}"
+fi
 cargo nextest run --cargo-quiet --no-run -p paw-lua-suite || exit 1
-HEAVY_HELD=cargo cargo nextest run --cargo-quiet --no-tests warn -p paw-lua-suite --profile "$profile" ${jobs:+--test-threads "$jobs"}
+HEAVY_HELD=cargo $pin cargo nextest run --cargo-quiet --no-tests warn -p paw-lua-suite --profile "$profile" ${jobs:+--test-threads "$jobs"}
 code=$?
 cat "$SCRATCH"/parts/*/suite.out > "$out" 2> /dev/null
 finish "$code"

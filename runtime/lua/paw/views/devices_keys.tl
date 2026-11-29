@@ -28,15 +28,23 @@ local events = require("paw.events")
 local devices = require("paw.views.devices")
 local layout = require("paw.views.devices_layout")
 local ab = require("paw.views.devices_ab")
+require("paw.views.devices_key_list")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 local type KeymapModule = require("paw.keymap")
+local type ChainModule = require("paw.chain")
 
 local type Place = devices.Place
 local type Region = contracts.Region
 local type KeyContext = contracts.KeyContext
 local type Kind = contracts.InsertKind
+
+--- The part of the inspector (paw/views/inspector.lua, still Lua) that the
+--- keys of the graph call.
+local record Inspector
+  float_full: function()
+end
 
 local view = devices.view
 
@@ -377,9 +385,9 @@ end
 
 --- The place of the cursor in the list of stops.
 local function stop_index(stops: {integer}): integer
-  view:node()
+  local cursor = view:cursor_id()
   for i, id in ipairs(stops) do
-    if id == view.cursor then
+    if id == cursor then
       return i
     end
   end
@@ -576,7 +584,8 @@ motion(
 motion(
   "[(",
   function(ctx: KeyContext)
-    local up = view.cursor and container_around(view.cursor, ctx.count or 1)
+    local cursor = view:cursor_id()
+    local up = cursor and container_around(cursor, ctx.count or 1)
     if up then
       view:go(up.node.id)
     end
@@ -586,7 +595,8 @@ motion(
 motion(
   "])",
   function(ctx: KeyContext)
-    local up = view.cursor and container_around(view.cursor, ctx.count or 1)
+    local cursor = view:cursor_id()
+    local up = cursor and container_around(cursor, ctx.count or 1)
     if up then
       local stops = view:stops()
       view:go(stops[last_inside(stops, up.node.id)])
@@ -613,8 +623,9 @@ local function is_open(id: integer): boolean
   if chosen ~= nil then
     return chosen
   end
+  local cursor = view:cursor_id()
   for _, place in ipairs(view:path()) do
-    if place.node.id == id and id ~= view.cursor then
+    if place.node.id == id and id ~= cursor then
       return true
     end
   end
@@ -896,14 +907,121 @@ end
 local made: {Made} = {}
 local typed_count: integer
 
---- The node that the picker adds goes here: the part and the place, and
---- whether insert mode moves its caret past it.
+--- What the parameters of a device that `c` cut had: the links of macros
+--- to them and their automation lanes, by the key and the name of each
+--- parameter. The device that takes its place gets them.
+local record Kept
+  record Link
+    source: integer
+    key: string
+    name: string
+    depth: number
+  end
+  record Lane
+    key: string
+    name: string
+    enabled: boolean
+    points: {types.LanePoint}
+  end
+  links: {Link}
+  lanes: {Lane}
+end
+
+--- The node that the picker adds goes here: the part and the place,
+--- whether insert mode moves its caret past it, and what a device that `c`
+--- cut there had.
 local record Adding
   part: integer
   place: types.ChainPlace
   insert: boolean
+  kept: Kept
 end
 local adding: Adding
+--- What the last device that the picker put in place got of the device
+--- before it, in words, for the message of the choice.
+local kept_words: string
+
+--- The links and the lanes of the parameters of the device `id`.
+local function kept_of(id: integer): Kept
+  local d = api.device_get(id)
+  local names: {string: string} = {}
+  for _, p in ipairs(d.param_info or {}) do
+    names[p.key] = p.name
+  end
+  local out: Kept = {links = {}, lanes = {}}
+  local function walk(s: types.ChainSplit)
+    for _, link in ipairs(s.links or {}) do
+      if link.device == id then
+        out.links[#out.links + 1] = {
+          source = link.source, key = link.param, name = names[link.param], depth = link.depth
+        }
+      end
+    end
+    for _, b in ipairs(s.branches) do
+      for _, n in ipairs(b.nodes) do
+        if n.split then
+          walk(n.split)
+        end
+      end
+    end
+  end
+  local chain = api.chain_get(owner())
+  if chain then
+    walk(chain.root)
+  end
+  for _, lane in ipairs(api.lane_list(d.part)) do
+    if lane.target == "param" and lane.device == id then
+      out.lanes[#out.lanes + 1] = {
+        key = lane.param, name = names[lane.param], enabled = lane.enabled, points = api.lane_points(lane.id)
+      }
+    end
+  end
+  return out
+end
+
+--- The key of the parameter of the device `id` with the key `key`, else
+--- with the name `name` (in any case), or nil.
+local function same_param(id: integer, key: string, name: string): string
+  local by_name: string
+  for _, p in ipairs(api.device_get(id).param_info or {}) do
+    if p.key == key then
+      return p.key
+    end
+    if name and not by_name and p.name:lower() == name:lower() then
+      by_name = p.key
+    end
+  end
+  return by_name
+end
+
+--- Give the device `id` the links and the lanes of `kept` on its
+--- parameters with the same key or name. Gives what it kept, in words, or
+--- nil when it kept nothing.
+local function keep_on(id: integer, kept: Kept): string
+  local links, lanes = 0, 0
+  for _, link in ipairs(kept.links) do
+    local key = same_param(id, link.key, link.name)
+    if key and pcall(api.chain_link, owner(), link.source, id, key, link.depth) then
+      links = links + 1
+    end
+  end
+  local part = api.device_get(id).part
+  for _, lane in ipairs(kept.lanes) do
+    local key = same_param(id, lane.key, lane.name)
+    if key then
+      api.lane_add(part, {target = "param", device = id, param = key, enabled = lane.enabled, points = lane.points})
+      lanes = lanes + 1
+    end
+  end
+  local words: {string} = {}
+  if links > 0 then
+    words[#words + 1] = count_of(links, "link", "links")
+  end
+  if lanes > 0 then
+    words[#words + 1] = count_of(lanes, "lane", "lanes")
+  end
+  return #words > 0 and ("kept " .. table.concat(words, " and ")) or nil
+end
 
 --- Start insert mode with the caret at `caret`.
 local function start_insert(caret: devices.Caret)
@@ -934,11 +1052,19 @@ end
 --- Open the device picker; the device chosen goes at `place`.
 --- The place goes when the picker closes with no choice, so that a later
 --- add in another view does not go there.
-local function pick_at(place: types.ChainPlace, insert: boolean)
-  adding = {part = view:part_id(), place = place, insert = insert}
+local function pick_at(place: types.ChainPlace, insert: boolean, kept?: Kept)
+  adding = {part = view:part_id(), place = place, insert = insert, kept = kept}
   local source = paw.pick.sources:get("devices") as contracts.PickSource<contracts.PickInfo>
   local spec: contracts.PickSource<contracts.PickInfo> = setmetatable(
     {
+      on_choose = function(item: contracts.PickInfo)
+        kept_words = nil
+        source.on_choose(item)
+        if kept_words then
+          paw.notify(tostring(paw.ui.message and paw.ui.message.text or "") .. "; " .. kept_words)
+          kept_words = nil
+        end
+      end,
       on_cancel = function()
         adding = nil
         if source.on_cancel then
@@ -962,6 +1088,9 @@ events.on(
       return
     end
     put(e.id, want.place)
+    if want.kept then
+      kept_words = keep_on(e.id, want.kept)
+    end
     if want.insert and view.wire_caret then
       inserted(e.id, false)
     end
@@ -1003,6 +1132,7 @@ operator(
     end
     local first = view:places()[ids[1]]
     local caret = caret_of(first)
+    local kept = #ids == 1 and first.device and kept_of(ids[1]) or nil
     -- A branch keeps its head: what goes is its nodes.
     if is_branch(first) and #ids == 1 then
       ids = {}
@@ -1016,9 +1146,9 @@ operator(
       cut(ids, ctx, "changed")
     end
     start_insert(caret)
-    pick_at(caret_place(), true)
+    pick_at(caret_place(), true, kept)
   end,
-  "Change: cut, then insert at its place from the picker; cc a preset or a name"
+  "Change: cut, then insert at its place from the picker; cc a preset or a name. A device keeps the links and lanes of its parameters"
 )
 
 --- Move the nodes `ids` (in a row of one branch) `n` places later in the
@@ -1256,14 +1386,54 @@ operator(
   "Wrap nodes in a split: then its letter, r l b m s k v x o"
 )
 
---- The container around the node `id` that a macro goes on, or nil with a message.
-local function macro_home(id: integer): Place
+--- The split whose macros and modulators move the devices around the
+--- node `id`: the container around it, or the root of the chain at the top
+--- level. Nil when the part has no chain yet: an edit makes its root.
+local function source_home(id: integer): types.ChainSplit
   local place = view:places()[id]
   local up = place and (place.chain_split and is_branch(place) and place or container_around(id, 1))
-  if not up then
-    paw.notify("a macro belongs to a split or a rack: wrap the nodes first (`gs`)", "warn")
+  if up then
+    return up.chain_split
   end
-  return up
+  local chain = api.chain_get(owner())
+  return chain and chain.root
+end
+
+--- The macros and the modulators of the split `split`, macros first.
+local function sources_of(split: types.ChainSplit): {ChainModule.Source}
+  local out: {ChainModule.Source} = {}
+  for _, source in ipairs(paw.chain.sources(owner())) do
+    if split and source.split.id == split.id then
+      out[#out + 1] = source
+    end
+  end
+  return out
+end
+
+--- The name of the split `split` in a message.
+local function split_name(split: types.ChainSplit): string
+  if not split then
+    return "the chain"
+  end
+  return split.name ~= "" and split.name or split.kind
+end
+
+--- Let the picker choose one of `sources`, then run `fn` with it; with
+--- one source, run `fn` with it at once.
+local function choose_source(sources: {ChainModule.Source}, prompt: string, fn: function(source: ChainModule.Source))
+  if #sources == 1 then
+    return fn(sources[1])
+  end
+  paw.pick(
+    {
+      prompt = prompt,
+      items = sources,
+      format = function(source: ChainModule.Source): string
+        return source.kind == "macro" and ("macro " .. source.name) or source.name
+      end,
+      on_choose = fn,
+    } as contracts.PickSource<ChainModule.Source>
+  )
 end
 
 --- The first parameter of a device that is its own (not the wet mix or
@@ -1276,44 +1446,57 @@ local function main_param(id: integer): types.ParamInfo
   end
 end
 
+--- Link the source `source` to the main parameter of each device of
+--- `all` at 25 %, and say so.
+local function link_main(source: integer, all: {integer}, said: string)
+  local linked = 0
+  for _, id in ipairs(all) do
+    local p = main_param(id)
+    if p then
+      api.chain_link(owner(), source, id, p.key, 0.25)
+      linked = linked + 1
+    end
+  end
+  paw.notify(string.format("linked %s to %s at 25 %%", count_of(linked, "device", "devices"), said))
+end
+
 operator(
   "gm",
   function(reg: Region)
     local all = devices_in(targets(reg))
-    local home = all[1] and macro_home(all[1])
-    if not home then
-      return
+    if #all == 0 then
+      return paw.notify("no device here to modulate", "warn")
     end
-    local s = home.chain_split
-    local macro = s.macros and s.macros[1] and s.macros[1].id or api.chain_macro_add(owner(), s.id, "Macro 1")
-    local linked = 0
-    for _, id in ipairs(all) do
-      local p = main_param(id)
-      if p then
-        api.chain_link(owner(), macro, id, p.key, 0.25)
-        linked = linked + 1
+    local home = source_home(all[1])
+    local sources = sources_of(home)
+    if #sources == 0 then
+      local macro = api.chain_macro_add(owner(), home and home.id, "Macro 1")
+      return link_main(macro, all, "the macro of " .. split_name(home))
+    end
+    choose_source(
+      sources,
+      "Modulate with: ",
+      function(source: ChainModule.Source)
+        try(
+          function()
+            link_main(source.id, all, source.kind == "macro" and ("the macro " .. source.name) or source.name)
+          end
+        )
       end
-    end
-    paw.notify(
-      string.format(
-        "linked %s to the macro of %s at 25 %%",
-        count_of(linked, "device", "devices"),
-        s.name ~= "" and s.name or s.kind
-      )
     )
   end,
-  "Modulate: link the macro of the container to the main parameter of each device"
+  "Modulate: link a macro or a modulator of the container to the main parameter of each device"
 )
 operator(
   "gM",
   function(reg: Region)
     local all = devices_in(targets(reg))
-    local home = all[1] and macro_home(all[1])
     local p = all[1] and main_param(all[1])
-    if not (home and p) then
-      return
+    if not p then
+      return paw.notify("no device here to make a macro of", "warn")
     end
-    local macro = api.chain_macro_add(owner(), home.chain_split.id, p.name)
+    local home = source_home(all[1])
+    local macro = api.chain_macro_add(owner(), home and home.id, p.name)
     local linked = 0
     for _, id in ipairs(all) do
       for _, other in ipairs(api.device_get(id).param_info or {}) do
@@ -1382,7 +1565,12 @@ map(
       paw.ui.focus("inspector")
     end
   end,
-  "Go to the inspector of the node"
+  "Go to the inspector of the node: its window, or a float on a short screen"
+)
+map(
+  "<localleader>i",
+  function() (paw.ui.views:get("inspector") as Inspector).float_full() end,
+  "Show the inspector over all of the screen"
 )
 map("<localleader>p", function() paw.cmd("devices.pin") end, "Pin the view to its part, or follow the cursor again")
 map("s", function() paw.cmd("part.solo") end, "Solo the part")
@@ -2323,27 +2511,222 @@ paw.command(
   function(ctx: contracts.CommandContext)
     local place = container()
     local name = word_args(ctx)[1]
-    if not (place and name) then
-      return paw.notify("usage: :macro <name>, in a split or a rack", "warn")
+    if not name then
+      return paw.notify("usage: :macro <name>", "warn")
     end
-    try(function() paw.chain.add_macro(owner(), place.node.id, name) end)
+    local home = place and place.chain_split or source_home(nil)
+    try(function() paw.chain.add_macro(owner(), home and home.id, name) end)
   end,
-  {desc = "Add a macro to the split or rack: `:macro Drive`"}
+  {desc = "Add a macro to the split or rack around the cursor, or to the chain: `:macro Drive`"}
 )
+
+--- The words of a value in a message and a prompt: `rate=2`.
+local function value_words(values: types.Meta): string
+  local keys: {string} = {}
+  for k in pairs(values or {}) do
+    keys[#keys + 1] = k
+  end
+  table.sort(keys)
+  local words: {string} = {}
+  for _, k in ipairs(keys) do
+    words[#words + 1] = k .. "=" .. tostring(values[k])
+  end
+  return table.concat(words, " ")
+end
+
+--- The values that the words `key=value` give: a number where the value
+--- is one.
+local function pairs_of(words: {string}, into: types.Meta): types.Meta
+  for _, word in ipairs(words) do
+    local k, v = word:match("^([%w_]+)=(.*)$")
+    if k then
+      into[k] = tonumber(v) or v
+    end
+  end
+  return into
+end
+
+local LFO_SHAPES: {string: boolean} = {sine = true, triangle = true, square = true, saw = true}
+local MIDI_SOURCES: {string: boolean} = {velocity = true, key = true, pressure = true, bend = true}
+
+--- The values of a new modulator of `kind` from the words after it in
+--- `:mod`: a note length or a rate and a shape for an LFO, a rate for a
+--- random source, what a MIDI source reads, and `key=value` for any value.
+local function new_values(kind: string, words: {string}): types.Meta
+  local values: types.Meta = {}
+  for _, word in ipairs(words) do
+    local hz = tonumber((word:gsub("[Hh][Zz]$", "")))
+    if kind == "lfo" and word:match("^%d+/%d+[t.]?$") then
+      values.sync = word
+    elseif kind == "lfo" and LFO_SHAPES[word] then
+      values.shape = word
+    elseif kind == "midi" and MIDI_SOURCES[word] then
+      values.source = word
+    elseif kind == "midi" and word:match("^cc%d+$") then
+      values.source, values.cc = "cc", tonumber(word:sub(3))
+    elseif (kind == "lfo" or kind == "random") and hz then
+      values.rate = hz
+    end
+  end
+  return pairs_of(words, values)
+end
+
+--- Ask for new values of the source `source` and set them, as one undo
+--- step: `value=50` for a macro (in %), `key=value` words for a modulator.
+local function edit_source(source: ChainModule.Source)
+  local now = source.macro and ("value=" .. math.floor(source.macro.value * 100 + 0.5))
+    or value_words(source.modulator.values)
+  paw.ui.input(
+    {prompt = source.name .. ": ", text = now},
+    function(text: string)
+      if not text then
+        return
+      end
+      local words: {string} = {}
+      for word in text:gmatch("%S+") do
+        words[#words + 1] = word
+      end
+      local values = pairs_of(words, {})
+      try(
+        function()
+          if source.macro then
+            local value = tonumber(values.value)
+            if not value then
+              error("say the value of a macro in %: value=50", 0)
+            end
+            paw.chain.set(owner(), source.id, {value = util.clamp(value / 100, 0, 1)})
+          else
+            paw.chain.set(owner(), source.id, {values = values})
+          end
+        end
+      )
+    end
+  )
+end
+
+--- The links of the devices of the chain that the source `id` moves.
+local function links_of(id: integer): integer
+  local n = 0
+  local function walk(split: types.ChainSplit)
+    for _, link in ipairs(split.links or {}) do
+      if link.source == id then
+        n = n + 1
+      end
+    end
+    for _, b in ipairs(split.branches) do
+      for _, node in ipairs(b.nodes) do
+        if node.split then
+          walk(node.split)
+        end
+      end
+    end
+  end
+  local chain = api.chain_get(owner())
+  if chain then
+    walk(chain.root)
+  end
+  return n
+end
+
+--- Link a source of the container around the device under the cursor to
+--- its parameter `param` at `depth`.
+local function mod_link(param: string, depth: number)
+  local place = view:node()
+  local home = place and place.device and source_home(place.node.id)
+  local sources = sources_of(home)
+  if not (place and place.device and param) or #sources == 0 then
+    return paw.notify("usage: :mod link <param> [depth %], on a device in a container with a source", "warn")
+  end
+  choose_source(
+    sources,
+    "Link: ",
+    function(source: ChainModule.Source)
+      try(function() paw.chain.link(owner(), source.id, place.node.id, param, depth) end)
+    end
+  )
+end
+
+local MOD_KINDS: {string: boolean} = {lfo = true, follower = true, midi = true, random = true}
+
 paw.command(
-  "macro.link",
+  "mod",
+  function(ctx: contracts.CommandContext)
+    local args = word_args(ctx)
+    local around = container()
+    local home = around and around.chain_split or source_home(nil)
+    if args[1] == "link" then
+      return mod_link(args[2], (tonumber(args[3]) or 100) / 100)
+    elseif args[1] and (MOD_KINDS[args[1]] or args[1]:find(".", 1, true)) then
+      local rest = {table.unpack(args, 2)}
+      try(function() paw.chain.add_modulator(owner(), home and home.id, args[1], new_values(args[1], rest)) end)
+      return
+    elseif args[1] then
+      return paw.notify(
+        "usage: :mod, :mod lfo 1/4, :mod random 4, :mod follower, :mod midi velocity, :mod link <param> [depth %]",
+        "warn"
+      )
+    end
+    local all = paw.chain.sources(owner())
+    if #all == 0 then
+      return paw.notify("the chain has no macro or modulator: add one with :mod lfo 1/4 or gM", "warn")
+    end
+    paw.pick(
+      {
+        prompt = "Modulators: ",
+        items = all,
+        format = function(source: ChainModule.Source): string
+          local text = source.macro
+            and string.format("macro %s %d %%", source.name, math.floor(source.macro.value * 100 + 0.5))
+            or (source.name .. " " .. value_words(source.modulator.values))
+          return string.format(
+            "%s · %s · %s", text, split_name(source.split), count_of(links_of(source.id), "link", "links")
+          )
+        end,
+        on_choose = edit_source,
+      } as contracts.PickSource<ChainModule.Source>
+    )
+  end,
+  {
+    desc = "The macros and modulators of the chain: `:mod` lists and edits them, `:mod lfo 1/4` adds one, `:mod link <param> [depth %]` links one",
+  }
+)
+
+paw.command(
+  "mod.bake",
   function(ctx: contracts.CommandContext)
     local args = word_args(ctx)
     local place = view:node()
-    local home = place and place.device and container_around(place.node.id, 1)
-    local macro = home and home.chain_split.macros and home.chain_split.macros[1]
-    if not (macro and args[1]) then
-      return paw.notify("usage: :macro.link <param> [depth %], on a device in a container with a macro", "warn")
+    local t = api.transport_get()
+    local from, to = tonumber(args[1]), tonumber(args[2])
+    if not (from and to) and t.loop_end > t.loop_start then
+      from, to = t.loop_start, t.loop_end
     end
-    local depth = (tonumber(args[2]) or 100) / 100
-    try(function() paw.chain.link(owner(), macro.id, place.node.id, args[1], depth) end)
+    if not (place and place.device and from and to) then
+      return paw.notify("usage: :mod.bake [from to] in beats, on a device; with no beats, the loop", "warn")
+    end
+    local baked, params, order = 0, {}, {}
+    for _, source in ipairs(paw.chain.sources(owner())) do
+      for _, link in ipairs(source.split.links or {}) do
+        if link.source == source.id and link.device == place.node.id then
+          baked = baked + 1
+          if not params[link.param] then
+            params[link.param] = true
+            order[#order + 1] = link.param
+          end
+        end
+      end
+    end
+    for _, param in ipairs(order) do
+      if not try(function() paw.chain.bake(owner(), place.node.id, param, from, to) end) then
+        return
+      end
+    end
+    if baked == 0 then
+      return paw.notify("no macro or modulator moves " .. place.node.name, "warn")
+    end
+    paw.notify(string.format("baked %s of %s into lanes", count_of(baked, "link", "links"), place.node.name))
   end,
-  {desc = "Link the first macro of the container to a parameter of the device: `:macro.link drive 12`"}
+  {desc = "Write the links that move the device into its automation lanes, over the loop or `:mod.bake 0 16`"}
 )
 
 return {}

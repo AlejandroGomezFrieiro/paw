@@ -1,0 +1,647 @@
+//! Helper processes and Unix sockets on a Unix system, with the feature
+//! `native`.
+
+#![expect(clippy::unwrap_used, reason = "debt: pay down")]
+#![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs::OpenOptions;
+use std::io::{ErrorKind, Read, Write};
+use std::os::fd::AsFd;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::task::AbortHandle;
+
+use super::Wake;
+
+/// How long a write may wait for the other side to make room.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct SpawnOpts {
+    pub env: BTreeMap<String, String>,
+    pub cwd: Option<PathBuf>,
+    /// File that receives the program's output and errors, appended to.
+    /// Without it they are discarded. With `pipe` it receives the errors alone.
+    pub log: Option<PathBuf>,
+    /// Talk to the program over its standard input and output, as a
+    /// language server is talked to.
+    pub pipe: bool,
+}
+
+/// What a piped process has written that has not been read yet.
+#[derive(Default)]
+struct Output {
+    bytes: Vec<u8>,
+    /// The process closed its output (it ended, most likely).
+    closed: bool,
+    /// `arrived` has named it already; reading it lets it be named again,
+    /// unless the read gave the end.
+    told: bool,
+    /// The kernel wrote to the process, and it has written nothing since:
+    /// it has an answer to give.
+    asked: bool,
+}
+
+impl Output {
+    /// Bytes or the end came, and `arrived` has not named them yet: the
+    /// next turn of the loop has news to give, so the helper still counts
+    /// as at work. Else a wait could see the end of the output before the
+    /// turn that makes its event, and let schedule time pass.
+    fn unnamed(&self) -> bool {
+        !self.told && (self.closed || !self.bytes.is_empty())
+    }
+}
+
+/// The kernel's ends of a piped process's input and output.
+struct Pipe {
+    input: Option<ChildStdin>,
+    output: Arc<Mutex<Output>>,
+    /// The task reading `output`, stopped when the process is forgotten,
+    /// even if something the process started still holds its output open.
+    reading: AbortHandle,
+    /// The kernel has written to the process (see [`Io::awaited`]).
+    written: bool,
+}
+
+impl Drop for Pipe {
+    fn drop(&mut self) {
+        self.reading.abort();
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Io {
+    next: u64,
+    procs: HashMap<u64, Child>,
+    pipes: HashMap<u64, Pipe>,
+    listeners: HashMap<u64, (UnixListener, PathBuf)>,
+    streams: HashMap<u64, UnixStream>,
+    wake: Option<Wake>,
+}
+
+impl Io {
+    fn id(&mut self) -> u64 {
+        self.next += 1;
+        self.next
+    }
+
+    /// Have `wake` called whenever a piped process writes or ends.
+    pub(crate) fn on_output(&mut self, wake: Wake) {
+        self.wake = Some(wake);
+    }
+
+    pub(crate) fn spawn(&mut self, argv: &[String], opts: SpawnOpts) -> Result<u64> {
+        let (program, args) = argv.split_first().context("nothing to run")?;
+        let mut command = Command::new(program);
+        command.args(args).envs(&opts.env);
+        if let Some(cwd) = &opts.cwd {
+            command.current_dir(cwd);
+        }
+        let log = match &opts.log {
+            Some(path) => Some({
+                // The folder of the log can be new: a fresh state folder
+                // has no subfolders yet.
+                if let Some(folder) = path.parent() {
+                    std::fs::create_dir_all(folder).with_context(|| format!("making {}", folder.display()))?;
+                }
+                OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(path)
+                    .with_context(|| format!("opening {}", path.display()))?
+            }),
+            None => None,
+        };
+        if opts.pipe {
+            command.stdin(Stdio::piped()).stdout(Stdio::piped());
+        } else {
+            command.stdin(Stdio::null());
+            match &log {
+                Some(file) => command.stdout(file.try_clone()?),
+                None => command.stdout(Stdio::null()),
+            };
+        }
+        match log {
+            Some(file) => command.stderr(file),
+            None => command.stderr(Stdio::null()),
+        };
+        // A helper has no reason to outlive the program that drives it: if
+        // the program ends without stopping it, however it ends, the helper
+        // is asked to finish.
+        #[cfg(target_os = "linux")]
+        // SAFETY: the closure runs between fork and exec and calls only `prctl` (through
+        // rustix, a bare syscall), which is async-signal-safe; it takes no lock and does not
+        // allocate.
+        unsafe {
+            command.pre_exec(|| {
+                let _ = rustix::process::set_parent_process_death_signal(Some(
+                    rustix::process::Signal::TERM,
+                ));
+                Ok(())
+            });
+        }
+        let mut child = command
+            .spawn()
+            .with_context(|| format!("starting {program}"))?;
+        let id = self.id();
+        if opts.pipe {
+            let input = child.stdin.take().context("no pipe to the program")?;
+            let from = child.stdout.take().context("no pipe from the program")?;
+            // A write waits with a limit of its own rather than hold the
+            // kernel up for as long as the program does not read.
+            if let Ok(flags) = rustix::fs::fcntl_getfl(&input) {
+                let _ = rustix::fs::fcntl_setfl(&input, flags | rustix::fs::OFlags::NONBLOCK);
+            }
+            let output = Arc::new(Mutex::new(Output::default()));
+            let reading = crate::io_runtime::handle().and_then(|runtime| {
+                let _inside = runtime.enter();
+                let from = tokio::process::ChildStdout::from_std(from)?;
+                let read = reader(from, output.clone(), self.wake.clone());
+                Ok(runtime.spawn(read).abort_handle())
+            });
+            let reading = match reading {
+                Ok(reading) => reading,
+                Err(err) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(err).context("starting to read the program's output");
+                }
+            };
+            self.pipes.insert(id, Pipe { input: Some(input), output, reading, written: false });
+        }
+        self.procs.insert(id, child);
+        Ok(id)
+    }
+
+    /// The piped processes that have written something, or ended, since they
+    /// were last read. Each is named once until it is read again.
+    pub(crate) fn arrived(&mut self) -> Vec<u64> {
+        let mut ids = Vec::new();
+        for (id, pipe) in &self.pipes {
+            let mut output = pipe.output.lock().unwrap();
+            if output.unnamed() {
+                output.told = true;
+                ids.push(*id);
+            }
+        }
+        ids.sort_unstable();
+        ids
+    }
+
+    /// The helpers that paw waits for (`paw.api.pending`): a piped process
+    /// that has not answered what the kernel wrote to it, one that the kernel
+    /// never wrote to or whose input it closed (it works on its own until it
+    /// ends), one whose output or end the loop has not named yet, and the
+    /// other processes that still run. A piped process that answered and
+    /// waits for more input is not waited for.
+    pub(crate) fn awaited(&mut self) -> usize {
+        let pipes = self
+            .pipes
+            .values()
+            .filter(|pipe| {
+                let output = pipe.output.lock().unwrap();
+                output.unnamed() || (!output.closed && (output.asked || !pipe.written || pipe.input.is_none()))
+            })
+            .count();
+        pipes + self.running_unpiped()
+    }
+
+    /// The processes started without pipes that still run.
+    fn running_unpiped(&mut self) -> usize {
+        let mut running = 0;
+        for (id, child) in &mut self.procs {
+            if !self.pipes.contains_key(id) && matches!(child.try_wait(), Ok(None)) {
+                running += 1;
+            }
+        }
+        running
+    }
+
+    /// Work in flight in other processes (`paw.api.pending`): the piped
+    /// processes that have not closed their output or whose end the loop
+    /// has not named yet, and the other processes that still run (a
+    /// download that writes to a file).
+    pub(crate) fn working(&mut self) -> usize {
+        let open_pipes = self
+            .pipes
+            .values()
+            .filter(|pipe| {
+                let output = pipe.output.lock().unwrap();
+                !output.closed || output.unnamed()
+            })
+            .count();
+        open_pipes + self.running_unpiped()
+    }
+
+    /// Up to `max` bytes a piped process has written: empty when nothing is
+    /// waiting, `None` once it has closed its output and all of it was read.
+    pub(crate) fn read_output(&mut self, id: u64, max: usize) -> Result<Option<Vec<u8>>> {
+        let pipe = self
+            .pipes
+            .get(&id)
+            .with_context(|| format!("no process {id} with pipes"))?;
+        let mut output = pipe.output.lock().unwrap();
+        // A read of the end leaves nothing to name again; any other read
+        // lets the next bytes be named.
+        output.told = output.closed && output.bytes.is_empty();
+        if output.bytes.is_empty() {
+            return Ok((!output.closed).then(Vec::new));
+        }
+        let n = max.clamp(1, 1 << 24).min(output.bytes.len());
+        Ok(Some(output.bytes.drain(..n).collect()))
+    }
+
+    /// Write all of `data` to a piped process's input, waiting for room if
+    /// it is slow to read.
+    pub(crate) fn write_input(&mut self, id: u64, data: &[u8]) -> Result<()> {
+        let pipe = self
+            .pipes
+            .get_mut(&id)
+            .with_context(|| format!("no process {id} with pipes"))?;
+        let input = pipe
+            .input
+            .as_mut()
+            .with_context(|| format!("the input of process {id} is closed"))?;
+        // Asked before the bytes go: an answer can come before the write returns.
+        pipe.written = true;
+        pipe.output.lock().unwrap().asked = true;
+        write_all(input, data, || format!("process {id}"))
+    }
+
+    /// Close a piped process's input, which tells most programs to finish.
+    pub(crate) fn close_input(&mut self, id: u64) -> Result<()> {
+        self.pipes
+            .get_mut(&id)
+            .with_context(|| format!("no process {id} with pipes"))?
+            .input = None;
+        Ok(())
+    }
+
+    /// `{ running, code, pid }`; `code` is nil while running or when a signal ended it.
+    pub(crate) fn status(&mut self, id: u64) -> Result<Value> {
+        let child = self
+            .procs
+            .get_mut(&id)
+            .with_context(|| format!("no process {id}"))?;
+        let pid = child.id();
+        Ok(match child.try_wait()? {
+            None => json!({ "running": true, "pid": pid }),
+            Some(status) => json!({ "running": false, "code": status.code(), "pid": pid }),
+        })
+    }
+
+    /// Ask a process to finish, as Ctrl-C in a terminal would, and leave it
+    /// the time to: `status` says when it has, and `kill` forgets it.
+    pub(crate) fn stop(&mut self, id: u64) -> Result<()> {
+        let child = self
+            .procs
+            .get_mut(&id)
+            .with_context(|| format!("no process {id}"))?;
+        if child.try_wait()?.is_none() {
+            // The child has not been reaped (`try_wait` found it running), so its pid is
+            // still ours.
+            if let Some(pid) = rustix::process::Pid::from_raw(child.id() as i32) {
+                let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);
+            }
+        }
+        Ok(())
+    }
+
+    /// Stop a process and forget it.
+    pub(crate) fn kill(&mut self, id: u64) {
+        self.pipes.remove(&id);
+        if let Some(mut child) = self.procs.remove(&id) {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
+    /// Listen on a socket file, replacing a stale one.
+    pub(crate) fn listen(&mut self, path: PathBuf) -> Result<u64> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+        }
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path)
+            .with_context(|| format!("listening on {}", path.display()))?;
+        listener.set_nonblocking(true)?;
+        let id = self.id();
+        self.listeners.insert(id, (listener, path));
+        Ok(id)
+    }
+
+    pub(crate) fn connect(&mut self, path: PathBuf) -> Result<u64> {
+        let stream = UnixStream::connect(&path)
+            .with_context(|| format!("connecting to {}", path.display()))?;
+        stream.set_nonblocking(true)?;
+        let id = self.id();
+        self.streams.insert(id, stream);
+        Ok(id)
+    }
+
+    /// A connection waiting on a listener, if there is one.
+    pub(crate) fn accept(&mut self, id: u64) -> Result<Option<u64>> {
+        let (listener, _) = self
+            .listeners
+            .get(&id)
+            .with_context(|| format!("no listener {id}"))?;
+        match listener.accept() {
+            Ok((stream, _)) => {
+                stream.set_nonblocking(true)?;
+                let id = self.id();
+                self.streams.insert(id, stream);
+                Ok(Some(id))
+            }
+            Err(err) if err.kind() == ErrorKind::WouldBlock => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    /// Up to `max` bytes that have arrived: empty when nothing has, `None`
+    /// once the other side has closed the connection.
+    pub(crate) fn read(&mut self, id: u64, max: usize) -> Result<Option<Vec<u8>>> {
+        let stream = self
+            .streams
+            .get_mut(&id)
+            .with_context(|| format!("no connection {id}"))?;
+        let mut buf = vec![0u8; max.clamp(1, 1 << 24)];
+        loop {
+            return match stream.read(&mut buf) {
+                Ok(0) => Ok(None),
+                Ok(n) => {
+                    buf.truncate(n);
+                    Ok(Some(buf))
+                }
+                Err(err) if err.kind() == ErrorKind::WouldBlock => Ok(Some(Vec::new())),
+                Err(err) if err.kind() == ErrorKind::Interrupted => continue,
+                Err(err) if err.kind() == ErrorKind::ConnectionReset => Ok(None),
+                Err(err) => Err(err.into()),
+            };
+        }
+    }
+
+    /// Write all of `data`, waiting for room if the other side is slow.
+    pub(crate) fn write(&mut self, id: u64, data: &[u8]) -> Result<()> {
+        let stream = self
+            .streams
+            .get_mut(&id)
+            .with_context(|| format!("no connection {id}"))?;
+        write_all(stream, data, || format!("connection {id}"))
+    }
+
+    /// Close a connection or a listener, removing a listener's socket file.
+    pub(crate) fn close(&mut self, id: u64) {
+        self.streams.remove(&id);
+        if let Some((_, path)) = self.listeners.remove(&id) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// Write all of `data` to something that does not block, waiting for room
+/// for at most `WRITE_TIMEOUT`.
+#[expect(clippy::disallowed_methods, reason = "a budget of wall time for a write to a peer that does not read")]
+fn write_all(to: &mut (impl Write + AsFd), data: &[u8], name: impl Fn() -> String) -> Result<()> {
+    let deadline = Instant::now() + WRITE_TIMEOUT;
+    let mut rest = data;
+    while !rest.is_empty() {
+        match to.write(rest) {
+            Ok(0) => bail!("{} is closed", name()),
+            Ok(n) => rest = &rest[n..],
+            Err(err) if err.kind() == ErrorKind::WouldBlock => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    bail!("{} stopped taking data", name());
+                }
+                wait_for_room(&*to, left)?;
+            }
+            Err(err) if err.kind() == ErrorKind::Interrupted => {}
+            Err(err) if err.kind() == ErrorKind::BrokenPipe => bail!("{} is closed", name()),
+            Err(err) => return Err(err.into()),
+        }
+    }
+    Ok(())
+}
+
+/// Wait until `fd` takes data, is closed or fails, or `within` has passed;
+/// the write that follows tells which.
+fn wait_for_room(fd: impl AsFd, within: Duration) -> Result<()> {
+    // `within` is at most WRITE_TIMEOUT, which a Timespec holds.
+    let within = Timespec::try_from(within).context("a time limit too long to wait")?;
+    let mut fds = [PollFd::new(&fd, PollFlags::OUT)];
+    match poll(&mut fds, Some(&within)) {
+        Ok(_) | Err(rustix::io::Errno::INTR) => Ok(()),
+        Err(err) => Err(std::io::Error::from(err).into()),
+    }
+}
+
+/// What the task reading a piped process's output does: keep what arrives
+/// until it is read, and wake the kernel.
+async fn reader(mut from: impl AsyncRead + Unpin, to: Arc<Mutex<Output>>, wake: Option<Wake>) {
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        let n = match from.read(&mut buf).await {
+            Err(err) if err.kind() == ErrorKind::Interrupted => continue,
+            Ok(n) => n,
+            Err(_) => 0,
+        };
+        {
+            let mut output = to.lock().unwrap();
+            if n == 0 {
+                output.closed = true;
+            } else {
+                output.bytes.extend_from_slice(&buf[..n]);
+                output.asked = false;
+            }
+        }
+        if let Some(wake) = &wake {
+            wake();
+        }
+        if n == 0 {
+            return;
+        }
+    }
+}
+
+impl Drop for Io {
+    #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the helpers to finish at the end")]
+    fn drop(&mut self) {
+        let ids: Vec<u64> = self.listeners.keys().copied().collect();
+        for id in ids {
+            self.close(id);
+        }
+        self.streams.clear();
+        for pipe in self.pipes.values_mut() {
+            pipe.input = None;
+        }
+        // A closed connection is how most helpers learn to quit, so give them a
+        // moment to finish what they are writing before stopping them.
+        let deadline = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < deadline
+            && self
+                .procs
+                .values_mut()
+                .any(|child| matches!(child.try_wait(), Ok(None)))
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let ids: Vec<u64> = self.procs.keys().copied().collect();
+        for id in ids {
+            self.kill(id);
+        }
+    }
+}
+
+#[cfg(test)]
+#[expect(clippy::disallowed_methods, reason = "a stall guard of the tests: the wall time that a process may take")]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// An `Io` that counts how often it was woken.
+    fn counted() -> (Io, Arc<AtomicUsize>) {
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let mut io = Io::default();
+        let count = wakes.clone();
+        io.on_output(Arc::new(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        }));
+        (io, wakes)
+    }
+
+    fn piped(io: &mut Io, script: &str) -> u64 {
+        let argv = ["sh", "-c", script].map(String::from);
+        io.spawn(&argv, SpawnOpts { pipe: true, ..Default::default() }).unwrap()
+    }
+
+    /// Everything a process writes until it closes its output, read as the
+    /// kernel would: when it is named as having written.
+    fn read_to_end(io: &mut Io, id: u64) -> Vec<u8> {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut all = Vec::new();
+        loop {
+            assert!(Instant::now() < deadline, "the process never closed its output");
+            if !io.arrived().contains(&id) {
+                std::thread::sleep(Duration::from_millis(2));
+                continue;
+            }
+            loop {
+                match io.read_output(id, 7).unwrap() {
+                    None => return all,
+                    Some(bytes) if bytes.is_empty() => break,
+                    Some(bytes) => all.extend(bytes),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_piped_process_answers_what_it_is_sent_and_wakes_the_kernel() {
+        let (mut io, wakes) = counted();
+        let id = piped(&mut io, "cat");
+        let line = b"{\"jsonrpc\":\"2.0\",\"method\":\"ping\"}\n";
+        io.write_input(id, line).unwrap();
+        io.close_input(id).unwrap();
+        assert_eq!(read_to_end(&mut io, id), line.to_vec());
+        assert!(wakes.load(Ordering::SeqCst) >= 2, "woken for the bytes and for the end");
+        assert!(io.write_input(id, b"more").is_err(), "nothing goes into a closed input");
+        io.kill(id);
+        assert!(io.read_output(id, 1).is_err(), "a killed process is forgotten");
+    }
+
+    #[test]
+    fn a_write_waits_for_a_slow_reader_to_make_room() {
+        let (mut io, _) = counted();
+        let id = piped(&mut io, "sleep 0.3; wc -c");
+        io.write_input(id, &vec![b'x'; 1 << 20]).unwrap();
+        io.close_input(id).unwrap();
+        let count = String::from_utf8(read_to_end(&mut io, id)).unwrap();
+        assert_eq!(count.trim(), "1048576");
+    }
+
+    /// Wait until the process is named as having written (the stall guard
+    /// of the test is the only limit).
+    fn until_arrived(io: &mut Io, id: u64) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !io.arrived().contains(&id) {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn a_server_is_awaited_until_it_answers_and_after_its_input_is_closed() {
+        let (mut io, _) = counted();
+        let id = piped(&mut io, "cat");
+        assert_eq!(io.awaited(), 1, "a process never written to works on its own");
+        io.write_input(id, b"ping\n").unwrap();
+        until_arrived(&mut io, id);
+        assert_eq!(io.awaited(), 0, "it answered and waits for more");
+        io.read_output(id, 100).unwrap();
+        io.write_input(id, b"again\n").unwrap();
+        assert_eq!(io.awaited(), 1, "it owes an answer");
+        io.close_input(id).unwrap();
+        read_to_end(&mut io, id);
+        assert_eq!(io.awaited(), 0, "it ended");
+        io.kill(id);
+    }
+
+    #[test]
+    fn a_helper_that_ended_is_awaited_until_the_loop_names_its_end() {
+        let mut io = Io::default();
+        let (rang, ring) = std::sync::mpsc::channel();
+        io.on_output(Arc::new(move || {
+            let _ = rang.send(());
+        }));
+        let id = piped(&mut io, "exit 0");
+        io.close_input(id).unwrap();
+        // The process writes nothing: its one wake is the end of its output.
+        ring.recv().expect("a wake for the end of the output");
+        assert_eq!((io.awaited(), io.working()), (1, 1), "its end is news for the next turn");
+        assert_eq!(io.arrived(), vec![id]);
+        assert_eq!((io.awaited(), io.working()), (0, 0), "named: the event has it");
+        io.kill(id);
+    }
+
+    #[test]
+    fn a_process_is_named_once_until_it_is_read() {
+        let (mut io, _) = counted();
+        let id = piped(&mut io, "printf one; read _; printf two");
+        until_arrived(&mut io, id);
+        assert!(io.arrived().is_empty(), "not named again before it is read");
+        assert_eq!(io.read_output(id, 100).unwrap(), Some(b"one".to_vec()));
+        assert_eq!(io.read_output(id, 100).unwrap(), Some(Vec::new()), "nothing more yet");
+        io.write_input(id, b"\n").unwrap();
+        assert_eq!(read_to_end(&mut io, id), b"two".to_vec());
+    }
+
+    #[test]
+    fn a_piped_process_writes_its_errors_to_the_log_and_not_the_pipe() {
+        let (mut io, _) = counted();
+        let dir = tempfile::tempdir().unwrap();
+        // The folder of the log does not exist yet.
+        let log = dir.path().join("logs").join("helper.log");
+        let argv = ["sh", "-c", "echo out; echo err >&2"].map(String::from);
+        let opts = SpawnOpts { pipe: true, log: Some(log.clone()), ..Default::default() };
+        let id = io.spawn(&argv, opts).unwrap();
+        assert_eq!(read_to_end(&mut io, id), b"out\n".to_vec());
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while io.status(id).unwrap()["running"] == true {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "err\n");
+    }
+}

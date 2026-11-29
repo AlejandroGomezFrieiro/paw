@@ -496,7 +496,7 @@ one too: `tempo`, `meter`, `key`, `clef`, `bar`, `rehearsal`, `chord`,
 | `:notation.lyric la-` | a syllable under the note at the cursor; `verse=2` for the second verse |
 | `:notation.interval 3` | a note an interval above (`-6` below, `m3`) each chord of the range |
 | `:notation.tuplet 3` | the beat or the range as a tuplet (`5:4`); on a tuplet, `off` gives plain values; in insert mode, enter in it (`off` plain) |
-| `:part.bars-per-system 4` | in the part shown, that many bars to every system; without a number, as they fit |
+| `:staff.bars-per-system 4` | in the part shown, that many bars to every system; without a number, as they fit |
 
 `:notation.dyn mf` puts a dynamic at the cursor (`ppp` to `fff`, `off`), and
 it sets the velocities of the notes from there to the next dynamic to its
@@ -817,7 +817,7 @@ the clip of that part (see [MIDI is the truth](#midi-is-the-truth)).
 | | |
 | --- | --- |
 | `:score` | the score of the parts the window is narrowed to (`:narrow`, `znag`; it follows the scope), else of every part |
-| `:score all`, `:part.score`, `\Ps` | every part with MIDI |
+| `:score all`, `:staff.score`, `\Ps` | every part with MIDI |
 | `:score Strings` | a group's parts (by its name, or some of it) |
 | `:score selection`, `:'<,'>score` | the parts of the arrange view's selection |
 | `:notation.parts`, `zS` | the parts with MIDI over the open clip's stretch |
@@ -899,10 +899,10 @@ You edit a transposed part as written. In a part (`:part Clarinet`), the
 letters that you type are the written notes. In a part in B flat, `c`
 writes a C, and the MIDI of the clip keeps the B flat that it sounds. The
 cursor, a click and the motions follow the written staff. The layout of
-the part (`zs` and `zj` there, `:part.break`, `:part.join`) stays with the
+the part (`zs` and `zj` there, `:staff.break`, `:staff.join`) stays with the
 part.
 
-A condensed staff (`:part.condense`) is two players. Voice 1 is the clip of
+A condensed staff (`:staff.condense`) is two players. Voice 1 is the clip of
 the first player, and voice 2 is the clip of the second player. `]v` `[v`,
 and `v` in insert mode, go from one to the other.
 
@@ -1026,17 +1026,17 @@ part is always current.
 
 | | |
 | --- | --- |
-| `:part.score`, `\Ps` | the full score in the notation view, to edit ([The score](#scores)) |
-| `:part.condense`, `\Pc` | two players of an instrument on one staff, or each on their own |
+| `:staff.score`, `\Ps` | the full score in the notation view, to edit ([The score](#scores)) |
+| `:staff.condense`, `\Pc` | two players of an instrument on one staff, or each on their own |
 | `:part`, `\Pp` | the printed part of the open clip's part, to edit as it is written; `:part Flute 1` an instrument's (by name, its start, or its place in the score) |
-| `:part.next` `:part.prev`, `\Pn` `\PN` | the next, previous part, in score order |
+| `:staff.next` `:staff.prev`, `\Pn` `\PN` | the next, previous part, in score order |
 | `:part off`, `\Po` | the clip alone again |
-| `:part.transpose Bb` | how the part's printed part is written (below) |
-| `:5,8part.cue Oboe` | the oboe's notes as a cue in this part's rests of bars 5 to 8 (or a selection); `:part.cue off` |
-| `:part.break`, `\Pb`; `:part.join`, `\Pj` | in the part: a system starts at the cursor's bar; the bar stays on the system before; again, as it fits |
-| `:part.bars-per-system 4` | in the part: that many bars to a system |
-| `:part.name Flute 1 \| Fl. 1` | the names the score and the part give the instrument, in full and short |
-| `:part.export flute.pdf`, `\Pe` | the part shown (or the score) as engraved pages; `all` a file for each part, `score` the full score; `.musicxml` or `.mxl` every part in one file |
+| `:staff.transpose Bb` | how the part's printed part is written (below) |
+| `:5,8staff.cue Oboe` | the oboe's notes as a cue in this part's rests of bars 5 to 8 (or a selection); `:staff.cue off` |
+| `:staff.break`, `\Pb`; `:staff.join`, `\Pj` | in the part: a system starts at the cursor's bar; the bar stays on the system before; again, as it fits |
+| `:staff.bars-per-system 4` | in the part: that many bars to a system |
+| `:staff.name Flute 1 \| Fl. 1` | the names the score and the part give the instrument, in full and short |
+| `:staff.export flute.pdf`, `\Pe` | the part shown (or the score) as engraved pages; `all` a file for each part, `score` the full score; `.musicxml` or `.mxl` every part in one file |
 
 You edit the score and the parts as you read them: see
 [The score](#scores). Only their pages for a check before export
@@ -1057,7 +1057,7 @@ the left of the staves, in full on the first system and short after
 marks once, from the part that has them. The full score is at concert
 pitch.
 
-With `:part.condense`, two players of one instrument share a staff,
+With `:staff.condense`, two players of one instrument share a staff,
 `Flute 1.2`. They are two parts with one name and different numbers
 (`Flute 1` and `Flute 2`), on the same clef.
 
@@ -1072,7 +1072,7 @@ A part is one instrument as its player reads it, with its name at the top
 left of the page:
 
 - Transposed: a clarinet in B flat reads a major second above how it
-  sounds, in the key two sharps up. `:part.transpose Bb` sets this, and the
+  sounds, in the key two sharps up. `:staff.transpose Bb` sets this, and the
   part keeps it in `meta.notation.transpose`. Without it, paw takes a
   part named "Clarinet in Bb" (or `in A`, `in F`, `in Eb`) at its word.
   The key names an instrument that sounds that far below C: `Bb` a clarinet
@@ -1091,7 +1091,7 @@ left of the page:
   a double barline. The bars after it keep their numbers.
 - Rehearsal marks and tempo: those of the whole score are in every part,
   from any part.
-- Cues: `:5,8part.cue Oboe` writes the notes of the oboe small in the
+- Cues: `:5,8staff.cue Oboe` writes the notes of the oboe small in the
   bars of rest of this part from 5 to 8. It writes them as this part is
   written (transposed, on its clef), with the short name of the oboe over
   them. The rest of the part stays under them. The part keeps the cue
@@ -1101,17 +1101,17 @@ left of the page:
   of rest. The player turns after each odd page. Such a page ends with a
   system that ends in rests, if a system in its second half ends in rests.
   The systems after it go to the next page.
-- Its own layout: breaks (`:part.break`, `:part.join`) and bars to a
+- Its own layout: breaks (`:staff.break`, `:staff.join`) and bars to a
   system belong to the part (`meta.notation.part`), not to the score. The
   breaks of the score (`zs`) do not move the breaks of the part.
 
-`:part.export` writes PDF (or SVG, PNG) pages as the page view lays them
-out. `:part.export parts.pdf all` writes `parts-Flute_1.pdf` and
-one file for each other part. `:part.export score.pdf score` writes the
-full score. With a part shown, `:part.export` alone writes that part, with
+`:staff.export` writes PDF (or SVG, PNG) pages as the page view lays them
+out. `:staff.export parts.pdf all` writes `parts-Flute_1.pdf` and
+one file for each other part. `:staff.export score.pdf score` writes the
+full score. With a part shown, `:staff.export` alone writes that part, with
 the name of the song.
 
-`:part.export score.musicxml` writes every part in one file. Each part is
+`:staff.export score.musicxml` writes every part in one file. Each part is
 written as it is played, with a `<transpose>` that tells how it sounds, and
 a reader brings it back to concert pitch, as this extension does. The
 families are part groups with brackets, and the short names are

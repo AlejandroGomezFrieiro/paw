@@ -38,6 +38,7 @@ keymap.group("gr", "set a value")
 
 local nx = { "n", "x" }
 local linewise = { motion = true, linewise = true }
+local inclusive = { motion = true, inclusive = true }
 local far = { motion = true, jump = true }
 local far_lines = { motion = true, linewise = true, jump = true }
 
@@ -264,9 +265,10 @@ amap("<Right>", "cursor.right", "Right one grid step", motion)
 amap("<Left>", "cursor.left", "Left one grid step", motion)
 amap("w", "cursor.next_clip", "Start of the next clip", motion)
 amap("b", "cursor.prev_clip", "Start of this clip, or the one before", motion)
-amap("e", "cursor.clip_end", "End of this clip, or the next", motion)
+amap("e", "cursor.clip_end", "The last cell of this clip, or of the next", inclusive)
 amap("W", "cursor.next_bar", "Next bar", motion)
 amap("B", "cursor.prev_bar", "Previous bar", motion)
+amap("E", "cursor.bar_end", "The last cell of the bar", inclusive)
 amap("0", "cursor.start", "Start of the project", motion)
 amap("^", "cursor.first_clip", "Start of the part's first clip", motion)
 amap("$", "cursor.end", "End of the part's last clip", motion)
@@ -718,7 +720,7 @@ keymap.classic("J", move_pitch(-12), { view = "pianoroll", desc = "Down an octav
 keymap.classic("K", move_pitch(12), { view = "pianoroll", desc = "Up an octave", motion = true, linewise = true })
 pmap("w", function(ctx) roll:to_note(1, ctx.count) end, "Next note", motion)
 pmap("b", function(ctx) roll:to_note(-1, ctx.count) end, "Previous note", motion)
-pmap("e", function(ctx) roll:to_note_end(ctx.count) end, "End of this note, or the next", motion)
+pmap("e", function(ctx) roll:to_note_end(ctx.count) end, "The last cell of this note, or of the next", inclusive)
 pmap("W", function(ctx) roll:to_bar(ctx.count or 1) end, "Next bar", motion)
 pmap("B", function(ctx) roll:to_bar(-(ctx.count or 1)) end, "Previous bar", motion)
 pmap("0", function() roll:set(nil, (roll:span())) end, "Start of the clip", motion)

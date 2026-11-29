@@ -6,18 +6,17 @@
     "enabled": true,
     "allowUnsandboxedCommands": true,
     "excludedCommands": [
-      "git push",
-      "git push *",
-      "git fetch",
-      "git fetch *",
-      "git pull",
-      "git pull *",
-      "git ls-remote",
-      "git ls-remote *",
-      "gh",
-      "gh *"
+      "git push", "git push *",
+      "git fetch", "git fetch *",
+      "git pull", "git pull *",
+      "git ls-remote", "git ls-remote *",
+      "gh", "gh *",
+      "git merge --ff-only *",
+      "git worktree remove *",
+      "git worktree prune"
     ],
     "filesystem": {
+
       "allowWrite": [
         "~/.cargo",
         "~/.cache/sccache",

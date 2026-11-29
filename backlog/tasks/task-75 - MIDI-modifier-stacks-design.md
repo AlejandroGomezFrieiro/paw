@@ -4,12 +4,12 @@ title: MIDI modifier stacks (design)
 status: To Do
 assignee: []
 created_date: '2026-11-22T08:09:00Z'
-updated_date: '2026-11-23T16:16:00Z'
+updated_date: '2026-11-29T17:47:00Z'
 labels:
   - nondestructive
   - midi
   - design
-milestone: m-5
+milestone: m-10
 dependencies: []
 references:
   - architecture/decisions/0014-generic-modifier.md
@@ -17,7 +17,7 @@ references:
   - architecture/decisions/0025-render-with-provenance.md
   - backlog/docs/designs/architecture-plan.md
 priority: high
-ordinal: 75000
+ordinal: 49000
 ---
 
 ## Description

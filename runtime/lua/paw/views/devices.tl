@@ -59,6 +59,8 @@ local record Tree
   links: {integer: boolean}
   solo: string
   bypass: boolean
+  --- The root split of the chain, nil for a part with no chain.
+  root: types.ChainSplit
 end
 
 --- Where insert mode adds the next node: in the branch `branch` (nil for
@@ -95,6 +97,7 @@ local record Devices is contracts.View
   part_id: function(self: Devices): integer
   part: function(self: Devices): types.Part
   node: function(self: Devices): Place
+  cursor_id: function(self: Devices): integer
   go: function(self: Devices, id: integer)
   stops: function(self: Devices): {integer}
   set_pin: function(self: Devices, part: integer)
@@ -458,8 +461,12 @@ local function tree_of(part: types.Part): Tree
     end
     node.devices = tree.devices - before
     local macro = s.macros and s.macros[1]
+    local mods = #(s.modulators or {})
     if macro then
       node.summary = string.format("%s %d %%", macro.name, math.floor(macro.value * 100 + 0.5))
+        .. (mods > 0 and (" · ~" .. mods) or "")
+    elseif mods > 0 then
+      node.summary = "~" .. mods .. (mods == 1 and " mod" or " mods")
     elseif rack then
       node.summary = node.devices .. (node.devices == 1 and " device" or " devices")
     else
@@ -489,6 +496,7 @@ local function tree_of(part: types.Part): Tree
       end
     end
     links(chain.root)
+    tree.root = chain.root
     local root = chain.root
     if root.kind == "chain" and #root.branches == 1 then
       tree.items = items_of(root.branches[1].nodes, nil, nil, 0)
@@ -536,7 +544,8 @@ paw.on(require("paw.events.kernel").project_loaded, function() view.row_part = n
 function view:path(): {Place}
   local tree = self.tree or current_tree(self)
   local out: {Place} = {}
-  local place = self.cursor and tree.places[self.cursor]
+  local cursor = self:cursor_id()
+  local place = cursor and tree.places[cursor]
   while place do
     table.insert(out, 1, place)
     local up = place.branch and place.branch ~= place.node.id and tree.places[place.branch]
@@ -547,13 +556,12 @@ function view:path(): {Place}
 end
 
 --- The nodes at the top of the window: the container of the scope
---- (`zn`), else the top level of the chain.
+--- (`zn`) while it is in the chain, else the top level of the chain.
 local function shown(self: Devices, tree: Tree): {Node}
   local place = self.scope and tree.places[self.scope]
   if place then
     return {place.node}
   end
-  self.scope = nil
   return tree.items
 end
 
@@ -564,8 +572,9 @@ local function on_path(self: Devices): {integer: boolean}
   if self.scope then
     out[self.scope] = true
   end
+  local cursor = self:cursor_id()
   for _, place in ipairs(self:path()) do
-    if place.node.id ~= self.cursor then
+    if place.node.id ~= cursor then
       out[place.node.id] = true
     end
   end
@@ -706,7 +715,7 @@ function view:targets(reg: contracts.Region): {integer}
       take(id)
     end
   elseif reg.kind == "block" then
-    local first, last = reg.c0, reg.unstretched and reg.c0 or reg.c1
+    local first, last = reg.c0, math.max(reg.c0, reg.c1 - 1)
     for r = r0, r1 do
       local place = tree.places[stops[r]]
       if place and place.index and place.index >= first and place.index <= last then
@@ -739,19 +748,22 @@ function view:targets(reg: contracts.Region): {integer}
   return out
 end
 
---- The place of the node under the cursor: the first node when the
---- cursor is on none.
-function view:node(): Place
+--- The id of the node under the cursor: the node of `cursor` while it
+--- is in the chain, else the first node that the window shows. It writes
+--- no state, so a window can draw with it.
+function view:cursor_id(): integer
   local tree = current_tree(self)
-  local place = self.cursor and tree.places[self.cursor]
-  if place then
-    return place
+  if self.cursor and tree.places[self.cursor] then
+    return self.cursor
   end
   local first = shown(self, tree)[1]
-  if first then
-    self.cursor = first.id
-    return tree.places[first.id]
-  end
+  return first and first.id
+end
+
+--- The place of the node under the cursor (`cursor_id`).
+function view:node(): Place
+  local id = self:cursor_id()
+  return id and current_tree(self).places[id]
 end
 
 --- Put the cursor on the node `id`.
@@ -764,9 +776,10 @@ end
 
 local function breadcrumb(self: Devices, part: types.Part): string
   local words: {string} = {part.name}
+  local cursor = self:cursor_id()
   for _, place in ipairs(self:path()) do
     local node = place.node
-    if node.id ~= self.cursor or node.kind ~= "device" then
+    if node.id ~= cursor or node.kind ~= "device" then
       words[#words + 1] = node.name
     end
   end
@@ -794,9 +807,49 @@ local function chips(self: Devices, tree: Tree): {string}
   return out
 end
 
+--- The CPU of the chain of each part that a devices window shows, while
+--- the song plays: the share of the time of the clock that its devices
+--- took over the last second, in percent. A timer measures it once a
+--- second, so the figure does not depend on how often a window draws.
+local cpu_of: {integer: integer} = {}
+--- The time of the devices of each part and the clock at the last measure.
+local cpu_from: {integer: {number}} = {}
+local cpu_timer: integer
+
+local function measure_cpu()
+  local now = api.now()
+  for key in pairs(kept) do
+    local id = math.tointeger(tonumber(key))
+    local ok, meters = pcall(paw.chain.meters, {part = id}) as (boolean, types.ChainMeters)
+    if ok then
+      local ns = 0
+      for _, t in pairs(meters.time) do
+        ns = ns + t
+      end
+      local before = cpu_from[id]
+      if before and now > before[2] then
+        cpu_of[id] = math.floor((ns - before[1]) / ((now - before[2]) * 1e4) + 0.5)
+      end
+      cpu_from[id] = {ns, now}
+    end
+  end
+  api.ui_redraw()
+end
+
+local kernel_events = require("paw.events.kernel")
+paw.on(
+  kernel_events.transport_play,
+  function()
+    paw.cancel(cpu_timer)
+    cpu_of, cpu_from = {}, {}
+    measure_cpu()
+    cpu_timer = paw.every(1000, measure_cpu)
+  end
+)
+paw.on(kernel_events.transport_stop, function() paw.cancel(cpu_timer); cpu_timer, cpu_of, cpu_from = nil, {}, {} end)
+
 --- The header: devices, containers, latency, the CPU while the song
 --- plays, and the parts that keys of the chain listen to.
-local last_time: {integer: {number}} = {}
 local function header(part: types.Part, tree: Tree): string
   local words: {string} = {tree.devices .. " dev"}
   if tree.containers > 0 then
@@ -805,16 +858,9 @@ local function header(part: types.Part, tree: Tree): string
   local ok, meters = pcall(paw.chain.meters, {part = part.id}) as (boolean, types.ChainMeters)
   if ok then
     words[#words + 1] = string.format("%.1f ms", meters.latency)
-    local ns = 0
-    for _, t in pairs(meters.time) do
-      ns = ns + t
-    end
-    local now = api.now()
-    local before = last_time[part.id]
-    last_time[part.id] = {ns, now}
-    if paw.transport.playing and before and now > before[2] then
-      words[#words + 1] = string.format("cpu %d %%", math.floor((ns - before[1]) / ((now - before[2]) * 1e4) + 0.5))
-    end
+  end
+  if cpu_of[part.id] then
+    words[#words + 1] = string.format("cpu %d %%", cpu_of[part.id])
   end
   local keys: {string} = {}
   local routes = paw.routes as Routes
@@ -887,7 +933,7 @@ end
 --- What a selection takes, in words: `3 nodes`, `2 branches`, `3 x 1 block`.
 local function selection_words(self: Devices, reg: contracts.Region, ids: {integer}): string
   if reg.kind == "block" then
-    local columns = math.tointeger((reg.unstretched and reg.c0 or reg.c1) - reg.c0 + 1)
+    local columns = math.tointeger(math.max(1, reg.c1 - reg.c0))
     local rows: {integer: boolean} = {}
     local n = 0
     for _, id in ipairs(ids) do
@@ -974,6 +1020,34 @@ local function paint_caret(self: Devices, buf: contracts.Buf, laid: Laid, top: i
   end
 end
 
+--- The words of a source in the lane of the sources.
+local function source_words(split: types.ChainSplit): {string}
+  local words: {string} = {}
+  for _, m in ipairs(split and split.macros or {}) do
+    words[#words + 1] = string.format("%s %d %%", m.name, math.floor(m.value * 100 + 0.5))
+  end
+  for _, m in ipairs(split and split.modulators or {}) do
+    local v = m.values or {}
+    local what = v.sync or v.source or (v.rate and (tostring(v.rate) .. " Hz"))
+    local name = (m.name and m.name ~= "") and m.name or m.kind
+    words[#words + 1] = what and (name .. " " .. tostring(what)) or name
+  end
+  return words
+end
+
+--- The lane of the sources: the macros and modulators of the container
+--- around the cursor, or of the root of the chain. Empty when it has none.
+local function mods_lane(self: Devices, tree: Tree): string
+  local place = self:node()
+  local split = place and place.chain_split
+  if place and not split then
+    local up = place.split and tree.places[place.split]
+    split = up and up.chain_split or tree.root
+  end
+  local words = source_words(split or tree.root)
+  return #words > 0 and ("~ mods  " .. table.concat(words, " · ")) or ""
+end
+
 function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
   local part = self:part()
   local tree = current_tree(self)
@@ -995,7 +1069,7 @@ function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
     self.geometry = {top = 1}
     return
   end
-  self:node()
+  local cursor = self:cursor_id()
   -- The path of the cursor, and the chips at the right.
   local chip_list = chips(self, tree)
   local right = table.concat(chip_list, "  ")
@@ -1019,13 +1093,15 @@ function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
       {text = right, style = "Warn"} as contracts.MarkProps
     )
   end
-  local opts: layout.Options = {
-    width = w, path = on_path(self), cursor = self.cursor, open = opener(self, on_path(self))
-  }
+  local opts: layout.Options = {width = w, path = on_path(self), cursor = cursor, open = opener(self, on_path(self))}
   local items = shown(self, tree)
   local laid = w >= layout.FLOW and layout.flow(items, opts) or layout.outline(items, opts)
-  local area = h - 1
-  local row = laid.rows[self.cursor] or 0
+  local lane = mods_lane(self, tree)
+  local area = h - 1 - (lane ~= "" and h > 4 and 1 or 0)
+  if lane ~= "" and h > 4 then
+    inner:text(1, h - 1, util.fit(lane, math.max(1, w - 2)), "Dim")
+  end
+  local row = laid.rows[cursor] or 0
   if row < self.scroll then
     self.scroll = row
   elseif row + 2 > self.scroll + area then
@@ -1034,7 +1110,7 @@ function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
   self.scroll = math.tointeger(util.clamp(self.scroll, 0, math.max(0, laid.height - area)))
   local inserting = ctx.focused and paw.keymap.mode == "i" and self.wire_caret
   local graph = inner:sub(0, 1, w, area)
-  paint(graph, laid, self.scroll, (not inserting) and self.cursor or nil, chosen_ids(self, ctx.focused))
+  paint(graph, laid, self.scroll, (not inserting) and cursor or nil, chosen_ids(self, ctx.focused))
   if inserting then
     paint_caret(self, graph, laid, self.scroll)
   end
@@ -1116,7 +1192,7 @@ view.grid = {
       return 1, 0
     end
     for i, id in ipairs(view:stops()) do
-      if id == view.cursor then
+      if id == place.node.id then
         return i, place.index or 0
       end
     end

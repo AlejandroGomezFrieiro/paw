@@ -1,4 +1,5 @@
-//! The project's own fields: its name, tempo, signature, key and meta.
+//! The project's own fields: its name, tempo, signature, key, marks,
+//! regions, key changes and meta.
 //! Opening and saving the project is the session's, in
 //! `session/project.rs`.
 
@@ -9,7 +10,7 @@ use serde_json::{Map, Value};
 
 use super::Document;
 use super::values::{Lazy, patch, view};
-use crate::model::{Project, SigChange, TempoChange};
+use crate::model::{KeyChange, Mark, Markings, Project, Region, SigChange, TempoChange};
 
 view! {
     /// `paw.api.project_get()`.
@@ -26,6 +27,12 @@ view! {
         sig_changes: &'a [SigChange],
         /// The song's key, such as "D minor".
         key: Option<&'a str>,
+        /// The song's marks, in the order that they were given.
+        marks: &'a [Mark],
+        /// The song's regions, in the order that they were given.
+        regions: &'a [Region],
+        /// The song's key changes, in the order that they were given.
+        key_changes: &'a [KeyChange],
         /// The project's file; nil before it is saved.
         path: Option<&'a Path>,
         /// The end of the last clip, in beats.
@@ -50,9 +57,16 @@ patch! {
     pub(crate) struct ProjectPatch => ProjectChange, "the project has no settable field" {
         /// The song's key, such as "D minor"; nil for none.
         "key" key: String => Key clear,
+        /// The song's key changes, each a key from its beat on.
+        "key_changes" key_changes: Vec<KeyChange> => KeyChanges default,
+        /// The song's marks. A mark with `seconds` holds that time: the
+        /// kernel gives it its beat in the tempo map.
+        "marks" marks: Vec<Mark> => Marks default,
         #[schemars(extend("x-teal" = "Meta"))]
         "meta" meta: Map<String, Value> => Meta default,
         "name" name: String => Name value,
+        /// The song's regions.
+        "regions" regions: Vec<Region> => Regions default,
         /// The lower number of the time signature at the start: 1, 2, 4,
         /// 8, 16, 32 or 64.
         "sig_den" sig_den: u32 => SigDen value,
@@ -77,6 +91,9 @@ impl Document {
             tempo_changes: &p.tempo_changes,
             sig_changes: &p.sig_changes,
             key: p.key.as_deref(),
+            marks: &p.markings.marks,
+            regions: &p.markings.regions,
+            key_changes: &p.markings.key_changes,
             path,
             length: Lazy::new(p, |p| p.end()),
             meta: &p.meta,
@@ -120,10 +137,23 @@ impl Document {
                 }
                 ProjectChange::Key(key) => p.key = key,
                 ProjectChange::Meta(meta) => p.meta = meta,
+                ProjectChange::Marks(marks) => p.markings = checked(p, Markings { marks, ..p.markings.clone() })?,
+                ProjectChange::Regions(regions) => p.markings = checked(p, Markings { regions, ..p.markings.clone() })?,
+                ProjectChange::KeyChanges(key_changes) => {
+                    p.markings = checked(p, Markings { key_changes, ..p.markings.clone() })?;
+                }
             }
             Ok(())
         })
     }
+}
+
+/// `markings` as the song of `p` can take them: each held mark at its
+/// beat in the tempo map, and the lists checked with the nests of `p`.
+fn checked(p: &Project, mut markings: Markings) -> Result<Markings> {
+    markings.hold(p.tempo_map());
+    crate::model::marks::check_all(&markings, p.nests.values().map(|n| &n.markings))?;
+    Ok(markings)
 }
 
 impl ProjectChange {
@@ -137,6 +167,9 @@ impl ProjectChange {
             Self::SigDen(den) => p.sig_den == *den,
             Self::Key(key) => p.key == *key,
             Self::Meta(meta) => p.meta == *meta,
+            Self::Marks(marks) => p.markings.marks == *marks,
+            Self::Regions(regions) => p.markings.regions == *regions,
+            Self::KeyChanges(changes) => p.markings.key_changes == *changes,
         }
     }
 }

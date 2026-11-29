@@ -110,9 +110,9 @@ test("a part for an instrument in B flat is written a major second up, in its ke
   eq(pitches(layout.measures[1].staves[1]), "D4 E4 F#4 G4", "each note a tone up, spelled in the key")
   eq(layout.part_name, "Clarinet in Bb", "the part is named")
   paw.commands.exec("part Clarinet")
-  paw.commands.exec("part.transpose A")
+  paw.commands.exec("staff.transpose A")
   eq(pitches(P.part_layout(id).measures[1].staves[1]), "Eb4 F4 G4 Ab4", "in A a minor third up")
-  paw.commands.exec("part.transpose off")
+  paw.commands.exec("staff.transpose off")
   eq(pitches(P.part_layout(id).measures[1].staves[1]), "C4 D4 E4 F4", "off: as it sounds")
 end)
 
@@ -141,7 +141,7 @@ test("a cue writes another instrument's notes small in a part's rests", function
   local view, P, parts = quartet()
   view:edit(parts["Violoncello"]:clips()[1])
   paw.commands.exec("part Violoncello")
-  paw.commands.exec("2,3part.cue Flute 1")
+  paw.commands.exec("2,3staff.cue Flute 1")
   local own = P.own(parts["Violoncello"].id)
   eq(#own.cues, 1, "kept with the printed part")
   local layout = P.part_layout(parts["Violoncello"].id)
@@ -154,7 +154,7 @@ test("a cue writes another instrument's notes small in a part's rests", function
   eq(pitches({ cue[1] }), "D5", "as the flute plays them")
   eq(layout.measures[2].marks[1].value, "Fl. 1", "named over them")
   eq(layout.measures[4].multirest, 2, "the rest after the cue counts on")
-  paw.commands.exec("2,3part.cue off")
+  paw.commands.exec("2,3staff.cue off")
   eq(P.own(parts["Violoncello"].id).cues, nil, "taken away")
 end)
 
@@ -219,7 +219,7 @@ test("a condensed score puts two flutes on one staff: a2, 1., and two voices", f
     if ev.kind == "note" and ev.voice == 2 and ev.stem == -1 then down = down + 1 end
   end
   eq(up .. " " .. down, "4 4", "different lines: two voices, stems apart")
-  paw.commands.exec("part.condense")
+  paw.commands.exec("staff.condense")
 end)
 
 test("parts and the score export as PDF pages and MusicXML with parts", function()
@@ -228,7 +228,7 @@ test("parts and the score export as PDF pages and MusicXML with parts", function
   local dir = T.scratch .. "/parts"
   os.execute("mkdir -p " .. dir)
   paw.commands.exec("part Flute 1")
-  local wrote, pages = paw.commands.get("part.export").run({ args = { dir .. "/q.pdf", "all" } })
+  local wrote, pages = paw.commands.get("staff.export").run({ args = { dir .. "/q.pdf", "all" } })
   eq(#wrote, 4, "a file for each part")
   eq(pages, 4, "each part on one page")
   local f = io.open(dir .. "/q-Clarinet_in_Bb.pdf", "rb")
@@ -236,7 +236,7 @@ test("parts and the score export as PDF pages and MusicXML with parts", function
   f:close()
   local _, count = pdf:gsub("/Type%s*/Page[^s]", "")
   eq(count, 1, "the clarinet's part is one page")
-  wrote, pages = paw.commands.get("part.export").run({ args = { dir .. "/score.pdf", "score" } })
+  wrote, pages = paw.commands.get("staff.export").run({ args = { dir .. "/score.pdf", "score" } })
   eq(#wrote == 1 and pages >= 1, true, "the score in a file")
   local n = P.musicxml(dir .. "/score.musicxml")
   eq(n, 4, "four parts")

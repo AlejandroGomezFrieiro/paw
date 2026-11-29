@@ -123,6 +123,10 @@ pub struct Mapper {
     pub(super) local: HashMap<Id, super::nests::Local>,
     /// The tree of each part's chain as last compiled and sent.
     pub(super) trees: HashMap<Id, paw_engine::plan::Tree>,
+    /// The parameters that links move, for each device of each part.
+    pub(super) mod_targets: HashMap<Id, HashMap<paw_engine::DeviceSlot, Vec<paw_engine::plan::modulation::ModTarget>>>,
+    /// The devices of each part that hear a tap of its tree.
+    pub(super) tapped: HashMap<Id, Vec<Id>>,
     /// The meters of the splits and branches of each part's plan.
     pub(super) meters: HashMap<Id, Arc<paw_engine::plan::PlanMeters>>,
     /// The parts whose chain measures its loudness: someone watches it.
@@ -155,6 +159,24 @@ impl Default for Mapper {
 }
 
 impl Mapper {
+    /// The results of the modifier stacks, with the jobs that wait.
+    pub(crate) fn stacks(&self) -> &super::Results {
+        &self.compiled.stacks
+    }
+
+    pub(crate) fn stacks_mut(&mut self) -> &mut super::Results {
+        &mut self.compiled.stacks
+    }
+
+    /// A new mapper for an offline render, with the kept results of the
+    /// stacks of `live`: an entry of a kind of an extension renders the
+    /// result of its last run, as it plays.
+    pub(crate) fn rendering(live: &Mapper) -> Self {
+        let mut map = Self::new();
+        map.compiled.stacks = live.compiled.stacks.kept_only();
+        map
+    }
+
     pub fn new() -> Self {
         Self {
             parts: HashMap::from([(MASTER_ID, PartSlot::MASTER)]),
@@ -187,6 +209,8 @@ impl Mapper {
             expanded: HashMap::new(),
             local: HashMap::new(),
             trees: HashMap::new(),
+            mod_targets: HashMap::new(),
+            tapped: HashMap::new(),
             meters: HashMap::new(),
             measured: HashSet::new(),
         }

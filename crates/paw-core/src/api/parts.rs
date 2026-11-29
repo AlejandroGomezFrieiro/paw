@@ -218,8 +218,9 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             to_lua(lua, &serde_json::to_value(exported).map_err(mlua::Error::external)?)
         }
         // Change a subproject: a table of the entries to change (`name`,
-        // `length`, `tempo`, `meter`, `kind`, `meta`), as `nest_get` gives
-        // them, or one `key` and its value.
+        // `length`, `tempo`, `meter`, `kind`, `marks`, `regions`,
+        // `key_changes`, `meta`), as `nest_get` gives them, or one `key` and
+        // its value.
         // @type function(id: integer, patch: types.Nest)
         // @type function(id: integer, key: string, value: nil)
         fn nest_set(lua, sh, (id, key, value) => (u64, LuaValue, LuaValue)) {

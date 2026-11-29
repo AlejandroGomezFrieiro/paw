@@ -66,7 +66,7 @@ impl Session {
         engine.set_sleep(self.sleep());
         engine.set_offline(true);
         let mut live = LiveDevices::new();
-        let mut map = Mapper::new();
+        let mut map = Mapper::rendering(&self.engine.map);
         let waker = handle.waker();
         {
             let mut send = |msg| {
@@ -93,7 +93,7 @@ impl Session {
                 bell: paw_engine::Bell::none(),
                 now: self.now,
                 kinds: &self.doc.split_kinds,
-                modifiers: &self.doc.modifier_kinds,
+                modifiers: &self.doc.kinds.modifiers,
             };
             sync(
                 &Project::default(),
@@ -104,6 +104,8 @@ impl Session {
                 &mut Vec::new(),
             );
         }
+        let unchanged = self.unchanged(&project, &map);
+        self.doc.warnings.extend(unchanged);
         super::settle_plugins(&mut engine, &live);
         handle.send_while(Msg::Seek(opts.start), &mut engine);
         handle.send_while(Msg::Play, &mut engine);

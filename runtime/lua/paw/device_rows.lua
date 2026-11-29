@@ -1,3 +1,4 @@
+--- @internal
 -- The device panel as a grid of rows, so that the grammar works on it: its
 -- rows are the devices of the cursor part, each followed by its
 -- parameters. `j` `k` go from row to row, `w` `b` from device to device;
@@ -34,7 +35,7 @@ local function span_of(index)
 end
 
 local function to(index)
-  panel.row = util.clamp(index, 1, math.max(1, #rows()))
+  panel:set_row(index)
   api.ui_redraw()
 end
 
@@ -120,6 +121,60 @@ dmap("+", adjust(1), "Raise the parameter, or the device's wet mix", { role = "m
 dmap("-", adjust(-1), "Lower the parameter, or the device's wet mix", { role = "main-" })
 dmap("<C-a>", adjust(1), "Raise the parameter a step for each of the count", { role = "main+" })
 dmap("<C-x>", adjust(-1), "Lower the parameter a step for each of the count", { role = "main-" })
+local function second(sign)
+  return function(ctx) panel:second(sign * 5 * (ctx.count or 1)) end
+end
+dmap("]", second(1), "Deepen the link of the row, or the one link of the parameter, by 5 %", { role = "second+" })
+dmap("[", second(-1), "Make the link of the row, or the one link of the parameter, 5 % shallower", { role = "second-" })
+--- The split that holds the device `id` in the chain of `part`, or nil.
+local function home_of(part, id)
+  local chain = api.chain_get({ part = part })
+  local function walk(split)
+    for _, b in ipairs(split.branches) do
+      for _, n in ipairs(b.nodes) do
+        if n.device == id then return split end
+        local found = n.split and walk(n.split)
+        if found then return found end
+      end
+    end
+  end
+  return chain and walk(chain.root)
+end
+
+--- Link a source of the device's container to the parameter of the row:
+--- with `macro`, a new macro of the parameter in full; else a source of the
+--- container (a new macro when it has none) at 25 %.
+local function modulate_row(macro)
+  return function()
+    local row = panel:rows()[panel.row]
+    if not (row and row.param) then return paw.notify("gm and gM link a parameter: go to its row", "warn") end
+    local part, id, key = panel:part_id(), row.device.id, row.param.key
+    local home = home_of(part, id)
+    local h = { part = part }
+    local sources = {}
+    for _, source in ipairs(paw.chain.sources(h)) do
+      if home and source.split.id == home.id then sources[#sources + 1] = source end
+    end
+    local function link(source_id, depth)
+      local ok, err = pcall(paw.chain.link, h, source_id, id, key, depth)
+      if not ok then paw.notify(tostring(err):match("^[^\n]*"):gsub("^.-:%d+: ", ""), "warn") end
+    end
+    if macro or #sources == 0 then
+      local made = api.chain_macro_add(h, home and home.id, row.param.name)
+      return link(made, macro and 1 or 0.25)
+    elseif #sources == 1 then
+      return link(sources[1].id, 0.25)
+    end
+    paw.pick({
+      prompt = "Modulate with: ",
+      items = sources,
+      format = function(source) return source.kind == "macro" and ("macro " .. source.name) or source.name end,
+      on_choose = function(source) link(source.id, 0.25) end,
+    })
+  end
+end
+dmap("gm", modulate_row(false), "Link a macro or a modulator of the container to the parameter at 25 %")
+dmap("gM", modulate_row(true), "Make the parameter a macro of its container, linked in full")
 
 --- Put parameters back at their defaults.
 local function reset(params)
@@ -163,7 +218,7 @@ end, "Move the device earlier in the chain")
 dmap("s", "part.solo", "Solo the part")
 dmap("M", "part.mute", "Mute the part")
 dmap("r", "part.armed", "Arm the part for recording")
-dmap("gS", "device.sidechain", "Choose the part the device listens to (side-chain)")
+dmap("gS", "device.sidechain", "Choose the key the device listens to: a node of its chain or another part (side-chain)")
 
 --- What `K` shows: the device, or the parameter, under the cursor.
 function panel:describe()
@@ -329,6 +384,12 @@ end, {
   complete = { "parts" },
 })
 dmap("<localleader>p", "devices.pin", "Pin the devices view to its part, or follow the cursor again")
+dmap("<localleader>i", function()
+  if not panel.close_float() then panel.float_full() end
+end, "Show the inspector over all of the screen, or close it there")
+dmap("<Esc>", function()
+  if not panel.close_float() then keymap.escape_hint() end
+end, "Close the inspector where it floats", { repeatable = false })
 
 -- The keys the panel had before the rule (`paw.opt.keys = "classic"`).
 local function classic(lhs, rhs, desc, opts)
@@ -346,7 +407,11 @@ classic(">", "preset.next", "Next preset")
 classic("<lt>", "preset.prev", "Previous preset")
 classic("w", "preset.save", "Save as a preset")
 classic("W", "preset.default", "New ones start from this preset")
-classic("K", "device.sidechain", "Choose the part the device listens to (side-chain)")
+classic(
+  "K",
+  "device.sidechain",
+  "Choose the key the device listens to: a node of its chain or another part (side-chain)"
+)
 classic("x", "device.remove", "Remove the device")
 
 return M

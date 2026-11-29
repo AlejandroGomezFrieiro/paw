@@ -225,7 +225,7 @@ test("make music 3: a guitar through an amp chain is recorded in two takes and c
   eq(paw.takes.count(clip), 2, "two takes")
 
   step("zt")
-  step("0", "W", "v", "W", ":take 1<CR>")
+  step("0", "W", "v", "ib", ":take 1<CR>")
   local clips = guitar:clips()
   eq(#clips, 2, "the clip is cut at bar 2")
   eq(paw.takes.count(clips[2]), 2, "each piece keeps both takes")

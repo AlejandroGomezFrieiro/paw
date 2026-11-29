@@ -115,6 +115,8 @@ pub(super) struct ClapDevice {
     pub(super) events: ClapEvents,
     /// Parameter changes waiting for the next block: index and value.
     pub(super) pending: Vec<(u32, f32)>,
+    /// Modulations waiting for the next block: index and offset.
+    pub(super) pending_mods: Vec<(u32, f32)>,
     pub(super) held: HeldNotes,
     /// How the plugin takes notes and the other events.
     pub(super) route: NoteRoute,
@@ -138,7 +140,7 @@ impl Device for ClapDevice {
     /// As the plugin's status after its last block says: asleep, or quiet,
     /// or done with its tail; unless a parameter has moved since.
     fn resting(&self) -> bool {
-        self.rest.resting() && self.pending.is_empty() && !self.shared.flags.wake.load(Relaxed)
+        self.rest.resting() && self.pending.is_empty() && self.pending_mods.is_empty() && !self.shared.flags.wake.load(Relaxed)
     }
 
     /// In three steps: the events and the audio in, the call of the
@@ -172,6 +174,7 @@ impl Device for ClapDevice {
         self.inputs.read_input(io, self.key_port, &mut self.keyed, n);
         self.events.fill(
             &mut self.pending,
+            &mut self.pending_mods,
             &self.shared.param_ids,
             &mut self.held,
             io.events.as_slice(),
@@ -223,6 +226,18 @@ impl Device for ClapDevice {
         if self.pending.len() < self.pending.capacity() {
             self.pending.push((index, value));
         }
+    }
+
+    /// With `CLAP_EVENT_PARAM_MOD`, for a parameter that the plugin says it
+    /// takes a modulation of.
+    fn modulate(&mut self, index: u32, offset: f32) -> bool {
+        if !self.shared.modulatable.get(index as usize).copied().unwrap_or(false) {
+            return false;
+        }
+        if self.pending_mods.len() < self.pending_mods.capacity() {
+            self.pending_mods.push((index, offset));
+        }
+        true
     }
 }
 

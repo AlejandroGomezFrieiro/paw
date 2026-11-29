@@ -1,7 +1,7 @@
 ---
 name: rust-skills
 description: >
-  Comprehensive Rust coding guidelines with 270 rules across 26 categories.
+  Comprehensive Rust coding guidelines with 272 rules across 26 categories.
   Use when writing, reviewing, or refactoring Rust code. Covers ownership,
   error handling, async patterns, concurrency, unsafe code, API design, memory
   optimization, performance, numeric safety, conversions, serde, pattern
@@ -24,7 +24,7 @@ metadata:
 > **paw:** read [paw-crates.md](paw-crates.md) too, paw's own addition: use the
 > recommended crates (<https://blessed.rs/crates>) and do not write what one already does.
 
-Comprehensive guide for writing high-quality, idiomatic, and highly optimized Rust code. Contains 270 rules across 26 categories, prioritized by impact to guide LLMs in code generation and refactoring. Current for Rust 1.96 (2024 edition).
+Comprehensive guide for writing high-quality, idiomatic, and highly optimized Rust code. Contains 272 rules across 26 categories, prioritized by impact to guide LLMs in code generation and refactoring. Current for Rust 1.96 (2024 edition).
 
 ## When to Apply
 
@@ -45,11 +45,11 @@ is a change of a contract. Use the skill `architecture` first.
 
 | Priority | Category | Impact | Prefix | Rules |
 |----------|----------|--------|--------|-------|
-| 1 | Ownership & Borrowing | CRITICAL | `own-` | 13 |
+| 1 | Ownership & Borrowing | CRITICAL | `own-` | 14 |
 | 2 | Error Handling | CRITICAL | `err-` | 13 |
 | 3 | Memory Optimization | CRITICAL | `mem-` | 17 |
 | 4 | Unsafe Code | CRITICAL | `unsafe-` | 9 |
-| 5 | API Design | HIGH | `api-` | 18 |
+| 5 | API Design | HIGH | `api-` | 19 |
 | 6 | Async/Await | HIGH | `async-` | 18 |
 | 7 | Concurrency | HIGH | `conc-` | 4 |
 | 8 | Compiler Optimization | HIGH | `opt-` | 12 |
@@ -81,6 +81,7 @@ is a change of a contract. Use the skill `architecture` first.
 - [`own-borrow-over-clone`](rules/own-borrow-over-clone.md) - Prefer `&T` borrowing over `.clone()`
 - [`own-slice-over-vec`](rules/own-slice-over-vec.md) - Accept `&[T]` not `&Vec<T>`, `&str` not `&String`
 - [`own-cow-conditional`](rules/own-cow-conditional.md) - Use `Cow<'a, T>` for conditional ownership
+- [`own-arc-snapshot`](rules/own-arc-snapshot.md) - Keep undo states as snapshots that share unchanged parts through `Arc`; edit with `Arc::make_mut`
 - [`own-arc-shared`](rules/own-arc-shared.md) - Use `Arc<T>` for thread-safe shared ownership
 - [`own-rc-single-thread`](rules/own-rc-single-thread.md) - Use `Rc<T>` for shared ownership in single-threaded contexts
 - [`own-refcell-interior`](rules/own-refcell-interior.md) - Use `RefCell<T>` for interior mutability in single-threaded code
@@ -148,6 +149,7 @@ is a change of a contract. Use the skill `architecture` first.
 - [`api-typestate`](rules/api-typestate.md) - Use typestate pattern to encode state machine invariants in the type system
 - [`api-sealed-trait`](rules/api-sealed-trait.md) - Use sealed traits to prevent external implementations while allowing use
 - [`api-extension-trait`](rules/api-extension-trait.md) - Use extension traits to add methods to external types
+- [`api-factory-registry`](rules/api-factory-registry.md) - Make an open set of kinds through a registry of factories that the owner passes in, not a global or a `match` on a name
 - [`api-parse-dont-validate`](rules/api-parse-dont-validate.md) - Parse into validated types at boundaries
 - [`api-impl-into`](rules/api-impl-into.md) - Accept `impl Into<T>` for flexible APIs, implement `From<T>` for conversions
 - [`api-impl-asref`](rules/api-impl-asref.md) - Use `AsRef<T>` when you only need to borrow the inner data

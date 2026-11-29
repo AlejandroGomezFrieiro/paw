@@ -1,3 +1,4 @@
+--- @internal
 -- Changes made outside paw to the files of the open project: a `git
 -- checkout`, another editor, a second program. The kernel watches the
 -- folders and reports a burst of changes as one `files.changed`. paw acts

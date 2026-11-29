@@ -20,6 +20,7 @@ local type CanvasModule = require("paw.canvas")
 local type ChainModule = require("paw.chain")
 local type ChordsModule = require("paw.chords")
 local type ClipKindsModule = require("paw.clip_kinds")
+local type CmdlineModule = require("paw.cmdline")
 local type CommandModule = require("paw.command")
 local type CommandsModule = require("paw.commands")
 local type CompleteModule = require("paw.complete")
@@ -58,11 +59,14 @@ local type MarkdownModule = require("paw.markdown")
 local type MarkersModule = require("paw.markers")
 local type MarksModule = require("paw.marks")
 local type MediaModule = require("paw.media")
+local type MessagesModule = require("paw.messages")
 local type MetaModule = require("paw.meta")
 local type MidifileModule = require("paw.midifile")
+local type ModifierKindsModule = require("paw.modifier_kinds")
 local type ModifiersModule = require("paw.modifiers")
 local type MotionModule = require("paw.motion")
 local type MouseModule = require("paw.mouse")
+local type MouseMenusModule = require("paw.mouse_menus")
 local type MusicModule = require("paw.music")
 local type NestModule = require("paw.nest")
 local type NotesModule = require("paw.notes")
@@ -99,6 +103,7 @@ local type TakesModule = require("paw.takes")
 local type TempoModule = require("paw.tempo")
 local type TempolaneModule = require("paw.tempolane")
 local type TextbufModule = require("paw.textbuf")
+local type ThemeModule = require("paw.theme")
 local type TimegridModule = require("paw.timegrid")
 local type TimersModule = require("paw.timers")
 local type UiModule = require("paw.ui")
@@ -133,6 +138,7 @@ global record paw
    clip: function(id: integer): ObjectsModule.Clip
    clip_kinds: ClipKindsModule
    cmd: function(name: string, args?: CommandModule.Args, ctx?: CommandModule.Context): CommandModule.Result
+   cmdline: CmdlineModule
    command: CommandModule
    commands: CommandsModule
    complete: CompleteModule
@@ -194,13 +200,16 @@ global record paw
    marks: MarksModule
    master: ObjectsModule.Part
    media: MediaModule
+   messages: MessagesModule
    meta: MetaModule
    midi: ObjectsModule.Midi
    midifile: MidifileModule
    mixer_rows: Untyped
+   modifier_kinds: ModifierKindsModule
    modifiers: ModifiersModule
    motion: MotionModule
    mouse: MouseModule
+   mouse_menus: MouseMenusModule
    music: MusicModule
    nest: NestModule
    notes: NotesModule
@@ -232,10 +241,6 @@ global record paw
    registry: RegistryModule
    remote: RemoteModule
    render: RenderModule
-   render_cancel: function(): boolean
-   render_ranges: {string: RenderModule.Range}
-   render_status: function(): RenderModule.Status
-   render_tags: function(set?: types.RenderTags): types.RenderTags
    restore_clip: function(snap: ObjectsModule.ClipSnapshot, part: integer | ObjectsModule.Part): ObjectsModule.Clip
    restore_device: function(snap: ObjectsModule.DeviceSnapshot, part: integer | ObjectsModule.Part, index?: integer): ObjectsModule.Device
    restore_part: function(snap: ObjectsModule.PartSnapshot, index?: integer): ObjectsModule.Part
@@ -260,6 +265,7 @@ global record paw
    tempo: TempoModule
    tempolane: TempolaneModule
    textbuf: TextbufModule
+   theme: ThemeModule
    time: ObjectsModule.Time
    timegrid: TimegridModule
    timers: TimersModule

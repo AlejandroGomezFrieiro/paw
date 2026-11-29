@@ -1048,7 +1048,7 @@ test("the window's render dialog renders a region, and leaving saves first when 
   eq(d.path:match("[^/]+$"), "untitled.wav", "to a file named after the project")
   local out = T.scratch .. "/dialog"
   paw.frontend.act.render({ path = out .. ".wav", range = "region:" .. region.id, format = "flac", bits = 32, tail = 0 })
-  until_(function() return not paw.render_status() end, "the render to finish", 60000)
+  until_(function() return not paw.render.status() end, "the render to finish", 60000)
   eq(
     #T.read_file(out .. ".flac") > 1000,
     true,

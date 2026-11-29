@@ -1,16 +1,18 @@
 ---
 id: TASK-99
 title: 'Kernel: Shared in parts, host services behind a native feature'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-22T10:38:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-29T18:36:00Z'
 labels:
   - agent:builder
 milestone: m-10
 dependencies: []
+references:
+  - architecture/decisions/0065-host-services-behind-the-native-feature.md
 priority: medium
-ordinal: 102000
+ordinal: 546000
 ---
 
 ## Description
@@ -55,4 +57,8 @@ Size: M.
 Board review 2026-11-23: still open. Priority medium: m-10 comes after m-2, m-3 and m-12 (owner focus), and the web build (m-0) that needs the native feature is not in the focus.
 
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): Run after EL1 (TASK-292): EL1 deletes Shared::turn and changes the same struct. Not in the same batch as EL1 or EL2.
+
+PO 2026-11-29: built, waiting for the merge (behind the merge chain).
+
+Merged on main in 652c962b (2026-11-29).
 <!-- SECTION:NOTES:END -->

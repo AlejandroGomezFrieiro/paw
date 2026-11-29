@@ -15,7 +15,7 @@
 //! tree shows (`wall`, seconds since 1970) from the session.
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -25,6 +25,8 @@ use crate::clock::ScheduleTime;
 use crate::events::{ClipCopied, KernelEvent as E, NestCopied, PartCopied};
 use crate::history::{History, StateId};
 use crate::model::chain::SplitRegistry as _;
+use crate::model::ids::DefId;
+use crate::model::racks::RackDef;
 use crate::model::{Clip, ClipContent, DeviceInst, Id, Links, MASTER_ID, Project, Part};
 use crate::sync::ModelEvent;
 
@@ -42,6 +44,7 @@ pub(crate) mod notes;
 mod project;
 mod sections;
 mod stacks;
+pub(crate) use stacks::Rendered;
 mod tempo;
 mod parts;
 mod undo_tree;
@@ -83,9 +86,6 @@ pub(crate) struct Document {
     /// The kinds of split, with those that extensions defined
     /// (`paw.chain.define_kind`). Not part of the project.
     pub(super) split_kinds: crate::model::chain::SplitKinds,
-    /// The kinds of modifier of a stack (`model/modifiers.rs`). Not part
-    /// of the project.
-    pub(super) modifier_kinds: crate::model::modifiers::ModKinds,
     /// Change notifications waiting to be delivered to Lua.
     pub events: Vec<ModelEvent>,
     pub warnings: Vec<String>,
@@ -114,7 +114,6 @@ impl Document {
             next_id: MASTER_ID + 1,
             kinds: KindBook::default(),
             split_kinds: crate::model::chain::SplitKinds::builtin(),
-            modifier_kinds: crate::model::modifiers::builtin_kinds(),
             events: Vec::new(),
             warnings: Vec::new(),
         }
@@ -377,9 +376,29 @@ impl Document {
     /// this step changed is now the project's own, in the same step: it
     /// keeps where it came from (`origin`). Said once, as `clip.copied`.
     pub(super) fn own_edited_references(&mut self) {
+        let racks = self.edited_racks();
         self.own_edited_clips();
-        self.own_edited_parts();
-        self.own_edited_nests();
+        self.own_edited_parts(&racks);
+        self.own_edited_nests(&racks);
+    }
+
+    /// The rack definitions that this step changed. The song's file does
+    /// not keep a definition that only parts from outside, or parts of a
+    /// nest that refers to a folder, link ([`Project::racks_of_the_song`]),
+    /// so a change of one changes those parts too: they become the song's
+    /// own, and the next save keeps the definition. A definition read
+    /// again with the same values (a reload of the project) is no change.
+    fn edited_racks(&self) -> HashSet<DefId<RackDef>> {
+        let differs = |old: &Arc<RackDef>, new: &Arc<RackDef>| {
+            !Arc::ptr_eq(old, new) && serde_json::to_value(&**old).ok() != serde_json::to_value(&**new).ok()
+        };
+        self.undo
+            .checkpoint
+            .racks
+            .iter()
+            .filter(|old| self.project.rack(old.id).is_some_and(|new| differs(old, new)))
+            .map(|def| def.id)
+            .collect()
     }
 
     /// A nest that refers to a project folder outside (`:import`), with
@@ -388,7 +407,7 @@ impl Document {
     /// reference. A change is one of a nest of the reference, or of a
     /// part of one: its fields, its parts, their devices (not a plugin's
     /// state, read again at each save), clips and lanes.
-    fn own_edited_nests(&mut self) {
+    fn own_edited_nests(&mut self, racks: &HashSet<DefId<RackDef>>) {
         let references = self.undo.checkpoint.references();
         for (top, group) in references {
             let (old, new) = (&self.undo.checkpoint, &self.project);
@@ -411,9 +430,10 @@ impl Document {
             let (before, now) = (ours(old), ours(new));
             let parts_changed = before.len() != now.len()
                 || now.iter().any(|(id, t)| {
-                    before
-                        .get(id)
-                        .is_none_or(|b| !Arc::ptr_eq(b, t) && without_states(b) != without_states(t))
+                    links_one_of(t, racks)
+                        || before
+                            .get(id)
+                            .is_none_or(|b| !Arc::ptr_eq(b, t) && without_states(b) != without_states(t))
                 });
             if !(nest_changed || parts_changed) {
                 continue;
@@ -430,8 +450,9 @@ impl Document {
     /// A part read from a folder outside the project, or a chain read from
     /// a file outside it, that this step changed is now the project's own,
     /// as a clip is (`own_edited_clips`): `part.copied`, `chain.copied`.
-    /// A part takes its clips from that folder with it.
-    pub(super) fn own_edited_parts(&mut self) {
+    /// A part takes its clips from that folder with it. A part from outside
+    /// that links one of the definitions `racks` changed with it.
+    fn own_edited_parts(&mut self, racks: &HashSet<DefId<RackDef>>) {
         let before: HashMap<Id, &Arc<Part>> = self
             .undo.checkpoint
             .parts
@@ -447,10 +468,15 @@ impl Document {
             let Some(old) = before.get(&t.id) else {
                 continue;
             };
+            let same_source = t.source.is_some() && t.source == old.source;
+            if same_source && links_one_of(t, racks) {
+                parts.push(t.id);
+                continue;
+            }
             if Arc::ptr_eq(old, t) {
                 continue;
             }
-            if t.source.is_some() && t.source == old.source && without_states(old) != without_states(t) {
+            if same_source && without_states(old) != without_states(t) {
                 parts.push(t.id);
             } else if t.chain_source.is_some()
                 && t.chain_source == old.chain_source
@@ -564,6 +590,11 @@ fn stateless(devices: &[Arc<DeviceInst>]) -> Vec<Value> {
             v
         })
         .collect()
+}
+
+/// Whether the chain of `t` links one of the definitions `racks`.
+fn links_one_of(t: &Part, racks: &HashSet<DefId<RackDef>>) -> bool {
+    !racks.is_empty() && t.linked_racks().iter().any(|rack| racks.contains(rack))
 }
 
 /// A part as JSON, its devices [`stateless`]: two parts that differ only

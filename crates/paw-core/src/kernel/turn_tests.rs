@@ -46,11 +46,11 @@ paw._kernel = {
 }
 "#;
 
-/// A kernel on the null backend and the manual clock, in a scratch home,
-/// with the hooks of [`HOOKS`] and a [`Recording`] frontend.
-fn kernel(home: &tempfile::TempDir, log: &Log) -> Kernel {
+/// The options of a kernel on the null backend and the manual clock, in
+/// the scratch home `home`.
+pub(super) fn scratch_opts(home: &tempfile::TempDir) -> KernelOpts {
     let at = |name: &str| Some(home.path().join(name));
-    let mut kernel = Kernel::new(KernelOpts {
+    KernelOpts {
         backend: BackendOptions { backend: BackendChoice::Null, ..Default::default() },
         registry: Registry::with_builtins(),
         config_dir: home.path().join("config"),
@@ -61,8 +61,13 @@ fn kernel(home: &tempfile::TempDir, log: &Log) -> Kernel {
         scripted: true,
         argv: Vec::new(),
         clock: Clock::manual(),
-    })
-    .unwrap();
+    }
+}
+
+/// A kernel of [`scratch_opts`], with the hooks of [`HOOKS`] and a
+/// [`Recording`] frontend.
+fn kernel(home: &tempfile::TempDir, log: &Log) -> Kernel {
+    let mut kernel = Kernel::new(scratch_opts(home)).unwrap();
     let lua = Lua::new();
     api::install(&lua, &kernel.shared).unwrap();
     let noted = log.clone();

@@ -15,7 +15,7 @@ reverbs.
 
 ## Export a selection
 
-1. Select the bars in visual mode, for example `v2W`.
+1. Select the bars in visual mode, for example `v2ib` for two bars from the cursor.
 2. Type `:`, and paw types the range of the selection, `'<,'>`. Then type
    `export /home/ana/Music/part.wav`.
 

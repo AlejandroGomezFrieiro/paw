@@ -64,6 +64,7 @@ pub(super) fn build_automation(
                     index: index as u32,
                 }
             }
+            Target::Macro { node } => AutoTarget::Macro { tag: *node },
         };
         // Shaped stretches go to the engine as the straight pieces they are played as.
         let played = lane.played();
@@ -246,6 +247,9 @@ pub(super) fn release_targets(
             Target::Volume | Target::Pan => {
                 map.mix.remove(&new.id);
             }
+            // The engine puts each macro back at its value when the lanes
+            // of the part change.
+            Target::Macro { .. } => {}
             Target::Param { device, param } => {
                 let Some(inst) = new.devices.iter().find(|d| d.id == *device) else {
                     continue;

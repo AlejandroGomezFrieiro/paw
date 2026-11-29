@@ -6,14 +6,14 @@
 -- the group a part is in, `paw.groups`, else by its name), a bracket over
 -- each family with the barlines through it, a brace over an instrument of
 -- two staves, the names in full on the first system and short after. It
--- is written at concert pitch. Condensed (`:part.condense`), two players
+-- is written at concert pitch. Condensed (`:staff.condense`), two players
 -- of an instrument share a staff: `a2` where they play the same, `1.` or
 -- `2.` where one rests, two voices where they part.
 --
 -- A part is one instrument written for its player: transposed (a part's
 -- `meta.notation.transpose`, or "in Bb" in its name), bars of rest as
 -- multi-measure rests, the score's rehearsal marks and tempo marks, cues
--- from other instruments (`:part.cue`), systems that end in rests where a
+-- from other instruments (`:staff.cue`), systems that end in rests where a
 -- page turns, and system breaks of its own. What a part keeps is the
 -- part's `meta.notation.part`; what it shows is made from the MIDI each
 -- time (`notation.files`' parts, one aligned score per part), so a part

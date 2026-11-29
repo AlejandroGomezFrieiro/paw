@@ -4,6 +4,8 @@
 
 The device panel shows the devices of a part, and `<Space>dd` shows it. It has two windows. The devices view at the top draws the chain of the part as a graph, and the inspector under it shows the parameters of the node under the cursor of the graph. The inspector gets the keys, and `Ctrl-w k` goes up to the devices view.
 
+On a screen with fewer than 24 rows, the devices view keeps all the rows of the panel and the inspector has no window. `Enter` on a node then opens the inspector over the devices view, and `Esc` closes it. `\i` opens the inspector over the whole screen at any height.
+
 The terminal and the graphical window show the same panel, from the same Lua views (`runtime/lua/paw/views/devices.tl` and `runtime/lua/paw/views/inspector.lua`), and the window paints its parts as widgets, which are sliders, a power button and buttons with icons.
 
 ## The devices view
@@ -12,7 +14,7 @@ The devices view draws each device as a card of two rows, with its name and a me
 
 A split has a lane for each branch, with the name and the gain of the branch, and a rack has a frame around its devices. Splits and racks start folded, as one card with a summary. The path to the cursor opens. A split or a rack that does not fit in the window folds itself when the cursor is not in it. A window narrower than 72 columns shows an outline instead, with one row for each node.
 
-The title of the view gives the number of devices and containers, the latency of the chain, the CPU while the song plays, and the parts that the side-chains listen to. The row under it gives the path of the cursor, for example `Vocal › Sends › 2 Throw`, and at the right a chip for a branch that is soloed (`SOLO`), for a chain that is bypassed (`BYPASS`) and for a pinned view.
+The title of the view gives the number of devices and containers, the latency of the chain, the CPU while the song plays (paw measures it once a second), and the keys of the devices: the parts that the side-chains listen to, and the taps of the chain, such as `@in`. The row under it gives the path of the cursor, for example `Vocal › Sends › 2 Throw`, and at the right a chip for a branch that is soloed (`SOLO`), for a chain that is bypassed (`BYPASS`) and for a pinned view.
 
 A split whose kind no loaded extension defines says `⚠ absent` in its header, and a folded one says `⚠ plays branch 1`. The engine plays its first branch until the extension loads again, and `K` says why.
 
@@ -42,14 +44,14 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `y` `yy` | Copy nodes into a register. |
 | `p` `P` | Paste the register after or before the node. |
 | `gp` `gP` | Paste the register as a new branch below or above. |
-| `c` | Cuts the nodes, then opens the picker of devices at their place in insert mode. `cc` on a device chooses a preset, and on a split or a branch it asks for a name. |
+| `c` | Cuts the nodes, then opens the picker of devices at their place in insert mode. After `cin` on a device, the new device keeps the macro links and the automation lanes of each parameter that it has with the same key or name, and the message says what it kept, for example `kept 1 link and 1 lane`. `cc` on a device chooses a preset, and on a split or a branch it asks for a name. |
 | `>` `<` | Move nodes later or earlier in the signal. `3>>` moves the node three places. At the end of a branch, the node goes out of the split. |
 | `gc` `gcc` `~` | Bypass devices and mute branches. Again, they play. |
 | `=` | Matches the output gain of each device to the loudness of its input (short-term loudness in LUFS) over the last 3 seconds that played. `==` matches the device, and `=ib` each device of the branch. If less than 3 seconds played since the window opened, `=` matches on what played, and the message gives the time, for example `matched the loudness of 1 device over the 1.2 s that played since the window opened`. The message also names each device that `=` left as it was, and why, for example `skipped EQ (no input measured)`. |
 | `gs{kind}` | Wraps nodes in a split. The letter after it names the kind: `r` rack, `l` layer, `b` band, `m` mid/side, `s` left/right, `k` key, `v` velocity, `x` select and `o` outputs. A count before the letter gives the branches, as in `gs3b`. A rack asks for its name. |
 | `ds` | Unwraps the split around the cursor. The branch of the cursor stays, and the other branches go into the register. |
 | `cs{kind}` | Changes the kind of the split, with the letters of `gs`. |
-| `gm` | Links a macro of the container to the main parameter of each device, at 25 % of its range. |
+| `gm` | Links a macro or a modulator of the container to the main parameter of each device, at 25 % of its range. Out of a split, the container is the whole chain. With no source in the container, `gm` makes the macro `Macro 1` first. With more than one, it asks which one. |
 | `gM` | Makes the main parameter of the devices a macro of their container. |
 | `zf{motion}` | Folds the containers that the motion covers. |
 | `Alt-j` `Alt-k` | Move the node to the branch below or above, at the same place. |
@@ -101,6 +103,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `\b` | Bypasses the effects after the instrument and keeps the state of each one. The instrument stays on, so you hear the instrument alone, and so does an effect before the first instrument, such as one that changes the notes. Again: each effect plays as it was. |
 | `:chain.ab.store`, `\a` | `:chain.ab.store` keeps the chain as a second variant, and `\a` flips between the two variants. The title says `B` while the second plays. |
 | `:chain.ab.clear` | Forgets the second variant. |
+| `:keys` | Lists each device of the chain that listens to a key, and where the key comes from: a part, the input of the chain (`@in`) or a node (`@3 EQ`). See [Routing](routing.md#keys-from-the-chain). |
 | `s` `M` | Solo and mute the part. |
 
 The project saves the states that `\b` keeps and the second variant of `\a`, in the `meta` of the part. Each `\b`, `\a`, `:chain.ab.store` and `:chain.ab.clear` is one undo step. After `u` takes back a `\b`, the next `\b` bypasses the chain again.
@@ -113,22 +116,47 @@ paw measures loudness only where you need it, because it costs work while the so
 
 | Keys | Effect |
 | --- | --- |
-| `Enter` | Goes to the inspector. |
+| `Enter` | Goes to the inspector. When the inspector has no window, it opens over the devices view. |
+| `\i` | Opens the inspector over the whole screen. `\i` or `Esc` there closes it. |
 | `K` | Describes the node. On a split: its kind, its branches with their gain, and what the engine plays. |
-| `\p`, `:devices.pin` | Pins the view to the part that it shows, as in the inspector. |
+| `\p`, `:devices.pin` | Pins the view to the part that it shows, as in the inspector. The inspector follows the cursor of the view, so it shows the pinned part too. |
 | `:wrap <kind> [branches]` | Wraps the node or the selection in a split. `:wrap band 120 2k` makes three bands with crossovers at 120 Hz and 2 kHz, and `:wrap layer 3` makes three branches. |
 | `:unwrap`, `:unwrap all` | Unwraps the split around the cursor and keeps the branch of the cursor. `all` puts all the branches in series. |
 | `:branch add [name]`, `:branch remove`, `:branch solo` | Add a branch to the split, remove the branch of the cursor, and solo it. |
 | `:xover <hz>...` | Sets the crossovers of the band split, as in `:xover 120 2k`. |
 | `:zone <range>` | Sets the notes or the velocities that the branch hears, as in `:zone C1-B2` or `:zone 64-127`. |
-| `:macro <name>` | Adds a macro to the split or the rack. |
-| `:macro.link <param> [depth]` | Links the first macro of the container to a parameter of the device, with a depth in percent. |
+| `:macro <name>` | Adds a macro to the split or the rack around the cursor, or to the whole chain out of a split. |
+| `:mod` | Lists the macros and the modulators of the chain with their values, their container and their links. The one you choose asks for its new values as `key=value` words, as in `rate=2 shape=saw`. A macro takes `value=50`, in percent. |
+| `:mod <kind> [words]` | Adds a modulator of the kind to the container: `:mod lfo 1/4`, `:mod random 4`, `:mod follower`, `:mod midi velocity`. The [modulators](#modulators) table gives the values of each kind. |
+| `:mod link <param> [depth]` | Links the first source of the container to a parameter of the device, with a depth in percent (100 if not given). |
+| `:mod.bake [from to]` | Writes the links of the device into the automation lanes of their parameters, from beat `from` to beat `to` (the loop if not given), and removes the links, as one undo step. The links of one parameter add up, the sum adds to what its lane plays (or to the value of the parameter when it has no lane), and the result stays in the range of the parameter, as while the song plays. So the lane sounds as the links did. Outside the stretch, the lane plays as it did. A lane that is off is refused, and so are a follower and a MIDI source, which move with what plays and have no lane to write. |
+
+Under the graph, the row `~ mods` names each macro and modulator of the chain with its value, as in `~ mods  Drive 50 % · lfo 1/4`. A folded split says how many modulators it holds, as in `~2 mods`.
+
+### Modulators
+
+A modulator moves the parameters that it links by itself, while the song plays. A link adds the value of its source, times its depth, to the value of the parameter, and the depth is a share of the range of the parameter, from -100 % to 100 %. Two links on one parameter add up, and the sum stays in the range of the parameter. A modulator that no link reads costs nothing.
+
+The value that a link adds to is the value of the parameter, or the value of its automation lane while the lane plays. The lane sets that value, and the link moves the parameter around it.
+
+A plugin that takes a modulation of a parameter gets the sum as a modulation, in the units of the parameter, and keeps its own value of the parameter. The plugin keeps the sum in the range of the parameter itself.
+
+When a chain gets its first link, or loses its last one, it fades over 5 ms to the new sound. A link from a follower can make the same fade. Other changes of links and depths go on with no fade, and each LFO and random source keeps its place.
+
+The second variant of `\a` keeps the parameters of the devices, but not the values of the macros and the modulators.
+
+| Kind | Values | Defaults |
+| --- | --- | --- |
+| `lfo` | `rate` in Hz, or `sync` as a note length such as `1/4`, `1/8.` or `1/8t`. `shape` is `sine`, `triangle`, `square` or `saw`. `phase` is in percent of a cycle. | `rate=1 shape=sine phase=0` |
+| `random` | `rate` in steps a second, and `smooth` from 0 (steps) to 1 (glides). | `rate=4 smooth=0` |
+| `follower` | `attack` and `release` in ms. It follows the level of the sound that comes into its split. | `attack=10 release=200` |
+| `midi` | `source` is `velocity`, `key`, `cc`, `pressure` or `bend`, and `cc` the number of the controller. | `source=velocity cc=1` |
 
 A click on a card puts the cursor on it.
 
 ## The inspector
 
-The inspector is a grid of rows, with the heading of a device, then its parameters, then the next device. On a device, it shows that device and the devices in series with it, so on a part with no splits it shows the whole chain. On a split or a rack, it shows its macros, each with a slider, and the parameters that each macro moves. On a branch, it shows the gain and the pan of the branch, then its devices. Under the last row are the add line, the part that this part plays into, and its sends.
+The inspector is a grid of rows, with the heading of a device, then its parameters, then the next device. On a device, it shows that device and the devices in series with it, so on a part with no splits it shows the whole chain. On a split or a rack, it shows its macros, each with a slider, its modulators with their values, and a row for each link with its depth. On a branch, it shows the gain and the pan of the branch, then its devices. Under the last row are the add line, the part that this part plays into, and its sends.
 
 The row of the inspector and the cursor of the devices view go together. When the row goes to another device, the cursor of the devices view goes there too.
 
@@ -140,11 +168,14 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `w` `b` | Go to the next and the previous device. |
 | `e` | Goes to the last parameter of the device. |
 | `gg` `G` | Go to the first and the last row. |
-| `+` `-` | Change the parameter by 1/100 of its range (`10+`, `5 Ctrl-x`). On the row of a device, change its wet mix. |
+| `+` `-` | Change the parameter by 1/100 of its range (`10+`, `5 Ctrl-x`). On the row of a device, change its wet mix. On a macro, change its value by 1 %, and on a link its depth by 1 %. On an LFO or a random modulator, change its rate by 0.1, and on a follower its release by 10 ms. An LFO with a `sync` keeps its rate, and `:mod` edits it. A count multiplies each step. |
 | `c` | Types the value of the parameter in its own unit. A choice takes its name. `-6` is the value -6. `+=2` and `-=3` step from the value. |
 | `x` | Sets the parameter to its default. On the row of a device, removes the device. |
 | `Enter`, `gC` | Open the curve of the parameter in the [curve editor](curve-editor.md). On the row of a device, `Enter` shows the window of the device. |
-| `A` | Automates the parameter (`:param.automate`): makes its lane with a point at its value, at the beat of the arrange cursor, and shows the lanes of the part with the cursor on the new lane. |
+| `A` | Automates the parameter (`:param.automate`): makes its lane with a point at its value, at the beat of the arrange cursor, and shows the lanes of the part with the cursor on the new lane. On a macro, makes the lane of the macro. When the macro goes, its lane goes with it. |
+| `]` `[` | On the row of a link, or on a parameter with one link, change the depth of the link by 5 %. A count multiplies the step. |
+| `gm` | Links a source of the container of the device to the parameter at 25 %, as `gm` in the devices view does. |
+| `gM` | Makes the parameter a macro of the container of the device, linked in full. |
 | `c` | On the row of a device: chooses a preset. |
 | `ge` | Shows the window of the plugin. |
 | `[p` `]p` | Step through the presets. |
@@ -160,17 +191,19 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `Alt-j` `Alt-k` | Move the device down or up the chain. |
 | `f` | Finds a parameter. |
 | `t` | Goes to the last parameter that you changed. |
-| `gS` | Chooses the part that the device listens to, as its side-chain. |
+| `gS` | Chooses the key of the device: a node of the chain before it (a tap, such as `@in`), or another part as its side-chain. |
 | `O` | Chooses where the further output pairs of the device play. |
 | `K` | Describes the device or the parameter. |
 | `s` | Solos the part. |
 | `:device.copy_to <part>` | Copies the selected device to a part. |
 | `:device.move_to <part>` | Moves the selected device to a part. |
 | `\p`, `:devices.pin` | Pins the devices view to the part that it shows. Again: the view follows the cursor part. `:devices.pin Bass` pins it to the part Bass. |
+| `\i` | Opens the inspector over the whole screen, and closes it there. |
+| `Esc` | Closes the inspector where it is open over the devices view. In its window, `Esc` cancels and stays. |
 
 ## Two panels on two parts
 
-The devices view shows in any number of windows, and each window has its own cursor, folds, scroll and part. A view follows the cursor part until you pin it, and a pinned view shows its part wherever the cursor goes. The title of a pinned view says `pinned`. The inspector shows the node of the devices view that had the keys last.
+The devices view shows in any number of windows, and each window has its own cursor, folds, scroll and part. A view follows the cursor part until you pin it, and a pinned view shows its part wherever the cursor goes. The title of a pinned view says `pinned`. The inspector shows the node of the devices view that has the keys, or that had them last.
 
 - `:vs devices://Bass` puts a second devices view beside this window, pinned to the part Bass, and a number also names a part, as in `devices://3`.
 - `:e devices://Bass` pins the view in this window.

@@ -12,7 +12,7 @@ milestone: m-18
 dependencies:
   - TASK-1
 priority: low
-ordinal: 2000
+ordinal: 601000
 ---
 
 ## Description

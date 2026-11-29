@@ -2464,14 +2464,17 @@ ex(
     -- On the song's grid, so that clips that start off it still line up:
     -- the offset is the start of each note's clip. A strength under 100
     -- moves each note that part of the way. A note on the grid already is
-    -- not sent. `snap` makes no copy of a note, and the new starts go to
+    -- not sent. `snap_all` makes no copy of a note, and the new starts go to
     -- the kernel as columns: there can be thousands of notes.
-    local snap: transform.QuantizeOptions = {grid = grid, strength = strength / 100}
+    local starts, offsets: {number}, {number} = {}, {}
+    for i, item in ipairs(items) do
+      starts[i], offsets[i] = item.note.start, item.at - item.note.start
+    end
+    local snapped = transform.snap_all(starts, offsets, {grid = grid, strength = strength / 100})
     local moved: types.NoteColumns = {clip = {}, place = {}, start = {}}
     local n = 0
-    for _, item in ipairs(items) do
-      snap.offset = item.at - item.note.start
-      local start = transform.snap(item.note.start, snap)
+    for i, item in ipairs(items) do
+      local start = snapped[i]
       if start ~= item.note.start then
         n = n + 1
         moved.clip[n], moved.place[n], moved.start[n] = item.clip.id, item.place, start

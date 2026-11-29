@@ -26,13 +26,35 @@ local record Chain
     id: integer
     message: string
   end
-  --- What `paw.chain.find` gives: the split, the branch or the macro with
-  --- that id, and the splits around it from the root, outermost first.
+  --- What `paw.chain.find` gives: the split, the branch, the macro or the
+  --- modulator with that id, and the splits around it from the root,
+  --- outermost first.
   record Found
     split: types.ChainSplit
     branch: types.ChainBranch
     macro: types.ChainMacro
+    modulator: types.ChainModulator
     path: {types.ChainSplit}
+  end
+  --- A macro or a modulator of a chain, as `paw.chain.sources` gives it:
+  --- `kind` is `macro` or the kind of the modulator.
+  record Source
+    id: integer
+    name: string
+    kind: string
+    split: types.ChainSplit
+    macro: types.ChainMacro
+    modulator: types.ChainModulator
+  end
+  --- A device of a chain that listens to a key, and where the key comes
+  --- from as `paw.chain.key_text` says it.
+  record Key
+    device: integer
+    name: string
+    from: string
+    --- The key comes from a node of the chain or its input, not from a
+    --- part.
+    tap: boolean
   end
 end
 
@@ -75,8 +97,8 @@ function Chain.define_kind(name: string, spec: types.SplitKindSpec)
   api.chain_kind_define(name, spec, registry.owner and registry.owner())
 end
 
---- The split, the branch or the macro with the id `id` in `chain`, and
---- the splits around it. Nil when the chain does not have it.
+--- The split, the branch, the macro or the modulator with the id `id` in
+--- `chain`, and the splits around it. Nil when the chain does not have it.
 function Chain.find(chain: types.Chain, id: integer): Chain.Found
   local function walk(split: types.ChainSplit, path: {types.ChainSplit}): Chain.Found
     local here = {table.unpack(path)}
@@ -87,6 +109,11 @@ function Chain.find(chain: types.Chain, id: integer): Chain.Found
     for _, m in ipairs(split.macros or {}) do
       if m.id == id then
         return {macro = m, path = here}
+      end
+    end
+    for _, m in ipairs(split.modulators or {}) do
+      if m.id == id then
+        return {modulator = m, path = here}
       end
     end
     for _, b in ipairs(split.branches) do
@@ -127,6 +154,9 @@ local function name_of(h: types.ChainOwner, id: integer): string
     return (b.name and b.name ~= "") and ("branch " .. b.name) or "a branch"
   elseif found and found.macro then
     return "macro " .. found.macro.name
+  elseif found and found.modulator then
+    local m = found.modulator
+    return (m.name and m.name ~= "") and m.name or m.kind
   end
   return tostring(id)
 end
@@ -228,14 +258,67 @@ function Chain.set(h: types.ChainOwner, id: integer, patch: types.ChainPatch): C
   return done(string.format("set %s of %s", patch_words(patch), name_of(h, id)))
 end
 
---- Add a macro named `name` to the split `split`, as one undo step.
+--- Add a macro named `name` to the split `split`, or (nil) to the root
+--- of the chain, as one undo step.
 function Chain.add_macro(h: types.ChainOwner, split: integer, name: string): Chain.Done
   local id = api.chain_macro_add(h, split, name)
-  return done(string.format("added the macro %s to %s", name, name_of(h, split)), id)
+  local where = split and name_of(h, split) or "the chain"
+  return done(string.format("added the macro %s to %s", name, where), id)
 end
 
---- Link the macro `macro` to the parameter `param` of `device` in its
---- split, with `depth` from -1 to 1; a nil depth removes the link. One
+--- Add a modulator of `kind` (`lfo`, `follower`, `midi`, `random`, or a
+--- kind of an extension) to the split `split`, or (nil) to the root of the
+--- chain, with the values `values` of its kind, as one undo step.
+function Chain.add_modulator(h: types.ChainOwner, split: integer, kind: string, values?: types.Meta): Chain.Done
+  local id = api.chain_modulator_add(h, split, kind, {values = values})
+  local where = split and name_of(h, split) or "the chain"
+  return done(string.format("added the modulator %s to %s", kind, where), id)
+end
+
+--- The macros and the modulators of the chain of `h`, each with the split
+--- that holds it, the root first. Empty when the owner has no chain.
+function Chain.sources(h: types.ChainOwner): {Chain.Source}
+  local out: {Chain.Source} = {}
+  local chain = api.chain_get(h)
+  if not chain then
+    return out
+  end
+  local function walk(split: types.ChainSplit)
+    for _, m in ipairs(split.macros or {}) do
+      out[#out + 1] = {id = m.id, name = m.name, kind = "macro", split = split, macro = m}
+    end
+    for _, m in ipairs(split.modulators or {}) do
+      local name = (m.name and m.name ~= "") and m.name or m.kind
+      out[#out + 1] = {id = m.id, name = name, kind = m.kind, split = split, modulator = m}
+    end
+    for _, b in ipairs(split.branches) do
+      for _, n in ipairs(b.nodes) do
+        if n.split then
+          walk(n.split)
+        end
+      end
+    end
+  end
+  walk(chain.root)
+  return out
+end
+
+--- Write the links to `param` of `device` into its automation lane from
+--- beat `from` to beat `to`, and remove them, as one undo step: each link
+--- to the parameter, or only the link of `source`. The links add to what
+--- the lane plays, and their sum stays in the range of the parameter. A
+--- follower and a MIDI source are refused.
+function Chain.bake(
+  h: types.ChainOwner, device: integer, param: string, from: number, to: number, source?: integer
+): Chain.Done
+  api.chain_mod_bake(h, device, param, from, to, source)
+  local what = source and name_of(h, source) or "the links"
+  return done(string.format("baked %s into the lane of %s.%s", what, name_of(h, device), param))
+end
+
+--- Link the macro or the modulator `macro` to the parameter `param` of
+--- `device` in its split, with `depth` from -1 to 1; a nil depth removes
+--- the link. One
 --- undo step.
 function Chain.link(h: types.ChainOwner, macro: integer, device: integer, param: string, depth?: number): Chain.Done
   api.chain_link(h, macro, device, param, depth)
@@ -259,6 +342,50 @@ function Chain.tap(h: types.ChainOwner, device: integer, from: integer | string)
   end
   local source = from == "in" and "the input" or name_of(h, from as integer)
   return done(string.format("%s takes its key from %s", name_of(h, device), source))
+end
+
+--- The nodes of its chain that `device` can take its key from, in the
+--- order that the signal leaves them. `"in"`, the input of the chain, is
+--- one too and is not in the list.
+function Chain.tap_sources(h: types.ChainOwner, device: integer): {integer}
+  return api.chain_tap_sources(h, device)
+end
+
+--- A tap as the user writes it: `@in` for the input of the chain, or `@`,
+--- the id and the name of the node.
+function Chain.tap_text(h: types.ChainOwner, from: integer): string
+  if not from then
+    return "@in"
+  end
+  return string.format("@%d %s", from, name_of(h, from))
+end
+
+--- What a device listens to as text: a tap (`@in`, `@3 EQ`), or the name of
+--- a part, with `pre` when the device takes it before the fader. Nil when
+--- the device listens to nothing.
+function Chain.key_text(d: types.Device): string
+  if d.tap then
+    return Chain.tap_text({part = d.part}, d.tap.from)
+  end
+  if not d.sidechain then
+    return nil
+  end
+  local ok, part = pcall(api.part_get, d.sidechain) as (boolean, types.Part)
+  return (ok and part.name or "?") .. (d.sidechain_pre and " pre" or "")
+end
+
+--- Each device of the chain of `h` that listens to a key, in the order of
+--- the devices of the owner.
+function Chain.keys(h: types.ChainOwner): {Chain.Key}
+  local out: {Chain.Key} = {}
+  for _, id in ipairs(api.part_get(h.part).devices) do
+    local d = api.device_get(id)
+    local from = Chain.key_text(d)
+    if from then
+      out[#out + 1] = {device = id, name = d.name or d.kind, from = from, tap = d.tap ~= nil}
+    end
+  end
+  return out
 end
 
 --- Make the split `split` the first instance of a new linked rack named

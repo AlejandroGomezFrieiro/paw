@@ -15,7 +15,7 @@ local run = require("vinput.run")
 local view = require("vinput.panel")
 local commands = require("vinput.commands")
 
-local c = require("paw.canvas").palette
+local c = paw.canvas.palette
 local TOP, CHAIN, ROW, BOTTOM, PAD = 46, 112, 34, 40, 16
 local LABEL, SLIDER = 120, 250
 

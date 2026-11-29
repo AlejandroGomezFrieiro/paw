@@ -6,14 +6,15 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-24T10:53:00Z'
-updated_date: '2026-11-24T11:01:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - agent:builder
   - quality
   - foundation
+milestone: m-7
 dependencies: []
 priority: high
-ordinal: 421000
+ordinal: 512000
 ---
 
 ## Description

@@ -201,6 +201,10 @@ local record types
     master: integer
     parts: {integer}
     kind: string
+    --- Its marks, regions and key changes, in beats of the subproject.
+    marks: {Mark}
+    regions: {Region}
+    key_changes: {KeyChange}
     meta: Meta
     source: string
     origin: string
@@ -375,7 +379,25 @@ local record types
     value: number
   end
 
-  --- A macro that moves a parameter of a device in its split (`Link`).
+  --- A source of a split that moves by itself (`Modulator`): `kind` is
+  --- `lfo`, `follower`, `midi`, `random`, or a kind of an extension, and
+  --- `values` the values of its kind (`rate`, `shape` of an LFO).
+  record ChainModulator
+    id: integer
+    kind: string
+    name: string
+    values: Meta
+  end
+
+  --- What `paw.api.chain_modulator_add` takes besides the kind.
+  record ModulatorOpts
+    name: string
+    values: Meta
+  end
+
+  --- A macro or a modulator that moves a parameter of a device in its
+  --- split (`Link`): `depth` is a share of the range of the parameter,
+  --- -1 to 1.
   record ChainLink
     source: integer
     device: integer
@@ -408,6 +430,7 @@ local record types
     gain: number
     branches: {ChainBranch}
     macros: {ChainMacro}
+    modulators: {ChainModulator}
     links: {ChainLink}
     linked: ChainLinked
   end
@@ -476,7 +499,8 @@ local record types
     index: integer
   end
 
-  --- What `paw.api.chain_set` changes: of a split, a branch or a macro.
+  --- What `paw.api.chain_set` changes: of a split, a branch, a macro or a
+  --- modulator.
   record ChainPatch
     name: string
     mix: number
@@ -558,7 +582,8 @@ local record types
   --- keeps of each family. `title` and `schema` (the words of each field
   --- of the kind's data) are of each family. `time`, `records`, `control`
   --- and `props` (its properties, in the words of `schema`) are of a
-  --- stream kind, `gives` of a clip kind and `version` of a `meta` key.
+  --- stream kind, `gives` of a clip kind, `version` of a `meta` key or a
+  --- modifier kind, and `main` of a modifier kind.
   record KindSpec
     title: string
     schema: {string: ParamSchema}
@@ -568,6 +593,7 @@ local record types
     props: {string: ParamSchema}
     gives: string
     version: integer
+    main: string
   end
 
   -- The records below come from paw.api.api_schema (tools/apidoc.lua): change the Rust types.
@@ -611,6 +637,7 @@ local record types
     "pan"
     "param"
     "state"
+    "macro"
   end
 
   --- What a MIDI output sends where the port takes no MIDI 2.0 (see
@@ -854,6 +881,9 @@ local record types
     --- Why the device has stopped working, for a plugin that crashed, hung
     --- or could not be made.
     stopped: string
+    --- The node of the chain of its part that it listens to: a tap. A tap
+    --- comes before a side-chain from a part.
+    tap: TapView
   end
 
   --- What `paw.api.device_set` changes in a device: each field as
@@ -892,12 +922,22 @@ local record types
     sidechain: boolean
   end
 
+  --- The key of a timeline from `beat` on, to the next key change.
+  record KeyChange
+    beat: number
+    --- The key as `paw.harmony` names it (`"D minor"`). The kernel keeps
+    --- the text and does not read it.
+    key: string
+  end
+
   --- One kind as `paw.api.kinds_list` gives it.
   record KindInfo
-    --- The family: `stream`, `clip`, `part` or `meta`.
+    --- The family: `stream`, `clip`, `part`, `meta` or `modifier`.
     family: string
     --- The stream that the clips of a clip kind give to their lane.
     gives: string
+    --- The value of a modifier kind that `+ -` change.
+    main: string
     name: string
     --- The extension that defined the kind, or `paw.<feature>` for the core.
     owner: string
@@ -905,7 +945,7 @@ local record types
     --- of each property). Nil when the kind gave none.
     schema: {string: ParamSchema}
     title: string
-    --- The version of the data of a `meta` key.
+    --- The version of the data of a `meta` key or of a modifier kind.
     version: integer
     --- A tool may write the data of the kind: the kind gave a schema.
     writable: boolean
@@ -922,6 +962,8 @@ local record types
     max: number
     --- The lowest value of the target.
     min: number
+    --- The macro of a macro lane, by its id in the part's chain.
+    node: integer
     --- The key of the parameter of a parameter lane.
     param: string
     part: integer
@@ -935,6 +977,30 @@ local record types
   record LaneChanges
     --- A lane that is off keeps its points but does not move its target.
     enabled: boolean
+  end
+
+  --- A place in a timeline. Each field after `beat` is optional.
+  record Mark
+    --- Its place, in beats of its timeline.
+    beat: number
+    --- A color of the theme, or `#rrggbb`.
+    color: string
+    --- Its own number for good, unique among the marks of its timeline.
+    id: integer
+    --- What the mark is for: `cue`, `sync`, `chapter` or another word,
+    --- which paw keeps as it is.
+    kind: string
+    --- `a` to `z`, or `A` to `Z`.
+    letter: string
+    meta: Meta
+    name: string
+    --- Free text, more than one line allowed.
+    note: string
+    --- The part at the cursor when the mark was put.
+    part: integer
+    --- The time that the mark holds, in seconds from the start of its
+    --- timeline. Its beat follows the tempo map.
+    seconds: number
   end
 
   --- MIDI from one port, by its name, and optionally one channel of it.
@@ -961,7 +1027,9 @@ local record types
   --- One modifier of a clip's stack: its kind, its values, whether it is off,
   --- the beats that it changes, and the version of its values.
   record Modifier
-    --- `transpose`, `velocity`, or a kind of an extension.
+    --- A built-in kind (`transpose`, `velocity`, `quantize`, `length`,
+    --- `humanize`, `range`, `delay`, `chance`, `arpeggiate`), or a kind of
+    --- an extension.
     kind: string
     --- The entry is off and changes nothing. The file leaves `off` out for
     --- an entry that is on.
@@ -1177,14 +1245,20 @@ local record types
     edits: integer
     --- The song's key, such as "D minor".
     key: string
+    --- The song's key changes, in the order that they were given.
+    key_changes: {KeyChange}
     --- The end of the last clip, in beats.
     length: number
+    --- The song's marks, in the order that they were given.
+    marks: {Mark}
     meta: Meta
     --- The project has changes that are not saved.
     modified: boolean
     name: string
     --- The project's file; nil before it is saved.
     path: string
+    --- The song's regions, in the order that they were given.
+    regions: {Region}
     sig_changes: {SigChange}
     sig_den: integer
     sig_num: integer
@@ -1203,8 +1277,15 @@ local record types
   record ProjectChanges
     --- The song's key, such as "D minor"; nil for none.
     key: string
+    --- The song's key changes, each a key from its beat on.
+    key_changes: {KeyChange}
+    --- The song's marks. A mark with `seconds` holds that time: the
+    --- kernel gives it its beat in the tempo map.
+    marks: {Mark}
     meta: Meta
     name: string
+    --- The song's regions.
+    regions: {Region}
     --- The lower number of the time signature at the start: 1, 2, 4,
     --- 8, 16, 32 or 64.
     sig_den: integer
@@ -1212,6 +1293,20 @@ local record types
     sig_num: integer
     --- The tempo at the start, from 1 to 999 beats per minute.
     tempo: number
+  end
+
+  --- A named time of a timeline.
+  record Region
+    --- Where it starts, in beats of its timeline.
+    beat: number
+    color: string
+    --- Its own number for good, unique among the regions of its timeline.
+    id: integer
+    --- The key over its time, as `paw.harmony` names it.
+    key: string
+    --- Beats, above 0.
+    length: number
+    name: string
   end
 
   record Send
@@ -1234,6 +1329,12 @@ local record types
   record Take
     id: integer
     name: string
+  end
+
+  --- Where a device takes its key from inside the chain of its part.
+  record TapView
+    --- The node whose output it hears; nil for the input of the chain.
+    from: integer
   end
 
   --- A tempo change along the song.
@@ -1320,6 +1421,40 @@ local record types
     modifiers: integer
     notes: integer
     dropped: integer
+  end
+
+  --- What `paw.api.modifier_words` gives: an entry of a stack in a few
+  --- characters (`q16`) and in words (`quantize 1/16 60%`).
+  --- The entries of modifier kinds of extensions that wait to run
+  --- (`paw.api.modifier_jobs`): all of them, and those that did not fit in
+  --- the time of a turn.
+  record ModifierJobs
+    waiting: integer
+    stale: integer
+  end
+
+  record ModifierWords
+    short: string
+    long: string
+  end
+
+  --- Notes as columns of numbers, one for each note, as
+  --- `paw.api.modifier_run` takes and gives them. `from` gives, for each
+  --- note, the place of the note that it comes from (left out: its own).
+  record ModifierColumns
+    start: {number}
+    length: {number}
+    pitch: {number}
+    velocity: {number}
+    from: {number}
+  end
+
+  --- Starts and lengths, as `paw.api.notes_quantize` takes and gives
+  --- them, with the offset of each note on the grid when it has its own.
+  record PlacedColumns
+    start: {number}
+    length: {number}
+    offset: {number}
   end
 
   --- What `paw.api.clip_add` takes (`ClipOpts`): `kind` follows from
@@ -1528,11 +1663,13 @@ local record types
     bank: integer
   end
 
-  --- What `paw.api.lane_add` takes (`LaneOpts`).
+  --- What `paw.api.lane_add` takes (`LaneOpts`): `node` is the macro of a
+  --- `macro` lane.
   record LaneOptions
     target: LaneTarget
     device: integer
     param: string
+    node: integer
     enabled: boolean
     points: {LanePoint}
     states: {LaneState}
@@ -2278,7 +2415,7 @@ local record types
 
   --- What a render wrote (`render.rs`): `gain` in dB, `loudness` in LUFS,
   --- `elapsed` and `processing` in milliseconds; `left_out` names devices
-  --- that stopped during it.
+  --- that stopped during it, and modifiers that it played unchanged.
   record RenderResult
     path: string
     frames: integer
@@ -2450,7 +2587,7 @@ local record types
     errors: {LuaDeviceError}
   end
 
-  -- Files, processes, the kernel (fs_api.rs, io.rs, api.rs) ---------------------
+  -- Files, processes, the kernel (fs_api.rs, io/, api/) ---------------------
 
   enum FileKind
     "file"

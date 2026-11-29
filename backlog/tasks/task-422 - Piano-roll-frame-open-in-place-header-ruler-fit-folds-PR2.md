@@ -1,10 +1,10 @@
 ---
 id: TASK-422
 title: 'Piano roll frame: open in place, header, ruler, fit, folds (PR2)'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T12:40:00Z'
+updated_date: '2026-11-29T17:44:00Z'
 labels:
   - agent:builder
   - ux
@@ -13,7 +13,7 @@ milestone: m-15
 dependencies:
   - TASK-421
 priority: high
-ordinal: 491000
+ordinal: 515000
 ---
 
 ## Description
@@ -55,4 +55,6 @@ From the PR1 review (2026-11-29), do in PR2:
 - 5w with only 2 notes left stops on the last note. Add a test of this.
 - In bench/roll.lua, the max time of w is 18.8 ms, above the 15 ms budget. Find the cause (sort or GC), or write the max in RESULTS.md.
 - paw-scene NoteProps and role_props.d.tl do not list the new note prop late. Add it to role_props.d.tl now. NoteProps waits until the window is resumed.
+
+PO 2026-11-29: built, waiting for the merge (behind the merge chain).
 <!-- SECTION:NOTES:END -->

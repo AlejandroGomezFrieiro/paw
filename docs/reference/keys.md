@@ -16,8 +16,8 @@ A command is a count, an operator, and a motion or a text object, e.g., `3>ic`, 
 | `h` `l` | next, previous grid line | a step in time |
 | `j` `k` | next, previous part | a semitone down, up |
 | `<C-d>` `<C-u>` | four parts down, up | an octave down, up |
-| `w` `b` `e` | next clip's start, this clip's start, this clip's end | the same for notes |
-| `W` `B` | next, previous bar | next, previous bar |
+| `w` `b` `e` | next clip's start, this clip's start, the last cell of this clip | the same for notes |
+| `W` `B` `E` | next, previous bar, the last cell of the bar | next, previous bar |
 | `0` `^` `$` | start of the project, first clip, end of the last clip | start of the clip, first note, end of the clip |
 | `gg` `G` | first, last part (`5G` part 5) | highest, lowest note |
 | `5\|` | bar 5 (also `:5`); in a scope with time, its bar 5 | |
@@ -141,9 +141,10 @@ In the **curve editor**:
 | `<Space>dw` | save a preset |
 | `yy` `dd` `p` | devices (`yy` on a parameter: its setting) |
 | `<A-j>` `<A-k>` | reorder |
-| `gS` | the part that the device listens to (side-chain) |
+| `gS` | the key that the device listens to: a node of its chain or another part (side-chain) |
 | `O` | where its further output pairs play |
 | `\p` | pin the panel to its part, or follow the cursor again |
+| `\i` | the inspector over the whole screen, and back |
 
 | Keys | D |
 | --- | --- |
@@ -155,6 +156,7 @@ In the **curve editor**:
 | `v` `V` `<C-v>` | select nodes, branches, a block |
 | `+` `-` `[` `]` | wet mix and output gain, branch gain and pan |
 | `\s` `\S` `\b` `\a` | solo a branch, solo follows, bypass the chain, flip variants |
+| `\i` | the inspector over the whole screen |
 
 The [devices view](device-panel.md#the-devices-view) lists every key of **D**, with its text objects and Ex commands.
 

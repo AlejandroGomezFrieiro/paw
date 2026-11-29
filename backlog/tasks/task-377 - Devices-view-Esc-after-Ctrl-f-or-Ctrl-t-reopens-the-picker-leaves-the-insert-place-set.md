@@ -3,9 +3,10 @@ id: TASK-377
 title: >-
   Devices view: Esc after Ctrl-f or Ctrl-t reopens the picker leaves the insert
   place set
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-24T15:31:00Z'
+updated_date: '2026-11-29T18:36:00Z'
 labels:
   - bug
   - keys
@@ -13,8 +14,11 @@ labels:
 milestone: m-16
 dependencies:
   - TASK-283
+references:
+  - >-
+    architecture/decisions/0066-the-inspector-floats-below-24-rows-and-pin-is-of-the-part.md
 priority: low
-ordinal: 446000
+ordinal: 692000
 ---
 
 ## Description
@@ -34,3 +38,11 @@ From the review of the devices view keys (2026-11-24). pick_at opens the picker 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-11-29: built, waiting for the merge (behind the merge chain).
+
+Merged on main in ea2e4f25 (2026-11-29).
+<!-- SECTION:NOTES:END -->

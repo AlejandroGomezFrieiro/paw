@@ -909,6 +909,35 @@ local function write_wav(path, left, right, rate)
   return path
 end
 
+--- Write a 16-bit WAV file of `seconds` at 48 kHz, both channels at one
+--- `level` from 0 to 1. Fast for long files, which paw decodes apart from
+--- the kernel. The file is written beside `path` and moved there, so that
+--- paw never reads half of it.
+local function steady_wav(path, seconds, level)
+  local function u32(v)
+    return string.char(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, math.floor(v / 16777216))
+  end
+  local s = math.floor(level * 32767 + 0.5)
+  local frame = string.char(s % 256, math.floor(s / 256)):rep(2)
+  local data = frame:rep(seconds * 48000)
+  write_file(
+    path .. ".part",
+    "RIFF"
+      .. u32(36 + #data)
+      .. "WAVEfmt "
+      .. u32(16)
+      .. "\1\0\2\0"
+      .. u32(48000)
+      .. u32(192000)
+      .. "\4\0\16\0"
+      .. "data"
+      .. u32(#data)
+      .. data
+  )
+  os.rename(path .. ".part", path)
+  return path
+end
+
 --- The left channel of a 16-bit render, as numbers from -1 to 1.
 local function samples(info)
   local data = read_file(info.path)
@@ -956,6 +985,7 @@ local T = {
   home = home,
   read_file = read_file,
   write_wav = write_wav,
+  steady_wav = steady_wav,
   samples = samples,
   write_file = write_file,
   frequency = frequency,

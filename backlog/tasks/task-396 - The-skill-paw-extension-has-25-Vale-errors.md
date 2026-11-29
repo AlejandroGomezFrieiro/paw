@@ -4,13 +4,15 @@ title: The skill paw-extension has 25 Vale errors
 status: To Do
 assignee: []
 created_date: '2026-11-24T20:50:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - docs
   - skills
   - agent:worker
+milestone: m-7
 dependencies: []
 priority: low
-ordinal: 465000
+ordinal: 698000
 ---
 
 ## Description

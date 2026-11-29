@@ -25,6 +25,8 @@ use serde_json::{Map, Value};
 mod clips;
 pub mod chain;
 mod custom;
+#[cfg(test)]
+pub(crate) mod graph;
 pub mod ids;
 pub(crate) use ids::{LaneId, TakeId};
 mod lanes;
@@ -34,6 +36,7 @@ pub(crate) mod walk;
 pub use paw_types::kinds;
 pub mod linked;
 mod links;
+pub(crate) mod marks;
 pub mod modifiers;
 pub(crate) mod nest;
 mod notes;
@@ -55,6 +58,7 @@ pub(crate) use chain::Chain;
 pub(crate) use lanes::ClipLane;
 pub(crate) use walk::{IdField, IdKind};
 pub(crate) use links::Links;
+pub(crate) use marks::{KeyChange, Mark, Markings, Region};
 pub(crate) use notes::Notes;
 pub(crate) use modifiers::{Modifier, Stack};
 pub(crate) use racks::RackDef;
@@ -87,6 +91,9 @@ pub struct Project {
     /// set. The core keeps the text; `paw.harmony.parse_key` reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// The song's marks, regions and key changes (`model/marks.rs`).
+    #[serde(flatten)]
+    pub(crate) markings: Markings,
     /// The fields above as a map to convert with, rebuilt by
     /// [`refresh_tempo`](Project::refresh_tempo) and
     /// [`set_tempo_map`](Project::set_tempo_map) whenever they change.
@@ -138,6 +145,7 @@ impl Default for Project {
             tempo_changes: Vec::new(),
             sig_changes: Vec::new(),
             key: None,
+            markings: Markings::default(),
             map: Arc::new(TempoMap::default()),
             master: Arc::new(Part {
                 name: "Master".into(),
@@ -1419,6 +1427,8 @@ pub(crate) enum Target {
     /// points each name one of the lane's [`Lane::states`] and hold it up
     /// to the next point, with no curve between.
     State { device: Id },
+    /// A macro of the part's chain, by its node id: 0 to 1.
+    Macro { node: Id },
 }
 
 impl Target {
@@ -1777,7 +1787,8 @@ impl Project {
     /// says: each keeps its length (and fades) in seconds, and its start in
     /// seconds or in beats. MIDI clips and automation stay on their beats.
     /// A block of a subproject with a tempo of its own keeps its start on
-    /// its beat and its length in seconds.
+    /// its beat and its length in seconds. A song mark that holds a time
+    /// gets its beat in the new map.
     pub(crate) fn retime(&mut self, map: TempoMap) {
         let old = self.map.clone();
         self.fit_own_tempo_blocks(&old, &map);
@@ -1843,6 +1854,7 @@ impl Project {
                 }
             }
         }
+        self.markings.hold(&map);
         self.set_tempo_map(map);
     }
 
@@ -1876,6 +1888,7 @@ impl Project {
         self.check_routing_loops(&parts)?;
         self.check_links()?;
         self.check_linked_racks()?;
+        self.check_markings()?;
         nest::check(self)
     }
 
@@ -2012,6 +2025,15 @@ fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>) -> anyhow:
             bail!("{name} is routed to part {target}, which it cannot be");
         }
     }
+    if let Some(group) = t.parent.filter(|g| !parts.contains_key(g)) {
+        bail!("{name} is in the group {group}, which the project does not have");
+    }
+    for d in &t.devices {
+        let mut heard = d.sidechain.iter().chain(d.outputs.values());
+        if let Some(other) = heard.find(|p| !parts.contains_key(p)) {
+            bail!("device {} of {name} is routed to part {other}, which the project does not have", d.id);
+        }
+    }
     for s in &t.sends {
         check_range(&format!("a send level of {name}"), s.level, -120.0, 24.0)?;
     }
@@ -2120,6 +2142,12 @@ fn check_lane(t: &Part, l: &Lane) -> anyhow::Result<()> {
         Target::Pan => Some((-1.0, 1.0)),
         Target::Param { .. } => None,
         Target::State { .. } => Some((0.0, l.states.len().saturating_sub(1) as f64)),
+        Target::Macro { node } => {
+            if !t.chain.as_deref().is_some_and(|c| c.is_macro((*node).into())) {
+                bail!("automation lane {} is for macro {node}, which is not in the chain of its part", l.id);
+            }
+            Some((0.0, 1.0))
+        }
     };
     if let Some((lo, hi)) = limits {
         for (_, v) in &l.points {
@@ -2189,6 +2217,35 @@ mod tests {
         assert_eq!((notes.len(), controls.len()), (1, 1));
         let saved = serde_json::to_string(&project).unwrap();
         assert!(!saved.contains("height"), "and is saved as it was: {saved}");
+    }
+
+    fn gain(id: Id) -> DeviceInst {
+        serde_json::from_value(serde_json::json!({ "id": id, "kind": "gain", "bypass": false, "params": {} })).unwrap()
+    }
+
+    #[test]
+    fn a_route_group_or_side_chain_to_a_part_the_project_does_not_have_is_refused() {
+        type BreakIt = fn(&mut Part);
+        let cases: [(&str, BreakIt); 4] = [
+            ("part 1 (Keys) is routed to part 9, which it cannot be", |t| t.sends.push(Send { target: 9, level: 0.0, pre: false })),
+            ("part 1 (Keys) is in the group 9, which the project does not have", |t| t.parent = Some(9)),
+            ("device 5 of part 1 (Keys) is routed to part 9, which the project does not have", |t| {
+                let mut device = gain(5);
+                device.sidechain = Some(9);
+                t.devices.push(Arc::new(device));
+            }),
+            ("device 5 of part 1 (Keys) is routed to part 9, which the project does not have", |t| {
+                let mut device = gain(5);
+                device.outputs.insert(2, 9);
+                t.devices.push(Arc::new(device));
+            }),
+        ];
+        for (want, break_it) in cases {
+            let mut project: Project = serde_json::from_str(OLD).unwrap();
+            break_it(Arc::make_mut(&mut project.parts[0]));
+            let error = project.validate().expect_err(want);
+            assert_eq!(error.to_string(), want);
+        }
     }
 
     #[test]

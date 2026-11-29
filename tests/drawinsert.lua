@@ -447,7 +447,7 @@ test(
     typed("i4lmt96<CR>")
     eq(paw.tempo.at(0), 96, "mt: the tempo from the pencil")
     typed("<CR>mkD minor<CR>")
-    eq(paw.markers.list()[1].name, "key D minor", "mk: a key change from the pencil")
+    eq(paw.harmony.key_changes()[1].key, "D minor", "mk: a key change from the pencil")
     typed("rgc<CR>")
     eq(select(2, draw.text()), "55@1+0 58@1+0 62@1+0", "the chords after it are of that key: G minor on G")
     typed("4lms6/8<CR>m'Verse<CR>")
@@ -456,11 +456,12 @@ test(
       "6/8",
       "ms: from the next bar"
     )
-    eq(paw.markers.list()[2] and paw.markers.list()[2].name, "Verse", "m': a marker")
+    eq(paw.markers.list()[1] and paw.markers.list()[1].name, "Verse", "m': a marker")
     typed("<Esc>")
     eq(melody(clip), "60@0+1 55@1+1 58@1+1 62@1+1", "the notes")
     typed("u")
-    eq(melody(clip) .. "|" .. paw.tempo.at(0) .. "|" .. #paw.markers.list(), "|120|0", "one undo step takes all back")
+    local back = #paw.markers.list() + #paw.harmony.key_changes()
+    eq(melody(clip) .. "|" .. paw.tempo.at(0) .. "|" .. back, "|120|0", "one undo step takes all back")
   end
 )
 

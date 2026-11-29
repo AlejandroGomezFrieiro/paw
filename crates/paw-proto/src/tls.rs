@@ -22,7 +22,8 @@ use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
 use crate::dirs::Dirs;
-use crate::{HELLO_TIME, sha256};
+use crate::client::HELLO_TIME;
+use crate::sha256;
 
 /// The cryptography everything here uses: ring's, which is pure Rust and
 /// assembly, with no OpenSSL.

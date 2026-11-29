@@ -21,6 +21,8 @@ paw.notes = require("paw.notes")
 -- message.
 local messages = require("paw.messages")
 paw.notify, paw.failure, paw.try = messages.notify, messages.failure, messages.try
+paw.messages = messages
+paw.cmdline = require("paw.cmdline")
 
 local events = require("paw.events")
 paw.on, paw.once, paw.off, paw.emit = events.on, events.once, events.off, events.emit
@@ -84,6 +86,7 @@ require("paw.roles.arrange")
 require("paw.roles.graph")
 require("paw.menu")
 paw.canvas = require("paw.canvas")
+paw.theme = require("paw.theme")
 -- The tabs and windows as panes of a graphical frontend (paw/panes.tl).
 paw.panes = require("paw.panes")
 paw.keymap = require("paw.keymap")
@@ -129,7 +132,7 @@ paw.edit = require("paw.edit")
 paw.lang = require("paw.lang")
 -- Entries by key with the extension that put each one (paw/registry.tl).
 paw.registry = require("paw.registry")
--- The kinds of each family: stream, clip, part and meta (paw/kinds.tl), and
+-- The kinds of each family: stream, clip, part, meta and modifier (paw/kinds.tl), and
 -- the declared keys of `meta` (paw/meta.tl).
 paw.kinds = require("paw.kinds")
 paw.meta = require("paw.meta")
@@ -156,6 +159,8 @@ paw.pick = require("paw.pick")
 paw.part_kinds = require("paw.part_kinds")
 -- Kinds of clip that extensions define (paw/clip_kinds.tl).
 paw.clip_kinds = require("paw.clip_kinds")
+-- Kinds of modifier that extensions define (paw/modifier_kinds.tl).
+paw.modifier_kinds = require("paw.modifier_kinds")
 paw.fx = require("paw.fx")
 paw.routes = require("paw.routes")
 paw.controls = require("paw.controls")
@@ -166,6 +171,7 @@ paw.chords = require("paw.chords")
 paw.snippet = require("paw.snippet")
 -- The window's menus, shown by it and built here (paw/window_menus.tl).
 require("paw.window_menus")
+paw.mouse_menus = require("paw.mouse_menus")
 
 -- JSON, for what extensions keep in files: `paw.json.encode(value, pretty)`
 -- gives text, `paw.json.decode(text)` the value, or nil and the reason.
@@ -206,6 +212,10 @@ end
 -- Entry points the kernel calls. Not part of the scripting interface.
 local K = {}
 paw._kernel = K
+
+--- Run the entries of modifier kinds of extensions that the sync collected
+--- (paw/modifier_kinds.tl).
+function K.modifier_jobs(jobs, first) return paw.modifier_kinds.run_jobs(jobs, first) end
 
 function K.startup()
   paw.ui.theme(require("paw.theme").groups)
@@ -253,10 +263,8 @@ function K.startup()
   paw.external = require("paw.external")
   -- Rendering: `paw.render(path, opts)` renders the project to a file, and
   -- the module has the tags and the render that runs in the background
-  -- (paw/render.tl). The other names are older.
+  -- (paw/render.tl).
   paw.render = require("paw.render")
-  paw.render_tags, paw.render_ranges = paw.render.tags, paw.render.ranges
-  paw.render_status, paw.render_cancel = paw.render.status, paw.render.cancel
   -- Freezing parts and blocks of subprojects, and the scope of each
   -- window: a part of the song.
   paw.freeze_block = require("paw.freeze_block")

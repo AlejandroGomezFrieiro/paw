@@ -18,7 +18,7 @@ references:
   - architecture/decisions/0025-render-with-provenance.md
   - backlog/docs/designs/architecture-plan.md
 priority: low
-ordinal: 242000
+ordinal: 639000
 ---
 
 ## Description

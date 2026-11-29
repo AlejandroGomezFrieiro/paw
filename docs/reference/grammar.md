@@ -15,8 +15,8 @@ A motion moves the cursor. A count repeats it: `3W` moves three bars.
 | `h` `l` | the next line of the grid, the line before | the same, on the grid of the piano roll |
 | `j` `k` | the next and the previous part | a semitone down and up |
 | `Ctrl-d` `Ctrl-u` | four parts down and up | an octave down and up |
-| `w` `b` `e` | the start of the next clip, the start of this clip, the end of this clip | the same for notes, at any pitch |
-| `W` `B` | the next and the previous bar | the same |
+| `w` `b` `e` | the start of the next clip, the start of this clip, the last cell of this clip | the same for notes, at any pitch |
+| `W` `B` `E` | the next and the previous bar, the last cell of the bar | `W` `B` the same. `E` lists the notes in the piano roll, so it does not move there. |
 | `0` `^` `$` | the start of the project, the first clip of the part, the end of its last clip | the start of the clip, the first note, the end of the clip |
 | `gg` `G`, `5G` | the first and the last part, part 5 | the highest and the lowest note |
 | `)` `(` | | the next phrase, the start of this phrase or the one before |
@@ -34,7 +34,8 @@ In the arrange view, on its lanes and in the piano roll, each key that moves in 
 | Keys | Where they go |
 | --- | --- |
 | `h` `l`, the arrows | The next line of the grid, or the line before. From a place between two lines, the first press goes to the line next to the cursor in that direction. |
-| `w` `b` `e`, `0` `^` `$`, `gP`, markers, marks | The exact place of the thing, which can be between two lines. The end of a recorded take is often between two lines. |
+| `w` `b`, `0` `^` `$`, `gP`, markers, marks | The exact place of the thing, which can be between two lines. The end of a recorded take is often between two lines. |
+| `e` | The last line of the grid before the end of the clip or the note, or its start when it is shorter than one step. After an operator, the region ends at the exact end of the thing, so `de` and `ye` take the whole clip or note, as `de` takes the whole word in Vim. On the last cell, `de` takes that cell. |
 | `j` `k` | The same time on the next or the previous row. When a scope, or the end of the clips in the piano roll, kept the cursor from the time that it was asked to go to, the next row gets that time back. |
 | `H` `L`, `>` `<` | A whole clip, point or note moves by grid steps, and it keeps its distance from the grid. |
 | `Alt-h` `Alt-l` | One edge goes to the next line of the grid, or the line before. |
@@ -138,7 +139,9 @@ Visual mode selects first, and an operator or a key then acts on the selection.
 | `gv` | Selects the last selection again. |
 | `:` | Types a command for the selection. The line starts with `'<,'>`, the name of the last selection. |
 
-A selection includes the note (or drum hit) under its far end, in the same way that the selection of Vim includes the character under the cursor.
+A selection of `v` or `Ctrl-v` includes the cell under the cursor, in the same way that the selection of Vim includes the character under the cursor. At a grid of one beat, `v15l` selects 16 beats, which are four bars of four beats, and `v15h` from beat 15 selects the same 16 beats. When the cursor is on a note (or a drum hit), the selection includes the whole note. `V` selects whole rows.
+
+`vW` takes in the first cell of the next bar, in the same way that `vw` in Vim takes in the first character of the next word. `ve`, `vE` and `vNib` end on the last cell of the clip, the bar or the bars, so `v3E` selects three bars and no more. A motion after an operator keeps its own end, so `d4l` deletes four steps.
 
 ## Registers
 

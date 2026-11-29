@@ -18,7 +18,7 @@ references:
   - docs/reference/source-tree.md
   - docs/how-to/run-a-coding-agent-with-limits.md
 priority: medium
-ordinal: 474000
+ordinal: 593000
 ---
 
 ## Description

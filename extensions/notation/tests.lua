@@ -2222,7 +2222,7 @@ test("notation: : from a selection runs a command over it, and commands take bar
   local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1), N(67, 4, 4), N(69, 8, 4) }, 12)
   view:set(35, 0)
   keys("vw:")
-  eq(require("paw.views.cmdline").state().before, "'<,'>", "the prompt starts with the selection's range")
+  eq(paw.ui.prompt().before, "'<,'>", "the prompt starts with the selection's range")
   keys("notation.cresc<CR>")
   local mark = view:layout().measures[1].marks[1]
   eq(mark.kind, "cresc", "a crescendo")

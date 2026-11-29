@@ -47,6 +47,10 @@ use crate::rpc::ClientId;
 /// told (`paw.api.pending().missed_wakes`), and the suite fails on it.
 const SAFETY_TICK: Duration = Duration::from_millis(250);
 
+/// The most rounds of modifier jobs in one turn: a stack with more entries
+/// of extension kinds than this goes on in the next turn.
+const JOB_ROUNDS: usize = 8;
+
 /// The turns at one instant of the manual clock before it moves on. A job
 /// that looks again at no delay (`paw.defer(fn, 0)`) for a state that a
 /// later timer makes is due at each turn: without this limit the clock
@@ -154,8 +158,8 @@ impl<'a> Reactor<'a> {
     /// input and the requests wait for the outer turn.
     fn take_messages(&self, nested: bool) {
         {
-            let mut inbox = self.shared.inbox.borrow_mut();
-            inbox.extend(self.shared.rx.try_iter());
+            let mut inbox = self.shared.inbox.waiting.borrow_mut();
+            inbox.extend(self.shared.inbox.rx.try_iter());
             if nested {
                 inbox.retain(|msg| !matches!(msg, KernelMsg::Midi | KernelMsg::Output));
             }
@@ -163,7 +167,7 @@ impl<'a> Reactor<'a> {
         if !nested {
             // Not held while a message is handled: a handler may turn the
             // loop again.
-            while let Some(msg) = self.shared.inbox.borrow_mut().pop_front() {
+            while let Some(msg) = self.shared.inbox.waiting.borrow_mut().pop_front() {
                 self.handle(msg);
             }
         }
@@ -190,8 +194,7 @@ impl<'a> Reactor<'a> {
         // a. The sync: the engine gets the edits, automation is written,
         // files are read ahead, the media is looked after.
         self.shared.session.borrow_mut().push_edits();
-        // b. The jobs of extensions that the sync collects run here, with
-        // no borrow of the session: none yet.
+        self.run_modifier_jobs();
         // c to e. In Lua: deliver the events, the edit hooks, the scenes
         // and the state of the connections.
         if let Err(err) = self.call::<()>("close_turn", ()) {
@@ -199,6 +202,35 @@ impl<'a> Reactor<'a> {
         }
         // f. The undo step.
         self.shared.session.borrow_mut().checkpoint();
+    }
+
+    /// Step 4b: the entries of modifier kinds of extensions that the sync
+    /// collected run in Lua, which shares `paw.opt.modifier_limit` among
+    /// them. Each result goes to the sync, which may find the next entry of
+    /// a stack, until no job is left, none ran, or [`JOB_ROUNDS`] rounds
+    /// ran. A job that did not run makes the agenda ready.
+    fn run_modifier_jobs(&self) {
+        for round in 0..JOB_ROUNDS {
+            let jobs = self.shared.session.borrow().modifier_jobs();
+            if jobs.is_empty() {
+                return;
+            }
+            let count = jobs.len();
+            let done = self
+                .lua
+                .to_value(&jobs)
+                .and_then(|jobs| self.call::<LuaValue>("modifier_jobs", (jobs, round == 0)))
+                .and_then(|done| self.lua.from_value::<Vec<crate::session::JobDone>>(done));
+            let done = done.unwrap_or_else(|err| {
+                self.report("modifier_jobs", err.clone());
+                (0..count).map(|_| crate::session::JobDone::failed(err.to_string())).collect()
+            });
+            let mut session = self.shared.session.borrow_mut();
+            if session.modifier_jobs_done(done) == 0 {
+                return;
+            }
+            session.flush();
+        }
     }
 
     /// The counters of the audio thread that went up: a warning each, at
@@ -247,7 +279,7 @@ impl<'a> Reactor<'a> {
     /// not wait for it.
     pub(crate) fn agenda(&self, now: ScheduleTime) -> Agenda {
         let timers = {
-            let timers = self.shared.timers.borrow();
+            let timers = self.shared.timers.queue.borrow();
             let next_due = timers
                 .iter()
                 .filter_map(|t| if t.idle { Some(t.due.max(now)) } else { (t.due > now).then_some(t.due) })
@@ -255,13 +287,14 @@ impl<'a> Reactor<'a> {
             Agenda { ready: timers.iter().any(|t| !t.idle && t.due <= now), next_due, ..Agenda::default() }
         };
         let messages = Agenda {
-            ready: !self.shared.inbox.borrow().is_empty() || !self.shared.midi_in.lock().expect("a thread panicked while it held the lock").is_empty(),
+            ready: !self.shared.inbox.waiting.borrow().is_empty() || !self.shared.inbox.midi.lock().expect("a thread panicked while it held the lock").is_empty(),
             ..Agenda::default()
         };
         let measures = Agenda {
             in_flight: u32::try_from(self.shared.measures.count()).unwrap_or(u32::MAX),
             ..Agenda::default()
         };
+        let jobs = Agenda { ready: self.shared.session.borrow().modifier_jobs_count().0 > 0, ..Agenda::default() };
         let session = self.shared.session.borrow().agenda(now);
         // A delay of the session that is due now is work for the next turn.
         let session = Agenda {
@@ -269,7 +302,7 @@ impl<'a> Reactor<'a> {
             next_due: session.next_due.filter(|&due| due > now),
             ..session
         };
-        timers | messages | measures | session
+        timers | messages | measures | jobs | session
     }
 
     /// The longest the loop may sleep at `now` before its next turn: until
@@ -365,7 +398,7 @@ impl<'a> Reactor<'a> {
             }
             // A turn can start a timer that is due at once (`paw.defer`).
             turns_here += 1;
-            let timers_due = self.shared.timers.borrow().iter().any(|t| t.due <= now);
+            let timers_due = self.shared.timers.queue.borrow().iter().any(|t| t.due <= now);
             if turns_here < TURNS_AT_ONE_INSTANT && timers_due {
                 continue;
             }
@@ -441,7 +474,7 @@ impl<'a> Reactor<'a> {
     /// Make it `client`'s turn: what happens next happens in its seat (the
     /// instance's when it has none of its own).
     pub(crate) fn enter(&self, client: ClientId) {
-        self.shared.seat.set(client);
+        self.shared.screen.seat.set(client);
         if let Err(err) = self.call::<()>("seat", client) {
             self.report("seat", err);
         }
@@ -477,12 +510,12 @@ impl<'a> Reactor<'a> {
                 self.call::<()>("mouse", event)
             })(),
             InputEvent::Resize(width, height) => {
-                self.shared.sizes.borrow_mut().insert(client, (width, height));
-                self.shared.grid.borrow_mut().resize(width, height);
+                self.shared.screen.sizes.borrow_mut().insert(client, (width, height));
+                self.shared.screen.grid.borrow_mut().resize(width, height);
                 self.call::<()>("resize", (width, height))
             }
             InputEvent::CellSize(width, height) => {
-                if let Some(caps) = self.shared.caps.borrow_mut().get_mut(&client) {
+                if let Some(caps) = self.shared.screen.caps.borrow_mut().get_mut(&client) {
                     caps.cell = (width, height);
                 }
                 Ok(())
@@ -491,7 +524,7 @@ impl<'a> Reactor<'a> {
         };
         // A key whose Lua failed asked for nothing: the whole screen then.
         if !key || result.is_err() {
-            self.shared.dirty.set(true);
+            self.shared.screen.dirty.set(true);
         }
         if let Err(err) = result {
             self.report("input", err);
@@ -505,15 +538,15 @@ impl<'a> Reactor<'a> {
             "ui.attach" => {
                 let size = |v: &Value, default| v.as_u64().map_or(default, |n| n.clamp(1, 1000) as u16);
                 let (width, height) = (size(&params[0], 80), size(&params[1], 24));
-                let frontend = RemoteFrontend::new(client, self.shared.clients.clone());
+                let frontend = RemoteFrontend::new(client, self.shared.seats.clients.clone());
                 {
                     let mut desk = self.shared.desk.borrow_mut();
                     desk.frontends.retain(|(id, _)| *id != client);
                     desk.frontends.push((client, Box::new(frontend)));
                 }
                 // What its terminal can show: without a word, cells only.
-                self.shared.caps.borrow_mut().insert(client, Caps::from_json(&params[2]));
-                self.shared.attached.set(true);
+                self.shared.screen.caps.borrow_mut().insert(client, Caps::from_json(&params[2]));
+                self.shared.screen.attached.set(true);
                 // A seat of its own: its own cursor, mode and selection.
                 if let Err(err) = self.call::<()>("seat_open", (client, "terminal")) {
                     self.report("seat_open", err);
@@ -527,9 +560,9 @@ impl<'a> Reactor<'a> {
                 }
                 let event = remote::input_of(&params[0]).context("not an input event")?;
                 // Lua may ask which terminal a key came from (`:detach`).
-                self.shared.input_from.set(client);
+                self.shared.seats.input_from.set(client);
                 self.input(client, event);
-                self.shared.input_from.set(0);
+                self.shared.seats.input_from.set(0);
                 Ok(Value::Null)
             }
             "ui.detach" => {
@@ -550,16 +583,16 @@ impl<'a> Reactor<'a> {
             (desk.frontends.len() != before, desk.frontends.is_empty())
         };
         if removed {
-            self.shared.clients.push(client, "ui.detached", &Value::Null);
-            self.shared.sizes.borrow_mut().remove(&client);
-            self.shared.caps.borrow_mut().remove(&client);
+            self.shared.seats.clients.push(client, "ui.detached", &Value::Null);
+            self.shared.screen.sizes.borrow_mut().remove(&client);
+            self.shared.screen.caps.borrow_mut().remove(&client);
             self.enter(0);
             if let Err(err) = self.call::<()>("seat_close", (client, "terminal")) {
                 self.report("seat_close", err);
             }
         }
         if empty {
-            self.shared.attached.set(false);
+            self.shared.screen.attached.set(false);
         }
     }
 
@@ -576,14 +609,14 @@ impl<'a> Reactor<'a> {
         }
         self.enter(client);
         // A command run over a connection may answer it (`:upload`, `:listen`).
-        self.shared.input_from.set(client);
+        self.shared.seats.input_from.set(client);
         let result = (|| {
             let params = api::to_lua(self.lua, params)?;
             let value: LuaValue = self.call("rpc", (method, params, client))?;
             self.lua.from_value::<Value>(value)
         })()
         .map_err(|err| anyhow!(told(&err)));
-        self.shared.input_from.set(0);
+        self.shared.seats.input_from.set(0);
         // The end of the turn, in the instance's seat as at the end of each
         // turn of `run`. A client that sends its next request at once gets
         // it in the same batch of messages, so without this its requests
@@ -638,7 +671,7 @@ impl<'a> Reactor<'a> {
         }
         self.enter(0);
         // A terminal that asked to leave (`:detach`) is let go.
-        let leaving: Vec<ClientId> = self.shared.detach.borrow_mut().drain(..).collect();
+        let leaving: Vec<ClientId> = self.shared.seats.detach.borrow_mut().drain(..).collect();
         for client in leaving {
             self.detach(client);
         }
@@ -647,9 +680,9 @@ impl<'a> Reactor<'a> {
     /// Draw the screen on each terminal that shows it: only the live parts,
     /// unless something else asked for a frame.
     pub(crate) fn render(&self) {
-        let live_only = !self.shared.dirty.get();
-        self.shared.dirty.set(false);
-        self.shared.live_dirty.set(false);
+        let live_only = !self.shared.screen.dirty.get();
+        self.shared.screen.dirty.set(false);
+        self.shared.screen.live_dirty.set(false);
         let clients: Vec<ClientId> = self.shared.desk.borrow().frontends.iter().map(|(id, _)| *id).collect();
         if clients.is_empty() {
             return;
@@ -658,8 +691,8 @@ impl<'a> Reactor<'a> {
         for client in clients {
             // Each terminal keeps the frame it was shown last, and is drawn
             // from its own seat, at its own size.
-            let (width, height) = self.shared.sizes.borrow().get(&client).copied().unwrap_or_else(|| {
-                let grid = self.shared.grid.borrow();
+            let (width, height) = self.shared.screen.sizes.borrow().get(&client).copied().unwrap_or_else(|| {
+                let grid = self.shared.screen.grid.borrow();
                 (grid.width, grid.height)
             });
             let kept = self.shared.desk.borrow_mut().kept.remove(&client);
@@ -667,35 +700,35 @@ impl<'a> Reactor<'a> {
             if (kept.grid.width, kept.grid.height) != (width, height) {
                 kept.grid.resize(width, height);
             }
-            std::mem::swap(&mut *self.shared.grid.borrow_mut(), &mut kept.grid);
+            std::mem::swap(&mut *self.shared.screen.grid.borrow_mut(), &mut kept.grid);
             self.enter(client);
             let mut changed = true;
             let mut drawn_live = false;
             let can_live = {
-                let grid = self.shared.grid.borrow();
+                let grid = self.shared.screen.grid.borrow();
                 live_only && !grid.live.is_empty() && grid.surfaces.is_empty()
             };
             if can_live {
-                self.shared.cursor.set(kept.cursor);
+                self.shared.screen.cursor.set(kept.cursor);
                 match api::render_live(self.lua, self.shared) {
                     Ok(done) => drawn_live = done,
                     Err(err) => self.report("render_live", err),
                 }
                 if drawn_live {
-                    changed = self.shared.grid.borrow().live_changed();
+                    changed = self.shared.screen.grid.borrow().live_changed();
                 }
             }
-            let mut frames = self.shared.frames.get();
+            let mut frames = self.shared.screen.frames.get();
             if drawn_live {
                 frames[if changed { 1 } else { 2 }] += 1;
             } else {
                 frames[0] += 1;
-                self.shared.grid.borrow_mut().clear();
-                self.shared.cursor.set(None);
+                self.shared.screen.grid.borrow_mut().clear();
+                self.shared.screen.cursor.set(None);
                 let result = api::render(self.lua, self.shared);
                 if let Err(err) = result {
                     // The Lua UI is broken, so the kernel draws the reason itself.
-                    let mut grid = self.shared.grid.borrow_mut();
+                    let mut grid = self.shared.screen.grid.borrow_mut();
                     grid.live.clear();
                     let style = Style {
                         fg: Some(Color::Indexed(9)),
@@ -707,9 +740,9 @@ impl<'a> Reactor<'a> {
                     }
                 }
             }
-            self.shared.frames.set(frames);
+            self.shared.screen.frames.set(frames);
             if changed {
-                let (grid, cursor) = (self.shared.grid.borrow(), self.shared.cursor.get());
+                let (grid, cursor) = (self.shared.screen.grid.borrow(), self.shared.screen.cursor.get());
                 let mut desk = self.shared.desk.borrow_mut();
                 let shown = desk.frontends.iter_mut().find(|(id, _)| *id == client);
                 if let Some((_, frontend)) = shown
@@ -722,8 +755,8 @@ impl<'a> Reactor<'a> {
                     }
                 }
             }
-            kept.cursor = self.shared.cursor.get();
-            std::mem::swap(&mut *self.shared.grid.borrow_mut(), &mut kept.grid);
+            kept.cursor = self.shared.screen.cursor.get();
+            std::mem::swap(&mut *self.shared.screen.grid.borrow_mut(), &mut kept.grid);
             self.shared.desk.borrow_mut().kept.insert(client, kept);
         }
         self.enter(0);

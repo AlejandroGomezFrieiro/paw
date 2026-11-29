@@ -1,25 +1,27 @@
 ---
 id: TASK-75.3
 title: 'Modifier stacks 3: modifier kinds from extensions, run as kernel jobs (M3)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T12:07:00Z'
+updated_date: '2026-11-29T18:13:00Z'
 labels:
   - nondestructive
   - midi
   - bundle
   - agent:builder
-milestone: m-5
+milestone: m-10
 dependencies:
   - TASK-75.2
 references:
   - architecture/decisions/0014-generic-modifier.md
   - architecture/decisions/0022-modifier-stack-ux.md
   - architecture/decisions/0025-render-with-provenance.md
+  - >-
+    architecture/decisions/0057-modifier-kinds-are-a-kind-family-run-by-the-kernel.md
 parent_task_id: TASK-75
 priority: medium
-ordinal: 373000
+ordinal: 541000
 ---
 
 ## Description
@@ -50,3 +52,11 @@ This ticket has a title and a description only. The product owner adds the accep
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-11-29: built, waiting for the merge (in the merge chain now).
+
+Merged on main 2026-11-29 (0a05258d) after the full suite; one guide test fixed at the merge (paw.messages is a module).
+<!-- SECTION:NOTES:END -->
