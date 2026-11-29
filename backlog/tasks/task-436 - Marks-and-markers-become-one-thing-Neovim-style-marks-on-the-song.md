@@ -1,9 +1,10 @@
 ---
 id: TASK-436
 title: 'Marks and markers become one thing: Neovim-style marks on the song'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T14:55:00Z'
+updated_date: '2026-11-29T15:32:00Z'
 labels:
   - agent:builder
   - ux
@@ -32,3 +33,9 @@ Owner 2026-11-29: there is no need to have both marks (ma, 'a, :delmarks, the ju
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Design merged (b6a5bff5, 1f4c5e1f). ADR 0058 accepted. Owner answered all six questions. Build tickets TASK-436.1 to 436.4.
+<!-- SECTION:NOTES:END -->
