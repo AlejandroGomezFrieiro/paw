@@ -101,7 +101,9 @@ song/
 - `racks.json` has each linked rack: its name, its splits and its devices.
   Each place of a linked rack in a chain names the rack by its id, and
   keeps the values that it changes on its own, by keys such as `"7.mix"`
-  and `"12.params.gain"`.
+  and `"12.params.gain"`. A linked rack that only the parts of a
+  subproject that refers to a folder use is not in `racks.json`. The
+  folder has it, and paw reads it again from there.
 - A MIDI clip with modifiers has its stack in its entry in `take.json`, as
   a list in the order that paw runs it, for example
   `"modifiers": [{ "kind": "transpose", "params": { "semitones": 3 } }]`.

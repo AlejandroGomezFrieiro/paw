@@ -408,6 +408,9 @@ A subproject that refers to a folder has no copy in the song. paw reads
 the folder again each time it opens the song, so a change in the folder
 comes into the song. When the folder is not there, the song opens, the
 subproject plays nothing, and a message says which folder is missing.
+The linked racks that the parts of the folder use come with it, as
+definitions of the song with new ids, and `u` after `:import` takes them
+away with the subproject.
 
 The first edit inside the subproject makes it the song's own copy, with
 the subprojects that came with it, in the same undo step as the edit.

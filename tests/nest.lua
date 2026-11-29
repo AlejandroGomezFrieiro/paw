@@ -933,6 +933,39 @@ test(
   end
 )
 
+test(
+  ":import of a folder whose part links a rack brings the rack definition, plays the same, and u takes both away",
+  function()
+    start()
+    local amp = paw.add_part({ name = "Amp" })
+    amp:add_device("synth", { attack = 0.001, release = 0.01 })
+    local gain = amp:add_device("gain").id
+    api.clip_add(amp.id, { start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 2 } } })
+    local handle = paw.chain.of({ part = amp.id })
+    local split = paw.chain.wrap(handle, { gain }, "chain").id
+    paw.chain.link_rack(handle, split, "Glue")
+    api.device_set_param(gain, "gain", -12)
+    paw.flush()
+    api.undo_checkpoint()
+    local dir = T.scratch .. "/rack-folder/Sub"
+    keys(":w " .. dir .. "<CR>")
+    local heard = sound(0, 8)
+    start()
+    eq(#paw.chain.racks(), 0, "the song has no rack")
+    api.undo_checkpoint()
+    keys(":import " .. dir .. "<CR>")
+    local racks = paw.chain.racks()
+    eq({ #racks, racks[1].name }, { 1, "Glue" }, "the song has the folder's rack definition")
+    local nest = api.nest_list()[1]
+    local row = api.nest_get(nest).parts[1]
+    local linked = paw.chain.get(paw.chain.of({ part = row })).root.branches[1].nodes[2].split
+    eq(linked.linked.of, racks[1].id, "the part of the subproject links that definition")
+    eq(apart(sound(0, 8), heard) <= 1, true, "it plays as the folder does alone")
+    keys("u")
+    eq({ #api.nest_list(), #paw.chain.racks() }, { 0, 0 }, "u takes away the subproject and the definition")
+  end
+)
+
 test(":e of a subproject's folder in a song opens the song inside it; the song keeps a path, no copy", function()
   local dir = ballad_folder("open")
   metal()

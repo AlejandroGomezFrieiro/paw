@@ -615,6 +615,35 @@ pub(crate) mod tests {
     use crate::model::{Clip, Send};
     use serde_json::json;
 
+    /// Add to `p` a part Amp (id 4) whose chain holds a gain device (5) and
+    /// a linked rack of one gain device (6), with its definition Glue. The
+    /// ids of its chain are from 21.
+    pub(crate) fn add_amp_with_a_rack(p: &mut Project) {
+        use crate::model::chain::{BuiltinSplit, Chain, Node, Split};
+        use crate::model::ids::{DeviceId, NodeId, PartId};
+        use crate::model::owner::OwnerRef;
+        let gain = |id: u64| {
+            let device = json!({ "id": id, "kind": "gain", "bypass": false, "params": { "gain": -6.0 } });
+            Arc::new(serde_json::from_value(device).expect("a device"))
+        };
+        let mut node = 20;
+        let mut new_id = move || {
+            node += 1;
+            NodeId::new(node)
+        };
+        let mut amp = Part::new(4);
+        amp.name = "Amp".into();
+        amp.devices = vec![gain(5), gain(6)];
+        let mut chain = Chain::serial([DeviceId::new(5)], &mut new_id);
+        let mut inner = Split::new(BuiltinSplit::Chain.kind(), serde_json::Map::new(), 1, &mut new_id);
+        inner.branches[0].nodes.push(Node::Device(DeviceId::new(6)));
+        let split = inner.id;
+        chain.root.branches[0].nodes.push(Node::Split(Box::new(inner)));
+        amp.chain = Some(Arc::new(chain));
+        p.parts.push(Arc::new(amp));
+        p.rack_define(OwnerRef::Part(PartId::new(4)), split, "Glue", &mut new_id).expect("a linked rack");
+    }
+
     /// A clip that places nest `nest` at `start`, playing `play`.
     pub(crate) fn nest_clip(id: Id, nest: u64, start: f64, play: Value) -> Arc<Clip> {
         let clip = json!({

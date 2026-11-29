@@ -280,7 +280,7 @@ pub(super) fn tag_parts(nests: &mut [Value], entries: &[PartEntry], parts: &mut 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::nest::tests::{add_nest, nest_clip, song};
+    use crate::model::nest::tests::{add_amp_with_a_rack, add_nest, nest_clip, song};
     use crate::model::{Note, NestId};
 
     fn scratch(name: &str) -> PathBuf {
@@ -426,6 +426,29 @@ mod tests {
         back.project.validate().expect("valid when read back");
         let keys = back.project.part(113).expect("Keys from the folder");
         assert_eq!(keys.clips[0].take, Some(keys.clip_lanes[0].active));
+        for d in [lib, dir] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn the_rack_definitions_of_a_folder_are_in_the_folder_and_not_in_the_songs_file() {
+        let (lib, dir) = (scratch("rack-lib"), scratch("rack-song"));
+        let mut folder = Project::default();
+        add_amp_with_a_rack(&mut folder);
+        save(&folder, &lib);
+        let mut p = song(100);
+        add_amp_with_a_rack(&mut p);
+        p.adopt(read(&Home::default(), &lib).expect("the folder").project, NestId(100), "Lib", &lib);
+        p.validate().expect("a valid song");
+        assert_eq!(p.racks.iter().count(), 2, "the song has its own definition and the folder's while it plays");
+        let first = save(&p, &dir);
+        let kept: Value = serde_json::from_slice(&first.files[Path::new("racks.json")]).expect("racks.json");
+        assert_eq!(kept.as_array().map(Vec::len), Some(1), "the song's file keeps its own definition only");
+        let back = read(&Home::default(), &dir).expect("read back").project;
+        back.validate().expect("valid when read back");
+        assert_eq!(back.racks.iter().count(), 2, "the folder's definition comes from the folder once");
+        assert_eq!(layout(&back, &Value::Null, None, &dir, &Home::default()).expect("a layout").files, first.files);
         for d in [lib, dir] {
             let _ = std::fs::remove_dir_all(&d);
         }

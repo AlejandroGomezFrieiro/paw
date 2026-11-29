@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 
 use super::chain::{Split, Zone};
 use super::ids::{DefId, DeviceId, NodeId, ParamKey};
-use super::linked::{Keyed, Linkable, Linked};
+use super::linked::{Defs, Keyed, Linkable, Linked};
 use super::owner::OwnerRef;
 use super::{DeviceInst, Project, Part};
 
@@ -400,6 +400,22 @@ impl RackDef {
 impl Project {
     pub fn rack(&self, id: DefId<RackDef>) -> Option<&Arc<RackDef>> {
         self.racks.get(id)
+    }
+
+    /// The definitions of this project that the chains of `parts` link, with
+    /// their ids, in the order of the project.
+    pub(crate) fn racks_linked_by<'a>(&self, parts: impl IntoIterator<Item = &'a Part>) -> Defs<RackDef> {
+        let linked: HashSet<DefId<RackDef>> = parts
+            .into_iter()
+            .filter_map(|part| part.chain.as_ref())
+            .flat_map(|chain| chain.root.linked_racks())
+            .map(|(_, of)| of)
+            .collect();
+        let mut out = Defs::default();
+        for def in self.racks.iter().filter(|def| linked.contains(&def.id)) {
+            out.push((**def).clone());
+        }
+        out
     }
 
     /// The split `split` of the chain of `owner`.

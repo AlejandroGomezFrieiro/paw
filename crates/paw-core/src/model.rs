@@ -1868,7 +1868,20 @@ impl Project {
         }
         self.check_routing_loops(&parts)?;
         self.check_links()?;
+        self.check_linked_racks()?;
         nest::check(self)
+    }
+
+    /// Each linked rack in a chain names a definition of the project.
+    fn check_linked_racks(&self) -> anyhow::Result<()> {
+        for (owner, chain) in self.chains() {
+            for (split, of) in chain.root.linked_racks() {
+                if self.rack(of).is_none() {
+                    anyhow::bail!("split {split} of {owner} links the rack {of}, which the project does not have");
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The tempo, the tempo changes and the time signatures are in range.

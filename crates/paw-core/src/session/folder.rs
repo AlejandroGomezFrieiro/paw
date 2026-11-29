@@ -767,11 +767,9 @@ fn lay_out(
             pretty(&Value::Object(project.meta.clone())),
         );
     }
-    if !project.racks.is_empty() {
-        w.layout.files.insert(
-            "racks.json".into(),
-            pretty(&serde_json::to_value(&project.racks)?),
-        );
+    let racks = project.racks_of_the_song();
+    if !racks.is_empty() {
+        w.layout.files.insert("racks.json".into(), pretty(&serde_json::to_value(&racks)?));
     }
     if let Some(screen) = screen {
         w.layout.files.insert("screen.json".into(), pretty(screen));
