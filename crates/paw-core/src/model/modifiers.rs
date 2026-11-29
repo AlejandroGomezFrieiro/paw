@@ -37,7 +37,7 @@ use serde_json::{Value, json};
 use super::kinds::{KindId, Kinds, ModifierFamily, Owner, Version};
 use super::{Control, Notes};
 use builtin::BUILTIN_VERSION;
-pub use builtin::{ArpMode, Builtin, BuiltinKind, Dynamics, Quantize};
+pub use builtin::{ArpMode, Builtin, BuiltinKind, Dynamics, Quantize, chords};
 pub use columns::{Columns, Placed, QuantizeOptions, quantize, run};
 pub use fields::{Field, Take};
 
@@ -408,8 +408,6 @@ pub fn evaluate(
                 Err(error) => skipped.push((at, Skipped::Error(error))),
             },
         }
-        // A skipped entry is in the chain too: its step names what runs its
-        // kind, so a kind defined later gives another key.
         key = next;
     }
     Progress::Done { key, result: input }

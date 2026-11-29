@@ -208,8 +208,8 @@ end
 local K = {}
 paw._kernel = K
 
--- The entries of modifier kinds of extensions that the sync collected
--- (paw/modifier_kinds.tl).
+--- Run the entries of modifier kinds of extensions that the sync collected
+--- (paw/modifier_kinds.tl).
 function K.modifier_jobs(jobs, first) return paw.modifier_kinds.run_jobs(jobs, first) end
 
 function K.startup()

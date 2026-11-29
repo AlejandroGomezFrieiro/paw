@@ -377,8 +377,6 @@ fn pieces_of(
     let Some(ClipContent::Midi { notes, controls }) = clip.playable() else {
         return Vec::new();
     };
-    // The very same clip: nothing to look up, unless its stack has a new
-    // result.
     if let Some(b) = before.filter(|b| std::ptr::eq(&*b.clip, clip) && !compiled.stacks.is_ready(clip.id)) {
         return b.pieces.clone();
     }

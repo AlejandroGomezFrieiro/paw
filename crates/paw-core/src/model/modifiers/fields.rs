@@ -121,15 +121,16 @@ impl Values {
         Ok(Self { fields, given: read })
     }
 
-    fn field(&self, name: &str) -> &Field {
-        self.fields.iter().find(|f| f.name == name).expect("a field of the kind's table")
+    /// How the field `name` takes a value, when the kind's table has it.
+    fn take(&self, name: &str) -> Option<Take> {
+        self.fields.iter().find(|f| f.name == name).map(|f| f.take)
     }
 
     /// The number `name`, or its default.
     pub(super) fn number(&self, name: &str) -> f64 {
-        match (self.given.get(name).and_then(Value::as_f64), self.field(name).take) {
+        match (self.given.get(name).and_then(Value::as_f64), self.take(name)) {
             (Some(n), _) => n,
-            (None, Take::Number { default, .. }) => default,
+            (None, Some(Take::Number { default, .. })) => default,
             (None, _) => 0.0,
         }
     }
@@ -141,18 +142,18 @@ impl Values {
 
     /// The word `name`, or its default.
     pub(super) fn word(&self, name: &str) -> &str {
-        match (self.given.get(name).and_then(Value::as_str), self.field(name).take) {
+        match (self.given.get(name).and_then(Value::as_str), self.take(name)) {
             (Some(word), _) => word,
-            (None, Take::Choice { default, .. }) => default,
+            (None, Some(Take::Choice { default, .. })) => default,
             (None, _) => "",
         }
     }
 
     /// The switch `name`, or its default.
     pub(super) fn switch(&self, name: &str) -> bool {
-        match (self.given.get(name).and_then(Value::as_bool), self.field(name).take) {
+        match (self.given.get(name).and_then(Value::as_bool), self.take(name)) {
             (Some(on), _) => on,
-            (None, Take::Switch { default }) => default,
+            (None, Some(Take::Switch { default })) => default,
             (None, _) => false,
         }
     }

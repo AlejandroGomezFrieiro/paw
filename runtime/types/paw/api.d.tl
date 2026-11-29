@@ -254,6 +254,7 @@ local record api
    nest_unique: function(clip: integer): integer
    note_off: function(part: integer, pitch?: integer)
    note_on: function(part: integer, pitch: integer, velocity?: number, attr?: types.NoteAttr)
+   notes_chords: function(starts: {number}, together: number): {{integer}}
    notes_quantize: function(columns: types.PlacedColumns, opts?: types.Meta): types.PlacedColumns
    notes_set: function(columns: types.NoteColumns)
    now: function(): number

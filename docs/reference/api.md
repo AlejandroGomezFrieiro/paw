@@ -1629,7 +1629,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.modifier_kinds
 
-- `paw.modifier_kinds.run_jobs(jobs, first)`: Run the jobs in their order, in the time that is left of `paw.opt.modifier_limit` in this turn (all of it when `first`; 0 is no limit). Gives what each one did, in the same order: a job that does not fit waits.
+- `paw.modifier_kinds.clock`: the same as `paw.api.real_ms`.
+- `paw.modifier_kinds.run_jobs(jobs, first)`: Run the jobs in their order, in the time that is left of `paw.opt.modifier_limit` in this turn (all of it when `first`; 0 is no limit). Gives what each one did, in the same order: a job that does not fit, or that the end of the time of the turn cuts short, waits.
 
 ## Module paw.modifiers
 
@@ -1729,6 +1730,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.notes
 
 - `paw.notes.arpeggiate(notes, opts)`: Play each chord (notes that start within `opts.together` beats of its first note) as a broken chord: a note each `opts.step` beats while the chord lasts, each `opts.gate` of a step long, in the order of `opts.mode`. A lone note stays as it is. The notes come back in order of start, then pitch.
+- `paw.notes.chords(notes, together)`: The chords of `notes`: the notes that start within `together` beats of the first note of a chord (1/16 when not given). Each chord is a list of places in `notes`, in order of start; notes that start together keep their order. `arpeggiate` finds its chords by this rule.
 - `paw.notes.humanize(notes, opts)`: Move the notes as a player would, by numbers from a seed: each start moves by up to `opts.time` beats either way, each velocity by up to `opts.velocity`, each length by up to the fraction `opts.length`. The same seed gives the same notes on each machine. The notes come back in order of start, then pitch. No start goes below 0.
 - `paw.notes.quantize(notes, opts)`: Snap the starts of the notes to a grid. `opts.strength` says how far a note moves, `opts.swing` moves every second grid line later, and `opts.lengths` snaps the lengths too. With `opts.within`, a note stays inside a clip of that length. No start goes below 0. The notes stay in their order.
 - `paw.notes.snap(start, opts)`: The start that `quantize` gives a note that starts at `start`, with the same options (`lengths` changes no start).
@@ -2997,6 +2999,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.nest_unique(clip)`: Make the block `clip` a subproject of its own, as one undo step: a copy of its subproject (parts, devices, lanes and clips) named `Ballad 2`, which the block and the stems of the same block then play. The other blocks keep the subproject. Returns the copy's id.
 - `paw.api.note_off(part, pitch)`
 - `paw.api.note_on(part, pitch, velocity, attr)`: Play a note on a part, with a MIDI 2.0 attribute if one is given.
+- `paw.api.notes_chords(starts, together)`: The chords of notes that start at `starts`, by the rule of the `arpeggiate` modifier: the notes that start within `together` beats of the first note of a chord. Each chord is a list of places in `starts`, from 1, in order of start.
 - `paw.api.notes_quantize(columns, opts)`: Quantize notes given as columns of `start` and `length`, by the rule of the `quantize` modifier: `opts` has its values (`grid`, `strength`, `swing`, `lengths`), `offset` (beats to add to a start to find its place on the grid) and `within` (the length of the clip that the notes stay inside). An `offset` column gives each note its own offset. Gives the new starts and lengths.
 - `paw.api.notes_set(columns)`: Many notes of many clips at once, as one edit, given as lists of the same length: `{ clip = { 4, 4, 7 }, place = { 1, 2, 1 }, start = { 0, 0.5, 2 } }`. Entry i is about the note at place `place[i]` of clip `clip[i]`, its place before the call. A list left out of `start`, `length`, `pitch` and `velocity` keeps that value of each note.
 - `paw.api.now()`: The schedule time in milliseconds since paw started: the time that timers, delays and throttles wait for. In a test that runs with `paw --clock manual`, it moves only when the test waits. To measure how long work takes, use `real_ms`.

@@ -17,6 +17,10 @@ local record M
   --- each one.
   kinds: registry.Registry<contracts.ModifierKind>
 
+  --- The clock that the time of a turn is counted on, in milliseconds
+  --- (`paw.api.real_ms`). A test gives its own.
+  clock: function(): number
+
   --- One job as the kernel gives it: the entry and its input notes.
   record Job
     kind: string
@@ -87,27 +91,38 @@ kinds.family(
   }
 )
 
---- Run one job in at most `ms` milliseconds.
-local function run(spec: contracts.ModifierKind, job: M.Job, ms: number): M.Done
+M.clock = api.real_ms
+
+--- Run one job in at most `ms` milliseconds (0: no limit). A job that
+--- `shared` cuts short, the rest of the time of the turn and not all of
+--- `paw.opt.modifier_limit`, did not run: it waits for the next turn. Its
+--- result never depends on what ran before it. Gives what it did and the
+--- milliseconds it took.
+local function run(spec: contracts.ModifierKind, job: M.Job, ms: number, shared: boolean): M.Done, number
   local function body(): types.ModifierColumns
     return spec.run(job.notes, job.params or {}, job.version or 1)
   end
+  local start = M.clock()
   local ok, notes = pcall(limit.within, ms, job.kind, body) as (boolean, types.ModifierColumns)
-  if not ok then
-    return {ran = true, error = (tostring(notes):gsub("^[^:]*:%d+: ", ""))}
+  local took = M.clock() - start
+  if not ok and shared and took >= ms then
+    return {ran = false}, took
+  elseif not ok then
+    return {ran = true, error = (tostring(notes):gsub("^[^:]*:%d+: ", ""))}, took
   elseif type(notes) ~= "table" then
-    return {ran = true, error = "`run` gave no notes"}
+    return {ran = true, error = "`run` gave no notes"}, took
   end
-  return {ran = true, notes = notes}
+  return {ran = true, notes = notes}, took
 end
 
 --- Run the jobs in their order, in the time that is left of
 --- `paw.opt.modifier_limit` in this turn (all of it when `first`; 0 is no
 --- limit). Gives what each one did, in the same order: a job that does not
---- fit waits.
+--- fit, or that the end of the time of the turn cuts short, waits.
 function M.run_jobs(jobs: {M.Job}, first: boolean): {M.Done}
+  local full = budget:get() > 0 and budget:get() or math.huge
   if first then
-    left = budget:get() > 0 and budget:get() or math.huge
+    left = full
   end
   local out: {M.Done} = {}
   for i, job in ipairs(jobs) do
@@ -117,9 +132,9 @@ function M.run_jobs(jobs: {M.Job}, first: boolean): {M.Done}
     elseif left <= 0 then
       out[i] = {ran = false}
     else
-      local start = api.real_ms()
-      out[i] = run(spec, job, left == math.huge and 0 or left)
-      left = left - (api.real_ms() - start)
+      local took: number
+      out[i], took = run(spec, job, left == math.huge and 0 or left, left < full)
+      left = left - took
     end
   end
   return out

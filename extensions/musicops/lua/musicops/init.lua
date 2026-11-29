@@ -74,28 +74,13 @@ end
 --- the first note of the group (default 1/16 beat). Each group is a list of
 --- copies in the order of `notes`'s starts; `groups[i].start` is its first start.
 function M.chords(notes, tolerance)
-  tolerance = tolerance or 1 / 16
-  local list = {}
-  for i, n in ipairs(notes) do
-    list[i] = copy(n)
-    list[i]._order = i
-  end
-  table.sort(list, function(a, b)
-    if math.abs(a.start - b.start) > EPS then return a.start < b.start end
-    return a._order < b._order
-  end)
-  local groups, current = {}, nil
-  for _, n in ipairs(list) do
-    if not current or n.start - current.start > tolerance + EPS then
-      current = { start = n.start }
-      groups[#groups + 1] = current
+  local groups = {}
+  for g, places in ipairs(paw.notes.chords(notes, tolerance)) do
+    local group = { start = notes[places[1]].start }
+    for i, at in ipairs(places) do
+      group[i] = copy(notes[at])
     end
-    current[#current + 1] = n
-  end
-  for _, g in ipairs(groups) do
-    for _, n in ipairs(g) do
-      n._order = nil
-    end
+    groups[g] = group
   end
   return groups
 end
@@ -143,10 +128,10 @@ end
 --- `timing` beats either way (default 0.02), each velocity by up to
 --- `velocity` (default 8), and with `length` each length by up to that
 --- fraction (default 0). The same `seed` (default 1) gives the same result.
+--- The rule is the core's `humanize` modifier (`paw.notes.humanize`), so a
+--- key of musicops and a modifier of a clip move a note alike.
 function M.humanize(notes, opts)
   opts = opts or {}
-  -- The rule is the core's `humanize` modifier (`paw.notes.humanize`), so
-  -- that a key of musicops and a modifier of a clip move a note alike.
   return finish(paw.notes.humanize(sorted(notes), {
     time = opts.timing or 0.02,
     velocity = opts.velocity or 8,
@@ -270,10 +255,10 @@ end
 --- 0.25) for as long as the chord lasts, each `gate` of a step long (default
 --- 1). `mode` is "up" (the default), "down", "updown" (up, then down without
 --- repeating the top and bottom) or "played" (in the order the notes of the
---- chord began, as they were played). A lone note stays as it is.
+--- chord began, as they were played). A lone note stays as it is. The rule
+--- is the core's `arpeggiate` modifier (`paw.notes.arpeggiate`).
 function M.arpeggiate(notes, opts)
   opts = opts or {}
-  -- The rule is the core's `arpeggiate` modifier (`paw.notes.arpeggiate`).
   local out = paw.notes.arpeggiate(notes, {
     step = opts.step or 0.25,
     gate = opts.gate or 1,

@@ -2321,7 +2321,7 @@ local record types
 
   --- What a render wrote (`render.rs`): `gain` in dB, `loudness` in LUFS,
   --- `elapsed` and `processing` in milliseconds; `left_out` names devices
-  --- that stopped during it.
+  --- that stopped during it, and modifiers that it played unchanged.
   record RenderResult
     path: string
     frames: integer

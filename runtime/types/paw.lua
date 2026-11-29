@@ -6777,10 +6777,12 @@ function paw.mixer_rows.to_kind(dir, n) end
 ---@param n any
 function paw.mixer_rows.to_kind_end(n) end
 
+paw.modifier_kinds.clock = paw.api.real_ms
+
 --- Run the jobs in their order, in the time that is left of
 --- `paw.opt.modifier_limit` in this turn (all of it when `first`; 0 is no
 --- limit). Gives what each one did, in the same order: a job that does not
---- fit waits.
+--- fit, or that the end of the time of the turn cuts short, waits.
 ---@param jobs any
 ---@param first any
 function paw.modifier_kinds.run_jobs(jobs, first) end
@@ -7295,6 +7297,14 @@ function paw.nest.write(folder) end
 ---@param notes any
 ---@param opts any
 function paw.notes.arpeggiate(notes, opts) end
+
+--- The chords of `notes`: the notes that start within `together` beats of
+--- the first note of a chord (1/16 when not given). Each chord is a list
+--- of places in `notes`, in order of start; notes that start together keep
+--- their order. `arpeggiate` finds its chords by this rule.
+---@param notes any
+---@param together any
+function paw.notes.chords(notes, together) end
 
 --- Move the notes as a player would, by numbers from a seed: each start
 --- moves by up to `opts.time` beats either way, each velocity by up to
@@ -12432,6 +12442,14 @@ function paw.api.note_off(part, pitch) end
 ---@param velocity number?
 ---@param attr any
 function paw.api.note_on(part, pitch, velocity, attr) end
+
+--- The chords of notes that start at `starts`, by the rule of the
+--- `arpeggiate` modifier: the notes that start within `together`
+--- beats of the first note of a chord. Each chord is a list of places
+--- in `starts`, from 1, in order of start.
+---@param starts number[]
+---@param together number
+function paw.api.notes_chords(starts, together) end
 
 --- Quantize notes given as columns of `start` and `length`, by the
 --- rule of the `quantize` modifier: `opts` has its values (`grid`,

@@ -6,7 +6,7 @@ use mlua::{Lua, Table, Value as LuaValue};
 use serde_json::Value;
 
 use super::{LuaResult, Shared, from_lua, to_lua};
-use crate::model::modifiers::{Builtin, Columns, ModImpl, ModKind, Modifier, Placed, QuantizeOptions, quantize, run};
+use crate::model::modifiers::{Builtin, Columns, ModImpl, ModKind, Modifier, Placed, QuantizeOptions, chords, quantize, run};
 
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
     define! { lua, api, shared;
@@ -83,6 +83,16 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let placed: Placed = from_lua(lua, columns)?;
             let opts: QuantizeOptions = if opts.is_nil() { QuantizeOptions::default() } else { from_lua(lua, opts)? };
             to_lua(lua, &quantize(&placed, opts).map_err(anyhow::Error::from).lua()?)
+        }
+        // The chords of notes that start at `starts`, by the rule of the
+        // `arpeggiate` modifier: the notes that start within `together`
+        // beats of the first note of a chord. Each chord is a list of places
+        // in `starts`, from 1, in order of start.
+        // @type function(starts: {number}, together: number): {{integer}}
+        fn notes_chords(lua, _sh, (starts, together) => (Vec<f64>, f64)) {
+            let places: Vec<Vec<usize>> =
+                chords(&starts, together).into_iter().map(|chord| chord.into_iter().map(|i| i + 1).collect()).collect();
+            to_lua(lua, &places)
         }
         // Check a stream type `{ base, props }` against its stream kind. The
         // error names a property that the kind does not take.

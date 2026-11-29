@@ -104,6 +104,8 @@ impl Session {
                 &mut Vec::new(),
             );
         }
+        let unchanged = self.unchanged(&project, &map);
+        self.doc.warnings.extend(unchanged);
         super::settle_plugins(&mut engine, &live);
         handle.send_while(Msg::Seek(opts.start), &mut engine);
         handle.send_while(Msg::Play, &mut engine);

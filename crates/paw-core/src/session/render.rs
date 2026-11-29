@@ -60,6 +60,8 @@ struct BuiltEngine {
     latency: usize,
     mapper_states: std::collections::HashMap<Id, Vec<bool>>,
     mapper_devices: std::collections::HashMap<Id, paw_engine::DeviceSlot>,
+    /// The modifiers that the render plays unchanged, as messages.
+    unchanged: Vec<String>,
 }
 
 /// The point in the signal where a render listens (`tap=`). Each point
@@ -398,6 +400,9 @@ pub(crate) struct Job {
     stops: Vec<Stop>,
     asks: std::sync::mpsc::Receiver<usize>,
     answers: std::sync::mpsc::Sender<()>,
+    /// The modifiers that the render plays unchanged, as messages: they go
+    /// with what it left out.
+    unchanged: Vec<String>,
     /// The stop being given, while the plugin gets ready.
     settling: Option<(Id, Settle)>,
     settle: Duration,
@@ -493,7 +498,8 @@ impl Session {
             .expect("a render's thread is joined once")
             .join()
             .unwrap_or_else(|_| Err(anyhow!("the render stopped unexpectedly")));
-        let left_out = self.render_left_out(job.live.take());
+        let mut left_out = std::mem::take(&mut job.unchanged);
+        left_out.extend(self.render_left_out(job.live.take()));
         result.map(|info| with_left_out(info, left_out))
     }
 
@@ -561,7 +567,7 @@ impl Session {
 
         let mut built = self.build_render_engine(project, sample_rate, opts)?;
         let stops = self.start_render_engine(&mut built, project, opts, sample_rate);
-        let BuiltEngine { engine, handle, live, latency, .. } = built;
+        let BuiltEngine { engine, handle, live, latency, unchanged, .. } = built;
         // A plugin that loads in the background (a model) is given time
         // to be ready before the first frame.
         let settle = Duration::from_secs_f64(opts.settle.clamp(0.0, 600.0));
@@ -623,6 +629,7 @@ impl Session {
             stops,
             asks,
             answers,
+            unchanged,
             settling: None,
             settle,
         });
@@ -748,7 +755,9 @@ impl Session {
             &mut send,
             &mut Vec::new(),
         );
+        let unchanged = self.unchanged(project, &mapper);
         Ok(BuiltEngine {
+            unchanged,
             latency: mapper.latency as usize,
             mapper_states: mapper.state_main.clone(),
             mapper_devices: mapper.devices.clone(),
@@ -885,7 +894,8 @@ impl Session {
                 .unwrap_or_else(|_| Err(anyhow!("the render stopped unexpectedly"))),
             None => Err(anyhow!("the render stopped unexpectedly")),
         };
-        let left_out = self.render_left_out(job.live.take());
+        let mut left_out = std::mem::take(&mut job.unchanged);
+        left_out.extend(self.render_left_out(job.live.take()));
         let event = match result {
             Ok(info) => E::RenderDone(with_left_out(info, left_out)),
             Err(_) if job.progress.cancelled() => {

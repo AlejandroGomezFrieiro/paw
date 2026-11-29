@@ -290,7 +290,6 @@ function M.render(path: string, opts?: Options): types.RenderResult
   end
   events.emit(M.before, {path = path, opts = kopts})
   local info = api.render(path, kopts)
-  -- What the render had to leave out (a plugin that stopped answering).
   for _, why in ipairs(info.left_out or {}) do
     paw.notify(why, "warn")
   end

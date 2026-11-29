@@ -231,6 +231,7 @@ A value outside its range, or a name that the kind doesn't have, is refused with
 - An entry that is off changes nothing, and it stays in the stack.
 - An entry of a kind of an extension runs a moment after you change the stack. Until then, the clip plays its notes as they are.
 - An entry of a kind that no loaded extension defines lets the notes through as they are, and paw says so in a message. It plays again when you load the extension.
+- `:export` plays these entries unchanged too, and says how many: `the render plays 1 modifier unchanged: it has not run yet`.
 
 The commands work on the clip under the cursor, and each one is one undo step that says what it did:
 

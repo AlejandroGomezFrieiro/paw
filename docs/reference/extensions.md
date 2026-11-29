@@ -484,7 +484,7 @@ paw.kinds.define("modifier", "octaver", {
 
 In Teal, the spec is a `paw.contracts.ModifierKind`, and `run` takes and gives `paw.contracts.ModifierNotes`, with the values of the entry as `paw.contracts.ModifierValues`.
 
-paw runs the entries of these kinds after each change, at the end of the key or the command, and keeps each result. A copy with the same notes and the same stack uses the same result. The functions of one key share `paw.opt.modifier_limit` milliseconds (50 by default, 0 for no limit). An entry that doesn't fit in that time runs after the next key, or a moment later. A function that runs past the time, gives an error or gives no notes lets the notes through, and paw says why in a message.
+paw runs the entries of these kinds after each change, at the end of the key or the command, and keeps each result. A copy with the same notes and the same stack uses the same result. The functions of one key share `paw.opt.modifier_limit` milliseconds (50 by default, 0 for no limit). An entry that doesn't fit in that time runs after the next key, or a moment later. So does an entry that the end of that time stops: it runs again with all of the time, and its result never depends on the entries that ran before it. A function that runs past all of the time, gives an error or gives no notes lets the notes through, and paw says why in a message.
 
 A built-in kind (`transpose`, `quantize` and the others of the table) is not defined again. When paw unloads the extension, its kinds go, and their entries let the notes through until the extension is loaded again. The stack keeps each entry, so the project opens, plays and saves the same bytes without the extension.
 

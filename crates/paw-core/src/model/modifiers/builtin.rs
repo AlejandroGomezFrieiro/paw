@@ -613,21 +613,31 @@ fn humanize(mut notes: Vec<Note>, time: f64, velocity: f64, length: f64, seed: f
     notes
 }
 
+/// The chords of notes that start at `starts`: each a list of places in
+/// `starts`, in order of start (notes that start together keep their
+/// order). A chord is the notes that start within `together` beats of its
+/// first note. `arpeggiate` and `paw.notes.chords` group notes by it.
+pub fn chords(starts: &[f64], together: f64) -> Vec<Vec<usize>> {
+    let mut order: Vec<usize> = (0..starts.len()).collect();
+    order.sort_by(|&a, &b| starts[a].total_cmp(&starts[b]));
+    let mut chords: Vec<Vec<usize>> = Vec::new();
+    for i in order {
+        match chords.last_mut() {
+            Some(chord) if starts[i] - starts[chord[0]] <= together + EPS => chord.push(i),
+            _ => chords.push(vec![i]),
+        }
+    }
+    chords
+}
+
 /// Each chord (notes that start within `together` beats of its first
 /// note) as a broken chord: a note each `step` beats while the chord
 /// lasts, each `gate` of a step long. A lone note stays.
 fn arpeggiate(notes: &[Note], step: f64, gate: f64, mode: ArpMode, together: f64) -> Vec<Note> {
-    let mut list: Vec<&Note> = notes.iter().collect();
-    list.sort_by(|a, b| a.start.total_cmp(&b.start));
-    let mut chords: Vec<Vec<&Note>> = Vec::new();
-    for n in list {
-        match chords.last_mut() {
-            Some(chord) if n.start - chord[0].start <= together + EPS => chord.push(n),
-            _ => chords.push(vec![n]),
-        }
-    }
+    let starts: Vec<f64> = notes.iter().map(|n| n.start).collect();
     let mut out = Vec::with_capacity(notes.len());
-    for chord in chords {
+    for places in chords(&starts, together) {
+        let chord: Vec<&Note> = places.iter().map(|&i| &notes[i]).collect();
         if chord.len() < 2 {
             out.push(chord[0].clone());
             continue;

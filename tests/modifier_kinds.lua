@@ -89,28 +89,92 @@ test("a kind of paw is not defined again, and a kind with no run is refused", fu
   T.fails(function() paw.kinds.define("modifier", "nothing", {}) end, "give `run`", "no run")
 end)
 
-test("the jobs of a turn share paw.opt.modifier_limit: a job that does not fit runs in the next turn", function()
-  paw.opt.modifier_limit = 20
-  extension(
-    "slow",
-    [[
-paw.kinds.define("modifier", "slow.spin", { run = function(notes) while true do end end })
+--- True when a message of paw holds `text`.
+local function said(text)
+  for _, m in ipairs(paw.ui.messages) do
+    if m.text:find(text, 1, true) then return true end
+  end
+  return false
+end
+
+test(
+  "the jobs of a turn share paw.opt.modifier_limit: a job that the turn cuts short runs again in the next",
+  function()
+    paw.opt.modifier_limit = 50
+    local turn = { now = 0, cut = 0, marks = 0 }
+    rawset(_G, "slow_turn", turn)
+    local clock = paw.modifier_kinds.clock
+    paw.modifier_kinds.clock = function() return turn.now end
+    T.after(function()
+      paw.modifier_kinds.clock = clock
+      rawset(_G, "slow_turn", nil)
+    end)
+    extension(
+      "slow",
+      [[
+paw.kinds.define("modifier", "slow.hog", { run = function(notes)
+  slow_turn.now = slow_turn.now + 30
+  return notes
+end })
+paw.kinds.define("modifier", "slow.cut", { run = function(notes)
+  slow_turn.now = slow_turn.now + 30
+  slow_turn.cut = slow_turn.cut + 1
+  if slow_turn.cut == 1 then error("slow.cut ran for more than 0.02 s without returning, and was stopped") end
+  return notes
+end })
 paw.kinds.define("modifier", "slow.mark", { run = function(notes)
-  slow_marks = (slow_marks or 0) + 1
+  slow_turn.marks = slow_turn.marks + 1
   return notes
 end })
 ]]
-  )
-  T.after(function() rawset(_G, "slow_marks", nil) end)
-  local t = riff()
-  local second = t:add_clip({ name = "next", start = 8, length = 4, notes = { { pitch = 67, start = 0, length = 1 } } })
-  api.clip_set(api.clip_list(t.id)[1].id, { modifiers = { { kind = "slow.spin" } } })
-  api.clip_set(second.id, { modifiers = { { kind = "slow.mark" } } })
+    )
+    local t = riff()
+    local first = api.clip_list(t.id)[1]
+    local cut = t:add_clip({ name = "cut", start = 8, length = 4, notes = { { pitch = 67, start = 0, length = 1 } } })
+    local mark =
+      t:add_clip({ name = "mark", start = 16, length = 4, notes = { { pitch = 69, start = 0, length = 1 } } })
+    api.clip_set(first.id, { modifiers = { { kind = "slow.hog" } } })
+    api.clip_set(cut.id, { modifiers = { { kind = "slow.cut" } } })
+    api.clip_set(mark.id, { modifiers = { { kind = "slow.mark" } } })
+    api.step()
+    eq(
+      api.modifier_jobs(),
+      { waiting = 2, stale = 2 },
+      "the hog left 20 ms: the cut job ran out of them, and the mark had none"
+    )
+    eq({ turn.cut, turn.marks }, { 1, 0 }, "the cut job ran once, the mark did not")
+    eq(said("slow.cut"), false, "a job that the turn cut short is not a failure")
+    T.settle()
+    eq(api.modifier_jobs(), { waiting = 0, stale = 0 }, "the next turn runs both")
+    eq({ turn.cut, turn.marks }, { 2, 1 }, "the cut job ran again with all of the limit")
+    eq(said("slow.cut"), false, "and nothing failed")
+  end
+)
+
+test(":export says how many modifiers it plays unchanged: one that has not run yet, one with no extension", function()
+  extension("octaves", OCTAVER, "init.tl")
+  riff()
+  local run_jobs = paw.modifier_kinds.run_jobs
+  T.after(function() paw.modifier_kinds.run_jobs = run_jobs end)
+  paw.modifier_kinds.run_jobs = function(jobs)
+    local out = {}
+    for i in ipairs(jobs) do
+      out[i] = { ran = false }
+    end
+    return out
+  end
+  local mix = T.scratch .. "/modifier-kinds/mix.wav"
+  keys(":clip.stack add octaver<CR>")
   api.step()
-  eq(api.modifier_jobs(), { waiting = 1, stale = 1 }, "the spin took the time of the turn, and the mark waits")
-  eq(rawget(_G, "slow_marks"), nil, "the mark did not run")
+  keys(":export " .. mix .. " wait=true<CR>")
+  api.step()
+  eq(said("the render plays 1 modifier unchanged: it has not run yet"), true, "the job waits")
+  paw.modifier_kinds.run_jobs = run_jobs
   T.settle()
-  eq({ api.modifier_jobs().waiting, rawget(_G, "slow_marks") }, { 0, 1 }, "the next turn runs it")
+  keys(":ext.unload octaves<CR>")
+  keys(":export " .. T.scratch .. "/modifier-kinds/again.wav wait=true<CR>")
+  T.settle()
+  eq(said("the render plays 1 modifier unchanged: no loaded extension defines its kind"), true, "no extension")
 end)
 
 test("a stack keeps its kind of an extension that unloads, and the project saves the same bytes", function()

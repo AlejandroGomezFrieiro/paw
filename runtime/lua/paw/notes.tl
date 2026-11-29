@@ -146,6 +146,18 @@ function M.humanize(notes: {types.Note}, opts?: M.HumanizeOptions): {types.Note}
   return run("humanize", notes, {time = o.time, velocity = o.velocity, length = o.length, seed = o.seed})
 end
 
+--- The chords of `notes`: the notes that start within `together` beats of
+--- the first note of a chord (1/16 when not given). Each chord is a list
+--- of places in `notes`, in order of start; notes that start together keep
+--- their order. `arpeggiate` finds its chords by this rule.
+function M.chords(notes: {types.Note}, together?: number): {{integer}}
+  local starts: {number} = {}
+  for i, note in ipairs(notes) do
+    starts[i] = note.start
+  end
+  return api.notes_chords(starts, together or 1 / 16)
+end
+
 --- Play each chord (notes that start within `opts.together` beats of its
 --- first note) as a broken chord: a note each `opts.step` beats while the chord
 --- lasts, each `opts.gate` of a step long, in the order of `opts.mode`. A

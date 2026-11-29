@@ -194,8 +194,6 @@ impl<'a> Reactor<'a> {
         // a. The sync: the engine gets the edits, automation is written,
         // files are read ahead, the media is looked after.
         self.shared.session.borrow_mut().push_edits();
-        // b. The jobs of extensions that the sync collects run here, with
-        // no borrow of the session.
         self.run_modifier_jobs();
         // c to e. In Lua: deliver the events, the edit hooks, the scenes
         // and the state of the connections.
