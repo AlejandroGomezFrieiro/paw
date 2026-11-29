@@ -517,6 +517,7 @@ test("tutor: every key in docs/reference/keys.md is a key paw has", function()
   for _, mode in ipairs({ "n", "x", "o", "i" }) do
     for _, view in ipairs({
       "arrange",
+      "arrange.take",
       "pianoroll",
       "pianoroll.complete",
       "mixer",

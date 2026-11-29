@@ -36,6 +36,8 @@ pub(super) struct Source<'a> {
     controls: &'a [Control],
     length: f64,
     repeat: Option<(f64, f64)>,
+    /// Notes play to their end past `length` (`Clip::whole_notes`).
+    whole_notes: bool,
 }
 
 type Run = Arc<Vec<Note>>;
@@ -48,6 +50,7 @@ impl<'a> Source<'a> {
             controls,
             length: clip.length,
             repeat: clip.repeat(),
+            whole_notes: clip.whole_notes,
         }
     }
 
@@ -60,6 +63,7 @@ impl<'a> Source<'a> {
         }
         self.length.to_bits().hash(&mut hash);
         self.repeat.map(|(a, b)| (a.to_bits(), b.to_bits())).hash(&mut hash);
+        self.whole_notes.hash(&mut hash);
         self.controls.len().hash(&mut hash);
         for c in self.controls {
             (c.start.to_bits(), c.value.to_bits(), c.key).hash(&mut hash);
@@ -85,7 +89,11 @@ impl<'a> Source<'a> {
                 set.push_event(origin + control.start, control.event(0));
             }
             for note in self.notes().filter(|n| n.start >= 0.0 && n.start < length) {
-                let end = (note.start + note.length).min(length);
+                let end = if self.whole_notes {
+                    note.start + note.length
+                } else {
+                    (note.start + note.length).min(length)
+                };
                 let vel = note.velocity.unit();
                 let (start, end) = (origin + note.start, origin + end);
                 set.push_note_attr(start, end, note.pitch, vel, attr_of(note));
@@ -145,12 +153,14 @@ struct Entry {
     controls: Vec<Control>,
     length: f64,
     repeat: Option<(f64, f64)>,
+    whole_notes: bool,
     events: Arc<[MidiEv]>,
 }
 
 impl Entry {
     fn is(&self, s: &Source) -> bool {
         self.length.to_bits() == s.length.to_bits()
+            && self.whole_notes == s.whole_notes
             && self.repeat.map(|(a, b)| (a.to_bits(), b.to_bits()))
                 == s.repeat.map(|(a, b)| (a.to_bits(), b.to_bits()))
             && self.runs.len() == s.runs.len()
@@ -177,6 +187,7 @@ impl Compiled {
                 controls: source.controls.to_vec(),
                 length: source.length,
                 repeat: source.repeat,
+                whole_notes: source.whole_notes,
                 events: events.clone(),
             },
         );

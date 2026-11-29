@@ -723,6 +723,8 @@ local record types
     take: integer
     timebase: Timebase
     warp: {WarpMarker}
+    --- A MIDI clip that plays its notes whole, past its end.
+    whole_notes: boolean
   end
 
   --- What `paw.api.clip_set` changes in a clip: each field as `clip_get`
@@ -773,6 +775,9 @@ local record types
     timebase: Timebase
     --- The markers of an audio clip; the `beat` of each is not read.
     warp: {WarpMarker}
+    --- A MIDI clip plays each note that starts in it to its end, also
+    --- past the end of the clip.
+    whole_notes: boolean
   end
 
   --- A row of a part that holds clips of one kind, in takes.
@@ -1344,6 +1349,7 @@ local record types
     source_tempo: number
     warp: {WarpMarker}
     formants: boolean
+    whole_notes: boolean
     loop: boolean
     loop_length: number
     loop_start: number
@@ -1958,6 +1964,7 @@ local record types
     loop: boolean
     loop_length: number
     loop_start: number
+    whole_notes: boolean
     meta: Meta
     source: string
     origin: string

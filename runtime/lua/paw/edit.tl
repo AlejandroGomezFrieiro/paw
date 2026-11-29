@@ -158,7 +158,9 @@ local function piece(c: types.Clip, notes: {types.Note}, from: number, to: numbe
   if b - a <= EPS then
     return nil
   end
-  local snap: ClipSnapshot = {name = c.name, start = a, length = b - a, kind = c.kind, muted = c.muted}
+  local snap: ClipSnapshot = {
+    name = c.name, start = a, length = b - a, kind = c.kind, muted = c.muted, whole_notes = c.whole_notes or nil
+  }
   -- It plays as the clip does: stretched, shifted, looped from where it begins.
   local moved = paw.stretch.carry(c, snap, a - c.start)
   -- What extensions keep with a clip describes the whole of it, so it goes
@@ -193,7 +195,11 @@ local function piece(c: types.Clip, notes: {types.Note}, from: number, to: numbe
       local start = c.start + n.start
       if start >= a - EPS and start < b - EPS then
         snap.notes[#snap.notes + 1] = with(
-          n, {start = (start - a) as Value, length = math.min(n.length, b - start) as Value}
+          n,
+          {
+            start = (start - a) as Value,
+            length = (c.whole_notes and n.length or math.min(n.length, b - start)) as Value,
+          }
         )
       end
     end

@@ -149,6 +149,7 @@ local record Arrange is contracts.ArrangeView
   seen_index: integer
   seen_fit: integer
   seen_lane: integer
+  seen_take: integer
   seen_beat: number
   seen_jump: integer
   meter: function(buf: Buf, x: integer, y: integer, width: integer, peak: number, hold?: number)
@@ -173,7 +174,9 @@ local record Arrange is contracts.ArrangeView
     self: Arrange, parts: {integer}, th: integer, ruler_rows: integer, room: integer, cursor_index: integer
   ): {Row}, integer
   draw_lane_row: function(self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine})
-  draw_column: function(self: Arrange, column: Buf, L: Layout, cursor_part: integer, cursor_lane: integer)
+  draw_column: function(
+    self: Arrange, column: Buf, L: Layout, cursor_part: integer, cursor_lane: integer, cursor_take: integer
+  )
   draw_tempo_row: function(self: Arrange, headers: Buf, timeline: Buf, y: integer, lines: {GridLine})
   draw_take_row: function(self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine}): {Span}, {Span}
   current_axis: function(self: Arrange): Axis
@@ -197,6 +200,7 @@ view.window_state = {
   "seen_index",
   "seen_fit",
   "seen_lane",
+  "seen_take",
   "seen_beat",
   "seen_jump",
   "geometry",
@@ -341,17 +345,19 @@ function view:rows_with_lanes(
     end
     return out, y, true
   end
+  local lane, take = paw.cursor.lane_id(), paw.cursor.take()
   local function shows_cursor(rows: {Row}): boolean
-    local lane = paw.cursor.lane_id()
     for _, row in ipairs(rows) do
-      if row.index == cursor_index and ((row.kind == "part" and not lane) or (row.lane and row.lane.id == lane)) then
+      local here = (row.kind == "part" and not lane and not take)
+        or (row.lane and row.lane.id == lane)
+        or (row.kind == "take" and row.take == take)
+      if row.index == cursor_index and here then
         return true
       end
     end
     return false
   end
-  local lane = paw.cursor.lane_id()
-  if cursor_index ~= self.seen_index or lane ~= self.seen_lane then
+  if cursor_index ~= self.seen_index or lane ~= self.seen_lane or take ~= self.seen_take then
     if cursor_index < self.top then
       self.top = cursor_index
     end
@@ -359,7 +365,7 @@ function view:rows_with_lanes(
       self.top = self.top + 1
     end
   end
-  self.seen_index, self.seen_lane, self.seen_fit = cursor_index, lane, nil
+  self.seen_index, self.seen_lane, self.seen_take, self.seen_fit = cursor_index, lane, take, nil
   self.top = math.floor(util.clamp(self.top, 1, math.max(1, #parts)))
   -- No room left empty below while parts above are scrolled away.
   while self.top > 1 do
@@ -1130,26 +1136,33 @@ function view:draw_lane_row(headers: Buf, timeline: Buf, row: Row, lines: {GridL
   timeline:fill(x, y + 1, cw, lh - 1, nil, "CursorTail")
 end
 
+--- The key of a row among the lines that `j` and `k` count: its part,
+--- and its automation lane or its take.
+local function line_key(part: integer, lane: integer, take: integer): string
+  return part .. ":" .. (lane and tostring(lane) or "") .. ":" .. (take and tostring(take) or "")
+end
+
 --- Where each row is among the lines that the counts of `j` and `k` go
---- over, and the cursor's: rows of parts, and the lane rows too in normal
---- mode while lanes are open (paw/cursor.tl `move_part`). A take lane and,
---- in other modes, a lane row is on no line.
-local function counted_lines(L: Layout, cursor_part: integer, cursor_lane: integer): {Row: integer}, integer
+--- over, and the cursor's: rows of parts, and the take and automation lane
+--- rows too in normal mode while they show (paw/cursor.tl `move_part`). In
+--- other modes, a lane row is on no line.
+local function counted_lines(
+  L: Layout, cursor_part: integer, cursor_lane: integer, cursor_take: integer
+): {Row: integer}, integer
   local line_of: {Row: integer} = {}
   local at: integer
   if paw.lanes.any_open() and paw.keymap.mode == "n" then
     local lines = paw.lanes.lines()
     local index: {string: integer} = {}
     for i, l in ipairs(lines) do
-      index[l.part .. ":" .. (l.lane and tostring(l.lane) or "")] = i
+      index[line_key(l.part, l.lane, l.take)] = i
     end
     for _, row in ipairs(L.rows) do
-      if row.kind == "part" or row.kind == "lane" then
-        line_of[row] = index[row.id .. ":" .. (row.lane and tostring(row.lane.id) or "")]
+      if row.kind == "part" or row.kind == "lane" or row.kind == "take" then
+        line_of[row] = index[line_key(row.id, row.lane and row.lane.id, row.kind == "take" and row.take or nil)]
       end
     end
-    at = cursor_part == 0 and #lines + 1
-      or index[tostring(cursor_part) .. ":" .. (cursor_lane and tostring(cursor_lane) or "")]
+    at = cursor_part == 0 and #lines + 1 or index[line_key(cursor_part, cursor_lane, cursor_take)]
   else
     for _, row in ipairs(L.rows) do
       if row.kind == "part" then
@@ -1162,12 +1175,16 @@ local function counted_lines(L: Layout, cursor_part: integer, cursor_lane: integ
 end
 
 --- The part column (paw/partcolumn.tl) on each line of each row shown.
-function view:draw_column(column: Buf, L: Layout, cursor_part: integer, cursor_lane: integer)
-  local line_of, at = counted_lines(L, cursor_part, cursor_lane)
+function view:draw_column(column: Buf, L: Layout, cursor_part: integer, cursor_lane: integer, cursor_take: integer)
+  local line_of, at = counted_lines(L, cursor_part, cursor_lane, cursor_take)
   for _, row in ipairs(L.rows) do
     local line = line_of[row]
     local on = row.id == cursor_part
-      and (row.kind == "part" and not cursor_lane or row.kind == "lane" and row.lane.id == cursor_lane)
+      and (
+        row.kind == "part" and not cursor_lane and not cursor_take
+        or row.kind == "lane" and row.lane.id == cursor_lane
+        or row.kind == "take" and row.take == cursor_take
+      )
     for k = 0, row.h - 1 do
       paw.partcolumn.draw(
         column,
@@ -1267,7 +1284,7 @@ ruler_marks.namespace(
     styles = {selection = "Visual"},
     source = function(ctx: contracts.RulerContext): {contracts.RulerMark}
       local selection = paw.keymap.selection()
-      if not selection or selection.kind == "line" or paw.cursor.lane_id() then
+      if not selection or selection.kind == "line" or paw.cursor.lane_id() or paw.cursor.take() then
         return {}
       end
       return {
@@ -1484,11 +1501,15 @@ function view:set_time_axis(left: number, zoom: number, _?: contracts.RenderCont
   end
 end
 
---- On an automation lane row the lane's own keys come first. On a part's
---- row the keys of its head come first (paw/heads.tl).
+--- On an automation lane row the lane's own keys come first, and on a
+--- take lane row the take's. On a part's row the keys of its head come
+--- first (paw/heads.tl).
 function view:subscope(): string | {string}
   if paw.cursor.lane_id() then
     return "arrange.lane"
+  end
+  if paw.cursor.take() then
+    return "arrange.take"
   end
   local part = paw.cursor.part_id()
   return part and heads.scope(part) or nil
@@ -1543,6 +1564,7 @@ local record Frame
   lines: {GridLine}
   cursor_part: integer
   cursor_lane: integer
+  cursor_take: integer
   --- The cursor's beat in this window's time, or nil when the current
   --- window is elsewhere in the song (`paw.scope.cursor_beat`).
   cursor_beat: number
@@ -1746,6 +1768,21 @@ local function cursor_cell(self: Arrange, F: Frame, y: integer, h: integer)
   end
 end
 
+--- The cursor on the take lane row it is on: its header lit, the
+--- stretch of time selected on it, and the cursor cell.
+local function take_row_cursor(self: Arrange, F: Frame, row: Row)
+  F.headers:fill(1, row.y, F.headers.width - 1, 1, nil, "PartHeaderSel")
+  local selection = paw.keymap.selection()
+  if selection and selection.kind ~= "line" and selection.c0 then
+    local x0 = math.max(0, F.ax:x_of(selection.c0))
+    local x1 = math.min(F.L.tw, F.ax:x_of(selection.c1))
+    if x1 > x0 then
+      F.lanes:fill(x0, row.y, x1 - x0, row.h, nil, "Visual")
+    end
+  end
+  cursor_cell(self, F, row.y, row.h)
+end
+
 --- The line that closes the parts of a subproject shown under its
 --- return row (`row.id`): `end of ⧉Bridge` in the headers, and under each
 --- block of the row a dotted line between its edges; blank outside them.
@@ -1927,6 +1964,9 @@ local function draw_rows(self: Arrange, F: Frame)
     end
     if row.kind == "take" then
       F.names_of[row], F.covered[row] = self:draw_take_row(F.headers, F.lanes, row, F.lines)
+      if row.id == F.cursor_part and row.take == F.cursor_take then
+        take_row_cursor(self, F, row)
+      end
     end
     if row.kind == "end" then
       draw_closing_line(F, row)
@@ -1938,7 +1978,7 @@ local function draw_rows(self: Arrange, F: Frame)
       local selected = row.id == F.cursor_part
       local automation = api.lane_list(row.id)
       local hue = draw.part_hue(part, row.index)
-      local on_part = selected and not F.cursor_lane
+      local on_part = selected and not F.cursor_lane and not F.cursor_take
       add_hits(
         self,
         heads.draw(
@@ -1983,7 +2023,7 @@ end
 --- The selection of visual mode: whole parts, or a stretch of time on some.
 local function draw_selection(F: Frame)
   local selection = paw.keymap.selection()
-  if not selection or F.cursor_lane then
+  if not selection or F.cursor_lane or F.cursor_take then
     return
   end
   local L = F.L
@@ -2387,6 +2427,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
     spans = spans,
     cursor_part = paw.cursor.part_id(),
     cursor_lane = paw.cursor.lane_id(),
+    cursor_take = paw.cursor.take(),
     cursor_beat = paw.scope.cursor_beat(ctx.win),
   }
   follow(self, F, ctx.follower)
@@ -2425,7 +2466,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   draw_ruler(self, F)
   draw_rows(self, F)
   if column then
-    self:draw_column(column, L, F.cursor_part, F.cursor_lane)
+    self:draw_column(column, L, F.cursor_part, F.cursor_lane, F.cursor_take)
   end
   draw_selection(F)
   draw_scope_edges(F, scope_from, scope_to)

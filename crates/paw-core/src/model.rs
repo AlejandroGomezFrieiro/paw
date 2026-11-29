@@ -643,6 +643,12 @@ pub struct Clip {
     /// a repeat less back).
     #[serde(default, skip_serializing_if = "is_default")]
     pub loop_start: f64,
+    /// A MIDI clip plays each note that starts in it to the note's end,
+    /// also past the end of the clip. The pieces of a comp have it: a note
+    /// that goes across a comp boundary stays whole, from the take where
+    /// it starts (ADR 0026). Else a note stops at the end of the clip.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub whole_notes: bool,
     #[serde(default)]
     pub meta: Map<String, Value>,
     /// The MIDI clip file outside the project's folder that the notes are
@@ -726,6 +732,7 @@ impl Clip {
             looped: false,
             loop_length: None,
             loop_start: 0.0,
+            whole_notes: false,
             meta: Map::new(),
             source: None,
             origin: None,

@@ -20,18 +20,20 @@ local type SeatsModule = require("paw.seats")
 local type types = require("paw.types")
 
 --- Where the cursor is: the payload of `cursor.changed`, and what it keeps
---- over a reload. `part` is 0 on the master; `lane` is the lane row it
---- is on, if any.
+--- over a reload. `part` is 0 on the master; `lane` is the automation
+--- lane row it is on, and `take` the take lane row, if any.
 local record Place
   part: integer
   beat: number
   lane: integer
+  take: integer
 end
 
 --- A row of the arrange view (`paw.groups.rows({ lanes = true })`): a
---- part, or a lane shown under it.
+--- part, one of its take lanes, or an automation lane shown under it.
 local record Row
   part: integer
+  take: integer
   lane: integer
 end
 
@@ -50,6 +52,10 @@ local record Lanes
   any_open: function(): boolean
   shown: function(part: integer): {types.Lane}
 end
+--- paw/takes.tl, as far as this module calls it.
+local record Takes
+  lane_count: function(part: integer): integer
+end
 -- paw/ui.tl names this module's types (through paw/layout.tl and
 -- paw/commands.tl), so this one declares only the part of it that it reads.
 local record Ui
@@ -61,6 +67,7 @@ local record Paw is partial.Paw
   seats: SeatsModule
   groups: Groups
   lanes: Lanes
+  takes: Takes
   part: function(which: number | string): objects.Part
 end
 local paw = (_G as {string: Paw}).paw
@@ -90,6 +97,8 @@ M.changed = events.event("cursor.changed")
 
 local part_id: integer
 local lane_id: integer -- the automation lane row the cursor is on, if any
+--- The take lane row the cursor is on, if any.
+local take_row: integer
 local tick, want = 0, 0
 
 -- `beat`, `tick` and `want` are read through the module's metatable, so
@@ -122,7 +131,7 @@ setmetatable(
 do
   local saved = api.state_get("cursor") as Place
   if saved then
-    part_id, tick, lane_id = saved.part, timegrid.tick(saved.beat or 0), saved.lane
+    part_id, tick, lane_id, take_row = saved.part, timegrid.tick(saved.beat or 0), saved.lane, saved.take
     want = tick
   end
 end
@@ -130,12 +139,13 @@ end
 -- Each seat has a cursor of its own, starting where the instance's is.
 paw.seats.keep(
   "cursor",
-  function(): number... return part_id, tick, lane_id, want end,
-  function(part: number, at: number, lane: number, wanted: number)
+  function(): number... return part_id, tick, lane_id, want, take_row end,
+  function(part: number, at: number, lane: number, wanted: number, take: number)
     part_id, tick, lane_id, want = part as integer, at as integer, lane as integer, (wanted or at) as integer
+    take_row = take as integer
   end,
-  function(part: number, at: number, lane: number, wanted: number): number...
-    return part, at or 0, lane, wanted or at or 0
+  function(part: number, at: number, lane: number, wanted: number, take: number): number...
+    return part, at or 0, lane, wanted or at or 0, take
   end
 )
 
@@ -143,9 +153,9 @@ local function save()
   local beat = timegrid.beat(tick)
   -- The instance's own is the one that outlives a reload.
   if paw.seats.current == 0 then
-    api.state_set("cursor", {part = part_id, beat = beat, lane = lane_id} as Place)
+    api.state_set("cursor", {part = part_id, beat = beat, lane = lane_id, take = take_row} as Place)
   end
-  events.emit(M.changed, {part = part_id, beat = beat, lane = lane_id})
+  events.emit(M.changed, {part = part_id, beat = beat, lane = lane_id, take = take_row})
   api.ui_redraw()
 end
 
@@ -242,20 +252,35 @@ function M.lane_id(): integer
   end
 end
 
+--- The take lane row of the cursor: the number of the take of a take lane
+--- of the cursor part that shows (see `paw.takes.lane_count`). Nil when
+--- the cursor is on the part or on an automation lane.
+function M.take(): integer
+  if not take_row or lane_id then
+    return nil
+  end
+  local id = M.part_id()
+  if id and paw.takes and take_row <= paw.takes.lane_count(id) then
+    return take_row
+  end
+end
+
 --- 1-based row of the cursor among every row drawn, lanes included.
 function M.line(): integer
-  local id, lane = M.part_id(), M.lane_id()
+  local id, lane, take = M.part_id(), M.lane_id(), M.take()
   for i, line in ipairs(paw.groups.rows({lanes = true})) do
-    if line.part == id and line.lane == lane then
+    if line.part == id and line.lane == lane and line.take == take then
       return i
     end
   end
 end
 
---- Put the cursor on a part, or with `lane` on one of its lane rows.
-function M.set_part(part: integer | objects.Part, lane?: integer)
+--- Put the cursor on a part, or with `lane` on one of its automation lane
+--- rows, or with `take` on one of its take lane rows.
+function M.set_part(part: integer | objects.Part, lane?: integer, take?: integer)
   part_id = part is objects.Part and part.id or part as integer
   lane_id = lane
+  take_row = not lane and take or nil
   save()
 end
 
@@ -283,7 +308,7 @@ local function stops(lines: {Row}): {Row}
     local last = out[#out]
     if not stop then
       out[#out + 1] = line
-    elseif not (last and last.part == stop and last.lane == nil) then
+    elseif not (last and last.part == stop and last.lane == nil and last.take == nil) then
       out[#out + 1] = {part = stop}
     end
   end
@@ -316,17 +341,17 @@ function M.move_part(delta: integer)
   end
   -- Where the cursor is among the stops: on the master after the last,
   -- on the row that stands for its own.
-  local id, lane = M.part_id(), lanes and M.lane_id() or nil
+  local id, lane, take = M.part_id(), lanes and M.lane_id() or nil, lanes and M.take() or nil
   local stop = stop_of(id)
   if stop then
-    id, lane = stop, nil
+    id, lane, take = stop, nil, nil
   end
   local at: integer
   if M.on_master() then
     at = #lines + 1
   else
     for i, line in ipairs(lines) do
-      if line.part == id and line.lane == lane then
+      if line.part == id and line.lane == lane and line.take == take then
         at = i
         break
       end
@@ -337,7 +362,7 @@ function M.move_part(delta: integer)
     M.set_part(0)
   else
     local to = lines[util.clamp(at + delta, 1, #lines) as integer]
-    M.set_part(to.part, to.lane)
+    M.set_part(to.part, to.lane, to.take)
   end
   -- The time that the last move of time asked for, which a bound of the
   -- row before (a closed block fold of its part) can have kept the cursor
@@ -393,7 +418,7 @@ function M.set_beat(beat: number)
 end
 
 -- Another project starts at its start, on its first part.
-events.on(kernel.project_loaded, function() part_id, lane_id, tick, want = nil, nil, 0, 0; save() end)
+events.on(kernel.project_loaded, function() part_id, lane_id, take_row, tick, want = nil, nil, nil, 0, 0; save() end)
 
 --- A position at the nearest line of the arrange grid.
 function M.snap(beat: number): number

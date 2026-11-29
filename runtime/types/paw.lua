@@ -2308,10 +2308,12 @@ function paw.cursor.row() end
 ---@param beat any
 function paw.cursor.set_beat(beat) end
 
---- Put the cursor on a part, or with `lane` on one of its lane rows.
+--- Put the cursor on a part, or with `lane` on one of its automation lane
+--- rows, or with `take` on one of its take lane rows.
 ---@param part any
 ---@param lane any
-function paw.cursor.set_part(part, lane) end
+---@param take any
+function paw.cursor.set_part(part, lane, take) end
 
 --- Put the cursor at a tick, as `place` does. `want` becomes the tick asked
 --- for, as Vim's `curswant`: a scope that stops the cursor does not change
@@ -2341,6 +2343,11 @@ function paw.cursor.snap(beat) end
 ---@param id any
 ---@param beat any
 function paw.cursor.stop(id, beat) end
+
+--- The take lane row of the cursor: the number of the take of a take lane
+--- of the cursor part that shows (see `paw.takes.lane_count`). Nil when
+--- the cursor is on the part or on an automation lane.
+function paw.cursor.take() end
 
 --- A copy of a point.
 ---@param q any
@@ -5353,7 +5360,8 @@ function paw.kinds.put(reg, name, spec) end
 ---@param name any
 function paw.kinds.remove(family, name) end
 
---- True if a part has its lanes open.
+--- True if a part shows rows under it: its automation lanes or its take
+--- lanes.
 function paw.lanes.any_open() end
 
 --- Change the lane's points with `fn(points)`, which edits the list in place.
@@ -5370,8 +5378,8 @@ function paw.lanes.format(lane, value) end
 ---@param part any
 function paw.lanes.is_open(part) end
 
---- Every row of the arrange view in order: each part drawn, then its lanes
---- when they are open.
+--- Every row of the arrange view in order: each part drawn, then its take
+--- lanes when they show, then its automation lanes when they are open.
 function paw.lanes.lines() end
 
 --- What a lane is called: Volume, Pan, or its device and parameter.
@@ -9705,6 +9713,9 @@ function paw.stretch.warp_remove(id, index) end
 ---@param step any
 function paw.stretch.warp_snap(id, step) end
 
+--- True if some part shows its take lanes.
+function paw.takes.any_lanes_shown() end
+
 --- A clip's takes in a few characters, for its label: "2/4", or nil.
 ---@param c any
 function paw.takes.badge(c) end
@@ -9744,10 +9755,23 @@ function paw.takes.content(clip, index) end
 ---@param clip any
 function paw.takes.count(clip) end
 
+--- What `K` tells of the takes of a clip, in lines: the take that plays,
+--- the take of the take lane `row` when the cursor is on one, the seed of
+--- that take, and the pieces of the comp that the clip is part of. Empty
+--- for a clip without takes.
+---@param clip any
+---@param row any
+function paw.takes.describe(clip, row) end
+
 --- Each take as a separate clip, on new parts below the part of the clip,
 --- one take on each part. The clip keeps the take that plays. Returns the parts.
 ---@param id any
 function paw.takes.explode(id) end
+
+--- `za` on takes: on a take lane, fold the take lanes of the part and
+--- return to the part's row. On a clip with takes, show its part's take
+--- lanes or fold them. False when the cursor is on neither.
+function paw.takes.fold_at_cursor() end
 
 --- Join the pieces of a part that continue exactly from one another (see
 --- `continues`). This applies to the pieces from beat `from` to `to`, with
@@ -9760,6 +9784,8 @@ function paw.takes.join_pieces(part, from, to) end
 --- Throw away every take but the one that plays.
 ---@param id any
 function paw.takes.keep(id) end
+
+paw.takes.key_name = paw.keymap.human
 
 --- The number of take lanes that a part shows: the highest number of takes
 --- of its clips. None while they are hidden or when no clip has takes.

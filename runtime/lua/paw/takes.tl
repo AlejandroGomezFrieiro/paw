@@ -56,6 +56,9 @@ local type EditModule = require("paw.edit")
 --- and `gain` for sound, `notes` and `controls` for notes.
 local record Take
   name: string
+  --- The seed that made a take that a producer made; nil for a take that
+  --- was recorded or made by hand.
+  seed: integer
   file: string
   offset: number
   gain: number
@@ -127,6 +130,7 @@ local record Paw is partial.Paw
   stretch: Stretch
   edit: EditModule
   cursor: CursorModule
+  time: objects.Time
   add_part: function(opts?: objects.PartInput): objects.Part
   restore_clip: function(snap: objects.ClipSnapshot, part: integer | objects.Part): objects.Clip
 end
@@ -139,6 +143,9 @@ local record M
   type Take = Take
   type Takes = Takes
   type Content = Content
+  --- Keys as the user types them, for the messages: the keymap sets it
+  --- (paw/defaults/keys.lua), as this module is under it.
+  key_name: function(keys: string): string
   type ClipRef = ClipRef
 end
 
@@ -401,7 +408,8 @@ function M.piece(c: types.Clip, from: number, to: number, shift?: number): Takes
           e.notes[#e.notes + 1] = note
         elseif n.start >= a - EPS and n.start < b - EPS then
           local note = copy(n)
-          note.start, note.length = n.start - a, math.min(n.length, b - n.start)
+          note.start = n.start - a
+          note.length = c.whole_notes and n.length or math.min(n.length, b - n.start)
           e.notes[#e.notes + 1] = note
         end
       end
@@ -716,6 +724,7 @@ local function continues(a: types.Clip, b: types.Clip): boolean
     or a.loop ~= b.loop
     or a.loop_length ~= b.loop_length
     or a.formants ~= b.formants
+    or (a.whole_notes or false) ~= (b.whole_notes or false)
   then
     return false
   end
@@ -839,6 +848,20 @@ function M.join_pieces(part: integer, from: number, to: number): integer
   return joins
 end
 
+--- Make the MIDI clips with takes of a part from beat `from` to `to`,
+--- and those that touch either end, play their notes whole
+--- (`whole_notes`): then a note that goes across a comp boundary stays
+--- whole, from the take where it starts (ADR 0026). A cut of such a clip
+--- keeps the notes whole too (paw/edit.tl).
+local function keep_notes_whole(part: integer, from: number, to: number)
+  for _, c in ipairs(api.clip_list(part)) do
+    local touches = c.start <= to + EPS and c.start + c.length >= from - EPS
+    if touches and c.kind == "midi" and not c.whole_notes and M.of(c) then
+      api.clip_set(c.id, {whole_notes = true})
+    end
+  end
+end
+
 -- The pieces of a comp say the take they play, not the recording.
 local function name_pieces(part: integer)
   for _, c in ipairs(api.clip_list(part)) do
@@ -881,6 +904,7 @@ function M.comp(part: integer, take: integer, from: number, to: number): integer
   if not some then
     return 0
   end
+  keep_notes_whole(part, from, to)
   cut(from)
   cut(to)
   local n = 0
@@ -913,6 +937,7 @@ function M.choose_at(part: integer, take: number, beat: number): types.Clip
   if not c then
     return nil
   end
+  keep_notes_whole(part, c.start, c.start + c.length)
   M.select(c.id, math.floor(take))
   name_pieces(part)
   M.join_pieces(part, c.start, c.start + c.length)
@@ -1090,6 +1115,11 @@ function M.lane_count(part: PartRef): integer
   return most
 end
 
+--- True if some part shows its take lanes.
+function M.any_lanes_shown(): boolean
+  return next(lanes_open) ~= nil
+end
+
 -- A part that goes away takes its take lanes with it.
 events.on(
   kernel.part_removed,
@@ -1119,7 +1149,7 @@ end
 local function said(id: integer)
   local n, active = M.count(id)
   local takes = M.of(id)
-  paw.notify(string.format("take %d of %d: %s", active, n, takes and takes.list[active].name or ""))
+  paw.notify(string.format("take %d of %d plays: %s", active, n, takes and takes.list[active].name or ""))
 end
 
 --- The cursor's part and the stretch of time selected on it, or nil when
@@ -1133,6 +1163,105 @@ local function selected_stretch(): integer, number, number
   return part, sel.c0, sel.c1
 end
 
+--- The key that comps, as the user's local leader spells it.
+local function comp_key(): string
+  return M.key_name and M.key_name("<localleader>c") or "<localleader>c"
+end
+
+--- Make take `take` play over the selected stretch of the cursor's part,
+--- or with no selection in the piece under the cursor, and say where.
+local function comp_here(take: integer): Result
+  local part, from, to = selected_stretch()
+  if part then
+    paw.keymap.set_mode("n")
+    if M.comp(part, take, from, to) == 0 then
+      return paw.notify(string.format("no clip in the selection has a take %d", take), "warn")
+    end
+  else
+    part = paw.cursor.part_id()
+    local under = paw.cursor.clip()
+    local piece = under and under:get()
+    if not (part and piece and M.choose_at(part, take, paw.cursor.beat)) then
+      return paw.notify(string.format("no clip under the cursor has a take %d", take), "warn")
+    end
+    from, to = piece.start, piece.start + piece.length
+  end
+  paw.notify(string.format("take %d plays from %s to %s", take, paw.time.format(from), paw.time.format(to)))
+end
+
+--- `za` on takes: on a take lane, fold the take lanes of the part and
+--- return to the part's row. On a clip with takes, show its part's take
+--- lanes or fold them. False when the cursor is on neither.
+function M.fold_at_cursor(): boolean
+  local part = paw.cursor.part_id()
+  if not part or part == 0 or paw.cursor.lane_id() then
+    return false
+  end
+  if paw.cursor.take() then
+    M.show_lanes(part, false)
+    paw.cursor.set_part(part)
+    paw.notify("take lanes folded")
+    return true
+  end
+  local clip = paw.cursor.clip()
+  if not (clip and M.of(clip.id)) then
+    return false
+  end
+  if not M.toggle_lanes(part) then
+    paw.notify("take lanes folded")
+    return true
+  end
+  paw.notify(
+    string.format(
+      "%d take lanes: `j` goes down to one, `]` `[` change the take that plays, %s comps a selection to it",
+      M.lane_count(part),
+      comp_key()
+    )
+  )
+  return true
+end
+
+local function range_text(c: types.Clip): string
+  return paw.time.format(c.start) .. " to " .. paw.time.format(c.start + c.length)
+end
+
+--- What `K` tells of the takes of a clip, in lines: the take that plays,
+--- the take of the take lane `row` when the cursor is on one, the seed of
+--- that take, and the pieces of the comp that the clip is part of. Empty
+--- for a clip without takes.
+function M.describe(clip: types.Clip, row?: integer): {string}
+  local takes = M.of(clip)
+  if not takes then
+    return {}
+  end
+  local function name(k: integer): string
+    return takes.list[k].name or ("take " .. k)
+  end
+  local lines = {string.format("take %d of %d plays: %s", takes.active, #takes.list, name(takes.active))}
+  local k = row and takes.list[row] and row or takes.active
+  if k ~= takes.active then
+    lines[#lines + 1] = string.format("take lane %d: %s, which does not play here", k, name(k))
+  end
+  local seed = takes.list[k].seed
+  lines[#lines + 1] = seed and string.format("seed %d", seed) or "no seed: a recorded take"
+  local pieces: {types.Clip} = {}
+  for _, c in ipairs(api.clip_list(clip.part)) do
+    local other = M.of(c)
+    if other and #other.list == #takes.list and other.list[1].name == takes.list[1].name then
+      pieces[#pieces + 1] = c
+    end
+  end
+  if #pieces > 1 then
+    table.sort(pieces, function(a: types.Clip, b: types.Clip): boolean return a.start < b.start end)
+    lines[#lines + 1] = string.format("a comp of %d pieces:", #pieces)
+    for _, c in ipairs(pieces) do
+      local active = M.of(c).active
+      lines[#lines + 1] = string.format("  %s  take %d%s", range_text(c), active, c.id == clip.id and "  (here)" or "")
+    end
+  end
+  return lines
+end
+
 --- A take in the list of `:take.list`.
 local record Choice
   text: string
@@ -1143,14 +1272,9 @@ command.define(
   "take",
   function(ctx: Context): Result
     local word = ctx.args[1] as string
-    local part, from, to: integer, number, number
-    if word then
-      part, from, to = selected_stretch()
-    end
     -- Comping: this take over the selected stretch, whatever plays around it.
-    if part and tonumber(word) and M.comp(part, tonumber(word) as integer, from, to) > 0 then
-      paw.keymap.set_mode("n")
-      return paw.notify("take " .. word .. " over the selection")
+    if word and tonumber(word) and selected_stretch() then
+      return comp_here(tonumber(word) as integer)
     end
     local clip = need_clip()
     if not clip then
@@ -1268,10 +1392,30 @@ command.define(
       return paw.notify("take lanes shown: no clip of this part has takes yet")
     end
     paw.notify(
-      n .. " take lanes: a drag across one in the window makes that take play there; `:take 2` over a selection here"
+      string.format(
+        "%d take lanes: `j` goes down to one, `]` `[` change the take that plays, %s comps a selection to it",
+        n,
+        comp_key()
+      )
     )
   end,
   {desc = "Show the part's takes as lanes under its clips, or hide them: `take.lanes`, `take.lanes on`"}
+)
+
+command.define(
+  "take.comp",
+  function(ctx: Context): Result
+    local take = tonumber(ctx.args[1]) as integer or paw.cursor.take()
+    if not take then
+      return paw.notify(
+        comp_key() .. " comps on a take lane: `za` on a clip with takes shows them, and `j` goes down to one", "warn"
+      )
+    end
+    return comp_here(take)
+  end,
+  {
+    desc = "Make the take of the take lane under the cursor play over the selection, or in the piece under the cursor: `take.comp`, `take.comp 2`",
+  }
 )
 
 command.define(

@@ -75,6 +75,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are strips, `j` `k` 
 | `<Space>am` | the part's automation mode: read, touch, latch, write, off in turn | |
 | `]t` `[t` | the clip's next take, the one before | |
 | `zt` `zT` | show or hide the part's take lanes, the tempo lane under the ruler | |
+| `]` `[`, `\c` on a take lane | the next take, the one before, plays the piece under the cursor; the take of the lane plays over the selection or the piece | |
 | `g'` `g"` | put a marker at the cursor; go to one from a list | |
 | `gx` | remove the marker at the cursor; a right click on its name under the ruler has "Remove" | |
 | `gX` | remove the region that the cursor is in; its clips stay | |

@@ -321,6 +321,13 @@
           "array",
           "null"
         ]
+      },
+      "whole_notes": {
+        "description": "A MIDI clip that plays its notes whole, past its end.",
+        "type": [
+          "boolean",
+          "null"
+        ]
       }
     },
     "required": [
@@ -519,6 +526,13 @@
         },
         "type": [
           "array",
+          "null"
+        ]
+      },
+      "whole_notes": {
+        "description": "A MIDI clip plays each note that starts in it to its end, also\npast the end of the clip.",
+        "type": [
+          "boolean",
           "null"
         ]
       }

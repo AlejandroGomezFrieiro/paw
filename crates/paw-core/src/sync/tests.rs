@@ -429,6 +429,26 @@ fn the_part_that_always_follows_hears_midi_while_another_is_armed() {
 }
 
 /// A clip of `notes` notes over 32 beats, with two controller moves.
+/// A note that goes past the end of its clip stops there, unless the
+/// clip plays its notes whole (the pieces of a comp): then it stops at its
+/// own end.
+#[test]
+fn a_clip_with_whole_notes_plays_a_note_past_its_end() {
+    let last_event = |whole_notes: bool| {
+        let clip: Clip = serde_json::from_value(json!({ "id": 7, "name": "", "start": 0.0, "length": 1.0,
+            "muted": false, "whole_notes": whole_notes, "content": { "kind": "midi", "notes": [
+                { "start": 0.5, "length": 2.0, "pitch": 60, "velocity": 100 },
+                { "start": 1.0, "length": 1.0, "pitch": 62, "velocity": 100 },
+            ] } }))
+        .unwrap();
+        let Some(ClipContent::Midi { notes, controls }) = clip.playable() else { panic!("a MIDI clip") };
+        let events = clips::Source::whole(&clip, notes, controls).compile(0.0);
+        (events.len(), events.iter().map(|e| e.beat).fold(0.0, f64::max))
+    };
+    assert_eq!(last_event(false), (2, 1.0), "the note stops at the end of the clip");
+    assert_eq!(last_event(true), (2, 2.5), "the note plays whole; a note after the end does not play");
+}
+
 fn source_clip(notes: usize) -> Clip {
     let list: Vec<Value> = (0..notes)
         .map(|k| {

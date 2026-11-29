@@ -560,11 +560,12 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.cursor.part_id()`: The id of the part of the cursor, or of the first part when that part does not exist now. Nil when the project has no parts. 0 when the cursor is on the master part (`on_master`).
 - `paw.cursor.row()`: 1-based row of the cursor part among the parts that are drawn: the same as `index` until a group is folded. On the master, the row after the last part.
 - `paw.cursor.set_beat(beat)`: Put the cursor at a beat: the nearest tick, as `set_tick`.
-- `paw.cursor.set_part(part, lane)`: Put the cursor on a part, or with `lane` on one of its lane rows.
+- `paw.cursor.set_part(part, lane, take)`: Put the cursor on a part, or with `lane` on one of its automation lane rows, or with `take` on one of its take lane rows.
 - `paw.cursor.set_tick(at)`: Put the cursor at a tick, as `place` does. `want` becomes the tick asked for, as Vim's `curswant`: a scope that stops the cursor does not change it. A hop over a closed block is a move that the user sees, so `want` becomes the tick where the cursor lands. A tick with a fraction is an error in the tests, and is rounded else.
 - `paw.cursor.shift(part, beat)`: For a part of a subproject shown in place under its return row: the beat of the window where the subproject's beat 0 is, for the block of the row at `beat` (the first block when none is there). Nil for any other part. The arrange view draws its clips that much later, and the cursor finds them there.
 - `paw.cursor.snap(beat)`: A position at the nearest line of the arrange grid.
 - `paw.cursor.stop(id, beat)`: The row that stands for a part at a beat when the cursor moves by rows: the first row of the closed block fold that holds the part there, or nil when no closed block holds it. A closed block is one row for `j` and `k`, as a closed fold is one line in Vim.
+- `paw.cursor.take()`: The take lane row of the cursor: the number of the take of a take lane of the cursor part that shows (see `paw.takes.lane_count`). Nil when the cursor is on the part or on an automation lane.
 
 ## Module paw.curves
 
@@ -1269,11 +1270,11 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.lanes
 
-- `paw.lanes.any_open()`: True if a part has its lanes open.
+- `paw.lanes.any_open()`: True if a part shows rows under it: its automation lanes or its take lanes.
 - `paw.lanes.edit(lane_id, fn)`: Change the lane's points with `fn(points)`, which edits the list in place.
 - `paw.lanes.format(lane, value)`: A value of a lane as its target shows it: "-6.0 dB", "L30", "800 Hz".
 - `paw.lanes.is_open(part)`: True if the lanes of a part show as rows.
-- `paw.lanes.lines()`: Every row of the arrange view in order: each part drawn, then its lanes when they are open.
+- `paw.lanes.lines()`: Every row of the arrange view in order: each part drawn, then its take lanes when they show, then its automation lanes when they are open.
 - `paw.lanes.name(lane)`: What a lane is called: Volume, Pan, or its device and parameter.
 - `paw.lanes.open(part, on)`: Show a part's lanes as rows, or hide them (`on` false).
 - `paw.lanes.param_of(lane)`: The parameter a lane moves: its name, and the parameter's description for a device's lane.
@@ -2402,14 +2403,18 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.takes
 
+- `paw.takes.any_lanes_shown()`: True if some part shows its take lanes.
 - `paw.takes.badge(c)`: A clip's takes in a few characters, for its label: "2/4", or nil.
 - `paw.takes.choose_at(part, take, beat)`: Make take `take` play in the piece of a part at `beat`, and join it to the pieces next to it where that is exact. Returns the clip, or nil if no piece there has such a take.
 - `paw.takes.comp(part, take, from, to)`: Make take `take` play on a part from beat `from` to `to`. paw cuts each clip there with that number of takes at the two ends where it goes across them. paw selects take `take` for each piece between them. Then it joins again the adjacent pieces that play the same take, where that is exact (`M.join_pieces`). Clips without takes do not change. Returns the number of pieces that got the take, or 0 when no clip there has it. A piece named after its recording or its take is named after the take that it plays.
 - `paw.takes.content(clip, index)`: What take `index` of a clip plays, as the clip would have it if that take were selected. For sound, it is `{ file, offset, gain }`, with the offset of the start of the clip in the file. For notes, it is `{ notes, controls }`, counted from the start of the clip. The take that plays is the content of the clip.
 - `paw.takes.count(clip)`: How many takes a clip has (1 without any others), and which plays.
+- `paw.takes.describe(clip, row)`: What `K` tells of the takes of a clip, in lines: the take that plays, the take of the take lane `row` when the cursor is on one, the seed of that take, and the pieces of the comp that the clip is part of. Empty for a clip without takes.
 - `paw.takes.explode(id)`: Each take as a separate clip, on new parts below the part of the clip, one take on each part. The clip keeps the take that plays. Returns the parts.
+- `paw.takes.fold_at_cursor()`: `za` on takes: on a take lane, fold the take lanes of the part and return to the part's row. On a clip with takes, show its part's take lanes or fold them. False when the cursor is on neither.
 - `paw.takes.join_pieces(part, from, to)`: Join the pieces of a part that continue exactly from one another (see `continues`). This applies to the pieces from beat `from` to `to`, with the pieces that touch each end. Returns the number of joins.
 - `paw.takes.keep(id)`: Throw away every take but the one that plays.
+- `paw.takes.key_name`: the same as `paw.keymap.human`.
 - `paw.takes.lane_count(part)`: The number of take lanes that a part shows: the highest number of takes of its clips. None while they are hidden or when no clip has takes.
 - `paw.takes.lanes_shown(part)`: True if a part shows its take lanes.
 - `paw.takes.named_by_take(c, takes)`: True if the name of a clip comes from its takes: the name of the take that plays, or of the recording ("take 1" for "take 1.2").

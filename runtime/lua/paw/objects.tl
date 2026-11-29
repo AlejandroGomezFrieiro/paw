@@ -122,6 +122,8 @@ local record ClipSnapshot
   loop_start: number
   warp: {types.WarpMarker}
   formants: boolean
+  --- A MIDI clip plays its notes whole, past its end (a piece of a comp).
+  whole_notes: boolean
   meta: types.Meta
   cue: boolean
   modifiers: {types.Modifier}
@@ -1519,6 +1521,7 @@ function Clip:snapshot(): ClipSnapshot
     loop_start = c.loop_start,
     warp = paw.stretch.markers(c),
     formants = c.formants or nil,
+    whole_notes = c.whole_notes or nil,
     -- What extensions keep with the clip goes where the clip goes.
     meta = next(c.meta) and c.meta or nil,
     -- A clip off the timeline, played only when cued.
