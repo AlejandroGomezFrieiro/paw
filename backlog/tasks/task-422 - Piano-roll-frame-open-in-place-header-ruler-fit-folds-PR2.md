@@ -4,7 +4,7 @@ title: 'Piano roll frame: open in place, header, ruler, fit, folds (PR2)'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T19:29:00Z'
+updated_date: '2026-11-29T19:35:00Z'
 labels:
   - agent:builder
   - ux
@@ -65,4 +65,6 @@ PO 2026-11-29: built, waiting for the merge (behind the merge chain).
 2026-11-29: every review finding is fixed (d23671bf): zM on an empty clip refuses and the rows keep C4; :roll.rulerrows sets the ruler rows of one window; the small-window message; keys.md; quantize sends only the lines near each note; za, zx, musicops and the empty hint. ADR 0062 revised (it extends 0049 and amends 0041). A short review of the fixes runs.
 
 2026-11-29 review of the fixes: merge, no hard findings. Four small items go to the builder before the merge: a key test of the C4 fallback row, the empty hint clamped to the grid, the 1/64 floor only when no line comes before the end, a doc line.
+
+2026-11-29: the four small items are in (552dc9cf): a key test after zM and a delete of every note, the empty hint clamped to the grid, the 1/64 floor only with no line before the clip end (a Rust test keeps a short note short), the doc line. Merge checks run.
 <!-- SECTION:NOTES:END -->
