@@ -406,8 +406,11 @@ seats.keep("ui",
 ---   paw.ui.view("clock", { render = function(self, buf) buf:text(0, 0, os.date()) end })
 --- Optional fields: `focusable` (default true), `on_key(self, key)` for keys
 --- with no mapping, `modal` (each key goes to `on_key`), `on_mouse(self, event)`,
---- `on_show(self)`, `on_hide(self)`. A view is a buffer type with one
---- buffer, with the name of the view or the name from `bufname`.
+--- `on_show(self)`, `on_hide(self)`, and `hide_below`, a number of rows:
+--- on a screen with fewer rows, the view's window gives its rows to the
+--- others of its stack, and the view floats over them when it gets the keys. A
+--- view is a buffer type with one buffer, with the name of the view or the
+--- name from `bufname`.
 ---
 --- `window_state` names the fields of the view's table that are each
 --- window's own (the cursor, the scroll, the open clip). Then any number of
@@ -521,11 +524,16 @@ function M.dock(name: string, opts?: L.DockOptions)
   api.ui_redraw()
 end
 
+--- Float a view whose window has no room (`hide_below`) over the others.
+local float_squeezed: function(name: string)
+
 --- Give a view the keyboard, and show it first if it is hidden. The window
 --- that contains it gets the keys, and paw goes to the tab of that window.
 function M.focus(name: string)
-  if not M.views:get(name) then error("no view `" .. tostring(name) .. "`", 2) end
+  local view = M.views:get(name)
+  if not view then error("no view `" .. tostring(name) .. "`", 2) end
   local win = L.reveal(name, true)
+  if win and view.hide_below and not M.visible(name) then return float_squeezed(name) end
   if win then return L.enter(win) end
   if not (M.float and M.float.name == name) then
     -- A view with no window and no place of its own (its window showed a
@@ -698,7 +706,19 @@ local function limit_shares(children: {Node}, sizes: {integer}, total: integer, 
   end
 end
 
-local function place(node: Node, x: integer, y: integer, w: integer, h: integer, out: Arrangement, screen_w: number, after?: string)
+--- Whether the window `child` of the stack `stack` gives its rows to the
+--- other windows: its view has a `hide_below` over the `rows` of the
+--- screen, and another window of the stack shows.
+local function too_short(child: Node, rows: number, stack: Node): boolean
+  local view = child.view and M.views:get(child.view)
+  if not (view and view.hide_below and rows < view.hide_below) then return false end
+  for _, other in ipairs(stack) do
+    if other ~= child and L.shown(other) then return true end
+  end
+  return false
+end
+
+local function place(node: Node, x: integer, y: integer, w: integer, h: integer, out: Arrangement, screen_w: number, screen_h: number, after?: string)
   out.nodes[node] = { x = x, y = y, w = w, h = h }
   if node.view then
     out[#out + 1] = { name = node.view, win = node.id, x = x, y = y, w = w, h = h, after = after }
@@ -708,7 +728,7 @@ local function place(node: Node, x: integer, y: integer, w: integer, h: integer,
   local total = vertical and h or w
   local children: {Node} = {}
   for _, child in ipairs(node) do
-    if L.shown(child) then
+    if L.shown(child) and not (vertical and too_short(child, screen_h, node)) then
       if child.float_below and screen_w < child.float_below then
         -- Too narrow to stand beside the others: drawn over them instead.
         out.floating[#out.floating + 1] = child
@@ -725,11 +745,11 @@ local function place(node: Node, x: integer, y: integer, w: integer, h: integer,
     if vertical then
       if i > 1 then out.borders[#out.borders + 1] = { node = node, a = children[i - 1], b = child, dir = "v", x = x, y = y + pos, w = w } end
       -- A rule on this node's left edge is on each of its rows' too.
-      place(child, x, y + pos, w, size, out, screen_w, after)
+      place(child, x, y + pos, w, size, out, screen_w, screen_h, after)
     else
       if i > 1 then out.borders[#out.borders + 1] = { node = node, a = children[i - 1], b = child, dir = "h", x = x + pos, y = y, h = h } end
       -- A view beside another has a rule along its left edge.
-      place(child, x + pos, y, size, h, out, screen_w, (i > 1 or after ~= nil) and "rule" or nil)
+      place(child, x + pos, y, size, h, out, screen_w, screen_h, (i > 1 or after ~= nil) and "rule" or nil)
     end
     pos = pos + size
   end
@@ -739,7 +759,7 @@ end
 --- tab's: in whatever unit its sizes are in (a graphical frontend's pixels).
 function M.place(root: Node, x: integer, y: integer, w: integer, h: integer): Arrangement
   local out: Arrangement = { nodes = {}, borders = {}, floating = {} }
-  place(root, x, y, w, h, out, math.huge)
+  place(root, x, y, w, h, out, math.huge, math.huge)
   out.floating = nil
   return out
 end
@@ -767,7 +787,7 @@ function M.arrange(width?: integer, height?: integer): Arrangement
     if not node.hidden then below = below + node.size end
   end
   local area = math.max(0, height - top - below)
-  place(M.layout, 0, top, width, area, out, width)
+  place(M.layout, 0, top, width, area, out, width, height)
   local y = top + area
   for _, node in ipairs(M.bars) do
     if not node.hidden then
@@ -786,7 +806,7 @@ function M.arrange(width?: integer, height?: integer): Arrangement
     else
       -- A split that floats: its windows in their places, each in a box.
       local first = #out + 1
-      place(node, width - w, top, w, h, out, math.huge)
+      place(node, width - w, top, w, h, out, math.huge, math.huge)
       for i = first, #out do out[i].after = "box" end
     end
   end
@@ -1770,6 +1790,11 @@ function M.open(name: string, opts?: contracts.FloatOptions)
   }
   M.focused = name
   api.ui_redraw()
+end
+
+float_squeezed = function(name: string)
+  local width, height = M.size()
+  M.open(name, { width = width - 4, height = height - 4 })
 end
 
 --- Close the float that has the keys, or the window of a view. With

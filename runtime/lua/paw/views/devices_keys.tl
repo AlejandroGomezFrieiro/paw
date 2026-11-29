@@ -38,6 +38,12 @@ local type Region = contracts.Region
 local type KeyContext = contracts.KeyContext
 local type Kind = contracts.InsertKind
 
+--- The part of the inspector (paw/views/inspector.lua, still Lua) that the
+--- keys of the graph call.
+local record Inspector
+  float_full: function()
+end
+
 local view = devices.view
 
 -- Helpers ----------------------------------------------------------------------------
@@ -377,9 +383,9 @@ end
 
 --- The place of the cursor in the list of stops.
 local function stop_index(stops: {integer}): integer
-  view:node()
+  local cursor = view:cursor_id()
   for i, id in ipairs(stops) do
-    if id == view.cursor then
+    if id == cursor then
       return i
     end
   end
@@ -576,7 +582,8 @@ motion(
 motion(
   "[(",
   function(ctx: KeyContext)
-    local up = view.cursor and container_around(view.cursor, ctx.count or 1)
+    local cursor = view:cursor_id()
+    local up = cursor and container_around(cursor, ctx.count or 1)
     if up then
       view:go(up.node.id)
     end
@@ -586,7 +593,8 @@ motion(
 motion(
   "])",
   function(ctx: KeyContext)
-    local up = view.cursor and container_around(view.cursor, ctx.count or 1)
+    local cursor = view:cursor_id()
+    local up = cursor and container_around(cursor, ctx.count or 1)
     if up then
       local stops = view:stops()
       view:go(stops[last_inside(stops, up.node.id)])
@@ -613,8 +621,9 @@ local function is_open(id: integer): boolean
   if chosen ~= nil then
     return chosen
   end
+  local cursor = view:cursor_id()
   for _, place in ipairs(view:path()) do
-    if place.node.id == id and id ~= view.cursor then
+    if place.node.id == id and id ~= cursor then
       return true
     end
   end
@@ -896,14 +905,121 @@ end
 local made: {Made} = {}
 local typed_count: integer
 
---- The node that the picker adds goes here: the part and the place, and
---- whether insert mode moves its caret past it.
+--- What the parameters of a device that `c` cut had: the links of macros
+--- to them and their automation lanes, by the key and the name of each
+--- parameter. The device that takes its place gets them.
+local record Kept
+  record Link
+    source: integer
+    key: string
+    name: string
+    depth: number
+  end
+  record Lane
+    key: string
+    name: string
+    enabled: boolean
+    points: {types.LanePoint}
+  end
+  links: {Link}
+  lanes: {Lane}
+end
+
+--- The node that the picker adds goes here: the part and the place,
+--- whether insert mode moves its caret past it, and what a device that `c`
+--- cut there had.
 local record Adding
   part: integer
   place: types.ChainPlace
   insert: boolean
+  kept: Kept
 end
 local adding: Adding
+--- What the last device that the picker put in place got of the device
+--- before it, in words, for the message of the choice.
+local kept_words: string
+
+--- The links and the lanes of the parameters of the device `id`.
+local function kept_of(id: integer): Kept
+  local d = api.device_get(id)
+  local names: {string: string} = {}
+  for _, p in ipairs(d.param_info or {}) do
+    names[p.key] = p.name
+  end
+  local out: Kept = {links = {}, lanes = {}}
+  local function walk(s: types.ChainSplit)
+    for _, link in ipairs(s.links or {}) do
+      if link.device == id then
+        out.links[#out.links + 1] = {
+          source = link.source, key = link.param, name = names[link.param], depth = link.depth
+        }
+      end
+    end
+    for _, b in ipairs(s.branches) do
+      for _, n in ipairs(b.nodes) do
+        if n.split then
+          walk(n.split)
+        end
+      end
+    end
+  end
+  local chain = api.chain_get(owner())
+  if chain then
+    walk(chain.root)
+  end
+  for _, lane in ipairs(api.lane_list(d.part)) do
+    if lane.target == "param" and lane.device == id then
+      out.lanes[#out.lanes + 1] = {
+        key = lane.param, name = names[lane.param], enabled = lane.enabled, points = api.lane_points(lane.id)
+      }
+    end
+  end
+  return out
+end
+
+--- The key of the parameter of the device `id` with the key `key`, else
+--- with the name `name` (in any case), or nil.
+local function same_param(id: integer, key: string, name: string): string
+  local by_name: string
+  for _, p in ipairs(api.device_get(id).param_info or {}) do
+    if p.key == key then
+      return p.key
+    end
+    if name and not by_name and p.name:lower() == name:lower() then
+      by_name = p.key
+    end
+  end
+  return by_name
+end
+
+--- Give the device `id` the links and the lanes of `kept` on its
+--- parameters with the same key or name. Gives what it kept, in words, or
+--- nil when it kept nothing.
+local function keep_on(id: integer, kept: Kept): string
+  local links, lanes = 0, 0
+  for _, link in ipairs(kept.links) do
+    local key = same_param(id, link.key, link.name)
+    if key and pcall(api.chain_link, owner(), link.source, id, key, link.depth) then
+      links = links + 1
+    end
+  end
+  local part = api.device_get(id).part
+  for _, lane in ipairs(kept.lanes) do
+    local key = same_param(id, lane.key, lane.name)
+    if key then
+      api.lane_add(part, {target = "param", device = id, param = key, enabled = lane.enabled, points = lane.points})
+      lanes = lanes + 1
+    end
+  end
+  local words: {string} = {}
+  if links > 0 then
+    words[#words + 1] = count_of(links, "link", "links")
+  end
+  if lanes > 0 then
+    words[#words + 1] = count_of(lanes, "lane", "lanes")
+  end
+  return #words > 0 and ("kept " .. table.concat(words, " and ")) or nil
+end
 
 --- Start insert mode with the caret at `caret`.
 local function start_insert(caret: devices.Caret)
@@ -934,11 +1050,19 @@ end
 --- Open the device picker; the device chosen goes at `place`.
 --- The place goes when the picker closes with no choice, so that a later
 --- add in another view does not go there.
-local function pick_at(place: types.ChainPlace, insert: boolean)
-  adding = {part = view:part_id(), place = place, insert = insert}
+local function pick_at(place: types.ChainPlace, insert: boolean, kept?: Kept)
+  adding = {part = view:part_id(), place = place, insert = insert, kept = kept}
   local source = paw.pick.sources:get("devices") as contracts.PickSource<contracts.PickInfo>
   local spec: contracts.PickSource<contracts.PickInfo> = setmetatable(
     {
+      on_choose = function(item: contracts.PickInfo)
+        kept_words = nil
+        source.on_choose(item)
+        if kept_words then
+          paw.notify(tostring(paw.ui.message and paw.ui.message.text or "") .. "; " .. kept_words)
+          kept_words = nil
+        end
+      end,
       on_cancel = function()
         adding = nil
         if source.on_cancel then
@@ -962,6 +1086,9 @@ events.on(
       return
     end
     put(e.id, want.place)
+    if want.kept then
+      kept_words = keep_on(e.id, want.kept)
+    end
     if want.insert and view.wire_caret then
       inserted(e.id, false)
     end
@@ -1003,6 +1130,7 @@ operator(
     end
     local first = view:places()[ids[1]]
     local caret = caret_of(first)
+    local kept = #ids == 1 and first.device and kept_of(ids[1]) or nil
     -- A branch keeps its head: what goes is its nodes.
     if is_branch(first) and #ids == 1 then
       ids = {}
@@ -1016,9 +1144,9 @@ operator(
       cut(ids, ctx, "changed")
     end
     start_insert(caret)
-    pick_at(caret_place(), true)
+    pick_at(caret_place(), true, kept)
   end,
-  "Change: cut, then insert at its place from the picker; cc a preset or a name"
+  "Change: cut, then insert at its place from the picker; cc a preset or a name. A device keeps the links and lanes of its parameters"
 )
 
 --- Move the nodes `ids` (in a row of one branch) `n` places later in the
@@ -1382,7 +1510,12 @@ map(
       paw.ui.focus("inspector")
     end
   end,
-  "Go to the inspector of the node"
+  "Go to the inspector of the node: its window, or a float on a short screen"
+)
+map(
+  "<localleader>i",
+  function() (paw.ui.views:get("inspector") as Inspector).float_full() end,
+  "Show the inspector over all of the screen"
 )
 map("<localleader>p", function() paw.cmd("devices.pin") end, "Pin the view to its part, or follow the cursor again")
 map("s", function() paw.cmd("part.solo") end, "Solo the part")

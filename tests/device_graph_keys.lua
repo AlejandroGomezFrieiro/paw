@@ -960,3 +960,89 @@ test("paw.insert.add with view refuses a key that inserts nothing, and gives a d
   T.after(function() paw.insert.remove("Q", "devices") end)
   eq(paw.insert.add("Q", { view = "devices", device = "chorus" }).desc, "A chorus", "the default description")
 end)
+
+test("below 24 rows the graph keeps the rows, Enter floats the inspector over it, and Esc closes the float", function()
+  T.start()
+  local t = with_layer()
+  open(t)
+  local size = paw.ui.size
+  T.after(function() paw.ui.size = size end)
+  paw.ui.size = function() return 80, 20 end
+  eq(paw.ui.visible("inspector"), false, "at 20 rows the inspector has no window")
+  keys("<CR>")
+  eq(paw.ui.float and paw.ui.float.name, "inspector", "Enter floats the inspector")
+  eq(paw.ui.focused, "inspector", "the float has the keys")
+  T.expect_screen("inspector_float", 80, 20)
+  keys("<Esc>")
+  eq(paw.ui.float, nil, "Esc closes the float")
+  eq(paw.ui.focused, "devices", "the graph has the keys again")
+  paw.ui.size = size
+  eq(paw.ui.visible("inspector"), true, "at 24 rows the inspector is a window under the graph")
+  keys("<CR>")
+  eq(paw.ui.float, nil, "Enter goes to the window of the inspector")
+  eq(paw.ui.focused, "inspector", "which has the keys")
+end)
+
+test("\\i floats the inspector over all of the screen at any height, and \\i again closes it", function()
+  T.start()
+  local t = with_layer()
+  open(t)
+  keys("\\i")
+  local f = paw.ui.float
+  eq(f and { f.name, f.width, f.height }, { "inspector", 78, 22 }, "\\i floats the inspector over the 80 by 24 screen")
+  keys("j\\i")
+  eq(paw.ui.float, nil, "\\i in the float closes it")
+end)
+
+test("with two devices windows on two parts, the inspector shows the node of the one with the keys", function()
+  T.start()
+  part_with("A", { "eq", "compressor" })
+  local b = part_with("B", { "reverb" })
+  paw.cursor.set_part(b)
+  keys(":only<CR>:e devices://A<CR>:vs devices://B<CR>")
+  paw.ui.focus("devices")
+  local text = T.screen(120, 40)
+  eq(text:find("Inspector  Reverb", 1, true) ~= nil, true, "the inspector shows the node of the window B")
+end)
+
+test("cin keeps the macro links and the lanes of the parameters that the new device has", function()
+  T.start()
+  local t = with_layer()
+  local h = paw.chain.of({ part = t.id })
+  local ids = api.part_get(t.id).devices
+  local split = paw.chain.get(h).root.branches[1].nodes[2].split
+  local macro = api.chain_macro_add(h, split.id, "Crush")
+  api.chain_link(h, macro, ids[2], "drive", 0.5)
+  api.lane_add(t.id, { target = "param", device = ids[2], param = "drive", points = { { 0, 3 }, { 4, 9 } } })
+  open(t)
+  paw.ui.views:get("devices"):go(ids[2])
+  keys("cinsaturation<CR>")
+  eq(message(), "added Saturation to Bus; kept 1 link and 1 lane", "the message says what the new device kept")
+  local now = paw.chain.get(h).root.branches[1].nodes[2].split
+  local new = now.branches[2].nodes[1].device
+  eq({ #now.links, now.links[1].device, now.links[1].param }, { 1, new, "drive" }, "the link moves to it")
+  local lanes = api.lane_list(t.id)
+  eq({ #lanes, lanes[1].device, api.lane_points(lanes[1].id) }, { 1, new, { { 0, 3 }, { 4, 9 } } }, "the lane too")
+  keys("<Esc>u")
+  eq(api.lane_list(t.id)[1].device, ids[2], "one u brings back the device with its lane")
+end)
+
+test(
+  "the CPU in the header of the devices view is measured each second while the song plays, not at each draw",
+  function()
+    T.start()
+    local t = with_layer()
+    open(t)
+    local function header() return T.screen(120, 40):match("cpu %d+ %%") end
+    paw.transport.play()
+    T.after(function() paw.transport.stop() end)
+    eq(header(), nil, "no figure before a second passed")
+    T.advance(1000)
+    local figure = header()
+    eq(figure ~= nil, true, "a figure after a second")
+    eq(header(), figure, "another draw in the same second shows the same figure")
+    paw.transport.stop()
+    T.settle()
+    eq(header(), nil, "no figure once the song stops")
+  end
+)

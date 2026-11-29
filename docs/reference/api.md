@@ -2632,7 +2632,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   paw.ui.view("clock", { render = function(self, buf) buf:text(0, 0, os.date()) end })
   ```
 
-  Optional fields: `focusable` (default true), `on_key(self, key)` for keys with no mapping, `modal` (each key goes to `on_key`), `on_mouse(self, event)`, `on_show(self)`, `on_hide(self)`. A view is a buffer type with one buffer, with the name of the view or the name from `bufname`.
+  Optional fields: `focusable` (default true), `on_key(self, key)` for keys with no mapping, `modal` (each key goes to `on_key`), `on_mouse(self, event)`, `on_show(self)`, `on_hide(self)`, and `hide_below`, a number of rows: on a screen with fewer rows, the view's window gives its rows to the others of its stack, and the view floats over them when it gets the keys. A view is a buffer type with one buffer, with the name of the view or the name from `bufname`.
 
   `window_state` names the fields of the view's table that are each window's own (the cursor, the scroll, the open clip). Then any number of windows show the view, and the table holds the state of the window that draws or acts (`paw.layout.bind`). `window_fresh` names the fields a new window starts without, such as caches. Without `window_state`, the view shows in one window at a time. `open_target(self, target)` opens a thing by name in the window (`:e roll://7`), and `window_target(self)` gives that name back for a saved layout. `share` says what part of the room the view keeps where windows share it: `{ column, least, most }`.
 

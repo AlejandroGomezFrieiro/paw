@@ -541,6 +541,10 @@ local record contracts
     help: string
     focusable: boolean
     modal: boolean
+    --- On a screen with fewer rows than this, a window of the view takes
+    --- no rows, and the other windows of its stack get them. The view
+    --- floats over them when it gets the keys.
+    hide_below: integer
     --- Draws the view in cells.
     render: function(self: View, buf?: Buf, ctx?: RenderContext)
     --- A text of what `render` reads that no event announces, such as

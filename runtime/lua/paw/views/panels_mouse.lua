@@ -180,7 +180,7 @@ local device_hints = {
 
 --- Choose a row of the panel, as `j` `k` do.
 local function choose(index)
-  devices.row = index
+  devices:set_row(index)
   api.ui_redraw()
 end
 
@@ -196,7 +196,7 @@ local function device_gesture(self, e)
       choose(h.index)
       self:adjust(-step)
     else
-      self.row = self.row + step
+      self:set_row(self.row + step)
     end
     return api.ui_redraw()
   end
