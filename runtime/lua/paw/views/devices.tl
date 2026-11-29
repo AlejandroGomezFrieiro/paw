@@ -6,7 +6,7 @@
 -- cursor and the chips of the states that change what you hear.
 --
 -- The cursor of the graph is on a node: a device, a split, a rack or a
--- branch. The inspector (paw/views/inspector.lua) is a window under the
+-- branch. The inspector (paw/views/inspector.tl) is a window under the
 -- graph: it shows the node under this cursor.
 --
 -- Containers start folded. The path to the cursor opens, and `za` `zo`
