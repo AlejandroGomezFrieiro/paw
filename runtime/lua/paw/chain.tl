@@ -34,6 +34,16 @@ local record Chain
     macro: types.ChainMacro
     path: {types.ChainSplit}
   end
+  --- A device of a chain that listens to a key, and where the key comes
+  --- from as `paw.chain.key_text` says it.
+  record Key
+    device: integer
+    name: string
+    from: string
+    --- The key comes from a node of the chain or its input, not from a
+    --- part.
+    tap: boolean
+  end
 end
 
 Chain.say = function(_: string) end
@@ -259,6 +269,50 @@ function Chain.tap(h: types.ChainOwner, device: integer, from: integer | string)
   end
   local source = from == "in" and "the input" or name_of(h, from as integer)
   return done(string.format("%s takes its key from %s", name_of(h, device), source))
+end
+
+--- The nodes of its chain that `device` can take its key from, in the
+--- order that the signal leaves them. `"in"`, the input of the chain, is
+--- one too and is not in the list.
+function Chain.tap_sources(h: types.ChainOwner, device: integer): {integer}
+  return api.chain_tap_sources(h, device)
+end
+
+--- A tap as the user writes it: `@in` for the input of the chain, or `@`,
+--- the id and the name of the node.
+function Chain.tap_text(h: types.ChainOwner, from: integer): string
+  if not from then
+    return "@in"
+  end
+  return string.format("@%d %s", from, name_of(h, from))
+end
+
+--- What a device listens to as text: a tap (`@in`, `@3 EQ`), or the name of
+--- a part, with `pre` when the device takes it before the fader. Nil when
+--- the device listens to nothing.
+function Chain.key_text(d: types.Device): string
+  if d.tap then
+    return Chain.tap_text({part = d.part}, d.tap.from)
+  end
+  if not d.sidechain then
+    return nil
+  end
+  local ok, part = pcall(api.part_get, d.sidechain) as (boolean, types.Part)
+  return (ok and part.name or "?") .. (d.sidechain_pre and " pre" or "")
+end
+
+--- Each device of the chain of `h` that listens to a key, in the order of
+--- the devices of the owner.
+function Chain.keys(h: types.ChainOwner): {Chain.Key}
+  local out: {Chain.Key} = {}
+  for _, id in ipairs(api.part_get(h.part).devices) do
+    local d = api.device_get(id)
+    local from = Chain.key_text(d)
+    if from then
+      out[#out + 1] = {device = id, name = d.name or d.kind, from = from, tap = d.tap ~= nil}
+    end
+  end
+  return out
 end
 
 --- Make the split `split` the first instance of a new linked rack named

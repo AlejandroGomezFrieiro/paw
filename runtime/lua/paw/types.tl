@@ -849,6 +849,9 @@ local record types
     --- Why the device has stopped working, for a plugin that crashed, hung
     --- or could not be made.
     stopped: string
+    --- The node of the chain of its part that it listens to: a tap. A tap
+    --- comes before a side-chain from a part.
+    tap: TapView
   end
 
   --- What `paw.api.device_set` changes in a device: each field as
@@ -1229,6 +1232,12 @@ local record types
   record Take
     id: integer
     name: string
+  end
+
+  --- Where a device takes its key from inside the chain of its part.
+  record TapView
+    --- The node whose output it hears; nil for the input of the chain.
+    from: integer
   end
 
   --- A tempo change along the song.

@@ -54,6 +54,28 @@ fn a_good_chain_passes() {
 }
 
 #[test]
+fn the_sources_of_a_tap_are_the_nodes_that_the_check_takes() {
+    let mut next = 100;
+    let layer = split("layer", vec![vec![device(2)], vec![device(3)]], &mut next);
+    let layer_id = layer.id;
+    let c = chain(vec![device(1), Node::Split(Box::new(layer)), device(4)], &mut next);
+    let ids = |ns: &[u64]| -> Vec<NodeId> { ns.iter().copied().map(NodeId::new).collect() };
+    assert_eq!(c.tap_sources(d(1)), [], "nothing comes before the first device");
+    assert_eq!(c.tap_sources(d(3)), ids(&[1, 2]), "a device in an earlier branch is a source");
+    assert_eq!(c.tap_sources(d(4)), ids(&[1, 2, 3, layer_id.get()]), "the split ends after its devices");
+    assert_eq!(c.tap_sources(d(9)), [], "a device that the chain does not hold");
+    let all = c.root.ids();
+    for listener in [1, 2, 3, 4] {
+        let sources = c.tap_sources(d(listener));
+        for &from in &all {
+            let tapped = Chain { taps: vec![Tap { device: d(listener), from: Some(from) }], ..c.clone() };
+            let passes = tapped.validate(&HELD, &SplitKinds::builtin()).is_ok();
+            assert_eq!(passes, sources.contains(&from), "device {listener} from node {from}");
+        }
+    }
+}
+
+#[test]
 fn validate_refuses_each_bad_chain_with_its_message() {
     let mut next = 100;
     let tap = |device, from| Tap { device: d(device), from: Some(NodeId::new(from)) };

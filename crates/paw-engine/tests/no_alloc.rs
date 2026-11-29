@@ -1025,7 +1025,7 @@ fn a_file_heard_on_its_own_never_allocates() {
     handle.collect_garbage();
 }
 
-/// A plan with each kind of split, a late branch and a dry mix: played,
+/// A plan with each kind of split, a late branch, a dry mix and a tap: played,
 /// given values of the same shape, and swapped for a plan of another shape
 /// with a fade, without allocating. Run from the test above.
 fn plans_with_splits_never_allocate() {
@@ -1058,7 +1058,10 @@ fn plans_with_splits_never_allocate() {
                 split(
                     1,
                     Splitter::Keys,
-                    vec![branch(12, vec![dev(0, 0), band], Some((0, 60))), branch(13, vec![ms], Some((61, 127)))],
+                    vec![
+                        branch(12, vec![dev(0, 0), Node::Tap { key: DeviceSlot(5) }, band], Some((0, 60))),
+                        branch(13, vec![ms], Some((61, 127))),
+                    ],
                     1.0,
                 ),
                 split(14, Splitter::Velocities, vec![branch(15, vec![lr], Some((0, 90)))], 0.6),
@@ -1066,6 +1069,7 @@ fn plans_with_splits_never_allocate() {
             ],
         }
     };
+    send(&mut handle, Msg::SetKey { device: DeviceSlot(5), key: Some(paw_engine::key_buf()) });
     send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: compile(&tree(1.0, 5), SR as f32) });
     send(&mut handle, Msg::Play);
     assert_eq!(run(&mut engine, 50, 512, 2), 0, "a plan with splits plays");

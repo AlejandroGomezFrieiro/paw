@@ -846,6 +846,17 @@
           "string",
           "null"
         ]
+      },
+      "tap": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TapView"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The node of the chain of its part that it listens to: a tap. A tap\ncomes before a side-chain from a part."
       }
     },
     "required": [
@@ -2337,6 +2348,21 @@
     "format": "uint64",
     "minimum": 0,
     "type": "integer"
+  },
+  "TapView": {
+    "description": "Where a device takes its key from inside the chain of its part.",
+    "properties": {
+      "from": {
+        "description": "The node whose output it hears; nil for the input of the chain.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
   },
   "TempoChange": {
     "description": "A tempo change along the song.",

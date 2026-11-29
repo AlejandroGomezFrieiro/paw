@@ -140,7 +140,7 @@ In the **curve editor**:
 | `<Space>dw` | save a preset |
 | `yy` `dd` `p` | devices (`yy` on a parameter: its setting) |
 | `<A-j>` `<A-k>` | reorder |
-| `gS` | the part that the device listens to (side-chain) |
+| `gS` | the key that the device listens to: a node of its chain or another part (side-chain) |
 | `O` | where its further output pairs play |
 | `\p` | pin the panel to its part, or follow the cursor again |
 

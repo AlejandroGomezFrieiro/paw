@@ -123,6 +123,8 @@ pub struct Mapper {
     pub(super) local: HashMap<Id, super::nests::Local>,
     /// The tree of each part's chain as last compiled and sent.
     pub(super) trees: HashMap<Id, paw_engine::plan::Tree>,
+    /// The devices of each part that hear a tap of its tree.
+    pub(super) tapped: HashMap<Id, Vec<Id>>,
     /// The meters of the splits and branches of each part's plan.
     pub(super) meters: HashMap<Id, Arc<paw_engine::plan::PlanMeters>>,
     /// The parts whose chain measures its loudness: someone watches it.
@@ -187,6 +189,7 @@ impl Mapper {
             expanded: HashMap::new(),
             local: HashMap::new(),
             trees: HashMap::new(),
+            tapped: HashMap::new(),
             meters: HashMap::new(),
             measured: HashSet::new(),
         }

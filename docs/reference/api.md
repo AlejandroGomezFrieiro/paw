@@ -401,6 +401,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.chain.define_kind(name, spec)`: Let a chain have a split of a new kind, for an extension: `spec` gives the fewest (`min`) and the most (`max`) branches, and how many a new split of the kind gets (`first`). The name is words joined by dots, such as `drums.transient`. A kind of paw cannot be defined again.
 - `paw.chain.find(chain, id)`: The split, the branch or the macro with the id `id` in `chain`, and the splits around it. Nil when the chain does not have it.
 - `paw.chain.get(h)`: The chain of the owner `h`, or nil when it has none: then its devices play in series, in the order of the owner's list.
+- `paw.chain.key_text(d)`: What a device listens to as text: a tap (`@in`, `@3 EQ`), or the name of a part, with `pre` when the device takes it before the fader. Nil when the device listens to nothing.
+- `paw.chain.keys(h)`: Each device of the chain of `h` that listens to a key, in the order of the devices of the owner.
 - `paw.chain.kinds()`: The names of the kinds of split: `chain`, `layer`, `band`, `ms`, `lr`, `key`, `vel`, `select`, `outs`, and the kinds that extensions defined.
 - `paw.chain.link(h, macro, device, param, depth)`: Link the macro `macro` to the parameter `param` of `device` in its split, with `depth` from -1 to 1; a nil depth removes the link. One undo step.
 - `paw.chain.link_rack(h, split, name)`: Make the split `split` the first instance of a new linked rack named `name`: a change of the rack in one instance reaches the others.
@@ -416,6 +418,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.chain.set(h, id, patch)`: Change a split (`name`, `mix`, `gain`, `kind`, `values`), a branch (`name`, `gain`, `pan`, `mute`, `solo`, `zone`) or a macro (`name`, `value`), as one undo step. A new `kind` keeps the branches.
 - `paw.chain.set_rack(rack, key, value)`: Change a value of the linked rack `rack` by its key, in each instance that does not override it. The key is a reference of the chain language with an id of the rack's definition: `"#<id>.gain"` for a split, a branch or a macro, `"#<id>.<param>"` for a parameter of a device.
 - `paw.chain.tap(h, device, from)`: Let `device` take its key from the node `from` of its chain, from `"in"` (the input of the chain), or (nil) from no node of the chain. One undo step.
+- `paw.chain.tap_sources(h, device)`: The nodes of its chain that `device` can take its key from, in the order that the signal leaves them. `"in"`, the input of the chain, is one too and is not in the list.
+- `paw.chain.tap_text(h, from)`: A tap as the user writes it: `@in` for the input of the chain, or `@`, the id and the name of the node.
 - `paw.chain.unlink_rack(h, split)`: Turn the instance `split` into a copy that follows no linked rack.
 - `paw.chain.unwrap(h, split, keep)`: Take the split `split` away, as one undo step. With `keep` (a branch of it), that branch takes its place and the devices of the other branches leave the owner; without, its branches go in its place one after the other.
 - `paw.chain.wrap(h, nodes, kind, opts)`: Wrap the nodes `nodes` (devices or splits in a row of one branch) of the chain of `h` in a new split of `kind`, as one undo step. They go into its first branch. `opts.branches` gives how many branches (the kind's first count when nil), `opts.name` its name, `opts.values` values of its kind (`{ xover = { 120, 2000 } }` for a band split).
@@ -2165,9 +2169,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.routes.set_midi_out(part, name, channel, form, members)`: Send the MIDI of a part to the port named `name` (or some of its name, "none" for none). `channel` is 1 to 16, or nil for the channel of each message. `form` applies where the port does not accept MIDI 2.0 (a key of `M.midi_out_forms`, nil keeps the current form). MPE uses `members` channels (nil for 15).
 - `paw.routes.set_output(device, pair, part)`: Play a device's output pair `pair` (2 and on) into a part (a part, its id or name; nil or "none" for nowhere). Errors say why it cannot be.
 - `paw.routes.set_sidechain(device, part, pre)`: Set a device's side-chain by a part, a part's id or name ("none" or nil for none), and `pre`. Errors say why it cannot be.
+- `paw.routes.set_tap(device, from)`: Let a device listen to a node of its chain: `"in"` for the input of the chain, a node's id, or nil for no node.
 - `paw.routes.setup()`: Define the commands for sends and sidechains. The runtime calls this once at start.
 - `paw.routes.sidechain_sources(device)`: The parts that a device can listen to, `{ id, name }` each, in the order of the part list. Its own part, the master and the parts that its part feeds are not in the list.
-- `paw.routes.sidechain_text(d)`: What a device listens to, as text: the name of the part, with `pre` when it takes the sound before the fader. Nil if it listens to nothing.
+- `paw.routes.sidechain_text(d)`: What a device listens to, as text: a node of its chain (`@in`, `@3 EQ`), or the name of the part, with `pre` when it takes the sound before the fader. Nil if it listens to nothing.
 - `paw.routes.spread(device)`: Make a part for each output pair of a device that plays nowhere yet, with the name of the pair, and send the pair there. paw puts the new parts and the part of the device in a group (or in the group of the part of the device). The part of the device cannot be the group, because its pairs feed the new parts, which would then feed it again. Returns the new parts.
 
 ## Module paw.ruler
@@ -2791,6 +2796,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.chain_set(owner, id, key, value)`: Change a split (`name`, `mix`, `gain`, `kind`, `values`), a branch (`name`, `gain`, `pan`, `mute`, `solo`, `zone`) or a macro (`name`, `value`): a table of the entries to change, or one `key` and its value. One undo step.
 - `paw.api.chain_split_add(owner, kind, to, opts)`: Put a new empty split of `kind` at a place as `chain_move` takes it (the end of the chain when nil), as one undo step. Gives the split's id.
 - `paw.api.chain_tap(owner, device, from)`: Let a device take its key from a node of its chain that comes before it, from `"in"` (the input of the chain), or (nil) from no node of the chain. One undo step.
+- `paw.api.chain_tap_sources(owner, device)`: The nodes of its chain that a device can take its key from, in the order that the signal leaves them: with no chain, the devices before it. `"in"`, the input of the chain, is one too and is not in the list. Empty for a device that the owner does not have.
 - `paw.api.chain_unwrap(owner, split, keep)`: Take a split away, as one undo step. With `keep` (a branch of it), that branch takes its place and the devices of the others leave the owner; without, its branches go in its place one after the other. Gives how many devices left the owner.
 - `paw.api.chain_wrap(owner, nodes, kind, opts)`: Wrap nodes (devices or splits in a row of one branch) in a new split of `kind`, as one undo step. They go into its first branch. Gives the split's id.
 - `paw.api.chain_write(part, file)`: Write a part's devices as a chain file: `file` (a `devices.json`) and the `.state` files of the plugins beside it. Returns the files.

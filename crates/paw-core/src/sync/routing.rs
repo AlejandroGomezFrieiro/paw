@@ -151,13 +151,15 @@ pub(super) fn routing_of(
             .unwrap_or_else(|| t.devices.iter().map(|d| device_latency(d)).sum())
     };
     // Side-chains, by the part they are taken from. The master feeds
-    // nothing, so it keys nothing.
+    // nothing, so it keys nothing. A tap of the chain comes before a
+    // side-chain from a part.
     let mut keys: HashMap<Id, Vec<Key>> = HashMap::new();
     for t in project.all_parts() {
         let mut before = 0;
         for d in &t.devices {
             if let Some(source) = d
                 .sidechain
+                .filter(|_| t.chain.as_ref().and_then(|c| c.tap_of(d.id.into())).is_none())
                 .filter(|s| exists(*s) && *s != t.id && *s != MASTER_ID)
             {
                 keys.entry(source).or_default().push(Key {

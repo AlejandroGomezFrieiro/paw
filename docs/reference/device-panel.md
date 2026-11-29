@@ -12,7 +12,7 @@ The devices view draws each device as a card of two rows, with its name and a me
 
 A split has a lane for each branch, with the name and the gain of the branch, and a rack has a frame around its devices. Splits and racks start folded, as one card with a summary. The path to the cursor opens. A split or a rack that does not fit in the window folds itself when the cursor is not in it. A window narrower than 72 columns shows an outline instead, with one row for each node.
 
-The title of the view gives the number of devices and containers, the latency of the chain, the CPU while the song plays, and the parts that the side-chains listen to. The row under it gives the path of the cursor, for example `Vocal › Sends › 2 Throw`, and at the right a chip for a branch that is soloed (`SOLO`), for a chain that is bypassed (`BYPASS`) and for a pinned view.
+The title of the view gives the number of devices and containers, the latency of the chain, the CPU while the song plays, and the keys of the devices: the parts that the side-chains listen to, and the taps of the chain, such as `@in`. The row under it gives the path of the cursor, for example `Vocal › Sends › 2 Throw`, and at the right a chip for a branch that is soloed (`SOLO`), for a chain that is bypassed (`BYPASS`) and for a pinned view.
 
 A split whose kind no loaded extension defines says `⚠ absent` in its header, and a folded one says `⚠ plays branch 1`. The engine plays its first branch until the extension loads again, and `K` says why.
 
@@ -101,6 +101,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `\b` | Bypasses the effects after the instrument and keeps the state of each one. The instrument stays on, so you hear the instrument alone, and so does an effect before the first instrument, such as one that changes the notes. Again: each effect plays as it was. |
 | `:chain.ab.store`, `\a` | `:chain.ab.store` keeps the chain as a second variant, and `\a` flips between the two variants. The title says `B` while the second plays. |
 | `:chain.ab.clear` | Forgets the second variant. |
+| `:keys` | Lists each device of the chain that listens to a key, and where the key comes from: a part, the input of the chain (`@in`) or a node (`@3 EQ`). See [Routing](routing.md#keys-from-the-chain). |
 | `s` `M` | Solo and mute the part. |
 
 The project saves the states that `\b` keeps and the second variant of `\a`, in the `meta` of the part. Each `\b`, `\a`, `:chain.ab.store` and `:chain.ab.clear` is one undo step. After `u` takes back a `\b`, the next `\b` bypasses the chain again.
@@ -160,7 +161,7 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `Alt-j` `Alt-k` | Move the device down or up the chain. |
 | `f` | Finds a parameter. |
 | `t` | Goes to the last parameter that you changed. |
-| `gS` | Chooses the part that the device listens to, as its side-chain. |
+| `gS` | Chooses the key of the device: a node of the chain before it (a tap, such as `@in`), or another part as its side-chain. |
 | `O` | Chooses where the further output pairs of the device play. |
 | `K` | Describes the device or the parameter. |
 | `s` | Solos the part. |

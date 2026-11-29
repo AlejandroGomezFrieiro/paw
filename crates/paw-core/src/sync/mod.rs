@@ -769,7 +769,12 @@ impl<'p> Pass<'p, '_, '_> {
             live.get(&d.id).map_or(0, |l| l.latency.min(paw_engine::MAX_DELAY as u32))
         };
         let slots = chains::Slots { devices: &self.map.devices, latency: &latency, kinds: self.ctx.kinds };
-        let (tree, notes) = chains::tree_of(part, &slots);
+        let chains::Built { tree, notes, tapped } = chains::tree_of(part, &slots);
+        if tapped.is_empty() {
+            self.map.tapped.remove(&part.id);
+        } else {
+            self.map.tapped.insert(part.id, tapped);
+        }
         if !fresh && self.map.trees.get(&part.id) == Some(&tree) {
             return;
         }
@@ -787,12 +792,14 @@ impl<'p> Pass<'p, '_, '_> {
         let map = &mut *self.map;
         let send = &mut *self.send;
         let routing = routing_of(self.new, self.ctx.live, map, self.placed);
-        // Devices that listen to a side-chain get a buffer for it, before the
-        // schedule that fills it; those that no longer do give theirs back.
+        // Devices that listen to a side-chain or a tap get a buffer for it,
+        // before the schedule or the plan fills it; those that no longer do
+        // give theirs back.
         let keyed: HashSet<Id> = routing
             .iter()
             .flat_map(|r| &r.keys)
             .map(|k| k.device)
+            .chain(map.tapped.values().flatten().copied())
             .filter(|id| map.devices.contains_key(id))
             .collect();
         for id in keyed.difference(&map.keyed) {
@@ -885,6 +892,7 @@ impl<'p> Pass<'p, '_, '_> {
             let map = &mut *self.map;
             map.pieces.remove(&id);
             map.trees.remove(&id);
+            map.tapped.remove(&id);
             map.meters.remove(&id);
             map.cue_rows.remove(&id);
             map.cue_events.remove(&id);

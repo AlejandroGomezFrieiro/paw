@@ -2,7 +2,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::model::chain::Node;
+use crate::model::chain::{Node, Tap};
 use crate::model::ids::PartId;
 use crate::model::{Id, Part};
 
@@ -237,4 +237,18 @@ fn a_linked_rack_cannot_go_inside_another() {
     let branch = chain(&doc, 1).root.split(first).unwrap().branches[0].id;
     let refused = doc.rack_place(part(1), rack, &Place { branch: Some(branch), ..Place::default() });
     assert!(refused.unwrap_err().to_string().contains("is inside another linked rack"));
+}
+
+#[test]
+fn a_tap_and_a_side_chain_from_a_part_take_the_place_of_each_other() {
+    let mut doc = document();
+    let listen_to_part_2 = || serde_json::from_value::<super::super::devices::DevicePatch>(json!({ "sidechain": 2 })).unwrap();
+    let sidechain = |doc: &Document| doc.project.device(13).expect("the device").sidechain;
+    doc.device_patch(13, listen_to_part_2()).unwrap();
+    doc.chain_tap(part(1), DeviceId::new(13), Some(KeyFrom::Input)).unwrap();
+    assert_eq!(sidechain(&doc), None, "the tap takes the place of the side-chain from part 2");
+    assert_eq!(chain(&doc, 1).taps, [Tap { device: DeviceId::new(13), from: None }]);
+    doc.device_patch(13, listen_to_part_2()).unwrap();
+    assert_eq!(sidechain(&doc), Some(2), "the side-chain from part 2 takes the place of the tap");
+    assert_eq!(chain(&doc, 1).taps, [], "no tap is left");
 }

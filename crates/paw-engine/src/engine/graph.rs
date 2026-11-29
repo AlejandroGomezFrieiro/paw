@@ -120,6 +120,10 @@ impl Work<'_> {
                     self.run_device(ctx, device, b.one(buf), list, &mut run);
                     continue;
                 }
+                Op::Tap { buf, key } => {
+                    self.tap(b.one(buf), key);
+                    continue;
+                }
                 Op::Clear { buf } => b.one(buf).into_iter().for_each(|ch| ch.fill(0.0)),
                 Op::Copy { from, to } => {
                     let (from, to) = b.two(from, to);
@@ -172,6 +176,17 @@ impl Work<'_> {
         }
         if run.measured > 0 {
             self.shared.loudness_frames.fetch_add(run.measured, Relaxed);
+        }
+    }
+
+    /// Copy a buffer of the plan into the side-chain of the device `key`,
+    /// when it has a buffer for one.
+    fn tap(&self, [left, right]: Pair<'_>, key: DeviceSlot) {
+        let n = left.len();
+        let Some(mut dev) = self.device(key) else { return };
+        if let Some([key_l, key_r]) = dev.as_mut().and_then(|d| d.key.as_deref_mut()) {
+            key_l[..n].copy_from_slice(left);
+            key_r[..n].copy_from_slice(right);
         }
     }
 
