@@ -321,13 +321,40 @@ local function controls_of(clip: objects.Clip): {types.Control}
   return clip:controls()
 end
 
-local kept_all: {string: {types.Control}} = {}
-local kept_owners: {string: {types.Control: integer}} = {}
+--- What is kept of the moves of one clip: the list for a change of its
+--- moves (`key`), and the owner of each of those moves for a change of
+--- its notes too (`owners_key`).
+local record Kept
+  key: string
+  list: {types.Control}
+  owners_key: string
+  owners: {types.Control: integer}
+end
+
+local kept_all: {integer: Kept} = {}
+local kept_count = 0
 local kept_bends: {string: {types.Control}} = {}
 
 local function kept_key(clip: objects.Clip, info: types.Clip): string
   local shift = rawget(clip as {string: integer}, "shift") or 0
   return clip.id .. ":" .. tostring(info.control_stamp) .. ":" .. shift
+end
+
+--- The entry of `clip`, with its list of moves read again when they changed.
+local function kept_of(clip: objects.Clip, info: types.Clip): Kept
+  local key = kept_key(clip, info)
+  local entry = kept_all[clip.id]
+  if not entry or entry.key ~= key then
+    if not entry then
+      kept_count = kept_count + 1
+      if kept_count > 64 then
+        kept_all, kept_count = {}, 1
+      end
+    end
+    entry = {key = key, list = clip:controls()}
+    kept_all[clip.id] = entry
+  end
+  return entry
 end
 
 --- Every move of a clip, read from the kernel once for each change of its
@@ -337,30 +364,23 @@ local function all_controls(clip: objects.Clip, info?: types.Clip): {types.Contr
   if (info.control_count or 0) == 0 then
     return {}
   end
-  local key = kept_key(clip, info)
-  local list = kept_all[key]
-  if not list then
-    list = clip:controls()
-    kept_all = {[key] = list}
-  end
-  return list
+  return kept_of(clip, info).list
 end
 
 --- The note that owns each move of `all_controls(clip)`, by its id, kept
---- while the moves and the notes of the clip stay the same: for
---- `note_data.own`.
+--- with that list while the moves and the notes of the clip stay the
+--- same: for `note_data.own`.
 local function owners_of(clip: objects.Clip, info?: types.Clip): {types.Control: integer}
   info = info or clip:get()
   if (info.control_count or 0) == 0 then
     return {}
   end
-  local key = kept_key(clip, info) .. ":" .. tostring(info.stamp)
-  local map = kept_owners[key]
-  if not map then
-    map = note_data.owners(clip.id, all_controls(clip, info))
-    kept_owners = {[key] = map}
+  local entry = kept_of(clip, info)
+  local key = tostring(info.stamp)
+  if entry.owners_key ~= key then
+    entry.owners, entry.owners_key = note_data.owners(clip.id, entry.list), key
   end
-  return map
+  return entry.owners
 end
 
 --- The bends of single notes of a clip (the moves with a `key`), kept
@@ -1915,14 +1935,22 @@ local function write(): string
     -- replaces its bend.
     local moved = false
     local controls = controls_of(e.clip)
+    local owner_of: {types.Control: integer}
     for _, n in ipairs(e.moves) do
-      local new_start, new_finish = n.start - e.portion.start, n.start + n.length - e.portion.start
+      local new_start = n.start - e.portion.start
       if n.bent then
+        owner_of = owner_of or note_data.owners(e.clip.id, controls)
+        local id: integer
+        for _, found in ipairs(
+          (e.clip:notes({from = new_start, to = new_start + EPS, low = n.pitch, high = n.pitch}))
+        ) do
+          if math.abs(found.start - new_start) < EPS then
+            id = found.id
+          end
+        end
         local kept: {types.Control} = {}
         for _, c in ipairs(controls) do
-          if not (
-            c.type == "bend" and c.key == n.pitch and c.start >= new_start - EPS and c.start < new_finish - EPS
-          ) then
+          if not (c.type == "bend" and id and owner_of[c] == id) then
             kept[#kept + 1] = c
           end
         end

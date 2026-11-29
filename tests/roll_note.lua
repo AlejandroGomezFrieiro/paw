@@ -354,3 +354,25 @@ test("roll note: K, the note line, the pitch lane and the event list give one no
   eq(cells[2], "1.2.00|note|E4|80|1", "the event list: the note in bars and beats")
   eq(cells[4], "1.2.50|bend|E4|+100 cents|", "the event list: the bend in cents")
 end)
+
+test("roll note: with a clip of controllers only beside it, a clip keeps its bends from frame to frame", function()
+  local clip = melody()
+  local other = paw.part(clip:get().part):add_clip({
+    name = "cc",
+    start = 8,
+    length = 4,
+    notes = { { pitch = 60, start = 0, length = 1 } },
+  })
+  other:set_controls({ { start = 0, type = "cc", number = 1, value = 0.5 } })
+  api.undo_checkpoint()
+  paw.roll_clips.open({ clip.id, other.id }, clip.id)
+  roll:set(64, 1)
+  T.screen(120, 40)
+  T.screen(120, 40)
+  local said = T.screen(120, 40)
+  eq(said:find("↗", 1, true) ~= nil, true, "the bend of E4 is drawn in the third frame")
+  T.keys("K")
+  eq(T.hover_text():find("pitch bend +100 cents at its end", 1, true) ~= nil, true, "K says it")
+  T.keys("<Esc>")
+  paw.roll_clips.only()
+end)

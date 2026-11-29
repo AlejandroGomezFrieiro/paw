@@ -110,6 +110,17 @@ fn replace(notes: &Notes, controls: &mut Vec<Control>, range: &ControlRange, new
     if let Some(c) = new.iter().find(|c| !range.matches(c)) {
         bail!("the move {c:?} is outside the range {range:?}");
     }
+    if let Some(id) = range.note {
+        if !notes.iter().any(|n| n.id == id) {
+            bail!("the clip has no note {id} now: open the curve of the note again");
+        }
+        let mut sorted = new.clone();
+        sorted.sort_by(|a, b| a.start.total_cmp(&b.start));
+        let owned = owners(notes, &sorted);
+        if let Some((_, c)) = sorted.iter().enumerate().find(|(place, _)| owned.get(place).is_none_or(|n| n.id != id)) {
+            bail!("a move at beat {} of the clip belongs to another note than note {id}", c.start);
+        }
+    }
     let picked = range.picked(notes, controls);
     let mut place = 0;
     controls.retain(|_| {
@@ -231,5 +242,11 @@ mod tests {
         );
         let outside = control(json!({ "start": 5.0, "type": "bend", "key": 60, "value": 0.1 }));
         assert!(replace(&notes, &mut all, &first, vec![outside]).is_err(), "a move after the range");
+        let of_second = control(json!({ "start": 1.75, "type": "bend", "key": 60, "value": 0.1 }));
+        let error = replace(&notes, &mut all, &first, vec![of_second]).unwrap_err().to_string();
+        assert!(error.contains("belongs to another note"), "a move in the time of the second note: {error}");
+        let gone = range(json!({ "from": 1.0, "to": 3.0, "key": 60, "type": "bend", "note": 9 }));
+        let error = replace(&notes, &mut all, &gone, vec![]).unwrap_err().to_string();
+        assert!(error.contains("has no note 9"), "a note that is not there: {error}");
     }
 }

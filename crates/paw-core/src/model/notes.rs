@@ -74,14 +74,15 @@ impl Notes {
 
     /// A number that changes whenever the notes do, so that whoever draws
     /// them knows when to ask for them again: a hash of every note, with
-    /// what extensions keep on it (a lyric, a spelling), that Lua holds
-    /// exactly. Made once for each change, not for each time it is asked.
+    /// what extensions keep on it (a lyric, a spelling) and its id, that Lua
+    /// holds exactly. Made once for each change, not for each time it is
+    /// asked.
     pub fn stamp(&self) -> u64 {
         *self.stamp.get_or_init(|| {
             let mut hash = std::collections::hash_map::DefaultHasher::new();
             for note in self {
                 (note.start.to_bits(), note.length.to_bits()).hash(&mut hash);
-                (note.pitch, note.velocity, note.attr).hash(&mut hash);
+                (note.pitch, note.velocity, note.attr, note.id).hash(&mut hash);
                 note.lyric.hash(&mut hash);
                 if !note.meta.is_empty() {
                     serde_json::Value::Object(note.meta.clone()).to_string().hash(&mut hash);
