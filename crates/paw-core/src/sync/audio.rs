@@ -93,14 +93,19 @@ pub(crate) struct PlayedKey {
     /// The file it plays, so that a file that is forgotten takes its
     /// waveforms with it.
     pub file: PathBuf,
-    /// The clip as it is saved: its offset, stretch, warp and repeats.
-    pub clip: String,
     pub source: Option<SourceHash>,
     /// The tempo map (`Project::tempo_stamp`).
     pub tempo: u64,
-    /// True when the version made of the clip is ready: that is drawn,
-    /// and not the file.
+    /// The version made of the clip, which holds its stretch, warp, pitch
+    /// and edits; none when it plays its file as it is.
+    pub render: Option<crate::stretched::Key>,
+    /// True when that version is ready: that is drawn, and not the file.
     pub ready: bool,
+    /// Where the clip starts, its length and its offset into the file, as
+    /// bits.
+    pub place: [u64; 3],
+    /// Where its repeats start and how long each is, as bits.
+    pub repeat: Option<(u64, u64)>,
     pub n: usize,
     /// The beats asked for, as bits.
     pub beats: (u64, u64),

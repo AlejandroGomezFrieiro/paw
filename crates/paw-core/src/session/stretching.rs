@@ -583,17 +583,10 @@ impl Session {
         let map = self.doc.project.tempo_map().clone();
         let key = Key::of(clip, self.engine.handle.sample_rate as u32, &map, &self.sources);
         let source = self.sources.record(file).map(|r| r.hash);
+        let tempo = self.doc.project.tempo_stamp();
         let audio = &mut self.audio;
         let ready = key.as_ref().and_then(|k| audio.renders.ready(k));
-        let kept = PlayedKey {
-            file: file.clone(),
-            clip: serde_json::to_string(clip)?,
-            source,
-            tempo: self.doc.project.tempo_stamp(),
-            ready: ready.is_some(),
-            n,
-            beats: (beats.0.to_bits(), beats.1.to_bits()),
-        };
+        let kept = PlayedKey::of(clip, key.clone(), source, tempo, ready.is_some(), n, beats);
         if let Some(peaks) = audio.played.get(&kept) {
             return Ok(peaks);
         }
@@ -619,6 +612,37 @@ impl Session {
         let peaks = Arc::new(merge(n, &pieces, &found));
         audio.played.insert(kept, peaks.clone());
         Ok(peaks)
+    }
+}
+
+impl PlayedKey {
+    /// What the waveform of the audio clip `clip` depends on: its file and
+    /// the fields that change what it plays, and not its name or `meta`, so
+    /// that the key is cheap to make on each draw.
+    fn of(
+        clip: &Clip,
+        render: Option<Key>,
+        source: Option<crate::media::SourceHash>,
+        tempo: u64,
+        ready: bool,
+        n: usize,
+        beats: (f64, f64),
+    ) -> Self {
+        let (file, offset) = match clip.playable() {
+            Some(ClipContent::Audio { file, offset, .. }) => (file.clone(), *offset),
+            _ => Default::default(),
+        };
+        Self {
+            file,
+            source,
+            tempo,
+            render,
+            ready,
+            place: [clip.start.to_bits(), clip.length.to_bits(), offset.to_bits()],
+            repeat: clip.repeat().map(|(from, length)| (from.to_bits(), length.to_bits())),
+            n,
+            beats: (beats.0.to_bits(), beats.1.to_bits()),
+        }
     }
 }
 
@@ -756,5 +780,17 @@ mod tests {
         let p = &pieces[0].span;
         assert_eq!(p.from, lead, "from the start of the repeat");
         assert!(p.to > p.from && p.to <= lead + 1.0, "inside the repeat: {p:?}");
+    }
+
+    #[test]
+    fn a_kept_waveform_outlives_a_change_of_meta_but_not_of_offset() {
+        let key = |clip: &Clip| PlayedKey::of(clip, None, None, 7, false, 100, (0.0, 4.0));
+        let before = clip(serde_json::json!({}));
+        let tagged = clip(serde_json::json!({ "name": "other", "meta": { "notes": "x".repeat(10_000) } }));
+        let moved = clip(serde_json::json!({
+            "content": { "kind": "audio", "file": "/x.wav", "offset": 0.25, "gain": 0.0 },
+        }));
+        assert!(key(&before) == key(&tagged), "a new name or meta keeps the waveform");
+        assert!(key(&before) != key(&moved), "a new offset draws it again");
     }
 }
