@@ -4,7 +4,7 @@ title: 'Piano roll frame: open in place, header, ruler, fit, folds (PR2)'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T17:44:00Z'
+updated_date: '2026-11-29T19:29:00Z'
 labels:
   - agent:builder
   - ux
@@ -57,4 +57,12 @@ From the PR1 review (2026-11-29), do in PR2:
 - paw-scene NoteProps and role_props.d.tl do not list the new note prop late. Add it to role_props.d.tl now. NoteProps waits until the window is resumed.
 
 PO 2026-11-29: built, waiting for the merge (behind the merge chain).
+
+2026-11-29: the merge of main is done (the kernel quantizes on the song's grid lines, c119bb60); all 8 criteria met by the report; in review.
+
+2026-11-29 review: sent back. Hard: zM on an empty clip leaves no rows and the roll fails; per-window rulerrows has no setter (AC3); the small-window message contradicts itself; a keys.md sentence on <C-w>c is not true. Also: quantize sends one line per step (O(span)); it moves to O(notes). The same builder fixes them.
+
+2026-11-29: every review finding is fixed (d23671bf): zM on an empty clip refuses and the rows keep C4; :roll.rulerrows sets the ruler rows of one window; the small-window message; keys.md; quantize sends only the lines near each note; za, zx, musicops and the empty hint. ADR 0062 revised (it extends 0049 and amends 0041). A short review of the fixes runs.
+
+2026-11-29 review of the fixes: merge, no hard findings. Four small items go to the builder before the merge: a key test of the C4 fallback row, the empty hint clamped to the grid, the 1/64 floor only when no line comes before the end, a doc line.
 <!-- SECTION:NOTES:END -->

@@ -14,14 +14,15 @@
 -- tracks that has notes (a format 0 file, whose one track holds every
 -- channel, is split by channel), one clip on each, spanning its bars, with
 -- the controller moves, pitch bend, pressure and program changes as the
--- clip's controls; the tempo map, time signatures and markers are the
--- project's, each lyric goes on the note at its tick, or on the next note
--- (`note.lyric`; the opening message names each lyric moved or dropped), a
+-- clip's controls; the tempo map, time signatures, key signatures (key
+-- changes) and markers are the project's, each lyric goes on the note at
+-- its tick, or on the next note (`note.lyric`; the opening message names
+-- each lyric moved or dropped), a
 -- note's MIDI 2.0 attribute (an articulation) comes back from the
 -- sequencer-specific event this program writes it as (below), and a
 -- part that plays on channel 10 alone gets the built-in drum kit. The
 -- project has no file: saving it asks for a name and never writes over the
--- .mid. What could not be kept (sysex, key signatures, and the like) is
+-- .mid. What could not be kept (sysex and the like) is
 -- counted in `skipped` and said when the file is opened.
 --
 -- The reader and the writer (`parse`, `encode`) need nothing of the
@@ -93,6 +94,14 @@ local record M
     den: integer
   end
 
+  --- A key signature from a tick on: the sharps (above 0) or flats
+  --- (below 0) of the key, and whether it is minor.
+  record KeySignature is Ticked
+    tick: number
+    sharps: integer
+    minor: boolean
+  end
+
   --- A track of a file.
   record Track
     name: string
@@ -115,6 +124,7 @@ local record M
     tracks: {Track}
     tempos: {Tempo}
     signatures: {Signature}
+    keys: {KeySignature}
     markers: {Text}
     skipped: {string: integer}
   end
@@ -152,6 +162,7 @@ local record M
     times: integer
     values: integer
     dropped: integer
+    keys: integer
   end
 
   --- What `import` takes: where (`start`, in beats; the cursor by
@@ -474,7 +485,6 @@ local META_SKIPPED: {integer: string} = {
   [0x20] = "channel prefixes",
   [0x21] = "port numbers",
   [0x54] = "SMPTE offsets",
-  [0x59] = "key signatures",
   [0x7F] = "sequencer-specific events",
 }
 
@@ -536,6 +546,11 @@ local function parse_track(
       elseif kind == 0x58 and len >= 2 then
         file.signatures[#file.signatures + 1] = {
           tick = tick, num = math.max(1, body:byte(1)), den = math.floor(2 ^ math.min(6, body:byte(2)))
+        }
+      elseif kind == 0x59 and len >= 2 then
+        local sharps = body:byte(1)
+        file.keys[#file.keys + 1] = {
+          tick = tick, sharps = sharps > 127 and sharps - 256 or sharps, minor = body:byte(2) == 1
         }
       elseif kind == 0x03 then
         track.name = track.name or utf8_text(body)
@@ -668,7 +683,7 @@ function M.parse(data: string): File, string
     return nil, "not a MIDI file of a format known (it says " .. format .. ")"
   end
   local file: File = {
-    format = format, tracks = {}, tempos = {}, signatures = {}, markers = {}, skipped = {}, length = 0
+    format = format, tracks = {}, tempos = {}, signatures = {}, keys = {}, markers = {}, skipped = {}, length = 0
   }
   local function count(what: string)
     file.skipped[what] = (file.skipped[what] or 0) + 1
@@ -709,6 +724,7 @@ function M.parse(data: string): File, string
     file.tempos = {{tick = 0, bpm = 120}}
   end
   file.tempos, file.signatures = settle(file.tempos), settle(file.signatures)
+  file.keys = settle(file.keys)
   table.sort(file.markers, function(a: M.Text, b: M.Text): boolean return a.tick < b.tick end)
   return file
 end
@@ -776,6 +792,9 @@ local function encode_track(track: Track, conductor: File): string
       local power = math.floor(math.log(s.den) / math.log(2) + 0.5)
       add(s.tick, 0, meta(0x58, string.char(s.num, power, 24, 8)))
     end
+    for _, k in ipairs(conductor.keys or {}) do
+      add(k.tick, 0, meta(0x59, string.char(k.sharps % 256, k.minor and 1 or 0)))
+    end
     for _, m in ipairs(conductor.markers or {}) do
       add(m.tick, 0, meta(0x06, m.text))
     end
@@ -837,8 +856,8 @@ local function encode_track(track: Track, conductor: File): string
 end
 
 --- The bytes of a Standard MIDI File from the shape that `parse` returns
---- (`format` 0 or 1, `ppq`, `tracks`, and `tempos`, `signatures` and
---- `markers`, which go in the first track). Ticks can be fractions. paw
+--- (`format` 0 or 1, `ppq`, `tracks`, and `tempos`, `signatures`, `keys`
+--- and `markers`, which go in the first track). Ticks can be fractions. paw
 --- rounds them.
 function M.encode(file: File): string
   local tracks: {Track} = file.tracks or {}
@@ -1100,6 +1119,48 @@ local function add_parts(file: File, data: {Part}, at: number, index: integer): 
   return made
 end
 
+--- The names of the keys by their sharps (above 0) or flats (below 0), from
+--- 7 flats to 7 sharps.
+local MAJOR_BY_SHARPS = {"Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"}
+local MINOR_BY_SHARPS = {"Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#", "G#", "D#", "A#"}
+local TONIC_PITCH_CLASS: {string: integer} = {C = 0, D = 2, E = 4, F = 5, G = 7, A = 9, B = 11}
+
+local function key_name_of(sig: M.KeySignature): string
+  local index = math.max(-7, math.min(7, sig.sharps)) + 8
+  return (sig.minor and MINOR_BY_SHARPS or MAJOR_BY_SHARPS)[index] .. (sig.minor and " minor" or " major")
+end
+
+--- The sharps and the minor flag of a key named `"D minor"` or `"Bb"`, or
+--- nil when it is not a major or minor key. A name that `key_name_of`
+--- makes gives back its own signature. Another spelling gets the nearest
+--- signature: a flat name has flats (or none), a sharp name has sharps.
+local function key_signature_of(name: string): integer, boolean
+  local letter, accidental, scale = name:match("^%s*([A-Ga-g])([#b]?)%s*(%a*)%s*$")
+  scale = scale and scale:lower()
+  local minor = scale == "minor" or scale == "aeolian" or scale == "min" or scale == "m"
+  if not letter or not (minor or scale == "" or scale == "major" or scale == "ionian" or scale == "maj") then
+    return nil
+  end
+  local tonic = letter:upper() .. accidental
+  for index, known in ipairs(minor and MINOR_BY_SHARPS or MAJOR_BY_SHARPS) do
+    if known == tonic then
+      return index - 8, minor
+    end
+  end
+  local pitch_class = TONIC_PITCH_CLASS[letter:upper()] + (accidental == "#" and 1 or accidental == "b" and -1 or 0)
+  local major = (pitch_class + (minor and 3 or 0)) % 12
+  local sharps = (major * 7) % 12
+  local flats = sharps - 12
+  local first, second = sharps, flats
+  if accidental == "b" then
+    first, second = flats, sharps
+  end
+  if first >= -7 and first <= 7 then
+    return first, minor
+  end
+  return second, minor
+end
+
 local function add_markers(file: File, at: number)
   local markers = paw.markers
   for _, m in ipairs(file.markers) do
@@ -1107,6 +1168,29 @@ local function add_markers(file: File, at: number)
       markers.add(at + m.tick / file.ppq, m.text)
     end
   end
+end
+
+--- The key signatures of a file as key changes of the project, from beat
+--- `at`. A key change at the same beat is replaced.
+local function add_keys(file: File, at: number)
+  if #file.keys == 0 then
+    return
+  end
+  local given = api.project_get as function(string): {types.KeyChange}
+  local list: {types.KeyChange} = {}
+  for _, k in ipairs(given("key_changes") or {}) do
+    local replaced = false
+    for _, sig in ipairs(file.keys) do
+      replaced = replaced or math.abs(k.beat - (at + sig.tick / file.ppq)) <= 1e-6
+    end
+    if not replaced then
+      list[#list + 1] = k
+    end
+  end
+  for _, sig in ipairs(file.keys) do
+    list[#list + 1] = {beat = at + sig.tick / file.ppq, key = key_name_of(sig)}
+  end
+  api.project_set({key_changes = list} as types.ProjectChanges)
 end
 
 --- What was left out of a file, as one line, or nil.
@@ -1146,6 +1230,7 @@ function M.open(path: string): M.Opened
   put_tempo_map(file, 0)
   local parts = add_parts(file, data, 0, nil)
   add_markers(file, 0)
+  add_keys(file, 0)
   -- It opens as a project file does: nothing to undo, nothing changed yet.
   api.undo_reset()
   if parts[1] then
@@ -1190,6 +1275,7 @@ function M.import(path: string, opts?: M.ImportOptions): M.Imported
     end
   end
   add_markers(file, at)
+  add_keys(file, at)
   if parts[1] then
     paw.cursor.set_part(parts[1])
   end
@@ -1342,15 +1428,20 @@ function M.lost_text(): string
       "left out %d move%s of a controller of one note or of an RPN/NRPN", lost.dropped, lost.dropped == 1 and "" or "s"
     )
   end
+  if lost.keys > 0 then
+    out[#out + 1] = string.format(
+      "left out %d key change%s that is not major or minor", lost.keys, lost.keys == 1 and "" or "s"
+    )
+  end
   return #out > 0 and table.concat(out, ", ") or nil
 end
 
---- Write a format 1 MIDI file with the tempo map, time signatures and
---- markers. It contains the whole project, `opts.parts` (parts or ids),
---- or only `opts.clips` (ids), with one track of the file for each part
---- that has notes or moves. `opts.from` and `opts.to` keep the notes and
---- moves that start in that time, at their place in the song. Returns the
---- number of notes written.
+--- Write a format 1 MIDI file with the tempo map, time signatures, key
+--- changes and markers. It contains the whole project, `opts.parts`
+--- (parts or ids), or only `opts.clips` (ids), with one track of the file
+--- for each part that has notes or moves. `opts.from` and `opts.to` keep
+--- the notes and moves that start in that time, at their place in the
+--- song. Returns the number of notes written.
 function M.export(path: string, opts?: M.ExportOptions): integer
   opts = opts or {}
   local parts: {Untyped} = {}
@@ -1375,11 +1466,11 @@ function M.export(path: string, opts?: M.ExportOptions): integer
     parts = paw.parts() as {Untyped}
   end
   local file: File = {
-    format = 1, ppq = EXPORT_PPQ, tracks = {{name = api.project_get().name}}, signatures = {}, markers = {}
+    format = 1, ppq = EXPORT_PPQ, tracks = {{name = api.project_get().name}}, signatures = {}, keys = {}, markers = {}
   }
   local notes = 0
   local last: number = 0
-  local lost: M.Lost = {times = 0, values = 0, dropped = 0}
+  local lost: M.Lost = {times = 0, values = 0, dropped = 0, keys = 0}
   M.last_export = lost
   for _, part in ipairs(parts) do
     local t, ends = export_part(part, opts, only, lost)
@@ -1391,6 +1482,15 @@ function M.export(path: string, opts?: M.ExportOptions): integer
   file.tempos = export_tempos(last)
   for _, s in ipairs(paw.tempo.signatures() as {SignaturePoint}) do
     file.signatures[#file.signatures + 1] = {tick = s.beat * EXPORT_PPQ, num = s.num, den = s.den}
+  end
+  local given = api.project_get as function(string): {types.KeyChange}
+  for _, k in ipairs(given("key_changes") or {}) do
+    local sharps, minor = key_signature_of(k.key)
+    if sharps then
+      file.keys[#file.keys + 1] = {tick = k.beat * EXPORT_PPQ, sharps = sharps, minor = minor}
+    else
+      lost.keys = lost.keys + 1
+    end
   end
   for _, m in ipairs(paw.markers.list() as {MarkerPoint}) do
     file.markers[#file.markers + 1] = {tick = m.beat * EXPORT_PPQ, text = m.name}
