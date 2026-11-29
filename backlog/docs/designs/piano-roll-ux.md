@@ -1,5 +1,7 @@
 # Piano roll UX: the design (bundle PR)
 
+Superseded by the piano roll design, `piano-roll.md` (2026-11-29).
+
 Status: design, for the owner. Nothing was built. No tracked file
 changed. Internal text (ASD-STE100). Date: 2026-11-23. Base: main at
 deb79a0f. Writer: the roll UX designer (agent).

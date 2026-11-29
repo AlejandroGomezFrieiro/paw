@@ -2,7 +2,7 @@
 
 Status: accepted by the owner 2026-11-23 (Q1-Q9 as recommended). ADR: architecture/decisions/0034-lane-heads-by-kind.md.
 Related: TASK-177 (B7), TASK-306 (A2), TASK-309 (LA), TASK-313 (B6), TASK-314 (TK),
-TASK-316 (RD), TASK-320 (VD), piano-roll-ux.md (PR2), ADR 0018, 0019, 0025, 0026, 0027, 0030.
+TASK-316 (RD), TASK-320 (VD), `piano-roll.md` (PR3), ADR 0018, 0019, 0025, 0026, 0027, 0030.
 Base of the study: main at deb79a0f.
 
 ## 1. Summary
