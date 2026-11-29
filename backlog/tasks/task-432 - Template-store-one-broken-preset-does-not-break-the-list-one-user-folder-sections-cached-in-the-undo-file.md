@@ -3,9 +3,10 @@ id: TASK-432
 title: >-
   Template store: one broken preset does not break the list, one user folder,
   sections cached in the undo file
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T12:57:00Z'
+updated_date: '2026-11-29T15:13:00Z'
 labels:
   - agent:worker
   - store
@@ -42,3 +43,9 @@ Follow-ups from the review of the template store (B3).
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged 2026-11-29. Merge checks passed (mcpscore cannot run in the sandbox). Soft: the row count of the preset list is not the pager's own wrap; it can be off by a row on long text.
+<!-- SECTION:NOTES:END -->
