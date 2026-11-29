@@ -4,7 +4,7 @@ title: 'MX-3: the part graph is the truth'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-29T21:07:00Z'
+updated_date: '2026-11-29T21:50:00Z'
 labels:
   - agent:builder
   - mix
@@ -54,4 +54,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-29, from MX-2: before compose/reference.rs goes, give a way to write the graph of each Lua corpus song as chain text (a Lua API or saved fixtures) and snapshot them (the rest of MX-2 AC 9); and widen the property-test generator of compose (MX-1 review note 7).
 
 2026-11-29: a builder builds it on branch task-312.3-mx3-graph-is-truth, after MX-2 merged, step by step with each step committed when green.
+
+2026-11-29: partial: two green steps (Part holds graph: Arc<PartGraph>, the mix fields on a head strip with the part's id, files and API unchanged; the 11 mix songs of the corpus as saved folders with a golden compose test). Full suite and render gate pass. Criteria 2-7 and 9 remain. ADR 0070 proposed. Decision: validate will refuse an audio output into a VCA. An opus review of the partial runs; after its merge a fresh builder takes the rest (the builder's order: roles, wires and MASTER_ID into the stored graph with groups.tl and vca.tl on the node API; validate; devices.chain and the converter; delete reference.rs and props.rs; docs).
 <!-- SECTION:NOTES:END -->
