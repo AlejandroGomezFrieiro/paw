@@ -355,14 +355,30 @@ folder, with the same rules:
 ## Changes from outside paw
 
 paw watches the folders of a project folder, and the folders of the files
-outside it that the project uses. A file that paw writes itself is not a
+outside it that the project uses. paw counts a change of the project's own
+files, of a file in `media`, and of each file that a clip uses wherever it
+is, for example a sound file in `stems` that `:media.relink` points a clip
+at. When no clip uses a file any more, paw stops counting its changes.
+
+paw never writes a sound file that a clip plays, a frozen part plays, or a
+frozen block of a subproject plays. When one of them changes, paw reads it
+again and does not ask. It says so, for example `stems/kick.wav changed
+outside paw: read again`. The clips play the new sound, and paw makes their
+waveforms and stretched versions again. While the song plays, paw waits
+until the transport stops. `paw.opt.on_external_change` does not apply to
+these files: paw has no version of its own to keep.
+
+A file that paw writes itself is not a
 change: a save, a take, a sound file that a save or `:collect` copies into
 `media`, a file that paw renders (a freeze, a bounce, a glue), a file that a
 remote frontend sends, a file that a kind of clip makes again, and what the
 file manager (`:files`, `:media.unused`) moves, copies or puts in the trash.
 A folder that you make, remove or rename in the project folder is watched at
 its new place. Changes
-that happen close together (a `git checkout`) count as one change. While the
+that happen close together (a `git checkout`) count as one change.
+
+For the files that paw writes (the project file, part files, clip files and
+plugin states), you choose the version that stays. While the
 song plays or a take is still being written, paw holds a change, and asks
 about it once, after the transport stops. paw acts when you come back to it,
 which is when its terminal or its window gets the focus of the desktop, or

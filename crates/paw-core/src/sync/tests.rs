@@ -289,6 +289,89 @@ fn tone_wav(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     (dir, file)
 }
 
+/// A part that plays a file (frozen in the project, or held from a file by
+/// the session) is sent again after its file is replayed, and only then:
+/// the part itself did not change.
+#[test]
+fn a_part_that_plays_a_file_is_sent_again_once_the_file_is_replayed() {
+    let (dir, file) = tone_wav("replay");
+    let other = dir.join("other.wav");
+    std::fs::copy(&file, &other).unwrap();
+    let mut project = project(0);
+    let frozen = project.part_mut(1).unwrap();
+    frozen.clips = Vec::new().into();
+    frozen.meta.insert("frozen".into(), json!({ "file": file }));
+    let mut held = frozen.clone();
+    held.id = 2;
+    held.meta.clear();
+    project.parts.push(Arc::new(held));
+    let registry = Registry::with_builtins();
+    let sources = crate::media::Sources::default();
+    let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
+    let mut map = Mapper::new();
+    map.held_files.insert(2, other.clone());
+    let empty = Project::default();
+    let mut sends = |map: &mut Mapper, old: &Project| {
+        let mut ctx = SyncCtx {
+            registry: &registry,
+            sources: &sources,
+            audio: &mut audio,
+            live: &mut live,
+            sample_rate: 48000.0,
+            warnings: &mut warnings,
+            offline: true,
+            waker: Default::default(),
+            bell: paw_engine::Bell::none(),
+            now: crate::clock::ScheduleTime::ZERO,
+            kinds: &crate::model::chain::SplitKinds::builtin(),
+            modifiers: &crate::model::modifiers::builtin_kinds(),
+        };
+        let mut sent = 0;
+        sync(old, &project, map, &mut ctx, &mut |msg| sent += usize::from(matches!(msg, Msg::SetClips { .. })), &mut Vec::new());
+        sent
+    };
+    sends(&mut map, &empty);
+    assert_eq!(sends(&mut map, &project), 0, "nothing changed");
+    map.replay_files(std::slice::from_ref(&file));
+    assert_eq!(sends(&mut map, &project), 1, "the frozen part");
+    map.replay_files(std::slice::from_ref(&other));
+    assert_eq!(sends(&mut map, &project), 1, "the part held from a file");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A file forgotten after its bytes changed takes its copy at the engine's
+/// rate and the shifted version of its clip with it, and leaves those of
+/// another file.
+#[test]
+fn a_forgotten_file_takes_its_copy_at_another_rate_and_its_shifted_version() {
+    let (dir, file) = tone_wav("forget");
+    let other = dir.join("other.wav");
+    std::fs::copy(&file, &other).unwrap();
+    let mut sources = crate::media::Sources::default();
+    sources.complete([file.as_path(), other.as_path()]);
+    let (mut audio, mut warnings) = (AudioCache::default(), Vec::new());
+    let map = paw_types::TempoMap::constant(120.0, 4, 4);
+    let shifted = |path: &std::path::Path| {
+        let clip: Clip = serde_json::from_value(json!({
+            "id": 1, "name": "c", "start": 0.0, "length": 1.0, "muted": false, "pitch": 2.0,
+            "content": { "kind": "audio", "file": path, "offset": 0.0, "gain": 0.0 },
+        }))
+        .unwrap();
+        crate::stretched::Key::of(&clip, 44100, &map, &sources).unwrap()
+    };
+    let (key, other_key) = (shifted(&file), shifted(&other));
+    for (path, key) in [(&file, &key), (&other, &other_key)] {
+        audio.get(path, 44100, &mut warnings);
+        audio.stretched(key, crate::clock::ScheduleTime::ZERO, &mut warnings);
+    }
+    audio.forget(&file);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(audio.playing(&file, 44100).is_none(), "the copy of the file is gone");
+    assert!(!audio.renders.known(&key), "its shifted version is gone");
+    assert_eq!(audio.playing(&other, 44100).map(|d| d.sample_rate), Some(44100), "the other copy stays");
+    assert!(audio.renders.known(&other_key), "the other shifted version stays");
+}
+
 /// A custom clip with an audio sound is scheduled as the audio clip is.
 #[test]
 fn a_custom_clip_plays_its_audio_sound() {

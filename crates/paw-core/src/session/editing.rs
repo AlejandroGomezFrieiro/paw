@@ -93,3 +93,29 @@ impl Session {
         self.move_in_history(History::redo).is_some()
     }
 }
+
+/// Make the engine build again each clip of `synced`, the project as the
+/// engine last saw it, that `touched` takes, on the timeline or off it
+/// (`session/cues.rs`): the engine builds a clip again
+/// when its copy differs from the one that it last saw, so those clips are
+/// made to differ. Built again on the loop and sent as any edit is, the
+/// clip's new regions take the place of its old ones (the preview's, say)
+/// at a block boundary. The next flush sends them.
+pub(super) fn build_again(synced: &mut Project, touched: impl Fn(&Arc<Clip>) -> bool) {
+    for part in std::iter::once(&mut synced.master).chain(synced.parts.iter_mut()) {
+        if part.clips.iter().any(&touched) {
+            for clip in Arc::make_mut(part).clips.iter_mut() {
+                if touched(clip) {
+                    *clip = Arc::new((**clip).clone());
+                }
+            }
+        }
+        if part.cues.iter().any(&touched) {
+            for clip in Arc::make_mut(part).cues.iter_mut() {
+                if touched(clip) {
+                    *clip = Arc::new((**clip).clone());
+                }
+            }
+        }
+    }
+}
