@@ -1,0 +1,11 @@
+╭─ Export presets ─────────────────────────────────────────────────────────────────────╮
+│ preset   from      words                                                             │
+│ stems    project   stems format=flac (before the user one)                           │
+│ club     user      stems bits=16                                                     │
+│ mix      paw       the song, through the master                                      │
+│ parts    paw       one file for each part, for a mixing engineer                     │
+│ project  paw       what the window shows, as a project folder                        │
+│ regions  paw       one file for each region                                          │
+│ review   paw       an MP3 to listen to or send                                       │
+│ The first one found wins: the project, then the user, then the extensions, then paw. │
+╰──────────────────────────────────────────────────────────────────────────────────────╯

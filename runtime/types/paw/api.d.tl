@@ -341,6 +341,9 @@ local record api
    scene_picture: function(rect: types.Rect, opts: types.ScenePictureOptions)
    scene_roles: function(client: integer, roles: {string})
    scope_export: function(opts: types.ScopeExportOptions, dir: string): types.NestExported
+   section_get: function(path: string): string
+   section_list: function(folder: string): {string}
+   section_set: function(path: string, bytes?: string)
    settle: function(): types.Pending
    signature_remove: function(beat: number)
    signature_set: function(beat: number, num: integer, den: integer)

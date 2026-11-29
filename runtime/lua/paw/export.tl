@@ -23,6 +23,7 @@ local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local render = require("paw.render")
+local store = require("paw.store")
 local util = require("paw.util")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
@@ -84,24 +85,24 @@ local record Preset is {string}
   words: {string: string}
 end
 
---- What a name of a preset can hold, in init.lua or in the project: the
---- words of `:export` as text (`"stems format=flac"`), a list of such texts,
---- or a table with `target` and `words`.
+--- What a preset holds, under `data` in its file
+--- (`templates/export/<name>.json` of the template store): the words of
+--- `:export` as text (`"stems format=flac"`), a list of such texts, or a
+--- table with `target` and `words`.
 local type PresetValue = string | Preset
 
---- Where a preset comes from. paw looks in this order, and the first one
---- found wins.
-local enum Source
-  "project"
-  "init.lua"
-  "built-in"
-end
+--- Where a preset comes from: a layer of the template store. The nearer
+--- layer wins.
+local type Source = store.Layer
 
 --- A preset found by its name, and where it comes from. `text` holds a
 --- preset that is the words of `:export` as text; `preset` the others.
 local record Found
   name: string
   source: Source
+  --- Where it comes from, in a word: `project`, `user`, the name of an
+  --- extension, or `paw`.
+  origin: string
   text: string
   preset: Preset
 end
@@ -186,16 +187,6 @@ local record M
   type Last = Last
   type Channels = Channels
   type Each = Each
-  --- Your presets by name, which init.lua sets: `:export mine` takes the
-  --- words of `mine`. A preset is the words of `:export` as text
-  --- (`paw.export.presets.mine = "stems format=flac"`), a list of such
-  --- texts for several exports (`{ "mix format=flac", "stems" }`), or a
-  --- table (`{ target = "mine/{part}.flac", words = { each = "part" } }`).
-  --- A preset of the project of the same name comes first, and these
-  --- come before paw's own presets.
-  presets: {string: PresetValue}
-  --- paw's own presets: mix, review, stems, parts, regions and project.
-  builtin: {string: Preset}
   --- The words that `:export` takes, for its completion: `{ key, values, what }`.
   words: {{string | {string}}}
   is_dynamics: function(device: types.Device): boolean
@@ -213,8 +204,9 @@ local record M
   pick: function(range?: string)
 end
 
-M.presets = {}
-M.builtin = {
+--- paw's own presets, the bundled layer of the store: mix, review,
+--- stems, parts, regions and project.
+local BUILTIN: {string: Preset} = {
   mix = {desc = "the song, through the master", target = "{project}.wav", words = {}},
   review = {
     desc = "an MP3 to listen to or send",
@@ -238,6 +230,15 @@ M.builtin = {
     words = {format = "project"},
   },
 }
+
+--- The text of the file of a preset: its value under `data`.
+local function preset_file(name: string, value: PresetValue): string
+  return api.json_encode({version = 1, kind = "export", name = name, data = value}, true) .. "\n"
+end
+
+for name, preset in pairs(BUILTIN) do
+  store.provide("export", name .. ".json", preset_file(name, preset))
+end
 
 M.words = {
   {"each=", {"group", "part", "region", "clip", "region,group"}, "one file for each"},
@@ -822,69 +823,56 @@ end
 
 -- The presets ---------------------------------------------------------------------------
 
---- The places of presets, in the order that paw looks in them.
-local SOURCES: {Source} = {"project", "init.lua", "built-in"}
-
---- One field of the project (`paw.api.project_get` with a key): the whole
---- project with its length and meta costs more.
-local project_field = api.project_get as function(key: string): types.ProjectExport
-
---- What the project keeps of `:export`: `[export]` in project.toml.
-local function project_export_settings(): types.ProjectExport
-  return project_field("export") or {}
-end
-
---- The presets of the project, by name: `[export.presets]` in project.toml.
-local function project_presets(): {string: PresetValue}
-  return (project_export_settings().presets or {}) as {string: PresetValue}
-end
-
---- The preset of a name in one place, or nil.
-local function value_in(source: Source, name: string): PresetValue
-  if source == "project" then
-    return project_presets()[name]
-  elseif source == "init.lua" then
-    return M.presets[name]
+--- The file of a preset read back: its value, or an error that names
+--- the file.
+local function preset_value(t: store.Template): PresetValue
+  local text, err = store.read(t)
+  local where = (t.path or ("paw's " .. t.file))
+  if not text then
+    error(string.format("the preset %s cannot be read: %s", where, err), 0)
   end
-  return M.builtin[name]
+  local ok, decoded = pcall(api.json_decode, text) as (boolean, {string: PresetValue})
+  local value: PresetValue
+  if ok and type(decoded) == "table" then
+    value = decoded.data
+  end
+  if value is string or value is Preset then
+    return value
+  end
+  error(string.format("%s is not a preset: it holds the words of `:export` under \"data\"", where), 0)
 end
 
---- The preset of a name: the project's, then init.lua's, then paw's. With
---- `after`, only the places after that one: a preset of the project named
---- `stems` can say `"stems format=flac"`, and that `stems` is paw's. Nil
---- when no preset has the name.
+--- The preset of a name: the one of the nearest layer of the store (the
+--- project, the user, an extension, then paw). With `after`, only the
+--- layers after that one: a preset of the project named `stems` can say
+--- `"stems format=flac"`, and that `stems` is the one under it. Nil when
+--- no preset has the name.
 function M.find(name: string, after?: Source): Found
   if not name then
     return nil
   end
-  local looking = after == nil
-  for _, source in ipairs(SOURCES) do
-    if looking then
-      local value = value_in(source, name)
-      if value is string then
-        return {name = name, source = source, text = value}
-      elseif value is Preset then
-        return {name = name, source = source, preset = value}
-      end
-    end
-    looking = looking or source == after
+  local t = store.find("export", name, "json", after)
+  if not t then
+    return nil
   end
-  return nil
+  local value = preset_value(t)
+  local found: Found = {name = name, source = t.layer, origin = t.origin}
+  if value is string then
+    found.text = value
+  else
+    found.preset = value
+  end
+  return found
 end
 
 --- The names of the presets, in order.
 function M.preset_names(): {string}
   local seen: {string: boolean} = {}
   local out: {string} = {}
-  for _, source in ipairs(SOURCES) do
-    local names = source == "project" and project_presets()
-      or source == "init.lua" and M.presets
-      or M.builtin as {string: PresetValue}
-    for name in pairs(names) do
-      if not seen[name] then
-        seen[name] = true
-        out[#out + 1] = name
-      end
+  for _, t in ipairs(store.list("export", "json")) do
+    if not seen[t.name] then
+      seen[t.name] = true
+      out[#out + 1] = t.name
     end
   end
   table.sort(out)
@@ -2174,11 +2162,8 @@ local function save_preset(name: string, replace: boolean)
   if not last_args then
     error("no export yet: `:export.preset " .. name .. "` saves the words of the last :export", 0)
   end
-  local presets: {string: PresetValue} = {}
-  for k, v in pairs(project_presets()) do
-    presets[k] = v
-  end
-  if presets[name] ~= nil and not replace then
+  local mine = store.find("export", name, "json")
+  if mine and mine.layer == "project" and not replace then
     error(string.format("the project has a preset %s: `:export.preset! %s` replaces it", name, name), 0)
   end
   local words, found = expand(last_args, {})
@@ -2193,21 +2178,17 @@ local function save_preset(name: string, replace: boolean)
     end
   end
   local text = unparse(kept)
-  presets[name] = text
-  local settings = util.merge(project_export_settings() as {string: util.Data}, {} as {string: util.Data})
-    as types.ProjectExport
-  settings.presets = presets as {string: string | {string}}
-  api.project_set({export = settings})
+  store.write("export", name .. ".json", preset_file(name, text))
   local under = M.find(name, "project")
   paw.notify(
     string.format("%s the preset %s in the project: %s", replace and "replaced" or "saved", name, text)
-      .. (under and string.format("; it comes before the %s preset %s", under.source, name) or "")
+      .. (under and string.format("; it comes before the %s preset %s", under.origin, name) or "")
   )
 end
 
 --- The presets in the order that a list shows them: those of the project,
---- then those of init.lua, then paw's, each by name. Also gives the width
---- of the longest name.
+--- then the user's, then those of the extensions, then paw's, each by
+--- name. Also gives the width of the longest name.
 local function presets_in_order(): {Found}, integer
   local found: {Found} = {}
   local width = 0
@@ -2216,14 +2197,16 @@ local function presets_in_order(): {Found}, integer
     width = math.max(width, api.str_width(name))
   end
   local order: {Source: integer} = {}
-  for i, source in ipairs(SOURCES) do
-    order[source] = i
+  for i, layer in ipairs(store.layers) do
+    order[layer] = i
   end
   table.sort(
     found,
     function(a: Found, b: Found): boolean
       if a.source ~= b.source then
         return order[a.source] < order[b.source]
+      elseif a.origin ~= b.origin then
+        return a.origin < b.origin
       end
       return a.name < b.name
     end
@@ -2239,9 +2222,9 @@ local function preset_row(f: Found, width: integer): string
     "%s%s  %-8s  %s%s",
     f.name,
     string.rep(" ", width - api.str_width(f.name)),
-    f.source,
+    f.origin,
     describe(f),
-    under and string.format(" (before the %s one)", under.source) or ""
+    under and string.format(" (before the %s one)", under.origin) or ""
   )
 end
 
@@ -2251,13 +2234,14 @@ local function show_presets()
   local lines: {string | contracts.PageLine} = {
     {text = string.format("%-" .. width .. "s  %-8s  %s", "preset", "from", "words"), style = "Dim"},
   }
-  local widest = 0
+  local footer = "The first one found wins: the project, then the user, then the extensions, then paw."
+  local widest = api.str_width(footer)
   for _, f in ipairs(found) do
     local row = preset_row(f, width)
     lines[#lines + 1] = row
     widest = math.max(widest, api.str_width(row))
   end
-  lines[#lines + 1] = {text = "The first one found wins: the project, then init.lua, then paw.", style = "Dim"}
+  lines[#lines + 1] = {text = footer, style = "Dim"}
   paw.ui.page("Export presets", lines, {width = math.min(math.max(widest, 64) + 4, 120), height = #lines + 2})
 end
 

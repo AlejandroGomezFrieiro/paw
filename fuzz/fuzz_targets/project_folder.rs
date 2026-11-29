@@ -87,6 +87,11 @@ impl ProjectFiles for Files {
     fn exists(&self, path: &Path) -> bool {
         self.0.contains_key(&lexical(path))
     }
+
+    fn files_under(&self, folder: &Path) -> Vec<PathBuf> {
+        let folder = lexical(folder);
+        self.0.keys().filter(|path| path.starts_with(&folder) && **path != folder).cloned().collect()
+    }
 }
 
 fuzz_target!(|bytes: &[u8]| {

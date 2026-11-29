@@ -756,7 +756,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.export.again()`: Run `:export` again as it was last typed. Returns false when there was none.
 - `paw.export.cancel()`: Stop the export that runs, and the files that wait after it. Returns true if an export ran.
 - `paw.export.confirm(plan)`: Show a plan in a float; `y` writes it.
-- `paw.export.find(name, after)`: The preset of a name: the project's, then init.lua's, then paw's. With `after`, only the places after that one: a preset of the project named `stems` can say `"stems format=flac"`, and that `stems` is paw's. Nil when no preset has the name.
+- `paw.export.find(name, after)`: The preset of a name: the one of the nearest layer of the store (the project, the user, an extension, then paw). With `after`, only the layers after that one: a preset of the project named `stems` can say `"stems format=flac"`, and that `stems` is the one under it. Nil when no preset has the name.
 - `paw.export.is_dynamics(device)`: True for a device that changes its level by the level that it hears: a compressor, a limiter or a gate, built in or a plugin with such a name. Such a device on a group or on the master that several files of an export pass makes the files differ a little from the mix. Replace it to name other devices.
 - `paw.export.last()`: What the last export did: `{ plan, results, failed, cancelled, message }`. `results` holds what `paw.render` gives for each file written. Nil before the first export ends.
 - `paw.export.lines(plan)`: The lines of a plan, as the float shows them: one for each file, with what it holds, when, where it listens and its channels; then what it leaves out, and the notes.
@@ -2365,6 +2365,17 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.step.use(file)`: Keep the controls in `file`, for tests; with no file, where paw keeps them (nowhere with --clean). Then read them from there.
 - `paw.step.velocity()`: The velocity of the notes entered, in words: "key", or a number.
 
+## Module paw.store
+
+- `paw.store.add_folder(dir)`: Look in `dir` (a folder with a folder for each kind) for the templates of the calling extension. paw does it for the `templates` folder of each extension that it loads.
+- `paw.store.find(kind, name, ending, after)`: The template of `kind` named `name` (the file without its ending) that wins: the one of the nearest layer. With `after`, only the layers after that one: a template of the project can name the one under it. Nil when there is none.
+- `paw.store.list(kind, ending)`: Each template of `kind` in each layer, the nearer layer first, and in a layer by origin and name. Two templates of one name are both in the list: the first one wins. With `ending` (`json`), only the files that end so.
+- `paw.store.provide(kind, file, text)`: Give the template `file` of `kind` in code. From an extension, it is a template of the extension's layer, and it goes when the extension unloads; from paw, a template of the bundled layer.
+- `paw.store.read(t)`: The bytes of a template, or nil and the reason when they cannot be read.
+- `paw.store.remove(kind, file)`: Take the template `file` of `kind` out of the project, as one undo step. A save moves its file to `unused/`.
+- `paw.store.user_dir()`: The folder of the user's templates: `templates` in paw's data folder (`$XDG_DATA_HOME/paw`, else `~/.local/share/paw`).
+- `paw.store.write(kind, file, text, layer)`: Write `text` as the template `file` of `kind`, into the project (the default: one undo step, saved with the song) or into the user's folder. Gives the template.
+
 ## Module paw.stretch
 
 - `paw.stretch.badge(c)`: The stretch, shift and loop of a clip in a few characters, for its label: "×1.5 +3st ↻". `stretching…` shows while paw makes its sound. Nil for a clip with none of these.
@@ -3072,6 +3083,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.scene_picture(rect, opts)`: A drawing (`paw.canvas` operations) over a rectangle of the scene: `opts` `ops`, `px` (`{ w, h }` it was drawn at), `under` (the cells drawn there go over it), `clip` (the part that shows).
 - `paw.api.scene_roles(client, roles)`: The roles `client` draws itself: in what it is sent from now on, such a role goes without the cells that draw it for a terminal.
 - `paw.api.scope_export(opts, dir)`: Write a view as a project folder of its own at `dir`, a new or empty folder: copies of `parts` with their devices, their clips and lanes from `from` to `to` (beats of their place) from beat 0, the markers and regions inside, and the tempo and meter of the time. A route to a part outside the view is cut, and `changes` tells each cut. The song does not change. Returns what `nest_export` returns.
+- `paw.api.section_get(path)`: The bytes of a file that the project keeps for an extension or for the template store, by its path in the project folder: `ext/<name>/...` holds the files of the extension `name`, and `templates/<kind>/...` the project's templates. nil when the project has no such file.
+- `paw.api.section_list(folder)`: The paths of the files that the project keeps under the folder `folder` (`ext/<name>` or `templates/<kind>`), in order.
+- `paw.api.section_set(path, bytes)`: Keep `bytes` as the file `path` of the project (see `section_get`), or take the file away with nil, as one undo step. paw writes it at the next save, and keeps it as it is when the extension that wrote it is not loaded.
 - `paw.api.settle()`: Turn the loop until nothing is ready and no work is in flight: the timers due now fire, and the loop waits for the bakes, the hashes, the plugin loads, the renders and the other work of threads and processes to end. No schedule time passes, and an idle timer is not waited for. Gives what `pending` gives then. It fails when work is still in flight after 30 seconds.
 - `paw.api.signature_remove(beat)`
 - `paw.api.signature_set(beat, num, den)`

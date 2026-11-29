@@ -40,6 +40,7 @@ mod links;
 mod nests;
 pub(crate) mod notes;
 mod project;
+mod sections;
 mod stacks;
 mod tempo;
 mod parts;

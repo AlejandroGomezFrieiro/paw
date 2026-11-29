@@ -1,5 +1,4 @@
-//! The project's own fields: its name, tempo, signature, key, meta and
-//! export settings.
+//! The project's own fields: its name, tempo, signature, key and meta.
 //! Opening and saving the project is the session's, in
 //! `session/project.rs`.
 
@@ -33,8 +32,6 @@ view! {
         length: Lazy<&'a Project, f64>,
         #[schemars(extend("x-teal" = "Meta"))]
         meta: &'a Map<String, Value>,
-        #[schemars(extend("x-teal" = "ProjectExport"))]
-        export: &'a Map<String, Value>,
         /// The project has changes that are not saved.
         modified: bool,
         /// Goes up with each change: compare two readings to see whether
@@ -51,9 +48,6 @@ patch! {
     /// `project_get` gives it, and what is left out stays.
     #[schemars(rename = "ProjectChanges")]
     pub(crate) struct ProjectPatch => ProjectChange, "the project has no settable field" {
-        /// The project's export presets by name.
-        #[schemars(extend("x-teal" = "ProjectExport"))]
-        "export" export: Map<String, Value> => Export default,
         /// The song's key, such as "D minor"; nil for none.
         "key" key: String => Key clear,
         #[schemars(extend("x-teal" = "Meta"))]
@@ -86,7 +80,6 @@ impl Document {
             path,
             length: Lazy::new(p, |p| p.end()),
             meta: &p.meta,
-            export: &p.export,
             modified: self.undo.touched || !self.undo.history.at_saved(),
             edits: self.changes(),
             tempo_stamp: Lazy::new(p, |p| p.tempo_stamp()),
@@ -127,7 +120,6 @@ impl Document {
                 }
                 ProjectChange::Key(key) => p.key = key,
                 ProjectChange::Meta(meta) => p.meta = meta,
-                ProjectChange::Export(export) => p.export = export,
             }
             Ok(())
         })
@@ -145,7 +137,6 @@ impl ProjectChange {
             Self::SigDen(den) => p.sig_den == *den,
             Self::Key(key) => p.key == *key,
             Self::Meta(meta) => p.meta == *meta,
-            Self::Export(export) => p.export == *export,
         }
     }
 }

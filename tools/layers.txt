@@ -89,6 +89,7 @@ paw.stretch
 paw.routes
 paw.kinds
 paw.meta
+paw.store
 paw.clip_kinds
 paw.part_kinds
 paw.controls

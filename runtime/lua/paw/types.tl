@@ -117,13 +117,6 @@ local record types
 
   -- The project and its parts (session/document/project.rs and parts.rs)
 
-  --- What a project keeps of `:export` (`Project::export`), in
-  --- `project.toml` under `[export]`: `presets` by name, each the words of
-  --- `:export` as one text, or a list of them for several exports.
-  record ProjectExport
-    presets: {string: string | {string}}
-  end
-
   --- One articulation of an attribute map (`attr_map::Art`), as a table;
   --- the map takes the `out` line alone too.
   record AttrArt
@@ -1177,7 +1170,6 @@ local record types
     --- Goes up with each change: compare two readings to see whether
     --- something in between edited the project.
     edits: integer
-    export: ProjectExport
     --- The song's key, such as "D minor".
     key: string
     --- The end of the last clip, in beats.
@@ -1204,8 +1196,6 @@ local record types
   --- What `paw.api.project_set` changes in the project: each field as
   --- `project_get` gives it, and what is left out stays.
   record ProjectChanges
-    --- The project's export presets by name.
-    export: ProjectExport
     --- The song's key, such as "D minor"; nil for none.
     key: string
     meta: Meta

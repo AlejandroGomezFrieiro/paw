@@ -325,8 +325,15 @@ end)
 
 -- Presets ------------------------------------------------------------------------------
 
---- Set the presets of the project, as `[export.presets]` of project.toml holds them.
-local function project_presets(presets) paw.api.project_set({ export = { presets = presets } }) end
+--- The text of the file of a preset in the template store.
+local function preset_file(value) return paw.api.json_encode({ data = value }) end
+
+--- Give the project presets, as files of templates/export/ in its folder.
+local function project_presets(presets)
+  for name, value in pairs(presets) do
+    paw.api.section_set("templates/export/" .. name .. ".json", preset_file(value))
+  end
+end
 
 test("export presets: paw's have their words, by the plan of each", function()
   local s = song()
@@ -373,7 +380,7 @@ test("export presets: paw's have their words, by the plan of each", function()
   end
   local project = paw.export.find("project")
   eq({ project.source, project.preset.target, project.preset.words }, {
-    "built-in",
+    "bundled",
     "{project}-export/",
     { format = "project" },
   }, "project: a project folder")
@@ -382,32 +389,46 @@ test("export presets: paw's have their words, by the plan of each", function()
   eq(io.open(s.dir .. "/renders/song-export/project.toml") ~= nil, true, ":export project writes it in renders/")
 end)
 
-test("export presets: the project's wins, then the one of init.lua, then paw's", function()
-  local s = song()
-  T.after(function() paw.export.presets.stems = nil end)
-  local function files(words)
-    local out = {}
-    for i, r in ipairs(plan(words).renders) do
-      out[i] = r.file:sub(#s.dir + 2)
+test(
+  "export presets: the project's wins, then the user's, then paw's, and :export.preset lists each with its layer",
+  function()
+    local s = song()
+    local user = paw.store.user_dir() .. "/export"
+    paw.api.fs_mkdir(user)
+    T.after(function()
+      os.remove(user .. "/stems.json")
+      os.remove(user .. "/club.json")
+    end)
+    T.write_file(user .. "/club.json", preset_file("stems bits=16"))
+    local function files(words)
+      local out = {}
+      for i, r in ipairs(plan(words).renders) do
+        out[i] = r.file:sub(#s.dir + 2)
+      end
+      return table.concat(out, ", ")
     end
-    return table.concat(out, ", ")
+    eq(files("stems"), "renders/stems/Drums.wav, renders/stems/Bass.wav", "paw's")
+    T.write_file(user .. "/stems.json", preset_file({ target = "mine/{group}.wav", words = { each = "group" } }))
+    eq(files("stems"), "renders/mine/Drums.wav, renders/mine/Bass.wav", "the user's comes before paw's")
+    eq(paw.export.find("stems").source, "user", "and says where it comes from")
+    project_presets({ stems = "stems format=flac" })
+    eq(files("stems"), "renders/mine/Drums.flac, renders/mine/Bass.flac", "the project's comes first")
+    eq(files("stems out/"), "out/Drums.flac, out/Bass.flac", "a target typed after it takes the place of the preset's")
+    eq(paw.export.find("stems").source, "project", "and says where it comes from")
+    keys(":export.preset<CR>")
+    T.expect_screen("preset_layers", 100, 24, { styles = false, rows = { 7, 17 }, cols = { 7, 94 } })
+    keys("q")
+    os.remove(user .. "/stems.json")
+    eq(files("stems"), "renders/stems/Drums.flac, renders/stems/Bass.flac", "then paw's under it")
   end
-  eq(files("stems"), "renders/stems/Drums.wav, renders/stems/Bass.wav", "paw's")
-  paw.export.presets.stems = { target = "mine/{group}.wav", words = { each = "group" } }
-  eq(files("stems"), "renders/mine/Drums.wav, renders/mine/Bass.wav", "init.lua's comes before paw's")
-  eq(paw.export.find("stems").source, "init.lua", "and says where it comes from")
-  -- The project's preset names `stems`: that one is the next one, of init.lua.
-  project_presets({ stems = "stems format=flac" })
-  eq(files("stems"), "renders/mine/Drums.flac, renders/mine/Bass.flac", "the project's comes first")
-  eq(files("stems out/"), "out/Drums.flac, out/Bass.flac", "a target typed after it takes the place of the preset's")
-  eq(paw.export.find("stems").source, "project", "and says where it comes from")
-  paw.export.presets.stems = nil
-  eq(files("stems"), "renders/stems/Drums.flac, renders/stems/Bass.flac", "then paw's under it")
-end)
+)
 
 test(":export.preset saves the words of the last export in the project, ! replaces, alone lists, u undoes", function()
   local s = song()
-  local function saved() return (paw.api.project_get().export.presets or {}).mine end
+  local function saved()
+    local text = paw.api.section_get("templates/export/mine.json")
+    return text and paw.api.json_decode(text).data
+  end
   keys(":export stems format=flac<CR><Esc>")
   keys(":export.preset mine<CR>")
   eq(saved(), "stems format=flac", ":export.preset saves the words")
@@ -418,15 +439,25 @@ test(":export.preset saves the words of the last export in the project, ! replac
   keys(":export parts<CR><Esc>:export.preset! mine<CR>")
   eq(saved(), "parts", "! replaces it")
   keys(":export.preset<CR>")
-  T.expect_screen("preset_list", 90, 24, { styles = false, rows = { 7, 17 }, cols = { 10, 81 } })
+  T.expect_screen("preset_list", 100, 24, { styles = false, rows = { 7, 17 }, cols = { 7, 94 } })
   keys("q")
   keys("u")
   eq(saved(), "stems format=flac", "u takes the replace back")
   keys("u")
   eq(saved(), nil, "and the save")
   keys(":export.preset mine<CR>:w<CR>")
-  local toml = T.read_file(s.dir .. "/project.toml")
-  eq(toml:find('[export.presets]\nmine = "parts"', 1, true) ~= nil, true, "project.toml keeps it: " .. toml)
+  local file = T.read_file(s.dir .. "/templates/export/mine.json")
+  eq(paw.api.json_decode(file).data, "parts", "the project folder keeps it in templates/export/: " .. file)
+  eq(T.read_file(s.dir .. "/project.toml"):find("export", 1, true), nil, "and project.toml does not")
+end)
+
+test("a preset of the user that is not a preset says which file is wrong", function()
+  song()
+  local user = paw.store.user_dir() .. "/export"
+  paw.api.fs_mkdir(user)
+  T.after(function() os.remove(user .. "/broken.json") end)
+  T.write_file(user .. "/broken.json", "{ not json")
+  T.fails(function() plan("broken") end, "templates/export/broken%.json is not a preset", "the file is named")
 end)
 
 test("a preset that is a list of exports gives one plan, one confirm and one queue", function()

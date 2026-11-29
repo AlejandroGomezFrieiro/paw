@@ -39,6 +39,7 @@ pub(crate) mod nest;
 mod notes;
 pub mod owner;
 pub mod racks;
+pub mod sections;
 pub mod serde_util;
 
 #[cfg(test)]
@@ -101,11 +102,10 @@ pub struct Project {
     /// Free-form data for extensions, saved with the project.
     #[serde(default)]
     pub meta: Map<String, Value>,
-    /// The project's own settings of `:export` (paw/export.tl): `presets`,
-    /// the export presets by name. A project folder keeps them in
-    /// `project.toml` under `[export]`, so they go with the song.
-    #[serde(default, skip_serializing_if = "Map::is_empty")]
-    pub export: Map<String, Value>,
+    /// The files that paw keeps as bytes: those of extensions in `ext/`,
+    /// and the project's templates in `templates/` (`model/sections.rs`).
+    #[serde(default, skip_serializing_if = "sections::Sections::is_empty")]
+    pub sections: sections::Sections,
     /// The definitions of the linked racks: see `model/racks.rs`.
     #[serde(default, skip_serializing_if = "linked::Defs::is_empty")]
     pub racks: linked::Defs<RackDef>,
@@ -146,7 +146,7 @@ impl Default for Project {
             parts: Vec::new(),
             nests: BTreeMap::new(),
             meta: Map::new(),
-            export: Map::new(),
+            sections: sections::Sections::default(),
             racks: linked::Defs::default(),
             places: Places::default(),
         }

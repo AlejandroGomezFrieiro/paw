@@ -332,6 +332,9 @@ paw.statusline = {}
 ---@class paw.step
 paw.step = {}
 
+---@class paw.store
+paw.store = {}
+
 ---@class paw.stretch
 paw.stretch = {}
 
@@ -3239,10 +3242,11 @@ function paw.export.cancel() end
 ---@param plan any
 function paw.export.confirm(plan) end
 
---- The preset of a name: the project's, then init.lua's, then paw's. With
---- `after`, only the places after that one: a preset of the project named
---- `stems` can say `"stems format=flac"`, and that `stems` is paw's. Nil
---- when no preset has the name.
+--- The preset of a name: the one of the nearest layer of the store (the
+--- project, the user, an extension, then paw). With `after`, only the
+--- layers after that one: a preset of the project named `stems` can say
+--- `"stems format=flac"`, and that `stems` is the one under it. Nil when
+--- no preset has the name.
 ---@param name any
 ---@param after any
 function paw.export.find(name, after) end
@@ -9498,6 +9502,61 @@ function paw.step.use(file) end
 --- The velocity of the notes entered, in words: "key", or a number.
 function paw.step.velocity() end
 
+--- Look in `dir` (a folder with a folder for each kind) for the
+--- templates of the calling extension. paw does it for the `templates`
+--- folder of each extension that it loads.
+---@param dir any
+function paw.store.add_folder(dir) end
+
+--- The template of `kind` named `name` (the file without its ending) that
+--- wins: the one of the nearest layer. With `after`, only the layers after
+--- that one: a template of the project can name the one under it. Nil when
+--- there is none.
+---@param kind any
+---@param name any
+---@param ending any
+---@param after any
+function paw.store.find(kind, name, ending, after) end
+
+--- Each template of `kind` in each layer, the nearer layer first, and in
+--- a layer by origin and name. Two templates of one name are both in the
+--- list: the first one wins. With `ending` (`json`), only the files that
+--- end so.
+---@param kind any
+---@param ending any
+function paw.store.list(kind, ending) end
+
+--- Give the template `file` of `kind` in code. From an extension, it is a
+--- template of the extension's layer, and it goes when the extension
+--- unloads; from paw, a template of the bundled layer.
+---@param kind any
+---@param file any
+---@param text any
+function paw.store.provide(kind, file, text) end
+
+--- The bytes of a template, or nil and the reason when they cannot be read.
+---@param t any
+function paw.store.read(t) end
+
+--- Take the template `file` of `kind` out of the project, as one undo
+--- step. A save moves its file to `unused/`.
+---@param kind any
+---@param file any
+function paw.store.remove(kind, file) end
+
+--- The folder of the user's templates: `templates` in paw's data folder
+--- (`$XDG_DATA_HOME/paw`, else `~/.local/share/paw`).
+function paw.store.user_dir() end
+
+--- Write `text` as the template `file` of `kind`, into the project (the
+--- default: one undo step, saved with the song) or into the user's folder.
+--- Gives the template.
+---@param kind any
+---@param file any
+---@param text any
+---@param layer any
+function paw.store.write(kind, file, text, layer) end
+
 --- The stretch, shift and loop of a clip in a few characters, for its
 --- label: "×1.5 +3st ↻". `stretching…` shows while paw makes its sound. Nil
 --- for a clip with none of these.
@@ -12824,6 +12883,27 @@ function paw.api.scene_roles(client, roles) end
 ---@param opts any
 ---@param dir string
 function paw.api.scope_export(opts, dir) end
+
+--- The bytes of a file that the project keeps for an extension or for
+--- the template store, by its path in the project folder:
+--- `ext/<name>/...` holds the files of the extension `name`, and
+--- `templates/<kind>/...` the project's templates. nil when the
+--- project has no such file.
+---@param path string
+function paw.api.section_get(path) end
+
+--- The paths of the files that the project keeps under the folder
+--- `folder` (`ext/<name>` or `templates/<kind>`), in order.
+---@param folder string
+function paw.api.section_list(folder) end
+
+--- Keep `bytes` as the file `path` of the project (see `section_get`),
+--- or take the file away with nil, as one undo step. paw writes it at
+--- the next save, and keeps it as it is when the extension that wrote
+--- it is not loaded.
+---@param path string
+---@param bytes any?
+function paw.api.section_set(path, bytes) end
 
 --- Turn the loop until nothing is ready and no work is in flight:
 --- the timers due now fire, and the loop waits for the bakes, the
