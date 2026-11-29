@@ -4,7 +4,7 @@ title: Piano roll per-note data (PR4)
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T21:37:00Z'
+updated_date: '2026-11-29T22:44:00Z'
 labels:
   - agent:builder
   - ux
@@ -48,4 +48,6 @@ Bundle PR4 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-29: a builder builds it on branch task-424-roll-per-note-data, after PR3 merged.
+
+2026-11-30 report: all six criteria met (a kernel carry step moves a note's own moves, lyric and attributes with every note edit; note lanes for pitch bend in cents, pressure and per-note CC; :note.set with completion; gX focuses the bend lane; units agree in cents). Checks pass. Bench over budget on 10 000 notes (dev build, load 9-10): w in a note lane 15.8 ms (15), w + - 118 ms (75); the cost left is the reread of all moves after an edit, the same for controller lanes. ADR 0072 proposed. An opus review runs.
 <!-- SECTION:NOTES:END -->
