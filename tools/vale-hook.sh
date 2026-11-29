@@ -17,7 +17,7 @@ case "$file" in
     ;;
 esac
 [ -x "$root/tools/vale.sh" ] && [ -f "$root/.vale.ini" ] || exit 0
-case "$file" in "$root"/target/*|"$root"/.claude/*|"$root"/CLAUDE.md) exit 0 ;; esac
+case "$file" in "$root"/target/*|"$root"/.claude/*|"$root"/.orchestrator/*|"$root"/CLAUDE.md) exit 0 ;; esac
 out=$("$root/tools/vale.sh" --output=line --no-exit "$file" 2>&1)
 if [ -n "$out" ]; then
   {
