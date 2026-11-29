@@ -482,6 +482,103 @@ test("coming back to paw (the terminal's or the window's focus) asks at once abo
   eq(api.part_get(bass).volume, -6, "the window's focus asks too")
 end)
 
+--- A project saved as a folder, with an armed part on the test input's
+--- channel 1 and an armed synth on the MIDI port `Keys A`, at 240 bpm: a
+--- beat is a quarter of a second.
+local function studio_folder(name)
+  fresh()
+  api.engine_restart({
+    test_input = { frequency = 440, level = -12, channels = 2 },
+    test_midi = { "Keys A" },
+  })
+  T.after(function() api.engine_restart({}) end)
+  T.keys("<Esc><Esc>")
+  paw.ui.focus("arrange")
+  paw.project.tempo = 240
+  T.keys("o")
+  T.keys("grnMic<CR>")
+  T.keys("Isignal 1<CR>")
+  T.keys("r")
+  T.keys("o")
+  T.keys("grnKeys<CR>")
+  T.keys("aSynth<CR>")
+  T.keys("IKeys A<CR>")
+  T.keys("r")
+  local dir = folder(name)
+  paw.project.save(dir)
+  return dir
+end
+
+--- Record from the cursor until the playhead is at `beat`, `rounds` times
+--- round the loop, with a note on the keyboard, and stop with the keys.
+local function prompt()
+  local state = require("paw.views.cmdline").state()
+  return state and state.prompt or ""
+end
+
+local function take(beat, rounds)
+  advance(1000)
+  T.keys("<Esc>")
+  eq(prompt(), "", "no question before the take")
+  T.keys("R")
+  T.until_(function() return paw.transport.recording and paw.transport.playing end, "the recording")
+  paw.midi.inject({ type = "note_on", pitch = 60, velocity = 100, port = "Keys A", channel = 1 })
+  T.until_beat(beat, rounds)
+  paw.midi.inject({ type = "note_off", pitch = 60, port = "Keys A", channel = 1 })
+  T.keys("<leader><Space>")
+  T.until_recorded()
+end
+
+test(
+  "takes of audio and MIDI round a loop and in a punch, then Esc, <leader><Space> and :w, ask nothing about files changed outside paw",
+  function()
+    studio_folder("takes")
+    T.keys("3|")
+    take(9, 0)
+    T.keys(":w<CR>")
+    T.keys("5|")
+    T.keys("gl1W")
+    take(16.8, 2)
+    T.keys("gL")
+    T.keys(":punch 6 6<CR>")
+    T.after(function() paw.cmd("punch", { "off" }) end)
+    T.keys("6|")
+    take(21.5, 0)
+    T.keys("<Esc>")
+    T.keys("<leader><Space>")
+    T.until_beat(paw.transport.position + 1)
+    T.keys("<leader><Space>")
+    T.keys(":w<CR>")
+    advance(1000)
+    T.keys("<Esc>")
+    eq(prompt(), "", "no question after the takes and the save")
+    eq(table.concat(api.project_changed_files(), ", "), "", "paw's own files are not changes from outside")
+  end
+)
+
+test("a file changed outside paw while a take records is asked about once, after the transport stops", function()
+  local dir = studio_folder("held")
+  T.keys("5|")
+  T.keys("R")
+  T.until_(function() return paw.transport.recording and paw.transport.playing end, "the recording")
+  local path = dir .. "/parts/Keys/part.json"
+  save_outside(path, (T.read_file(path):gsub('"volume": [%-%d.]+', '"volume": -12.0')))
+  T.until_beat(paw.transport.position + 4)
+  T.keys("j")
+  eq(prompt(), "", "nothing asked while the take records")
+  eq(#api.project_changed_files(), 0, "the change waits for the stop")
+  eq(paw.transport.recording, true, "the key did not end the take")
+  T.keys("<leader><Space>")
+  T.until_recorded()
+  wait_for_change()
+  T.keys("j")
+  eq(prompt():match("^1 file changed outside paw") ~= nil, true, "asked after the stop: " .. prompt())
+  T.keys("n")
+  advance(1000)
+  T.keys("<Esc>")
+  eq(prompt(), "", "asked once")
+end)
+
 test(":export to a MIDI 1.0 file says what it rounded and what it left out", function()
   fresh()
   local t = paw.add_part({ name = "Keys" })

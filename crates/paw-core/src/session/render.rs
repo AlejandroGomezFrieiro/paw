@@ -40,6 +40,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::encode::{self, Lossy, Quality};
+use super::files_watch::OwnFile;
 use super::tags::{self, Cover, Tags};
 use super::statelanes::{self, Settle, Stop};
 use super::{Dither, RenderOpts, Session, block_json, check_sample_rate, settle_plugins};
@@ -378,7 +379,8 @@ impl Progress {
 
 /// A render that is running.
 pub(crate) struct Job {
-    path: PathBuf,
+    /// The file that the render writes: paw's own while the render runs.
+    file: OwnFile,
     started: Instant,
     progress: Arc<Progress>,
     thread: Option<JoinHandle<Result<Value>>>,
@@ -604,8 +606,9 @@ impl Session {
             .context("starting the render's thread")?;
         #[expect(clippy::disallowed_methods, reason = "the seconds that a render took are a measure of work")]
         let started = Instant::now();
+        let file = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         self.render_job = Some(Job {
-            path: path.to_path_buf(),
+            file: self.files_watch.own.begin(file),
             started,
             progress,
             thread: Some(thread),
@@ -639,7 +642,7 @@ impl Session {
         if let Some(job) = &self.render_job {
             bail!(
                 "{} is being rendered: wait for it or cancel it first",
-                job.path.display()
+                job.file.path().display()
             );
         }
         if format.lossy().is_none() && !format.bits().contains(&opts.bits) {
@@ -833,7 +836,7 @@ impl Session {
     pub(crate) fn render_status(&self) -> Value {
         match &self.render_job {
             Some(job) => json!({
-                "path": job.path,
+                "path": job.file.path(),
                 "fraction": job.progress.get(),
                 "seconds": job.started.elapsed().as_secs_f64(),
                 "cancelling": job.progress.cancelled(),
@@ -864,7 +867,7 @@ impl Session {
             // At most ten times a second of schedule time.
             if fraction != job.reported.0 && self.now - job.reported.1 >= PROGRESS {
                 job.reported = (fraction, self.now);
-                let progress = RenderProgress { path: job.path.clone(), fraction,
+                let progress = RenderProgress { path: job.file.path().to_path_buf(), fraction,
                     stage: job.progress.stage().to_string(), seconds: job.started.elapsed().as_secs_f64() };
                 self.doc.emit(E::RenderProgress(progress));
             }
@@ -880,8 +883,10 @@ impl Session {
         let left_out = self.render_left_out(job.live.take());
         let event = match result {
             Ok(info) => E::RenderDone(with_left_out(info, left_out)),
-            Err(_) if job.progress.cancelled() => E::RenderCancelled(RenderEnd { path: job.path, error: None }),
-            Err(err) => E::RenderFailed(RenderEnd { path: job.path, error: Some(format!("{err:#}")) }),
+            Err(_) if job.progress.cancelled() => {
+                E::RenderCancelled(RenderEnd { path: job.file.path().to_path_buf(), error: None })
+            }
+            Err(err) => E::RenderFailed(RenderEnd { path: job.file.path().to_path_buf(), error: Some(format!("{err:#}")) }),
         };
         self.doc.emit(event);
         true

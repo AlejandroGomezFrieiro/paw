@@ -600,8 +600,11 @@ impl<'a> Reactor<'a> {
                 let result = if method.starts_with("ui.") {
                     self.remote_ui(client, &method, &params)
                 } else if method.starts_with("file.") {
-                    let dir = self.shared.session.borrow().media_dir();
-                    self.shared.desk.borrow_mut().uploads.call(client, &method, &params, &dir)
+                    let (dir, own) = {
+                        let session = self.shared.session.borrow();
+                        (session.media_dir(), session.own_writes())
+                    };
+                    self.shared.desk.borrow_mut().uploads.call(client, &method, &params, &dir, &own)
                 } else if method.starts_with("monitor.") {
                     let mut session = self.shared.session.borrow_mut();
                     self.shared.desk.borrow_mut().monitor.call(client, &method, &mut session)

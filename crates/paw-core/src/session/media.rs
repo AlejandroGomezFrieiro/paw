@@ -30,6 +30,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use super::Session;
+use super::files_watch::OwnWrites;
 use super::folder::PROJECT_FILE;
 use crate::clock::Agenda;
 use crate::freeze;
@@ -804,7 +805,7 @@ impl Session {
                 same += 1;
                 continue;
             }
-            let copy = copy_into(file, &media, &mut self.sources)?;
+            let copy = copy_into(file, &media, &mut self.sources, &self.files_watch.own)?;
             have.insert(hash, copy.clone());
             copies.insert(file.clone(), copy);
         }
@@ -835,7 +836,7 @@ impl Session {
                 .with_context(|| format!("reading {}", file.display()))?;
             let copy = match by_hash.get(&hash) {
                 Some(copy) => copy.clone(),
-                None => copy_into(&file, &media, &mut self.sources)?,
+                None => copy_into(&file, &media, &mut self.sources, &self.files_watch.own)?,
             };
             by_hash.insert(hash, copy.clone());
             copies.insert(file, copy);
@@ -862,7 +863,7 @@ impl Session {
         if tidy(&file).starts_with(&dir) {
             return Ok(file);
         }
-        copy_into(&file, &dir.join("media"), &mut self.sources)
+        copy_into(&file, &dir.join("media"), &mut self.sources, &self.files_watch.own)
     }
 }
 
@@ -894,8 +895,9 @@ fn other_sound(missing: &Path, other: &Path) -> String {
 
 /// Copy `file` into `dir` under its own name, or with a number added when a
 /// different file has that name there already. A file with the same bytes
-/// there already is used. The copy is hashed as it is written.
-fn copy_into(file: &Path, dir: &Path, sources: &mut Sources) -> Result<PathBuf> {
+/// there already is used. The copy is hashed as it is written, and noted
+/// in `own` as paw's.
+fn copy_into(file: &Path, dir: &Path, sources: &mut Sources, own: &OwnWrites) -> Result<PathBuf> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let stem = file.file_stem().unwrap_or_default().to_string_lossy();
     let ext = file
@@ -918,6 +920,7 @@ fn copy_into(file: &Path, dir: &Path, sources: &mut Sources) -> Result<PathBuf> 
             Ok(_) => n += 1,
             Err(_) => {
                 // Copy beside it and rename, so that a full disk leaves no half file.
+                let _claim = own.begin(target.clone());
                 let tmp = dir.join(format!(".{stem}{ext}.part"));
                 let hash = copy_hashing(file, &tmp)
                     .with_context(|| format!("copying {} to {}", file.display(), dir.display()))?;

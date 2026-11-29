@@ -1927,15 +1927,15 @@ impl super::Session {
         self.files_there.forget();
         for rel in &done.written {
             let bytes = layout.files.get(rel).map(Vec::as_slice);
-            self.files_watch.wrote(dir.join(rel), bytes);
+            self.files_watch.own.wrote(dir.join(rel), bytes);
         }
         for (from, to) in &done.moved {
-            self.files_watch.wrote(dir.join(from), None);
+            self.files_watch.own.wrote(dir.join(from), None);
             let bytes = layout.files.get(to).map(Vec::as_slice);
-            self.files_watch.wrote(dir.join(to), bytes);
+            self.files_watch.own.wrote(dir.join(to), bytes);
         }
         for rel in &done.unused {
-            self.files_watch.wrote(dir.join(rel), None);
+            self.files_watch.own.wrote(dir.join(rel), None);
         }
         let renamed = self.path.as_ref() != Some(&file);
         self.path = Some(file.clone());
