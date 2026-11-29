@@ -10182,6 +10182,10 @@ function paw.timegrid.new(spec) end
 ---@param beats any
 function paw.timegrid.note_text(beats) end
 
+--- The columns per beat of the window: its own after a fit or a zoom,
+--- else `paw.opt.note_zoom`.
+function paw.timegrid.note_zoom() end
+
 --- What a grid setting stands for, or nil and what a setting can be.
 ---@param value any
 function paw.timegrid.parse(value) end

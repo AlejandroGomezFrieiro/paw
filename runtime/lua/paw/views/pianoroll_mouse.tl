@@ -290,8 +290,11 @@ local function press_note(self: PianoRoll, e: MouseEvent, h: Hit, clip: objects.
       elseif part == "end" then
         A.stretch_notes(id, place, nil, dbeat, free)
       else
-        local dpitch = pitch_moved(self, n.pitch, rows_moved(u, self.geometry.per)) - n.pitch
-        A.drag_notes(id, place, dbeat, dpitch, copy, free)
+        local rows = rows_moved(u, self.geometry.per)
+        local dpitch = pitch_moved(self, n.pitch, rows) - n.pitch
+        A.drag_notes(
+          id, place, dbeat, dpitch, copy, free, function(p: integer): integer return pitch_moved(self, p, rows) end
+        )
       end
     end,
   }
@@ -676,7 +679,8 @@ local function tool(self: PianoRoll, e: MouseEvent): boolean
   api.ui_redraw()
 end
 
---- The scroll bar through the pitches dragged: the pitches shown follow it.
+--- The scroll bar through the rows dragged: the rows shown follow it, a
+--- gap row of the folds as one row, as the bar counts them.
 local function scrollbar(self: PianoRoll, e: MouseEvent): boolean
   if e.kind == "move" then
     return mouse.hint("drag to scroll through the pitches")
@@ -685,12 +689,15 @@ local function scrollbar(self: PianoRoll, e: MouseEvent): boolean
     return
   end
   local g = self.geometry
-  local top = self.top
+  local map = g.map
+  local total = #map.list
+  local from = map.index[self.top] or 1
   mouse.grab(
     e,
     {
       drag = function(d: MouseEvent)
-        self.top = math.floor(util.clamp(top - math.floor(d.dy * 128 / g.lines + 0.5), g.rows - 1, 127))
+        local at = from + math.floor(d.dy * total / g.lines + 0.5)
+        self.top = map.list[math.floor(util.clamp(at, 1, math.max(1, total - g.rows + 1)))].pitch
         self:follow()
       end,
     }

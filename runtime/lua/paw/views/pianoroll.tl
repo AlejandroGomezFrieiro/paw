@@ -589,6 +589,7 @@ local function zoom_of(): number
   local win = window()
   return win and win.note_zoom or opt.note_zoom
 end
+timegrid.note_zoom = zoom_of
 
 --- The time this view shows, for windows bound in time (`timebind`): the
 --- project's beat at the left edge, columns per beat, and beats shown.

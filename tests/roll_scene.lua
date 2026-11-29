@@ -141,13 +141,13 @@ test(
 --- The roll with its empty rows folded into gap rows, as a fit to a few
 --- rows folds them, and where a row of the folds is in the window's
 --- units: the row `i` of the rows that show.
-local function folded(notes)
+local function folded(notes, room)
   local clip = opened(notes)
   local used = {}
   for _, n in ipairs(notes) do
     used[n.pitch] = true
   end
-  paw.vzoom.window("pianoroll").pitch_folds = require("paw.roll_rows").fit(used, 4)
+  paw.vzoom.window("pianoroll").pitch_folds = require("paw.roll_rows").fit(used, room or 4)
   redraw()
   local g = roll.geometry
   local function row(i, beat) return g.keys + (beat - roll.scroll) * g.zoom, g.head + (i - g.first) * g.per + 0.5 end
@@ -186,6 +186,24 @@ test("in a window a drag over a gap row of the folds moves the note by rows, not
   local _, y1 = row(to, 0.5)
   drag(x, y, x, y1)
   eq(notes_of(clip), pitch .. "@0+1 40@2+1", "onto the row under the gap row")
+end)
+
+test("in a window chosen notes on either side of a gap row move by the same rows of the folds", function()
+  local clip, map, row = folded({ { pitch = 90, start = 0, length = 1 }, { pitch = 40, start = 2, length = 1 } })
+  local from = map.index[90]
+  local gap = from + 1
+  while map.list[gap].count == 1 do
+    gap = gap + 1
+  end
+  local rows = gap + 1 - from
+  local low = map.index[40]
+  local want_high, want_low = map.list[from + rows].pitch, map.list[math.min(#map.list, low + rows)].pitch
+  eq(40 - want_low ~= 90 - want_high, true, "rows of the folds and semitones differ here")
+  paw.frontend.act.select_all_notes(clip.id)
+  local x, y = row(from, 0.5)
+  local _, y1 = row(from + rows, 0.5)
+  drag(x, y, x, y1)
+  eq(notes_of(clip), want_high .. "@0+1 " .. want_low .. "@2+1", "each note the same rows down")
 end)
 
 test("in a window the end of a note drags by a fraction of a cell", function()
@@ -355,6 +373,23 @@ test("in a window a scroll bar dragged scrolls the pitches", function()
   local x, y = bar.r[1] + 0.5, bar.r[2] + 2.5
   drag(x, y, x, y + 4)
   eq(roll.top < top, true, "dragged down, lower pitches: " .. top .. " to " .. roll.top)
+end)
+
+test("in a window the scroll bar dragged over folded rows scrolls by the rows it counts", function()
+  local _, map = folded({ { pitch = 110, start = 0, length = 1 }, { pitch = 20, start = 0, length = 1 } }, 60)
+  local bar
+  for _, n in ipairs(nodes_of("scrollbar")) do
+    if n.props.axis == "y" then bar = n end
+  end
+  local g = roll.geometry
+  eq(bar.props.total, #map.list, "the bar counts the rows of the folds")
+  eq(#map.list > g.rows and #map.list < 128, true, "more rows than the window shows, fewer than the pitches")
+  roll.top = map.list[1].pitch
+  redraw()
+  local x, y = bar.r[1] + 0.5, bar.r[2] + 2.5
+  drag(x, y, x, y + 4)
+  local want = math.min(1 + math.floor(4 * #map.list / g.lines + 0.5), #map.list - g.rows + 1)
+  eq(roll.top, map.list[want].pitch, "four cells down: the rows that four cells of the bar stand for")
 end)
 
 test("in a window a note being dragged is shown where the pointer is, between cells", function()

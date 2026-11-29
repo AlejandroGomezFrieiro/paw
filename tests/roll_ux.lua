@@ -421,6 +421,29 @@ test("roll frame: a note added in a folded run of rows shows its row", function(
   eq(roll.geometry.map.list[roll.geometry.map.index[60]].count, 1, "C4 has a row of its own")
 end)
 
+test(
+  "roll grid: with the grid auto, l and :quantize step by the grid of the window's fitted zoom, not the option's",
+  function()
+    local s = song()
+    paw.opt.note_zoom, paw.opt.note_grid = 16, "auto"
+    open()
+    T.screen(80, 24)
+    eq(roll:note_zoom(), 4, "fitted at four columns a beat, the option at sixteen")
+    local function first_line(zoom)
+      local g = paw.timegrid.window({ note = true, bare = true, zoom = zoom })
+      return paw.timegrid.beat(g:ceil(1))
+    end
+    local step = first_line(4)
+    eq(step > first_line(16), true, "the grid on screen is wider than the option's")
+    eq(paw.timegrid.step("note"), step, "the step of the note grid is the window's")
+    T.keys("0l")
+    eq(roll:beat(), step, "l steps by the grid on screen")
+    s.verse:add_note({ pitch = 60, start = 0.6 * step, length = step, velocity = 90 })
+    T.keys(":quantize<CR>")
+    eq(start_of(s.verse, 60), step, "quantize puts the note on the grid on screen")
+  end
+)
+
 test("roll frame: the roll opens fitted to the clip, and zx fits again", function()
   song()
   paw.opt.note_zoom = 16

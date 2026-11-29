@@ -431,7 +431,18 @@ end
 --- with it, by `dbeat` and `dpitch`. The grabbed note lands on the grid
 --- unless `free`; the rest keep their distance from it. With `copy` the
 --- notes stay and copies are dropped. Each note stays in its own clip.
-function A.drag_notes(clip: integer, index: integer, dbeat: number, dpitch?: number, copy?: boolean, free?: boolean)
+--- `pitch_of`, when given, gives the new pitch of each note in place of
+--- `dpitch`: a view whose rows are not one pitch each moves every note by
+--- the same rows.
+function A.drag_notes(
+  clip: integer,
+  index: integer,
+  dbeat: number,
+  dpitch?: number,
+  copy?: boolean,
+  free?: boolean,
+  pitch_of?: function(integer): integer
+)
   local held = played(clip):note(index)
   if not held then
     return
@@ -448,7 +459,20 @@ function A.drag_notes(clip: integer, index: integer, dbeat: number, dpitch?: num
       up = util.clamp(up, -n.pitch, 127 - n.pitch) as integer
     end
   end
-  if math.abs(by) < 1e-9 and up == 0 and not copy then
+  local function moved_pitch(pitch: integer): integer
+    if pitch_of then
+      return math.floor(util.clamp(pitch_of(pitch), 0, 127))
+    end
+    return pitch + up
+  end
+  local pitched = false
+  for _, portion in ipairs(portions) do
+    for _, place in ipairs(portion.places) do
+      local p = portion.notes[place].pitch
+      pitched = pitched or moved_pitch(p) ~= p
+    end
+  end
+  if math.abs(by) < 1e-9 and not pitched and not copy then
     return
   end
   local after: {integer: {Wanted}} = {}
@@ -458,7 +482,7 @@ function A.drag_notes(clip: integer, index: integer, dbeat: number, dpitch?: num
     local add: {objects.NoteInput} = {}
     for _, place in ipairs(portion.places) do
       local n = portion.notes[place]
-      local moved: Wanted = {start = n.start + by, pitch = n.pitch + up}
+      local moved: Wanted = {start = n.start + by, pitch = moved_pitch(n.pitch)}
       wanted[#wanted + 1] = moved
       if copy then
         add[#add + 1] = note_with(n, moved.start, moved.pitch)
@@ -469,8 +493,8 @@ function A.drag_notes(clip: integer, index: integer, dbeat: number, dpitch?: num
     portion.clip:edit_notes({set = set, add = add})
     after[portion.id] = wanted
   end
-  if up ~= 0 then
-    paw.clip(clip):part():play_note(held.pitch + up, held.velocity, 120)
+  if moved_pitch(held.pitch) ~= held.pitch then
+    paw.clip(clip):part():play_note(moved_pitch(held.pitch), held.velocity, 120)
   end
   local map: {integer: {integer}} = {}
   for id, wanted in pairs(after) do

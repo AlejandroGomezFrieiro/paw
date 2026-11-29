@@ -2508,6 +2508,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.timegrid.label(which)`: The window's grid setting as text, for the status line and the messages: `1/8t`, `bar`, or a number of beats as a note value. `which` is "note" for the note editors' grid.
 - `paw.timegrid.new(spec)`: A grid from a spec. A setting that is no setting is an error.
 - `paw.timegrid.note_text(beats)`: A number of beats as a note value: 1 is `1/4`, 0.25 is `1/16`, and one that is no note value is `0.3 beats`.
+- `paw.timegrid.note_zoom()`: The columns per beat of the window: its own after a fit or a zoom, else `paw.opt.note_zoom`.
 - `paw.timegrid.parse(value)`: What a grid setting stands for, or nil and what a setting can be.
 - `paw.timegrid.spans()`: The closed time folds of the window: the grid takes each as one cell.
 - `paw.timegrid.step(which, at)`: The step of the window's grid in beats, for code that needs a number: a number setting as it is, a note value's step, else the width of the cell at beat `at` (the start when not given). `which` is "note" for the note editors' grid.
