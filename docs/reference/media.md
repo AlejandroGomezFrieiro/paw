@@ -79,6 +79,8 @@ A file whose decoded sound is larger than `paw.opt.media_stream` megabytes (64, 
 - `paw.opt.media_stream = 0` keeps all files in memory.
 - Renders read the same files, and are the same to the bit.
 
+paw decodes a file of more than 8 megabytes of decoded sound (about 22 seconds of stereo at 48 kHz) on a thread of its own, so that a key never waits for the decode. It converts the file there too, and makes its waveform overview. Until the decode ends, the clip plays silence and shows a flat waveform. Then paw builds the clip again, and it plays and draws its file. A render waits for the decode, so it is the same to the bit. paw decodes a shorter file at once, when a clip first needs it.
+
 ## Fades
 
 An audio clip has `fade_in` and `fade_out`, in beats.

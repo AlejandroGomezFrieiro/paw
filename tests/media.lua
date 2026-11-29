@@ -624,3 +624,31 @@ test("an audio clip is reversed, normalized and glued without touching its file"
   eq(#t:clips(), 3, "one undo step brings the clips back")
   T.fails(function() paw.media.glue(apart) end, "nothing to glue", "a clip with nothing beside it")
 end)
+
+--- A WAV file of `seconds` of a steady level of one half in both
+--- channels, at 48 kHz: long enough to be decoded apart from the kernel.
+local function long_wav(path, seconds)
+  local function u32(v)
+    return string.char(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, math.floor(v / 16777216))
+  end
+  local data = string.rep("\0\64\0\64", seconds * 48000)
+  local f = assert(io.open(path, "wb"))
+  f:write("RIFF", u32(36 + #data), "WAVEfmt ", u32(16), "\1\0\2\0", u32(48000), u32(192000), "\4\0\16\0")
+  f:write("data", u32(#data), data)
+  f:close()
+  return path
+end
+
+test("a long sound file is decoded apart, and its clip plays and draws it once the decode ends", function()
+  fresh()
+  local path = long_wav(T.scratch .. "/long.wav", 30)
+  T.keys(":import " .. path .. "<CR>")
+  local part = paw.parts()[1]
+  local clip = part:clips()[1]
+  T.settle()
+  T.near(clip:peaks(4)[2][2], 0.5, 0.01, "its waveform")
+  paw.transport.seek(0)
+  T.keys("<Space>")
+  T.until_(function() return T.level(part) > 0.4 end, "the long file to sound")
+  T.stop()
+end)

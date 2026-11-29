@@ -737,7 +737,7 @@ impl Session {
         if !to.is_file() {
             bail!("{} is not a file", to.display());
         }
-        paw_engine::AudioData::load(&to)?;
+        self.audio.length(&to)?;
         if !files(&self.doc.project).contains(from) {
             bail!("no clip plays {}", from.display());
         }

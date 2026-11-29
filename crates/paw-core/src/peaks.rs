@@ -300,7 +300,7 @@ mod tests {
         std::fs::remove_file(&wav).unwrap();
         let mut cache = AudioCache::with_bakes(store);
         let cut = [Span::whole((0.0, 0.01)), Span { from: 0.01, to: 0.0105, width: 0.01 }];
-        let drawn = cache.peaks_in(&wav, Some(source), &cut).expect("the overview alone, though the file is gone");
+        let drawn = cache.peaks_in(&wav, Some(source), &cut).expect("the overview alone, though the file is gone").expect("a short file");
         assert!(drawn.iter().all(|p| (p[1] - 0.5).abs() < 0.01), "{drawn:?}");
         let narrow = [Span::whole((0.01, 0.0105))];
         assert!(cache.peaks_in(&wav, Some(source), &narrow).is_err(), "a point under a block needs the samples");

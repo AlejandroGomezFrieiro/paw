@@ -615,7 +615,7 @@ fn clip_audio(
     let offset = warp.as_ref().map_or(offset, |w| w.forward(offset));
     let gain = db_to_gain(gain);
     let Some(key) = crate::stretched::Key::of(clip, rate, tempo, ctx.sources) else {
-        if let Some(data) = ctx.audio.get(file, rate, ctx.warnings) {
+        if let Some(data) = ctx.audio.get(file, rate, ctx.now, ctx.warnings) {
             audio_regions(clip, data, offset, gain, tempo, out);
         }
         return;
@@ -624,7 +624,7 @@ fn clip_audio(
         audio_regions(clip, data, offset, gain, tempo, out);
     } else if !ctx.offline
         && ctx.audio.renders.status(&key) != crate::bake::scheduler::Status::Failed
-        && let Some(source) = ctx.audio.get(file, rate, ctx.warnings)
+        && let Some(source) = ctx.audio.get(file, rate, ctx.now, ctx.warnings)
     {
         let warp = warp.unwrap_or_else(|| crate::warp::Warp::even(1.0));
         crate::stretched::preview(clip, source, (offset, gain), &warp, tempo, out);
@@ -635,7 +635,7 @@ fn clip_audio(
 /// was rendered, at unity gain and without fades.
 pub(super) fn frozen_clips(file: &Path, tempo: &paw_types::TempoMap, ctx: &mut SyncCtx) -> ClipSet {
     let mut set = ClipSet::default();
-    if let Some(data) = ctx.audio.get(file, ctx.sample_rate as u32, ctx.warnings) {
+    if let Some(data) = ctx.audio.get(file, ctx.sample_rate as u32, ctx.now, ctx.warnings) {
         let end = tempo.beat(tempo.seconds(0.0) + data.whole_seconds());
         set.audio.push(AudioRegion {
             start: 0.0,

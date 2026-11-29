@@ -23,6 +23,7 @@
 
 mod audio;
 mod automation;
+mod decode;
 mod chains;
 mod clips;
 mod devices;
@@ -44,6 +45,7 @@ use paw_types::midi_form::Form;
 
 pub use self::audio::AudioCache;
 pub(crate) use self::audio::PlayedKey;
+pub(crate) use self::decode::{Decode, Decoded};
 pub(crate) use self::automation::is_active;
 pub(crate) use self::devices::{TakesClips, deliver_clips, install, is_host};
 pub use self::mapper::Mapper;

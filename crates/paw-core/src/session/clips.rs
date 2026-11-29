@@ -55,7 +55,7 @@ impl Session {
         // The clip keeps its sound file by the whole path.
         opts.file = opts.file.map(|file| std::path::absolute(&file).unwrap_or(file));
         let audio = &mut self.audio;
-        self.doc.clip_add(part, opts, source, |file| Ok(audio.load(file)?.seconds()))
+        self.doc.clip_add(part, opts, source, |file| audio.length(file))
     }
 
     /// A MIDI clip file: a MIDI clip that refers to it, as long as it is
@@ -154,8 +154,8 @@ impl Session {
         let (file, offset, start) = (file.clone(), *offset, clip.start);
         let map = self.doc.project.tempo_map().clone();
         let warp = crate::warp::of(clip, &map).unwrap_or_else(|| crate::warp::Warp::even(1.0));
-        let data = self.audio.load(&file)?;
-        let seconds = (warp.forward(data.seconds()) - warp.forward(offset)).max(0.0);
+        let length = self.audio.length(&file)?;
+        let seconds = (warp.forward(length) - warp.forward(offset)).max(0.0);
 
         Ok(map.beat(map.seconds(start) + seconds) - start)
     }
@@ -186,7 +186,7 @@ impl Session {
             // that can be read, before the clip is changed.
             ClipChange::File(path) => {
                 let path = std::path::absolute(&path).unwrap_or(path);
-                self.audio.load(&path)?;
+                self.audio.length(&path)?;
                 self.doc.clip_set(id, ClipChange::File(path))
             }
             change if change.is_playing() => self.set_playing(id, change),
