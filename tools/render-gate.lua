@@ -22,8 +22,17 @@ local songs = {
   { name = "tutorial-5-mix", lua = "examples/tutorials/make-music/5-mix.lua" },
 }
 for _, mix in ipairs({
-  "1-groups", "2-vca", "3-sends", "4-keys", "5-lanes", "6-freeze", "7-nest", "8-solo",
-  "9-muted-vca", "10-soloed-bus", "11-send-into-nest",
+  "1-groups",
+  "2-vca",
+  "3-sends",
+  "4-keys",
+  "5-lanes",
+  "6-freeze",
+  "7-nest",
+  "8-solo",
+  "9-muted-vca",
+  "10-soloed-bus",
+  "11-send-into-nest",
 }) do
   songs[#songs + 1] = { name = "mix-" .. mix, lua = "tests/render-gate/songs/mix-" .. mix .. ".lua", media = true }
 end
