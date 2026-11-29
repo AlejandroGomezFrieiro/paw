@@ -4,7 +4,7 @@ title: 'Web 2: the kernel builds for wasm32'
 status: To Do
 assignee: []
 created_date: '2026-11-21T19:32:00Z'
-updated_date: '2026-11-23T16:15:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - web
   - wasm
@@ -13,7 +13,7 @@ milestone: m-0
 dependencies:
   - TASK-99
 priority: medium
-ordinal: 30000
+ordinal: 533000
 ---
 
 ## Description
@@ -38,4 +38,6 @@ Feature-gate what a browser lacks: plugin hosts (CLAP, LV2, VST3, helper process
 
 <!-- SECTION:NOTES:BEGIN -->
 Product owner review 2026-11-22: depends on TASK-99. Its 'native' feature and cargo check --no-default-features are the first step to a wasm32 build of paw-core.
+
+PO 2026-11-29 (from the build of TASK-99): uses of rustix, libc and std::os::unix outside the modules behind the native feature still stop the build for wasm32. List and gate them here.
 <!-- SECTION:NOTES:END -->

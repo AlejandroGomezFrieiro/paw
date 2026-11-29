@@ -1,10 +1,10 @@
 ---
 id: TASK-343
 title: 'Notation: :part.* commands become :staff.*'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-24T06:09:00Z'
-updated_date: '2026-11-24T07:59:00Z'
+updated_date: '2026-11-29T17:44:00Z'
 labels:
   - notation
   - ux
@@ -12,7 +12,7 @@ labels:
 milestone: m-17
 dependencies: []
 priority: medium
-ordinal: 412000
+ordinal: 579000
 ---
 
 ## Description
@@ -39,3 +39,9 @@ Owner 2026-11-24: after W1 the notation extension's :part.* commands clash in na
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-11-29: built, waiting for the merge (in the merge chain now).
+<!-- SECTION:NOTES:END -->

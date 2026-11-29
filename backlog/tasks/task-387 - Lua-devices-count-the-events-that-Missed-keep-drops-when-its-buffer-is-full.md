@@ -4,11 +4,13 @@ title: 'Lua devices: count the events that Missed::keep drops when its buffer is
 status: To Do
 assignee: []
 created_date: '2026-11-24T17:58:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - agent:worker
+milestone: m-6
 dependencies: []
 priority: low
-ordinal: 456000
+ordinal: 694000
 ---
 
 ## Description

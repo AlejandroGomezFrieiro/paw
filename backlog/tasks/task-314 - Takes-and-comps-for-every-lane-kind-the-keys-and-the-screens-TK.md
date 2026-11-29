@@ -1,10 +1,10 @@
 ---
 id: TASK-314
 title: 'Takes and comps for every lane kind: the keys and the screens (TK)'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-29T17:44:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -14,7 +14,7 @@ references:
   - architecture/decisions/0026-takes-and-comps-for-every-lane.md
   - architecture/decisions/0003-one-view-two-frontends.md
 priority: medium
-ordinal: 381000
+ordinal: 573000
 ---
 
 ## Description
@@ -45,4 +45,6 @@ Lane heads: the piece takes and the head take; the header half of draw_take_row 
 Rows build on the one time axis (ADR 0035, TASK-325): no row computes a column from a beat on its own.
 
 Time motions (ADR 0036 proposed, backlog/docs/designs/time-motions.md): LA a lane kind declares its time base and atom, lane rows use paw.timegrid and the motion layer; TK take and comp edges are objects for w/b/e, comp ranges exact; VD grid=frame and the frame atom; PR1 the roll's grid follows the song's bars, cursor in song ticks (TASK-329).
+
+PO 2026-11-29: built, waiting for the merge (behind the merge chain).
 <!-- SECTION:NOTES:END -->

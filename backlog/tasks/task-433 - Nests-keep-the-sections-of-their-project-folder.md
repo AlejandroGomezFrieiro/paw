@@ -1,9 +1,10 @@
 ---
 id: TASK-433
 title: Nests keep the sections of their project folder
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T12:57:00Z'
+updated_date: '2026-11-29T17:44:00Z'
 labels:
   - agent:builder
   - nest
@@ -11,7 +12,7 @@ labels:
 milestone: m-10
 dependencies: []
 priority: high
-ordinal: 502000
+ordinal: 522000
 ---
 
 ## Description
@@ -39,3 +40,9 @@ A nest has no ext/ and templates/ sections (ADR 0050). When a first edit makes a
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-11-29: built, waiting for the merge (in the merge chain now).
+<!-- SECTION:NOTES:END -->

@@ -4,15 +4,17 @@ title: 'Marks D: marks in sound files (WAV cue chunks, chapters, SMPTE of held m
 status: To Do
 assignee: []
 created_date: '2026-11-29T15:32:00Z'
+updated_date: '2026-11-29T17:45:00Z'
 labels:
   - agent:builder
   - marks
   - media
+milestone: m-10
 dependencies:
   - TASK-436.2
 parent_task_id: TASK-436
 priority: high
-ordinal: 516000
+ordinal: 527000
 ---
 
 ## Description
