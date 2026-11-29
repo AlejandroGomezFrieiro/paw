@@ -42,7 +42,7 @@ entering a subproject and moving around in it, see
 4. When you typed the bars and the meter makes the section shorter or
    longer in beats, everything in the song after the section moves by the
    difference, so that the song keeps its bar numbers after it: the
-   clips, the automation, the markers and regions, and the tempo and
+   clips, the automation, the marks and regions, and the tempo and
    meter changes. For example, 8 bars of 6/8 at bar 33 of a song in 4/4
    are 8 beats shorter than 8 bars of 4/4, so the rest of the song moves 8
    beats earlier, and what started at bar 41 still starts at bar 41. The
@@ -169,6 +169,12 @@ bars. Inside it, `:timesig`, `:timesig.remove` and the signature flags on
 the ruler change its own meter, and a tempo change goes into the song's
 tempo at the same place in the song.
 
+A subproject has marks of its own. Inside it, `ma` sets a mark in its
+time, the ruler shows its marks, and `'a` goes to them. A mark with an
+uppercase letter is found from anywhere: `mA` inside the subproject, and
+then `'A` from the song, enters the subproject at that mark (see
+[Marks and regions](marks.md)).
+
 ## The return row and its blocks
 
 The arrange view draws each block of a subproject on its return row in a
@@ -271,16 +277,16 @@ view as a project folder, type `:export project ~/lib/bridge/` (see
 The subproject keeps the meter of the song over that time as its own,
 so the song's bars stay where they are. Inside a subproject with a meter
 of its own, a view saves that meter instead: a view of a 6/8 subproject
-gives a subproject in 6/8. The markers and regions inside
+gives a subproject in 6/8. The marks and regions inside
 the time move into the subproject. A region over the whole time stays in
 the song. A view with no time, such as a group over the whole song, takes
 the song from its start to the end of the last clip of its parts. The
-subproject then follows the meter of the song, and every marker and
+subproject then follows the meter of the song, and every mark and
 region stays in the song.
 
 The message says what moved, for example `nested 2 parts, bars 5-10, as
 Bridge (6/8)` per part, or `made the subproject ⧉Bridge from Piano and
-Pad, bars 9-16 (4/4)` with its own row. When markers or regions move in,
+Pad, bars 9-16 (4/4)` with its own row. When marks or regions move in,
 the message gives how many. `u` gives back the project as it was before.
 
 Per part (`<Space>zw`), each part keeps its devices, fader, sends and
@@ -352,7 +358,7 @@ Inside a subproject, `:export project` writes the subproject as the song plays i
 - A subproject that follows the tempo or the meter of the song gets the
   tempo and the meter of the song over its first block. A subproject with
   its own tempo or meter keeps it.
-- Its markers, regions and key become those of the project.
+- Its marks, regions and key become those of the project.
 - The subprojects inside it stay subprojects of the new project.
 
 In a view, `:export project` writes the view of the window:
@@ -362,7 +368,7 @@ In a view, `:export project` writes the view of the window:
   moved to start at beat 0. An audio clip or a looped clip over an edge
   is refused, as for `<Space>zw`.
 - The project gets the tempo and the meter of the song over that time,
-  the markers and regions that fit in it, and a master part with no
+  the marks and regions that fit in it, and a master part with no
   devices.
 - A route to a part outside the view goes. A part that played into
   such a part plays into the master. The message names each route that
@@ -395,13 +401,13 @@ subproject gets the project's parts in these ways:
 - The parts of the project become the parts of the subproject, and the
   master part of the project becomes its master. The subprojects inside
   the project come with it.
-- Its markers, regions and data come from the project, and so does its
+- Its marks, regions and data come from the project, and so does its
   key when the key is not the song's.
 - It keeps the meter of the project as its own. It plays at the tempo of
   the song, and keeps the tempo of the project for `:nest.time own`. When
   the two tempos are not the same, the message says so and gives the
   command, for example `:nest.time own 90`.
-- Its length goes to the end of the bar where the last clip, marker or
+- Its length goes to the end of the bar where the last clip, mark or
   region of the project ends.
 
 A subproject that refers to a folder has no copy in the song. paw reads

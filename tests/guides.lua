@@ -261,21 +261,12 @@ test("make music 4: the song is arranged into verse and chorus, with markers, a 
   eq(#paw.part("Drums"):clips(), 16, "sixteen bars of drums")
   eq(#paw.part("Lead"):clips(), 2, "two choruses")
 
-  step(
-    "0",
-    ":marker Verse<CR>",
-    "5|",
-    ":marker Chorus<CR>",
-    "9|",
-    ":marker Second verse<CR>",
-    "13|",
-    ":marker Last chorus<CR>"
-  )
-  local markers = {}
-  for _, m in ipairs(paw.markers.list()) do
-    markers[#markers + 1] = m.name .. "@" .. m.beat
+  step("0", ":mark Verse<CR>", "5|", ":mark Chorus<CR>", "9|", ":mark Second verse<CR>", "13|", ":mark Last chorus<CR>")
+  local names = {}
+  for _, m in ipairs(paw.marks.list()) do
+    names[#names + 1] = m.name .. "@" .. m.beat
   end
-  eq(table.concat(markers, " "), "Verse@0 Chorus@16 Second verse@32 Last chorus@48", "four markers")
+  eq(table.concat(names, " "), "Verse@0 Chorus@16 Second verse@32 Last chorus@48", "four marks")
 
   step(":tempo 104<CR>")
   eq(paw.project.tempo, 104, "the new tempo")
@@ -284,10 +275,10 @@ test("make music 4: the song is arranged into verse and chorus, with markers, a 
   step("gs")
   eq(listen() > 0.01, true, "the song plays")
 
-  step('g"', "last", "<CR>")
+  step("<Space>f'", "last", "<CR>")
   eq(paw.cursor.beat, 48, "the cursor is at the last chorus")
   step("['")
-  eq(paw.cursor.beat, 32, "[' goes to the marker before")
+  eq(paw.cursor.beat, 32, "[' goes to the mark before")
   step("<Space>ft", "Bass", "<CR>")
   eq(paw.cursor.part().name, "Bass", "the part picker goes to the bass")
   step("gp")

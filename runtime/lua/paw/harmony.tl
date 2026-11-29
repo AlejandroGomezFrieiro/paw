@@ -30,7 +30,7 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type MusicModule = require("paw.music")
-local type MarkersModule = require("paw.markers")
+local type RegionsModule = require("paw.regions")
 local type ReadModule = require("paw.harmony.read")
 local type VoiceModule = require("paw.harmony.voice")
 local type objects = require("paw.objects")
@@ -157,7 +157,7 @@ end
 local type Buf = contracts.Buf
 local record Paw is partial.Paw
   music: MusicModule
-  markers: MarkersModule
+  regions: RegionsModule
   time: objects.Time
   draw: Draw
 end
@@ -724,7 +724,7 @@ local edits_seen: integer
 --- read again.
 local record Written
   at: number
-  to: number -- the end of a region; nil for a marker
+  to: number -- the end of a region; nil for a key change
   key: Key
 end
 
@@ -759,15 +759,15 @@ local function key_map(): KeyMap
   for _, k in ipairs(M.key_changes()) do
     add(k.beat, nil, k.key)
   end
-  for _, r in ipairs(paw.markers.regions()) do
+  for _, r in ipairs(paw.regions.list()) do
     add(r.beat, r.length, r.key)
   end
   written = {edits = edits, list = list, text = table.concat(parts, ",")}
   return written
 end
 
---- The written key at `beat`: the last key marker at or before it, but a
---- region with a key keeps its key over its time until a marker inside it
+--- The written key at `beat`: the last key change at or before it, but a
+--- region with a key keeps its key over its time until a key change inside it
 --- changes the key. Nil when nothing is written there.
 local function written_at(beat: number): Key
   local found: Key
@@ -902,13 +902,13 @@ function M.fresh(): boolean
   return not song.busy() and project_edits("edits") == edits_seen and cache.stamp == signature()
 end
 
---- The key that the user wrote for `beat` (a key marker, or a region's key),
+--- The key that the user wrote for `beat` (a key change, or a region's key),
 --- or nil. It is the one that `key` gives before the project's key.
 function M.marked_key(beat: number): Key
   return written_at(beat)
 end
 
---- The key at `beat` in reading `r`: the written one (a key marker, or a
+--- The key at `beat` in reading `r`: the written one (a key change, or a
 --- region's key), else the project's, else the one read there.
 local function key_in(r: Reading, beat?: number): Key
   beat = beat or 0
@@ -1043,7 +1043,7 @@ local function as_it_stands(): Reading
   return cache
 end
 
---- The key at `beat` (the start when nil): the last key marker at or before
+--- The key at `beat` (the start when nil): the last key change at or before
 --- it (`mk`, `key D minor`), or the key of a region over it, else the
 --- project's when one is set, else the one read there, else C major. `{ tonic, mode, name, ... }`.
 --- With `latest`, the key of the reading as it stands, without waiting
@@ -1053,7 +1053,7 @@ function M.key(beat?: number, latest?: boolean): Key
 end
 
 --- The keys over the song, `{ at, length, tonic, mode, name }` each: the
---- key markers and the keys of regions, then the key of the project when it
+--- key changes and the keys of regions, then the key of the project when it
 --- has one (over all of the song), else the keys read from the notes.
 function M.keys(): {Key}
   local r = reading()

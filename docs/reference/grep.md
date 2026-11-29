@@ -6,7 +6,7 @@
 
 The text that it searches is the following.
 
-- The names of parts, clips, markers, regions and devices.
+- The names of parts, clips, marks, regions and devices, and the notes of marks.
 - The lyrics and articulations of notes.
 - Comments (`meta.comment` on a part or a clip).
 - The tags of the project.
@@ -17,7 +17,7 @@ The text that it searches is the following.
 | Command | Effect |
 | --- | --- |
 | `:vimgrep /pizz/` | Finds every text that holds pizz. Each entry gives its kind of text: `clip: pizz 2`, `lyric: la`. |
-| `:vimgrep /^la$/ lyric` | Finds only in the named fields: `part`, `clip`, `marker`, `region`, `device`, `lyric`, `art`, `comment`, `tag`, and `text` and `dynamic` of the notation extension. `Tab` completes them. |
+| `:vimgrep /^la$/ lyric` | Finds only in the named fields: `part`, `clip`, `mark`, `mark note`, `region`, `device`, `lyric`, `art`, `comment`, `tag`, and `text` and `dynamic` of the notation extension. `Tab` completes them. |
 | `:vimgrep /verse/j` | With `j`, the cursor stays where it is. |
 | `:lvimgrep /…/` | Puts the places in the location list of the window. |
 | `:vimgrepadd /…/` | Adds the places to the current list. |

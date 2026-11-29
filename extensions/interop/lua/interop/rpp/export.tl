@@ -760,8 +760,8 @@ local record OldRegion
   color: string
 end
 
---- Markers and regions (paw.markers: the `marks` and `regions` of the
---- project), in beats; `project.meta.regions` as older versions of
+--- Marks and regions (`paw.marks` and `paw.regions`: the `marks` and
+--- `regions` of the project), in beats; `project.meta.regions` as older versions of
 --- this extension kept them; and the song sections, as regions each up to
 --- where the next starts.
 local function markers(root: Node, p: types.Project, ctx: Ctx)
@@ -780,6 +780,14 @@ local function markers(root: Node, p: types.Project, ctx: Ctx)
       line("MARKER", n, ctx.sec((m.beat or 0) + m.length), "", 1):quoted(3)
     else
       line("MARKER", n, ctx.sec(m.beat or 0), m.name or "", 0, colour(m.color), 1, "B", ctx.guid(), 0):quoted(3)
+      local lost: {{string, boolean}} = {
+        {"note", m.note ~= nil}, {"letter", m.letter ~= nil}, {"kind", m.kind ~= nil}, {"held time", m.seconds ~= nil}
+      }
+      for _, field in ipairs(lost) do
+        if field[2] then
+          ctx.report:count("Fields of marks that RPP does not keep", field[1])
+        end
+      end
     end
   end
   local regions = type(meta.regions) == "table" and meta.regions as {OldRegion} or {}

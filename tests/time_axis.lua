@@ -106,7 +106,7 @@ local function scenario()
   paw.lanes.open(keys.id, true)
   paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 8, 16, true
   paw.transport.punch_start, paw.transport.punch_end, paw.transport.punch_enabled = 5.5, 10.25, true
-  paw.markers.add(4.375, "verse")
+  paw.marks.add(4.375, { name = "verse" })
   paw.transport.seek(11.125)
   paw.cursor.set_part(vox.id)
   paw.cursor.set_beat(0)
@@ -416,7 +416,7 @@ test("a meter change at a bar with a number keeps the column of its bar", functi
   paw.project.tempo = 120
   api.signature_set(184, 6, 8)
   api.tempo_set(187, 100)
-  paw.markers.add(184, "Part A", { length = 24 })
+  paw.regions.add(184, 24, "Part A")
   local piano = paw.add_part({ name = "Piano" })
   piano:add_clip({ name = "take", start = 184, length = 8, notes = { { pitch = 60, start = 0, length = 1 } } })
   paw.cursor.set_part(piano.id)

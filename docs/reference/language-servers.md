@@ -59,7 +59,7 @@ Each thing in the project has an address, which is a URI made from ids, and an a
 | `paw://clip/7/note/41` | a note |
 | `paw://lane/9` | an automation lane |
 | `paw://tempo` | the tempo map |
-| `paw://marker/5` | a marker |
+| `paw://mark/5`, `paw://region/6` | a mark, a region |
 | `paw://render/<path>` | a rendered file |
 
 Extensions can add kinds of address.
@@ -107,7 +107,7 @@ A server gets subjects, and a subject is a part of the project as plain data, in
 | `clip` | `paw://clip/7` | The notes in ticks (960 to the beat) with their ids, the part and its devices, the time signature and the bar where the clip starts, the tempo map over the clip, the key, the controller moves, and as `context` the notes of other parts that sound with it. The format is the one that MIDI LSP uses. | the clips open in a piano roll |
 | `part` | `paw://part/3` | The fader, pan, mute, solo, output and sends, the devices with the values and ranges of their parameters, and the clips. | the part at a cursor |
 | `mix` | `paw://project#mix` | Each part as above with its address, the master, the tempo and time signatures, the sample rate, the loudness targets, the options of the last render. | |
-| `project` | `paw://project` | A summary: the parts with their number of clips and devices, the markers, the tempo, the length. | |
+| `project` | `paw://project` | A summary: the parts with their number of clips and devices, the marks and regions, the tempo, the length. | |
 | `render` | `paw://render/...` | A rendered file: its path, format, rate, bits, channels, length, measured peak and loudness, its render options, the devices of the master. | |
 
 The loudness targets of the `mix` subject are `paw.opt.loudness_target`

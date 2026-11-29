@@ -33,7 +33,7 @@
 local api = require("paw.api")
 local options = require("paw.options")
 local registry = require("paw.registry")
-local marks = require("paw.marks")
+local marks = require("paw.extmarks")
 local util = require("paw.util")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -189,7 +189,7 @@ end
 --- Send the marks of a namespace (its id or name) to a row: `"row:name"`
 --- gives them a line of that row, `"over:name"` draws them on it. Nil
 --- gives back the namespace's own place.
----   paw.ruler.route("paw.cues", "over:bars")
+---   paw.ruler.route("paw.marks", "over:bars")
 function M.route(ns: integer | string, where?: string)
   local space = marks.of(ns)
   if where ~= nil and not (where is string and (where:match("^row:.") or where:match("^over:."))) then
@@ -307,7 +307,7 @@ end
 
 --- The marks of a namespace for `ctx`, in beats of the window: what its
 --- source computes (unless `kept_only`), and the marks that
---- `paw.marks.set` put, from beats of the song, in the time in sight
+--- `paw.extmarks.set` put, from beats of the song, in the time in sight
 --- (`ctx.left` to `ctx.right`). A mark outside the time of the window's
 --- scope is not there, and a stretch is cut at its edges.
 --- Gives the error of the source too, if it fails.

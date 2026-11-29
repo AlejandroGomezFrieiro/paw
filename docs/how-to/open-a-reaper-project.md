@@ -32,7 +32,8 @@ To add the parts of a REAPER project to the open project, type
 2. A page lists what paw could not write, for example the built-in
    devices of paw. Press `q` to close it.
 3. Open `song.rpp` in REAPER. The parts, folders, colors, clips, notes,
-   controllers, automation and markers are there.
+   controllers, automation, marks and regions are there, as REAPER's
+   markers and regions.
 
 `:w song.rpp` does not change the project file of paw, and the project
 stays the folder `song`.

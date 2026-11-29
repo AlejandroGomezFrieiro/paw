@@ -24,8 +24,8 @@ local function song()
   local bass = T.tone("Bass", 8, "A2")
   local keys_ = T.tone("Keys", 8, "C4")
   keys_.mute = true
-  paw.markers.add(0, "Verse", { length = 4 })
-  paw.markers.add(4, "Chorus", { length = 4 })
+  paw.regions.add(0, 4, "Verse")
+  paw.regions.add(4, 4, "Chorus")
   paw.project.save(dir .. "/song")
   paw.flush()
   return { dir = dir .. "/song", drums = drums, kick = kick, snare = snare, bass = bass, keys = keys_ }

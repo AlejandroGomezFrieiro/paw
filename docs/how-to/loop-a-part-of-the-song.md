@@ -58,4 +58,4 @@ range. Double-click the ruler to turn the loop off or on.
 ## See also
 
 - [How to record takes over a loop and comp them](record-takes-and-comp.md)
-- [Markers and regions](../reference/markers.md)
+- [Marks and regions](../reference/marks.md)

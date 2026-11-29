@@ -398,8 +398,8 @@ test("a jump to a marker off screen puts it at the left margin, or in the middle
   T.after(function()
     paw.opt.jumpview, paw.opt.jumpmargin = saved.view, saved.margin
   end)
-  paw.markers.add(200, "far")
-  paw.markers.add(210, "farther")
+  paw.marks.add(200, { name = "far" })
+  paw.marks.add(210, { name = "farther" })
   paw.opt.jumpview, paw.opt.jumpmargin = "left", 6
   paw.keymap.feed("]'")
   redraw()
@@ -446,7 +446,7 @@ test("a jump just past the right edge aligns the target at the left margin; a st
   paw.opt.jumpview, paw.opt.jumpmargin = "left", 6
   local span = view.geometry.span
   local edge = math.ceil(span - 1 / 3) + 2
-  paw.markers.add(edge, "just past")
+  paw.marks.add(edge, { name = "just past" })
   paw.keymap.feed("]'")
   redraw()
   near(view.scroll, edge - 2, 0.01, "2 beats past the edge: at the left margin")

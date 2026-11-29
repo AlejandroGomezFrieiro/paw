@@ -59,7 +59,7 @@ record".
 The example puts a dot before the number of every eighth bar, from bar 9:
 
 ```lua
-paw.marks.namespace("eight", {
+paw.extmarks.namespace("eight", {
   source = function(ctx)
     local out = {}
     for _, line in ipairs(paw.draw.grid_lines(ctx.axis, ctx.right)) do

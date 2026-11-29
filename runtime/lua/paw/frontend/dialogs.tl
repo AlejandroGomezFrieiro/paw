@@ -152,8 +152,8 @@ function M.render_dialog(): RenderDialog
   if sel and sel.c0 and sel.c1 and sel.c1 > sel.c0 then
     ranges[#ranges + 1] = {name = "selection", label = "The selection"}
   end
-  for _, r in ipairs(paw.markers.regions()) do
-    ranges[#ranges + 1] = {name = "region:" .. r.id, label = "Region “" .. paw.markers.pathname(r) .. "”"}
+  for _, r in ipairs(paw.regions.list()) do
+    ranges[#ranges + 1] = {name = "region:" .. r.id, label = "Region “" .. paw.regions.pathname(r) .. "”"}
   end
   -- A project with no file yet renders in the folder for relative names.
   local path = render_module().default_path()

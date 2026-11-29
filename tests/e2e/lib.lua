@@ -71,8 +71,11 @@ local function basename(path) return path and (path:match("([^/]+)$")) or nil en
 function E.snapshot()
   local p = api.project_get()
   local out = { tempo = p.tempo, markers = {}, parts = {} }
-  for _, m in ipairs((p.meta or {}).markers or {}) do
-    out.markers[#out.markers + 1] = { name = m.name, beat = m.beat, length = m.length }
+  for _, m in ipairs(p.marks or {}) do
+    out.markers[#out.markers + 1] = { name = m.name, beat = m.beat }
+  end
+  for _, r in ipairs(p.regions or {}) do
+    out.markers[#out.markers + 1] = { name = r.name, beat = r.beat, length = r.length }
   end
   table.sort(out.markers, Model.marker_order)
   local names = {}

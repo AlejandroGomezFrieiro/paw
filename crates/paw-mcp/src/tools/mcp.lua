@@ -55,36 +55,73 @@ local function need(get, id, what)
   return id
 end
 
--- Markers and regions, by id or by name ----------------------------------------
+-- Marks and regions, by id or by name ------------------------------------------
 
-local function marker_view(m)
-  return { id = m.id, name = m.name, beat = m.beat, length = m.length, color = m.color, region = m.length ~= nil }
+local function mark_view(m)
+  return {
+    id = m.id,
+    name = m.name,
+    beat = m.beat,
+    letter = m.letter,
+    part = m.part,
+    color = m.color,
+    note = m.note,
+    kind = m.kind,
+    seconds = m.seconds,
+    mark = true,
+  }
 end
 
-local function markers_view()
+local function region_view(r)
+  return { id = r.id, name = r.name, beat = r.beat, length = r.length, color = r.color, key = r.key, region = true }
+end
+
+local function marks_view()
   local out = {}
-  for i, m in ipairs(paw.markers.list()) do
-    out[i] = marker_view(m)
+  for i, m in ipairs(paw.marks.list({ nest = 0 })) do
+    out[i] = mark_view(m)
   end
   return out
 end
 
-local function marker_ref(ref, regions_only)
-  if ref == nil then fail("which marker? give its id or its name") end
+local function regions_view()
+  local out = {}
+  for i, r in ipairs(paw.regions.list()) do
+    out[i] = region_view(r)
+  end
+  return out
+end
+
+local function key_changes_view()
+  local out = {}
+  for i, k in ipairs(api.project_get().key_changes or {}) do
+    out[i] = { beat = k.beat, key = k.key }
+  end
+  return out
+end
+
+--- A mark or a region of the song by its id or its name: `{ mark = m }`
+--- or `{ region = r }`. With `regions_only`, a region.
+local function place_ref(ref, regions_only)
+  if ref == nil then fail("which mark or region? give its id or its name") end
   local found
   if type(ref) == "number" then
-    for _, m in ipairs(paw.markers.list()) do
-      if m.id == ref then found = m end
+    found = paw.regions.find({ id = ref })
+    found = found and { region = found }
+    if not found and not regions_only then
+      local m = paw.marks.get(ref, 0)
+      found = m and { mark = m }
     end
   else
-    found = regions_only and paw.markers.region(ref) or paw.markers.find(ref)
+    local r = paw.regions.find(ref)
+    local m = not regions_only and paw.marks.get(ref, 0) or nil
+    found = (m and { mark = m }) or (r and { region = r })
   end
-  if found and regions_only and not found.length then found = nil end
   if not found then
     fail(
       string.format(
         "no %s %s (get_project lists them)",
-        regions_only and "region" or "marker",
+        regions_only and "region" or "mark or region",
         type(ref) == "number" and ref or "named `" .. tostring(ref) .. "`"
       )
     )
@@ -92,12 +129,28 @@ local function marker_ref(ref, regions_only)
   return found
 end
 
---- The stretch a marker or region means: a region's own, or a marker up to
---- the next marker (or the end of the song).
-local function marker_range(m)
-  if m.length then return m.beat, m.beat + m.length end
-  local after = paw.markers.next(m.beat)
+--- What a mark or a region is called in a list of what changed.
+local function place_text(found)
+  local p = found.mark or found.region
+  return string.format("%s %d %q", found.mark and "mark" or "region", p.id, found.mark and paw.marks.label(p) or p.name)
+end
+
+--- The stretch a region or a mark means: a region's own, or a mark up to
+--- the next mark (or the end of the song).
+local function place_range(found)
+  local r = found.region
+  if r then return r.beat, r.beat + r.length end
+  local m = found.mark
+  local after = paw.marks.next(m.beat, 0)
   return m.beat, after and after.beat or math.max(api.project_get().length, m.beat + 1)
+end
+
+local function remove_place(found)
+  if found.mark then
+    paw.marks.remove(found.mark.id, 0)
+  else
+    paw.regions.remove(found.region.id)
+  end
 end
 
 -- Device kinds -----------------------------------------------------------------
@@ -345,7 +398,9 @@ local function project_view()
     tempo_ramp = p.tempo_ramp,
     tempo_changes = p.tempo_changes,
     sig_changes = p.sig_changes,
-    markers = markers_view(),
+    marks = marks_view(),
+    regions = regions_view(),
+    key_changes = key_changes_view(),
   }
   for i, id in ipairs(api.part_list()) do
     v.parts[i] = part_view(id, false)
@@ -480,10 +535,10 @@ function T.remove(a)
     api.part_remove(id)
     removed[#removed + 1] = string.format("part %d %q", id, name)
   end
-  for _, ref in ipairs(a.markers or {}) do
-    local m = marker_ref(ref)
-    paw.markers.remove(m.id)
-    removed[#removed + 1] = string.format("%s %d %q", m.length and "region" or "marker", m.id, m.name)
+  for _, ref in ipairs(a.marks or {}) do
+    local found = place_ref(ref)
+    remove_place(found)
+    removed[#removed + 1] = place_text(found)
   end
   return { removed = removed }
 end
@@ -791,30 +846,63 @@ function T.set_project(a)
   return { project = project_view() }
 end
 
-function T.marker(a)
+local MARK_FIELDS = { "letter", "kind", "note", "color" }
+
+--- The fields of a mark that the tool gives: `false` for each one given empty.
+local function mark_fields(a)
+  local f = {}
+  for _, key in ipairs(MARK_FIELDS) do
+    if a[key] ~= nil then f[key] = a[key] ~= "" and a[key] or false end
+  end
+  if a.name ~= nil then f.name = a.name ~= "" and a.name or false end
+  if a.hold ~= nil then f.seconds = a.hold and true or false end
+  return f
+end
+
+local function places_view() return { marks = marks_view(), regions = regions_view() } end
+
+function T.mark(a)
   local action = a.action
   if action == "add" then
-    if a.at == nil then fail("add needs `at`, where the marker goes") end
-    local m = paw.markers.add(a.at, a.name, { length = a.length, color = a.color })
-    return { marker = marker_view(m), markers = markers_view() }
+    if a.at == nil then fail("add needs `at`, where the mark or region goes") end
+    local made_region, made_mark
+    if a.length then
+      made_region = region_view(paw.regions.add(a.at, a.length, a.name, { color = a.color }))
+    else
+      made_mark = mark_view(paw.marks.add(a.at, mark_fields(a), 0))
+    end
+    local out = places_view()
+    out.mark, out.region = made_mark, made_region
+    return out
   elseif action == "list" then
-    return { markers = markers_view() }
+    return places_view()
   end
-  local m = marker_ref(a.marker)
+  local found = place_ref(a.mark)
   if action == "remove" then
-    paw.markers.remove(m.id)
-    return {
-      removed = { string.format("%s %d %q", m.length and "region" or "marker", m.id, m.name) },
-      markers = markers_view(),
-    }
-  elseif action == "rename" then
-    if not a.name then fail("rename needs the new `name`") end
-    paw.markers.set(m.id, { name = a.name })
+    remove_place(found)
+    local out = places_view()
+    out.removed = { place_text(found) }
+    return out
+  elseif action == "rename" or action == "set" then
+    if found.region then
+      paw.regions.set(found.region.id, { name = a.name, color = a.color })
+    else
+      paw.marks.update(found.mark.id, mark_fields(a), 0)
+    end
   elseif action == "move" then
     if a.at == nil and a.length == nil then fail("move needs `at` (and `length` to resize a region)") end
-    paw.markers.set(m.id, { beat = a.at, length = a.length })
+    if found.region then
+      paw.regions.set(found.region.id, { beat = a.at, length = a.length })
+    else
+      if a.length then fail("a mark has no length: only a region does") end
+      paw.marks.move(found.mark.id, a.at, 0)
+    end
   end
-  return { marker = marker_view(marker_ref(m.id)), markers = markers_view() }
+  local out = places_view()
+  local now = place_ref((found.mark or found.region).id)
+  out.mark = now.mark and mark_view(now.mark) or nil
+  out.region = now.region and region_view(now.region) or nil
+  return out
 end
 
 -- Not undoable: the transport is not part of the project's history.
@@ -822,8 +910,8 @@ function T.transport(a)
   for _, key in ipairs({ "loop_start", "loop_end", "metronome" }) do
     if a[key] ~= nil then api.transport_set(key, a[key]) end
   end
-  if a.loop_marker ~= nil then
-    local from, to = marker_range(marker_ref(a.loop_marker))
+  if a.loop_region ~= nil then
+    local from, to = place_range(place_ref(a.loop_region))
     api.transport_set("loop_start", from)
     api.transport_set("loop_end", to)
     api.transport_set("loop_enabled", true)
@@ -961,7 +1049,7 @@ function T.render(a)
     dither = a.dither,
   }
   if a.region then
-    local from, to = marker_range(marker_ref(a.region, true))
+    local from, to = place_range(place_ref(a.region, true))
     opts.start, opts["end"] = from, to
   end
   local ids
@@ -1389,7 +1477,7 @@ local writes = {
   set_device = true,
   automate = true,
   set_project = true,
-  marker = true,
+  mark = true,
   duplicate_clip = true,
   repeat_bars = true,
   batch = true,

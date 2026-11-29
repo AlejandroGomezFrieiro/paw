@@ -5,7 +5,7 @@
 . "$MAKE/rig.sh"
 SETUP="$TUI_DEMO local t = paw.parts()
 paw.groups.make({ t[1], t[2] }, 'Rhythm') paw.groups.make({ t[3], t[4] }, 'Harmony')
-paw.markers.add(paw.time.bar_start(5), 'Chorus', { length = paw.time.bar_start(9) - paw.time.bar_start(5) })
+paw.regions.add(paw.time.bar_start(5), paw.time.bar_start(9) - paw.time.bar_start(5), 'Chorus')
 paw.opt.scope_rest = 'frozen' paw.cursor.set_part(paw.parts()[1]) paw.flush()"
 rig_start
 term_start

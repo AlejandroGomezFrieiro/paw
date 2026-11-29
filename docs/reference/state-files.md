@@ -32,7 +32,7 @@ The state belongs to the computer and not to a project.
 | `window.json` | The layout of the graphical window. |
 | `layouts/` | The layouts written by `:layout save <name>` and `:workspace.save <name>`, one JSON file each. |
 | `recovery/` | The safety copies of unsaved work (`paw.opt.autosave`). `:recover` opens one. |
-| `projects/` | What paw remembers about each project outside its file, for example the plugins that stopped, the marks and the last cursor (`shada.json`), and the undo file (below). |
+| `projects/` | What paw remembers about each project outside its file, for example the plugins that stopped, the automatic marks and the last cursor (`shada.json`), and the undo file (below). |
 | `media-index` | The hash of each media file that paw read on this computer, by its path, size, modification time and `inode` number. So paw hashes a file one time. See [Media files](media.md#what-a-file-is). |
 | `token` | The token for network connections. paw makes it at the first start. |
 | `tls/` | The certificate and key of this instance for network connections. paw makes them the first time that it listens. |
@@ -60,9 +60,10 @@ paw keeps your editing history across restarts, as Neovim does. The file
 `/` and the named prompts), the last search, and the registers `a` to `z`
 and `0`. A register is kept when it holds plain data, such as notes, clips,
 text or keys, and is smaller than 1 MB. The `shada.json` in the folder of a
-project under `projects/` holds the marks, the jump list, the places of the
-last edits and the last cursor (part, beat and view). Nothing goes in the
-project folder.
+project under `projects/` holds the automatic marks (such as `'[` and
+`'"`), the jump list, the places of the last edits and the last cursor
+(part, beat and view). The marks that you set, such as `ma`, are in the
+project (see [Marks and regions](marks.md)).
 
 paw reads the files at the start and when a project opens. It writes them
 when it quits and when a project closes. When two paw instances write the

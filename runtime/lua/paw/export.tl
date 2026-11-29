@@ -31,7 +31,7 @@ local type partial = require("paw.partial")
 local type ScopeModule = require("paw.scope")
 local type GroupsModule = require("paw.groups")
 local type VcaModule = require("paw.vca")
-local type MarkersModule = require("paw.markers")
+local type RegionsModule = require("paw.regions")
 local type FormatsModule = require("paw.formats")
 local type SeatsModule = require("paw.seats")
 local type UiModule = require("paw.ui")
@@ -48,7 +48,7 @@ local record Paw is partial.Paw
   scope: ScopeModule
   groups: GroupsModule
   vca: VcaModule
-  markers: MarkersModule
+  regions: RegionsModule
   formats: FormatsModule
   seats: SeatsModule
   ui: UiModule
@@ -559,10 +559,10 @@ local function bars_text(r: Range): string
 end
 
 --- The path of a region by its node: "Chorus 2 - Verse A".
-local function region_path(node: MarkersModule.Node): string
+local function region_path(node: RegionsModule.Node): string
   local parts: {string} = {}
   while node do
-    table.insert(parts, 1, paw.markers.label(node.region))
+    table.insert(parts, 1, paw.regions.label(node.region))
     node = node.parent
   end
   return table.concat(parts, " - ")
@@ -586,12 +586,12 @@ local function span_of(range: Range, word: string): Span
     if not from then
       error(to as string, 0)
     end
-    local region = paw.markers.region(word)
+    local region = paw.regions.find(word)
     return {
       from = from,
       to = to as number,
       when = word,
-      region = region and paw.markers.label(region) or word,
+      region = region and paw.regions.label(region) or word,
     }
   end
   return {when = "song"}
@@ -604,7 +604,7 @@ local function region_spans(level: string, span: Span): {Span}
     error("level= is a level from 1, or leaves", 0)
   end
   local out: {Span} = {}
-  for _, node in ipairs(paw.markers.walk()) do
+  for _, node in ipairs(paw.regions.walk()) do
     local r = node.region
     local start, finish = r.beat, r.beat + r.length
     local at_level = not level or node.depth == depth or (level == "leaves" and #node.children == 0)

@@ -520,7 +520,11 @@ local record contracts
   --- ends at. `offset()` is how many ticks the cursor is after the line
   --- before it, 0 on a line: the status line shows it. `mark` and `jump`
   --- keep a place that moves with what is there (a mark), and
-  --- `search(text)` gives the places that match.
+  --- `search(text)` gives the places that match. `time` is true when the
+  --- columns are beats of the timeline that the window shows, so that the
+  --- marks of the song (`paw.marks`) apply: `origin()` is the beat of
+  --- column 0 (the start of the piano roll's clip; 0 when not given), and
+  --- `part()` gives the part at the cursor.
   record Grid
     get: function(): number, number
     set: function(row: number, col: number)
@@ -533,6 +537,9 @@ local record contracts
     mark: function(): GridMark
     jump: function(pos: GridMark)
     search: function(text: string): {GridHit}
+    time: boolean
+    origin: function(): number
+    part: function(): integer
   end
 
   --- What `K` shows: lines, with `title`. With `only`, that is all there
@@ -1509,9 +1516,9 @@ local record contracts
   --- line for it, `over` only draws on the row when the row has lines.
   --- `line` is the line of the row, from 0. `text` says what the mark is
   --- for `K` (the label when not given). `kind` and `ref` say what it marks
-  --- (`"region"` and the id of the marker), for the pointer, and a click on
+  --- (`"region"` and the id of the region), for the pointer, and a click on
   --- the mark runs `cmd`, a command, when it has one. `ns` is the name of
-  --- the namespace, and `id` the id that `paw.marks.set` gave.
+  --- the namespace, and `id` the id that `paw.extmarks.set` gave.
   record RulerMark
     id: integer
     ns: string
@@ -1561,11 +1568,11 @@ local record contracts
     ext: string
   end
 
-  --- A namespace of marks (`paw.marks.namespace`): the marks of one owner,
+  --- A namespace of marks (`paw.extmarks.namespace`): the marks of one owner,
   --- by id, and where they go (`route`: `"row:name"` or `"over:name"`).
   --- `source(ctx)`, when it is given, computes the marks for the time in
   --- sight, in beats of the window, as paw does for its own namespaces.
-  --- The marks that `paw.marks.set` puts are at beats of the song.
+  --- The marks that `paw.extmarks.set` puts are at beats of the song.
   record RulerNamespace
     name: string
     id: integer
@@ -1605,8 +1612,8 @@ local record contracts
   -- Insert mode in the arrange view ------------------------------------------------
 
   --- How long an inserted item is: a number of beats, or text: `"2 bars"`,
-  --- `"3 steps"` (grid steps), `"8 beats"`, or `"marker"` (up to the next
-  --- marker, or the start or the end of a region, after the cursor).
+  --- `"3 steps"` (grid steps), `"8 beats"`, or `"mark"` (up to the next
+  --- mark, or the start or the end of a region, after the cursor).
   type InsertLength = number | string
 
   --- What an insert key gets (`paw.insert`): the key and the kind as it is
@@ -1615,7 +1622,7 @@ local record contracts
   --- (the automation lane row it is on, or nil), the beat, the length in
   --- beats (from the kind's `length`), and `index` of `count` (`3m` makes
   --- three: 1, 2, 3). `name` is the kind's `name`, with `%d` made a number:
-  --- the number of the clip on its part, of the marker or of the region.
+  --- the number of the clip on its part, of the mark or of the region.
   --- `placed(item)` is for a kind that asks first (a file): it gives the
   --- item when it is made, as `insert` returns it otherwise.
   record InsertContext
@@ -1631,7 +1638,7 @@ local record contracts
     placed: function(item: InsertedItem)
   end
 
-  --- What an insert key made. `what` is a word (`clip`, `marker`,
+  --- What an insert key made. `what` is a word (`clip`, `mark`,
   --- `region`, `point`, or the kind's own) and `id` its id. The cursor
   --- steps on by `length` beats (a grid step when nil). `remove` takes it
   --- back (`<BS>`). `text` says what it is, in the message.
@@ -1656,7 +1663,7 @@ local record contracts
 
   --- A key of the arrange view's insert mode (`paw.insert.add`): what it
   --- inserts at the cursor. `kind` is `midi`, `audio` (a file, asked
-  --- for), `region`, `marker`, `automation` (a point of the lane), or the
+  --- for), `region`, `mark`, `automation` (a point of the lane), or the
   --- name of a kind of clip (`paw.clip_kinds`); `insert(ctx)` in place of
   --- what the kind does gives full control. The data of what it inserts:
   --- `length`, `name` (`"Verse %d"`), `notes` that a MIDI clip starts
@@ -1871,7 +1878,7 @@ local record contracts
     "device"
     "lane"
     "point"
-    "marker"
+    "mark"
     "region"
   end
 

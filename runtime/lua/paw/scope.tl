@@ -53,7 +53,7 @@ local type GroupsModule = require("paw.groups")
 local type FoldsModule = require("paw.folds")
 local type VcaModule = require("paw.vca")
 local type CursorModule = require("paw.cursor")
-local type MarkersModule = require("paw.markers")
+local type RegionsModule = require("paw.regions")
 local type TextbufModule = require("paw.textbuf")
 local type UiModule = require("paw.ui")
 
@@ -98,7 +98,7 @@ local record Paw is partial.Paw
   folds: FoldsModule
   vca: VcaModule
   cursor: CursorModule
-  markers: MarkersModule
+  regions: RegionsModule
   textbuf: TextbufModule
   routes: Routes
   freeze: Freeze
@@ -212,26 +212,26 @@ end
 
 -- The regions asked for by id, kept until the project or an event changes.
 -- `span` asks for its region for each lane and each bar of the ruler in a
--- frame. The tree of regions (`paw.markers.node`) is a value of
+-- frame. The tree of regions (`paw.regions.node`) is a value of
 -- `paw.derived` that an edit of a note does not make stale, but each read
 -- of it asks the kernel whether the project changed. The key is
 -- `paw.events.stamp()`, as for the kept windows of the screen and the
 -- marks of paw/groups.tl. `false`: no region has that id.
-local regions_read: {integer: MarkersModule.Marker | boolean} = {}
+local regions_read: {integer: RegionsModule.Region | boolean} = {}
 local regions_stamp = -1
 
-local function region(id: integer): MarkersModule.Marker
+local function region(id: integer): RegionsModule.Region
   local now = events.stamp()
   if now ~= regions_stamp then
     regions_read, regions_stamp = {}, now
   end
   local kept = regions_read[id]
   if kept == nil then
-    local node = paw.markers and paw.markers.node(id)
+    local node = paw.regions and paw.regions.node(id)
     kept = node and node.region or false
     regions_read[id] = kept
   end
-  return kept ~= false and kept as MarkersModule.Marker or nil
+  return kept ~= false and kept as RegionsModule.Region or nil
 end
 
 --- Whether the source of one level is still there.
@@ -604,14 +604,14 @@ function M.path(s?: Scope): {Scope}
 end
 
 --- The scopes one level inside a scope (the current one by default): for
---- a region scope, the regions one level inside its region (paw/markers.tl), in
+--- a region scope, the regions one level inside its region (paw/regions.tl), in
 --- order of time; for a group scope, its members (a group or a part), in
 --- order. Each has that scope as its parent. Other kinds have none.
 function M.children(s?: Scope): {Scope}
   local scope = s or M.current()
   local out: {Scope} = {}
-  if scope and scope.kind == "region" and paw.markers then
-    for _, m in ipairs(paw.markers.children(scope.id)) do
+  if scope and scope.kind == "region" and paw.regions then
+    for _, m in ipairs(paw.regions.children(scope.id)) do
       out[#out + 1] = {kind = "region", id = m.id, name = m.name, parent = scope}
     end
   elseif scope and scope.kind == "group" and valid(scope) then
@@ -943,17 +943,17 @@ function M.named(which: string | integer): Scope
     end
   end
   -- A path of regions, `Chorus 2/Verse A`, when names repeat.
-  if wanted:find("/", 1, true) and paw.markers then
-    local r = paw.markers.region(which as string)
+  if wanted:find("/", 1, true) and paw.regions then
+    local r = paw.regions.find(which as string)
     if r then
       return {kind = "region", id = r.id, name = r.name}
     end
   end
   -- Of two regions of one name, the one inside the current scope's time.
-  local regions: {MarkersModule.Marker} = {}
-  local later: {MarkersModule.Marker} = {}
+  local regions: {RegionsModule.Region} = {}
+  local later: {RegionsModule.Region} = {}
   local from, to = M.span()
-  for _, m in ipairs(paw.markers and paw.markers.regions() or {}) do
+  for _, m in ipairs(paw.regions and paw.regions.list() or {}) do
     if not from or (m.beat >= from - 1e-9 and m.beat + m.length <= to + 1e-9) then
       regions[#regions + 1] = m
     else
@@ -1059,8 +1059,8 @@ function M.at_cursor(): Scope
     return nest
   end
   local here = M.current()
-  if here and here.kind == "region" and paw.markers then
-    local path = paw.markers.path(paw.cursor.beat)
+  if here and here.kind == "region" and paw.regions then
+    local path = paw.regions.path(paw.cursor.beat)
     for i, m in ipairs(path) do
       if m.id == here.id and path[i + 1] then
         return {kind = "region", id = path[i + 1].id}
@@ -1295,9 +1295,9 @@ local function siblings(s: Scope): {Scope}, integer
   local out: {Scope} = {}
   local at: integer
   if s.kind == "region" then
-    -- The regions of the same parent region (paw/markers.tl's tree).
-    local parent = paw.markers.parent(s.id)
-    for _, m in ipairs(paw.markers.children(parent and parent.id)) do
+    -- The regions of the same parent region (paw/regions.tl's tree).
+    local parent = paw.regions.parent(s.id)
+    for _, m in ipairs(paw.regions.children(parent and parent.id)) do
       out[#out + 1] = {kind = "region", id = m.id}
       if m.id == s.id then
         at = #out
@@ -1929,10 +1929,10 @@ local function items(): {Item}
     out[#out + 1] = {scope = scope, kind = "nest", label = name_for(scope)}
   end
   -- The regions as their tree: each one indented under its parent.
-  for _, node in ipairs(paw.markers and paw.markers.walk() or {}) do
+  for _, node in ipairs(paw.regions and paw.regions.walk() or {}) do
     local m = node.region
     local indent = string.rep("  ", node.depth - 1)
-    out[#out + 1] = {scope = {kind = "region", id = m.id}, kind = "region", label = indent .. paw.markers.label(m)}
+    out[#out + 1] = {scope = {kind = "region", id = m.id}, kind = "region", label = indent .. paw.regions.label(m)}
   end
   return out
 end
@@ -1996,7 +1996,7 @@ local function scope_names(): {string}
       out[#out + 1] = name_of(id)
     end
   end
-  for _, m in ipairs(paw.markers and paw.markers.regions() or {}) do
+  for _, m in ipairs(paw.regions and paw.regions.list() or {}) do
     if m.name ~= "" then
       out[#out + 1] = m.name
     end

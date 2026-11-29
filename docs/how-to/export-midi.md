@@ -9,7 +9,8 @@ as a notation program or a different DAW. The rules are in
 
 Type `:export /home/ana/Music/song.mid`, and paw writes each MIDI part as
 a part of the file. The file also gets the tempo map, the time signatures
-and the markers, and the message says how many notes paw wrote.
+and the marks of the song as markers (a mark of kind `cue` as a cue
+point), and the message says how many notes paw wrote.
 
 ## Export one clip
 

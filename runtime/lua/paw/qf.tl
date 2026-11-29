@@ -597,8 +597,8 @@ end
 
 -- Where an entry is, in words ------------------------------------------------------
 
---- A marker as `paw.address.resolve` gives it.
-local record MarkerThing is A.Thing
+--- A mark or a region as `paw.address.resolve` gives it.
+local record MarkThing is A.Thing
   name: string
   beat: number
   start: number
@@ -621,9 +621,9 @@ function M.where(e: Entry): string
     local ok, lane = pcall(api.lane_get, p.lane)
     return (ok and paw.lanes.name(lane) or "a lane") .. (t and (" " .. paw.time.format(t[1])) or "")
   end
-  if p and p.kind == "marker" then
-    local m = A.resolve(loc.uri) as MarkerThing
-    return m and (m.name or "marker") .. " " .. paw.time.format(m.beat or m.start or 0) or "a marker"
+  if p and (p.kind == "mark" or p.kind == "region") then
+    local m = A.resolve(loc.uri) as MarkThing
+    return m and (m.name or p.kind) .. " " .. paw.time.format(m.beat or m.start or 0) or ("a " .. p.kind)
   end
   return paw.diagnostic.where({location = loc, at = t and t[1] or 0})
 end

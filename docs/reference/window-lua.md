@@ -65,7 +65,7 @@ table.insert(paw.frontend.menus.timeline, { label = "New drum part", run = funct
 ## `paw.frontend.bands`
 
 `paw.frontend.bands` is a registry of functions by name, and each function
-returns the entries of a band under the markers of the arrange view's ruler,
+returns the entries of a band under the marks of the arrange view's ruler,
 which is a row in the terminal and in the window. The bands go in the order
 of their names.
 

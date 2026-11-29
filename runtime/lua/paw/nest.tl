@@ -26,7 +26,7 @@ local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type objects = require("paw.objects")
 local type CursorModule = require("paw.cursor")
-local type MarkersModule = require("paw.markers")
+local type RegionsModule = require("paw.regions")
 local type ScopeModule = require("paw.scope")
 local type GroupsModule = require("paw.groups")
 local type LoadingModule = require("paw.loading")
@@ -39,7 +39,7 @@ end
 
 local record Paw is partial.Paw
   cursor: CursorModule
-  markers: MarkersModule
+  regions: RegionsModule
   scope: ScopeModule
   groups: GroupsModule
   time: objects.Time
@@ -469,16 +469,17 @@ local function shift_after(place: ScopeModule.Scope, at: number, by: number)
     return
   end
   local origin = paw.time.origin()
-  for _, m in ipairs(paw.markers.list()) do
-    if m.beat >= at - 1e-9 then
-      paw.markers.set(m.id, {beat = moved(m.beat)})
-    end
+  local p = api.project_get()
+  for _, m in ipairs(p.marks) do
+    m.beat = moved(m.beat)
   end
-  local keys = api.project_get().key_changes
-  for _, k in ipairs(keys) do
+  for _, g in ipairs(p.regions) do
+    g.beat = moved(g.beat)
+  end
+  for _, k in ipairs(p.key_changes) do
     k.beat = moved(k.beat)
   end
-  api.project_set({key_changes = keys} as types.ProjectChanges)
+  api.project_set({marks = p.marks, regions = p.regions, key_changes = p.key_changes} as types.ProjectChanges)
   local map = api.tempo_points()
   local tempos: {types.TempoPoint} = {}
   for _, t in ipairs(map.tempos) do
@@ -704,9 +705,9 @@ command.define(
     if r and r.from and r.to and r.to > r.from then
       -- Over the selection or the range typed.
       o.from, o.to = r.from, r.to
-    elseif not o.bars and not paw.scope.nest() and paw.markers then
+    elseif not o.bars and not paw.scope.nest() and paw.regions then
       -- The region at the cursor, if any.
-      local path = paw.markers.path(paw.cursor.beat)
+      local path = paw.regions.path(paw.cursor.beat)
       local region = path[#path]
       if region and region.length then
         o.from, o.to = region.beat, region.beat + region.length
@@ -1457,7 +1458,7 @@ local function block_at_cursor(): types.Clip
 end
 
 --- The next free id of the song's marks and regions, which share one
---- set of ids (`paw.markers`).
+--- set of ids (`paw.marks`, `paw.regions`).
 local function next_mark_id(p: types.Project): integer
   local id = 1
   for _, m in ipairs(p.marks) do
@@ -1531,13 +1532,13 @@ local function markings_back(n: types.Nest, zero: number, from: number, to: numb
 end
 
 --- A region over `from..to` of the song named `name`: the one there, or a new one.
-local function region_over(from: number, to: number, name: string): MarkersModule.Marker
-  for _, m in ipairs(paw.markers.regions()) do
+local function region_over(from: number, to: number, name: string): RegionsModule.Region
+  for _, m in ipairs(paw.regions.list()) do
     if math.abs(m.beat - from) < 1e-9 and math.abs(m.beat + m.length - to) < 1e-9 then
       return m
     end
   end
-  return paw.markers.add(from, name, {length = to - from})
+  return paw.regions.add(from, to - from, name)
 end
 
 --- Write the own tempo of subproject `n` into the song's map over its block
@@ -1653,7 +1654,7 @@ function M.promote(clip: integer, deep?: boolean): string
   local key = n.meta and n.meta.key
   local keyed = false
   if key is string and key ~= "" and key ~= api.project_get().key then
-    paw.markers.set(parent.id, {key = key})
+    paw.regions.set(parent.id, {key = key})
     keyed = true
   end
   local regions, gone = markings_back(n, r.zero, r.from, r.to)
@@ -1933,8 +1934,8 @@ local function view_name(s: contracts.Scope, fallback?: string): string
   if s.name and s.name ~= "" then
     return s.name
   end
-  if s.kind == "region" and paw.markers then
-    local m = paw.markers.region({id = s.id})
+  if s.kind == "region" and paw.regions then
+    local m = paw.regions.find({id = s.id})
     if m then
       return m.name
     end
@@ -1958,7 +1959,7 @@ end
 --- `from..to` of the window's time into subproject `nest`, from its beat 0.
 --- A region over the whole time stays. A held time moves with the start.
 --- Returns how many moved.
-local function move_markers(nest: integer, from: number, to: number): integer
+local function move_markings(nest: integer, from: number, to: number): integer
   local p = api.project_get()
   local function inside(beat: number): boolean
     return beat >= from - 1e-9 and beat < to - 1e-9
@@ -2066,7 +2067,7 @@ end
 --- Save the window's view as a subproject, as `:scope.write` does: per
 --- part, or with a row of its own (`own_row`, `:scope.write!`). The
 --- view's clips move into the subproject (`paw.api.nest_save`); the rows
---- get its blocks. In a view with time, its markers and regions inside
+--- get its blocks. In a view with time, its marks and regions inside
 --- move in, and a region over its time stays; a view with no time takes
 --- none of them. The meter of the time is the subproject's own. With a
 --- row of its own, no route of the song changes: the row plays where the
@@ -2122,10 +2123,10 @@ function M.save(name?: string, own_row?: boolean, stems?: boolean): string
       )
     end
   end
-  -- The markers of the song, when the view has a time of its own: a view
-  -- with none (a group over the whole song) leaves them all in the song.
-  -- A view inside a subproject keeps them there.
-  local markers = (timed and not paw.scope.nest()) and move_markers(saved.nest, from, to) or 0
+  -- The marks and regions of the song, when the view has a time of its
+  -- own: a view with none (a group over the whole song) leaves them all in
+  -- the song. A view inside a subproject keeps them there.
+  local markings = (timed and not paw.scope.nest()) and move_markings(saved.nest, from, to) or 0
   local first = meter.changes and meter.changes[1]
   local span = bars_text(paw.time.song_beat(from), paw.time.song_beat(to), true)
   local signature = first and string.format(" (%d/%d)", first.num, first.den) or ""
@@ -2141,9 +2142,9 @@ function M.save(name?: string, own_row?: boolean, stems?: boolean): string
   for _, change in ipairs(saved.changes) do
     words[#words + 1] = change
   end
-  if markers > 0 then
+  if markings > 0 then
     words[#words + 1] = string.format(
-      "%d marker%s and region%s moved in", markers, markers == 1 and "" or "s", markers == 1 and "" or "s"
+      "%d mark%s and region%s moved in", markings, markings == 1 and "" or "s", markings == 1 and "" or "s"
     )
   end
   if own_row then
@@ -2199,7 +2200,7 @@ local record SongExport
 end
 
 --- Write subproject `nest` as a project folder of its own at `folder`
---- (`~/` is the home folder): its parts, its master, its markers and
+--- (`~/` is the home folder): its parts, its master, its marks and
 --- regions, its tempo and meter as its first block plays them, and its
 --- media copied in (`paw.api.nest_export`). The song does not change.
 --- Returns the message.
@@ -2217,7 +2218,7 @@ end
 --- does. The whole song is a copy of the project with its media
 --- (`paw.api.song_export`). A subproject is as `paw.nest.export` writes
 --- it. A view is copies of its parts with their devices, their clips and
---- lanes in its time, the markers and regions inside, the tempo and meter
+--- lanes in its time, the marks and regions inside, the tempo and meter
 --- of its time, and the media (`paw.api.scope_export`). The song does not
 --- change. Returns the message.
 function M.write(folder: string): string

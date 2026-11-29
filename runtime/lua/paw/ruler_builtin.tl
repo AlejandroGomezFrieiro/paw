@@ -7,24 +7,26 @@
 -- (the tempo lane) and the namespace of the time selection.
 --
 -- Namespaces: `paw.meter` and `paw.tempo` (the changes of the time
--- signature and the tempo, over the bars), `paw.cues` (the markers) and
--- `paw.regions` (on the regions' row), `paw.loop` and `paw.punch` (the
--- loop and the punch range, over the bars). Each computes its marks for
+-- signature and the tempo, over the bars), `paw.key` (the key changes,
+-- over the bars), `paw.marks` (the marks) and `paw.regions` (on the
+-- regions' row), `paw.loop` and `paw.punch` (the loop and the punch
+-- range, over the bars). Each computes its marks for
 -- the time in sight, in the window's beats.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local options = require("paw.options")
-local marks = require("paw.marks")
+local marks = require("paw.extmarks")
 local ruler = require("paw.ruler")
 local type contracts = require("paw.contracts")
-local type MarkersModule = require("paw.markers")
+local type RegionsModule = require("paw.regions")
+local type HarmonyModule = require("paw.harmony")
 local type DrawModule = require("paw.draw")
 
 local type Mark = contracts.RulerMark
 local type Context = contracts.RulerContext
-local type Marker = MarkersModule.Marker
-local type Node = MarkersModule.Node
+local type Region = RegionsModule.Region
+local type Node = RegionsModule.Node
 
 local opt = options.opt
 
@@ -146,8 +148,8 @@ ruler.row(
 --
 -- A line for each level of the tree of regions (up to `regionlevels`): a
 -- region is drawn under the region around it, as a part under its group.
--- Deeper regions share the last line, marked `+`. The markers (cues) are
--- on the first line.
+-- Deeper regions share the last line, marked `+`. The marks are on the
+-- first line.
 
 options.define(
   "regionlevels", 3, {}
@@ -157,7 +159,7 @@ local function levels(): integer
   return math.max(1, math.tointeger((options.opt as {string: number}).regionlevels) or 3)
 end
 
---- Where a region (with `length`) or a marker shows in the window: its
+--- Where a region (with `length`) or a mark shows in the window: its
 --- start and end in the window's time (`ctx.here`), cut at the edges of
 --- the time of the window's scope (`ctx.from`, `ctx.to`). Nil when it is
 --- outside that time: inside a subproject, the song's regions that its
@@ -175,7 +177,7 @@ local function placed(ctx: Context, beat: number, length?: number): number, numb
     end
     return math.max(a, from), math.min(b, to)
   end
-  -- A marker at the end of the scope's time marks what comes after it.
+  -- A mark at the end of the scope's time marks what comes after it.
   if a < from - 1e-9 or a >= to - 1e-9 then
     return nil
   end
@@ -185,7 +187,7 @@ end
 --- Whether a region covers all the time of the window's scope: it only
 --- says again what the window bar says (`Verse` in `Verse`), so the row
 --- does not show it, and the regions inside it go up a line.
-local function repeats_scope(ctx: Context, r: Marker): boolean
+local function repeats_scope(ctx: Context, r: Region): boolean
   if not (ctx.from and r.length) then
     return false
   end
@@ -227,10 +229,10 @@ ruler.row(
   "regions",
   {
     -- One line for each level of the regions that show, at most
-    -- `regionlevels`. The cues (`paw.cues`) give it a line of their own.
+    -- `regionlevels`. The marks (`paw.marks`) give it a line of their own.
     height = function(ctx: Context): integer
       local deepest = 0
-      for _, node in ipairs(paw.markers.walk()) do
+      for _, node in ipairs(paw.regions.walk()) do
         local depth = shown_depth(ctx, node)
         if depth and placed(ctx, node.region.beat, node.region.length) then
           deepest = math.max(deepest, depth)
@@ -256,14 +258,14 @@ marks.namespace(
     source = function(ctx: Context): {Mark}
       local g, s = ctx.glyphs, ctx.styles
       local out: {Mark} = {}
-      for _, node in ipairs(paw.markers.walk()) do
+      for _, node in ipairs(paw.regions.walk()) do
         local r = node.region
         local start, stop = placed(ctx, r.beat, r.length)
         local depth = shown_depth(ctx, node)
         if start and depth and not hidden(ctx, node, start) then
           local line = math.min(depth, levels()) - 1
           local style = depth == 1 and s.level1 or depth == 2 and s.level2 or s.deep
-          local name = paw.markers.label(r)
+          local name = paw.regions.label(r)
           out[#out + 1] = {
             beat = start, to = stop, line = line, style = style, priority = 1, kind = "region", ref = r.id
           }
@@ -284,31 +286,44 @@ marks.namespace(
   }
 )
 
--- Glyphs: `sign`. Styles: `cue`.
+-- The marks of the timeline of the window, on the first line of the
+-- regions' row. A mark with a letter shows the letter as its sign and its
+-- name after a free cell (`s Solo`). A mark with no letter shows the sign
+-- of its kind and its name (`▼Drop`, `◆` a cue, `◇` a sync mark, `§` a
+-- chapter; a kind of `paw.marks.kinds` that has no glyph here shows its
+-- own sign). Glyphs: `mark`, `cue`, `sync`, `chapter`. Styles: `mark`,
+-- `letter`.
 marks.namespace(
-  "paw.cues",
+  "paw.marks",
   {
     route = "row:regions",
     priority = 30,
-    glyphs = {sign = "▼"},
-    styles = {cue = "Marker"},
+    glyphs = {mark = "▼", cue = "◆", sync = "◇", chapter = "§"},
+    styles = {mark = "Mark", letter = "MarkLetter"},
     source = function(ctx: Context): {Mark}
+      local g, s = ctx.glyphs, ctx.styles
+      local own_time = paw.marks.timeline() ~= nil
       local out: {Mark} = {}
-      for _, m in ipairs(paw.markers.list()) do
+      for _, m in ipairs(paw.marks.list()) do
         local at: number
-        if not m.length then
+        if own_time then
+          at = m.beat
+        else
           at = placed(ctx, m.beat)
         end
         if at and not ctx.folded(at) then
-          local name = paw.markers.label(m)
+          local name = paw.marks.label(m)
+          local kind = m.kind and paw.marks.kinds:get(m.kind)
+          local sign = m.letter or (m.kind and g[m.kind]) or (kind and kind.sign) or g.mark
           out[#out + 1] = {
             beat = at,
-            sign = ctx.glyphs.sign,
-            label = name,
-            style = ctx.styles.cue,
-            kind = "cue",
+            sign = sign,
+            label = m.letter and (m.name and " " .. m.name or nil) or m.name,
+            style = m.letter and s.letter or s.mark,
+            label_style = m.letter and s.mark or nil,
+            kind = "mark",
             ref = m.id,
-            text = "cue " .. name,
+            text = "mark " .. name,
           }
         end
       end
@@ -360,6 +375,54 @@ marks.namespace(
     glyphs = {sign = "▾"},
     styles = {mark = "RulerTempo"},
     source = changes("tempo", "tempo"),
+  }
+)
+
+-- The key changes of the song, over the bars: `♮Dm` at each, and a key
+-- that paw cannot read in the style `error`. Glyphs: `sign`. Styles:
+-- `key`, `error`.
+
+--- The short name of a key: `Dm`, `Bb`, `F# dorian`. Nil when paw cannot read it.
+local function short_key(text: string): string
+  local ok, key = pcall(paw.harmony.parse_key, text) as (boolean, HarmonyModule.Key)
+  if not ok then
+    return nil
+  end
+  local root = paw.harmony.pc_name(key.root, key)
+  if key.scale == "major" then
+    return root
+  elseif key.scale == "minor" then
+    return root .. "m"
+  end
+  return root .. " " .. key.scale
+end
+
+marks.namespace(
+  "paw.key",
+  {
+    route = "over:bars",
+    priority = 45,
+    glyphs = {sign = "♮"},
+    styles = {key = "RulerKey", error = "RulerKeyError"},
+    source = function(ctx: Context): {Mark}
+      local out: {Mark} = {}
+      for _, k in ipairs(api.project_get().key_changes or {}) do
+        local at = placed(ctx, k.beat)
+        if at and not ctx.folded(at) then
+          local short = short_key(k.key)
+          out[#out + 1] = {
+            beat = at,
+            sign = ctx.glyphs.sign,
+            label = short or k.key,
+            whole = true,
+            style = short and ctx.styles.key or ctx.styles.error,
+            kind = "key",
+            text = short and ("key " .. k.key) or ("key " .. k.key .. ": paw cannot read this key"),
+          }
+        end
+      end
+      return out
+    end,
   }
 )
 

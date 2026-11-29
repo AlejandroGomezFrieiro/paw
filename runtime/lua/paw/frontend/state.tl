@@ -129,7 +129,7 @@ local function menus(): {string: {MenuLabel}}
 end
 
 --- Bands of their own under the frontend's ruler, from extensions, under
---- the one for markers, in the order of their names: each a function that
+--- the ruler, in the order of their names: each a function that
 --- returns the band's entries,
 --- `{ beat, length, name, color, command }` each (`length` 0 for a flag,
 --- `color` `#rrggbb` or nil for the window's own, `command` a command line,
@@ -177,7 +177,7 @@ local function band_entries(index: integer): {BandEntry}
   return type(entries) == "table" and entries as {BandEntry} or {}
 end
 
---- The bands that have entries, as rows from 0 below the marker band:
+--- The bands that have entries, as rows from 0 below the ruler:
 --- `{ rows, entries }`. Each entry has its `row`, its `band` and `index`
 --- (for `act.band`), `beat`, `length`, `name`, `color`, `active` and `hint`.
 function M.band_state(): Bands
@@ -706,11 +706,6 @@ function M.state(known: integer): State
   if paw.tempolane.shown() then
     local lo, hi = paw.tempolane.range()
     project.tempo_lane = {lo = lo, hi = hi, points = paw.tempolane.points()}
-  end
-  -- Markers and regions (`paw.markers`): { id, beat, name, length } each.
-  project.markers = {}
-  for i, m in ipairs(paw.markers and paw.markers.list() or {}) do
-    project.markers[i] = {id = m.id, beat = m.beat, name = paw.markers.label(m), length = m.length or 0}
   end
   -- Extensions' bands under it (`M.bands`).
   project.bands = M.band_state()

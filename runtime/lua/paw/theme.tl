@@ -174,9 +174,14 @@ local function build(): Groups
     RulerWhere = {fg = c.bright, bg = alt, bold = true},
     RulerPlayhead = {fg = c.accent, bg = alt, bold = true},
     Ruler2 = {fg = c.faint, bg = c.bg},
-    -- Markers and regions, under the ruler's bar numbers: a row for each
-    -- level of regions (paw/markers.tl).
-    Marker = {fg = c.accent, bg = c.bg, bold = true},
+    -- Marks and regions, under the ruler's bar numbers: a row for each
+    -- level of regions (paw/regions.tl), the marks (paw/marks.tl) on the
+    -- first, a mark's letter in its own style.
+    Mark = {fg = c.accent, bg = c.bg, bold = true},
+    MarkLetter = {fg = c.bg, bg = c.accent, bold = true},
+    -- The key changes over the bar numbers, and a key that paw cannot read.
+    RulerKey = {fg = c.monitor, bg = alt, bold = true},
+    RulerKeyError = {fg = c.red, bg = alt, bold = true},
     Region = {fg = c.dim, bg = c.sel},
     RegionName = {fg = c.monitor, bg = c.sel, bold = true},
     RulerRegion1 = {fg = c.monitor, bg = c.sel, bold = true},

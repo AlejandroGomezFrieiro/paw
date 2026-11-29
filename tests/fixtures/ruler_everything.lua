@@ -32,14 +32,14 @@ return function(T)
   local bass = paw.add_part({ name = "Bass" })
   bass:add_clip({ name = "bass", start = 16, length = 34, notes = { { pitch = 40, start = 0, length = 2 } } })
   -- Regions three levels deep, and two cues.
-  paw.markers.add(0, "Intro", { length = 16 })
-  paw.markers.add(16, "Verse", { length = 34 })
-  paw.markers.add(16, "Verse A", { length = 16 })
-  paw.markers.add(32, "Pre", { length = 18 })
-  paw.markers.add(40, "Hit", { length = 4 })
-  paw.markers.add(50, "Chorus", { length = 32 })
-  paw.markers.add(12, "mk")
-  paw.markers.add(46, "drop")
+  paw.regions.add(0, 16, "Intro")
+  paw.regions.add(16, 34, "Verse")
+  paw.regions.add(16, 16, "Verse A")
+  paw.regions.add(32, 18, "Pre")
+  paw.regions.add(40, 4, "Hit")
+  paw.regions.add(50, 32, "Chorus")
+  paw.marks.add(12, { name = "mk" })
+  paw.marks.add(46, { name = "drop" })
   -- The loop and the punch range overlap.
   paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 16, 32, true
   paw.transport.punch_start, paw.transport.punch_end, paw.transport.punch_enabled = 24, 36, true

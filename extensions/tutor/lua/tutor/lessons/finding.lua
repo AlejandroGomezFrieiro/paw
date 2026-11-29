@@ -21,7 +21,7 @@ keys, and `:commands` shows each command and what it does.
 
 The keys that start with `<leader>f` open pickers. `<leader>f:` finds a
 command and `<leader>fk` a key, while `<leader>ft` finds a part and
-`<leader>fc` a clip. Moreover, `<leader>fm` finds a marker and `<leader>fr`
+`<leader>fc` a clip. Moreover, `<leader>f'` finds a mark and `<leader>fr`
 a region, while `<leader>f"` finds a register and `<leader>fp` a picker.
 
 In a picker, the text that you type makes the list shorter. The letters

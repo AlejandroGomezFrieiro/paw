@@ -1,7 +1,7 @@
 -- The semantic difference between two versions of a project, as a tree of
 -- changes: parts added, removed and renamed, devices and parameters
 -- changed, clips moved, added and removed, notes summarised per clip,
--- automation, the tempo map, the markers, and the same inside each
+-- automation, the tempo map, the marks and regions, and the same inside each
 -- subproject, under the subproject's name. It reads projects as they are
 -- in their files (decoded JSON), so it needs nothing of the kernel.
 --
@@ -519,8 +519,8 @@ local function tempo_group(a, b)
   return #head.children > 0 and head or nil
 end
 
-local function marker_text(m)
-  local text = (m.length and "region" or "marker")
+local function place_text(m)
+  local text = (m.length and "region" or "mark")
     .. " "
     .. m.id
     .. " "
@@ -531,9 +531,8 @@ local function marker_text(m)
   return text
 end
 
---- The marks and the regions of project `p` in one list, as `paw.markers`
---- gives them: a region has a length.
-local function markers_of(p)
+--- The marks and the regions of project `p` in one list: a region has a length.
+local function places_of(p)
   local out = {}
   for _, key in ipairs({ "marks", "regions" }) do
     for _, m in ipairs(p[key] or {}) do
@@ -543,18 +542,18 @@ local function markers_of(p)
   return out
 end
 
-local function markers_group(a, b)
-  local head = node("~", "Markers", { address = "paw://project", trail = "markers" })
+local function places_group(a, b)
+  local head = node("~", "Marks and regions", { address = "paw://project", trail = "marks" })
   for _, p in ipairs((match(a, b, "id"))) do
     if not data.equal(p.a, p.b) then
       local m = p.b or p.a
       local where = {
-        address = p.b and ("paw://marker/" .. p.key) or "paw://project",
-        trail = "markers › " .. show(m.name or p.key),
+        address = p.b and ((m.length and "paw://region/" or "paw://mark/") .. p.key) or "paw://project",
+        trail = "marks › " .. show(m.name or m.letter or p.key),
         change = true,
       }
       if not p.a or not p.b then
-        add(head, node(sign_of(p), marker_text(m), where))
+        add(head, node(sign_of(p), place_text(m), where))
       else
         local parts = {}
         for _, k in ipairs(union_keys(p.a, p.b)) do
@@ -566,7 +565,7 @@ local function markers_group(a, b)
           head,
           node(
             "~",
-            (m.length and "region " or "marker ")
+            (m.length and "region " or "mark ")
               .. p.key
               .. " "
               .. show(m.name or "")
@@ -731,7 +730,7 @@ function M.diff(a, b)
   end
   add(root, #project.children > 0 and project or nil)
   add(root, tempo_group(a, b))
-  add(root, markers_group(markers_of(a), markers_of(b)))
+  add(root, places_group(places_of(a), places_of(b)))
   if a.master or b.master then add(root, part_node(a.master, b.master)) end
   -- A part shows under the subproject that holds it now, or held it when
   -- it was removed.

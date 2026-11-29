@@ -7,8 +7,8 @@
 -- (`:narrow Chords`). Run from the top of the source tree.
 local dir = assert(..., "usage: make-home.lua DIR")
 dofile("examples/demo-song.lua")
-paw.markers.add(0, "Chords", { length = 16 })
-paw.markers.add(16, "Melody", { length = 16 })
+paw.regions.add(0, 16, "Chords")
+paw.regions.add(16, 16, "Melody")
 paw.flush()
 paw.ex.exec("w " .. dir .. "/demo-song")
 print("wrote " .. dir .. "/demo-song")
