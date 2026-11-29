@@ -1555,7 +1555,7 @@ fn read_head(fs: &dyn ProjectFiles, head_path: &Path) -> Result<(Value, Vec<Part
     }
     let order: Vec<PartListEntry> = match map.remove("parts") {
         Some(v) => {
-            serde_json::from_value(v).context("project.toml: parts is a list of folder names")?
+            serde_json::from_value(v).context("project.toml: parts is a list of folder names and of { folder, id } entries")?
         }
         None => Vec::new(),
     };
@@ -1630,6 +1630,11 @@ impl PartEntry {
 
 /// Read every part and the master, outside parts included. The clips'
 /// files that the parts name are collected in `files`.
+///
+/// The ids that the project gave its parts from outside are reserved
+/// before a part with a chain file or a part from outside takes new ids,
+/// so that nothing else takes them. An id that a part of the project has
+/// (a file changed by hand) is not given, and `problems` says so.
 fn read_all_parts(
     fs: &dyn ProjectFiles,
     home: &Home,
@@ -1670,15 +1675,22 @@ fn read_all_parts(
         serde_json::to_value(&*Project::default().master)?
     };
     ids_in(&master, &mut used);
+    let mut given = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let id = entry.id.filter(|id| used.insert(*id));
+        if let (Some(asked), None) = (entry.id, id) {
+            problems.push(format!(
+                "the part from {} takes a new id: the project gives its id {asked} to another part",
+                entry.folder.display()
+            ));
+        }
+        given.push(id);
+    }
     for part in read_parts.iter_mut().flatten().chain(std::iter::once(&mut master)) {
         if part.get("chain_source").is_some() {
             renumber(part, &mut used, true);
         }
     }
-    // The ids that the project gave its parts from outside, before their
-    // devices and clips take ids. An id that a part of the project has
-    // (a file changed by hand) is not given.
-    let given: Vec<Option<u64>> = entries.iter().map(|e| e.id.filter(|id| used.insert(*id))).collect();
     for ((entry, part), id) in entries.iter().zip(read_parts).zip(given) {
         if let Some(part) = part {
             parts.push(fix(part, files, dir)?);
@@ -2969,6 +2981,67 @@ mod tests {
         assert!(session.doc.undo(), "the growth is one step");
         let undone = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
         assert_eq!(undone.files, routed.files, "and the song is as it was");
+        for d in [other, dir] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn a_part_from_outside_keeps_its_id_when_a_device_of_a_chain_file_needs_a_new_one() {
+        let dir = scratch("chain-file-here");
+        let (mut session, other, t2) = a_song_with_t2_from_outside("chain-file-other");
+        let arrange = |p: &mut Project| {
+            Arc::make_mut(p.parts.iter_mut().find(|t| t.id == t2).context("T2")?).id = 1000;
+            let bus = p.part_mut(1).context("Bus")?;
+            let gain = json!({ "id": 999, "kind": "gain", "bypass": false, "params": { "gain": -2.0 } });
+            bus.devices.push(Arc::new(serde_json::from_value(gain)?));
+            let lead = p.part_mut(2).context("Lead")?;
+            lead.sends.push(crate::model::Send { target: 1000, level: -6.0, pre: false });
+            Ok(())
+        };
+        session.doc.edit(arrange).unwrap();
+        let library = scratch("chain-file-library");
+        std::fs::create_dir_all(&library).unwrap();
+        let chain = library.join("devices.json");
+        session.chain_write(1, &chain).unwrap();
+        session.part_chain_file(2, &chain, true).unwrap();
+        session.doc.checkpoint(crate::clock::ScheduleTime::ZERO, 0.0);
+        let files = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
+        commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+
+        let read = read(&Home::default(), &dir).unwrap();
+
+        let back = read.project;
+        back.validate().expect("the song opens again");
+        assert_eq!(back.part(1000).map(|t| (t.name.as_str(), t.source.is_some())), Some(("T2", true)), "T2 keeps its id");
+        assert_eq!(back.part(2).unwrap().sends[0].target, 1000, "the send names T2");
+        let lead_device = back.part(2).unwrap().devices[0].id;
+        assert!(![999, 1000].contains(&lead_device), "the device of the chain file takes a free id, not {lead_device}");
+        assert_eq!(layout(&back, &json!({}), None, &dir, &Home::default()).unwrap().files, files.files);
+        for d in [other, dir, library] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn a_part_from_outside_whose_id_the_song_gives_another_part_takes_a_new_one_and_says_so() {
+        let dir = scratch("taken-id-here");
+        let (session, other, t2) = a_song_with_t2_from_outside("taken-id-other");
+        let files = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
+        commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+        let toml = dir.join(PROJECT_FILE);
+        let text = std::fs::read_to_string(&toml).unwrap();
+        let changed = text.replace(&format!("id = {t2} }}"), "id = 1 }");
+        assert_ne!(changed, text, "the parts list names T2 with its id: {text}");
+        std::fs::write(&toml, changed).unwrap();
+
+        let read = read(&Home::default(), &dir).unwrap();
+
+        read.project.validate().expect("the song opens");
+        assert_eq!(read.project.part(1).map(|t| t.name.as_str()), Some("Bus"), "Bus keeps its id");
+        let t2 = read.project.parts.iter().find(|t| t.name == "T2").expect("T2");
+        assert_ne!(t2.id, 1, "T2 takes a new id");
+        assert!(read.problems.iter().any(|p| p.contains("parts/T2") && p.contains("takes a new id")), "{:?}", read.problems);
         for d in [other, dir] {
             let _ = std::fs::remove_dir_all(&d);
         }

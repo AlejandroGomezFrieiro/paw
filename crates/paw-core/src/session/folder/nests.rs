@@ -96,8 +96,6 @@ impl Writer<'_> {
         self.part(master, &root.join("master"))?;
         let mut head = serde_json::to_value(nest)?;
         let map = head.as_object_mut().context("a subproject")?;
-        // The master is the part in `master/`; the meta is `meta.json`;
-        // the sections are files.
         map.remove("master");
         map.remove("meta");
         map.remove("sections");
@@ -219,7 +217,7 @@ pub(super) fn read_heads(
         }
         let order: Vec<PartListEntry> = match map.remove("parts") {
             Some(v) => serde_json::from_value(v)
-                .with_context(|| format!("{}: parts is a list of folder names", path.display()))?,
+                .with_context(|| format!("{}: parts is a list of folder names and of {{ folder, id }} entries", path.display()))?,
             None => Vec::new(),
         };
         let meta_file = dir.join(&root).join("meta.json");
