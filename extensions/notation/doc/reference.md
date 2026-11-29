@@ -30,9 +30,10 @@ every view:
 | `<Space>ne` | `notation.export` | the clip as MusicXML, in a file with its name |
 | `<Space>nE` | `notation.export pdf` | the clip as an engraved PDF, in a file with its name |
 
-The view opens at the bottom of the terminal and takes two thirds of the
-height. In the graphical frontend, it opens in a window of its own. `\n`
-returns to the arrange view as it was before. `:q`, `ZZ` and `Ctrl-w c`
+The view opens in the window that you are in, and `Ctrl-^` shows again what
+the window showed. With `paw.opt.roll_open = "split"`, it opens at the bottom
+of the terminal and takes two thirds of the height. In the graphical
+frontend, it opens in a window of its own. `\n` returns to the window before. `:q`, `ZZ` and `Ctrl-w c`
 close the view. When you close its window, the view closes too.
 
 `Esc` in normal mode stays in the view, as it does in Vim. It drops a

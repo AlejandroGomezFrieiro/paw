@@ -578,7 +578,7 @@ function S.show(parts, label, opts)
   view.cache = nil
   local F = view:frame()
   if not (F and F.multi) then return end
-  paw.ui.focus("notation")
+  paw.ui.edit("notation")
   if paw.canvas and not paw.canvas.open_views.notation then
     paw.canvas.open("notation", { title = "Notation", width = 1100, height = 560 })
   end

@@ -2234,3 +2234,31 @@ test("notation: : from a selection runs a command over it, and commands take bar
   paw.commands.exec("'<,'>notation.transpose 12")
   eq(notes_of(clip), "B4@0+1 C5@1+1 D4@2+1 E4@3+1 A4@4+4 B4@8+4", "'<,'> typed later names the last selection again")
 end)
+
+local function shown()
+  local out = {}
+  for _, w in ipairs(paw.layout.focusable_windows()) do
+    out[#out + 1] = w.view
+  end
+  return table.concat(out, " ") .. " · " .. tostring(paw.ui.focused)
+end
+
+test(
+  "notation: the localleader n key opens the score in place, Ctrl-^ returns, and roll_open split opens it below",
+  function()
+    local _, _, part = song({ N(67, 1, 1) })
+    paw.ui.hide("notation")
+    paw.ui.focus("arrange")
+    paw.cursor.set_part(part)
+    paw.cursor.beat = 0
+    T.keys("<localleader>n")
+    eq(shown(), "notation · notation", "the score takes the arrange window")
+    T.keys("<C-^>")
+    eq(shown(), "arrange · arrange", "Ctrl-^ shows the arrange view again")
+    paw.opt.roll_open = "split"
+    T.keys("<localleader>n")
+    eq(shown(), "arrange notation · notation", "with roll_open split it opens beside the arrange view")
+    T.keys("<C-w>c")
+    eq(shown(), "arrange · arrange", "Ctrl-w c closes it")
+  end
+)
