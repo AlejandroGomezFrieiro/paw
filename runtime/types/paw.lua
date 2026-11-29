@@ -9549,8 +9549,9 @@ function paw.store.read(t) end
 ---@param file any
 function paw.store.remove(kind, file) end
 
---- The folder of the user's templates: `templates` in paw's data folder
---- (`$XDG_DATA_HOME/paw`, else `~/.local/share/paw`).
+--- The folder of the user's templates: `paw.opt.templates_dir` when it is
+--- set, else `templates` in paw's data folder (`$XDG_DATA_HOME/paw`, else
+--- `~/.local/share/paw`).
 function paw.store.user_dir() end
 
 --- Write `text` as the template `file` of `kind`, into the project (the
@@ -12909,7 +12910,8 @@ function paw.api.section_list(folder) end
 --- Keep `bytes` as the file `path` of the project (see `section_get`),
 --- or take the file away with nil, as one undo step. paw writes it at
 --- the next save, and keeps it as it is when the extension that wrote
---- it is not loaded.
+--- it is not loaded. It refuses a path that is the folder of another
+--- file, or that has a file as its folder.
 ---@param path string
 ---@param bytes any?
 function paw.api.section_set(path, bytes) end

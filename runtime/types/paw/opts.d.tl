@@ -109,6 +109,7 @@ local record Opts
    strum: number
    strum_dir: string
    swing: number
+   templates_dir: string
    termcolors: string | number
    threads: integer
    timeoutlen: number

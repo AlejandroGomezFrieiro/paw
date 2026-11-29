@@ -1,0 +1,19 @@
+ 1 ▾█ Drums    MSRI │▏━━━━━━━━━━━━━━━▏       ▏       ▏       ▏       ▏       ▏
+   │█in ─────── 0.0 │▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
+ ╭─ Export presets ───────────────────────────────────────────────────────────╮
+ │ preset   from      words                                                   │
+ │ bad      user      BROKEN: the preset export/bad.json is not JSON: key     │
+ │   must be a string at line 1 column 3                                      │
+ │ nothing  user      BROKEN: export/nothing.json is not a preset: it holds   │
+ │   the words of `:export` under "data"                                      │
+ │ mix      paw       the song, through the master                            │
+ │ parts    paw       one file for each part, for a mixing engineer           │
+ │ project  paw       what the window shows, as a project folder              │
+ │ regions  paw       one file for each region                                │
+ │ review   paw       an MP3 to listen to or send                             │
+ │ stems    paw       one file for each group, for a mastering engineer       │
+ │ The first one found wins: the project, then the user, then the extensions, │
+ │   then paw.                                                                │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+                    │
+    ▌ Master        │

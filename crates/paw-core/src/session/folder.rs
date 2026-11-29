@@ -147,6 +147,10 @@ fn unique(taken: &mut BTreeSet<String>, stem: &str, ext: &str) -> String {
 #[derive(Default)]
 pub(crate) struct Layout {
     pub files: BTreeMap<PathBuf, Vec<u8>>,
+    /// The sections of the project, by path, as they are in the model:
+    /// [`layout_cached`] leaves them out of `files`, so that no byte is
+    /// copied when a section did not change.
+    pub sections: BTreeMap<PathBuf, Arc<[u8]>>,
     /// The file each clip's notes are in, by clip id: a path in the folder,
     /// or a file outside it the clip refers to.
     pub clip_files: HashMap<u64, PathBuf>,
@@ -704,8 +708,9 @@ impl PartCache {
 }
 
 /// The files of a project as [`layout`] gives them, except that no two
-/// parts share a file and `clip_files` is empty: for the states of the undo
-/// file, which read back as the same project. The parts that the last call
+/// parts share a file, `clip_files` is empty and the sections are in
+/// `sections`, not in `files`: for the states of the undo file, which read
+/// back as the same project. The parts that the last call
 /// laid out come from `cache`.
 pub(crate) fn layout_cached(
     project: &Project,
@@ -727,6 +732,7 @@ fn lay_out(
     home: &Home,
     mut cache: Option<&mut PartCache>,
 ) -> Result<Layout> {
+    let cached = cache.is_some();
     let project = &*project.with_lanes_fitted();
     let mut w = Writer {
         layout: Layout::default(),
@@ -780,7 +786,11 @@ fn lay_out(
         w.layout.files.insert("screen.json".into(), pretty(screen));
     }
     for (path, bytes) in project.sections.iter() {
-        w.layout.files.insert(path.as_str().into(), bytes.to_vec());
+        if cached {
+            w.layout.sections.insert(path.as_str().into(), Arc::clone(bytes));
+        } else {
+            w.layout.files.insert(path.as_str().into(), bytes.to_vec());
+        }
     }
     Ok(w.layout)
 }
@@ -810,6 +820,7 @@ fn managed_files(dir: &Path) -> Vec<PathBuf> {
             let path = rel.join(entry.file_name());
             match entry.file_type() {
                 Ok(t) if t.is_dir() => stack.push(path),
+                Ok(t) if t.is_symlink() && in_section_root(&path) => {}
                 Ok(_) => {
                     if is_paws(&path) {
                         out.push(path);
@@ -831,12 +842,17 @@ fn managed_files(dir: &Path) -> Vec<PathBuf> {
 /// Whether paw wrote the file at `rel` in a managed folder: not a
 /// temporary file of a save cut short, and not a file in a section folder
 /// whose name paw cannot keep, which `read_sections` leaves where it is.
+/// `managed_files` also leaves out a symbolic link in a section folder: the
+/// user made it, so a save never moves it.
 fn is_paws(rel: &Path) -> bool {
     if rel.to_string_lossy().ends_with(".paw-tmp") {
         return false;
     }
-    let in_section = rel.components().next().is_some_and(|c| SECTION_ROOTS.iter().any(|r| c.as_os_str() == *r));
-    !in_section || rel.to_str().is_some_and(|text| RelPath::parse(text).is_ok())
+    !in_section_root(rel) || rel.to_str().is_some_and(|text| RelPath::parse(text).is_ok())
+}
+
+fn in_section_root(rel: &Path) -> bool {
+    rel.components().next().is_some_and(|c| SECTION_ROOTS.iter().any(|r| c.as_os_str() == *r))
 }
 
 fn tmp_of(path: &Path) -> PathBuf {
@@ -2569,13 +2585,34 @@ mod tests {
         let done = save_as(&dir, &dir);
         assert!(done.written.is_empty() && done.unused.is_empty(), "a save in its own folder writes nothing: {done:?}");
         let mut read = read(&Home::default(), &dir).unwrap();
-        read.project.sections.set(RelPath::parse("ext/gone/state.bin").unwrap(), None);
+        read.project.sections.set(RelPath::parse("ext/gone/state.bin").unwrap(), None).unwrap();
         let layout = layout(&read.project, &read.transport, None, &dir, &Home::default()).unwrap();
         let done = commit(&dir, &layout, None, &OwnWrites::default()).unwrap();
         assert_eq!(done.unused, [PathBuf::from("ext/gone/state.bin")]);
         assert_eq!(std::fs::read(dir.join("unused/ext/gone/state.bin")).unwrap(), files[0].1);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&again);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_a_section_folder_stays_where_it_is_on_a_save() {
+        let dir = scratch("section-link");
+        let outside = scratch("section-link-target");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("shared.json"), b"{}").unwrap();
+        let p = project(1, 1);
+        commit(&dir, &layout(&p, &json!({}), None, &dir, &Home::default()).unwrap(), None, &OwnWrites::default()).unwrap();
+        std::fs::create_dir_all(dir.join("templates/export")).unwrap();
+        let link = dir.join("templates/export/shared.json");
+        std::os::unix::fs::symlink(outside.join("shared.json"), &link).unwrap();
+        assert!(managed_files(&dir).iter().all(|f| f.as_os_str() != "templates/export/shared.json"));
+        let done = save_as(&dir, &dir);
+        assert!(done.unused.is_empty(), "{done:?}");
+        assert!(link.symlink_metadata().unwrap().is_symlink());
+        assert!(!dir.join("unused").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 
     /// The project as canonical text, its notes named as an open names them,
