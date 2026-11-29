@@ -749,7 +749,7 @@ mod tests {
         let mut amp = (*from.parts[0]).clone();
         amp.sends.push(Send { target: 1, level: 0.0, pre: false });
         amp.parent = Some(1);
-        amp.meta.insert("vcas".into(), json!([1]));
+        let mut amp = amp.with_vcas(&[1]);
         let block = json!({ "id": 9, "name": "", "start": 0.0, "length": 4.0, "muted": false,
             "content": { "kind": "nest", "nest": 2, "play": { "part": 3 } } });
         amp.clips.push(Arc::new(serde_json::from_value(block).expect("a clip")));
@@ -760,7 +760,7 @@ mod tests {
         p.bring_racks(4, &from.racks).expect("brought");
 
         let amp = p.part(4).expect("Amp keeps its id");
-        assert_eq!((amp.sends[0].target, amp.parent, amp.meta.get("vcas")), (1, Some(1), Some(&json!([1]))));
+        assert_eq!((amp.sends[0].target, amp.parent, amp.vcas().collect::<Vec<_>>()), (1, Some(1), vec![1]));
         assert!(
             matches!(amp.clips[0].content, ClipContent::Nest { nest: NestId(2), play: NestPlay::Part(3), .. }),
             "{:?}",

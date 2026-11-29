@@ -11,6 +11,7 @@ use serde_json::json;
 use super::compose::ComposeStats;
 use super::{AudioCache, LiveDevices, Mapper, SyncCtx, sync};
 use crate::model::chain::SplitRegistry as _;
+use crate::model::graph::Role;
 use crate::model::{Part, Project, Send};
 
 /// The parts of the song: 20 buses of 8 strips each, the first strip of a
@@ -21,35 +22,25 @@ fn song() -> Project {
     let mut parts = Vec::new();
     for g in 0..20u64 {
         let bus = 1000 + g;
-        let mut head = Part::new(bus);
-        head.meta.insert("group_head".into(), json!(true));
-        parts.push(head);
+        parts.push(Part::new(bus).with_role(Role::Bus));
         for m in 0..8u64 {
             let mut strip = Part::new(bus * 10 + m);
             (strip.parent, strip.output) = (Some(bus), Some(bus));
             match m {
                 0 => strip.sends.push(Send { target: 3000 + g % 10, level: -9.0, pre: false }),
-                1 => {
-                    strip.meta.insert("vcas".into(), json!([4000 + g % 10]));
-                }
+                1 => strip = strip.with_vcas(&[4000 + g % 10]),
                 2 => strip.clips.push(Arc::new(serde_json::from_value(json!({
                     "id": 50_000 + g, "name": "", "start": 0.0, "length": 4.0, "muted": false,
                     "content": { "kind": "midi", "notes": [{ "start": 0.0, "length": 1.0, "pitch": 60, "velocity": 90 }] },
                 })).unwrap())),
-                7 if g == 0 => {
-                    strip.meta.insert("vcas".into(), json!([4000]));
-                }
+                7 if g == 0 => strip = strip.with_vcas(&[4000]),
                 _ => {}
             }
             parts.push(strip);
         }
     }
     parts.extend((0..10).map(|r| Part::new(3000 + r)));
-    for v in 0..10 {
-        let mut vca = Part::new(4000 + v);
-        vca.meta.insert("vca".into(), json!(true));
-        parts.push(vca);
-    }
+    parts.extend((0..10).map(|v| Part::new(4000 + v).with_role(Role::Vca)));
     project.parts.extend(parts.into_iter().map(Arc::new));
     project
 }
@@ -273,12 +264,24 @@ fn a_strip_that_becomes_a_vca_gives_back_its_slot_and_the_slots_of_its_devices()
     let mut rig = Rig::new();
     let synth: crate::model::DeviceInst =
         serde_json::from_value(json!({ "id": 77, "kind": "synth", "bypass": false, "params": {} })).unwrap();
-    let w = rig.edit(|p| part(p, 10_007).devices_mut().unwrap().push(Arc::new(synth)));
+    let synth = Arc::new(synth);
+    let w = rig.edit(|p| part(p, 10_007).devices_mut().unwrap().push(synth.clone()));
     assert_eq!(w.others.get("insert device"), Some(&1));
     let devices = rig.map.ledger.devices.len();
 
-    let vca = |on: bool| move |p: &mut Project| {
-        part(p, 10_007).meta.insert("vca".into(), json!(on));
+    let vca = |on: bool| {
+        let synth = synth.clone();
+        move |p: &mut Project| {
+            let t = part(p, 10_007);
+            if on {
+                t.retain_devices(|_| false);
+                t.leave_vcas();
+                t.set_role(Role::Vca).unwrap();
+            } else {
+                t.set_role(Role::Strip).unwrap();
+                t.devices_mut().unwrap().push(synth.clone());
+            }
+        }
     };
     let w = rig.edit(vca(true));
     assert_eq!(

@@ -8,10 +8,11 @@ use std::sync::Arc;
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::sample::Index;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::tests::agrees;
 use super::*;
+use crate::model::graph::Role;
 use crate::model::{DeviceInst, Send};
 use crate::props::config;
 
@@ -89,12 +90,11 @@ fn project_of(plans: &[PartPlan], master: (i8, usize, bool)) -> Project {
         part.set_mute(plan.mute);
         part.set_solo(plan.solo);
         part.parent = plan.parent.as_ref().and_then(|i| pick(i, later(rank))).map(id);
-        let mut meta = serde_json::Map::new();
         if plan.vca {
-            meta.insert("vca".into(), json!(true));
+            part = part.with_role(Role::Vca);
         } else {
             if plan.group {
-                meta.insert("group_head".into(), json!(true));
+                part = part.with_role(Role::Bus);
             }
             part.output = match &plan.output {
                 Output::Default => None,
@@ -122,15 +122,12 @@ fn project_of(plans: &[PartPlan], master: (i8, usize, bool)) -> Project {
                 }
                 part.devices_mut().unwrap().push(Arc::new(d));
             }
-            let mut members: Vec<Value> = plan.vcas.iter().filter_map(|i| pick(i, vcas.clone())).map(|r| json!(id(r))).collect();
+            let mut members: Vec<Id> = plan.vcas.iter().filter_map(|i| pick(i, vcas.clone())).map(id).collect();
             if plan.lost_vca {
-                members.push(json!(999));
+                members.push(999);
             }
-            if !members.is_empty() {
-                meta.insert("vcas".into(), Value::Array(members));
-            }
+            part = part.with_vcas(&members);
         }
-        part.meta = meta;
         parts.push((plan.screen, part));
     }
     parts.sort_by_key(|(screen, part)| (*screen, part.id()));
@@ -208,10 +205,11 @@ fn id_at(project: &Project, index: &Index) -> Option<Id> {
     (!project.parts.is_empty()).then(|| project.parts[index.index(project.parts.len())].id())
 }
 
-fn toggle(meta: &mut serde_json::Map<String, Value>, key: &str) {
-    if meta.remove(key).is_none() {
-        meta.insert(key.into(), json!(true));
-    }
+/// Give the head of `part` the role `role`, or back the role of a strip
+/// when it has it. A change that the model refuses changes nothing.
+fn toggle(part: &mut Part, role: Role) {
+    let to = if part.role() == Some(role) { Role::Strip } else { role };
+    let _refused = part.set_role(to);
 }
 
 /// Apply `edit` to `project`, as an edit of the session does: each part
@@ -230,19 +228,14 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
             let to = to.as_ref().and_then(|i| id_at(project, i));
             at(project, p).into_iter().for_each(|t| t.parent = to.filter(|to| *to != t.id()));
         }
-        Edit::Group(p) => at(project, p).into_iter().for_each(|t| toggle(&mut t.meta, "group_head")),
-        Edit::Vca(p) => at(project, p).into_iter().for_each(|t| toggle(&mut t.meta, "vca")),
+        Edit::Group(p) => at(project, p).into_iter().for_each(|t| toggle(t, Role::Bus)),
+        Edit::Vca(p) => at(project, p).into_iter().for_each(|t| toggle(t, Role::Vca)),
         Edit::Member(p, v) => {
             let Some(vca) = id_at(project, v) else { return };
-            if let Some(t) = at(project, p) {
-                let mut list = t.meta.get("vcas").and_then(Value::as_array).cloned().unwrap_or_default();
-                match list.iter().position(|id| id.as_u64() == Some(vca)) {
-                    Some(place) => {
-                        list.remove(place);
-                    }
-                    None => list.push(json!(vca)),
-                }
-                t.meta.insert("vcas".into(), Value::Array(list));
+            if let Some(t) = at(project, p)
+                && !t.remove_vca(NodeId::new(vca))
+            {
+                let _refused = t.add_vca(NodeId::new(vca));
             }
         }
         Edit::AddSend(p, to, level, pre) => {
@@ -264,7 +257,7 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
             *next_id += 1;
             let Some(t) = at(project, p) else { return };
             let own = t.id();
-            let device = device_of(t, id);
+            let Some(device) = device_of(t, id) else { return };
             device.sidechain = source.map(|(s, _)| s).filter(|s| *s != own);
             device.sidechain_pre = source.is_some_and(|(_, pre)| pre);
         }
@@ -274,7 +267,7 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
             *next_id += 1;
             let Some(t) = at(project, p) else { return };
             let own = t.id();
-            let device = device_of(t, id);
+            let Some(device) = device_of(t, id) else { return };
             match to.filter(|to| *to != own) {
                 Some(to) => device.outputs.insert(*pair, to),
                 None => device.outputs.remove(pair),
@@ -303,13 +296,15 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
     }
 }
 
-/// The first device of `part`, made with id `id` when it has none.
-fn device_of(part: &mut Part, id: Id) -> &mut DeviceInst {
-    if part.devices().is_empty() {
+/// The first device of `part`, made with id `id` when it has none:
+/// `None` for a head that has no inserts.
+fn device_of(part: &mut Part, id: Id) -> Option<&mut DeviceInst> {
+    let devices = part.devices_mut().ok()?;
+    if devices.is_empty() {
         let device = json!({ "id": id, "kind": "compressor", "bypass": false, "params": {} });
-        part.devices_mut().unwrap().push(Arc::new(serde_json::from_value(device).expect("a device")));
+        devices.push(Arc::new(serde_json::from_value(device).expect("a device")));
     }
-    Arc::make_mut(&mut part.devices_mut().unwrap()[0])
+    Some(Arc::make_mut(&mut devices[0]))
 }
 
 proptest! {

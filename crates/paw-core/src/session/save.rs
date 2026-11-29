@@ -24,6 +24,8 @@ use super::*;
 use std::collections::HashSet;
 
 use crate::model::nest::{placed_clip, placed_lane};
+use crate::model::graph::Role;
+use crate::model::ids::NodeId;
 use crate::model::{Clip, Clips, Markings, Nest, NestId, NestMeter, NestTempo, Send, Target};
 
 /// Two beats closer than this are one.
@@ -89,11 +91,11 @@ fn inside(t: &Part, from: f64, to: f64) -> bool {
 }
 
 fn is_vca(t: &Part) -> bool {
-    t.meta.get("vca").and_then(Value::as_bool) == Some(true)
+    t.role() == Some(Role::Vca)
 }
 
 fn is_group(t: &Part) -> bool {
-    t.meta.get("group_head").and_then(Value::as_bool) == Some(true)
+    t.role() == Some(Role::Bus)
 }
 
 fn group_of(t: &Part) -> Option<Id> {
@@ -367,7 +369,7 @@ impl Session {
         let mut row = match head.and_then(|h| p.part(h)) {
             Some(g) => {
                 let mut row = (**g).clone();
-                row.meta.remove("group_head");
+                row.set_role(Role::Strip)?;
                 row.meta.remove("group_folded");
                 row
             }
@@ -402,9 +404,7 @@ impl Session {
         let row_id = row.id();
         let mut made = vec![Arc::new(master)];
         let mut stay: Vec<(Id, Clips)> = Vec::new();
-        let mut vcas: Vec<u64> = row.meta.get("vcas").and_then(Value::as_array).map_or_else(Vec::new, |l| {
-            l.iter().filter_map(Value::as_u64).collect()
-        });
+        let mut vcas: Vec<Id> = row.vcas().collect();
         let order_ids: Vec<Id> = order.iter().map(|t| t.id()).collect();
         for song_id in order_ids {
             let t = self.doc.project.part(song_id).context("no part")?.clone();
@@ -504,18 +504,16 @@ impl Session {
             }
             inner.parent = group_of(&t).and_then(|g| ids.get(&g)).copied();
             // Its VCAs move the return row.
-            if let Some(list) = inner.meta.remove("vcas").as_ref().and_then(Value::as_array) {
-                for v in list.iter().filter_map(Value::as_u64) {
-                    if !vcas.contains(&v) {
-                        vcas.push(v);
-                        changes.push(format!("the VCA {} now moves {}", name_of(v), row.name));
-                    }
+            for v in inner.leave_vcas() {
+                if !vcas.contains(&v) {
+                    vcas.push(v);
+                    changes.push(format!("the VCA {} now moves {}", name_of(v), row.name));
                 }
             }
             made.push(Arc::new(inner));
         }
-        if !vcas.is_empty() {
-            row.meta.insert("vcas".into(), json!(vcas));
+        for v in vcas {
+            row.add_vca(NodeId::new(v))?;
         }
         let parts: Vec<Id> = made.iter().skip(1).map(|t| t.id()).collect();
         let first = order.first().map(|t| t.id()).context("nothing to save")?;

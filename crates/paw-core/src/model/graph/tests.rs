@@ -1,9 +1,9 @@
 use std::str::FromStr;
 use std::sync::Arc;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
-use super::today::{Today, head_id};
+use super::today::Today;
 use super::*;
 use crate::model::walk::IdKind;
 use crate::model::{AutoMode, ClipLane, DeviceInst, MidiOutput, Part, Project, Send};
@@ -34,6 +34,29 @@ fn a_part_whose_head_is_a_vca_refuses_a_device_and_keeps_none() {
     assert_eq!(error.to_string(), "Low is a VCA, and a VCA has no devices");
     low.retain_devices(|_| false);
     assert!(low.devices().is_empty());
+}
+
+#[test]
+fn the_marks_of_today_in_the_meta_of_a_part_are_the_role_and_the_vca_wires_of_its_head() {
+    let mut value = serde_json::to_value(part(2, "Kick")).unwrap();
+    value["meta"] = json!({ "vcas": [1], "group_head": true, "note": "kept" });
+    let kick: Part = serde_json::from_value(value).unwrap();
+    assert_eq!((kick.role(), kick.vcas().collect::<Vec<_>>()), (Some(Role::Bus), vec![1]));
+    assert_eq!(Value::Object(kick.meta.clone()), json!({ "note": "kept" }), "the graph holds the marks");
+    let saved = serde_json::to_value(&kick).unwrap();
+    assert_eq!(saved["meta"], json!({ "group_head": true, "note": "kept", "vcas": [1] }));
+}
+
+#[test]
+fn a_part_with_devices_or_under_a_vca_does_not_become_a_vca() {
+    let Err(error) = part(1, "Bass").with_devices(vec![Arc::new(device(10))]).set_role(Role::Vca) else {
+        panic!("a part with devices became a VCA")
+    };
+    assert_eq!(error.to_string(), "Bass has devices, and a VCA has none: remove them first");
+    let Err(error) = part(2, "Kick").with_vcas(&[1]).set_role(Role::Vca) else { panic!("a member became a VCA") };
+    assert_eq!(error.to_string(), "Kick is in a VCA, and a VCA cannot be put under a VCA");
+    let Err(error) = part(3, "Rhythm").with_role(Role::Vca).add_vca(NodeId::new(1)) else { panic!("a VCA went under a VCA") };
+    assert_eq!(error.to_string(), "Rhythm is a VCA, and a VCA cannot be put under a VCA");
 }
 
 #[test]
@@ -103,7 +126,7 @@ fn the_devices_chain_automation_mode_and_attribute_map_go_to_the_inserts_of_the_
 
 #[test]
 fn an_output_to_the_default_is_no_wire_and_another_output_is_a_wire_in_its_target() {
-    let drums = Part { meta: json!({ "group_head": true }).as_object().unwrap().clone(), ..part(1, "Drums") };
+    let drums = part(1, "Drums").with_role(Role::Bus);
     let kick = Part { parent: Some(1), output: Some(1), ..part(2, "Kick") };
     let snare = Part { parent: Some(1), output: None, ..part(3, "Snare") };
     let bass = Part { output: Some(1), ..part(4, "Bass") };
@@ -111,13 +134,13 @@ fn an_output_to_the_default_is_no_wire_and_another_output_is_a_wire_in_its_targe
     let to_drums = graph_of(&p, 1).wires;
     assert_eq!(
         to_drums,
-        vec![wire(node_end(head_id(4), None), node_end(head_id(1), None))],
+        vec![wire(node_end(NodeId::new(4), None), node_end(NodeId::new(1), None))],
         "Kick goes to its group by default; Bass, outside the group, needs a wire"
     );
     let to_master = graph_of(&p, 0).wires;
     assert_eq!(
         to_master,
-        vec![wire(node_end(head_id(3), None), node_end(head_id(0), None))],
+        vec![wire(node_end(NodeId::new(3), None), node_end(NodeId::new(0), None))],
         "Snare is in the group but plays into the master, as today"
     );
 }
@@ -129,8 +152,8 @@ fn a_send_is_a_send_node_that_the_head_feeds_and_a_wire_in_its_target() {
     let bass = graph_of(&p, 1);
     let (&send, node) = bass.nodes.iter().find(|(_, n)| matches!(n.body, Body::Send(_))).unwrap();
     assert_eq!(node.body, Body::Send(SendNode { level_db: -9.0, pre: true }));
-    assert_eq!(bass.wires, vec![wire(node_end(head_id(1), None), node_end(send, None))]);
-    assert_eq!(graph_of(&p, 2).wires, vec![wire(node_end(send, None), node_end(head_id(2), None))]);
+    assert_eq!(bass.wires, vec![wire(node_end(NodeId::new(1), None), node_end(send, None))]);
+    assert_eq!(graph_of(&p, 2).wires, vec![wire(node_end(send, None), node_end(NodeId::new(2), None))]);
 }
 
 #[test]
@@ -147,11 +170,11 @@ fn a_side_chain_is_a_wire_into_the_key_of_the_device_and_a_further_output_a_wire
     ]);
     assert_eq!(
         graph_of(&p, 1).wires,
-        vec![wire(node_end(head_id(2), Some(Port::Pre)), node_end(NodeId::new(10), Some(Port::Key)))]
+        vec![wire(node_end(NodeId::new(2), Some(Port::Pre)), node_end(NodeId::new(10), Some(Port::Key)))]
     );
     assert_eq!(
         graph_of(&p, 3).wires,
-        vec![wire(node_end(NodeId::new(20), Some(Port::Pair(2))), node_end(head_id(3), None))]
+        vec![wire(node_end(NodeId::new(20), Some(Port::Pair(2))), node_end(NodeId::new(3), None))]
     );
 }
 
@@ -162,7 +185,7 @@ fn a_midi_output_is_an_io_node_that_the_head_feeds() {
     let lead = graph_of(&p, 1);
     let (&io, node) = lead.nodes.iter().find(|(_, n)| matches!(n.body, Body::Io(_))).unwrap();
     assert_eq!(node.body, Body::Io(Io { kind: IoKind::MidiOut(out) }));
-    assert_eq!(lead.wires, vec![wire(node_end(head_id(1), Some(Port::Midi)), node_end(io, Some(Port::Notes)))]);
+    assert_eq!(lead.wires, vec![wire(node_end(NodeId::new(1), Some(Port::Midi)), node_end(io, Some(Port::Notes)))]);
 }
 
 #[test]
@@ -174,16 +197,15 @@ fn a_clip_lane_feeds_the_head_and_a_midi_lane_feeds_its_notes() {
     let from = |id: u64| PortRef { end: End::Lane(LaneId::new(id)), port: None };
     assert_eq!(
         graph_of(&p, 1).wires,
-        vec![wire(from(5), node_end(head_id(1), Some(Port::Notes))), wire(from(7), node_end(head_id(1), None))]
+        vec![wire(from(5), node_end(NodeId::new(1), Some(Port::Notes))), wire(from(7), node_end(NodeId::new(1), None))]
     );
 }
 
 #[test]
 fn the_head_is_the_master_for_a_root_a_vca_for_a_vca_and_a_bus_for_a_group_or_a_return() {
-    let meta = |key: &str| json!({ key: true }).as_object().unwrap().clone();
     let p = project(vec![
-        Part { meta: meta("vca"), ..part(1, "Rhythm").with_volume(-3.0).with_solo(true) },
-        Part { meta: meta("group_head"), ..part(2, "Drums") },
+        part(1, "Rhythm").with_volume(-3.0).with_solo(true).with_role(Role::Vca),
+        part(2, "Drums").with_role(Role::Bus),
         part(3, "Keys"),
         Part { parent: Some(3), ..part(4, "Piano") },
         part(5, "Reverb"),
@@ -206,11 +228,11 @@ fn the_head_is_the_master_for_a_root_a_vca_for_a_vca_and_a_bus_for_a_group_or_a_
 #[test]
 fn each_vca_of_a_part_is_a_control_wire_to_the_gain_of_its_head() {
     let p = project(vec![
-        Part { meta: json!({ "vca": true }).as_object().unwrap().clone(), ..part(1, "Rhythm") },
-        Part { meta: json!({ "vcas": [1, 9] }).as_object().unwrap().clone(), ..part(2, "Kick") },
+        part(1, "Rhythm").with_role(Role::Vca),
+        part(2, "Kick").with_vcas(&[1, 9]),
     ]);
-    let to = PortRef { end: End::Param(head_id(2), gain_param()), port: None };
-    assert_eq!(graph_of(&p, 2).wires, vec![wire(node_end(head_id(1), None), to)], "a VCA that is gone is no wire");
+    let to = PortRef { end: End::Param(NodeId::new(2), gain_param()), port: None };
+    assert_eq!(graph_of(&p, 2).wires, vec![wire(node_end(NodeId::new(1), None), to)], "a VCA that is gone is no wire");
 }
 
 #[test]

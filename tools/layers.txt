@@ -84,6 +84,7 @@ paw.locators
 paw.tempo
 paw.tempolane
 paw.scope
+paw.graph
 paw.groups
 paw.folds
 paw.vca

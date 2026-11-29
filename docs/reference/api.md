@@ -1022,6 +1022,14 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.fx.toggle_favourite(kind)`: Make a kind of device a favorite, or not. Returns true if it is a favorite now.
 - `paw.fx.user_presets(kind)`: The user's presets for a kind of device, by name: `{ name, path }`.
 
+## Module paw.graph
+
+- `paw.graph.head(part)`: The id of the head node of a part, or nil for a folder or a part that is not there.
+- `paw.graph.of(part)`: The part graph of a part, or nil for a part that is not there.
+- `paw.graph.part_of(id)`: The part that owns node `id`, or nil when no part has it.
+- `paw.graph.role(part)`: The role of the head of a part: "strip", "bus", "vca" or "master", or nil for a folder or a part that is not there.
+- `paw.graph.vca_heads(part)`: The heads of the VCAs whose control wires go to the gain of the head of a part, in the order of the wires.
+
 ## Module paw.grep
 
 - `paw.grep.entries(records)`: Records as quickfix entries: `lyric: la`.
@@ -3036,6 +3044,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.nest_tempo_seconds(clip, beat)`: The `tempo_*` conversions in the own map of the subproject of block `clip`, in its beats: `nest_tempo_bbt(clip, beat)`.
 - `paw.api.nest_tempo_signature(clip, beat)`
 - `paw.api.nest_unique(clip)`: Make the block `clip` a subproject of its own, as one undo step: a copy of its subproject (parts, devices, lanes and clips) named `Ballad 2`, which the block and the stems of the same block then play. The other blocks keep the subproject. Returns the copy's id.
+- `paw.api.node_get(id)`: --- the part graph --- A node of the mix: the head of a part, with its `role` (`strip`, `bus`, `vca` or `master`), `mute`, `gain` in dB, `pan` and `solo`. `part_get(id).graph` gives the nodes and wires of a part.
+- `paw.api.node_set(id, patch)`: Change a node, as one undo step: a table of `role`, `mute`, `solo`, `gain` and `pan`. `{ role = "bus" }` makes the head of a part a bus, and `{ role = "vca" }` a VCA. A part with devices does not become a VCA.
 - `paw.api.note_off(part, pitch)`
 - `paw.api.note_on(part, pitch, velocity, attr)`: Play a note on a part, with a MIDI 2.0 attribute if one is given.
 - `paw.api.notes_chords(starts, together)`: The chords of notes that start at `starts`, by the rule of the `arpeggiate` modifier: the notes that start within `together` beats of the first note of a chord. Each chord is a list of places in `starts`, from 1, in order of start.
@@ -3238,5 +3248,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.wait_blocks(blocks)`: On the stepped audio backend (`paw --audio step --clock manual`, the tests), let the time of `blocks` audio blocks pass: the clock moves to the end of the last of them, the timers due on the way fire, and the engine plays exactly that many blocks. Gives the number of blocks. On another backend or clock, and for more than 60 seconds of blocks, it is an error.
 - `paw.api.warnings()`
 - `paw.api.which(program)`: Where a program is on `PATH`, as `command -v` says; nil when it is not there. A name with a `/` is checked as it is.
+- `paw.api.wire_add(from, to)`: Add a wire, as one undo step: the control wire from a VCA to the gain of a head, `wire_add({ node = vca }, { node = head, param = "gain" })`. The part of the head keeps it. Returns whether the wire is new. A VCA under a VCA is refused.
+- `paw.api.wire_remove(from, to)`: Remove a wire that `wire_add` gives, as one undo step. Returns whether there was such a wire.
 - `paw.api.xml_decode(text, opts)`: The root element of an XML text, or nil and what is wrong (with the byte). An element is `{ name, attr, order, children, text }`: `attr` maps each attribute to its text, `order` lists them as written, `children` holds the child elements, `text` the text and CDATA directly in it (nil when there is none). References are read; an entity a DTD defines is kept as it is written. UTF-16 with a byte order mark is read too. `opts.spans` gives each element `span = { from, open, close, to, lead, tail }`, the bytes it takes in the text, so that `xml_encode` can write what is not changed byte for byte. `opts.meta` is set as the metatable of each element.
 - `paw.api.xml_encode(root, opts)`: The XML text of an element (as `xml_decode` gives them, or made with the same fields). Attributes are written in `order`, then the others by name; numbers as the shortest text that reads back the same, or with at most `opts.digits` digits after the point. `opts.indent` puts each element on a line, indented by it. `opts.declaration` is written first (true: the usual one). `opts.source` is the text the tree was read from with `spans`: what did not change is written as it was, byte for byte, and the text around the root element too.

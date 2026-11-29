@@ -24,8 +24,9 @@ below the group, indented one step, in its color.
 | `:group.link`, `<Space>tl` | Link the faders of the members of a group. |
 
 - A group can hold groups.
-- A group is an ordinary part with a mark in its `meta`, and paw saves, copies and
-  undoes it as any other part.
+- A group is an ordinary part whose head node is a bus
+  (`paw.graph.role(id)` gives `"bus"`), and paw saves, copies and undoes it
+  as any other part.
 - `paw.groups.make({ violins, violas, cellos }, "Strings")` makes a group.
 - `paw.groups.rows()` is the list of the parts that show, which is all the parts
   except the folded parts.
@@ -67,9 +68,10 @@ they played.
 - The VCA fader has automation, as the fader of a part has (`<Space>al` shows
   a lane, see [Automation](automation.md)). Its lanes add to the lanes of each member, in dB, so the level of
   a member is its fader, plus its lane, plus the fader or lane of each VCA.
-- A VCA is an ordinary part with a mark in its `meta`, and each member names
-  its VCAs in its own `meta`. paw saves, copies and undoes it as any other
-  part, and it has no devices and plays nothing.
+- A VCA is an ordinary part whose head node is a VCA, and each member keeps
+  a wire from the VCA to the gain of its own head (`paw.api.wire_add`).
+  paw saves, copies and undoes it as any other part, and it has no devices
+  and plays nothing.
 - `paw.groups.rows()`, the arrange view and the graphical window put the
   VCAs after the other parts.
 - In the terminal mixer, VCAs have strips after the parts, with the names

@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use paw_engine::db_to_gain;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::*;
-use crate::model::graph::{Arrow, End, PortRef, Wire};
+use crate::model::graph::{Arrow, End, PortRef, Role, Wire};
 use crate::model::nest::tests::{add_nest, nest_clip, song};
 use crate::model::{AutoMode, DeviceInst, Send};
 use super::reference;
@@ -85,10 +85,6 @@ fn with(mut part: Part, change: impl FnOnce(&mut Part)) -> Part {
     part
 }
 
-fn meta(value: Value) -> serde_json::Map<String, Value> {
-    value.as_object().cloned().unwrap_or_default()
-}
-
 /// A song of 200 parts: 20 groups of 8 parts, 10 returns that the first
 /// part of each group sends to, and 10 VCAs over the second part of each
 /// group.
@@ -96,7 +92,7 @@ fn big_song() -> Project {
     let mut parts = Vec::new();
     for g in 0..20u64 {
         let group = 1000 + g;
-        parts.push(with(part(group, "Group"), |p| p.meta = meta(json!({ "group_head": true }))));
+        parts.push(part(group, "Group").with_role(Role::Bus));
         for m in 0..8u64 {
             let id = group * 10 + m;
             let mut member = with(part(id, "Member").with_volume(-3.0), |p| { p.parent = Some(group); p.output = Some(group); });
@@ -104,13 +100,13 @@ fn big_song() -> Project {
                 member.sends.push(Send { target: 3000 + g % 10, level: -9.0, pre: g % 2 == 0 });
             }
             if m == 1 {
-                member.meta = meta(json!({ "vcas": [4000 + g % 10] }));
+                member = member.with_vcas(&[4000 + g % 10]);
             }
             parts.push(member);
         }
     }
     parts.extend((0..10).map(|r| part(3000 + r, "Return")));
-    parts.extend((0..10).map(|v| with(part(4000 + v, "VCA"), |p| p.meta = meta(json!({ "vca": true })))));
+    parts.extend((0..10).map(|v| part(4000 + v, "VCA").with_role(Role::Vca)));
     project(parts)
 }
 
@@ -260,13 +256,13 @@ fn a_song_with_a_group_a_vca_a_return_a_key_and_a_solo_composes_the_graph_of_the
         Arc::new(d)
     };
     let p = project(vec![
-        with(part(1, "Drums").with_volume(-2.0), |p| p.meta = meta(json!({ "group_head": true }))),
+        part(1, "Drums").with_volume(-2.0).with_role(Role::Bus),
         with(part(2, "Kit").with_devices(vec![device(10, &|d| { d.outputs.insert(2, 3); })]), |p| { p.parent = Some(1); p.output = Some(1); }),
-        with(part(3, "Toms"), |p| { p.parent = Some(1); p.output = Some(1); p.meta = meta(json!({ "vcas": [9] })); }),
-        with(part(4, "Bass").with_volume(-1.0), |p| { p.sends = vec![Send { target: 5, level: -12.0, pre: true }]; p.meta = meta(json!({ "vcas": [9] })); }),
+        with(part(3, "Toms").with_vcas(&[9]), |p| { p.parent = Some(1); p.output = Some(1); }),
+        with(part(4, "Bass").with_volume(-1.0).with_vcas(&[9]), |p| p.sends = vec![Send { target: 5, level: -12.0, pre: true }]),
         part(5, "Reverb"),
         part(6, "Pad").with_devices(vec![device(20, &|d| d.sidechain = Some(2))]).with_solo(true).with_automation(AutoMode::Touch),
-        with(part(9, "Low").with_volume(-6.0).with_mute(false), |p| p.meta = meta(json!({ "vca": true }))),
+        part(9, "Low").with_volume(-6.0).with_mute(false).with_role(Role::Vca),
     ]);
     let graph = compose(&p, None);
     assert_eq!(agrees(&p, &graph), Ok(()));
@@ -293,6 +289,7 @@ fn each_song_of_the_corpus_composes_the_graph_of_its_snapshot() {
         let song = folder.file_name().and_then(|n| n.to_str()).expect("a song name").to_owned();
         let read = crate::session::folder::read(&crate::session::folder::Home::default(), &folder)
             .unwrap_or_else(|e| panic!("{song} reads: {e:#}"));
+        assert_eq!(read.project.validate_mix().map_err(|e| e.to_string()), Ok(()), "{song}: the mix obeys its rules");
         let graph = compose(&read.project, None);
         assert_eq!(agrees(&read.project, &graph), Ok(()), "{song}: compose agrees with the routing of today");
         insta::assert_snapshot!(format!("corpus_{song}"), graph_text(&graph));

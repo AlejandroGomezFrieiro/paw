@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde_json::{Map, Value, json};
+use super::ids::NodeId;
 
 use super::linked::Defs;
 use super::{Chain, ClipContent, Id, NestPlay, Part, Project, RackDef, Target};
@@ -111,7 +111,7 @@ macro_rules! walk_part {
         if let Some(p) = t.parent.$opt() {
             f(to(IdKind::Part), p);
         }
-        $meta($r!(t.meta), f);
+        $meta(t, f);
         for d in t.$devices().$iter() {
             walk_device!($arc!(d), f, $r, $opt, $values);
         }
@@ -149,20 +149,17 @@ macro_rules! walk_part {
     }};
 }
 
-fn vcas_mut(meta: &mut Map<String, Value>, f: &mut impl FnMut(IdField, &mut Id)) {
-    for v in meta.get_mut("vcas").and_then(Value::as_array_mut).into_iter().flatten() {
-        if let Some(mut id) = v.as_u64() {
-            f(to(IdKind::Part), &mut id);
-            *v = json!(id);
-        }
+fn vcas_mut(part: &mut Part, f: &mut impl FnMut(IdField, &mut Id)) {
+    for vca in part.vca_ends_mut() {
+        let mut id = vca.get();
+        f(to(IdKind::Part), &mut id);
+        *vca = NodeId::new(id);
     }
 }
 
-fn vcas_ref(meta: &Map<String, Value>, f: &mut impl FnMut(IdField, &Id)) {
-    for v in meta.get("vcas").and_then(Value::as_array).into_iter().flatten() {
-        if let Some(id) = v.as_u64() {
-            f(to(IdKind::Part), &id);
-        }
+fn vcas_ref(part: &Part, f: &mut impl FnMut(IdField, &Id)) {
+    for vca in part.vcas() {
+        f(to(IdKind::Part), &vca);
     }
 }
 
@@ -336,6 +333,8 @@ impl Project {
 pub(crate) mod tests {
     use std::collections::BTreeSet;
 
+    use serde_json::{Map, Value, json};
+
     use super::*;
     use crate::model::chain::{BuiltinModulator, BuiltinSplit, Link, Macro, Modulator, Node, Split, Tap};
     use crate::model::ids::{DefId, DeviceId, LaneId, NodeId, TakeId};
@@ -363,7 +362,7 @@ pub(crate) mod tests {
         (part.output, part.parent, part.nest) = (Some(101), Some(102), Some(NestId(103)));
         part.sends.push(Send { target: 104, level: 0.0, pre: false });
         part.sends.push(Send { target: 106, level: 0.0, pre: false });
-        part.meta.insert("vcas".into(), json!([105, 107]));
+        let mut part = part.with_vcas(&[105, 107]);
         part.devices_mut().unwrap().push(device(110, 111, json!({ "1": 112, "2": 108 })));
         part.devices_mut().unwrap().push(device(115, 111, json!({})));
         let mut node = 112;

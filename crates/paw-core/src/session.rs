@@ -34,6 +34,7 @@ use crate::model::{
 use crate::sync::{AudioCache, Follow, LiveDevices, Mirror, ModelEvent, SyncCtx, SyncTarget, World};
 
 mod document;
+pub(crate) use document::{NodePatch, NodeView, WireEnd};
 pub(crate) use document::{Change, ClipKind, ClipOpts, ClipPatch, CustomSet, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, notes};
 use document::{finite, new_history, sorted};
 mod editing;

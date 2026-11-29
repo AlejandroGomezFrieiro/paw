@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::Document;
+use super::graph::GraphView;
 use super::values::{Given, Lazy, NoTable, finite, patch, view};
 use crate::attr_map::AttrMap;
 use crate::model::kinds::{KindId, PartFamily};
@@ -86,6 +87,9 @@ view! {
         automation: AutoMode,
         #[schemars(with = "Option<Value>", extend("x-teal" = "AttrMap"))]
         attr_map: Option<&'a AttrMap>,
+        /// The nodes of the mix that the part owns, and the wires that end
+        /// in it.
+        graph: Lazy<&'a Part, GraphView>,
         /// The parts that devices on this one listen to as side-chains.
         listens: Lazy<&'a Part, BTreeSet<Id>>,
         /// The parts that further output pairs of its devices play into.
@@ -183,6 +187,7 @@ impl<'a> PartView<'a> {
             height: t.height,
             automation: t.automation(),
             attr_map: t.attr_map(),
+            graph: Lazy::new(t, |t| GraphView::of(t)),
             listens: Lazy::new(t, |t| t.devices().iter().filter_map(|d| d.sidechain).collect()),
             pairs_into: Lazy::new(t, |t| t.devices().iter().flat_map(|d| d.outputs.values().copied()).collect()),
             source: t.source.as_deref(),
@@ -486,8 +491,18 @@ impl PartChange {
             Self::Parent(parent) => Self::Parent(checked_parent(p, id, parent)?),
             own => own,
         };
+        if matches!(change, Self::Output(_) | Self::Sends(_) | Self::Parent(_)) {
+            let mut trial = p.clone();
+            change.clone().apply(&mut trial, id)?;
+            trial.validate_mix()?;
+        }
+        change.apply(p, id)
+    }
+
+    /// Make the change, which the routing checks passed, to part `id`.
+    fn apply(self, p: &mut Project, id: Id) -> Result<()> {
         let t = p.part_in(id)?;
-        match change {
+        match self {
             Self::Output(output) => t.output = output,
             Self::Sends(sends) => t.sends = sends,
             Self::Name(name) => t.name = name,

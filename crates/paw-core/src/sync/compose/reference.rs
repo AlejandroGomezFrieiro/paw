@@ -8,26 +8,25 @@ use std::collections::{HashMap, HashSet};
 use paw_engine::db_to_gain;
 
 use super::tests::Entry;
+use crate::model::graph::Role;
 use crate::model::{Id, MASTER_ID, Part, Project};
 
 /// Whether a part is a VCA: a fader, mute and solo that belong to other
 /// parts and carry no audio of their own. The runtime marks it in its meta.
 pub(super) fn is_vca(part: &Part) -> bool {
-    part.meta.get("vca").and_then(serde_json::Value::as_bool) == Some(true)
+    part.role() == Some(Role::Vca)
 }
 
 /// The VCAs a part is assigned to (named in its meta) that exist.
 fn vcas_of<'a>(part: &Part, project: &'a Project) -> Vec<&'a Part> {
-    let Some(ids) = part.meta.get("vcas").and_then(|v| v.as_array()) else {
-        return Vec::new();
-    };
+    let ids: Vec<Id> = part.vcas().collect();
     if is_vca(part) {
         return Vec::new();
     }
     project
         .parts
         .iter()
-        .filter(|t| is_vca(t) && ids.iter().any(|id| id.as_u64() == Some(t.id())))
+        .filter(|t| is_vca(t) && ids.contains(&t.id()))
         .map(|t| &**t)
         .collect()
 }

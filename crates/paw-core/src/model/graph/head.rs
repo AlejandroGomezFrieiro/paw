@@ -7,9 +7,9 @@
 
 use std::sync::Arc;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
-use super::{Body, Inserts, Node, Strip};
+use super::{Body, End, Inserts, Node, Role, Strip, Vca, gain_param, vca_wire};
 use crate::attr_map::AttrMap;
 use crate::model::ids::NodeId;
 use crate::model::{AutoMode, Chain, DeviceInst, Id, Part};
@@ -49,12 +49,120 @@ impl Part {
             return;
         }
         let graph = Arc::make_mut(&mut self.graph);
-        if let Some(mut node) = graph.nodes.remove(&old) {
-            let id = NodeId::new(self.id);
-            node.id = id;
-            graph.nodes.insert(id, node);
-            graph.head = Some(id);
+        let Some(mut node) = graph.nodes.remove(&old) else { return };
+        let id = NodeId::new(self.id);
+        node.id = id;
+        graph.nodes.insert(id, node);
+        graph.head = Some(id);
+        for end in graph.wires.iter_mut().flat_map(|w| [&mut w.from.end, &mut w.to.end]) {
+            match end {
+                End::Node(node) | End::Param(node, _) if *node == old => *node = id,
+                _ => {}
+            }
         }
+    }
+
+    /// The role of the head: `None` for a folder.
+    pub(crate) fn role(&self) -> Option<Role> {
+        self.head().and_then(|node| Role::of(&node.body))
+    }
+
+    /// Give the head the role `role`, with its fader, mute and solo. A
+    /// strip and a bus keep their inserts. Gives whether the role changed.
+    ///
+    /// # Errors
+    ///
+    /// When the part has no head, when `role` is the master, which only a
+    /// root part has, and when a VCA would get devices or a control wire
+    /// from a VCA.
+    pub(crate) fn set_role(&mut self, role: Role) -> Result<bool> {
+        let was = self.role().with_context(|| format!("{} has no head to give a role", self.name))?;
+        if was == role {
+            return Ok(false);
+        }
+        if role == Role::Master || was == Role::Master {
+            bail!("only the root part of a place has the master");
+        }
+        if role == Role::Vca && !self.devices().is_empty() {
+            bail!("{} has devices, and a VCA has none: remove them first", self.name);
+        }
+        if role == Role::Vca && self.vcas().next().is_some() {
+            bail!("{} is in a VCA, and a VCA cannot be put under a VCA", self.name);
+        }
+        let (gain_db, solo) = (self.volume(), self.solo());
+        let node = self.head_mut().context("no head")?;
+        let strip = match std::mem::replace(&mut node.body, Body::Strip(Strip::default())) {
+            Body::Strip(strip) | Body::Bus(strip) => strip,
+            _ => Strip { gain_db, solo, ..Strip::default() },
+        };
+        node.body = match role {
+            Role::Strip => Body::Strip(strip),
+            Role::Bus => Body::Bus(strip),
+            Role::Vca => Body::Vca(Vca { gain_db, solo }),
+            Role::Master => unreachable!("refused above"),
+        };
+        Ok(true)
+    }
+
+    /// The VCAs whose control wires go to the gain of the head, by the
+    /// ids of their heads, in the order of the wires.
+    pub(crate) fn vcas(&self) -> impl Iterator<Item = Id> + '_ {
+        let head = self.graph.head;
+        self.graph.wires.iter().filter_map(move |wire| match (&wire.from.end, &wire.to.end) {
+            (End::Node(vca), End::Param(to, key)) if Some(*to) == head && *key == gain_param() => Some(vca.get()),
+            _ => None,
+        })
+    }
+
+    /// Put the head under the VCA whose head is `vca`. Gives whether the
+    /// part was not under it before.
+    ///
+    /// # Errors
+    ///
+    /// When the part has no head, or its head is a VCA.
+    pub(crate) fn add_vca(&mut self, vca: NodeId) -> Result<bool> {
+        let head = self.graph.head.with_context(|| format!("{} has no head to put under a VCA", self.name))?;
+        if self.role() == Some(Role::Vca) {
+            bail!("{} is a VCA, and a VCA cannot be put under a VCA", self.name);
+        }
+        if self.vcas().any(|v| v == vca.get()) {
+            return Ok(false);
+        }
+        Arc::make_mut(&mut self.graph).wires.push(vca_wire(vca, head));
+        Ok(true)
+    }
+
+    /// Take the head out of each VCA that it is under. Gives the ids of
+    /// their heads.
+    pub(crate) fn leave_vcas(&mut self) -> Vec<Id> {
+        let vcas: Vec<Id> = self.vcas().collect();
+        for vca in &vcas {
+            self.remove_vca(NodeId::new(*vca));
+        }
+        vcas
+    }
+
+    /// The control wires from VCAs to the head, to change: the ends at the
+    /// VCAs name the heads of other parts.
+    pub(crate) fn vca_ends_mut(&mut self) -> impl Iterator<Item = &mut NodeId> + '_ {
+        let has = self.vcas().next().is_some();
+        let wires = if has { Arc::make_mut(&mut self.graph).wires.as_mut_slice() } else { &mut [] };
+        wires.iter_mut().filter_map(|wire| match (&mut wire.from.end, &wire.to.end) {
+            (End::Node(vca), End::Param(_, key)) if *key == gain_param() => Some(vca),
+            _ => None,
+        })
+    }
+
+    /// Take the head out of the VCA whose head is `vca`. Gives whether it
+    /// was under it.
+    pub(crate) fn remove_vca(&mut self, vca: NodeId) -> bool {
+        let Some(head) = self.graph.head else { return false };
+        let wire = vca_wire(vca, head);
+        if !self.graph.wires.contains(&wire) {
+            return false;
+        }
+        Arc::make_mut(&mut self.graph).wires.retain(|w| *w != wire);
+        true
     }
 
     /// The fields of the head when it is a strip, a bus or a master.
@@ -281,6 +389,18 @@ impl Part {
 
     pub(crate) fn with_automation(mut self, automation: AutoMode) -> Self {
         self.set_automation(automation);
+        self
+    }
+
+    pub(crate) fn with_role(mut self, role: Role) -> Self {
+        self.set_role(role).expect("a role that the head can take");
+        self
+    }
+
+    pub(crate) fn with_vcas(mut self, vcas: &[Id]) -> Self {
+        for vca in vcas {
+            self.add_vca(NodeId::new(*vca)).expect("a head that can be under a VCA");
+        }
         self
     }
 

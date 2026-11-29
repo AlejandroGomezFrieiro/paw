@@ -9,7 +9,7 @@ use paw_types::kinds::{KindId, PartFamily};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::graph::{Body, Inserts, Node, PartGraph, Strip};
+use super::graph::{Body, Inserts, Node, PartGraph, Strip, Vca, vca_wire};
 use super::ids::NodeId;
 use super::{AutoMode, Chain, ClipLane, Clips, DeviceInst, Id, InputChannels, Lane, MidiInput, MidiOutput, NestId, Part, Send, is_default};
 
@@ -150,15 +150,24 @@ impl From<PartRecord> for Part {
             kind,
             parent,
         } = record;
+        let mut meta = meta;
+        let marks = Marks::take(&mut meta);
         let strip = Strip { gain_db: volume, pan, solo, inserts: Inserts { devices, chain }, attr_map, automation };
-        let head = Node { id: NodeId::new(id), name: String::new(), mute, body: Body::Strip(strip) };
+        let body = match marks.role {
+            MarkedRole::Vca => Body::Vca(Vca { gain_db: volume, solo }),
+            MarkedRole::Bus => Body::Bus(strip),
+            MarkedRole::Strip => Body::Strip(strip),
+        };
+        let head = NodeId::new(id);
+        let mut graph = PartGraph::with_head(Node { id: head, name: String::new(), mute, body });
+        graph.wires = marks.vcas.into_iter().map(|vca| vca_wire(NodeId::new(vca), head)).collect();
         Part {
             id,
             name,
             armed,
             output,
             sends,
-            graph: Arc::new(PartGraph::with_head(head)),
+            graph: Arc::new(graph),
             clips,
             clip_lanes,
             lanes,
@@ -186,6 +195,7 @@ impl From<Part> for PartRecord {
         let (volume, pan, mute, solo) = (part.volume(), part.pan(), part.is_muted(), part.solo());
         let (automation, attr_map) = (part.automation(), part.attr_map().cloned());
         let Inserts { devices, chain } = part.inserts().cloned().unwrap_or_default();
+        let marks = Marks::of(&part);
         let Part {
             id,
             name,
@@ -193,11 +203,11 @@ impl From<Part> for PartRecord {
             output,
             sends,
             graph: _,
+            mut meta,
             clips,
             clip_lanes,
             lanes,
             color,
-            meta,
             input,
             monitor,
             midi_input,
@@ -212,6 +222,7 @@ impl From<Part> for PartRecord {
             kind,
             parent,
         } = part;
+        marks.put(&mut meta);
         PartRecord {
             id,
             name,
@@ -244,6 +255,73 @@ impl From<Part> for PartRecord {
             nest,
             kind,
             parent,
+        }
+    }
+}
+
+/// The role of a head as the files of today mark it in the meta of the
+/// part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MarkedRole {
+    Strip,
+    Bus,
+    Vca,
+}
+
+/// The keys of the meta of today that hold the part graph: `vca` marks a
+/// VCA head, `group_head` a bus head, and `vcas` lists the VCAs whose
+/// control wires go to the gain of the head.
+struct Marks {
+    role: MarkedRole,
+    vcas: Vec<Id>,
+}
+
+impl Marks {
+    const VCA: &'static str = "vca";
+    const BUS: &'static str = "group_head";
+    const VCAS: &'static str = "vcas";
+
+    /// Take the keys out of `meta`: the part graph holds them.
+    fn take(meta: &mut Map<String, Value>) -> Self {
+        let flag = |value: Option<Value>| value.as_ref().and_then(Value::as_bool) == Some(true);
+        let (vca, bus) = (flag(meta.remove(Self::VCA)), flag(meta.remove(Self::BUS)));
+        let vcas = meta.remove(Self::VCAS).and_then(|v| v.as_array().map(|l| l.iter().filter_map(Value::as_u64).collect()));
+        let role = if vca {
+            MarkedRole::Vca
+        } else if bus {
+            MarkedRole::Bus
+        } else {
+            MarkedRole::Strip
+        };
+        Self { role, vcas: vcas.unwrap_or_default() }
+    }
+
+    /// The keys of the part graph of `part`.
+    fn of(part: &Part) -> Self {
+        let role = match part.head().map(|node| &node.body) {
+            Some(Body::Vca(_)) => MarkedRole::Vca,
+            Some(Body::Bus(_)) => MarkedRole::Bus,
+            _ => MarkedRole::Strip,
+        };
+        Self { role, vcas: part.vcas().collect() }
+    }
+
+    /// Write the keys into `meta`, in place of the keys that it has.
+    fn put(self, meta: &mut Map<String, Value>) {
+        for key in [Self::VCA, Self::BUS, Self::VCAS] {
+            meta.remove(key);
+        }
+        match self.role {
+            MarkedRole::Vca => {
+                meta.insert(Self::VCA.into(), Value::Bool(true));
+            }
+            MarkedRole::Bus => {
+                meta.insert(Self::BUS.into(), Value::Bool(true));
+            }
+            MarkedRole::Strip => {}
+        }
+        if !self.vcas.is_empty() {
+            meta.insert(Self::VCAS.into(), self.vcas.into());
         }
     }
 }

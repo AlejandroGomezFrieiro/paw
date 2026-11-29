@@ -3005,7 +3005,7 @@ mod tests {
         let route = |p: &mut Project| {
             let lead = p.part_mut(2).context("Lead")?;
             lead.sends.push(crate::model::Send { target: t2, level: -6.0, pre: false });
-            lead.meta.insert("vcas".into(), json!([t2]));
+            lead.add_vca(crate::model::ids::NodeId::new(t2))?;
             Ok(())
         };
         session.doc.edit(route).unwrap();
@@ -3031,7 +3031,7 @@ mod tests {
         assert_eq!((part.name.as_str(), part.source.is_some()), ("T2", true));
         let lead = back.part(2).expect("Lead");
         assert_eq!(lead.sends[0].target, t2, "the send names T2");
-        assert_eq!(lead.meta.get("vcas"), Some(&json!([t2])), "the VCAs name T2");
+        assert_eq!(lead.vcas().collect::<Vec<_>>(), [t2], "the VCAs name T2");
         assert_eq!(layout(&back, &json!({}), None, &dir, &Home::default()).unwrap().files, grown.files);
         assert!(session.doc.undo(), "the growth is one step");
         let undone = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();

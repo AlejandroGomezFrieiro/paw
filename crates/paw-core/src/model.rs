@@ -399,7 +399,7 @@ impl Part {
             ("output", self.output == before.output),
             ("sends", self.sends == before.sends),
             ("devices", same_arcs(self.devices(), before.devices())),
-            ("graph", self.chain() == before.chain()),
+            ("graph", self.chain() == before.chain() && self.role() == before.role() && self.graph.wires == before.graph.wires),
             ("clips", self.clips.same(&before.clips)),
             ("clip_lanes", same_arcs(&self.clip_lanes, &before.clip_lanes)),
             ("lanes", same_arcs(&self.lanes, &before.lanes)),

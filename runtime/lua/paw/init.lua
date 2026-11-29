@@ -138,6 +138,8 @@ paw.kinds = require("paw.kinds")
 paw.meta = require("paw.meta")
 paw.store = require("paw.store")
 paw.ext = require("paw.ext")
+-- The part graph of a part: its head node, roles and wires (paw/graph.tl).
+paw.graph = require("paw.graph")
 paw.vca = require("paw.vca")
 paw.groups = require("paw.groups")
 -- The folds of each window: parts drawn as one row (paw/folds.tl).

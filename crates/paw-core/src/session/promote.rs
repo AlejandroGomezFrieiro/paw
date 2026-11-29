@@ -7,6 +7,7 @@ use super::*;
 use std::collections::HashSet;
 
 use crate::model::nest::placed_lane;
+use crate::model::graph::Role;
 use crate::model::{ClipContent, Lane, NestId, NestPlay, Target};
 
 /// What [`Session::nest_promote`] did, for the Lua side and its message.
@@ -142,7 +143,7 @@ impl Session {
         let p = &self.doc.project;
         *group.devices_mut()? = master.devices().iter().chain(row_devices.iter()).cloned().collect();
         group.set_volume(master.volume() + row.volume());
-        group.meta.insert("group_head".into(), json!(true));
+        group.set_role(Role::Bus)?;
         let mut combined = Vec::new();
         let mut lanes: Vec<Arc<Lane>> = row_lanes;
         let place = [(b.zero, b.from, b.to)];

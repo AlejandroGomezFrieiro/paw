@@ -667,6 +667,14 @@ local record types
     "source"
   end
 
+  --- The role of a head node: what its part is for in the mix.
+  enum Role
+    "master"
+    "vca"
+    "bus"
+    "strip"
+  end
+
   --- How an audio clip is stretched.
   enum StretchMode
     "auto"
@@ -922,6 +930,28 @@ local record types
     sidechain: boolean
   end
 
+  --- A node of a part graph, as `paw.api.node_get(id)` gives it. `gain` is
+  --- in dB and `pan` from -1 to 1; a field that the role has not is nil.
+  record GraphNode
+    gain: number
+    id: integer
+    mute: boolean
+    --- The name of the node: the name of its part for the head.
+    name: string
+    pan: number
+    --- The part that owns the node.
+    part: integer
+    --- `strip`, `bus`, `master` or `vca` for a head.
+    role: Role
+    solo: boolean
+  end
+
+  --- A wire of a part graph: from one end to another.
+  record GraphWire
+    from: WireEnd
+    to: WireEnd
+  end
+
   --- The key of a timeline from `beat` on, to the next key change.
   record KeyChange
     beat: number
@@ -1051,6 +1081,19 @@ local record types
     to: number
   end
 
+  --- What `paw.api.node_set` changes in a node: what is left out stays.
+  record NodeChanges
+    --- The fader in dB, from -120 to 24.
+    gain: number
+    mute: boolean
+    --- From -1 (left) to 1 (right).
+    pan: number
+    --- The role of a head: `strip`, `bus` or `vca`. A strip and a bus keep
+    --- their devices; a part with devices does not become a VCA.
+    role: Role
+    solo: boolean
+  end
+
   record Note
     --- The MIDI 2.0 attribute its note-on carries, such as an articulation
     --- of the orchestral articulation profile (M2-123); `None` for none.
@@ -1158,6 +1201,9 @@ local record types
     clips: {integer}
     color: string
     devices: {integer}
+    --- The nodes of the mix that the part owns, and the wires that end
+    --- in it.
+    graph: PartGraph
     height: number
     id: integer
     index: integer
@@ -1236,6 +1282,15 @@ local record types
     solo: boolean
     --- The fader in dB, from -120 to 24.
     volume: number
+  end
+
+  --- The part graph of a part, as `paw.api.part_get(id).graph` gives it.
+  record PartGraph
+    --- The node that the row of the part controls; nil for a folder.
+    head: integer
+    nodes: {GraphNode}
+    --- Each wire that ends in the part.
+    wires: {GraphWire}
   end
 
   --- `paw.api.project_get()`.
@@ -1410,6 +1465,18 @@ local record types
     beat: number
     source: number
     target: number
+  end
+
+  --- One end of a wire: `{ node = id }`, `{ node = id, port = "pre" }`,
+  --- `{ lane = id }` or `{ node = id, param = "gain" }`.
+  record WireEnd
+    lane: integer
+    node: integer
+    --- A parameter of the node: `gain`.
+    param: string
+    --- A port of the node: `notes`, `pre`, `midi` or `key`; nil for its
+    --- main port.
+    port: string
   end
 
   -- The end of the records from paw.api.api_schema.

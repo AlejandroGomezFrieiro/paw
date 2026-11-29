@@ -30,6 +30,7 @@ use anyhow::{Result, bail};
 use serde_json::{Map, Value};
 
 use crate::model::nest::Timing;
+use crate::model::graph::Role;
 use crate::model::{Clip, ClipContent, Id, MASTER_ID, NestId, NestPlay, Project, Target, Timebase, Part};
 
 /// What the engine plays of a part.
@@ -226,7 +227,7 @@ pub(crate) fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader) -> Re
     for id in &outer {
         heard.extend(&fed[id]);
     }
-    let is_vca = |t: &Part| t.meta.get("vca").and_then(Value::as_bool) == Some(true);
+    let is_vca = |t: &Part| t.role() == Some(Role::Vca);
     for part in project.parts.iter_mut() {
         // A VCA carries no sound, and muting it would mute its members.
         let mute = !heard.contains(&part.id()) && !is_vca(part);
@@ -248,7 +249,7 @@ pub(crate) fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader) -> Re
             part
                 .lanes
                 .retain(|l| !matches!(l.target, Target::Volume | Target::Pan));
-            part.meta.remove("vcas");
+            part.leave_vcas();
         }
     }
     Ok(())
@@ -364,7 +365,7 @@ pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Re
     // path, and the master of each subproject on the way.
     let mut passing: HashSet<Id> = path.iter().filter_map(|id| project.find_clip(*id).map(|(t, _)| t)).collect();
     passing.extend(on_way.iter().flatten().filter_map(|n| project.nest(*n)).map(|n| n.master));
-    let is_vca = |t: &Part| t.meta.get("vca").and_then(Value::as_bool) == Some(true);
+    let is_vca = |t: &Part| t.role() == Some(Role::Vca);
     for part in project.parts.iter_mut() {
         let on = on_way.contains(&part.nest);
         let passes = passing.contains(&part.id());
@@ -400,7 +401,7 @@ pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Re
         part.set_pan(0.0);
         part.set_mute(false);
         part.output = None;
-        part.meta.remove("vcas");
+        part.leave_vcas();
         part.meta.remove("frozen");
         for c in part.clips.iter_mut() {
             let c = Arc::make_mut(c);

@@ -143,6 +143,9 @@ paw.fx = {}
 ---@class paw.fx.factory
 paw.fx.factory = {}
 
+---@class paw.graph
+paw.graph = {}
+
 ---@class paw.grep
 paw.grep = {}
 
@@ -4362,6 +4365,29 @@ function paw.fx.toggle_favourite(kind) end
 --- The user's presets for a kind of device, by name: `{ name, path }`.
 ---@param kind any
 function paw.fx.user_presets(kind) end
+
+--- The id of the head node of a part, or nil for a folder or a part that
+--- is not there.
+---@param part any
+function paw.graph.head(part) end
+
+--- The part graph of a part, or nil for a part that is not there.
+---@param part any
+function paw.graph.of(part) end
+
+--- The part that owns node `id`, or nil when no part has it.
+---@param id any
+function paw.graph.part_of(id) end
+
+--- The role of the head of a part: "strip", "bus", "vca" or "master", or
+--- nil for a folder or a part that is not there.
+---@param part any
+function paw.graph.role(part) end
+
+--- The heads of the VCAs whose control wires go to the gain of the head of
+--- a part, in the order of the wires.
+---@param part any
+function paw.graph.vca_heads(part) end
 
 --- Records as quickfix entries: `lyric: la`.
 ---@param records any
@@ -12855,6 +12881,21 @@ function paw.api.nest_tempo_signature(clip, beat) end
 ---@param clip integer
 function paw.api.nest_unique(clip) end
 
+--- --- the part graph ---
+--- A node of the mix: the head of a part, with its `role` (`strip`,
+--- `bus`, `vca` or `master`), `mute`, `gain` in dB, `pan` and `solo`.
+--- `part_get(id).graph` gives the nodes and wires of a part.
+---@param id integer
+function paw.api.node_get(id) end
+
+--- Change a node, as one undo step: a table of `role`, `mute`,
+--- `solo`, `gain` and `pan`. `{ role = "bus" }` makes the head of a
+--- part a bus, and `{ role = "vca" }` a VCA. A part with devices does
+--- not become a VCA.
+---@param id integer
+---@param patch any
+function paw.api.node_set(id, patch) end
+
 ---@param part integer
 ---@param pitch integer?
 function paw.api.note_off(part, pitch) end
@@ -13860,6 +13901,20 @@ function paw.api.warnings() end
 --- is not there. A name with a `/` is checked as it is.
 ---@param program string
 function paw.api.which(program) end
+
+--- Add a wire, as one undo step: the control wire from a VCA to the
+--- gain of a head, `wire_add({ node = vca }, { node = head, param =
+--- "gain" })`. The part of the head keeps it. Returns whether the
+--- wire is new. A VCA under a VCA is refused.
+---@param from any
+---@param to any
+function paw.api.wire_add(from, to) end
+
+--- Remove a wire that `wire_add` gives, as one undo step. Returns
+--- whether there was such a wire.
+---@param from any
+---@param to any
+function paw.api.wire_remove(from, to) end
 
 --- The root element of an XML text, or nil and what is wrong (with the
 --- byte). An element is `{ name, attr, order, children, text }`:

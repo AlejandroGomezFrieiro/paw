@@ -36,6 +36,7 @@ use crate::sync::ModelEvent;
 mod automation;
 mod clips;
 mod devices;
+mod graph;
 mod chain;
 mod kinds;
 mod links;
@@ -54,6 +55,7 @@ pub(crate) use automation::{LanePatch, LaneView};
 pub(crate) use devices::DevicePatch;
 pub(super) use clips::{check_clip_part, check_pitch, check_ratio, check_tempo, check_warp};
 pub(crate) use clips::{ClipChange, ClipKind, ClipOpts, ClipPatch, CustomSet};
+pub(crate) use graph::{NodePatch, NodeView, WireEnd};
 pub(crate) use parts::{PartListOpts, PartPatch, PartView};
 pub(crate) use project::{ProjectPatch, ProjectView};
 #[cfg(test)]

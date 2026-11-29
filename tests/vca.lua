@@ -181,7 +181,7 @@ test("VCAs are saved with the project and undone", function()
   eq(#paw.vca.members(loaded), 2, "is put back by undo")
   paw.vca.dissolve(loaded)
   eq(paw.part("Drums"), nil, "a dissolved VCA is gone")
-  eq(#(paw.part("Kick"):get().meta.vcas or {}), 0, "and the parts forget it")
+  eq(#paw.graph.vca_heads(paw.part("Kick").id), 0, "and the parts forget it")
   near(
     peak(0.2, 3, { tail = 0, bits = 16, parts = { paw.part("Kick").id } }),
     0.5,
