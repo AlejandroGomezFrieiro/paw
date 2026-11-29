@@ -28,6 +28,7 @@ mod custom;
 pub mod ids;
 pub(crate) use ids::{LaneId, TakeId};
 mod lanes;
+pub(crate) mod walk;
 /// The kinds core lives in `paw-types`, so that the model and other
 /// crates that build for wasm32 share it.
 pub use paw_types::kinds;
@@ -51,6 +52,7 @@ pub(crate) use custom::{
 pub(crate) use nest::{MAX_DEPTH, Nest, NestId, NestMeter, NestPlay, NestTempo, Route, Standalone, check_nest};
 pub(crate) use chain::Chain;
 pub(crate) use lanes::ClipLane;
+pub(crate) use walk::IdKind;
 pub(crate) use links::Links;
 pub(crate) use notes::Notes;
 pub(crate) use modifiers::{Modifier, Stack};
@@ -1671,24 +1673,16 @@ impl Project {
 
     /// The largest id in use.
     pub(crate) fn max_id(&self) -> Id {
-        self.all_parts()
-            .flat_map(|t| {
-                std::iter::once(t.id)
-                    .chain(t.devices.iter().map(|d| d.id))
-                    .chain(t.clips.iter().map(|c| c.id))
-                    .chain(t.cues.iter().map(|c| c.id))
-                    .chain(t.lanes.iter().map(|l| l.id))
-                    .chain(t.clip_lanes.iter().flat_map(|l| l.raw_ids()))
-                    .chain(t.chain.iter().flat_map(|g| g.root.ids().into_iter().map(ids::NodeId::get)))
-            })
-            .chain(self.nests.keys().map(|n| n.0))
-            .chain(self.racks.iter().flat_map(|r| {
+        let mut max = 0;
+        self.ids(&mut |_, id| max = max.max(id));
+        self.racks
+            .iter()
+            .flat_map(|r| {
                 std::iter::once(r.id.get())
                     .chain(r.split.ids().into_iter().map(ids::NodeId::get))
                     .chain(r.devices.iter().map(|d| d.id))
-            }))
-            .max()
-            .unwrap_or(0)
+            })
+            .fold(max, Id::max)
     }
 
     /// The tempo map, for converting between beats, seconds and bars.
@@ -1921,26 +1915,16 @@ impl Project {
             bail!("the master part must have id {MASTER_ID} and no output or sends");
         }
         let mut ids = std::collections::HashSet::new();
-        let mut unique = |id: Id| -> anyhow::Result<()> {
-            if !ids.insert(id) {
-                bail!("id {id} is used twice");
-            }
-            Ok(())
-        };
+        let mut twice = None;
         for t in self.all_parts() {
-            unique(t.id)?;
-            for d in &t.devices {
-                unique(d.id)?;
-            }
-            for c in t.clips.iter().chain(&t.cues) {
-                unique(c.id)?;
-            }
-            for l in &t.lanes {
-                unique(l.id)?;
-            }
-            for id in t.clip_lanes.iter().flat_map(|l| l.raw_ids()) {
-                unique(id)?;
-            }
+            t.ids(&mut |field, id| {
+                if field.own && !ids.insert(id) {
+                    twice.get_or_insert(id);
+                }
+            });
+        }
+        if let Some(id) = twice {
+            bail!("id {id} is used twice");
         }
         Ok(())
     }

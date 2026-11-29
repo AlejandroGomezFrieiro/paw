@@ -939,6 +939,38 @@ test(":e of a subproject's folder in a song opens the song inside it; the song k
   eq(names(paw.scope.parts()), "Piano Strings", "its parts")
 end)
 
+test("a song that refers to a subproject whose lanes have the song's ids saves and opens again", function()
+  local dir = T.scratch .. "/same-ids-" .. T.scratch_id
+  start()
+  local part = paw.add_part({ name = "Sub keys" })
+  api.clip_add(part.id, { start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 2 } } })
+  paw.flush()
+  api.undo_checkpoint()
+  keys(":w " .. dir .. "/Sub<CR>")
+  keys(":w " .. dir .. "/Song<CR>")
+  api.project_new()
+  paw.flush()
+  keys(":e " .. dir .. "/Song<CR>")
+  keys(":import " .. dir .. "/Sub<CR>")
+  keys(":w<CR>")
+  api.project_new()
+  paw.flush()
+  keys(":e " .. dir .. "/Song<CR>")
+  local nest = api.nest_list()[1]
+  eq(api.nest_get(nest).source, dir .. "/Sub", "the song opens and refers to the folder")
+  eq(names(api.nest_get(nest).parts), "Sub keys", "it plays the folder's part, whose lanes had the song's ids")
+  local seen, twice = {}, {}
+  for _, part in ipairs(api.undo_project().parts) do
+    for _, lane in ipairs(part.clip_lanes or {}) do
+      for _, id in ipairs({ lane.id, lane.takes[1].id }) do
+        if seen[id] then twice[#twice + 1] = id end
+        seen[id] = true
+      end
+    end
+  end
+  eq(twice, {}, "no lane or take id is used twice")
+end)
+
 test(". after <Space>zw saves the next view beside it", function()
   bridge()
   paw.markers.add(34, "Outro", { length = 12 })

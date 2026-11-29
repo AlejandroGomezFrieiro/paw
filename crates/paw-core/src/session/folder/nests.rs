@@ -410,6 +410,28 @@ mod tests {
     }
 
     #[test]
+    fn a_song_whose_lanes_have_the_ids_of_its_subproject_folders_lanes_opens_again() {
+        let (lib, dir) = (scratch("same-lib"), scratch("same-song"));
+        save(&ballad(), &lib);
+        let sub = read(&Home::default(), &lib).expect("the folder").project;
+        let keys = sub.part(12).expect("Keys");
+        let (lane, take) = (keys.clip_lanes[0].id, keys.clip_lanes[0].active);
+        let mut p = song(100);
+        p.fit_lanes(None, &mut lane.get());
+        assert_eq!((p.parts[0].clip_lanes[0].id, p.parts[0].clip_lanes[0].active), (lane, take), "the same ids");
+        p.adopt(sub, NestId(100), "Lib", &lib);
+        p.validate().expect("a valid song");
+        save(&p, &dir);
+        let back = read(&Home::default(), &dir).expect("the song opens");
+        back.project.validate().expect("valid when read back");
+        let keys = back.project.part(113).expect("Keys from the folder");
+        assert_eq!(keys.clips[0].take, Some(keys.clip_lanes[0].active));
+        for d in [lib, dir] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
     fn a_song_whose_subproject_folder_is_gone_opens_and_keeps_the_path() {
         let (lib, dir) = (scratch("gone-lib"), scratch("gone-song"));
         save(&ballad(), &lib);

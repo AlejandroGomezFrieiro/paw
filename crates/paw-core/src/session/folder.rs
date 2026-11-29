@@ -1049,8 +1049,8 @@ fn read_part(
         clips.splice(0..0, own);
     }
     if let Some(Value::Array(order)) = map.remove(CLIP_ORDER) {
-        let place = |clip: &Value| order.iter().position(|id| clip.get("id") == Some(id)).unwrap_or(order.len());
-        clips.sort_by_key(place);
+        let places: HashMap<u64, usize> = order.iter().enumerate().filter_map(|(i, id)| Some((id.as_u64()?, i))).collect();
+        clips.sort_by_cached_key(|clip| clip.get("id").and_then(Value::as_u64).and_then(|id| places.get(&id).copied()).unwrap_or(order.len()));
     }
     map.insert("clips".into(), Value::Array(clips));
     map.insert("clip_lanes".into(), Value::Array(clip_lanes));
@@ -1878,15 +1878,7 @@ impl super::Session {
     /// Every id the project gives out now, and the next one it will, so that
     /// parts from outside get ids of their own.
     fn used_ids(&self) -> BTreeSet<u64> {
-        let mut used = BTreeSet::new();
-        for t in self.doc.project.all_parts() {
-            used.insert(t.id);
-            used.extend(t.clips.iter().map(|c| c.id));
-            used.extend(t.cues.iter().map(|c| c.id));
-            used.extend(t.devices.iter().map(|d| d.id));
-            used.extend(t.lanes.iter().map(|l| l.id));
-            used.extend(t.clip_lanes.iter().flat_map(|l| l.raw_ids()));
-        }
+        let mut used: BTreeSet<u64> = self.doc.project.own_ids().into_iter().collect();
         used.insert(self.doc.next_id);
         used
     }
@@ -2111,6 +2103,38 @@ impl super::Session {
 mod tests {
     use super::*;
     use crate::model::{Clip, ClipContent, Note, Project, Part};
+
+    #[test]
+    fn a_part_from_outside_gets_a_new_id_for_each_id_of_the_walk_that_the_project_has() {
+        use crate::model::IdKind;
+        let part = crate::model::walk::tests::part_with_every_id();
+        let mut used = BTreeSet::new();
+        part.ids(&mut |field, id| {
+            if field.own || field.kind == IdKind::Node {
+                used.insert(id);
+            }
+        });
+        let old = used.clone();
+        let mut value = serde_json::to_value(&part).expect("json");
+        renumber(&mut value, &mut used, false);
+        let back: Part = serde_json::from_value(value).expect("a part");
+        let mut owns = BTreeSet::new();
+        back.ids(&mut |field, id| {
+            if field.own {
+                assert!(!old.contains(&id), "{field:?} {id} has a new id");
+                owns.insert((field.kind, id));
+            }
+        });
+        back.ids(&mut |field, id| match field.kind {
+            IdKind::Device | IdKind::Take if !field.own => {
+                assert!(owns.contains(&(field.kind, id)), "{field:?} {id} follows the thing it names");
+            }
+            IdKind::Node => {
+                assert!(owns.contains(&(IdKind::Device, id)) || !old.contains(&id), "chain node {id} has a new id");
+            }
+            _ => {}
+        });
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

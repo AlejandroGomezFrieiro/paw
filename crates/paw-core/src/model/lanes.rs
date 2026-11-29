@@ -7,10 +7,12 @@
 //! that compares them stay as they are, and the engine gets the same clips.
 //!
 //! [`Project::fit_lanes`] runs after each edit and keeps three rules, for
-//! the parts that the edit changed:
+//! the parts that the edit changed. [`Project::with_lanes_fitted`] checks
+//! all three for a whole project.
 //!
-//! - No two parts have one lane id or take id. A part that has the ids of
-//!   another part (a copy) gets new ones.
+//! - No lane id or take id is the id of another thing of the project. A
+//!   part whose lanes or takes have the id of another part's thing, or of
+//!   another thing of the part (a copy, a subproject), gets new ones.
 //! - Each clip is on a take of a lane of its kind. A clip with no take, or
 //!   with the take of another part, goes on the playing take of the first
 //!   lane of its kind, and a part with no lane of that kind gets one.
@@ -24,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::kinds::{ClipFamily, KindId};
-use super::{ById, Clip, Clips, Id, LaneId, MASTER_ID, Part, Project, Stack, TakeId};
+use super::{ById, Clip, Id, IdKind, LaneId, MASTER_ID, Part, Project, Stack, TakeId};
 
 /// A row of a part that holds clips of one kind, in takes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -79,12 +81,6 @@ impl ClipLane {
         self.takes.iter().any(|t| t.id == take)
     }
 
-    /// The numbers of the lane's id and of its takes' ids, in the
-    /// project's one space of ids.
-    pub(crate) fn raw_ids(&self) -> impl Iterator<Item = Id> + '_ {
-        std::iter::once(self.id.get()).chain(self.takes.iter().map(|t| t.id.get()))
-    }
-
     /// Whether the lane is as the fit makes it: its default name, one take
     /// with the first name, no modifiers and no data of extensions. Such a
     /// lane goes when it holds no clip.
@@ -121,7 +117,7 @@ impl Part {
     fn on_its_lane(&self, clip: &Clip) -> bool {
         clip.take
             .and_then(|take| self.lane_of_take(take))
-            .is_some_and(|lane| lane.kind.as_str() == clip.content.kind())
+            .is_some_and(|lane| lane.kind == clip.content.kind_id())
     }
 
     /// Put each clip at `places` that is not on a lane of its kind on the
@@ -168,28 +164,21 @@ impl Part {
     /// move its clips and cues to the new takes: what a copy of a part
     /// needs, so that two parts never share a lane or a take.
     pub(crate) fn renew_lanes(&mut self, next_id: &mut impl FnMut() -> Id) {
-        let mut moved: Vec<(TakeId, TakeId)> = Vec::new();
-        for lane in &mut self.clip_lanes {
-            let lane = Arc::make_mut(lane);
-            lane.id = LaneId::new(next_id());
-            for take in &mut lane.takes {
-                let new = TakeId::new(next_id());
-                moved.push((take.id, new));
-                if lane.active == take.id {
-                    lane.active = new;
-                }
-                take.id = new;
+        self.renew_ids(is_lane_kind, next_id);
+    }
+
+    /// The own ids of the part, split in those of its lanes and takes and
+    /// the others.
+    fn own_ids_by_lane(&self) -> (Vec<Id>, HashSet<Id>) {
+        let (mut lanes, mut others) = (Vec::new(), HashSet::new());
+        self.ids(&mut |field, id| match (field.own, is_lane_kind(field.kind)) {
+            (true, true) => lanes.push(id),
+            (true, false) => {
+                others.insert(id);
             }
-        }
-        let renew = |clips: &mut Clips| {
-            for clip in clips.iter_mut() {
-                if let Some(&(_, new)) = clip.take.and_then(|t| moved.iter().find(|(old, _)| *old == t)) {
-                    Arc::make_mut(clip).take = Some(new);
-                }
-            }
-        };
-        renew(&mut self.clips);
-        renew(&mut self.cues);
+            _ => {}
+        });
+        (lanes, others)
     }
 
     /// Refuse a part with a lane that has no take or plays a take that it
@@ -209,7 +198,7 @@ impl Part {
             let Some(lane) = self.lane_of_take(take) else {
                 anyhow::bail!("clip {} is on take {take}, which no lane of {} has", clip.name, self.name);
             };
-            if lane.kind.as_str() != clip.content.kind() {
+            if lane.kind != clip.content.kind_id() {
                 anyhow::bail!(
                     "clip {} is {}, but lane {} holds {} clips",
                     clip.name,
@@ -221,6 +210,10 @@ impl Part {
         }
         Ok(())
     }
+}
+
+fn is_lane_kind(kind: IdKind) -> bool {
+    matches!(kind, IdKind::ClipLane | IdKind::Take)
 }
 
 fn fresh(next_id: &mut Id) -> Id {
@@ -293,15 +286,23 @@ impl Project {
     }
 
     /// Give new lane and take ids to each part of `changes` whose lanes
-    /// changed and that has an id of a lane or take of another part.
+    /// changed and that has a lane or take id that another part, or
+    /// another thing of the part, has.
     fn renew_shared_lanes(&mut self, changes: &[(usize, Change)], next_id: &mut Id) -> bool {
         let changed: HashSet<usize> = changes.iter().filter(|(_, c)| c.lanes).map(|(i, _)| *i).collect();
-        let mut seen: HashSet<Id> = self
-            .all_parts()
-            .enumerate()
-            .filter(|(i, _)| !changed.contains(i))
-            .flat_map(|(_, p)| p.clip_lanes.iter().flat_map(|l| l.raw_ids()))
-            .collect();
+        let mut seen: HashSet<Id> = HashSet::new();
+        let note = |part: &Part, seen: &mut HashSet<Id>| {
+            part.ids(&mut |field, id| {
+                if field.own {
+                    seen.insert(id);
+                }
+            });
+        };
+        for (i, part) in self.all_parts().enumerate() {
+            if !changed.contains(&i) {
+                note(part, &mut seen);
+            }
+        }
         let mut renewed = false;
         let count = self.parts.len();
         for index in 0..=count {
@@ -309,12 +310,14 @@ impl Project {
                 continue;
             }
             let part = if index == count { &mut self.master } else { &mut self.parts[index] };
-            let shares = part.clip_lanes.iter().flat_map(|l| l.raw_ids()).any(|id| seen.contains(&id));
+            let (lanes, others) = part.own_ids_by_lane();
+            let mut once = HashSet::new();
+            let shares = lanes.into_iter().any(|id| seen.contains(&id) || others.contains(&id) || !once.insert(id));
             if shares {
                 Arc::make_mut(part).renew_lanes(&mut || fresh(next_id));
                 renewed = true;
             }
-            seen.extend(part.clip_lanes.iter().flat_map(|l| l.raw_ids()));
+            note(part, &mut seen);
         }
         renewed
     }
@@ -323,7 +326,19 @@ impl Project {
     /// when one is not: what a project file writes. New lanes take ids
     /// after the largest id in use.
     pub(crate) fn with_lanes_fitted(&self) -> std::borrow::Cow<'_, Project> {
-        let fits = self.all_parts().all(|p| p.clips.iter().all(|c| p.on_its_lane(c)) && !p.has_empty_lane());
+        let (mut seen, mut twice, mut lanes) = (HashSet::new(), HashSet::new(), Vec::new());
+        self.ids(&mut |field, id| {
+            if field.own {
+                if !seen.insert(id) {
+                    twice.insert(id);
+                }
+                if is_lane_kind(field.kind) {
+                    lanes.push(id);
+                }
+            }
+        });
+        let shared = lanes.iter().any(|id| twice.contains(id));
+        let fits = !shared && self.all_parts().all(|p| p.clips.iter().all(|c| p.on_its_lane(c)) && !p.has_empty_lane());
         if fits {
             return std::borrow::Cow::Borrowed(self);
         }
