@@ -290,6 +290,7 @@ impl Session {
             origin: None,
             link: None,
             stack: Default::default(),
+            take: None,
         });
         let id = glued.id;
         self.doc.edit(|p| {

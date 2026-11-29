@@ -145,6 +145,7 @@ pub(crate) fn block_sound(clip: &Clip) -> Option<Clip> {
         origin: None,
         link: None,
         stack: Default::default(),
+        take: clip.take,
     })
 }
 

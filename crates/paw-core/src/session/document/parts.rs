@@ -13,7 +13,7 @@ use super::values::{Given, Lazy, NoTable, finite, patch, view};
 use crate::attr_map::AttrMap;
 use crate::model::kinds::{KindId, PartFamily};
 use crate::model::{
-    AutoMode, Clips, DeviceInst, Id, InputChannels, MASTER_ID, MidiInput, MidiOutput, NestId, OutForm, Part,
+    AutoMode, ClipLane, Clips, DeviceInst, Id, InputChannels, MASTER_ID, MidiInput, MidiOutput, NestId, OutForm, Part,
     Project, Send, Target,
 };
 
@@ -69,6 +69,9 @@ view! {
         sends: &'a [Send],
         devices: DeviceIds<'a>,
         clips: ClipIds<'a>,
+        /// The rows of the part that hold its clips, one clip kind each,
+        /// with their takes.
+        clip_lanes: &'a [Arc<ClipLane>],
         color: Option<&'a str>,
         #[schemars(extend("x-teal" = "Meta"))]
         meta: &'a Map<String, Value>,
@@ -168,6 +171,7 @@ impl<'a> PartView<'a> {
             sends: &t.sends,
             devices: DeviceIds(&t.devices),
             clips: ClipIds(&t.clips),
+            clip_lanes: &t.clip_lanes,
             color: t.color.as_deref(),
             meta: &t.meta,
             index: Lazy::new((p, t.id), |(p, id)| p.parts.iter().position(|x| x.id == *id).map(|i| i + 1)),

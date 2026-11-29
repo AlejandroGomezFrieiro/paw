@@ -726,6 +726,9 @@ pub(crate) struct ClipView<'a> {
     #[schemars(extend("x-teal" = "ClipKind"))]
     kind: &'a str,
     part: Id,
+    /// The take of the part's lane that the clip is on; nil for a cue.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    take: Option<Id>,
     #[schemars(extend("x-teal" = "Meta"))]
     meta: &'a Map<String, Value>,
     #[serde(rename = "loop")]
@@ -826,6 +829,7 @@ fn clip_json<'a>(c: &'a Clip, part: Id, files: &file_check::FileCheck) -> ClipVi
         muted: c.muted,
         kind: c.content.kind(),
         part,
+        take: c.take,
         meta: &c.meta,
         looped: c.looped,
         loop_start: c.loop_start,

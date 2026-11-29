@@ -1077,6 +1077,7 @@ mod tests {
             origin: None,
             link: None,
             stack: Default::default(),
+            take: None,
         }
     }
 }

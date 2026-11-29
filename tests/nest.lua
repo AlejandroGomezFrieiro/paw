@@ -430,6 +430,8 @@ local ID_KEYS = {
   sidechain = true,
   device = true,
   vcas = true,
+  active = true,
+  take = true,
 }
 
 --- The project as its file says it, with each id numbered in the order it

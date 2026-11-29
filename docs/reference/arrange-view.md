@@ -239,7 +239,7 @@ The commands work on the clip under the cursor, and each one is one undo step th
 - The label of the clip shows the entries that are on after its name, as in `riff ≡ +3 v-10`. A kind of an extension shows as `?`, and more than three entries show as `ƒ4`. `K` says them, for example `plays with transpose +3, velocity -10`.
 - The piano roll shows the notes of the clip at the pitches they play. See [The piano roll](piano-roll.md#what-the-view-shows).
 - `&`, `y`, `p` and `S` keep the stack in the copy and in each half. `J` keeps the sound of the joined clips, because it moves the notes of a clip with another stack than the first clip by the difference. It refuses a clip whose stack has a kind of an extension, and the message asks you to render that clip first.
-- The stack is in the entry of the clip in `part.json`, as `"modifiers": [{ "kind": "transpose", "params": { "semitones": 3 } }]`. See [Project files](project-files.md#the-project-folder).
+- The stack is in the entry of the clip in the `take.json` of its lane, as `"modifiers": [{ "kind": "transpose", "params": { "semitones": 3 } }]`. See [Project files](project-files.md#the-project-folder).
 
 ## Take lanes
 

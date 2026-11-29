@@ -104,6 +104,9 @@ pub(crate) struct ClipOpts {
     pub modifiers: Stack,
     /// Keep it off the timeline, among the part's cues (`session/cues.rs`).
     pub cue: bool,
+    /// The lane of the part that the clip goes on, on its playing take:
+    /// a lane of the clip's kind. The first lane of its kind when absent.
+    pub lane: Option<Id>,
     /// A clip of a kind that an extension defines: its content (`data` is
     /// required, `length` too; `offset` is in the kind's timeline).
     pub version: Option<u32>,
@@ -165,19 +168,19 @@ impl Document {
         opts.modifiers = self.check_stack(std::mem::take(&mut opts.modifiers))?;
         let id = self.new_id();
         let cue = opts.cue;
+        let lane = opts.lane;
+        if cue && lane.is_some() {
+            bail!("a cue is kept off the timeline, on no lane");
+        }
         self.edit(|p| {
             let t = p
                 .part_mut(part)
                 .with_context(|| format!("no part {part}"))?;
-            let clip = Arc::new(build_clip(
-                id,
-                playing,
-                opts,
-                content,
-                default_name,
-                length,
-                source,
-            ));
+            let take = lane.map(|lane| take_on_lane(t, lane, content.kind())).transpose()?;
+            let clip = Arc::new(Clip {
+                take,
+                ..build_clip(id, playing, opts, content, default_name, length, source)
+            });
             if cue {
                 t.cues.push(clip);
             } else {
@@ -547,6 +550,15 @@ fn check_clip_opts(kind: ClipKind, opts: &ClipOpts, length: f64) -> Result<()> {
     Ok(())
 }
 
+/// The playing take of lane `lane` of part `t`, for a new clip of `kind`.
+fn take_on_lane(t: &crate::model::Part, lane: Id, kind: &str) -> Result<Id> {
+    let lane = t.clip_lane(lane).with_context(|| format!("no lane {lane} on {}", t.name))?;
+    if lane.kind.as_str() != kind {
+        bail!("lane {} holds {} clips, not {kind} clips", lane.name, lane.kind.as_str());
+    }
+    Ok(lane.active)
+}
+
 /// A new clip, from its options and its content.
 fn build_clip(
     id: Id,
@@ -582,6 +594,7 @@ fn build_clip(
         origin: None,
         link: None,
         stack: opts.modifiers,
+        take: None,
     }
 }
 
@@ -823,6 +836,27 @@ mod tests {
         let mut doc = Document::default();
         let part = doc.part_add(PartOpts::default()).unwrap();
         (doc, part)
+    }
+
+    #[test]
+    fn a_new_clip_goes_on_the_lane_of_its_kind_and_a_lane_of_another_kind_is_refused() {
+        let (mut doc, part) = one_part();
+        let notes = doc.clip_add(part, ClipOpts::default(), None, |_| unreachable!()).unwrap();
+        let audio = ClipOpts { file: Some("/sounds/take.wav".into()), ..ClipOpts::default() };
+        let sound = doc.clip_add(part, audio, None, |_| Ok(4.0)).unwrap();
+        let lanes = doc.project.part(part).unwrap().clip_lanes.clone();
+        let kinds: Vec<&str> = lanes.iter().map(|l| l.kind.as_str()).collect();
+        assert_eq!(kinds, ["midi", "audio"]);
+        assert_eq!(doc.project.clip(notes).unwrap().take, Some(lanes[0].active));
+        assert_eq!(doc.project.clip(sound).unwrap().take, Some(lanes[1].active));
+        let on_notes = ClipOpts { lane: Some(lanes[0].id), ..ClipOpts::default() };
+        let again = doc.clip_add(part, on_notes, None, |_| unreachable!()).unwrap();
+        assert_eq!(doc.project.clip(again).unwrap().take, Some(lanes[0].active));
+        let wrong = ClipOpts { file: Some("/sounds/b.wav".into()), lane: Some(lanes[0].id), ..ClipOpts::default() };
+        let err = doc.clip_add(part, wrong, None, |_| Ok(4.0)).unwrap_err().to_string();
+        assert_eq!(err, "lane Notes holds midi clips, not audio clips");
+        let err = doc.clip_add(part, ClipOpts { lane: Some(999), ..ClipOpts::default() }, None, |_| unreachable!());
+        assert_eq!(err.unwrap_err().to_string(), "no lane 999 on Part 1");
     }
 
     #[test]

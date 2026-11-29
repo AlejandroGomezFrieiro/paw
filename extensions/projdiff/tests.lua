@@ -650,9 +650,9 @@ test(
     paw.cmd("Pdiff")
     local view = require("projdiff.view")
     eq(
-      view.title_text:find("saved → now: 1 change", 1, true) ~= nil,
+      view.title_text:find("saved → now: 2 changes", 1, true) ~= nil,
       true,
-      "the edit is seen: " .. tostring(view.title_text)
+      "the edit and the Notes lane that it made are seen: " .. tostring(view.title_text)
     )
     local found
     for _, row in ipairs(view.rows) do
@@ -837,7 +837,7 @@ test(
     eq(since(from)[1] and since(from)[1].text, "git has no merge conflict in song", "no merge yet")
     -- A clip file is not text: git keeps ours in the folder, which opens.
     git("merge -q theirs")
-    has(git("status --porcelain"), "UU song/parts/Lead/clips/riff.midi2", "git stopped on the clip")
+    has(git("status --porcelain"), "UU song/parts/Lead/lanes/Notes/takes/1/riff.midi2", "git stopped on the clip")
     T.keys(":Pmerge<CR>")
     eq(paw.ui.float and paw.ui.float.name, "projmerge", "the conflicts show")
     has(T.screen(), "song: 2 conflicts", "the title")

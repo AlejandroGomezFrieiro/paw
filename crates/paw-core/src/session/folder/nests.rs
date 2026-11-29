@@ -333,7 +333,7 @@ mod tests {
             "nests/Bridge/meta.json",
             "nests/Bridge/master/part.json",
             "nests/Bridge/parts/Keys/part.json",
-            "nests/Bridge/parts/Keys/clips/riff.midi2",
+            "nests/Bridge/parts/Keys/lanes/Notes/takes/1/riff.midi2",
             "nests/Bridge/parts/Strings/part.json",
         ] {
             assert!(dir.join(file).is_file(), "{file} is written");
@@ -355,14 +355,14 @@ mod tests {
         save(&p, &dir);
         assert!(!dir.join("nests/Bridge").exists());
         assert!(dir.join("unused/nests/Bridge/nest.toml").is_file());
-        assert!(dir.join("unused/nests/Bridge/parts/Keys/clips/riff.midi2").is_file());
+        assert!(dir.join("unused/nests/Bridge/parts/Keys/lanes/Notes/takes/1/riff.midi2").is_file());
         assert!(!read(&Home::default(), &dir).expect("read").project.nests.contains_key(&NestId(10)));
         // Another unused nest of the same name keeps the first where it is.
         let mut other = song(40);
         other.part_mut(1).expect("Ballad").clips = Default::default();
         add_nest(&mut other, 40, "Bridge", Vec::new());
         save(&other, &dir);
-        assert!(dir.join("unused/nests/Bridge/parts/Keys/clips/riff.midi2").is_file());
+        assert!(dir.join("unused/nests/Bridge/parts/Keys/lanes/Notes/takes/1/riff.midi2").is_file());
         assert_eq!(id_in(&dir.join("unused/nests/Bridge")), Some(10));
         assert_eq!(id_in(&dir.join("unused/nests/Bridge-2")), Some(40));
         let _ = std::fs::remove_dir_all(&dir);

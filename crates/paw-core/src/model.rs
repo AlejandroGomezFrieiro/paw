@@ -26,6 +26,7 @@ mod clips;
 pub mod chain;
 mod custom;
 pub mod ids;
+mod lanes;
 /// The kinds core lives in `paw-types`, so that the model and other
 /// crates that build for wasm32 share it.
 pub use paw_types::kinds;
@@ -48,6 +49,7 @@ pub(crate) use custom::{
 };
 pub(crate) use nest::{MAX_DEPTH, Nest, NestId, NestMeter, NestPlay, NestTempo, Route, Standalone, check_nest};
 pub(crate) use chain::Chain;
+pub(crate) use lanes::ClipLane;
 pub(crate) use links::Links;
 pub(crate) use notes::Notes;
 pub(crate) use modifiers::{Modifier, Stack};
@@ -171,8 +173,14 @@ pub struct Part {
     /// the mix hold it.
     #[serde(rename = "graph", default, skip_serializing_if = "Option::is_none")]
     pub(crate) chain: Option<Arc<Chain>>,
+    /// The clips of every take of every lane in `clip_lanes`; each names
+    /// its take (`Clip::take`).
     pub clips: Clips,
-    /// At most one lane per target.
+    /// The rows of the part that hold its clips, one clip kind each, in
+    /// order (`model/lanes.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) clip_lanes: Vec<Arc<ClipLane>>,
+    /// The automation lanes: at most one lane per target.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) lanes: Vec<Arc<Lane>>,
     pub color: Option<String>,
@@ -381,6 +389,7 @@ impl Part {
             devices: Vec::new(),
             chain: None,
             clips: Clips::new(),
+            clip_lanes: Vec::new(),
             lanes: Vec::new(),
             color: None,
             meta: Map::new(),
@@ -409,7 +418,7 @@ impl Part {
         fn same_arcs<T>(a: &[Arc<T>], b: &[Arc<T>]) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Arc::ptr_eq(x, y))
         }
-        let checks: [(&'static str, bool); 29] = [
+        let checks: [(&'static str, bool); 30] = [
             ("name", self.name == before.name),
             ("volume", self.volume == before.volume),
             ("pan", self.pan == before.pan),
@@ -421,6 +430,7 @@ impl Part {
             ("devices", same_arcs(&self.devices, &before.devices)),
             ("graph", self.chain == before.chain),
             ("clips", self.clips.same(&before.clips)),
+            ("clip_lanes", same_arcs(&self.clip_lanes, &before.clip_lanes)),
             ("lanes", same_arcs(&self.lanes, &before.lanes)),
             ("color", self.color == before.color),
             ("meta", self.meta == before.meta),
@@ -653,6 +663,10 @@ pub struct Clip {
     /// as two entries.
     #[serde(default, rename = "modifiers", alias = "overrides", skip_serializing_if = "Stack::is_empty")]
     pub stack: Stack,
+    /// The take of the part's lane that the clip is on (`model/lanes.rs`).
+    /// `None` only until the edit that made the clip ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub take: Option<Id>,
 }
 
 /// What an audio clip keeps when the tempo changes. Either way it keeps its
@@ -1616,6 +1630,7 @@ impl Project {
                     .chain(t.clips.iter().map(|c| c.id))
                     .chain(t.cues.iter().map(|c| c.id))
                     .chain(t.lanes.iter().map(|l| l.id))
+                    .chain(t.clip_lanes.iter().flat_map(|l| l.ids()))
                     .chain(t.chain.iter().flat_map(|g| g.root.ids().into_iter().map(ids::NodeId::get)))
             })
             .chain(self.nests.keys().map(|n| n.0))
