@@ -1,6 +1,5 @@
 //! Editing the project: flushing to the engine, undo steps. The edits
 //! themselves are [`Document::edit`](super::Document::edit)'s.
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
 use super::*;
 
@@ -24,33 +23,9 @@ impl Session {
         }
         self.doc.dirty = false;
         // Whatever was added, it has a name before anyone hears it.
-        self.doc.project.name_notes(&self.synced);
-        let mut ctx = SyncCtx {
-            registry: &self.registry,
-            sources: &self.sources,
-            audio: &mut self.audio,
-            live: &mut self.live,
-            sample_rate: self.engine.handle.sample_rate as f32,
-            warnings: &mut self.doc.warnings,
-            offline: false,
-            waker: self.engine.handle.waker(),
-            bell: self.bell.bell(crate::doorbell::Woken::PLUGINS),
-            now: self.now,
-            kinds: &self.doc.split_kinds,
-            modifiers: &self.doc.kinds.modifiers,
-        };
-        let handle = &mut self.engine.handle;
-        let mut send = |msg| handle.send(msg);
+        self.doc.project.name_notes(self.engine.mirror.project());
         let before = self.doc.events.len();
-        sync(
-            &self.synced,
-            &self.doc.project,
-            &mut self.engine.map,
-            &mut ctx,
-            &mut send,
-            &mut self.doc.events,
-        );
-        self.synced = self.doc.project.clone();
+        self.bring_engine(None);
         self.meter_watches_prune();
         self.remember_for_panic();
         self.note_deferred();

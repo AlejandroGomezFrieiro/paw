@@ -413,7 +413,7 @@ impl Session {
             }
         }
         // This is bookkeeping, not an edit: nothing for the engine to do.
-        self.synced = self.doc.project.clone();
+        self.engine.mirror.already_has(&self.doc.project);
     }
 
     /// A plugin's state as it is now, base64 encoded, for making a copy of
@@ -473,7 +473,7 @@ impl Session {
                 }
             }
             if let Some(bytes) = held {
-                self.keep_device_state(id, &BASE64.encode(bytes));
+                self.keep_device_state(id, &BASE64.encode(bytes), |_| true);
             }
         } else if load.factory.is_some() {
             bail!("this device has no presets of its own");
@@ -501,10 +501,7 @@ impl Session {
         })?;
         // Loading the state it gave back into it again would only cost time.
         if already && let Some(device) = self.doc.project.device(id).cloned() {
-            let synced_device = self.synced.device_mut(id);
-            if let Some(synced_device) = synced_device {
-                *synced_device = (*device).clone();
-            }
+            self.engine.mirror.already_has_device(&device);
             self.doc.emit(E::DeviceChanged(Item::on(id, None)));
             self.doc.emit(E::changed());
         }
@@ -531,34 +528,7 @@ impl Session {
         if let Some(part) = without.part_mut(part) {
             part.devices.retain(|d| d.id != id);
         }
-        let mut quiet = Vec::new();
-        {
-            let mut ctx = SyncCtx {
-                registry: &self.registry,
-                sources: &self.sources,
-                audio: &mut self.audio,
-                live: &mut self.live,
-                sample_rate: self.engine.handle.sample_rate as f32,
-                warnings: &mut self.doc.warnings,
-                offline: false,
-                waker: self.engine.handle.waker(),
-                bell: self.bell.bell(crate::doorbell::Woken::PLUGINS),
-                now: self.now,
-                kinds: &self.doc.split_kinds,
-                modifiers: &self.doc.kinds.modifiers,
-            };
-            let handle = &mut self.engine.handle;
-            let mut send = |msg| handle.send(msg);
-            sync(
-                &self.synced,
-                &without,
-                &mut self.engine.map,
-                &mut ctx,
-                &mut send,
-                &mut quiet,
-            );
-        }
-        self.synced = without;
+        self.bring_engine(Some(without));
         self.doc.dirty = true;
         let before = self.doc.events.len();
         self.flush();
@@ -582,7 +552,7 @@ impl Session {
         for (id, live) in &mut self.live {
             // Any device, built in or not, that panicked or put out NaN or
             // infinity: the engine has bypassed or silenced it.
-            if let Some(&slot) = self.engine.map.device_slots().get(id) {
+            if let Some(&slot) = self.engine.mirror.map.device_slots().get(id) {
                 let fault = self
                     .engine.handle
                     .shared
@@ -713,7 +683,7 @@ impl Session {
             self.doc.emit(E::DeviceChanged(Item::on(id, part)));
         }
         // Nothing here needs sending to the engine: the plugin already has it.
-        self.synced = self.doc.project.clone();
+        self.engine.mirror.already_has(&self.doc.project);
         self.doc.emit(E::changed());
     }
 

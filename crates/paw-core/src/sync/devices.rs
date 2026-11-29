@@ -241,13 +241,10 @@ pub(super) fn add_device(device: &DeviceInst, map: &mut Ledger, ctx: &mut SyncCt
 pub(crate) fn install(
     device: &DeviceInst,
     instance: paw_engine::Instance,
-    devices: &HashMap<Id, DeviceSlot>,
+    slot: DeviceSlot,
     ctx: &mut SyncCtx,
     send: &mut dyn FnMut(Msg),
 ) {
-    let Some(&slot) = devices.get(&device.id) else {
-        return;
-    };
     let registry = ctx.registry;
     let fallback = || Fallback {
         params: registry

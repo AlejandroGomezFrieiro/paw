@@ -33,6 +33,7 @@ mod inputs;
 mod items;
 mod latency;
 mod mapper;
+mod mirror;
 mod mix;
 mod modulation;
 mod nests;
@@ -45,6 +46,8 @@ mod slots;
 mod song;
 mod stacks;
 pub(crate) use nests::passes;
+#[cfg(test)]
+mod counts;
 #[cfg(test)]
 mod tests;
 
@@ -62,6 +65,8 @@ pub(crate) use self::automation::is_active;
 pub(crate) use self::modulation::{narrow, source_of};
 pub(crate) use self::devices::{TakesClips, install, is_host};
 pub use self::mapper::Mapper;
+pub use self::mirror::Mirror;
+pub(crate) use self::mirror::{SyncTarget, World};
 pub(crate) use self::stacks::Results;
 pub(crate) use self::mapper::Follow;
 pub use crate::events::ModelEvent;

@@ -6,7 +6,8 @@
 -- A song is a Lua file that builds a project, or a saved project. A song
 -- of the mix (tests/render-gate/songs) gets a folder for its audio files as
 -- its argument. Every render has the same options, so that a hash changes
--- only when the sound changes: 24 bits, no tail, one thread.
+-- only when the sound changes: 24 bits, no tail, one thread. Each song
+-- renders again on 16 threads, and that file must have the same bytes.
 local paw = require("paw")
 local out = ...
 
@@ -30,6 +31,14 @@ end
 local media = out .. "/media"
 paw.api.fs_mkdir(media)
 
+--- The bytes of the file at `path`.
+local function bytes(path)
+  local file = assert(io.open(path, "rb"))
+  local all = file:read("*a")
+  file:close()
+  return all
+end
+
 for _, song in ipairs(songs) do
   paw.project.new()
   if song.media then
@@ -41,6 +50,13 @@ for _, song in ipairs(songs) do
   end
   local path = out .. "/" .. song.name .. ".wav"
   local info = paw.render(path, { tail = 0, bits = 24, threads = 1, quiet = true })
+  local many = out .. "/" .. song.name .. "-16-threads.wav"
+  paw.render(many, { tail = 0, bits = 24, threads = 16, quiet = true })
+  if bytes(many) ~= bytes(path) then
+    print(string.format("render-gate: %s: 16 threads give other bytes than one", song.name))
+    paw.api.quit(3)
+  end
+  os.remove(many)
   print(string.format("render-gate: %s: %d frames", song.name, info.frames))
 end
 paw.api.quit(0)

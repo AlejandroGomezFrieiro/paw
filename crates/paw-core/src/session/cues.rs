@@ -79,12 +79,12 @@ impl Session {
             if self.doc.project.part(opts.part).is_none() {
                 bail!("no part {}", opts.part);
             }
-            let Some(slot) = self.engine.map.part_slot(opts.part) else {
+            let Some(slot) = self.engine.mirror.map.part_slot(opts.part) else {
                 continue;
             };
             let target = match (opts.clip, opts.stop, opts.timeline) {
                 (Some(clip), false, false) => {
-                    let row = self.engine.map.cue_row(opts.part, clip).with_context(|| {
+                    let row = self.engine.mirror.map.cue_row(opts.part, clip).with_context(|| {
                         if self.doc.project.find_cue_clip(clip).is_some() {
                             format!("clip {clip} is off the timeline of another part")
                         } else {
@@ -118,7 +118,7 @@ impl Session {
             .doc.project
             .parts
             .iter()
-            .filter_map(|t| self.engine.map.part_slot(t.id))
+            .filter_map(|t| self.engine.mirror.map.part_slot(t.id))
             .map(|part| Launch {
                 part,
                 target: Target::Arrangement,
@@ -141,21 +141,21 @@ impl Session {
         let mut out = Vec::new();
         for part in &self.doc.project.parts {
             let Some(state) = self
-                .engine.map
+                .engine.mirror.map
                 .part_slot(part.id)
                 .and_then(|slot| self.engine.handle.shared.launch(slot))
             else {
                 continue;
             };
             let name = |target: Target| match target {
-                Target::Slot(row) => json!(self.engine.map.cue_clip(part.id, row)),
+                Target::Slot(row) => json!(self.engine.mirror.map.cue_clip(part.id, row)),
                 Target::Stop => json!("stop"),
                 Target::Arrangement => json!("timeline"),
             };
             let mut view = json!({ "part": part.id, "since": state.since });
             match state.playing {
                 Target::Slot(row) => {
-                    let id = self.engine.map.cue_clip(part.id, row);
+                    let id = self.engine.mirror.map.cue_clip(part.id, row);
                     view["clip"] = json!(id);
                     view["phase"] = json!(state.phase);
                     if let Some(c) = id.and_then(|id| part.cues.iter().find(|c| c.id == id)) {

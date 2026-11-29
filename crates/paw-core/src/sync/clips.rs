@@ -342,12 +342,15 @@ pub(super) struct SentClip {
     pub pieces: Vec<Arc<[MidiEv]>>,
     /// It has a piece of sound, of its order.
     sounds: bool,
+    /// It was compiled: false for a clip on a take that does not play,
+    /// whose pieces a later sync cannot reuse.
+    compiled: bool,
 }
 
 impl SentClip {
     /// A clip that plays nothing: it is on a take that does not play.
     fn silent(clip: &Arc<Clip>, order: u64) -> Self {
-        Self { clip: clip.clone(), order, pieces: Vec::new(), sounds: false }
+        Self { clip: clip.clone(), order, pieces: Vec::new(), sounds: false, compiled: false }
     }
 
     /// The orders of the pieces the engine has of it: those not empty.
@@ -447,6 +450,7 @@ fn send_pieces(
         order,
         pieces,
         sounds,
+        compiled: true,
     };
     for (k, events) in sent.pieces.iter().enumerate().filter(|(_, e)| !e.is_empty()) {
         let piece = Piece::new(clip.id, order + k as u64, events.clone(), Vec::new());
@@ -491,7 +495,7 @@ pub(super) fn build_clips(
         let mut set = ClipSet::default();
         let mut pieces = Vec::new();
         for clip in part.clips.iter() {
-            let before = cached.clips.get(&clip.id);
+            let before = cached.clips.get(&clip.id).filter(|sent| sent.compiled);
             let sent = if part.plays(clip) {
                 send_pieces(clip, 0, before, tempo, &mut map.compiled, ctx, &mut pieces)
             } else {
@@ -513,7 +517,7 @@ pub(super) fn build_clips(
     let mut pieces = Vec::with_capacity(part.clips.len());
     for (i, clip) in part.clips.iter().enumerate() {
         let order = (i as u64 + 1) * ORDER_GAP;
-        let before = cached.clips.get(&clip.id);
+        let before = cached.clips.get(&clip.id).filter(|sent| sent.compiled);
         let sent = if part.plays(clip) {
             send_pieces(clip, order, before, tempo, &mut map.compiled, ctx, &mut pieces)
         } else {
@@ -582,7 +586,7 @@ pub(super) fn edit_pieces(
     let mut sent = Vec::with_capacity(new.len());
     for (k, clip) in part.clips.range(new).enumerate() {
         let order = low + (k as u64 + 1) * step;
-        let before = gone.get(&clip.id);
+        let before = gone.get(&clip.id).filter(|sent| sent.compiled);
         sent.push(if part.plays(clip) {
             send_pieces(clip, order, before, tempo, &mut map.compiled, ctx, &mut edit.add)
         } else {

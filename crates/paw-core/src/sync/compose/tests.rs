@@ -203,3 +203,60 @@ fn a_side_chain_and_a_further_output_are_edges_of_the_strips_of_their_devices() 
     assert!(edges.contains(&Edge::Out { from: head(2), device: NodeId::new(20), pair: 2, to: head(3) }), "{edges:?}");
     assert_eq!(agrees(&p, &graph), Ok(()));
 }
+
+/// The composed graph as text, one line for each node of the order, edge
+/// and fader: a head is named by its part, another node by its id.
+fn graph_text(graph: &ProjectGraph) -> String {
+    use std::fmt::Write as _;
+    let name = |node: NodeId| match graph.part_of(node).and_then(|id| graph.part(id)) {
+        Some(part) if graph.head_of(part.id) == Some(node) => part.name.clone(),
+        _ => format!("#{}", node.get() & 0xfff),
+    };
+    let mut out = String::from("order\n");
+    for node in graph.order().iter() {
+        let _ = writeln!(out, "  {}", name(*node));
+    }
+    out.push_str("edges\n");
+    for edge in graph.edges().iter() {
+        let _ = match edge {
+            Edge::Output { from, to } => writeln!(out, "  {} -> {}", name(*from), to.map_or("nowhere".into(), name)),
+            Edge::Send { from, to, level_db, pre, .. } => {
+                writeln!(out, "  {} -> {} send {level_db} dB{}", name(*from), name(*to), if *pre { " pre" } else { "" })
+            }
+            Edge::Key { from, device, to, pre } => {
+                writeln!(out, "  {} -> {} key of device {}{}", name(*from), name(*to), device.get(), if *pre { " pre" } else { "" })
+            }
+            Edge::Out { from, device, pair, to } => {
+                writeln!(out, "  {} -> {} pair {pair} of device {}", name(*from), name(*to), device.get())
+            }
+        };
+    }
+    out.push_str("faders\n");
+    for (node, mix) in graph.mix().iter() {
+        let flags = [(mix.mute, " mute"), (mix.quiet, " quiet")].iter().filter(|(on, _)| *on).map(|(_, f)| *f).collect::<String>();
+        let _ = writeln!(out, "  {} {} dB pan {}{flags}", name(*node), mix.gain_db, mix.pan);
+    }
+    out
+}
+
+#[test]
+fn a_song_with_a_group_a_vca_a_return_a_key_and_a_solo_composes_the_graph_of_the_snapshot() {
+    let device = |id: Id, change: &dyn Fn(&mut DeviceInst)| {
+        let mut d: DeviceInst =
+            serde_json::from_value(json!({ "id": id, "kind": "compressor", "bypass": false, "params": {} })).unwrap();
+        change(&mut d);
+        Arc::new(d)
+    };
+    let p = project(vec![
+        Part { meta: meta(json!({ "group_head": true })), volume: -2.0, ..part(1, "Drums") },
+        Part { parent: Some(1), output: Some(1), devices: vec![device(10, &|d| { d.outputs.insert(2, 3); })], ..part(2, "Kit") },
+        Part { parent: Some(1), output: Some(1), meta: meta(json!({ "vcas": [9] })), ..part(3, "Toms") },
+        Part { sends: vec![Send { target: 5, level: -12.0, pre: true }], meta: meta(json!({ "vcas": [9] })), volume: -1.0, ..part(4, "Bass") },
+        part(5, "Reverb"),
+        Part { devices: vec![device(20, &|d| d.sidechain = Some(2))], solo: true, ..part(6, "Pad") },
+        Part { meta: meta(json!({ "vca": true })), volume: -6.0, mute: false, ..part(9, "Low") },
+    ]);
+    let graph = compose(&p, None);
+    assert_eq!(agrees(&p, &graph), Ok(()));
+    insta::assert_snapshot!(graph_text(&graph));
+}

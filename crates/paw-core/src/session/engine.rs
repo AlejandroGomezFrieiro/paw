@@ -10,7 +10,8 @@ use std::collections::HashSet;
 /// started with.
 pub(super) struct EngineLink {
     pub handle: EngineHandle,
-    pub map: Mapper,
+    /// The project as the engine plays it, and the slots of its things.
+    pub mirror: Mirror,
     pub stream: Stream,
     /// Threads to process parts on, or 0 for as many as the machine has cores.
     pub threads: usize,
@@ -26,6 +27,83 @@ pub(super) struct EngineLink {
     /// The part whose costly meters each watcher watches, by the name of
     /// the watcher (`paw.api.meter_watch_set`).
     pub watches: HashMap<String, Id>,
+}
+
+/// The parts of the session that a sync of the live engine reads and
+/// writes, borrowed at once.
+struct Split<'s> {
+    world: World<'s>,
+    live: &'s mut LiveDevices,
+    engine: &'s mut EngineLink,
+    project: &'s Project,
+    events: &'s mut Vec<ModelEvent>,
+}
+
+impl Session {
+    fn split(&mut self) -> Split<'_> {
+        let world = World {
+            registry: &self.registry,
+            sources: &self.sources,
+            audio: &mut self.audio,
+            warnings: &mut self.doc.warnings,
+            now: self.now,
+            kinds: &self.doc.split_kinds,
+            modifiers: &self.doc.kinds.modifiers,
+        };
+        Split { world, live: &mut self.live, engine: &mut self.engine, project: &self.doc.project, events: &mut self.doc.events }
+    }
+
+    /// The live engine as a sync sees it.
+    #[expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
+    pub(super) fn live_target(&self) -> SyncTarget {
+        SyncTarget {
+            sample_rate: self.engine.handle.sample_rate as f32,
+            offline: false,
+            waker: self.engine.handle.waker(),
+            bell: self.bell.bell(crate::doorbell::Woken::PLUGINS),
+        }
+    }
+
+    /// The context of a sync into another engine than the live one, whose
+    /// live devices are `live`: an offline render, or a device made apart.
+    pub(super) fn sync_ctx<'a>(&'a mut self, live: Option<&'a mut LiveDevices>, target: SyncTarget) -> SyncCtx<'a> {
+        let Split { world, live: own, .. } = self.split();
+        SyncCtx::new(world, live.unwrap_or(own), target)
+    }
+
+    /// Bring the live engine to the project. With `via`, bring it to
+    /// `via` instead, a project that the engine plays behind the project's
+    /// back: the events of that sync go nowhere.
+    pub(super) fn bring_engine(&mut self, via: Option<Project>) {
+        let target = self.live_target();
+        let Split { world, live, engine, project, events } = self.split();
+        let mut quiet = Vec::new();
+        let (to, events) = match via {
+            Some(via) => (via, &mut quiet),
+            None => (project.clone(), events),
+        };
+        let mut ctx = SyncCtx::new(world, live, target);
+        let EngineLink { handle, mirror, .. } = engine;
+        mirror.bring(to, &mut ctx, &mut |msg| handle.send(msg), events);
+    }
+
+    /// Put `state` into device `id` of each copy of the project that the
+    /// session holds: the project, the undo step it is in and the engine's
+    /// copy, so that no step is made and nothing is loaded into the plugin
+    /// again. Only the copies where `ours` holds for the device change.
+    pub(super) fn keep_device_state(&mut self, id: Id, state: &str, ours: impl Fn(&DeviceInst) -> bool) {
+        let keep = |device: &mut DeviceInst| {
+            if ours(device) {
+                device.state = Some(state.to_string());
+            }
+        };
+        for copy in [&mut self.doc.project, &mut self.doc.undo.checkpoint] {
+            if let Some(device) = copy.device_mut(id) {
+                keep(device);
+            }
+        }
+        self.engine.mirror.edit_device(id, keep);
+    }
 }
 
 /// How late the engine's sound is, in seconds: the delay of the devices
@@ -171,7 +249,7 @@ impl Session {
 
     fn measure_if_watched(&mut self, part: Id) {
         let on = self.engine.watches.values().any(|p| *p == part);
-        self.engine.map.measure_loudness(part, on);
+        self.engine.mirror.map.measure_loudness(part, on);
     }
 
     /// End the watches of the parts that the project no longer has: a
@@ -188,7 +266,7 @@ impl Session {
     /// no such owner.
     pub(crate) fn chain_meters(&self, owner: OwnerRef) -> Option<ChainMeters> {
         let part = self.doc.project.owner(owner)?;
-        let (map, shared) = (&self.engine.map, &self.engine.handle.shared);
+        let (map, shared) = (&self.engine.mirror.map, &self.engine.handle.shared);
         let mut peaks = HashMap::new();
         let mut time = HashMap::new();
         let mut loudness = HashMap::new();
@@ -261,7 +339,7 @@ impl Session {
         } else {
             f64::from(if info.buffer_size > 0 { info.buffer_size } else { shared.period() }) / rate
         };
-        Delays { devices: f64::from(self.engine.map.latency()) / rate, output, input: f64::from(shared.input_latency()) }
+        Delays { devices: f64::from(self.engine.mirror.map.latency()) / rate, output, input: f64::from(shared.input_latency()) }
     }
 
     /// The engine as `paw.api.engine_get` gives it: typed, so that Lua gets
@@ -495,7 +573,7 @@ impl Session {
         let shared = &self.engine.handle.shared;
         match device {
             None => Some(shared.processed()),
-            Some(id) => self.engine.map.device_slots().get(&id).map(|&slot| shared.device_processed(slot)),
+            Some(id) => self.engine.mirror.map.device_slots().get(&id).map(|&slot| shared.device_processed(slot)),
         }
     }
 
@@ -513,8 +591,8 @@ impl Session {
             Some(_) if part == MASTER_ID || self.doc.project.part(part).is_none() => {
                 bail!("no part {part} to hold");
             }
-            Some(file) => self.engine.map.held_files.insert(part, file),
-            None => self.engine.map.held_files.remove(&part),
+            Some(file) => self.engine.mirror.map.held_files.insert(part, file),
+            None => self.engine.mirror.map.held_files.remove(&part),
         };
         self.doc.dirty = true;
         self.flush();
@@ -523,7 +601,7 @@ impl Session {
 
     /// The parts held by [`hold`](Self::hold).
     pub(crate) fn held(&self) -> Vec<Id> {
-        let mut out: Vec<Id> = self.engine.map.held_files.keys().copied().collect();
+        let mut out: Vec<Id> = self.engine.mirror.map.held_files.keys().copied().collect();
         out.sort_unstable();
         out
     }
@@ -531,21 +609,21 @@ impl Session {
     /// The part that plays MIDI input while no part is armed, as if it
     /// were monitored, or none. The project does not change.
     pub(crate) fn set_follow(&mut self, part: Option<Id>) {
-        self.set_follows(Follow { selected: part, ..self.engine.map.follow });
+        self.set_follows(Follow { selected: part, ..self.engine.mirror.map.follow });
     }
 
     /// The part that plays MIDI input as if it were monitored, also while
     /// another part is armed, in place of [`set_follow`](Self::set_follow)'s
     /// part; or none. The project does not change.
     pub(crate) fn set_follow_always(&mut self, part: Option<Id>) {
-        self.set_follows(Follow { always: part, ..self.engine.map.follow });
+        self.set_follows(Follow { always: part, ..self.engine.mirror.map.follow });
     }
 
     fn set_follows(&mut self, follow: Follow) {
-        if self.engine.map.follow == follow {
+        if self.engine.mirror.map.follow == follow {
             return;
         }
-        self.engine.map.follow = follow;
+        self.engine.mirror.map.follow = follow;
         self.doc.dirty = true;
         self.flush();
     }
@@ -554,7 +632,7 @@ impl Session {
     /// (as a solo would, without the project's solos changing), or every
     /// part again with `None`.
     pub(crate) fn set_audible(&mut self, parts: Option<Vec<Id>>) {
-        self.engine.map.audible = parts.map(|ids| ids.into_iter().collect());
+        self.engine.mirror.map.audible = parts.map(|ids| ids.into_iter().collect());
         self.doc.dirty = true;
         self.flush();
     }
@@ -576,17 +654,8 @@ impl Session {
         self.send_settings();
         self.live.clear();
         self.play.seeks = 0;
-        let held = std::mem::take(&mut self.engine.map.held_files);
-        let audible = self.engine.map.audible.take();
-        let follow = self.engine.map.follow;
-        let measured = std::mem::take(&mut self.engine.map.measured);
-        self.engine.map = Mapper::new();
-        self.engine.map.follow = follow;
-        self.engine.map.measured = measured;
-        self.engine.map.set_defer(self.loads.on);
-        (self.engine.map.held_files, self.engine.map.audible) = (held, audible);
+        self.engine.mirror.restart(self.loads.on);
         self.loads.devices.clear();
-        self.synced = Project::default();
         self.doc.dirty = true;
         self.doc.warnings.extend(self.engine.stream.info.warning.clone());
         self.connect_midi();

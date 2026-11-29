@@ -690,9 +690,9 @@ impl Session {
         }
         let map = self.doc.project.tempo_map().clone();
         let sources = &self.sources;
-        super::editing::build_again(&mut self.synced, |c| {
+        self.engine.mirror.forget(|synced| super::editing::build_again(synced, |c| {
             Key::of(c, rate, &map, sources).is_some_and(|k| finished.contains(&k) || hashed.contains(&k.file))
-        });
+        }));
         self.doc.dirty = true;
         self.flush();
         news
@@ -732,8 +732,10 @@ impl Session {
         if files.is_empty() {
             return false;
         }
-        super::editing::build_again(&mut self.synced, |c| sound_file(c).is_some_and(|f| files.contains(&f)));
-        build_frozen_again(&mut self.synced, |part| crate::freeze::frozen_file(part).is_some_and(|f| files.contains(&f)));
+        self.engine.mirror.forget(|synced| {
+            super::editing::build_again(synced, |c| sound_file(c).is_some_and(|f| files.contains(&f)));
+            build_frozen_again(synced, |part| crate::freeze::frozen_file(part).is_some_and(|f| files.contains(&f)));
+        });
         self.doc.dirty = true;
         self.flush();
         true

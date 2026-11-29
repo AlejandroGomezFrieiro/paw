@@ -172,12 +172,12 @@ impl Session {
     /// While the song plays, give each device the main-thread part of the
     /// state its lane is at, when that changes. Called from `idle`.
     pub(super) fn play_states(&mut self) {
-        if self.engine.map.state_main().is_empty() || !self.play.playing {
+        if self.engine.mirror.map.state_main().is_empty() || !self.play.playing {
             return;
         }
         let beat = self.position();
         let mut todo = Vec::new();
-        for lane in main_lanes(&self.doc.project, &self.engine.map) {
+        for lane in main_lanes(&self.doc.project, &self.engine.mirror.map) {
             let Some(index) = index_at(lane.lane, beat) else {
                 continue;
             };
@@ -199,7 +199,7 @@ impl Session {
             };
             match give(live, &state) {
                 Ok(params) => {
-                    if let Some(&slot) = self.engine.map.device_slots().get(&device) {
+                    if let Some(&slot) = self.engine.mirror.map.device_slots().get(&device) {
                         for (param, value) in params {
                             self.engine.handle.send(Msg::SetParam {
                                 device: slot,

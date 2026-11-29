@@ -14,8 +14,8 @@ use anyhow::{Result, bail};
 use paw_engine::{Engine, EngineHandle, Msg, PartSlot};
 
 use super::{RenderOpts, Session};
-use crate::model::{Id, MASTER_ID, Project};
-use crate::sync::{LiveDevices, Mapper, SyncCtx, sync};
+use crate::model::{Id, MASTER_ID};
+use crate::sync::{LiveDevices, Mirror, SyncTarget};
 
 pub(crate) struct Offline {
     pub engine: Engine,
@@ -66,7 +66,7 @@ impl Session {
         engine.set_sleep(self.sleep());
         engine.set_offline(true);
         let mut live = LiveDevices::new();
-        let mut map = Mapper::rendering(&self.engine.map);
+        let mut mirror = Mirror::rendering(&self.engine.mirror);
         let waker = handle.waker();
         {
             let mut send = |msg| {
@@ -81,30 +81,12 @@ impl Session {
                 num: project.sig_num,
                 den: project.sig_den,
             });
-            let mut ctx = SyncCtx {
-                registry: &self.registry,
-                sources: &self.sources,
-                audio: &mut self.audio,
-                live: &mut live,
-                sample_rate: sample_rate as f32,
-                warnings: &mut self.doc.warnings,
-                offline: true,
-                waker,
-                bell: paw_engine::Bell::none(),
-                now: self.now,
-                kinds: &self.doc.split_kinds,
-                modifiers: &self.doc.kinds.modifiers,
-            };
-            sync(
-                &Project::default(),
-                &project,
-                &mut map,
-                &mut ctx,
-                &mut send,
-                &mut Vec::new(),
-            );
+            let target = SyncTarget { sample_rate: sample_rate as f32, offline: true, waker, bell: paw_engine::Bell::none() };
+            let mut ctx = self.sync_ctx(Some(&mut live), target);
+            mirror.bring(project.clone(), &mut ctx, &mut send, &mut Vec::new());
         }
-        let unchanged = self.unchanged(&project, &map);
+        let map = &mirror.map;
+        let unchanged = self.unchanged(&project, map);
         self.doc.warnings.extend(unchanged);
         super::settle_plugins(&mut engine, &live);
         handle.send_while(Msg::Seek(opts.start), &mut engine);

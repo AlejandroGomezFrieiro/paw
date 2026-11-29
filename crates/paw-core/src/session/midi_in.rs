@@ -391,7 +391,7 @@ impl Session {
     pub(crate) fn live(&mut self, part: Id, event: EventKind) -> Result<()> {
         self.flush();
         let slot = self
-            .engine.map
+            .engine.mirror.map
             .part_slot(part)
             .with_context(|| format!("no part {part}"))?;
         self.engine.handle.send(Msg::Live { part: slot, event });
@@ -437,7 +437,7 @@ impl Session {
 
     /// Post-fader peak level of a part as linear `(left, right)`.
     pub(crate) fn meter(&self, part: Id) -> (f32, f32) {
-        self.engine.map
+        self.engine.mirror.map
             .part_slot(part)
             .map(|slot| self.engine.handle.shared.meter(slot))
             .unwrap_or((0.0, 0.0))
