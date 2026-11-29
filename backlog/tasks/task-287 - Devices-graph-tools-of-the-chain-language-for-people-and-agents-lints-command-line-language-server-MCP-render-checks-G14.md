@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-29T22:56:00Z'
+updated_date: '2026-11-29T23:08:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -79,4 +79,6 @@ Reuse from CL2 (05b4a95e), do not write again: chain_syntax::check(doc, schema, 
 2026-11-30 review of the fix round: merge, no hard findings (the silenced-device read runs on the offline render engine only; the default fill keeps unknown and plugin params raw). Before the merge, one small round: the render field invalid becomes silenced (it clashed with the event device.invalid) and also reports devices that panicked.
 
 2026-11-30 last round in: the render field is silenced, a list of device and reason (not_finite or panicked); paw chain test fails on both. Merged in the scratch tree; merge checks run.
+
+2026-11-30 merge check: the new test 'a value at its default ... no undo step' fails every time under the nextest runner of the Lua suite (also on the branch head) and passes under suite.sh; the Rust flake again. Back to the builder to find the cause.
 <!-- SECTION:NOTES:END -->
