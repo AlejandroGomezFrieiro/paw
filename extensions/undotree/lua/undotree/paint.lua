@@ -6,7 +6,7 @@
 local api = paw.api
 local undotree = require("undotree")
 local term = require("undotree.view")
-local canvas = require("paw.canvas")
+local canvas = paw.canvas
 local c = canvas.palette
 
 local NAME = "undotree_paint"

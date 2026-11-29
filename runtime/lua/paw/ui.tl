@@ -283,8 +283,18 @@ local record M
   message: Message
   --- Give a message: the same as `paw.notify` (paw/messages.tl).
   notify: function(text: string, level?: string)
-  --- A function that takes every key while set (prompts).
+  --- A function that takes every key while set (prompts). An extension
+  --- takes the keys with `grab_keys`.
   grabber: function(key: string, pasted?: boolean)
+  --- Take every key, and every pasted text, until `release_keys`. The
+  --- extension that calls owns the grabber: its unload releases it, and the
+  --- grabber that it took over from comes back. A second call by the same
+  --- extension replaces its grabber.
+  grab_keys: function(grabber: function(key: string, pasted?: boolean))
+  --- Give the keys back: the grabber that the calling extension took goes,
+  --- and the one it took over from comes back. Does nothing when the
+  --- calling extension holds no grabber.
+  release_keys: function()
   --- The floating view, if one is open.
   float: contracts.Float
   --- The float that `paw.ui.hover` shows next to the cursor, if one is
@@ -369,6 +379,33 @@ M.views = registry.new("views", "views", {
   label = function(name: string, view: View): string return not view.buftype and name or nil end,
   changed = function() api.ui_redraw() end,
 })
+
+local grabbers: registry.Registry<function(key: string, pasted?: boolean)> = registry.new("key grabbers", "key grabbers", {
+  changed = function(_: string, grabber: function(key: string, pasted?: boolean), old: function(key: string, pasted?: boolean))
+    if (grabber ~= nil and old == nil) or M.grabber == old then
+      M.grabber = grabber
+    end
+  end,
+})
+
+--- Take every key and every pasted text until `release_keys`: `grabber(key,
+--- pasted)` gets each one. The extension that calls owns the grabber, and
+--- its unload gives the keys back. A grabber that another extension held
+--- before comes back then. A second call by the same extension replaces its
+--- grabber.
+function M.grab_keys(grabber: function(key: string, pasted?: boolean))
+  grabbers:put("keys", grabber)
+end
+
+--- Give the keys back that the calling extension took with `grab_keys`. The
+--- grabber that it took over from comes back. Does nothing when the calling
+--- extension holds no grabber.
+function M.release_keys()
+  if grabbers:owner("keys") == registry.owner() then
+    grabbers:remove("keys")
+  end
+end
+
 M.stamp_misses = {}
 M.desktop_focus = events.event("ui.focus")
 M.messages = messages.list
@@ -1888,9 +1925,10 @@ local function clear_later(ms: number)
   end, ms)
 end
 
--- A message that came (paw/messages.tl) goes on the command line, until
--- `paw.opt.message_time` passed. A graphical frontend shows `M.message`
--- as the command line does.
+--- @internal
+--- A message that came (paw/messages.tl) goes on the command line, until
+--- `paw.opt.message_time` passed. A graphical frontend shows `M.message`
+--- as the command line does.
 messages.show = function(message: Message)
   M.message = message
   if not clearing then clear_later(opt.message_time) end
@@ -1954,6 +1992,16 @@ function M.input(opts: InputOptions, on_submit: function(text: string))
     open: function(opts: InputOptions, on_submit: function(text: string))
   end
   (require as function(string): Cmdline)("paw.views.cmdline").open(opts, on_submit)
+end
+
+--- The prompt that is open (`paw.ui.input`, or the command line), for a
+--- view that draws its own: what it asks, the text before and after the
+--- caret, its candidates and its preview. Nil when no prompt is open.
+function M.prompt(): contracts.PromptState
+  local record Cmdline
+    state: function(): contracts.PromptState
+  end
+  return (require as function(string): Cmdline)("paw.views.cmdline").state()
 end
 
 M.redraw = api.ui_redraw

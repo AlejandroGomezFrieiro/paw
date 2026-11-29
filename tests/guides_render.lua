@@ -41,14 +41,14 @@ test("guide: export a song as WAV, FLAC or MP3", function()
   paw.project.save(d .. "/song")
   keys(":export<CR>")
   rendered(d .. "/song/renders/song.wav")
-  eq(paw.render_tags().title, nil, "no tags set")
+  eq(paw.render.tags().title, nil, "no tags set")
   keys(":export " .. d .. "/mix.flac<CR>")
   rendered(d .. "/mix.flac")
   -- A name alone goes into the folder renders of the project.
   keys(":export guide-export-test.wav<CR>")
   rendered(d .. "/song/renders/guide-export-test.wav")
   keys(':export.tags artist=Ana album="First one" year=2026<CR>')
-  eq(paw.render_tags().artist .. "/" .. paw.render_tags().album, "Ana/First one", ":export.tags sets the tags")
+  eq(paw.render.tags().artist .. "/" .. paw.render.tags().album, "Ana/First one", ":export.tags sets the tags")
   local mp3
   for _, f in ipairs(api.render_formats()) do
     if f.name == "MP3" then mp3 = f.available end

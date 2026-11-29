@@ -373,7 +373,7 @@ amap("<localleader>Sc", "section.copy", "Insert a copy of a section before this 
 
 -- On the theme's palette: a section is a quiet pill, the one at the cursor
 -- lit in the colour of focus.
-local palette = require("paw.theme").palette
+local palette = paw.theme.palette
 paw.ui.hl("Section", { fg = palette.fg, bg = palette.raise })
 paw.ui.hl("SectionCurrent", { fg = palette.bg, bg = palette.accent, bold = true })
 paw.ui.hl("SectionEdge", { fg = palette.faint })

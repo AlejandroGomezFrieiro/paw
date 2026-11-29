@@ -54,9 +54,11 @@ local function text(m: model.Model): string
     out[#out + 1] = line
   end
   for _, mod in ipairs(m.modules) do
-    add("---@class " .. mod.name)
-    add(mod.name .. " = {}")
-    add("")
+    if not mod.internal then
+      add("---@class " .. mod.name)
+      add(mod.name .. " = {}")
+      add("")
+    end
   end
   add("---@class paw.api")
   add("paw.api = {}")
@@ -64,22 +66,24 @@ local function text(m: model.Model): string
   add("paw.api.version = " .. string.format("%q", m.kernel.version))
   add("")
   for _, f in ipairs(m.functions) do
-    if f.alias_of then
-      add(f.name .. " = " .. f.alias_of)
-    else
-      for _, line in ipairs(f.doc or {}) do
-        if not line:match("^@") then
-          add("--- " .. line)
+    if not f.internal then
+      if f.alias_of then
+        add(f.name .. " = " .. f.alias_of)
+      else
+        for _, line in ipairs(f.doc or {}) do
+          if not line:match("^@") then
+            add("--- " .. line)
+          end
         end
-      end
-      for _, p in ipairs(f.params) do
-        if p ~= "..." and not (f.doc and table.concat(f.doc, "\n"):find("@param " .. p .. "%f[^%w_]")) then
-          add("---@param " .. p .. " any")
+        for _, p in ipairs(f.params) do
+          if p ~= "..." and not (f.doc and table.concat(f.doc, "\n"):find("@param " .. p .. "%f[^%w_]")) then
+            add("---@param " .. p .. " any")
+          end
         end
+        add("function " .. call_name(f) .. "(" .. table.concat(f.params, ", ") .. ") end")
       end
-      add("function " .. call_name(f) .. "(" .. table.concat(f.params, ", ") .. ") end")
+      add("")
     end
-    add("")
   end
   for _, name in ipairs(m.kernel.names) do
     local k = m.kernel.functions[name]

@@ -1,3 +1,4 @@
+--- @internal
 -- The audio device going away and coming back, and MIDI ports likewise:
 -- what the session reports (`audio.lost`, `audio.restored`, `midi.lost`,
 -- `midi.returned`), told to the user.

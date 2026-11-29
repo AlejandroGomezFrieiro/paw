@@ -1,3 +1,4 @@
+--- @internal
 -- One graph for the data that paw derives from the project (the design
 -- `derived.md`, part 4): the chord reading first, more consumers later.
 --

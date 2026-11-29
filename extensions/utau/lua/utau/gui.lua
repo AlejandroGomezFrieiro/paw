@@ -25,7 +25,7 @@ local proto = require("utau.proto")
 local audition = require("utau.audition")
 local view = require("utau.editor").editor
 
-local c = require("paw.canvas").palette
+local c = paw.canvas.palette
 local TOOLBAR, RULER, KEYS, PHONEMES, INFO = 38, 24, 64, 30, 26
 local TABS, GRAPH, INSPECTOR = 22, 92, 252
 local STATE_COLOUR = {

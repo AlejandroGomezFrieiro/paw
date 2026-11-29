@@ -326,14 +326,14 @@ test("a render takes a range, a tail, a rate, a channel count and a sample size"
     "loop",
     "an unknown range names the known ones"
   )
-  paw.render_ranges.chorus = function() return 1, 3 end
+  paw.render.ranges.chorus = function() return 1, 3 end
   T.near(
     paw.render(T.scratch .. "/chorus.wav", { range = "chorus", tail = 0 }).seconds,
     1,
     1e-3,
     "a range an extension adds"
   )
-  paw.render_ranges.chorus = nil
+  paw.render.ranges.chorus = nil
 
   info = paw.render(T.scratch .. "/mono.wav", { channels = "mono", bits = 16, rate = 44100, ["end"] = 2, tail = 0 })
   local head = T.read_file(info.path)
@@ -412,7 +412,7 @@ end)
 
 --- Wait for the background render to end, gathering its events.
 local function finish()
-  T.until_(function() return not paw.render_status() end, "the render to end")
+  T.until_(function() return not paw.render.status() end, "the render to end")
 end
 
 test("a render in the background reports progress, can be cancelled, and leaves no partial file", function()
@@ -427,7 +427,7 @@ test("a render in the background reports progress, can be cancelled, and leaves 
   local path = T.scratch .. "/bg-out.wav"
   -- Long, so that there is time to look at it while it runs.
   eq(paw.render(path, { ["end"] = 4000, tail = 0, background = true }), nil, "it returns at once")
-  eq(paw.render_status() ~= nil, true, "and is running")
+  eq(paw.render.status() ~= nil, true, "and is running")
   eq(exists(path), false, "nothing is under the final name while it runs")
   t.volume = -60
   paw.flush()

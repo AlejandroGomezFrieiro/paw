@@ -21,6 +21,8 @@ paw.notes = require("paw.notes")
 -- message.
 local messages = require("paw.messages")
 paw.notify, paw.failure, paw.try = messages.notify, messages.failure, messages.try
+paw.messages = messages
+paw.cmdline = require("paw.cmdline")
 
 local events = require("paw.events")
 paw.on, paw.once, paw.off, paw.emit = events.on, events.once, events.off, events.emit
@@ -84,6 +86,7 @@ require("paw.roles.arrange")
 require("paw.roles.graph")
 require("paw.menu")
 paw.canvas = require("paw.canvas")
+paw.theme = require("paw.theme")
 -- The tabs and windows as panes of a graphical frontend (paw/panes.tl).
 paw.panes = require("paw.panes")
 paw.keymap = require("paw.keymap")
@@ -166,6 +169,7 @@ paw.chords = require("paw.chords")
 paw.snippet = require("paw.snippet")
 -- The window's menus, shown by it and built here (paw/window_menus.tl).
 require("paw.window_menus")
+paw.mouse_menus = require("paw.mouse_menus")
 
 -- JSON, for what extensions keep in files: `paw.json.encode(value, pretty)`
 -- gives text, `paw.json.decode(text)` the value, or nil and the reason.
@@ -253,10 +257,8 @@ function K.startup()
   paw.external = require("paw.external")
   -- Rendering: `paw.render(path, opts)` renders the project to a file, and
   -- the module has the tags and the render that runs in the background
-  -- (paw/render.tl). The other names are older.
+  -- (paw/render.tl).
   paw.render = require("paw.render")
-  paw.render_tags, paw.render_ranges = paw.render.tags, paw.render.ranges
-  paw.render_status, paw.render_cancel = paw.render.status, paw.render.cancel
   -- Freezing parts and blocks of subprojects, and the scope of each
   -- window: a part of the song.
   paw.freeze_block = require("paw.freeze_block")

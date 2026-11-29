@@ -18,6 +18,32 @@ end
 local loaded = package.loaded as {string: any}
 local global = (_G as {string: Table}).paw
 
+--- Whether the head of a module's file (its first block of comment lines)
+--- has the tag `@internal`: the module is for the runtime, and the
+--- reference and the LuaLS file leave it out.
+local function internal_module(name: string): boolean
+  local file = name and source.module_file(name, {".lua", "/init.lua", ".tl", "/init.tl"})
+  for _, line in ipairs(file and source.kept(file) or {}) do
+    if not line:match("^%-%-") then
+      break
+    end
+    if line:match("^%-%-+%s*@internal%s*$") then
+      return true
+    end
+  end
+  return false
+end
+
+--- Whether the `---` comment of a function has the tag `@internal`.
+local function internal_doc(doc: {string}): boolean
+  for _, line in ipairs(doc or {}) do
+    if line:match("^@internal%s*$") then
+      return true
+    end
+  end
+  return false
+end
+
 --- The modules of the runtime as they are reached from `paw`: each a table
 --- that `require("paw...")` gives, by its shortest name, and the classes
 --- (`paw.Part`), sorted by name.
@@ -54,7 +80,12 @@ function lua.modules(): {Module}
     local class = step.depth == 1 and step.name:match("^paw%.%u")
     if not found[step.table] and (name_of[step.table] or class) then
       found[step.table] = true
-      out[#out + 1] = {name = step.name, table = step.table, module = name_of[step.table]}
+      out[#out + 1] = {
+        name = step.name,
+        table = step.table,
+        module = name_of[step.table],
+        internal = internal_module(name_of[step.table]),
+      }
       if step.depth < 3 then
         local keys: {string} = {}
         for k, v in pairs(step.table) do
@@ -139,6 +170,7 @@ function lua.functions(modules: {Module}, kernel: model.Kernel): {Function}
       else
         seen[fn] = full
         entry.doc, entry.path, entry.line = lua.doc_of(fn, k)
+        entry.internal = mod.internal or internal_doc(entry.doc)
         entry.params = params_of(fn)
         -- A method, written with `:`: its `self` is not named.
         if entry.params[1] == "self" and mod.name:match("^paw%.%u") then

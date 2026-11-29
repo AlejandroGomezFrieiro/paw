@@ -107,7 +107,6 @@ paw.scope paw.keymap 1
 paw.scope paw.layout 1
 paw.scope paw.textbuf 1
 paw.scope paw.ui 3
-paw.shada paw.views.cmdline 1
 paw.snippet paw.pick 2
 paw.snippet paw.views.pianoroll 1
 paw.statusline paw.diagnostic 1

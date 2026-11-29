@@ -120,6 +120,7 @@ paw records all that an extension registers while it loads, which includes the f
 - the components and signs of the part column and the components of the bar labels (`paw.partcolumn`, `paw.ruler`), the bands under the ruler of the window (`paw.frontend.bands`), the keys of insert mode in the arrange view (`paw.insert`), and the parts and the keys of paw that it changes with `set`
 - curve providers, address schemes, completion sources, layers, language servers with their subjects and dialects (`paw.lsp.config`, `paw.lsp.subject`, `paw.lsp.adapter`), health checks, hooks (`paw.on`), options, and timers (`paw.every`, `paw.defer`)
 - its directory of devices written in Lua, and the plugin directories that it adds (`paw.plugins.add_dir`)
+- the keys that it takes with `paw.ui.grab_keys`, and the messages that it takes with `paw.messages.push_sink`
 
 paw also records what the extension registers later, from a command, a handler or a timer of its own. An entry belongs to the extension when a function of its files is in the entry, or when its code made the entry, and a key mapped from its code shows this in `map.ext`. A timer that the core starts while an extension loads belongs to the core.
 
@@ -211,6 +212,7 @@ styles:put("swing", { amount = 0.6 })
 - paw removes its hooks and stops its timers first, so that its code does not run while paw removes the rest.
 - paw restores what the extension replaced, which is a key of the core that it mapped again, a command that it defined again, an option of the core with a different default, and a component of the part column or of the bar labels that it changed.
 - Its options go, with their values, and its timers stop.
+- paw gives back the keys and the messages that it took. When another extension held them before, that extension has them again.
 - paw no longer offers its devices in Lua and the plugins in its directories, and a script with the same name in another place takes their place.
 - paw forgets its modules, so when it loads again, it runs from the start.
 - paw sends `ext.unloading` and `ext.unloaded`.
@@ -522,5 +524,23 @@ The flake makes a package of each extension, which holds
 [The Lua API](api.md) lists every public function of the `paw` modules and of `paw.api`, with the comment from the source. It is a page of `:help` (`:help paw.ext.unload`).
 
 `tools/apidoc.lua` makes it (`paw --clean --no-plugins -l tools/apidoc.lua`), and it also writes `runtime/types/paw.lua`, a meta file for LuaLS. If you point the `workspace.library` of LuaLS at `runtime/types`, editors complete `paw.*` in a configuration or an extension. A test fails when a public function has no `---` comment, or when either file is not current.
+
+### The public surface
+
+A module whose source file starts with the doc tag `@internal` is for the runtime, and so is a function whose doc comment has the tag. `tools/apidoc.lua` leaves them out of [the Lua API](api.md) and out of `runtime/types/paw.lua`, and the API lock does not cover them. They stay in the declarations that the runtime uses. No bundled extension requires an internal module, and a test checks this. An extension that needs something from an internal module needs a public form first. The following forms exist for what extensions used to take from internal modules.
+
+| Name | Effect |
+| --- | --- |
+| `paw.cmdline.ran(line)` | records a command line that the extension ran for the user. `@:` runs it again, and it goes in the history of `:` |
+| `paw.cmdline.history` | the history of each prompt. `remember(name, line)` adds a line, `lines(name)` gives the list of one prompt, `all()` gives every list, and `set(name, lines)` replaces a list |
+| `paw.ui.input(opts, on_submit)` and `paw.ui.prompt()` | `input` opens a prompt on the command line. `prompt` gives the state of the prompt that is open (the text before and after the caret, the candidates and the preview) for a view that draws its own, or nil when no prompt is open |
+| `paw.ui.grab_keys(fn)` and `paw.ui.release_keys()` | take every key and every pasted text, and give them back. The extension that takes them owns them. A second extension that takes them goes over the first, and the first has them again when the second releases them or unloads |
+| `paw.messages.push_sink(fn)` and `paw.messages.pop_sink()` | take the messages of `paw.notify`. `fn(text, level)` gets each message, and paw does not keep, log or show it. The extension that pushes a sink owns it, and its unload pops it |
+| `paw.render.tags`, `paw.render.ranges`, `paw.render.status` and `paw.render.cancel` | the tags of rendered files, the named ranges, the render that runs and its cancel. They are in `paw.render` only |
+| `paw.theme.palette` and `paw.canvas.palette` | the colors of the terminal and of the window |
+| `paw.curves.editor.open(uri, opts)` | opens the curve editor |
+| `paw.mouse_menus` | the entries of the context menus of the terminal, for `paw.ui.menu` |
+
+`paw.api`, the functions of the kernel, is public for extensions, and the shapes of its data are the contract of the API lock.
 
 Every event is in [Events](events.md).

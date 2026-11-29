@@ -507,8 +507,7 @@ function M.popover(opts)
       paw.audition.revert()
       local name = ({ default = "art.default", pen = "art.pen", mod = "art.mod" })[mode] or "art"
       local line = (mode == "mod" and range or (not mode and range or "")) .. name .. " " .. word_of(it)
-      paw.state.last_cmdline = line
-      require("paw.views.cmdline").remember("cmdline", line)
+      paw.cmdline.ran(line)
       local ok, err = pcall(paw.commands.exec, line)
       if not ok then paw.notify(tostring(err), "error") end
       if entering and keymap.mode ~= "i" then keymap.set_mode("i") end

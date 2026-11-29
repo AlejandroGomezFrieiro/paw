@@ -14,6 +14,7 @@ local record Lua51
   xpcall: function<A, R>(function(...: A): (R...), function(string): (string), ...: A): boolean, R...
 end
 local lua51 = _G as Lua51
+local registry = require("paw.registry")
 
 local record M
   --- A message: its text, its level ("info", "warn" or "error") and when
@@ -29,8 +30,46 @@ local record M
   --- Shows a message that came. paw/ui.tl sets it. Nil until then, so a
   --- message before the screen is only kept and logged.
   show: function(message: Message)
+  --- Take the messages: while the sink is the last one pushed, `notify`
+  --- gives each message to `sink(text, level)` and does nothing else with
+  --- it, so the message is not kept, logged or shown. The extension that
+  --- calls owns the sink: its unload pops it. A second push by the same
+  --- extension replaces its sink.
+  push_sink: function(sink: function(text: string, level: string))
+  --- Take the sink of the calling extension off: the sink below it
+  --- takes the messages again, or `notify` keeps them. Does nothing when
+  --- the calling extension holds no sink.
+  pop_sink: function()
 end
 M.list = {}
+
+local current: function(text: string, level: string)
+
+local sinks: registry.Registry<function(text: string, level: string)> = registry.new(
+  "message sinks",
+  "message sinks",
+  {
+    changed = function(_: string, sink: function(text: string, level: string)) current = sink end,
+  }
+)
+
+--- Take the messages of `paw.notify`. While the sink is the last one
+--- pushed, each message goes to `sink(text, level)`, and paw does not keep,
+--- log or show it. The extension that calls owns the sink, and its unload
+--- takes the sink off. A second push by the same extension replaces its
+--- sink.
+function M.push_sink(sink: function(text: string, level: string))
+  sinks:put("messages", sink)
+end
+
+--- Take the sink of the calling extension off. The sink that it took over
+--- from hears the messages again, or paw keeps them. Does nothing when the
+--- calling extension has no sink.
+function M.pop_sink()
+  if sinks:owner("messages") == registry.owner() then
+    sinks:remove("messages")
+  end
+end
 
 -- The most messages that `M.list` keeps.
 local KEEP = 500
@@ -44,6 +83,10 @@ function M.notify(text: string, level?: string)
   -- What the kernel refused, as it said it, without the prefix its errors
   -- carry through Lua.
   text, level = (tostring(text):gsub("runtime error: ", "")), level or "info"
+  if current then
+    current(text, level)
+    return
+  end
   local message: M.Message = {text = text, level = level, time = api.now()}
   M.list[#M.list + 1] = message
   if #M.list > KEEP then

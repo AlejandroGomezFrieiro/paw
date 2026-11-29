@@ -381,8 +381,8 @@ it).
 :export.tags genre=           " an empty value takes one out
 ```
 
-- In Lua, `paw.render_tags()` gives the table, and
-  `paw.render_tags({ artist = "Ana" })` sets those fields and keeps the
+- In Lua, `paw.render.tags()` gives the table, and
+  `paw.render.tags({ artist = "Ana" })` sets those fields and keeps the
   others.
 - `:export` accepts the same words (`:export mix.mp3 artist=Bo`), and
   `paw.render` accepts a `tags` table, for that file only, and either one
@@ -558,9 +558,9 @@ Each point holds all the points before it.
 | Function | Result |
 | --- | --- |
 | `paw.render(path, opts)` | Render a file with the options above. |
-| `paw.render_status()` | The render that runs: `{ path, fraction, seconds, cancelling, stage, queued }`. |
-| `paw.render_cancel()` | Stop it. |
-| `paw.render_ranges.chorus = function() return 32, 48 end` | Add a named range. |
+| `paw.render.status()` | The render that runs: `{ path, fraction, seconds, cancelling, stage, queued }`. |
+| `paw.render.cancel()` | Stop it. |
+| `paw.render.ranges.chorus = function() return 32, 48 end` | Add a named range. |
 
 The graphical window finds the render in `paw.frontend.state().modal.render`.
 

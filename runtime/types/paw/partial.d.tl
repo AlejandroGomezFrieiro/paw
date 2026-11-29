@@ -55,8 +55,6 @@ local record partial
       notify: function(text: string, level?: string)
       off: function(id: integer)
       part_kinds: PartKinds
-      render_cancel: function(): boolean
-      render_tags: function(set?: types.RenderTags): types.RenderTags
       wait: function(ms: number)
    end
 end

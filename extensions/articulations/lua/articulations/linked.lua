@@ -136,7 +136,7 @@ function M.open(id)
     )
   end
   local beat = roll:clip() and (c.start + roll:beat()) or paw.cursor.beat
-  return require("paw.views.curve").open(M.uri(c.id, entry), { beat = beat })
+  return paw.curves.editor.open(M.uri(c.id, entry), { beat = beat })
 end
 
 paw.command("art.lane", function(ctx)

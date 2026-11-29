@@ -48,9 +48,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.part(which)`: A part by id, or by name.
 - `paw.parts()`: Every part, in order, as `paw.Part` objects (the master is `paw.master`).
 - `paw.redo`: the same as `paw.api.redo`.
-- `paw.render_cancel()`: Stop the render in the background, and the renders that wait after it. paw does not write its file. Returns true if a render ran.
-- `paw.render_status()`: The render in the background: `{ path, fraction, seconds, cancelling, stage, queued }`, or nil. `stage` is "rendering", or "encoding" when ffmpeg makes a lossy file from the render. Then `fraction` tells how far the encoding is.
-- `paw.render_tags(set)`: What the project's rendered files are tagged with (`project.meta.tags`): `paw.render_tags()` gives `{ title, artist, album, track, year, genre, comment, cover }` as far as set; `paw.render_tags({ artist = "Me" })` sets those fields and keeps the others, an empty string takes one out. A relative `cover` is from the project's directory.
 - `paw.restore_clip(snap, part)`: Add a clip from a snapshot to a part.
 - `paw.restore_device(snap, part, index)`: Add a device from a snapshot to a part, at the end of the chain or at the 1-based `index`.
 - `paw.restore_part(snap, index)`: Make a part from a snapshot, at a 1-based position in the part list.
@@ -441,6 +438,17 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.clip_kinds.spec(name)`: The kind `name` as defined, or nil. `D` is the record of its data.
 - `paw.clip_kinds.split(clip, at)`: What the two halves of a clip of a kind hold when it is split `at` beats after its start, as `paw.api.clip_set_custom` takes it: by the kind's `split`, or (without it, or without the kind) the same data, with the right half starting where the cut is in it. The caller makes the halves.
 - `paw.clip_kinds.trim(clip, from, to)`: What a clip of a kind holds when it is cut to the beats `from` to `to` after its start: by the kind's `trim`, or the same data with its offset moved to `from`. The caller moves the clip's start and length.
+
+## Module paw.cmdline
+
+- `paw.cmdline.ran(line)`: Record a command line that an extension ran for the user, without the command line. `@:` runs the line again, and the line goes in the history of `:`.
+
+## Module paw.cmdline.history
+
+- `paw.cmdline.history.all()`: The lines of every prompt, by the name of the prompt (`cmdline` for `:`, `search` for `/`), oldest line first. The table is live: `paw.shada` reads it, and a prompt that is open holds one of its lists.
+- `paw.cmdline.history.lines(name)`: The lines of one prompt, in a list that stays the same list. A name with no lines has an empty list.
+- `paw.cmdline.history.remember(name, line)`: Add a line to the history of a prompt, as if the user typed it there. An empty line, and the line that the history ends with, are not added.
+- `paw.cmdline.history.set(name, lines)`: Replace the lines of the history of a prompt.
 
 ## Module paw.command
 
@@ -1580,6 +1588,14 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.media.reverse(clip)`: Play an audio clip backwards: a `reverse` in its edit list, which leaves its file as it is (a second reverse takes it away). Returns `{ edits }`.
 - `paw.media.search(dir)`: Find in a directory tree each file that paw cannot find. One undo step. Returns `{ found, missing }`.
 
+## Module paw.messages
+
+- `paw.messages.failure`: the same as `paw.failure`.
+- `paw.messages.notify`: the same as `paw.notify`.
+- `paw.messages.pop_sink()`: Take the sink of the calling extension off. The sink that it took over from hears the messages again, or paw keeps them. Does nothing when the calling extension has no sink.
+- `paw.messages.push_sink(sink)`: Take the messages of `paw.notify`. While the sink is the last one pushed, each message goes to `sink(text, level)`, and paw does not keep, log or show it. The extension that calls owns the sink, and its unload takes the sink off. A second push by the same extension replaces its sink.
+- `paw.messages.try`: the same as `paw.try`.
+
 ## Module paw.meta
 
 - `paw.meta.define(key, spec)`: Declare the key `key` of `meta` (`paw.kinds.define("meta", key, spec)`). `spec.title` says what it holds, and `spec.version` (1 if not given) is the version of its data.
@@ -1615,16 +1631,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.midifile.read(path)`: Read a MIDI file from disk: as `parse`, or nil and a reason.
 - `paw.midifile.skipped_text(file)`: What was left out of a file, as one line, or nil.
 - `paw.midifile.write_clip()`: Write the clip open alone back to its file. Returns its path.
-
-## Module paw.mixer_rows
-
-- `paw.mixer_rows.current()`: The row under the cursor, and the part it is on.
-- `paw.mixer_rows.describe_row(id, row)`: What a row is called and holds, for the title bar and `K`.
-- `paw.mixer_rows.device()`: The insert under the cursor, for `ge`.
-- `paw.mixer_rows.rows(id)`: The rows of a part's strip, top to bottom: { key, kind, index }.
-- `paw.mixer_rows.to(i)`: Put the cursor on row `i` (1 for the top) of the cursor part's strip.
-- `paw.mixer_rows.to_kind(dir, n)`: Go to the first row of the next (`dir` 1) or previous kind.
-- `paw.mixer_rows.to_kind_end(n)`: Move the mixer's cursor to the last row of its kind (or `n` kinds on).
 
 ## Module paw.modifiers
 
@@ -1672,6 +1678,24 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.mouse.to_surface(target, event)`: `paw.ui.mouse` calls this for the view that gets an event. Over the pixels that the view shows (`buf:surface`), the event goes to the `pointer` function of the view, in pixels of its drawing. A window gives it the same way (`paw.canvas`). Where the terminal reports the pointer in pixels, the position is exact. In other terminals, it is the middle of the cell. `kind` is "down", "up", "move" (with a button held), "hover", "double" (after the second press) or "wheel" (`dx`, `dy`). The modifiers are `ctrl`, `shift` and `alt`. `col` and `row` are the screen cell under the pointer, where a menu opens. A drag and its release go to the surface of the press, at any pointer position. True when the event went there.
 - `paw.mouse.to_view(view, event)`: Give an event in the cells of a view to the view, for a view drawn in a separate window (`paw.canvas.pointer`). A gesture in progress gets it first, as in the terminal.
 - `paw.mouse.wheel(event)`: A wheel event as a step: 1 down or right, -1 up or left. The second value tells if it goes to the side.
+
+## Module paw.mouse_menus
+
+- `paw.mouse_menus.clip(id, beat)`: A clip, clicked at `beat`.
+- `paw.mouse_menus.lane(lane)`: An automation lane shown as a row.
+- `paw.mouse_menus.lens(location)`: What the diagnostics and language servers have for a location (paw/address.tl): its fixes and the servers' actions, and what they say about it. Empty when nothing is said of it and no server is running.
+- `paw.mouse_menus.marker(m)`: A marker or region in the band under the ruler.
+- `paw.mouse_menus.note(clip, place)`: A note with something to fix, by its place: the fixes the diagnostics offer (each a workspace edit, one undo step), what the servers say and can do about the note, and taking the note away.
+- `paw.mouse_menus.param(device, key)`: A device's parameter: automating it, and its curve.
+- `paw.mouse_menus.part(id)`: A part's header (or its mixer strip).
+- `paw.mouse_menus.roll(clip)`: Empty grid in the piano roll, for `clip`.
+- `paw.mouse_menus.selection()`: A stretch of time selected on the timeline.
+- `paw.mouse_menus.strip(clip, kind, number)`: The controller strip under the piano roll, showing `kind` (and `number`).
+- `paw.mouse_menus.takes(part)`: A part's take lanes.
+- `paw.mouse_menus.tempo_lane()`: The tempo lane under the ruler.
+- `paw.mouse_menus.tempo_mark(kind, beat)`: A tempo (`kind` "tempo") or signature change flagged on the ruler.
+- `paw.mouse_menus.timeline(part, beat)`: An empty stretch of the timeline, on `part` at `beat`: the cursor is put there first, as the window does.
+- `paw.mouse_menus.warp(id, index)`: A warp marker of an audio clip, the marker at `index`.
 
 ## Module paw.music
 
@@ -1890,13 +1914,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.plugins.note_names(device)`: What a device calls its keys, by pitch: a plugin that implements CLAP's `note-name` (a drum kit's drums, a sampler's keyswitches), or a built-in device of `M.builtin_names` (the `drums` kit). Empty for the rest. Asked again after `M.names_ttl`.
 - `paw.plugins.remove_dir(dir)`: Stop to find plugins in `dir`, and stop to offer the devices found there. The devices that exist continue to work.
 
-## Module paw.profile
-
-- `paw.profile.entries(report)`: The functions of a report as entries of the quickfix list: the share of the samples, the name, the file and the line.
-- `paw.profile.running()`: Whether `jit.profile` runs, and the samples it took so far.
-- `paw.profile.start(file)`: Start `jit.profile`, which takes a sample of the Lua code each millisecond. With `file`, `stop` writes the folded stacks there. Fails when it runs already.
-- `paw.profile.stop()`: Stop `jit.profile`. Returns the samples, the seconds and the functions that took the most time. Writes the folded stacks to the file that `start` was given. Fails when it does not run.
-
 ## Module paw.qf
 
 - `paw.qf.cdo(line, opts)`: Run a command line on each entry of the current list of a stack (`:cdo`), all as one undo step. For each entry, the cursor goes to the entry first. The command gets the address as `ctx.target`, and the whole location as `ctx.location`. With `per_part`, it runs one time for each part of the entries (`:cfdo`). Returns how many times it ran.
@@ -1966,10 +1983,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.recent.reopen_last()`: At the start, with no project named: open the newest one when `paw.opt.reopen_last` asks for it. A project that will not open is a message, not the end of the program.
 - `paw.recent.use(file)`: Keep the list in `file`, and remember projects for all start options, for tests. `use()` sets all back to the old values.
 
-## Module paw.reconnect
-
-- `paw.reconnect.reconnect()`: Try to open again the device that went away. Returns true if it is open.
-
 ## Module paw.regex
 
 - `paw.regex.compile(text, opts)`: Compile an expression so that it is ready to match. If it is not correct, raise an error that tells the problem. `opts.case` true matches case, and false ignores case. By default, an expression in lowercase ignores case.
@@ -1996,12 +2009,12 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.render
 
-- `paw.render.cancel`: the same as `paw.render_cancel`.
+- `paw.render.cancel()`: Stop the render in the background, and the renders that wait after it. paw does not write its file. Returns true if a render ran.
 - `paw.render.default_path()`: The file a render writes when no file is named: the project's name, in `renders_dir()`.
 - `paw.render.render(path, opts)`: Render the project to a file: WAV or FLAC, or MP3, Ogg Vorbis or Opus when ffmpeg is installed (`paw.opt.ffmpeg` says where it is, if not on the PATH), by the file's extension. A lossy file is rendered to a temporary WAV, which ffmpeg then encodes. `opts` (all optional):
 
   ```lua
-  range       "song" (the default), "loop", "selection", or a name in `paw.render_ranges`
+  range       "song" (the default), "loop", "selection", or a name in `paw.render.ranges`
   start, end  beats, instead of a range (`end` defaults to the end of the last clip)
   tail        seconds after the end, for reverbs and delays to ring out (1)
   sample_rate (or rate) Hz; the engine's by default
@@ -2012,7 +2025,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   quality     for MP3, Ogg Vorbis and Opus: "low", "medium", "high" (the
               default) or "best"; `bitrate` (kbit/s) instead of it for a number
   tags        { title, artist, album, track, year, genre, comment, cover } written into
-              the file, over the project's own (`paw.render_tags`); `cover` is a PNG or
+              the file, over the project's own (`paw.render.tags`); `cover` is a PNG or
               JPEG file (a WAV holds no cover); the title of a lossy file is the project's name by default
   normalize   bring the loudest sample to this level in dB, such as -1
   loudness    bring the integrated loudness to this level in LUFS, such as -14;
@@ -2048,8 +2061,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
   paw emits `render.before` first. Its handlers run before the render starts, so an extension that makes audio of its own can complete it. paw refuses a file that it cannot write before it renders. When a render fails or stops, no file has the name that you gave.
 - `paw.render.renders_dir()`: The folder that renders go to when no place is named: `renders/` in the project's folder, apart from the files of the project; the folder of a project kept in one file; nil before the first save.
-- `paw.render.status`: the same as `paw.render_status`.
-- `paw.render.tags`: the same as `paw.render_tags`.
+- `paw.render.status()`: The render in the background: `{ path, fraction, seconds, cancelling, stage, queued }`, or nil. `stage` is "rendering", or "encoding" when ffmpeg makes a lossy file from the render. Then `fraction` tells how far the encoding is.
+- `paw.render.tags(set)`: What the project's rendered files are tagged with (`project.meta.tags`): `paw.render.tags()` gives `{ title, artist, album, track, year, genre, comment, cover }` as far as set; `paw.render.tags({ artist = "Me" })` sets those fields and keeps the others, an empty string takes one out. A relative `cover` is from the project's directory.
 
 ## Module paw.roles
 
@@ -2278,12 +2291,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.seats.open(id, why)`: Give connection `id` its own seat, for a reason (`terminal`, `window`). The seat stays while a reason stays.
 - `paw.seats.within(id, fn, ...)`: Run `fn` in seat `id` (in the seat of the instance, if that seat closed), then return to the current seat.
 
-## Module paw.shada
-
-- `paw.shada.read()`: Read what is kept: yours, and the current project's.
-- `paw.shada.use(file)`: Keep the files in `file` (and the project files where they always are), and keep for all start options, for tests. `use()` sets all back.
-- `paw.shada.write()`: Write what is kept: yours, and the current project's.
-
 ## Module paw.slices
 
 - `paw.slices.job(name)`: The job `name` while it runs, or nil.
@@ -2509,6 +2516,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.textbuf.width(s)`: How many characters a string has (UTF-8).
 - `paw.textbuf.write(buf, force)`: `:w` in a text buffer: the plan, to confirm. With `force`, also when the project changed after paw read the buffer.
 
+## Module paw.theme
+
+- `paw.theme.build()`: The highlight groups made from the palette as it is now.
+
 ## Module paw.timegrid
 
 - `paw.timegrid.beat(tick)`: Ticks as a beat, for the API and the kernel.
@@ -2523,13 +2534,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.timegrid.step(which, at)`: The step of the window's grid in beats, for code that needs a number: a number setting as it is, a note value's step, else the width of the cell at beat `at` (the start when not given). `which` is "note" for the note editors' grid.
 - `paw.timegrid.tick(beat)`: A beat as ticks: the nearest tick. The one place where a beat from the API, the kernel or the pointer becomes a tick.
 - `paw.timegrid.window(opts)`: The grid of the window with the keys: its setting (`paw.opt.grid`, or `paw.opt.note_grid` with `opts.note`), the meter of its time, the swing (`paw.opt.swing`), its closed folds and its scope (not with `opts.bare`), and the tempo map for a grid of frames or seconds.
-
-## Module paw.timers
-
-- `paw.timers.cancel`: the same as `paw.cancel`.
-- `paw.timers.defer`: the same as `paw.defer`.
-- `paw.timers.every`: the same as `paw.every`.
-- `paw.timers.wait`: the same as `paw.api.wait`.
 
 ## Module paw.ui
 
@@ -2558,6 +2562,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.ui.focus_next(step)`: Focus the next (or with -1 the previous) window that takes the keyboard.
 - `paw.ui.frame_ms()`: How many milliseconds at least go between two frames while something moves: 1000 / `paw.opt.fps`, as the option is now.
 - `paw.ui.go(location)`: Go to a location in the view that shows it best, and focus that view. The piano roll shows notes, the inspector shows devices and parameters, and the arrange view shows parts and time.
+- `paw.ui.grab_keys(grabber)`: Take every key and every pasted text until `release_keys`: `grabber(key, pasted)` gets each one. The extension that calls owns the grabber, and its unload gives the keys back. A grabber that another extension held before comes back then. A second call by the same extension replaces its grabber.
 - `paw.ui.hide(name)`: Close the window of a view, in each tab. The view keeps its place for the next time. The last window of a tab does not close: it goes on showing the view, as `Ctrl-w c` leaves it.
 - `paw.ui.hl(name, def)`: Define a highlight group: a table of `fg`, `bg`, `bold`, `dim`, `italic`, `underline`, `reverse`, `strike`, or the name of a group to follow. Colors are `#rrggbb`, or a number for one of the 256 colors of the terminal. On a terminal without 24-bit color, each `#rrggbb` shows as the nearest of the 256.
 - `paw.ui.hover(title, lines)`: Show lines next to the cursor of the focused window, in a small float that leaves the keys where they are: the next key closes it and does what it does. Each line is a string or `{ text = ..., style = ... }`.
@@ -2602,8 +2607,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.ui.paint(view, part, ctx)`: Draw the layers of a part of a view: views call this where the part is drawn.
 - `paw.ui.place(root, x, y, w, h)`: Lay a tree of windows out over a rectangle, as `arrange` lays out a tab's: in whatever unit its sizes are in (a graphical frontend's pixels).
 - `paw.ui.poke(ms)`: Keep the screen animated for some time, for example after paw plays a note.
+- `paw.ui.prompt()`: The prompt that is open (`paw.ui.input`, or the command line), for a view that draws its own: what it asks, the text before and after the caret, its candidates and its preview. Nil when no prompt is open.
 - `paw.ui.recolour()`: Set each group again. Call it after `paw.opt.termcolors` changes.
 - `paw.ui.redraw`: the same as `paw.api.ui_redraw`.
+- `paw.ui.release_keys()`: Give the keys back that the calling extension took with `grab_keys`. The grabber that it took over from comes back. Does nothing when the calling extension holds no grabber.
 - `paw.ui.render(buf)`: Draw the whole screen. Called by the kernel.
 - `paw.ui.render_live(buf)`: Draw the live parts of the screen again, on the frame drawn last. Called by the kernel (`paw.api.ui_redraw_live`). False when the screen must be drawn whole instead.
 - `paw.ui.render_scene(name, w, h, cell, win)`: Draw one view alone as a scene for a graphical frontend (see crates/paw-scene). The scene is `w` by `h` units (fractions are permitted). `cell` is the cell `{ w, h }` of the frontend in pixels, and `win` is the window of the layout that it shows in, if any.
@@ -2681,10 +2688,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.ui.keybar.entries()`: The entries for what has the keyboard now, as `{ shown key, text }`.
 - `paw.ui.keybar.set(view, mode, entries)`: Set the keys shown for a view in a mode ("n", "x", "i"). Nil takes the line away.
 - `paw.ui.keybar.show(lhs)`: A key as a person reads it: `<leader>mm` is `Space mm`, `<C-w>c` is `Ctrl-w c`.
-
-## Module paw.undofile
-
-- `paw.undofile.dir(path)`: The undo folder of the project at `path`, or nil when paw keeps none.
 
 ## Module paw.util
 
