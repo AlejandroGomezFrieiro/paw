@@ -74,8 +74,6 @@ end
 -- Made as it plays ----------------------------------------------------------------
 
 test("a stretched clip is heard at once, while its sound is still being made", function()
-  -- Eight seconds of tone, stretched to sixteen: the bake is held, so the
-  -- length only sets how much the test makes in the end.
   local file = sound_file(16, { { pitch = "A3", start = 0, length = 16 } })
   local t = paw.add_part({ name = "audio" })
   local clip = t:add_clip({ file = file, start = 0 })
