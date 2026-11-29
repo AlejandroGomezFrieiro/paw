@@ -4,7 +4,7 @@ title: Piano roll lane host (PR3)
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T21:22:00Z'
+updated_date: '2026-11-29T21:27:00Z'
 labels:
   - agent:builder
   - ux
@@ -57,4 +57,6 @@ Bundle PR3 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 2026-11-29 review: sent back for one hard finding: with a controller lane in focus the grid gives song beats but the pitch rows give clip beats, so a visual region that crosses into a lane, and < and >, are wrong on a clip that does not start at beat 0. Also: a cheap fix of the speed (keep the clip per edit count), the focused lane always shows, the range in the velocity value, docs and ADR 0069 text. The same builder fixes.
 
 2026-11-29: the fix round is in: every column in the roll is a clip beat, lanes too (tests on a clip at 16.3125); clip_get kept per edit count (Ctrl-w j 214 to 15 ms; l in the velocity lane 24 ms under load, over the 15 ms budget); the focused lane shows; v76-112; ADR 0069 has the window rule. A short opus review runs.
+
+2026-11-29 review of the fix round: merge, no hard findings (the curve editor's origin is 0 outside the roll; the clip cache cannot go stale). Known gap: l in the velocity lane is 24 ms under load with 8 lanes on 10 000 notes, over the 15 ms bench budget, under the 100 ms key rule. Open: gc in a lane (no model of a muted controller); a roll selection does not highlight lane points, and :curve.generate in a lane ignores the region. Merge checks run.
 <!-- SECTION:NOTES:END -->
