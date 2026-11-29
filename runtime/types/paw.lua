@@ -2331,16 +2331,6 @@ function paw.cursor.shift(part, beat) end
 ---@param beat any
 function paw.cursor.snap(beat) end
 
---- `beat` moved by `n` lines of the arrange grid (of a grid of `grid`
---- beats, when given), with the same offset after its line
---- (`paw.timegrid` `steps`). A beat on a line stays on one, a long run of
---- steps gives the exact beat, and a place between two lines (the end of
---- a take) keeps its distance from the line.
----@param beat any
----@param n any
----@param grid any
-function paw.cursor.step(beat, n, grid) end
-
 --- The row that stands for a part at a beat when the cursor moves by
 --- rows: the first row of the closed block fold that holds the part
 --- there, or nil when no closed block holds it. A closed block is one row
@@ -6839,29 +6829,35 @@ function paw.modifiers.velocity(stack, velocity) end
 --- the drag puts it, and the thing keeps its distance after its line.
 ---@param t any
 ---@param dbeat any
-function paw.motion.by(t, dbeat) end
+---@param grid_of any
+function paw.motion.by(t, dbeat, grid_of) end
 
 --- The cell of the cursor, or of tick `t`, from it up to the next line.
 --- On a line, it's a whole cell, and between two lines it's the rest of one.
 ---@param t any
-function paw.motion.cell(t) end
+---@param g any
+function paw.motion.cell(t, g) end
 
 --- Where one edge at tick `t` goes: `count` lines on, as a grid motion.
 ---@param t any
 ---@param dir any
 ---@param count any
-function paw.motion.edge(t, dir, count) end
+---@param g any
+function paw.motion.edge(t, dir, count, g) end
 
 --- The tick of a grid motion (`h`, `l`): `count` lines after the cursor
---- (`dir` 1) or before it (`dir` -1), or after tick `from` when it's given.
+--- (`dir` 1) or before it (`dir` -1), or after tick `from` when it's given,
+--- on the lines of `g` when it's given.
 ---@param dir any
 ---@param count any
 ---@param from any
-function paw.motion.grid(dir, count, from) end
+---@param g any
+function paw.motion.grid(dir, count, from, g) end
 
 --- The line nearest to tick `t`, where `=` puts a thing.
 ---@param t any
-function paw.motion.nearest(t) end
+---@param g any
+function paw.motion.nearest(t, g) end
 
 --- The tick of an object motion (`w`, `b`): the `count`-th tick of `list`
 --- after the cursor (`dir` 1) or before it (`dir` -1), exactly, so it can be
@@ -6875,12 +6871,14 @@ function paw.motion.object(list, dir, count, from) end
 
 --- True when tick `t` (the cursor when it's not given) is between two lines.
 ---@param t any
-function paw.motion.off(t) end
+---@param g any
+function paw.motion.off(t, g) end
 
 --- How many ticks tick `t` (the cursor when it's not given) is after the
 --- line before it. It's 0 on a line.
 ---@param t any
-function paw.motion.offset(t) end
+---@param g any
+function paw.motion.offset(t, g) end
 
 --- The beats that a whole thing at `beat` moves when the pointer drags it
 --- `dbeat` beats. It moves by whole lines and keeps its distance from the
@@ -6889,20 +6887,23 @@ function paw.motion.offset(t) end
 ---@param beat any
 ---@param dbeat any
 ---@param free any
-function paw.motion.pointer_by(beat, dbeat, free) end
+---@param g any
+function paw.motion.pointer_by(beat, dbeat, free, g) end
 
 --- Where an edge that the pointer drags to `beat` goes. It's the nearest
 --- line, or `beat` itself when the option `snap` is off or `free` is true.
 ---@param beat any
 ---@param free any
-function paw.motion.pointer_edge(beat, free) end
+---@param g any
+function paw.motion.pointer_edge(beat, free, g) end
 
 --- Where a press of the pointer at `beat` puts the cursor. It's the line
 --- of the cell under the pointer, or `beat` itself when the option `snap`
 --- is off or `free` is true.
 ---@param beat any
 ---@param free any
-function paw.motion.pointer_press(beat, free) end
+---@param g any
+function paw.motion.pointer_press(beat, free, g) end
 
 --- Where a press of the pointer goes in a cell that shows the beats from
 --- `from` up to `to`. It's the first line in the cell, or the line before
@@ -6910,13 +6911,15 @@ function paw.motion.pointer_press(beat, free) end
 --- in that cell.
 ---@param from any
 ---@param to any
-function paw.motion.press(from, to) end
+---@param grid_of any
+function paw.motion.press(from, to, grid_of) end
 
 --- Where a whole thing at tick `t` goes when it moves `n` lines (back when
 --- `n` is negative). It keeps the same distance after its line.
 ---@param t any
 ---@param n any
-function paw.motion.relative(t, n) end
+---@param g any
+function paw.motion.relative(t, n, g) end
 
 --- The index of the first tick of `list` from tick `t` (the cursor when
 --- it's not given) up to the next line, or nil when there is none. It finds
@@ -6924,7 +6927,8 @@ function paw.motion.relative(t, n) end
 --- points of a lane.
 ---@param list any
 ---@param t any
-function paw.motion.under(list, t) end
+---@param g any
+function paw.motion.under(list, t, g) end
 
 --- Called by `paw.ui.mouse` last: a move over nothing that says what it is
 --- under the pointer clears what the status line said.
@@ -8495,9 +8499,9 @@ function paw.roll_draw.extend(count) end
 --- End the drawing: write it, and forget it. Returns what it did, in words.
 function paw.roll_draw.finish() end
 
---- Move the edge under the cursor `steps` grid steps right, or left with a
---- negative count: at the end, the note grows; at its start, it shrinks.
---- No note grows over the next note of its pitch.
+--- Move the edge under the cursor `steps` lines of the grid right, or
+--- left with a negative count: at the end, the note grows; at its start,
+--- it shrinks. No note grows over the next note of its pitch.
 ---@param steps any
 function paw.roll_draw.grow(steps) end
 
@@ -8547,6 +8551,7 @@ function paw.roll_draw.name(letter) end
 function paw.roll_draw.next(how) end
 
 --- Move the notes being drawn `steps` grid steps later, or earlier: `>` `<`.
+--- They keep their distance from the grid.
 ---@param steps any
 function paw.roll_draw.nudge(steps) end
 

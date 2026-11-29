@@ -573,7 +573,7 @@ function M.context(opts?: ContextOptions): Ctx, string
       clip_id = c.id,
       part = clip:part(),
       part_id = c.part,
-      at = opts.at or (c.start + roll.beat),
+      at = opts.at or (c.start + roll:beat()),
       pitch = roll.pitch,
       start = c.start,
       harmony = harmony,
@@ -858,8 +858,8 @@ function M.active(): Active
   local stale = project_edits("edits") ~= active.edits or not pcall(api.clip_get, active.clip)
   local away = not clip
     or clip.id ~= active.clip
-    or clip.start + roll.beat < active.span.from - 1e-9
-    or clip.start + roll.beat > active.span.to + 1e-9
+    or clip.start + roll:beat() < active.span.from - 1e-9
+    or clip.start + roll:beat() > active.span.to + 1e-9
   if stale or away then
     M.finish()
   end

@@ -9,6 +9,29 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-11-29: the keys of the piano roll on the song's grid
+
+`bench/roll.lua 10000 25`, run through `tests/tools/run.sh --clean
+--no-plugins -l bench/roll.lua 10000 25` (the dev build and the dev
+runtime of the branch). A clip of 10 000 notes, the roll alone at 120 by
+40. Each key is one turn: the key, the sync, the undo step and one frame.
+Processor time of the kernel thread over 25 runs. The machine is shared
+(load average 25 to 35).
+
+| Key | Budget ms | median ms | min | max |
+| --- | --- | --- | --- | --- |
+| `j` | 15 | 4.09 | 1.37 | 8.41 |
+| `l` | 15 | 1.33 | 1.00 | 1.83 |
+| `w` | 15 | 7.01 | 6.23 | 18.83 |
+| `999l` | 15 | 1.09 | 0.91 | 1.94 |
+| `+` then `-` (two edits) | 60 | 14.74 | 11.96 | 29.23 |
+| `x` then `u` (two turns) | 60 | 12.09 | 10.92 | 24.45 |
+| `v62W>` (about 1 000 notes) | 60 | 5.96 | 4.93 | 13.80 |
+
+A first version of `w` that sorted the starts of all notes for each key
+took 48.7 ms (40.9 to 65.6). `w` and `b` now find the next start with a
+binary search in the notes, which are in order.
+
 ## 2026-11-23: extensions that wait for their first use
 
 `bench/extstart.sh 20`: wall time of a start and exit, in the test

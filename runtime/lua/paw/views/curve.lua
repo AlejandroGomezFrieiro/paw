@@ -444,7 +444,7 @@ function M.under_cursor(note)
     local kind, number = shown.kind or "cc", shown.kind and shown.number or 1
     local uri = paw.address.clip(clip.id) .. "/control/" .. kind .. (kind == "cc" and "/" .. number or "")
     if note then
-      local n = roll:note_at(roll.pitch, roll.beat)
+      local n = roll:note_at(roll.pitch, roll:beat())
       if not n then return nil, "no note under the cursor" end
       uri = uri .. "#key=" .. n.pitch
     end
@@ -1238,7 +1238,7 @@ command("curve.open", function(ctx)
   if paw.ui.focused == "pianoroll" then
     local roll = paw.ui.views:get("pianoroll")
     local clip = roll:clip()
-    beat = clip and clip.start + roll.beat
+    beat = clip and clip.start + roll:beat()
   end
   local win, err = M.open(uri, { window = opts.window, here = opts.here, vertical = opts.vertical, beat = beat })
   if not win then return paw.notify(err, "warn") end

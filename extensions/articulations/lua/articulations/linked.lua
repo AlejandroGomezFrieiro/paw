@@ -135,7 +135,7 @@ function M.open(id)
       0
     )
   end
-  local beat = roll:clip() and (c.start + roll.beat) or paw.cursor.beat
+  local beat = roll:clip() and (c.start + roll:beat()) or paw.cursor.beat
   return require("paw.views.curve").open(M.uri(c.id, entry), { beat = beat })
 end
 

@@ -673,7 +673,7 @@ local noteobj = require("paw.note_objects")
 local function here()
   if not roll:clip() then return end
   local notes = roll:ordered()
-  local _, place, portion = roll:note_at(roll.pitch, roll.beat)
+  local _, place, portion = roll:note_at(roll.pitch, roll:beat())
   if place then
     for _, n in ipairs(notes) do
       if n.clip == portion.id and n.place == place then return notes, n end
@@ -681,26 +681,29 @@ local function here()
   end
   return notes
 end
-local function move(dbeat, dpitch)
-  return function(ctx)
-    local n = ctx.count or 1
-    roll:move(dbeat * n * paw.timegrid.step("note"), dpitch * n)
-  end
+--- A grid motion of the roll: `h` `l` go to the lines of the song's grid
+--- (paw/motion.tl, rule 1).
+local function move_time(dir)
+  return function(ctx) roll:move_time(dir, ctx.count or 1) end
 end
-pmap("h", move(-1, 0), "Left one step", motion)
-pmap("l", move(1, 0), "Right one step", motion)
-pmap("j", move(0, -1), "Down a semitone", linewise)
-pmap("k", move(0, 1), "Up a semitone", linewise)
-pmap("<Left>", move(-1, 0), "Left one step", motion)
-pmap("<Right>", move(1, 0), "Right one step", motion)
-pmap("<Down>", move(0, -1), "Down a semitone", linewise)
-pmap("<Up>", move(0, 1), "Up a semitone", linewise)
+--- A move by rows of the roll: `j` `k` keep the time (rule 3).
+local function move_pitch(dpitch)
+  return function(ctx) roll:move_pitch(dpitch * (ctx.count or 1)) end
+end
+pmap("h", move_time(-1), "Left to the grid line before", motion)
+pmap("l", move_time(1), "Right to the next grid line", motion)
+pmap("j", move_pitch(-1), "Down a semitone", linewise)
+pmap("k", move_pitch(1), "Up a semitone", linewise)
+pmap("<Left>", move_time(-1), "Left to the grid line before", motion)
+pmap("<Right>", move_time(1), "Right to the next grid line", motion)
+pmap("<Down>", move_pitch(-1), "Down a semitone", linewise)
+pmap("<Up>", move_pitch(1), "Up a semitone", linewise)
 -- An octave is half a page of pitches: `Ctrl-d` `Ctrl-u`, as in Vim. `K`
 -- describes, as in every view.
-pmap("<C-d>", move(0, -12), "Down an octave", linewise)
-pmap("<C-u>", move(0, 12), "Up an octave", linewise)
-keymap.classic("J", move(0, -12), { view = "pianoroll", desc = "Down an octave", motion = true, linewise = true })
-keymap.classic("K", move(0, 12), { view = "pianoroll", desc = "Up an octave", motion = true, linewise = true })
+pmap("<C-d>", move_pitch(-12), "Down an octave", linewise)
+pmap("<C-u>", move_pitch(12), "Up an octave", linewise)
+keymap.classic("J", move_pitch(-12), { view = "pianoroll", desc = "Down an octave", motion = true, linewise = true })
+keymap.classic("K", move_pitch(12), { view = "pianoroll", desc = "Up an octave", motion = true, linewise = true })
 pmap("w", function(ctx) roll:to_note(1, ctx.count) end, "Next note", motion)
 pmap("b", function(ctx) roll:to_note(-1, ctx.count) end, "Previous note", motion)
 pmap("e", function(ctx) roll:to_note_end(ctx.count) end, "End of this note, or the next", motion)
@@ -714,39 +717,36 @@ pmap("G", function() roll:to_extreme(-1) end, "The lowest note", far_lines)
 pmap("*", function() keymap.search(paw.music.name(roll.pitch), 1) end, "Next note of this pitch", far)
 -- The phrases, as Vim's sentences: `)` the next, `(` the start of this
 -- one or the one before.
+--- Go to the exact start of the `count`-th of `things` after the cursor
+--- (`dir` 1) or before it (-1), each `{ start, pitch }` with its start in
+--- the roll's beats (paw/motion.tl, rule 2). Gives false when there is none.
+local function to_start(things, dir, count)
+  local origin, ticks = roll:origin(), {}
+  for i, thing in ipairs(things) do
+    ticks[i] = origin + paw.timegrid.tick(thing.start)
+  end
+  local to = paw.motion.object(ticks, dir, count, roll.tick)
+  if not to then return false end
+  for i, t in ipairs(ticks) do
+    if t == to then
+      roll:set(things[i].pitch)
+      break
+    end
+  end
+  roll:set_tick(to)
+  return true
+end
 local function to_phrase(dir, count)
   local notes = here()
   if not notes then return end
-  local list = noteobj.phrases(notes, paw.opt.phrase_rest)
-  local pitch, beat = roll.pitch, roll.beat
-  for _ = 1, count or 1 do
-    local found
-    if dir > 0 then
-      for _, p in ipairs(list) do
-        if p.start > beat + 1e-9 then
-          found = p
-          break
-        end
-      end
-    else
-      for i = #list, 1, -1 do
-        if list[i].start < beat - 1e-9 then
-          found = list[i]
-          break
-        end
-      end
-    end
-    if not found then
-      if dir > 0 then
-        beat = select(2, roll:span())
-      else
-        beat = (roll:span())
-      end
-      break
-    end
-    pitch, beat = found.notes[1].pitch, found.start
+  local starts = {}
+  for i, p in ipairs(noteobj.phrases(notes, paw.opt.phrase_rest)) do
+    starts[i] = { start = p.start, pitch = p.notes[1].pitch }
   end
-  roll:set(pitch, beat)
+  if not to_start(starts, dir, count) then
+    local lo, hi = roll:span()
+    roll:set(nil, dir > 0 and hi or lo)
+  end
 end
 -- The chords: `]c` the start of the next place where two or more notes
 -- start together, `[c` of the one before (`ic` is the chord).
@@ -760,29 +760,7 @@ local function to_chord(dir, count)
     local first = not before or math.abs(before.start - n.start) > 1e-9
     if first and after and math.abs(after.start - n.start) < 1e-9 then starts[#starts + 1] = n end
   end
-  local at = roll.beat
-  local found
-  for _ = 1, count or 1 do
-    local step
-    if dir > 0 then
-      for _, n in ipairs(starts) do
-        if n.start > at + 1e-9 then
-          step = n
-          break
-        end
-      end
-    else
-      for i = #starts, 1, -1 do
-        if starts[i].start < at - 1e-9 then
-          step = starts[i]
-          break
-        end
-      end
-    end
-    if not step then break end
-    found, at = step, step.start
-  end
-  if found then roll:set(found.pitch, found.start) end
+  to_start(starts, dir, count)
 end
 pmap("]c", function(ctx) to_chord(1, ctx.count) end, "Next chord", far)
 pmap("[c", function(ctx) to_chord(-1, ctx.count) end, "Previous chord", far)
@@ -846,7 +824,7 @@ for _, lhs in ipairs({ "ic", "ac" }) do
     function(ctx)
       local notes, at = here()
       if not notes then return end
-      local chord = noteobj.chords(notes, at, roll.beat, ctx.count or 1)
+      local chord = noteobj.chords(notes, at, roll:beat(), ctx.count or 1)
       if #chord == 0 then return end
       if lhs == "ic" then return region_of(notes, chord) end
       -- `ac`: the chord as the harmony reads it (a broken chord too): every
@@ -891,7 +869,7 @@ for _, lhs in ipairs({ "ip", "ap" }) do
       local notes = here()
       if not notes then return end
       local list = noteobj.phrases(notes, paw.opt.phrase_rest)
-      local first = noteobj.phrase_at(list, roll.beat)
+      local first = noteobj.phrase_at(list, roll:beat())
       if not first then return end
       local last = math.min(#list, first + (ctx.count or 1) - 1)
       local c0, c1 = list[first].start, list[last].finish
@@ -932,7 +910,7 @@ for _, lhs in ipairs({ "ib", "ab" }) do
   pobject(lhs, function(ctx)
     local clip = roll:clip()
     if not clip then return end
-    local n = paw.time.bar_of(clip.start + roll.beat)
+    local n = paw.time.bar_of(paw.timegrid.beat(roll.tick))
     return stretch(paw.time.bar_start(n) - clip.start, paw.time.bar_start(n + (ctx.count or 1)) - clip.start)
   end, "This bar, or N bars from it")
 end
@@ -942,7 +920,7 @@ for _, lhs in ipairs({ "ir", "ar" }) do
   pobject(lhs, function(ctx)
     local clip = roll:clip()
     if not clip then return end
-    local r = paw.markers.around(clip.start + roll.beat, ctx.count)
+    local r = paw.markers.around(paw.timegrid.beat(roll.tick), ctx.count)
     if not r then return paw.notify("the cursor is in no region", "warn") end
     local c0, c1 = in_scope(r.beat, r.beat + r.length)
     return stretch(c0 - clip.start, c1 - clip.start)
@@ -976,10 +954,22 @@ pop("c", function(clip, region, ctx)
   if region.kind ~= "line" then roll:set(nil, region.c0) end
   keymap.set_mode("i")
 end, "Change: delete and enter notes")
+--- `>` `<`: the notes of a region move `steps` grid steps, and keep their
+--- offsets from the grid (paw/motion.tl, rule 6). The first note goes to
+--- the line `steps` lines after its own, and the others and the cursor
+--- move as far. No note goes before the start of its clip.
 local function shift_notes(clip, region, steps)
-  local by = math.max(steps * paw.timegrid.step("note"), region.kind == "line" and -math.huge or -region.c0)
-  edit.roll.each(clip, region, function(n) n.start = math.max(0, n.start + by) end)
-  if region.kind ~= "line" then roll:set(nil, roll.beat + by) end
+  local first = edit.roll.first(clip, region)
+  if not first then return end
+  local anchor = roll:origin() + paw.timegrid.tick(first)
+  local by = paw.motion.relative(anchor, steps, roll:time_grid()) - anchor
+  if region.kind ~= "line" and first >= 0 then by = math.max(by, -paw.timegrid.tick(first)) end
+  edit.roll.each(
+    clip,
+    region,
+    function(n) n.start = paw.timegrid.beat(math.max(0, paw.timegrid.tick(n.start) + by)) end
+  )
+  if region.kind ~= "line" then roll:set_tick(roll.tick + by) end
 end
 pop(
   ">",
@@ -991,10 +981,18 @@ pop(
   function(clip, region, ctx) shift_notes(clip, region, -(region.visual and ctx.count or 1)) end,
   "Move notes earlier"
 )
+--- `=`: each note's start and end go to the nearest lines of the song's
+--- grid (rule 8). A note keeps one cell at least, and does not go before
+--- the start of its clip.
 pop("=", function(clip, region)
-  local grid = paw.timegrid.step("note")
-  edit.roll.each(clip, region, function(n)
-    n.start, n.length = util.round(n.start, grid), math.max(grid, util.round(n.length, grid))
+  local origin, g = roll:origin(), roll:time_grid()
+  edit.roll.each(clip, region, function(n, offset)
+    local base = origin + paw.timegrid.tick(offset)
+    local start = paw.motion.nearest(base + paw.timegrid.tick(n.start), g)
+    if start < base then start = paw.motion.grid(1, 1, base - 1, g) end
+    local finish = paw.motion.nearest(base + paw.timegrid.tick(n.start + n.length), g)
+    if finish <= start then finish = paw.motion.edge(start, 1, 1, g) end
+    n.start, n.length = paw.timegrid.beat(start - base), paw.timegrid.beat(finish - start)
   end)
 end, "Snap notes to the grid")
 pop("gl", function(_, region)
@@ -1088,33 +1086,51 @@ pmap("C", function() keymap.normal("c$") end, "Change to the end of the clip")
 pmap("Y", function() keymap.normal("y$") end, "Yank to the end of the clip")
 pmap("p", function(ctx) roll:paste(keymap.getreg(ctx.register), false, ctx.count) end, "Paste after the note")
 pmap("P", function(ctx) roll:paste(keymap.getreg(ctx.register), true, ctx.count) end, "Paste at the cursor")
--- A note's length is `Alt-h` `Alt-l`, as a clip's is in the arrange view;
--- `+` `-` are its pitch, its main value.
-local function lengthen()
-  roll:change(function(n) n.length = n.length + paw.timegrid.step("note") end)
+--- The note under the cursor: where it starts and ends, in ticks of the song.
+local function note_ticks()
+  local note = roll:note_at(roll.pitch, roll:beat())
+  if not note then return end
+  local origin = roll:origin()
+  return origin + paw.timegrid.tick(note.start), origin + paw.timegrid.tick(note.start + note.length)
 end
-local function shorten()
-  roll:change(function(n) n.length = math.max(paw.timegrid.step("note"), n.length - paw.timegrid.step("note")) end)
-end
-pmap("<A-l>", lengthen, "Lengthen the note")
-pmap("<A-h>", shorten, "Shorten the note")
-keymap.classic("+", lengthen, { view = "pianoroll", desc = "Lengthen the note" })
-keymap.classic("-", shorten, { view = "pianoroll", desc = "Shorten the note" })
-pmap("L", function()
-  if roll:change(function(n) n.start = n.start + paw.timegrid.step("note") end) then
-    roll:move(paw.timegrid.step("note"), 0)
+--- A note's length is `Alt-h` `Alt-l`, as a clip's is in the arrange view:
+--- its end goes to the lines of the grid (paw/motion.tl, rule 7). `+` `-`
+--- are its pitch, its main value.
+local function resize(dir)
+  return function(ctx)
+    local start, finish = note_ticks()
+    if not start then return end
+    local to = paw.motion.edge(finish, dir, ctx.count or 1, roll:time_grid())
+    if to <= start then return paw.notify("the note is as short as the grid lets it be", "warn") end
+    roll:change(function(n) n.length = paw.timegrid.beat(to - start) end)
   end
-end, "Move the note right")
-pmap("H", function()
-  local step = math.min(paw.timegrid.step("note"), roll.beat)
-  if roll:change(function(n) n.start = math.max(0, n.start - step) end) then roll:move(-step, 0) end
-end, "Move the note left")
+end
+pmap("<A-l>", resize(1), "Lengthen the note to the next grid line")
+pmap("<A-h>", resize(-1), "Shorten the note to the grid line before")
+keymap.classic("+", resize(1), { view = "pianoroll", desc = "Lengthen the note" })
+keymap.classic("-", resize(-1), { view = "pianoroll", desc = "Shorten the note" })
+--- A whole note moves by grid steps and keeps its offset from the grid
+--- (rule 6). The cursor moves with it.
+local function move_note(dir)
+  return function(ctx)
+    local start = note_ticks()
+    if not start then return end
+    local by = paw.motion.relative(start, dir * (ctx.count or 1), roll:time_grid()) - start
+    local moved = roll:change(function(n)
+      by = math.max(by, -paw.timegrid.tick(n.start))
+      n.start = paw.timegrid.beat(paw.timegrid.tick(n.start) + by)
+    end)
+    if moved then roll:set_tick(roll.tick + by) end
+  end
+end
+pmap("L", move_note(1), "Move the note a grid step later")
+pmap("H", move_note(-1), "Move the note a grid step earlier")
 local function transpose(sign)
   return function(ctx)
     local by = sign * (ctx.count or 1)
     local clip, place = chosen()
     if clip then return paw.frontend.act.drag_notes(clip, place, 0, by, false, true) end
-    if roll:change(function(n) n.pitch = util.clamp(n.pitch + by, 0, 127) end) then roll:move(0, by) end
+    if roll:change(function(n) n.pitch = util.clamp(n.pitch + by, 0, 127) end) then roll:move_pitch(by) end
   end
 end
 pmap("+", transpose(1), "Move the note up a semitone", { role = "main+" })
@@ -1133,23 +1149,27 @@ pmap("gh", function() roll:audition() end, "Hear the pitch under the cursor")
 -- active (its notes the ones edited, the old ones behind), and `Tab`
 -- `Shift-Tab` go round them; with no other part shown, `Tab` is the next
 -- view as everywhere.
-pmap("]t", function(ctx) paw.roll_clips.step_part(ctx.count or 1) end, "The next part shown becomes the one edited")
-pmap(
-  "[t",
-  function(ctx) paw.roll_clips.step_part(-(ctx.count or 1)) end,
-  "The part shown before becomes the one edited"
-)
+--- Another part becomes the one edited: a move by rows, so the cursor
+--- keeps its time, or goes back to the time it asked for (rule 3). False
+--- when the roll shows no other part.
+local function step_part(n, wrap)
+  if not paw.roll_clips.step_part(n, wrap) then return false end
+  roll:to_pitch(roll.pitch)
+  return true
+end
+pmap("]t", function(ctx) step_part(ctx.count or 1) end, "The next part shown becomes the one edited")
+pmap("[t", function(ctx) step_part(-(ctx.count or 1)) end, "The part shown before becomes the one edited")
 pmap("<Tab>", function(ctx)
-  if not paw.roll_clips.step_part(ctx.count or 1, true) then paw.cmd("view.next") end
+  if not step_part(ctx.count or 1, true) then paw.cmd("view.next") end
 end, "The next part shown becomes the one edited, round; else the next view")
 pmap("<S-Tab>", function(ctx)
-  if not paw.roll_clips.step_part(-(ctx.count or 1), true) then paw.cmd("view.prev") end
+  if not step_part(-(ctx.count or 1), true) then paw.cmd("view.prev") end
 end, "The part shown before becomes the one edited, round; else the view before")
 local function clip_here()
   -- The clip of the note under the cursor: one edited, or one shown behind.
-  local _, _, portion = roll:note_at(roll.pitch, roll.beat)
+  local _, _, portion = roll:note_at(roll.pitch, roll:beat())
   if portion then return portion.id end
-  local note = paw.roll_clips.context_at(roll.pitch, roll.beat)
+  local note = paw.roll_clips.context_at(roll.pitch, roll:beat())
   if note then return note.clip end
   paw.notify("no note under the cursor", "warn")
 end
@@ -1262,18 +1282,22 @@ end, "Louder", "second+")
 px("[", function(clip, region)
   edit.roll.each(clip, region, function(n) n.velocity = math.max(1, n.velocity - 10) end)
 end, "Softer", "second-")
-local function lengthen_region(clip, region)
-  edit.roll.each(clip, region, function(n) n.length = n.length + paw.timegrid.step("note") end)
+--- The end of each note of a region goes `dir` lines of the grid on
+--- (paw/motion.tl, rule 7). A note keeps its length when its end would go
+--- to its start or before.
+local function resize_region(dir)
+  return function(clip, region, ctx)
+    local origin, g = roll:origin(), roll:time_grid()
+    edit.roll.each(clip, region, function(n, offset)
+      local start = origin + paw.timegrid.tick(offset + n.start)
+      local finish = origin + paw.timegrid.tick(offset + n.start + n.length)
+      local to = paw.motion.edge(finish, dir, ctx.count or 1, g)
+      if to > start then n.length = paw.timegrid.beat(to - start) end
+    end)
+  end
 end
-local function shorten_region(clip, region)
-  edit.roll.each(
-    clip,
-    region,
-    function(n) n.length = math.max(paw.timegrid.step("note"), n.length - paw.timegrid.step("note")) end
-  )
-end
-px("<A-l>", lengthen_region, "Lengthen")
-px("<A-h>", shorten_region, "Shorten")
+px("<A-l>", resize_region(1), "Lengthen")
+px("<A-h>", resize_region(-1), "Shorten")
 px("+", function(clip, region, ctx)
   local by = ctx.count or 1
   edit.roll.each(clip, region, function(n) n.pitch = math.min(127, n.pitch + by) end)
@@ -1282,13 +1306,13 @@ px("-", function(clip, region, ctx)
   local by = ctx.count or 1
   edit.roll.each(clip, region, function(n) n.pitch = math.max(0, n.pitch - by) end)
 end, "Down a semitone")
-for lhs, fn in pairs({ ["+"] = lengthen_region, ["-"] = shorten_region }) do
+for lhs, fn in pairs({ ["+"] = resize_region(1), ["-"] = resize_region(-1) }) do
   keymap.classic(lhs, nil, {
     view = "pianoroll",
     mode = "x",
     desc = lhs == "+" and "Lengthen" or "Shorten",
     operator = function(region)
-      if roll:clip() then fn(editing(), region) end
+      if roll:clip() then fn(editing(), region, {}) end
     end,
   })
 end

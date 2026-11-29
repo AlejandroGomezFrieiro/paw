@@ -55,7 +55,7 @@ pitch. `/d4` finds a pitch by its name, and `n` goes to the next match.]],
       keys = { "w", "w" },
       check = function()
         local roll = paw.ui.views:get("pianoroll")
-        return roll.beat == 2 and roll.pitch == 64
+        return roll:beat() == 2 and roll.pitch == 64
       end,
       done = "The cursor is on E4, which is the third note.",
     },

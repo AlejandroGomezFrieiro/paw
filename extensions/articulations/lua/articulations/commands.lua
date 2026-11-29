@@ -39,7 +39,7 @@ local function places_of(ctx)
     return out
   end
   if paw.ui.focused == "pianoroll" or roll:clip() then
-    local note, place, portion = roll:note_at(roll.pitch, roll.beat)
+    local note, place, portion = roll:note_at(roll.pitch, roll:beat())
     if note then
       local n = portion.clip:notes()[place]
       out[1] = { clip = portion.id, place = place, note = n, part = portion.part }
@@ -802,7 +802,7 @@ keymap.set("<localleader>A", function() M.popover({ mode = "mod" }) end, {
 local function run_region(around)
   local clip = roll:clip()
   if not clip then return end
-  local note, place, portion = roll:note_at(roll.pitch, roll.beat)
+  local note, place, portion = roll:note_at(roll.pitch, roll:beat())
   if not note then return end
   local notes = portion.clip:notes()
   local want = art.attr_of(notes[place])

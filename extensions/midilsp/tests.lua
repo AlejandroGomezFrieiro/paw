@@ -268,9 +268,9 @@ test("midilsp: in the terminal, a parallel fifth is marked, gone to, explained a
   -- ]d goes to its first note, [d comes round to it again.
   roll:set(60, 3)
   paw.keymap.feed("]d")
-  eq(roll.pitch .. " " .. roll.beat, "72 0", "]d: the diagnostic's first note")
+  eq(roll.pitch .. " " .. roll:beat(), "72 0", "]d: the diagnostic's first note")
   paw.keymap.feed("[d")
-  eq(roll.pitch .. " " .. roll.beat, "72 0", "[d: the only one, round again")
+  eq(roll.pitch .. " " .. roll:beat(), "72 0", "[d: the only one, round again")
   -- gK on D5: the diagnostic and what the engine hears there.
   roll:set(74, 1)
   paw.keymap.feed("gK")

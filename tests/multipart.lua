@@ -116,7 +116,7 @@ test("an edit of the roll's own notes keeps the notes behind them, an edit of th
   eq(pitches(rc.context()), "36@2 40@4 43@3 72@0 76@4", "the bass and the pad behind")
   local before = made()
   -- `x` on the E of the chords clip.
-  roll.pitch, roll.beat = 64, 1
+  roll:set(64, 1)
   keys("x")
   paw.flush()
   eq(#s.keys:notes(), 2, "the note is gone")
@@ -247,9 +247,13 @@ test(
     eq(roll.pitch, 36, "G: the lowest of both")
     roll:set(nil, 0)
     keys("ww")
-    eq(roll.pitch .. "@" .. roll.beat, "36@2", "w goes from note to note across the clips, the lowest of a chord first")
+    eq(
+      roll.pitch .. "@" .. roll:beat(),
+      "36@2",
+      "w goes from note to note across the clips, the lowest of a chord first"
+    )
     keys("w")
-    eq(roll.pitch .. "@" .. roll.beat, "43@3", "then the next bass note")
+    eq(roll.pitch .. "@" .. roll:beat(), "43@3", "then the next bass note")
     keys("<CR>")
     eq(melody(s.bass), "36@0+1 40@2+1", "Enter on a bass note removes it from the bass clip")
     keys("u")
@@ -262,13 +266,13 @@ test(
     roll:set(nil, 3)
     rc.activate(s.bass.id)
     eq(
-      rc.active() .. " " .. #rc.ids() .. " " .. roll.beat,
+      rc.active() .. " " .. #rc.ids() .. " " .. roll:beat(),
       s.bass.id .. " 2 1",
       "the bass active: the cursor is one beat into it"
     )
     keys("gn")
     eq(rc.active(), s.keys.id, "gn: the next clip edited is active")
-    eq(roll.beat, 3, "and the cursor where it was")
+    eq(roll:beat(), 3, "and the cursor where it was")
     roll:set(72, 0)
     keys("gE")
     eq(#rc.ids() .. " " .. tostring(rc.editable(s.pad.id)), "3 true", "gE on a context note edits its clip too")

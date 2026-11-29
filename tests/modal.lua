@@ -409,7 +409,7 @@ test("the piano roll has the same grammar for notes", function()
     { "64@0", "<C-v>4kWd", riff("68@0", { "-64 0.5+0.5", "-67 1+1" }), "a block takes the pitches it spans" },
     { "60@0", "Vd", riff("60@0", { "-60 0+0.5", "-60 2+0.5" }), "V and d take whole pitches" },
     { "60@0", "$", riff("60@4"), "$ is the end of the clip" },
-    { "60@0", "=ie", riff("60@0", { "-62 3.1+0.3", "+62 3+0.25" }), "= snaps notes to the grid" },
+    { "60@0", "=ie", riff("60@0", { "-62 3.1+0.3", "+62 3+0.5" }), "= snaps notes to the grid" },
     { "60@0", "yibWP", riff("60@4", bar_later, 8), "a bar pasted at the next bar, in a clip that grew" },
     { "60@0", "ggvee<C-a>", riff("72@0", { "-60 0+0.5", "-64 0.5+0.5", "+61 0+0.5", "+65 0.5+0.5" }), "<C-a>" },
     { "60@0", "/c5<CR>", riff("72@1"), "/ finds a note by its name" },

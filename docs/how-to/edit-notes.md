@@ -17,9 +17,9 @@ keys. All the keys are listed in [The piano roll](../reference/piano-roll.md).
 | To change | Keys |
 | --- | --- |
 | the velocity | `]` louder, `[` softer, by 10 |
-| the length | `<A-l>` longer, `<A-h>` shorter, by one grid step |
+| the length | `<A-l>` longer, `<A-h>` shorter: the end goes to the next line of the grid, or the line before |
 | the pitch | `+` up, `-` down, a semitone. `12+` is an octave |
-| the start | `L` later, `H` earlier, by one grid step |
+| the start | `L` later, `H` earlier, by one grid step, at the same distance from the grid |
 
 `K` describes the note under the cursor, with its pitch, start, length and
 velocity.

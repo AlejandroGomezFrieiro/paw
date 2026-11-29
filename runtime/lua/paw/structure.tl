@@ -249,7 +249,7 @@ local function to_same_note(dir: integer): function(contracts.KeyContext)
       return
     end
     local pitch = roll.pitch
-    local beat = roll.beat
+    local beat = roll:beat()
     local notes = roll:ordered()
     local found: RollClipsModule.Note
     for _ = 1, ctx.count or 1 do

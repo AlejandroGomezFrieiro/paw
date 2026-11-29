@@ -157,18 +157,6 @@ function Axis:half_beat(i: integer): number
   return self:beat_of((i + 0.5) / 2)
 end
 
---- The step of a grid of `grid` beats that cell `x` shows: the first step
---- that starts in it, or, when none does, the step that it is in. A press
---- on a cell so goes to the step drawn there.
-function Axis:step_at(x: integer, grid: number): number
-  local from = self:beat_of(x)
-  local first = math.ceil(from / grid - EDGE) * grid
-  if self:x_of(first) == x then
-    return first
-  end
-  return math.floor(from / grid + EDGE) * grid
-end
-
 --- The folded stretch drawn at column `x`, or nil: its cells start in
 --- the cell of its first beat, as each box does.
 function Axis:fold_at(x: number): Folded

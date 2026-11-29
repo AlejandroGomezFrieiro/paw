@@ -480,13 +480,16 @@ local record contracts
   --- for rows that count upwards. `extent(row, col)` is the end of what
   --- is at a place. `cell(col)` is the end of the cell of the cursor at
   --- `col`: the next line of the grid, which a selection that did not grow
-  --- ends at. `mark` and `jump` keep a place that moves with what is
-  --- there (a mark), and `search(text)` gives the places that match.
+  --- ends at. `offset()` is how many ticks the cursor is after the line
+  --- before it, 0 on a line: the status line shows it. `mark` and `jump`
+  --- keep a place that moves with what is there (a mark), and
+  --- `search(text)` gives the places that match.
   record Grid
     get: function(): number, number
     set: function(row: number, col: number)
     step: function(): number
     cell: function(col: number): number
+    offset: function(): integer
     label: function(): string
     down: integer
     extent: function(row: number, col: number): number
@@ -1001,6 +1004,8 @@ local record contracts
     loop_in: string
     loop_out: string
     clip_start: string
+    --- At the start of a note that starts in the second half of its cell.
+    late_start: string
     --- In the last cell of a block of a subproject, at its right edge.
     clip_end: string
     --- Before the name of a block of a subproject.

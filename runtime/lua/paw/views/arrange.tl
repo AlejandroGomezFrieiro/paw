@@ -2493,6 +2493,7 @@ view.grid = {
   end,
   step = function(): number return timegrid.step() end,
   cell = function(col: number): number local _, to = motion.cell(timegrid.tick(col)); return timegrid.beat(to) end,
+  offset = function(): integer return motion.offset() end,
   label = function(): string return timegrid.label() end,
   -- A mark stays with its part when parts are moved around.
   mark = function(): contracts.GridMark return {part = paw.cursor.part_id(), beat = paw.cursor.beat} end,

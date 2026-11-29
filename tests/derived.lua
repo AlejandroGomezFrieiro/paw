@@ -310,7 +310,7 @@ test("derived: K on a note names its chord, and says the chord is being read aft
     paw.ui.close()
     return text
   end
-  roll.pitch, roll.beat = 60, 0
+  roll:set(60, 0)
   local text = said()
   eq(text:find("the chord here: C", 1, true) ~= nil, true, "K names the chord:\n" .. text)
   -- `x` deletes the E: the chords are read again in slices, after the key.

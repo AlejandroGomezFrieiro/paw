@@ -443,7 +443,8 @@ test("time bound windows scroll and zoom together, led by the one with the keybo
   eq(paw.opt.note_zoom, paw.opt.zoom, "at its zoom")
   keys("<C-w>l")
   screen()
-  roll.beat, roll.scroll = 6, 4
+  roll:set(nil, 6)
+  roll.scroll = 4
   screen()
   eq(arrange.scroll, 12, "led by the roll, the arrange view follows")
   keys(":setlocal notimebind<CR>")

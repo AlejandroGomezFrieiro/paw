@@ -12,6 +12,10 @@
 --   motion.cell(t)                   the cell of the cursor: from it to the next line
 --   motion.under(list, t)            the first thing with no length in that cell (rule 16)
 --
+-- Each function takes the grid of its window last, as `g`: the grid of a
+-- note editor is `timegrid.window({ note = true, bare = true })`. Without
+-- it, the functions use the grid of the arrange view.
+--
 -- Each position is a whole number of ticks (paw/timegrid.tl), and the
 -- lines are those of the window's grid: its setting, meter, swing, folds
 -- and scope. So `h` and `l` stop on the lines that the ruler draws, and an
@@ -32,6 +36,12 @@ local function grid(): timegrid.Grid
   return timegrid.window()
 end
 
+--- The grid of the time views when `g` is not given: the bare one, with no
+--- folds and no scope.
+local function bare(g?: timegrid.Grid): timegrid.Grid
+  return g or timegrid.window({bare = true})
+end
+
 --- `count` lines after tick `from` (`dir` 1), or before it (`dir` -1).
 --- From off the grid, the first step goes to the line next to it in that
 --- direction. It stops at a bound (0, the scope).
@@ -48,9 +58,10 @@ local function lines(g: timegrid.Grid, from: integer, dir: integer, count: integ
 end
 
 --- The tick of a grid motion (`h`, `l`): `count` lines after the cursor
---- (`dir` 1) or before it (`dir` -1), or after tick `from` when it's given.
-function M.grid(dir: integer, count?: integer, from?: integer): integer
-  return lines(grid(), from or cursor.tick, dir, count or 1)
+--- (`dir` 1) or before it (`dir` -1), or after tick `from` when it's given,
+--- on the lines of `g` when it's given.
+function M.grid(dir: integer, count?: integer, from?: integer, g?: timegrid.Grid): integer
+  return lines(g or grid(), from or cursor.tick, dir, count or 1)
 end
 
 --- The tick of an object motion (`w`, `b`): the `count`-th tick of `list`
@@ -92,36 +103,36 @@ end
 
 --- Where a whole thing at tick `t` goes when it moves `n` lines (back when
 --- `n` is negative). It keeps the same distance after its line.
-function M.relative(t: integer, n: integer): integer
-  return grid():steps(t, n)
+function M.relative(t: integer, n: integer, g?: timegrid.Grid): integer
+  return (g or grid()):steps(t, n)
 end
 
 --- The ticks that a whole thing at tick `t` moves when the pointer drags it
 --- `dbeat` beats. The line of the thing goes to the line nearest to where
 --- the drag puts it, and the thing keeps its distance after its line.
-function M.by(t: integer, dbeat: number): integer
-  local g = timegrid.window({bare = true})
+function M.by(t: integer, dbeat: number, grid_of?: timegrid.Grid): integer
+  local g = bare(grid_of)
   local line = g:floor(t)
   local to = g:nearest(math.max(0, line + timegrid.tick(dbeat)))
   return to - line
 end
 
 --- Where one edge at tick `t` goes: `count` lines on, as a grid motion.
-function M.edge(t: integer, dir: integer, count?: integer): integer
-  return lines(timegrid.window({bare = true}), t, dir, count or 1)
+function M.edge(t: integer, dir: integer, count?: integer, g?: timegrid.Grid): integer
+  return lines(bare(g), t, dir, count or 1)
 end
 
 --- The line nearest to tick `t`, where `=` puts a thing.
-function M.nearest(t: integer): integer
-  return timegrid.window({bare = true}):nearest(t)
+function M.nearest(t: integer, g?: timegrid.Grid): integer
+  return bare(g):nearest(t)
 end
 
 --- Where a press of the pointer goes in a cell that shows the beats from
 --- `from` up to `to`. It's the first line in the cell, or the line before
 --- the cell when no line starts in it, so a press goes to the line drawn
 --- in that cell.
-function M.press(from: number, to: number): integer
-  local g = timegrid.window({bare = true})
+function M.press(from: number, to: number, grid_of?: timegrid.Grid): integer
+  local g = bare(grid_of)
   local a, b = timegrid.tick(from), timegrid.tick(to)
   local first = g:ceil(math.max(0, a))
   if first < b then
@@ -142,59 +153,59 @@ end
 --- Where a press of the pointer at `beat` puts the cursor. It's the line
 --- of the cell under the pointer, or `beat` itself when the option `snap`
 --- is off or `free` is true.
-function M.pointer_press(beat: number, free?: boolean): number
+function M.pointer_press(beat: number, free?: boolean, g?: timegrid.Grid): number
   local at = math.max(0, beat)
   if exact(free) then
     return at
   end
-  return timegrid.beat(M.press(at, at))
+  return timegrid.beat(M.press(at, at, g))
 end
 
 --- Where an edge that the pointer drags to `beat` goes. It's the nearest
 --- line, or `beat` itself when the option `snap` is off or `free` is true.
-function M.pointer_edge(beat: number, free?: boolean): number
+function M.pointer_edge(beat: number, free?: boolean, g?: timegrid.Grid): number
   local at = math.max(0, beat)
   if exact(free) then
     return at
   end
-  return timegrid.beat(M.nearest(timegrid.tick(at)))
+  return timegrid.beat(M.nearest(timegrid.tick(at), g))
 end
 
 --- The beats that a whole thing at `beat` moves when the pointer drags it
 --- `dbeat` beats. It moves by whole lines and keeps its distance from the
 --- grid, or by `dbeat` itself when the option `snap` is off or `free` is
 --- true.
-function M.pointer_by(beat: number, dbeat: number, free?: boolean): number
+function M.pointer_by(beat: number, dbeat: number, free?: boolean, g?: timegrid.Grid): number
   if exact(free) then
     return dbeat
   end
-  return timegrid.beat(M.by(timegrid.tick(beat), dbeat))
+  return timegrid.beat(M.by(timegrid.tick(beat), dbeat, g))
 end
 
 --- The cell of the cursor, or of tick `t`, from it up to the next line.
 --- On a line, it's a whole cell, and between two lines it's the rest of one.
-function M.cell(t?: integer): integer, integer
+function M.cell(t?: integer, g?: timegrid.Grid): integer, integer
   local from = t or cursor.tick
-  return from, grid():next(from)
+  return from, (g or grid()):next(from)
 end
 
 --- How many ticks tick `t` (the cursor when it's not given) is after the
 --- line before it. It's 0 on a line.
-function M.offset(t?: integer): integer
-  return grid():off(t or cursor.tick)
+function M.offset(t?: integer, g?: timegrid.Grid): integer
+  return (g or grid()):off(t or cursor.tick)
 end
 
 --- True when tick `t` (the cursor when it's not given) is between two lines.
-function M.off(t?: integer): boolean
-  return M.offset(t) ~= 0
+function M.off(t?: integer, g?: timegrid.Grid): boolean
+  return M.offset(t, g) ~= 0
 end
 
 --- The index of the first tick of `list` from tick `t` (the cursor when
 --- it's not given) up to the next line, or nil when there is none. It finds
 --- the thing under the cursor among things with no length, e.g., the
 --- points of a lane.
-function M.under(list: {integer}, t?: integer): integer
-  local from, to = M.cell(t)
+function M.under(list: {integer}, t?: integer, g?: timegrid.Grid): integer
+  local from, to = M.cell(t, g)
   local best: integer
   for i, at in ipairs(list) do
     if at >= from and at < to and (not best or at < list[best]) then

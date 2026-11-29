@@ -625,7 +625,8 @@ local function rolled(notes)
   local t = paw.add_part({ name = "keys" })
   local clip = t:add_clip({ name = "riff", start = 0, length = 8, notes = notes or {} })
   roll:edit(clip)
-  roll.top, roll.scroll, roll.pitch, roll.beat = 72, 0, 60, 0
+  roll.top, roll.scroll = 72, 0
+  roll:set(60, 0)
   api.undo_checkpoint()
   shot()
   local rect

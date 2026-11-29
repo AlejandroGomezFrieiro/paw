@@ -401,16 +401,6 @@ function M.snap(beat: number): number
   return timegrid.beat(g:nearest(timegrid.tick(beat)))
 end
 
---- `beat` moved by `n` lines of the arrange grid (of a grid of `grid`
---- beats, when given), with the same offset after its line
---- (`paw.timegrid` `steps`). A beat on a line stays on one, a long run of
---- steps gives the exact beat, and a place between two lines (the end of
---- a take) keeps its distance from the line.
-function M.step(beat: number, n: integer, grid?: number): number
-  local g = timegrid.window({setting = grid, bare = true})
-  return timegrid.beat(g:steps(timegrid.tick(beat), n))
-end
-
 --- A function that gives, for a part whose clips the window draws later
 --- than their beats, how much later at a beat of the window; or nil:
 --- paw/nest.tl sets it, for the parts of a subproject open in place under

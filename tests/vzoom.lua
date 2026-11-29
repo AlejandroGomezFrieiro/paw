@@ -107,7 +107,8 @@ test("in the piano roll Ctrl-= gives two rows to a key: the note fills both, the
   local t = paw.add_part({ name = "keys" })
   local clip = t:add_clip({ name = "riff", start = 0, length = 8, notes = { { pitch = 60, start = 0, length = 2 } } })
   roll:edit(clip)
-  roll.top, roll.scroll, roll.pitch, roll.beat = 72, 0, 60, 0
+  roll.top, roll.scroll = 72, 0
+  roll:set(60, 0)
   local function cell(beat, line)
     local shot = api.ui_view_snapshot("pianoroll", 100, 30)
     local g = roll.geometry
@@ -166,7 +167,8 @@ test("in the piano roll a count with z+ gives that many more rows a key", functi
   local t = paw.add_part({ name = "keys" })
   local clip = t:add_clip({ name = "riff", start = 0, length = 8, notes = { { pitch = 60, start = 0, length = 2 } } })
   roll:edit(clip)
-  roll.top, roll.scroll, roll.pitch, roll.beat = 72, 0, 60, 0
+  roll.top, roll.scroll = 72, 0
+  roll:set(60, 0)
   local function rows_per_key()
     api.ui_view_snapshot("pianoroll", 100, 30)
     return roll.geometry.per

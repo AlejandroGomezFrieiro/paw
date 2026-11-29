@@ -92,7 +92,7 @@ cursor, as Vim repeats an insert.]],
     {
       say = "Press `4l` to move one beat. Then press `i` to draw a note there.",
       keys = { "4l", "i" },
-      check = function() return paw.keymap.mode == "i" and paw.ui.views:get("pianoroll").beat == 1 end,
+      check = function() return paw.keymap.mode == "i" and paw.ui.views:get("pianoroll"):beat() == 1 end,
       done = "The mode is INSERT at beat 2, and a note starts there with no length yet. The title row shows the pitch and the length of the note.",
     },
     {

@@ -135,7 +135,7 @@ local function text_of()
         local note = notes[place]
         add(2, string.format("%d %g+%g%s", note.pitch, note.start, note.length, places[place] and " *" or ""))
       end
-      if roll_clip and roll_clip.id == clip.id then add(2, string.format("cursor %d@%g", roll.pitch, roll.beat)) end
+      if roll_clip and roll_clip.id == clip.id then add(2, string.format("cursor %d@%g", roll.pitch, roll:beat())) end
     end
     if cursor_part == part.id then add(1, string.format("cursor @%g", paw.cursor.beat)) end
   end

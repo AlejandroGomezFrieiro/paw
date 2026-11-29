@@ -564,7 +564,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.cursor.set_tick(at)`: Put the cursor at a tick, as `place` does. `want` becomes the tick asked for, as Vim's `curswant`: a scope that stops the cursor does not change it. A hop over a closed block is a move that the user sees, so `want` becomes the tick where the cursor lands. A tick with a fraction is an error in the tests, and is rounded else.
 - `paw.cursor.shift(part, beat)`: For a part of a subproject shown in place under its return row: the beat of the window where the subproject's beat 0 is, for the block of the row at `beat` (the first block when none is there). Nil for any other part. The arrange view draws its clips that much later, and the cursor finds them there.
 - `paw.cursor.snap(beat)`: A position at the nearest line of the arrange grid.
-- `paw.cursor.step(beat, n, grid)`: `beat` moved by `n` lines of the arrange grid (of a grid of `grid` beats, when given), with the same offset after its line (`paw.timegrid` `steps`). A beat on a line stays on one, a long run of steps gives the exact beat, and a place between two lines (the end of a take) keeps its distance from the line.
 - `paw.cursor.stop(id, beat)`: The row that stands for a part at a beat when the cursor moves by rows: the first row of the closed block fold that holds the part there, or nil when no closed block holds it. A closed block is one row for `j` and `k`, as a closed fold is one line in Vim.
 
 ## Module paw.curves
@@ -1643,20 +1642,20 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.motion
 
-- `paw.motion.by(t, dbeat)`: The ticks that a whole thing at tick `t` moves when the pointer drags it `dbeat` beats. The line of the thing goes to the line nearest to where the drag puts it, and the thing keeps its distance after its line.
-- `paw.motion.cell(t)`: The cell of the cursor, or of tick `t`, from it up to the next line. On a line, it's a whole cell, and between two lines it's the rest of one.
-- `paw.motion.edge(t, dir, count)`: Where one edge at tick `t` goes: `count` lines on, as a grid motion.
-- `paw.motion.grid(dir, count, from)`: The tick of a grid motion (`h`, `l`): `count` lines after the cursor (`dir` 1) or before it (`dir` -1), or after tick `from` when it's given.
-- `paw.motion.nearest(t)`: The line nearest to tick `t`, where `=` puts a thing.
+- `paw.motion.by(t, dbeat, grid_of)`: The ticks that a whole thing at tick `t` moves when the pointer drags it `dbeat` beats. The line of the thing goes to the line nearest to where the drag puts it, and the thing keeps its distance after its line.
+- `paw.motion.cell(t, g)`: The cell of the cursor, or of tick `t`, from it up to the next line. On a line, it's a whole cell, and between two lines it's the rest of one.
+- `paw.motion.edge(t, dir, count, g)`: Where one edge at tick `t` goes: `count` lines on, as a grid motion.
+- `paw.motion.grid(dir, count, from, g)`: The tick of a grid motion (`h`, `l`): `count` lines after the cursor (`dir` 1) or before it (`dir` -1), or after tick `from` when it's given, on the lines of `g` when it's given.
+- `paw.motion.nearest(t, g)`: The line nearest to tick `t`, where `=` puts a thing.
 - `paw.motion.object(list, dir, count, from)`: The tick of an object motion (`w`, `b`): the `count`-th tick of `list` after the cursor (`dir` 1) or before it (`dir` -1), exactly, so it can be between two lines. It's nil when there is none. `list` holds ticks in any order. With `from`, the motion starts there in place of the cursor.
-- `paw.motion.off(t)`: True when tick `t` (the cursor when it's not given) is between two lines.
-- `paw.motion.offset(t)`: How many ticks tick `t` (the cursor when it's not given) is after the line before it. It's 0 on a line.
-- `paw.motion.pointer_by(beat, dbeat, free)`: The beats that a whole thing at `beat` moves when the pointer drags it `dbeat` beats. It moves by whole lines and keeps its distance from the grid, or by `dbeat` itself when the option `snap` is off or `free` is true.
-- `paw.motion.pointer_edge(beat, free)`: Where an edge that the pointer drags to `beat` goes. It's the nearest line, or `beat` itself when the option `snap` is off or `free` is true.
-- `paw.motion.pointer_press(beat, free)`: Where a press of the pointer at `beat` puts the cursor. It's the line of the cell under the pointer, or `beat` itself when the option `snap` is off or `free` is true.
-- `paw.motion.press(from, to)`: Where a press of the pointer goes in a cell that shows the beats from `from` up to `to`. It's the first line in the cell, or the line before the cell when no line starts in it, so a press goes to the line drawn in that cell.
-- `paw.motion.relative(t, n)`: Where a whole thing at tick `t` goes when it moves `n` lines (back when `n` is negative). It keeps the same distance after its line.
-- `paw.motion.under(list, t)`: The index of the first tick of `list` from tick `t` (the cursor when it's not given) up to the next line, or nil when there is none. It finds the thing under the cursor among things with no length, e.g., the points of a lane.
+- `paw.motion.off(t, g)`: True when tick `t` (the cursor when it's not given) is between two lines.
+- `paw.motion.offset(t, g)`: How many ticks tick `t` (the cursor when it's not given) is after the line before it. It's 0 on a line.
+- `paw.motion.pointer_by(beat, dbeat, free, g)`: The beats that a whole thing at `beat` moves when the pointer drags it `dbeat` beats. It moves by whole lines and keeps its distance from the grid, or by `dbeat` itself when the option `snap` is off or `free` is true.
+- `paw.motion.pointer_edge(beat, free, g)`: Where an edge that the pointer drags to `beat` goes. It's the nearest line, or `beat` itself when the option `snap` is off or `free` is true.
+- `paw.motion.pointer_press(beat, free, g)`: Where a press of the pointer at `beat` puts the cursor. It's the line of the cell under the pointer, or `beat` itself when the option `snap` is off or `free` is true.
+- `paw.motion.press(from, to, grid_of)`: Where a press of the pointer goes in a cell that shows the beats from `from` up to `to`. It's the first line in the cell, or the line before the cell when no line starts in it, so a press goes to the line drawn in that cell.
+- `paw.motion.relative(t, n, g)`: Where a whole thing at tick `t` goes when it moves `n` lines (back when `n` is negative). It keeps the same distance after its line.
+- `paw.motion.under(list, t, g)`: The index of the first tick of `list` from tick `t` (the cursor when it's not given) up to the next line, or nil when there is none. It finds the thing under the cursor among things with no length, e.g., the points of a lane.
 
 ## Module paw.mouse
 
@@ -2123,7 +2122,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.roll_draw.expression(what)`: A point of expression at the pencil (`e` then what): `em` the modulation wheel, `ee` expression, `eb` breath, `es` the sustain pedal, `e` and a number any controller. A count first is the value (`100em`); else paw asks it.
 - `paw.roll_draw.extend(count)`: Make the notes being drawn `count` steps longer (the pedal pressed while keys are held, in step input).
 - `paw.roll_draw.finish()`: End the drawing: write it, and forget it. Returns what it did, in words.
-- `paw.roll_draw.grow(steps)`: Move the edge under the cursor `steps` grid steps right, or left with a negative count: at the end, the note grows; at its start, it shrinks. No note grows over the next note of its pitch.
+- `paw.roll_draw.grow(steps)`: Move the edge under the cursor `steps` lines of the grid right, or left with a negative count: at the end, the note grows; at its start, it shrinks. No note grows over the next note of its pitch.
 - `paw.roll_draw.hidden(clip)`: The ids of a clip's notes that the pencil holds, which the roll does not draw where they were: they show where the pencil has them.
 - `paw.roll_draw.key(lhs, spec)`: A key of the pencil from an extension: `lhs` in the piano roll's insert mode, `spec.run(count, char)` with the count typed before it (and the key typed after it, with `spec.char`). It reads and changes `paw.roll_draw.pen()`, then calls `paw.roll_draw.shown()`. The key bar shows it after the pencil's own keys, by `spec.order` (50 when not given), then by key.
 
@@ -2136,7 +2135,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.roll_draw.mark(kind)`: Put a mark of the song at the pencil's start (`m` then its kind): `k` a key change, `t` a tempo, `s` a time signature from the bar, `'` a marker. Each asks its value, and is in the insert's undo step.
 - `paw.roll_draw.name(letter)`: Set the pitch by its name (`r` then a letter): the nearest of that name, the chord with it. `#` and `b` next make it sharp or flat.
 - `paw.roll_draw.next(how)`: Keep the notes and go on. "legato" starts the next note at the end, "rest" a step (the note length, or count steps) after it; a note of the clip that starts there is taken up. "chord" draws another note at the same start and as long (`chord`'s count stacks).
-- `paw.roll_draw.nudge(steps)`: Move the notes being drawn `steps` grid steps later, or earlier: `>` `<`.
+- `paw.roll_draw.nudge(steps)`: Move the notes being drawn `steps` grid steps later, or earlier: `>` `<`. They keep their distance from the grid.
 - `paw.roll_draw.pen()`: The notes being drawn now, as `{ pitch, start, length, velocity }` in project beats, the one under the cursor first. An extension's key changes them in place, then calls `paw.roll_draw.shown()`.
 - `paw.roll_draw.pick_chord(strum)`: Choose a chord to draw at the pencil (`c`): the diatonic chord on the pencil's pitch first (`4c` its seventh, `5c` its ninth), the others of the key, then common chords on the pitch. Typing searches them; a symbol typed (`V7/V`, `F#m9/C#`, `C4maj7`) is drawn as typed. The chord takes the note's place, its start and length, and the keys shape it as one note until Enter or Escape.
 - `paw.roll_draw.pitch(semitones, step)`: Move the notes being drawn by `semitones` (times the count), and hear the new pitch. `step(pitch, n)`, if given, says where `n` such moves go instead: by steps of a scale, say.

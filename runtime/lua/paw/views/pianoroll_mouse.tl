@@ -24,6 +24,7 @@ local mouse = require("paw.mouse")
 local axis = require("paw.axis")
 local menus = require("paw.mouse_menus")
 local timegrid = require("paw.timegrid")
+local motion = require("paw.motion")
 local strip = require("paw.views.pianoroll_strip")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
@@ -50,24 +51,29 @@ local function beat_at(self: PianoRoll, tx: number): number
   return axis_of(self):beat_of(tx)
 end
 
---- The grid step a column falls in, or with `free` the column's own beat.
+--- The grid line that a column of the roll shows, in the roll's beats, or
+--- with `free` the column's own beat. A press so goes to the line drawn in
+--- the cell (paw/motion.tl).
 local function start_at(self: PianoRoll, tx: number, free: boolean): number
   if free then
     return beat_at(self, tx)
   end
-  return axis_of(self):step_at(math.floor(tx), timegrid.step("note"))
+  local origin = self:origin()
+  local from, to = axis_of(self):cell_span(math.floor(tx))
+  local at = motion.press(timegrid.beat(origin) + from, timegrid.beat(origin) + to, self:time_grid())
+  return timegrid.beat(at - origin)
 end
 
---- Where the grid step under the pointer ends: a drag to a column takes in
---- the step drawn there. A terminal's column is its left edge, so the
---- step it shows ends a column on; a window's pointer is where it is.
+--- Where the grid cell under the pointer ends: a drag to a column takes in
+--- the cell drawn there. A terminal's column is its left edge, so the
+--- cell it shows ends a column on; a window's pointer is where it is.
 local function end_at(self: PianoRoll, tx: number, free: boolean, fine: boolean): number
   local beat = beat_at(self, tx + (fine and 0 or 1))
   if free then
     return beat
   end
-  local grid = timegrid.step("note")
-  return math.ceil(beat / grid - 1e-6) * grid
+  local origin = self:origin()
+  return timegrid.beat(self:time_grid():ceil(origin + timegrid.tick(beat) - 1) - origin)
 end
 
 --- The pitch of a row of the view, which may be a fraction of one.
@@ -456,7 +462,11 @@ function view:follow()
   local g = self.geometry
   local span = g.span or 1
   self.pitch = math.floor(util.clamp(self.pitch, self.top - g.rows + 1, self.top))
-  self.beat = util.clamp(self.beat, self.scroll, math.max(self.scroll, self.scroll + span - 2 * timegrid.step("note")))
+  local origin = self:origin()
+  local lo = origin + timegrid.tick(self.scroll)
+  local hi = math.max(lo, origin + timegrid.tick(self.scroll + span - 2 * timegrid.step("note")))
+  self.tick = math.floor(util.clamp(self.tick, lo, hi))
+  self.want = self.tick
   api.ui_redraw()
 end
 
