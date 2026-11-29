@@ -64,7 +64,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are strips, `j` `k` 
 | `zn` `znn` | `zn` and a motion: enter what the motion covers as a scope, in this window: `znar` the region, `znag` the group, `znit` the part, `Vjjzn` the selected parts; `znn` the innermost scope at the cursor ([Scopes](narrowing.md)) | |
 | `zw` `zW` | up one level of scope; up to the whole song | |
 | `zf` | `zf` and a motion: fold what the motion covers: `zfar` the region into one column (`Bridge ▸ 8`), `zfag` the group into one row, `Vjjzf` the selected parts into one row (`Fold 1`), a visual block into one frame over its parts and bars (`Piano, Pad 9-24`) ([Folds](narrowing.md#folds)) | |
-| `za` `zc` | close the fold, group or region at the cursor, or open it; close it | |
+| `za` `zc` | close the fold, group or region at the cursor, or open it; close it. `za` on a clip with takes in none of them shows or hides its take lanes, and on a take lane hides them | |
 | `zm` `zr` | close one more level of regions, the deepest first; open one level | |
 | `zd` `zE` | delete the fold at the cursor (its parts and clips stay); delete every fold of the window | |
 | `zM` `zR` | close every group, region and fold of the window; open them all | |
@@ -76,6 +76,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are strips, `j` `k` 
 | `<Space>am` | the part's automation mode: read, touch, latch, write, off in turn | |
 | `]t` `[t` | the clip's next take, the one before | |
 | `zt` `zT` | show or hide the part's take lanes, the tempo lane under the ruler | |
+| `]` `[`, `\c` on a take lane | the next take, the one before, plays the piece under the cursor; the take of the lane plays over the selection or the piece | |
 | `g'a` `` g`a `` | go to mark a, and the jump list stays as it is | |
 | `gX` | remove the region that the cursor is in; its clips stay | |
 | `K` | describe what is under the cursor in a small float under it, and `K` again to move into the float; on a closed fold or in a scope, the fold or the scope first ([Scopes](narrowing.md#what-k-says-of-a-scope)) | the note |

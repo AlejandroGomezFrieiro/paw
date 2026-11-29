@@ -23,12 +23,21 @@ another take.
 
 ## Comp in the terminal
 
-1. Press `zt` to show the take lanes below the part.
-2. To hear the takes, press `]t` and `[t` on the clip.
+1. Put the cursor on the clip and press `za` to show the take lanes below
+   the part. If the clip is in a fold or a region, `za` folds that, so
+   press `zt` instead.
+2. Press `j` to go down onto the lane of a take. To hear the takes, press
+   `]` and `[` there.
 3. For each range where a different take is better, do the following:
-   1. Select the time range in visual mode.
-   2. Type `:take 2`. paw cuts the clip at the ends of the selection, and
-      take 2 plays there.
+   1. Go to the lane of that take, and select the time range in visual
+      mode.
+   2. Press `\c`. paw cuts the clip at the ends of the selection, and the
+      take of the lane plays there. The message line says the take and the
+      range.
+4. To give a full piece the take of the lane, put the cursor in the piece
+   and press `\c` with no selection.
+5. Press `K` to see the take that plays in the piece and the pieces of the
+   comp. Press `za` to hide the lanes again.
 
 ## Comp in the graphical window
 

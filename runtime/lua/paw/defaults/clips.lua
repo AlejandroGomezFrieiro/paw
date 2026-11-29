@@ -653,6 +653,11 @@ command("clip.split", function()
     kind = c.kind,
     modifiers = stack and #stack > 0 and stack or nil,
   }
+  local comped = paw.takes.of(c) ~= nil
+  if comped then
+    paw.takes.start_comp(c)
+    right.comp = c.kind == "midi" and (c.comp or c.id) or nil
+  end
   -- The right half plays as the clip does: stretched, shifted, looped.
   local moved = paw.stretch.carry(c, right, at)
   if c.kind == "midi" and c.loop then
@@ -671,7 +676,7 @@ command("clip.split", function()
     local keep, move = {}, {}
     for _, note in ipairs(clip:notes()) do
       if note.start < at then
-        note.length = math.min(note.length, at - note.start)
+        if not comped then note.length = math.min(note.length, at - note.start) end
         keep[#keep + 1] = note
       else
         note.start = note.start - at

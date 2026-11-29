@@ -406,13 +406,13 @@ local function control_ticks(controls: {types.Control}, from: number, to: number
   return out
 end
 
---- A note of a clip in ticks; `rounded` is true when its times are not on
---- a tick.
-local function note_ticks(n: types.Note, shift: number): midi.Note, boolean
+--- A note of a clip in ticks, `length` beats long; `rounded` is true when
+--- its times are not on a tick.
+local function note_ticks(n: types.Note, shift: number, length: number): midi.Note, boolean
   local start = n.start - shift
   local tick = math.floor(start * M.PPQ + 0.5)
-  local stop = math.floor((start + n.length) * M.PPQ + 0.5)
-  local rounded = math.abs(tick - start * M.PPQ) > 1e-6 or math.abs(stop - (start + n.length) * M.PPQ) > 1e-6
+  local stop = math.floor((start + length) * M.PPQ + 0.5)
+  local rounded = math.abs(tick - start * M.PPQ) > 1e-6 or math.abs(stop - (start + length) * M.PPQ) > 1e-6
   local channel = n.meta and tonumber(n.meta.channel)
   return {
     tick = tick,
@@ -425,16 +425,25 @@ end
 
 --- The notes of a clip from `lo` to `hi` beats, in ticks from `shift`.
 --- Notes before the clip's start are hidden by a trim, and not played; in
---- a looped clip, those outside the repeated stretch.
+--- a looped clip, those outside the repeated stretch. In a piece of a comp
+--- whose notes play on past its end (`paw.notes.reach`), a note is as long
+--- as it plays. REAPER stops such a note at the end of the item, so it is
+--- counted.
 local function clip_note_ticks(
   clip: types.Clip, lo: number, hi: number, shift: number, ctx: Ctx, label: string
 ): {midi.Note}
   local notes: {midi.Note} = {}
-  local rounded, attrs = 0, 0
+  local rounded, attrs, past = 0, 0, 0
+  local reach = paw.notes.reach(clip)
+  local plays_on = not clip.loop and reach > clip.length + 1e-9
   local all = api.clip_notes(clip.id)
   for _, n in ipairs(all) do
     if n.start >= lo - 1e-9 and n.start < hi - 1e-9 then
-      local note, off_tick = note_ticks(n, shift)
+      local length = plays_on and math.min(n.length, reach - n.start) or n.length
+      if plays_on and n.start + length > clip.length + 1e-9 then
+        past = past + 1
+      end
+      local note, off_tick = note_ticks(n, shift, length)
       notes[#notes + 1] = note
       if off_tick then
         rounded = rounded + 1
@@ -446,6 +455,11 @@ local function clip_note_ticks(
   end
   if rounded > 0 then
     ctx.report:count("Note times rounded to 1/960 beat", label, rounded)
+  end
+  if past > 0 then
+    ctx.report:count(
+      "Notes that play on across the edge of a comp, which REAPER stops at the end of the item", label, past
+    )
   end
   -- A REAPER project keeps MIDI 1.0, where a note has no attribute.
   if attrs > 0 then

@@ -428,7 +428,8 @@ fn copy_id(instance: &Instance, clip: Id) -> Id {
 /// A clip of a nest part placed in the song for one instance, cut at its
 /// window (see [`crate::model::nest::placed_clip`]). A block of a nest
 /// inside places its nest's clips itself; a frozen one is placed as its
-/// sound.
+/// sound. A piece of a comp is a piece of a comp of this instance only, so
+/// that a note does not play on into the next block ([`crate::model::comps::reach`]).
 fn place(clip: &Clip, instance: &Instance, id: Id) -> Option<Clip> {
     let sound = crate::freeze::block_sound(clip);
     let clip = match (&clip.content, &sound) {
@@ -436,5 +437,7 @@ fn place(clip: &Clip, instance: &Instance, id: Id) -> Option<Clip> {
         (ClipContent::Nest { .. }, None) => return None,
         _ => clip,
     };
-    instance.timing.place_clip(clip, instance.from, instance.to, id)
+    let mut copy = instance.timing.place_clip(clip, instance.from, instance.to, id)?;
+    copy.comp = clip.comp.map(|comp| copy_id(instance, comp));
+    Some(copy)
 }

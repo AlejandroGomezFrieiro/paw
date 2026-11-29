@@ -31,7 +31,10 @@ text.
 | `:take.remove`, `:take.remove 1` | Delete the active take, or take 1. |
 | `:take.keep` | Delete all the takes but the active take. |
 | `:take.explode` | Put each other take as a clip on a new part of its own. |
-| `zt`, `:take.lanes` | Show the takes of the part as lanes below its clips, or hide them. |
+| `za` on a clip with takes, `zt`, `:take.lanes` | Show the takes of the part as lanes below its clips, or hide them. `za` on a take lane hides them. In a fold or a region, `za` folds that, as before. |
+| `]` `[` on a take lane | Make the next take of the clip under the cursor active, or the take before. |
+| `\c` on a take lane, `:take.comp` | Play the take of the lane over the selection, or in the piece under the cursor. |
+| `K` | On a clip with takes, tell the take that plays, its seed, and the pieces of the comp. |
 
 In the graphical window, the menu of a clip has a Takes entry with the actions in the table above.
 
@@ -45,7 +48,21 @@ To comp is to select the best part of each take.
   a choice later.
 - A trim or a slip of the start moves all the takes by the same amount.
 - With a time selection, `:take 2` cuts at its ends and plays the second
-  take there.
+  take there. On a take lane, `\c` does the same with the take of the lane.
+- A MIDI note that goes across the edge between two pieces of the comp
+  stays whole, from the take where it starts. The piece plays the note to
+  its end, past the edge, and the next piece does not play a note of its
+  take that starts before the edge.
+- The note plays on only while the pieces of the comp touch, end to
+  start. It stops at the end of the last piece that touches, at a gap, and
+  at the outer ends of the comp, as in any clip. So after you trim, move or
+  delete a piece, the note stops where the pieces stop touching.
+- A copy of a piece, with paste or a duplicate, is not part of the comp,
+  so a note does not play on into the copy.
+- MIDI export, the score of a part, and the REAPER and DAWproject exports
+  play the notes in the same way. REAPER and DAWproject keep the full note,
+  but they stop it at the end of its clip, so the export lists each such
+  note.
 - A piece has the name of the take that it plays. A recording round the
   loop is `take 1`, and its takes are `take 1.1`, `take 1.2` and so on, so a
   piece that plays the second take is `take 1.2`. A name that you gave the
@@ -67,8 +84,13 @@ graphical window do the same.
   automation lanes when you zoom the rows. The first row shows the name of
   each take, and the active take is bright with `▶` before its name. The rows
   under it show the waveform or the notes of the take, at the same time as
-  the clip. With the keys, you comp with `:take 2` on a selection, and with
-  the mouse you drag across a lane.
+  the clip. With the mouse you drag across a lane.
+- `j` and `k` go onto the lanes as onto other rows, and the head of the lane
+  that the cursor is on is lit. On a lane, `]` and `[` change the take that
+  plays in the piece under the cursor. `v`, a motion and `\c` play the take
+  of the lane over the selection, and `\c` with no selection plays it in the
+  piece under the cursor. Each is one undo step, and the message line says
+  which take plays and where.
 - paw remembers which parts show take lanes for the session, as it does for the
   automation lanes that show as rows, and it does not save them in the project.
 
@@ -86,9 +108,9 @@ graphical window do the same.
     the second piece starts in each take where the first ends), the clips have
     the same name and mute state or each has the name of its take, and the
     join has no fade.
-  - For notes, the names of the takes match and no note is hidden past the edge
-    of either piece. A note cut in two by an earlier cut stays as two notes
-    after the join, as it played.
+  - For notes, the names of the takes match and no note starts past the
+    edge of either piece. A note that goes across the edge plays whole
+    after the join, as it played before.
 
 ## Stretch and loop
 
@@ -114,9 +136,13 @@ loops.
 | `paw.takes.comp(part, n, from, to)` | Play take n over beats `from` to `to`, then join the pieces as above. |
 | `paw.takes.choose_at(part, n, beat)` | Play take n in the piece at a beat. |
 | `paw.takes.join_pieces(part, from, to)` | Join the pieces in a range where the join is exact. |
+| `paw.takes.start_comp(clip)` | Make a MIDI clip a comp of its own, so that the pieces that a cut makes of it are one comp. |
+| `paw.notes.as_played(notes, clip)` | The notes of a MIDI clip as it plays them: cut at its end, or for a piece of a comp at the end of the pieces that touch. |
+| `paw.notes.reach(clip)` | How many beats after its start a MIDI clip plays its notes. |
 | `paw.takes.content(clip, n)` | What take n plays: the file, offset and gain, or the notes. |
 | `paw.takes.show_lanes(part, on)` | Show or hide the take lanes. |
 | `paw.takes.lane_count(part)` | The number of lanes. |
+| `paw.takes.describe(clip, n)` | The lines that `K` shows for the takes of a clip, on lane n. |
 | `paw.frontend.act.take_lanes(part)` | The gesture that shows the lanes. |
 | `paw.frontend.act.comp(part, n, from, to, free)` | The swipe gesture. |
 | `paw.frontend.act.take_click(part, n, beat)` | The click gesture. |

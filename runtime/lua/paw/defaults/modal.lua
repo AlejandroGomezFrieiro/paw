@@ -122,6 +122,9 @@ local function under_cursor()
       c.length,
       c.muted and ", muted" or ""
     )
+    for _, line in ipairs(paw.takes.describe(c, cursor.take())) do
+      lines[#lines + 1] = "  " .. line
+    end
     local bounced = paw.bounce.describe(c)
     if bounced then lines[#lines + 1] = "  " .. bounced end
     if c.kind == "nest" then
