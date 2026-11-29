@@ -13,7 +13,6 @@
 //!    [`Session::poll_takes`], called from `idle`, makes the clips of each
 //!    take that is [done](Take::is_done), as one undo step, and emits
 //!    `transport.recorded`.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
@@ -785,18 +784,31 @@ impl Session {
     }
 
     /// Seconds by which what is recorded is behind the song it was played
-    /// to: how late the output is heard, how late the input arrives (for
-    /// audio), and the offset set by hand for what the system does not report.
+    /// to: how far the devices delay the output (it waits for the slowest
+    /// path, and the click with it), how late the output is heard, how late
+    /// the input arrives (for audio), and the offset set by hand for what
+    /// the system does not report.
     pub(super) fn record_latency(&self, audio: bool) -> f64 {
+        let shared = &self.engine.handle.shared;
+        let rate = f64::from(self.engine.stream.info.sample_rate.max(1));
+        let devices = f64::from(shared.latency()) / rate;
+        let input = if audio { f64::from(shared.input_latency()) } else { 0.0 };
+        (self.rec.offset / 1000.0 + devices + self.output_latency() + input).max(0.0)
+    }
+
+    /// Seconds from the engine making a block to the block being heard: as
+    /// the backend measures it, else one block of the size the backend asked
+    /// for. The null backend plays nothing and reports none, unless its
+    /// test input sends the output back.
+    fn output_latency(&self) -> f64 {
+        let shared = &self.engine.handle.shared;
         let info = &self.engine.stream.info;
-        let mut seconds = self.rec.offset / 1000.0;
-        if !info.backend.is_null() {
-            seconds += info.buffer_size as f64 / info.sample_rate as f64;
-            if audio {
-                seconds += self.engine.handle.shared.input_latency() as f64;
-            }
+        let measured = f64::from(shared.output_latency());
+        if measured > 0.0 || info.backend.is_null() {
+            return measured;
         }
-        seconds.max(0.0)
+        let block = if info.buffer_size > 0 { info.buffer_size } else { shared.period() };
+        f64::from(block) / f64::from(info.sample_rate.max(1))
     }
 
     /// Recordings made before the project had a file live in the user's data

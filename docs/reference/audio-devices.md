@@ -68,7 +68,7 @@ The null backend (`--audio null`) can make test input and test MIDI ports, with 
 
 | Field | Effect |
 | --- | --- |
-| `test_input` | `{ frequency, level, channels }`. Input channel `n` has a sine at `n` times the frequency. The input device is `test signal`. |
+| `test_input` | `{ frequency, level, channels }`. Input channel `n` has a sine at `n` times the frequency. The input device is `test signal`. With `loopback = true` in place of the frequency and level, the input is the output one block later, as through a cable from an output to an input: odd channels get the left side and even channels the right. The output latency is then one block. |
 | `test_midi` | A list of names: MIDI ports to show in the lists. |
 | `midi = true` | Open the real MIDI ports with the null backend, to try MIDI from hardware or from a different program with no sound. |
 

@@ -111,12 +111,19 @@ end
 
 -- The clips -----------------------------------------------------------------------
 
---- An audio clip's waveform as `n` { min, max, rms } across it, kept: for
---- `paw.plot.wave` and its twin in cells. Nothing for a missing file.
-local function wave_peaks(clip: Clip, n: integer): {types.Peak}
-  local key = clip.id .. ":" .. n
+--- An audio clip's waveform as `n` { min, max, rms } across a box `width`
+--- cells wide, in which the clip begins `phase` of a cell into the first
+--- cell, kept: for `paw.plot.wave` and its twin in cells. Each point is the
+--- sound that starts under it, so that the sound is under the ruler's beat
+--- (paw/axis.tl) to the point. Nothing for a missing file.
+local function wave_peaks(clip: Clip, n: integer, width: integer, phase: number, ax: Axis): {types.Peak}
+  if n < 1 or width < 1 then
+    return {}
+  end
+  local from, to = ax:beats(-phase), ax:beats(width - phase)
+  local key = string.format("%d:%d:%.17g:%.17g", clip.id, n, from, to)
   if not waves[key] then
-    local ok, peaks = pcall(api.clip_peaks, clip.id, n)
+    local ok, peaks = pcall(api.clip_peaks, clip.id, n, from, to)
     waves[key] = ok and peaks or {}
   end
   return waves[key]
@@ -220,12 +227,7 @@ local function preview(
       )
     end
   else
-    -- A file that has gone missing has been reported already; draw nothing.
-    local function of(m: integer): {types.Peak}
-      local ok, peaks = pcall(api.clip_peaks, clip.id, m)
-      return ok and peaks or {}
-    end
-    out, runs = draw.waveform(aligned(of, width, width, phase, ax:cells(clip.length)), rows)
+    out, runs = draw.waveform(wave_peaks(clip, width, width, phase, ax), rows)
   end
   previews[clip.id] = {
     width = width,
@@ -308,12 +310,8 @@ end
 --- An audio clip's waveform, the whole clip's.
 local function audio_body(box: Buf, of: Body)
   local clip = of.clip
-  local cells = of.ax:cells(clip.length)
-  local function whole(m: integer): {types.Peak}
-    return wave_peaks(clip, m)
-  end
   local function peaks(n: integer): {types.Peak}
-    return aligned(whole, n, box.width, of.phase, cells)
+    return wave_peaks(clip, n, box.width, of.phase, of.ax)
   end
   waveform(box, "arrange:wave:" .. clip.id, body_colour(of.colour, of.kind), peaks)
 end

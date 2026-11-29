@@ -7678,6 +7678,8 @@ function paw.plot.span(px, step) end
 
 --- A waveform in a strip. For each pixel across, it shows the lowest to the
 --- highest sample around the middle, with its RMS as a brighter band in it.
+--- The column of a pixel shows its point and no other, so that a sound
+--- starts at the pixel of its time.
 --- A column that reaches full scale is in the clip color. `opts`:
 ---   peaks       `peaks(n)`: `n` `{ min, max, rms }` (-1 to 1) across the
 ---               whole strip, as `api.clip_peaks` gives them; `n` is the
@@ -11258,10 +11260,15 @@ function paw.api.clip_notes(id, range) end
 ---@param edit any
 function paw.api.clip_notes_edit(id, edit) end
 
---- `n` { min, max } pairs for all of the sound that an audio clip plays.
+--- `n` { min, max, rms } for the sound that an audio clip plays, each
+--- for an equal stretch of beats: from beat `from` to beat `to` of the
+--- clip (0 is its start), else all of it. A point gives the sound
+--- that starts in its stretch, and silence outside the clip.
 ---@param id integer
 ---@param n integer
-function paw.api.clip_peaks(id, n) end
+---@param from number?
+---@param to number?
+function paw.api.clip_peaks(id, n, from, to) end
 
 ---@param id integer
 function paw.api.clip_remove(id) end

@@ -290,14 +290,25 @@ fn squash(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A generated input: input channel `n` (counting from 1) carries a sine at
-/// `n` times `frequency`, so that a test can tell the channels apart.
+/// The input that the null backend gives the engine, for tests.
 #[derive(Clone, Debug)]
 pub struct TestInput {
-    pub frequency: f64,
-    /// Peak level in dB.
-    pub level: f64,
+    pub signal: TestSignal,
     pub channels: u16,
+}
+
+/// What a [`TestInput`] carries.
+#[derive(Clone, Copy, Debug)]
+pub enum TestSignal {
+    /// Input channel `n` (counting from 1) carries a sine at `n` times
+    /// `frequency`, so that a test can tell the channels apart. `level` is
+    /// the peak level in dB.
+    Sine { frequency: f64, level: f64 },
+    /// Each block of input is the block of output before it, as from a
+    /// cable from the output to the input: odd channels carry the left
+    /// side, even channels the right. The round trip is one block, and the
+    /// backend reports it as its output latency.
+    Loopback,
 }
 
 #[derive(Clone, Debug)]
@@ -621,6 +632,9 @@ struct NullBlocks {
 impl NullBlocks {
     fn new(engine: Engine, frames: usize, test_input: Option<TestInput>) -> Self {
         engine.shared().set_period(frames as u32);
+        if test_input.as_ref().is_some_and(|t| matches!(t.signal, TestSignal::Loopback)) {
+            engine.shared().set_output_latency((frames as f64 / engine.sample_rate()) as f32);
+        }
         let channels = test_input
             .as_ref()
             .map_or(0, |t| (t.channels as usize).min(MAX_INPUTS));
@@ -649,12 +663,24 @@ impl NullBlocks {
         let mut channels = 0;
         if let Some((test, phases)) = &mut self.test {
             channels = phases.len();
-            let gain = crate::db_to_gain(test.level);
-            for (ch, phase) in phases.iter_mut().enumerate() {
-                let step = test.frequency * (ch + 1) as f64 / self.engine.sample_rate();
-                for frame in self.input.chunks_exact_mut(channels) {
-                    frame[ch] = (*phase * std::f64::consts::TAU).sin() as f32 * gain;
-                    *phase = (*phase + step).fract();
+            match test.signal {
+                TestSignal::Sine { frequency, level } => {
+                    let gain = crate::db_to_gain(level);
+                    for (ch, phase) in phases.iter_mut().enumerate() {
+                        let step = frequency * (ch + 1) as f64 / self.engine.sample_rate();
+                        for frame in self.input.chunks_exact_mut(channels) {
+                            frame[ch] = (*phase * std::f64::consts::TAU).sin() as f32 * gain;
+                            *phase = (*phase + step).fract();
+                        }
+                    }
+                }
+                TestSignal::Loopback => {
+                    let played = self.left.iter().zip(&self.right);
+                    for (frame, (&left, &right)) in self.input.chunks_exact_mut(channels).zip(played) {
+                        for (ch, sample) in frame.iter_mut().enumerate() {
+                            *sample = if ch % 2 == 0 { left } else { right };
+                        }
+                    }
                 }
             }
         }
@@ -895,8 +921,7 @@ mod tests {
         let opts = BackendOptions {
             backend: "null".into(),
             test_input: Some(TestInput {
-                frequency: 440.0,
-                level: -12.0,
+                signal: TestSignal::Sine { frequency: 440.0, level: -12.0 },
                 channels: 2,
             }),
             ..Default::default()

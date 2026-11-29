@@ -1853,7 +1853,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.plot.curve_cells(buf, opts)`: `M.curve` in cells: a connected line of sextants (`paw.opt.curve_glyphs`).
 - `paw.plot.lines(w, from, ppb, cell_w)`: The bar and beat lines of a plot `w` pixels wide from the beat `from`, at `ppb` pixels for each beat. Each is `{ beat, x, bar }`: `bar` is the number of the bar for a bar line, and `x` is in pixels from the left. `cut` is where paw can cut the drawing for each bar: the nearest edge of a cell of `cell_w` pixels.
 - `paw.plot.span(px, step)`: The part of a strip to draw, in pixels from its left. This is the part that shows (`px.view`, all of it when all of it shows) and the width of a piece on each side. It is in whole pieces of `step` pixels from the left edge of the strip. So a piece is the same at each scroll position. Returns the first and the last pixel.
-- `paw.plot.wave(g, px, opts)`: A waveform in a strip. For each pixel across, it shows the lowest to the highest sample around the middle, with its RMS as a brighter band in it. A column that reaches full scale is in the clip color. `opts`:
+- `paw.plot.wave(g, px, opts)`: A waveform in a strip. For each pixel across, it shows the lowest to the highest sample around the middle, with its RMS as a brighter band in it. The column of a pixel shows its point and no other, so that a sound starts at the pixel of its time. A column that reaches full scale is in the clip color. `opts`:
 
   ```lua
   peaks       `peaks(n)`: `n` `{ min, max, rms }` (-1 to 1) across the
@@ -2794,7 +2794,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_note_set(id, index, fields)`
 - `paw.api.clip_notes(id, range)`: The notes of a MIDI clip, in the order of their start. With a range `{ from, to, low, high }` (beats in the clip, pitches), only the notes that sound in it. The second value is then the place of each note in the whole list.
 - `paw.api.clip_notes_edit(id, edit)`: Several at once, as one edit: `{ set = { { index = 3, start = 1 } }, remove = { 5, 6 }, add = { note, ... } }`. Every index is a note's place before the call.
-- `paw.api.clip_peaks(id, n)`: `n` { min, max } pairs for all of the sound that an audio clip plays.
+- `paw.api.clip_peaks(id, n, from, to)`: `n` { min, max, rms } for the sound that an audio clip plays, each for an equal stretch of beats: from beat `from` to beat `to` of the clip (0 is its start), else all of it. A point gives the sound that starts in its stretch, and silence outside the clip.
 - `paw.api.clip_remove(id)`
 - `paw.api.clip_render(id, count)`: Render the first `count` modifiers of a MIDI clip, or all of them when `count` is nil, as one undo step. Their result becomes the notes and controller moves of the clip, and they leave its `modifiers`. It fails on a linked clip, and on a modifier in those entries that can't run. Gives the number of modifiers that it rendered, the number of notes of the clip after it, and the number of notes that a modifier left out.
 - `paw.api.clip_reverse(id)`: Audio clip operations that leave the source file alone (session/clipops.rs).

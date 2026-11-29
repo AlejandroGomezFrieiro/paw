@@ -74,23 +74,7 @@ impl AudioCache {
         if let Some(peaks) = self.peaks.get(&key) {
             return Ok(peaks.clone());
         }
-        let summary = self.summary(path, source)?;
-        let rate = summary.sample_rate as f64;
-        let from = offset * rate;
-        let to = from + seconds * rate;
-        let decoded = self.files.get(path).cloned().flatten();
-        let peaks = match decoded {
-            // Decoded already: exact to the sample.
-            Some(data) => peaks::peaks(&data, &summary, from, to, n),
-            None => match peaks::coarse(&summary, from, to, n) {
-                // Zoomed out: the overview alone, without decoding the file.
-                Some(peaks) => peaks,
-                None => {
-                    let data = self.load(path)?;
-                    peaks::peaks(&data, &summary, from, to, n)
-                }
-            },
-        };
+        let peaks = self.peaks_in(path, source, peaks::even(offset, offset + seconds, n))?;
         let peaks = Arc::new(peaks);
         // Zooming and editing leave old answers behind; a bound keeps them
         // from piling up without tracking which are still wanted.
@@ -99,6 +83,27 @@ impl AudioCache {
         }
         self.peaks.insert(key, peaks.clone());
         Ok(peaks)
+    }
+
+    /// A (min, max, rms) triple for each range of a file, in seconds, as
+    /// [`peaks`](Self::peaks) gives them, not kept.
+    pub(crate) fn peaks_in(
+        &mut self,
+        path: &Path,
+        source: Option<SourceHash>,
+        ranges: impl Iterator<Item = (f64, f64)> + Clone,
+    ) -> anyhow::Result<Vec<[f32; 3]>> {
+        let summary = self.summary(path, source)?;
+        let rate = summary.sample_rate as f64;
+        let frames = ranges.map(move |(a, b)| (a * rate, b * rate));
+        if let Some(Some(data)) = self.files.get(path) {
+            return Ok(peaks::peaks_in(data, &summary, frames));
+        }
+        if let Some(peaks) = peaks::coarse_in(&summary, frames.clone()) {
+            return Ok(peaks);
+        }
+        let data = self.load(path)?;
+        Ok(peaks::peaks_in(&data, &summary, frames))
     }
 
     /// True when no file, nor anything worked out from one, is kept.

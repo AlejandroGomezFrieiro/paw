@@ -315,6 +315,8 @@ end
 
 --- A waveform in a strip. For each pixel across, it shows the lowest to the
 --- highest sample around the middle, with its RMS as a brighter band in it.
+--- The column of a pixel shows its point and no other, so that a sound
+--- starts at the pixel of its time.
 --- A column that reaches full scale is in the clip color. `opts`:
 ---   peaks       `peaks(n)`: `n` `{ min, max, rms }` (-1 to 1) across the
 ---               whole strip, as `api.clip_peaks` gives them; `n` is the
@@ -359,16 +361,19 @@ function M.wave(g: Painter, px: Pixels, opts: WaveOptions)
     local band_up: {number} = {}
     local band_down: {number} = {}
     local run: number
-    for x = s, e do
+    local function edge(list: {number}, x: number, y: number)
+      list[#list + 1], list[#list + 2], list[#list + 3], list[#list + 4] = x, y, x + 1, y
+    end
+    for x = s, e - 1 do
       local p = at(min(x, W - 1))
       if p then
-        upper[#upper + 1], upper[#upper + 2] = x, min(y_of(p[2]), mid - 0.5)
-        lower[#lower + 1], lower[#lower + 2] = x, max(y_of(p[1]), mid + 0.5)
+        edge(upper, x, min(y_of(p[2]), mid - 0.5))
+        edge(lower, x, max(y_of(p[1]), mid + 0.5))
         local r = p[3] or 0
-        band_up[#band_up + 1], band_up[#band_up + 2] = x, mid - reach(r) * half
-        band_down[#band_down + 1], band_down[#band_down + 2] = x, mid + reach(r) * half
+        edge(band_up, x, mid - reach(r) * half)
+        edge(band_down, x, mid + reach(r) * half)
         local full = p[2] >= 0.999 or p[1] <= -0.999
-        if full and x < e then
+        if full then
           run = run or x
         elseif run then
           g:rect(run, 0, x - run, H, {fill = M.alpha(clipped, 0.8)})
