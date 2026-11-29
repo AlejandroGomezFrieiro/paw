@@ -116,6 +116,9 @@ paw.ext = {}
 ---@class paw.ext.lazy
 paw.ext.lazy = {}
 
+---@class paw.extmarks
+paw.extmarks = {}
+
 ---@class paw.files
 paw.files = {}
 
@@ -203,9 +206,6 @@ paw.luadev = {}
 ---@class paw.markdown
 paw.markdown = {}
 
----@class paw.markers
-paw.markers = {}
-
 ---@class paw.marks
 paw.marks = {}
 
@@ -280,6 +280,9 @@ paw.recent = {}
 
 ---@class paw.regex
 paw.regex = {}
+
+---@class paw.regions
+paw.regions = {}
 
 ---@class paw.registry
 paw.registry = {}
@@ -973,9 +976,9 @@ function paw.address.lane(id) end
 ---@param selector any
 function paw.address.location(uri, selector) end
 
---- A marker's address.
+--- A mark's address.
 ---@param id any
-function paw.address.marker(id) end
+function paw.address.mark(id) end
 
 --- True if an address matches a pattern: `paw://part/*` (one level),
 --- `paw://part/**` (any depth), or an exact address.
@@ -1003,7 +1006,7 @@ function paw.address.param(device, key) end
 function paw.address.parent(uri) end
 
 --- An address in parts: `{ kind = "note", part?, device?, param?, send?,
---- clip?, note?, lane?, marker?, control?, number?, path?, segments }`, or
+--- clip?, note?, lane?, mark?, region?, control?, number?, path?, segments }`, or
 --- nil when it is not one. The fragment (`#mix`) is kept as `fragment`.
 ---@param uri any
 function paw.address.parse(uri) end
@@ -1017,9 +1020,13 @@ function paw.address.part(id) end
 function paw.address.part_of(uri) end
 
 --- The addresses of the project, the tempo map, a part, a clip and a note.
---- Also the addresses of a lane, a marker, a rendered file and a send, as
+--- Also the addresses of a lane, a mark, a region, a rendered file and a send, as
 --- `parse` reads them.
 function paw.address.project() end
+
+--- A region's address.
+---@param id any
+function paw.address.region(id) end
 
 --- A rendered file's address.
 ---@param path any
@@ -3571,6 +3578,64 @@ function paw.ext.lazy.load(name, why) end
 ---@param why any
 function paw.ext.lazy.use(which, spec, why) end
 
+--- Remove the marks of namespace `ns`: all of them, or those that start
+--- from `from` up to `to` (beats of the song).
+---@param ns any
+---@param from any
+---@param to any
+function paw.extmarks.clear(ns, from, to) end
+
+--- A copy of a mark, which the ruler places at the window's time.
+---@param m any
+function paw.extmarks.copy(m) end
+
+--- Remove the mark `id` of namespace `ns`. Gives whether it was there.
+---@param ns any
+---@param id any
+function paw.extmarks.del(ns, id) end
+
+--- The marks of namespace `ns` that `paw.extmarks.set` put, in the order of
+--- their beats.
+---@param ns any
+function paw.extmarks.get(ns) end
+
+--- Make a namespace, or give the id of the namespace of that name. `spec`
+--- can give its `route` (`"row:name"` or `"over:name"`, else
+--- `"over:bars"`), the `priority` of its marks that give none, its
+--- `glyphs` and `styles`, and a `source(ctx)` that computes its marks for
+--- the time in sight. A spec makes the namespace again, with no marks.
+---   local ns = paw.extmarks.namespace("cues", { route = "row:regions" })
+---@param name any
+---@param spec any
+function paw.extmarks.namespace(name, spec) end
+
+--- The namespace that `ns` names: its id or its name. An error names a
+--- namespace that does not exist.
+---@param ns any
+function paw.extmarks.of(ns) end
+
+--- Put a mark at `beat` of the song in namespace `ns` (its id or name), or
+--- change the mark with the id `spec.id`. The fields of `spec` are those
+--- of a mark (`sign`, `label`, `priority`, `style`, `to`, `row` or
+--- `over`, ...). The table becomes the mark: change it with
+--- `paw.extmarks.set` again. Gives the id of the mark.
+---   paw.extmarks.set(ns, 32, { sign = "◆", label = "drop" })
+---@param ns any
+---@param beat any
+---@param spec any
+function paw.extmarks.set(ns, beat, spec) end
+
+--- The marks of namespace `ns` that `paw.extmarks.set` put and whose time
+--- meets `lo` to `hi`, in the order of their beats. `here(beat)` gives a
+--- beat of the song in the beats of `lo` and `hi` and keeps their order
+--- (the beats of the song when not given).
+---   paw.extmarks.within("cues", 0, 64)
+---@param ns any
+---@param lo any
+---@param hi any
+---@param here any
+function paw.extmarks.within(ns, lo, hi, here) end
+
 --- The name of the buffer that lists a folder, as a tree or not.
 ---@param dir any
 ---@param tree any
@@ -3892,7 +3957,7 @@ function paw.freeze_block.stale() end
 ---@param clip any
 function paw.freeze_block.unfreeze(clip) end
 
---- The bands that have entries, as rows from 0 below the marker band:
+--- The bands that have entries, as rows from 0 below the ruler:
 --- `{ rows, entries }`. Each entry has its `row`, its `band` and `index`
 --- (for `act.band`), `beat`, `length`, `name`, `color`, `active` and `hint`.
 function paw.frontend.band_state() end
@@ -4499,7 +4564,7 @@ function paw.harmony.invalidate() end
 ---@param part any
 function paw.harmony.is_drums(part) end
 
---- The key at `beat` (the start when nil): the last key marker at or before
+--- The key at `beat` (the start when nil): the last key change at or before
 --- it (`mk`, `key D minor`), or the key of a region over it, else the
 --- project's when one is set, else the one read there, else C major. `{ tonic, mode, name, ... }`.
 --- With `latest`, the key of the reading as it stands, without waiting
@@ -4518,7 +4583,7 @@ function paw.harmony.key_changes() end
 function paw.harmony.key_name(key) end
 
 --- The keys over the song, `{ at, length, tonic, mode, name }` each: the
---- key markers and the keys of regions, then the key of the project when it
+--- key changes and the keys of regions, then the key of the project when it
 --- has one (over all of the song), else the keys read from the notes.
 function paw.harmony.keys() end
 
@@ -4528,7 +4593,7 @@ function paw.harmony.keys() end
 ---@param how any
 function paw.harmony.label(chord, how) end
 
---- The key that the user wrote for `beat` (a key marker, or a region's key),
+--- The key that the user wrote for `beat` (a key change, or a region's key),
 --- or nil. It is the one that `key` gives before the project's key.
 ---@param beat any
 function paw.harmony.marked_key(beat) end
@@ -5063,7 +5128,7 @@ function paw.insert.remove(key, view) end
 --- Change what a key inserts, a built-in key too: only the fields of
 --- `patch` that are given. With `key`, the kind moves to that key (in the
 --- same place of `paw.opt.insertkeys`). The key gets a changed copy.
----   paw.insert.set("r", { name = "Verse %d", length = "marker" })
+---   paw.insert.set("r", { name = "Verse %d", length = "mark" })
 ---   paw.insert.set("m", { length = "1 bar", key = "n" })
 ---@param key any
 ---@param patch any
@@ -5088,6 +5153,10 @@ function paw.keymap.after_next(fn) end
 --- "visual" or "insert".
 ---@param view any
 function paw.keymap.all(view) end
+
+--- The place of the automatic mark `name` in the timeline of the window, or nil.
+---@param name any
+function paw.keymap.auto(name) end
 
 --- Go to where an earlier edit happened (`n` back, a negative `n` forward
 --- again). The first step from the place of the last edit goes to the one before.
@@ -5116,13 +5185,6 @@ function paw.keymap.classic(lhs, rhs, opts) end
 ---@param lhs any
 ---@param opts any
 function paw.keymap.del(lhs, opts) end
-
---- Remove marks from every view, as Vim's `:delmarks` does: `spec` lists
---- letters and ranges (`"a b"`, `"a-d"`), and `all` removes every lowercase
---- one. Returns how many were removed, or nil and what is wrong.
----@param spec any
----@param all any
-function paw.keymap.delmarks(spec, all) end
 
 --- Handle one key as if the user typed it. The kernel calls this. Scripts use `feed`.
 ---@param key any
@@ -5172,10 +5234,13 @@ function paw.keymap.first(mode, test, view) end
 ---@param name any
 function paw.keymap.getreg(name) end
 
---- Move to a mark. With `'` or a backtick as the name, return to the start
---- of the last jump. With `.`, go to the place of the last edit.
+--- With `'` or a backtick as the name, return to the start of the last
+--- jump. With `.`, go to the place of the last edit.
 ---@param name any
 function paw.keymap.goto_mark(name) end
+
+--- The grid of the focused view: the cursor that keys move, if the view has one.
+function paw.keymap.grid() end
 
 --- Give a name to a prefix that only leads to more keys. The hints after it
 --- then show `+mix`, not the number of keys after it.
@@ -5211,6 +5276,10 @@ function paw.keymap.human(keys) end
 ---@param n any
 function paw.keymap.jump(n) end
 
+--- The places that the cursor jumped from in a view, oldest first.
+---@param view any
+function paw.keymap.jumps(view) end
+
 --- The last selection made in the focused view, as `'<,'>` names it: the
 --- one open now, or the one visual mode last closed. Nil if there is none.
 function paw.keymap.last_selection() end
@@ -5219,14 +5288,6 @@ function paw.keymap.last_selection() end
 ---@param mode any
 ---@param view any
 function paw.keymap.list(mode, view) end
-
---- Set mark `name` (a letter) at the cursor of the focused view.
----@param name any
-function paw.keymap.mark(name) end
-
---- The marks of a view: name -> position.
----@param view any
-function paw.keymap.marks(view) end
 
 --- Type keys from inside a mapping, as `:normal` does. The keys run as a
 --- part of the current command, not as a separate command.
@@ -5349,6 +5410,12 @@ function paw.keymap.selection() end
 ---@param opts any
 function paw.keymap.set(lhs, rhs, opts) end
 
+--- Set the automatic mark `name` (`[`, `]`, `<`, `>`, `^` or `"`) of the
+--- timeline of the window to `place`. The project does not keep it.
+---@param name any
+---@param place any
+function paw.keymap.set_auto(name, place) end
+
 --- Change mode. When visual mode stops, the selection closes. `gv` opens it again.
 ---@param mode any
 function paw.keymap.set_mode(mode) end
@@ -5362,8 +5429,8 @@ function paw.keymap.set_mode(mode) end
 ---@param yank any
 function paw.keymap.setreg(value, name, yank) end
 
---- What belongs to a project, for `paw.shada`: the marks, the jump lists
---- (without where `<C-o>` is) and the places of the edits, each by view.
+--- What belongs to a project, for `paw.shada`: the automatic marks, the
+--- jump lists (without where `<C-o>` is) and the places of the edits.
 function paw.keymap.shada_project() end
 
 --- Put back what `shada_project` gave, in place of the marks and places now.
@@ -6472,174 +6539,114 @@ function paw.markdown.render(blocks, opts) end
 ---@param s any
 function paw.markdown.width(s) end
 
---- Add a marker at a beat. With `opts.length`, add a region from there; its
---- `opts.key` (such as "E minor") is the key of the harmony over its time. Returns it.
+--- Put a new mark at `beat` of timeline `nest` (0 for the song; the
+--- window's when nil) with `fields`, also where a mark is already. A
+--- letter that another mark has moves to the new mark. A new `sync` mark
+--- holds its time. Returns the mark.
 ---@param beat any
----@param name any
+---@param fields any
+---@param nest any
+function paw.marks.add(beat, fields, nest) end
+
+--- The mark at `beat`, from there up to the next line of the grid, in the
+--- timeline of the window (or `nest`, 0 for the song). Nil if none.
+---@param beat any
+---@param nest any
+function paw.marks.at(beat, nest) end
+
+--- The text of a held time: `0:22.000`.
+---@param seconds any
+function paw.marks.clock(seconds) end
+
+--- Remove marks as `:delmarks` does. `spec` lists letters, ranges
+--- (`a-c`) and names; a letter on a mark with a name takes off the letter
+--- only. `all` removes every lowercase letter of the timeline and keeps
+--- the uppercase ones. Returns the labels of what went and the letters
+--- that no mark has, as Vim removes the marks that are set; or nil and
+--- what is wrong.
+---@param spec any
+---@param all any
+function paw.marks.delete(spec, all) end
+
+--- A mark by its letter, its name or its id (a number). An uppercase
+--- letter finds the mark in any timeline, a lowercase letter, a name or
+--- an id in the timeline of the window (or `nest`, 0 for the song). A
+--- letter finds only the mark of that letter. A name is found whole
+--- first, then by its start, with no regard to case.
+---@param which any
+---@param nest any
+function paw.marks.get(which, nest) end
+
+--- Hold mark `id` at its time in seconds, so that a change of the tempo
+--- keeps it on its time, or let its beat be the truth again.
+---@param id any
+---@param on any
+---@param nest any
+function paw.marks.hold(id, on, nest) end
+
+--- True for a letter of a mark: one of `a` to `z` or `A` to `Z`.
+---@param text any
+function paw.marks.is_letter(text) end
+
+--- Go to a mark by letter, name or id, as `'a` does: its beat, and with
+--- `exact` its part too (`` `a ``). `nest` names the timeline of an id or
+--- a name (0 for the song). Returns false and why when there is no mark.
+---@param which any
+---@param exact any
+---@param nest any
+function paw.marks.jump(which, exact, nest) end
+
+--- What a mark is called in a message: its letter and its name (`s Solo`),
+--- one of them, or `mark 3` by its id.
+---@param m any
+function paw.marks.label(m) end
+
+--- The marks of the timeline of the window, in order of time. `opts.all`
+--- gives the marks of every timeline, the song's first; `opts.kind` keeps
+--- the marks of one kind; `opts.nest` names a timeline (0 for the song).
 ---@param opts any
-function paw.markers.add(beat, name, opts) end
+function paw.marks.list(opts) end
 
---- The region a beat is in: the innermost of those that hold it, or nil.
---- With `level` 2, the region around that one, and so on out (the
---- outermost when there are fewer).
----@param beat any
----@param level any
-function paw.markers.around(beat, level) end
-
---- The first marker or region start from a beat up to the next grid line.
---- When `reach` is given, it's the one nearest the beat within `reach`
---- beats. With no marker there, it's the region the beat is inside.
----@param beat any
----@param reach any
-function paw.markers.at(beat, reach) end
-
---- The regions one level inside a region, in order of time; with no id, the
---- regions at the top.
----@param id any
-function paw.markers.children(id) end
-
---- A name for a new marker that has none: "Marker 3" for the third.
-function paw.markers.default_name() end
-
---- The level of a region: 1 at the top, 2 inside one region, and so on.
---- Nil for a marker.
----@param id any
-function paw.markers.depth(id) end
-
---- The marker or region of a number (its place in the song), of an id
---- given as `{ id = n }`, or of a name. Nil if there is none.
----@param which any
-function paw.markers.find(which) end
-
---- What a marker is called on screen: its name, or its number in the song.
----@param marker any
-function paw.markers.label(marker) end
-
---- Each marker and region, in order of time: { id, beat, name, length, color }.
---- A region has a `length` in beats. A marker has no length.
-function paw.markers.list() end
-
---- Move a marker or a region so that it starts at `beat`. A region takes
---- the regions and the markers inside it along, in one undo step, unless
---- `alone`. Returns it and how many moved with it.
+--- Move mark `id` to `beat`. A held mark gets the time of its new beat.
 ---@param id any
 ---@param beat any
----@param alone any
-function paw.markers.move(id, beat, alone) end
+---@param nest any
+function paw.marks.move(id, beat, nest) end
 
---- The first marker after a beat, and the last before it.
+--- The first mark after `beat`, or nil.
 ---@param beat any
-function paw.markers.next(beat) end
+---@param nest any
+function paw.marks.next(beat, nest) end
 
---- The node of a region by its id, or nil.
----@param id any
-function paw.markers.node(id) end
-
---- The region around a region (the smallest that holds it), or around a
---- marker (the innermost at its beat). Nil at the top.
----@param id any
-function paw.markers.parent(id) end
-
---- The regions around a beat, the outermost first. Where two siblings
---- overlap, the one that starts later is taken.
+--- The last mark before `beat`, or nil.
 ---@param beat any
-function paw.markers.path(beat) end
+---@param nest any
+function paw.marks.prev(beat, nest) end
 
---- A region's names from the top down, joined by `/`: `Chorus 2/Verse A`.
---- `:export in=` and `paw.markers.region` take it when names repeat.
----@param region any
-function paw.markers.pathname(region) end
-
---- The last marker before a beat, or nil.
----@param beat any
-function paw.markers.prev(beat) end
-
---- A region by number, id, name or path of names (`Chorus 2/Verse A`).
----@param which any
-function paw.markers.region(which) end
-
---- The regions alone.
-function paw.markers.regions() end
-
---- Remove a marker by id. With `with_inside`, a region's regions inside it
---- go too (never clips, nor markers); without, they move up one level.
+--- Remove mark `id`. Returns whether it was there.
 ---@param id any
----@param with_inside any
-function paw.markers.remove(id, with_inside) end
+---@param nest any
+function paw.marks.remove(id, nest) end
 
---- Change a marker: `fields` may hold beat, name, length (false makes a
---- region a marker again) and color.
+--- Put a mark at `beat` of timeline `nest` (0 for the song; the window's
+--- when nil), or change the mark there, with `fields`. A letter that
+--- another mark has moves to this mark, and a mark that had only that
+--- letter goes, as `ma` again moves mark `a`. A new `sync` mark holds its
+--- time. Returns the mark.
+---@param beat any
+---@param fields any
+---@param nest any
+function paw.marks.set(beat, fields, nest) end
+
+--- The subproject whose timeline the window shows, or nil for the song.
+function paw.marks.timeline() end
+
+--- Change the fields of mark `id`: `false` takes a field off. A letter
+--- that another mark has moves to this one. Returns the mark.
 ---@param id any
 ---@param fields any
-function paw.markers.set(id, fields) end
-
---- The regions as a tree: the top-level regions, each a node with
---- `region`, `depth` (1 at the top), `place` (among its siblings),
---- `parent` and `children`, in order of time. Flat regions are a tree of
---- depth 1.
-function paw.markers.tree() end
-
---- Every region's node in the order of the tree: each region, then the
---- regions inside it.
-function paw.markers.walk() end
-
---- Remove the marks of namespace `ns`: all of them, or those that start
---- from `from` up to `to` (beats of the song).
----@param ns any
----@param from any
----@param to any
-function paw.marks.clear(ns, from, to) end
-
---- A copy of a mark, which the ruler places at the window's time.
----@param m any
-function paw.marks.copy(m) end
-
---- Remove the mark `id` of namespace `ns`. Gives whether it was there.
----@param ns any
----@param id any
-function paw.marks.del(ns, id) end
-
---- The marks of namespace `ns` that `paw.marks.set` put, in the order of
---- their beats.
----@param ns any
-function paw.marks.get(ns) end
-
---- Make a namespace, or give the id of the namespace of that name. `spec`
---- can give its `route` (`"row:name"` or `"over:name"`, else
---- `"over:bars"`), the `priority` of its marks that give none, its
---- `glyphs` and `styles`, and a `source(ctx)` that computes its marks for
---- the time in sight. A spec makes the namespace again, with no marks.
----   local ns = paw.marks.namespace("cues", { route = "row:regions" })
----@param name any
----@param spec any
-function paw.marks.namespace(name, spec) end
-
---- The namespace that `ns` names: its id or its name. An error names a
---- namespace that does not exist.
----@param ns any
-function paw.marks.of(ns) end
-
---- Put a mark at `beat` of the song in namespace `ns` (its id or name), or
---- change the mark with the id `spec.id`. The fields of `spec` are those
---- of a mark (`sign`, `label`, `priority`, `style`, `to`, `row` or
---- `over`, ...). The table becomes the mark: change it with
---- `paw.marks.set` again. Gives the id of the mark.
----   paw.marks.set(ns, 32, { sign = "◆", label = "drop" })
----@param ns any
----@param beat any
----@param spec any
-function paw.marks.set(ns, beat, spec) end
-
---- The marks of namespace `ns` that `paw.marks.set` put and whose time
---- meets `lo` to `hi`, in the order of their beats. `here(beat)` gives a
---- beat of the song in the beats of `lo` and `hi` and keeps their order
---- (the beats of the song when not given).
----   paw.marks.within("cues", 0, 64)
----@param ns any
----@param lo any
----@param hi any
----@param here any
-function paw.marks.within(ns, lo, hi, here) end
+---@param nest any
+function paw.marks.update(id, fields, nest) end
 
 --- Take away an audio clip's edit list. Returns how many edits it had.
 ---@param clip any
@@ -6761,11 +6768,12 @@ function paw.meta.undeclared() end
 function paw.midifile.encode(file) end
 
 --- Write a format 1 MIDI file with the tempo map, time signatures, key
---- changes and markers. It contains the whole project, `opts.parts`
---- (parts or ids), or only `opts.clips` (ids), with one track of the file
---- for each part that has notes or moves. `opts.from` and `opts.to` keep
---- the notes and moves that start in that time, at their place in the
---- song. Returns the number of notes written.
+--- changes and the marks of the song (a mark of `kind=cue` as a cue
+--- point). It contains the whole project, `opts.parts` (parts or ids), or
+--- only `opts.clips` (ids), with one track of the file for each part that
+--- has notes or moves. `opts.from` and `opts.to` keep the notes and moves
+--- that start in that time, at their place in the song. Returns the
+--- number of notes written.
 ---@param path any
 ---@param opts any
 function paw.midifile.export(path, opts) end
@@ -6774,7 +6782,7 @@ function paw.midifile.export(path, opts) end
 --- the part of the cursor, at the cursor (or `opts.start`). With
 --- `opts.part`, all of it goes as one clip on that part. The tempo map
 --- does not change, unless `opts.tempo`. Then the tempo map of the file
---- applies from its start. paw adds the markers of the file. Returns
+--- applies from its start. paw adds the markers of the file as marks (a cue point as `kind=cue`). Returns
 --- { parts, clips, notes, skipped }.
 ---@param path any
 ---@param opts any
@@ -6820,7 +6828,7 @@ function paw.midifile.open_clip(path) end
 ---                  notes = { { tick, length, pitch, velocity, channel, lyric, attr } },
 ---                  controls = { { tick, type, value, channel, number, key, program } } } },
 ---     tempos = { { tick, bpm } }, signatures = { { tick, num, den } },
----     markers = { { tick, text } }, skipped = { [what] = count } }
+---     markers = { { tick, text, cue } }, skipped = { [what] = count } }
 --- 
 --- Channels count from 0. The `type` of a control is "cc" (with `number`),
 --- "bend", "pressure" or "program" (with `program`). A bend goes from 0 to
@@ -7140,10 +7148,6 @@ function paw.mouse_menus.lane(lane) end
 ---@param location any
 function paw.mouse_menus.lens(location) end
 
---- A marker or region in the band under the ruler.
----@param m any
-function paw.mouse_menus.marker(m) end
-
 --- A note with something to fix, by its place: the fixes the diagnostics
 --- offer (each a workspace edit, one undo step), what the servers say and
 --- can do about the note, and taking the note away.
@@ -7159,6 +7163,10 @@ function paw.mouse_menus.param(device, key) end
 --- A part's header (or its mixer strip).
 ---@param id any
 function paw.mouse_menus.part(id) end
+
+--- A mark (`kind` "mark") or a region of the ruler.
+---@param m any
+function paw.mouse_menus.place(m) end
 
 --- Empty grid in the piano roll, for `clip`.
 ---@param clip any
@@ -7261,7 +7269,7 @@ function paw.nest.define_kind(name, spec) end
 function paw.nest.describe(c) end
 
 --- Write subproject `nest` as a project folder of its own at `folder`
---- (`~/` is the home folder): its parts, its master, its markers and
+--- (`~/` is the home folder): its parts, its master, its marks and
 --- regions, its tempo and meter as its first block plays them, and its
 --- media copied in (`paw.api.nest_export`). The song does not change.
 --- Returns the message.
@@ -7366,7 +7374,7 @@ function paw.nest.returns(row) end
 --- Save the window's view as a subproject, as `:scope.write` does: per
 --- part, or with a row of its own (`own_row`, `:scope.write!`). The
 --- view's clips move into the subproject (`paw.api.nest_save`); the rows
---- get its blocks. In a view with time, its markers and regions inside
+--- get its blocks. In a view with time, its marks and regions inside
 --- move in, and a region over its time stays; a view with no time takes
 --- none of them. The meter of the time is the subproject's own. With a
 --- row of its own, no route of the song changes: the row plays where the
@@ -7449,7 +7457,7 @@ function paw.nest.windows(part) end
 --- does. The whole song is a copy of the project with its media
 --- (`paw.api.song_export`). A subproject is as `paw.nest.export` writes
 --- it. A view is copies of its parts with their devices, their clips and
---- lanes in its time, the markers and regions inside, the tempo and meter
+--- lanes in its time, the marks and regions inside, the tempo and meter
 --- of its time, and the media (`paw.api.scope_export`). The song does not
 --- change. Returns the message.
 ---@param folder any
@@ -8255,6 +8263,93 @@ function paw.regex.compile(text, opts) end
 ---@param opts any
 function paw.regex.try(text, opts) end
 
+--- Add a region from `beat` for `length` beats. Its `opts.key` (such as
+--- "E minor") is the key of the harmony over its time. Returns it.
+---@param beat any
+---@param length any
+---@param name any
+---@param opts any
+function paw.regions.add(beat, length, name, opts) end
+
+--- The region a beat is in: the innermost of those that hold it, or nil.
+--- With `level` 2, the region around that one, and so on out (the
+--- outermost when there are fewer).
+---@param beat any
+---@param level any
+function paw.regions.around(beat, level) end
+
+--- The regions one level inside a region, in order of time; with no id, the
+--- regions at the top.
+---@param id any
+function paw.regions.children(id) end
+
+--- The level of a region: 1 at the top, 2 inside one region, and so on.
+---@param id any
+function paw.regions.depth(id) end
+
+--- What a message says of a region: `region “Verse” at 5.1.00`.
+---@param r any
+function paw.regions.describe(r) end
+
+--- A region by its number in the song, its id given as `{ id = n }`, its
+--- name, or its path of names (`Chorus 2/Verse A`). Nil if there is none.
+---@param which any
+function paw.regions.find(which) end
+
+--- What a region is called on screen: its name, or its number in the song.
+---@param region any
+function paw.regions.label(region) end
+
+--- Each region, in order of time.
+function paw.regions.list() end
+
+--- Move a region so that it starts at `beat`. It takes the regions, the
+--- marks and the key changes inside it along, in one undo step, unless
+--- `alone`. Returns it and how many regions and marks moved with it.
+---@param id any
+---@param beat any
+---@param alone any
+function paw.regions.move(id, beat, alone) end
+
+--- The node of a region by its id, or nil.
+---@param id any
+function paw.regions.node(id) end
+
+--- The region around a region (the smallest that holds it). Nil at the top.
+---@param id any
+function paw.regions.parent(id) end
+
+--- The regions around a beat, the outermost first. Where two siblings
+--- overlap, the one that starts later is taken.
+---@param beat any
+function paw.regions.path(beat) end
+
+--- A region's names from the top down, joined by `/`: `Chorus 2/Verse A`.
+--- `:export in=` and `paw.regions.find` take it when names repeat.
+---@param region any
+function paw.regions.pathname(region) end
+
+--- Remove a region by id. With `with_inside`, the regions inside it go
+--- too (never clips, nor marks); without, they move up one level.
+---@param id any
+---@param with_inside any
+function paw.regions.remove(id, with_inside) end
+
+--- Change a region: `fields` may hold beat, name, length, color and key.
+---@param id any
+---@param fields any
+function paw.regions.set(id, fields) end
+
+--- The regions as a tree: the top-level regions, each a node with
+--- `region`, `depth` (1 at the top), `place` (among its siblings),
+--- `parent` and `children`, in order of time. Flat regions are a tree of
+--- depth 1.
+function paw.regions.tree() end
+
+--- Every region's node in the order of the tree: each region, then the
+--- regions inside it.
+function paw.regions.walk() end
+
 --- The registries made so far, in the order they were made.
 function paw.registry.all() end
 
@@ -9019,7 +9114,7 @@ function paw.ruler.remove(name) end
 --- Send the marks of a namespace (its id or name) to a row: `"row:name"`
 --- gives them a line of that row, `"over:name"` draws them on it. Nil
 --- gives back the namespace's own place.
----   paw.ruler.route("paw.cues", "over:bars")
+---   paw.ruler.route("paw.marks", "over:bars")
 ---@param ns any
 ---@param where any
 function paw.ruler.route(ns, where) end
@@ -9113,7 +9208,7 @@ function paw.scope.bar_offset(s) end
 function paw.scope.breadcrumb(s) end
 
 --- The scopes one level inside a scope (the current one by default): for
---- a region scope, the regions one level inside its region (paw/markers.tl), in
+--- a region scope, the regions one level inside its region (paw/regions.tl), in
 --- order of time; for a group scope, its members (a group or a part), in
 --- order. Each has that scope as its parent. Other kinds have none.
 ---@param s any
@@ -10353,7 +10448,7 @@ function paw.textbuf.kind_of(target) end
 
 --- Show a text buffer: in this window (`opts.here`), split below (beside
 --- with `opts.vertical`), or in a graphical frontend's window of its own
---- (`opts.window`). Returns the window.
+--- (`opts.window`). With `opts.at`, the cursor goes to the line of that item. Returns the window.
 ---@param name any
 ---@param opts any
 function paw.textbuf.open(name, opts) end

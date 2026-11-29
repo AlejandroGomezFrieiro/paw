@@ -219,16 +219,17 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.address.find_note(clip, id)`: The note of a clip with an id, and its place in the clip (from 1).
 - `paw.address.lane(id)`: An automation lane's address.
 - `paw.address.location(uri, selector)`: A location: an address and, optionally, a part of it.
-- `paw.address.marker(id)`: A marker's address.
+- `paw.address.mark(id)`: A mark's address.
 - `paw.address.matches(pattern, uri)`: True if an address matches a pattern: `paw://part/*` (one level), `paw://part/**` (any depth), or an exact address.
 - `paw.address.note(clip, id)`: A note's address: its clip, and the note's id there.
 - `paw.address.of(object)`: The address of an object of the Lua interface (`paw.part(3)`, `paw.clip(7)`, a device), or of a table from `paw.api` (with its fields).
 - `paw.address.param(device, key)`: A device parameter's address, by its key.
 - `paw.address.parent(uri)`: The address that holds this one (a note's clip, a device's part), or nil.
-- `paw.address.parse(uri)`: An address in parts: `{ kind = "note", part?, device?, param?, send?, clip?, note?, lane?, marker?, control?, number?, path?, segments }`, or nil when it is not one. The fragment (`#mix`) is kept as `fragment`.
+- `paw.address.parse(uri)`: An address in parts: `{ kind = "note", part?, device?, param?, send?, clip?, note?, lane?, mark?, region?, control?, number?, path?, segments }`, or nil when it is not one. The fragment (`#mix`) is kept as `fragment`.
 - `paw.address.part(id)`: A part's address.
 - `paw.address.part_of(uri)`: The part an address belongs to, if any.
-- `paw.address.project()`: The addresses of the project, the tempo map, a part, a clip and a note. Also the addresses of a lane, a marker, a rendered file and a send, as `parse` reads them.
+- `paw.address.project()`: The addresses of the project, the tempo map, a part, a clip and a note. Also the addresses of a lane, a mark, a region, a rendered file and a send, as `parse` reads them.
+- `paw.address.region(id)`: A region's address.
 - `paw.address.render(path)`: A rendered file's address.
 - `paw.address.resolve(uri)`: What an address names, as `paw.api` has it (a note also says its `place`; a parameter is `{ key, value, info }`), or nil when it is gone.
 - `paw.address.scheme(name, spec)`: Add a kind of address, `paw://<name>/...`, for the data of an extension (the phrases of the vocal editor, the measures of a score). `spec.resolve(uri, parts)` gives the item or nil. The optional fields are `of(object)`, `children(uri, parts)` and `parent(uri, parts)`. For the quickfix list, `go(location, parts)` goes to an item and `where(location, parts)` names it in a few words. `edit(change, parts)` applies the change of a workspace edit to it. It must make its edits through `paw.api`, so the edits join the undo step.
@@ -826,6 +827,29 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.ext.lazy.load(name, why)`: Load the waiting extension `name` now: its stubs go, and paw loads it. `why` says what loaded it (`:undotree`, `<leader>pu`). Failed, it waits again with its stubs. Gives the entry of `paw.ext.loaded`.
 - `paw.ext.lazy.use(which, spec, why)`: Use an extension as lazy.nvim does: it loads on its first command, key, event, kind or view (`spec`, then its manifest), or now when it has no trigger or `spec.lazy` is false. `which` is a path or the name of a bundled extension. `why` says what loads it now ("at start"). Gives the entry of `paw.ext.loaded` when it loaded, or nil when it waits.
 
+## Module paw.extmarks
+
+- `paw.extmarks.clear(ns, from, to)`: Remove the marks of namespace `ns`: all of them, or those that start from `from` up to `to` (beats of the song).
+- `paw.extmarks.copy(m)`: A copy of a mark, which the ruler places at the window's time.
+- `paw.extmarks.del(ns, id)`: Remove the mark `id` of namespace `ns`. Gives whether it was there.
+- `paw.extmarks.get(ns)`: The marks of namespace `ns` that `paw.extmarks.set` put, in the order of their beats.
+- `paw.extmarks.namespace(name, spec)`: Make a namespace, or give the id of the namespace of that name. `spec` can give its `route` (`"row:name"` or `"over:name"`, else `"over:bars"`), the `priority` of its marks that give none, its `glyphs` and `styles`, and a `source(ctx)` that computes its marks for the time in sight. A spec makes the namespace again, with no marks.
+
+  ```lua
+  local ns = paw.extmarks.namespace("cues", { route = "row:regions" })
+  ```
+- `paw.extmarks.of(ns)`: The namespace that `ns` names: its id or its name. An error names a namespace that does not exist.
+- `paw.extmarks.set(ns, beat, spec)`: Put a mark at `beat` of the song in namespace `ns` (its id or name), or change the mark with the id `spec.id`. The fields of `spec` are those of a mark (`sign`, `label`, `priority`, `style`, `to`, `row` or `over`, ...). The table becomes the mark: change it with `paw.extmarks.set` again. Gives the id of the mark.
+
+  ```lua
+  paw.extmarks.set(ns, 32, { sign = "◆", label = "drop" })
+  ```
+- `paw.extmarks.within(ns, lo, hi, here)`: The marks of namespace `ns` that `paw.extmarks.set` put and whose time meets `lo` to `hi`, in the order of their beats. `here(beat)` gives a beat of the song in the beats of `lo` and `hi` and keeps their order (the beats of the song when not given).
+
+  ```lua
+  paw.extmarks.within("cues", 0, 64)
+  ```
+
 ## Module paw.files
 
 - `paw.files.buffer_name(dir, tree)`: The name of the buffer that lists a folder, as a tree or not.
@@ -911,7 +935,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.frontend
 
-- `paw.frontend.band_state()`: The bands that have entries, as rows from 0 below the marker band: `{ rows, entries }`. Each entry has its `row`, its `band` and `index` (for `act.band`), `beat`, `length`, `name`, `color`, `active` and `hint`.
+- `paw.frontend.band_state()`: The bands that have entries, as rows from 0 below the ruler: `{ rows, entries }`. Each entry has its `row`, its `band` and `index` (for `act.band`), `beat`, `length`, `name`, `color`, `active` and `hint`.
 - `paw.frontend.choose_clips(set)`: Choose a set of clips (`{ [id] = true }`), as visual mode's selection: what `:select` does.
 - `paw.frontend.choose_notes(clip, places)`: Choose notes of `clip` by their places (`{ [place] = true }`), as the pointer would: what `:select` does.
 - `paw.frontend.chosen_clips()`: The ids of the chosen clips, in order.
@@ -1042,12 +1066,12 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.harmony.in_key(key, pitch)`: True if a pitch (or pitch class) is in a key.
 - `paw.harmony.invalidate()`: Forget the reading: a provider whose answer changed calls this.
 - `paw.harmony.is_drums(part)`: True if the harmony does not use a part: a drum part (a drum map in its meta, as the drums extension keeps it, or a drum device or name).
-- `paw.harmony.key(beat, latest)`: The key at `beat` (the start when nil): the last key marker at or before it (`mk`, `key D minor`), or the key of a region over it, else the project's when one is set, else the one read there, else C major. `{ tonic, mode, name, ... }`. With `latest`, the key of the reading as it stands, without waiting for a new one: what a view that is drawn on each key asks.
+- `paw.harmony.key(beat, latest)`: The key at `beat` (the start when nil): the last key change at or before it (`mk`, `key D minor`), or the key of a region over it, else the project's when one is set, else the one read there, else C major. `{ tonic, mode, name, ... }`. With `latest`, the key of the reading as it stands, without waiting for a new one: what a view that is drawn on each key asks.
 - `paw.harmony.key_changes()`: The key changes of the song, `{ beat, key }` each, in order of time. A key change holds until the next one. `key` is the text that was set; the reading skips a text that is not a key.
 - `paw.harmony.key_name(key)`: "D minor", "Bb major": the tonic spelled as its key writes it.
-- `paw.harmony.keys()`: The keys over the song, `{ at, length, tonic, mode, name }` each: the key markers and the keys of regions, then the key of the project when it has one (over all of the song), else the keys read from the notes.
+- `paw.harmony.keys()`: The keys over the song, `{ at, length, tonic, mode, name }` each: the key changes and the keys of regions, then the key of the project when it has one (over all of the song), else the keys read from the notes.
 - `paw.harmony.label(chord, how)`: A chord's label as `paw.opt.chords` (or `how`) asks: its name, its numeral, or both ("G7 V7").
-- `paw.harmony.marked_key(beat)`: The key that the user wrote for `beat` (a key marker, or a region's key), or nil. It is the one that `key` gives before the project's key.
+- `paw.harmony.marked_key(beat)`: The key that the user wrote for `beat` (a key change, or a region's key), or nil. It is the one that `key` gives before the project's key.
 - `paw.harmony.next(beat)`: The first chord that starts after `beat`.
 - `paw.harmony.notes()`: Each note of the pitched parts, in project beats, each with `part` and `clip`. The list does not contain muted clips and parts, or notes that a trim of the edges of the clip hides. paw keeps the list until the project changes. This is what sounds, for the reading and for snippets. The context notes of the piano roll, `paw.roll_clips.context`, are what the roll shows, in its own beats, and only of the parts selected to show.
 - `paw.harmony.parse_chord(text)`: A chord from its symbol: "G7", "F#m7b5", "C/E", "Bbmaj7". Nil when it is not one.
@@ -1168,7 +1192,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.insert.set(key, patch)`: Change what a key inserts, a built-in key too: only the fields of `patch` that are given. With `key`, the kind moves to that key (in the same place of `paw.opt.insertkeys`). The key gets a changed copy.
 
   ```lua
-  paw.insert.set("r", { name = "Verse %d", length = "marker" })
+  paw.insert.set("r", { name = "Verse %d", length = "mark" })
   paw.insert.set("m", { length = "1 bar", key = "n" })
   ```
 - `paw.insert.start()`: Start insert mode in the arrange view.
@@ -1178,6 +1202,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.keymap.after_next(fn)`: Run `fn` after paw gets and does the next whole command. Insert mode uses it for Ctrl-o, to return to insert mode after one command.
 - `paw.keymap.all(view)`: Every mapping that can be typed while `view` has focus, each once: normal mode, then what only a selection, an operator or insert mode takes. Each comes with `kind`: "key", "motion", "operator", "object", "visual" or "insert".
+- `paw.keymap.auto(name)`: The place of the automatic mark `name` in the timeline of the window, or nil.
 - `paw.keymap.change(n)`: Go to where an earlier edit happened (`n` back, a negative `n` forward again). The first step from the place of the last edit goes to the one before.
 - `paw.keymap.changed()`: Record a change that is not an edit of the project (the lines of a text buffer). Then `.` repeats the command that made it.
 - `paw.keymap.changes(view)`: The places edits happened in a view, oldest first.
@@ -1187,7 +1212,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   paw.keymap.classic("j", "part.volume by=-1", { view = "mixer", desc = "Volume down 1 dB" })
   ```
 - `paw.keymap.del(lhs, opts)`: Remove a mapping: `opts.mode` and `opts.view` as `set` took them.
-- `paw.keymap.delmarks(spec, all)`: Remove marks from every view, as Vim's `:delmarks` does: `spec` lists letters and ranges (`"a b"`, `"a-d"`), and `all` removes every lowercase one. Returns how many were removed, or nil and what is wrong.
 - `paw.keymap.dispatch(key)`: Handle one key as if the user typed it. The kernel calls this. Scripts use `feed`.
 - `paw.keymap.each(fn)`: Call `fn(map, mode, scope, keys)` for each mapping, in no order, with `keys` joined as `put` takes them. It is `every` without the sort.
 - `paw.keymap.escape_ends()`: Give an Escape to the listeners of the `escape` event, which end what goes on (a count-in, a take, a render, a snippet). True when one of them ended something: then the Escape is used. A view whose Escape leaves it (the classic keys) calls it first, so that it leaves on the next Escape.
@@ -1197,7 +1221,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.keymap.feed(keys)`: Type keys as if from the keyboard: `paw.keymap.feed("jj<Space>")`.
 - `paw.keymap.first(mode, test, view)`: The first mapping of `mode` (in `view`, then global) that `test(map)` is true for, in the order of `list`, with no list made and sorted.
 - `paw.keymap.getreg(name)`: What a register holds (the unnamed one when `name` is nil).
-- `paw.keymap.goto_mark(name)`: Move to a mark. With `'` or a backtick as the name, return to the start of the last jump. With `.`, go to the place of the last edit.
+- `paw.keymap.goto_mark(name)`: With `'` or a backtick as the name, return to the start of the last jump. With `.`, go to the place of the last edit.
+- `paw.keymap.grid()`: The grid of the focused view: the cursor that keys move, if the view has one.
 - `paw.keymap.group(prefix, name, opts)`: Give a name to a prefix that only leads to more keys. The hints after it then show `+mix`, not the number of keys after it.
 
   ```lua
@@ -1211,10 +1236,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.keymap.hints()`: The keys that can come after the typed keys, when the user stops to type: a list of { key, desc }, and a title. Nil when there is nothing to show.
 - `paw.keymap.human(keys)`: Keys as a person writes them: `<A-h>` is `Alt-h`, `<leader>at` is `Space at`, `<localleader>d` is `\d`, `<C-w>o` is `Ctrl-w o`, `<CR>` is `Enter`. Takes an `lhs` or a list of keys.
 - `paw.keymap.jump(n)`: Return through the places of the jumps (with a negative `n`, go forward again).
+- `paw.keymap.jumps(view)`: The places that the cursor jumped from in a view, oldest first.
 - `paw.keymap.last_selection()`: The last selection made in the focused view, as `'<,'>` names it: the one open now, or the one visual mode last closed. Nil if there is none.
 - `paw.keymap.list(mode, view)`: Mappings that apply in `mode` for `view`, the view's own first.
-- `paw.keymap.mark(name)`: Set mark `name` (a letter) at the cursor of the focused view.
-- `paw.keymap.marks(view)`: The marks of a view: name -> position.
 - `paw.keymap.normal(keys)`: Type keys from inside a mapping, as `:normal` does. The keys run as a part of the current command, not as a separate command.
 - `paw.keymap.on_next_key(fn)`: Run `fn` once, before the next key is handled: for what waits until the person is back at the keyboard (a file changed outside paw).
 - `paw.keymap.operator(lhs, fn, opts)`: Define an operator: `fn(region, ctx)` acts on a region of the focused view. A region has `r0`, `r1` (rows, inclusive), `c0`, `c1` (beats, the end not included) and `kind`: "char" for a stretch of time, "line" for whole rows, "block" for a rectangle.
@@ -1251,9 +1275,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   `linewise = true` is for a motion across rows. `inclusive = true` is for a motion that lands on the last cell of a thing (`e`): an operator then takes that cell in. The motion can tell where the thing ends exactly with `paw.keymap.reach = { at = beat, to = beat }`. `jump = true` keeps the position of the cursor for `<C-o>`. With `repeatable = false`, `.` does not repeat the mapping. `nowait = true` makes a key that also starts longer mappings run at once, without the wait for more keys.
 
   Each key with `role` "second+" or "second-" (the `[` and `]` of a view) does so. The same key again is a second press. Another key soon after it that makes a longer mapping (`]g`, `]q`) takes back its change and runs that mapping. On a selection, the selection opens again for that mapping.
+- `paw.keymap.set_auto(name, place)`: Set the automatic mark `name` (`[`, `]`, `<`, `>`, `^` or `"`) of the timeline of the window to `place`. The project does not keep it.
 - `paw.keymap.set_mode(mode)`: Change mode. When visual mode stops, the selection closes. `gv` opens it again.
 - `paw.keymap.setreg(value, name, yank)`: Put a value in a register: the unnamed register, and `name` if given. With `yank` and no name, it also goes to `"0`, which a delete never changes. A value is a table with a `kind`. The code that yanks and pastes it decides what else it contains. `"_` discards.
-- `paw.keymap.shada_project()`: What belongs to a project, for `paw.shada`: the marks, the jump lists (without where `<C-o>` is) and the places of the edits, each by view.
+- `paw.keymap.shada_project()`: What belongs to a project, for `paw.shada`: the automatic marks, the jump lists (without where `<C-o>` is) and the places of the edits.
 - `paw.keymap.shada_set_project(data)`: Put back what `shada_project` gave, in place of the marks and places now.
 - `paw.keymap.shada_set_user(data)`: Put back what `shada_user` gave.
 - `paw.keymap.shada_user()`: What belongs to the user, for `paw.shada`: the last search and the registers (as a table of registers by name).
@@ -1524,53 +1549,25 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.markdown.render(blocks, opts)`: The blocks as lines `opts.width` wide (78 by default). `opts.heading_tag(block)` gives the tag that shows at the right of a heading (as the help of Vim shows `*tag*`). Returns `{ lines, anchors }`. An anchor is `{ row, kind = "heading" | "tags" | "code" | "lead", ... }` ("lead": the bold words at the start of a paragraph).
 - `paw.markdown.width(s)`: How many cells a string takes.
 
-## Module paw.markers
-
-- `paw.markers.add(beat, name, opts)`: Add a marker at a beat. With `opts.length`, add a region from there; its `opts.key` (such as "E minor") is the key of the harmony over its time. Returns it.
-- `paw.markers.around(beat, level)`: The region a beat is in: the innermost of those that hold it, or nil. With `level` 2, the region around that one, and so on out (the outermost when there are fewer).
-- `paw.markers.at(beat, reach)`: The first marker or region start from a beat up to the next grid line. When `reach` is given, it's the one nearest the beat within `reach` beats. With no marker there, it's the region the beat is inside.
-- `paw.markers.children(id)`: The regions one level inside a region, in order of time; with no id, the regions at the top.
-- `paw.markers.default_name()`: A name for a new marker that has none: "Marker 3" for the third.
-- `paw.markers.depth(id)`: The level of a region: 1 at the top, 2 inside one region, and so on. Nil for a marker.
-- `paw.markers.find(which)`: The marker or region of a number (its place in the song), of an id given as `{ id = n }`, or of a name. Nil if there is none.
-- `paw.markers.label(marker)`: What a marker is called on screen: its name, or its number in the song.
-- `paw.markers.list()`: Each marker and region, in order of time: { id, beat, name, length, color }. A region has a `length` in beats. A marker has no length.
-- `paw.markers.move(id, beat, alone)`: Move a marker or a region so that it starts at `beat`. A region takes the regions and the markers inside it along, in one undo step, unless `alone`. Returns it and how many moved with it.
-- `paw.markers.next(beat)`: The first marker after a beat, and the last before it.
-- `paw.markers.node(id)`: The node of a region by its id, or nil.
-- `paw.markers.parent(id)`: The region around a region (the smallest that holds it), or around a marker (the innermost at its beat). Nil at the top.
-- `paw.markers.path(beat)`: The regions around a beat, the outermost first. Where two siblings overlap, the one that starts later is taken.
-- `paw.markers.pathname(region)`: A region's names from the top down, joined by `/`: `Chorus 2/Verse A`. `:export in=` and `paw.markers.region` take it when names repeat.
-- `paw.markers.prev(beat)`: The last marker before a beat, or nil.
-- `paw.markers.region(which)`: A region by number, id, name or path of names (`Chorus 2/Verse A`).
-- `paw.markers.regions()`: The regions alone.
-- `paw.markers.remove(id, with_inside)`: Remove a marker by id. With `with_inside`, a region's regions inside it go too (never clips, nor markers); without, they move up one level.
-- `paw.markers.set(id, fields)`: Change a marker: `fields` may hold beat, name, length (false makes a region a marker again) and color.
-- `paw.markers.tree()`: The regions as a tree: the top-level regions, each a node with `region`, `depth` (1 at the top), `place` (among its siblings), `parent` and `children`, in order of time. Flat regions are a tree of depth 1.
-- `paw.markers.walk()`: Every region's node in the order of the tree: each region, then the regions inside it.
-
 ## Module paw.marks
 
-- `paw.marks.clear(ns, from, to)`: Remove the marks of namespace `ns`: all of them, or those that start from `from` up to `to` (beats of the song).
-- `paw.marks.copy(m)`: A copy of a mark, which the ruler places at the window's time.
-- `paw.marks.del(ns, id)`: Remove the mark `id` of namespace `ns`. Gives whether it was there.
-- `paw.marks.get(ns)`: The marks of namespace `ns` that `paw.marks.set` put, in the order of their beats.
-- `paw.marks.namespace(name, spec)`: Make a namespace, or give the id of the namespace of that name. `spec` can give its `route` (`"row:name"` or `"over:name"`, else `"over:bars"`), the `priority` of its marks that give none, its `glyphs` and `styles`, and a `source(ctx)` that computes its marks for the time in sight. A spec makes the namespace again, with no marks.
-
-  ```lua
-  local ns = paw.marks.namespace("cues", { route = "row:regions" })
-  ```
-- `paw.marks.of(ns)`: The namespace that `ns` names: its id or its name. An error names a namespace that does not exist.
-- `paw.marks.set(ns, beat, spec)`: Put a mark at `beat` of the song in namespace `ns` (its id or name), or change the mark with the id `spec.id`. The fields of `spec` are those of a mark (`sign`, `label`, `priority`, `style`, `to`, `row` or `over`, ...). The table becomes the mark: change it with `paw.marks.set` again. Gives the id of the mark.
-
-  ```lua
-  paw.marks.set(ns, 32, { sign = "◆", label = "drop" })
-  ```
-- `paw.marks.within(ns, lo, hi, here)`: The marks of namespace `ns` that `paw.marks.set` put and whose time meets `lo` to `hi`, in the order of their beats. `here(beat)` gives a beat of the song in the beats of `lo` and `hi` and keeps their order (the beats of the song when not given).
-
-  ```lua
-  paw.marks.within("cues", 0, 64)
-  ```
+- `paw.marks.add(beat, fields, nest)`: Put a new mark at `beat` of timeline `nest` (0 for the song; the window's when nil) with `fields`, also where a mark is already. A letter that another mark has moves to the new mark. A new `sync` mark holds its time. Returns the mark.
+- `paw.marks.at(beat, nest)`: The mark at `beat`, from there up to the next line of the grid, in the timeline of the window (or `nest`, 0 for the song). Nil if none.
+- `paw.marks.clock(seconds)`: The text of a held time: `0:22.000`.
+- `paw.marks.delete(spec, all)`: Remove marks as `:delmarks` does. `spec` lists letters, ranges (`a-c`) and names; a letter on a mark with a name takes off the letter only. `all` removes every lowercase letter of the timeline and keeps the uppercase ones. Returns the labels of what went and the letters that no mark has, as Vim removes the marks that are set; or nil and what is wrong.
+- `paw.marks.get(which, nest)`: A mark by its letter, its name or its id (a number). An uppercase letter finds the mark in any timeline, a lowercase letter, a name or an id in the timeline of the window (or `nest`, 0 for the song). A letter finds only the mark of that letter. A name is found whole first, then by its start, with no regard to case.
+- `paw.marks.hold(id, on, nest)`: Hold mark `id` at its time in seconds, so that a change of the tempo keeps it on its time, or let its beat be the truth again.
+- `paw.marks.is_letter(text)`: True for a letter of a mark: one of `a` to `z` or `A` to `Z`.
+- `paw.marks.jump(which, exact, nest)`: Go to a mark by letter, name or id, as `'a` does: its beat, and with `exact` its part too (`` `a ``). `nest` names the timeline of an id or a name (0 for the song). Returns false and why when there is no mark.
+- `paw.marks.label(m)`: What a mark is called in a message: its letter and its name (`s Solo`), one of them, or `mark 3` by its id.
+- `paw.marks.list(opts)`: The marks of the timeline of the window, in order of time. `opts.all` gives the marks of every timeline, the song's first; `opts.kind` keeps the marks of one kind; `opts.nest` names a timeline (0 for the song).
+- `paw.marks.move(id, beat, nest)`: Move mark `id` to `beat`. A held mark gets the time of its new beat.
+- `paw.marks.next(beat, nest)`: The first mark after `beat`, or nil.
+- `paw.marks.prev(beat, nest)`: The last mark before `beat`, or nil.
+- `paw.marks.remove(id, nest)`: Remove mark `id`. Returns whether it was there.
+- `paw.marks.set(beat, fields, nest)`: Put a mark at `beat` of timeline `nest` (0 for the song; the window's when nil), or change the mark there, with `fields`. A letter that another mark has moves to this mark, and a mark that had only that letter goes, as `ma` again moves mark `a`. A new `sync` mark holds its time. Returns the mark.
+- `paw.marks.timeline()`: The subproject whose timeline the window shows, or nil for the song.
+- `paw.marks.update(id, fields, nest)`: Change the fields of mark `id`: `false` takes a field off. A letter that another mark has moves to this one. Returns the mark.
 
 ## Module paw.media
 
@@ -1605,8 +1602,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.midifile
 
 - `paw.midifile.encode(file)`: The bytes of a Standard MIDI File from the shape that `parse` returns (`format` 0 or 1, `ppq`, `tracks`, and `tempos`, `signatures`, `keys` and `markers`, which go in the first track). Ticks can be fractions. paw rounds them.
-- `paw.midifile.export(path, opts)`: Write a format 1 MIDI file with the tempo map, time signatures, key changes and markers. It contains the whole project, `opts.parts` (parts or ids), or only `opts.clips` (ids), with one track of the file for each part that has notes or moves. `opts.from` and `opts.to` keep the notes and moves that start in that time, at their place in the song. Returns the number of notes written.
-- `paw.midifile.import(path, opts)`: Import a MIDI file into the project. Its parts go on new parts below the part of the cursor, at the cursor (or `opts.start`). With `opts.part`, all of it goes as one clip on that part. The tempo map does not change, unless `opts.tempo`. Then the tempo map of the file applies from its start. paw adds the markers of the file. Returns { parts, clips, notes, skipped }.
+- `paw.midifile.export(path, opts)`: Write a format 1 MIDI file with the tempo map, time signatures, key changes and the marks of the song (a mark of `kind=cue` as a cue point). It contains the whole project, `opts.parts` (parts or ids), or only `opts.clips` (ids), with one track of the file for each part that has notes or moves. `opts.from` and `opts.to` keep the notes and moves that start in that time, at their place in the song. Returns the number of notes written.
+- `paw.midifile.import(path, opts)`: Import a MIDI file into the project. Its parts go on new parts below the part of the cursor, at the cursor (or `opts.start`). With `opts.part`, all of it goes as one clip on that part. The tempo map does not change, unless `opts.tempo`. Then the tempo map of the file applies from its start. paw adds the markers of the file as marks (a cue point as `kind=cue`). Returns { parts, clips, notes, skipped }.
 - `paw.midifile.import_clip(path, part, start)`: Bring a MIDI 2.0 clip file in as a clip that refers to it, on a part at a beat. The first edit makes it the project's own. Returns the clip.
 - `paw.midifile.is_clip_file(path)`: True if a path names a MIDI 2.0 clip file (`.midi2`), from its ending.
 - `paw.midifile.is_midi_file(path)`: True if a path names a MIDI file, from its file ending.
@@ -1621,7 +1618,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
                  notes = { { tick, length, pitch, velocity, channel, lyric, attr } },
                  controls = { { tick, type, value, channel, number, key, program } } } },
     tempos = { { tick, bpm } }, signatures = { { tick, num, den } },
-    markers = { { tick, text } }, skipped = { [what] = count } }
+    markers = { { tick, text, cue } }, skipped = { [what] = count } }
   ```
 
   Channels count from 0. The `type` of a control is "cc" (with `number`), "bend", "pressure" or "program" (with `program`). A bend goes from 0 to 16383, with 8192 in the middle. A pressure has `key` for the pressure of one note.
@@ -1692,10 +1689,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.mouse_menus.clip(id, beat)`: A clip, clicked at `beat`.
 - `paw.mouse_menus.lane(lane)`: An automation lane shown as a row.
 - `paw.mouse_menus.lens(location)`: What the diagnostics and language servers have for a location (paw/address.tl): its fixes and the servers' actions, and what they say about it. Empty when nothing is said of it and no server is running.
-- `paw.mouse_menus.marker(m)`: A marker or region in the band under the ruler.
 - `paw.mouse_menus.note(clip, place)`: A note with something to fix, by its place: the fixes the diagnostics offer (each a workspace edit, one undo step), what the servers say and can do about the note, and taking the note away.
 - `paw.mouse_menus.param(device, key)`: A device's parameter: automating it, and its curve.
 - `paw.mouse_menus.part(id)`: A part's header (or its mixer strip).
+- `paw.mouse_menus.place(m)`: A mark (`kind` "mark") or a region of the ruler.
 - `paw.mouse_menus.roll(clip)`: Empty grid in the piano roll, for `clip`.
 - `paw.mouse_menus.selection()`: A stretch of time selected on the timeline.
 - `paw.mouse_menus.strip(clip, kind, number)`: The controller strip under the piano roll, showing `kind` (and `number`).
@@ -1721,7 +1718,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.nest.data(nest)`: The data of subproject `nest`'s kind: what its `create` gave, or what `paw.nest.set_data` stored last. Nil for a plain subproject.
 - `paw.nest.define_kind(name, spec)`: Define a kind of subproject that `:nest.new kind=<name>` makes, such as a drum pattern that opens in a step grid. `spec` gives `title`, `letter`, `create(region)`, `enter(nest)` and `describe(nest)`, each optional (`paw.contracts.NestKind`). The kind's data is in the subproject's `meta` under the kind's name: read it with `paw.nest.data(nest)`. Without the kind, the subproject plays and the arrange view edits it. Returns the spec.
 - `paw.nest.describe(c)`: What `K` says of a block, in three lines. The first gives the subproject, its meter, its bars, its tempo and whether it is live or frozen, with the stem's name after it for a stem. The second gives its parts, and the third gives the bars of the song where it plays, for example `subproject Ballad · 6/8 · 8 bars · follows the tempo · live`, `2 parts: Piano, Strings` and `plays in 2 places: @9 (here), @25`. `c` is the clip, in the window's time.
-- `paw.nest.export(nest, folder)`: Write subproject `nest` as a project folder of its own at `folder` (`~/` is the home folder): its parts, its master, its markers and regions, its tempo and meter as its first block plays them, and its media copied in (`paw.api.nest_export`). The song does not change. Returns the message.
+- `paw.nest.export(nest, folder)`: Write subproject `nest` as a project folder of its own at `folder` (`~/` is the home folder): its parts, its master, its marks and regions, its tempo and meter as its first block plays them, and its media copied in (`paw.api.nest_export`). The song does not change. Returns the message.
 - `paw.nest.flush`: the same as `paw.flush`.
 - `paw.nest.get(id)`: The subproject `id`, or nil when there is none.
 - `paw.nest.import(folder)`: Bring the project folder `folder` (`~/` is the home folder) into the song as a subproject, as `:import <folder>` does: a subproject that refers to the folder (`paw.api.nest_import`), on a row of its own below the cursor's part with one block from the cursor's bar. It plays at once. Its first edit, or `:nest.own`, makes it the song's own copy. Call it in one undo step (a command is one). Returns the message.
@@ -1737,7 +1734,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.nest.places(nest)`: How many places the song plays subproject `nest` in: `×2` on its return row and on each of its blocks.
 - `paw.nest.promote(clip, deep)`: Promote the subproject of block `clip` to a view, as `:nest.promote` does: its parts come back in a group named after it at the place of its return row (`paw.api.nest_promote`); its regions come back as children of a region named after it over the block (made if there is none); its own meter goes into the song's map over the block; and the window that was inside it is now inside a view of the group's parts over the region's time, at the same place. With `deep`, the subprojects inside it too. Call it in one undo step. Returns the message.
 - `paw.nest.returns(row)`: The subproject that a row returns, when the window shows the row's place: what `za` shows under it. Nil for any other row.
-- `paw.nest.save(name, own_row, stems)`: Save the window's view as a subproject, as `:scope.write` does: per part, or with a row of its own (`own_row`, `:scope.write!`). The view's clips move into the subproject (`paw.api.nest_save`); the rows get its blocks. In a view with time, its markers and regions inside move in, and a region over its time stays; a view with no time takes none of them. The meter of the time is the subproject's own. With a row of its own, no route of the song changes: the row plays where the parts played, in their group; when they played into several buses, it plays into the master, and `stems` gives a stem row for each part, into its bus. Per part, the window stays in the view; with a row of its own, it is inside the subproject at the same place. Call it in one undo step. Returns the message.
+- `paw.nest.save(name, own_row, stems)`: Save the window's view as a subproject, as `:scope.write` does: per part, or with a row of its own (`own_row`, `:scope.write!`). The view's clips move into the subproject (`paw.api.nest_save`); the rows get its blocks. In a view with time, its marks and regions inside move in, and a region over its time stays; a view with no time takes none of them. The meter of the time is the subproject's own. With a row of its own, no route of the song changes: the row plays where the parts played, in their group; when they played into several buses, it plays into the master, and `stems` gives a stem row for each part, into its bus. Per part, the window stays in the view; with a row of its own, it is inside the subproject at the same place. Call it in one undo step. Returns the message.
 - `paw.nest.set_data(nest, data)`: Store the data of subproject `nest`'s kind, as one undo step.
 - `paw.nest.set_meter(nest, meter)`: Give subproject `nest` a meter of its own (`6/8`), with the song's map as it is (polymeter), or the song's meter again (`follow`), as `:nest.meter` does. Returns the message.
 - `paw.nest.set_time(nest, how, bpm)`: Give subproject `nest` a tempo of its own (`own`: the song's over its first block, or `bpm` throughout) or the song's again (`follow`), as `:nest.time` does. Its blocks keep their start; their length in the song follows. Call it in one undo step. Returns the message.
@@ -1749,7 +1746,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.nest.under`: the same as `paw.groups.under`.
 - `paw.nest.unique(clip)`: Make the block `clip` a subproject of its own, as `:nest.unique` does: a copy of its subproject that only this block plays; the others keep the subproject. A window inside it through this block goes inside the copy. Call it in one undo step. Returns the message.
 - `paw.nest.windows(part)`: For a part shown in place under its return row: each block of the row that plays the whole subproject, in order of time. The arrange view draws the part's clips in each of them, and nothing outside them. Nil for any other part.
-- `paw.nest.write(folder)`: Write what the window shows as a project folder of its own at `folder` (`~/` is the home folder), as `:export project <folder>/` does. The whole song is a copy of the project with its media (`paw.api.song_export`). A subproject is as `paw.nest.export` writes it. A view is copies of its parts with their devices, their clips and lanes in its time, the markers and regions inside, the tempo and meter of its time, and the media (`paw.api.scope_export`). The song does not change. Returns the message.
+- `paw.nest.write(folder)`: Write what the window shows as a project folder of its own at `folder` (`~/` is the home folder), as `:export project <folder>/` does. The whole song is a copy of the project with its media (`paw.api.song_export`). A subproject is as `paw.nest.export` writes it. A view is copies of its parts with their devices, their clips and lanes in its time, the marks and regions inside, the tempo and meter of its time, and the media (`paw.api.scope_export`). The song does not change. Returns the message.
 
 ## Module paw.notes
 
@@ -2002,6 +1999,26 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.regex.compile(text, opts)`: Compile an expression so that it is ready to match. If it is not correct, raise an error that tells the problem. `opts.case` true matches case, and false ignores case. By default, an expression in lowercase ignores case.
 - `paw.regex.try(text, opts)`: An expression ready to match, or nil and what is wrong with it.
 
+## Module paw.regions
+
+- `paw.regions.add(beat, length, name, opts)`: Add a region from `beat` for `length` beats. Its `opts.key` (such as "E minor") is the key of the harmony over its time. Returns it.
+- `paw.regions.around(beat, level)`: The region a beat is in: the innermost of those that hold it, or nil. With `level` 2, the region around that one, and so on out (the outermost when there are fewer).
+- `paw.regions.children(id)`: The regions one level inside a region, in order of time; with no id, the regions at the top.
+- `paw.regions.depth(id)`: The level of a region: 1 at the top, 2 inside one region, and so on.
+- `paw.regions.describe(r)`: What a message says of a region: `region “Verse” at 5.1.00`.
+- `paw.regions.find(which)`: A region by its number in the song, its id given as `{ id = n }`, its name, or its path of names (`Chorus 2/Verse A`). Nil if there is none.
+- `paw.regions.label(region)`: What a region is called on screen: its name, or its number in the song.
+- `paw.regions.list()`: Each region, in order of time.
+- `paw.regions.move(id, beat, alone)`: Move a region so that it starts at `beat`. It takes the regions, the marks and the key changes inside it along, in one undo step, unless `alone`. Returns it and how many regions and marks moved with it.
+- `paw.regions.node(id)`: The node of a region by its id, or nil.
+- `paw.regions.parent(id)`: The region around a region (the smallest that holds it). Nil at the top.
+- `paw.regions.path(beat)`: The regions around a beat, the outermost first. Where two siblings overlap, the one that starts later is taken.
+- `paw.regions.pathname(region)`: A region's names from the top down, joined by `/`: `Chorus 2/Verse A`. `:export in=` and `paw.regions.find` take it when names repeat.
+- `paw.regions.remove(id, with_inside)`: Remove a region by id. With `with_inside`, the regions inside it go too (never clips, nor marks); without, they move up one level.
+- `paw.regions.set(id, fields)`: Change a region: `fields` may hold beat, name, length, color and key.
+- `paw.regions.tree()`: The regions as a tree: the top-level regions, each a node with `region`, `depth` (1 at the top), `place` (among its siblings), `parent` and `children`, in order of time. Flat regions are a tree of depth 1.
+- `paw.regions.walk()`: Every region's node in the order of the tree: each region, then the regions inside it.
+
 ## Module paw.registry
 
 - `paw.registry.all()`: The registries made so far, in the order they were made.
@@ -2214,7 +2231,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.ruler.route(ns, where)`: Send the marks of a namespace (its id or name) to a row: `"row:name"` gives them a line of that row, `"over:name"` draws them on it. Nil gives back the namespace's own place.
 
   ```lua
-  paw.ruler.route("paw.cues", "over:bars")
+  paw.ruler.route("paw.marks", "over:bars")
   ```
 - `paw.ruler.row(name, spec)`: Add a row to the ruler, or put a new one in place of the row of that name. Unless it is `hidden` or there already, its name goes into `paw.opt.rulerrows` after the row `after` (else at the end).
 
@@ -2245,7 +2262,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.scope.at_cursor()`: The scope that `znn` enters at the cursor: the innermost not entered yet. On a closed time fold (paw/folds.tl), its region or its bars; on a closed block fold, its parts in its bars; a subproject's clip at the cursor; in a region scope, the region one level inside it at the cursor; else the closed fold of parts whose row the cursor is on (paw/folds.tl), else the group at the cursor (its header or one of its parts), else the part. Nil when the window shows that part already.
 - `paw.scope.bar_offset(s)`: How many bars of the song come before the first bar of a scope (the current one by default) when its bars are numbered from 1: 0 with no time, or with `scopebars=song`. A scope's bars are the song's (its meter map), counted from the bar its time starts in.
 - `paw.scope.breadcrumb(s)`: The path in words: `Song › Bridge › Strings`; a subproject is marked `⧉`: `Song › ⧉Ballad › Strings`.
-- `paw.scope.children(s)`: The scopes one level inside a scope (the current one by default): for a region scope, the regions one level inside its region (paw/markers.tl), in order of time; for a group scope, its members (a group or a part), in order. Each has that scope as its parent. Other kinds have none.
+- `paw.scope.children(s)`: The scopes one level inside a scope (the current one by default): for a region scope, the regions one level inside its region (paw/regions.tl), in order of time; for a group scope, its members (a group or a part), in order. Each has that scope as its parent. Other kinds have none.
 - `paw.scope.contains(part, s)`: True if a scope (the current one by default; a group's id is a scope of that group) shows a part: it and every level above it do. With no scope, every part is inside.
 - `paw.scope.current(win)`: The scope a window shows, or nil for the song: the window given, else the window being drawn, else the current one. A level whose group, part or region is gone is left out.
 - `paw.scope.cursor_beat(win)`: The cursor's beat in the time of window `win` (the one being drawn, else the current one). The cursor counts in the time of the current window, so another window that shows another timeline (a split with one window inside a subproject) has it at the same place of the song, in its own beats. Nil when that place is outside the time the window shows: such a window keeps its place.
@@ -2517,7 +2534,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
   A kind also has the fields of a buffer type, next to the text: `keymaps`, `motions`, `textobjects` and `operators` (see `paw.layout.powers`. Their `ctx` has `buf`, `kind`, `args` and `target`). `describe(ctx)` is for `K`, and `status(ctx, line)` is for the `view` component of the status line. Its keys are in key scope `textbuf.<name>`, before the keys of the text.
 - `paw.textbuf.kind_of(target)`: The kind a buffer name is of, and what its pattern took from it.
-- `paw.textbuf.open(name, opts)`: Show a text buffer: in this window (`opts.here`), split below (beside with `opts.vertical`), or in a graphical frontend's window of its own (`opts.window`). Returns the window.
+- `paw.textbuf.open(name, opts)`: Show a text buffer: in this window (`opts.here`), split below (beside with `opts.vertical`), or in a graphical frontend's window of its own (`opts.window`). With `opts.at`, the cursor goes to the line of that item. Returns the window.
 - `paw.textbuf.plan(buf)`: The plan a buffer's changes make: `{ text, run }` steps, or nil and why (and the line that does not read).
 - `paw.textbuf.put(before, register, count)`: Put a register's text after the cursor, or before it (`p`, `P`).
 - `paw.textbuf.quote(name)`: A name as a cell: quoted when it would not read back as itself.
