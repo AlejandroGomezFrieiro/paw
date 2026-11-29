@@ -60,6 +60,11 @@ local record contracts
     device: integer
     lane: integer
     index: integer
+    --- The key of a parameter, and the width in cells of its slider.
+    key: string
+    bar: integer
+    --- The state of a device that a click on its status changes.
+    status: string
   end
 
   --- The props of a mark (`buf:mark(role, x, y, w, h, props)`): what the
@@ -203,6 +208,37 @@ local record contracts
     text: string
     style: Style
     round: boolean
+    label: string
+  end
+
+  --- A `param`: a slider `bar` cells long, filled to `fraction` (0 to 1)
+  --- in `style` over `off_style`, from the middle when `centred`, with a
+  --- mark for each of `steps`; its value `text` in `value_style`; `dim`
+  --- when it does not apply.
+  record ParamMark is MarkProps
+    fraction: number
+    text: string
+    bar: number
+    centred: boolean
+    steps: integer
+    dim: boolean
+    style: Style
+    off_style: Style
+    value_style: Style
+    label: string
+  end
+
+  --- A `power`: a device's power button, `on` while it plays.
+  record PowerMark is MarkProps
+    on: boolean
+    label: string
+  end
+
+  --- A `band`: the heading of a group of rows, `selected` where the cursor
+  --- is, `off` dimmed.
+  record BandMark is MarkProps
+    selected: boolean
+    off: boolean
     label: string
   end
 
@@ -830,6 +866,16 @@ local record contracts
     key_rows: integer
   end
 
+  --- The folds of a window of the piano roll (paw/roll_rows.tl): the
+  --- pitches it hides (`hidden`) and how they were chosen (`mode`: "fit",
+  --- "zM" or "zK"). A run of three hidden pitches or more shows as one gap
+  --- row, but with "zM". A pitch that has a note always shows. View state:
+  --- never in the project, never an undo step.
+  record PitchFolds
+    mode: string
+    hidden: {integer}
+  end
+
   --- A window of the layout (paw/layout.tl): its id, the view or buffer
   --- type it shows, its buffer, its options and its own state. An
   --- interface: a window of the layout is a node of a tab's tree too
@@ -837,7 +883,9 @@ local record contracts
   --- innermost level of its stack (nil: the whole song). `folds` are its
   --- folds (paw/folds.tl), and `foldlevel` how many levels of regions
   --- stay open (nil: all of them). `vzoom` is how tall its rows are
-  --- (paw/vzoom.tl; nil: as the options say).
+  --- (paw/vzoom.tl; nil: as the options say). `pitch_folds` are the folds
+  --- of the piano roll's rows (nil: all rows open), and `note_zoom` its
+  --- columns per beat (nil: as `paw.opt.note_zoom` says).
   interface Window
     id: integer
     view: string
@@ -849,6 +897,8 @@ local record contracts
     folds: {Fold}
     foldlevel: integer
     vzoom: VZoom
+    pitch_folds: PitchFolds
+    note_zoom: number
   end
 
   --- A buffer (paw/layout.tl): its number, its name, its type, the
@@ -1042,6 +1092,8 @@ local record contracts
     clip_start: string
     --- At the start of a note that starts in the second half of its cell.
     late_start: string
+    --- Along a gap row of the piano roll: empty rows folded into one.
+    gap: string
     --- In the last cell of a block of a subproject, at its right edge.
     clip_end: string
     --- Before the name of a block of a subproject.
@@ -1429,6 +1481,12 @@ local record contracts
     folded: function(beat: number): boolean
     closed: function(region: integer): boolean
     cursor: number
+    --- The rows that show, from the top (nil: `paw.opt.rulerrows`): a view
+    --- with rows of its own, as the piano roll, gives them.
+    rows: {string}
+    --- The view whose ruler it is ("arrange", "pianoroll"): a namespace of
+    --- one view gives marks only to its ruler.
+    view: string
     glyphs: {string: string}
     styles: {string: string}
     buf: Buf

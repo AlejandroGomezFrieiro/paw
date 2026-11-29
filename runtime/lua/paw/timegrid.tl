@@ -120,6 +120,8 @@ local record WindowOptions
   setting: number | string
   --- No folds and no scope: only the setting, the meter and the swing.
   bare: boolean
+  --- Columns per beat in place of the option's, for the setting "auto".
+  zoom: number
 end
 
 local record M
@@ -145,6 +147,10 @@ local record M
   --- A function that gives the time of the scope, `from, to` in beats, or
   --- nil for all of it: paw/scope.tl sets it.
   bounds: function(): number, number
+  --- A function that gives the columns per beat of the note editor's
+  --- window, or nil for `paw.opt.note_zoom`: the piano roll sets it, so
+  --- that the grid "auto" of an edit is the grid that the window shows.
+  note_zoom: function(): number
 end
 
 M.TPQ = TPQ
@@ -589,7 +595,7 @@ function M.window(opts?: WindowOptions): Grid
       swing = opt.swing,
       folds = not bare and window_folds() or nil,
       scope = not bare and window_scope() or nil,
-      zoom = opts.note and opt.note_zoom or opt.zoom,
+      zoom = opts.zoom or (opts.note and (M.note_zoom and M.note_zoom() or opt.note_zoom) or opt.zoom),
       frame_rate = M.FRAME_RATE,
       seconds = function(t: integer): number return time.to_seconds(t / TPQ) end,
       tick_at = function(s: number): number return time.to_beat(s) * TPQ end,

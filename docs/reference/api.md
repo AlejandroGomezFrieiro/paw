@@ -1322,7 +1322,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.layout.all_windows()`: Every window of every tab, as `{ win, tab }`.
 - `paw.layout.alternate(win)`: Show again what a window (the current one) showed before what it shows now: Vim's alternate buffer, `Ctrl-^` and `:b#`.
 - `paw.layout.as_tabs(spec)`: A layout as `M.restore` takes it, from any of the forms a configuration writes: a view's name (`"notation"`), a tree (`{ dir = "h", "roll", "notation" }`), a list of tabs, or what `M.capture` gives.
-- `paw.layout.back()`: Give the keyboard to the window that had it before the current one (`Ctrl-w p`), else to another window of the tab. Returns false when the current window is the only one.
+- `paw.layout.back()`: Give the keyboard to the window that had it before the current one (`Ctrl-w p`), else to another window of the tab. The only window of a tab shows again what it showed before (`Ctrl-^`), as when an editor opened in it. Returns false when nothing changes.
 - `paw.layout.bind(win)`: Put the state of `win` in the table of its view, and keep the state of the window before. A window new to the view starts from that state (`fresh`). Nothing happens for a view with one state.
 - `paw.layout.border_at(rects, x, y)`: The border between two windows at a cell of an arrangement (`paw.ui.arrange`). This is the rule between windows side by side, or the top row of a window below a different window.
 - `paw.layout.bound(name)`: The window whose state the table of a view holds now, if any.
@@ -1334,7 +1334,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.layout.buftype`: the same as `paw.buftype`.
 - `paw.layout.capture(scopes)`: The tabs and windows as plain data: what `:layout save` writes. With `scopes`, the windows' scope stacks too (what the project keeps).
 - `paw.layout.clip_named(target)`: The clip a name of a window's thing stands for: an id (`7`), an address (`paw://clip/7`) or the name of a clip, the first in the order of the parts. Nil if there is none.
-- `paw.layout.close(win)`: Close a window. The window of a view keeps its place, hidden. Other windows go. The last window of a tab closes the tab. The last window of all does not close. Returns true if it closed.
+- `paw.layout.close(win)`: Close a window. The window of a view keeps its place, hidden. Other windows go. The last window of a tab shows again what it showed before (`Ctrl-^`), as when an editor opened in it, else it closes the tab. The last window of all does not close. Returns true if it closed.
 - `paw.layout.conceal(name)`: Hide the windows of a view in each tab, but the last window of a tab, which stays. Returns true if one that was on the screen went.
 - `paw.layout.copy_tabs(tabs)`: A copy of a seat's tabs for a new seat: the windows keep their places and options, and start from that seat's state.
 - `paw.layout.current()`: The window that has the keyboard, in the current tab. This is the last window entered, or the window of the focused view when paw gave focus by the name of the view.
@@ -1357,6 +1357,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.layout.layout_names()`: The names of the layouts there are: the configuration's and those saved.
 - `paw.layout.layout_spec(name)`: Layout `name` as `M.restore` takes it: the one saved with `:layout save`, else the configuration's (`paw.layouts`). Nil and the reason when there is none.
 - `paw.layout.leaf(view, fields)`: A new window that shows `view`, with fields such as `size` or `hidden`.
+- `paw.layout.leave_editor(win)`: Show again what the window showed before an editor of a clip opened in it (`paw.ui.edit`). Returns false when no editor opened there.
 - `paw.layout.load(name)`: Put back layout `name`: the one saved, else the configuration's.
 - `paw.layout.loose(name, from)`: A window in no tab for the view `name`: a view in a window of its own of a graphical frontend. It starts from the state of the window `from` (the pane that it leaves), else of the window whose state the view holds now. It keeps its own state from then on.
 - `paw.layout.maximize()`: Give the current window the whole tab, or put the others back.
@@ -1574,8 +1575,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.midifile
 
-- `paw.midifile.encode(file)`: The bytes of a Standard MIDI File from the shape that `parse` returns (`format` 0 or 1, `ppq`, `tracks`, and `tempos`, `signatures` and `markers`, which go in the first track). Ticks can be fractions. paw rounds them.
-- `paw.midifile.export(path, opts)`: Write a format 1 MIDI file with the tempo map, time signatures and the marks of the song (a mark of `kind=cue` as a cue point). It contains the whole project, `opts.parts` (parts or ids), or only `opts.clips` (ids), with one track of the file for each part that has notes or moves. `opts.from` and `opts.to` keep the notes and moves that start in that time, at their place in the song. Returns the number of notes written.
+- `paw.midifile.encode(file)`: The bytes of a Standard MIDI File from the shape that `parse` returns (`format` 0 or 1, `ppq`, `tracks`, and `tempos`, `signatures`, `keys` and `markers`, which go in the first track). Ticks can be fractions. paw rounds them.
+- `paw.midifile.export(path, opts)`: Write a format 1 MIDI file with the tempo map, time signatures, key changes and the marks of the song (a mark of `kind=cue` as a cue point). It contains the whole project, `opts.parts` (parts or ids), or only `opts.clips` (ids), with one track of the file for each part that has notes or moves. `opts.from` and `opts.to` keep the notes and moves that start in that time, at their place in the song. Returns the number of notes written.
 - `paw.midifile.import(path, opts)`: Import a MIDI file into the project. Its parts go on new parts below the part of the cursor, at the cursor (or `opts.start`). With `opts.part`, all of it goes as one clip on that part. The tempo map does not change, unless `opts.tempo`. Then the tempo map of the file applies from its start. paw adds the markers of the file as marks (a cue point as `kind=cue`). Returns { parts, clips, notes, skipped }.
 - `paw.midifile.import_clip(path, part, start)`: Bring a MIDI 2.0 clip file in as a clip that refers to it, on a part at a beat. The first edit makes it the project's own. Returns the clip.
 - `paw.midifile.is_clip_file(path)`: True if a path names a MIDI 2.0 clip file (`.midi2`), from its ending.
@@ -1626,7 +1627,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.motion
 
-- `paw.motion.by(t, dbeat, grid_of)`: The ticks that a whole thing at tick `t` moves when the pointer drags it `dbeat` beats. The line of the thing goes to the line nearest to where the drag puts it, and the thing keeps its distance after its line.
+- `paw.motion.by(t, dbeat, g)`: The ticks that a whole thing at tick `t` moves when the pointer drags it `dbeat` beats. The line of the thing goes to the line nearest to where the drag puts it, and the thing keeps its distance after its line.
 - `paw.motion.cell(t, g)`: The cell of the cursor, or of tick `t`, from it up to the next line. On a line, it's a whole cell, and between two lines it's the rest of one.
 - `paw.motion.edge(t, dir, count, g)`: Where one edge at tick `t` goes: `count` lines on, as a grid motion.
 - `paw.motion.grid(dir, count, from, g)`: The tick of a grid motion (`h`, `l`): `count` lines after the cursor (`dir` 1) or before it (`dir` -1), or after tick `from` when it's given, on the lines of `g` when it's given.
@@ -1637,7 +1638,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.motion.pointer_by(beat, dbeat, free, g)`: The beats that a whole thing at `beat` moves when the pointer drags it `dbeat` beats. It moves by whole lines and keeps its distance from the grid, or by `dbeat` itself when the option `snap` is off or `free` is true.
 - `paw.motion.pointer_edge(beat, free, g)`: Where an edge that the pointer drags to `beat` goes. It's the nearest line, or `beat` itself when the option `snap` is off or `free` is true.
 - `paw.motion.pointer_press(beat, free, g)`: Where a press of the pointer at `beat` puts the cursor. It's the line of the cell under the pointer, or `beat` itself when the option `snap` is off or `free` is true.
-- `paw.motion.press(from, to, grid_of)`: Where a press of the pointer goes in a cell that shows the beats from `from` up to `to`. It's the first line in the cell, or the line before the cell when no line starts in it, so a press goes to the line drawn in that cell.
+- `paw.motion.press(from, to, g)`: Where a press of the pointer goes in a cell that shows the beats from `from` up to `to`. It's the first line in the cell, or the line before the cell when no line starts in it, so a press goes to the line drawn in that cell.
 - `paw.motion.relative(t, n, g)`: Where a whole thing at tick `t` goes when it moves `n` lines (back when `n` is negative). It keeps the same distance after its line.
 - `paw.motion.under(list, t, g)`: The index of the first tick of `list` from tick `t` (the cursor when it's not given) up to the next line, or nil when there is none. It finds the thing under the cursor among things with no length, e.g., the points of a lane.
 
@@ -1725,7 +1726,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.notes.arpeggiate(notes, opts)`: Play each chord (notes that start within `opts.together` beats of its first note) as a broken chord: a note each `opts.step` beats while the chord lasts, each `opts.gate` of a step long, in the order of `opts.mode`. A lone note stays as it is. The notes come back in order of start, then pitch.
 - `paw.notes.chords(notes, together)`: The chords of `notes`: the notes that start within `together` beats of the first note of a chord (1/16 when not given). Each chord is a list of places in `notes`, in order of start; notes that start together keep their order. `arpeggiate` finds its chords by this rule.
 - `paw.notes.humanize(notes, opts)`: Move the notes as a player would, by numbers from a seed: each start moves by up to `opts.time` beats either way, each velocity by up to `opts.velocity`, each length by up to the fraction `opts.length`. The same seed gives the same notes on each machine. The notes come back in order of start, then pitch. No start goes below 0.
-- `paw.notes.quantize(notes, opts)`: Snap the starts of the notes to a grid. `opts.strength` says how far a note moves, `opts.swing` moves every second grid line later, and `opts.lengths` snaps the lengths too. With `opts.within`, a note stays inside a clip of that length. No start goes below 0. The notes stay in their order.
+- `paw.notes.quantize(notes, opts)`: Snap the starts of the notes to the lines of a grid of time. `opts.strength` says how far a note moves, and `opts.lengths` puts the ends on the lines too. With `opts.within`, a note stays inside a clip of that length. No start goes below 0. The notes stay in their order.
 - `paw.notes.snap(start, opts)`: The start that `quantize` gives a note that starts at `start`, with the same options (`lengths` changes no start).
 - `paw.notes.snap_all(starts, offsets, opts)`: The starts that `quantize` gives notes that start at `starts`, each with its own offset on the grid in `offsets`. It makes no copy of a note, for code that snaps thousands of notes of many clips and keeps only their starts.
 
@@ -2533,6 +2534,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.timegrid.label(which)`: The window's grid setting as text, for the status line and the messages: `1/8t`, `bar`, or a number of beats as a note value. `which` is "note" for the note editors' grid.
 - `paw.timegrid.new(spec)`: A grid from a spec. A setting that is no setting is an error.
 - `paw.timegrid.note_text(beats)`: A number of beats as a note value: 1 is `1/4`, 0.25 is `1/16`, and one that is no note value is `0.3 beats`.
+- `paw.timegrid.note_zoom()`: The columns per beat of the window: its own after a fit or a zoom, else `paw.opt.note_zoom`.
 - `paw.timegrid.parse(value)`: What a grid setting stands for, or nil and what a setting can be.
 - `paw.timegrid.spans()`: The closed time folds of the window: the grid takes each as one cell.
 - `paw.timegrid.step(which, at)`: The step of the window's grid in beats, for code that needs a number: a number setting as it is, a note value's step, else the width of the cell at beat `at` (the start when not given). `which` is "note" for the note editors' grid.
@@ -2562,12 +2564,17 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.ui.draw_hints(buf)`: List the keys that can follow a half-typed command, in a box along the bottom of the screen.
 - `paw.ui.draw_menu(buf)`: Draw the menus over the screen. Called last by `paw.ui.render`.
 - `paw.ui.draw_popup(buf)`: The list of candidates, over the bottom of the screen immediately above the command line. It starts below the word that they complete.
+- `paw.ui.edit(name)`: Go to the editor of a clip, the view `name`, as `paw.opt.roll_open` says. With "replace", the editor opens in the current window, and `<C-^>` shows again what the window showed. With "split", it opens at its own place beside the current window. A window that shows the editor already gets the keyboard in both cases.
+
+  ```lua
+  paw.ui.edit("pianoroll")
+  ```
 - `paw.ui.focus(name)`: Give a view the keyboard, and show it first if it is hidden. The window that contains it gets the keys, and paw goes to the tab of that window.
 - `paw.ui.focus_next(step)`: Focus the next (or with -1 the previous) window that takes the keyboard.
 - `paw.ui.frame_ms()`: How many milliseconds at least go between two frames while something moves: 1000 / `paw.opt.fps`, as the option is now.
 - `paw.ui.go(location)`: Go to a location in the view that shows it best, and focus that view. The piano roll shows notes, the inspector shows devices and parameters, and the arrange view shows parts and time.
 - `paw.ui.grab_keys(grabber)`: Take every key and every pasted text until `release_keys`: `grabber(key, pasted)` gets each one. The extension that calls owns the grabber, and its unload gives the keys back. A grabber that another extension held before comes back then. A second call by the same extension replaces its grabber.
-- `paw.ui.hide(name)`: Close the window of a view, in each tab. The view keeps its place for the next time. The last window of a tab does not close: it goes on showing the view, as `Ctrl-w c` leaves it.
+- `paw.ui.hide(name)`: Close the window of a view, in each tab. The view keeps its place for the next time. The last window of a tab does not close: it goes on showing the view, as `Ctrl-w c` leaves it. An editor of a clip that opened in a window (`paw.ui.edit`) gives the window back to what it showed before.
 - `paw.ui.hl(name, def)`: Define a highlight group: a table of `fg`, `bg`, `bold`, `dim`, `italic`, `underline`, `reverse`, `strike`, or the name of a group to follow. Colors are `#rrggbb`, or a number for one of the 256 colors of the terminal. On a terminal without 24-bit color, each `#rrggbb` shows as the nearest of the 256.
 - `paw.ui.hover(title, lines)`: Show lines next to the cursor of the focused window, in a small float that leaves the keys where they are: the next key closes it and does what it does. Each line is a string or `{ text = ..., style = ... }`.
 
@@ -2991,7 +2998,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.note_off(part, pitch)`
 - `paw.api.note_on(part, pitch, velocity, attr)`: Play a note on a part, with a MIDI 2.0 attribute if one is given.
 - `paw.api.notes_chords(starts, together)`: The chords of notes that start at `starts`, by the rule of the `arpeggiate` modifier: the notes that start within `together` beats of the first note of a chord. Each chord is a list of places in `starts`, from 1, in order of start.
-- `paw.api.notes_quantize(columns, opts)`: Quantize notes given as columns of `start` and `length`, by the rule of the `quantize` modifier: `opts` has its values (`grid`, `strength`, `swing`, `lengths`), `offset` (beats to add to a start to find its place on the grid) and `within` (the length of the clip that the notes stay inside). An `offset` column gives each note its own offset. Gives the new starts and lengths.
+- `paw.api.notes_quantize(columns, opts)`: Quantize notes given as columns of `start` and `length`, by the rule of the `quantize` modifier: `opts` has its values (`grid`, `strength`, `swing`, `lengths`), `offset` (beats to add to a start to find its place on the grid) and `within` (the length of the clip that the notes stay inside). `lines`, the lines of the song's grid in beats and in order, takes the place of `grid` and `swing`. An `offset` column gives each note its own offset. Gives the new starts and lengths.
 - `paw.api.notes_set(columns)`: Many notes of many clips at once, as one edit, given as lists of the same length: `{ clip = { 4, 4, 7 }, place = { 1, 2, 1 }, start = { 0, 0.5, 2 } }`. Entry i is about the note at place `place[i]` of clip `clip[i]`, its place before the call. A list left out of `start`, `length`, `pitch` and `velocity` keeps that value of each note.
 - `paw.api.now()`: The schedule time in milliseconds since paw started: the time that timers, delays and throttles wait for. In a test that runs with `paw --clock manual`, it moves only when the test waits. To measure how long work takes, use `real_ms`.
 - `paw.api.part_add(opts)`

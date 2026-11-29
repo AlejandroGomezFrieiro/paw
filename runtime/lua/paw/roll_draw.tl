@@ -2341,7 +2341,7 @@ roll().layer(
           bend = b and b.semis,
           bend_at = b and util.clamp(1 - (b.ramp or n.length / 2) / n.length, 0, 1),
         }
-        L.plane:mark("note", n.start - at, n.pitch, n.length, 1, mark)
+        L.plane:mark("note", n.start - at, L.rank(n.pitch), n.length, 1, mark)
       end
     end
   end

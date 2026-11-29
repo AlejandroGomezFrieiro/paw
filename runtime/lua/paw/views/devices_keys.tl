@@ -40,7 +40,7 @@ local type Region = contracts.Region
 local type KeyContext = contracts.KeyContext
 local type Kind = contracts.InsertKind
 
---- The part of the inspector (paw/views/inspector.lua, still Lua) that the
+--- The part of the inspector (paw/views/inspector.tl) that the
 --- keys of the graph call.
 local record Inspector
   float_full: function()

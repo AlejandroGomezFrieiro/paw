@@ -22,10 +22,17 @@ label and a priority.
 | `beats` | none, it draws on `bars` | A tick on each beat, from two columns a beat. |
 | `regions` | one for each level of regions | The regions and the marks of the song (see [Marks and regions](marks.md)). |
 | `tempo` | 2 while the tempo lane shows | The tempo lane. |
+| `chords` | 1 | The chords that sound, in the piano roll. Only a ruler that names it shows it. |
 
 `paw.opt.rulerrows` names the rows that show, from the top. The default is
 `bars,beats,regions,tempo`, and `:set rulerrows-=regions` hides the
 regions. An extension that adds a row puts its name in the option.
+
+The piano roll draws its ruler with the same rows and namespaces, on the
+beats of the song. Each window of the piano roll has its own rows:
+`bars` and `chords` in a window of 30 rows or more when `paw.opt.chords`
+is on, and `bars` alone otherwise. `:roll.rulerrows` gives one window
+rows of its own (see [the piano roll](piano-roll.md)).
 
 ## The namespaces of paw
 
@@ -39,6 +46,8 @@ regions. An extension that adds a row puts its name in the option.
 | `paw.loop` | over `bars` | 20 | The loop: a color over its time, and a sign at each edge. |
 | `paw.punch` | over `bars` | 20 | The punch range, as the loop. |
 | `paw.selection` | over `bars` | 20 | The time selection of visual mode. |
+| `roll.clips` | over `bars`, in the piano roll | 15 | `[` at the start and `]` at the end of each clip that the piano roll edits. |
+| `roll.chords` | the row `chords`, else over `bars`, in the piano roll | 5 | The name of each chord that sounds, when `paw.opt.chords` asks for them. |
 
 The bar numbers have priority 10 and the ticks of the beats priority 1.
 
@@ -154,6 +163,8 @@ start of the subproject.
 | `folded(beat)` | True for a beat inside a closed time fold, after its start. |
 | `closed(id)` | True for a region that is folded into its column (see [Time folds](narrowing.md#time-folds)). |
 | `cursor` | The beat of the cursor. |
+| `rows` | The rows that show, from the top. Nil gives `paw.opt.rulerrows`. The piano roll gives its own. |
+| `view` | The view of the ruler, `"pianoroll"` in the piano roll. A namespace of one view gives marks only when it's that view. |
 | `glyphs`, `styles` | The glyphs and the styles of the row or the namespace. |
 | `buf`, `header` | For `draw` only: the lines of the row over the timeline and over the part headers. |
 

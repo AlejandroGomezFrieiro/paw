@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Builtin, BuiltinKind, Midi, ModError};
+use super::{Builtin, BuiltinKind, Lines, Midi, ModError};
 use crate::model::{Note, Velocity};
 
 /// The notes as one array for each value, all of one length. Each note
@@ -135,8 +135,8 @@ pub struct Placed {
 }
 
 /// The options of `paw.notes.quantize`: the values of the `quantize` kind,
-/// the offset of each note on the grid, and the length of the clip that
-/// the notes stay inside.
+/// the offset of each note on the grid, the length of the clip that the
+/// notes stay inside, and the lines of the song's grid.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct QuantizeOptions {
     #[serde(flatten)]
@@ -145,25 +145,36 @@ pub struct QuantizeOptions {
     pub offset: f64,
     #[serde(default)]
     pub within: Option<f64>,
+    /// The lines of the song's grid in beats, in order. When given, they
+    /// are the grid, and `grid` and `swing` are not used.
+    #[serde(default)]
+    pub lines: Vec<f64>,
 }
 
 /// The notes of `placed` quantized by `options`, by the rule of the
 /// `quantize` kind.
 pub fn quantize(placed: &Placed, options: QuantizeOptions) -> Result<Placed, ModError> {
-    let Builtin::Quantize(rule) = Builtin::read(BuiltinKind::Quantize, &Value::Object(options.params))? else {
+    let bad = |reason: String| ModError::Params { kind: "quantize".to_owned(), reason };
+    let QuantizeOptions { params, offset, within, lines } = options;
+    let Builtin::Quantize(rule) = Builtin::read(BuiltinKind::Quantize, &Value::Object(params))? else {
         unreachable!("the quantize kind reads as quantize")
     };
     let n = placed.start.len();
     if placed.length.len() != n || !(placed.offset.is_empty() || placed.offset.len() == n) {
-        return Err(ModError::Params {
-            kind: "quantize".to_owned(),
-            reason: format!("its columns have {n} starts, {} lengths and {} offsets", placed.length.len(), placed.offset.len()),
-        });
+        return Err(bad(format!(
+            "its columns have {n} starts, {} lengths and {} offsets",
+            placed.length.len(),
+            placed.offset.len()
+        )));
     }
+    if !lines.iter().all(|l| l.is_finite()) || !lines.is_sorted() {
+        return Err(bad("its lines are not numbers in order".to_owned()));
+    }
+    let grid = if lines.is_empty() { rule.steps() } else { Lines::Given(&lines) };
     let mut out = Placed::default();
     for (i, (start, length)) in placed.start.iter().zip(&placed.length).enumerate() {
-        let offset = placed.offset.get(i).copied().unwrap_or(options.offset);
-        let (start, length) = rule.place(*start, *length, offset, options.within);
+        let offset = placed.offset.get(i).copied().unwrap_or(offset);
+        let (start, length) = rule.place(grid, *start, *length, offset, within);
         out.start.push(start);
         out.length.push(length);
     }

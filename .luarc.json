@@ -3,6 +3,6 @@
   "runtime.version": "LuaJIT",
   "workspace.library": ["runtime/types"],
   "workspace.checkThirdParty": false,
-  "workspace.ignoreDir": [".claude", "target", "runtime/lua/compat53", "runtime/lua/tl.lua"],
+  "workspace.ignoreDir": [".claude", "target", "runtime/lua/compat53", "runtime/lua/tl.lua", ".orchestrator"],
   "diagnostics.globals": ["paw"]
 }

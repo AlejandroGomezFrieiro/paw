@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-11-29T19:34:00Z'
 labels:
   - agent:builder
   - takes
@@ -41,3 +42,9 @@ The first take keys keep the takes of a clip in clip.meta.takes and use whole_no
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-29, from the TASK-314 fix round: this ticket also moves the take keys (za, ] [, \c, :take.comp, K, the take lanes, describe) from clip.meta.takes onto ClipLane.takes and active, adds Comp to the model, makes the sync slice the lane by the comp with the inner-edge rule (ADR 0063), then removes Clip.whole_notes and paw.takes.keep_notes_whole; an old project with meta.takes still opens. Also: roll_context.tl and harmony/song.tl read notes through paw.notes.as_played, and whole_notes joins the harmony cache key.
+<!-- SECTION:NOTES:END -->

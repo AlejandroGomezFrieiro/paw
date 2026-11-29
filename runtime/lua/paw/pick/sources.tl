@@ -98,7 +98,7 @@ local record Fx
   toggle_favourite: function(kind: string)
 end
 
---- The inspector (paw/views/inspector.lua, in Lua): what this module calls of it.
+--- The inspector (paw/views/inspector.tl): what this module calls of it.
 local record DevicesView
   show: function(self: DevicesView, device: integer, key?: string): integer
 end

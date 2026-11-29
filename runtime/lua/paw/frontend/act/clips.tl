@@ -674,9 +674,6 @@ function A.open_clip(id: integer)
   else
     host.roll():edit(clip)
   end
-  -- Opened by the pointer, the roll shows the clips whole where it can, at
-  -- its next paint.
-  host.roll().fit_next = true
 end
 
 --- Run a command on a clip or a part that was not under the cursor: what

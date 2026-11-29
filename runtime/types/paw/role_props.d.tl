@@ -129,7 +129,8 @@ local record role_props
    --- A note: its part's `color` (`#rrggbb`), its `velocity` (1 to 127), its
    --- name as `label`; `selected`, `cursor`, `ghost` while it is dragged and
    --- `pending` while it is drawn; `bend`, its own pitch bend at its end in
-   --- semitones, reached from `bend_at` (0 to 1) of its length.
+   --- semitones, reached from `bend_at` (0 to 1) of its length; `late` when
+   --- it starts in the second half of its first cell of the terminal.
    record NoteProps is Props
       color: string
       velocity: number
@@ -140,6 +141,7 @@ local record role_props
       pending: boolean
       bend: number
       bend_at: number
+      late: boolean
    end
 
    --- A piano down a roll: `top` the pitch of its first row, `per` the rows

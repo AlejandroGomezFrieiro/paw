@@ -557,7 +557,15 @@ local record Act
   ): integer
   select_all_notes: function(clip: integer)
   clear_note_selection: function()
-  drag_notes: function(clip: integer, index: integer, dbeat: number, dpitch?: number, copy?: boolean, free?: boolean)
+  drag_notes: function(
+    clip: integer,
+    index: integer,
+    dbeat: number,
+    dpitch?: number,
+    copy?: boolean,
+    free?: boolean,
+    pitch_of?: function(integer): integer
+  )
   stretch_notes: function(clip: integer, index: integer, dstart?: number, dlength?: number, free?: boolean): boolean
   remove_note: function(clip: integer, index: integer)
   remove_chosen_notes: function(clip: integer): boolean

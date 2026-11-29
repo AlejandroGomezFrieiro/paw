@@ -57,7 +57,6 @@ paw.startuptime
 paw.dsp
 paw.query.tree
 paw.lsp.rpc
-paw.notes
 # The time axis: where a view draws each beat (folds give it their spans).
 paw.axis
 
@@ -69,6 +68,8 @@ paw.objects
 paw.modifiers
 # The grid of time: ticks and the lines that grid motions stop on.
 paw.timegrid
+# Pure transforms of lists of notes, on the lines of the grid of time.
+paw.notes
 paw.cursor
 # The motion layer: how each class of key moves a position on the grid of time.
 paw.motion
@@ -191,6 +192,7 @@ paw.pick.*
 paw.workspace
 paw.roll_draw
 paw.roll_clips
+paw.roll_rows
 paw.mixer_rows
 paw.device_rows
 paw.keybar

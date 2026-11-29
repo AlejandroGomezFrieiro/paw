@@ -99,6 +99,11 @@ test("musicops: time functions on known notes", function()
     "swing delays every second grid line"
   )
   eq(str(mo.quantize(loose, { grid = 0.5, lengths = true })), "60@0+0.5 62@0.5+0.5 64@1+0.5", "and lengths")
+  T.fails(
+    function() mo.quantize(loose, { grid = 0 }) end,
+    "quantize: grid is a number from",
+    "a grid of 0 gives the kernel's message"
+  )
 
   -- Legato, staccato, set_length.
   local spaced = { N(60, 0, 0.25), N(64, 0, 0.5), N(62, 1, 0.5), N(65, 1.5, 1) }

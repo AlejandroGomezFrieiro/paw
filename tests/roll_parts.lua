@@ -58,6 +58,7 @@ test("the piano roll: ]t [t and Tab make the next shown part the one edited, its
   eq(part_of(roll), "Cello", "a click on the cello's note behind")
   -- With nothing shown behind, Tab is the next view as everywhere.
   paw.opt.roll_context = "none"
+  keys(":vs mixer<CR><C-w>p")
   keys("<Tab>")
   eq(paw.ui.focused ~= "pianoroll", true, "Tab goes to the next view")
   paw.opt.roll_context = "all"
