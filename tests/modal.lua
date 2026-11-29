@@ -77,7 +77,7 @@ test("yank and paste work on clips, stretches of time and whole parts", function
   -- A stretch of time across parts.
   paw.cursor.set_part(paw.parts()[1])
   paw.cursor.set_beat(4)
-  keys("vjWhy")
+  keys("vjEy")
   local value = paw.keymap.getreg()
   eq(value.kind .. value.length .. #value.rows, "range42", "v with j selects the same stretch on two parts")
   keys("3Wk")
@@ -137,13 +137,13 @@ test("visual mode selects time, parts, and what a text object names", function()
   eq(tostring(t.mute) .. tostring(other.mute), "falsetrue", "gcc is one part")
   keys("jgcck")
 
-  keys("veeh<C-a>")
+  keys("vee<C-a>")
   eq(
     melody(t:clips()[1]):sub(1, 6) .. melody(t:clips()[3]):sub(1, 6),
     "61@0+160@0+1",
     "<C-a> transposes the selected clips"
   )
-  keys("0vJ")
+  keys("0veJ")
   eq(layout(t), "a@0+4 b@4+4 c@8+4", "J needs two clips")
   keys("veeeJ")
   eq(layout(t), "a@0+12", "J joins the selected clips")
@@ -403,7 +403,7 @@ test("the piano roll has the same grammar for notes", function()
   local bar_later = { "+60 4+0.5", "+64 4.5+0.5", "+67 5+1", "+72 5+1", "+60 6+0.5", "+62 7.1+0.3" }
   for _, case in ipairs({
     { "60@0", "w", riff("64@0.5"), "w goes to the next note, whatever its pitch" },
-    { "64@0.5", "e", riff("64@1"), "e to where it ends" },
+    { "64@0.5", "e", riff("64@0.75"), "e to the last cell of the note" },
     { "64@1", "b", riff("64@0.5"), "b back to where it starts" },
     { "64@0", "dw", riff("64@0", { "-60 0+0.5" }), "dw deletes up to the next note" },
     { "64@0", "dwu", riff("64@0"), "u undoes it in one step" },
@@ -415,7 +415,7 @@ test("the piano roll has the same grammar for notes", function()
     { "60@0", "$", riff("60@4"), "$ is the end of the clip" },
     { "60@0", "=ie", riff("60@0", { "-62 3.1+0.3", "+62 3+0.5" }), "= snaps notes to the grid" },
     { "60@0", "yibWP", riff("60@4", bar_later, 8), "a bar pasted at the next bar, in a clip that grew" },
-    { "60@0", "ggve<C-a>", riff("72@0", { "-60 0+0.5", "-64 0.5+0.5", "+61 0+0.5", "+65 0.5+0.5" }), "<C-a>" },
+    { "60@0", "ggvee<C-a>", riff("72@0", { "-60 0+0.5", "-64 0.5+0.5", "+61 0+0.5", "+65 0.5+0.5" }), "<C-a>" },
     { "60@0", "/c5<CR>", riff("72@1"), "/ finds a note by its name" },
   }) do
     T.check_keys(riff(case[1]), case[2], case[3], case[4])

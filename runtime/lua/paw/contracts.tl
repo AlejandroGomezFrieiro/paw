@@ -440,6 +440,7 @@ local record contracts
     mode: string | {string}
     motion: boolean
     linewise: boolean
+    inclusive: boolean
     jump: boolean
     repeatable: boolean
     nowait: boolean

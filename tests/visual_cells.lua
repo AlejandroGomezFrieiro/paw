@@ -119,3 +119,63 @@ test("V takes whole parts as before", function()
     "V and j take two whole parts"
   )
 end)
+
+test("e stands on the last cell of the clip, and ve, de and ye take the whole clip", function()
+  T.start()
+  paw.opt.grid = 1
+  local two = "part T\n clip a 0+4\n clip b 4+4\n cursor @0"
+  T.check_keys(two, "e", "part T\n clip a 0+4\n clip b 4+4\n cursor @3", "e stands on the last cell of the clip")
+  T.check_keys(
+    two,
+    "ee",
+    "part T\n clip a 0+4\n clip b 4+4\n cursor @7",
+    "and the next e on the last cell of the next clip"
+  )
+  T.check_keys(two, "ved", "part T\n clip b 4+4\n cursor @0", "ved deletes only the first clip")
+  T.check_keys(two, "de", "part T\n clip b 4+4\n cursor @0", "de deletes only the first clip")
+  T.check_keys(two, "deu", two, "u undoes it in one step")
+end)
+
+test("E stands on the last cell of the bar, and v3E selects three bars", function()
+  T.start()
+  paw.opt.grid = 1
+  local four = "part T\n clip a 0+4\n clip b 4+4\n clip c 8+4\n clip d 12+4\n cursor @0"
+  T.check_keys(
+    four,
+    "E",
+    "part T\n clip a 0+4\n clip b 4+4\n clip c 8+4\n clip d 12+4\n cursor @3",
+    "E: the last beat of the bar"
+  )
+  T.check_keys(
+    four,
+    "2E",
+    "part T\n clip a 0+4\n clip b 4+4\n clip c 8+4\n clip d 12+4\n cursor @7",
+    "2E: the last beat of the next bar"
+  )
+  T.check_keys(four, "v3Ed", "part T\n clip d 12+4\n cursor @0", "v3E and d take exactly three bars")
+  T.check_keys(four, "dE", "part T\n clip b 4+4\n clip c 8+4\n clip d 12+4\n cursor @0", "dE takes the bar")
+end)
+
+test("e in the piano roll stands on the last cell of the note, and ve and de take the whole note", function()
+  T.start()
+  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, false
+  local notes = { "60 0+0.9", "60 0.95+0.05" }
+  T.check_keys(
+    roll_fixture(notes, "60@0"),
+    "e",
+    roll_fixture(notes, "60@0.75"),
+    "e stands on the last cell of the note"
+  )
+  T.check_keys(
+    roll_fixture({ "60 0+1", "60 1+0.25" }, "60@0"),
+    "ved",
+    roll_fixture({ "60 1+0.25" }, "60@0"),
+    "ved takes the note and not the next one"
+  )
+  T.check_keys(
+    roll_fixture(notes, "60@0"),
+    "de",
+    roll_fixture({ "60 0.95+0.05" }, "60@0"),
+    "de takes the note, to its exact end"
+  )
+end)

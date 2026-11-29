@@ -68,6 +68,9 @@ local record MapOptions
   desc: string
   motion: boolean
   linewise: boolean
+  --- A motion that lands on the last cell of what it names (`e`): after an
+  --- operator, the region takes in that cell.
+  inclusive: boolean
   jump: boolean
   repeatable: boolean
   nowait: boolean
@@ -102,6 +105,7 @@ local record Map
   desc: string
   motion: boolean
   linewise: boolean
+  inclusive: boolean
   jump: boolean
   repeatable: boolean
   norepeat: boolean
@@ -141,6 +145,12 @@ end
 --- A text object that made the selection, to take in one more with the
 --- same object again (`vic` then `ic`): where it was asked from, its
 --- count, and where it left the cursor.
+--- Where an inclusive motion landed, and where the thing there ends.
+local record Reach
+  at: number
+  to: number
+end
+
 local record VisualObject
   map: Map
   count: integer
@@ -313,6 +323,9 @@ local record M
   --- The operator that a motion runs for, while it runs (`paw.cursor`
   --- then keeps to the parts).
   motion_for: Map
+  --- Set by an inclusive motion (`e`): the place where it landed (`at`) and
+  --- where the thing there ends exactly (`to`), in the beats of the grid.
+  reach: Reach
   --- True when this key drew only lines: a prompt's line
   --- (`paw.views.cmdline`), or the status line and the command line after
   --- a key that only waits for the next one. Else the key's frame is whole.
@@ -656,6 +669,7 @@ local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, op
         desc = opts.desc,
         motion = opts.motion,
         linewise = opts.linewise,
+        inclusive = opts.inclusive,
         jump = opts.jump,
         repeatable = opts.repeatable,
         norepeat = opts.repeatable == false,
@@ -685,7 +699,10 @@ end
 --- `desc`. `motion = true` is for a mapping that only moves the cursor.
 --- Such a mapping also works in visual mode and after an operator.
 ---
---- `linewise = true` is for a motion across rows. `jump = true` keeps the
+--- `linewise = true` is for a motion across rows. `inclusive = true` is for
+--- a motion that lands on the last cell of a thing (`e`): an operator then
+--- takes that cell in. The motion can tell where the thing ends exactly
+--- with `paw.keymap.reach = { at = beat, to = beat }`. `jump = true` keeps the
 --- position of the cursor for `<C-o>`. With `repeatable = false`, `.` does
 --- not repeat the mapping. `nowait = true` makes a key that also starts
 --- longer mappings run at once, without the wait for more keys.
@@ -1421,6 +1438,7 @@ local function run_for_operator(map: Map, ctx: Context, g: Grid)
     -- The motion knows it moves for an operator (`paw.cursor` then
     -- keeps to the parts).
     M.motion_for = o.map
+    M.reach = nil
     local ok, err = pcall(exec, map, ctx, true) as (boolean, string)
     M.motion_for = nil
     if not ok then
@@ -1431,6 +1449,11 @@ local function run_for_operator(map: Map, ctx: Context, g: Grid)
       return
     end
     reg = region(r, c, r2, c2, map.linewise and "line" or "char")
+    if map.inclusive then
+      local reach = M.reach
+      local finish = reach and reach.at == c2 and reach.to or g.cell and g.cell(c2) or c2 + g.step()
+      reg.c1 = math.max(reg.c1, finish)
+    end
   end
   if not reg then
     return

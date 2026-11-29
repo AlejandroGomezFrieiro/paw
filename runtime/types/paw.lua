@@ -5221,7 +5221,10 @@ function paw.keymap.selection() end
 --- `desc`. `motion = true` is for a mapping that only moves the cursor.
 --- Such a mapping also works in visual mode and after an operator.
 --- 
---- `linewise = true` is for a motion across rows. `jump = true` keeps the
+--- `linewise = true` is for a motion across rows. `inclusive = true` is for
+--- a motion that lands on the last cell of a thing (`e`): an operator then
+--- takes that cell in. The motion can tell where the thing ends exactly
+--- with `paw.keymap.reach = { at = beat, to = beat }`. `jump = true` keeps the
 --- position of the cursor for `<C-o>`. With `repeatable = false`, `.` does
 --- not repeat the mapping. `nowait = true` makes a key that also starts
 --- longer mappings run at once, without the wait for more keys.

@@ -1753,25 +1753,30 @@ function view:to_note(dir: integer, count?: integer)
   self:set_tick(at)
 end
 
---- Go to the exact end of the note under the cursor, or else of the next
---- one to end.
+--- Go to the last cell of the note under the cursor, or else of the next
+--- one to end: the line before its end, or its start when it is shorter
+--- than a step. Tells the keymap where the note ends (`paw.keymap.reach`).
 function view:to_note_end(count?: integer)
   local notes = self:ordered()
-  local ends: {integer} = {}
+  local lasts: {integer} = {}
   for i, n in ipairs(notes) do
-    ends[i] = song_tick(self, n.start + n.length)
+    local finish = song_tick(self, n.start + n.length)
+    lasts[i] = math.max(song_tick(self, n.start), motion.grid(-1, 1, finish, self:time_grid()))
   end
-  local to = motion.object(ends, 1, count, self.tick)
+  local to = motion.object(lasts, 1, count, self.tick)
   if not to then
     return
   end
+  local note: clips.Note
   for i, n in ipairs(notes) do
-    if ends[i] == to then
+    if lasts[i] == to then
       self.pitch = n.pitch
+      note = n
       break
     end
   end
   self:set_tick(to)
+  paw.keymap.reach = {at = self:beat(), to = note.start + note.length}
 end
 
 --- Go `n` bars on, or back with a negative `n`, to where a bar starts.

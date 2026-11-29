@@ -119,8 +119,9 @@ end
 -- Drawing ----------------------------------------------------------------------------
 
 --- The beats a region covers, as points are chosen by it: from its start
---- to its end, and the whole curve for whole rows. A selection ends after
---- the cell of its later end, so a point on that end is not in it.
+--- to its end, and the whole curve for whole rows. A point at the start is
+--- in. A point at the end is out after a selection, which ends after the
+--- cell of its later end, and in after a motion.
 local function span_of(region)
   if region.kind == "line" then return -math.huge, math.huge end
   return region.c0, region.visual and region.c1 - 2 * EPS or region.c1 - EPS
