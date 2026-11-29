@@ -760,10 +760,10 @@ test("the piano roll's keyboard sounds a key, and a right drag down it chooses t
   eq(table.concat(paw.frontend.chosen_notes(clip.id), ","), "1,2", "C4 to E4")
 end)
 
-test("drawing across the velocity strip sets how hard the notes under the stroke play", function()
+test("drawing across the velocity lane sets how hard the notes under the stroke play", function()
   local clip, at, rect = rolled({ { pitch = 60, start = 0, length = 1 }, { pitch = 62, start = 1, length = 1 } })
   local g = roll.geometry
-  eq(g.vel > 0, true, "the strip is shown")
+  eq(g.vel > 0, true, "the velocity lane is shown")
   local top = rect.y + g.head + g.rows
   local x0 = at(60, 0)
   local x1 = at(62, 1)
@@ -776,18 +776,18 @@ test("drawing across the velocity strip sets how hard the notes under the stroke
 end)
 
 test(
-  "the strip under the piano roll shows a controller chosen by its name, drawn on and its moves chosen and moved",
+  "a lane under the piano roll shows a controller chosen by its name, drawn on and its moves chosen and moved",
   function()
     local clip, at, rect = rolled()
-    local strip = require("paw.views.pianoroll_strip")
     local g = roll.geometry
     local top = rect.y + g.head + g.rows
     click(rect.x + 1, top + g.vel - 1)
     local mx, my = find("Modulation")
-    eq(mx ~= nil, true, "a menu of what the strip shows")
+    eq(mx ~= nil, true, "a menu of what the lane shows")
     click(mx, my)
-    eq(strip.shown().number, 1, "it shows modulation")
-    eq(cell(rect.x + 1, top + g.vel - 1), "m", "and says so")
+    local lane = roll:lanes(clip).list[1]
+    eq(lane.kind .. lane.number, "cc1", "it shows modulation")
+    eq(cell(rect.x, top), "m", "and says so")
     local function moves()
       local out = {}
       for _, c in ipairs(clip:controls()) do
@@ -812,7 +812,6 @@ test(
     drag(at(60, 4), top + g.vel - 1, at(60, 6), top, "right")
     local last = clip:controls()[#clip:controls()]
     eq(last.start >= 5.5 and last.value > 0.6, true, "the right button draws a line up: " .. moves())
-    strip.show(nil)
   end
 )
 

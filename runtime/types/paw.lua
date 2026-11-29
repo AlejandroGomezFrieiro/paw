@@ -95,6 +95,12 @@ paw.draw = {}
 ---@class paw.edit
 paw.edit = {}
 
+---@class paw.editor
+paw.editor = {}
+
+---@class paw.editor.lanes
+paw.editor.lanes = {}
+
 ---@class paw.events
 paw.events = {}
 
@@ -2443,8 +2449,10 @@ function paw.curves.editor.automate_macro(part, macro) end
 ---@param n any
 function paw.curves.editor.climb(n) end
 
---- The curve window the keyboard is in: the current window, or the one a
---- graphical frontend shows.
+--- The curve window the keyboard is in: the current window, the one a
+--- graphical frontend shows, or the curve of a lane that another view
+--- shows (`view:curve_window()`: the piano roll's controller lanes). Such
+--- a window is `{ id, uri, state }`, its state the time of its view.
 function paw.curves.editor.current() end
 
 --- The next shape for the stretch from the point under the cursor.
@@ -2528,6 +2536,12 @@ function paw.curves.editor.picture(g, px, t, points, s) end
 ---@param n any
 function paw.curves.editor.remove(n) end
 
+--- The points a window shows: the curve's, with what insert mode or a drag
+--- has not written yet in their place.
+---@param win any
+---@param t any
+function paw.curves.editor.shown_points(win, t) end
+
 --- The curve a window shows, or nil and why not.
 ---@param win any
 function paw.curves.editor.target(win) end
@@ -2551,9 +2565,9 @@ function paw.curves.editor.type_value() end
 
 --- The curve of the item under the cursor in the focused view. In the
 --- arrange view, it is a lane row or the tempo lane. In the device panel,
---- it is a parameter. In the piano roll, it is the controller of the strip
---- (with `note`, only that of the note under the cursor). Nil and the
---- reason when there is none.
+--- it is a parameter. In the piano roll, it is the controller of the lane
+--- that has the keys (with `note`, only that of the note under the
+--- cursor). Nil and the reason when there is none.
 ---@param note any
 function paw.curves.editor.under_cursor(note) end
 
@@ -3041,6 +3055,118 @@ function paw.draw.wave_reach(a) end
 ---@param rows any
 ---@param halves any
 function paw.draw.waveform(peaks, rows, halves) end
+
+--- Add `lane` at the end of the set, or find it there. Gives its place
+--- and whether it was new.
+---@param state any
+---@param lane any
+function paw.editor.lanes.add(state, lane) end
+
+--- The rows of a lane with no height of its own, in a window `h` rows tall.
+---@param h any
+function paw.editor.lanes.auto_height(h) end
+
+--- Every lane the picker lists, kind by kind in the order they were defined.
+function paw.editor.lanes.choices() end
+
+--- The lanes that a window shows for `clip` when it has no set of its own:
+--- the lanes that each kind finds in the clip.
+---@param clip any
+function paw.editor.lanes.defaults(clip) end
+
+--- Define a kind of lane, or define it again.
+---@param kind any
+function paw.editor.lanes.define(kind) end
+
+--- The place of a lane in `state`, or nil.
+---@param state any
+---@param lane any
+function paw.editor.lanes.find(state, lane) end
+
+--- Give the keys to the lane at `index`, or to the rows of the editor with 0.
+---@param state any
+---@param index any
+function paw.editor.lanes.focus(state, index) end
+
+--- The lane that has the keys, and its place, or nil when the rows of the
+--- editor have them.
+---@param state any
+function paw.editor.lanes.focused(state) end
+
+--- The kind `name`, or nil.
+---@param name any
+function paw.editor.lanes.kind(name) end
+
+--- The name of a lane in full: "Velocity", "CC 74 Cutoff".
+---@param lane any
+function paw.editor.lanes.label(lane) end
+
+--- How many lanes a window `h` rows tall shows at most: none under 16
+--- rows, one under 30 rows, else four.
+---@param h any
+function paw.editor.lanes.most(h) end
+
+--- Move the lane at `index` `by` places down the set (up when negative).
+---@param state any
+---@param index any
+---@param by any
+function paw.editor.lanes.move(state, index, by) end
+
+--- The text of a lane's name in a column `width` wide: the short name, and
+--- `▸` at the right edge on the lane that has the keys.
+---@param lane any
+---@param width any
+---@param focused any
+function paw.editor.lanes.name_text(lane, width, focused) end
+
+--- The lanes of a window. A window that has none, or whose lanes came
+--- from another clip and were not changed since, takes the defaults of
+--- `clip`.
+---@param win any
+---@param clip any
+function paw.editor.lanes.of(win, clip) end
+
+--- Where the lanes of `state` show in a window `h` rows tall, with `room`
+--- rows for them: each lane at its height, in order, until the room or
+--- the most lanes of the window (`most`) end. The lane that has the keys
+--- always shows: in the place of the last lane, if it is after it.
+---@param state any
+---@param h any
+---@param room any
+function paw.editor.lanes.place(state, h, room) end
+
+--- Remove the lane at `index`. The focus goes to the lane before, or to the rows.
+---@param state any
+---@param index any
+function paw.editor.lanes.remove(state, index) end
+
+--- Put the lane of `kind` and `number` in place of the lane at `index`.
+---@param state any
+---@param index any
+---@param lane any
+function paw.editor.lanes.replace(state, index, lane) end
+
+--- Make the lane at `index` `by` rows taller (shorter when negative), from
+--- 1 to 12 rows. Gives its new height.
+---@param state any
+---@param index any
+---@param by any
+---@param h any
+function paw.editor.lanes.resize(state, index, by, h) end
+
+--- The rows that the lanes of `placed` take.
+---@param placed any
+function paw.editor.lanes.rows(placed) end
+
+--- The name of a lane in its column of names: "vel", "cc74".
+---@param lane any
+function paw.editor.lanes.short(lane) end
+
+--- Move the focus `by` lanes down (up when negative). Gives false when no
+--- lane is there: the focus stays.
+---@param state any
+---@param by any
+function paw.editor.lanes.step(state, by) end
 
 --- Check the names of events that `paw.on` got as text. paw calls it when
 --- it has started: the runtime, the extensions and the configuration have
@@ -7064,6 +7190,12 @@ function paw.mouse_menus.timeline(part, beat) end
 ---@param id any
 ---@param index any
 function paw.mouse_menus.warp(id, index) end
+
+--- The name of MIDI controller `number` as MIDI 1.0 defines it
+--- ("Modulation" for 1), the fine half of one for 32 to 63, or nil for a
+--- number that MIDI 1.0 leaves free.
+---@param number any
+function paw.music.cc_name(number) end
 
 --- Pitch of scale degree `degree` (1 is the root, 8 the octave above).
 ---@param root any

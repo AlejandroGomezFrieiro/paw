@@ -1,0 +1,325 @@
+local api = require("paw.api")
+local util = require("paw.util")
+local options = require("paw.options")
+local type axis = require("paw.axis")
+local type contracts = require("paw.contracts")
+local type objects = require("paw.objects")
+local type DrawModule = require("paw.draw")
+local type RollClips = require("paw.roll_clips")
+
+local type Buf = contracts.Buf
+local type Window = contracts.Window
+local type Lane = contracts.EditorLane
+local type Lanes = contracts.EditorLanes
+
+--- What a kind of lane draws with: the lane's cells (`buf`, right of the
+--- column of names), the lane and its place in the window (`index`),
+--- whether it has the keys (`focused`), the clip and every clip edited
+--- with it (`portions`), the time axis of the editor in the clip's beats
+--- (`axis`, `from` and `to` the beats that show), the size, the cursor's
+--- beat, the note under the cursor (`under_place` in `under_portion`), the
+--- colors of the part and the lines of the ruler.
+local record Context
+  buf: Buf
+  lane: Lane
+  index: integer
+  focused: boolean
+  clip: objects.Clip
+  portions: {RollClips.Portion}
+  axis: axis.Axis
+  from: number
+  to: number
+  width: integer
+  rows: integer
+  cursor: number
+  under_place: integer
+  under_portion: RollClips.Portion
+  hue: DrawModule.Hue
+  lines: {DrawModule.RulerLine}
+end
+
+--- A kind of lane. `label` names a lane in full and `short` in its column
+--- of names. `choices` gives the lanes of the kind that the picker lists
+--- (one lane with no number when nil), and `used` the lanes of the kind
+--- that a clip has data for. `draw` draws a lane and gives the text at the
+--- right of its first row. `describe` gives what `K` says in the lane.
+--- `curve` gives the address of the curve that the lane shows
+--- (`paw.curves`), for the keys of the curve editor. `scope` names the
+--- keys of the lane while it has the focus.
+local record Kind
+  name: string
+  label: function(lane: Lane): string
+  short: function(lane: Lane): string
+  choices: function(): {Lane}
+  used: function(clip: objects.Clip): {Lane}
+  draw: function(ctx: Context): string
+  describe: function(ctx: Context): contracts.Description
+  curve: function(lane: Lane, clip: objects.Clip): string
+  scope: string
+end
+
+--- What a press on a lane finds (`buf:hit`): the lane's place among the
+--- lanes that show.
+local record Hit is contracts.HitAction
+  lane: integer
+end
+
+--- Where a lane shows in a window: its place in the set, its first row and its rows.
+local record Placed
+  index: integer
+  lane: Lane
+  top: integer
+  rows: integer
+end
+
+--- `paw.editor.lanes`: the lanes of an editor of a clip, under its rows
+--- and on its time axis. A lane shows one kind of data of the clip: how
+--- hard each note plays, a controller, the pitch wheel, the takes. Each
+--- kind is defined once (`define`). Each window of an editor keeps its own
+--- set of lanes, their heights and the lane that has the keys
+--- (`win.lanes`). The set is window state: `screen.json` keeps it, and a
+--- change of it is never an undo step. A window with no set of its own
+--- shows the lanes that its clip uses.
+local record M
+  type Context = Context
+  type Kind = Kind
+  type Placed = Placed
+  type Hit = Hit
+end
+
+local kinds: {string: Kind} = {}
+local order: {string} = {}
+
+--- Define a kind of lane, or define it again.
+function M.define(kind: Kind)
+  if not kinds[kind.name] then
+    order[#order + 1] = kind.name
+  end
+  kinds[kind.name] = kind
+end
+
+--- The kind `name`, or nil.
+function M.kind(name: string): Kind
+  return kinds[name]
+end
+
+--- The name of a lane in full: "Velocity", "CC 74 Cutoff".
+function M.label(lane: Lane): string
+  local kind = kinds[lane.kind]
+  return kind and kind.label(lane) or lane.kind
+end
+
+--- The name of a lane in its column of names: "vel", "cc74".
+function M.short(lane: Lane): string
+  local kind = kinds[lane.kind]
+  return kind and kind.short(lane) or lane.kind
+end
+
+local function same(a: Lane, b: Lane): boolean
+  return a.kind == b.kind and a.number == b.number
+end
+
+--- Every lane the picker lists, kind by kind in the order they were defined.
+function M.choices(): {Lane}
+  local out: {Lane} = {}
+  for _, name in ipairs(order) do
+    local kind = kinds[name]
+    for _, lane in ipairs(kind.choices and kind.choices() or {{kind = name}}) do
+      out[#out + 1] = lane
+    end
+  end
+  return out
+end
+
+--- The lanes that a window shows for `clip` when it has no set of its own:
+--- the lanes that each kind finds in the clip.
+function M.defaults(clip: objects.Clip): {Lane}
+  local out: {Lane} = {}
+  for _, name in ipairs(order) do
+    local kind = kinds[name]
+    if kind.used and clip then
+      for _, lane in ipairs(kind.used(clip)) do
+        out[#out + 1] = {kind = lane.kind, number = lane.number}
+      end
+    end
+  end
+  return out
+end
+
+--- The lanes of a window. A window that has none, or whose lanes came
+--- from another clip and were not changed since, takes the defaults of
+--- `clip`.
+function M.of(win: Window, clip: objects.Clip): Lanes
+  local state = win.lanes
+  local id = clip and clip.id
+  if not state or (not state.custom and state.clip ~= id) then
+    state = {list = M.defaults(clip), focus = 0, clip = id}
+    win.lanes = state
+  end
+  return state
+end
+
+--- The place of a lane in `state`, or nil.
+function M.find(state: Lanes, lane: Lane): integer
+  for i, l in ipairs(state.list) do
+    if same(l, lane) then
+      return i
+    end
+  end
+  return nil
+end
+
+--- The lane that has the keys, and its place, or nil when the rows of the
+--- editor have them.
+function M.focused(state: Lanes): Lane, integer
+  local i = state and state.focus or 0
+  local lane = state and state.list[i]
+  if lane then
+    return lane, i
+  end
+  return nil
+end
+
+--- Give the keys to the lane at `index`, or to the rows of the editor with 0.
+function M.focus(state: Lanes, index: integer)
+  state.focus = state.list[index] and index or 0
+  api.ui_redraw()
+end
+
+--- Move the focus `by` lanes down (up when negative). Gives false when no
+--- lane is there: the focus stays.
+function M.step(state: Lanes, by: integer): boolean
+  local to = (state.focus or 0) + by
+  if to < 0 or to > #state.list then
+    return false
+  end
+  M.focus(state, to)
+  return true
+end
+
+--- Add `lane` at the end of the set, or find it there. Gives its place
+--- and whether it was new.
+function M.add(state: Lanes, lane: Lane): integer, boolean
+  local at = M.find(state, lane)
+  if at then
+    return at, false
+  end
+  state.list[#state.list + 1] = {kind = lane.kind, number = lane.number, height = lane.height}
+  state.custom = true
+  api.ui_redraw()
+  return #state.list, true
+end
+
+--- Remove the lane at `index`. The focus goes to the lane before, or to the rows.
+function M.remove(state: Lanes, index: integer)
+  if not state.list[index] then
+    return
+  end
+  table.remove(state.list, index)
+  state.custom = true
+  if (state.focus or 0) >= index then
+    state.focus = math.max(0, (state.focus or 0) - 1)
+  end
+  api.ui_redraw()
+end
+
+--- Put the lane of `kind` and `number` in place of the lane at `index`.
+function M.replace(state: Lanes, index: integer, lane: Lane)
+  local old = state.list[index]
+  if not old then
+    return
+  end
+  local there = M.find(state, lane)
+  if there and there ~= index then
+    M.remove(state, there)
+    index = there < index and index - 1 or index
+  end
+  state.list[index] = {kind = lane.kind, number = lane.number, height = old.height}
+  state.custom = true
+  api.ui_redraw()
+end
+
+--- Move the lane at `index` `by` places down the set (up when negative).
+function M.move(state: Lanes, index: integer, by: integer): boolean
+  local to = index + by
+  if not (state.list[index] and state.list[to]) then
+    return false
+  end
+  state.list[index], state.list[to] = state.list[to], state.list[index]
+  if state.focus == index then
+    state.focus = to
+  end
+  state.custom = true
+  api.ui_redraw()
+  return true
+end
+
+--- The rows of a lane with no height of its own, in a window `h` rows tall.
+function M.auto_height(h: integer): integer
+  return h >= 30 and 5 or 3
+end
+
+--- Make the lane at `index` `by` rows taller (shorter when negative), from
+--- 1 to 12 rows. Gives its new height.
+function M.resize(state: Lanes, index: integer, by: integer, h: integer): integer
+  local lane = state.list[index]
+  if not lane then
+    return nil
+  end
+  lane.height = math.floor(util.clamp((lane.height or M.auto_height(h)) + by, 1, 12))
+  state.custom = true
+  api.ui_redraw()
+  return lane.height
+end
+
+--- How many lanes a window `h` rows tall shows at most: none under 16
+--- rows, one under 30 rows, else four.
+function M.most(h: integer): integer
+  return h < 16 and 0 or h < 30 and 1 or 4
+end
+
+--- Where the lanes of `state` show in a window `h` rows tall, with `room`
+--- rows for them: each lane at its height, in order, until the room or
+--- the most lanes of the window (`most`) end. The lane that has the keys
+--- always shows: in the place of the last lane, if it is after it.
+function M.place(state: Lanes, h: integer, room: integer): {Placed}
+  local out: {Placed} = {}
+  local most = M.most(h)
+  local focus = state.focus or 0
+  local list: {integer} = {}
+  for i = 1, #state.list do
+    if #list < most then
+      list[#list + 1] = i
+    end
+  end
+  if focus > 0 and most > 0 and focus > (list[#list] or 0) then
+    list[#list] = focus
+  end
+  local top = 0
+  for _, i in ipairs(list) do
+    local lane = state.list[i]
+    local rows = lane.height or M.auto_height(h)
+    if top + rows > room then
+      break
+    end
+    out[#out + 1] = {index = i, lane = lane, top = top, rows = rows}
+    top = top + rows
+  end
+  return out
+end
+
+--- The rows that the lanes of `placed` take.
+function M.rows(placed: {Placed}): integer
+  local last = placed[#placed]
+  return last and last.top + last.rows or 0
+end
+
+--- The text of a lane's name in a column `width` wide: the short name, and
+--- `▸` at the right edge on the lane that has the keys.
+function M.name_text(lane: Lane, width: integer, focused: boolean): string
+  local name = util.fit(M.short(lane), math.max(1, width - 1))
+  local pad = string.rep(" ", math.max(0, width - 1 - api.str_width(name)))
+  return name .. pad .. (focused and (options.opt.ascii and ">" or "▸") or " ")
+end
+
+return M

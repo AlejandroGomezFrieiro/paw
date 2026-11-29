@@ -240,10 +240,6 @@ local function param_target(parts: Parts, uri: string): Target, string
   return t
 end
 
-local CONTROL_NAMES: {integer: string} = {
-  [1] = "Modulation", [2] = "Breath", [7] = "Volume", [10] = "Pan", [11] = "Expression", [64] = "Sustain pedal"
-}
-
 local function control_target(parts: Parts, uri: string): Target, string
   local clip = api.clip_get(parts.clip)
   local kind, number = parts.control as types.ControlType, parts.number
@@ -272,7 +268,7 @@ local function control_target(parts: Parts, uri: string): Target, string
   t.name = function(): string
     local what = bend and "Pitch wheel"
       or kind == "pressure" and "Pressure"
-      or ("CC " .. number .. (CONTROL_NAMES[number] and " " .. CONTROL_NAMES[number] or ""))
+      or ("CC " .. number .. (paw.music.cc_name(number) and " " .. paw.music.cc_name(number) or ""))
     return what .. (key and " of " .. paw.music.name(key) or "") .. " · " .. api.clip_get(parts.clip).name
   end
   t.format = function(v: number): string

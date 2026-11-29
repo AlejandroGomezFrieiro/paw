@@ -591,7 +591,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.curves.editor.automate(device_id, key)`: Automate a parameter of a device. paw makes its lane, with a first point at its current value at the beat of the arrange cursor. paw shows the lanes of the part as rows, with the cursor on the new lane, and tells you.
 - `paw.curves.editor.automate_macro(part, macro)`: Automate a macro of the chain of the part `part`. paw makes its lane, with a first point at the value of the macro at the beat of the arrange cursor, as one undo step, and shows the lanes of the part.
 - `paw.curves.editor.climb(n)`: Move the cursor's value `n` steps up.
-- `paw.curves.editor.current()`: The curve window the keyboard is in: the current window, or the one a graphical frontend shows.
+- `paw.curves.editor.current()`: The curve window the keyboard is in: the current window, the one a graphical frontend shows, or the curve of a lane that another view shows (`view:curve_window()`: the piano roll's controller lanes). Such a window is `{ id, uri, state }`, its state the time of its view.
 - `paw.curves.editor.cycle_shape()`: The next shape for the stretch from the point under the cursor.
 - `paw.curves.editor.gen_finish()`: Keep the wave as it is.
 - `paw.curves.editor.gen_next(by)`: Select the next shape (`by` 1) or the previous shape (-1) while you generate a wave.
@@ -608,12 +608,13 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.curves.editor.paste(register, count)`: Put the points of a register at the cursor, over what is there.
 - `paw.curves.editor.picture(g, px, t, points, s)`: The plot in pixels (a strip below the cells, `buf:strip`): the grid, the curve and the area below it, through `paw.plot`. A value is as high as the middle of the dot where the cells would put it (`s.sub` dots for each cell, as `paw.opt.curve_glyphs` sets them). So the points and the cursor, which paw draws in cells over it, are on the line.
 - `paw.curves.editor.remove(n)`: Remove `n` points from the one under the cursor on.
+- `paw.curves.editor.shown_points(win, t)`: The points a window shows: the curve's, with what insert mode or a drag has not written yet in their place.
 - `paw.curves.editor.target(win)`: The curve a window shows, or nil and why not.
 - `paw.curves.editor.tension(by)`: Bend the smooth stretch from the point under the cursor.
 - `paw.curves.editor.to_end(dir)`: To the first (`dir` -1) or last point.
 - `paw.curves.editor.to_point(dir, n)`: Go to the next point (`dir` 1) or the previous point, `n` times. The cursor takes its value.
 - `paw.curves.editor.type_value()`: Type the value of the point under the cursor, or of a new one there.
-- `paw.curves.editor.under_cursor(note)`: The curve of the item under the cursor in the focused view. In the arrange view, it is a lane row or the tempo lane. In the device panel, it is a parameter. In the piano roll, it is the controller of the strip (with `note`, only that of the note under the cursor). Nil and the reason when there is none.
+- `paw.curves.editor.under_cursor(note)`: The curve of the item under the cursor in the focused view. In the arrange view, it is a lane row or the tempo lane. In the device panel, it is a parameter. In the piano roll, it is the controller of the lane that has the keys (with `note`, only that of the note under the cursor). Nil and the reason when there is none.
 - `paw.curves.editor.wave_menu(from, to, where)`: The wave menu, then the wave over a region.
 - `paw.curves.editor.zoom(factor)`: Zoom the editor's window in or out by `factor`.
 
@@ -707,6 +708,30 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.draw.vmeter(buf, x, y, height, peak, hold)`: A level meter `height` cells tall, lit from the bottom, with the peak held (`hold`, linear) marked by a line over its cell.
 - `paw.draw.wave_reach(a)`: How far a sample of size `a` (0 to 1) goes up a waveform, 0 to 1. With `paw.opt.wave_scale` "linear", the size does not change, and a kick shows over a hat. With `"db"`, the scale is in decibels from -48, and quiet sounds show.
 - `paw.draw.waveform(peaks, rows, halves)`: Peaks (`{ min, max }` pairs from -1 to 1, one for each column) as a waveform of `rows` text rows. Each column goes from its lowest to its highest sample around the middle of the rows, in eighths of a row. Returns the rows as text. It also returns, for each row, its runs `{ column, text, mark }` of cells with the same mark. The column counts from 0. The text of a run has the style of the mark, `nil` for none. "flip" is for cells whose upper part is the wave. Such a cell is an eighth block in reverse video, because blocks only grow from the bottom. "clip" is for a column that reaches full scale, and `clipflip` for both. With `halves`, `peaks` has two pairs for each column, its left and right half. A column whose sound starts in its right half, or ends in its left half, draws only that half where the wave covers three eighths of a row or more (not in ASCII), so that a sound starts and ends to the half cell.
+
+## Module paw.editor.lanes
+
+- `paw.editor.lanes.add(state, lane)`: Add `lane` at the end of the set, or find it there. Gives its place and whether it was new.
+- `paw.editor.lanes.auto_height(h)`: The rows of a lane with no height of its own, in a window `h` rows tall.
+- `paw.editor.lanes.choices()`: Every lane the picker lists, kind by kind in the order they were defined.
+- `paw.editor.lanes.defaults(clip)`: The lanes that a window shows for `clip` when it has no set of its own: the lanes that each kind finds in the clip.
+- `paw.editor.lanes.define(kind)`: Define a kind of lane, or define it again.
+- `paw.editor.lanes.find(state, lane)`: The place of a lane in `state`, or nil.
+- `paw.editor.lanes.focus(state, index)`: Give the keys to the lane at `index`, or to the rows of the editor with 0.
+- `paw.editor.lanes.focused(state)`: The lane that has the keys, and its place, or nil when the rows of the editor have them.
+- `paw.editor.lanes.kind(name)`: The kind `name`, or nil.
+- `paw.editor.lanes.label(lane)`: The name of a lane in full: "Velocity", "CC 74 Cutoff".
+- `paw.editor.lanes.most(h)`: How many lanes a window `h` rows tall shows at most: none under 16 rows, one under 30 rows, else four.
+- `paw.editor.lanes.move(state, index, by)`: Move the lane at `index` `by` places down the set (up when negative).
+- `paw.editor.lanes.name_text(lane, width, focused)`: The text of a lane's name in a column `width` wide: the short name, and `▸` at the right edge on the lane that has the keys.
+- `paw.editor.lanes.of(win, clip)`: The lanes of a window. A window that has none, or whose lanes came from another clip and were not changed since, takes the defaults of `clip`.
+- `paw.editor.lanes.place(state, h, room)`: Where the lanes of `state` show in a window `h` rows tall, with `room` rows for them: each lane at its height, in order, until the room or the most lanes of the window (`most`) end. The lane that has the keys always shows: in the place of the last lane, if it is after it.
+- `paw.editor.lanes.remove(state, index)`: Remove the lane at `index`. The focus goes to the lane before, or to the rows.
+- `paw.editor.lanes.replace(state, index, lane)`: Put the lane of `kind` and `number` in place of the lane at `index`.
+- `paw.editor.lanes.resize(state, index, by, h)`: Make the lane at `index` `by` rows taller (shorter when negative), from 1 to 12 rows. Gives its new height.
+- `paw.editor.lanes.rows(placed)`: The rows that the lanes of `placed` take.
+- `paw.editor.lanes.short(lane)`: The name of a lane in its column of names: "vel", "cc74".
+- `paw.editor.lanes.step(state, by)`: Move the focus `by` lanes down (up when negative). Gives false when no lane is there: the focus stays.
 
 ## Module paw.events
 
@@ -1681,6 +1706,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.music
 
+- `paw.music.cc_name(number)`: The name of MIDI controller `number` as MIDI 1.0 defines it ("Modulation" for 1), the fine half of one for 32 to 63, or nil for a number that MIDI 1.0 leaves free.
 - `paw.music.degree(root, scale, degree)`: Pitch of scale degree `degree` (1 is the root, 8 the octave above).
 - `paw.music.is_black(pitch)`: True if a MIDI pitch is a black key.
 - `paw.music.name(pitch)`: Name of a MIDI note number: 60 -> "C4".

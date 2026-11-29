@@ -243,6 +243,10 @@ function K.startup()
   for _, name in ipairs({ "arrange_mouse", "pianoroll_mouse", "panels_mouse" }) do
     require("paw.views." .. name)
   end
+  -- The lanes under the piano roll, their focus and their keys
+  -- (paw/editor/lanes.tl, paw/views/pianoroll_lanes.tl).
+  paw.editor = require("paw.editor")
+  require("paw.views.pianoroll_lanes")
   paw.address = require("paw.address")
   paw.diagnostic = require("paw.diagnostic")
   paw.annotation = require("paw.annotation")

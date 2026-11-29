@@ -1,0 +1,594 @@
+local api = require("paw.api")
+local util = require("paw.util")
+local mouse = require("paw.mouse")
+local timegrid = require("paw.timegrid")
+local lanes = require("paw.editor.lanes")
+local strip = require("paw.views.pianoroll_strip")
+local type types = require("paw.types")
+local type objects = require("paw.objects")
+local type contracts = require("paw.contracts")
+local type DrawModule = require("paw.draw")
+local type EditModule = require("paw.edit")
+local type Roll = require("paw.views.pianoroll")
+
+local type Buf = contracts.Buf
+local type Lane = contracts.EditorLane
+local type Lanes = contracts.EditorLanes
+local type PianoRoll = Roll.PianoRoll
+local type Layer = Roll.Layer
+local type Grab = Roll.Grab
+
+local view = paw.ui.views:get("pianoroll") as PianoRoll
+
+--- The props of the button of a lane's name, which opens its menu.
+local type ButtonMark = contracts.ButtonMark
+
+--- The lanes of the piano roll in its windows (`paw.editor.lanes`): the
+--- focus of the keys among the rows of pitch and the lanes (`<C-w>j`
+--- `<C-w>k`), the keys of the lane that has it, the picker of lanes
+--- (`\l`), and the lanes as the roll draws them. A controller's lane takes
+--- the keys of the curve editor (paw/views/curve.lua): the roll gives the
+--- editor the lane's curve with the roll's time (`view:curve_window()`).
+local record M
+  state: function(): Lanes, objects.Clip
+  focus_step: function(by: integer): boolean
+  open_picker: function()
+end
+
+--- The lanes of the window of the roll that has the keys, and its clip.
+function M.state(): Lanes, objects.Clip
+  local clip = view:clip()
+  if not clip then
+    return nil
+  end
+  return view:lanes(clip), clip
+end
+
+local function say_focus(state: Lanes)
+  local lane = lanes.focused(state)
+  paw.notify(lane and "lane " .. lanes.label(lane) or "the notes")
+end
+
+--- Move the focus `by` lanes down (up when negative). Gives false when no
+--- lane is there.
+function M.focus_step(by: integer): boolean
+  local state = M.state()
+  if not (state and lanes.step(state, by)) then
+    return false
+  end
+  say_focus(state)
+  return true
+end
+
+--- What the curve editor keeps for each lane besides the roll's time: the
+--- value of its cursor.
+local kept: {string: {string: number}} = {}
+
+--- The state of the curve editor for a lane: its beat, scroll and zoom are
+--- the roll's, in beats of the song; the rest is the lane's own.
+local function curve_state(clip: objects.Clip, own: {string: number}): {string: number}
+  local mt: metatable<{string: number}> = {
+    __index = function(_: {string: number}, key: string): number
+      if key == "beat" then
+        return clip.start + view:beat()
+      elseif key == "left" then
+        return clip.start + view.scroll
+      elseif key == "zoom" then
+        return view:note_zoom()
+      elseif key == "grid" then
+        return timegrid.step("note")
+      end
+      return own[key]
+    end,
+    __newindex = function(_: {string: number}, key: string, value: number)
+      if key == "beat" then
+        local tick = view:origin() + timegrid.tick(value - clip.start)
+        if tick ~= view.tick then
+          view:set_tick(tick)
+        end
+      elseif key == "left" then
+        view.scroll = value - clip.start
+      elseif key == "zoom" then
+        if value ~= view:note_zoom() then
+          view:set_note_zoom(value)
+        end
+      elseif key ~= "grid" then
+        own[key] = value
+      end
+    end,
+  }
+  return setmetatable({} as {string: number}, mt)
+end
+
+--- The lane of a controller that has the keys, and the roll's clip.
+local function focused_control(): Lane, objects.Clip
+  local state, clip = M.state()
+  local lane = state and lanes.focused(state)
+  if lane and strip.is_control(lane) then
+    return lane, clip
+  end
+  return nil
+end
+
+view.curve_window = function(_: contracts.View): contracts.CurveWindow
+  local lane, clip = focused_control()
+  local win = lane and paw.vzoom.window("pianoroll")
+  if not win then
+    return nil
+  end
+  local id = "pianoroll:" .. win.id .. ":" .. lanes.short(lane)
+  kept[id] = kept[id] or {}
+  return {id = id, uri = strip.curve_of(lane, clip), state = curve_state(clip, kept[id])}
+end
+
+view.curve_uri = function(_: contracts.View, note?: boolean): string, string
+  local state, clip = M.state()
+  if not clip then
+    return nil, "no clip in the piano roll"
+  end
+  local lane = lanes.focused(state)
+  if not (lane and strip.is_control(lane)) then
+    lane = {kind = "cc", number = 1}
+    for _, l in ipairs(state.list) do
+      if strip.is_control(l) then
+        lane = l
+        break
+      end
+    end
+  end
+  local uri = strip.curve_of(lane, clip)
+  if note then
+    local n = view:note_at(view.pitch, view:beat())
+    if not n then
+      return nil, "no note under the cursor"
+    end
+    uri = uri .. "#key=" .. n.pitch
+  end
+  return uri
+end
+
+--- The controller with a move nearest before the cursor, of those the clip
+--- has: its lane, or nil.
+local function control_at_cursor(clip: objects.Clip): Lane
+  local beat, best: number, types.Control = view:beat(), nil
+  for _, c in ipairs(clip:controls()) do
+    local lane: Lane = {kind = c.type, number = c.type == "cc" and c.number or nil}
+    if c.key == nil and strip.is_control(lane) and c.start <= beat + 1e-9 and (not best or c.start >= best.start) then
+      best = c
+    end
+  end
+  return best and {kind = best.type, number = best.type == "cc" and best.number or nil}
+end
+
+view.curve_lane = function(_: contracts.View): boolean, string
+  local state, clip = M.state()
+  if not clip then
+    return false, "no clip in the piano roll"
+  end
+  local lane = control_at_cursor(clip) or {kind = "cc", number = 1}
+  local at, new = lanes.add(state, lane)
+  lanes.focus(state, at)
+  paw.notify((new and "lane added: " or "lane ") .. lanes.label(lane))
+  return true
+end
+
+--- The name of each lane in the column of the keys (a button that opens
+--- the lane's menu), the lines of the bars, what the lane's kind draws,
+--- and its value at the cursor at the right of its first row.
+local function draw(self: PianoRoll, buf: Buf, L: Layer, lines: {DrawModule.RulerLine})
+  local g = self.geometry
+  local state = self:lanes(L.clip)
+  local _, focus = lanes.focused(state)
+  local glyphs = paw.draw.g
+  for i, placed in ipairs(g.lanes or {}) do
+    local top, rows = g.head + g.lines + placed.top, placed.rows
+    local focused = L.focused and focus == placed.index
+    buf:fill(0, top, buf.width, rows, " ", "VelocityLane")
+    local hit: lanes.Hit = {kind = "lane", lane = i}
+    buf:hit(0, top, buf.width, rows, hit)
+    local button: ButtonMark = {
+      text = lanes.name_text(placed.lane, g.keys, focused),
+      menu = true,
+      style = focused and "RollKeyCursor" or "VelocityLane",
+      label = lanes.label(placed.lane),
+      hit = hit,
+    }
+    buf:mark("button", 0, top, g.keys, 1, button)
+    local cells = buf:sub(g.keys, top, L.width, rows)
+    for _, line in ipairs(lines) do
+      if line.bar then
+        cells:fill(line.x, 0, 1, rows, glyphs.bar, "RollBar")
+      end
+    end
+    local kind = lanes.kind(placed.lane.kind)
+    local text = kind
+      and kind.draw(
+        {
+          buf = cells,
+          lane = placed.lane,
+          index = placed.index,
+          focused = focused,
+          clip = L.clip,
+          portions = L.portions,
+          axis = L.axis,
+          from = L.from,
+          to = L.to,
+          width = L.width,
+          rows = rows,
+          cursor = self:beat(),
+          under_place = L.under_place,
+          under_portion = L.under_portion,
+          hue = L.hue,
+          lines = lines,
+        }
+      )
+    if text then
+      local w = api.str_width(text)
+      cells:text(math.max(0, L.width - w), 0, text, focused and "Bright" or "VelocityLane")
+    end
+  end
+  local gesture = mouse.gesture() as Grab
+  if gesture and gesture.strip then
+    gesture.strip(self, buf)
+  end
+end
+
+--- The notes of the clip under the cursor that start where its note
+--- under the cursor starts, lowest first, and that note.
+local function chord_at(): {paw.roll_clips.Note}, paw.roll_clips.Note
+  local _, place, portion = view:note_at(view.pitch, view:beat())
+  if not place then
+    return nil
+  end
+  local note: paw.roll_clips.Note
+  for _, n in ipairs(view:ordered()) do
+    if n.clip == portion.id and n.place == place then
+      note = n
+    end
+  end
+  local out: {paw.roll_clips.Note} = {}
+  for _, n in ipairs(view:ordered()) do
+    if note and n.clip == note.clip and math.abs(n.start - note.start) < 1e-9 then
+      out[#out + 1] = n
+    end
+  end
+  table.sort(out, function(a: paw.roll_clips.Note, b: paw.roll_clips.Note): boolean return a.pitch < b.pitch end)
+  return note and out, note
+end
+
+--- `K` in the velocity lane: the note under the cursor and how hard it
+--- plays, and each note of its chord.
+local function describe_velocity(): contracts.Description
+  local chord, note = chord_at()
+  if not chord then
+    return {only = true, title = "Velocity", "  no note at the cursor: `l` goes to the next note"}
+  end
+  local lines: contracts.Description = {only = true, title = "Velocity"}
+  lines[#lines + 1] = string.format("  %s plays at %d of 127", paw.music.name(note.pitch), note.velocity)
+  if #chord > 1 then
+    lines[#lines + 1] = string.format("  a chord of %d notes:", #chord)
+    for _, n in ipairs(chord) do
+      local mark = n.pitch == note.pitch and "▸" or " "
+      lines[#lines + 1] = string.format("  %s %s %d", mark, paw.music.name(n.pitch), n.velocity)
+    end
+  end
+  return lines
+end
+
+--- `K` in a controller lane: the controller, the value at the cursor and
+--- whether a point is there, and how many moves the clip has of it.
+local function describe_control(lane: Lane, clip: objects.Clip): contracts.Description
+  local t = paw.curves.target(strip.curve_of(lane, clip))
+  local lines: contracts.Description = {only = true, title = lanes.label(lane)}
+  if not t then
+    return lines
+  end
+  local beat = clip.start + view:beat()
+  local points = t.points()
+  local value = paw.curves.value_at(points, beat)
+  local here = false
+  for _, q in ipairs(points) do
+    here = here or math.abs(q.beat - beat) < 1e-6
+  end
+  lines[#lines + 1] = value and string.format("  %s at %s", t.format(value), paw.time.format(beat))
+    or string.format("  no move before %s", paw.time.format(beat))
+  lines[#lines + 1] = here and "  a point at the cursor: `+` `-` change it, `x` removes it"
+    or "  no point at the cursor: `o` adds one"
+  lines[#lines + 1] = string.format("  %d moves in the clip", #points)
+  return lines
+end
+
+local function describe(_: PianoRoll): contracts.Description
+  local state, clip = M.state()
+  local lane = state and lanes.focused(state)
+  if not lane then
+    return nil
+  end
+  if lane.kind == "velocity" then
+    return describe_velocity()
+  end
+  if strip.is_control(lane) then
+    return describe_control(lane, clip)
+  end
+  return {only = true, title = lanes.label(lane), "  " .. lanes.label(lane) .. " of " .. clip:get().name}
+end
+
+local function scopes(_: PianoRoll): {string}
+  local state = M.state()
+  local lane = state and lanes.focused(state)
+  if not lane then
+    return {}
+  end
+  local kind = lanes.kind(lane.kind)
+  return {"pianoroll.lane", kind and kind.scope or nil}
+end
+
+local function grid(_: PianoRoll): contracts.Grid
+  if focused_control() then
+    return paw.ui.views:get("curve").grid
+  end
+  return nil
+end
+
+view.lane_host = {draw = draw, scopes = scopes, describe = describe, grid = grid}
+
+--- Show or hide the lanes, by name or number: velocity, each controller,
+--- the pitch wheel, the pressure, the program, the takes. A lane that
+--- shows is ticked; choosing it hides it.
+function M.open_picker()
+  local state = M.state()
+  if not state then
+    return paw.notify("no clip open in the piano roll", "warn")
+  end
+  local items = lanes.choices()
+  paw.pick.open(
+    {
+      title = "Lanes of the piano roll",
+      items = items,
+      format = function(lane: Lane): string
+        local mark = lanes.find(state, lane) and "[x] " or "[ ] "
+        return mark .. lanes.label(lane) .. (lane.number and "  cc" .. lane.number or "")
+      end,
+      on_choose = function(lane: Lane)
+        local at = lanes.find(state, lane)
+        if at then
+          lanes.remove(state, at)
+          paw.notify("lane removed: " .. lanes.label(lane))
+        else
+          lanes.focus(state, (lanes.add(state, lane)))
+          paw.notify("lane added: " .. lanes.label(lane))
+        end
+      end,
+    }
+  )
+end
+
+paw.command(
+  "roll.lanes",
+  function() M.open_picker() end,
+  {
+    desc = "Show or hide the lanes under the piano roll: velocity, a controller by name or number, bend, pressure, program, takes",
+  }
+)
+
+local map = paw.keymap.set
+local motion = {motion = true}
+
+map(
+  "<localleader>l",
+  "roll.lanes",
+  {view = "pianoroll", desc = "Show or hide the lanes under the notes: velocity, controllers, takes"}
+)
+map(
+  "<C-w>j",
+  function(ctx: contracts.KeyContext)
+    if not M.focus_step(ctx.count or 1) then
+      paw.commands.run("wincmd", {"j"})
+    end
+  end,
+  {view = "pianoroll", desc = "Focus the lane below the notes or this lane; from the last, the window below"}
+)
+map(
+  "<C-w>k",
+  function(ctx: contracts.KeyContext)
+    local state = M.state()
+    if not (state and (state.focus or 0) > 0 and M.focus_step(-math.min(ctx.count or 1, state.focus))) then
+      paw.commands.run("wincmd", {"k"})
+    end
+  end,
+  {view = "pianoroll", desc = "Focus the lane above, or the notes; from the notes, the window above"}
+)
+
+local function lmap(lhs: string, rhs: string | contracts.KeyFn, desc: string, opts?: paw.keymap.MapOptions)
+  local o: paw.keymap.MapOptions = opts or {}
+  o.view, o.desc = "pianoroll.lane", desc
+  map(lhs, rhs, o)
+end
+
+local function step(by: integer): contracts.KeyFn
+  return function(ctx: contracts.KeyContext)
+    local state = M.state()
+    if not state then
+      return
+    end
+    local to = math.max(0, math.min(#state.list, (state.focus or 0) + by * (ctx.count or 1)))
+    lanes.focus(state, to)
+    say_focus(state)
+  end
+end
+lmap("j", step(1), "The lane below", motion)
+lmap("k", step(-1), "The lane above, or the notes from the first lane", motion)
+
+local function resize(by: integer): contracts.KeyFn
+  return function(ctx: contracts.KeyContext)
+    local state = M.state()
+    local _, at = lanes.focused(state)
+    if not at then
+      return
+    end
+    local g = view.geometry
+    local rows = lanes.resize(state, at, by * (ctx.count or 1), g and g.head + g.lines + g.vel or 24)
+    paw.notify(string.format("lane %s: %d rows", lanes.label(state.list[at]), rows))
+  end
+end
+lmap("z+", resize(1), "The lane taller")
+lmap("z-", resize(-1), "The lane shorter")
+lmap(
+  "<C-w>f",
+  function()
+    if focused_control() then
+      paw.commands.run("curve.open", {"split"})
+      return
+    end
+    paw.notify("this lane has no curve: `<C-w>f` opens the lane of a controller", "warn")
+  end,
+  "Open the lane's curve in a window of its own"
+)
+
+--- The notes of the clips edited, in order, and the place of the note under the cursor.
+local function notes_here(): {paw.roll_clips.Note}, integer
+  local notes = view:ordered()
+  local _, place, portion = view:note_at(view.pitch, view:beat())
+  if place then
+    for i, n in ipairs(notes) do
+      if n.clip == portion.id and n.place == place then
+        return notes, i
+      end
+    end
+  end
+  return notes, nil
+end
+
+local function to(n: paw.roll_clips.Note)
+  if n then
+    view:set(n.pitch, n.start)
+  end
+end
+
+--- `h` `l`: the note before or after, the notes of a chord one by one.
+local function by_note(dir: integer): contracts.KeyFn
+  return function(ctx: contracts.KeyContext)
+    local notes, at = notes_here()
+    local beat = view:beat()
+    for _ = 1, ctx.count or 1 do
+      if at then
+        at = at + dir
+      else
+        for i, n in ipairs(notes) do
+          if (dir > 0 and n.start > beat + 1e-9 and not at) or (dir < 0 and n.start < beat - 1e-9) then
+            at = i
+          end
+        end
+      end
+    end
+    to(at and notes[util.clamp(at, 1, math.max(1, #notes)) as integer])
+  end
+end
+
+--- `w` `b`: the first note of the next start, or of the start before.
+local function by_start(dir: integer): contracts.KeyFn
+  return function(ctx: contracts.KeyContext)
+    local notes = view:ordered()
+    local beat = view:beat()
+    for _ = 1, ctx.count or 1 do
+      local found: paw.roll_clips.Note
+      for _, n in ipairs(notes) do
+        if dir > 0 and n.start > beat + 1e-9 and not found then
+          found = n
+        elseif dir < 0 and n.start < beat - 1e-9 and (not found or n.start > found.start + 1e-9) then
+          found = n
+        end
+      end
+      if not found then
+        break
+      end
+      beat = found.start
+      to(found)
+    end
+  end
+end
+
+local function vmap(lhs: string, rhs: string | contracts.KeyFn, desc: string, opts?: paw.keymap.MapOptions)
+  local o: paw.keymap.MapOptions = opts or {}
+  o.view, o.desc = "pianoroll.lane.velocity", desc
+  map(lhs, rhs, o)
+end
+vmap("h", by_note(-1), "The note before", motion)
+vmap("l", by_note(1), "The note after", motion)
+vmap("<Left>", by_note(-1), "The note before", motion)
+vmap("<Right>", by_note(1), "The note after", motion)
+vmap("w", by_start(1), "The next note that starts later", motion)
+vmap("b", by_start(-1), "The note that starts before", motion)
+vmap("e", by_start(1), "The next note that starts later", motion)
+
+--- The clips the roll edits: the active one, or each when there are several.
+local function editing(): EditModule.Target
+  local portions = view:portions()
+  return #portions > 1 and portions as EditModule.Target or view:clip() as EditModule.Target
+end
+
+local function louder(sign: integer): contracts.KeyFn
+  return function(ctx: contracts.KeyContext)
+    local by = sign * (ctx.count or 1)
+    local velocity: integer
+    if view:change(
+      function(n: types.Note) n.velocity = math.floor(util.clamp(n.velocity + by, 1, 127)); velocity = n.velocity end
+    ) then
+      paw.notify("velocity " .. velocity)
+    else
+      paw.notify("no note at the cursor: `l` goes to the next note", "warn")
+    end
+  end
+end
+vmap("+", louder(1), "The note louder by 1", {role = "main+"})
+vmap("-", louder(-1), "The note softer by 1", {role = "main-"})
+vmap("<C-a>", louder(1), "The note louder by the count", {role = "main+"})
+vmap("<C-x>", louder(-1), "The note softer by the count", {role = "main-"})
+
+local function louder_region(sign: integer): paw.keymap.Operator
+  return function(region: contracts.Region, ctx: contracts.KeyContext)
+    if not view:clip() then
+      return
+    end
+    local by = sign * (ctx and ctx.count or 1)
+    paw.edit.roll.each(
+      editing(), region, function(n: types.Note) n.velocity = math.floor(util.clamp(n.velocity + by, 1, 127)) end
+    )
+  end
+end
+for _, k in ipairs({{"+", 1, "main+"}, {"-", -1, "main-"}, {"<C-a>", 1, "main+"}, {"<C-x>", -1, "main-"}}) do
+  local sign = k[2] as integer
+  map(
+    k[1] as string,
+    nil,
+    {
+      view = "pianoroll.lane.velocity",
+      mode = "x",
+      role = k[3] as string,
+      desc = sign > 0 and "The chosen notes louder" or "The chosen notes softer",
+      operator = louder_region(sign),
+    }
+  )
+end
+vmap(
+  "c",
+  function()
+    local note = view:note_at(view.pitch, view:beat())
+    if not note then
+      return paw.notify("no note at the cursor: `l` goes to the next note", "warn")
+    end
+    paw.ui.ask_value(
+      {label = "velocity of " .. paw.music.name(note.pitch), now = note.velocity, min = 1, max = 127},
+      function(v: number) view:change(function(n: types.Note) n.velocity = math.floor(util.clamp(v, 1, 127)) end) end
+    )
+  end,
+  "Type how hard the note plays"
+)
+
+paw.ui.keybar.set(
+  "pianoroll.lane.velocity",
+  "n",
+  {{"h", "note"}, {"+", "louder"}, {"-", "softer"}, {"c", "type"}, {"k", "lane above"}, {"K", "chord"}}
+)
+
+return M

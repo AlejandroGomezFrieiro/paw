@@ -35,15 +35,29 @@ local loose
 
 -- Windows and targets ------------------------------------------------------------
 
---- The curve window the keyboard is in: the current window, or the one a
---- graphical frontend shows.
+--- The curve window the keyboard is in: the current window, the one a
+--- graphical frontend shows, or the curve of a lane that another view
+--- shows (`view:curve_window()`: the piano roll's controller lanes). Such
+--- a window is `{ id, uri, state }`, its state the time of its view.
 function M.current()
   local win = layout.current()
   if win and win.view == "curve" then return win end
   if paw.ui.focused == "curve" and loose then return loose end
+  local view = paw.ui.focused and paw.ui.views:get(paw.ui.focused)
+  if view and view.curve_window then return view:curve_window() end
+end
+
+--- The window of the curve editor whose id is `id`: a window of the layout,
+--- the graphical frontend's, or the lane that has the keys now.
+local function window_of(id)
+  local win = layout.get(id) or (loose and loose.id == id and loose)
+  if win then return win end
+  local hosted = M.current()
+  return hosted and hosted.id == id and hosted or nil
 end
 
 local function uri_of(win)
+  if win and win.uri then return win.uri end
   local buf = win and layout.buf_of(win)
   return buf and buf.target
 end
@@ -76,6 +90,7 @@ local function shown_points(win, t)
   if drag and drag.win == win.id and drag.points then return drag.points end
   return points
 end
+M.shown_points = shown_points
 
 --- The value of a curve at a beat, or of what it moves with no points.
 local function value_at(t, points, beat)
@@ -421,9 +436,9 @@ end
 
 --- The curve of the item under the cursor in the focused view. In the
 --- arrange view, it is a lane row or the tempo lane. In the device panel,
---- it is a parameter. In the piano roll, it is the controller of the strip
---- (with `note`, only that of the note under the cursor). Nil and the
---- reason when there is none.
+--- it is a parameter. In the piano roll, it is the controller of the lane
+--- that has the keys (with `note`, only that of the note under the
+--- cursor). Nil and the reason when there is none.
 function M.under_cursor(note)
   local focused = paw.ui.focused
   if focused == "curve" then
@@ -435,20 +450,6 @@ function M.under_cursor(note)
     if not (row and row.param) then return nil, "no parameter under the cursor" end
     return paw.address.param(row.device.id, row.param.key)
   end
-  if focused == "pianoroll" then
-    local roll = paw.ui.views:get("pianoroll")
-    local clip = roll:clip()
-    if not clip then return nil, "no clip in the piano roll" end
-    local shown = require("paw.views.pianoroll_strip").shown()
-    local kind, number = shown.kind or "cc", shown.kind and shown.number or 1
-    local uri = paw.address.clip(clip.id) .. "/control/" .. kind .. (kind == "cc" and "/" .. number or "")
-    if note then
-      local n = roll:note_at(roll.pitch, roll:beat())
-      if not n then return nil, "no note under the cursor" end
-      uri = uri .. "#key=" .. n.pitch
-    end
-    return uri
-  end
   if focused == "arrange" then
     local lane = paw.cursor.lane_id()
     if lane then return paw.address.lane(lane) end
@@ -458,9 +459,10 @@ function M.under_cursor(note)
         "<leader>al"
       ) .. "` chooses one"
   end
-  -- A view that knows the curve of what is under its cursor (the mixer's fader).
+  -- A view that knows the curve of what is under its cursor (the mixer's
+  -- fader, the piano roll's controller lanes).
   local view = paw.ui.views:get(focused)
-  if view and view.curve_uri then return view:curve_uri() end
+  if view and view.curve_uri then return view:curve_uri(note) end
   return nil, "no curve under the cursor here"
 end
 
@@ -861,7 +863,7 @@ function M.insert_finish()
   local done = insert
   insert = nil
   if not (done and #done.points > 0) then return end
-  local win = layout.get(done.win) or (loose and loose.id == done.win and loose)
+  local win = window_of(done.win)
   local t = win and M.target(win)
   if not t then return end
   write(t, curves.splice(t.points(), done.from, done.to, done.points), "Draw the curve")
@@ -890,7 +892,7 @@ function M.gen_text()
 end
 
 local function gen_write(first)
-  local win = layout.get(gen.win) or (loose and loose.id == gen.win and loose)
+  local win = window_of(gen.win)
   local t = win and M.target(win)
   if not t then
     gen = nil
@@ -1243,8 +1245,15 @@ local command, map = paw.command, paw.keymap.set
 command("curve.open", function(ctx)
   local uri = ctx.args[1] and tostring(ctx.args[1])
   local opts = {}
-  if uri == "window" or uri == "here" or uri == "note" then
+  if uri == "window" or uri == "here" or uri == "note" or uri == "lane" or uri == "split" then
     opts[uri], uri = true, nil
+  end
+  -- A view with lanes shows the curve in a lane of its own time.
+  local view = paw.ui.views:get(paw.ui.focused)
+  if opts.lane and view and view.curve_lane then
+    local ok, why = view:curve_lane()
+    if not ok then paw.notify(why, "warn") end
+    return
   end
   for i = 2, #ctx.args do
     opts[tostring(ctx.args[i])] = true
@@ -1266,8 +1275,8 @@ command("curve.open", function(ctx)
   local win, err = M.open(uri, { window = opts.window, here = opts.here, vertical = opts.vertical, beat = beat })
   if not win then return paw.notify(err, "warn") end
 end, {
-  desc = "Edit a curve: `curve.open paw://lane/3`, `curve.open paw://tempo`; without one, what the cursor is on (a lane row, a parameter, the piano roll's strip; `note` the note's own); `window` in a window of its own",
-  complete = function() return { "window", "here", "note", "vertical", "paw://tempo" } end,
+  desc = "Edit a curve: `curve.open paw://lane/3`, `curve.open paw://tempo`; without one, what the cursor is on (a lane row, a parameter, the piano roll's lane; `note` the note's own); `window` in a window of its own; `lane` in a lane of the piano roll",
+  complete = function() return { "window", "here", "note", "vertical", "lane", "split", "paw://tempo" } end,
 })
 command("curve.window", function()
   local win = M.current()
@@ -1369,7 +1378,7 @@ function M.ops.wave(region)
   if region.kind == "line" then
     local win, _, s = here()
     if not win then return end
-    return wave_menu(s.left, axis_of(s):beat_of(s.geo.w))
+    return wave_menu(s.left, axis_of(s):beat_of(s.geo and s.geo.w or 40))
   end
   wave_menu(region.c0, region.c1)
 end
@@ -1439,7 +1448,7 @@ paw.ui.keybar.set(
 paw.ui.keybar.set("curve.gen", "n", { { "<Tab>", "next choice" }, { "<C-n>", "change" }, { "<C-y>", "keep" } })
 
 -- Where it opens from: `gC` or Enter on a lane row, a parameter, the mixer's
--- fader or pan, the piano roll's strip (`gX` the note's own expression).
+-- fader or pan, the piano roll's lanes (`gX` the note's own expression).
 map("gC", "curve.open", { view = "arrange.lane", desc = "Edit this lane's curve" })
 map("<CR>", "curve.open", { view = "arrange.lane", desc = "Edit this lane's curve" })
 map("gC", "curve.open", { view = "inspector", desc = "Edit the parameter's curve" })
@@ -1448,7 +1457,11 @@ map(
   "param.automate",
   { view = "inspector", desc = "Automate the parameter: its lane, with a point at its value at the cursor" }
 )
-map("gC", "curve.open", { view = "pianoroll", desc = "Edit the strip's controller as a curve" })
+map(
+  "gC",
+  "curve.open lane",
+  { view = "pianoroll", desc = "Focus the lane of the controller under the cursor, or add it" }
+)
 map("gX", "curve.open note", { view = "pianoroll", desc = "Edit the note's own expression as a curve" })
 
 -- The keys the curve editor had before the rule (`paw.opt.keys = "classic"`).
@@ -1462,7 +1475,11 @@ classic(">", count(function(n) M.tension(0.25 * n) end), "Bend the smooth stretc
 classic("<lt>", count(function(n) M.tension(-0.25 * n) end), "Bend the smooth stretch: move late", { mode = "n" })
 classic("gw", "curve.window", "Show the curve in a window of its own")
 classic("gn", nil, "Draw a wave", { mode = nx, operator = M.ops.wave })
-paw.keymap.classic("gc", "curve.open", { view = "pianoroll", desc = "Edit the strip's controller as a curve" })
+paw.keymap.classic(
+  "gc",
+  "curve.open lane",
+  { view = "pianoroll", desc = "Focus the lane of the controller under the cursor, or add it" }
+)
 paw.keymap.classic("gC", "curve.open note", { view = "pianoroll", desc = "Edit the note's own expression as a curve" })
 paw.keymap.classic("gc", "curve.open", { view = "inspector", desc = "Edit the parameter's curve" })
 
