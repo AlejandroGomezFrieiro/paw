@@ -297,13 +297,15 @@ impl Quantize {
     /// on the lines (the start of the clip, for the lines of the song). A
     /// note starts on the last line before `within` at the latest, and
     /// stops at `within`, when it is given. With no line before `within`,
-    /// a note does not move later, and it stays `MIN_LENGTH` long at least. With `lengths`, the end goes to
-    /// the nearest line, one line after the start at least.
+    /// a note does not move later, and it stays `MIN_LENGTH` long at
+    /// least. With `lengths`, the end goes to the nearest line, one line
+    /// after the start at least.
     /// `paw.notes.quantize` and the kind both call it.
     pub fn place(&self, lines: Lines<'_>, start: f64, length: f64, offset: f64, within: Option<f64>) -> (f64, f64) {
         let Self { strength, lengths, .. } = *self;
         let target = lines.nearest(start + offset) - offset;
         let mut at = if strength == 1.0 { target } else { start + (target - start) * strength };
+        let no_line_before_end = within.is_some_and(|end| lines.before(end + offset).is_none());
         if let Some(end) = within {
             at = match lines.before(end + offset) {
                 Some(last) => at.min(last - offset),
@@ -323,7 +325,10 @@ impl Quantize {
             }
         }
         if let Some(end) = within {
-            length = length.min(end - at).max(MIN_LENGTH);
+            length = length.min(end - at);
+            if no_line_before_end {
+                length = length.max(MIN_LENGTH);
+            }
         }
         (at, length)
     }

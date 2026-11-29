@@ -243,6 +243,13 @@ fn quantize_refuses_lines_that_are_not_numbers() {
 }
 
 #[test]
+fn quantize_inside_a_clip_keeps_a_note_shorter_than_a_64th_as_short() {
+    let notes = [(1.1, 0.01)];
+    let opts = json!({ "lines": [0.0, 1.0, 2.0], "within": 4.0 });
+    assert_eq!(quantized(&notes, opts).unwrap(), ["1+0.01"], "the short note keeps its length");
+}
+
+#[test]
 fn quantize_inside_a_clip_with_no_line_before_its_end_keeps_the_note_inside() {
     let notes = [(0.5, 1.0)];
     let opts = json!({ "lines": [2.0, 3.0], "within": 1.5 });

@@ -1812,8 +1812,8 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   if #L.portions == 1 and c.note_count == 0 then
     local cursor_y = (index_near(g.map, self.pitch) - g.first) * g.per
     local above = cursor_y >= g.lines - cursor_y - g.per
-    local hint_y = above and 0 or cursor_y + g.per
-    local height = above and cursor_y or g.lines - hint_y
+    local hint_y = math.floor(util.clamp(above and 0 or cursor_y + g.per, 0, g.lines))
+    local height = math.floor(util.clamp(above and cursor_y or g.lines - hint_y, 0, g.lines - hint_y))
     centered(
       roll,
       0,
