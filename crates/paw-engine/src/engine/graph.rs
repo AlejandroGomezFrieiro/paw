@@ -97,13 +97,13 @@ impl Work<'_> {
     /// letting those at rest sleep through silence and passing over or
     /// silencing those that fail; and its splits, branches and merges.
     pub(super) fn run_plan(&self, t: &mut PartRt, programs: &Programs) {
-        let Block { ref ctx, n, map, meter_fall, .. } = *self.block;
+        let Block { ref ctx, n, map, meter_fall, loudness_bucket, .. } = *self.block;
         // A part with a time of its own (a subproject's) gives its devices
         // its bars: a copy of the block's context, on the stack.
         let local = t.local.as_deref().map(|l| l.context(ctx, map));
         let ctx = local.as_ref().unwrap_or(ctx);
         let PartRt { buf, events, plan, .. } = t;
-        let GraphPlan { ops, arena, bufs, events: lists, crossovers, allpasses, gains, rings, meters, .. } =
+        let GraphPlan { ops, arena, bufs, events: lists, crossovers, allpasses, gains, rings, meters, windows, .. } =
             &mut **plan;
         let (work, lines) = arena.split_at_mut(*bufs * PAIR);
         let mut b = Bufs { slot: buf, work, n };
@@ -138,7 +138,8 @@ impl Work<'_> {
                 }
                 Op::Meter { buf, meter } => {
                     let [left, right] = b.one(buf);
-                    meters.store(meter, [peak_of(left), peak_of(right)], meter_fall);
+                    let loudness = windows[meter as usize].add(left, right, loudness_bucket);
+                    meters.store(meter, [peak_of(left), peak_of(right)], meter_fall, loudness);
                 }
             }
             // The other operations change what the devices after them hear.
@@ -189,6 +190,9 @@ impl Work<'_> {
                 run.sleeps += 1;
                 if let Some(peak) = self.shared.device_peaks.get(slot.index()) {
                     peak.store(peak.load(Relaxed) * fall, Relaxed);
+                }
+                if let Some(loudness) = self.shared.device_loudness.get(slot.index()) {
+                    loudness.store(dev.loudness.add_power(0.0, n as u32, self.block.loudness_bucket), Relaxed);
                 }
                 return;
             }
@@ -241,6 +245,9 @@ impl Work<'_> {
         if let Some(peak) = self.shared.device_peaks.get(slot.index()) {
             let now = peak_of(left).max(peak_of(right));
             peak.store(now.max(peak.load(Relaxed) * fall), Relaxed);
+        }
+        if let Some(loudness) = self.shared.device_loudness.get(slot.index()) {
+            loudness.store(dev.loudness.add(left, right, self.block.loudness_bucket), Relaxed);
         }
     }
 }

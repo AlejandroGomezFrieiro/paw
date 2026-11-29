@@ -66,6 +66,8 @@ const MSG_CAPACITY: usize = 16384;
 const GARBAGE_CAPACITY: usize = 16384;
 const MIDI_IN_CAPACITY: usize = 4096;
 const METER_FALL_SECONDS: f32 = 0.3;
+/// The time over which a loudness meter takes the mean power of a signal.
+const LOUDNESS_SECONDS: f64 = 3.0;
 /// How long a plan of another shape fades out, and the new one in.
 const PLAN_FADE_SECONDS: f64 = 0.005;
 

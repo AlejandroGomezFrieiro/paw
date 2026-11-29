@@ -18,7 +18,8 @@
 -- - `api.chain_get`: `put`, `split_now`, the value keys on a branch, the
 --   solo keys and `:zone`.
 -- - `api.part_get(part).devices` (the flat list of devices of a part):
---   `put` on a part with no chain, `\b` and the variants of `\a`.
+--   `put` on a part with no chain, and `\b` and `\a` in
+--   paw/views/devices_ab.tl.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -26,6 +27,7 @@ local util = require("paw.util")
 local events = require("paw.events")
 local devices = require("paw.views.devices")
 local layout = require("paw.views.devices_layout")
+local ab = require("paw.views.devices_ab")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
@@ -107,20 +109,10 @@ local function add_device(kind: string, place: types.ChainPlace, snap?: objects.
   return id
 end
 
---- Add an empty split of `kind` at `place`, as `paw.chain.wrap` makes it
---- around a device that then goes: a split is made around nodes only.
+--- Add an empty split of `kind` at `place` (the end of the chain when
+--- nil). Gives its id.
 local function add_split(kind: string, place: types.ChainPlace, opts: types.ChainWrapOptions): integer
-  local stand_in = add_device("utility", place)
-  local id: integer
-  local ok, err = pcall(function() id = api.chain_wrap(owner(), {stand_in}, kind, opts) end) as (boolean, string)
-  -- The stand-in goes also when the kernel refuses the split (a kind
-  -- that no extension defines, a count of branches that the kind does
-  -- not take), so that no Utility stays in the chain or the undo step.
-  api.device_remove(stand_in)
-  if not ok then
-    error(err, 0)
-  end
-  return id
+  return api.chain_split_add(owner(), kind, place, opts)
 end
 
 --- The split of the chain with the id `id`, as the kernel has it now.
@@ -1159,36 +1151,61 @@ operator(
   {role = "mute"}
 )
 
---- The peak of the node `id` as the engine measured it last, linear.
-local function peak(id: integer): number
+--- The meters of the chain of the window's part, or nil.
+local function meters_now(): types.ChainMeters
   local ok, meters = pcall(paw.chain.meters, owner()) as (boolean, types.ChainMeters)
-  return ok and meters.peaks[id] or 0
+  return ok and meters or nil
+end
+
+--- Splits whose branches each hear all of the split's input.
+local WHOLE_INPUT: {string: boolean} = {chain = true, layer = true}
+
+--- The loudness of what goes into the node at `place`: the node before it
+--- in its branch, the input of the chain, or the input of a split whose
+--- branches each hear all of it. Nil when no meter tells it.
+local function loudness_into(meters: types.ChainMeters, place: Place): number
+  local before = view:siblings(place)[(place.index or 1) - 1]
+  if before then
+    return meters.loudness[before]
+  elseif not place.branch then
+    return meters.loudness_in
+  end
+  local split = view:places()[place.split]
+  if split and split.chain_split and WHOLE_INPUT[split.chain_split.kind] then
+    return loudness_into(meters, split)
+  end
+  return nil
+end
+
+--- The change in dB that makes the loudness `output` as loud as `input`,
+--- or nil when either is silent.
+local function match_db(input: number, output: number): number
+  if not (input and output and input > 0 and output > 0) then
+    return nil
+  end
+  return 10 * math.log10(input / output)
 end
 
 operator(
   "=",
   function(reg: Region)
+    local meters = meters_now()
     local done = 0
     for _, id in ipairs(devices_in(targets(reg))) do
       local place = view:places()[id]
-      local list = view:siblings(place)
-      local before = list[(place.index or 1) - 1]
-      local input, output = before and peak(before) or 0, peak(id)
-      if input > 0 and output > 0 then
+      local db = meters and match_db(loudness_into(meters, place), meters.loudness[id])
+      if db then
         local d = api.device_get(id)
-        local gain = (d.params.fx_gain or 0) + 20 * math.log10(input / output)
-        api.device_set_param(id, "fx_gain", util.clamp(gain, -60, 24))
+        api.device_set_param(id, "fx_gain", util.clamp((d.params.fx_gain or 0) + db, -60, 24))
         done = done + 1
       end
     end
     if done == 0 then
-      return paw.notify(
-        "play the song first: `=` sets the output gain from what the device and the one before it played", "warn"
-      )
+      return paw.notify("play the song first: `=` sets the output gain from the last 3 seconds that played", "warn")
     end
-    paw.notify("matched the gain of " .. count_of(done, "device", "devices"))
+    paw.notify("matched the loudness of " .. count_of(done, "device", "devices"))
   end,
-  "Match the output gain of devices to their input, from what played"
+  "Match the output gain of devices to the loudness of their input over the last 3 seconds"
 )
 
 --- Ask for the letter of a kind of split (and a count of branches before
@@ -1682,6 +1699,36 @@ end
 --- The parts whose solo follows the cursor (`\S`).
 local follows: {integer: boolean} = {}
 
+--- The undo steps of the solo that follows the cursor, by part: `base`,
+--- the step before `\S`, and `step`, the step that `\S` and the moves of
+--- its solo make together, once it is known.
+local record FollowSteps
+  base: integer
+  step: integer
+end
+local follow_steps: {integer: FollowSteps} = {}
+
+--- Make the edits of this turn join the undo step of the solo that
+--- follows the cursor of `part`, so that all of `\S` is one step. A step
+--- of another edit after it starts a new step.
+local function join_follow_step(part: integer)
+  local f = follow_steps[part]
+  if not f then
+    return
+  end
+  local now = api.undo_current()
+  if not f.step then
+    if now ~= f.base then
+      f.step = now
+      api.undo_join(now)
+    end
+  elseif now == f.step then
+    api.undo_join(now)
+  else
+    follow_steps[part] = {base = now}
+  end
+end
+
 map(
   "<localleader>s",
   function()
@@ -1700,7 +1747,7 @@ map(
   function()
     local part = view:part_id()
     follows[part] = not follows[part] or nil
-    -- On: the branch of the cursor plays alone. Off: the solo stays.
+    follow_steps[part] = follows[part] and {base = api.undo_current()} or nil
     local b = cursor_branch()
     if follows[part] and b and view:places()[b.split].node.kind ~= "rack" then
       solo(b, false)
@@ -1710,117 +1757,26 @@ map(
   "The solo follows the cursor across the branches; again: it stays"
 )
 
--- The solo that follows the cursor moves when the cursor goes to another branch.
+--- The solo that follows the cursor moves when the cursor goes to another branch.
 local go = view.go
 view.go = function(self: devices.Devices, id: integer)
   local before = cursor_branch()
   go(self, id)
   local b = cursor_branch()
-  if follows[view:part_id()] and b and b ~= before and view:places()[b.split].node.kind ~= "rack" then
+  local part = view:part_id()
+  if follows[part] and b and b ~= before and view:places()[b.split].node.kind ~= "rack" then
+    join_follow_step(part)
     solo(b, false)
   end
 end
-
---- The bypass state of each device before `\b`, by part.
-local held: {integer: {integer: boolean}} = {}
-
-map(
-  "<localleader>b",
-  function()
-    local part = view:part_id()
-    if not part then
-      return
-    end
-    local list = api.part_get(part).devices
-    -- The held states count only while each device is still bypassed:
-    -- after `u` or a change by hand, `\b` bypasses the chain again.
-    local still = held[part] ~= nil
-    for _, id in ipairs(list) do
-      still = still and api.device_get(id).bypass == true
-    end
-    if not still then
-      held[part] = nil
-    end
-    if held[part] then
-      for _, id in ipairs(list) do
-        if held[part][id] ~= nil then
-          api.device_set(id, {bypass = held[part][id]})
-        end
-      end
-      held[part] = nil
-      return paw.notify("the chain plays again, each device as it was")
-    end
-    held[part] = {}
-    for _, id in ipairs(list) do
-      held[part][id] = api.device_get(id).bypass or false
-      api.device_set(id, {bypass = true})
-    end
-    paw.notify("bypassed the whole chain: `\\b` again brings it back")
-  end,
-  "Bypass the whole chain, and keep the state of each device; again: back"
-)
-
---- A variant of a chain: the parameters and the bypass of each device.
-local record Variant
-  params: {integer: {string: number}}
-  bypass: {integer: boolean}
-end
-
---- The other variant of each part (`:ab.store`), and whether B plays.
-local variants: {integer: Variant} = {}
-local playing_b: {integer: boolean} = {}
-
-local function variant_now(part: integer): Variant
-  local v: Variant = {params = {}, bypass = {}}
-  for _, id in ipairs(api.part_get(part).devices) do
-    local d = api.device_get(id)
-    v.params[id], v.bypass[id] = util.copy(d.params) as {string: number}, d.bypass or false
-  end
-  return v
-end
-
-paw.command(
-  "ab.store",
-  function()
-    local part = view:part_id()
-    if not part then
-      return paw.notify("no part here", "warn")
-    end
-    variants[part] = variant_now(part)
-    paw.notify(string.format("stored the chain as variant %s: `\\a` flips", playing_b[part] and "A" or "B"))
-  end,
-  {desc = "Store the chain of the part as the other variant, which `\\a` flips to"}
-)
-map(
-  "<localleader>a",
-  function()
-    local part = view:part_id()
-    local other = part and variants[part]
-    if not other then
-      return paw.notify("no variant stored: `:ab.store` stores this chain as the other one", "warn")
-    end
-    variants[part] = variant_now(part)
-    for id, params in pairs(other.params) do
-      if pcall(api.device_get, id) then
-        for key, value in pairs(params) do
-          api.device_set_param(id, key, value)
-        end
-        api.device_set(id, {bypass = other.bypass[id]})
-      end
-    end
-    playing_b[part] = not playing_b[part] or nil
-    paw.notify("variant " .. (playing_b[part] and "B" or "A") .. " plays")
-  end,
-  "Flip between the two variants of the chain"
-)
 
 view.chips_of = function(part: integer): {string}
   local out: {string} = {}
   if part and follows[part] then
     out[#out + 1] = "SOLO follows"
   end
-  if part and playing_b[part] then
-    out[#out + 1] = "B"
+  for _, word in ipairs(part and ab.chips(part) or {}) do
+    out[#out + 1] = word
   end
   return out
 end

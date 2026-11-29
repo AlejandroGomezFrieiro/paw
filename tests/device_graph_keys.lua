@@ -264,7 +264,7 @@ test("\\s solos a branch alone, \\b bypasses the chain and brings each device ba
   eq(shape(t), "eq~ layer( | saturation~ compressor~) limiter~", "\\b bypasses every device")
   keys("\\b")
   eq(shape(t), "eq~ layer( | saturation compressor) limiter", "again: each device as it was")
-  keys(":ab.store<CR>")
+  keys(":chain.ab.store<CR>")
   keys("~")
   keys("\\a")
   eq(shape(t), "eq~ layer( | saturation compressor) limiter", "\\a plays the stored variant")
@@ -389,7 +389,7 @@ test("= matches the output gain of a device to its input, from what played", fun
   keys("G==")
   eq(
     message(),
-    "play the song first: `=` sets the output gain from what the device and the one before it played",
+    "play the song first: `=` sets the output gain from the last 3 seconds that played",
     "nothing played yet"
   )
   T.after(function() paw.transport.stop() end)
@@ -397,7 +397,7 @@ test("= matches the output gain of a device to its input, from what played", fun
   paw.transport.play()
   T.next_block(40)
   keys("==")
-  T.near(api.device_get(last).params.fx_gain, 0, 0.3, "6 dB louder out than in: = takes the 6 dB off")
+  T.near(api.device_get(last).params.fx_gain, 0, 0.01, "6 dB louder out than in: = takes the 6 dB off")
   keys("u")
   eq(api.device_get(last).params.fx_gain, 6, "one u")
   -- The meters of the tests after this one must start at rest.
@@ -443,7 +443,8 @@ test("\\S makes the solo follow the cursor across the branches; again, it stays"
   T.start()
   local t = with_layer()
   open(t)
-  keys("zRlll\\S")
+  keys("zRlll")
+  keys("\\S")
   local function solos()
     local s = top_split(t, 2)
     return { s.branches[1].solo or false, s.branches[2].solo or false }
@@ -451,6 +452,12 @@ test("\\S makes the solo follow the cursor across the branches; again, it stays"
   eq(solos(), { false, true }, "the branch of the cursor plays alone")
   keys("k")
   eq(solos(), { true, false }, "the solo follows to the branch above")
+  keys("j")
+  keys("k")
+  keys("u")
+  eq(solos(), { false, false }, "one u takes back \\S and each move of its solo")
+  keys("<C-r>")
+  eq(solos(), { true, false }, "Ctrl-r gives them back")
   keys("\\S")
   keys("j")
   eq(solos(), { true, false }, "after \\S again it stays")
@@ -462,10 +469,54 @@ test("\\b after u bypasses the chain again", function()
   open(t)
   keys("\\b")
   eq(shape(t), "eq~ limiter~", "\\b bypasses every device")
+  local held = api.part_get(t.id).meta.chain_ab.held
+  eq(
+    { held[tostring(api.part_get(t.id).devices[1])], #api.part_get(t.id).devices },
+    { false, 2 },
+    "the project keeps each state"
+  )
   keys("u")
   eq(shape(t), "eq limiter", "u lets them play")
+  eq(api.part_get(t.id).meta.chain_ab, nil, "and takes the kept states back")
   keys("\\b")
   eq(shape(t), "eq~ limiter~", "\\b bypasses them again")
+  keys("\\b")
+  eq(shape(t), "eq limiter", "\\b again lets them play")
+end)
+
+test("\\a with ab_match keeps the variant that plays as loud as the one before", function()
+  T.start()
+  local t = T.tone("Tone", 32)
+  t:add_device("eq")
+  local eq_id = api.part_get(t.id).devices[2]
+  open(t)
+  T.after(function() paw.transport.stop() end)
+  paw.transport.seek(0)
+  paw.transport.play()
+  keys(":chain.ab.store<CR>")
+  eq(api.part_get(t.id).meta.chain_ab.other.params[tostring(eq_id)].fx_gain, 0, "the project keeps the variant")
+  api.device_set_param(eq_id, "fx_gain", 6)
+  T.advance(3500)
+  keys("\\a")
+  eq(api.device_get(eq_id).params.fx_gain, 0, "variant B plays")
+  eq(api.part_get(t.id).volume, 0, "B has not played yet: no level to match")
+  T.advance(3500)
+  keys("\\a")
+  eq(api.device_get(eq_id).params.fx_gain, 6, "variant A plays")
+  T.near(api.part_get(t.id).volume, -6, 0.01, "A is 6 dB louder: the volume goes down 6 dB")
+  T.advance(3500)
+  keys("\\a")
+  T.near(api.part_get(t.id).volume, 0, 0.01, "B again: the volume as it was")
+  keys(":chain.ab.clear<CR>")
+  eq(api.part_get(t.id).meta.chain_ab, nil, ":chain.ab.clear forgets the variant")
+  keys("u")
+  eq(api.part_get(t.id).meta.chain_ab.b, true, "one u brings it back")
+  paw.opt.ab_match = false
+  T.advance(3500)
+  keys("\\a")
+  eq(api.part_get(t.id).volume, 0, "with ab_match off the volume stays")
+  paw.transport.stop()
+  T.until_meters_at_rest()
 end)
 
 test(

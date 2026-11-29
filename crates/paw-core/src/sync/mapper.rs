@@ -195,6 +195,13 @@ impl Mapper {
         self.meters.get(&part)?.peak(node)
     }
 
+    /// The loudness of the node `node` of the chain of `part` (or of its
+    /// input or output, by the tags of `paw_engine::plan`), as the engine
+    /// measured it last.
+    pub fn chain_loudness(&self, part: Id, node: u64) -> Option<f32> {
+        self.meters.get(&part)?.loudness(node)
+    }
+
     /// The latency of the chain of `part`, in frames, as last compiled.
     pub(crate) fn chain_latency(&self, part: Id) -> Option<u32> {
         self.trees.get(&part).map(paw_engine::plan::Tree::latency)

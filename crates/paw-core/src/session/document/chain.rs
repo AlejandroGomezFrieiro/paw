@@ -157,6 +157,38 @@ impl Document {
         })
     }
 
+    /// Put a new empty split of `kind` at `place`: the end of the top level
+    /// when there is no place. Gives the split's id.
+    pub(crate) fn chain_split_add(
+        &mut self,
+        owner: OwnerRef,
+        kind: &str,
+        place: Option<&Place>,
+        opts: WrapOpts,
+    ) -> Result<NodeId> {
+        let to = place.map(edit::Place::try_from).transpose()?;
+        let count = match opts.branches {
+            Some(n) => n,
+            None => self.split_kinds.first_branches(kind)?,
+        };
+        let (kind, mut values) = self.split_kinds.new_split_kind(kind, count)?;
+        values.extend(opts.values);
+        let touched: Vec<NodeId> = to.iter().map(|p| p.near()).collect();
+        self.chain_edit(owner, &touched, true, |chain, new_id| {
+            let mut split = Split::new(kind, values, count, new_id);
+            split.name = opts.name.unwrap_or_default();
+            let id = split.id;
+            let to = match to {
+                Some(to) => to,
+                None => {
+                    let top = chain.root.branches.first().context("the chain has no top level")?;
+                    edit::Place::Into { branch: top.id, index: usize::MAX }
+                }
+            };
+            Ok(Edited::of(edit::insert(chain, split, to)?, id))
+        })
+    }
+
     /// Take the split `split` away: see `edit::unwrap`. Gives how many
     /// devices left the owner.
     pub(crate) fn chain_unwrap(&mut self, owner: OwnerRef, split: NodeId, keep: Option<NodeId>) -> Result<usize> {

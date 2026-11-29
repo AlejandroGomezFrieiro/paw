@@ -11103,6 +11103,15 @@ function paw.api.chain_schema() end
 ---@param value any
 function paw.api.chain_set(owner, id, key, value) end
 
+--- Put a new empty split of `kind` at a place as `chain_move` takes
+--- it (the end of the chain when nil), as one undo step. Gives the
+--- split's id.
+---@param owner any
+---@param kind string
+---@param to any
+---@param opts any
+function paw.api.chain_split_add(owner, kind, to, opts) end
+
 --- Let a device take its key from a node of its chain that comes before
 --- it, from `"in"` (the input of the chain), or (nil) from no node of
 --- the chain. One undo step.

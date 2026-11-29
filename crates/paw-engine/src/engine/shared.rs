@@ -60,6 +60,10 @@ pub struct Shared {
     /// The peak of each device slot's output, falling as a part's meter
     /// does. Only the thread that runs the slot's part writes it.
     pub(super) device_peaks: Vec<AtomicF32>,
+    /// The loudness of each device slot's output: the mean power of both
+    /// channels over about the last 3 s. Only the thread that
+    /// runs the slot's part writes it.
+    pub(super) device_loudness: Vec<AtomicF32>,
     /// Nanoseconds each device slot has run since the engine was made.
     /// Only the thread that runs the slot's part writes it.
     pub(super) device_ns: Vec<AtomicU64>,
@@ -97,6 +101,7 @@ impl Shared {
             processed: AtomicU64::new(0),
             device_ran: (0..MAX_DEVICES).map(|_| AtomicU64::new(0)).collect(),
             device_peaks: (0..MAX_DEVICES).map(|_| AtomicF32::new(0.0)).collect(),
+            device_loudness: (0..MAX_DEVICES).map(|_| AtomicF32::new(0.0)).collect(),
             device_ns: (0..MAX_DEVICES).map(|_| AtomicU64::new(0)).collect(),
         }
     }
@@ -140,6 +145,12 @@ impl Shared {
     /// of its two channels: falling as a part's meter falls.
     pub fn device_peak(&self, slot: DeviceSlot) -> f32 {
         self.device_peaks.get(slot.index()).map_or(0.0, |p| p.load(Relaxed))
+    }
+
+    /// The loudness of the output of the device in `slot`: the mean power
+    /// of both channels, linear, over about the last 3 s.
+    pub fn device_loudness(&self, slot: DeviceSlot) -> f32 {
+        self.device_loudness.get(slot.index()).map_or(0.0, |l| l.load(Relaxed))
     }
 
     /// Nanoseconds the device in `slot` has run since the engine was made:

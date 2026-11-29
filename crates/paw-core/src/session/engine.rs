@@ -85,6 +85,13 @@ pub(crate) struct ChainMeters {
     pub peaks: HashMap<Id, f32>,
     /// The nanoseconds each device has run since the engine was made.
     pub time: HashMap<Id, u64>,
+    /// The loudness of the output of each device, split and branch: the
+    /// mean power of both channels, linear, over about the last
+    /// 3 s that played.
+    pub loudness: HashMap<Id, f32>,
+    /// The loudness of what goes into the chain, and of what comes out.
+    pub loudness_in: f32,
+    pub loudness_out: f32,
 }
 
 impl Session {
@@ -95,10 +102,12 @@ impl Session {
         let (map, shared) = (&self.engine.map, &self.engine.handle.shared);
         let mut peaks = HashMap::new();
         let mut time = HashMap::new();
+        let mut loudness = HashMap::new();
         for device in &part.devices {
             if let Some(slot) = map.devices.get(&device.id) {
                 peaks.insert(device.id, shared.device_peak(*slot));
                 time.insert(device.id, shared.device_time(*slot));
+                loudness.insert(device.id, shared.device_loudness(*slot));
             }
         }
         if let Some(chain) = &part.chain {
@@ -107,12 +116,17 @@ impl Session {
                     if let Some((l, r)) = map.chain_peak(part.id, id.get()) {
                         peaks.insert(id.get(), l.max(r));
                     }
+                    if let Some(power) = map.chain_loudness(part.id, id.get()) {
+                        loudness.insert(id.get(), power);
+                    }
                 }
             });
         }
+        let loudness_in = map.chain_loudness(part.id, paw_engine::plan::INPUT_TAG).unwrap_or(0.0);
+        let loudness_out = map.chain_loudness(part.id, paw_engine::plan::OUTPUT_TAG).unwrap_or(0.0);
         let rate = f64::from(self.engine.stream.info.sample_rate.max(1));
         let latency = map.chain_latency(part.id).map_or(0.0, |frames| f64::from(frames) * 1000.0 / rate);
-        Some(ChainMeters { latency, peaks, time })
+        Some(ChainMeters { latency, peaks, time, loudness, loudness_in, loudness_out })
     }
 
     /// What changes of the engine by itself, without a table: the share

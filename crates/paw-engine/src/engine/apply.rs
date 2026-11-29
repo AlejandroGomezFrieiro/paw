@@ -230,6 +230,7 @@ impl Engine {
             // A slot is reused after its device is removed (a new project):
             // the new device must not show the peak of the old one.
             self.shared.device_peaks[slot.index()].store(0.0, Relaxed);
+            self.shared.device_loudness[slot.index()].store(0.0, Relaxed);
             // A device put in place of another (one that was being
             // made, or restarted) listens where that one did.
             let key = entry.get_mut().as_mut().and_then(|old| old.key.take());
@@ -242,6 +243,7 @@ impl Engine {
                 outs,
                 failed: false,
                 flagged: false,
+                loudness: crate::plan::LoudnessWindow::default(),
             }) {
                 self.discard(Garbage::Device(old.device));
                 if let Some(host) = old.host {

@@ -38,6 +38,7 @@ local record api
    chain_schema: function(): string
    chain_set: function(owner: types.ChainOwner, id: integer, patch: types.ChainPatch)
    chain_set: function(owner: types.ChainOwner, id: integer, key: string, value: nil)
+   chain_split_add: function(owner: types.ChainOwner, kind: string, to?: types.ChainPlace, opts?: types.ChainWrapOptions): integer
    chain_tap: function(owner: types.ChainOwner, device: integer, from: integer | string)
    chain_unwrap: function(owner: types.ChainOwner, split: integer, keep?: integer): integer
    chain_wrap: function(owner: types.ChainOwner, nodes: {integer}, kind: string, opts?: types.ChainWrapOptions): integer

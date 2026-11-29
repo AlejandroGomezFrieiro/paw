@@ -122,6 +122,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | `paw.opt.regionlevels` | `3` | The lines of the row of regions on the ruler: a line for each level of regions. Deeper regions are on the last line. |
 | `paw.opt.insertkeys` | `m,a,r,',f` | The keys of insert mode in the arrange view, in the order of its box of keys. See [Insert mode](insert-mode.md). |
 | `paw.opt.graph_insertkeys` | `c,e,s,g,l,d,r,u,m,R,L,B,M,S` | The keys of insert mode in the devices view, in their order. See [The devices view](device-panel.md#insert-mode). |
+| `paw.opt.ab_match` | `true` | `\b` and `\a` in the devices view move the volume of the part, so that the bypassed chain or the other variant is as loud as the chain was over the last 3 seconds. See [What you hear](device-panel.md#what-you-hear). |
 | `paw.opt.devices_width` | `36` | The columns of the device panel. |
 | `paw.opt.mixer_height` | `12` | The rows of the mixer. |
 | `paw.opt.pianoroll_height` | `0` | The rows of the piano roll. `0` shares the space. |

@@ -6,6 +6,7 @@ local record Opts
    --- What an option holds: text, a number, true or false, or a list.
    type Value = string | number | boolean | {string | number}
 
+   ab_match: boolean
    ascii: boolean
    audio_reconnect: boolean
    audition_delay: number

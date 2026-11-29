@@ -435,11 +435,17 @@ local record types
   --- The meters of a chain (`ChainMeters` in session/engine.rs):
   --- `latency` of the chain in ms; `peaks`, the linear peak of each
   --- device, split and branch by its id; `time`, the nanoseconds each
-  --- device ran since the engine started.
+  --- device ran since the engine started; `loudness`, the mean power of
+  --- the output of each device, split and branch, linear, over
+  --- about the last 3 s; `loudness_in` and `loudness_out`, the same of
+  --- what goes into the chain and of what comes out.
   record ChainMeters
     latency: number
     peaks: {integer: number}
     time: {integer: integer}
+    loudness: {integer: number}
+    loudness_in: number
+    loudness_out: number
   end
 
   --- What a kind of split takes (`KindSpec`): the fewest and the most

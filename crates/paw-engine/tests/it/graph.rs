@@ -5,7 +5,7 @@
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
-use paw_engine::plan::{Branch, Node, Split, Splitter, Tree, compile};
+use paw_engine::plan::{Branch, INPUT_TAG, Node, OUTPUT_TAG, Split, Splitter, Tree, compile};
 use paw_engine::{
     Device, DeviceSlot, Engine, EngineHandle, GraphPlan, Io, Msg, ProcessCtx, SchedEntry, Schedule, PartRt, PartSlot,
 };
@@ -280,6 +280,20 @@ fn the_engine_measures_each_device_and_branch() {
     assert_eq!(meters.peak(7), Some((0.25, 0.25)), "the branch with the device");
     assert_eq!(meters.peak(8), Some((1.0, 1.0)), "the empty branch");
     assert_eq!(meters.peak(100), Some((1.25, 1.25)), "the split after its merge");
+}
+
+#[test]
+fn the_engine_measures_the_loudness_of_each_node_and_of_the_input_and_output() {
+    let tree = plan(vec![split(Splitter::Layer, vec![branch(7, vec![device(0)])])]);
+    let meters = tree.meters().clone();
+    let mut rig = Rig::new(vec![Box::new(Scale(0.25))]);
+    rig.set(tree);
+    rig.run(1024, steady);
+    let device = rig.engine.shared().device_loudness(DeviceSlot(0));
+    assert_eq!(meters.loudness(INPUT_TAG), Some(1.0), "the mean power of the input");
+    assert_eq!(device, 0.0625, "a quarter of the level is a sixteenth of the power");
+    assert_eq!(meters.loudness(7), Some(device), "the branch after the device");
+    assert_eq!(meters.loudness(OUTPUT_TAG), Some(device), "the output of the chain");
 }
 
 #[test]
