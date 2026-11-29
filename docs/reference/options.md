@@ -25,7 +25,7 @@ An extension adds options of its own with `paw.option.define(name, default, spec
 | Option | Default | Effect |
 | --- | --- | --- |
 | `paw.opt.grid` | `1` | The grid of the arrange view: where the cursor steps and what it snaps to. It is a number of beats, or text: a note value (`"1/8"`), a triplet (`"1/8t"`), `"bar"` for the bar lines, `"auto"` for the finest note value that is two columns wide or more at the zoom, `"frame"` for the frames of video, or a time (`"1s"`, `"500ms"`). The lines start again at each bar line. `:grid 1/8t` sets it. |
-| `paw.opt.note_grid` | `0.25` | The grid of the piano roll, with the same values as `grid`. |
+| `paw.opt.note_grid` | `0.25` | The grid of the piano roll, with the same values as `grid`. With `"auto"`, the columns are those of the piano roll's window, so the keys, quantize and a new note use the grid that you see. |
 | `paw.opt.swing` | `50` | Swing in percent, from 50 to 75: every second line of the grid in a bar moves later. 50 is no swing, and 75 moves the line half a step. |
 | `paw.opt.phrase_rest` | `0.5` | A rest in the piano roll longer than this, in beats, ends a phrase, which sets the phrase that `ip`, `ap`, `(` and `)` use. |
 | `paw.opt.snap` | `true` | The pointer puts things on the grid: a click goes to the grid line of its cell, a dragged clip moves by grid steps, and a dragged edge goes to the nearest line. Notes drawn in the piano roll go on its grid. Shift during a drag is off the grid. |
@@ -110,7 +110,8 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | Option | Default | Effect |
 | --- | --- | --- |
 | `paw.opt.zoom` | `2` | The columns for each beat in the arrange view. |
-| `paw.opt.note_zoom` | `8` | The columns for each beat in the piano roll. |
+| `paw.opt.note_zoom` | `8` | The columns for each beat in a window of the piano roll that has not fitted a clip yet. A clip that opens, `zx` and the zoom keys change the columns of the window only, not this option. |
+| `paw.opt.roll_open` | `"replace"` | Where `Enter` on a clip opens its editor, the piano roll or the drum grid. `"replace"` opens it in the same window, and `Ctrl-^` returns. `"split"` opens it in a window of its own beside the arrange view. |
 | `paw.opt.part_height` | `"auto"` | The rows for each part in the arrange view, 1 to 12. `"auto"` gives each part the most rows, from 1 to 3, that let every part fit on the screen. A song with more parts than fit at 1 row scrolls. When the parts have 2 rows or more, a part whose head asks for more rows gets them, up to 6. |
 | `paw.opt.header_width` | `"auto"` | The columns of the part headers, 8 to 60. `"auto"` gives 26, 22, 18 or 12 columns, by the width of the screen. The part column at their left is not in these columns. |
 | `paw.opt.head_limit` | `5` | The time in ms that a head of an extension has to draw a part's header. A head that takes longer, or that fails, is out until it's defined again, and the part shows the default header. `0` gives no limit. |
@@ -119,7 +120,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | `paw.opt.relativenumber` (`rnu`) | `false` | Shows how many `j` or `k` go to each part. The part of the cursor keeps its number. |
 | `paw.opt.partcolumn` | `number,signs,fold` | The components of the part column that show. See [The part column](partcolumn.md). |
 | `paw.opt.relativebar` (`rbar`) | `false` | Shows on the ruler how many `W` or `B` go to each bar. The bar of the cursor keeps its number. |
-| `paw.opt.rulerrows` | `bars,beats,regions,tempo` | The rows of the ruler that show, from the top. See [The ruler](ruler.md). |
+| `paw.opt.rulerrows` | `bars,beats,regions,tempo` | The rows of the ruler of the arrange view that show, from the top. The piano roll has rows of its own. See [The ruler](ruler.md). |
 | `paw.opt.regionlevels` | `3` | The lines of the row of regions on the ruler: a line for each level of regions. Deeper regions are on the last line. |
 | `paw.opt.insertkeys` | `m,a,r,',f` | The keys of insert mode in the arrange view, in the order of its box of keys. See [Insert mode](insert-mode.md). |
 | `paw.opt.graph_insertkeys` | `c,e,s,g,l,d,r,u,m,R,L,B,M,S` | The keys of insert mode in the devices view, in their order. See [The devices view](device-panel.md#insert-mode). |

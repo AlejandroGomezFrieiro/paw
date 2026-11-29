@@ -231,29 +231,104 @@ fn by_time(a: &Note, b: &Note) -> Ordering {
     a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch))
 }
 
+/// The lines that quantize moves a note to, in beats of the song.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Lines<'a> {
+    /// A line each `grid` beats from beat 0. Each second line is `swing`
+    /// of a step later.
+    Steps { grid: f64, swing: f64 },
+    /// The lines of the song's grid in order, as `paw.timegrid` gives
+    /// them: lines that start again at each bar and obey the meter, the
+    /// triplets and the swing.
+    Given(&'a [f64]),
+}
+
+impl Lines<'_> {
+    /// Call `f` with lines in order that hold the lines on each side of
+    /// `x`: all the given lines, or the five steps around `x`.
+    fn around<R>(self, x: f64, f: impl FnOnce(&[f64]) -> R) -> R {
+        match self {
+            Self::Steps { grid, swing } => {
+                let k = (x / grid).floor();
+                let line = |k: f64| k * grid + if k.rem_euclid(2.0) == 1.0 { swing * grid } else { 0.0 };
+                f(&[-2.0, -1.0, 0.0, 1.0, 2.0].map(|d| line(k + d)))
+            }
+            Self::Given(lines) => f(lines),
+        }
+    }
+
+    /// The line nearest `x`; halfway, the later one. With no line, `x`.
+    pub fn nearest(self, x: f64) -> f64 {
+        self.around(x, |lines| {
+            let i = lines.partition_point(|l| *l <= x);
+            match (i.checked_sub(1).map(|b| lines[b]), lines.get(i).copied()) {
+                (Some(before), Some(after)) => {
+                    if x - before < after - x {
+                        before
+                    } else {
+                        after
+                    }
+                }
+                (Some(line), None) | (None, Some(line)) => line,
+                (None, None) => x,
+            }
+        })
+    }
+
+    /// The last line before `x`.
+    pub fn before(self, x: f64) -> Option<f64> {
+        self.around(x, |lines| lines.partition_point(|l| *l < x).checked_sub(1).map(|i| lines[i]))
+    }
+
+    /// The first line after `x`.
+    pub fn after(self, x: f64) -> Option<f64> {
+        self.around(x, |lines| lines.get(lines.partition_point(|l| *l <= x)).copied())
+    }
+}
+
 impl Quantize {
+    /// The lines of the values: a step of `grid` with its `swing`.
+    pub fn steps(&self) -> Lines<'static> {
+        Lines::Steps { grid: self.grid, swing: self.swing }
+    }
+
     /// The start and length that quantize gives a note of `start` and
-    /// `length`. `offset` is added to a start to find its place on the
-    /// grid (the start of the clip, for the grid of the song); a note
-    /// stays inside `within` beats when it is given. `paw.notes.quantize`
-    /// and the kind both call it.
-    pub fn place(&self, start: f64, length: f64, offset: f64, within: Option<f64>) -> (f64, f64) {
-        let Self { grid, strength, swing, lengths } = *self;
-        let line = ((start + offset) / grid + 0.5).floor();
-        let late = if line.rem_euclid(2.0) == 1.0 { swing * grid } else { 0.0 };
-        let target = line * grid + late - offset;
+    /// `length` on `lines`. `offset` is added to a start to find its place
+    /// on the lines (the start of the clip, for the lines of the song). A
+    /// note starts on the last line before `within` at the latest, and
+    /// stops at `within`, when it is given. With no line before `within`,
+    /// a note does not move later, and it stays `MIN_LENGTH` long at
+    /// least. With `lengths`, the end goes to the nearest line, one line
+    /// after the start at least.
+    /// `paw.notes.quantize` and the kind both call it.
+    pub fn place(&self, lines: Lines<'_>, start: f64, length: f64, offset: f64, within: Option<f64>) -> (f64, f64) {
+        let Self { strength, lengths, .. } = *self;
+        let target = lines.nearest(start + offset) - offset;
         let mut at = if strength == 1.0 { target } else { start + (target - start) * strength };
+        let no_line_before_end = within.is_some_and(|end| lines.before(end + offset).is_none());
         if let Some(end) = within {
-            at = at.min(end - grid);
+            at = match lines.before(end + offset) {
+                Some(last) => at.min(last - offset),
+                None => at.min(start),
+            };
         }
         let at = at.max(0.0);
         let mut length = length;
         if lengths {
-            let want = grid.max((length / grid + 0.5).floor() * grid);
-            length += (want - length) * strength;
+            let from = at + offset;
+            let mut finish = lines.nearest(from + length);
+            if finish <= from {
+                finish = lines.after(from).unwrap_or(finish);
+            }
+            if finish > from {
+                length += (finish - from - length) * strength;
+            }
         }
         if let Some(end) = within {
             length = length.min(end - at);
+            if no_line_before_end {
+                length = length.max(MIN_LENGTH);
+            }
         }
         (at, length)
     }
@@ -527,7 +602,7 @@ impl Builtin {
             Self::Quantize(q) => notes
                 .into_iter()
                 .map(|mut n| {
-                    (n.start, n.length) = q.place(n.start, n.length, 0.0, None);
+                    (n.start, n.length) = q.place(q.steps(), n.start, n.length, 0.0, None);
                     n
                 })
                 .collect(),

@@ -80,7 +80,7 @@ function view:edit(clip)
       end
     end
   end
-  paw.ui.focus("drums")
+  paw.ui.edit("drums")
 end
 
 --- How a hit of some velocity is drawn: a bar as tall as it is hard.

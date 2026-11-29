@@ -431,7 +431,18 @@ end
 --- with it, by `dbeat` and `dpitch`. The grabbed note lands on the grid
 --- unless `free`; the rest keep their distance from it. With `copy` the
 --- notes stay and copies are dropped. Each note stays in its own clip.
-function A.drag_notes(clip: integer, index: integer, dbeat: number, dpitch?: number, copy?: boolean, free?: boolean)
+--- `pitch_of`, when given, gives the new pitch of each note in place of
+--- `dpitch`: a view whose rows are not one pitch each moves every note by
+--- the same rows.
+function A.drag_notes(
+  clip: integer,
+  index: integer,
+  dbeat: number,
+  dpitch?: number,
+  copy?: boolean,
+  free?: boolean,
+  pitch_of?: function(integer): integer
+)
   local held = played(clip):note(index)
   if not held then
     return
@@ -448,7 +459,20 @@ function A.drag_notes(clip: integer, index: integer, dbeat: number, dpitch?: num
       up = util.clamp(up, -n.pitch, 127 - n.pitch) as integer
     end
   end
-  if math.abs(by) < 1e-9 and up == 0 and not copy then
+  local function moved_pitch(pitch: integer): integer
+    if pitch_of then
+      return math.floor(util.clamp(pitch_of(pitch), 0, 127))
+    end
+    return pitch + up
+  end
+  local pitched = false
+  for _, portion in ipairs(portions) do
+    for _, place in ipairs(portion.places) do
+      local p = portion.notes[place].pitch
+      pitched = pitched or moved_pitch(p) ~= p
+    end
+  end
+  if math.abs(by) < 1e-9 and not pitched and not copy then
     return
   end
   local after: {integer: {Wanted}} = {}
@@ -458,7 +482,7 @@ function A.drag_notes(clip: integer, index: integer, dbeat: number, dpitch?: num
     local add: {objects.NoteInput} = {}
     for _, place in ipairs(portion.places) do
       local n = portion.notes[place]
-      local moved: Wanted = {start = n.start + by, pitch = n.pitch + up}
+      local moved: Wanted = {start = n.start + by, pitch = moved_pitch(n.pitch)}
       wanted[#wanted + 1] = moved
       if copy then
         add[#add + 1] = note_with(n, moved.start, moved.pitch)
@@ -469,8 +493,8 @@ function A.drag_notes(clip: integer, index: integer, dbeat: number, dpitch?: num
     portion.clip:edit_notes({set = set, add = add})
     after[portion.id] = wanted
   end
-  if up ~= 0 then
-    paw.clip(clip):part():play_note(held.pitch + up, held.velocity, 120)
+  if moved_pitch(held.pitch) ~= held.pitch then
+    paw.clip(clip):part():play_note(moved_pitch(held.pitch), held.velocity, 120)
   end
   local map: {integer: {integer}} = {}
   for id, wanted in pairs(after) do
@@ -706,15 +730,16 @@ function A.toggle_note_snap()
 end
 
 --- Quantize: the chosen notes of `clip` (and of the clips edited with it),
---- or all of them with none chosen, start on the nearest step of the piano
---- roll's grid, keeping their lengths (a note that would leave its clip
---- stops at its end). `strength` from 0 to 1 moves them that part of the
---- way (1 without).
+--- or all of them with none chosen, start on the nearest line of the piano
+--- roll's grid on the song's time, keeping their lengths (a note that
+--- would leave its clip stops at its end). `strength` from 0 to 1 moves
+--- them that part of the way (1 without).
 function A.quantize_notes(clip: integer, strength?: number): integer
   strength = util.clamp(strength or 1, 0, 1)
   local map, chosen_count = chosen_map(clip)
   local some = chosen_count > 0
   local count = 0
+  local time_grid = host.roll():time_grid()
   local after: {integer: {Wanted}} = {}
   for _, portion in ipairs(portions_for(clip)) do
     local notes, order = by_place(portion.clip)
@@ -729,9 +754,8 @@ function A.quantize_notes(clip: integer, strength?: number): integer
     for i, place in ipairs(places) do
       picked[i] = notes[place]
     end
-    -- On the grid of the clip, and each note stays inside it.
     local moved = transform.quantize(
-      picked, {grid = timegrid.step("note"), strength = strength, within = portion.length}
+      picked, {time_grid = time_grid, strength = strength, offset = portion.start, within = portion.length}
     )
     for i, place in ipairs(places) do
       local n = moved[i]

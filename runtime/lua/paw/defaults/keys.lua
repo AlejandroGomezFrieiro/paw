@@ -692,14 +692,24 @@ end
 local function move_pitch(dpitch)
   return function(ctx) roll:move_pitch(dpitch * (ctx.count or 1)) end
 end
+--- A move by the rows that show: a gap row of folded rows is one row.
+local function move_row(drow)
+  return function(ctx) roll:move_row(drow * (ctx.count or 1)) end
+end
 pmap("h", move_time(-1), "Left to the grid line before", motion)
 pmap("l", move_time(1), "Right to the next grid line", motion)
-pmap("j", move_pitch(-1), "Down a semitone", linewise)
-pmap("k", move_pitch(1), "Up a semitone", linewise)
+pmap("j", move_row(-1), "Down a row", linewise)
+pmap("k", move_row(1), "Up a row", linewise)
 pmap("<Left>", move_time(-1), "Left to the grid line before", motion)
 pmap("<Right>", move_time(1), "Right to the next grid line", motion)
-pmap("<Down>", move_pitch(-1), "Down a semitone", linewise)
-pmap("<Up>", move_pitch(1), "Up a semitone", linewise)
+pmap("<Down>", move_row(-1), "Down a row", linewise)
+pmap("<Up>", move_row(1), "Up a row", linewise)
+pmap("zx", function() roll:fold("fit") end, "Fit the time and the rows to the notes")
+pmap("zM", function() roll:fold("close") end, "Hide every empty row")
+pmap("zR", function() roll:fold("open") end, "Open every row")
+pmap("za", function() roll:fold("toggle") end, "Open the gap row at the cursor, or fold the empty rows there")
+pmap("zK", function() roll:fold("scale") end, "Show the rows of the key's scale and the rows with notes")
+pmap("<localleader>T", function() roll:toggle_tools() end, "Show or hide the row of tools")
 -- An octave is half a page of pitches: `Ctrl-d` `Ctrl-u`, as in Vim. `K`
 -- describes, as in every view.
 pmap("<C-d>", move_pitch(-12), "Down an octave", linewise)
@@ -1191,6 +1201,22 @@ command(
   { desc = "Choose whose notes the piano roll shows behind its own, and which clips it edits together" }
 )
 command("roll.only", function() paw.roll_clips.only() end, { desc = "Edit the piano roll's active clip alone" })
+command("roll.rulerrows", function(ctx)
+  local rows = {}
+  for _, word in ipairs(ctx.args) do
+    for name in tostring(word):gmatch("[^,%s]+") do
+      rows[#rows + 1] = name
+    end
+  end
+  local ok, why = roll:set_rulerrows(rows)
+  if not ok then return paw.notify(why, "warn") end
+  paw.notify(
+    #rows > 0 and "the ruler of this window shows " .. table.concat(rows, ", ")
+      or "the ruler of this window shows the rows for its height"
+  )
+end, {
+  desc = "Set the rows of the ruler of this piano roll window: `roll.rulerrows bars chords`; none gives back the rows for its height",
+})
 -- Escape cancels and stays, as in every view: `<C-w>p` goes back to the
 -- window before, `<leader>vp` hides the roll.
 pmap("<Esc>", function()

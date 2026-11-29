@@ -2470,7 +2470,8 @@ ex(
     for i, item in ipairs(items) do
       starts[i], offsets[i] = item.note.start, item.at - item.note.start
     end
-    local snapped = transform.snap_all(starts, offsets, {grid = grid, strength = strength / 100})
+    local time_grid = timegrid.window({note = true, bare = true, setting = grid})
+    local snapped = transform.snap_all(starts, offsets, {time_grid = time_grid, strength = strength / 100})
     local moved: types.NoteColumns = {clip = {}, place = {}, start = {}}
     local n = 0
     for i, item in ipairs(items) do

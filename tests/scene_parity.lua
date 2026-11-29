@@ -265,13 +265,16 @@ test(
     local b = u:add_clip({ start = 2, length = 4, notes = { { pitch = 48, start = 0.5, length = 2 } } })
     paw.roll_clips.open({ a.id, b.id }, a.id)
     local roll = paw.ui.views:get("pianoroll")
+    roll.tools_shown = true
     roll.top, roll.scroll = 70, 0
     roll:set(64, 1.25)
     paw.frontend.act.select_note(a.id, 3, "only")
     -- Notes between cells at every zoom: a column a beat, two, five.
+    api.ui_view_snapshot("pianoroll", 100, 30)
     for _, zoom in ipairs({ 1, 2, 5 }) do
-      paw.opt.note_zoom = zoom
+      roll:set_note_zoom(zoom)
       eq(all_checked({ "pianoroll" }, written), "", "at " .. zoom .. " columns a beat, drawn through its buffer")
+      eq(roll.geometry.zoom, zoom, "the window at " .. zoom .. " columns a beat")
       eq(all_checked({ "pianoroll" }, lowered), "", "at " .. zoom .. " columns a beat, its scene is its drawing")
     end
     -- Insert mode's drawing, and visual mode's selection over the notes.
