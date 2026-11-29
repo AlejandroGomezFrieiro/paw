@@ -4,7 +4,7 @@ title: 'Marks C: key changes in MIDI files, RPP and DAWproject'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T15:32:00Z'
-updated_date: '2026-11-29T18:57:00Z'
+updated_date: '2026-11-29T19:02:00Z'
 labels:
   - agent:worker
   - marks
@@ -44,4 +44,6 @@ Bundle of TASK-436. Design: backlog/docs/designs/marks.md, part "6.3 Ticket C". 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-29: an agent builds this on branch task-436.3-*.
+
+2026-11-29: the worker reports both criteria met (commit a4435502): MIDI FF 59 key signatures import and export with a round-trip test; RPP and DAWproject have no key change field, and the interop README says so. In review.
 <!-- SECTION:NOTES:END -->
