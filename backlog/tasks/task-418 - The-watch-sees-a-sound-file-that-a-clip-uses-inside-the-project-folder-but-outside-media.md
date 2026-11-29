@@ -3,10 +3,10 @@ id: TASK-418
 title: >-
   The watch sees a sound file that a clip uses inside the project folder but
   outside media/
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T09:49:00Z'
-updated_date: '2026-11-29T15:00:00Z'
+updated_date: '2026-11-29T15:01:00Z'
 labels:
   - agent:builder
   - bug
