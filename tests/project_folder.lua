@@ -580,6 +580,73 @@ test("a file changed outside paw while a take records is asked about once, after
   eq(prompt(), "", "asked once")
 end)
 
+--- A WAV file of half a second at a steady `level`, written as an editor
+--- writes it: beside the path, then renamed over it.
+local function steady(path, level)
+  local samples = {}
+  for i = 1, 24000 do
+    samples[i] = level
+  end
+  T.write_wav(path .. ".swp", samples)
+  os.rename(path .. ".swp", path)
+end
+
+--- The loudest point of the waveform of the clip `id`.
+local function loudest(id)
+  local top = 0
+  for _, point in ipairs(api.clip_peaks(id, 8)) do
+    top = math.max(top, point[2])
+  end
+  return top
+end
+
+test(
+  "a sound file that a clip plays from outside media/ is asked about once when it changes, and plays the new sound",
+  function()
+    fresh()
+    local dir = folder("stems")
+    os.execute("mkdir -p '" .. dir .. "/media' '" .. dir .. "/stems' '" .. dir .. "/bounces'")
+    local drums = api.part_add({ name = "Drums" })
+    steady(dir .. "/media/kick.wav", 0.25)
+    local clip = api.clip_add(drums, { file = dir .. "/media/kick.wav", start = 0, length = 1 })
+    paw.project.save(dir)
+    steady(dir .. "/stems/kick.wav", 0.25)
+    advance(1000)
+    T.keys(":media.relink " .. dir .. "/media/kick.wav " .. dir .. "/stems/kick.wav<CR>")
+    eq(api.clip_get(clip).file, dir .. "/stems/kick.wav", "relinked")
+    T.keys(":w<CR>")
+    advance(1000)
+    eq(table.concat(api.project_changed_files(), ", "), "", "the relink and the save change no file")
+    T.until_(function() return loudest(clip) > 0.2 end, "the waveform of the old sound")
+    steady(dir .. "/stems/kick.wav", 0.5)
+    wait_for_change()
+    T.keys("j")
+    eq(prompt():match("^1 file changed outside paw %(stems/kick.wav%)") ~= nil, true, "asked: " .. prompt())
+    T.keys("y")
+    T.until_(function() return loudest(clip) > 0.4 end, "the waveform of the new sound")
+    T.near(T.render({ tail = 0, bits = 16 }).peak, 0.5, 0.002, "a render plays the new sound")
+    local part
+    for _, p in ipairs(paw.parts()) do
+      if p.id == drums then part = p end
+    end
+    paw.transport.play()
+    T.until_(function() return T.level(part) > 0.4 end, "the engine to play the new sound")
+    T.stop()
+    advance(1000)
+    T.keys("<Esc>")
+    eq(prompt(), "", "asked once")
+    steady(dir .. "/bounces/kick.wav", 0.5)
+    advance(1000)
+    T.keys(":media.relink " .. dir .. "/stems/kick.wav " .. dir .. "/bounces/kick.wav<CR>")
+    eq(api.clip_get(clip).file, dir .. "/bounces/kick.wav", "relinked away")
+    steady(dir .. "/stems/kick.wav", 0.75)
+    advance(1000)
+    T.keys("j")
+    eq(prompt(), "", "the old file is not watched any more")
+    eq(table.concat(api.project_changed_files(), ", "), "", "no change is seen")
+  end
+)
+
 test("two armed parts of one name record a take each, into two files", function()
   studio_folder("twins")
   T.keys("o")

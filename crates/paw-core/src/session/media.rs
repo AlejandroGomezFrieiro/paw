@@ -36,7 +36,7 @@ use crate::clock::Agenda;
 use crate::freeze;
 use crate::media::hash::Hashing;
 use crate::media::{Changed, MediaRecord, MediaTable, SourceHash, Sources};
-use crate::model::{Clip, ClipContent, Project, Sound};
+use crate::model::{Clip, ClipContent, Part, Project, Sound};
 
 /// How deep, and how far, the search for a missing file by name looks.
 const SEARCH_DEPTH: usize = 8;
@@ -177,9 +177,14 @@ pub(super) fn map_files(
 /// playing included, the media and the audio sound of custom clips, and the
 /// files frozen parts and blocks play.
 pub(crate) fn files(project: &Project) -> BTreeSet<PathBuf> {
-    project
-        .all_parts()
-        .flat_map(|t| &t.clips)
+    project.all_parts().flat_map(|part| part_files(part)).collect()
+}
+
+/// The files that the clips of one part use, as [`files`] gives them for
+/// the whole project. A file can come more than once.
+pub(crate) fn part_files(part: &Part) -> impl Iterator<Item = PathBuf> + '_ {
+    part.clips
+        .iter()
         .flat_map(|c| {
             let own = match &c.content {
                 ClipContent::Audio { file, .. } => Some(file.clone()),
@@ -190,8 +195,7 @@ pub(crate) fn files(project: &Project) -> BTreeSet<PathBuf> {
                 .chain(custom_files(c).into_iter().map(|(file, _)| file))
                 .chain(freeze::block_file(c))
         })
-        .chain(project.all_parts().filter_map(|t| freeze::frozen_file(t)))
-        .collect()
+        .chain(freeze::frozen_file(part))
 }
 
 /// The files of custom clips that a kind makes from other files: it makes
@@ -545,6 +549,7 @@ impl Session {
         if !changed.is_empty() {
             self.doc.undo.touched = true;
             self.tell_changed(changed);
+            self.flush();
         }
         true
     }
@@ -594,14 +599,25 @@ impl Session {
     }
 
     /// Tell once of each file that holds other bytes than the project
-    /// recorded: its clips play the new file.
+    /// recorded, and make its clips play the new file: what was worked out
+    /// from the old one (its waveform, the versions of its stretched
+    /// clips) is made again, and the next flush builds its clips again.
     pub(super) fn tell_changed(&mut self, changed: Vec<Changed>) {
-        for Changed(path) in changed {
+        if changed.is_empty() {
+            return;
+        }
+        for Changed(path) in &changed {
             self.doc.warnings.push(format!(
                 "{} changed since the project was saved: its clips play the new file",
-                some_names(std::slice::from_ref(&path))
+                some_names(std::slice::from_ref(path))
             ));
+            self.audio.forget(path);
         }
+        let plays_changed = |clip: &Arc<Clip>| {
+            matches!(clip.playable(), Some(ClipContent::Audio { file, .. }) if changed.iter().any(|Changed(path)| path == file))
+        };
+        super::editing::build_again(&mut self.synced, plays_changed);
+        self.doc.dirty = true;
     }
 
     /// Give the background hashing the files that the project uses and

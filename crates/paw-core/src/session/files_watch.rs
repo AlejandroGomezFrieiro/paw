@@ -2,9 +2,10 @@
 //!
 //! paw watches the folders of a project kept in a folder, and the folders of
 //! the files outside it that the project reads (clip files it refers to,
-//! sound files), with inotify. Editors and `git checkout` save by writing a
-//! file beside another and renaming it, so it is the folders that are
-//! watched, not the files. A change paw made itself (a save, a take, a
+//! sound files), with inotify. Each file that the project reads counts,
+//! wherever it is, and the watch follows that set as clips change. Editors
+//! and `git checkout` save by writing a file beside another and renaming
+//! it, so it is the folders that are watched, not the files. A change paw made itself (a save, a take, a
 //! rendered file) is noted in [`OwnWrites`] and is not reported. Changes
 //! that come together, as a checkout's do, are reported once, when no more
 //! have come for a moment: the `files.changed` event, which the Lua runtime
@@ -26,12 +27,14 @@ use anyhow::{Context, Result, bail};
 use rustix::fs::inotify;
 
 mod own;
+mod reads;
 pub(crate) use own::{OwnFile, OwnWrites};
+use reads::ReadFiles;
 
 use super::folder::{self, PROJECT_FILE};
 use crate::clock::ScheduleTime;
 use crate::doorbell::{Doorbell, Woken};
-use crate::model::{ClipContent, Project, Part};
+use crate::model::{Project, Part};
 
 /// Changes that come closer together than this are one burst.
 const SETTLE: Duration = Duration::from_millis(300);
@@ -64,8 +67,11 @@ pub(super) struct FileWatch {
     by_dir: HashMap<PathBuf, i32>,
     /// The project's folder: every file in it but those of `unused/` counts.
     root: Option<PathBuf>,
-    /// Files outside the folder that the project reads.
-    outside: BTreeSet<PathBuf>,
+    /// The files that the project reads, in the folder or outside it.
+    read: ReadFiles,
+    /// The folders watched for the files of `read` that no folder of the
+    /// project holds.
+    read_dirs: BTreeSet<PathBuf>,
     /// What paw itself writes into the watched folders.
     pub own: OwnWrites,
     pending: BTreeSet<PathBuf>,
@@ -93,7 +99,8 @@ impl Default for FileWatch {
             dirs: HashMap::new(),
             by_dir: HashMap::new(),
             root: None,
-            outside: BTreeSet::new(),
+            read: ReadFiles::default(),
+            read_dirs: BTreeSet::new(),
             own: OwnWrites::default(),
             pending: BTreeSet::new(),
             last: ScheduleTime::ZERO,
@@ -131,9 +138,9 @@ impl FileWatch {
                 Err(_) => return,
             }
         }
-        let Some(fd) = &self.fd else {
+        if self.fd.is_none() {
             return;
-        };
+        }
         let gone: Vec<PathBuf> = self
             .by_dir
             .keys()
@@ -141,11 +148,7 @@ impl FileWatch {
             .cloned()
             .collect();
         for dir in gone {
-            if let Some(wd) = self.by_dir.remove(&dir) {
-                self.dirs.remove(&wd);
-                // The watch may be gone already (its folder was removed).
-                let _ = inotify::remove_watch(fd, wd);
-            }
+            self.remove_watch(&dir);
         }
         for dir in dirs {
             self.add_watch(dir);
@@ -216,13 +219,54 @@ impl FileWatch {
     fn drop_watches_under(&mut self, dir: &Path) {
         let gone: Vec<PathBuf> = self.by_dir.keys().filter(|d| d.starts_with(dir)).cloned().collect();
         for dir in gone {
-            if let Some(wd) = self.by_dir.remove(&dir) {
-                self.dirs.remove(&wd);
-                if let Some(fd) = &self.fd {
-                    let _ = inotify::remove_watch(fd, wd);
-                }
+            self.remove_watch(&dir);
+        }
+    }
+
+    /// Stop the watch of the folder `dir`.
+    fn remove_watch(&mut self, dir: &Path) {
+        if let Some(wd) = self.by_dir.remove(dir) {
+            self.dirs.remove(&wd);
+            if let Some(fd) = &self.fd {
+                // The watch may be gone already (its folder was removed).
+                let _ = inotify::remove_watch(fd, wd);
             }
         }
+    }
+
+    /// Follow the files that `project` reads: watch the folder of each one
+    /// that no folder of the project holds, and stop the watches of the
+    /// folders that hold none of them any more. A project in one file is
+    /// not watched.
+    fn follow_reads(&mut self, project: &Project) {
+        if self.root.is_some() && self.read.follow(project) {
+            self.watch_reads();
+        }
+    }
+
+    /// Watch the folders of the files of `read` that no folder of the
+    /// project holds, and no others, and note paw's own writes to them.
+    fn watch_reads(&mut self) {
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+        let dirs: BTreeSet<PathBuf> = self
+            .read
+            .iter()
+            .filter_map(|file| file.parent())
+            .filter(|dir| *dir != root && !self.is_project_folder(dir))
+            .map(Path::to_path_buf)
+            .collect();
+        let gone: Vec<PathBuf> = self.read_dirs.difference(&dirs).cloned().collect();
+        for dir in gone {
+            self.remove_watch(&dir);
+        }
+        for dir in &dirs {
+            self.add_watch(dir.clone());
+        }
+        self.read_dirs = dirs;
+        let outside = self.read.iter().filter(|file| !file.starts_with(&root)).cloned().collect();
+        self.own.watch(Some(root), outside);
     }
 
     /// Forget the watch `wd`: the kernel ended it, because its folder was
@@ -235,9 +279,11 @@ impl FileWatch {
         }
     }
 
-    /// Whether a change of `path` concerns the project.
+    /// Whether a change of `path` concerns the project: a file that it
+    /// reads, or a file in its folder that paw writes or a sound file in
+    /// `media`.
     fn counts(&self, path: &Path) -> bool {
-        if self.outside.contains(path) {
+        if self.read.contains(path) {
             return true;
         }
         let Some(root) = &self.root else {
@@ -429,62 +475,33 @@ mod erased {
 impl super::Session {
     /// Watch the open project's files: called when it is opened or saved.
     pub(super) fn watch_project_files(&mut self) {
-        let mut dirs = BTreeSet::new();
         let root = self
             .path
             .as_ref()
             .filter(|p| p.file_name().is_some_and(|n| n == PROJECT_FILE))
             .and_then(|p| p.parent())
             .map(Path::to_path_buf);
+        let mut dirs = BTreeSet::new();
         if let Some(root) = &root {
             folders(root, &mut dirs);
         }
-        // Clip files and sound files outside the folder.
-        let mut outside = BTreeSet::new();
-        // Part folders and chain files outside the folder.
-        for part in self.doc.project.all_parts() {
-            if let Some(folder) = &part.source {
-                dirs.insert(folder.clone());
-                outside.insert(folder.join("part.json"));
-                outside.insert(folder.join("devices.json"));
-            }
-            if let Some(chain) = &part.chain_source {
-                dirs.extend(chain.parent().map(Path::to_path_buf));
-                outside.insert(chain.clone());
-            }
+        let watch = &mut self.files_watch;
+        if watch.root != root {
+            watch.pending.clear();
+            watch.reserved.clear();
         }
-        for part in self.doc.project.all_parts() {
-            for clip in part.clips.iter().chain(&part.cues) {
-                let file = match (&clip.source, clip.playable()) {
-                    (Some(source), _) => Some(source.clone()),
-                    (None, Some(ClipContent::Audio { file, .. })) => Some(file.clone()),
-                    _ => None,
-                };
-                if let Some(file) = file
-                    && root.as_ref().is_none_or(|r| !file.starts_with(r))
-                {
-                    if let Some(dir) = file.parent() {
-                        dirs.insert(dir.to_path_buf());
-                    }
-                    outside.insert(file);
-                }
-            }
+        watch.root = root;
+        watch.held.clear();
+        watch.changed.clear();
+        watch.set_dirs(dirs);
+        watch.read = ReadFiles::default();
+        watch.read_dirs.clear();
+        if watch.root.is_none() {
+            watch.own.watch(None, BTreeSet::new());
+            return;
         }
-        if root.is_none() {
-            // A project in one file: watch nothing.
-            dirs.clear();
-            outside.clear();
-        }
-        if self.files_watch.root != root {
-            self.files_watch.pending.clear();
-            self.files_watch.reserved.clear();
-        }
-        self.files_watch.own.watch(root.clone(), outside.clone());
-        self.files_watch.root = root;
-        self.files_watch.outside = outside;
-        self.files_watch.held.clear();
-        self.files_watch.changed.clear();
-        self.files_watch.set_dirs(dirs);
+        watch.read.follow(&self.doc.project);
+        watch.watch_reads();
     }
 
     /// Look for changes made outside paw: called from `idle`. Gives true
@@ -492,6 +509,7 @@ impl super::Session {
     pub(super) fn poll_file_changes(&mut self) -> bool {
         let may_ask = !self.play.playing && self.rec.take.is_none() && self.rec.closing.is_empty();
         let project = &self.doc.project;
+        self.files_watch.follow_reads(project);
         let derived = std::cell::OnceCell::new();
         let remade = |path: &Path| derived.get_or_init(|| super::media::derived_files(project)).contains(path);
         let (read, paths) = self.files_watch.poll(self.now, may_ask, remade);
@@ -865,6 +883,35 @@ mod tests {
         session.project_save(Some(&folder)).unwrap();
         assert_eq!(settled(&mut session), Vec::<PathBuf>::new(), "the save is paw's");
         (session, folder)
+    }
+
+    #[test]
+    fn a_sound_file_of_a_clip_in_the_folder_but_outside_media_is_reported() {
+        let home = tempfile::tempdir().unwrap();
+        let kick = home.path().join("song/stems/kick.wav");
+        let (mut session, _) = saved_with(home.path(), &kick);
+        std::fs::write(&kick, b"RIFF edited in another program").unwrap();
+        assert_eq!(settled(&mut session), vec![PathBuf::from("stems/kick.wav")]);
+    }
+
+    #[test]
+    fn the_watch_follows_a_relink_and_its_undo_without_a_save() {
+        let home = tempfile::tempdir().unwrap();
+        let kick = home.path().join("song/stems/kick.wav");
+        let (mut session, _) = saved_with(home.path(), &kick);
+        let elsewhere = home.path().join("elsewhere/kick.wav");
+        std::fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
+        std::fs::copy(&kick, &elsewhere).unwrap();
+        session.media_relink(&kick, &elsewhere, false).unwrap();
+        assert_eq!(settled(&mut session), Vec::<PathBuf>::new(), "the relink changes no file");
+        std::fs::write(&elsewhere, b"RIFF edited in another program").unwrap();
+        std::fs::write(&kick, b"RIFF edited, but no clip plays it now").unwrap();
+        assert_eq!(settled(&mut session), vec![elsewhere.clone()], "the file the clip plays now");
+        session.keep_changed_files();
+        assert!(session.undo(), "the relink is undone");
+        std::fs::write(&elsewhere, b"RIFF edited again, but no clip plays it now").unwrap();
+        std::fs::write(&kick, b"RIFF edited again").unwrap();
+        assert_eq!(settled(&mut session), vec![PathBuf::from("stems/kick.wav")], "the file of the undo");
     }
 
     #[test]

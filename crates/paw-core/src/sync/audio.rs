@@ -205,6 +205,18 @@ impl AudioCache {
         self.renders.retain(|k| keep.contains(&k.file));
     }
 
+    /// Forget the file at `path` and what was worked out from it: its bytes
+    /// changed, so each is made again from the new file when it is next
+    /// asked for. Whatever plays the old one keeps it until it lets go.
+    pub(crate) fn forget(&mut self, path: &Path) {
+        self.files.remove(path);
+        self.summaries.remove(path);
+        self.peaks.retain(|key| key.0 != path);
+        self.played.retain(|key| key.file != path);
+        self.converted.retain(|key, _| key.0 != path);
+        self.renders.retain(|key| key.file != path);
+    }
+
     /// What a stretched or shifted clip plays, if its bake has started (as
     /// far as it is made); if not, it is asked for at `now` (see
     /// `stretched.rs`).

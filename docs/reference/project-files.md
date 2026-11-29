@@ -312,7 +312,14 @@ folder, with the same rules:
 ## Changes from outside paw
 
 paw watches the folders of a project folder, and the folders of the files
-outside it that the project uses. A file that paw writes itself is not a
+outside it that the project uses. paw counts a change of the project's own
+files, of a file in `media`, and of each file that a clip uses wherever it
+is, for example a sound file in `stems` that `:media.relink` points a clip
+at. When no clip uses a file any more, paw stops counting its changes. When
+paw reads a changed sound file again, it makes the waveform and the
+stretched versions of its clips again.
+
+A file that paw writes itself is not a
 change: a save, a take, a sound file that a save or `:collect` copies into
 `media`, a file that paw renders (a freeze, a bounce, a glue), a file that a
 remote frontend sends, a file that a kind of clip makes again, and what the

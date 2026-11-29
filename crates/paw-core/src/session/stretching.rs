@@ -477,33 +477,11 @@ impl Session {
         if finished.iter().any(|k| self.audio.renders.status(k) == Status::Ready) {
             self.tidy_bakes();
         }
-        // The engine builds a clip again when its copy differs from the
-        // one it last saw: those clips are made to differ. Built again on
-        // this thread and sent as any edit is, the clip's new regions take
-        // the place of its old ones (the preview's, say) at a block boundary.
         let map = self.doc.project.tempo_map().clone();
         let sources = &self.sources;
-        let touched = |c: &Arc<Clip>| {
+        super::editing::build_again(&mut self.synced, |c| {
             Key::of(c, rate, &map, sources).is_some_and(|k| finished.contains(&k) || hashed.contains(&k.file))
-        };
-        let synced = &mut self.synced;
-        for part in std::iter::once(&mut synced.master).chain(synced.parts.iter_mut()) {
-            if part.clips.iter().any(touched) {
-                for clip in Arc::make_mut(part).clips.iter_mut() {
-                    if touched(clip) {
-                        *clip = Arc::new((**clip).clone());
-                    }
-                }
-            }
-            // So do clips off the timeline (`session/cues.rs`).
-            if part.cues.iter().any(&touched) {
-                for clip in Arc::make_mut(part).cues.iter_mut() {
-                    if touched(clip) {
-                        *clip = Arc::new((**clip).clone());
-                    }
-                }
-            }
-        }
+        });
         self.doc.dirty = true;
         self.flush();
         news
