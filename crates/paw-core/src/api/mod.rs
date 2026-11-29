@@ -146,6 +146,11 @@ pub(crate) struct Shared {
     /// (`paw.api.pending().missed_wakes`). The suite fails on one.
     pub(crate) missed: Cell<crate::doorbell::Woken>,
     pub(crate) missed_wakes: Cell<u64>,
+    /// The kinds of news that the last turn found after a safety tick with
+    /// no ring yet. A worker sets its flag and then rings, so the ring can
+    /// still be on its way. The next turn counts them as missed when it
+    /// takes no ring of their kind.
+    pub(crate) suspected: Cell<crate::doorbell::Woken>,
     /// What the log was last told of the counters of the audio thread.
     pub(crate) audio_watch: RefCell<crate::kernel::AudioWatch>,
     /// The last wait of the loop ended on the safety tick, with no ring:

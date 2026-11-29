@@ -234,6 +234,7 @@ impl Kernel {
             waiter,
             missed: Cell::new(Woken::empty()),
             missed_wakes: Cell::new(0),
+            suspected: Cell::new(Woken::empty()),
             audio_watch: RefCell::default(),
             looked_on_a_tick: Cell::new(false),
             scenes: Default::default(),
