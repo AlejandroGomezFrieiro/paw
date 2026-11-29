@@ -1,0 +1,45 @@
+---
+id: TASK-425
+title: Piano roll ink and ghosts of modifier stacks (PR5)
+status: To Do
+assignee: []
+created_date: '2026-11-29T11:39:00Z'
+updated_date: '2026-11-29T11:40:00Z'
+labels:
+  - agent:builder
+  - ux
+  - bundle
+milestone: m-5
+dependencies:
+  - TASK-75.4
+priority: high
+ordinal: 494000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Bundle PR5 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18 "Ink and ghosts"; the owner approved the design and its recommendations on 2026-11-29). Bundle PR5, the user interface of M5. Milestone m-5, inside TASK-75.5. Label `agent:builder`. Size M. Read the design first: its golden screens are the targets, blessed in tests/roll_ux.lua with a real-key test beside each.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The layers and glyphs of "The layers".
+- [ ] #2 `\m` with the default of Q11. The refusals of the look `played`.
+- [ ] #3 `K` on a ghost names the entry and the source note. `K` on ink adds what it plays.
+- [ ] #4 The fold includes the rows of the result. The played velocity is a tick in the velocity lane.
+- [ ] #5 The legend line (`paw.opt.roll_legend`).
+- [ ] #6 Golden screens `stack-80` and `stack-120`, and a test of the refusal.
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->

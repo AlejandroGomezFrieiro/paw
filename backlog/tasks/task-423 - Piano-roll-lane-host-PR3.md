@@ -1,0 +1,47 @@
+---
+id: TASK-423
+title: Piano roll lane host (PR3)
+status: To Do
+assignee: []
+created_date: '2026-11-29T11:39:00Z'
+updated_date: '2026-11-29T11:40:00Z'
+labels:
+  - agent:builder
+  - ux
+  - bundle
+milestone: m-15
+dependencies:
+  - TASK-422
+priority: high
+ordinal: 492000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Bundle PR3 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18 "The lane host"; the owner approved the design and its recommendations on 2026-11-29). Bundle PR3. Milestone m-15. Label `agent:builder`. Size L. Read the design first: its golden screens are the targets, blessed in tests/roll_ux.lua with a real-key test beside each.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 `paw.editor.lanes`: a host of lanes under a time axis, with Teal records. `pianoroll_strip.tl` becomes the velocity lane and one kind of controller lane.
+- [ ] #2 `\l` opens the lane picker: velocity, CC 0 to 127 by name and number, pitch bend, channel pressure, program, the takes lane.
+- [ ] #3 `<C-w>j` `<C-w>k` move the focus. The keys of "A lane in focus" work, with the code of the curve editor (shared, not copied).
+- [ ] #4 `gC` focuses or adds the lane, `<C-w>f` opens the lane in a window of its own.
+- [ ] #5 The set of lanes and their heights are window state. A new window shows the lanes that the clip uses (Q5).
+- [ ] #6 The velocity lane shows each note of a chord (P11): the bar of the note at the cursor is drawn in front, and `K` lists the chord.
+- [ ] #7 The pointer keeps the menu on the lane name.
+- [ ] #8 `tests/keys_constitution.lua` passes. Golden screen of two lanes with the focus in the second. A row in `bench/RESULTS.md` for a key with 8 lanes on 10 000 notes.
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->

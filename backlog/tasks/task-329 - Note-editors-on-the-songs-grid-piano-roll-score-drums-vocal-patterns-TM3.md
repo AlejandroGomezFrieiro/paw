@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T19:52:00Z'
-updated_date: '2026-11-24T14:21:00Z'
+updated_date: '2026-11-29T11:40:00Z'
 labels:
   - agent:builder
   - ux
@@ -47,4 +47,6 @@ PO 2026-11-23: TASK-307 (PR) is design only and has not started. Its build bundl
 ADR 0036 accepted 2026-11-23 with Q1-Q9 as recommended; take the criteria from backlog/docs/designs/time-motions.md section 8.
 
 From TM1: the roll and the vocal editor cursors keep a tick and want (they still keep float beats).
+
+2026-11-29: the roll part of TM3 moved to TASK-421 (PR1, piano-roll.md part 6.4). This ticket keeps the score, the drum grid, the vocal editor and the pattern view.
 <!-- SECTION:NOTES:END -->

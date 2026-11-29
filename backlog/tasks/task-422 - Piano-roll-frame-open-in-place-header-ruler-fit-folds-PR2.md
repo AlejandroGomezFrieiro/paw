@@ -1,0 +1,47 @@
+---
+id: TASK-422
+title: 'Piano roll frame: open in place, header, ruler, fit, folds (PR2)'
+status: To Do
+assignee: []
+created_date: '2026-11-29T11:39:00Z'
+updated_date: '2026-11-29T11:39:00Z'
+labels:
+  - agent:builder
+  - ux
+  - bundle
+milestone: m-15
+dependencies:
+  - TASK-421
+priority: high
+ordinal: 491000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Bundle PR2 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18 "The frame of the roll"; the owner approved the design and its recommendations on 2026-11-29). Bundle PR2. Milestone m-15. Label `agent:builder`. Size M. Read the design first: its golden screens are the targets, blessed in tests/roll_ux.lua with a real-key test beside each.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 `Enter` opens the roll in the window of the arrange view, and `<C-^>` returns. `paw.opt.roll_open = "split"` keeps the split.
+- [ ] #2 The header is one row: subject, take, stack, look, fold, the note at the cursor, the grid.
+- [ ] #3 The ruler uses the compositor of ADR 0041: rows `bars` and `chords`, the chord names over `bars` under 30 rows, the namespace `roll.clips` for the clip edges, `rulerrows` for each window.
+- [ ] #4 The toolbar shows only in the graphical window and on `\T`.
+- [ ] #5 The fit of time and pitch at open and on `zx`, by the four steps of "The fit of time and pitch". `zM` `zR` `za` `zK` fold the rows. A fold is window state, saved in `screen.json`, and not an undo step.
+- [ ] #6 A message goes at the next key (P17).
+- [ ] #7 The empty clip, the small window and the clip of another kind show the states of "Errors and empty states".
+- [ ] #8 Golden screens `open-80`, `open-120`, `visual-80`, `empty-80`, `small-40`. A key test for each fold key, and one for `<C-^>`.
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->

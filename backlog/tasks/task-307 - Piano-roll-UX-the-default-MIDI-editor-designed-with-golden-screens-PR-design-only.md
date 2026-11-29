@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:01:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-29T11:40:00Z'
 labels:
   - agent:builder
 milestone: m-15
@@ -61,4 +61,6 @@ Lane heads, for PR2: reuse the pieces name, badge, value and ctx:line for the ro
 Time motions (ADR 0036 proposed, backlog/docs/designs/time-motions.md): LA a lane kind declares its time base and atom, lane rows use paw.timegrid and the motion layer; TK take and comp edges are objects for w/b/e, comp ranges exact; VD grid=frame and the frame atom; PR1 the roll's grid follows the song's bars, cursor in song ticks (TASK-329).
 
 PO 2026-11-23: time motions (ADR 0036, proposed; backlog/docs/designs/time-motions.md 3.1 and 8): the piano roll's grid and cursor go to song ticks (TM3, TASK-329). Design the roll on paw.timegrid and the motion rules, and show an off-grid note in its cell in the golden screens.
+
+2026-11-29: design committed (piano-roll.md, commits 6a6c2873 and 85d68763); the owner approved it and its recommendations. Bundles TASK-421 to TASK-428.
 <!-- SECTION:NOTES:END -->
