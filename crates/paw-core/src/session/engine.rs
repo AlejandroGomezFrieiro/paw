@@ -3,6 +3,7 @@
 use crate::events::{KernelEvent as E};
 use super::*;
 use crate::model::owner::OwnerRef;
+use std::collections::HashSet;
 
 /// The running engine: the handle that talks to it, the ids it knows the
 /// project's things by, the audio stream it plays on, and what it was
@@ -22,6 +23,9 @@ pub(super) struct EngineLink {
     /// What the engine was last started with, to start it again with a
     /// device changed.
     pub backend: BackendOptions,
+    /// The part whose costly meters each watcher watches, by the name of
+    /// the watcher (`paw.api.meter_watch_set`).
+    pub watches: HashMap<String, Id>,
 }
 
 /// How late the engine's sound is, in seconds: the delay of the devices
@@ -68,6 +72,9 @@ pub(crate) struct EngineView<'a> {
     pub device_sleep: bool,
     pub device_runs: u64,
     pub device_sleeps: u64,
+    /// Frames measured for loudness since the engine started, a stereo
+    /// pair each: it stays still while no meter watch is open.
+    pub loudness_frames: u64,
     /// Blocks in which the whole engine rested: stopped and silent.
     pub engine_rests: u64,
     /// Groups of parts shared out between threads since the engine
@@ -95,9 +102,88 @@ pub(crate) struct ChainMeters {
     pub peaks: HashMap<Id, f32>,
     /// The nanoseconds each device has run since the engine was made.
     pub time: HashMap<Id, u64>,
+    /// The loudness of the output of each device, split and branch in
+    /// LUFS: the short-term loudness of EBU R 128 (K-weighted, over about
+    /// the last 3 s that played). -70 is silence.
+    pub loudness: HashMap<Id, f32>,
+    /// The loudness of what goes into the chain, and of what comes out.
+    pub loudness_in: f32,
+    pub loudness_out: f32,
+    /// The seconds of sound behind the loudness, from 0 when the watch
+    /// started up to 3.
+    pub loudness_seconds: f32,
+    /// Someone watches the loudness (`meter_watch_set`): without a watch, the
+    /// engine does not measure it, and each loudness reads -70.
+    pub measured: bool,
 }
 
 impl Session {
+    /// Say which part the watcher `who` watches the costly meters of (its
+    /// loudness and that of its devices), or with `None` that it watches
+    /// none. The engine measures a part while one watcher or more watches
+    /// it. The same call again changes nothing. Fails when the project has
+    /// no such part.
+    pub(crate) fn meter_watch_set(&mut self, who: &str, part: Option<Id>) -> Result<()> {
+        if let Some(id) = part
+            && self.doc.project.part(id).is_none()
+        {
+            bail!("no part {id}");
+        }
+        let before = match part {
+            Some(part) => self.engine.watches.insert(who.to_owned(), part),
+            None => self.engine.watches.remove(who),
+        };
+        if before != part {
+            if let Some(old) = before {
+                self.measure_if_watched(old);
+            }
+            if let Some(new) = part {
+                self.measure_if_watched(new);
+            }
+        }
+        Ok(())
+    }
+
+    /// End the watch of each watcher whose name starts with `prefix`, but
+    /// the watchers in `keep`: their parts go on being measured without a
+    /// pause.
+    pub(crate) fn meter_watch_clear(&mut self, prefix: &str, keep: &[String]) {
+        self.meter_watches_end(|who, _| who.starts_with(prefix) && !keep.iter().any(|k| k == who));
+    }
+
+    fn meter_watches_end(&mut self, gone: impl Fn(&str, Id) -> bool) {
+        let gone: Vec<String> = self.engine.watches.iter().filter(|(w, p)| gone(w, **p)).map(|(w, _)| w.clone()).collect();
+        let mut parts = HashSet::new();
+        for who in gone {
+            if let Some(part) = self.engine.watches.remove(&who) {
+                parts.insert(part);
+            }
+        }
+        for part in parts {
+            self.measure_if_watched(part);
+        }
+    }
+
+    /// The part that each watcher watches.
+    pub(crate) fn meter_watches(&self) -> &HashMap<String, Id> {
+        &self.engine.watches
+    }
+
+    fn measure_if_watched(&mut self, part: Id) {
+        let on = self.engine.watches.values().any(|p| *p == part);
+        self.engine.map.measure_loudness(part, on);
+    }
+
+    /// End the watches of the parts that the project no longer has: a
+    /// watcher never measures a part that it did not name.
+    pub(crate) fn meter_watches_prune(&mut self) {
+        if self.engine.watches.is_empty() {
+            return;
+        }
+        let parts: HashSet<Id> = self.doc.project.parts.iter().map(|p| p.id).collect();
+        self.meter_watches_end(|_, part| !parts.contains(&part));
+    }
+
     /// The meters of the chain of `owner`, or `None` when the project has
     /// no such owner.
     pub(crate) fn chain_meters(&self, owner: OwnerRef) -> Option<ChainMeters> {
@@ -105,10 +191,12 @@ impl Session {
         let (map, shared) = (&self.engine.map, &self.engine.handle.shared);
         let mut peaks = HashMap::new();
         let mut time = HashMap::new();
+        let mut loudness = HashMap::new();
         for device in &part.devices {
             if let Some(slot) = map.devices.get(&device.id) {
                 peaks.insert(device.id, shared.device_peak(*slot));
                 time.insert(device.id, shared.device_time(*slot));
+                loudness.insert(device.id, shared.device_loudness(*slot));
             }
         }
         if let Some(chain) = &part.chain {
@@ -117,12 +205,19 @@ impl Session {
                     if let Some((l, r)) = map.chain_peak(part.id, id.get()) {
                         peaks.insert(id.get(), l.max(r));
                     }
+                    if let Some(power) = map.chain_loudness(part.id, id.get()) {
+                        loudness.insert(id.get(), power);
+                    }
                 }
             });
         }
+        let loudness_in = map.chain_loudness(part.id, paw_engine::plan::INPUT_TAG).unwrap_or(paw_engine::plan::LOUDNESS_FLOOR);
+        let loudness_out = map.chain_loudness(part.id, paw_engine::plan::OUTPUT_TAG).unwrap_or(paw_engine::plan::LOUDNESS_FLOOR);
         let rate = f64::from(self.engine.stream.info.sample_rate.max(1));
         let latency = map.chain_latency(part.id).map_or(0.0, |frames| f64::from(frames) * 1000.0 / rate);
-        Some(ChainMeters { latency, peaks, time })
+        let loudness_seconds = map.chain_loudness_seconds(part.id);
+        let measured = map.measured.contains(&part.id);
+        Some(ChainMeters { latency, peaks, time, loudness, loudness_in, loudness_out, loudness_seconds, measured })
     }
 
     /// What changes of the engine by itself, without a table: the share
@@ -199,6 +294,7 @@ impl Session {
             device_sleep: self.engine.sleep,
             device_runs,
             device_sleeps,
+            loudness_frames: shared.loudness_frames(),
             engine_rests: shared.engine_rests(),
             shared_groups: shared.shared_groups(),
             late_blocks: self.live.values().filter_map(|l| l.controller.as_ref()).map(|c| c.late_blocks()).sum(),
@@ -483,8 +579,10 @@ impl Session {
         let held = std::mem::take(&mut self.engine.map.held_files);
         let audible = self.engine.map.audible.take();
         let follow = self.engine.map.follow;
+        let measured = std::mem::take(&mut self.engine.map.measured);
         self.engine.map = Mapper::new();
         self.engine.map.follow = follow;
+        self.engine.map.measured = measured;
         self.engine.map.defer = self.loads.on;
         (self.engine.map.held_files, self.engine.map.audible) = (held, audible);
         self.loads.devices.clear();

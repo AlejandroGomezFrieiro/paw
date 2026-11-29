@@ -31,7 +31,7 @@ impl Device for Recorder {
 /// song's time) see of the block that starts at song beat `from`, with
 /// the song at 180 bpm and 66 bpm from bar 33 (beat 128), in 4/4.
 fn seen(local: LocalTime, from: f64) -> (ProcessCtx, ProcessCtx) {
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     let map = TempoMap::new(
         &[
             TempoPoint { beat: 0.0, bpm: 180.0, ramp: false },

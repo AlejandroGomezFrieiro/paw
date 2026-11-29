@@ -216,6 +216,7 @@ impl Document {
     pub(crate) fn checkpoint(&mut self, now: ScheduleTime, wall: f64) -> bool {
         let sweep = std::mem::take(&mut self.undo.sweep);
         let join = self.undo.join.take();
+        let group_turn = self.undo.group.as_mut().is_some_and(|g| std::mem::take(&mut g.this_turn));
         self.undo.adjusting = None;
         if !self.undo.touched {
             self.undo.history.clear_labels();
@@ -228,7 +229,11 @@ impl Document {
             self.dirty = true;
         }
         if join.is_some_and(|state| state == self.undo.history.current() && self.undo.history.can_extend()) {
-            // Asked for: what this turn did belongs to the step before.
+            // Asked for: what this turn did belongs to the step before. An
+            // edit that is not the group's in that step ends the group.
+            if !group_turn {
+                self.undo.group = None;
+            }
             self.undo.checkpoint = self.project.clone();
             self.undo.history.amend(self.undo.checkpoint.clone(), wall);
             self.undo.last_sweep = None;
@@ -257,6 +262,11 @@ impl Document {
         let previous = std::mem::replace(&mut self.undo.checkpoint, self.project.clone());
         self.undo.history.set_current_snapshot(previous);
         let state = self.undo.history.push(self.undo.checkpoint.clone(), wall);
+        if !group_turn {
+            self.undo.group = None;
+        } else if let Some(group) = self.undo.group.as_mut().filter(|g| g.step.is_none()) {
+            group.step = Some(state);
+        }
         // The trail of the log: each undo step, with what made it.
         if let Some(step) = self.undo.history.get(state) {
             let label = step.label.as_deref().unwrap_or("edit");
@@ -319,6 +329,7 @@ impl Document {
         self.undo.history.set_current_snapshot(self.undo.checkpoint.clone());
         let from = self.undo.history.current();
         let id = go(&mut self.undo.history)?;
+        self.undo.group = None;
         Some((from, id))
     }
 
@@ -585,6 +596,47 @@ mod tests {
         let parts: Vec<Id> = doc.project.parts.iter().map(|t| t.id).collect();
         assert_eq!(parts, [id], "the redo gives the part back");
         assert!(!doc.redo(), "nothing is left to redo");
+    }
+
+    #[test]
+    fn a_group_of_turns_is_one_undo_step_until_another_step_comes() {
+        let mut doc = Document::default();
+        let add = |doc: &mut Document| {
+            let id = doc.new_id();
+            doc.edit(|p| {
+                p.parts.push(Arc::new(Part::new(id)));
+                Ok(())
+            })
+            .unwrap();
+        };
+        let group = doc.undo_group_open().unwrap();
+        let Err(error) = doc.undo_group_open() else { panic!("a second group opened") };
+        assert_eq!(error.to_string(), "undo group 1 is open: one group is open at a time, close it first");
+        add(&mut doc);
+        assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "the first turn of the group makes its step");
+        assert!(doc.undo_group_join(group), "the group is open");
+        add(&mut doc);
+        assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "a turn that joins goes into that step");
+        add(&mut doc);
+        assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "a turn that does not join makes its own step");
+        assert_eq!(doc.undo.group, None, "the step of another edit closed the group at once");
+        assert!(!doc.undo_group_join(group), "after the step of another edit the group is closed");
+        add(&mut doc);
+        assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "so this turn makes its own step too");
+        assert!(doc.undo() && doc.undo(), "the two steps after the group are undone");
+        assert_eq!(doc.project.parts.len(), 2, "the two parts of the group stay");
+        assert!(doc.undo(), "the step of the group is undone");
+        assert!(doc.project.parts.is_empty(), "one undo takes back both turns of the group");
+        assert_eq!(doc.undo_group_open().unwrap(), 2, "a group can open after the first closed");
+        assert!(doc.redo());
+        assert_eq!(doc.undo.group, None, "a redo closes the group at once");
+        let group = doc.undo_group_open().unwrap();
+        add(&mut doc);
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        doc.undo.join = doc.undo.group.and_then(|g| g.step);
+        add(&mut doc);
+        assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "an edit of another tool joins the group's step");
+        assert!(!doc.undo_group_join(group), "and that ends the group");
     }
 
     #[test]

@@ -42,6 +42,7 @@ local record api
    chain_schema: function(): string
    chain_set: function(owner: types.ChainOwner, id: integer, patch: types.ChainPatch)
    chain_set: function(owner: types.ChainOwner, id: integer, key: string, value: nil)
+   chain_split_add: function(owner: types.ChainOwner, kind: string, to?: types.ChainPlace, opts?: types.ChainWrapOptions): integer
    chain_tap: function(owner: types.ChainOwner, device: integer, from: integer | string)
    chain_unwrap: function(owner: types.ChainOwner, split: integer, keep?: integer): integer
    chain_wrap: function(owner: types.ChainOwner, nodes: {integer}, kind: string, opts?: types.ChainWrapOptions): integer
@@ -206,6 +207,9 @@ local record api
    media_relink: function(from: string, to: string, anyway?: boolean): types.MediaFound
    media_search: function(dir: string): types.MediaFound
    media_store: function(megabytes?: number, keep?: number): number, string
+   meter_watch_clear: function(prefix: string, keep?: {string})
+   meter_watch_set: function(who: string, part?: integer)
+   meter_watches: function(): {string: integer}
    midi2_read: function(path: string): types.Midi2Clip
    midi2_text: function(path: string): string
    midi2_write: function(path: string, clip: types.Midi2Clip)
@@ -424,6 +428,9 @@ local record api
    undo_file_wait: function()
    undo_file_write: function(dir: string, bytes: integer)
    undo_goto: function(id: integer): boolean
+   undo_group_close: function(id: integer)
+   undo_group_join: function(id: integer): boolean
+   undo_group_open: function(): integer
    undo_join: function(id: integer): boolean
    undo_keep: function(id: integer, keep?: boolean)
    undo_keys: function(text: string)

@@ -65,7 +65,7 @@ fn compiled(map: &Mapper) -> HashMap<*const MidiEv, usize> {
 /// syncs it; what it was sent for the last, and how many events were
 /// compiled for it.
 fn engine(states: &[&Project]) -> (Engine, EngineHandle, (Vec<&'static str>, usize)) {
-    let (mut engine, mut handle) = Engine::new(48000.0);
+    let (mut engine, mut handle) = Engine::new(48000.0).unwrap();
     let registry = Registry::with_builtins();
     let sources = crate::media::Sources::default();
     let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
@@ -1185,7 +1185,7 @@ fn heard_to_the_first_block(offline: bool) -> Vec<&'static str> {
         "parts": [part_json(1, "T", None, spy, json!([]))],
     }))
     .unwrap();
-    let (mut engine, mut handle) = Engine::new(48000.0);
+    let (mut engine, mut handle) = Engine::new(48000.0).unwrap();
     engine.set_sleep(false);
     let sources = crate::media::Sources::default();
     let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());

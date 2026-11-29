@@ -63,6 +63,7 @@ fn each_edit_of_the_chain_is_one_undo_step() {
     let layer: Setup = |doc| wrap(doc, 1, &[12], "layer").unwrap();
     let cases: Vec<(&str, Setup, Edit)> = vec![
         ("wrap", none, |doc, _| wrap(doc, 1, &[12, 11], "layer").map(drop)),
+        ("add an empty split", none, |doc, _| doc.chain_split_add(part(1), "band", None, WrapOpts::default()).map(drop)),
         ("unwrap", layer, |doc, split| doc.chain_unwrap(part(1), split, None).map(drop)),
         ("add a branch", layer, |doc, split| doc.chain_branch_add(part(1), split, Some("Crush".into()), None).map(drop)),
         ("move a node", layer, |doc, _| doc.chain_move(part(1), n(13), &Place { before: Some(n(11)), ..Place::default() })),
@@ -113,12 +114,31 @@ fn a_wrap_makes_the_chain_and_keeps_the_signal_order() {
 }
 
 #[test]
+fn an_empty_split_goes_at_its_place_or_at_the_end() {
+    let mut doc = document();
+    let before = Place { before: Some(n(12)), ..Place::default() };
+    let opts = WrapOpts { branches: Some(2), name: Some("Smash".into()), ..WrapOpts::default() };
+    let first = doc.chain_split_add(part(1), "layer", Some(&before), opts).unwrap();
+    let last = doc.chain_split_add(part(1), "ms", None, WrapOpts::default()).unwrap();
+    let c = chain(&doc, 1);
+    let top: Vec<NodeId> = c.root.branches[0].nodes.iter().map(Node::id).collect();
+    assert_eq!(top, [n(11), first, n(12), n(13), last]);
+    let layer = c.root.split(first).unwrap();
+    assert_eq!((layer.name.as_str(), layer.branches.len()), ("Smash", 2));
+    assert!(layer.branches.iter().all(|b| b.nodes.is_empty()), "its branches are empty");
+    assert_eq!(devices(&doc, 1), [11, 12, 13], "no device is added");
+}
+
+#[test]
 fn a_move_puts_the_devices_in_the_new_signal_order() {
     let mut doc = document();
     let split = wrap(&mut doc, 1, &[12], "layer").unwrap();
     let second = chain(&doc, 1).root.split(split).unwrap().branches[1].id;
     doc.chain_move(part(1), n(11), &Place { branch: Some(second), ..Place::default() }).unwrap();
     assert_eq!(devices(&doc, 1), [12, 11, 13], "the engine plays them in this order");
+    let top = chain(&doc, 1).root.branches[0].id;
+    doc.chain_move(part(1), split, &Place { branch: Some(top), ..Place::default() }).unwrap();
+    assert_eq!(devices(&doc, 1), [13, 12, 11], "a place in a branch with no index is its end");
 }
 
 #[test]
@@ -154,6 +174,10 @@ fn a_refused_edit_says_why_and_changes_nothing() {
             "no kind of split is called `fuzz`: say chain, layer, band, ms, lr, key, vel, select, outs or a kind of an extension",
         ),
         (wrap(&mut doc, 2, &[11], "layer").map(drop), "no node 11 in the chain"),
+        (
+            doc.chain_split_add(part(1), "ms", None, WrapOpts { branches: Some(3), ..WrapOpts::default() }).map(drop),
+            "a ms split takes 2 to 2 branches, not 3",
+        ),
         (wrap(&mut doc, 9, &[11], "layer").map(drop), "no part 9"),
     ];
     for (result, message) in cases {

@@ -66,12 +66,16 @@ const MSG_CAPACITY: usize = 16384;
 const GARBAGE_CAPACITY: usize = 16384;
 const MIDI_IN_CAPACITY: usize = 4096;
 const METER_FALL_SECONDS: f32 = 0.3;
+/// The time over which a loudness meter takes the mean power of a signal.
+const LOUDNESS_SECONDS: f64 = 3.0;
 /// How long a plan of another shape fades out, and the new one in.
 const PLAN_FADE_SECONDS: f64 = 0.005;
 
 #[expect(clippy::struct_excessive_bools, reason = "independent flags of the engine; one bitflags type for them is open work")]
 pub struct Engine {
     sample_rate: f64,
+    /// The K-weighting and the parts of a loudness window at this rate.
+    loudness: crate::plan::LoudnessSpec,
     parts: Vec<Guarded<Option<Box<PartRt>>>>,
     devices: Vec<Guarded<Option<DeviceRt>>>,
     pool: Option<Box<Pool>>,
@@ -157,7 +161,12 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(sample_rate: f64) -> (Engine, EngineHandle) {
+    /// An engine at `sample_rate` frames a second, and its handle. Fails
+    /// when the rate is not a number above 0.
+    pub fn new(sample_rate: f64) -> anyhow::Result<(Engine, EngineHandle)> {
+        if !(sample_rate.is_finite() && sample_rate > 0.0) {
+            anyhow::bail!("a sample rate of {sample_rate} is not supported: it must be above 0");
+        }
         let (tx, rx) = RingBuffer::new(MSG_CAPACITY);
         let (garbage_tx, garbage_rx) = RingBuffer::new(GARBAGE_CAPACITY);
         let (midi_tx, midi_rx) = RingBuffer::new(MIDI_IN_CAPACITY);
@@ -167,8 +176,10 @@ impl Engine {
         *parts[PartSlot::MASTER.index()].get_mut() = Some(PartRt::new());
         let schedule = Schedule::new(vec![SchedEntry::new(PartSlot::MASTER, PartSlot::NONE)], 0);
         let waker = Waker::default();
+        let loudness = crate::plan::LoudnessSpec::new(sample_rate, LOUDNESS_SECONDS);
         let engine = Engine {
             sample_rate,
+            loudness,
             parts,
             devices: (0..MAX_DEVICES).map(|_| Guarded::new(None)).collect(),
             pool: None,
@@ -215,7 +226,7 @@ impl Engine {
             waker: waker.clone(),
             offline: false,
         };
-        (
+        Ok((
             engine,
             EngineHandle {
                 tx,
@@ -225,7 +236,7 @@ impl Engine {
                 midi_tx: Some(midi_tx),
                 waker,
             },
-        )
+        ))
     }
 
     pub fn sample_rate(&self) -> f64 {
@@ -524,9 +535,17 @@ mod tests {
         }
     }
 
+    #[test]
+    fn an_engine_refuses_a_sample_rate_that_is_not_above_0() {
+        for rate in [0.0, -48000.0, f64::NAN, f64::INFINITY] {
+            let Err(error) = Engine::new(rate) else { panic!("an engine at {rate} Hz") };
+            assert!(error.to_string().contains("must be above 0"), "{error}");
+        }
+    }
+
     /// An engine with one monitored part that takes MIDI input.
     fn engine() -> (Engine, EngineHandle, PartSlot) {
-        let (mut engine, mut handle) = Engine::new(48000.0);
+        let (mut engine, mut handle) = Engine::new(48000.0).unwrap();
         let slot = PartSlot(1);
         for msg in [
             Msg::InsertPart {
@@ -589,7 +608,7 @@ mod tests {
     /// A synth that plays notes into a saturation at 4x with 24 dB of
     /// drive, on one part.
     fn saturated() -> (Engine, EngineHandle) {
-        let (mut engine, mut handle) = Engine::new(48000.0);
+        let (mut engine, mut handle) = Engine::new(48000.0).unwrap();
         let registry = crate::Registry::with_builtins();
         let slot = PartSlot(1);
         handle.send_while(Msg::InsertPart { slot, part: PartRt::new() }, &mut engine);

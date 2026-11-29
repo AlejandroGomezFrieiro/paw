@@ -25,9 +25,11 @@
 mod crossover;
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering::Relaxed;
 
 use atomic_float::AtomicF32;
+use paw_measure::bs1770::{Biquad, k_weighting, lufs};
 
 use crate::engine::MAX_BLOCK;
 use crate::event::EventBuf;
@@ -234,29 +236,205 @@ pub(crate) struct Ring {
     pub(crate) at: usize,
 }
 
-/// The peaks of the splits and branches of a plan, which the audio thread
-/// writes and the main thread reads. Each meter has the tag of its node.
+/// The tag of the meter of a plan's input: what goes into the chain.
+pub const INPUT_TAG: u64 = u64::MAX;
+/// The tag of the meter of a plan's output: what comes out of the chain.
+pub const OUTPUT_TAG: u64 = u64::MAX - 1;
+
+/// How many parts a loudness window has: each holds an equal share of
+/// its time.
+const LOUDNESS_BUCKETS: usize = 12;
+
+/// The loudness that a silent window reads, in LUFS: the absolute gate of
+/// BS.1770. A window never reads less.
+pub const LOUDNESS_FLOOR: f32 = -70.0;
+
+/// What each loudness window of a block shares: the frames of one part of
+/// the window, and the K-weighting filter of the sample rate.
+#[derive(Clone, Copy)]
+pub(crate) struct LoudnessSpec {
+    /// The frames of one of the 12 parts of the window.
+    bucket: f64,
+    rate: f64,
+    k: [Biquad; 2],
+}
+
+impl LoudnessSpec {
+    /// The spec of a window of `seconds` at the sample rate `rate`, which
+    /// is above 0 ([`crate::Engine::new`] refuses another).
+    pub(crate) fn new(rate: f64, seconds: f64) -> Self {
+        Self { bucket: (rate * seconds / LOUDNESS_BUCKETS as f64).max(1.0), rate, k: k_weighting(rate) }
+    }
+}
+
+/// The short-term loudness of EBU R 128 of a signal: the K-weighted power
+/// of both channels summed (BS.1770), over about the last 3 s that it
+/// played, from its blocks. The window moves on by a twelfth of its time at
+/// once, so it holds between eleven and twelve twelfths of the time. On the
+/// audio thread: it allocates nothing.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct LoudnessWindow {
+    /// The K-weighted power of each frame added up, in each part of the window.
+    sums: [f64; LOUDNESS_BUCKETS],
+    frames: [u32; LOUDNESS_BUCKETS],
+    at: usize,
+    /// The state of the two stages of the K-weighting of each channel.
+    k: [[Biquad; 2]; 2],
+    /// It measured the last block: what it holds goes on. A window that
+    /// starts to measure again starts empty.
+    measuring: bool,
+    /// Each part has been filled once: the window holds its whole time.
+    full: bool,
+}
+
+impl LoudnessWindow {
+    /// Measure nothing: nobody reads this window now. It costs nothing,
+    /// and the next block that it measures starts it empty.
+    pub(crate) fn rest(&mut self) {
+        self.measuring = false;
+    }
+
+    /// The seconds of sound that the window holds: its whole time once it
+    /// went round, though it then holds 11 to 12 of its 12 parts.
+    pub(crate) fn seconds(&self, spec: &LoudnessSpec) -> f32 {
+        let frames = if self.full {
+            spec.bucket * LOUDNESS_BUCKETS as f64
+        } else {
+            f64::from(self.frames.iter().sum::<u32>())
+        };
+        (frames / spec.rate) as f32
+    }
+
+    fn start(&mut self) {
+        if !self.measuring {
+            *self = Self { measuring: true, ..Self::default() };
+        }
+    }
+
+    /// Add a stereo block and give the loudness of the window in LUFS, at
+    /// least [`LOUDNESS_FLOOR`].
+    pub(crate) fn add(&mut self, left: &[f32], right: &[f32], spec: &LoudnessSpec) -> f32 {
+        self.start();
+        for channel in &mut self.k {
+            for (stage, design) in channel.iter_mut().zip(&spec.k) {
+                stage.b = design.b;
+                stage.a = design.a;
+            }
+        }
+        let mut sum = 0.0;
+        for (&l, &r) in left.iter().zip(right) {
+            for (channel, x) in self.k.iter_mut().zip([l, r]) {
+                let shelved = channel[0].run(f64::from(x));
+                let weighted = channel[1].run(shelved);
+                sum += weighted * weighted;
+            }
+        }
+        for stage in self.k.iter_mut().flatten() {
+            stage.flush_denormals();
+        }
+        self.add_power(sum, u32::try_from(left.len()).unwrap_or(u32::MAX), spec)
+    }
+
+    /// Add `frames` frames of silence, as a device that sleeps plays.
+    pub(crate) fn add_silence(&mut self, frames: u32, spec: &LoudnessSpec) -> f32 {
+        self.start();
+        self.k = Default::default();
+        self.add_power(0.0, frames, spec)
+    }
+
+    fn add_power(&mut self, sum: f64, frames: u32, spec: &LoudnessSpec) -> f32 {
+        if f64::from(self.frames[self.at]) >= spec.bucket {
+            self.at = (self.at + 1) % LOUDNESS_BUCKETS;
+            self.full |= self.at == 0;
+            self.sums[self.at] = 0.0;
+            self.frames[self.at] = 0;
+        }
+        self.sums[self.at] += sum;
+        self.frames[self.at] += frames;
+        let frames: u32 = self.frames.iter().sum();
+        let power = self.sums.iter().sum::<f64>() / f64::from(frames.max(1));
+        if power <= 0.0 {
+            return LOUDNESS_FLOOR;
+        }
+        (lufs(power) as f32).max(LOUDNESS_FLOOR)
+    }
+}
+
+/// The peaks and the loudness of the splits and branches of a plan, and
+/// of its input and output, which the audio thread writes and the main
+/// thread reads. Each meter has the tag of its node, or [`INPUT_TAG`] or
+/// [`OUTPUT_TAG`].
 #[derive(Debug, Default)]
 pub struct PlanMeters {
     tags: Box<[u64]>,
     peaks: Box<[[AtomicF32; 2]]>,
+    loudness: Box<[AtomicF32]>,
+    /// The loudness of the chain and of its devices is measured: someone
+    /// reads it ([`PlanMeters::measure_loudness`]).
+    measuring: AtomicBool,
+    /// The seconds of sound that the window of the output holds.
+    heard: AtomicF32,
 }
 
 impl PlanMeters {
+    /// Measure the loudness of this chain and of its devices, or stop.
+    /// It costs nothing while it is off: the peaks are measured always.
+    /// The audio thread reads the flag at each block, so a change takes
+    /// no message, no lock and no allocation.
+    pub fn measure_loudness(&self, on: bool) {
+        if self.measuring.swap(on, Relaxed) != on {
+            self.heard.store(0.0, Relaxed);
+        }
+    }
+
+    /// Whether the loudness is measured.
+    pub fn measures_loudness(&self) -> bool {
+        self.measuring.load(Relaxed)
+    }
+
+    /// The seconds of sound behind the loudness of the output: 0 while it
+    /// is not measured and until the first block of a new measure, then up
+    /// to 3, and 3 once the window is full.
+    pub fn loudness_seconds(&self) -> f32 {
+        self.heard.load(Relaxed)
+    }
+
+    pub(crate) fn is_output(&self, meter: u16) -> bool {
+        self.tags.get(meter as usize) == Some(&OUTPUT_TAG)
+    }
+
+    pub(crate) fn hear(&self, seconds: f32) {
+        self.heard.store(seconds, Relaxed);
+    }
+
+    fn at(&self, tag: u64) -> Option<usize> {
+        self.tags.iter().position(|t| *t == tag)
+    }
+
     /// The peak `(left, right)` of the split or branch `tag`, linear,
     /// falling as a part's meter falls.
     pub fn peak(&self, tag: u64) -> Option<(f32, f32)> {
-        let at = self.tags.iter().position(|t| *t == tag)?;
-        let [l, r] = &self.peaks[at];
+        let [l, r] = &self.peaks[self.at(tag)?];
         Some((l.load(Relaxed), r.load(Relaxed)))
     }
 
-    pub(crate) fn store(&self, meter: u16, peak: [f32; 2], fall: f32) {
-        if let Some(m) = self.peaks.get(meter as usize) {
+    /// The loudness of the node `tag` in LUFS: the short-term loudness of
+    /// EBU R 128, over about the last 3 s that played, at least
+    /// [`LOUDNESS_FLOOR`].
+    pub fn loudness(&self, tag: u64) -> Option<f32> {
+        Some(self.loudness[self.at(tag)?].load(Relaxed))
+    }
+
+    pub(crate) fn store(&self, meter: u16, peak: [f32; 2], fall: f32, loudness: f32) {
+        let meter = meter as usize;
+        if let Some(m) = self.peaks.get(meter) {
             for (ch, p) in peak.into_iter().enumerate() {
                 let held = m[ch].load(Relaxed) * fall;
                 m[ch].store(p.max(held), Relaxed);
             }
+        }
+        if let Some(l) = self.loudness.get(meter) {
+            l.store(loudness, Relaxed);
         }
     }
 }
@@ -277,6 +455,8 @@ pub struct GraphPlan {
     pub(crate) gains: Box<[Gain]>,
     pub(crate) rings: Box<[Ring]>,
     pub(crate) meters: Arc<PlanMeters>,
+    /// The loudness window of each meter, which only the audio thread uses.
+    pub(crate) windows: Box<[LoudnessWindow]>,
     latency: u32,
 }
 
@@ -333,6 +513,13 @@ impl GraphPlan {
             for ch in 0..2 {
                 new[ch].store(old[ch].load(Relaxed), Relaxed);
             }
+        }
+        for (new, old) in self.meters.loudness.iter().zip(old.meters.loudness.iter()) {
+            new.store(old.load(Relaxed), Relaxed);
+        }
+        self.meters.hear(old.meters.loudness_seconds());
+        for (new, old) in self.windows.iter_mut().zip(old.windows.iter()) {
+            *new = *old;
         }
     }
 }
@@ -398,7 +585,9 @@ impl Branch {
 /// allocates everything the plan will need.
 pub fn compile(tree: &Tree, sample_rate: f32) -> Box<GraphPlan> {
     let mut c = Compiler { sample_rate, ..Compiler::default() };
+    c.meter(INPUT_TAG, Buf::SLOT);
     c.series(&tree.nodes, Buf::SLOT, Ev(0));
+    c.meter(OUTPUT_TAG, Buf::SLOT);
     let mut lines = 0;
     let rings: Vec<Ring> = c
         .rings
@@ -412,6 +601,9 @@ pub fn compile(tree: &Tree, sample_rate: f32) -> Box<GraphPlan> {
     let arena_len = c.max_bufs * 2 * MAX_BLOCK + lines;
     let meters = PlanMeters {
         peaks: c.meters.iter().map(|_| [AtomicF32::new(0.0), AtomicF32::new(0.0)]).collect(),
+        loudness: c.meters.iter().map(|_| AtomicF32::new(LOUDNESS_FLOOR)).collect(),
+        measuring: AtomicBool::new(false),
+        heard: AtomicF32::new(0.0),
         tags: c.meters.into(),
     };
     Box::new(GraphPlan {
@@ -423,6 +615,7 @@ pub fn compile(tree: &Tree, sample_rate: f32) -> Box<GraphPlan> {
         allpasses: c.allpasses.into(),
         gains: c.gains.into(),
         rings: rings.into(),
+        windows: vec![LoudnessWindow::default(); meters.tags.len()].into(),
         meters: Arc::new(meters),
         latency: tree.latency(),
     })
@@ -631,6 +824,54 @@ mod tests {
         Node::Split(Box::new(Split { tag: 1, splitter, branches, mix: 1.0, gain: 1.0 }))
     }
 
+    /// A block of `n` frames of a sine of `hz` with the peak `peak`, from the frame `from`.
+    fn sine(hz: f64, peak: f64, from: usize, n: usize) -> Vec<f32> {
+        (from..from + n).map(|i| (peak * (std::f64::consts::TAU * hz * i as f64 / 48000.0).sin()) as f32).collect()
+    }
+
+    #[test]
+    fn a_sine_of_1_khz_at_minus_20_dbfs_on_one_channel_reads_minus_23_lufs() {
+        let spec = LoudnessSpec::new(48000.0, 3.0);
+        let mut w = LoudnessWindow::default();
+        let silent = [0.0f32; 480];
+        let mut reading = LOUDNESS_FLOOR;
+        for block in 0..300 {
+            reading = w.add(&sine(997.0, 0.1, block * 480, 480), &silent, &spec);
+        }
+        assert!((reading - -23.01).abs() < 0.05, "BS.1770 gives -23.01 LUFS, the window read {reading}");
+    }
+
+    #[test]
+    fn a_loudness_window_forgets_what_played_more_than_its_time_ago() {
+        let spec = LoudnessSpec::new(48000.0, 3.0);
+        let mut w = LoudnessWindow::default();
+        let mut reading = LOUDNESS_FLOOR;
+        for block in 0..150 {
+            let loud = sine(997.0, 1.0, block * 480, 480);
+            reading = w.add(&loud, &loud, &spec);
+        }
+        assert_eq!(w.seconds(&spec), 1.5, "after 1.5 s the window holds 1.5 s");
+        for block in 150..300 {
+            let loud = sine(997.0, 1.0, block * 480, 480);
+            reading = w.add(&loud, &loud, &spec);
+        }
+        assert!((reading - 0.0).abs() < 0.05, "a full-scale sine on both channels is about 0 LUFS, not {reading}");
+        for block in 300..330 {
+            let loud = sine(997.0, 1.0, block * 480, 480);
+            reading = w.add(&loud, &loud, &spec);
+        }
+        assert_eq!(w.seconds(&spec), 3.0, "a window that went round holds its whole time, whatever its last part holds");
+        for block in 300..600 {
+            let quiet = sine(997.0, 0.1, block * 480, 480);
+            reading = w.add(&quiet, &quiet, &spec);
+        }
+        assert!((reading - -20.0).abs() < 0.05, "after 3 s of a sine 20 dB lower, only it counts: {reading}");
+        for _ in 0..300 {
+            reading = w.add_silence(480, &spec);
+        }
+        assert_eq!(reading, LOUDNESS_FLOOR, "3 s of silence reads the floor");
+    }
+
     #[test]
     fn a_chain_in_series_runs_each_device_on_the_slot_buffer() {
         let plan = GraphPlan::serial(&[DeviceSlot(3), DeviceSlot(1)]);
@@ -638,10 +879,13 @@ mod tests {
         assert_eq!(
             &*plan.ops,
             [
+                Op::Meter { buf: Buf::SLOT, meter: 0 },
                 Op::Run { device: DeviceSlot(3), buf: Buf::SLOT, events: ev },
                 Op::Run { device: DeviceSlot(1), buf: Buf::SLOT, events: ev },
+                Op::Meter { buf: Buf::SLOT, meter: 1 },
             ]
         );
+        assert_eq!(&*plan.meters.tags, [INPUT_TAG, OUTPUT_TAG], "the input and the output are measured");
         assert_eq!(plan.buffers(), 0, "no buffer besides the slot's");
         assert!(plan.arena.is_empty(), "nothing allocated for buffers");
     }

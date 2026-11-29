@@ -2774,11 +2774,12 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.chain_kinds_unload(by)`: Take away the kinds of split that the extension `by` defined, as it unloads: a split of such a kind stays, absent, with its values. Gives how many kinds went.
 - `paw.api.chain_link(owner, source, device, param, depth)`: Link a macro to a parameter of a device in its split, with a depth from -1 to 1; no depth removes the link. One undo step.
 - `paw.api.chain_macro_add(owner, split, name)`: Add a macro to a split, as one undo step. Gives its id.
-- `paw.api.chain_meters(owner)`: The meters of the chain of an owner, as the engine measured them last: `latency`, the latency of the chain in ms; `peaks`, the peak of the output of each device, split and branch by its id, linear and falling as a part's meter falls; `time`, the nanoseconds each device has run since the engine was made.
+- `paw.api.chain_meters(owner)`: The meters of the chain of an owner, as the engine measured them last: `latency`, the latency of the chain in ms; `peaks`, the peak of the output of each device, split and branch by its id, linear and falling as a part's meter falls; `time`, the nanoseconds each device has run since the engine was made; `loudness`, the short-term loudness of the output of each device, split and branch in LUFS (K-weighted, over about the last 3 seconds that played; -70 is silence); `loudness_in` and `loudness_out`, the same for what goes into the chain and what comes out of it; `loudness_seconds`, the seconds of sound behind them (up to 3, and 3 once a whole window played); `measured`, whether a watcher watches the part (`meter_watch_set`): the loudness is measured only then.
 - `paw.api.chain_move(owner, id, to)`: Move a node in its chain, as one undo step: `{ before = id }`, `{ after = id }` or `{ branch = id, index = n }` (from 1).
 - `paw.api.chain_remove(owner, id)`: Remove a split or a branch with its devices, a macro with its links, or a device, as one undo step.
 - `paw.api.chain_schema()`: paw's schema of the chain language, as JSON text: each kind of device that paw has now (with the plugins and the Lua devices of the extensions), and each kind of split and modulator. It is what `paw chain schema` prints, for a language server or another tool.
 - `paw.api.chain_set(owner, id, key, value)`: Change a split (`name`, `mix`, `gain`, `kind`, `values`), a branch (`name`, `gain`, `pan`, `mute`, `solo`, `zone`) or a macro (`name`, `value`): a table of the entries to change, or one `key` and its value. One undo step.
+- `paw.api.chain_split_add(owner, kind, to, opts)`: Put a new empty split of `kind` at a place as `chain_move` takes it (the end of the chain when nil), as one undo step. Gives the split's id.
 - `paw.api.chain_tap(owner, device, from)`: Let a device take its key from a node of its chain that comes before it, from `"in"` (the input of the chain), or (nil) from no node of the chain. One undo step.
 - `paw.api.chain_unwrap(owner, split, keep)`: Take a split away, as one undo step. With `keep` (a branch of it), that branch takes its place and the devices of the others leave the owner; without, its branches go in its place one after the other. Gives how many devices left the owner.
 - `paw.api.chain_wrap(owner, nodes, kind, opts)`: Wrap nodes (devices or splits in a row of one branch) in a new split of `kind`, as one undo step. They go into its first branch. Gives the split's id.
@@ -2940,6 +2941,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.media_relink(from, to, anyway)`: A file with other bytes than `from` had is refused, unless `anyway`.
 - `paw.api.media_search(dir)`
 - `paw.api.media_store(megabytes, keep)`: Long files are played from the disk: past how many megabytes of decoded sound (0: never), and how many gigabytes of it are kept between runs. With no arguments, what is set: megabytes, directory.
+- `paw.api.meter_watch_clear(prefix, keep)`: End the watch of each watcher whose name starts with `prefix`, such as `devices:2:` for the windows of seat 2, but the watchers named in `keep`. The kernel ends every watch when another project opens: say each one again on `project.loaded`.
+- `paw.api.meter_watch_set(who, part)`: Say which part the watcher `who` watches the costly meters of: the loudness of its chain and of its devices. nil watches none. The engine measures a part only while a watcher watches it, so a part that nothing shows costs nothing. The same call again changes nothing. `who` is a name of the caller's, such as `devices:0:3` for a window: one part for each name. The kernel ends the watch of a part that the project no longer has.
+- `paw.api.meter_watches()`: The part that each watcher watches, by the name of the watcher.
 - `paw.api.midi2_read(path)`: A MIDI 2.0 clip file (`.midi2`): `{ notes, controls, length, skipped }`, with times in beats; `skipped` says what the file held that a clip has no place for.
 - `paw.api.midi2_text(path)`: A MIDI 2.0 clip file as text, one note or controller move to a line, as `paw clip cat` prints it.
 - `paw.api.midi2_write(path, clip)`: Write notes and controller moves (`{ notes, controls, length }`) as a MIDI 2.0 clip file, all or nothing.
@@ -3154,6 +3158,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.undo_file_wait()`: Wait until the undo file that is being written is complete.
 - `paw.api.undo_file_write(dir, bytes)`: Write the undo file in the folder `dir` after a save, in about `bytes` bytes at most. The write runs on a thread of its own.
 - `paw.api.undo_goto(id)`
+- `paw.api.undo_group_close(id)`: Close the group `id`: the next edits make steps of their own.
+- `paw.api.undo_group_join(id)`: The edits of this turn join the step of the group `id`, while it is open and its step is still the current state. A step of another edit, an undo or a redo closes the group, and then this gives false and the edits make a step of their own.
+- `paw.api.undo_group_open()`: Open a group of undo steps and give its id: the edits of this turn and of each later turn that joins it (`undo_group_join`) are one undo step. A tool that edits as the cursor moves uses it. A step of a turn that is not the group's, an undo or a redo closes the group at once. One group is open at a time: while one is, this is an error, and the open group stays.
 - `paw.api.undo_join(id)`: The edits of this turn join undo state `id`, the current one, and do not make a step of their own. For example, a snippet changed its choice.
 - `paw.api.undo_keep(id, keep)`
 - `paw.api.undo_keys(text)`

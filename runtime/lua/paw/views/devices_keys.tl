@@ -18,7 +18,8 @@
 -- - `api.chain_get`: `put`, `split_now`, the value keys on a branch, the
 --   solo keys and `:zone`.
 -- - `api.part_get(part).devices` (the flat list of devices of a part):
---   `put` on a part with no chain, `\b` and the variants of `\a`.
+--   `put` on a part with no chain, and `\b` and `\a` in
+--   paw/views/devices_ab.tl.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -26,6 +27,7 @@ local util = require("paw.util")
 local events = require("paw.events")
 local devices = require("paw.views.devices")
 local layout = require("paw.views.devices_layout")
+local ab = require("paw.views.devices_ab")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
@@ -107,20 +109,10 @@ local function add_device(kind: string, place: types.ChainPlace, snap?: objects.
   return id
 end
 
---- Add an empty split of `kind` at `place`, as `paw.chain.wrap` makes it
---- around a device that then goes: a split is made around nodes only.
+--- Add an empty split of `kind` at `place` (the end of the chain when
+--- nil). Gives its id.
 local function add_split(kind: string, place: types.ChainPlace, opts: types.ChainWrapOptions): integer
-  local stand_in = add_device("utility", place)
-  local id: integer
-  local ok, err = pcall(function() id = api.chain_wrap(owner(), {stand_in}, kind, opts) end) as (boolean, string)
-  -- The stand-in goes also when the kernel refuses the split (a kind
-  -- that no extension defines, a count of branches that the kind does
-  -- not take), so that no Utility stays in the chain or the undo step.
-  api.device_remove(stand_in)
-  if not ok then
-    error(err, 0)
-  end
-  return id
+  return api.chain_split_add(owner(), kind, place, opts)
 end
 
 --- The split of the chain with the id `id`, as the kernel has it now.
@@ -1159,36 +1151,59 @@ operator(
   {role = "mute"}
 )
 
---- The peak of the node `id` as the engine measured it last, linear.
-local function peak(id: integer): number
+--- The meters of the chain of the window's part, or nil.
+local function meters_now(): types.ChainMeters
   local ok, meters = pcall(paw.chain.meters, owner()) as (boolean, types.ChainMeters)
-  return ok and meters.peaks[id] or 0
+  return ok and meters or nil
+end
+
+--- Splits whose branches each hear all of the split's input.
+local WHOLE_INPUT: {string: boolean} = {chain = true, layer = true}
+
+--- The loudness of what goes into the node at `place`: the node before it
+--- in its branch, the input of the chain, or the input of a split whose
+--- branches each hear all of it. Nil when no meter tells it.
+local function loudness_into(meters: types.ChainMeters, place: Place): number
+  local before = view:siblings(place)[(place.index or 1) - 1]
+  if before then
+    return meters.loudness[before]
+  elseif not place.branch then
+    return meters.loudness_in
+  end
+  local split = view:places()[place.split]
+  if split and split.chain_split and WHOLE_INPUT[split.chain_split.kind] then
+    return loudness_into(meters, split)
+  end
+  return nil
 end
 
 operator(
   "=",
   function(reg: Region)
+    local meters = meters_now()
     local done = 0
+    local skipped: {string} = {}
     for _, id in ipairs(devices_in(targets(reg))) do
-      local place = view:places()[id]
-      local list = view:siblings(place)
-      local before = list[(place.index or 1) - 1]
-      local input, output = before and peak(before) or 0, peak(id)
-      if input > 0 and output > 0 then
+      local into = meters and loudness_into(meters, view:places()[id])
+      local db = meters and ab.gain_to_match(into, meters.loudness[id])
+      if db then
         local d = api.device_get(id)
-        local gain = (d.params.fx_gain or 0) + 20 * math.log10(input / output)
-        api.device_set_param(id, "fx_gain", util.clamp(gain, -60, 24))
+        api.device_set_param(id, "fx_gain", util.clamp((d.params.fx_gain or 0) + db, -60, 24))
         done = done + 1
+      else
+        local why = (into and into > ab.SILENCE) and "no output measured" or "no input measured"
+        skipped[#skipped + 1] = name_of(id) .. " (" .. why .. ")"
       end
     end
     if done == 0 then
-      return paw.notify(
-        "play the song first: `=` sets the output gain from what the device and the one before it played", "warn"
-      )
+      return paw.notify("play the song first: `=` sets the output gain from the last 3 seconds that played", "warn")
     end
-    paw.notify("matched the gain of " .. count_of(done, "device", "devices"))
+    local heard = meters.loudness_seconds
+    local over = heard < 2.99 and string.format(" over the %.1f s that played since the window opened", heard) or ""
+    local rest = #skipped > 0 and ("; skipped " .. table.concat(skipped, ", ")) or ""
+    paw.notify("matched the loudness of " .. count_of(done, "device", "devices") .. over .. rest)
   end,
-  "Match the output gain of devices to their input, from what played"
+  "Match the output gain of devices to the loudness of their input over the last 3 seconds"
 )
 
 --- Ask for the letter of a kind of split (and a count of branches before
@@ -1657,6 +1672,65 @@ for _, key in ipairs(
   map(lhs, value_key(main, sign), desc, {role = role, mode = {"n", "x"}, nowait = not main or nil})
 end
 
+--- The ids of the selected branches when they are two or more of one
+--- split, in the order of the split, and the split; else nil.
+local function selected_branches(reg: Region): {integer}, integer
+  local split: integer
+  local chosen: {integer: boolean} = {}
+  for _, id in ipairs(view:targets(reg)) do
+    local place = view:places()[id]
+    if not is_branch(place) or (split and place.split ~= split) then
+      return nil
+    end
+    split, chosen[id] = place.split, true
+  end
+  local s = split and split_now(split)
+  if not s then
+    return nil
+  end
+  local out: {integer} = {}
+  for _, b in ipairs(s.branches) do
+    if chosen[b.id] then
+      out[#out + 1] = b.id
+    end
+  end
+  return #out >= 2 and out or nil, split
+end
+
+--- Put the nodes of the branches `ids` of `split` in series in the first
+--- of them, and remove the others.
+local function join_branches(split: integer, ids: {integer})
+  local into = ids[1]
+  for i = 2, #ids do
+    for _, b in ipairs(split_now(split).branches) do
+      if b.id == ids[i] then
+        for _, node in ipairs(b.nodes) do
+          api.chain_move(owner(), node.split and node.split.id or node.device, {branch = into})
+        end
+      end
+    end
+    api.chain_remove(owner(), ids[i])
+  end
+end
+
+map(
+  "J",
+  function()
+    local reg = paw.keymap.selection()
+    paw.keymap.set_mode("n")
+    local ids, split = selected_branches(reg)
+    if not ids then
+      return paw.notify("`J` joins two or more branches of one split: select them with `V`", "warn")
+    end
+    if try(function() join_branches(split, ids) end) then
+      view.cursor = ids[1]
+      paw.notify("joined " .. #ids .. " branches into one series")
+    end
+  end,
+  "Join the selected branches of a split into one series",
+  {mode = "x"}
+)
+
 -- States that change what you hear ---------------------------------------------------
 
 --- The branch of the cursor: its own on a head, else the one that holds it.
@@ -1682,6 +1756,35 @@ end
 --- The parts whose solo follows the cursor (`\S`).
 local follows: {integer: boolean} = {}
 
+--- The undo group of the solo that follows the cursor, and its part:
+--- `\S` and the moves of its solo are one undo step. The kernel closes the
+--- group at a step of another edit, and the next move opens a new one. One
+--- group is open at a time, so `\S` on another part closes it first.
+local follow_group: integer
+local follow_part: integer
+
+local function close_follow_group()
+  if follow_group then
+    api.undo_group_close(follow_group)
+  end
+  follow_group, follow_part = nil, nil
+end
+
+--- While another tool has a group open, the moves make steps of their own.
+local function open_follow_group(part: integer)
+  close_follow_group()
+  local ok, id = pcall(api.undo_group_open) as (boolean, integer)
+  if ok then
+    follow_group, follow_part = id, part
+  end
+end
+
+local function join_follow_group(part: integer)
+  if not (follow_part == part and api.undo_group_join(follow_group)) then
+    open_follow_group(part)
+  end
+end
+
 map(
   "<localleader>s",
   function()
@@ -1700,7 +1803,11 @@ map(
   function()
     local part = view:part_id()
     follows[part] = not follows[part] or nil
-    -- On: the branch of the cursor plays alone. Off: the solo stays.
+    if follows[part] then
+      open_follow_group(part)
+    elseif follow_part == part then
+      close_follow_group()
+    end
     local b = cursor_branch()
     if follows[part] and b and view:places()[b.split].node.kind ~= "rack" then
       solo(b, false)
@@ -1710,117 +1817,30 @@ map(
   "The solo follows the cursor across the branches; again: it stays"
 )
 
--- The solo that follows the cursor moves when the cursor goes to another branch.
+--- The solo that follows the cursor moves when the cursor goes to another branch.
 local go = view.go
 view.go = function(self: devices.Devices, id: integer)
   local before = cursor_branch()
   go(self, id)
   local b = cursor_branch()
-  if follows[view:part_id()] and b and b ~= before and view:places()[b.split].node.kind ~= "rack" then
+  local part = view:part_id()
+  if follows[part] and b and b ~= before and view:places()[b.split].node.kind ~= "rack" then
+    join_follow_group(part)
     solo(b, false)
   end
 end
 
---- The bypass state of each device before `\b`, by part.
-local held: {integer: {integer: boolean}} = {}
-
-map(
-  "<localleader>b",
-  function()
-    local part = view:part_id()
-    if not part then
-      return
-    end
-    local list = api.part_get(part).devices
-    -- The held states count only while each device is still bypassed:
-    -- after `u` or a change by hand, `\b` bypasses the chain again.
-    local still = held[part] ~= nil
-    for _, id in ipairs(list) do
-      still = still and api.device_get(id).bypass == true
-    end
-    if not still then
-      held[part] = nil
-    end
-    if held[part] then
-      for _, id in ipairs(list) do
-        if held[part][id] ~= nil then
-          api.device_set(id, {bypass = held[part][id]})
-        end
-      end
-      held[part] = nil
-      return paw.notify("the chain plays again, each device as it was")
-    end
-    held[part] = {}
-    for _, id in ipairs(list) do
-      held[part][id] = api.device_get(id).bypass or false
-      api.device_set(id, {bypass = true})
-    end
-    paw.notify("bypassed the whole chain: `\\b` again brings it back")
-  end,
-  "Bypass the whole chain, and keep the state of each device; again: back"
-)
-
---- A variant of a chain: the parameters and the bypass of each device.
-local record Variant
-  params: {integer: {string: number}}
-  bypass: {integer: boolean}
-end
-
---- The other variant of each part (`:ab.store`), and whether B plays.
-local variants: {integer: Variant} = {}
-local playing_b: {integer: boolean} = {}
-
-local function variant_now(part: integer): Variant
-  local v: Variant = {params = {}, bypass = {}}
-  for _, id in ipairs(api.part_get(part).devices) do
-    local d = api.device_get(id)
-    v.params[id], v.bypass[id] = util.copy(d.params) as {string: number}, d.bypass or false
-  end
-  return v
-end
-
-paw.command(
-  "ab.store",
-  function()
-    local part = view:part_id()
-    if not part then
-      return paw.notify("no part here", "warn")
-    end
-    variants[part] = variant_now(part)
-    paw.notify(string.format("stored the chain as variant %s: `\\a` flips", playing_b[part] and "A" or "B"))
-  end,
-  {desc = "Store the chain of the part as the other variant, which `\\a` flips to"}
-)
-map(
-  "<localleader>a",
-  function()
-    local part = view:part_id()
-    local other = part and variants[part]
-    if not other then
-      return paw.notify("no variant stored: `:ab.store` stores this chain as the other one", "warn")
-    end
-    variants[part] = variant_now(part)
-    for id, params in pairs(other.params) do
-      if pcall(api.device_get, id) then
-        for key, value in pairs(params) do
-          api.device_set_param(id, key, value)
-        end
-        api.device_set(id, {bypass = other.bypass[id]})
-      end
-    end
-    playing_b[part] = not playing_b[part] or nil
-    paw.notify("variant " .. (playing_b[part] and "B" or "A") .. " plays")
-  end,
-  "Flip between the two variants of the chain"
-)
+--- A hidden view moves no solo: its group closes.
+local on_hide = view.on_hide
+view.on_hide = function(self: devices.Devices) close_follow_group(); on_hide(self) end
 
 view.chips_of = function(part: integer): {string}
   local out: {string} = {}
   if part and follows[part] then
     out[#out + 1] = "SOLO follows"
   end
-  if part and playing_b[part] then
-    out[#out + 1] = "B"
+  for _, word in ipairs(part and ab.chips(part) or {}) do
+    out[#out + 1] = word
   end
   return out
 end
@@ -1828,6 +1848,41 @@ end
 -- Insert mode keys ---------------------------------------------------------------
 
 local kinds = paw.insert.view_kinds("devices")
+
+--- Ask for the name of the rack `id` on the message line. `Enter` keeps
+--- the name typed, or `first` when none is typed, and `Esc` keeps `first`.
+--- `Backspace` takes back a character, `Ctrl-w` a word and `Ctrl-u` all.
+--- The keys go to a grabber, not to the command line: the command line is
+--- a mode of its own, and leaving insert mode for it would end the insert,
+--- its caret and its one undo step.
+local function ask_rack_name(id: integer, first: string)
+  local typed = ""
+  local function show()
+    paw.notify("Rack name (Enter keeps " .. first .. "): " .. typed)
+  end
+  show()
+  paw.ui.grabber = function(key: string)
+    if key == "<CR>" or key == "<Esc>" then
+      paw.ui.grabber = nil
+      if key == "<CR>" and typed ~= "" then
+        try(function() api.chain_set(owner(), id, {name = typed}) end)
+      end
+      paw.notify("inserted " .. name_of(id))
+      return
+    elseif key == "<BS>" then
+      typed = typed:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
+    elseif key == "<C-w>" then
+      typed = typed:gsub("%S*%s*$", "")
+    elseif key == "<C-u>" then
+      typed = ""
+    elseif key == "<Space>" then
+      typed = typed .. " "
+    elseif not key:match("^<.+>$") then
+      typed = typed .. key
+    end
+    show()
+  end
+end
 
 --- What the key `key` inserts at the caret, as many as the count (for a
 --- split: the count of its branches).
@@ -1844,6 +1899,9 @@ local function press(key: string)
         local name = spec.split == "chain" and ("Rack " .. (#made + 1)) or nil
         local id = add_split(spec.split, caret_place(), {branches = count, name = name})
         inserted(id, true)
+        if name then
+          return ask_rack_name(id, name)
+        end
         paw.notify("inserted " .. name_of(id))
         return
       end
@@ -2019,6 +2077,21 @@ imap(
 )
 imap("<Tab>", function() pick_at(caret_place(), true) end, "Choose a device at the caret from the picker")
 imap(
+  "<C-o>",
+  function()
+    paw.keymap.set_mode("n")
+    paw.keymap.after_next(
+      function()
+        if paw.ui.focused == "devices" and paw.keymap.mode == "n" then
+          local place = view:node()
+          start_insert(place and caret_of(place) or {at = #view:items_of(nil)})
+        end
+      end
+    )
+  end,
+  "One command of normal mode, then insert again before the node of the cursor"
+)
+imap(
   "<C-r>",
   function(ctx: KeyContext)
     local copies = copies_in(paw.keymap.getreg(ctx.char))
@@ -2084,7 +2157,7 @@ imap(
         lines[#lines + 1] = string.format("  %-3s %s", key, spec.desc)
       end
     end
-    lines[#lines + 1] = "  |   a new branch    Tab the picker    <BS> take back"
+    lines[#lines + 1] = "  |   a new branch    Tab the picker    <BS> take back    <C-o> one normal command"
     paw.notify(table.concat(lines, "\n"))
   end,
   "Say what each key adds"

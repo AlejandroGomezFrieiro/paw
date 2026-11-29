@@ -66,7 +66,7 @@ impl Rig {
             .unwrap();
         let mut controller = instance.controller.unwrap();
 
-        let (mut engine, mut handle) = Engine::new(48000.0);
+        let (mut engine, mut handle) = Engine::new(48000.0).unwrap();
         controller.set_waker(handle.waker());
         let part = PartSlot(1);
         let messages = [

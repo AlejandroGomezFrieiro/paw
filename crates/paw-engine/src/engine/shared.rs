@@ -46,6 +46,9 @@ pub struct Shared {
     /// [`Device::resting`]), since the engine was made.
     pub(super) device_runs: AtomicU64,
     pub(super) device_sleeps: AtomicU64,
+    /// Frames measured for loudness (a stereo pair each, through two
+    /// stages of K-weighting) since the engine was made.
+    pub(super) loudness_frames: AtomicU64,
     /// Blocks in which the whole engine rested, since it was made.
     pub(super) engine_rests: AtomicU64,
     /// Groups of parts shared out between threads, since the engine was made.
@@ -60,6 +63,10 @@ pub struct Shared {
     /// The peak of each device slot's output, falling as a part's meter
     /// does. Only the thread that runs the slot's part writes it.
     pub(super) device_peaks: Vec<AtomicF32>,
+    /// The loudness of each device slot's output: the mean power of both
+    /// channels over about the last 3 s. Only the thread that
+    /// runs the slot's part writes it.
+    pub(super) device_loudness: Vec<AtomicF32>,
     /// Nanoseconds each device slot has run since the engine was made.
     /// Only the thread that runs the slot's part writes it.
     pub(super) device_ns: Vec<AtomicU64>,
@@ -91,12 +98,14 @@ impl Shared {
             preview_id: AtomicU32::new(0),
             preview_seconds: AtomicF64::new(0.0),
             device_runs: AtomicU64::new(0),
+            loudness_frames: AtomicU64::new(0),
             device_sleeps: AtomicU64::new(0),
             engine_rests: AtomicU64::new(0),
             shared_groups: AtomicU64::new(0),
             processed: AtomicU64::new(0),
             device_ran: (0..MAX_DEVICES).map(|_| AtomicU64::new(0)).collect(),
             device_peaks: (0..MAX_DEVICES).map(|_| AtomicF32::new(0.0)).collect(),
+            device_loudness: (0..MAX_DEVICES).map(|_| AtomicF32::new(crate::plan::LOUDNESS_FLOOR)).collect(),
             device_ns: (0..MAX_DEVICES).map(|_| AtomicU64::new(0)).collect(),
         }
     }
@@ -108,6 +117,13 @@ impl Shared {
             self.device_runs.load(Relaxed),
             self.device_sleeps.load(Relaxed),
         )
+    }
+
+    /// Frames measured for loudness since the engine was made, a stereo
+    /// pair each: each costs 4 biquads in f64. It stays still while no
+    /// chain is asked to measure ([`crate::plan::PlanMeters::measure_loudness`]).
+    pub fn loudness_frames(&self) -> u64 {
+        self.loudness_frames.load(Relaxed)
     }
 
     /// Blocks in which the whole engine rested since it was made: stopped,
@@ -140,6 +156,12 @@ impl Shared {
     /// of its two channels: falling as a part's meter falls.
     pub fn device_peak(&self, slot: DeviceSlot) -> f32 {
         self.device_peaks.get(slot.index()).map_or(0.0, |p| p.load(Relaxed))
+    }
+
+    /// The loudness of the output of the device in `slot` in LUFS: the
+    /// short-term loudness of EBU R 128, over about the last 3 s.
+    pub fn device_loudness(&self, slot: DeviceSlot) -> f32 {
+        self.device_loudness.get(slot.index()).map_or(0.0, |l| l.load(Relaxed))
     }
 
     /// Nanoseconds the device in `slot` has run since the engine was made:

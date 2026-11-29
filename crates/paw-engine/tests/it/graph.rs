@@ -5,7 +5,7 @@
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
-use paw_engine::plan::{Branch, Node, Split, Splitter, Tree, compile};
+use paw_engine::plan::{Branch, INPUT_TAG, Node, OUTPUT_TAG, Split, Splitter, Tree, compile};
 use paw_engine::{
     Device, DeviceSlot, Engine, EngineHandle, GraphPlan, Io, Msg, ProcessCtx, SchedEntry, Schedule, PartRt, PartSlot,
 };
@@ -61,7 +61,7 @@ struct Rig {
 
 impl Rig {
     fn new(devices: Vec<Box<dyn Device>>) -> Self {
-        let (mut engine, mut handle) = Engine::new(SR);
+        let (mut engine, mut handle) = Engine::new(SR).unwrap();
         send(&mut handle, Msg::InsertPart { slot: PART, part: PartRt::new() });
         for (i, device) in devices.into_iter().enumerate() {
             send(&mut handle, Msg::InsertDevice { slot: DeviceSlot(i as u32), device });
@@ -280,6 +280,51 @@ fn the_engine_measures_each_device_and_branch() {
     assert_eq!(meters.peak(7), Some((0.25, 0.25)), "the branch with the device");
     assert_eq!(meters.peak(8), Some((1.0, 1.0)), "the empty branch");
     assert_eq!(meters.peak(100), Some((1.25, 1.25)), "the split after its merge");
+}
+
+#[test]
+fn the_engine_measures_the_loudness_of_each_node_and_of_the_input_and_output() {
+    let tree = plan(vec![split(Splitter::Layer, vec![branch(7, vec![device(0)])])]);
+    let meters = tree.meters().clone();
+    meters.measure_loudness(true);
+    let mut rig = Rig::new(vec![Box::new(Scale(0.25))]);
+    rig.set(tree);
+    rig.run(3 * 48_000, |frame| {
+        let v = (std::f64::consts::TAU * 997.0 * frame as f64 / SR).sin() as f32;
+        [v, v]
+    });
+    let near = |got: Option<f32>, want: f32, what: &str| {
+        let got = got.unwrap_or(f32::NAN);
+        assert!((got - want).abs() < 0.05, "{what}: {got} LUFS, not about {want}");
+    };
+    let device = rig.engine.shared().device_loudness(DeviceSlot(0));
+    near(meters.loudness(INPUT_TAG), 0.0, "a full-scale sine of 997 Hz on both channels");
+    near(Some(device), -12.04, "a quarter of the level is 12.04 dB quieter");
+    near(meters.loudness(7), -12.04, "the branch after the device");
+    near(meters.loudness(OUTPUT_TAG), -12.04, "the output of the chain");
+}
+
+#[test]
+fn the_engine_measures_loudness_only_while_someone_reads_it() {
+    let tree = plan(vec![split(Splitter::Layer, vec![branch(7, vec![device(0)])])]);
+    let meters = tree.meters().clone();
+    let mut rig = Rig::new(vec![Box::new(Scale(0.25))]);
+    rig.set(tree);
+    let sine = |frame: usize| {
+        let v = (std::f64::consts::TAU * 997.0 * frame as f64 / SR).sin() as f32;
+        [v, v]
+    };
+    rig.run(1024, sine);
+    assert_eq!(rig.engine.shared().loudness_frames(), 0, "no loudness work while nobody reads it");
+    assert_eq!(meters.loudness(OUTPUT_TAG), Some(-70.0), "the output reads silence");
+    meters.measure_loudness(true);
+    rig.run(1024, sine);
+    assert_eq!(rig.engine.shared().loudness_frames(), 5 * 1024, "the input, the split, the branch, the output and the device: 1024 frames each");
+    assert_eq!(meters.loudness_seconds(), 1024.0 / 48_000.0, "the window holds the frames since it started");
+    meters.measure_loudness(false);
+    rig.run(1024, sine);
+    assert_eq!(rig.engine.shared().loudness_frames(), 5 * 1024, "no more work after it stops");
+    assert_eq!(meters.loudness_seconds(), 0.0, "and no seconds of sound behind a loudness that is not measured");
 }
 
 #[test]

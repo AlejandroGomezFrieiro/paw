@@ -11133,7 +11133,15 @@ function paw.api.chain_macro_add(owner, split, name) end
 --- last: `latency`, the latency of the chain in ms; `peaks`, the peak
 --- of the output of each device, split and branch by its id, linear
 --- and falling as a part's meter falls; `time`, the nanoseconds each
---- device has run since the engine was made.
+--- device has run since the engine was made; `loudness`, the
+--- short-term loudness of the output of each device, split and
+--- branch in LUFS (K-weighted, over about the last 3 seconds that
+--- played; -70 is silence); `loudness_in` and
+--- `loudness_out`, the same for what goes into the chain and what
+--- comes out of it; `loudness_seconds`, the seconds of sound behind
+--- them (up to 3, and 3 once a whole window played); `measured`,
+--- whether a watcher watches the part (`meter_watch_set`): the
+--- loudness is measured only then.
 ---@param owner any
 function paw.api.chain_meters(owner) end
 
@@ -11165,6 +11173,15 @@ function paw.api.chain_schema() end
 ---@param key any
 ---@param value any
 function paw.api.chain_set(owner, id, key, value) end
+
+--- Put a new empty split of `kind` at a place as `chain_move` takes
+--- it (the end of the chain when nil), as one undo step. Gives the
+--- split's id.
+---@param owner any
+---@param kind string
+---@param to any
+---@param opts any
+function paw.api.chain_split_add(owner, kind, to, opts) end
 
 --- Let a device take its key from a node of its chain that comes before
 --- it, from `"in"` (the input of the chain), or (nil) from no node of
@@ -12090,6 +12107,28 @@ function paw.api.media_search(dir) end
 ---@param megabytes number?
 ---@param keep number?
 function paw.api.media_store(megabytes, keep) end
+
+--- End the watch of each watcher whose name starts with `prefix`, such
+--- as `devices:2:` for the windows of seat 2, but the watchers named
+--- in `keep`. The kernel ends every watch when another project
+--- opens: say each one again on `project.loaded`.
+---@param prefix string
+---@param keep string[]?
+function paw.api.meter_watch_clear(prefix, keep) end
+
+--- Say which part the watcher `who` watches the costly meters of: the
+--- loudness of its chain and of its devices. nil watches none. The
+--- engine measures a part only while a watcher watches it, so a part
+--- that nothing shows costs nothing. The same call again changes
+--- nothing. `who` is a name of the caller's, such as
+--- `devices:0:3` for a window: one part for each name. The kernel
+--- ends the watch of a part that the project no longer has.
+---@param who string
+---@param part integer?
+function paw.api.meter_watch_set(who, part) end
+
+--- The part that each watcher watches, by the name of the watcher.
+function paw.api.meter_watches() end
 
 --- A MIDI 2.0 clip file (`.midi2`): `{ notes, controls, length,
 --- skipped }`, with times in beats; `skipped` says what the file held
@@ -13167,6 +13206,25 @@ function paw.api.undo_file_write(dir, bytes) end
 
 ---@param id integer
 function paw.api.undo_goto(id) end
+
+--- Close the group `id`: the next edits make steps of their own.
+---@param id integer
+function paw.api.undo_group_close(id) end
+
+--- The edits of this turn join the step of the group `id`, while it is
+--- open and its step is still the current state. A step of another
+--- edit, an undo or a redo closes the group, and then this gives false
+--- and the edits make a step of their own.
+---@param id integer
+function paw.api.undo_group_join(id) end
+
+--- Open a group of undo steps and give its id: the edits of this turn
+--- and of each later turn that joins it (`undo_group_join`) are one
+--- undo step. A tool that edits as the cursor moves uses it. A step of
+--- a turn that is not the group's, an undo or a redo closes the group
+--- at once. One group is open at a time: while one is, this is an
+--- error, and the open group stays.
+function paw.api.undo_group_open() end
 
 --- The edits of this turn join undo state `id`, the current one, and do
 --- not make a step of their own. For example, a snippet changed its choice.

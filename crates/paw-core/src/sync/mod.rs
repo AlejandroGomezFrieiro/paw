@@ -774,6 +774,7 @@ impl<'p> Pass<'p, '_, '_> {
             return;
         }
         let plan = paw_engine::plan::compile(&tree, self.ctx.sample_rate);
+        plan.meters().measure_loudness(self.map.measured.contains(&part.id));
         self.map.meters.insert(part.id, plan.meters().clone());
         self.map.trees.insert(part.id, tree);
         self.ctx.warnings.extend(notes);

@@ -132,6 +132,7 @@ impl Session {
         self.doc.next_id = self.doc.next_id.max(project.max_id() + 1);
         self.doc.project = project;
         self.doc.fit_all_lanes();
+        self.meter_watch_clear("", &[]);
         self.files_there.forget();
         self.doc.undo.checkpoint = self.doc.project.clone();
         if touched.is_none() {

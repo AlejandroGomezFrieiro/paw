@@ -10,7 +10,7 @@ use crate::device::{Io, ProcessCtx};
 use crate::event::{Event, EventBuf};
 use paw_types::EventKind;
 use crate::guard;
-use crate::plan::{Buf, Ev, Filter, Gain, GraphPlan, Op, Part, Ring};
+use crate::plan::{Buf, Ev, Filter, Gain, GraphPlan, LOUDNESS_FLOOR, Op, Part, Ring};
 use crate::slot::DeviceSlot;
 
 use super::MAX_BLOCK;
@@ -90,6 +90,10 @@ struct Run<'p> {
     /// Blocks of devices run and slept through.
     runs: u64,
     sleeps: u64,
+    /// The loudness is measured: someone reads it.
+    loudness: bool,
+    /// Frames measured for loudness, a channel pair each.
+    measured: u64,
 }
 
 impl Work<'_> {
@@ -97,17 +101,18 @@ impl Work<'_> {
     /// letting those at rest sleep through silence and passing over or
     /// silencing those that fail; and its splits, branches and merges.
     pub(super) fn run_plan(&self, t: &mut PartRt, programs: &Programs) {
-        let Block { ref ctx, n, map, meter_fall, .. } = *self.block;
+        let Block { ref ctx, n, map, meter_fall, ref loudness, .. } = *self.block;
         // A part with a time of its own (a subproject's) gives its devices
         // its bars: a copy of the block's context, on the stack.
         let local = t.local.as_deref().map(|l| l.context(ctx, map));
         let ctx = local.as_ref().unwrap_or(ctx);
         let PartRt { buf, events, plan, .. } = t;
-        let GraphPlan { ops, arena, bufs, events: lists, crossovers, allpasses, gains, rings, meters, .. } =
+        let GraphPlan { ops, arena, bufs, events: lists, crossovers, allpasses, gains, rings, meters, windows, .. } =
             &mut **plan;
         let (work, lines) = arena.split_at_mut(*bufs * PAIR);
         let mut b = Bufs { slot: buf, work, n };
-        let mut run = Run { programs, quiet: None, runs: 0, sleeps: 0 };
+        let mut run =
+            Run { programs, quiet: None, runs: 0, sleeps: 0, loudness: meters.measures_loudness(), measured: 0 };
         for op in ops.iter() {
             match *op {
                 Op::Run { device, buf, events: ev } => {
@@ -138,7 +143,22 @@ impl Work<'_> {
                 }
                 Op::Meter { buf, meter } => {
                     let [left, right] = b.one(buf);
-                    meters.store(meter, [peak_of(left), peak_of(right)], meter_fall);
+                    let window = &mut windows[meter as usize];
+                    let reading = if run.loudness {
+                        run.measured += left.len() as u64;
+                        let reading = window.add(left, right, loudness);
+                        if meters.is_output(meter) {
+                            meters.hear(window.seconds(loudness));
+                        }
+                        reading
+                    } else {
+                        window.rest();
+                        if meters.is_output(meter) {
+                            meters.hear(0.0);
+                        }
+                        LOUDNESS_FLOOR
+                    };
+                    meters.store(meter, [peak_of(left), peak_of(right)], meter_fall, reading);
                 }
             }
             // The other operations change what the devices after them hear.
@@ -149,6 +169,9 @@ impl Work<'_> {
         }
         if run.sleeps > 0 {
             self.shared.device_sleeps.fetch_add(run.sleeps, Relaxed);
+        }
+        if run.measured > 0 {
+            self.shared.loudness_frames.fetch_add(run.measured, Relaxed);
         }
     }
 
@@ -189,6 +212,15 @@ impl Work<'_> {
                 run.sleeps += 1;
                 if let Some(peak) = self.shared.device_peaks.get(slot.index()) {
                     peak.store(peak.load(Relaxed) * fall, Relaxed);
+                }
+                if let Some(loudness) = self.shared.device_loudness.get(slot.index()) {
+                    let reading = if run.loudness {
+                        dev.loudness.add_silence(n as u32, &self.block.loudness)
+                    } else {
+                        dev.loudness.rest();
+                        LOUDNESS_FLOOR
+                    };
+                    loudness.store(reading, Relaxed);
                 }
                 return;
             }
@@ -241,6 +273,16 @@ impl Work<'_> {
         if let Some(peak) = self.shared.device_peaks.get(slot.index()) {
             let now = peak_of(left).max(peak_of(right));
             peak.store(now.max(peak.load(Relaxed) * fall), Relaxed);
+        }
+        if let Some(loudness) = self.shared.device_loudness.get(slot.index()) {
+            let reading = if run.loudness {
+                run.measured += left.len() as u64;
+                dev.loudness.add(left, right, &self.block.loudness)
+            } else {
+                dev.loudness.rest();
+                LOUDNESS_FLOOR
+            };
+            loudness.store(reading, Relaxed);
         }
     }
 }

@@ -891,7 +891,7 @@ mod tests {
             ..Default::default()
         };
         let opened = open(&opts).unwrap();
-        let (engine, handle) = Engine::new(f64::from(opened.sample_rate()));
+        let (engine, handle) = Engine::new(f64::from(opened.sample_rate())).unwrap();
         let mut stream = opened.start(engine).unwrap();
         assert!(stream.is_stepped(), "the stream is stepped");
         assert_eq!(stream.info.backend, BackendChoice::Step, "it says that it is the stepped backend");
@@ -909,7 +909,7 @@ mod tests {
     #[test]
     fn a_stream_that_runs_on_its_own_is_not_stepped() {
         let opened = open(&BackendOptions { backend: "null".into(), ..Default::default() }).unwrap();
-        let (engine, _handle) = Engine::new(f64::from(opened.sample_rate()));
+        let (engine, _handle) = Engine::new(f64::from(opened.sample_rate())).unwrap();
         let mut stream = opened.start(engine).unwrap();
         assert!(!stream.is_stepped(), "the null backend has its clock thread");
         assert_eq!(stream.end_of(1), None, "no block to wait for");

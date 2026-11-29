@@ -125,6 +125,8 @@ pub struct Mapper {
     pub(super) trees: HashMap<Id, paw_engine::plan::Tree>,
     /// The meters of the splits and branches of each part's plan.
     pub(super) meters: HashMap<Id, Arc<paw_engine::plan::PlanMeters>>,
+    /// The parts whose chain measures its loudness: someone watches it.
+    pub measured: HashSet<Id>,
 }
 
 /// The part that plays MIDI input as if it were monitored, without the
@@ -186,6 +188,7 @@ impl Mapper {
             local: HashMap::new(),
             trees: HashMap::new(),
             meters: HashMap::new(),
+            measured: HashSet::new(),
         }
     }
 
@@ -193,6 +196,31 @@ impl Mapper {
     /// of `part`, as the engine measured it last.
     pub fn chain_peak(&self, part: Id, node: u64) -> Option<(f32, f32)> {
         self.meters.get(&part)?.peak(node)
+    }
+
+    /// The loudness of the node `node` of the chain of `part` (or of its
+    /// input or output, by the tags of `paw_engine::plan`), as the engine
+    /// measured it last.
+    pub fn chain_loudness(&self, part: Id, node: u64) -> Option<f32> {
+        self.meters.get(&part)?.loudness(node)
+    }
+
+    /// Measure the loudness of the chain of `part` and of its devices, or
+    /// stop. The plans compiled later for it measure as it says.
+    pub fn measure_loudness(&mut self, part: Id, on: bool) {
+        if on {
+            self.measured.insert(part);
+        } else {
+            self.measured.remove(&part);
+        }
+        if let Some(meters) = self.meters.get(&part) {
+            meters.measure_loudness(on);
+        }
+    }
+
+    /// The seconds of sound behind the loudness of the chain of `part`.
+    pub fn chain_loudness_seconds(&self, part: Id) -> f32 {
+        self.meters.get(&part).map_or(0.0, |m| m.loudness_seconds())
     }
 
     /// The latency of the chain of `part`, in frames, as last compiled.

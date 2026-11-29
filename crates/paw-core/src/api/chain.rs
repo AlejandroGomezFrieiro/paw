@@ -94,6 +94,22 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let nodes: Vec<NodeId> = nodes.into_iter().map(node).collect();
             sh.session.borrow_mut().doc.chain_wrap(owner, &nodes, &kind, opts).map(NodeId::get).lua()
         }
+        // Put a new empty split of `kind` at a place as `chain_move` takes
+        // it (the end of the chain when nil), as one undo step. Gives the
+        // split's id.
+        // @param owner types.ChainOwner
+        // @param to? types.ChainPlace
+        // @param opts? types.ChainWrapOptions
+        // @return integer
+        fn chain_split_add(lua, sh, (owner, kind, to, opts) => (LuaValue, String, LuaValue, LuaValue)) {
+            let owner = owner_of(lua, owner)?;
+            let to = match to {
+                LuaValue::Nil => None,
+                to => Some(place(lua, to)?),
+            };
+            let opts: WrapOpts = options(lua, opts)?;
+            sh.session.borrow_mut().doc.chain_split_add(owner, &kind, to.as_ref(), opts).map(NodeId::get).lua()
+        }
         // Take a split away, as one undo step. With `keep` (a branch of it),
         // that branch takes its place and the devices of the others leave the
         // owner; without, its branches go in its place one after the other.
@@ -248,7 +264,15 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // last: `latency`, the latency of the chain in ms; `peaks`, the peak
         // of the output of each device, split and branch by its id, linear
         // and falling as a part's meter falls; `time`, the nanoseconds each
-        // device has run since the engine was made.
+        // device has run since the engine was made; `loudness`, the
+        // short-term loudness of the output of each device, split and
+        // branch in LUFS (K-weighted, over about the last 3 seconds that
+        // played; -70 is silence); `loudness_in` and
+        // `loudness_out`, the same for what goes into the chain and what
+        // comes out of it; `loudness_seconds`, the seconds of sound behind
+        // them (up to 3, and 3 once a whole window played); `measured`,
+        // whether a watcher watches the part (`meter_watch_set`): the
+        // loudness is measured only then.
         // @param owner types.ChainOwner
         // @return types.ChainMeters
         fn chain_meters(lua, sh, owner => LuaValue) {
@@ -256,6 +280,33 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let meters = sh.session.borrow().chain_meters(owner).ok_or_else(|| mlua::Error::runtime(format!("no {owner}")))?;
             to_lua(lua, &meters)
         }
+        // Say which part the watcher `who` watches the costly meters of: the
+        // loudness of its chain and of its devices. nil watches none. The
+        // engine measures a part only while a watcher watches it, so a part
+        // that nothing shows costs nothing. The same call again changes
+        // nothing. `who` is a name of the caller's, such as
+        // `devices:0:3` for a window: one part for each name. The kernel
+        // ends the watch of a part that the project no longer has.
+        // @param who string
+        // @param part? integer
+        // @return nil
+        fn meter_watch_set(_, sh, (who, part) => (String, Option<Id>)) {
+            sh.session.borrow_mut().meter_watch_set(&who, part).lua()
+        }
+        // End the watch of each watcher whose name starts with `prefix`, such
+        // as `devices:2:` for the windows of seat 2, but the watchers named
+        // in `keep`. The kernel ends every watch when another project
+        // opens: say each one again on `project.loaded`.
+        // @param prefix string
+        // @param keep? {string}
+        // @return nil
+        fn meter_watch_clear(_, sh, (prefix, keep) => (String, Option<Vec<String>>)) {
+            sh.session.borrow_mut().meter_watch_clear(&prefix, &keep.unwrap_or_default());
+            Ok(())
+        }
+        // The part that each watcher watches, by the name of the watcher.
+        // @return {string: integer}
+        fn meter_watches(_, sh, () => ()) { Ok(sh.session.borrow().meter_watches().clone()) }
         // The definitions of the linked racks of the project.
         // @return {types.RackDef}
         fn rack_list(lua, sh, () => ()) {

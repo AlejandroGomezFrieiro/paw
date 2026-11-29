@@ -145,6 +145,10 @@ local defaults: {string: Value} = {
   -- show them: the device or split that each inserts at the caret
   -- (paw/views/devices_keys.tl).
   graph_insertkeys = {"c", "e", "s", "g", "l", "d", "r", "u", "m", "R", "L", "B", "M", "S"},
+  -- `\b` and `\a` in the devices view move the part's volume so that the
+  -- bypassed chain or the other variant is as loud as the chain was over
+  -- the last 3 s (paw/views/devices_ab.tl).
+  ab_match = true,
   termcolors = "auto", -- "true" for 24-bit colour, "256", or "auto" to ask the environment
   ascii = false, -- draw with plain ASCII characters only
   braille = true, -- false draws curves with lines, whatever curve_glyphs says

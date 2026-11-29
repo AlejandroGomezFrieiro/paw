@@ -164,6 +164,26 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // not make a step of their own. For example, a snippet changed its choice.
         // @return boolean
         fn undo_join(_, sh, id => u64) { Ok(sh.session.borrow_mut().doc.undo_join(id)) }
+        // Open a group of undo steps and give its id: the edits of this turn
+        // and of each later turn that joins it (`undo_group_join`) are one
+        // undo step. A tool that edits as the cursor moves uses it. A step of
+        // a turn that is not the group's, an undo or a redo closes the group
+        // at once. One group is open at a time: while one is, this is an
+        // error, and the open group stays.
+        // @return integer
+        fn undo_group_open(_, sh, () => ()) { sh.session.borrow_mut().doc.undo_group_open().lua() }
+        // The edits of this turn join the step of the group `id`, while it is
+        // open and its step is still the current state. A step of another
+        // edit, an undo or a redo closes the group, and then this gives false
+        // and the edits make a step of their own.
+        // @return boolean
+        fn undo_group_join(_, sh, id => u64) { Ok(sh.session.borrow_mut().doc.undo_group_join(id)) }
+        // Close the group `id`: the next edits make steps of their own.
+        // @return nil
+        fn undo_group_close(_, sh, id => u64) {
+            sh.session.borrow_mut().doc.undo_group_close(id);
+            Ok(())
+        }
         // @return nil
         fn undo_keys(_, sh, text => String) {
             sh.session.borrow_mut().doc.undo_keys(text);

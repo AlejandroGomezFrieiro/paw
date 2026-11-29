@@ -17,7 +17,7 @@ const BLOCKS: usize = 200;
 /// utility at `gain` dB) into the master. Each part holds one note when
 /// asked, at different keys. Returns the master's left channel.
 fn render(feed_note: bool, host_note: bool, gain: f32) -> Vec<f32> {
-    let (mut engine, mut handle) = Engine::new(SR);
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
     let registry = Registry::with_builtins();
     let make = |name: &str| {
         registry

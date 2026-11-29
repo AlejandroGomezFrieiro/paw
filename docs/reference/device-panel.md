@@ -45,7 +45,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `c` | Cuts the nodes, then opens the picker of devices at their place in insert mode. `cc` on a device chooses a preset, and on a split or a branch it asks for a name. |
 | `>` `<` | Move nodes later or earlier in the signal. `3>>` moves the node three places. At the end of a branch, the node goes out of the split. |
 | `gc` `gcc` `~` | Bypass devices and mute branches. Again, they play. |
-| `=` | Matches the output gain of each device to its input, from what played last. |
+| `=` | Matches the output gain of each device to the loudness of its input (short-term loudness in LUFS) over the last 3 seconds that played. `==` matches the device, and `=ib` each device of the branch. If less than 3 seconds played since the window opened, `=` matches on what played, and the message gives the time, for example `matched the loudness of 1 device over the 1.2 s that played since the window opened`. The message also names each device that `=` left as it was, and why, for example `skipped EQ (no input measured)`. |
 | `gs{kind}` | Wraps nodes in a split. The letter after it names the kind: `r` rack, `l` layer, `b` band, `m` mid/side, `s` left/right, `k` key, `v` velocity, `x` select and `o` outputs. A count before the letter gives the branches, as in `gs3b`. A rack asks for its name. |
 | `ds` | Unwraps the split around the cursor. The branch of the cursor stays, and the other branches go into the register. |
 | `cs{kind}` | Changes the kind of the split, with the letters of `gs`. |
@@ -69,7 +69,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 
 ### Visual mode
 
-`v` selects nodes along the signal, `V` selects whole branches, and `Ctrl-v` selects a block: the same places in several branches. An operator then acts on all the selected nodes, so `Ctrl-v` `jj` `gc` bypasses the device at one place in three branches. The title of the view says what is selected, for example `2 nodes`, `1 branch` or `2 x 3 block`, and the status line says `VISUAL`, `V-LINE` or `V-BLOCK`.
+`v` selects nodes along the signal, `V` selects whole branches, and `Ctrl-v` selects a block: the same places in several branches. An operator then acts on all the selected nodes, so `Ctrl-v` `jj` `gc` bypasses the device at one place in three branches. `J` on two or more branches of one split that `V` selects joins them: the nodes of each go in series in the first branch, and the other branches go. The title of the view says what is selected, for example `2 nodes`, `1 branch` or `2 x 3 block`, and the status line says `VISUAL`, `V-LINE` or `V-BLOCK`.
 
 ### Insert mode
 
@@ -78,12 +78,13 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | Keys | Effect |
 | --- | --- |
 | `c` `e` `s` `g` `l` `d` `r` `u` `m` | Insert a compressor, an EQ, a saturation, a gate, a limiter, a delay, a reverb, a utility and a meter. |
-| `R` `L` `B` `M` `S` | Insert a rack, a layer split, a band split, a mid/side split and a left/right split. The caret goes into its first branch. |
+| `R` `L` `B` `M` `S` | Insert a rack, a layer split, a band split, a mid/side split and a left/right split. The caret goes into its first branch. `R` asks for the name of the rack on the message line: type it and press `Enter`. `Backspace` takes back a character, `Ctrl-w` a word and `Ctrl-u` all of it. `Enter` alone or `Esc` keeps the name that it shows, such as `Rack 1`. |
 | `Tab` | Chooses a device at the caret from the picker. |
 | `\|` | Adds a branch to the split around the caret, and moves the caret into it. |
 | `Ctrl-r` | Inserts the nodes of a register at the caret. |
 | `Backspace` `Ctrl-u` | Take back the node inserted last, and all that the insert added. |
 | Arrows | Move the caret along the branch and across the branches. |
+| `Ctrl-o` | Does one command of normal mode, then starts insert mode again with the caret before the node of the cursor. |
 | `Enter` | Goes to the inspector of the node inserted last. |
 | `K` | Says what each insert key adds. |
 
@@ -96,12 +97,17 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | Keys | Effect |
 | --- | --- |
 | `\s` | Solos the branch under the cursor alone. Again: no solo. |
-| `\S` | The solo follows the cursor across the branches, and the title says `SOLO follows`. Again: the solo stays where it is. |
-| `\b` | Bypasses the whole chain and keeps the state of each device. Again: each device plays as it was. |
-| `:ab.store`, `\a` | `:ab.store` keeps the chain as a second variant, and `\a` flips between the two variants. The title says `B` while the second plays. |
+| `\S` | The solo follows the cursor across the branches, and the title says `SOLO follows`. Again: the solo stays where it is. One `u` takes back `\S` and each move of its solo. |
+| `\b` | Bypasses the effects after the instrument and keeps the state of each one. The instrument stays on, so you hear the instrument alone, and so does an effect before the first instrument, such as one that changes the notes. Again: each effect plays as it was. |
+| `:chain.ab.store`, `\a` | `:chain.ab.store` keeps the chain as a second variant, and `\a` flips between the two variants. The title says `B` while the second plays. |
+| `:chain.ab.clear` | Forgets the second variant. |
 | `s` `M` | Solo and mute the part. |
 
-paw keeps the states of `\b` and the second variant of `\a` only until it quits, and the project does not save them. After `u` takes back a `\b`, the next `\b` bypasses the chain again.
+The project saves the states that `\b` keeps and the second variant of `\a`, in the `meta` of the part. Each `\b`, `\a`, `:chain.ab.store` and `:chain.ab.clear` is one undo step. After `u` takes back a `\b`, the next `\b` bypasses the chain again.
+
+With `paw.opt.ab_match`, which is on by default, `\b` and `\a` move the volume of the part, so that what you hear next is as loud as the chain was over the last 3 seconds. paw measures how loud the sound is as the EBU R 128 standard does: the short-term loudness in LUFS, which weights the frequencies as the ear hears them. The message says by how much the volume moved, for example `bypassed the effects, the instrument plays (level matched, +6.0 dB)`. On a part with more than one instrument, `\b` matches to the last one, and the message names it: `(level matched to Synth, +6.0 dB)`. The next `\b` takes its move back. `\a` matches a variant only after it played once, so play each variant for 3 seconds before you compare them.
+
+paw measures loudness only where you need it, because it costs work while the song plays. A part is measured while a devices window shows it, and while it has a variant that `\a` matches. Two devices windows on two parts measure both parts. Other parts read silence, so play a few seconds after you open the window, before you use `=` or `\b`.
 
 ### Other keys and commands
 

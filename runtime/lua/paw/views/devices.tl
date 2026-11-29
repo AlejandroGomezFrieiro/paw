@@ -143,6 +143,98 @@ function view:part_id(): integer
   return pinned(self) or paw.cursor.part_id()
 end
 
+-- The meters --------------------------------------------------------------------------
+
+--- The start of the names of the meter watchers of the seat `seat`.
+local function watchers_of(seat: integer): string
+  return "devices:" .. seat .. ":"
+end
+
+--- The name of the meter watcher (`api.meter_watch_set`) of the window
+--- `win` of the seat `seat`. The kernel keeps what each one watches: the
+--- view only says it again.
+local function watcher(seat: integer, win: integer): string
+  return watchers_of(seat) .. win
+end
+
+--- A window of this seat may have declared a watch since the last sync
+--- with no devices window: a sync with none on the screen then has work.
+local declared = false
+paw.seats.keep(
+  "devices.declared",
+  function(): boolean return declared end,
+  function(d: boolean) declared = d end,
+  function(): boolean return false end
+)
+
+--- Say to the kernel which part each window of this seat measures: the
+--- part that a window of the view in the current tab shows, and end the
+--- watches of the seat's other windows with one call. The loudness of a chain costs work on the audio
+--- thread, so only the parts that the windows show have it. It runs when
+--- a window shows the view, hides it, closes or shows another buffer, on
+--- a pin, and when the cursor, the window, the tab or the parts change,
+--- in a seat that opens, and in each seat when another project opens.
+local function sync_watches()
+  local seat = paw.seats.current
+  if not paw.layout.find(paw.ui.layout, "devices") then
+    if declared then
+      api.meter_watch_clear(watchers_of(seat))
+      declared = false
+    end
+    return
+  end
+  declared = true
+  local keep: {string} = {}
+  for _, win in ipairs(paw.layout.windows()) do
+    if win.view == "devices" and not win.hidden then
+      local who = watcher(seat, win.id)
+      local part = paw.layout.within(win, function(): integer return view:part_id() end)
+      if part and pcall(api.meter_watch_set, who, part) then
+        keep[#keep + 1] = who
+      end
+    end
+  end
+  api.meter_watch_clear(watchers_of(seat), keep)
+end
+for _, name in ipairs({"cursor.changed", "win.enter", "buf.enter", "tab.enter", "part.added", "part.removed"}) do
+  local event: events.Event<events.Payload> = events.event(name)
+  events.on(event, function() sync_watches() end)
+end
+
+--- The kernel ends every watch when another project opens: each seat
+--- says its windows' parts again, not only the seat whose turn it is.
+local loaded: events.Event<events.Payload> = events.event("project.loaded")
+events.on(
+  loaded,
+  function()
+    for _, seat in ipairs(paw.seats.list()) do
+      if seat == paw.seats.current then
+        sync_watches()
+      else
+        paw.seats.within(seat, sync_watches)
+      end
+    end
+  end
+)
+
+local record WinClosed
+  win: integer
+end
+local win_closed: events.Event<WinClosed> = events.event("win.closed")
+events.on(win_closed, function(e: WinClosed) api.meter_watch_set(watcher(paw.seats.current, e.win), nil) end)
+
+local record SeatEvent
+  seat: integer
+end
+
+--- A new seat starts with a copy of the windows of the instance's seat:
+--- its devices windows measure from the start.
+local seat_opened: events.Event<SeatEvent> = events.event("seat.opened")
+events.on(seat_opened, function(e: SeatEvent) paw.seats.within(e.seat, sync_watches) end)
+
+local seat_closing: events.Event<SeatEvent> = events.event("seat.closing")
+events.on(seat_closing, function(e: SeatEvent) api.meter_watch_clear(watchers_of(e.seat)) end)
+
 function view:part(): types.Part
   local id = self:part_id()
   return id and api.part_get(id) or nil
@@ -179,6 +271,7 @@ end
 --- Pin the window to `part` (an id), or with nil follow the cursor again.
 function view:set_pin(part: integer)
   self.pin, self.cursor, self.scroll = part, nil, 0
+  sync_watches()
   if part then
     paw.notify("the devices view stays on " .. api.part_get(part).name .. "; `:devices.pin` again follows the cursor")
   else
@@ -956,12 +1049,14 @@ end
 
 -- The inspector goes with the graph: it shows when the graph shows, under it.
 function view:on_show()
+  sync_watches()
   if paw.ui.views:get("inspector") then
     paw.layout.reveal("inspector")
   end
 end
 
 function view:on_hide()
+  sync_watches()
   if paw.ui.views:get("inspector") then
     paw.ui.hide("inspector")
   end
