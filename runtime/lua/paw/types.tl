@@ -2580,7 +2580,7 @@ local record types
     errors: {LuaDeviceError}
   end
 
-  -- Files, processes, the kernel (fs_api.rs, io.rs, api.rs) ---------------------
+  -- Files, processes, the kernel (fs_api.rs, io/, api/) ---------------------
 
   enum FileKind
     "file"

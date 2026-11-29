@@ -2,7 +2,7 @@
 -- calling into the kernel: events as they happen, and the state a graphical
 -- frontend draws, pushed when it changes instead of asked for thirty times
 -- a second. docs/reference/protocol.md describes the whole protocol; the transport
--- (the socket, TCP, the token) is in crates/paw-core/src/rpc.rs.
+-- (the socket, TCP, the token) is in crates/paw-core/src/rpc/server.rs.
 --
 --   subscribe "transport.*" "project.saved"   -- events are pushed as they happen
 --   unsubscribe                               -- all of them, or the ones named

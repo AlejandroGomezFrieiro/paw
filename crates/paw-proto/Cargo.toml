@@ -6,17 +6,25 @@ license.workspace = true
 rust-version.workspace = true
 description = "The client's side of the kernel's control protocol, TLS included."
 
+[features]
+# The connection to a kernel (`Connection`), with its sockets, its TLS and
+# its runtime thread. Without it the crate keeps only what needs no
+# socket: the folders (`dirs`), the monitor's frames and the names of the
+# protocol, for a kernel built for the web.
+default = ["net"]
+net = ["dep:tokio", "dep:tokio-rustls", "dep:rustls", "dep:ring", "dep:hex"]
+
 [dependencies]
 anyhow.workspace = true
 serde_json.workspace = true
-rustls.workspace = true
+rustls = { workspace = true, optional = true }
 # The connection's I/O, on one runtime thread for the process.
-tokio = { workspace = true, features = ["rt", "net", "io-util", "time"] }
-tokio-rustls.workspace = true
+tokio = { workspace = true, features = ["rt", "net", "io-util", "time"], optional = true }
+tokio-rustls = { workspace = true, optional = true }
 base64 = "0.22"
-hex.workspace = true
+hex = { workspace = true, optional = true }
 # SHA-256 for proofs and fingerprints, at the version rustls links.
-ring = "0.17"
+ring = { version = "0.17", optional = true }
 
 [dev-dependencies]
 insta.workspace = true

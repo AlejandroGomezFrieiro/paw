@@ -1,23 +1,5 @@
-//! The control socket: other processes, on this machine or another, call
-//! into a running kernel and hear from it, one JSON object per line.
-//!
-//! Request: `{"id": 1, "method": "eval", "params": ["return paw.transport.position"]}`
-//! Reply: `{"id": 1, "result": 3.5}` or `{"id": 1, "error": "..."}`
-//! Pushed: `{"event": "transport.play", "payload": {"position": 0}}`
-//!
-//! A connection only hears what it asked for (`subscribe`, `frontend.watch`,
-//! `ui.attach`: see docs/reference/protocol.md). Replies and events go out through one
-//! queue per connection, in the order they were made.
-//!
-//! Two ways in: a Unix socket, which whoever may open the file may use, and
-//! TCP, inside TLS (see `crate::tls`), where a connection first has to show
-//! that it knows the token without sending it (`hello`). TCP in the clear
-//! is only there when asked for, for a network you trust.
-//!
-//! Every connection is two tasks on the kernel's I/O runtime (see
-//! `crate::io_runtime`): one reads requests and hands them to the kernel's
-//! channel, the other writes what the kernel queued. The kernel's Lua loop
-//! never waits on them.
+//! The server of the control socket: the Unix socket, the TCP port with
+//! its TLS, and the tasks of each connection.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -27,16 +9,17 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, bail};
-pub(crate) use paw_proto::dirs::Dirs;
+use paw_proto::dirs::Dirs;
 pub use paw_proto::tls::known_file;
 pub use paw_proto::{Connection, Wire};
-pub(crate) use paw_proto::{ClientId, VERSION, proof, sha256};
+use paw_proto::{proof, sha256};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream, UnixListener};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{mpsc, watch};
 use tokio::time::timeout;
 
+use super::{ClientId, VERSION};
 use crate::kernel::{KernelMsg, KernelSender};
 
 /// How much may wait to be written to one connection. One that does not
@@ -62,9 +45,6 @@ const PLAIN_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
 /// What a client that does not speak TLS is told by a port that only does.
 const TLS_ONLY: &str = "this instance takes network connections in TLS only (protocol 3): \
     connect with a paw as new as it, or start the instance with --no-tls";
-
-/// Where the kernel puts its answer to one call.
-pub(crate) type Reply = oneshot::Sender<Result<Value, String>>;
 
 /// One connection's way out.
 struct Out {
@@ -455,7 +435,7 @@ async fn requests(
         } else if !trusted {
             Err("say `hello` with the proof of the token first".to_string())
         } else {
-            let (reply, result) = oneshot::channel();
+            let (reply, result) = tokio::sync::oneshot::channel();
             let sent = kernel.send(KernelMsg::Rpc {
                 client: id,
                 method,
