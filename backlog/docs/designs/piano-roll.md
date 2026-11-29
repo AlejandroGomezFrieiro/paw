@@ -610,7 +610,37 @@ The key column is 5 cells: the name of each row, `▸` on the cursor row,
 
 ### 7.4 Golden screens at 80 by 24
 
-`open-80`: `Enter` on the clip "verse" in the arrange view. Every note
+Before, today: `Enter` on the clip "verse" at 80 by 24 (capture 2,
+the same as in The roll today).
+
+```text
+ Song 1.1           │1 ▏ ▏ ▏ 2 ▏ ▏ ▏ 3 ▏ ▏ ▏ 4 ▏ ▏ ▏▕5 ▏ ▏ ▏ 6 ▏ ▏ ▏ 7 ▏ ▏ ▏ 8 ▏
+ 1 █ Keys  0.0 MSRI │▏verse ▁▃▃▃▃▃▃▃▃▆▆▆▆▆▆▆▆████████▏verse 2        ▏       ▏
+ 2 ▌ Bass  0.0 MSRI │▏low                            ▏       ▏       ▏       ▏
+ 3 ▌ Empty 0.0 MSRI │▏blank  ▏       ▏       ▏       ▏       ▏       ▏       ▏
+       o new part   │
+                    │
+   ▌ Master         │
+   ▌   ▀▀▀▀▀▀▀▀ 0.0 │
+▌  verse  Keys  C3  1.1.00
+C
+     ▼       ▏       ▏       ▏       2       ▏       ▏       ▏       3       ▏
+▁▁▁▁▁▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+    •▏E3                             ▏E3                             ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+C3  •▏C3                             ▏C3                             ▏C3
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏A2                             ▏A2
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+ NORMAL·pianoroll  ■ 1.1.00 │ 120 bpm 4/4                            ● untitled
+ Enter note · i draw notes · x delete · + up · ? keys          :help piano-roll
+```
+
+After, `open-80`: `Enter` on the clip "verse" in the arrange view. Every note
 shows. The two gaps hold 3 and 11 empty rows. The next clip of the lane,
 "verse 2", shows after the clip edge `]` in the faint color (`▓`).
 
@@ -673,7 +703,52 @@ vel  │▄ ▂ ▂       ▁   ▁               ▂   ▁           ▂   ▁ 
 
 ### 7.5 Golden screens at 120 by 40
 
-`open-120`: the same `Enter`. The fit opens the range of the melody and
+Before, today: the roll alone at 120 by 40 (capture 3).
+
+```text
+▌  verse  Keys  C3  1.1.00                                                                 grid 1/16  len 1/16  vel 100
+  Parts   Grid 1/16 ▾   Snap   Note 1/16 ▾   Quantize   Step   List   Suggest   -   +
+C
+        ▼       ▏       ▏       ▏       2       ▏       ▏       ▏       3       ▏       ▏       ▏       4       ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+       •▏G3                             ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+▁▁▁▁▁▁▁▁▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+       •▏E3                             ▏E3                             ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏D3
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+C3     •▏C3                             ▏C3                             ▏C3                             ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏B2
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏A2                             ▏A2                             ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏G2
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+▁▁▁▁▁▁▁▁▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏F2                             ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+▁C2▁▁▁▁•╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+▁▁▁▁▁▁▁▁▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+        ▂75                             ▏                               ▏                               ▏
+        █   ▆   ▇               ▄       ▄               ▂       ▁       ▇       ▄       ▃               ▆       ▄
+        █   █   █               █       █         ▄     █       █       █       █       █               █       █
+        █   █   █               █       █         █     █       █       █       █       █               █       █
+ vel ▾  █   █   █               █       █         █     █       █       █       █       █               █       █
+ NORMAL·pianoroll  ■ 1.1.00 │ 0:00.0 │ 120 bpm 4/4 │ grid 1/16                     ● untitled │ null 48k 512 │ cpu ▁ 0%
+ Enter note · i draw notes · x delete · + up · <A-l> longer · w next note · ? keys                     :help piano-roll
+```
+
+After, `open-120`: the same `Enter`. The fit opens the range of the melody and
 of the chords, and folds three gaps. The lanes are velocity and
 modulation (the lanes that the clip uses, question Q5).
 
@@ -760,32 +835,54 @@ that `x` still deletes).
 
 ### 8.2 The pitch rows, normal mode
 
-No change: `h j k l w b e 0 ^ $ gg G W B ( ) ]c [c ]n [n *`, the
-objects, the operators, `+ -` `Ctrl-a` `Ctrl-x` (pitch), `[ ]`
-(velocity by 10), `Alt-h` `Alt-l` (length), `H L` (move), `i a I`, `x`,
-`p P`, `E`, `K`, `gh`, `ga` `gE` `gn` `gN`, `z+ z- z=`.
+The keys below stay as they are today. Only their time rules change
+(the time grid in song ticks). The other motions of today (`W` `B` `(` `)`
+`0` `^` `$` `gg` `G`) stay too, as `docs/reference/piano-roll.md` gives them.
+
+| Key | Action | Mode |
+| --- | --- | --- |
+| `h` `l` | One grid line earlier, later | normal, visual |
+| `j` `k` | One pitch row down, up | normal, visual |
+| `w` `b` `e` | The next note start, the start before, the note end | normal, visual |
+| `]c` `[c` | The next and previous chord, at its exact start | normal, visual |
+| `]n` `[n` | The next and previous note of the same pitch | normal, visual |
+| `in` `ic` `ip` `iv` `i=` `ib` `ir` `ie` | Objects: note, chord, phrase, voice, same pitch, bar, region of the song, every note of the clip | operator pending, visual |
+| `d` `y` `c` `>` `<` `=` | Operators: delete, copy, change, later, earlier, onto the grid | normal, visual |
+| `+` `-` `Ctrl-a` `Ctrl-x` | The pitch up, down by one semitone | normal, visual |
+| `]` `[` | The velocity up, down by 10 | normal, visual |
+| `Alt-l` `Alt-h` | The note longer, shorter by one grid step | normal, visual |
+| `L` `H` | Move the note later, earlier by one grid step | normal, visual |
+| `i` | The pencil at the cursor (insert mode) | normal |
+| `I` | Step input from a MIDI keyboard | normal |
+| `x` | Delete the note at the cursor | normal |
+| `p` `P` | Paste after, at the cursor | normal |
+| `E` | The event list of the clip | normal |
+| `K` | Describe the note at the cursor | normal |
+| `gh` | Hear the note at the cursor | normal |
+| `ga` `gE` `gn` `gN` | Make the clip of the note under the cursor (another part) the active clip; edit it too; the next and previous edited clip | normal |
+| `z+` `z-` `z=` | The rows taller, shorter, back to one row a key | normal |
 
 New or changed:
 
-| Keys | Meaning | Why |
-| --- | --- | --- |
-| `]t` `[t` | The next and the previous take of the lane | The key rule names `]t` for takes (P8) |
-| `Tab` `S-Tab` | The next and the previous part shown becomes the edited part (today's `]t`) | It already does this |
-| `<C-w>j` `<C-w>k` | Focus the lane below, the pitch rows above | Neovim windows |
-| `gC` | Focus the lane of the controller under the cursor, or add it | P6: no new window |
-| `gX` | Focus the note lane `pitch` of the note under the cursor | P6 |
-| `zx` | Fit time and pitch to the range again | P2, P4 |
-| `zM` `zR` `za` `zK` | Fold every empty row; open all; open or fold at the cursor; the rows of the scale | P2 |
-| `<C-^>` | Return to the view before (the arrange view) | Opens in place (Q1) |
-| `\m` | The look of the stack: notes, notes and played, played | ADR 0022 |
-| `\l` | The lane picker: add, remove, order the lanes | P5 |
-| `\t` | Show a take as ghosts (a picker of takes); `\t` again hides it | ADR 0026 |
-| `\c` | In visual mode, comp the range to the take under the cursor. In normal mode, the bar at the cursor | ADR 0026 |
-| `\L` | The range: the clip, or the whole lane | Other clips of the part |
-| `\w` | Type lyrics from the note at the cursor on | Q4 |
-| `\v` | Show the subject with another editor of its clip kind | A second editor |
-| `\s` | On a derived take, go to its source | Derived takes |
-| `\T` | Show or hide the toolbar | P13 |
+| Key | Action | Mode | Why |
+| --- | --- | --- | --- |
+| `]t` `[t` | The next and the previous take of the lane | normal | The key rule names `]t` for takes (P8) |
+| `Tab` `S-Tab` | The next and the previous part shown becomes the edited part (today's `]t`) | normal | It already does this |
+| `<C-w>j` `<C-w>k` | Focus the lane below, the pitch rows above | normal, any focus | Neovim windows |
+| `gC` | Focus the lane of the controller under the cursor, or add it | normal | P6: no new window |
+| `gX` | Focus the note lane `pitch` of the note under the cursor | normal | P6 |
+| `zx` | Fit time and pitch to the range again | normal | P2, P4 |
+| `zM` `zR` `za` `zK` | Fold every empty row; open all; open or fold at the cursor; the rows of the scale | normal | P2 |
+| `<C-^>` | Return to the view before (the arrange view) | normal | Opens in place (Q1) |
+| `\m` | The look of the stack: notes, notes and played, played | normal | ADR 0022 |
+| `\l` | The lane picker: add, remove, order the lanes | normal | P5 |
+| `\t` | Show a take as ghosts (a picker of takes); `\t` again hides it | normal | ADR 0026 |
+| `\c` | In visual mode, comp the range to the take under the cursor. In normal mode, the bar at the cursor | visual, normal | ADR 0026 |
+| `\L` | The range: the clip, or the whole lane | normal | Other clips of the part |
+| `\w` | Type lyrics from the note at the cursor on | normal | Q4 |
+| `\v` | Show the subject with another editor of its clip kind | normal | A second editor |
+| `\s` | On a derived take, go to its source | normal | Derived takes |
+| `\T` | Show or hide the toolbar | normal | P13 |
 
 ### 8.3 A lane in focus
 
@@ -1430,7 +1527,36 @@ vel  │▃   ▁                           ▁                       ▄       
 | A lane of a controller that the clip does not use | An empty lane with its name | "no CC 74 in this clip: i draws, o adds a point" |
 | 10 000 notes or more | As usual | Nothing; the speed limits below hold |
 
-`empty-80`: `Enter` on the clip "blank". The fit gives 2 bars (a clip of
+Before, today: the clip "blank" (capture 17).
+
+```text
+▌  blank  Empty  C4  1.1.00
+  Parts   Grid 1/16 ▾   Snap   Note 1/16 ▾   Quantize   Step   List   Suggest
+C
+     ▼       ▏       ▏       ▏       2       ▏       ▏       ▏       3       ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+▁▁▁▁▁▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+C4   ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+    •╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+     ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+▁▁▁▁▁▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏ ▏
+
+
+ mod…
+ NORMAL·pianoroll  ■ 1.1.00 │ 120 bpm 4/4                            ● untitled
+editing verse
+```
+
+After, `empty-80`: `Enter` on the clip "blank". The fit gives 2 bars (a clip of
 one bar and one bar after it), and the rows of E3 to G4.
 
 ```text
