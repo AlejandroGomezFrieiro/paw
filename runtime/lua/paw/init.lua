@@ -245,6 +245,7 @@ function K.startup()
   end
   paw.editor = require("paw.editor")
   require("paw.views.pianoroll_lanes")
+  require("paw.views.pianoroll_note")
   paw.address = require("paw.address")
   paw.diagnostic = require("paw.diagnostic")
   paw.annotation = require("paw.annotation")

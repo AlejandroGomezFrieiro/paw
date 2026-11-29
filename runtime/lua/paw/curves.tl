@@ -12,7 +12,10 @@
 --   paw://clip/7/control/cc/74                 a MIDI clip's controller moves;
 --   paw://clip/7/control/bend                  `bend` and `pressure` too, and
 --   paw://clip/7/control/pressure#key=60       one note's own (per-note
---                                              expression) with `#key=`
+--                                              expression) with `#key=`,
+--   paw://clip/7/control/bend#key=60&from=2&to=3  in cents, and only from
+--                                              beat 2 up to 3 of the clip:
+--                                              the moves of one note
 --   paw://tempo                                the tempo map
 --
 --   local c = paw.curves.target("paw://lane/9")
@@ -33,6 +36,8 @@
 local api = require("paw.api")
 local util = require("paw.util")
 local registry = require("paw.registry")
+local timegrid = require("paw.timegrid")
+local note_data = require("paw.note_data")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type LanesModule = require("paw.lanes")
@@ -249,8 +254,12 @@ local function control_target(parts: Parts, uri: string): Target, string
   if kind == "cc" and not number then
     return nil, "a controller needs its number: paw://clip/" .. parts.clip .. "/control/cc/74"
   end
-  local key = parts.fragment and tonumber(parts.fragment:match("^key=(%d+)$")) as integer
+  local fragment = parts.fragment or ""
+  local key = tonumber(fragment:match("^key=(%d+)")) as integer
+  local from = key and tonumber(fragment:match("&from=([-%d.]+)"))
+  local to = key and tonumber(fragment:match("&to=([-%d.]+)"))
   local bend = kind == "bend"
+  local cents = bend and key ~= nil
   local t: Target = {
     uri = uri,
     kind = "control",
@@ -262,8 +271,8 @@ local function control_target(parts: Parts, uri: string): Target, string
     max = 1,
     lo = bend and -1 or 0,
     hi = 1,
-    step = bend and 1 / 64 or 1 / 127,
-    scale = bend and 100 or 127,
+    step = cents and 10 / (note_data.BEND_RANGE * 100) or bend and 1 / 64 or 1 / 127,
+    scale = cents and note_data.BEND_RANGE * 100 or bend and 100 or 127,
   }
   t.name = function(): string
     local what = bend and "Pitch wheel"
@@ -272,13 +281,20 @@ local function control_target(parts: Parts, uri: string): Target, string
     return what .. (key and " of " .. paw.music.name(key) or "") .. " · " .. api.clip_get(parts.clip).name
   end
   t.format = function(v: number): string
+    if key then
+      return note_data.format(kind, v)
+    end
     if bend then
       return string.format("%+d%%", math.floor(v * 100 + 0.5 * (v < 0 and -1 or 1)))
     end
     return tostring(math.floor(v * 127 + 0.5))
   end
   local function mine(c: types.Control): boolean
-    return c.type == kind and (kind ~= "cc" or c.number == number) and c.key == key
+    return c.type == kind
+      and (kind ~= "cc" or c.number == number)
+      and c.key == key
+      and (not from or c.start >= from - 1e-9)
+      and (not to or c.start < to - 1e-9)
   end
   t.points = function(): {Point}
     local start = api.clip_get(parts.clip).start
@@ -290,6 +306,14 @@ local function control_target(parts: Parts, uri: string): Target, string
     end
     return out
   end
+  if cents then
+    local most = 100
+    for _, q in ipairs(t.points()) do
+      most = math.max(most, math.abs(note_data.cents(q.value)))
+    end
+    t.hi = math.ceil(most / 100) * 100 / (note_data.BEND_RANGE * 100)
+    t.lo = -t.hi
+  end
   t.write = function(points: {Point})
     local start = api.clip_get(parts.clip).start
     local list: {types.Control} = {}
@@ -299,8 +323,15 @@ local function control_target(parts: Parts, uri: string): Target, string
       end
     end
     for _, q in ipairs(points) do
+      local at = q.beat - start
+      if from then
+        at = math.max(from, at)
+      end
+      if to then
+        at = math.min(at, to - 1 / timegrid.TPQ)
+      end
       list[#list + 1] = {
-        start = q.beat - start,
+        start = at,
         type = kind,
         number = kind == "cc" and number or nil,
         key = key,

@@ -1479,7 +1479,6 @@ map(
   "curve.open lane",
   { view = "pianoroll", desc = "Focus the lane of the controller under the cursor, or add it" }
 )
-map("gX", "curve.open note", { view = "pianoroll", desc = "Edit the note's own expression as a curve" })
 
 -- The keys the curve editor had before the rule (`paw.opt.keys = "classic"`).
 local function classic(lhs, rhs, desc, opts)

@@ -27,6 +27,7 @@ local registry = require("paw.registry")
 local music = require("paw.music")
 local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
+local note_data = require("paw.note_data")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -216,7 +217,7 @@ local strum_dir = options.define("strum_dir", "up", {values = {"up", "down", "up
 
 local EPS = 1e-9
 -- How far a note's own bend reaches each way (MIDI 2.0's default, the engine's NOTE_BEND_RANGE).
-local BEND_RANGE = 48
+local BEND_RANGE = note_data.BEND_RANGE
 -- The finest step of a bend's ramp, in beats, and the most steps it takes.
 local RAMP_STEP, RAMP_STEPS = 1 / 32, 32
 
@@ -1863,31 +1864,12 @@ local function write(): string
     -- Through the part's handle: the pitches drawn are those the clip
     -- plays, and the handle stores them back without its transpose.
     e.clip:edit_notes({set = e.set as {objects.NoteChangeInput}, remove = e.remove, add = e.add as {objects.NoteInput}})
-    -- A note's own controllers go with it; a bend drawn replaces its bend.
+    -- The kernel moves a note's own controllers with it; a bend drawn
+    -- replaces its bend.
     local moved = false
     local controls = controls_of(e.clip)
     for _, n in ipairs(e.moves) do
-      local s = n.source
-      local shift = s and (n.start - s.start) or 0
       local new_start, new_finish = n.start - e.portion.start, n.start + n.length - e.portion.start
-      local old_start = s and s.start - e.portion.start
-      local old_finish = s and s.start + s.length - e.portion.start
-      if s and (shift ~= 0 or s.pitch ~= n.pitch or n.length <= EPS) then
-        local kept: {types.Control} = {}
-        for _, c in ipairs(controls) do
-          if c.key == s.pitch and c.start >= old_start - EPS and c.start < old_finish - EPS then
-            -- An erased note's own moves go with it.
-            if n.length > EPS then
-              c.key, c.start = n.pitch, c.start + shift
-              kept[#kept + 1] = c
-            end
-            moved = true
-          else
-            kept[#kept + 1] = c
-          end
-        end
-        controls = kept
-      end
       if n.bent then
         local kept: {types.Control} = {}
         for _, c in ipairs(controls) do

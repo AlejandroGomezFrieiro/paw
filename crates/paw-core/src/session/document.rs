@@ -34,6 +34,7 @@ use crate::sync::ModelEvent;
 // A method that also reads a file, asks a plugin or tells the engine stays
 // on Session, in the file of the same name one folder up, and calls these.
 mod automation;
+mod carry;
 mod clips;
 mod devices;
 mod chain;
