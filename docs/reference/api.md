@@ -310,6 +310,14 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.axis.cell(x)`: The cell that a place `x` (in fractions of a cell) is in: the rule of rounding of each axis. Roles that place beats in cells use it too.
 - `paw.axis.new(scroll, zoom, spans)`: A new axis: `scroll` the beat at the left edge, `zoom` the cells a beat, `spans` the time folds in order of their beats (optional).
 
+## Module paw.bakes
+
+- `paw.bakes.key(job)`: The key of a bake's job, as 64 hexadecimal digits. The same job always has the same key, so a result kept with the key of its job is up to date while the key of the job is the same.
+- `paw.bakes.line(bake)`: One line of `:bakes`: the state, what the bake makes, and why. A bake whose kept result was made from other bytes of its file says so.
+- `paw.bakes.list()`: Each bake that paw makes or keeps: what it makes, its state, why it is wanted, how far it is and the key of its job. The ones at work first.
+- `paw.bakes.retry()`: Make again the bakes that failed. Returns how many failed.
+- `paw.bakes.run()`: Let the bakes that wait for the first edit start now. Returns how many waited.
+
 ## Module paw.bounce
 
 - `paw.bounce.describe(clip)`: What `K` says of a clip that a bounce muted: the part that plays it now. Nil for another clip.
@@ -2745,6 +2753,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.audio_use(opts)`: Open other devices, and remember them for the next run.
 - `paw.api.audio_watch(opts)`: With `{ auto = false }`, paw does not open again a device that returns by itself. `period` is the interval between checks, in milliseconds.
 - `paw.api.automation_hold(part, target, device, param, on)`: A control is held (a fader under the pointer) or let go: in touch mode it writes automation for as long as it is held. The control is named as a lane's target is.
+- `paw.api.bake_key(job)`: The key of a bake's job, `{ op, version, params, inputs, output }`, as 64 hexadecimal digits: the same job always has the same key.
+- `paw.api.bakes_list()`: --- bakes --- Each bake that paw makes or keeps: what it makes, its state (`running`, `waiting`, `held`, `failed`, `ready`), why it is wanted (`playing`, `visible`, `export`, `background`), how far it is, why it failed, and the key of its job. The ones at work come first.
+- `paw.api.bakes_retry()`: Forget the bakes that failed, so that paw makes them again. Returns how many failed.
+- `paw.api.bakes_run()`: Let the bakes that wait for the first edit start now. Returns how many waited.
 - `paw.api.base64_decode(text)`: The bytes of base64 text, either alphabet, with or without its padding; spaces and line ends are left out. Nil and the reason when it is not base64.
 - `paw.api.base64_encode(data, opts)`: Base64 of bytes. `opts.url` uses the URL alphabet (`-_`), and `opts.pad = false` leaves out the `=` at the end.
 - `paw.api.block_beat(path, beat)`: The beat of the place of the last block of `path` (a `block_path`) at the song's beat `beat`: the inverse of `block_song_beat`.
@@ -2849,7 +2861,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.engine_set_sleep(sleep)`: With true, devices at rest sleep through silence: a reverb after its tail, a synth with no note that sounds. When the song is stopped and nothing sounds, the whole engine rests. The sound is the same with false. `engine_get().device_sleeps` counts the blocks that devices slept through, and `engine_get().engine_rests` the blocks that the engine rested.
 - `paw.api.engine_set_threads(threads)`: The number of threads that process parts, with the audio thread. 0 lets paw select the number. `engine_get().threads` gives the number in use.
 - `paw.api.env()`
-- `paw.api.events_take()`: The change events of the edits pushed until now (`flush`), taken out of the queue.
+- `paw.api.events_deliver(func)`: Call `func`, which delivers events to their handlers (`events_take` until none is left), and mark its start and its end: what the handlers change as a project opens is part of the opening, and starts no bake. A bug in `func` is not one of this function: it goes on as it would without it. Only the runtime calls it; an extension calls `paw.flush`.
+- `paw.api.events_take()`: The change events of the edits pushed until now (`flush`), taken out of the queue. Only the runtime calls it, inside `events_deliver`; an extension calls `paw.flush`.
 - `paw.api.flush()`: Push the edits made until now to the engine: automation that is held is written, and files are read ahead of the playhead. The kernel does this at the end of each turn; `paw.flush` does it at once.
 - `paw.api.fs_copy(from, to)`: Copy a file, or a directory with all it holds, to where there is nothing.
 - `paw.api.fs_create(path)`: Make an empty file where there is none.

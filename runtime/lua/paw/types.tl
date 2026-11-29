@@ -707,6 +707,7 @@ local record types
     preview: boolean
     source: string
     source_tempo: number
+    stale: boolean
     --- Changes whenever the notes do (`model::Notes::stamp`).
     stamp: integer
     start: number
@@ -2069,6 +2070,131 @@ local record types
     missing: {string}
     dir: string
   end
+
+  -- Bakes (bake/, session/stretching.rs) ----------------------------------------
+
+  --- Where a bake is: being made, waiting for its moment or for room,
+  --- held until the first edit, failed, or made.
+  enum BakeState
+    "running"
+    "waiting"
+    "held"
+    "failed"
+    "ready"
+  end
+
+  --- Why a bake is wanted, most first: the song plays it next, a window
+  --- shows it, a render waits for it, or the rest of the project.
+  enum BakeWhy
+    "playing"
+    "visible"
+    "export"
+    "background"
+  end
+
+  --- One bake of `bakes_list` (`BakeRow`, session/stretching.rs).
+  --- `progress` is 0 to 1, `error` says why it failed, and `key` is the
+  --- key of its job (`bake_key`), nil until paw has read its file.
+  --- `kept` is true when the result was found in the bake cache, and
+  --- `stale` when the kept result was made from other bytes of its file.
+  record Bake
+    what: string
+    state: BakeState
+    why: BakeWhy
+    progress: number
+    error: string
+    key: string
+    kept: boolean
+    stale: boolean
+  end
+
+  --- A whole file as the input of a bake, by the hash of its bytes.
+  record FileInput where self.source ~= nil
+    source: string
+  end
+
+  --- A range of frames of one stream of a file as the input of a bake.
+  record RangeInput where self.hash ~= nil
+    hash: string
+    stream: integer
+    from: integer
+    to: integer
+    reverse: boolean
+  end
+
+  --- What another bake made as the input of a bake, by the key of its job.
+  record ChainedInput where self.key ~= nil
+    key: string
+  end
+
+  --- One input of a bake's job (`bake::Input`). Teal lets a `where` name
+  --- one field only, so the kernel refuses an input with the fields of two
+  --- kinds.
+  type BakeInput = FileInput | RangeInput | ChainedInput
+
+  --- What a bake makes (`bake::Stream`).
+  enum BakeStream
+    "sound"
+    "picture"
+    "data"
+  end
+
+  --- What a bake makes (`bake::Output`): its stream, with its frames a
+  --- second, or the form of its data.
+  record BakeOutput
+    stream: BakeStream
+    rate: integer
+    format: string
+  end
+
+  --- The values of a stretch or of an edit list (`bake::StretchParams`).
+  --- The floats are kept as their bits: `warp` as `Warp::bits` gives it,
+  --- and `pitch` as the bits of the shift in semitones.
+  record StretchParams
+    warp: {integer}
+    pitch: integer
+    mode: StretchMode
+    formants: boolean
+    edits: {AudioEdit}
+  end
+
+  --- The values of a waveform overview (`bake::PeaksParams`): the frames
+  --- of each point.
+  record PeaksParams
+    block: integer
+  end
+
+  --- A job that stretches, warps or shifts a sound, after its edit list.
+  record StretchJob where self.op == "stretch"
+    op: string
+    version: integer
+    params: StretchParams
+    inputs: {BakeInput}
+    output: BakeOutput
+  end
+
+  --- A job that applies the edit list of a sound, with no stretch.
+  record EditJob where self.op == "edit"
+    op: string
+    version: integer
+    params: StretchParams
+    inputs: {BakeInput}
+    output: BakeOutput
+  end
+
+  --- A job that makes the waveform overview of a sound.
+  record PeaksJob where self.op == "peaks"
+    op: string
+    version: integer
+    params: PeaksParams
+    inputs: {BakeInput}
+    output: BakeOutput
+  end
+
+  --- All that a bake needs (`bake::BakeJob`), and nothing else: its key
+  --- (`bake_key`) is a hash of it. `op` names the operation, and `params`
+  --- has the values of that operation.
+  type BakeJob = StretchJob | EditJob | PeaksJob
 
   --- `{ min, max }` of a stretch of an audio clip, or `{ min, max, rms }`
   --- of a sound file's (`media_peaks`).

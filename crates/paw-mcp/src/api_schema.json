@@ -250,6 +250,12 @@
           "null"
         ]
       },
+      "stale": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
       "stamp": {
         "description": "Changes whenever the notes do (`model::Notes::stamp`).",
         "format": "uint64",

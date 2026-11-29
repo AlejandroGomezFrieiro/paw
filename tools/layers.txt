@@ -162,6 +162,7 @@ paw.lsp.*
 paw.shada
 paw.profile
 paw.external
+paw.bakes
 paw.learn
 paw.lang
 paw.luadev

@@ -38,6 +38,9 @@ paw.autosave = {}
 ---@class paw.axis
 paw.axis = {}
 
+---@class paw.bakes
+paw.bakes = {}
+
 ---@class paw.bounce
 paw.bounce = {}
 
@@ -1360,6 +1363,28 @@ function paw.axis.cell(x) end
 ---@param zoom any
 ---@param spans any
 function paw.axis.new(scroll, zoom, spans) end
+
+--- The key of a bake's job, as 64 hexadecimal digits. The same job always
+--- has the same key, so a result kept with the key of its job is up to
+--- date while the key of the job is the same.
+---@param job any
+function paw.bakes.key(job) end
+
+--- One line of `:bakes`: the state, what the bake makes, and why. A bake
+--- whose kept result was made from other bytes of its file says so.
+---@param bake any
+function paw.bakes.line(bake) end
+
+--- Each bake that paw makes or keeps: what it makes, its state, why it is
+--- wanted, how far it is and the key of its job. The ones at work first.
+function paw.bakes.list() end
+
+--- Make again the bakes that failed. Returns how many failed.
+function paw.bakes.retry() end
+
+--- Let the bakes that wait for the first edit start now. Returns how many
+--- waited.
+function paw.bakes.run() end
 
 --- What `K` says of a clip that a bounce muted: the part that plays it
 --- now. Nil for another clip.
@@ -10962,6 +10987,26 @@ function paw.api.audio_watch(opts) end
 ---@param on boolean
 function paw.api.automation_hold(part, target, device, param, on) end
 
+--- The key of a bake's job, `{ op, version, params, inputs, output }`,
+--- as 64 hexadecimal digits: the same job always has the same key.
+---@param job any
+function paw.api.bake_key(job) end
+
+--- --- bakes ---
+--- Each bake that paw makes or keeps: what it makes, its state
+--- (`running`, `waiting`, `held`, `failed`, `ready`), why it is wanted
+--- (`playing`, `visible`, `export`, `background`), how far it is, why
+--- it failed, and the key of its job. The ones at work come first.
+function paw.api.bakes_list() end
+
+--- Forget the bakes that failed, so that paw makes them again.
+--- Returns how many failed.
+function paw.api.bakes_retry() end
+
+--- Let the bakes that wait for the first edit start now. Returns how
+--- many waited.
+function paw.api.bakes_run() end
+
 --- The bytes of base64 text, either alphabet, with or without its
 --- padding; spaces and line ends are left out. Nil and the reason
 --- when it is not base64.
@@ -11583,8 +11628,18 @@ function paw.api.engine_set_threads(threads) end
 
 function paw.api.env() end
 
+--- Call `func`, which delivers events to their handlers (`events_take`
+--- until none is left), and mark its start and its end: what the
+--- handlers change as a project opens is part of the opening, and
+--- starts no bake. A bug in `func` is not one of this function: it goes
+--- on as it would without it. Only the runtime calls it; an extension
+--- calls `paw.flush`.
+---@param func function
+function paw.api.events_deliver(func) end
+
 --- The change events of the edits pushed until now (`flush`), taken
---- out of the queue.
+--- out of the queue. Only the runtime calls it, inside
+--- `events_deliver`; an extension calls `paw.flush`.
 function paw.api.events_take() end
 
 --- Push the edits made until now to the engine: automation that is

@@ -63,6 +63,7 @@ impl Session {
             position: self.position(),
             path: self.path.clone(),
             lazy: self.undo_file_swap(Default::default()),
+            bakes_open: self.settle_gate(),
         });
         self.replace_project(fresh, Transport::default(), None);
         Ok(())
@@ -88,6 +89,9 @@ impl Session {
         self.undo_file_swap(shelf.lazy);
         self.doc.undo.history.set_limits(limits.0, limits.1);
         self.put_project(shelf.project, shelf.transport, shelf.path, Some(shelf.touched));
+        if shelf.bakes_open {
+            self.open_bakes();
+        }
         self.seek(shelf.position);
         Ok(())
     }
@@ -140,6 +144,7 @@ impl Session {
         // (paw/groups.tl, paw/scope.tl) reads the new project at once, not at
         // the end of the turn when `project.loaded` is sent.
         self.doc.undo.edits += 1;
+        self.close_bakes();
         self.doc.dirty = true;
         self.doc.undo.restoring = true;
         // The count-in is the user's, not the project's.
@@ -273,6 +278,7 @@ impl Session {
         // It differs from what is on disk, if anything is.
         self.doc.undo.touched = true;
         self.doc.undo.edits += 1;
+        self.count_as_opening();
         Ok(note)
     }
 
@@ -375,12 +381,98 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::panic::AssertUnwindSafe;
+
     use paw_engine::Registry;
     use paw_engine::backend::{BackendChoice, BackendOptions};
     use serde_json::json;
 
     use super::*;
+    use crate::bake::scheduler::Gate;
+    use crate::session::Delivery;
     use crate::session::document::PartOpts;
+
+    fn gate_open(session: &RefCell<Session>) -> bool {
+        let mut session = session.borrow_mut();
+        session.open_bakes_after_an_edit();
+        session.audio.renders.gate() == Gate::Open
+    }
+
+    fn edit(session: &RefCell<Session>) {
+        session.borrow_mut().doc.part_add(PartOpts::default()).unwrap();
+    }
+
+    fn take(session: &RefCell<Session>) -> usize {
+        session.borrow_mut().take_events().len()
+    }
+
+    fn opened() -> RefCell<Session> {
+        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
+        let session = RefCell::new(Session::new(&backend, Registry::with_builtins()).unwrap());
+        session.borrow_mut().project_new();
+        session
+    }
+
+    /// The changes made while the events of an opening are delivered are
+    /// the opening's, whatever path delivered them; the others are the
+    /// user's.
+    #[test]
+    fn the_changes_of_the_delivery_of_an_opening_do_not_open_the_gate() {
+        let session = opened();
+        let outer = Delivery::begin(&session);
+        take(&session);
+        edit(&session);
+        let inner = Delivery::begin(&session);
+        take(&session);
+        edit(&session);
+        drop(inner);
+        assert!(!gate_open(&session), "a delivery inside the delivery is part of it");
+        edit(&session);
+        drop(outer);
+        assert!(!gate_open(&session), "every fix of the handlers is the opening's");
+        edit(&session);
+        assert!(gate_open(&session), "after the delivery, an edit is the user's");
+
+        let session = opened();
+        edit(&session);
+        assert!(!gate_open(&session), "the gate waits for the delivery of the opening");
+        drop((Delivery::begin(&session), take(&session)));
+        assert!(gate_open(&session), "an edit before the events are taken is the user's");
+
+        let session = opened();
+        let delivery = Delivery::begin(&session);
+        take(&session);
+        assert_eq!(session.borrow_mut().bakes_run(), 0);
+        drop(delivery);
+        assert!(gate_open(&session), ":bakes run during the opening opens the gate");
+
+        let delivery = Delivery::begin(&session);
+        assert_eq!(take(&session), 0);
+        session.borrow_mut().project_new();
+        take(&session);
+        edit(&session);
+        drop(delivery);
+        assert!(!gate_open(&session), "a project opened inside a delivery: its fixes are the opening's");
+
+        let session = opened();
+        take(&session);
+        edit(&session);
+        drop(Delivery::begin(&session));
+        assert!(!gate_open(&session), "events taken outside a delivery leave no mark");
+    }
+
+    /// A panic inside a delivery ends it, so the next opening ends too.
+    #[test]
+    fn a_panic_inside_a_delivery_ends_it() {
+        let session = opened();
+        let panicked = std::panic::catch_unwind(AssertUnwindSafe(|| {
+            let _delivery = Delivery::begin(&session);
+            panic!("a bug in a handler");
+        }));
+        assert!(panicked.is_err());
+        assert_eq!(session.borrow().audio.upkeep.delivery_depth, 0);
+    }
 
     /// A project in one JSON file, or a safety copy, that an older paw
     /// wrote with the kind and the group of a part in `meta`: each open

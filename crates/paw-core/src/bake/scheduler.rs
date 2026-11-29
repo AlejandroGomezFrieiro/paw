@@ -14,6 +14,10 @@
 //! takes in, and the keys whose state changed are in
 //! [`finished`](Scheduler::finished) for the session to build again what
 //! plays them.
+//!
+//! The [`Gate`] decides which waiting bakes may start. The session closes
+//! it when a project opens: until the first edit, only a bake that an
+//! action of the user waits for starts, and the others are held.
 #![expect(clippy::allow_attributes, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
@@ -56,6 +60,38 @@ pub(crate) enum Priority {
     Playing,
 }
 
+impl Priority {
+    /// Why a bake of this priority is wanted, as `:bakes` says it.
+    pub(crate) fn why(self) -> &'static str {
+        match self {
+            Self::Background => "background",
+            Self::Export => "export",
+            Self::Visible => "visible",
+            Self::Playing => "playing",
+        }
+    }
+}
+
+/// Which waiting bakes may start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Gate {
+    /// All of them.
+    Open,
+    /// Only those that an action of the user waits for: what the song
+    /// plays now ([`Priority::Playing`]) and what a render waits for
+    /// ([`Priority::Export`]). The others are held.
+    Closed,
+}
+
+impl Gate {
+    fn lets(self, priority: Priority) -> bool {
+        match self {
+            Self::Open => true,
+            Self::Closed => matches!(priority, Priority::Playing | Priority::Export),
+        }
+    }
+}
+
 /// Where a bake runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Lane {
@@ -84,6 +120,12 @@ pub(crate) trait Bake: Send + Sync + 'static {
     fn lane(&self) -> Lane;
     /// What it makes, for messages: "stretching drums.wav".
     fn what(&self) -> String;
+    /// Whether its result is kept in the bake cache, so that it makes
+    /// nothing: a closed gate lets it start, with no settle. Cheap: it runs
+    /// on the kernel thread, once, when the bake is asked for.
+    fn kept(&self) -> bool {
+        false
+    }
     /// Start the work where its lane runs, and return at once. The work
     /// ends by [`Task::end`]; it looks at [`Task::cancelled`] as it goes.
     fn start(self: Arc<Self>, task: Task) -> Result<()>;
@@ -102,6 +144,8 @@ struct Shared {
     entry: OnceLock<String>,
     /// The helper's process, while it runs.
     pid: AtomicU32,
+    /// The bake found its result kept in the cache, and made nothing.
+    kept: AtomicBool,
 }
 
 /// A running bake's side of the scheduler.
@@ -154,6 +198,11 @@ impl Task {
         let _ = self.shared.entry.set(id);
     }
 
+    /// The bake found its result kept in the cache, and made nothing.
+    pub(crate) fn kept(&self) {
+        self.shared.kept.store(true, Ordering::Relaxed);
+    }
+
     /// The helper's process id, while it runs.
     pub(crate) fn pid(&self, pid: u32) {
         self.shared.pid.store(pid, Ordering::Relaxed);
@@ -171,6 +220,8 @@ impl Task {
 pub(crate) struct Ready {
     made: Made,
     summary: Option<Arc<Summary>>,
+    /// Found kept in the cache, not made.
+    kept: bool,
 }
 
 impl Ready {
@@ -217,15 +268,27 @@ enum State {
         told: bool,
     },
     Done(Ready),
-    /// It could not be made; why was told once.
-    Failed,
+    /// It could not be made, for this reason, which was told once.
+    Failed(String),
 }
 
 struct Job {
     /// Kept while it waits or runs, to start it (again, when preempted).
     bake: Option<Arc<dyn Bake>>,
+    /// Its result is kept in the cache ([`Bake::kept`]): it starts at once,
+    /// whatever the gate.
+    kept: bool,
+    /// What it makes, as its bake says it ([`Bake::what`]).
+    what: String,
     priority: Priority,
     state: State,
+}
+
+impl Job {
+    /// How long it waits before it starts: a kept result does not wait.
+    fn settle(&self, settle: Duration) -> Duration {
+        if self.kept { Duration::ZERO } else { settle }
+    }
 }
 
 /// Where a key's bake is.
@@ -235,6 +298,8 @@ pub(crate) enum Status {
     Unknown,
     /// Wanted, not started yet.
     Waiting,
+    /// Wanted, and the [`Gate`] does not let it start.
+    Held,
     /// Being made.
     Running,
     Ready,
@@ -245,9 +310,28 @@ pub(crate) enum Status {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Busy {
     pub running: usize,
+    /// Those that wait for their settle or for a place in their lane.
     pub waiting: usize,
+    /// Those that the gate holds: they wait for no time.
+    pub held: usize,
     /// Of the running ones together, 0 to 1.
     pub fraction: f64,
+}
+
+/// One bake as the scheduler holds it, for a list of the bakes.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Row<'a, K> {
+    pub key: &'a K,
+    pub what: &'a str,
+    pub status: Status,
+    /// The most that the project wanted it for, at the last poll.
+    pub priority: Priority,
+    /// From 0 to 1.
+    pub progress: f64,
+    /// Why it could not be made.
+    pub error: Option<&'a str>,
+    /// Its result was found kept in the cache: nothing was made.
+    pub kept: bool,
 }
 
 pub(crate) struct Scheduler<K> {
@@ -262,6 +346,7 @@ pub(crate) struct Scheduler<K> {
     ended: (Sender<Ended>, Receiver<Ended>),
     /// What each bake rings as it ends ([`set_bell`](Self::set_bell)).
     bell: Bell,
+    gate: Gate,
     /// Why bakes failed, not yet told.
     pub failures: Vec<String>,
     /// Keys started (with sound to play), made or failed since the session
@@ -289,6 +374,7 @@ impl<K> Scheduler<K> {
             serial: 0,
             ended: channel(),
             bell: Bell::none(),
+            gate: Gate::Open,
             failures: Vec::new(),
             finished: Vec::new(),
             started: 0,
@@ -313,6 +399,8 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
         }
         if let Some(bake) = make() {
             let job = Job {
+                what: bake.what(),
+                kept: bake.kept(),
                 bake: Some(bake),
                 priority: Priority::Background,
                 state: State::Waiting(now),
@@ -344,13 +432,66 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
     }
 
     pub(crate) fn status(&self, key: &K) -> Status {
-        match self.jobs.get(key).map(|j| &j.state) {
-            None => Status::Unknown,
-            Some(State::Waiting(_)) => Status::Waiting,
-            Some(State::Running { .. }) => Status::Running,
-            Some(State::Done(_)) => Status::Ready,
-            Some(State::Failed) => Status::Failed,
+        self.jobs.get(key).map_or(Status::Unknown, |job| self.status_of(job))
+    }
+
+    /// Whether the gate lets `job` start: a kept result always may.
+    fn may_start(&self, job: &Job) -> bool {
+        job.kept || self.gate.lets(job.priority)
+    }
+
+    fn status_of(&self, job: &Job) -> Status {
+        match job.state {
+            State::Waiting(_) if self.may_start(job) => Status::Waiting,
+            State::Waiting(_) => Status::Held,
+            State::Running { .. } => Status::Running,
+            State::Done(_) => Status::Ready,
+            State::Failed(_) => Status::Failed,
         }
+    }
+
+    /// Each bake asked for and not dropped: what it makes, where it is, why
+    /// it is wanted, how far it is, and why it failed. In no order.
+    pub(crate) fn rows(&self) -> impl Iterator<Item = Row<'_, K>> {
+        self.jobs.iter().map(|(key, job)| Row {
+            key,
+            what: &job.what,
+            status: self.status_of(job),
+            priority: job.priority,
+            progress: self.progress(key),
+            error: match &job.state {
+                State::Failed(why) => Some(why.as_str()),
+                _ => None,
+            },
+            kept: matches!(&job.state, State::Done(ready) if ready.kept),
+        })
+    }
+
+    pub(crate) fn gate(&self) -> Gate {
+        self.gate
+    }
+
+    /// Let the waiting bakes start, all or only some ([`Gate`]), from the
+    /// next poll.
+    pub(crate) fn set_gate(&mut self, gate: Gate) {
+        self.gate = gate;
+    }
+
+    /// Forget the bakes that failed, so that what wants them asks again:
+    /// they are in [`finished`](Self::finished). Gives how many.
+    pub(crate) fn retry(&mut self) -> usize {
+        let failed: Vec<K> = self
+            .jobs
+            .iter()
+            .filter(|(_, job)| matches!(job.state, State::Failed(_)))
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in &failed {
+            self.jobs.remove(key);
+        }
+        let count = failed.len();
+        self.finished.extend(failed);
+        count
     }
 
     /// How much of `key` is made, from 0 to 1.
@@ -363,12 +504,13 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
     }
 
     /// When the first bake that waits has waited `settle`, on the schedule
-    /// clock: the next poll after it starts that bake.
+    /// clock: the next poll after it starts that bake. A held bake waits for
+    /// no time.
     pub(crate) fn next_due(&self, settle: Duration) -> Option<ScheduleTime> {
         self.jobs
             .values()
             .filter_map(|job| match job.state {
-                State::Waiting(since) => Some(since + settle),
+                State::Waiting(since) if self.may_start(job) => Some(since + job.settle(settle)),
                 _ => None,
             })
             .min()
@@ -387,7 +529,8 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
         let mut sum = 0.0;
         for job in self.jobs.values() {
             match &job.state {
-                State::Waiting(_) => busy.waiting += 1,
+                State::Waiting(_) if self.may_start(job) => busy.waiting += 1,
+                State::Waiting(_) => busy.held += 1,
                 State::Running { shared, .. } if !shared.cancel.load(Ordering::Relaxed) => {
                     busy.running += 1;
                     sum += fraction(shared);
@@ -399,12 +542,12 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
         busy
     }
 
-    /// Whether any of `keys` still waits or is being made.
+    /// Whether any of `keys` still waits, is held or is being made.
     pub(crate) fn making<'a>(&self, mut keys: impl Iterator<Item = &'a K>) -> bool
     where
         K: 'a,
     {
-        keys.any(|k| matches!(self.status(k), Status::Waiting | Status::Running))
+        keys.any(|k| matches!(self.status(k), Status::Waiting | Status::Held | Status::Running))
     }
 
     /// The cache entries of `keys` that are known, for pinning.
@@ -452,15 +595,15 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
             let state = match result {
                 Ok(made) => {
                     self.made.push_back(key.clone());
-                    State::Done(Ready { made, summary: None })
+                    State::Done(Ready { made, summary: None, kept: shared.kept.load(Ordering::Relaxed) })
                 }
                 Err(err) => {
-                    let what = job.bake.as_ref().map_or_else(String::new, |b| b.what());
-                    self.failures.push(format!("{what}: {err:#}"));
-                    State::Failed
+                    let why = format!("{err:#}");
+                    self.failures.push(format!("{}: {why}", job.what));
+                    State::Failed(why)
                 }
             };
-            self.jobs.insert(key.clone(), Job { bake: None, priority: job.priority, state });
+            self.jobs.insert(key.clone(), Job { bake: None, kept: false, what: job.what, priority: job.priority, state });
             self.finished.push(key);
         }
         news
@@ -482,7 +625,7 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
                     }
                     true
                 }
-                State::Done(_) | State::Failed => true,
+                State::Done(_) | State::Failed(_) => true,
             }
         });
     }
@@ -513,7 +656,7 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
             .jobs
             .iter()
             .filter_map(|(key, job)| match job.state {
-                State::Waiting(since) if now - since >= settle => {
+                State::Waiting(since) if now - since >= job.settle(settle) && self.may_start(job) => {
                     Some((job.priority, since, key.clone()))
                 }
                 _ => None,
@@ -582,7 +725,6 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
         self.serial += 1;
         let shared = Arc::new(Shared::default());
         let task = Task { shared: shared.clone(), serial: self.serial, ended: self.ended.0.clone(), bell: self.bell.clone() };
-        let what = bake.what();
         let State::Waiting(since) = job.state else { unreachable!("only a waiting bake starts") };
         match bake.start(task) {
             Ok(()) => {
@@ -590,8 +732,9 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
                 job.state = State::Running { shared, serial: self.serial, since, started: now, told: false };
             }
             Err(err) => {
-                self.failures.push(format!("{what}: {err:#}"));
-                job.state = State::Failed;
+                let why = format!("{err:#}");
+                self.failures.push(format!("{}: {why}", job.what));
+                job.state = State::Failed(why);
                 job.bake = None;
                 self.finished.push(key.clone());
             }
@@ -729,6 +872,100 @@ mod tests {
         assert_eq!(bakes.status(&19), Status::Running, "the visible one runs");
         let busy = bakes.summary();
         assert_eq!((busy.running, busy.waiting), (2, 18), "one background bake gave it its place");
+    }
+
+    /// A bake that cannot start.
+    struct Refuse;
+
+    impl Bake for Refuse {
+        fn lane(&self) -> Lane {
+            Lane::Native
+        }
+        fn what(&self) -> String {
+            "refusing".into()
+        }
+        fn start(self: Arc<Self>, _: Task) -> Result<()> {
+            Err(anyhow::anyhow!("no room on the disk"))
+        }
+    }
+
+    #[test]
+    fn a_closed_gate_holds_the_bakes_that_no_action_of_the_user_waits_for() {
+        let mut bakes: Scheduler<u32> = Scheduler::new(4, 1);
+        bakes.set_gate(Gate::Closed);
+        let wants = HashMap::from([
+            (1, Priority::Background),
+            (2, Priority::Visible),
+            (3, Priority::Playing),
+            (4, Priority::Export),
+        ]);
+        for key in wants.keys() {
+            bakes.ask(key, ScheduleTime::ZERO, hold);
+        }
+        bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+        let status = |bakes: &Scheduler<u32>| (1..=4).map(|k| bakes.status(&k)).collect::<Vec<_>>();
+        assert_eq!(status(&bakes), [Status::Held, Status::Held, Status::Running, Status::Running]);
+        assert_eq!(bakes.next_due(SETTLE), None, "a held bake waits for no time");
+        let busy = bakes.summary();
+        assert_eq!((busy.running, busy.waiting, busy.held), (2, 0, 2));
+        bakes.set_gate(Gate::Open);
+        bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+        assert_eq!(status(&bakes), [Status::Running; 4], "an open gate lets them all start");
+    }
+
+    struct Kept;
+
+    impl Bake for Kept {
+        fn lane(&self) -> Lane {
+            Lane::Native
+        }
+        fn what(&self) -> String {
+            "finding".into()
+        }
+        fn kept(&self) -> bool {
+            true
+        }
+        fn start(self: Arc<Self>, task: Task) -> Result<()> {
+            task.kept();
+            let sound = paw_engine::samples::Sink::memory().finish(48_000)?;
+            task.end(Ok(Made::Sound(Arc::new(sound))));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_kept_result_starts_through_a_closed_gate_with_no_settle_and_is_listed_as_kept() {
+        let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
+        bakes.set_gate(Gate::Closed);
+        bakes.ask(&5, ScheduleTime::ZERO, || Some(Arc::new(Kept) as Arc<dyn Bake>));
+        let wants = HashMap::from([(5, Priority::Background)]);
+        bakes.poll(&wants, SETTLE, ScheduleTime::ZERO);
+        bakes.poll(&wants, SETTLE, ScheduleTime::ZERO);
+        let rows: Vec<Row<'_, u32>> = bakes.rows().collect();
+        assert_eq!((rows[0].status, rows[0].kept), (Status::Ready, true));
+    }
+
+    #[test]
+    fn a_bake_that_failed_is_listed_with_its_reason_until_a_retry_asks_for_it_again() {
+        let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
+        bakes.ask(&7, ScheduleTime::ZERO, || Some(Arc::new(Refuse) as Arc<dyn Bake>));
+        let wants = HashMap::from([(7, Priority::Visible)]);
+        bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+        let rows: Vec<Row<'_, u32>> = bakes.rows().collect();
+        let failed = Row {
+            key: &7,
+            what: "refusing",
+            status: Status::Failed,
+            priority: Priority::Visible,
+            progress: 0.0,
+            error: Some("no room on the disk"),
+            kept: false,
+        };
+        assert_eq!(rows, [failed]);
+        bakes.finished.clear();
+        assert_eq!(bakes.retry(), 1);
+        assert_eq!(bakes.status(&7), Status::Unknown, "forgotten, so that it is asked for again");
+        assert_eq!(bakes.finished, [7], "what plays it is built again");
     }
 
     #[test]
