@@ -1,9 +1,10 @@
 ---
 id: TASK-411
 title: Take lanes draw their waveforms through the time axis (clip_peaks with ranges)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T08:32:00Z'
+updated_date: '2026-11-29T12:37:00Z'
 labels:
   - agent:worker
 milestone: m-17
@@ -35,3 +36,9 @@ Found by TASK-408: take_body in runtime/lua/paw/views/arrange_part.tl still uses
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged on main 2026-11-29 (acbbe80f). Review: MERGE. Follow-up TASK-431.
+<!-- SECTION:NOTES:END -->
