@@ -488,6 +488,22 @@ test("dawproject: export, then import, gives the same project", function()
   return ok == nil and "skipped the schema check: no xmllint (it is in the dev shell)" or nil
 end)
 
+test("dawproject: the master goes out and comes back, whatever its id", function()
+  local d = load()
+  local dir = scratch_dir()
+  T.fresh()
+  T.move_master(9)
+  paw.master.volume = -6
+  paw.master.pan = 0.5
+  paw.master.mute = true
+  d.export(dir .. "/master.dawproject")
+  T.fresh()
+  d.import(dir .. "/master.dawproject", { media_dir = dir .. "/back" })
+  near(paw.master.volume, -6, 1e-3, "the volume")
+  near(paw.master.pan, 0.5, 1e-3, "the pan")
+  eq(paw.master.mute, true, "the mute")
+end)
+
 test("dawproject: a note that plays across the edge of a comp is as long as it plays, and is listed", function()
   local d = load()
   T.fresh()

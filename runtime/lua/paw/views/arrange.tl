@@ -10,6 +10,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local kernel = require("paw.events.kernel")
 local derived = require("paw.derived")
 local axis = require("paw.axis")
@@ -449,7 +450,7 @@ function view:layout(w: integer, h: integer): Layout
     places = places,
     time = time,
     parts = parts,
-    master = {kind = "master", id = 0, y = h - master_rows, h = master_rows},
+    master = {kind = "master", id = songmaster.id(), y = h - master_rows, h = master_rows},
     bands = bands,
     band_y = band_y,
   }
@@ -1163,7 +1164,7 @@ local function counted_lines(
         line_of[row] = index[line_key(row.id, row.lane and row.lane.id, row.kind == "take" and row.take or nil)]
       end
     end
-    at = cursor_part == 0 and #lines + 1 or index[line_key(cursor_part, cursor_lane, cursor_take)]
+    at = songmaster.is(cursor_part) and #lines + 1 or index[line_key(cursor_part, cursor_lane, cursor_take)]
   else
     for _, row in ipairs(L.rows) do
       if row.kind == "part" then
@@ -2103,7 +2104,7 @@ local function draw_time_folds(F: Frame)
           F.lanes:text(x0 + 1, row.y, label, "TimeFold")
         end
       end
-      if cursor.beat >= s.from - 1e-9 and cursor.beat < s.to - 1e-9 and F.cursor_part ~= 0 then
+      if cursor.beat >= s.from - 1e-9 and cursor.beat < s.to - 1e-9 and not songmaster.is(F.cursor_part) then
         for _, row in ipairs(L.rows) do
           if row.kind == "part" and row.id == F.cursor_part then
             F.lanes:fill(x0, row.y, s.cells, 1, nil, paw.keymap.mode == "x" and "CursorVisual" or "Cursor")
@@ -2234,8 +2235,9 @@ end
 --- Beside it, its automation when it has some; else nothing.
 local function draw_master(self: Arrange, F: Frame)
   local mst, ax = F.L.master, F.ax
-  local master = api.part_get(0)
-  local on_master = F.cursor_part == 0
+  local master_id = songmaster.id()
+  local master = api.part_get(master_id)
+  local on_master = F.cursor_part == master_id
   add_hits(
     self,
     heads.draw(
@@ -2254,7 +2256,7 @@ local function draw_master(self: Arrange, F: Frame)
     local x, cw, style = cursor_cells(ax, F.cursor_beat)
     F.lanes:fill(x, mst.y, cw, 1, nil, style)
   end
-  for _, l in ipairs(api.lane_list(0)) do
+  for _, l in ipairs(api.lane_list(master_id)) do
     if l.target == "volume" and l.point_count > 0 then
       curve(
         F.lanes,
@@ -2528,7 +2530,7 @@ view.grid = {
     local id = list[math.floor(util.clamp(row, 1, #list))]
     -- The row after the last part is the master's.
     if row > #list and paw.cursor.master_reachable() then
-      id = 0
+      id = songmaster.id()
     end
     -- Staying on the same part keeps the cursor on the lane row it is on.
     if #list > 0 and id ~= paw.cursor.part_id() then
@@ -2564,7 +2566,7 @@ view.grid = {
         end
       end
     end
-    if part_name(0, "name"):lower():find(wanted, 1, true) then
+    if part_name(songmaster.id(), "name"):lower():find(wanted, 1, true) then
       hits[#hits + 1] = {row = #paw.groups.rows() + 1, col = paw.cursor.beat}
     end
     return hits

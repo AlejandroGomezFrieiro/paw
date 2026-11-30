@@ -792,6 +792,22 @@ test("rpp: export, then import, gives the same project", function()
   near(marks[2].length, 6, 1e-9, "region length")
 end)
 
+test("rpp: the master goes out and comes back, whatever its id", function()
+  local r = load()
+  local dir = project_dir("song.rpp")
+  T.fresh()
+  T.move_master(9)
+  paw.master.volume = -6
+  paw.master.pan = 0.5
+  paw.master.mute = true
+  r.export(dir .. "/master.rpp")
+  T.fresh()
+  r.import(dir .. "/master.rpp")
+  near(paw.master.volume, -6, 1e-3, "the volume")
+  near(paw.master.pan, 0.5, 1e-3, "the pan")
+  eq(paw.master.mute, true, "the mute")
+end)
+
 test("rpp: the export report names the fields of marks that RPP does not keep", function()
   local r = load()
   local dir = project_dir("song.rpp")

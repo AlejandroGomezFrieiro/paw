@@ -744,7 +744,8 @@ local function master_part(root: Node, ctx: Ctx)
   line("MASTERAUTOMODE", 0)
   line("MASTERTRACKHEIGHT", 0, 0)
   line("MASTERPEAKCOL", 16576)
-  local master = api.part_get(0)
+  local master_id = paw.master.id
+  local master = api.part_get(master_id)
   line("MASTERMUTESOLO", master.mute and 1 or 0)
   line("MASTERHWOUT", 0, 0, 1, 0, 0, 0, 0, -1)
   line("MASTER_NCH", 2, 2)
@@ -752,11 +753,11 @@ local function master_part(root: Node, ctx: Ctx)
   line("MASTER_PANMODE", 3)
   line("MASTER_FX", 1)
   line("MASTER_SEL", 0)
-  local master_chain = fx_chain("MASTERFXLIST", 0, master, ctx, "Master")
+  local master_chain = fx_chain("MASTERFXLIST", master_id, master, ctx, "Master")
   if master_chain then
     root:add(master_chain)
   end
-  for _, lane in ipairs(api.lane_list(0)) do
+  for _, lane in ipairs(api.lane_list(master_id)) do
     if lane.target == "volume" or lane.target == "pan" then
       root:add(
         envelope(lane.target == "volume" and "MASTERVOLENV2" or "MASTERPANENV2", lane, ctx, "Master " .. lane.target)

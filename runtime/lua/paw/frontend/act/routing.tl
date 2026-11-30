@@ -5,6 +5,7 @@
 local api = require("paw.api")
 local options = require("paw.options")
 local util = require("paw.util")
+local songmaster = require("paw.songmaster")
 local type types = require("paw.types")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
@@ -24,12 +25,13 @@ local type Target = M.Target
 --- Where a part's sound goes, for a frontend to show and change:
 ---   output   the name of the part it plays into ("Master" without one)
 ---   targets  the parts it could play into or send to, `{ id, name }` each;
----            the master is first, with id 0
+---            the master is first
 ---   sends    `{ target, name, level, pre }` each, levels in dB
 --- A part cannot play into itself or into a part that plays into it.
 function M.routing(part: integer): Routing
   local t = api.part_get(part)
-  local targets: {Target} = {{id = 0, name = "Master"}}
+  local master = songmaster.id()
+  local targets: {Target} = {{id = master, name = "Master"}}
   -- Not a part whose sound reaches this one, by any route.
   local reaching = paw.routes.reaching(part)
   for _, id in ipairs(paw.routes.peers(part)) do
@@ -44,19 +46,19 @@ function M.routing(part: integer): Routing
       target = send.target, name = ok and (to as types.Part).name or "?", level = send.level, pre = send.pre or false
     }
   end
-  local ok, to = pcall(api.part_get, t.output or 0)
+  local ok, to = pcall(api.part_get, t.output or master)
   return {
     output = t.output and ok and (to as types.Part).name or "Master",
-    output_id = t.output or 0,
+    output_id = t.output or master,
     targets = targets,
     sends = sends,
     master = t.master or false,
   }
 end
 
---- Play a part into another (`target` 0 or nil for the master).
+--- Play a part into another (`target` nil or the master for the master).
 function A.set_output(part: integer, target?: integer)
-  if target and target ~= 0 then
+  if target and target ~= songmaster.id() then
     api.part_set(part, {output = target})
   else
     api.part_set(part, "output", nil)

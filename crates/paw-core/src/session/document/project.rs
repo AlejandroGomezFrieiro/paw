@@ -33,6 +33,9 @@ view! {
         regions: &'a [Region],
         /// The song's key changes, in the order that they were given.
         key_changes: &'a [KeyChange],
+        /// The id of the master part of the song. Find the master by this
+        /// id: a project can give it any id.
+        master: u64,
         /// The project's file; nil before it is saved.
         path: Option<&'a Path>,
         /// The end of the last clip, in beats.
@@ -94,6 +97,7 @@ impl Document {
             marks: &p.markings.marks,
             regions: &p.markings.regions,
             key_changes: &p.markings.key_changes,
+            master: p.master.id(),
             path,
             length: Lazy::new(p, |p| p.end()),
             meta: &p.meta,

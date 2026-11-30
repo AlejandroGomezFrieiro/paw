@@ -74,7 +74,7 @@ paw.insert.add("M", {
 | --- | --- |
 | `key` | The key. |
 | `spec` | The kind, with the changes of `per_part` for the part. |
-| `part` | The id of the part of the cursor. 0 on the master part. Nil when there is no part. |
+| `part` | The id of the part of the cursor. The id of the master on the master part. Nil when there is no part. |
 | `lane` | The id of the automation lane, when the cursor is on a lane row. |
 | `beat` | Where the cursor is. |
 | `length` | The length in beats, from `length`. |

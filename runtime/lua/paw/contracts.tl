@@ -1688,7 +1688,7 @@ local record contracts
 
   --- What an insert key gets (`paw.insert`): the key and the kind as it is
   --- for the cursor's part (`per_part` applied), the cursor's part
-  --- (nil when the cursor is on no part, 0 on the master part) and lane
+  --- (nil when the cursor is on no part, the id of the master on the master part) and lane
   --- (the automation lane row it is on, or nil), the beat, the length in
   --- beats (from the kind's `length`), and `index` of `count` (`3m` makes
   --- three: 1, 2, 3). `name` is the kind's `name`, with `%d` made a number:

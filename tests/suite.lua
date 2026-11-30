@@ -689,6 +689,17 @@ local function start()
   paw.keymap.feed("<Esc><Esc>")
 end
 
+--- Give the master part of the open project the id `id`, as a project file
+--- can: for a test that no code names the master by the id 0.
+local function move_master(id)
+  api.undo_checkpoint()
+  local project = api.undo_project()
+  project.master.id = id
+  api.project_replace(project)
+  paw.flush()
+  return id
+end
+
 --- The text of the screen, `w` columns by `h` rows (120 by 40 if not
 --- given), one line for each row.
 local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 40), "\n") end
@@ -963,6 +974,7 @@ local T = {
   take_errors = unexpected_errors,
   fresh = fresh,
   start = start,
+  move_master = move_master,
   screen = screen,
   hover_text = hover_text,
   render = render,

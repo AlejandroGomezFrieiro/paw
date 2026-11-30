@@ -1,6 +1,7 @@
 -- The default commands and keys: keys. Loaded by paw/defaults.lua;
 -- like it, it uses nothing but the public `paw` module.
 local api = paw.api
+local songmaster = require("paw.songmaster")
 local util = paw.util
 local command, map = paw.command, paw.keymap.set
 local cursor, transport = paw.cursor, paw.transport
@@ -502,7 +503,7 @@ for _, lhs in ipairs({ "it", "at" }) do
     if c1 > c0 then
       local reg = on_row(c0, c1)
       local id = cursor.part_id()
-      reg.scope = id and id ~= 0 and { kind = "part", id = id } or nil
+      reg.scope = id and not songmaster.is(id) and { kind = "part", id = id } or nil
       return reg
     end
   end, "Everything on the part")

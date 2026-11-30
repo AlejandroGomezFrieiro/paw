@@ -1451,6 +1451,9 @@ local record types
     length: number
     --- The song's marks, in the order that they were given.
     marks: {Mark}
+    --- The id of the master part of the song. Find the master by this
+    --- id: a project can give it any id.
+    master: integer
     meta: Meta
     --- The project has changes that are not saved.
     modified: boolean
