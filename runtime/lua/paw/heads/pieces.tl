@@ -1,7 +1,8 @@
 -- The pieces of the core that heads draw with (paw/heads.tl): the name,
 -- the badge of the kind, the chips, the automation letter, the bake
--- letter, the volume, the input button, the meter, the route, the sends,
--- the input. Each piece draws in the cells of a head from
+-- letter, the volume, the word of the kind of the head, the input
+-- button, the meter, the route, the sends, the input. Each piece draws
+-- in the cells of a head from
 -- the part of the context, and gives the columns that it used. The pieces
 -- that take the pointer give hits; the arrange view's mouse code does
 -- what they start (`paw.heads.gestures`).
