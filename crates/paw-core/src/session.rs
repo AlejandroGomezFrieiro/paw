@@ -37,7 +37,7 @@ mod document;
 pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, Routing, WireEnd};
 #[cfg(test)]
 pub(crate) use document::{PartChange, PartOpts};
-pub(crate) use document::{Change, ClipKind, ClipOpts, ClipPatch, CustomSet, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes};
+pub(crate) use document::{Change, ClipKind, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes};
 use document::{finite, new_history, sorted};
 mod editing;
 mod modifier_jobs;
@@ -860,7 +860,7 @@ fn clip_json<'a>(c: &'a Clip, part: Id, files: &file_check::FileCheck) -> ClipVi
         control_count: None,
         stamp: None,
         control_stamp: None,
-        link: c.link.as_deref(),
+        link: None,
         link_count: None,
         modifiers: None,
         edits: None,

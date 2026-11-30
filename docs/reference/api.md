@@ -266,6 +266,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.audio.level(t, levels)`: The level of the sound at the audio input of a part, 0 to 1. The part does not have to be armed or monitored. 0 for a part without an audio input.
 - `paw.audio.levels`: the same as `paw.api.input_levels`.
 - `paw.audio.load(cpu)`: How busy the engine is, 0 to 1, as the status line and all frontends show it. It is the load of its blocks, averaged over about one second, in steps of 2.5%. It changes only when the average leaves the step that shows. The load of one block changes all the time, more on a busy computer. If paw showed each change, the terminal would draw it again, and each window would draw a frame for it. `cpu` is the load that the caller read (`api.engine_get().cpu`), if the caller has it.
+- `paw.audio.owner(part, kind)`: Who takes an input of a part, for a message: the part's name, or `Part/Lane` when the part has two or more lanes of that kind (`kind` is "audio" or "midi"), as the input goes to the first of them.
 - `paw.audio.pick(part, groups)`: A picker of the inputs of a part (`I` on a part): monitoring first, then each choice of `M.choices`. With `groups` (`{ "midi", "channel" }`), only those choices: the MIDI input, as step input opens it.
 - `paw.audio.short(name)`: The name of a device, made short enough for a part header. The name of the maker goes when a model number follows it, and a number at the end also goes.
 
@@ -574,10 +575,11 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.cursor.part_id()`: The id of the part of the cursor, or of the first part when that part does not exist now. Nil when the project has no parts. The id of the master when the cursor is on the master part (`on_master`).
 - `paw.cursor.row()`: 1-based row of the cursor part among the parts that are drawn: the same as `index` until a group is folded. On the master, the row after the last part.
 - `paw.cursor.set_beat(beat)`: Put the cursor at a beat: the nearest tick, as `set_tick`.
-- `paw.cursor.set_part(part, lane, take)`: Put the cursor on a part, or with `lane` on one of its automation lane rows, or with `take` on one of its take lane rows.
+- `paw.cursor.set_part(part, lane, take, source)`: Put the cursor on a part, or with `lane` on one of its automation lane rows, with `take` on one of its take lane rows, or with `source` on one of its clip lane rows.
 - `paw.cursor.set_tick(at)`: Put the cursor at a tick, as `place` does. `want` becomes the tick asked for, as Vim's `curswant`: a scope that stops the cursor does not change it. A hop over a closed block is a move that the user sees, so `want` becomes the tick where the cursor lands. A tick with a fraction is an error in the tests, and is rounded else.
 - `paw.cursor.shift(part, beat)`: For a part of a subproject shown in place under its return row: the beat of the window where the subproject's beat 0 is, for the block of the row at `beat` (the first block when none is there). Nil for any other part. The arrange view draws its clips that much later, and the cursor finds them there.
 - `paw.cursor.snap(beat)`: A position at the nearest line of the arrange grid.
+- `paw.cursor.source()`: The clip lane row of the cursor: the id of a clip lane of the cursor part that shows as a row (see `paw.lanes.sources`). Nil when the cursor is on the part or on another row.
 - `paw.cursor.stop(id, beat)`: The row that stands for a part at a beat when the cursor moves by rows: the first row of the closed block fold that holds the part there, or nil when no closed block holds it. A closed block is one row for `j` and `k`, as a closed fold is one line in Vim.
 - `paw.cursor.take()`: The take lane row of the cursor: the number of the take of a take lane of the cursor part that shows (see `paw.takes.lane_count`). Nil when the cursor is on the part or on an automation lane.
 
@@ -1332,18 +1334,36 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.kinds.put(reg, name, spec)`: Put `spec` at `name` in `reg`, the registry of a family. When the kernel refuses the kind, the registry is as it was, and the error says why.
 - `paw.kinds.remove(family, name)`: Take away the kind `name` of `family`: things of the kind that the project holds keep it, and the kind below comes back if there is one.
 
+## Module paw.lane_arm
+
+- `paw.lane_arm.arm(part, id)`: Arm lane `id` of `part`, or disarm it.
+- `paw.lane_arm.arm_part(part)`: Arm each lane of `part` that records, or disarm them. A part with no such lane gets a MIDI lane in the same undo step, and the message names it.
+- `paw.lane_arm.choices(lane)`: The inputs that lane `lane` can take, with the one it has checked.
+- `paw.lane_arm.label(part, lane)`: The name of a lane for a message: `Part/Lane`.
+- `paw.lane_arm.monitor(part, id)`: Hear the input of lane `id` of `part` without an arm, or stop.
+- `paw.lane_arm.mute(part, id)`: Mute lane `id` of `part`, or unmute it.
+- `paw.lane_arm.records(lane)`: Whether a lane records: an audio lane or a MIDI lane.
+- `paw.lane_arm.set_input(part, id, input)`: Set the input of lane `id` of `part`: channels such as "1/2" or "none" for an audio lane, a port or "all" for a MIDI lane.
+- `paw.lane_arm.solo(part, id)`: Solo lane `id` of `part`: solo the strip that it feeds and mute the other lanes into it, in one undo step. On a soloed lane, the reverse: it unmutes the other lanes, and takes the solo off the part when the part was not soloed before. The message names the lanes that it muted or unmuted.
+- `paw.lane_arm.unheard(part, lane)`: What a message adds about lane `lane` of `part` when the strip of the part does not play its input: a strip plays one audio lane and one MIDI lane (`part_get(id, "heard")`). An audio lane still records, and a MIDI lane records nothing. Empty when the strip plays the lane.
+
 ## Module paw.lanes
 
 - `paw.lanes.any_open()`: True if a part shows rows under it: its automation lanes or its take lanes.
+- `paw.lanes.clip_lanes(part)`: The clip lanes of a part, in order.
 - `paw.lanes.edit(lane_id, fn)`: Change the lane's points with `fn(points)`, which edits the list in place.
+- `paw.lanes.flags(lane)`: The flags of a clip lane row: `M` when it is muted, `R` when it is armed, `I` and its input when it has one.
 - `paw.lanes.format(lane, value)`: A value of a lane as its target shows it: "-6.0 dB", "L30", "800 Hz".
+- `paw.lanes.input_text(lane)`: The input of a clip lane as text: its channels, the port of a MIDI lane, or nil when it has none.
 - `paw.lanes.is_open(part)`: True if the lanes of a part show as rows.
-- `paw.lanes.lines()`: Every row of the arrange view in order: each part drawn, then its take lanes when they show, then its automation lanes when they are open.
+- `paw.lanes.lane_of_take(part, take)`: The clip lane of `part` that holds take `take`, or nil.
+- `paw.lanes.lines()`: Every row of the arrange view in order: each part drawn, then its clip lanes, its take lanes when they show, then its automation lanes when they are open.
 - `paw.lanes.name(lane)`: What a lane is called: Volume, Pan, or its device and parameter.
 - `paw.lanes.open(part, on)`: Show a part's lanes as rows, or hide them (`on` false).
 - `paw.lanes.param_of(lane)`: The parameter a lane moves: its name, and the parameter's description for a device's lane.
 - `paw.lanes.point_at(lane_id, beat, reach)`: The point at a beat, within `reach` beats: its index in the lane's points, and the point { beat, value }.
 - `paw.lanes.shown(part)`: The lanes shown under a part: none when they are closed.
+- `paw.lanes.sources(part)`: The clip lanes shown as rows under a part: each of them while its lanes are open and it has two or more, else none.
 - `paw.lanes.step(lane)`: How far `+` and `-` move a point: a dB, 5% of pan, one choice, or a hundredth of the parameter's range.
 - `paw.lanes.toggle(part)`: Show the automation lanes of a part, or hide them. Returns true if they show.
 - `paw.lanes.value_at(lane, beat)`: What a lane's target is at a beat: the curve's value, or with no points yet the target's own value.
@@ -2507,7 +2527,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.takes.of(clip)`: The takes of a clip: { active, list = { { name }, ... } }, or nil for a clip that has only what it plays.
 - `paw.takes.peaks(clip, index, n, from, to)`: The waveform of take `index` of an audio clip, as `n` `{ min, max, rms }` across the beats `from` to `to` of the clip (all of it when not given), as `paw.api.clip_peaks` gives the clip's. The take that plays is the clip's own waveform, stretched. Another take is its file, stretched in time as the clip stretches it, and repeated as a looped clip repeats. A point is the sound that starts in its stretch of beats, and silence outside the clip. Nothing for a missing file.
 - `paw.takes.provenance(clip, index)`: The provenance of take `index` of a clip (by default the take that plays): how a producer made it, as the kernel keeps it. Nil for a source take, and for a clip that has no other takes.
-- `paw.takes.record_over(id)`: Make a new audio recording, clip `id`, the newest take of the audio clips under it on its part, instead of a clip on top of them. paw cuts those clips where the recording starts and ends. Each piece gets all the takes of the recording, lined up, and plays the take that the recording plays. What the piece played before stays as a take. The part of the recording where no clip was stays a clip. Returns the number of clips that got takes.
+- `paw.takes.record_over(id)`: Make a new audio recording, clip `id`, the newest take of the audio clips under it on its lane, instead of a clip on top of them. paw cuts those clips where the recording starts and ends. Each piece gets all the takes of the recording, lined up, and plays the take that the recording plays. What the piece played before stays as a take. The part of the recording where no clip was stays a clip. Returns the number of clips that got takes.
 - `paw.takes.remove(id, index)`: Discard a take: by default the take that plays. Then the take before it plays. With one take left, the clip becomes a clip without takes again.
 - `paw.takes.render(id)`: Make a source take of the derived take that a clip plays: a copy of it with no provenance, which plays and can be edited. The derived take stays. One undo step. Returns the number of the new take.
 - `paw.takes.select(id, index)`: Play take `index` of a clip. One undo step. Returns the take's name.
@@ -3020,7 +3040,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.lane_list(part)`: --- automation ---
 - `paw.api.lane_points(id)`
 - `paw.api.lane_remove(id)`
-- `paw.api.lane_set(id, key, value)`: Change a lane: a table of the entries to change, as `lane_get` gives them, or one `key` and its value. Only the key form clears an entry (`nil`).
+- `paw.api.lane_set(id, key, value)`: Change a lane: a table of the entries to change, as `lane_get` gives them, or one `key` and its value. Only the key form clears an entry (`nil`). A clip lane (one of `clip_lanes` of `part_get`) takes `mute` and `arm`, a table of `armed`, `monitor` and `input`: channels such as "1/2" for an audio lane, a port for a MIDI lane.
 - `paw.api.lane_set_points(id, points)`
 - `paw.api.lane_set_shapes(id, shapes)`
 - `paw.api.lane_set_states(id, states)`: Replace the states of a state lane, as one undo step. A point that names a state no longer there names the last.

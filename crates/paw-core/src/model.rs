@@ -22,6 +22,7 @@ use paw_types::{Ctl, EventKind, NoteCtl, SigPoint, TempoMap, TempoPoint};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+pub(crate) mod arm;
 mod clips;
 pub(crate) mod comps;
 pub mod chain;
@@ -61,7 +62,7 @@ pub(crate) use nest::{MAX_DEPTH, Nest, NestId, NestMeter, NestPlay, NestTempo, R
 pub(crate) use chain::Chain;
 pub(crate) use lanes::ClipLane;
 pub(crate) use walk::{IdField, IdKind};
-pub(crate) use links::Links;
+pub(crate) use links::{Links, NotesDef};
 pub(crate) use marks::{KeyChange, Mark, Markings, Region};
 pub(crate) use notes::{Notes, owners};
 pub(crate) use modifiers::{Modifier, Stack};
@@ -81,13 +82,17 @@ impl Serialize for Project {
 /// A project read from JSON moves the outputs and the sends of each part
 /// into the graphs of their targets ([`Project::settle_routes`]), drops the
 /// wires that break the rules of the mix ([`Project::keep_the_mix_rules`]),
-/// and keeps what it left out for [`Project::take_route_problems`].
+/// puts at rest the arms that their lanes cannot have
+/// ([`Project::rest_bad_arms`]), and keeps what it left out for
+/// [`Project::take_route_problems`].
 impl<'de> Deserialize<'de> for Project {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let mut project = Project::deserialize(deserializer)?;
         project.route_problems = project.settle_routes();
         let broken = project.keep_the_mix_rules();
         project.route_problems.extend(broken);
+        let arms = project.rest_bad_arms();
+        project.route_problems.extend(arms);
         Ok(project)
     }
 }
@@ -149,6 +154,9 @@ pub struct Project {
     /// The definitions of the linked racks: see `model/racks.rs`.
     #[serde(default, skip_serializing_if = "linked::Defs::is_empty")]
     pub racks: linked::Defs<RackDef>,
+    /// The definitions of the linked clips: see `model/links.rs`.
+    #[serde(default, skip_serializing_if = "linked::Defs::is_empty")]
+    pub linked_notes: linked::Defs<NotesDef>,
     /// Where clips were last found: see [`Project::find_clip`].
     #[serde(skip)]
     places: Places,
@@ -189,6 +197,7 @@ impl Default for Project {
             meta: Map::new(),
             sections: sections::Sections::default(),
             racks: linked::Defs::default(),
+            linked_notes: linked::Defs::default(),
             places: Places::default(),
             route_problems: Vec::new(),
         }
@@ -200,7 +209,6 @@ impl Default for Project {
 pub struct Part {
     id: Id,
     pub name: String,
-    pub armed: bool,
     /// The nodes of the mix that the part owns and the wires that end in
     /// it: its head with the fader, pan, mute, solo, devices, chain,
     /// automation mode and attribute map, its sends, its MIDI output, and
@@ -216,14 +224,6 @@ pub struct Part {
     pub(crate) lanes: Vec<Arc<Lane>>,
     pub color: Option<String>,
     pub meta: Map<String, Value>,
-    /// Audio input channels, counting from 1: `"1"` for a mono input, `"1/2"`
-    /// for a stereo pair, `None` for none.
-    pub input: Option<InputChannels>,
-    /// Hear the input even when the part is not armed.
-    pub monitor: bool,
-    /// Which MIDI input the part plays and records when it is armed and
-    /// has no audio input; `None` for every port and channel.
-    pub(crate) midi_input: Option<MidiInput>,
     /// How tall the part is drawn, as a share of the height all parts
     /// have at the frontend's zoom; `None` for that height.
     pub height: Option<f64>,
@@ -384,16 +384,12 @@ impl Part {
         Self {
             id,
             name: String::new(),
-            armed: false,
             graph: Arc::new(graph::PartGraph::strip_head(ids::NodeId::new(id))),
             clips: Clips::new(),
             clip_lanes: Vec::new(),
             lanes: Vec::new(),
             color: None,
             meta: Map::new(),
-            input: None,
-            monitor: false,
-            midi_input: None,
             height: None,
             cues: Clips::new(),
             source: None,
@@ -420,7 +416,7 @@ impl Part {
             ("pan", self.pan() == before.pan()),
             ("mute", self.is_muted() == before.is_muted()),
             ("solo", self.solo() == before.solo()),
-            ("armed", self.armed == before.armed),
+            ("armed", self.armed() == before.armed()),
             ("sends", sends(self) == sends(before)),
             ("devices", same_arcs(self.devices(), before.devices())),
             ("graph", self.chain() == before.chain() && self.role() == before.role() && self.graph.wires == before.graph.wires),
@@ -429,9 +425,9 @@ impl Part {
             ("lanes", same_arcs(&self.lanes, &before.lanes)),
             ("color", self.color == before.color),
             ("meta", self.meta == before.meta),
-            ("input", self.input == before.input),
-            ("monitor", self.monitor == before.monitor),
-            ("midi_input", self.midi_input == before.midi_input),
+            ("input", self.input() == before.input()),
+            ("monitor", self.monitor() == before.monitor()),
+            ("midi_input", self.midi_input() == before.midi_input()),
             ("midi_output", self.midi_output() == before.midi_output()),
             ("height", self.height == before.height),
             ("automation", self.automation() == before.automation()),
@@ -658,11 +654,11 @@ pub struct Clip {
     /// The file outside the project that the notes were copied from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<PathBuf>,
-    /// The name of the link of a linked MIDI clip: every clip of one link
-    /// has the same notes and controller moves, and an edit of one changes
-    /// all of them (`model/links.rs`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub link: Option<String>,
+    /// The definition that a linked MIDI clip is an instance of: the clip
+    /// holds the notes and controller moves of the definition, and an edit
+    /// of them changes each instance (`model/links.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "links::link_id")]
+    pub link: Option<linked::Linked<NotesDef>>,
     /// The modifiers of a MIDI clip (`model/modifiers.rs`): what it
     /// changes in its notes as it plays them (a transpose, a velocity
     /// change), without a change of the notes. The stack is on the clip,

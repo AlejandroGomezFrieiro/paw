@@ -190,7 +190,7 @@ fn head(p: &mut Project, id: Id, asked: &Lined<HeadFields>, changes: &mut Vec<St
         set.push(PartChange::Automation(fields.automation));
     }
     for change in set {
-        change.set(p, id).map_err(&err)?;
+        change.set_routed(p, id).map_err(&err)?;
     }
     Ok(())
 }
@@ -230,7 +230,7 @@ fn sends(p: &mut Project, id: Id, asked: &[Lined<Send>], changes: &mut Vec<Strin
         changes.push(format!("removed send To {}", name(p, was.target)));
     }
     let line = asked.first().map_or(0, |send| send.line);
-    PartChange::Sends(new).set(p, id).map_err(LineError::at(line))
+    PartChange::Sends(new).set_routed(p, id).map_err(LineError::at(line))
 }
 
 fn midi_output(p: &mut Project, id: Id, asked: &Lined<Option<MidiOutput>>, changes: &mut Vec<String>) -> Result<(), LineError> {
@@ -258,7 +258,7 @@ fn output(p: &mut Project, id: Id, asked: &Lined<Option<Id>>, changes: &mut Vec<
     }
     check_loop(p, id, target, asked.line)?;
     changes.push(format!("output {} to {}", name(p, now), name(p, target)));
-    PartChange::Output(Some(target)).set(p, id).map_err(LineError::at(asked.line))
+    PartChange::Output(Some(target)).set_routed(p, id).map_err(LineError::at(asked.line))
 }
 
 /// The parts that play into part `id` through a wire that the part graph
@@ -277,12 +277,12 @@ fn feeds(p: &mut Project, id: Id, asked: &[Lined<Id>], changes: &mut Vec<String>
         }
         check_loop(p, from, id, feed.line)?;
         changes.push(format!("output of {} {} to {}", name(p, from), name(p, p.output_or_root(from)), name(p, id)));
-        PartChange::Output(Some(id)).set(p, from).map_err(LineError::at(feed.line))?;
+        PartChange::Output(Some(id)).set_routed(p, from).map_err(LineError::at(feed.line))?;
     }
     for from in now.into_iter().filter(|from| !asked.iter().any(|feed| feed.value == *from)) {
         let back = p.default_output(from);
         changes.push(format!("output of {} {} to {}", name(p, from), name(p, id), name(p, back)));
-        PartChange::Output(Some(back)).set(p, from).map_err(LineError::at(0))?;
+        PartChange::Output(Some(back)).set_routed(p, from).map_err(LineError::at(0))?;
     }
     Ok(())
 }
@@ -308,7 +308,7 @@ fn send_feeds(p: &mut Project, id: Id, asked: &[Lined<(Id, usize)>], changes: &m
         check_loop(p, from, id, feed.line)?;
         changes.push(format!("send {} of {} {} to {}", at + 1, name(p, from), name(p, send.target), name(p, id)));
         send.target = id;
-        PartChange::Sends(sends).set(p, from).map_err(LineError::at(feed.line))?;
+        PartChange::Sends(sends).set_routed(p, from).map_err(LineError::at(feed.line))?;
     }
     let mut gone: Vec<(Id, usize)> = now.into_iter().filter(|sent| !asked.iter().any(|feed| feed.value == *sent)).collect();
     gone.sort_unstable_by(|a, b| b.cmp(a));
@@ -316,7 +316,7 @@ fn send_feeds(p: &mut Project, id: Id, asked: &[Lined<(Id, usize)>], changes: &m
         let mut sends = p.sends(from);
         sends.remove(at);
         changes.push(format!("removed send To {} of {}", name(p, id), name(p, from)));
-        PartChange::Sends(sends).set(p, from).map_err(LineError::at(0))?;
+        PartChange::Sends(sends).set_routed(p, from).map_err(LineError::at(0))?;
     }
     Ok(())
 }

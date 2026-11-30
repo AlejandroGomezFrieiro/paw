@@ -170,6 +170,7 @@ paw.controls = require("paw.controls")
 -- Kinds of producer and the jobs of tier kernel (paw/producers.tl).
 paw.producers = require("paw.producers")
 paw.takes = require("paw.takes")
+paw.lane_arm = require("paw.lane_arm")
 paw.stretch = require("paw.stretch")
 paw.harmony = require("paw.harmony")
 paw.chords = require("paw.chords")

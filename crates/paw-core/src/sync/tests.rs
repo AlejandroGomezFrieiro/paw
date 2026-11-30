@@ -418,7 +418,7 @@ fn follows(follow: Follow) -> bool {
     let mut sent = Vec::new();
     sync(&Project::default(), &project, &mut map, &mut ctx, &mut |msg| sent.push(msg), &mut Vec::new());
     let slot = map.ledger.parts[&1];
-    sent.iter().any(|m| matches!(m, Msg::SetInput { part, monitor: true, .. } if *part == slot))
+    sent.iter().any(|m| matches!(m, Msg::SetMidiInput { part, heard: true, .. } if *part == slot))
 }
 
 /// The selected part yields to an armed one; step input's part does not.
@@ -633,16 +633,18 @@ fn an_edit_of_notes_that_copies_share_compiles_them_once() {
 #[test]
 fn an_edit_of_a_link_of_ten_clips_compiles_once() {
     let mut linked = with_clip(json!({ "kind": "midi", "notes": [] }), true);
-    let source = Clip { link: Some("riff".into()), ..source_clip(384) };
+    let source = source_clip(384);
     let clips: Vec<Arc<Clip>> = (0..10)
         .map(|k| Arc::new(Clip { id: 1000 + k, start: k as f64 * 32.0, ..source.clone() }))
         .collect();
     linked.part_mut(1).unwrap().clips = clips.into();
+    let names: Vec<_> = (0..10).map(|k| (1000 + k, "riff".to_string())).collect();
+    assert!(linked.link_by_names(&names).is_empty());
     let mut edited = linked.clone();
     let links = crate::model::Links::before(&edited);
     let fourth = Arc::make_mut(&mut edited.part_mut(1).unwrap().clips[3]);
     *fourth = bumped(fourth);
-    links.spread(&mut edited);
+    links.settle(&mut edited);
     let (map, count) = compiles(&[&linked, &edited]);
     assert_eq!(count, 1, "the piece of notes the edit changed, one time");
     // Every clip of the link plays the edit, from one list of events.

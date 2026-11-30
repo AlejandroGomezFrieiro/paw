@@ -60,7 +60,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are strips, `j` `k` 
 | `grn` `grc` | rename the part, the clip | |
 | `gw` `gW` | put a warp marker on an audio clip at the cursor, take off the nearest | |
 | `<A-j>` `<A-k>` | move the part down, up | |
-| `M` `s` `r` | mute, solo, arm the part | |
+| `M` `s` `r` | mute, solo, arm the part; on a clip lane row, the lane, and `s` hears only that lane | |
 | `zn` `znn` | `zn` and a motion: enter what the motion covers as a scope, in this window: `znar` the region, `znag` the group, `znit` the part, `Vjjzn` the selected parts; `znn` the innermost scope at the cursor ([Scopes](narrowing.md)) | |
 | `zw` `zW` | up one level of scope; up to the whole song | |
 | `zf` | `zf` and a motion: fold what the motion covers: `zfar` the region into one column (`Bridge ▸ 8`), `zfag` the group into one row, `Vjjzf` the selected parts into one row (`Fold 1`), a visual block into one frame over its parts and bars (`Piano, Pad 9-24`) ([Folds](narrowing.md#folds)) | |
@@ -69,7 +69,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are strips, `j` `k` 
 | `zd` `zE` | delete the fold at the cursor (its parts and clips stay); delete every fold of the window | |
 | `zM` `zR` | close every group, region and fold of the window; open them all | |
 | `<Space>tv` `<Space>ta` `<Space>tr` `<Space>tx` `<Space>tl` | a new VCA over the selected parts; put them under a VCA; take them out of their VCAs; take the VCA at the cursor away; link the faders of a group | |
-| `I` `<A-i>` | choose the input (audio, MIDI port and channel), monitor it | |
+| `I` `<A-i>` | choose the input (audio, MIDI port and channel), monitor it; on a clip lane row, of the lane | |
 | `a` | add a device | enter notes after the note |
 | `A` | add a volume automation point | |
 | `<Space>at` `<Space>ax` | automation off and on, clear it | |

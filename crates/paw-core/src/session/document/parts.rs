@@ -12,9 +12,10 @@ use super::Document;
 use super::graph::GraphView;
 use super::values::{Given, Lazy, NoTable, finite, patch, view};
 use crate::attr_map::AttrMap;
+use crate::model::arm::{Arm, LaneInput, Records};
 use crate::model::kinds::{KindId, PartFamily};
 use crate::model::{
-    AutoMode, ClipLane, Clips, DeviceInst, Id, InputChannels, MidiInput, MidiOutput, NestId, OutForm, Part,
+    AutoMode, ClipLane, Clips, DeviceInst, Id, InputChannels, LaneId, MidiInput, MidiOutput, NestId, OutForm, Part,
     Project, Send, Target,
 };
 
@@ -82,6 +83,9 @@ view! {
         input: Option<InputChannels>,
         monitor: bool,
         midi_input: Option<&'a MidiInput>,
+        /// The clip lanes whose inputs the strip of the part plays: one
+        /// audio lane and one MIDI lane at most.
+        heard: HeardLanes,
         midi_output: Option<&'a MidiOutput>,
         height: Option<f64>,
         automation: AutoMode,
@@ -111,6 +115,15 @@ view! {
         /// The group that the part is in; nil at the top level.
         parent: Option<Id>,
     }
+}
+
+/// The clip lanes whose inputs the strip of a part plays.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct HeardLanes {
+    /// The audio lane whose input the strip hears.
+    audio: Option<LaneId>,
+    /// The MIDI lane whose input the strip plays and records.
+    midi: Option<LaneId>,
 }
 
 /// The ids of a part's devices, written as a list with no copy.
@@ -170,7 +183,7 @@ impl<'a> PartView<'a> {
             pan: t.pan(),
             mute: t.is_muted(),
             solo: t.solo(),
-            armed: t.armed,
+            armed: t.armed(),
             output: Lazy::new((p, t.id()), |(p, id)| p.output(*id)),
             sends: Lazy::new((p, t.id()), |(p, id)| p.sends(*id)),
             devices: DeviceIds(t.devices()),
@@ -180,9 +193,10 @@ impl<'a> PartView<'a> {
             meta: &t.meta,
             index: Lazy::new((p, t.id()), |(p, id)| p.parts.iter().position(|x| x.id() == *id).map(|i| i + 1)),
             master: t.id() == p.master.id(),
-            input: t.input,
-            monitor: t.monitor,
-            midi_input: t.midi_input.as_ref(),
+            input: t.input(),
+            monitor: t.monitor(),
+            midi_input: t.midi_input(),
+            heard: HeardLanes { audio: t.heard_audio_lane().map(|l| l.id), midi: t.heard_midi().map(|l| l.id) },
             midi_output: t.midi_output(),
             height: t.height,
             automation: t.automation(),
@@ -336,7 +350,9 @@ impl Document {
             _ => None,
         };
         let key = control.as_ref().map(|_| super::values::Change::key(&change));
-        self.edit(|p| change.set(p, id))?;
+        let reserved = if change.may_add_lane() { [self.new_id(), self.new_id()] } else { [0, 0] };
+        let mut ids = reserved.into_iter();
+        self.edit(|p| change.set(p, id, &mut || ids.next().expect("a new lane takes two ids")))?;
         if let Some(key) = key {
             self.swept(format!("part {id} {key}"));
         }
@@ -462,14 +478,14 @@ impl PartChange {
     #[expect(clippy::float_cmp, reason = "an unchanged value makes no undo step")]
     fn holds(&self, p: &Project, t: &Part) -> bool {
         match self {
-            Self::Armed(on) => t.armed == *on,
+            Self::Armed(on) => all_lanes(t, *on, |arm| arm.armed),
             Self::Automation(mode) => t.automation() == *mode,
             Self::Color(color) => t.color == *color,
             Self::Height(height) => t.height == *height,
             Self::Kind(kind) => t.kind == *kind,
             Self::Parent(parent) => t.parent == *parent,
             Self::Meta(meta) => t.meta == *meta,
-            Self::Monitor(on) => t.monitor == *on,
+            Self::Monitor(on) => all_lanes(t, *on, |arm| arm.monitor),
             Self::Mute(on) => t.is_muted() == *on,
             Self::Name(name) => t.name == *name,
             Self::Output(output) => p.output(t.id()) == output.filter(|o| *o != p.master.id()),
@@ -477,16 +493,23 @@ impl PartChange {
             Self::Sends(sends) => p.sends(t.id()) == *sends,
             Self::Solo(on) => t.solo() == *on,
             Self::Volume(volume) => t.volume() == *volume,
-            Self::Input(given) => input_of(given.clone()).is_ok_and(|input| t.input == input),
-            Self::MidiInput(given) => midi_input_of(given.clone()).is_ok_and(|midi| t.midi_input == midi),
+            Self::Input(given) => input_of(given.clone()).is_ok_and(|input| t.input() == input),
+            Self::MidiInput(given) => midi_input_of(given.clone()).is_ok_and(|midi| t.midi_input() == midi.as_ref()),
             Self::MidiOutput(given) => midi_output_of(given.clone()).is_ok_and(|midi| t.midi_output() == midi.as_ref()),
             Self::AttrMap(given) => attr_map_of(given.clone()).is_ok_and(|map| t.attr_map() == map.as_ref()),
         }
     }
 
+    /// Whether the change can add a lane to the part: a change of its
+    /// arm, monitor or inputs, which go to its lanes that record.
+    fn may_add_lane(&self) -> bool {
+        matches!(self, Self::Armed(_) | Self::Monitor(_) | Self::Input(_) | Self::MidiInput(_))
+    }
+
     /// Make the change to part `id`, which is in `p`. Routing looks at
-    /// the other parts before it changes this one.
-    pub(super) fn set(self, p: &mut Project, id: Id) -> Result<()> {
+    /// the other parts before it changes this one. A new lane takes its
+    /// ids from `ids`.
+    fn set(self, p: &mut Project, id: Id, ids: &mut impl FnMut() -> Id) -> Result<()> {
         match self {
             Self::Output(output) => {
                 let output = checked_output(p, id, output)?;
@@ -501,13 +524,20 @@ impl PartChange {
                 p.part_in(id)?.parent = parent;
                 p.tidy_output(id);
             }
-            own => own.apply(p, id)?,
+            own => own.apply(p, id, ids)?,
         }
         Ok(())
     }
 
+    /// Make a change that adds no lane to part `id`: a change of the
+    /// routing or of the fader.
+    pub(super) fn set_routed(self, p: &mut Project, id: Id) -> Result<()> {
+        anyhow::ensure!(!self.may_add_lane(), "a change of the arm or the inputs is not a change of the routing");
+        self.set(p, id, &mut || unreachable!("a change of the routing adds no lane"))
+    }
+
     /// Make the change to part `id`, a change of the part alone.
-    fn apply(self, p: &mut Project, id: Id) -> Result<()> {
+    fn apply(self, p: &mut Project, id: Id, ids: &mut impl FnMut() -> Id) -> Result<()> {
         let master = id == p.master.id();
         let t = p.part_in(id)?;
         match self {
@@ -520,8 +550,12 @@ impl PartChange {
             }
             Self::Mute(on) => t.set_mute(on),
             Self::Solo(on) => t.set_solo(on),
-            Self::Armed(on) => t.armed = check_records(master, on)?,
-            Self::Monitor(on) => t.monitor = check_records(master, on)?,
+            Self::Armed(on) => {
+                t.arm_all(check_records(master, on)?, ids);
+            }
+            Self::Monitor(on) => {
+                t.monitor_all(check_records(master, on)?, ids);
+            }
             Self::Color(color) => t.color = color,
             Self::Meta(meta) => t.meta = meta,
             Self::Kind(kind) => t.kind = kind,
@@ -536,8 +570,16 @@ impl PartChange {
                     .filter(|h| h.is_finite() && (h - 1.0).abs() > 1e-9)
                     .map(|h| h.clamp(0.25, 8.0));
             }
-            Self::Input(given) => t.input = check_input(master, input_of(given)?)?,
-            Self::MidiInput(given) => t.midi_input = check_input(master, midi_input_of(given)?)?,
+            Self::Input(given) => {
+                t.set_audio_input(check_input(master, input_of(given)?)?, ids);
+            }
+            Self::MidiInput(given) => {
+                let midi = check_input(master, midi_input_of(given)?)?;
+                if midi.is_some() || t.midi_input().is_some() {
+                    let (lane, _) = t.lane_for(Records::Midi, ids);
+                    lane.arm.input = midi.map(LaneInput::Midi);
+                }
+            }
             Self::MidiOutput(given) => t.set_midi_output(midi_output_of(given)?),
             Self::AttrMap(given) => {
                 t.strip_field("attribute map")?;
@@ -546,6 +588,16 @@ impl PartChange {
         }
         Ok(())
     }
+}
+
+/// Whether each lane of `t` that records has `field` at `on`: a part
+/// with no such lane has none armed or heard.
+fn all_lanes(t: &Part, on: bool, field: impl Fn(&Arm) -> bool) -> bool {
+    let mut lanes = t.recording_lanes().peekable();
+    if on && lanes.peek().is_none() {
+        return false;
+    }
+    lanes.all(|lane| field(&lane.arm) == on)
 }
 
 /// `on` for a switch of recording (`armed`, `monitor`) of a part, the

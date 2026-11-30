@@ -13,7 +13,9 @@
 //! The rack definitions of the folder come with the same shifted ids: the
 //! linked racks of its parts name them. They are not merged with an equal
 //! definition of the song: an instance follows its definition, so a merge
-//! would let an edit of the song's rack change the nest.
+//! would let an edit of the song's rack change the nest. The definitions
+//! of linked notes come the same way, and one whose name the song has
+//! takes the name `<name>-<nest>`.
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -31,25 +33,18 @@ use crate::model::{Clip, ClipContent, Id, Project, SigChange, TempoChange, Part}
 /// meter.
 const EMPTY_BARS: i64 = 8;
 
-/// The links of `sub`'s clips that a link of `song` has the name of,
-/// renamed `<name>-<nest>`: two links of one name would share their notes.
+/// The definitions of linked notes of `sub` that a definition of `song`
+/// has the name of, renamed `<name>-<nest>`: a link is a file of the
+/// folder by its name.
 fn rename_links(sub: &mut Project, song: &Project, nest: NestId) {
-    let taken: HashSet<&str> = song
-        .all_parts()
-        .flat_map(|t| t.clips.iter().chain(&t.cues))
-        .filter_map(|c| c.link.as_deref())
-        .collect();
-    for t in sub.parts.iter_mut() {
-        if !t.clips.iter().chain(&t.cues).any(|c| c.link.as_deref().is_some_and(|l| taken.contains(l))) {
-            continue;
+    let taken: HashSet<String> = song.linked_notes.iter().map(|def| def.name.to_lowercase()).collect();
+    let defs = std::mem::take(&mut sub.linked_notes);
+    for def in defs.iter() {
+        let mut def = (**def).clone();
+        if taken.contains(&def.name.to_lowercase()) {
+            def.name = format!("{}-{nest}", def.name);
         }
-        let t = Arc::make_mut(t);
-        for c in t.clips.iter_mut().chain(t.cues.iter_mut()) {
-            if c.link.as_deref().is_some_and(|l| taken.contains(l)) {
-                let c = Arc::make_mut(c);
-                c.link = c.link.take().map(|l| format!("{l}-{nest}"));
-            }
-        }
+        sub.linked_notes.push(def);
     }
 }
 
@@ -135,6 +130,7 @@ impl Project {
         self.parts.extend(sub.parts);
         self.parts.push(Arc::new(mix));
         self.racks.extend(std::mem::take(&mut sub.racks));
+        self.linked_notes.extend(std::mem::take(&mut sub.linked_notes));
         for (inner, n) in sub.nests {
             let n = Nest { source: Some(source.to_path_buf()), origin: None, ..(*n).clone() };
             self.nests.insert(inner, Arc::new(n));

@@ -35,6 +35,7 @@ use crate::sync::ModelEvent;
 // on Session, in the file of the same name one folder up, and calls these.
 mod automation;
 mod carry;
+mod clip_lanes;
 mod clips;
 pub(crate) mod controls;
 mod devices;
@@ -56,6 +57,7 @@ mod undo_tree;
 pub(super) mod values;
 pub(super) use automation::{check_lane_state, clean_points};
 pub(crate) use automation::{LanePatch, LaneView};
+pub(crate) use clip_lanes::ClipLanePatch;
 pub(crate) use devices::DevicePatch;
 pub(super) use clips::{check_clip_part, check_pitch, check_ratio, check_tempo, check_warp};
 pub(crate) use clips::{ClipChange, ClipKind, ClipOpts, ClipPatch, CustomSet};
@@ -169,7 +171,7 @@ impl Document {
             // A note is named as it is made, so that it can be addressed at once.
             self.project.name_notes_since(&self.named.0, &self.named.1);
         }
-        links.spread(&mut self.project);
+        links.settle(&mut self.project);
         if let Err(refused) = provenance::refuse_kept_edits(&before, &self.project) {
             self.project = before;
             return Err(refused);

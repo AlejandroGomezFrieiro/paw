@@ -4,7 +4,7 @@ title: Notation and utau as native Rust extensions (design)
 status: To Do
 assignee: []
 created_date: '2026-11-22T19:00:00Z'
-updated_date: '2026-11-23T16:16:00Z'
+updated_date: '2026-11-30T13:05:00Z'
 labels:
   - architecture
   - extensions
@@ -31,6 +31,7 @@ Read first: backlog/docs/designs/architecture-review-lua.md (L10), backlog/docs/
 - [ ] #3 The owner approves the note before any code moves
 - [ ] #4 The note compares four ways: a separate process, WebAssembly, a native module outside the kernel, a Cargo feature of the paw binary
 - [ ] #5 The note measures the calls that cross the boundary on a key and on a frame for each extension (count and size), on the bench project
+- [ ] #6 The note designs notation as an independent terminal tool (core, its own front end, a paw adapter) that a user runs without paw, as the owner asked on 2026-11-30
 <!-- AC:END -->
 
 ## Definition of Done
@@ -51,4 +52,6 @@ Read first: backlog/docs/designs/architecture-review-lua.md (L10), backlog/docs/
 Owner, 2026-11-22: compare a fourth way too: the Rust code built into the paw binary as an optional Cargo feature (same speed as in-process, no ABI problem, not crash safe, Nix builds paw with or without it). Also say what the data boundary is: which calls go across it on a key, on a frame, and on a save. Owner, 2026-11-22: do not start. This milestone is planned and refined only.
 
 From TASK-77.6 (archived 2026-11-23): the derived-data design (backlog/docs/designs/derived.md, row D6) planned the measure memo, the layout cache and the score of parts of notation on paw.derived, with an edit of one measure that makes one measure again, and a notation frame after a note edit of 1.5 times a frame after a move or less. Keep these goals in the Rust design. paw.derived stays internal until an extension needs it (owner question Q2).
+
+Owner, 2026-11-30: the notation extension becomes an independent tool that paw uses. A user can view and edit a score in the terminal without paw. paw plugs the tool in as an extension for its notation view. Consequences for this design: (1) a separate process (or a library that the tool and a paw host share) is the default way for notation, not one choice of four; (2) the note splits notation into a core (score model, engraving, MusicXML/LilyPond/MIDI reading and writing, a terminal render), the tool's own terminal front end, and a thin paw adapter (keys, commands, the view that paw draws, MIDI stays the truth in lanes); (3) the note says how the paw view gets the tool's layout without breaking 'one view, two frontends' and the key rule (paw draws the tool's layout as a scene, keys go through paw's keymap; not a terminal inside a terminal); (4) the tool's own file is a score file (MusicXML or its own), and the note says how a score made with the tool comes into paw and back. Repository split: TASK-474.
 <!-- SECTION:NOTES:END -->

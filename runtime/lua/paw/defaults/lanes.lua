@@ -103,7 +103,7 @@ command("lane.show", function(ctx)
   end
   local part = need_part()
   if not part then return end
-  if #api.lane_list(part.id) == 0 then
+  if #api.lane_list(part.id) == 0 and #paw.lanes.clip_lanes(part.id) < 2 then
     return paw.notify(
       part.name .. " has no automation yet: `" .. paw.keymap.human("<leader>al") .. "` chooses what to automate",
       "warn"
@@ -113,7 +113,7 @@ command("lane.show", function(ctx)
   cursor.set_part(part.id)
   paw.notify(part.name .. (now and ": lanes shown" or ": lanes hidden"))
 end, {
-  desc = "Show the part's automation lanes as rows under it, or hide them: `lane.show`, `lane.show all`, `lane.show none`",
+  desc = "Show the part's clip lanes and automation lanes as rows under it, or hide them: `lane.show`, `lane.show all`, `lane.show none`",
   complete = function() return { "all", "none" } end,
 })
 command(
@@ -383,5 +383,5 @@ for _, name in ipairs({ "arrange", "mixer" }) do
   map("grC", "part.color.pick", { view = name, desc = "Choose the part's colour" })
 end
 amap("<leader>al", "lane.pick", "Choose what to automate, and show its lane")
-amap("<leader>aa", "lane.show", "Show or hide the part's automation lanes")
+amap("<leader>aa", "lane.show", "Show or hide the part's clip lanes and automation lanes")
 amap("<leader>aA", "lane.show all", "Show every part's automation lanes")

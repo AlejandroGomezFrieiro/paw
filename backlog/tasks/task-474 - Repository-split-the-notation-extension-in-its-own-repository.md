@@ -1,16 +1,18 @@
 ---
 id: TASK-474
-title: 'Repository split: the notation extension in its own repository'
+title: >-
+  Repository split: notation as an independent terminal tool that paw uses as an
+  extension
 status: To Do
 assignee: []
 created_date: '2026-11-30T12:50:00Z'
+updated_date: '2026-11-30T13:05:00Z'
 labels:
   - agent:builder
   - repo-split
 milestone: m-18
 dependencies:
-  - TASK-105
-  - TASK-139
+  - TASK-135
 priority: low
 ordinal: 741000
 ---
@@ -18,8 +20,16 @@ ordinal: 741000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Decision of 2026-11-30 (owner and orchestrator): split a piece out of this repository when it stops changing together with paw; before that, one branch and one merge check prove a change of the API and its users together. The owner makes the new repository and pushes; agents prepare the move on a branch. Criteria: (1) the piece builds and tests in its own tree with no path into this repository (its own flake, CI and test entry point); (2) paw takes it by a tagged version (flake input or crate version) and the full suite passes on it; (3) the git history of the piece is kept (git filter-repo or a subtree split); (4) docs/reference/source-tree.md, the READMEs and the how-to pages point to the new place, and the stale-docs search is in the report; (5) a page says how to change paw and the piece together (a local override of the flake input). Piece: extensions/notation. Start after the API lock and after notation becomes a native Rust extension (the Lua side thin), so that the move does not carry code that the rewrite replaces.
+Owner, 2026-11-30: the notation viewer and editor becomes an independent tool in its own repository. A user can view and edit a score in the terminal without paw; paw uses it and plugs it in as an extension for its notation view. Split rule (2026-11-30): the tool's core and its own front end do not depend on paw, so they can start in their own repository before the API lock; only the paw adapter waits for the lock. The owner makes the repository and pushes; agents prepare the move on a branch. Design first: TASK-135 (core, front end, paw adapter).
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The tool runs alone: open, view and edit a score in the terminal with no paw installed, with its own tests and CI in its own repository
+- [ ] #2 paw takes the tool by a tagged version (flake input or crate version), its notation view is a thin adapter, MIDI in lanes stays the truth, and the full suite passes
+- [ ] #3 The git history of the notation code is kept, and docs/reference/source-tree.md, the READMEs and the how-to pages point to the new place
+- [ ] #4 A page says how to change paw and the tool together (a local override of the flake input)
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

@@ -102,7 +102,9 @@ impl Engine {
                 part,
                 port,
                 channel,
-            } => self.set_midi_input(part, port, channel),
+                heard,
+                armed,
+            } => self.set_midi_input(part, port, channel, heard, armed),
             Msg::MidiIn { port, kind } => self.midi_in(port, kind),
             Msg::SetMidiOutput {
                 part,
@@ -548,9 +550,6 @@ impl Engine {
             t.input_channels = channels;
             t.monitor = monitor;
             t.armed = armed;
-            if !t.takes_midi() {
-                release_held(t);
-            }
         }
         if channels > 0 && (monitor || armed) && self.part_mut(part).is_some() {
             self.listening = true;
@@ -566,13 +565,15 @@ impl Engine {
         }
     }
 
-    fn set_midi_input(&mut self, part: PartSlot, port: u32, channel: u8) {
+    fn set_midi_input(&mut self, part: PartSlot, port: u32, channel: u8, heard: bool, armed: bool) {
         if let Some(t) = self.part_mut(part) {
-            if (t.midi_port, t.midi_channel) != (port, channel) {
+            if (t.midi_port, t.midi_channel) != (port, channel) || !heard {
                 release_held(t);
             }
             t.midi_port = port;
             t.midi_channel = channel;
+            t.midi_heard = heard;
+            t.midi_armed = armed;
         }
     }
 

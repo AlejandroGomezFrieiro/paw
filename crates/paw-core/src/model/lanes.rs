@@ -25,7 +25,9 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::arm::Arm;
 use super::kinds::{ClipFamily, KindId};
+use super::serde_util::is_default;
 use super::{ById, Clip, Id, IdField, IdKind, LaneId, Part, Project, Stack, TakeId};
 
 /// A row of a part that holds clips of one kind, in takes.
@@ -46,6 +48,13 @@ pub(crate) struct ClipLane {
     /// played yet.
     #[serde(default, rename = "modifiers", skip_serializing_if = "Stack::is_empty")]
     pub stack: Stack,
+    /// A muted lane plays nothing.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub mute: bool,
+    /// How the lane records (`model/arm.rs`). It stays at rest on a lane
+    /// whose kind does not record.
+    #[serde(default, skip_serializing_if = "Arm::is_rest")]
+    pub arm: Arm,
     /// Free-form data for extensions.
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     #[schemars(extend("x-teal" = "Meta"))]
@@ -73,6 +82,8 @@ impl ClipLane {
             takes: vec![Take { id: take, name: FIRST_TAKE.into() }],
             active: take,
             stack: Stack::default(),
+            mute: false,
+            arm: Arm::default(),
             meta: Map::new(),
         }
     }
@@ -82,12 +93,14 @@ impl ClipLane {
     }
 
     /// Whether the lane is as the fit makes it: its default name, one take
-    /// with the first name, no modifiers and no data of extensions. Such a
-    /// lane goes when it holds no clip.
+    /// with the first name, no modifiers, not muted, its arm at rest and no
+    /// data of extensions. Such a lane goes when it holds no clip.
     fn is_plain(&self) -> bool {
         self.name == default_name(self.kind.as_str())
             && matches!(&self.takes[..], [take] if take.name == FIRST_TAKE)
             && self.stack.is_empty()
+            && !self.mute
+            && self.arm.is_rest()
             && self.meta.is_empty()
     }
 }
@@ -108,16 +121,17 @@ impl Part {
         self.clip_lanes.iter().map(|l| &**l).find(|l| l.has_take(take))
     }
 
-    /// Whether `clip` plays: it is on the playing take of its lane, or on
-    /// no lane of this part.
+    /// Whether `clip` plays: it is on the playing take of a lane that is
+    /// not muted, or on no lane of this part.
     pub(crate) fn plays(&self, clip: &Clip) -> bool {
         let Some(take) = clip.take else { return true };
-        self.lane_of_take(take).is_none_or(|lane| lane.active == take)
+        self.lane_of_take(take).is_none_or(|lane| lane.active == take && !lane.mute)
     }
 
-    /// The playing take of each lane, in the order of the lanes.
+    /// The playing take of each lane that is not muted, in the order of
+    /// the lanes.
     pub(crate) fn playing_takes(&self) -> impl Iterator<Item = TakeId> + '_ {
-        self.clip_lanes.iter().map(|lane| lane.active)
+        self.clip_lanes.iter().filter(|lane| !lane.mute).map(|lane| lane.active)
     }
 
     /// The lane `id` of this part.
@@ -168,7 +182,7 @@ impl Part {
         self.clip_lanes.len() != before
     }
 
-    fn used_takes(&self) -> HashSet<TakeId> {
+    pub(super) fn used_takes(&self) -> HashSet<TakeId> {
         self.clips.iter().filter_map(|c| c.take).collect()
     }
 
@@ -300,6 +314,8 @@ impl Project {
     /// nest or a rack definition. Of two changed parts with one lane id,
     /// the later one gets new ids. It collects only the lane and take ids
     /// of the changed parts, and reads the other ids without keeping them.
+    /// The converter of old parts (`OldArm::put`) gives a lane that it
+    /// makes the id of its part as the lane and take id, which this renews.
     fn renew_shared_lanes(&mut self, changes: &[(usize, Change)], next_id: &mut Id) -> bool {
         let count = self.parts.len();
         let changed: Vec<usize> = changes.iter().filter(|(_, c)| c.lanes).map(|(i, _)| *i).collect();

@@ -440,8 +440,7 @@ impl Session {
                 stay.push((song_id, kept.into_iter().collect()));
                 inner.clips = moved.into_iter().collect();
                 inner.cues = Clips::new();
-                inner.armed = false;
-                inner.monitor = false;
+                inner.rest_arms(false);
                 inner.source = None;
                 inner.origin = None;
                 inner.chain_source = None;

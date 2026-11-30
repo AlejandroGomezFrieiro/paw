@@ -184,6 +184,19 @@ function M.choices(part)
   return out
 end
 
+--- Who takes an input of a part, for a message: the part's name, or
+--- `Part/Lane` when the part has two or more lanes of that kind (`kind`
+--- is "audio" or "midi"), as the input goes to the first of them.
+function M.owner(part, kind)
+  local first, n = nil, 0
+  for _, lane in ipairs(paw.lanes.clip_lanes(part.id)) do
+    if lane.kind == kind then
+      first, n = first or lane, n + 1
+    end
+  end
+  return n >= 2 and (part.name .. "/" .. first.name) or part.name
+end
+
 --- Use a choice from `M.choices`. A part hears a MIDI port or channel only
 --- when it has no audio input. So a MIDI choice removes the audio input.
 function M.choose(part, choice)
@@ -335,7 +348,8 @@ function M.pick(part, groups)
       if item.group:find("^midi_out") then
         return paw.notify(part.name .. " → " .. paw.routes.midi_out_text(part:get()))
       end
-      paw.notify(part.name .. " ← " .. (M.label(part:get()) or "MIDI from every port"))
+      local kind = item.group == "audio" and "audio" or "midi"
+      paw.notify(M.owner(part, kind) .. " ← " .. (M.label(part:get()) or "MIDI from every port"))
     end,
   })
 end

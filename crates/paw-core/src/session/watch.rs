@@ -255,10 +255,9 @@ impl Session {
                 .parts
                 .iter()
                 .filter(|t| {
-                    t.midi_input
-                        .as_ref()
-                        .and_then(|m| m.port.as_deref())
-                        .is_some_and(|p| paw_engine::midi::port_key(p) == key)
+                    t.recording_lanes()
+                        .filter_map(|lane| lane.midi_input()?.port.as_deref())
+                        .any(|p| paw_engine::midi::port_key(p) == key)
                 })
                 .map(|t| t.name.clone())
                 .collect()

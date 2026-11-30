@@ -29,7 +29,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `Alt-j` `Alt-k` | Moves the part down or up. A count gives the places: `3 Alt-j`. |
 | `:part.new` | Adds a part of a kind chosen from a list (a vocal part, a drum part: kinds that extensions define). |
 | `:part.add vocal` | Adds a part of the named kind. |
-| `M` `s` `r` | Mutes, solos, arms the part. |
+| `M` `s` `r` | Mutes, solos, arms the part. `r` arms each lane of the part that records, and a part with no such lane gets a MIDI lane named Notes. On a clip lane row, the keys act on the lane, as [Clip lanes as rows](#clip-lanes-as-rows) gives. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | Changes the volume of the part. A count first gives the dB. |
 | `]` `[` | Changes the pan of the part. |
 | `grv` `grp` | Types the volume (dB) or the pan (`L30`, `R25`, `C`, -100 to 100). |
@@ -182,6 +182,24 @@ When the lanes are closed, the part of the cursor draws its volume curve in the 
 In a selection (`v`) on a lane row, `x` and `d` remove the points in it.
 `H` `L` move them a grid step, and they keep their distance from the grid. `+` `-` raise or lower them.
 
+## Clip lanes as rows
+
+A part keeps its clips on clip lanes, for example a MIDI lane named Notes and an audio lane named Audio. When a part has two or more clip lanes, `<Space>aa` also shows them as rows under the part, one row for each lane, before its automation lanes. The header of a clip lane row gives the name of the lane and its flags. `M` shows that the lane is muted, `R` that it is armed, and `I` and the input give where it records from (`I1/2` for inputs 1 and 2).
+
+Each lane of an audio or MIDI clip records. An armed audio lane records a take of its own when you press `R`, so two armed audio lanes of one part record two takes at the same beat. An armed audio lane with no input records nothing, and paw says which lane has no input.
+
+A part plays the input of one audio lane and one MIDI lane at a time. It plays the first armed or monitored audio lane with an input, and the first armed MIDI lane. The other armed audio lanes still record, but you don't hear their inputs. The other armed MIDI lanes record nothing. When you arm such a lane, and when you press `R`, the message names the lane that the part plays.
+
+| Keys | On a clip lane row |
+| --- | --- |
+| `M` | Mutes the lane. A muted lane plays nothing. |
+| `r` | Arms the lane. |
+| `I` | Chooses the input of the lane from a list: audio channels for an audio lane, a MIDI port for a MIDI lane. `:part.input 1/2` sets it. |
+| `Alt-i` | Monitors the input of the lane. |
+| `s` | Solos the part and mutes the other lanes of the part, so that you hear only this lane. `s` again unmutes the other lanes and takes the solo off the part. If the part was soloed before, it stays soloed, also after `u` or after you save and open the project again. |
+
+Each key is one undo step and says what it did, for example `armed Bass/Audio (input 1)`.
+
 ## The tempo lane
 
 `zT` (or `:tempo.lane`) puts two rows under the ruler, and they show the tempo map as a curve. The curve is level where a tempo holds and slopes where it ramps (`↗`), and `◆` marks a change that holds. The header gives the tempo at the cursor. Inside a subproject with a tempo of its own, the lane shows that tempo, and a change that you make on the lane goes into that tempo. Inside a subproject that follows the song's tempo, a change goes into the song's tempo at the same place in the song.
@@ -206,7 +224,7 @@ The clips of a link share their notes and their controller moves, so an edit of 
 - The arrange view shows `≡` after the name of a linked clip (`=` with `paw.opt.ascii`), as in `riff ≡`.
 - A MIDI clip with controller moves shows a small curve on its name row, after its name. The curve is the controller that moves most often, one eighth block for each column, and it starts at its first move. So a linked copy shows the same curve as the clip that it shares the moves with.
 - `K` on a linked clip says the link and its number of clips, for example `linked: riff, 3 clips`.
-- The notes of a link are in one file of the project folder, `linked/riff.midi2`. See [Project files](project-files.md#the-project-folder).
+- The notes of a link are in one file of the project folder, `linked/notes/riff.midi2`. See [Project files](project-files.md#the-project-folder).
 
 ### Modifiers of a clip
 

@@ -157,7 +157,7 @@ pub enum Msg {
         event: EventKind,
     },
     /// Which input channels a part takes (`channels` is 0 for none), whether
-    /// they are heard, and whether the part is armed.
+    /// they are heard, and whether the part records them (`armed`).
     SetInput {
         part: PartSlot,
         first: usize,
@@ -165,13 +165,16 @@ pub enum Msg {
         monitor: bool,
         armed: bool,
     },
-    /// Which MIDI input an armed part without audio input takes: a port's
-    /// key ([`crate::midi::port_key`]) or 0 for all, a channel from 1 to 16
-    /// or 0 for all.
+    /// Which MIDI input a part takes: a port's key
+    /// ([`crate::midi::port_key`]) or 0 for all, a channel from 1 to 16 or 0
+    /// for all; whether it plays that input (`heard`), and whether it
+    /// records it (`armed`).
     SetMidiInput {
         part: PartSlot,
         port: u32,
         channel: u8,
+        heard: bool,
+        armed: bool,
     },
     /// The MIDI output port a part sends what it plays to, by its key (0
     /// for none), on a channel from 1 to 16 or 0 for each message's own,

@@ -185,6 +185,9 @@ paw.keyrule = {}
 ---@class paw.kinds
 paw.kinds = {}
 
+---@class paw.lane_arm
+paw.lane_arm = {}
+
 ---@class paw.lanes
 paw.lanes = {}
 
@@ -1195,6 +1198,13 @@ paw.audio.levels = paw.api.input_levels
 --- caller read (`api.engine_get().cpu`), if the caller has it.
 ---@param cpu any
 function paw.audio.load(cpu) end
+
+--- Who takes an input of a part, for a message: the part's name, or
+--- `Part/Lane` when the part has two or more lanes of that kind (`kind`
+--- is "audio" or "midi"), as the input goes to the first of them.
+---@param part any
+---@param kind any
+function paw.audio.owner(part, kind) end
 
 --- A picker of the inputs of a part (`I` on a part): monitoring first,
 --- then each choice of `M.choices`. With `groups` (`{ "midi", "channel" }`),
@@ -2377,11 +2387,13 @@ function paw.cursor.row() end
 function paw.cursor.set_beat(beat) end
 
 --- Put the cursor on a part, or with `lane` on one of its automation lane
---- rows, or with `take` on one of its take lane rows.
+--- rows, with `take` on one of its take lane rows, or with `source` on one
+--- of its clip lane rows.
 ---@param part any
 ---@param lane any
 ---@param take any
-function paw.cursor.set_part(part, lane, take) end
+---@param source any
+function paw.cursor.set_part(part, lane, take, source) end
 
 --- Put the cursor at a tick, as `place` does. `want` becomes the tick asked
 --- for, as Vim's `curswant`: a scope that stops the cursor does not change
@@ -2403,6 +2415,11 @@ function paw.cursor.shift(part, beat) end
 --- A position at the nearest line of the arrange grid.
 ---@param beat any
 function paw.cursor.snap(beat) end
+
+--- The clip lane row of the cursor: the id of a clip lane of the cursor
+--- part that shows as a row (see `paw.lanes.sources`). Nil when the cursor
+--- is on the part or on another row.
+function paw.cursor.source() end
 
 --- The row that stands for a part at a beat when the cursor moves by
 --- rows: the first row of the closed block fold that holds the part
@@ -5636,26 +5653,104 @@ function paw.kinds.put(reg, name, spec) end
 ---@param name any
 function paw.kinds.remove(family, name) end
 
+--- Arm lane `id` of `part`, or disarm it.
+---@param part any
+---@param id any
+function paw.lane_arm.arm(part, id) end
+
+--- Arm each lane of `part` that records, or disarm them. A part with no
+--- such lane gets a MIDI lane in the same undo step, and the message
+--- names it.
+---@param part any
+function paw.lane_arm.arm_part(part) end
+
+--- The inputs that lane `lane` can take, with the one it has checked.
+---@param lane any
+function paw.lane_arm.choices(lane) end
+
+--- The name of a lane for a message: `Part/Lane`.
+---@param part any
+---@param lane any
+function paw.lane_arm.label(part, lane) end
+
+--- Hear the input of lane `id` of `part` without an arm, or stop.
+---@param part any
+---@param id any
+function paw.lane_arm.monitor(part, id) end
+
+--- Mute lane `id` of `part`, or unmute it.
+---@param part any
+---@param id any
+function paw.lane_arm.mute(part, id) end
+
+--- Whether a lane records: an audio lane or a MIDI lane.
+---@param lane any
+function paw.lane_arm.records(lane) end
+
+--- Set the input of lane `id` of `part`: channels such as "1/2" or
+--- "none" for an audio lane, a port or "all" for a MIDI lane.
+---@param part any
+---@param id any
+---@param input any
+function paw.lane_arm.set_input(part, id, input) end
+
+--- Solo lane `id` of `part`: solo the strip that it feeds and mute the
+--- other lanes into it, in one undo step. On a soloed lane, the reverse:
+--- it unmutes the other lanes, and takes the solo off the part when the
+--- part was not soloed before. The message names the lanes that it muted
+--- or unmuted.
+---@param part any
+---@param id any
+function paw.lane_arm.solo(part, id) end
+
+--- What a message adds about lane `lane` of `part` when the strip of the
+--- part does not play its input: a strip plays one audio lane and one
+--- MIDI lane (`part_get(id, "heard")`). An audio lane still records, and
+--- a MIDI lane records nothing. Empty when the strip plays the lane.
+---@param part any
+---@param lane any
+function paw.lane_arm.unheard(part, lane) end
+
 --- True if a part shows rows under it: its automation lanes or its take
 --- lanes.
 function paw.lanes.any_open() end
+
+--- The clip lanes of a part, in order.
+---@param part any
+function paw.lanes.clip_lanes(part) end
 
 --- Change the lane's points with `fn(points)`, which edits the list in place.
 ---@param lane_id any
 ---@param fn any
 function paw.lanes.edit(lane_id, fn) end
 
+--- The flags of a clip lane row: `M` when it is muted, `R` when it is
+--- armed, `I` and its input when it has one.
+---@param lane any
+function paw.lanes.flags(lane) end
+
 --- A value of a lane as its target shows it: "-6.0 dB", "L30", "800 Hz".
 ---@param lane any
 ---@param value any
 function paw.lanes.format(lane, value) end
 
+--- The input of a clip lane as text: its channels, the port of a MIDI
+--- lane, or nil when it has none.
+---@param lane any
+function paw.lanes.input_text(lane) end
+
 --- True if the lanes of a part show as rows.
 ---@param part any
 function paw.lanes.is_open(part) end
 
---- Every row of the arrange view in order: each part drawn, then its take
---- lanes when they show, then its automation lanes when they are open.
+--- The clip lane of `part` that holds take `take`, or nil.
+---@param part any
+---@param take any
+function paw.lanes.lane_of_take(part, take) end
+
+--- Every row of the arrange view in order: each part drawn, then its clip
+--- lanes, its take lanes when they show, then its automation lanes when
+--- they are open.
 function paw.lanes.lines() end
 
 --- What a lane is called: Volume, Pan, or its device and parameter.
@@ -5682,6 +5777,11 @@ function paw.lanes.point_at(lane_id, beat, reach) end
 --- The lanes shown under a part: none when they are closed.
 ---@param part any
 function paw.lanes.shown(part) end
+
+--- The clip lanes shown as rows under a part: each of them while its lanes
+--- are open and it has two or more, else none.
+---@param part any
+function paw.lanes.sources(part) end
 
 --- How far `+` and `-` move a point: a dB, 5% of pan, one choice, or a
 --- hundredth of the parameter's range.
@@ -10343,7 +10443,7 @@ function paw.takes.peaks(clip, index, n, from, to) end
 function paw.takes.provenance(clip, index) end
 
 --- Make a new audio recording, clip `id`, the newest take of the audio
---- clips under it on its part, instead of a clip on top of them. paw cuts
+--- clips under it on its lane, instead of a clip on top of them. paw cuts
 --- those clips where the recording starts and ends. Each piece gets all the
 --- takes of the recording, lined up, and plays the take that the recording
 --- plays. What the piece played before stays as a take. The part of the
@@ -12761,7 +12861,9 @@ function paw.api.lane_remove(id) end
 
 --- Change a lane: a table of the entries to change, as `lane_get`
 --- gives them, or one `key` and its value. Only the key form clears
---- an entry (`nil`).
+--- an entry (`nil`). A clip lane (one of `clip_lanes` of `part_get`)
+--- takes `mute` and `arm`, a table of `armed`, `monitor` and `input`:
+--- channels such as "1/2" for an audio lane, a port for a MIDI lane.
 ---@param id integer
 ---@param key any
 ---@param value any

@@ -5,7 +5,12 @@
 --   paw.lanes.open(part)             -- show the part's lanes as rows
 --   paw.lanes.toggle(part)
 --   paw.lanes.lines()                 -- every row: { part = id } or { part = id, lane = id }
+--   paw.lanes.sources(part)          -- the clip lanes that show as rows
 --   paw.lanes.name(lane), paw.lanes.format(lane, value)
+--
+-- A part with two clip lanes or more shows each of them as a row too,
+-- above its automation lanes, while its lanes are open. A part with one
+-- clip lane shows it in the row of the part.
 --
 -- Which parts have their lanes open is kept for the session (it survives
 -- `:reload`), not in the project: opening lanes is not an edit to undo.
@@ -26,10 +31,12 @@ local type PartRef = integer | contracts.PartHandle
 --- A lane: its id, or the lane as `paw.api.lane_get` gives it.
 local type LaneRef = integer | types.Lane
 
---- A row of the arrange view: a part, one of its take lanes (`take`, the
---- number of the take), or an automation lane shown under it (`lane`).
+--- A row of the arrange view: a part, one of its clip lanes (`source`,
+--- the id of the lane), one of its take lanes (`take`, the number of the
+--- take), or an automation lane shown under it (`lane`).
 local record Row
   part: integer
+  source: integer
   take: integer
   lane: integer
 end
@@ -154,12 +161,75 @@ function M.shown(part: PartRef): {types.Lane}
   return ok and list or {}
 end
 
---- Every row of the arrange view in order: each part drawn, then its take
---- lanes when they show, then its automation lanes when they are open.
+-- `part_get(id, "clip_lanes")`: one field, without the clips of the part.
+local clip_lanes_of = api.part_get as function(integer, string): {types.ClipLane}
+
+--- The clip lanes of a part, in order.
+function M.clip_lanes(part: PartRef): {types.ClipLane}
+  local ok, list = pcall(clip_lanes_of, id_of(part), "clip_lanes")
+  return ok and list or {}
+end
+
+--- The clip lanes shown as rows under a part: each of them while its lanes
+--- are open and it has two or more, else none.
+function M.sources(part: PartRef): {types.ClipLane}
+  local id = id_of(part)
+  if not open[id] then
+    return {}
+  end
+  local list = M.clip_lanes(id)
+  return #list > 1 and list or {}
+end
+
+--- The input of a clip lane as text: its channels, the port of a MIDI
+--- lane, or nil when it has none.
+function M.input_text(lane: types.ClipLane): string
+  local input = lane.arm and lane.arm.input
+  if input is string then
+    return input
+  elseif input is types.MidiInput then
+    return (input.port or "all") .. (input.channel and (":" .. input.channel) or "")
+  end
+end
+
+--- The clip lane of `part` that holds take `take`, or nil.
+function M.lane_of_take(part: PartRef, take: integer): types.ClipLane
+  for _, lane in ipairs(M.clip_lanes(part)) do
+    for _, t in ipairs(lane.takes) do
+      if t.id == take then
+        return lane
+      end
+    end
+  end
+end
+
+--- The flags of a clip lane row: `M` when it is muted, `R` when it is
+--- armed, `I` and its input when it has one.
+function M.flags(lane: types.ClipLane): string
+  local out: {string} = {}
+  if lane.mute then
+    out[#out + 1] = "M"
+  end
+  if lane.arm and lane.arm.armed then
+    out[#out + 1] = "R"
+  end
+  local input = M.input_text(lane)
+  if input then
+    out[#out + 1] = "I" .. input
+  end
+  return table.concat(out, " ")
+end
+
+--- Every row of the arrange view in order: each part drawn, then its clip
+--- lanes, its take lanes when they show, then its automation lanes when
+--- they are open.
 function M.lines(): {Row}
   local out: {Row} = {}
   for _, id in ipairs(paw.groups.rows()) do
     out[#out + 1] = {part = id}
+    for _, lane in ipairs(M.sources(id)) do
+      out[#out + 1] = {part = id, source = lane.id}
+    end
     for k = 1, paw.takes and paw.takes.lane_count(id) or 0 do
       out[#out + 1] = {part = id, take = k}
     end
