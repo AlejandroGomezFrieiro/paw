@@ -4,7 +4,7 @@ title: Linked clips on Defs (B4)
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T11:42:00Z'
+updated_date: '2026-11-30T12:24:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -60,4 +60,6 @@ This ticket has a title and a description only. The product owner adds the accep
 2026-11-30 review: send back. part_import_folder fails on a part folder with a linked clip (the link names are taken out only on open). Soft: a test of where an old link file goes, the settle rule, ids not saved, two plain comments. Queued for the next free builder slot.
 
 2026-11-30: a builder takes the import fix.
+
+2026-11-30 send-back done: part_import_folder links the clips by name (joins an equal link, takes a new name on a clash, a plain clip and a problem when the notes are missing); tests fail on the old code; soft items done. Read by me: merge after RD-1.
 <!-- SECTION:NOTES:END -->
