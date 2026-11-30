@@ -117,6 +117,7 @@ paw.chain_test
 paw.chain_cli
 paw.chain_templates
 paw.templates
+paw.rack_keys
 paw.template_kinds
 paw.midifile
 paw.formats

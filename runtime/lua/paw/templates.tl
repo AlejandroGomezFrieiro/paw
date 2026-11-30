@@ -365,7 +365,7 @@ end
 function M.encode(kind: string, name: string, data: Data): string
   local spec = M.kinds:get(kind)
   if spec.encode then
-    return spec.encode(data, spec.version)
+    return spec.encode(data, spec.version, name)
   end
   return api.json_encode({version = spec.version, kind = kind, name = name, data = data}, true) .. "\n"
 end

@@ -2389,13 +2389,20 @@ local record contracts
 
   --- Where a template is captured from or made: the part at the cursor,
   --- the view that has the focus, the place in the list of parts below
-  --- which a new part goes, and the automation lane at the cursor. Each
-  --- may be nil.
+  --- which a new part goes, and the automation lane at the cursor. In the
+  --- devices view, `node` is the split at the cursor (a save of a rack
+  --- keeps what it holds), and `place` is where a rack goes. `keys` gives
+  --- the part that each key of a rack template listens to, by the name of
+  --- the key: an empty text leaves the key empty, and a key that it does
+  --- not name is guessed from the names of the parts. Each may be nil.
   record TemplateAt
     part: integer
     view: string
     index: integer
     lane: integer
+    node: integer
+    place: types.ChainPlace
+    keys: {string: string}
   end
 
   --- How a template is captured. `content` keeps what the thing holds
@@ -2431,8 +2438,8 @@ local record contracts
   --- bytes and never reads them. Without `encode` and `decode`, paw
   --- writes the data as JSON with its version (`version`, `kind`,
   --- `name`, `data`). With them, the file is in the kind's own form:
-  --- `encode` gives its text, and `decode` gives the data and the
-  --- version that the text holds. `version` is the version of `D` (1 if
+  --- `encode` gives its text (`name` is the name of the template), and
+  --- `decode` gives the data and the version that the text holds. `version` is the version of `D` (1 if
   --- not given), and `migrate` moves data of an older version to it.
   ---
   --- A linked instance of a template: a thing in the project that follows
@@ -2483,7 +2490,7 @@ local record contracts
     views: {string}
     capture: function(at: TemplateAt, opts: TemplateCapture): D
     make: function(data: D, at: TemplateAt): TemplateMade
-    encode: function(data: D, version: integer): string
+    encode: function(data: D, version: integer, name: string): string
     decode: function(text: string): D, integer
     migrate: function(data: D, from: integer): D
     generate: function(at: TemplateAt): {TemplateGenerated<D>}

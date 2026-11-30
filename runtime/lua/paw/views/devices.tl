@@ -17,6 +17,7 @@
 local api = require("paw.api")
 local draw = require("paw.draw")
 local songmaster = require("paw.songmaster")
+local templates = require("paw.templates")
 local util = require("paw.util")
 local layout = require("paw.views.devices_layout")
 local events = require("paw.events")
@@ -1186,6 +1187,16 @@ function view:describe(): contracts.Description
     end
     if place.why then
       lines[#lines + 1] = "Plays      its first branch: " .. place.why
+    end
+    for _, instance in ipairs(templates.instances({part = part.id})) do
+      if instance.id == s.id then
+        lines[#lines + 1] = string.format(
+          "Linked     %s template “%s”: %s",
+          instance.kind,
+          instance.name,
+          #instance.overrides == 0 and "no overrides" or ("overrides " .. table.concat(instance.overrides, ", "))
+        )
+      end
     end
     lines[#lines + 1] = "Keys       za fold · Enter the inspector"
   end

@@ -5,10 +5,12 @@
 --- lane). paw/export.tl defines `export`.
 local api = require("paw.api")
 local type contracts = require("paw.contracts")
+local chain_lib = require("paw.chain")
 local graph = require("paw.graph")
 local groups = require("paw.groups")
 local kinds = require("paw.kinds")
 local objects = require("paw.objects")
+local rack_keys = require("paw.rack_keys")
 local templates = require("paw.templates")
 local type types = require("paw.types")
 
@@ -17,9 +19,19 @@ local type types = require("paw.types")
 local record PartData
   part: objects.PartSnapshot
   members: {PartData}
+  --- The chain of its inserts as a text of the chain language, when it
+  --- has splits or racks, and the ids that the text gives its devices, in
+  --- the order of `part.devices`.
+  chain: string
+  devices: {integer}
 end
 
-local M = {}
+--- What other modules use of the kind `rack`: the devices view makes its
+--- commands of racks with it.
+local record M
+  rack_body: function(text: string): {string}
+  refill: function(part: integer, split: integer, text: string, at: contracts.TemplateAt): string
+end
 
 --- Devices as a template keeps them: without the parts that they listened
 --- to or played their other outputs into.
@@ -53,10 +65,37 @@ local function part_at(at: contracts.TemplateAt): objects.Part
   return objects.part(at.part)
 end
 
+--- True when the chain of the part `id` has a split or a rack: a list of
+--- devices does not keep its shape.
+local function has_shape(id: integer): boolean
+  local chain = api.chain_get({part = id})
+  if not chain then
+    return false
+  end
+  local root = chain.root
+  if root.kind ~= "chain" or #root.branches ~= 1 or #(root.macros or {}) > 0 or #(root.modulators or {}) > 0 then
+    return true
+  end
+  for _, node in ipairs(root.branches[1].nodes) do
+    if node.split then
+      return true
+    end
+  end
+  return false
+end
+
 --- The part `id` as a part template keeps it, with the parts in it when
 --- it is a group.
 local function pack_part(id: integer, content: boolean): PartData
-  local node: PartData = {part = portable(objects.part(id), content)}
+  local part = objects.part(id)
+  local node: PartData = {part = portable(part, content)}
+  if has_shape(id) then
+    node.chain = api.chain_text({part = id})
+    node.devices = {}
+    for i, device in ipairs(part:devices()) do
+      node.devices[i] = device.id
+    end
+  end
   if groups.is_group(id) then
     node.members = {}
     for i, member in ipairs(groups.members(id)) do
@@ -66,10 +105,44 @@ local function pack_part(id: integer, content: boolean): PartData
   return node
 end
 
+--- The chain text of `node` for the part `part`, which holds its devices
+--- in the same order: each device with the id that it has now, each other
+--- node with none, so that it is made new. Nil when `node` keeps no chain.
+local function shape_text(node: PartData, part: objects.Part): string
+  if not node.chain then
+    return nil
+  end
+  local now: {integer: integer} = {}
+  for i, device in ipairs(part:devices()) do
+    if node.devices[i] then
+      now[node.devices[i]] = device.id
+    end
+  end
+  return (node.chain:gsub(' rev="?[%w]*"?', ""):gsub(" #(%d+)", function(id: string): string
+    local here = now[math.tointeger(tonumber(id))]
+    return here and (" #" .. here) or ""
+  end))
+end
+
+--- Give the part `part` the shape of the chain that `node` keeps. A shape
+--- that does not fit any more leaves the devices in series, and gives the
+--- reason.
+local function reshape(node: PartData, part: objects.Part): string
+  local text = shape_text(node, part)
+  if not text then
+    return nil
+  end
+  local applied = api.chain_apply({part = part.id}, text, {force = true})
+  return not applied.applied and applied.message or nil
+end
 --- Make the part of `node` at `index` of the list of parts (the end when
 --- nil), in the group `into` when given, and the parts in it.
 local function unpack_part(node: PartData, index: integer, into: integer): objects.Part
   local part = objects.restore_part(node.part, index)
+  local why = reshape(node, part)
+  if why then
+    api.log(string.format("the part %s keeps its devices in series: %s", part.name, why), "warn")
+  end
   if node.members then
     api.node_set(graph.head(part.id), {role = "bus"})
   end
@@ -108,9 +181,8 @@ templates.define(
   } as contracts.TemplateKind<PartData>
 )
 
---- The lines of the inserts of a chain text: no header, no ids, no
---- checks.
-local function rack_body(text: string): {string}
+--- The lines of a text after its header and before its `checks`.
+local function inserts_of(text: string): {string}
   local out: {string} = {}
   local first = true
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
@@ -119,10 +191,30 @@ local function rack_body(text: string): {string}
     elseif line:match("^checks%s*$") then
       break
     elseif line:match("%S") then
-      out[#out + 1] = (line:gsub(" #%d+", ""))
+      out[#out + 1] = line
     end
   end
   return out
+end
+
+--- `lines` without the ids of their nodes.
+local function without_ids(lines: {string}): {string}
+  local out: {string} = {}
+  for i, line in ipairs(lines) do
+    out[i] = (line:gsub(" #%d+", ""))
+  end
+  return out
+end
+
+--- The lines of the inserts of a chain text: no header, no ids, no
+--- checks.
+local function rack_body(text: string): {string}
+  return without_ids(inserts_of(text))
+end
+
+--- The name in the header of a rack template, or nil.
+local function rack_name(text: string): string
+  return text:match('^chain%s+%d+%s+"(.-)"')
 end
 
 --- The text of a rack template named `name` with the lines `body`.
@@ -130,28 +222,170 @@ local function rack_text(name: string, body: {string}): string
   return string.format("chain 1 %q\n%s\n", name, table.concat(body, "\n"))
 end
 
+--- The id of the node of a line of a chain text, or nil.
+local function line_id(line: string): integer
+  return math.tointeger(tonumber(line:match("^%s*%S+ #(%d+)")))
+end
+
+--- `lines` with the key of each device that listens to a part named in a
+--- comment, so that a rack template keeps what its devices listen to.
+local function with_keys(part: objects.Part, lines: {string}): {string}
+  local keyed: {integer: string} = {}
+  for _, device in ipairs(part:devices()) do
+    local from = device:get().sidechain
+    if from then
+      keyed[device.id] = api.part_get(from).name
+    end
+  end
+  local out: {string} = {}
+  for i, line in ipairs(lines) do
+    local id = line_id(line)
+    out[i] = id and keyed[id] and rack_keys.with_key(line, keyed[id]) or line
+  end
+  return out
+end
+
+--- The indent of `line`, in characters.
+local function indent_of(line: string): integer
+  return #line:match("^%s*")
+end
+
+--- The place of the line of the node `id` in `lines`, and the place of
+--- the last line under it. Nil when no line has the node.
+local function block_of(lines: {string}, id: integer): integer, integer
+  for i, line in ipairs(lines) do
+    if line_id(line) == id then
+      local last = i
+      while lines[last + 1] and indent_of(lines[last + 1]) > indent_of(line) do
+        last = last + 1
+      end
+      return i, last
+    end
+  end
+  return nil, nil
+end
+
+--- `lines` from `first` to `last`, each with `drop` characters less of
+--- indent.
+local function dedent(lines: {string}, first: integer, last: integer, drop: integer): {string}
+  local out: {string} = {}
+  for i = first, last do
+    out[#out + 1] = lines[i]:sub(drop + 1)
+  end
+  return out
+end
+
+--- The lines of the split `id` as the inserts of a rack: what a `rack`
+--- holds, or the split itself. Nil when the chain does not have it.
+local function split_lines(lines: {string}, id: integer): {string}
+  local first, last = block_of(lines, id)
+  if not first then
+    return nil
+  end
+  local indent = indent_of(lines[first])
+  if lines[first]:match("^%s*rack ") then
+    return dedent(lines, first + 1, last, indent + 2)
+  end
+  return dedent(lines, first, last, indent)
+end
+
+--- The name of the split `id` of the part `part`, or nil.
+local function split_name(part: integer, id: integer): string
+  local chain = api.chain_get({part = part})
+  local found = chain and chain_lib.find(chain, id)
+  local name = found and found.split and found.split.name
+  return name ~= "" and name or nil
+end
+
 local function capture_rack(at: contracts.TemplateAt, _: contracts.TemplateCapture): string
   local part = part_at(at)
-  local body = rack_body(api.chain_text({part = part.id}))
+  local lines = with_keys(part, inserts_of(api.chain_text({part = part.id})))
+  local name = part.name
+  if at.node then
+    lines = split_lines(lines, at.node) or lines
+    name = split_name(part.id, at.node) or name
+  end
+  local body = without_ids(lines)
   if #body == 0 then
     error("the part has no devices to save", 0)
   end
-  return rack_text(part.name, body)
+  return rack_text(name, body)
+end
+
+--- Stop with the first error of the rack template `name` before anything
+--- changes.
+local function check_rack(name: string, body: {string})
+  for _, d in ipairs(api.chain_lint(rack_text(name, body)).diagnostics) do
+    if d.severity == "error" then
+      error(string.format("the rack template %s: line %d: %s", name, d.line, d.message), 0)
+    end
+  end
+end
+
+--- The split `id` of the chain of the part `part`.
+local function split_of(part: integer, id: integer): types.ChainSplit
+  return chain_lib.find(api.chain_get({part = part}), id).split
+end
+
+--- Make the devices of the rack `split` of the part `part` the lines
+--- `body`, in place of what it holds.
+local function fill_rack(part: integer, split: integer, body: {string})
+  local h: types.ChainOwner = {part = part}
+  local lines: {string} = {}
+  for line in (api.chain_text(h) .. "\n"):gmatch("([^\n]*)\n") do
+    lines[#lines + 1] = line
+  end
+  local first, last = block_of(lines, split)
+  local pad = string.rep(" ", indent_of(lines[first]) + 2)
+  local out: {string} = {}
+  for i = 1, first do
+    out[#out + 1] = lines[i]
+  end
+  for _, line in ipairs(body) do
+    out[#out + 1] = pad .. line
+  end
+  for i = last + 1, #lines do
+    out[#out + 1] = lines[i]
+  end
+  local applied = api.chain_apply(h, table.concat(out, "\n"))
+  if not applied.applied then
+    error(applied.message, 0)
+  end
+end
+
+--- Fill the keys that `body` names for the devices of the rack `split`
+--- of the part `part`, as `at.keys` chose them or by a guess. Gives the
+--- words of the message, or nil when the rack has no keys.
+local function fill_keys(part: integer, split: integer, body: {string}, at: contracts.TemplateAt): string
+  local wanted, names = rack_keys.wanted(body)
+  if #names == 0 then
+    return nil
+  end
+  local keys = rack_keys.fill(names, at.keys)
+  rack_keys.apply(rack_keys.devices_of(split_of(part, split)), wanted, keys)
+  return "keys " .. rack_keys.words(keys)
+end
+
+--- `message`, and the words of the keys after it when there are some.
+local function with_words(message: string, keys: string): string
+  return keys and (message .. "; " .. keys) or message
 end
 
 local function make_rack(text: string, at: contracts.TemplateAt): contracts.TemplateMade
   local part = part_at(at)
   local body = rack_body(text)
-  local now = api.chain_text({part = part.id})
+  local name = rack_name(text) or "rack"
+  check_rack(name, body)
   local before = #part:devices()
-  local applied = api.chain_apply({part = part.id}, now:gsub("\n*$", "\n") .. table.concat(body, "\n") .. "\n")
-  if not applied.applied then
-    error(applied.message, 0)
-  end
+  local split = api.chain_split_add({part = part.id}, "chain", at.place, {name = name})
+  fill_rack(part.id, split, body)
   local added = #part:devices() - before
   return {
     part = part.id,
-    message = string.format("%d device%s added to “%s”", added, added == 1 and "" or "s", part.name),
+    message = with_words(
+      string.format("rack “%s” added to “%s”: %d device%s", name, part.name, added, added == 1 and "" or "s"),
+      fill_keys(part.id, split, body, at)
+    ),
   }
 end
 
@@ -229,49 +463,49 @@ local function end_of_chain(part: integer): types.ChainPlace
   return #devices > 0 and {after = devices[#devices]} or nil
 end
 
---- Put a new instance of the rack definition `rack` at the end of the
---- chain of the part `part`.
-local function place_rack(part: integer, rack: integer)
+--- Put a new instance of the rack definition `rack` at `place` of the
+--- chain of the part `part`, or at its end when nil. Gives the instance.
+local function place_rack(part: integer, rack: integer, place: types.ChainPlace): integer
   local h: types.ChainOwner = {part = part}
-  local place = end_of_chain(part)
+  place = place or end_of_chain(part)
   if place then
-    api.rack_place(h, rack, place)
-    return
+    return api.rack_place(h, rack, place)
   end
   local empty = api.chain_split_add(h, "chain")
-  api.rack_place(h, rack, {before = empty})
+  local instance = api.rack_place(h, rack, {before = empty})
   api.chain_remove(h, empty)
+  return instance
 end
 
 local function link_rack(text: string, at: contracts.TemplateAt, name: string): contracts.TemplateMade
   local part = part_at(at)
   local before = #part:devices()
   local def = rack_named(name)
+  local instance: integer
   if def then
-    place_rack(part.id, def.id)
+    instance = place_rack(part.id, def.id, at.place)
   else
-    for _, d in ipairs(api.chain_lint(text).diagnostics) do
-      if d.severity == "error" then
-        error(string.format("the rack template %s: line %d: %s", name, d.line, d.message), 0)
-      end
-    end
+    check_rack(name, rack_body(text))
     local h: types.ChainOwner = {part = part.id}
-    local split = api.chain_split_add(h, "chain", nil, {name = name})
-    def = {id = api.rack_define(h, split, name)}
+    instance = api.chain_split_add(h, "chain", at.place, {name = name})
+    def = {id = api.rack_define(h, instance, name)}
     api.rack_redefine(def.id, text)
   end
   local devices = #part:devices() - before
   local count = instance_count(def.id)
   return {
     part = part.id,
-    message = string.format(
-      "linked rack “%s” added to “%s”: %d device%s, %d instance%s",
-      name,
-      part.name,
-      devices,
-      devices == 1 and "" or "s",
-      count,
-      count == 1 and "" or "s"
+    message = with_words(
+      string.format(
+        "linked rack “%s” added to “%s”: %d device%s, %d instance%s",
+        name,
+        part.name,
+        devices,
+        devices == 1 and "" or "s",
+        count,
+        count == 1 and "" or "s"
+      ),
+      fill_keys(part.id, instance, rack_body(text), at)
     ),
   }
 end
@@ -308,6 +542,23 @@ local function existing_rack(name: string): types.RackDef
   return def
 end
 
+M.rack_body = rack_body
+
+--- Make the rack `split` of the part `part` hold the devices of the rack
+--- template `text` again, in place of what it holds (one undo step).
+--- Gives the words of the message.
+function M.refill(part: integer, split: integer, text: string, at: contracts.TemplateAt): string
+  local body = rack_body(text)
+  local name = rack_name(text) or "rack"
+  check_rack(name, body)
+  local before = #rack_keys.devices_of(split_of(part, split))
+  fill_rack(part, split, body)
+  local now = #rack_keys.devices_of(split_of(part, split))
+  return with_words(
+    string.format("%d device%s, %d before", now, now == 1 and "" or "s", before), fill_keys(part, split, body, at)
+  )
+end
+
 local rack_link: contracts.TemplateLink<string> = {
   make = link_rack,
   held = function(name: string): string
@@ -337,7 +588,11 @@ templates.define(
     capture = capture_rack,
     make = make_rack,
     link = rack_link,
-    encode = function(text: string): string return text end,
+    encode = function(text: string, _: integer, name: string): string
+      return (text:gsub('^chain%s+(%d+)%s+"[^"\n]*"', function(version: string): string
+        return string.format("chain %s %q", version, name)
+      end, 1))
+    end,
     decode = function(text: string): string, integer
       local version = text:match("^chain%s+(%d+)")
       if not version then
