@@ -2,8 +2,8 @@
 
 The graph view design is the design of bundle GV, step 10 of plan V2.7, milestone
 m-16. It covers the first acceptance criterion of the bundle: the design
-and the golden screens, for the owner to see before the build. It adds
-no code.
+and the golden screens. The decisions of part 13 are final (2026-11-30),
+and ADR 0089 is accepted. It adds no code.
 
 GV adds one view of the part graph and of the project graph, in one Lua
 view for both frontends (ADR 0003). The mixer view becomes the project
@@ -932,9 +932,9 @@ them in order, or the steps can be four tickets:
    `docs/reference/graph-view.md`, the how-to to route a part, the keys
    pages (criterion 8).
 
-## 13. Questions for the owner
+## 13. Decisions (2026-11-30, as recommended)
 
-| No. | Question | Recommendation |
+| No. | Question | Decision |
 | --- | --- | --- |
 | 1 | Does the graph view take the whole area of the windows, or the lower half as the mixer does? | The whole area. A graph needs the rows, and the arrange view above it shows nothing of the routes. |
 | 2 | Is a send a label on its wire (screens 4.3 and 4.4), or a node in a column of its own? | A label on its wire. It saves a column at 80 cells, and the cursor still stops on it. |
