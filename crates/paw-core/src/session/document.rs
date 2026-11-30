@@ -169,7 +169,7 @@ impl Document {
             // A note is named as it is made, so that it can be addressed at once.
             self.project.name_notes_since(&self.named.0, &self.named.1);
         }
-        links.spread(&mut self.project);
+        links.settle(&mut self.project);
         if let Err(refused) = provenance::refuse_kept_edits(&before, &self.project) {
             self.project = before;
             return Err(refused);

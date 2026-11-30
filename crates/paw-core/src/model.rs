@@ -62,7 +62,7 @@ pub(crate) use nest::{MAX_DEPTH, Nest, NestId, NestMeter, NestPlay, NestTempo, R
 pub(crate) use chain::Chain;
 pub(crate) use lanes::ClipLane;
 pub(crate) use walk::{IdField, IdKind};
-pub(crate) use links::Links;
+pub(crate) use links::{Links, NotesDef};
 pub(crate) use marks::{KeyChange, Mark, Markings, Region};
 pub(crate) use notes::{Notes, owners};
 pub(crate) use modifiers::{Modifier, Stack};
@@ -154,6 +154,9 @@ pub struct Project {
     /// The definitions of the linked racks: see `model/racks.rs`.
     #[serde(default, skip_serializing_if = "linked::Defs::is_empty")]
     pub racks: linked::Defs<RackDef>,
+    /// The definitions of the linked clips: see `model/links.rs`.
+    #[serde(default, skip_serializing_if = "linked::Defs::is_empty")]
+    pub linked_notes: linked::Defs<NotesDef>,
     /// Where clips were last found: see [`Project::find_clip`].
     #[serde(skip)]
     places: Places,
@@ -194,6 +197,7 @@ impl Default for Project {
             meta: Map::new(),
             sections: sections::Sections::default(),
             racks: linked::Defs::default(),
+            linked_notes: linked::Defs::default(),
             places: Places::default(),
             route_problems: Vec::new(),
         }
@@ -650,11 +654,11 @@ pub struct Clip {
     /// The file outside the project that the notes were copied from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<PathBuf>,
-    /// The name of the link of a linked MIDI clip: every clip of one link
-    /// has the same notes and controller moves, and an edit of one changes
-    /// all of them (`model/links.rs`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub link: Option<String>,
+    /// The definition that a linked MIDI clip is an instance of: the clip
+    /// holds the notes and controller moves of the definition, and an edit
+    /// of them changes each instance (`model/links.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "links::link_id")]
+    pub link: Option<linked::Linked<NotesDef>>,
     /// The modifiers of a MIDI clip (`model/modifiers.rs`): what it
     /// changes in its notes as it plays them (a transpose, a velocity
     /// change), without a change of the notes. The stack is on the clip,

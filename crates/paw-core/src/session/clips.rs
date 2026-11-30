@@ -8,8 +8,10 @@ use document::ClipChange;
 impl Session {
     pub(crate) fn clip_view(&self, id: Id) -> Result<ClipView<'_>> {
         if let Some((part, index)) = self.doc.project.find_cue_clip(id) {
-            let mut view = clip_json(&self.doc.project.part(part).unwrap().cues[index], part, self.files_there.after(self.doc.changes(), self.now));
+            let cue = &self.doc.project.part(part).unwrap().cues[index];
+            let mut view = clip_json(cue, part, self.files_there.after(self.doc.changes(), self.now));
             view.cue = Some(true);
+            view.link = self.doc.project.link_name(cue);
             return Ok(view);
         }
         let (part, _) = self
@@ -19,7 +21,8 @@ impl Session {
         let clip = self.doc.project.clip(id).unwrap();
         let mut view = clip_json(clip, part, self.files_there.after(self.doc.changes(), self.now));
         self.note_stretching(clip, &mut view);
-        view.link_count = clip.link.as_deref().map(|name| self.doc.project.link_count(name));
+        view.link = self.doc.project.link_name(clip);
+        view.link_count = clip.link.as_ref().map(|link| self.doc.project.link_count(link.of));
         Ok(view)
     }
 
@@ -40,6 +43,7 @@ impl Session {
             .into_iter()
             .map(|c| {
                 let mut view = clip_json(c, part, self.files_there.after(self.doc.changes(), self.now));
+                view.link = self.doc.project.link_name(c);
                 self.note_stretching(c, &mut view);
                 view
             })

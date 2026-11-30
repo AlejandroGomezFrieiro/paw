@@ -48,7 +48,7 @@ impl Document {
         let ClipContent::Midi { notes, controls } = &clip.content else {
             bail!("only a MIDI clip has modifiers to render");
         };
-        if let Some(link) = &clip.link {
+        if let Some(link) = self.project.link_name(clip) {
             bail!("{} is linked ({link}): a render changes the notes of each clip of the link", clip.name);
         }
         let entries = clip.stack.0.len();
