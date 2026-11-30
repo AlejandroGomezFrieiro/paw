@@ -141,6 +141,7 @@ impl Project {
                 .cloned(),
         );
         out.racks = self.racks_linked_by(out.parts.iter().map(|t| &**t).chain([&*out.master]));
+        out.linked_notes = self.notes_linked_by(out.parts.iter().map(|t| &**t).chain([&*out.master]));
         out.nests = inner.iter().filter_map(|id| Some((*id, self.nest(*id)?.clone()))).collect();
         out.set_tempo_map(map);
         out

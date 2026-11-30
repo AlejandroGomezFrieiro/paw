@@ -858,7 +858,7 @@ fn clip_json<'a>(c: &'a Clip, part: Id, files: &file_check::FileCheck) -> ClipVi
         control_count: None,
         stamp: None,
         control_stamp: None,
-        link: c.link.as_deref(),
+        link: None,
         link_count: None,
         modifiers: None,
         edits: None,

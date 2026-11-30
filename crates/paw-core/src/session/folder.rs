@@ -26,7 +26,8 @@
 //! ├── media.json              what each file the clips use is: hash, size, header
 //! ├── media/                  sound files, and `derived/` for those a kind makes
 //! ├── nests/<name>/           a nest (subproject): see `folder/nests.rs`
-//! ├── linked/<link>.midi2     the notes of each link of clips (`model/links.rs`)
+//! ├── linked/notes/<link>.midi2  the notes of each definition of linked clips
+//! │                          (`model/links.rs`)
 //! ├── ext/<name>/             the files of an extension, kept as bytes
 //! ├── templates/<kind>/       the project layer of the template store
 //! └── unused/                 files the project does not use any more, and
@@ -56,7 +57,8 @@ use super::project_files::{DiskFiles, MemoryFiles, ProjectFiles};
 use super::files_watch::OwnWrites;
 use crate::clipfile;
 use crate::model::sections::{RelPath, SECTION_ROOTS, Sections};
-use crate::model::{Chain, Clip, ClipContent, Control, KindData, Notes, Project, Target, Part};
+use crate::model::linked::Defs;
+use crate::model::{Chain, Clip, ClipContent, Control, KindData, Notes, NotesDef, Project, Target, Part};
 
 mod chain_file;
 #[cfg(test)]
@@ -72,8 +74,11 @@ const VERSION: u32 = 2;
 /// The folders and the files at the top of a project that paw writes, and
 /// so may move to `unused/` when the project does not need them.
 const MANAGED_DIRS: [&str; 6] = ["parts", "master", "nests", LINKED_DIR, SECTION_ROOTS[0], SECTION_ROOTS[1]];
-/// The folder of the notes of each link: one file for all of its clips.
+/// The folder of the linked definitions, a folder for each kind.
 const LINKED_DIR: &str = "linked";
+/// The folder in [`LINKED_DIR`] of the definitions of linked clips: one
+/// file of notes for each definition, named after it.
+const LINKED_NOTES: &str = "notes";
 const MANAGED_FILES: [&str; 4] = ["meta.json", "racks.json", "screen.json", MEDIA_FILE];
 const GITATTRIBUTES: &str = "*.midi2 diff=paw-midi2\n";
 /// The key of `part.json` that gives the order of the part's clips, by
@@ -272,6 +277,8 @@ struct Writer<'a> {
     home: &'a Home,
     /// How the `devices.chain` of a part names the other parts.
     paths: &'a chain_file::Paths,
+    /// The definitions that linked clips name.
+    links: &'a Defs<NotesDef>,
 }
 
 impl Writer<'_> {
@@ -419,7 +426,8 @@ impl Writer<'_> {
             return clip_entry(clip, Some(&file));
         }
         if let Some(link) = &clip.link {
-            return self.linked_clip(clip, link, notes, controls);
+            let def = self.links.get(link.of).with_context(|| format!("clip {} is linked to {}, which the project does not have", clip.id, link.of))?;
+            return self.linked_clip(clip, def);
         }
         let bytes = clipfile::encode(notes.iter(), controls, clip.length)
             .with_context(|| format!("writing clip {}", clip.id))?;
@@ -489,20 +497,23 @@ impl Writer<'_> {
         Ok((order, written))
     }
 
-    /// A clip of a link: its entry names the link's file, `linked/<link>.midi2`,
-    /// which every clip of the link names. The file has no length of its
-    /// own: the clips of a link may each be of another length, and each
-    /// part writes the file alone in the undo file (`PartCache`), so the
-    /// bytes come from the notes and the controller moves only.
-    fn linked_clip(&mut self, clip: &Clip, link: &str, notes: &Notes, controls: &[Control]) -> Result<Value> {
-        let path = Path::new(LINKED_DIR).join(format!("{link}.midi2"));
+    /// An instance of a definition of linked notes: its entry names the
+    /// definition by its name, and its file `linked/notes/<name>.midi2`,
+    /// which every instance names. The file has no length of its own: the
+    /// instances may each be of another length, and each part writes the
+    /// file alone in the undo file (`PartCache`), so the bytes come from
+    /// the notes and the controller moves only.
+    fn linked_clip(&mut self, clip: &Clip, def: &NotesDef) -> Result<Value> {
+        let path = Path::new(LINKED_DIR).join(LINKED_NOTES).join(format!("{}.midi2", def.name));
         if !self.layout.files.contains_key(&path) {
-            let bytes = clipfile::encode(notes.iter(), controls, 0.0)
-                .with_context(|| format!("writing the linked clip {link}"))?;
+            let bytes = clipfile::encode(def.notes.iter(), &def.controls, 0.0)
+                .with_context(|| format!("writing the linked clip {}", def.name))?;
             self.layout.files.insert(path.clone(), bytes);
         }
         self.layout.clip_files.insert(clip.id, path.clone());
-        clip_entry(clip, Some(&path))
+        let mut entry = clip_entry(clip, Some(&path))?;
+        entry["link"] = json!(def.name);
+        Ok(entry)
     }
 }
 
@@ -752,6 +763,7 @@ impl PartCache {
                     dir: w.dir,
                     home: w.home,
                     paths: w.paths,
+                    links: w.links,
                 };
                 alone.part(part, folder)?;
                 CachedPart { _part: Arc::clone(part), paths, files: alone.layout.files.into_iter().collect() }
@@ -800,6 +812,7 @@ fn lay_out(
         dir,
         home,
         paths: &paths,
+        links: &project.linked_notes,
     };
     let order = w.parts(project.song_parts(), Path::new(""), cache.as_deref_mut())?;
     match cache {
@@ -813,6 +826,7 @@ fn lay_out(
     bare.nests = BTreeMap::new();
     bare.meta = Map::new();
     bare.racks = Default::default();
+    bare.linked_notes = Default::default();
     bare.sections = Sections::default();
     let mut head = serde_json::to_value(&bare)?;
     let map = head.as_object_mut().context("a project")?;
@@ -1684,11 +1698,13 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
         map.insert("racks".into(), read_json(fs, &dir.join("racks.json"))?);
     }
     let screen = read_json(fs, &dir.join("screen.json")).ok();
+    let links = take_link_names(&mut head);
     let mut project: Project =
         serde_json::from_value(head).with_context(|| format!("reading {}", dir.display()))?;
     project.sections = read_sections(fs, dir, &mut problems)?;
     nests.give_sections(&mut project);
     let clip_files = fill_clips(fs, &mut project, &files, &mut problems, dir);
+    problems.extend(project.link_by_names(&links));
     for part in project.all_parts() {
         part.check_lanes().with_context(|| format!("reading {}", dir.display()))?;
     }
@@ -1704,6 +1720,37 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
         clip_files,
         problems,
     })
+}
+
+/// Take the name of its link out of each linked clip of the parts of
+/// `head`: (clip id, link name), in the order of the parts and their
+/// clips. The project links them by name when the clips have their notes
+/// ([`Project::link_by_names`]).
+fn take_link_names(head: &mut Value) -> Vec<(u64, String)> {
+    let mut names = Vec::new();
+    if let Some(Value::Array(parts)) = head.get_mut("parts") {
+        for part in parts {
+            take_links_of_part(part, &mut names);
+        }
+    }
+    if let Some(master) = head.get_mut("master") {
+        take_links_of_part(master, &mut names);
+    }
+    names
+}
+
+fn take_links_of_part(part: &mut Value, names: &mut Vec<(u64, String)>) {
+    for key in ["clips", "cues"] {
+        let Some(Value::Array(clips)) = part.get_mut(key) else { continue };
+        for clip in clips {
+            let Some(map) = clip.as_object_mut() else { continue };
+            let Some(id) = map.get("id").and_then(Value::as_u64) else { continue };
+            if let Some(Value::String(name)) = map.get("link") {
+                names.push((id, name.clone()));
+                map.remove("link");
+            }
+        }
+    }
 }
 
 /// The sections of the project folder `dir`: each file under `ext/` and
@@ -2685,12 +2732,27 @@ mod tests {
         serde_json::from_value(file["project"].clone()).unwrap()
     }
 
-    #[test]
-    fn a_project_folder_has_the_files_of_the_golden_file() {
-        // Two parts of the demo song: a synth with a clip, a lane of
-        // automation and a send, and the effect part that the send feeds.
+    /// The demo song with only the parts Lead and Reverb, its clip
+    /// `melody` (30) linked, and a second instance (40) after it that
+    /// plays the notes 3 semitones up.
+    fn linked_song() -> Project {
         let mut song = demo();
         song.parts.retain(|t| matches!(t.name.as_str(), "Lead" | "Reverb"));
+        let lead = song.parts.iter().position(|t| t.name == "Lead").expect("the part Lead");
+        let part = Arc::make_mut(&mut song.parts[lead]);
+        let mut copy = (*part.clips[0]).clone();
+        (copy.id, copy.start) = (40, copy.start + copy.length);
+        copy.stack = serde_json::from_value(json!([{ "kind": "transpose", "params": { "semitones": 3 } }])).unwrap();
+        part.clips.push(Arc::new(copy));
+        assert!(song.link_by_names(&[(30, "melody".into()), (40, "melody".into())]).is_empty());
+        song
+    }
+
+    #[test]
+    fn a_project_folder_has_the_files_of_the_golden_file() {
+        // Two parts of the demo song: a synth with two linked clips, a lane
+        // of automation and a send, and the effect part that the send feeds.
+        let mut song = linked_song();
         song.meta.insert("composer".into(), json!("paw"));
         let transport = serde_json::to_value(crate::session::Transport::default()).unwrap();
         let screen = json!({ "tabs": [{ "view": "arrange" }] });
@@ -2700,6 +2762,48 @@ mod tests {
         crate::golden::settings(dir.path()).bind(|| {
             insta::assert_snapshot!(crate::golden::folder_text(dir.path()));
         });
+    }
+
+    #[test]
+    fn a_save_and_an_open_keep_the_links_and_the_stack_of_each_instance() {
+        use crate::session::project_files::MemoryFiles;
+        let song = linked_song();
+        let dir = scratch("linked");
+        let files = layout(&song, &json!({}), None, &dir, &Home::default()).unwrap().files;
+        assert!(files.contains_key(Path::new("linked/notes/melody.midi2")), "{:?}", files.keys());
+        let memory = files.iter().map(|(k, v)| (k.clone(), Arc::from(v.as_slice()))).collect();
+        let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).unwrap();
+        assert!(read.problems.is_empty(), "{:?}", read.problems);
+        let back = &read.project;
+        back.validate().unwrap();
+        let (first, second) = (back.clip(30).unwrap(), back.clip(40).unwrap());
+        assert_eq!((back.link_name(first), back.link_name(second)), (Some("melody"), Some("melody")));
+        assert_eq!(first.link, second.link, "one definition");
+        assert!(first.stack.is_empty());
+        assert_eq!(serde_json::to_value(&second.stack).unwrap(), json!([{ "kind": "transpose", "params": { "semitones": 3 } }]));
+        let again = layout(back, &json!({}), None, &dir, &Home::default()).unwrap().files;
+        assert_eq!(again, files, "the same project gives the same bytes");
+    }
+
+    /// A folder of before keeps the notes of a link in `linked/<link>.midi2`:
+    /// its clips come back linked, and the next save writes the notes in
+    /// `linked/notes/`.
+    #[test]
+    fn a_link_of_a_folder_of_before_comes_back_linked() {
+        use crate::session::project_files::MemoryFiles;
+        let dir = scratch("old-link");
+        let mut files = layout(&linked_song(), &json!({}), None, &dir, &Home::default()).unwrap().files;
+        let notes = files.remove(Path::new("linked/notes/melody.midi2")).unwrap();
+        files.insert("linked/melody.midi2".into(), notes);
+        let take = Path::new("parts/Lead/lanes/Notes/takes/1/take.json");
+        let text = String::from_utf8(files[take].clone()).unwrap().replace("linked/notes/melody.midi2", "linked/melody.midi2");
+        files.insert(take.into(), text.into_bytes());
+        let memory = files.iter().map(|(k, v)| (k.clone(), Arc::from(v.as_slice()))).collect();
+        let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).unwrap();
+        assert!(read.problems.is_empty(), "{:?}", read.problems);
+        assert_eq!(read.project.link_count(read.project.clip(30).unwrap().link.as_ref().unwrap().of), 2);
+        let again = layout(&read.project, &json!({}), None, &dir, &Home::default()).unwrap().files;
+        assert!(again.contains_key(Path::new("linked/notes/melody.midi2")));
     }
 
     #[test]

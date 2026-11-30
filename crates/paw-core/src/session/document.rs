@@ -163,7 +163,7 @@ impl Document {
                 // A note is named as it is made, so that it can be addressed at once.
                 self.project.name_notes_since(&self.named.0, &self.named.1);
             }
-            links.spread(&mut self.project);
+            links.settle(&mut self.project);
             // A chain follows its owner's devices (`model/owner.rs`).
             self.project.fit_chains();
             self.project.mark_roots();

@@ -68,17 +68,17 @@ test(
   end
 )
 
-test(":w writes the notes of a link to one file in linked/, and the link holds after a reopen", function()
+test(":w writes the notes of a link to one file in linked/notes/, and the link holds after a reopen", function()
   local t = song()
   keys("<Space>cl")
   local dir = T.scratch .. "/linked-song"
   keys(":w " .. dir .. "<CR>")
-  eq(T.read_file(dir .. "/linked/riff.midi2"):sub(1, 8), "SMF2CLIP", "the link's MIDI 2.0 clip file")
+  eq(T.read_file(dir .. "/linked/notes/riff.midi2"):sub(1, 8), "SMF2CLIP", "the link's MIDI 2.0 clip file")
   eq(io.open(dir .. "/parts/T/lanes/Notes/takes/1/riff.midi2") == nil, true, "no file of the clip's own")
   local entries = api.json_decode(T.read_file(dir .. "/parts/T/lanes/Notes/takes/1/take.json")).clips
   eq(#entries, 2, "two clip entries")
   for i, entry in ipairs(entries) do
-    eq(entry.link .. " " .. entry.content.file, "riff linked/riff.midi2", "entry " .. i)
+    eq(entry.link .. " " .. entry.content.file, "riff linked/notes/riff.midi2", "entry " .. i)
   end
   api.project_load(dir)
   paw.flush()
