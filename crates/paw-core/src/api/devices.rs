@@ -80,7 +80,9 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @type function(id: integer, key: string, value: nil)
         fn device_set(lua, sh, (id, key, value) => (Id, LuaValue, LuaValue)) {
             let patch: crate::session::DevicePatch = patch(lua, key, value)?;
-            sh.session.borrow_mut().doc.device_patch(id, patch).lua()
+            let mut session = sh.session.borrow_mut();
+            session.check_pairs(id, patch.pairs()).lua()?;
+            session.doc.device_patch(id, patch).lua()
         }
         // Set a parameter of a device, named by its key, the device's own id for
         // it or its name. The value is a number, or text as the device reads it

@@ -45,7 +45,11 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @return boolean
         fn wire_add(lua, sh, (from, to) => (LuaValue, LuaValue)) {
             let (from, to): (WireEnd, WireEnd) = (options(lua, from)?, options(lua, to)?);
-            sh.session.borrow_mut().doc.wire_add(&from, &to).lua()
+            let mut session = sh.session.borrow_mut();
+            if let Some((device, pair)) = from.pair() {
+                session.check_pairs(device, [pair]).lua()?;
+            }
+            session.doc.wire_add(&from, &to).lua()
         }
         // The project graph: `parts` in the order of the screen, each node
         // of each part, each wire with its `kind` (`audio`, `notes`,

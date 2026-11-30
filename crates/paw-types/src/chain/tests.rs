@@ -217,8 +217,14 @@ fn a_split_of_a_kind_that_is_gone_is_replaced_by_its_first_branch_at_any_depth()
     c.taps.push(Tap { device: d(1), from: Some(NodeId::new(101)) });
     let gone_ids = c.dissolve_kind("outs");
     assert_eq!(gone_ids.len(), 3, "each split of the kind went");
+    let lost: Vec<_> = gone_ids.iter().flat_map(|g| g.others.clone()).collect();
+    assert_eq!(
+        lost,
+        [("branch 2".to_owned(), vec![d(5)]), ("branch 2".to_owned(), vec![d(4)])],
+        "the devices of the other branches are named"
+    );
     let flat: Vec<u64> = c.devices().iter().map(|id| id.get()).collect();
     assert_eq!(flat, [1, 2, 3, 6], "the first branches stay in series, the other branches go");
     assert!(c.taps.is_empty(), "a tap that listened to a split that went goes with it");
-    assert_eq!(c.dissolve_kind("outs"), Vec::<NodeId>::new(), "nothing left to replace");
+    assert_eq!(c.dissolve_kind("outs"), Vec::new(), "nothing left to replace");
 }

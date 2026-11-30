@@ -188,6 +188,13 @@ impl WireEnd {
         }
     }
 
+    /// The device and the number of the further output pair that the end
+    /// names, as in `{ device = id, port = "out2" }`.
+    pub(crate) fn pair(&self) -> Option<(Id, u32)> {
+        let pair = self.port.as_deref()?.strip_prefix("out")?.parse().ok()?;
+        Some((self.device?, pair))
+    }
+
     pub(super) fn of(end: &PortRef) -> Self {
         let port = end.port.map(|port| match port {
             Port::Notes => "notes".to_owned(),

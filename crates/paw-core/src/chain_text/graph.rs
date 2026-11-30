@@ -646,8 +646,9 @@ pub(crate) struct DeviceSwitches {
 
 /// The inserts of the head of the part graph `document` as a text of
 /// version 1, for a fresh apply to another part, and the switches of each
-/// device in the order of the text. The fields of `DEVICE_FIELDS` leave
-/// the lines: a key from another part is not kept. A text with no strip,
+/// device in the order of the text. The fields of `DEVICE_FIELDS` and the
+/// further output pairs (`out2`) leave the lines: a key or a route to
+/// another part is not kept. A text with no strip,
 /// bus or master gives no inserts.
 pub(crate) fn head_inserts(document: &Document, schema: &Schema) -> (Document, Vec<DeviceSwitches>) {
     let head = document.graph_nodes().find(|node| matches!(node.role, TextRole::Strip | TextRole::Bus | TextRole::Master));
@@ -655,7 +656,7 @@ pub(crate) fn head_inserts(document: &Document, schema: &Schema) -> (Document, V
     let mut switches = Vec::new();
     each_node(&mut root, &mut |node| {
         let (taken, kept): (Vec<Field>, Vec<Field>) =
-            std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()));
+            std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()) || pair_of(&field.key).is_some());
         node.fields = kept;
         if schema.split(&node.kind).is_none() {
             let on = |key: &str| taken.iter().any(|field| field.key == key && matches!(&field.value, Value::Text(word) if word == "on"));
@@ -775,6 +776,18 @@ impl Session {
         }
     }
 
+    /// The lines whose device is asked for a further output pair that it
+    /// does not have.
+    fn pair_errors(&self, asked: &[DeviceFields]) -> Vec<LineError> {
+        asked
+            .iter()
+            .filter_map(|fields| {
+                let error = self.check_pairs(fields.device, fields.outputs.keys().copied()).err()?;
+                Some(LineError { line: fields.line, message: format!("{error:#}") })
+            })
+            .collect()
+    }
+
     /// Apply `text` to the part graph of part `id` as one undo step: see
     /// [`GraphApplied`]. With `dry_run`, say what would change and change
     /// nothing.
@@ -803,7 +816,7 @@ impl Session {
             Some(root) => take_device_fields(root, &paths, project),
             None => (Vec::new(), Vec::new()),
         };
-        errors.extend(field_errors);
+        errors.extend(field_errors.into_iter().chain(self.pair_errors(&device_fields)));
         let owner = OwnerRef::Part(PartId::new(id));
         let inserts = asked.inserts.map(|root| Document {
             header: Header { version: VERSION_1, name: Some(name.clone()), ..Header::default() },

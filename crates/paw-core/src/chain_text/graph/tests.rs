@@ -401,7 +401,9 @@ fn a_further_output_pair_is_a_field_of_its_device_and_deleting_the_field_gives_t
     let own = edited(&text, &[("out2=@\"Reverb\"", "out2=@\"Bass\"")]);
     let applied = session.part_graph_apply(bass, &own, false).expect("an apply");
     assert!(applied.refused && applied.message.contains("own part"), "{}", applied.message);
+}
 
+#[test]
 fn a_fresh_chain_apply_of_a_part_graph_takes_the_inserts_of_its_head_and_a_plain_one_is_refused() {
     let Mix { mut session, .. } = mix();
     let reverb = session.doc.project.parts.iter().find(|t| t.name == "Reverb").expect("Reverb").id();
@@ -448,4 +450,31 @@ fn a_fresh_chain_apply_of_a_part_graph_gives_the_switches_to_the_devices_inside_
     let want = [("gain", false, false), ("eq", true, false), ("gain", false, true), ("eq", false, false), ("compressor", true, false)];
     let want: Vec<(String, bool, bool)> = want.iter().map(|(kind, bypass, offline)| ((*kind).to_owned(), *bypass, *offline)).collect();
     assert_eq!(devices, want, "each device of the text with its switches, in the order of the text");
+}
+
+#[test]
+fn a_fresh_chain_apply_of_a_text_with_a_further_output_pair_keeps_no_route_and_no_parameter_of_that_name() {
+    let Mix { mut session, .. } = mix();
+    let reverb = session.doc.project.parts.iter().find(|t| t.name == "Reverb").expect("Reverb").id();
+    let owner = OwnerRef::Part(PartId::new(reverb));
+    let text = "chain 2 \"Kit\"\nstrip #9\n  drums out2=@\"Drums\" out3=@\"Bass\"\n#9 -> @\"Master\"\n";
+    let options = crate::chain_text::ChainApplyOptions { fresh: true, ..Default::default() };
+    let applied = session.chain_apply(owner, text, options).expect("an apply");
+    assert!(applied.applied, "{applied:?}");
+    let kit = session.doc.project.part(reverb).expect("Reverb").devices().iter().find(|d| d.kind == "drums").cloned().expect("a kit");
+    assert!(kit.outputs.is_empty(), "a route to another part is not copied: {:?}", kit.outputs);
+    assert!(!kit.params.keys().any(|key| key.starts_with("out")), "no parameter named out2: {:?}", kit.params);
+}
+
+#[test]
+fn a_further_pair_that_a_running_device_does_not_have_is_refused_with_its_count() {
+    let Mix { mut session, bass, .. } = mix();
+    let kit = session.device_add(bass, "drums", Default::default()).expect("a kit");
+    let comp = session.device_add(bass, "compressor", Default::default()).expect("a compressor");
+    session.flush();
+    assert!(session.check_pairs(kit, [2, 7]).is_ok(), "the kit has seven pairs");
+    let kit_error = session.check_pairs(kit, [8]).expect_err("a pair too many");
+    assert_eq!(format!("{kit_error:#}"), "drums has 7 pairs; out8 is not one");
+    let comp_error = session.check_pairs(comp, [2]).expect_err("a second pair");
+    assert_eq!(format!("{comp_error:#}"), "compressor has 1 pair; out2 is not one");
 }

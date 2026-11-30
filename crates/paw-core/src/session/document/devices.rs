@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 
 use super::Document;
 use super::routing::LineError;
-use super::values::{Given, NoTable, patch, whole};
+use super::values::{Given, NoTable, Patch, patch, whole};
 use crate::model::chain::edit::KeyFrom;
 use crate::model::ids::DeviceId;
 use crate::model::owner::OwnerRef;
@@ -106,6 +106,16 @@ patch! {
         /// The plugin's state in base64, as `device_state` gives it; nil for
         /// none.
         "state" state: String => State clear,
+    }
+}
+
+impl DevicePatch {
+    /// The numbers of the further output pairs that the patch routes.
+    pub(crate) fn pairs(&self) -> Vec<u32> {
+        match &self.outputs {
+            Patch::Set(PairOutputs(outputs)) => outputs.keys().copied().collect(),
+            _ => Vec::new(),
+        }
     }
 }
 

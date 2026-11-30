@@ -161,3 +161,11 @@ test("paw.graph.connect from an output pair of a device plays it into a part, an
   eq(next(api.device_get(kit.id).outputs), nil, "no pair is routed")
   eq({ paw.graph.disconnect(port, "Reverb") }, { false, "no wire from Drums out2 to Reverb" }, "nothing to remove")
 end)
+
+test("paw.graph.connect refuses an output pair that the device does not have", function()
+  local p = song()
+  local ok, why = paw.graph.connect(string.format('@"Bass#%d.out2"', p.compressor.id), "Reverb")
+  eq(ok, false, "a compressor has one pair")
+  eq(why, "compressor has 1 pair; out2 is not one", "the message")
+  eq(api.device_get(p.compressor.id).outputs, {}, "nothing changed")
+end)

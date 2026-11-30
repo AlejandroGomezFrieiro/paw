@@ -162,6 +162,15 @@ pub enum Node<L = NoLink> {
     Split(Box<Split<L>>),
 }
 
+/// A split that [`Chain::dissolve_kind`] replaced.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dissolved {
+    pub id: NodeId,
+    /// The name and the devices of each branch after the first, which no
+    /// longer has a place of its own.
+    pub others: Vec<(String, Vec<DeviceId>)>,
+}
+
 /// A value of a container that links move parameters with.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Macro {
@@ -352,6 +361,14 @@ impl<L: SplitLink> Split<L> {
         let mut out = Vec::new();
         self.each_device(&mut |id| out.push(id));
         out
+    }
+
+    /// Replace each split of kind `kind` below this one by the nodes of its
+    /// first branch in series. Gives each split that went.
+    pub fn dissolve_kind(&mut self, kind: &str) -> Vec<Dissolved> {
+        let mut gone = Vec::new();
+        dissolve_in(self, kind, &mut gone);
+        gone
     }
 
     /// Call `f` with each split in the tree, this one first.
@@ -605,11 +622,10 @@ impl<L: SplitLink> Chain<L> {
 
     /// Replace each split of kind `kind`, at any depth, by the nodes of its
     /// first branch in series, and drop the taps that listened to it. Gives
-    /// the ids of the splits that went. The root is not replaced.
-    pub fn dissolve_kind(&mut self, kind: &str) -> Vec<NodeId> {
-        let mut gone = Vec::new();
-        dissolve_in(&mut self.root, kind, &mut gone);
-        self.taps.retain(|tap| tap.from.is_none_or(|from| !gone.contains(&from)));
+    /// each split that went. The root is not replaced.
+    pub fn dissolve_kind(&mut self, kind: &str) -> Vec<Dissolved> {
+        let gone = self.root.dissolve_kind(kind);
+        self.taps.retain(|tap| tap.from.is_none_or(|from| gone.iter().all(|g| g.id != from)));
         gone
     }
 
@@ -849,19 +865,31 @@ impl Order {
     }
 }
 
-fn dissolve_in<L>(split: &mut Split<L>, kind: &str, gone: &mut Vec<NodeId>) {
+fn dissolve_in<L>(split: &mut Split<L>, kind: &str, gone: &mut Vec<Dissolved>) {
     for branch in &mut split.branches {
         branch.nodes = dissolved(std::mem::take(&mut branch.nodes), kind, gone);
     }
 }
 
 /// `nodes` with each split of kind `kind` replaced by its first branch.
-fn dissolved<L>(nodes: Vec<Node<L>>, kind: &str, gone: &mut Vec<NodeId>) -> Vec<Node<L>> {
+fn dissolved<L>(nodes: Vec<Node<L>>, kind: &str, gone: &mut Vec<Dissolved>) -> Vec<Node<L>> {
     let mut out = Vec::with_capacity(nodes.len());
     for node in nodes {
         match node {
             Node::Split(mut inner) if inner.kind.as_str() == kind => {
-                gone.push(inner.id);
+                let others = inner
+                    .branches
+                    .iter()
+                    .skip(1)
+                    .enumerate()
+                    .map(|(at, branch)| {
+                        let name = if branch.name.is_empty() { format!("branch {}", at + 2) } else { branch.name.clone() };
+                        let mut devices = Vec::new();
+                        devices_of(&branch.nodes, &mut devices);
+                        (name, devices)
+                    })
+                    .collect();
+                gone.push(Dissolved { id: inner.id, others });
                 if let Some(first) = inner.branches.first_mut() {
                     out.extend(dissolved(std::mem::take(&mut first.nodes), kind, gone));
                 }
@@ -874,4 +902,13 @@ fn dissolved<L>(nodes: Vec<Node<L>>, kind: &str, gone: &mut Vec<NodeId>) -> Vec<
         }
     }
     out
+}
+
+fn devices_of<L>(nodes: &[Node<L>], out: &mut Vec<DeviceId>) {
+    for node in nodes {
+        match node {
+            Node::Device(id) => out.push(*id),
+            Node::Split(split) => split.branches.iter().for_each(|branch| devices_of(&branch.nodes, out)),
+        }
+    }
 }

@@ -319,6 +319,7 @@ fn a_split_of_the_kind_outs_opens_as_its_first_branch_in_series_and_is_said() {
     let said: Vec<&String> = read.problems.iter().filter(|line| line.contains("outs")).collect();
     assert_eq!(said.len(), 1, "{:?}", read.problems);
     assert!(said[0].starts_with("Lead: the split #30 of the kind `outs` is gone"), "{}", said[0]);
+    assert!(said[0].contains("the devices of the other branches, Snare (#22), play in series on the part now"), "{}", said[0]);
     assert!(said[0].contains("out2=@\"<part>\""), "{}", said[0]);
     let lead = read.project.part(2).expect("Lead");
     let kinds: Vec<&str> = lead.devices().iter().map(|d| d.kind.as_str()).collect();
