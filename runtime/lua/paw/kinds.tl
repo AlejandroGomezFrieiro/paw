@@ -1,7 +1,8 @@
 -- `paw.kinds`: the kinds of each family, by one function. A family is a
 -- set of kinds of one thing: `stream` (what a lane carries), `clip` (what
--- a clip holds), `part` (what a part is for) and `meta` (a key that a
--- module keeps in `meta`). The core and extensions define kinds:
+-- a clip holds), `part` (what a part is for), `meta` (a key that a
+-- module keeps in `meta`), `modifier` and `template` (a thing saved to
+-- make again). The core and extensions define kinds:
 --
 --   paw.kinds.define("stream", "video", { title = "Video", time = "seconds", records = true })
 --   paw.kinds.define("clip", "film", { gives = "video", serialize = ..., deserialize = ... })
@@ -15,7 +16,7 @@
 -- gives the kinds with their schema to a tool (`paw.api.kinds_list`).
 --
 -- The module of a family (paw/clip_kinds.tl, paw/part_kinds.tl,
--- paw/modifier_kinds.tl,
+-- paw/modifier_kinds.tl, paw/templates.tl,
 -- paw/meta.tl) gives it to `paw.kinds.family`. This module defines the
 -- stream family and the built-in kinds of clip.
 --
@@ -54,10 +55,13 @@ local CORE: {string: string} = {
   part = "paw.parts",
   meta = "paw.meta",
   modifier = "paw.modifiers",
+  template = "paw.templates",
 }
 
 --- The names of the kinds that the core put, by family.
-local builtin: {string: {string: boolean}} = {stream = {}, clip = {}, part = {}, meta = {}, modifier = {}}
+local builtin: {string: {string: boolean}} = {
+  stream = {}, clip = {}, part = {}, meta = {}, modifier = {}, template = {}
+}
 
 --- Give the kind `name` of `family` to the kernel: the fields that it
 --- keeps, and its owner. A nil `fields` takes the kind away.
@@ -120,8 +124,8 @@ local function valid(name: string): boolean
   return true
 end
 
---- Define the kind `name` of `family` (`stream`, `clip`, `part` or
---- `meta`) with `spec`. `name` is a lowercase word, or words joined by
+--- Define the kind `name` of `family` (`stream`, `clip`, `part`, `meta`,
+--- `modifier` or `template`) with `spec`. `name` is a lowercase word, or words joined by
 --- dots. Defining a kind again replaces it, and an extension's kind goes
 --- when the extension unloads. Gives the spec as the family completed it.
 function M.define(family: string, name: string, spec: contracts.Kind): contracts.Kind

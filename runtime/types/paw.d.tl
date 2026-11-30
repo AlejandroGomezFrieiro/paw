@@ -103,6 +103,7 @@ local type StatuslineModule = require("paw.statusline")
 local type StepModule = require("paw.step")
 local type StoreModule = require("paw.store")
 local type TakesModule = require("paw.takes")
+local type TemplatesModule = require("paw.templates")
 local type TempoModule = require("paw.tempo")
 local type TempolaneModule = require("paw.tempolane")
 local type TextbufModule = require("paw.textbuf")
@@ -268,6 +269,7 @@ global record paw
    stretch: Untyped
    tab: LayoutModule.Tabs
    takes: TakesModule
+   templates: TemplatesModule
    tempo: TempoModule
    tempolane: TempolaneModule
    textbuf: TextbufModule

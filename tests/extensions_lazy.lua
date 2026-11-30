@@ -200,19 +200,19 @@ test(":extensions says what loaded each extension, and what the others wait for"
     if paw.ext.unload(e.name, { force = true }) then others[#others + 1] = e.path end
   end
   T.after(function()
-    paw.ext.unload("templates")
+    paw.ext.unload("doctor")
     paw.ext.unload("continue")
     for _, path in ipairs(others) do
       paw.ext.load(path)
     end
   end)
-  eq(paw.ext.use("templates"), nil, "templates waits for its first use")
+  eq(paw.ext.use("doctor"), nil, "doctor waits for its first use")
   eq(paw.ext.use("continue").loaded_by, "paw.ext.use", "continue has no trigger, and loads")
   T.keys(":extensions<CR>")
   T.expect_screen("extensions", 100, 24, { rows = { 2, 16 }, styles = false })
   T.keys("<Esc>")
-  T.keys(":help templates<CR>")
+  T.keys(":help doctor<CR>")
   local screen = T.screen(100, 40)
   eq(screen:find("This extension loads when you first use one of these:", 1, true) ~= nil, true, ":help says it waits")
-  eq(screen:find(":ext.load templates", 1, true) ~= nil, true, "and how to load it now")
+  eq(screen:find(":ext.load doctor", 1, true) ~= nil, true, "and how to load it now")
 end)

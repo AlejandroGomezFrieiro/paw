@@ -138,6 +138,8 @@ paw.kinds = require("paw.kinds")
 paw.meta = require("paw.meta")
 paw.store = require("paw.store")
 require("paw.chain_templates").provide()
+-- The kinds of template, and the templates of each in the store (paw/templates.tl).
+paw.templates = require("paw.templates")
 paw.ext = require("paw.ext")
 -- The part graph of a part: its head node, roles and wires (paw/graph.tl).
 paw.graph = require("paw.graph")
@@ -305,6 +307,9 @@ function K.startup()
   -- The keys of the devices view, with its insert mode, which reads the
   -- insert keys of paw.insert.
   require("paw.views.devices_keys")
+  -- The kinds part and rack, and the commands and keys of templates.
+  require("paw.template_kinds")
+  require("paw.template_keys")
   -- Listings edited as text (`:e paw://parts`), and the kinds built in.
   paw.textbuf = require("paw.textbuf")
   -- The command-line window: `q:`, `q/`, Ctrl-f in a prompt (paw/cmdwin.tl).

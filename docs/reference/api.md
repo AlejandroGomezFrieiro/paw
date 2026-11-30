@@ -2441,6 +2441,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.store.add_folder(dir)`: Look in `dir` (a folder with a folder for each kind) for the templates of the calling extension. paw does it for the `templates` folder of each extension that it loads.
 - `paw.store.find(kind, name, ending, after)`: The template of `kind` named `name` (the file without its ending) that wins: the one of the nearest layer. With `after`, only the layers after that one: a template of the project can name the one under it. Nil when there is none.
+- `paw.store.kinds()`: The kinds that a layer has a template of, sorted: also the kinds that no loaded extension defines.
 - `paw.store.list(kind, ending)`: Each template of `kind` in each layer, the nearer layer first, and in a layer by origin and name. Two templates of one name are both in the list: the first one wins. With `ending` (`json`), only the files that end so.
 - `paw.store.provide(kind, file, text)`: Give the template `file` of `kind` in code. From an extension, it is a template of the extension's layer, and it goes when the extension unloads; from paw, a template of the bundled layer.
 - `paw.store.read(t)`: The bytes of a template, or nil and the reason when they cannot be read.
@@ -2504,6 +2505,23 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.takes.start_comp(c)`: Make clip `c` a comp of its own if it is a piece of none, so that the pieces that a cut makes of it are one comp (`comp`, the id of the clip). A note that crosses an edge between pieces of one comp that touch plays whole (`paw.notes.as_played`).
 - `paw.takes.step(id, by)`: Step through a clip's takes, round and round.
 - `paw.takes.toggle_lanes(part)`: Show the take lanes of a part, or hide them. Returns true if they show.
+
+## Module paw.templates
+
+- `paw.templates.absent_reason(e)`: Why the template `e` cannot be made, saved over or deleted: its kind is absent. Nil when it is ready.
+- `paw.templates.define(name, spec)`: Define the kind of template `name` with `spec` (see `contracts.TemplateKind`). An extension names its kinds `<extension>.<word>`, so that paw can say which extension a template of an absent kind needs. Gives the spec as completed.
+- `paw.templates.delete(e)`: Delete the template `e`: a file of the user, or a template of the project (one undo step). paw does not delete a template of paw or of an extension, or one of an absent kind.
+- `paw.templates.encode(kind, name, data)`: The text of a file of the kind `kind` that holds `data`: the kind's own form, or paw's.
+- `paw.templates.entry(t)`
+- `paw.templates.file_name(name)`: The name that a template is kept under: `name` with each character that a file name cannot hold made `_`. An error when nothing is left.
+- `paw.templates.find(kind, name, at)`: The template named `name` that wins: of `kind` (of any kind when nil), in the nearest layer. When no name is the same, a part of a name is enough if one template alone has it. Nil when none.
+- `paw.templates.here(view)`: The place of the cursor: its part, and the place of that part.
+- `paw.templates.insert(e, at)`: Make the template `e` at `at` (the cursor's place when nil), in one undo step. Gives what the kind made.
+- `paw.templates.keep(e, layer, replace)`: Save the template `e` of another layer, or a generated one, as a template of the user (or of `layer`). The bytes of a file stay as they are.
+- `paw.templates.kind_names()`: The names of the kinds: each kind that is defined, and each kind that a layer of the store has a template of. Sorted.
+- `paw.templates.list(kind, at)`: Each template of `kind` (of every kind when nil): the files of each layer, the nearer layer first, and the templates that the kinds generate for `at` (the cursor's place when nil). By kind, then layer.
+- `paw.templates.read(e)`: The data of the template `e`, moved to the version of its kind. An error when its kind is absent, when the file cannot be read, or when a newer paw or extension wrote it.
+- `paw.templates.save(kind, name, opts)`: Save the thing at `opts.at` (the cursor's) as the template `name` of `kind`. Gives the template and the name that it is kept under.
 
 ## Module paw.tempo
 

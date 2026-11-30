@@ -112,6 +112,8 @@ paw.chain
 paw.chain_test
 paw.chain_cli
 paw.chain_templates
+paw.templates
+paw.template_kinds
 paw.midifile
 paw.formats
 paw.harmony
@@ -213,6 +215,7 @@ paw.mouse_menus
 paw.window_menus
 paw.heads
 paw.heads.*
+paw.template_keys
 
 [frontends]
 # The terminal and the clients of the control socket.

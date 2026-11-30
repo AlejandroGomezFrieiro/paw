@@ -5,9 +5,9 @@
 //! entry on top shadows. Each change of the entry on top of a kind comes
 //! here through `paw.api.kinds_put`, so this mirror holds only the entry
 //! on top. The kernel reads what it saves or checks: the properties of a
-//! stream kind, the stream that a clip kind gives, and the schema of the
-//! data of a kind, which `paw.api.kinds_list` gives to tools such as
-//! `paw-mcp`.
+//! stream kind, the stream that a clip kind gives, the version and the file
+//! ending of a template kind, and the schema of the data of a kind, which
+//! `paw.api.kinds_list` gives to tools such as `paw-mcp`.
 
 use std::collections::BTreeMap;
 
@@ -17,7 +17,9 @@ use paw_types::stream::{Prop, StreamType};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::kinds::{ClipFamily, Family, KindId, Kinds, MetaFamily, Owner, PartFamily, StreamFamily, Version};
+use crate::model::kinds::{
+    ClipFamily, Family, KindId, Kinds, MetaFamily, Owner, PartFamily, StreamFamily, TemplateFamily, Version,
+};
 use crate::model::modifiers::{BuiltinKind, ExternKind, ModImpl, ModKind, ModKinds, ModRegistry, builtin_kinds};
 
 /// The schema of the data of a kind: the words of each field, as the
@@ -94,6 +96,19 @@ pub(crate) struct DataSpec {
     schema: Option<DataSchema>,
 }
 
+/// A template kind as the kernel keeps it: its title, the version of the
+/// data that its files hold, and the ending of its files (`json`, `chain`).
+/// The kernel never reads the files: the kind reads its own form.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TemplateMeta {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    version: Version,
+    ending: String,
+}
+
 /// The families that the kernel mirrors, by the name that Lua gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FamilyName {
@@ -102,10 +117,11 @@ enum FamilyName {
     Part,
     Meta,
     Modifier,
+    Template,
 }
 
 impl FamilyName {
-    const ALL: [Self; 5] = [Self::Stream, Self::Clip, Self::Part, Self::Meta, Self::Modifier];
+    const ALL: [Self; 6] = [Self::Stream, Self::Clip, Self::Part, Self::Meta, Self::Modifier, Self::Template];
 
     fn parse(word: &str) -> Result<Self> {
         Ok(match word {
@@ -114,7 +130,10 @@ impl FamilyName {
             "part" => Self::Part,
             "meta" => Self::Meta,
             "modifier" => Self::Modifier,
-            other => bail!("`{other}` is no family of kinds that the kernel keeps: stream, clip, part, meta or modifier"),
+            "template" => Self::Template,
+            other => {
+                bail!("`{other}` is no family of kinds that the kernel keeps: stream, clip, part, meta, modifier or template")
+            }
         })
     }
 
@@ -127,6 +146,7 @@ impl FamilyName {
             Self::Part => "paw.parts",
             Self::Meta => "paw.meta",
             Self::Modifier => "paw.modifiers",
+            Self::Template => "paw.templates",
         }
     }
 
@@ -145,7 +165,8 @@ impl FamilyName {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "KindInfo")]
 pub(crate) struct KindInfo {
-    /// The family: `stream`, `clip`, `part`, `meta` or `modifier`.
+    /// The family: `stream`, `clip`, `part`, `meta`, `modifier` or
+    /// `template`.
     family: &'static str,
     name: String,
     /// The extension that defined the kind, or `paw.<feature>` for the core.
@@ -154,7 +175,8 @@ pub(crate) struct KindInfo {
     /// The stream that the clips of a clip kind give to their lane.
     #[serde(skip_serializing_if = "Option::is_none")]
     gives: Option<String>,
-    /// The version of the data of a `meta` key or of a modifier kind.
+    /// The version of the data of a `meta` key, of a modifier kind or of a
+    /// template kind.
     #[serde(skip_serializing_if = "Option::is_none")]
     version: Option<u32>,
     /// The words of each field of the data of the kind (of a stream kind:
@@ -166,6 +188,9 @@ pub(crate) struct KindInfo {
     /// The value of a modifier kind that `+ -` change.
     #[serde(skip_serializing_if = "Option::is_none")]
     main: Option<String>,
+    /// The ending of the files of a template kind: `json`, `chain`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ending: Option<String>,
 }
 
 /// The kinds of each family that the kernel mirrors, each with its entry
@@ -175,6 +200,7 @@ pub(crate) struct KindBook {
     clips: Kinds<ClipFamily, ClipSpec>,
     parts: Kinds<PartFamily, DataSpec>,
     metas: Kinds<MetaFamily, DataSpec>,
+    templates: Kinds<TemplateFamily, TemplateMeta>,
     /// The kinds of modifier: the built-in kinds of the core, which Lua
     /// does not put, and the kinds of extensions on top of them.
     pub(crate) modifiers: ModKinds,
@@ -187,6 +213,7 @@ impl Default for KindBook {
             clips: Kinds::default(),
             parts: Kinds::default(),
             metas: Kinds::default(),
+            templates: Kinds::default(),
             modifiers: builtin_kinds(),
         }
     }
@@ -231,6 +258,7 @@ fn info_of<F: Family, S>(
             writable: schema.is_some(),
             schema,
             main: None,
+            ending: None,
         }
     })
     .collect()
@@ -271,6 +299,10 @@ impl KindBook {
             FamilyName::Meta => {
                 let given = spec.map(|spec| read::<DataSpec>(family, name, spec)).transpose()?;
                 mirror(&mut self.metas, name, given.map(|spec| (spec, owner)))
+            }
+            FamilyName::Template => {
+                let given = spec.map(|spec| read::<TemplateMeta>(family, name, spec)).transpose()?;
+                mirror(&mut self.templates, name, given.map(|spec| (spec, owner)))
             }
             FamilyName::Modifier => {
                 let kind: ModKind = name.parse()?;
@@ -320,6 +352,13 @@ impl KindBook {
                 FamilyName::Meta => out.extend(info_of(&self.metas, |spec| {
                     (spec.title.clone(), data_schema(spec.schema.as_ref()), None, Some(spec.version.get()))
                 })),
+                FamilyName::Template => {
+                    let infos = info_of(&self.templates, |spec| (spec.title.clone(), None, None, Some(spec.version.get())));
+                    out.extend(infos.into_iter().zip(self.templates.iter()).map(|(info, (_, spec))| KindInfo {
+                        ending: Some(spec.ending.clone()),
+                        ..info
+                    }));
+                }
                 FamilyName::Modifier => {
                     let infos = info_of(&self.modifiers, |kind| match kind {
                         ModImpl::Builtin(which) => (which.title().to_owned(), builtin_schema(*which), None, Some(1)),
@@ -433,6 +472,20 @@ mod tests {
         let owners: Vec<&str> = left.as_array().unwrap().iter().map(|k| k["owner"].as_str().unwrap()).collect();
         assert_eq!(owners, ["paw.modifiers"; 9], "only the built-in modifier kinds, which Lua does not put");
         assert!(book.put("lane", "x", None, None).is_err(), "an unknown family");
+    }
+
+    #[test]
+    fn a_template_kind_lists_with_its_version_and_the_ending_of_its_files() {
+        let mut book = KindBook::default();
+        book.put("template", "drums.kit", Some(json!({ "title": "Drum kit", "version": 2, "ending": "kit" })), Some("drums".into()))
+            .unwrap();
+        book.put("template", "part", Some(json!({ "title": "Part", "ending": "json" })), Some("paw.templates".into())).unwrap();
+        let listed = serde_json::to_value(book.list(Some("template")).unwrap()).unwrap();
+        assert_eq!(listed[0], json!({ "family": "template", "name": "drums.kit", "owner": "drums", "title": "Drum kit",
+            "version": 2, "ending": "kit", "schema": null, "writable": false }));
+        assert_eq!(listed[1]["owner"], "paw.templates", "a kind of the core");
+        let wrong = book.put("template", "x", Some(json!({ "title": "No ending" })), None).unwrap_err();
+        assert!(format!("{wrong:#}").contains("missing field `ending`"), "{wrong:#}");
     }
 
     #[test]
