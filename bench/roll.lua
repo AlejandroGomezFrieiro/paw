@@ -111,6 +111,71 @@ end
 with_places("a set of 1 000 notes: l", { "l" }, 15)
 with_places("a set of 1 000 notes: ]m", { "]m" }, 60)
 with_places("a set of 1 000 notes: Ctrl-a then u", { "<C-a>", "u" }, 60)
+
+--- A drag of the note at the cursor and the 999 others of the set, 16
+--- columns to the right in two steps with a frame at each, let go, then
+--- `u`: the pointer reads the notes of the set once for the gesture.
+--- `notes_moved` counts the places of the clip whose start changed: 0
+--- when the drag moved nothing.
+local function drag_set()
+  local rect
+  for _, r in ipairs(paw.ui.rects) do
+    if r.name == "pianoroll" then rect = r end
+  end
+  local times, moved = {}, 0
+  for i = 1, reps do
+    a_set()
+    local first
+    for _, n in ipairs(roll:ordered()) do
+      if n.start >= middle then
+        first = n
+        break
+      end
+    end
+    roll:set(first.pitch, first.start)
+    api.ui_snapshot(120, 40)
+    local g = roll.geometry
+    local x = rect.x + g.keys + g.axis:x_of(first.start)
+    local y = rect.y + g.head + (g.map.index[first.pitch] - g.first) * g.per
+    local function m(kind, at) paw.ui.mouse({ kind = kind, x = at, y = y, button = "left", mods = "" }) end
+    paw.mouse.forget()
+    local before = {}
+    for k, n in ipairs(clip:notes()) do
+      before[k] = n.start
+    end
+    local t = B.cpu_ms()
+    m("down", x)
+    m("drag", x + 8)
+    api.ui_snapshot(120, 40)
+    m("drag", x + 16)
+    api.ui_snapshot(120, 40)
+    m("up", x + 16)
+    paw.flush()
+    api.undo_checkpoint()
+    api.ui_snapshot(120, 40)
+    local after = clip:notes()
+    turn("u")
+    times[i] = B.cpu_ms() - t
+    moved = 0
+    for k, n in ipairs(after) do
+      if n.start ~= before[k] then moved = moved + 1 end
+    end
+  end
+  table.sort(times)
+  B.emit({
+    bench = "roll",
+    key = "a set of 1 000 notes: a drag of 16 columns, then u",
+    notes = count,
+    reps = reps,
+    budget_ms = 120,
+    cpu_ms_median = times[math.ceil(#times / 2)],
+    cpu_ms_min = times[1],
+    cpu_ms_max = times[#times],
+    notes_moved = moved,
+    load = B.load(),
+  })
+end
+drag_set()
 note_kind.regions = regions
 paw.keymap.feed("<Esc><Esc>")
 

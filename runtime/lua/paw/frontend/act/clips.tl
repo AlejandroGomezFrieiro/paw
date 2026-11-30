@@ -23,14 +23,6 @@ local to_arrange = host.to_arrange
 local type Value = host.Value
 
 -- The set of clips ---------------------------------------------------------
---
--- The pointer and the keys edit one set: the set of visual mode
--- (`paw.selection`). A click on a clip makes a set of that clip, in visual
--- mode. Ctrl and a click adds or takes one away, Shift and a click takes in
--- the clips between the primary member and it, and a box drawn with the
--- right button takes in what it touches. Gestures on a clip of the set act
--- on all of its clips, and so does each operator (`d`, `x`, `y`, `>`,
--- `gc`...). Esc ends the set.
 
 --- The clips chosen before the last plain click, and when.
 local record Recent
@@ -49,13 +41,7 @@ seats.keep(
 
 --- The ids of the clips of the set of the arrange view, in order.
 local function chosen_clips(): {integer}
-  local out: {integer} = {}
-  local sel = paw.ui.focused == "arrange" and selection.get()
-  for id in pairs(sel and sel.kind == "clip" and selection.ids(sel) or {}) do
-    out[#out + 1] = id
-  end
-  table.sort(out)
-  return out
+  return selection.chosen("clip")
 end
 
 --- The id of the primary member of the set of clips, or nil.

@@ -2490,6 +2490,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.selection.after_turn()`: At the end of a turn: send `selection.changed` when the set of the window with the keys is not what it was. Only while a handler listens.
 - `paw.selection.chip(sel)`: The text of a set for the status line: `3 clips 3/3 · bars 4–8`.
+- `paw.selection.chosen(kind)`: The ids of the things of the kind `kind` in the set of the window with the keys, in order: none when that window is not the view of the kind.
 - `paw.selection.clear(win)`: Close the set of `win` without keeping it for `gv`.
 - `paw.selection.close(row, col)`: Close the open set: it becomes the last set of its place, with the cursor at `row`, `col` (when the view has the keys). Gives the column of the fixed end of the range that grew, or nil.
 - `paw.selection.count_words(sel, n)`: The words of a count of members: `3 clips`, `1 range`.

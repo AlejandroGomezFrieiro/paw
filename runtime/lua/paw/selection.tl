@@ -799,6 +799,19 @@ function M.ids(sel: Selection): {integer: boolean}
   return out
 end
 
+--- The ids of the things of the kind `kind` in the set of the window with
+--- the keys, in order: none when that window is not the view of the kind.
+function M.chosen(kind: string): {integer}
+  local spec = M.kinds[kind]
+  local sel = spec and focused() == spec.view and M.get()
+  local out: {integer} = {}
+  for id in pairs(sel and sel.kind == kind and M.ids(sel) or {}) do
+    out[#out + 1] = id
+  end
+  table.sort(out)
+  return out
+end
+
 --- Note ids by clip that a set of objects of the kind `note` names, nil
 --- for any other set.
 function M.notes(sel: Selection): {integer: {integer: boolean}}

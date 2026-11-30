@@ -242,3 +242,19 @@ test("a click on a note makes a set of it, and the notes that the pointer choose
   keys("<C-a>")
   eq(T.melody(paw.clip(clip)), "61@1+1 61@1+1 63@3+1 63@3+1", "a key acts on the notes that the drag moved")
 end)
+
+test("a set of notes follows a note that an edit of its clip moves, and its undo", function()
+  local t = T.three_clips()
+  keys("<CR>")
+  local clip = api.clip_list(t.id)[1].id
+  local act = paw.frontend.act
+  act.select_note(clip, 1, "only")
+  act.select_note(clip, 3, "add")
+  eq(paw.frontend.selection().at.c0, 2, "the primary member is the note at beat 2")
+  api.clip_note_set(clip, 3, { start = 3.5 })
+  paw.flush()
+  api.undo_checkpoint()
+  eq(paw.frontend.selection().at.c0, 3.5, "an edit of the clip moves it, and the set places it again")
+  paw.undo()
+  eq(paw.frontend.selection().at.c0, 2, "the undo puts it back, and the set places it again")
+end)

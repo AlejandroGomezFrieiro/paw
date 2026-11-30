@@ -862,7 +862,6 @@ function M.state(known: integer): State
         -- How many takes it has (1 without others), and which plays.
         takes = takes,
         take = take,
-        -- A member of the set of clips of visual mode.
         selected = chosen_set[clip.id] or false,
         -- An audio clip's fades, in beats, and its gain in dB.
         fade_in = clip.fade_in,

@@ -908,8 +908,6 @@ view.layer(
   "notes",
   20,
   function(L: Layer)
-    -- The set of notes of visual mode shows on them: its primary member
-    -- brighter.
     local set = paw.ui.focused == "pianoroll" and selections.get()
     local named = selections.notes(set)
     local first = set and set.kind == "note" and set.members[set.primary].ref

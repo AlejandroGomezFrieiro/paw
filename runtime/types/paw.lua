@@ -10253,6 +10253,11 @@ function paw.selection.after_turn() end
 ---@param sel any
 function paw.selection.chip(sel) end
 
+--- The ids of the things of the kind `kind` in the set of the window with
+--- the keys, in order: none when that window is not the view of the kind.
+---@param kind any
+function paw.selection.chosen(kind) end
+
 --- Close the set of `win` without keeping it for `gv`.
 ---@param win any
 function paw.selection.clear(win) end

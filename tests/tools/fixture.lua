@@ -54,8 +54,6 @@ local function build(text)
       cursor = { part = part, clip = clip, pitch = item.pitch, beat = item.beat }
     end
   end
-  -- The marked notes are the set of visual mode in the roll, once the
-  -- roll edits their clip.
   local marked_by = {}
   for _, made in ipairs(clips_made) do
     local wanted = {}
@@ -95,8 +93,8 @@ local function build(text)
   return parts
 end
 
--- The places of the notes that are chosen in `clip`: the set of visual
--- mode in the roll.
+--- The places of the notes that are chosen in `clip`: the set of visual
+--- mode in the roll.
 local function chosen_places(clip, notes)
   local places = {}
   local by_clip = paw.ui.focused == "pianoroll" and paw.selection.notes(paw.selection.get())

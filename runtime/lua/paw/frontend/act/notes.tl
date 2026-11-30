@@ -42,10 +42,6 @@ end
 -- on one acts on all of them, each note staying in its own clip. Beats a
 -- gesture gives are the roll's: from the start of the clip it names.
 
--- The notes chosen with the pointer are the set of visual mode in the
--- roll (`paw.selection`), as note ids by clip: the pointer and the keys
--- edit one set. A gesture names a note by its place, and the set by ids.
-
 --- The note ids of the set of the roll, by clip.
 local function chosen_ids(): {integer: {integer: boolean}}
   if paw.ui.focused ~= "pianoroll" then
@@ -174,6 +170,31 @@ local function choose_all(map: {integer: {integer}}, clip?: integer, place?: int
   )
   refs[#refs + 1] = primary
   M.choose("note", refs)
+end
+
+--- Make the notes `portions` grabbed the set, by their ids, which a move
+--- keeps: the note at `index` of `clip` its primary member. False when one
+--- of them has no id yet.
+local function choose_grabbed(portions: {Portion}, clip: integer, index: integer): boolean
+  local refs: {contracts.ObjectRef} = {}
+  local primary: contracts.ObjectRef
+  for _, portion in ipairs(portions) do
+    for _, place in ipairs(portion.places) do
+      local n = portion.notes[place]
+      if n.id == 0 then
+        return false
+      end
+      local ref: contracts.ObjectRef = {kind = "note", id = n.id, owner = portion.id}
+      if portion.id == clip and place == index then
+        primary = ref
+      else
+        refs[#refs + 1] = ref
+      end
+    end
+  end
+  refs[#refs + 1] = primary
+  M.choose("note", refs)
+  return true
 end
 
 local function choose(clip: integer, places: {integer})
@@ -476,6 +497,9 @@ function A.drag_notes(
   if moved_pitch(held.pitch) ~= held.pitch then
     paw.clip(clip):part():play_note(moved_pitch(held.pitch), held.velocity, 120)
   end
+  if not copy and choose_grabbed(portions, clip, index) then
+    return
+  end
   local map: {integer: {integer}} = {}
   for id, wanted in pairs(after) do
     map[id] = places_of(id, wanted)
@@ -503,7 +527,7 @@ function A.stretch_notes(clip: integer, index: integer, dstart?: number, dlength
   else
     dlength = 0
   end
-  local map: {integer: {integer}} = {}
+  local after: {integer: {Wanted}} = {}
   for _, portion in ipairs(portions) do
     local wanted: {Wanted} = {}
     local set: {objects.NoteChangeInput} = {}
@@ -516,9 +540,15 @@ function A.stretch_notes(clip: integer, index: integer, dstart?: number, dlength
       set[#set + 1] = {index = place, start = start, length = length}
     end
     portion.clip:edit_notes({set = set})
-    map[portion.id] = places_of(portion.id, wanted)
+    after[portion.id] = wanted
   end
-  choose_all(map)
+  if not choose_grabbed(portions, clip, index) then
+    local map: {integer: {integer}} = {}
+    for id, wanted in pairs(after) do
+      map[id] = places_of(id, wanted)
+    end
+    choose_all(map)
+  end
   return dlength ~= 0 or dstart ~= 0
 end
 

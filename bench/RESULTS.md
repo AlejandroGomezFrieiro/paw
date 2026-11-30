@@ -35,6 +35,20 @@ on each member) and `]m` takes it back, so the notes change two times.
 A member names itself and moves the cursor from the place that the set
 keeps, with no second search of the notes.
 
+A drag with the pointer of the note at the cursor and the 999 other notes
+of the set, 16 columns in two steps with a frame at each, let go, then
+`u` (budget 120 ms: a gesture and its undo). Load average 15 to 20, where
+`l` with no set took 6.8 ms. `notes_moved` is 1 323, so the drag moved
+the notes. The first try took 311 ms (load 26 to 31): at the release, the
+roll searched the 10 000 notes again for each of the 1 000 notes moved,
+to choose them again by their places. A move keeps the ids of the notes,
+so the set now takes them by id, and the release takes 27 ms of the
+turn in place of 110 ms.
+
+| Key | Budget ms | median ms | min | max |
+| --- | --- | --- | --- | --- |
+| a set of 1 000 notes: a drag of 16 columns, then `u` | 120 | 113.8 | 98.8 | 128.6 |
+
 ## 2026-11-30: the keys of the graph view on 200 parts
 
 `bench/graph.lua 200 25`, run through `tests/tools/run.sh --clean
