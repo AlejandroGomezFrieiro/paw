@@ -221,7 +221,14 @@ rec_stop() {
 cap() { [ -n "$REC" ] && printf '%s\t%s\n' "$(since)" "$1" >> "$WORK/$NAME.caps"; }
 # What the key bar shows: a key by its name, typed text as it is.
 cast() { [ -n "$REC" ] && printf '%s\t%s\t%s\n' "$(since)" "$1" "$2" >> "$WORK/$NAME.keys"; }
-shot() { [ -n "$CHECK" ] || tape "Screenshot $1"; }
+shot() {
+  [ -n "$CHECK" ] && return
+  if [ -z "$NAME" ] && [ -z "$SHOWN" ]; then
+    tape "Show"
+    SHOWN=1
+  fi
+  tape "Screenshot $1"
+}
 still() { shot "$1"; echo "$1" >> "$WORK/stills.list"; }
 
 # The VHS command for a key, by its X name (gif.py shows these names as Vim
@@ -329,7 +336,7 @@ run_tape() {
   RAN=1
   # VHS fails on a tape that shows no frame. A scene that takes stills only
   # has no Output, so the frames that it shows go nowhere.
-  [ -n "$NAME" ] || tape "Show"
+  [ -n "$NAME" ] || [ -n "$SHOWN" ] || tape "Show"
   tape "Sleep 300ms"
   if [ -s "$SCHEDULE" ]; then
     # No message from the shell when stop_schedule stops a sleep.
