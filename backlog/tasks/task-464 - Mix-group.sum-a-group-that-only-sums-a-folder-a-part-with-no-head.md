@@ -4,7 +4,7 @@ title: 'Mix: :group.sum, a group that only sums (a folder, a part with no head)'
 status: In Progress
 assignee: []
 created_date: '2026-11-30T04:07:00Z'
-updated_date: '2026-11-30T21:02:00Z'
+updated_date: '2026-11-30T22:34:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -46,4 +46,10 @@ Follow-up of TASK-312.3 (MX-3). :group.sum makes a group whose parts play straig
 2026-11-30 PO: depends on MX-3 only. It can start in the MX-6 window; it is not on the critical path.
 
 2026-11-30: builder started (slot of TY).
+
+2026-12-01: reported; ADR 0100 proposed. Decided: no default key for now; mute and solo of a folder act on its parts (added before review).
+
+2026-12-01: folder mute/solo done. In review.
+
+2026-12-01: review: fix first (freeze/render of a folder silent; :part.automation all stops at a folder; paste of a folder in a group; arm/monitor lost). Decided: freeze of a folder is refused with a message; a render of a folder renders its parts; no clips on a folder. Sent back.
 <!-- SECTION:NOTES:END -->

@@ -1,10 +1,10 @@
 ---
 id: TASK-522
 title: 'Selections as sets: the pointer, the scene and the screens (SS1b)'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T21:54:00Z'
-updated_date: '2026-11-30T21:54:00Z'
+updated_date: '2026-11-30T22:15:00Z'
 labels:
   - agent:builder
   - ux
@@ -33,3 +33,9 @@ The rest of SS1 (TASK-513, ADR 0097), split off as the design allowed. A plain c
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: the SS1 builder continues here, based on the SS1 branch; merges main when SS1 lands.
+<!-- SECTION:NOTES:END -->

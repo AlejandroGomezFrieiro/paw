@@ -1,5 +1,6 @@
 local api = require("paw.api")
 local type types = require("paw.types")
+local lint = require("paw.chain_lint")
 
 --- The render checks of the chain language: the lines of the `checks`
 --- block of a text, measured on a render of a test signal through the
@@ -283,11 +284,23 @@ local function check_all(tested: Test.Tested, linted: types.ChainLinted, bench: 
   end
 end
 
+--- The diagnostics of `text`. With `part`, a part graph (version 2) is
+--- checked against that part: each lane, each end in another part, and
+--- each route, as an apply to the part checks them.
+local function diagnose(text: string, part: integer): types.ChainLinted
+  local linted = api.chain_lint(text, {part = part})
+  for _, d in ipairs(lint.routes(text, linted, part)) do
+    linted.diagnostics[#linted.diagnostics + 1] = d
+  end
+  return linted
+end
+
 --- Run the checks of `text`: apply it to a new part, render the test
---- signals, and compare. The parts and files go again after the checks,
---- also when one fails with an error.
-function Test.run(text: string): Test.Tested
-  local linted = api.chain_lint(text)
+--- signals, and compare. A part graph (version 2) gives the inserts of its
+--- head. The parts and files go again after the checks, also when one
+--- fails with an error.
+function Test.run(text: string, part?: integer): Test.Tested
+  local linted = diagnose(text, part)
   local tested: Test.Tested = {passed = true, results = {}, diagnostics = linted.diagnostics, message = ""}
   for _, d in ipairs(linted.diagnostics) do
     if d.severity == "error" then

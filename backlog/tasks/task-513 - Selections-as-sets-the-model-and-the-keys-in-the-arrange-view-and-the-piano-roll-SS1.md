@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T20:21:00Z'
-updated_date: '2026-11-30T21:57:00Z'
+updated_date: '2026-11-30T22:15:00Z'
 labels:
   - agent:builder
   - ux
@@ -54,4 +54,6 @@ Bundle SS1 of the selection design backlog/docs/designs/selection-sets.md (ADR 0
 2026-11-30: ACs 1-4 built; the pointer, the scene and the screens split off as TASK-522. In review.
 
 2026-11-30: review: fix first (a set of several ranges loses register data; a note set fetches all notes ~5 times per paint). Decided: one register value of pieces (design 5.1) or a clear refusal; cache the placed set per turn; a loud error for old operators. Sent back.
+
+2026-12-01: review fixes done (register of pieces, part 5.1 paste, placed set cached per turn, loud break). Merge queue after TASK-458.
 <!-- SECTION:NOTES:END -->
