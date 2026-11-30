@@ -125,20 +125,27 @@ function M.part_named(name: string): integer
 end
 
 --- The keys `names` filled: from `chosen` (a part name, or an empty text
---- for no part) where it names the key, else guessed.
-function M.fill(names: {string}, chosen?: {string: string}): {M.Key}
+--- for no part) where it names the key, else guessed. A key never takes
+--- the part `own` that the rack goes on, because a device cannot listen to
+--- its own part.
+function M.fill(names: {string}, chosen?: {string: string}, own?: integer): {M.Key}
   local out: {M.Key} = {}
   for i, name in ipairs(names) do
     local given = chosen and chosen[name]
+    local key: M.Key
     if given == "" then
-      out[i] = {name = name, why = "left empty"}
+      key = {name = name, why = "left empty"}
     elseif given then
       local part = M.part_named(given)
-      out[i] = {name = name, part = part, why = part and "chosen" or ("no part named " .. given)}
+      key = {name = name, part = part, why = part and "chosen" or ("no part named " .. given)}
     else
       local part, why = M.guess(name)
-      out[i] = {name = name, part = part, why = why}
+      key = {name = name, part = part, why = why}
     end
+    if own and key.part == own then
+      key.part, key.why = nil, "the rack's own part"
+    end
+    out[i] = key
   end
   return out
 end

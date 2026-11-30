@@ -6,11 +6,11 @@ A template is something you saved under a name so that you can make it again in 
 
 ## Keys
 
-The keys are on the local leader of the arrange view.
+The keys are on the local leader of the arrange view. The devices view has its own keys of racks, which add after the cursor there (see [Racks](device-panel.md#racks)).
 
 | Keys | Command | Effect |
 | --- | --- | --- |
-| `\Ti` | `:template.insert` | Makes a copy of a template: a part or a group goes below the cursor part, and a rack goes onto the end of the devices of the cursor part. You choose from a list with a preview of each file, and the cursor goes to what was made. One `u` takes it back. |
+| `\Ti` | `:template.insert` | Makes a copy of a template: a part or a group goes below the cursor part, and a rack goes onto the end of the devices of the cursor part, as a rack with the name of the template. You choose from a list with a preview of each file, and the cursor goes to what was made. One `u` takes it back. |
 | `\Ts` | `:template.save` | Saves the cursor part as a part template. On the part of a group, it saves the group with every part in it. |
 | `\Tr` | `:template.save kind=rack` | Saves the devices of the cursor part as a rack template. |
 | `\Tl` | `:template.link` | Adds a linked rack from a rack template to the end of the devices of the cursor part. You choose from a list. See [Linked templates](#linked-templates). One `u` takes it back. |
@@ -45,8 +45,8 @@ A name that a file cannot hold, such as `Bass/Sub`, is kept as `Bass_Sub`, and t
 
 | Kind | File | What it holds |
 | --- | --- | --- |
-| `part` | `.json` | A part: its name, level, pan, color, input, devices with their parameters and plugin state, automation lanes, and what extensions keep with it. A group holds the part of the group and every part in it. Clips only with `content=yes`. It does not hold the parts that the part played into or sent to, because they belong to the project that the template came from. |
-| `rack` | `.chain` | The devices of a part, with their settings, as a text of the [chain language](chain-language.md). |
+| `part` | `.json` | A part: its name, level, pan, color, input, devices with their parameters and plugin state, the splits and racks of its chain, automation lanes, and what extensions keep with it. A group holds the part of the group and every part in it. Clips only with `content=yes`. It does not hold the parts that the part played into or sent to, because they belong to the project that the template came from. |
+| `rack` | `.chain` | The devices of a part, or the rack at the cursor of the devices view, with their settings, as a text of the [chain language](chain-language.md). A copy is a rack with the name of the template. A device line can name a key, a part that the device listens to, as in `compressor -- key Kick` (see [Racks](device-panel.md#racks)). |
 | `export` | `.json` | A preset of `:export` (see [Export](export.md#presets)). `:export.preset` saves one, and `:export <name>` uses it. |
 | `project` | `.json` | A song: its tempo, time signature and key, and each part at the top with the parts of each group, as a part template holds them. Clips, marks and regions only with `content=yes`. `:template.insert kind=project` makes it in an empty song only, so start one with `:new` first. |
 | `lane` | `.json` | An automation lane of the cursor part: what it moves (the volume, the pan, or a parameter or the state of a device, by the kind of the device) and the states of a state lane. Points only with `content=yes`. Put the cursor on the row of the lane to save it. Insert it on a part that has a device of that kind. A lane of a macro is not kept. |
@@ -77,7 +77,7 @@ paw looks for templates of a kind in four layers, in `templates/<kind>/` of each
 1. The project, in `templates/<kind>/` of the project folder.
 2. Your own templates, in `~/.local/share/paw/templates/<kind>/` (`$XDG_DATA_HOME/paw/templates/` when `XDG_DATA_HOME` is set), or in the folder that `paw.opt.templates_dir` names.
 3. The extensions that are loaded: the folder `templates/<kind>/` of each, and the templates that an extension makes for the cursor part.
-4. paw's own templates: the export presets and the racks `vocal`, `drum-bus` and `master-safety`.
+4. paw's own templates: the export presets and the racks `vocal`, `drum-bus`, `master-safety`, `Parallel crush`, `Metal guitar bus`, `Drum bus smash`, `Scream vocal` and `Bass split`.
 
 A save into your own folder of a name that the project has a template of says so, because the project's template comes first in that song.
 
@@ -99,10 +99,10 @@ An extension defines a kind of its own with `paw.templates.define(name, spec)`, 
 | Field | Meaning |
 | --- | --- |
 | `title` | The kind in a few words. |
-| `capture(at, opts)` | Gives the data of the thing at `at` (`{ part, view, index, lane }`). `opts.content` is true for `content=yes`. |
+| `capture(at, opts)` | Gives the data of the thing at `at` (`{ part, view, index, lane, node, place, keys }`: `node` is a split of the devices view, `place` is where the devices view adds, and `keys` gives the part name of each key of a rack, empty for none). `opts.content` is true for `content=yes`. |
 | `make(data, at)` | Makes the data again at `at`, and gives `{ part, message }`. Without it, a command of the kind's own uses the templates. |
 | `ending` | The ending of its files, `json` when you do not give one. |
-| `encode(data, version)`, `decode(text)` | The kind's own file form: `encode` gives the text of a file, and `decode` gives the data and the version that the text holds. Without them, paw writes the data as JSON with its version. paw keeps the files as the kind writes them, and never reads them itself. |
+| `encode(data, version, name)`, `decode(text)` | The kind's own file form: `encode` gives the text of a file of the template `name`, and `decode` gives the data and the version that the text holds. Without them, paw writes the data as JSON with its version. paw keeps the files as the kind writes them, and never reads them itself. |
 | `version`, `migrate(data, from)` | The version of the data, 1 when you do not give one, and a function that moves data of an older version. paw refuses a file of a newer version. |
 | `generate(at)` | Gives templates for the place, `{ { name, data } }`, made when paw lists them. `:template.keep` saves one as your own. |
 | `views` | The views where `\Ti` lists the kind. Without it, every view. |

@@ -1067,6 +1067,30 @@ local function pick_at(place: types.ChainPlace, insert: boolean, kept?: Kept)
     racks.choose(item, place, linked)
     adding = nil
   end
+  local actions: {string: function(
+    item: contracts.PickInfo, query: string
+  ) | contracts.PickAction<contracts.PickInfo>} = {}
+  for key, action in pairs(source.actions or {}) do
+    local fn = action is contracts.PickAction<contracts.PickInfo> and action.fn
+      or action as function(item: contracts.PickInfo, query: string)
+    local wrapped = function(item: contracts.PickInfo, query: string) fn(not extra(item) and item or nil, query) end
+    if action is contracts.PickAction<contracts.PickInfo> then
+      actions[key] = {desc = action.desc, keep = action.keep, refresh = action.refresh, fn = wrapped}
+    else
+      actions[key] = wrapped
+    end
+  end
+  actions["<C-l>"] = {
+    desc = "linked",
+    fn = function(item: contracts.PickInfo)
+      local e = extra(item)
+      if e then
+        choose_extra(e, true)
+      else
+        paw.notify("only a rack template links: Enter adds the device", "warn")
+      end
+    end,
+  }
   local spec: contracts.PickSource<contracts.PickInfo> = setmetatable(
     {
       width = not insert and 118 or nil,
@@ -1100,25 +1124,7 @@ local function pick_at(place: types.ChainPlace, insert: boolean, kept?: Kept)
         end
         return source.audition(item)
       end,
-      actions = setmetatable(
-        {
-          ["<C-l>"] = {
-            desc = "linked",
-            fn = function(item: contracts.PickInfo)
-              local e = extra(item)
-              if e then
-                choose_extra(e, true)
-              else
-                paw.notify("only a rack template links: Enter adds the device", "warn")
-              end
-            end,
-          },
-        } as {string: function(item: contracts.PickInfo, query: string) | contracts.PickAction<contracts.PickInfo>},
-        {__index = source.actions}
-          as metatable<{string: function(
-            item: contracts.PickInfo, query: string
-          ) | contracts.PickAction<contracts.PickInfo>}>
-      ),
+      actions = actions,
       on_choose = function(item: contracts.PickInfo)
         local e = extra(item)
         if e then

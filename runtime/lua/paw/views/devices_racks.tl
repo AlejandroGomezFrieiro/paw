@@ -18,6 +18,7 @@ local address = require("paw.address")
 local api = require("paw.api")
 local commands = require("paw.commands")
 local diagnostic = require("paw.diagnostic")
+local ui = require("paw.ui")
 local util = require("paw.util")
 local devices = require("paw.views.devices")
 local rack_keys = require("paw.rack_keys")
@@ -160,7 +161,7 @@ local function keys_words(body: {string}): string
     return "none to fill"
   end
   local out: {string} = {}
-  for _, key in ipairs(rack_keys.fill(names)) do
+  for _, key in ipairs(rack_keys.fill(names, nil, view:part_id())) do
     out[#out + 1] = key.part and string.format("%s ▸ %s (%s)", key.name, api.part_get(key.part).name, key.why)
       or string.format("%s ▸ none (%s)", key.name, key.why)
   end
@@ -281,7 +282,7 @@ local function ask_keys(name: string, body: {string}, done: function(chosen: {st
   if #names == 0 then
     return done({})
   end
-  form.keys, form.row, form.done = rack_keys.fill(names), 1, done
+  form.keys, form.row, form.done = rack_keys.fill(names, nil, view:part_id()), 1, done
   local width = api.str_width(FOOTER) + 4
   for _, key in ipairs(form.keys) do
     width = math.max(width, api.str_width(key_line(key)) + 4)
@@ -402,22 +403,10 @@ local function save_words(text: string): store.Writable, string
   return (layer or "user") as store.Writable, rest or text
 end
 
-local function save(ctx: contracts.CommandContext)
-  local at = here()
-  if not at.part then
-    return paw.notify("no part here", "warn")
-  end
-  local ok, layer, name = pcall(save_words, args_text(ctx)) as (boolean, store.Writable, string)
-  if not ok then
-    return paw.notify(clean(tostring(layer)), "error")
-  end
-  if name == "" then
-    local split = at.node and view:places()[at.node].chain_split
-    name = split and split.name ~= "" and split.name or (api.part_get(at.part).name .. " rack")
-  end
-  local done, t, kept = pcall(
-    templates.save, "rack", name, {at = at, layer = layer, replace = (ctx.name or ""):sub(-1) == "!"}
-  ) as (boolean, store.Template, string)
+--- Save the rack template `name` from `at` into `layer`.
+local function save_as(at: contracts.TemplateAt, layer: store.Writable, name: string, replace: boolean)
+  local done, t, kept = pcall(templates.save, "rack", name, {at = at, layer = layer, replace = replace})
+    as (boolean, store.Template, string)
   if not done then
     local why = clean(tostring(t))
     if why:match("^there is a") then
@@ -427,6 +416,36 @@ local function save(ctx: contracts.CommandContext)
   end
   local where = t.layer == "project" and "in the project" or util.tilde(t.path)
   paw.notify(string.format("rack template “%s” saved (%s)", kept, where))
+end
+
+--- `:rack.save`: with no name, ask for one, starting from the name of the
+--- rack at the cursor.
+local function save(ctx: contracts.CommandContext)
+  local at = here()
+  if not at.part then
+    return paw.notify("no part here", "warn")
+  end
+  local ok, layer, name = pcall(save_words, args_text(ctx)) as (boolean, store.Writable, string)
+  if not ok then
+    return paw.notify(clean(tostring(layer)), "error")
+  end
+  local replace = (ctx.name or ""):sub(-1) == "!"
+  if name ~= "" then
+    return save_as(at, layer, name, replace)
+  end
+  local split = at.node and view:places()[at.node].chain_split
+  ui.input(
+    {
+      prompt = "Rack template name: ",
+      text = split and (split.name or "") ~= "" and split.name or (api.part_get(at.part).name .. " rack"),
+    },
+    function(text: string)
+      if text and text:match("%S") then
+        return save_as(at, layer, (text:gsub("^%s+", ""):gsub("%s+$", "")), replace)
+      end
+      paw.notify("no name given: nothing saved", "warn")
+    end
+  )
 end
 
 --- The linked instance of a template that the split `split` is, or nil.
@@ -588,11 +607,21 @@ local NAMESPACE = "rack.keys"
 --- The devices that a load left waiting for a key, by id.
 local waiting: {integer: boolean} = {}
 
+--- What the diagnostics said last, so that a change that says the same
+--- sends no event.
+local last_said = ""
+
 --- The diagnostics of the devices that wait for a key: those whose meta
 --- names a key and that listen to no part.
 local function publish()
   local list: {diagnostic.Published} = {}
+  local ids: {integer} = {}
   for id in pairs(waiting) do
+    ids[#ids + 1] = id
+  end
+  table.sort(ids)
+  local said: {string} = {}
+  for _, id in ipairs(ids) do
     local ok, d = pcall(api.device_get, id) as (boolean, types.Device)
     local name = ok and d and d.meta and (d.meta as {string: string})[rack_keys.META]
     if name and not d.sidechain then
@@ -602,9 +631,14 @@ local function publish()
         message = string.format("%s listens to nothing: set the key %s (`gS`)", d.name or d.kind, name),
         source = "rack",
       }
+      said[#said + 1] = id .. list[#list].message
     end
   end
-  diagnostic.set(NAMESPACE, NAMESPACE, list)
+  local now = table.concat(said, "\n")
+  if now ~= last_said then
+    last_said = now
+    diagnostic.set(NAMESPACE, NAMESPACE, list)
+  end
 end
 
 --- Note each device of the song that waits for a key.
@@ -630,7 +664,16 @@ events.on(
     end
   end
 )
-events.on(kernel.device_added, function() scan() end)
+events.on(
+  kernel.device_added,
+  function(e: kernel.Item)
+    local ok, d = pcall(api.device_get, e.id) as (boolean, types.Device)
+    if ok and d and d.meta and (d.meta as {string: string})[rack_keys.META] then
+      waiting[e.id] = true
+      publish()
+    end
+  end
+)
 events.on(kernel.device_removed, function() publish() end)
 
 --- The rack templates and the presets of the devices, for the picker of `a`.

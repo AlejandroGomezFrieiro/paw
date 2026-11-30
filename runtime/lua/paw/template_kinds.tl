@@ -366,7 +366,7 @@ local function fill_keys(part: integer, split: integer, body: {string}, at: cont
   if #names == 0 then
     return nil
   end
-  local keys = rack_keys.fill(names, at.keys)
+  local keys = rack_keys.fill(names, at.keys, part)
   rack_keys.apply(rack_keys.devices_of(split_of(part, split)), wanted, keys)
   return "keys " .. rack_keys.words(keys)
 end

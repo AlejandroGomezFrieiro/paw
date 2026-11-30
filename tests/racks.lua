@@ -101,7 +101,7 @@ test("racks: :rack.save keeps the rack at the cursor, and :rack.load adds a copy
   api.device_set_param(ids[2], "gain", -4)
   open(t)
   go(rack)
-  keys(":rack.save<CR>")
+  keys("\\Rs<CR>")
   eq(message():find("rack template “Glue” saved", 1, true) ~= nil, true, "the message: " .. message())
   local text = T.read_file(dir .. "/rack/Glue.chain")
   eq(text, 'chain 1 "Glue"\ngain gain=-4dB\ndelay\n', "the template holds what the rack holds, with no ids")
