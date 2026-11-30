@@ -36,7 +36,7 @@ use serde_json::Value as Json;
 
 use crate::model::graph::{Made, Wire, made_of, midi_out_id, owner_of, send_id};
 use crate::model::ids::NodeId;
-use crate::model::{Id, Project};
+use crate::model::{Id, Part, Project};
 
 pub(super) use read::{Links, Read, read, settle};
 pub(super) use write::{DeviceFiles, write};
@@ -90,17 +90,25 @@ impl Paths {
         paths
     }
 
-    /// A number that changes when a path changes, for the cache of the
-    /// files of a part.
-    pub(super) fn stamp(&self) -> u64 {
+    /// A number that changes when a path that the file of `part` writes
+    /// changes, for the cache of the files of a part: the name of each part
+    /// that the file names, whether that name is the name of one part, and
+    /// the wires that it keeps for parts from outside.
+    pub(super) fn stamp(&self, part: &Part) -> u64 {
         use std::hash::{Hash, Hasher};
-        let mut names: Vec<(&Id, &String)> = self.names.iter().collect();
-        names.sort();
+        let wires = part.graph.wires.iter().flat_map(|wire| [wire.from.end.node(), wire.to.end.node()]).map(owner_of);
+        let devices = part.devices().iter().flat_map(|d| d.sidechain.iter().chain(d.outputs.values()).copied());
+        let outgoing = self.outgoing(part.id());
+        let named = wires.chain(devices).chain(outgoing.iter().map(|wire| owner_of(wire.to.end.node())));
+        let mut owners: Vec<Id> = named.filter(|owner| *owner != part.id()).collect();
+        owners.sort_unstable();
+        owners.dedup();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        names.hash(&mut hasher);
-        let mut outgoing: Vec<(Id, String)> = self.outgoing.iter().map(|(id, wires)| (*id, format!("{wires:?}"))).collect();
-        outgoing.sort();
-        outgoing.hash(&mut hasher);
+        for owner in owners {
+            let name = self.names.get(&owner);
+            (owner, name, name.is_some_and(|name| self.names_alone(name))).hash(&mut hasher);
+        }
+        format!("{outgoing:?}").hash(&mut hasher);
         hasher.finish()
     }
 

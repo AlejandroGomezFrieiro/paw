@@ -722,7 +722,7 @@ impl PartCache {
     /// cache when the last layout had the very same part there.
     fn part(&mut self, w: &mut Writer<'_>, part: &Arc<Part>, folder: &Path) -> Result<()> {
         let key = (Arc::as_ptr(part) as usize, folder.to_path_buf());
-        let paths = w.paths.stamp();
+        let paths = w.paths.stamp(part);
         let kept = self.now.remove(&key).or_else(|| self.before.remove(&key)).filter(|entry| entry.paths == paths);
         let entry = match kept {
             Some(entry) => entry,
@@ -1173,6 +1173,21 @@ fn read_part(
         map.insert("chain_source".into(), json!(file));
     }
     Ok((part, links))
+}
+
+/// The files that a save of a folder of before writes in each part folder,
+/// whatever it is asked to write: a wire into a part is in the
+/// `devices.chain` of that part, so one part alone in the new form loses the
+/// outputs and sends that the other parts give it. Empty when each part
+/// folder on the disk has its `devices.chain`.
+fn converted_files(dir: &Path, layout: &Layout) -> Vec<PathBuf> {
+    let new_form = |rel: &PathBuf| {
+        !rel.ends_with(chain_file::FILE) || dir.join(rel).exists() || !dir.join(rel.with_file_name("part.json")).exists()
+    };
+    if layout.files.keys().all(new_form) {
+        return Vec::new();
+    }
+    layout.files.keys().filter(|rel| rel.ends_with(chain_file::FILE) || rel.ends_with("part.json")).cloned().collect()
 }
 
 /// The records of the parts of a folder, the record of its master, and the
@@ -2064,6 +2079,7 @@ impl super::Session {
                 }
                 only.extend(more);
             }
+            only.extend(converted_files(&dir, &layout));
         }
         let (_, done) = self.project_save_folder(&file, Some(&only))?;
         if let Some((dir, layout)) = self.folder_layout()?

@@ -9,7 +9,7 @@ use anyhow::{Result, bail};
 use chain_syntax::{Body, Branch as TextBranch, Content, Document, End as TextEnd, GraphNode, Mods, Node as TextNode, Reference, Role, Value};
 use serde_json::{Map, Value as Json, json};
 
-use super::write::{DEVICE_FIELDS, FILE_FIELD, OUT_FIELD, PARAM};
+use super::write::{DEVICE_FIELDS, FILE_FIELD, NO_BRANCHES, OUT_FIELD, PARAM};
 use super::{JSON, Paths, field_json, local_word, Local};
 use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Macro, Modulator, Node as ChainNode, Split, Tap, Zone};
 use crate::model::graph::{Made, default_feed, made_of, owner_of};
@@ -133,8 +133,8 @@ impl Reader<'_> {
                 ("automation", Value::Text(mode), role) if role != Role::Vca => {
                     self.extra.insert("automation".into(), Json::String(mode.clone()));
                 }
-                ("chain.root", Value::Number(n), _) => root.id = Some(NodeId::new(id_of(n.value))),
-                ("chain.branch", Value::Number(n), _) => root.branch = Some(NodeId::new(id_of(n.value))),
+                ("chain.root", Value::Number(n), _) if whole(n.value).is_some() => root.id = whole(n.value).map(NodeId::new),
+                ("chain.branch", Value::Number(n), _) if whole(n.value).is_some() => root.branch = whole(n.value).map(NodeId::new),
                 (key, _, role) if key.ends_with(JSON) && role != Role::Vca => match field_json(field) {
                     Some((key, json)) if key == "chain.root" => root.skeleton = serde_json::from_value(json).ok(),
                     Some((key, json)) if key == "chain" => {
@@ -179,8 +179,8 @@ impl Reader<'_> {
                 ("port" | "form", Value::Text(text)) => {
                     out.insert(field.key.clone(), Json::String(text.clone()));
                 }
-                ("channel" | "members", Value::Number(n)) => {
-                    out.insert(field.key.clone(), json!(id_of(n.value)));
+                ("channel" | "members", Value::Number(n)) if whole(n.value).is_some() => {
+                    out.insert(field.key.clone(), json!(whole(n.value)));
                 }
                 _ => self.problem(node.trivia.span.line, &format!("the field `{}` of a MIDI output", field.key)),
             }
@@ -243,11 +243,11 @@ impl Reader<'_> {
     }
 
     fn flat_devices(&self, body: &Body) -> usize {
-        body.nodes().iter().filter(|n| n.body.is_empty()).count()
+        body.nodes().iter().filter(|n| is_device(n)).count()
     }
 
     fn node(&mut self, node: &TextNode, chain: &mut Chains) -> Option<ChainNode> {
-        if node.body.is_empty() {
+        if is_device(node) {
             return self.device(node, chain).map(ChainNode::Device);
         }
         self.split(node, chain).map(|split| ChainNode::Split(Box::new(split)))
@@ -286,8 +286,8 @@ impl Reader<'_> {
                 ("state", Value::Text(name)) => {
                     device.insert("state_file".into(), Json::String(name.clone()));
                 }
-                ("loaded", Value::Number(n)) => {
-                    device.insert("loaded".into(), json!(id_of(n.value)));
+                ("loaded", Value::Number(n)) if whole(n.value).is_some() => {
+                    device.insert("loaded".into(), json!(whole(n.value)));
                 }
                 (_, Value::Text(name)) if key.starts_with(FILE_FIELD) => {
                     file_names.insert(key[FILE_FIELD.len()..].to_owned(), Json::String(name.clone()));
@@ -301,7 +301,7 @@ impl Reader<'_> {
                     }
                     None => self.problem(line, &format!("the field `{key}`, which is not JSON")),
                 },
-                (_, Value::Number(n)) if !is_device_field(key) => {
+                (_, Value::Number(n)) if key.starts_with(PARAM) || !is_device_field(key) => {
                     params.insert(key.strip_prefix(PARAM).unwrap_or(key).to_owned(), n.value);
                 }
                 _ => self.problem(line, &format!("the field `{key}` of the device #{id}")),
@@ -344,6 +344,7 @@ impl Reader<'_> {
                 ("mix", Value::Number(n)) => split.mix = Factor(n.value),
                 ("gain", Value::Number(n)) => split.gain = n.value,
                 ("linked.json", _) => split.linked = field_json(field).and_then(|(_, json)| serde_json::from_value(json).ok()),
+                (NO_BRANCHES, Value::Number(n)) if n.value == 0.0 => {}
                 _ => match field_json(field) {
                     Some((key, json)) => {
                         split.values.insert(key, json);
@@ -453,9 +454,17 @@ impl Root {
     }
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "an id or a count of the text")]
-fn id_of(value: f64) -> u64 {
-    value as u64
+/// The value of a field that holds an id or a count: `None` for a number
+/// that is not a whole number from 0, which the reader leaves out.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a whole number from 0, under 2^53")]
+fn whole(value: f64) -> Option<u64> {
+    (value.fract() == 0.0 && (0.0..9e15).contains(&value)).then_some(value as u64)
+}
+
+/// A node with no body is a device, but a split with no branches and no
+/// modulators, which has the field `branches=0`.
+fn is_device(node: &TextNode) -> bool {
+    node.body.is_empty() && !node.fields.iter().any(|f| f.key == NO_BRANCHES)
 }
 
 fn is_device_field(key: &str) -> bool {
@@ -491,13 +500,14 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
     let place: HashMap<Id, usize> = ids.iter().enumerate().filter_map(|(at, id)| Some(((*id)?, at))).collect();
     let mut outputs: HashMap<Id, Id> = HashMap::new();
     let mut sends: HashMap<(Id, usize), Id> = HashMap::new();
+    let mut controlled: Vec<(Id, Id)> = Vec::new();
     for (at, links) in &links {
         let Some(target) = ids[*at] else { continue };
         let name = name_of(*at, records);
-        let mut lost = |path: &str, what: &str| problems.push(format!("{name}: {what} from @\"{path}\" names no part of the project: it is left out"));
+        let mut lost = |path: &str, what: &str| problems.push(format!("{name}: {what} @\"{path}\" names no part of the project: it is left out"));
         for path in &links.feeds {
             let Some((node, None)) = paths.node(path) else {
-                lost(path, "a wire");
+                lost(path, "a wire from");
                 continue;
             };
             let owner = owner_of(node);
@@ -508,27 +518,28 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
                 None if node.get() == owner && place.contains_key(&owner) => {
                     outputs.insert(owner, target);
                 }
-                _ => lost(path, "a wire"),
+                _ => lost(path, "a wire from"),
             }
         }
         for (send, path) in &links.outgoing {
-            match paths.node(path) {
-                Some((node, None)) if place.contains_key(&node.get()) => match send {
-                    Some(index) => {
-                        sends.insert((target, *index), node.get());
-                    }
-                    None => {
-                        outputs.insert(target, node.get());
-                    }
-                },
-                _ => lost(path, "a wire"),
+            match (paths.node(path), send) {
+                (Some((node, None)), Some(index)) if place.contains_key(&node.get()) => {
+                    sends.insert((target, *index), node.get());
+                }
+                (Some((node, None)), None) if place.contains_key(&node.get()) => {
+                    outputs.insert(target, node.get());
+                }
+                (Some((node, Some(port))), None) if port == "gain" && place.contains_key(&node.get()) => {
+                    controlled.push((node.get(), target));
+                }
+                _ => lost(path, "a wire to"),
             }
         }
         let mut vcas = Vec::new();
         for path in &links.controls {
             match paths.node(path) {
                 Some((node, None)) if place.contains_key(&node.get()) => vcas.push(node.get()),
-                _ => lost(path, "a VCA"),
+                _ => lost(path, "a VCA from"),
             }
         }
         let part_of = |path: &str| paths.node(path).map(|(node, _)| owner_of(node)).filter(|id| place.contains_key(id));
@@ -536,17 +547,22 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
         for (device, path) in &links.keys {
             match part_of(path) {
                 Some(part) => keys.push((*device, part)),
-                None => lost(path, "a key"),
+                None => lost(path, "a key from"),
             }
         }
         let mut outs = Vec::new();
         for (device, pair, path) in &links.outs {
             match part_of(path) {
                 Some(part) => outs.push((*device, *pair, part)),
-                None => lost(path, "an output pair"),
+                None => lost(path, "an output pair to"),
             }
         }
         put_links(records[*at], &vcas, &keys, &outs);
+    }
+    for (member, vca) in controlled {
+        if let Some(at) = place.get(&member) {
+            put_links(records[*at], &[vca], &[], &[]);
+        }
     }
     for (at, links) in &links {
         let Some(id) = ids[*at] else { continue };
@@ -579,8 +595,14 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
 fn put_links(record: &mut Json, vcas: &[Id], keys: &[(usize, Id)], outs: &[(usize, u32, Id)]) {
     if !vcas.is_empty() {
         let meta = record.as_object_mut().map(|r| r.entry("meta").or_insert_with(|| json!({})));
-        if let Some(Json::Object(meta)) = meta {
-            meta.insert("vcas".into(), json!(vcas));
+        if let Some(Json::Object(meta)) = meta
+            && let Json::Array(list) = meta.entry("vcas").or_insert_with(|| json!([]))
+        {
+            for vca in vcas {
+                if !list.contains(&json!(vca)) {
+                    list.push(json!(vca));
+                }
+            }
         }
     }
     if let Some(Json::Array(devices)) = record.get_mut("devices") {

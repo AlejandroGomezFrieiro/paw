@@ -19,6 +19,9 @@ use crate::model::{AutoMode, DeviceInst, MidiOutput, Part};
 /// one of these keys, or a key that starts with `param.`, is written as
 /// `param.<key>`.
 pub(super) const DEVICE_FIELDS: [&str; 6] = ["bypass", "offline", "key", "key_pre", "state", "loaded"];
+/// The field of a split with no branches and no modulators, which tells it
+/// from a device.
+pub(super) const NO_BRANCHES: &str = "branches";
 pub(super) const PARAM: &str = "param.";
 pub(super) const FILE_FIELD: &str = "file.";
 pub(super) const OUT_FIELD: &str = "out";
@@ -324,7 +327,13 @@ impl<'a> Devices<'a> {
         if split.gain != 0.0 {
             fields.push(field("gain", decibels(split.gain)));
         }
-        fields.extend(split.values.iter().map(|(key, value)| json_field(key, value)));
+        fields.extend(split.values.iter().map(|(key, value)| {
+            if key == NO_BRANCHES { json_text(key, value) } else { json_field(key, value) }
+        }));
+        let body = Body { content: Content::Branches(split.branches.iter().map(|b| self.branch(b)).collect()), mods: mods(split) };
+        if body.is_empty() {
+            fields.push(field(NO_BRANCHES, Value::Number(Number::plain(0.0))));
+        }
         if let Some(linked) = &split.linked
             && let Ok(json) = serde_json::to_value(linked)
         {
@@ -336,7 +345,7 @@ impl<'a> Devices<'a> {
             id: Some(split.id.to_string()),
             name: (!split.name.is_empty()).then(|| split.name.clone()),
             fields,
-            body: Body { content: Content::Branches(split.branches.iter().map(|b| self.branch(b)).collect()), mods: mods(split) },
+            body,
             trivia: Default::default(),
         }
     }
@@ -367,6 +376,7 @@ impl<'a> Devices<'a> {
 /// The key of parameter `key` on a device line.
 fn param_key(key: &str) -> String {
     let taken = DEVICE_FIELDS.contains(&key)
+        || key == NO_BRANCHES
         || key.starts_with(PARAM)
         || key.starts_with(FILE_FIELD)
         || key.ends_with(super::JSON)

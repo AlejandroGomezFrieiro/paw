@@ -192,3 +192,57 @@ fn a_path_that_names_no_part_or_two_is_left_out_and_said() {
     let lead = read.project.part(2).expect("Lead");
     assert_eq!(read.project.routes_of_parts()[&lead.id()].1.len(), 1, "the send of Lead into Kick stays");
 }
+
+#[test]
+fn a_split_with_no_branches_and_a_parameter_whose_key_ends_in_json_come_back_as_they_were() {
+    let dir = Path::new("/song");
+    let synth = device(json!({ "id": 20, "kind": "synth", "bypass": false, "params": { "drive.json": 0.5, "branches": 2.0 } }));
+    let chain = serde_json::from_value(json!({
+        "root": {
+            "id": 30, "kind": "chain",
+            "branches": [{ "id": 31, "nodes": [
+                { "device": 20 },
+                { "split": { "id": 32, "kind": "band", "values": { "xover": [120.0, 2000.0], "branches": 2 }, "branches": [] } }
+            ] }]
+        }
+    }))
+    .expect("a chain");
+    let mut project = Project::default();
+    project.parts.push(Arc::new(part(2, "Lead").with_devices(vec![synth]).with_chain(Some(Arc::new(chain)))));
+    let files = saved(&project, dir);
+    let text = String::from_utf8_lossy(&files[Path::new("parts/Lead/devices.chain")]).into_owned();
+    assert!(text.contains("  band #32 branches.json=\"2\" xover=120,2000 branches=0\n"), "{text}");
+    assert!(text.contains("param.drive.json=0.5"), "{text}");
+    let read = read_from(&MemoryFiles::new(dir, files.clone()), &Home::default(), dir).expect("the song reads");
+    assert_eq!(read.problems, Vec::<String>::new());
+    let lead = read.project.part(2).expect("Lead");
+    assert_eq!(lead.devices().len(), 1, "no device in place of the split");
+    assert_eq!(lead.devices()[0].params.get("drive.json"), Some(&0.5));
+    same_files(&saved(&read.project, dir), &files, "the song");
+}
+
+#[test]
+fn an_id_or_a_count_that_is_not_a_whole_number_is_left_out_and_said() {
+    let text = "chain 2 \"Lead\"\nstrip #2 chain.root=-1 chain.branch=1.5\nio midi-out #midi channel=2.5\n#2.midi -> #midi.notes\n";
+    let read = super::read(text, Path::new("devices.chain")).expect("the text parses");
+    assert_eq!(
+        read.problems,
+        [
+            "devices.chain:2: the field `chain.root` of a strip: it is left out",
+            "devices.chain:2: the field `chain.branch` of a strip: it is left out",
+            "devices.chain:3: the field `channel` of a MIDI output: it is left out",
+        ]
+    );
+}
+
+#[test]
+fn a_vca_over_a_part_from_outside_is_kept_by_the_file_of_the_vca() {
+    let text = "chain 2 \"Rhythm\"\nvca #5\n#5 -> @\"T2#12.gain\"\n#5 -> @\"Nobody#9.gain\"\n";
+    let read = super::read(text, Path::new("devices.chain")).expect("the text parses");
+    assert_eq!(read.problems, Vec::<String>::new());
+    let (mut rhythm, mut t2) = (json!({ "id": 5, "name": "Rhythm", "meta": { "vca": true } }), json!({ "id": 12, "name": "T2" }));
+    let mut problems = Vec::new();
+    super::settle(&mut [&mut rhythm, &mut t2], vec![(0, read.links)], &mut problems);
+    assert_eq!(t2["meta"]["vcas"], json!([5]), "T2 is under the VCA");
+    assert_eq!(problems, ["Rhythm: a wire to @\"Nobody#9.gain\" names no part of the project: it is left out"]);
+}
