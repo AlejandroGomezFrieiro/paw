@@ -282,6 +282,8 @@ The commands work on the clip under the cursor, and each one is one undo step th
 - A click without a drag (shorter than a grid step) gives the piece under it take k.
 - A click on the label of a lane (`↳ take 2`) makes that take play everywhere the part has it.
 
+The head of a lane shows its take on the first row (`↳ take 2`, and `▶ take 2` when the piece under the cursor plays it). On the second row, it shows how many of the pieces that have the take play it, for example `1 of 3 pieces`.
+
 The release can be anywhere on the screen, because a drag belongs to the view where it started.
 
 With the keys, `j` and `k` go onto the take lanes as onto other rows. On a lane, `]` `[` change the take that plays in the piece under the cursor, and `\c` plays the take of the lane over the selection, or in the piece under the cursor with no selection. `za` on a lane hides the lanes. See [Takes](takes.md#take-lanes).

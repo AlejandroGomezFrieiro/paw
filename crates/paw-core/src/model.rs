@@ -1888,7 +1888,7 @@ impl Project {
     /// Each linked rack in a chain names a definition of the project.
     fn check_linked_racks(&self) -> anyhow::Result<()> {
         for (owner, chain) in self.chains() {
-            for (split, of) in chain.root.linked_racks() {
+            for (split, of) in chain.root.linked().into_iter().map(|(split, link)| (split, link.of)) {
                 if self.rack(of).is_none() {
                     let name = self.owner(owner).map_or("?", |t| t.name.as_str());
                     anyhow::bail!(

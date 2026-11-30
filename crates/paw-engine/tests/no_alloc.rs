@@ -22,6 +22,8 @@ use paw_engine::{
     EngineHandle, KeyRt, MAX_BLOCK, Msg, OutRt, Pool, Quality, Registry, SchedEntry, Schedule,
     SendRt, StateChange, StateLane, Switch, PartRt, PartSlot,
 };
+use paw_types::chain::{Chain, SplitKinds};
+use paw_types::ids::DeviceId;
 use paw_types::{Attr, Ctl, EventKind, NoteCtl};
 
 // Not `assert_no_alloc`: it forbids only inside a closure and counts on the
@@ -1043,11 +1045,43 @@ fn a_file_heard_on_its_own_never_allocates() {
     handle.collect_garbage();
 }
 
+/// The devices of the plans of the tests below: device `n` in slot `n`,
+/// with the latency of `latency` and one parameter `p` from 0 to 1.
+struct Slots {
+    latency: Vec<(u64, u32)>,
+}
+
+impl paw_engine::plan::Devices for Slots {
+    fn slot(&self, device: DeviceId) -> Option<DeviceSlot> {
+        u32::try_from(device.get()).ok().map(DeviceSlot)
+    }
+
+    fn latency(&self, device: DeviceId) -> u32 {
+        self.latency.iter().find(|(id, _)| *id == device.get()).map_or(0, |(_, frames)| *frames)
+    }
+
+    fn params(&self, _: DeviceId) -> Option<Arc<Vec<paw_engine::ParamInfo>>> {
+        Some(Arc::new(vec![paw_engine::ParamInfo::new("p").range(0.0, 1.0)]))
+    }
+
+    fn base(&self, _: DeviceId, _: &paw_engine::ParamInfo) -> f64 {
+        0.5
+    }
+}
+
+/// The plan of `chain` at the rate of the tests.
+fn plan_of(chain: serde_json::Value, slots: &Slots) -> Box<GraphPlan> {
+    let chain: Chain = serde_json::from_value(chain).unwrap();
+    let compiled = paw_engine::plan::compile(paw_engine::plan::Layout::Chain(&chain), slots, &SplitKinds::builtin());
+    assert_eq!(compiled.unplayed, [], "each split plays");
+    compiled.program.plan(SR as f32)
+}
+
 /// A plan with each kind of split, a late branch, a dry mix and a tap: played,
 /// given values of the same shape, and swapped for a plan of another shape
 /// with a fade, without allocating. Run from the test above.
 fn plans_with_splits_never_allocate() {
-    use paw_engine::plan::{Branch, Node, Split, Splitter, Tree, compile};
+    use serde_json::json;
     let (mut engine, mut handle) = Engine::new(SR).unwrap();
     let slot = PartSlot(1);
     send(&mut handle, Msg::InsertPart { slot, part: PartRt::new() });
@@ -1059,44 +1093,45 @@ fn plans_with_splits_never_allocate() {
     send(&mut handle, Msg::SetClips { part: slot, clips: clips(&audio, 200) });
     let entries = vec![SchedEntry::new(slot, PartSlot::MASTER), SchedEntry::new(PartSlot::MASTER, PartSlot::NONE)];
     send(&mut handle, Msg::SetSchedule(Box::new(Schedule::new(entries, 0))));
-    let dev = |n: u32, latency| Node::Device { slot: DeviceSlot(n), latency };
-    let branch = |tag, nodes, zone| Branch { tag, nodes, gain: 0.8, pan: 0.3, mute: false, solo: false, zone };
-    let split = |tag, splitter, branches, mix| Node::Split(Box::new(Split { tag, splitter, branches, mix, gain: 0.9 }));
-    let tree = |gain: f32, last: u32| {
+    let slots = Slots { latency: vec![(4, 32)] };
+    let branch = |id: u64, nodes: serde_json::Value, zone: Option<(u8, u8)>| {
+        json!({ "id": id, "gain": -2.0, "pan": 0.3, "zone": zone.map(|(low, high)| json!({ "low": low, "high": high })), "nodes": nodes })
+    };
+    let split = |id: u64, kind: &str, values: serde_json::Value, branches: Vec<serde_json::Value>, mix: f64| {
+        json!({ "split": { "id": id, "kind": kind, "values": values, "mix": mix, "gain": -1.0, "branches": branches } })
+    };
+    let tree = |gain: f64, last: u64| {
         let band = split(
-            2,
-            Splitter::Band(vec![200.0 * gain, 3000.0]),
-            vec![branch(3, vec![dev(1, 0)], None), branch(4, vec![dev(2, 0)], None), branch(5, vec![], None)],
+            102,
+            "band",
+            json!({ "xover": [200.0 * gain, 3000.0] }),
+            vec![branch(103, json!([{ "device": 1 }]), None), branch(104, json!([{ "device": 2 }]), None), branch(105, json!([]), None)],
             1.0,
         );
-        let ms = split(6, Splitter::MidSide, vec![branch(7, vec![dev(3, 0)], None), branch(8, vec![], None)], 0.5);
-        let lr = split(9, Splitter::LeftRight, vec![branch(10, vec![dev(4, 32)], None), branch(11, vec![], None)], 0.7);
-        Tree {
-            nodes: vec![
-                split(
-                    1,
-                    Splitter::Keys,
-                    vec![
-                        branch(12, vec![dev(0, 0), Node::Tap { key: DeviceSlot(5) }, band], Some((0, 60))),
-                        branch(13, vec![ms], Some((61, 127))),
-                    ],
-                    1.0,
-                ),
-                split(14, Splitter::Velocities, vec![branch(15, vec![lr], Some((0, 90)))], 0.6),
-                dev(last, 0),
-            ],
-            ..Tree::default()
-        }
+        let ms = split(106, "ms", json!({}), vec![branch(107, json!([{ "device": 3 }]), None), branch(108, json!([]), None)], 0.5);
+        let lr = split(109, "lr", json!({}), vec![branch(110, json!([{ "device": 4 }]), None), branch(111, json!([]), None)], 0.7);
+        let keys = split(
+            101,
+            "key",
+            json!({}),
+            vec![branch(112, json!([{ "device": 0 }, band]), Some((0, 60))), branch(113, json!([ms]), Some((61, 127)))],
+            1.0,
+        );
+        let vel = split(114, "vel", json!({}), vec![branch(115, json!([lr]), Some((0, 90)))], 0.6);
+        json!({
+            "root": { "id": 100, "kind": "chain", "branches": [{ "id": 116, "nodes": [keys, vel, { "device": last }] }] },
+            "taps": [{ "device": 5, "from": 0 }],
+        })
     };
     send(&mut handle, Msg::SetKey { device: DeviceSlot(5), key: Some(paw_engine::key_buf()) });
-    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: compile(&tree(1.0, 5), SR as f32) });
+    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: plan_of(tree(1.0, 5), &slots) });
     send(&mut handle, Msg::Play);
     assert_eq!(run(&mut engine, 50, 512, 2), 0, "a plan with splits plays");
-    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: compile(&tree(1.5, 5), SR as f32) });
+    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: plan_of(tree(1.5, 5), &slots) });
     assert_eq!(run(&mut engine, 20, 512, 2), 0, "a plan of the same shape goes on from the old one");
-    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: compile(&tree(1.0, 0), SR as f32) });
+    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: plan_of(tree(1.0, 0), &slots) });
     assert_eq!(run(&mut engine, 2, 64, 2), 0, "a plan of another shape waits for a fade");
-    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: compile(&tree(1.0, 3), SR as f32) });
+    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: plan_of(tree(1.0, 3), &slots) });
     assert_eq!(run(&mut engine, 20, 512, 2), 0, "a newer plan waits instead, and takes over");
     send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: GraphPlan::serial(&[DeviceSlot(0)]) });
     assert_eq!(run(&mut engine, 20, 512, 2), 0, "the plan before goes back to be freed");
@@ -1108,9 +1143,9 @@ fn plans_with_splits_never_allocate() {
 /// of a macro, keys and notes: played, swapped for a plan of the same shape
 /// and given new targets, without allocating. Run from the test above.
 fn modulation_never_allocates() {
-    use paw_engine::plan::modulation::{LfoShape, MidiSource, ModLink, ModTarget, Modulation, Source};
-    use paw_engine::plan::{Branch, Node, Split, Splitter, Tree, compile};
+    use paw_engine::plan::modulation::ModTarget;
     use paw_engine::{AutoLane, AutoTarget};
+    use serde_json::json;
     let (mut engine, mut handle) = Engine::new(SR).unwrap();
     let slot = PartSlot(1);
     send(&mut handle, Msg::InsertPart { slot, part: PartRt::new() });
@@ -1119,50 +1154,27 @@ fn modulation_never_allocates() {
     }
     let entries = vec![SchedEntry::new(slot, PartSlot::MASTER), SchedEntry::new(PartSlot::MASTER, PartSlot::NONE)];
     send(&mut handle, Msg::SetSchedule(Box::new(Schedule::new(entries, 0))));
-    let sources = [
-        Source::Macro { value: 0.5 },
-        Source::Lfo { rate: 2.0, sync: None, shape: LfoShape::Sine, phase: 0.0 },
-        Source::Lfo { rate: 0.0, sync: Some(1.0), shape: LfoShape::Saw, phase: 0.25 },
-        Source::Follower { attack: 0.01, release: 0.2 },
-        Source::Midi(MidiSource::Velocity),
-        Source::Random { rate: 4.0, smooth: 0.5, seed: 9 },
-    ];
-    let tree = |depth: f32| Tree {
-        nodes: vec![
-            Node::Device { slot: DeviceSlot(0), latency: 0 },
-            Node::Split(Box::new(Split {
-                tag: 20,
-                splitter: Splitter::Layer,
-                branches: vec![Branch {
-                    tag: 21,
-                    nodes: vec![Node::Device { slot: DeviceSlot(1), latency: 0 }],
-                    gain: 0.8,
-                    pan: 0.0,
-                    mute: false,
-                    solo: false,
-                    zone: None,
-                }],
-                mix: 1.0,
-                gain: 1.0,
-            })),
-        ],
-        mods: sources
-            .iter()
-            .enumerate()
-            .map(|(i, source)| Modulation {
-                tag: 100 + i as u64,
-                source: source.clone(),
-                hears: matches!(source, Source::Follower { .. }).then_some(20),
-            })
-            .collect(),
-        links: (0..sources.len())
-            .map(|source| ModLink { source, device: DeviceSlot((source % 2) as u32), param: 0, depth })
-            .collect(),
+    let slots = Slots { latency: Vec::new() };
+    let modulators = json!([
+        { "id": 101, "kind": "lfo", "values": { "rate": 2.0, "shape": "sine" } },
+        { "id": 102, "kind": "lfo", "values": { "sync": "1/4", "shape": "saw", "phase": 25.0 } },
+        { "id": 103, "kind": "follower", "values": { "attack": 10.0, "release": 200.0 } },
+        { "id": 104, "kind": "midi", "values": { "source": "velocity" } },
+        { "id": 105, "kind": "random", "values": { "rate": 4.0, "smooth": 0.5, "seed": 9 } },
+    ]);
+    let tree = |depth: f64| {
+        let links: Vec<serde_json::Value> =
+            (0..6u64).map(|i| json!({ "source": 100 + i, "device": i % 2, "param": "p", "depth": depth })).collect();
+        json!({ "root": { "id": 19, "kind": "chain", "macros": [{ "id": 100, "name": "Drive", "value": 0.5 }],
+            "modulators": modulators, "links": links, "branches": [{ "id": 22, "nodes": [
+                { "device": 0 },
+                { "split": { "id": 20, "kind": "layer", "branches": [{ "id": 21, "gain": -2.0, "nodes": [{ "device": 1 }] }] } },
+            ] }] } })
     };
     let targets = || Some(vec![ModTarget::new(0, 0.5, 0.0, 1.0)].into_boxed_slice());
     send(&mut handle, Msg::SetModTargets { device: DeviceSlot(0), targets: targets() });
     send(&mut handle, Msg::SetModTargets { device: DeviceSlot(1), targets: targets() });
-    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: compile(&tree(0.2), SR as f32) });
+    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: plan_of(tree(0.2), &slots) });
     assert_eq!(run(&mut engine, 20, 512, 2), 0, "sources move while the song is stopped");
     let lane = AutoLane::new(AutoTarget::Macro { tag: 100 }, vec![(0.0, 0.0), (8.0, 1.0)]);
     let param = AutoLane::new(AutoTarget::Param { device: DeviceSlot(1), index: 0 }, vec![(0.0, 0.2), (8.0, 0.9)]);
@@ -1172,7 +1184,7 @@ fn modulation_never_allocates() {
         send(&mut handle, Msg::Live { part: slot, event });
     }
     assert_eq!(run(&mut engine, 50, 512, 2), 0, "sources follow the song, a lane moves a macro and a base");
-    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: compile(&tree(0.4), SR as f32) });
+    send(&mut handle, Msg::SetGraph { slot: slot.into(), plan: plan_of(tree(0.4), &slots) });
     send(&mut handle, Msg::SetModTargets { device: DeviceSlot(0), targets: targets() });
     send(&mut handle, Msg::SetModTargets { device: DeviceSlot(1), targets: None });
     assert_eq!(run(&mut engine, 20, 512, 2), 0, "a new depth goes on from the old plan, and a target goes back to its base");

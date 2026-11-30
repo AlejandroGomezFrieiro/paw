@@ -1,13 +1,13 @@
-//! The plan of the chain of each slot: the tree of its devices compiled
-//! for the engine, the parameters that links move, and the devices that
-//! hear a tap of the tree.
+//! The plan of the chain of each slot: the chain compiled for the engine,
+//! the parameters that links move, and the devices that hear a tap of the
+//! chain.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use paw_engine::plan::modulation::ModTarget;
-use paw_engine::plan::{PlanMeters, Tree};
+use paw_engine::plan::{PlanMeters, Program};
 use paw_engine::{DeviceSlot, Msg};
 
 use super::chains;
@@ -17,8 +17,8 @@ use crate::model::{DeviceInst, Id};
 /// The domain of the plans.
 #[derive(Default)]
 pub(super) struct Plans {
-    /// The tree of each part's chain as last compiled and sent.
-    trees: HashMap<Id, Tree>,
+    /// The program of each part's chain as last compiled and sent.
+    programs: HashMap<Id, Program>,
     /// The parameters that links move, for each device of each part.
     mod_targets: HashMap<Id, HashMap<DeviceSlot, Vec<ModTarget>>>,
     /// The meters of the splits and branches of each part's plan.
@@ -32,7 +32,7 @@ impl Plans {
     }
 
     fn forget(&mut self, part: Id) {
-        self.trees.remove(&part);
+        self.programs.remove(&part);
         self.mod_targets.remove(&part);
         self.meters.remove(&part);
     }
@@ -71,7 +71,8 @@ impl Plans {
         };
         let params = |id: Id| live.get(&id).map(|l| l.params.clone());
         let slots = chains::Slots { devices: &turn.map.devices, latency: &latency, kinds: turn.ctx.kinds, params: &params };
-        let chains::Built { tree, notes, targets, tapped } = chains::tree_of(part, &slots);
+        let paw_engine::plan::Compiled { program, unplayed, targets, tapped } = chains::compile(part, &slots);
+        let tapped: Vec<Id> = tapped.into_iter().map(|d| d.get()).collect();
         self.mod_targets(turn, part.id(), targets);
         let was_tapped = turn.map.tapped.get(&part.id()).map_or(&[][..], Vec::as_slice);
         if was_tapped != tapped.as_slice() {
@@ -82,17 +83,17 @@ impl Plans {
         } else {
             turn.map.tapped.insert(part.id(), tapped);
         }
-        if !fresh && self.trees.get(&part.id()) == Some(&tree) {
+        if !fresh && self.programs.get(&part.id()) == Some(&program) {
             return;
         }
-        if turn.map.chain_latency.insert(part.id(), tree.latency()) != Some(tree.latency()) {
+        if turn.map.chain_latency.insert(part.id(), program.latency()) != Some(program.latency()) {
             turn.told.moved.latency = true;
         }
-        let plan = paw_engine::plan::compile(&tree, turn.ctx.sample_rate);
+        let plan = program.plan(turn.ctx.sample_rate);
         plan.meters().measure_loudness(turn.asked.measured.contains(&part.id()));
         self.meters.insert(part.id(), plan.meters().clone());
-        self.trees.insert(part.id(), tree);
-        turn.ctx.warnings.extend(notes);
+        self.programs.insert(part.id(), program);
+        turn.ctx.warnings.extend(unplayed.iter().map(ToString::to_string));
         (turn.send)(Msg::SetGraph { slot: slot.into(), plan });
     }
 

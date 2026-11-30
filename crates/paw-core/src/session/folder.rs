@@ -3224,7 +3224,7 @@ mod tests {
         let named = part.chain().map(|c| c.devices());
         assert_eq!(named, Some(part.device_ids()), "the chain names the devices of the part, the rack's one inside it");
         let chain = part.chain().expect("a chain");
-        let instance = chain.root.split(chain.root.linked_racks()[0].0).expect("the instance");
+        let instance = chain.root.split(chain.root.linked()[0].0).expect("the instance");
         assert_eq!(instance.devices().len(), 1, "the instance keeps its device");
         assert_eq!(project.rack(of).map(|r| r.name.as_str()), Some("Glue"), "the definition came along");
         assert_eq!(project.racks.iter().count(), 1);
