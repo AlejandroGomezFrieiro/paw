@@ -10,6 +10,7 @@
 //! the keys, the text of a part graph, `paw.graph` and an import.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use anyhow::{Result, bail};
 use paw_types::kinds::{ClipFamily, KindId};
@@ -57,6 +58,19 @@ fn head_type(part: &Part) -> Option<StreamType> {
     matches!(body, Body::Strip(_) | Body::Bus(_) | Body::Master(_)).then(|| part.channels().audio())
 }
 
+/// Whether `now` takes and gives what `was` did: the same id, group,
+/// place, wires, send nodes and type of head, and lanes of the same kinds
+/// and properties.
+fn same_feeds(now: &Part, was: &Part) -> bool {
+    let same_graph = Arc::ptr_eq(&now.graph, &was.graph)
+        || (head_type(now) == head_type(was)
+            && now.graph.wires == was.graph.wires
+            && now.send_nodes().map(|(id, _)| id).eq(was.send_nodes().map(|(id, _)| id)));
+    let same_lanes = now.clip_lanes().count() == was.clip_lanes().count()
+        && now.clip_lanes().zip(was.clip_lanes()).all(|(a, b)| a.kind == b.kind && a.props == b.props);
+    now.id() == was.id() && now.parent == was.parent && now.nest == was.nest && same_graph && same_lanes
+}
+
 /// The refusal of `join`, with the names of the two ends.
 fn refusal(join: Join, from: &str, to: &str) -> Result<()> {
     match join {
@@ -95,6 +109,21 @@ impl Project {
     /// place included: `None` for a root, which plays into no head.
     fn feed_of(&self, routes: &Routes, id: Id) -> Option<Id> {
         (!self.is_root(id)).then(|| self.output_with(routes, id).unwrap_or_else(|| self.root_of(id)))
+    }
+
+    /// Whether an edit from `before` can change a feed or the type at one
+    /// of its ends: a part comes or goes, or a part that changed has other
+    /// wires, send nodes, channels or role of its head, group, place, or
+    /// lanes of other kinds or properties. A part that an edit did not touch
+    /// is the same `Arc`, and a note, a clip, a fader or a value of a device
+    /// changes none of these. So the cost is a pointer for each part and a
+    /// look at the wires and lanes of each part that changed. It never
+    /// grows with the count of notes.
+    pub(crate) fn feeds_may_change_since(&self, before: &Project) -> bool {
+        let masters = |project: &Project| project.nests.values().map(|nest| nest.master).collect::<Vec<_>>();
+        self.parts.len() != before.parts.len()
+            || masters(self) != masters(before)
+            || !self.all_parts().zip(before.all_parts()).all(|(now, was)| Arc::ptr_eq(now, was) || same_feeds(now, was))
     }
 
     /// Give a new part `id` the channels of the part that it plays into,

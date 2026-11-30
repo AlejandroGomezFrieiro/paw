@@ -107,6 +107,9 @@ pub(crate) struct Document {
     /// The project graph of the last `graph_project`: the next one
     /// composes only the parts that changed (`project_graph.rs`).
     composed: project_graph::Composed,
+    /// How many edits checked each feed of the project: an edit that
+    /// cannot change a feed (a note, a clip, a value) adds nothing.
+    feed_passes: u64,
 }
 
 #[cfg(test)]
@@ -136,6 +139,7 @@ impl Document {
             events: Vec::new(),
             warnings: Vec::new(),
             composed: project_graph::Composed::default(),
+            feed_passes: 0,
         }
     }
 }
@@ -165,8 +169,13 @@ impl Document {
 
     /// An edit that leaves a feed with no converter between the types of
     /// its two ends is refused, unless the project had a gap of type before
-    /// it: a file that holds a gap still opens and takes edits.
-    fn refuse_type_gaps(&self, before: &Project) -> Result<()> {
+    /// it: a file that holds a gap still opens and takes edits. Only an
+    /// edit that can change a feed checks them.
+    fn refuse_type_gaps(&mut self, before: &Project) -> Result<()> {
+        if !self.project.feeds_may_change_since(before) {
+            return Ok(());
+        }
+        self.feed_passes += 1;
         let streams = self.kinds.clip_streams();
         match self.project.check_all_types(&streams) {
             Err(refused) if before.check_all_types(&streams).is_ok() => Err(refused),
@@ -663,6 +672,27 @@ fn without_states(t: &Part) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edit_of_a_note_checks_no_feed_and_a_new_part_checks_them_once() {
+        let mut doc = Document::default();
+        let part = doc.part_add(PartOpts::default()).unwrap();
+        let clip = doc.clip_add(part, ClipOpts::default(), None, |_| unreachable!()).unwrap();
+        let passes = doc.feed_passes;
+        assert_eq!(passes, 2, "a new part and a new lane can change a feed");
+        let note = serde_json::from_value(serde_json::json!({ "start": 0.0, "length": 1.0, "pitch": 60, "velocity": 90 })).unwrap();
+        doc.clip_note_add(clip, note).unwrap();
+        doc.clip_note_remove(clip, 0).unwrap();
+        doc.edit(|p| {
+            p.part_in(part)?.name = "Lead".into();
+            Ok(())
+        })
+        .unwrap();
+        doc.node_set(part, serde_json::from_value::<NodePatch>(serde_json::json!({ "gain": -6.0 })).unwrap()).unwrap();
+        assert_eq!(doc.feed_passes, passes, "notes, a name and a fader change no feed");
+        doc.node_set(part, serde_json::from_value::<NodePatch>(serde_json::json!({ "channels": 1 })).unwrap()).unwrap();
+        assert_eq!(doc.feed_passes, passes + 1, "the channels of a head can");
+    }
 
     #[test]
     fn an_edit_is_undone_and_redone_with_no_engine() {
