@@ -22,6 +22,14 @@ and it can declare properties, e.g., the `midi` stream has a property
 type against its kind, so a property that a kind does not declare is an
 error with its name.
 
+A wire carries a type too. The type of an audio lane is `audio` with the
+channels of the lane, and a strip, a bus or the master takes the channels
+that you give it. When the two ends of a wire differ, paw puts the
+built-in converter `mono` or `stereo` on the wire. When no converter joins
+them, paw refuses the wire with the name of the missing property, and the
+refusal is the same for the keys, a script and the text of a part graph.
+See [Routing](../reference/routing.md#channels-and-converters).
+
 The clip family names the sorts of clips. The core has four of them,
 `midi`, `audio`, `nest` (a subproject that plays as a clip) and `curve`,
 and an extension adds more, e.g., a film or light cues. A clip of an
