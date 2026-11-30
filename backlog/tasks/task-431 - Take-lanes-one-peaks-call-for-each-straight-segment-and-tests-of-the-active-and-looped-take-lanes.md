@@ -52,4 +52,6 @@ A non-active take lane under a tempo change or warp marker makes one media_peaks
 2026-11-30 report: take_stretches bisects where file time is not straight and makes one peaks call per straight segment (a 200-point redraw under a tempo change: 125 calls before, 12 or fewer now; a test counts them); loop resolution from the window; a negative loop start pads silence; pixel tests for the active and a looped take lane. Tests fail on the old code. Merged in the scratch tree; merge checks run.
 
 On main in merge 5ea468c339e (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (5ea468c339e); merge checks passed except the known Rust flake.
 <!-- SECTION:NOTES:END -->
