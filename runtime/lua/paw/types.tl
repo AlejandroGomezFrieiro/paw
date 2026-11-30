@@ -833,7 +833,8 @@ local record types
     force: boolean
     --- Make each node of the text new, in place of the chain now: for a
     --- text of another project, such as a template. Its `#id`s only name
-    --- the nodes for its links.
+    --- the nodes for its links. A text of version 2 gives the inserts of
+    --- its head, with the `bypass` and `offline` of each device.
     fresh: boolean
   end
 
@@ -911,6 +912,14 @@ local record types
     parent: integer
   end
 
+  --- How `paw.api.chain_lint` lints a text.
+  record ChainLintOptions
+    --- The part whose part graph a text of version 2 is: the lint then
+    --- checks each lane and each end in another part. With no part, such
+    --- an end gets the warning W302.
+    part: integer
+  end
+
   --- What `paw.api.chain_lint` gives: the diagnostics of a text, and its
   --- nodes for the lints of extensions. The nodes are empty when the text has
   --- an error.
@@ -920,6 +929,9 @@ local record types
     checks: {ChainCheck}
     diagnostics: {ChainDiagnostic}
     nodes: {ChainLintNode}
+    --- The version of the language that the header of the text gives: 1
+    --- for the inserts of a strip, 2 for a part graph.
+    version: integer
   end
 
   --- `paw.api.clip_get(id)` and each entry of `clip_list`, without the notes.
