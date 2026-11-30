@@ -249,7 +249,9 @@ test file. For a test file of an extension, the file is in
 `extensions/<extension>/screens/<file>/<name>.txt`. With
 `opts.rows = { first, last }` and `opts.cols = { first, last }`, the test
 keeps only part of the screen, and with `opts.styles = false`, it keeps
-only the text.
+only the text. With `opts.mask_ids = true`, each digit of a node id (a
+`#` and digits) is written as `N`, because the ids depend on the tests
+that ran before.
 
 Each line of a golden file is a row of the screen. Text in a style other
 than the most common one is marked with the number of its style, for

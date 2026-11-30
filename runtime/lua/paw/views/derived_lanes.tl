@@ -1,7 +1,6 @@
 local api = require("paw.api")
 local lane_derive = require("paw.lane_derive")
 local type types = require("paw.types")
-local type Roll = require("paw.views.pianoroll")
 
 --- The commands of derived lanes, in the arrange view and the piano roll:
 --- `:lane.derive` runs the store wire of the lane at the cursor again,
@@ -26,9 +25,9 @@ end
 
 M.here = function(): integer, integer, types.Clip
   local lanes = paw.lanes
-  if paw.ui.focused == "pianoroll" then
-    local roll = paw.ui.views:get("pianoroll") as Roll.PianoRoll
-    local shown = roll:clip()
+  local editor = paw.editor.focused()
+  if editor then
+    local shown = editor:clip()
     local clip = shown and api.clip_get(shown.id)
     local lane = clip and lanes.lane_of_take(clip.part, clip.take)
     return lane and lane.id, clip and clip.part, clip

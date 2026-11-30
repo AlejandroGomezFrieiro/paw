@@ -3,10 +3,10 @@ id: TASK-505
 title: >-
   Tests: the graph view goldens hold node ids that depend on the tests that ran
   before (curve_80, producer_80)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T18:35:00Z'
-updated_date: '2026-11-30T18:35:00Z'
+updated_date: '2026-11-30T18:57:00Z'
 labels:
   - agent:worker
   - bug
@@ -39,4 +39,6 @@ Found by TASK-502: under tests/tools/suite.sh only graph (or only lane), tests/g
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: worker started.
+
+On main in merge e8605a78803a (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
