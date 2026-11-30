@@ -3,6 +3,7 @@ local registry = require("paw.registry")
 local events = require("paw.events")
 local options = require("paw.options")
 local A = require("paw.address")
+local selection = require("paw.selection")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type objects = require("paw.objects")
@@ -491,7 +492,7 @@ function M.current(kind?: string): Subject
     clip = id,
     take = clip.takes and clip.takes.active,
     cursor = {tick = v.tick, pitch = v.pitch},
-    selection = paw.keymap and paw.keymap.selection(),
+    selection = selection.get(),
   }
 end
 
@@ -544,6 +545,13 @@ local function editor_in(win: LayoutModule.Node): NoteEditor, Editor
     return nil
   end
   return (paw.ui.instance_of(win as contracts.Window) or paw.ui.views:get(e.view)) as NoteEditor, e
+end
+
+--- The clip that the window `win` shows in a note editor, or nil: the
+--- subject that the windows of its editors share a selection of.
+function M.subject_of(win: contracts.Window): integer
+  local v = editor_in(win as LayoutModule.Node)
+  return v and v.clip_id
 end
 
 --- Put the cursor of `v` at `tick` and `pitch`: with its own

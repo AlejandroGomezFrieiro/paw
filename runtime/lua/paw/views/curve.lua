@@ -158,7 +158,7 @@ end
 local function span_of(region)
   if region.kind == "line" then return -math.huge, math.huge end
   local o = column_origin()
-  return o + region.c0, o + (region.visual and region.c1 - 2 * EPS or region.c1 - EPS)
+  return o + region.c0, o + (region.made == "selection" and region.c1 - 2 * EPS or region.c1 - EPS)
 end
 
 local function in_span(q, from, to) return q.beat >= from - EPS and q.beat <= to + EPS end
@@ -255,9 +255,9 @@ local function render(win, canvas, ctx)
   end
 
   -- A selection: its stretch of time, behind the curve.
-  local sel = ctx.focused and paw.keymap.selection()
-  if sel and sel.view == "curve" then
-    local from, to = span_of(sel)
+  local set = ctx.focused and paw.selection.get()
+  for _, member in ipairs(set and set.view == "curve" and set.members or {}) do
+    local from, to = span_of(member.region)
     local x0 = math.max(0, ax:x_of(from))
     local x1 = math.min(pw, ax:x_of(to) + 1)
     if x1 > x0 then plot:fill(x0, 0, x1 - x0, rows, " ", "Visual") end
@@ -307,7 +307,11 @@ local function render(win, canvas, ctx)
     local x = ax:x_of(q.beat)
     if x >= 0 and x < pw then
       local y = math.floor(dot_y(q.value) / sub)
-      local style = sel and sel.view == "curve" and in_span(q, span_of(sel)) and "CursorVisual" or hue.note
+      local chosen = false
+      for _, member in ipairs(set and set.view == "curve" and set.members or {}) do
+        chosen = chosen or in_span(q, span_of(member.region))
+      end
+      local style = chosen and "CursorVisual" or hue.note
       if inserting and in_span(q, insert.from, insert.to) then style = "InsertCursor" end
       plot:text(x, y, q.shape == "hold" and "■" or q.shape == "smooth" and "●" or g.point, style)
     end
@@ -756,8 +760,8 @@ M.ops = {
         if not covered then keep[#keep + 1] = q end
       end
       write(t, keep)
-      if paw.keymap.visual then
-        paw.keymap.visual.col = math.max(0, paw.keymap.visual.col + by)
+      if paw.selection.get() then
+        paw.selection.shift(by)
         s.beat = math.max(0, s.beat + by)
       end
     end)
@@ -1316,7 +1320,7 @@ end, {
 command("curve.generate", function(ctx)
   local win, _, s = here()
   if not win then return end
-  local sel = paw.keymap.selection()
+  local sel = paw.selection.extent()
   local from, to = s.left, axis_of(s):beat_of(s.geo and s.geo.w or PLOT_COLUMNS)
   if sel and sel.view == "curve" then
     from, to = column_origin() + sel.c0, column_origin() + sel.c1
@@ -1382,7 +1386,7 @@ cmap("]g", function() M.grid(2) end, "Coarser grid")
 cmap("[g", function() M.grid(0.5) end, "Finer grid")
 cmap("<C-w>f", "curve.window", "Show the curve in a window of its own")
 
-local function op(lhs, fn, desc) map(lhs, nil, { view = "curve", mode = nx, desc = desc, operator = fn }) end
+local function op(lhs, fn, desc) map(lhs, nil, { view = "curve", mode = nx, desc = desc, operator = fn, each = true }) end
 op("d", M.ops.delete, "Delete points")
 op("y", M.ops.yank, "Yank points")
 op("gS", M.ops.thin, "Thin out points")
@@ -1401,7 +1405,9 @@ function M.ops.wave(region)
 end
 -- `~` looks like a wave.
 op("g~", M.ops.wave, "Draw a wave")
-local function vmap(lhs, fn, desc) map(lhs, nil, { view = "curve", mode = "x", desc = desc, operator = fn }) end
+local function vmap(lhs, fn, desc)
+  map(lhs, nil, { view = "curve", mode = "x", desc = desc, operator = fn, each = true })
+end
 vmap("x", M.ops.delete, "Delete the points selected")
 vmap("+", M.ops.raise(1), "Raise the points selected")
 vmap("-", M.ops.raise(-1), "Lower the points selected")
@@ -1490,7 +1496,7 @@ classic("s", M.cycle_shape, "The next shape of the stretch from the point: strai
 classic(">", count(function(n) M.tension(0.25 * n) end), "Bend the smooth stretch: move early", { mode = "n" })
 classic("<lt>", count(function(n) M.tension(-0.25 * n) end), "Bend the smooth stretch: move late", { mode = "n" })
 classic("gw", "curve.window", "Show the curve in a window of its own")
-classic("gn", nil, "Draw a wave", { mode = nx, operator = M.ops.wave })
+classic("gn", nil, "Draw a wave", { mode = nx, operator = M.ops.wave, each = true })
 paw.keymap.classic(
   "gc",
   "curve.open lane",

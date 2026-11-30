@@ -25,6 +25,7 @@
 local api = require("paw.api")
 local commands = require("paw.commands")
 local type contracts = require("paw.contracts")
+local selection = require("paw.selection")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 
@@ -202,7 +203,7 @@ local function chosen_parts(opts: StepOptions): {integer}
   local rows = paw.groups.rows()
   local first, last: integer, integer
   if paw.keymap.mode == "x" then
-    local r = paw.keymap.selection()
+    local r = selection.extent()
     paw.keymap.set_mode("n")
     if r then
       first, last = math.floor(r.r0), math.floor(r.r1)

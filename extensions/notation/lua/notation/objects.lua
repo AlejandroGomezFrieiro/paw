@@ -154,7 +154,7 @@ end
 function O.of_region(sc, region)
   if region.score then return region.score end
   if
-    region.visual
+    region.made == "selection"
     and O.visual
     and math.abs(O.visual.c0 - region.c0) < EPS
     and math.abs(O.visual.c1 - region.c1) < EPS
@@ -171,11 +171,11 @@ function O.of_region(sc, region)
   end
   local c1 = region.c1
   local reach = O.reach
-  if not region.visual and reach and math.abs(reach.at - c1) < EPS then c1 = reach.to end
+  if region.made ~= "selection" and reach and math.abs(reach.at - c1) < EPS then c1 = reach.to end
   local sel = { from = math.max(0, O.ticks(sc, region.c0)), to = O.ticks(sc, c1) }
   if region.kind == "block" then
     sel.pitches = { region.r0, region.r1 }
-  elseif not region.visual then
+  elseif region.made ~= "selection" then
     local cur = O.cursor(sc)
     sel.staff, sel.voice = cur.staff, cur.voice
   end

@@ -39,6 +39,7 @@ local limit = require("paw.limit")
 local util = require("paw.util")
 local registry = require("paw.registry")
 local type contracts = require("paw.contracts")
+local selections = require("paw.selection")
 local music = require("paw.music")
 local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
@@ -370,7 +371,7 @@ function M.context(trigger?: Trigger): Context
       selection[#selection + 1] = notes[place]
     end
   else
-    local region = editor.focused() and paw.keymap.selection()
+    local region = editor.focused() and selections.extent()
     if region then
       for _, n in ipairs(notes) do
         if

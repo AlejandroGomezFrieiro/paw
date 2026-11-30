@@ -7,12 +7,12 @@ local test, eq, fails, keys = T.test, T.eq, T.fails, T.keys
 local got
 paw.command(
   "test.range",
-  function(ctx) got = { range = ctx.range, selection = paw.keymap.selection(), args = ctx.args } end,
+  function(ctx) got = { range = ctx.range, selection = paw.selection.extent(), args = ctx.args } end,
   { range = true, desc = "Remember the range it was given" }
 )
 paw.command(
   "test.norange",
-  function(ctx) got = { range = ctx.range, selection = paw.keymap.selection() } end,
+  function(ctx) got = { range = ctx.range, selection = paw.selection.extent() } end,
   { desc = "Remember the selection it saw" }
 )
 
@@ -23,11 +23,11 @@ test("ranges: : in visual mode starts the prompt with '<,'>, and the command get
   eq(require("paw.views.cmdline").state().before, "'<,'>", "the prompt starts with the range")
   eq(paw.keymap.mode, "c", "typing a command")
   keys("test.norange<CR>")
-  eq(got.range.selection, true, "the command is told it has the selection")
-  eq(got.selection and got.selection.view, "arrange", "and keymap.selection() returns it while it runs")
+  eq(got.range.selection.family, "ranges", "the command is told it has the selection")
+  eq(got.selection and got.selection.view, "arrange", "and paw.selection.extent() returns it while it runs")
   eq(got.selection.c0, 0, "from where it began")
   eq(got.selection.c1 > got.selection.c0, true, "to the cursor")
-  eq(paw.keymap.selection(), nil, "afterwards visual mode is over")
+  eq(paw.selection.extent(), nil, "afterwards visual mode is over")
   got = nil
   paw.commands.exec("'<,'>test.norange")
   eq(got.selection.c0, 0, "'<,'> typed later names the last selection again")

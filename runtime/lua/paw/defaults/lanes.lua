@@ -293,6 +293,7 @@ local function lx(lhs, fn, desc)
     view = "arrange.lane",
     mode = "x",
     desc = desc,
+    each = true,
     operator = function(region, ctx)
       local id = cursor.lane_id()
       if id then fn(id, region, ctx) end
@@ -366,7 +367,7 @@ for lhs, steps in pairs({ [">"] = 1, ["<lt>"] = -1 }) do
   keymap.operator(lhs, function(region, ctx)
     local id = cursor.lane_id()
     if id then move_points(steps)(id, region, ctx) end
-  end, { view = "arrange.lane", desc = steps > 0 and "Move points later" or "Move points earlier" })
+  end, { view = "arrange.lane", desc = steps > 0 and "Move points later" or "Move points earlier", each = true })
 end
 lmap("<C-a>", "lane.point.nudge by=1", "Raise the point under the cursor by the count", { role = "main+" })
 lmap("<C-x>", "lane.point.nudge by=-1", "Lower the point under the cursor by the count", { role = "main-" })

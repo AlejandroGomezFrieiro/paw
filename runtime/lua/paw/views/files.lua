@@ -759,7 +759,7 @@ files_key("go", function(buf, t, s)
   if line and line.id then place(line.id, true) end
 end, "Files: bring the file in on a new part")
 files_key("go", function(buf, t, s)
-  local region = paw.keymap.selection()
+  local region = paw.selection.extent()
   paw.keymap.set_mode("n")
   if not region then return end
   for row = region.r0, region.r1 do

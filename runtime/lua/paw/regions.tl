@@ -6,6 +6,7 @@ local derived = require("paw.derived")
 local marks = require("paw.marks")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
+local type SelectionModule = require("paw.selection")
 local type UiModule = require("paw.ui")
 local type objects = require("paw.objects")
 local type CursorModule = require("paw.cursor")
@@ -53,6 +54,7 @@ local record Render
 end
 
 local record Paw is partial.Paw
+  selection: SelectionModule
   keymap: KeymapModule
   ui: UiModule
   cursor: CursorModule
@@ -621,7 +623,7 @@ end
 
 --- The stretch a new region covers: the selection, else the loop.
 local function region_span(): number, number
-  local sel = paw.keymap.selection()
+  local sel = paw.selection.extent()
   if sel and sel.c0 and sel.c1 and sel.c1 > sel.c0 then
     return sel.c0, sel.c1
   end

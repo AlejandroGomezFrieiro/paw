@@ -10,17 +10,18 @@ local seats = require("paw.seats")
 local util = require("paw.util")
 local commands = require("paw.commands")
 local type types = require("paw.types")
+local type contracts = require("paw.contracts")
 local type KeymapModule = require("paw.keymap")
 local type objects = require("paw.objects")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 local timegrid = require("paw.timegrid")
+local selection = require("paw.selection")
 
 local paw = host.paw
 local A = M.act
 local snap, press = host.snap, host.press
 local to_arrange = host.to_arrange
-local type Region = host.Region
 local type Value = host.Value
 
 -- Clips chosen with the pointer -----------------------------------------------
@@ -29,8 +30,8 @@ local type Value = host.Value
 -- a click takes in the clips between it and the last one chosen, a box drawn
 -- with the right button takes in what it touches. Gestures on a chosen clip
 -- act on all of them. So do the keys: two or more chosen clips (or any chosen
--- with a modifier or a box) are visual mode's selection, of the kind "clips",
--- which every operator acts on (`d`, `x`, `y`, `>`, `gc`...) and Esc lets go
+-- with a modifier or a box) are visual mode's selection, a set of clips
+-- (`paw.selection`), which every operator acts on (`d`, `x`, `y`, `>`, `gc`...) and Esc lets go
 -- of; one clip chosen with a plain click is the clip under the cursor, which
 -- `x` already deletes, and is let go of when the cursor leaves it.
 
@@ -63,17 +64,20 @@ seats.keep(
   function(): Recent return nil end
 )
 
---- The ids of the chosen clips, in order.
+--- The ids of the chosen clips, in order: the clips of the selection of
+--- clips in visual mode, else the clip of a plain click.
 function M.chosen_clips(): {integer}
-  local keymap = paw.keymap
-  -- Another kind of selection is open: that is what the keys act on.
-  if keymap.mode == "x" and not (keymap.visual and keymap.visual.region) then
-    return {}
-  end
   local out: {integer} = {}
-  for id in pairs(picked.set) do
-    if pcall(api.clip_get, id) then
+  if paw.keymap.mode == "x" then
+    local sel = selection.get()
+    for id in pairs(sel and sel.kind == "clip" and selection.ids(sel) or {}) do
       out[#out + 1] = id
+    end
+  else
+    for id in pairs(picked.set) do
+      if pcall(api.clip_get, id) then
+        out[#out + 1] = id
+      end
     end
   end
   table.sort(out)
@@ -89,42 +93,37 @@ local function row_index(): {integer: integer}
   return rows
 end
 
---- The chosen clips as a region for the operators: the rows and the stretch
---- they span, and `clips`, the set of them.
-local function clip_region(): Region
-  local rows = row_index()
-  local set: {integer: boolean} = {}
-  local r0, r1, c0, c1 = math.huge, -math.huge, math.huge, -math.huge
-  for _, id in ipairs(M.chosen_clips()) do
-    local c = api.clip_get(id)
-    local row = rows[c.part]
-    if row then
-      set[id] = true
-      r0, r1 = math.min(r0, row), math.max(r1, row)
-      c0, c1 = math.min(c0, c.start), math.max(c1, c.start + c.length)
+--- The chosen clips as a selection of clips, nil with none.
+local function clip_selection(set: {integer: boolean}, anchor?: integer): contracts.Selection
+  local refs: {contracts.ObjectRef} = {}
+  for id in pairs(set) do
+    if id ~= anchor and pcall(api.clip_get, id) then
+      refs[#refs + 1] = {kind = "clip", id = id, owner = api.clip_get(id).part}
     end
   end
-  if not next(set) then
-    return nil
+  table.sort(refs, function(a: contracts.ObjectRef, b: contracts.ObjectRef): boolean return a.id < b.id end)
+  if anchor and set[anchor] and pcall(api.clip_get, anchor) then
+    refs[#refs + 1] = {kind = "clip", id = anchor, owner = api.clip_get(anchor).part}
   end
-  return {kind = "clips", clips = set, r0 = r0, r1 = r1, c0 = c0, c1 = c1}
+  return selection.objects("clip", refs)
 end
 
 --- Choose a set of clips (`{ [id] = true }`); with `visual` they become
---- visual mode's selection.
+--- the selection of visual mode, a selection of clips with `anchor` its
+--- primary member.
 local function choose_clips(set: {integer: boolean}, anchor: integer, visual: boolean)
-  picked = {set = set, anchor = anchor or picked.anchor}
+  picked = {set = visual and {} or set, anchor = anchor or picked.anchor}
   local keymap = paw.keymap
   pointing = true
-  if visual and next(set) and clip_region() then
+  local sel = visual and next(set) and clip_selection(set, anchor or picked.anchor)
+  if sel then
     if not paw.ui.float and paw.ui.focused ~= "arrange" then
       paw.ui.focus("arrange")
     end
-    local region = clip_region()
-    keymap.visual = {kind = "clips", row = region.r0, col = region.c0, view = paw.ui.focused, region = clip_region}
     if keymap.mode ~= "x" then
       keymap.set_mode("x")
     end
+    selection.set(sel)
   elseif keymap.mode == "x" then
     keymap.set_mode("n")
   end
@@ -162,7 +161,7 @@ events.on(
 
 --- Let go of the chosen clips.
 function A.clear_clip_selection()
-  if next(picked.set) then
+  if #M.chosen_clips() > 0 then
     choose_clips({}, nil, false)
   end
 end
@@ -220,18 +219,19 @@ end
 --- one part those that start between them, across parts those in the
 --- rectangle the two span.
 function A.select_clip(id: integer, beat?: number, mode?: string)
+  local had = M.chosen_clips()
   cursor_into(id, beat)
   mode = mode or "only"
   if mode == "only" then
     -- What was chosen before, for a double click that follows.
     recently_chosen = {set = {}, at = api.now()}
-    for _, other in ipairs(M.chosen_clips()) do
+    for _, other in ipairs(had) do
       recently_chosen.set[other] = true
     end
     return choose_clips({[id] = true}, id, false)
   end
   local set: {integer: boolean} = {}
-  for _, other in ipairs(M.chosen_clips()) do
+  for _, other in ipairs(had) do
     set[other] = true
   end
   if mode == "toggle" then
@@ -541,9 +541,9 @@ end
 function A.stretch_clip(id: integer, what: string)
   local from, to: number, number
   if what == "selection" then
-    local sel = paw.keymap.selection()
-    -- Clips chosen with the pointer make a selection too: not one of time.
-    if not (sel and not sel.clips and sel.c0 and sel.c1 and sel.c1 > sel.c0) then
+    local set = selection.get()
+    local sel = set and set.family == "ranges" and selection.span(set)
+    if not (sel and sel.c0 and sel.c1 and sel.c1 > sel.c0) then
       return paw.notify("select a stretch of time to stretch the clip to", "warn")
     end
     from, to = sel.c0, sel.c1
@@ -745,7 +745,11 @@ end
 --- (`paw.media.glue`). A part whose chosen clips are of both kinds is left
 --- as it is.
 function A.glue_clips()
-  local region = clip_region()
+  local set: {integer: boolean} = {}
+  for _, id in ipairs(M.chosen_clips()) do
+    set[id] = true
+  end
+  local region = selection.span(clip_selection(set))
   if not region then
     return paw.notify("no clips chosen to glue", "warn")
   end
@@ -754,7 +758,7 @@ function A.glue_clips()
     local audio: {integer} = {}
     local midi = 0
     for _, c in ipairs(api.clip_list(part)) do
-      if region.clips[c.id] then
+      if set[c.id] then
         if c.kind == "audio" then
           audio[#audio + 1] = c.id
         else
@@ -774,7 +778,7 @@ function A.glue_clips()
         why = tostring(result)
       end
     elseif midi >= 2 and #audio == 0 then
-      local fine, result = pcall(paw.edit.arrange.join, part, region.c0, region.c1, region.clips)
+      local fine, result = pcall(paw.edit.arrange.join, part, region.c0, region.c1, set)
       ok = fine
       if fine then
         done = result as boolean

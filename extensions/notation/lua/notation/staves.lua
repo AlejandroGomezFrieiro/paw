@@ -384,7 +384,7 @@ end
 --- when there is none or it leaves out the active staff. What every
 --- command and drawing of the view reads.
 function view:selection()
-  local region = keymap.selection()
+  local region = paw.selection.extent()
   if not region or region.view ~= "notation" then return nil end
   local F = self:frame()
   if not (F and F.multi) then return region end
@@ -588,13 +588,8 @@ end
 
 --- The parts of the arrange view's selection, or nil.
 local function selected_parts()
-  local region = keymap.visual and keymap.visual.view == "arrange" and keymap.selection() or nil
-  if not region then
-    local last = keymap.last_visual
-    if not (last and last.view == "arrange") then return nil end
-    region =
-      { r0 = math.min(last.row, last.cursor_row or last.row), r1 = math.max(last.row, last.cursor_row or last.row) }
-  end
+  local region = paw.selection.span(paw.selection.last())
+  if not (region and region.view == "arrange") then return nil end
   local rows, out = paw.groups.rows(), {}
   for r = math.max(1, region.r0), region.r1 do
     if rows[r] then out[#out + 1] = rows[r] end
@@ -678,7 +673,7 @@ paw.command("score.split", function(ctx)
   if ctx.range and ctx.range.from then
     from, to = ctx.range.from - F.start, ctx.range.to - F.start
   else
-    local sel = keymap.selection()
+    local sel = paw.selection.extent()
     if sel and sel.view == "notation" then
       from, to = sel.c0, sel.c1
     else

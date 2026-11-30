@@ -317,12 +317,13 @@ function A.ripple(part: integer, from: number, by: number)
   end
 end
 
---- The clips of a part that start inside a region, or all of them for whole parts.
-local function starting_in(part: integer, region: Region): {types.Clip}
+--- The clips of a part that start inside a region, or all of them for
+--- whole parts. With `only`, the clips of that set alone.
+local function starting_in(part: integer, region: Region, only?: {integer: boolean}): {types.Clip}
   local out: {types.Clip} = {}
   for _, c in ipairs(api.clip_list(part)) do
-    if region.clips then
-      if region.clips[c.id] then
+    if only then
+      if only[c.id] then
         out[#out + 1] = c
       end
     elseif region.kind == "line" or (c.start >= region.c0 - EPS and c.start < region.c1 - EPS) then
@@ -332,12 +333,13 @@ local function starting_in(part: integer, region: Region): {types.Clip}
   return out
 end
 
---- The clips of a part that reach into a region.
-local function touching(part: integer, region: Region): {types.Clip}
+--- The clips of a part that reach into a region. With `only`, the clips
+--- of that set alone.
+local function touching(part: integer, region: Region, only?: {integer: boolean}): {types.Clip}
   local out: {types.Clip} = {}
   for _, c in ipairs(api.clip_list(part)) do
-    if region.clips then
-      if region.clips[c.id] then
+    if only then
+      if only[c.id] then
         out[#out + 1] = c
       end
     elseif region.kind == "line" or (c.start < region.c1 - EPS and c.start + c.length > region.c0 + EPS) then
@@ -348,27 +350,27 @@ local function touching(part: integer, region: Region): {types.Clip}
 end
 
 --- The clips that a region covers, part by part: those that reach into its
---- stretch of time, all of them for whole parts, or the clips chosen one
---- by one.
-function A.clips(region: Region): {types.Clip}
+--- stretch of time, all of them for whole parts, or the clips of the set
+--- `only` (a selection of clips).
+function A.clips(region: Region, only?: {integer: boolean}): {types.Clip}
   local out: {types.Clip} = {}
   for _, id in ipairs(A.parts(region)) do
-    for _, c in ipairs(touching(id, region)) do
+    for _, c in ipairs(touching(id, region, only)) do
       out[#out + 1] = c
     end
   end
   return out
 end
 
---- A region as a value for a register: whole parts, or a stretch of time
---- with what each part holds in it.
-function A.yank(region: Region): Yanked
-  if region.clips then
-    -- Clips chosen one by one: each of them whole, where it is.
+--- A region as a value for a register: whole parts, a stretch of time
+--- with what each part holds in it, or the clips of the set `only`.
+function A.yank(region: Region, only?: {integer: boolean}): Yanked
+  if only then
+    -- A selection of clips: each of them whole, where it is.
     local rows: {{ClipSnapshot}} = {}
     for i, id in ipairs(A.parts(region)) do
       rows[i] = {}
-      for _, c in ipairs(starting_in(id, region)) do
+      for _, c in ipairs(starting_in(id, region, only)) do
         local p = piece(c, notes_of(c), c.start, c.start + c.length)
         p.start = p.start - region.c0
         rows[i][#rows[i] + 1] = p
@@ -391,12 +393,13 @@ function A.yank(region: Region): Yanked
 end
 
 --- Remove a region and return what it held. Whole parts go; a stretch of
---- time leaves a gap, or with `paw.opt.ripple` what follows moves up.
-function A.delete(region: Region): Yanked
-  local value = A.yank(region)
+--- time leaves a gap, or with `paw.opt.ripple` what follows moves up. With
+--- `only`, the clips of that set go.
+function A.delete(region: Region, only?: {integer: boolean}): Yanked
+  local value = A.yank(region, only)
   for _, id in ipairs(A.parts(region)) do
-    if region.clips then
-      for _, c in ipairs(starting_in(id, region)) do
+    if only then
+      for _, c in ipairs(starting_in(id, region, only)) do
         api.clip_remove(c.id)
       end
     elseif region.kind == "line" then
@@ -517,11 +520,11 @@ end
 --- each by the same ticks. The first of them moves by whole lines and
 --- keeps its distance from the grid. Returns the beats that they moved,
 --- or 0 when no clip starts in the region.
-function A.shift(region: Region, steps: integer): number
+function A.shift(region: Region, steps: integer, only?: {integer: boolean}): number
   local moving: {types.Clip} = {}
   local anchor: integer
   for _, id in ipairs(A.parts(region)) do
-    for _, c in ipairs(starting_in(id, region)) do
+    for _, c in ipairs(starting_in(id, region, only)) do
       moving[#moving + 1] = c
       local at = timegrid.tick(c.start)
       anchor = anchor and math.min(anchor, at) or at
@@ -541,10 +544,10 @@ end
 --- grid, and the notes in them to the lines of the piano roll's grid on
 --- the song's time. It's the one edit that puts a clip that's between two
 --- lines back on the grid.
-function A.quantize(region: Region)
+function A.quantize(region: Region, only?: {integer: boolean})
   local note_lines = timegrid.window({note = true, bare = true})
   for _, id in ipairs(A.parts(region)) do
-    for _, c in ipairs(starting_in(id, region)) do
+    for _, c in ipairs(starting_in(id, region, only)) do
       local start = motion.nearest(timegrid.tick(c.start))
       local finish = motion.nearest(timegrid.tick(c.start + c.length))
       -- A clip keeps one cell at least.
@@ -562,15 +565,15 @@ end
 
 --- Mute what a region covers, or unmute it if all of it is muted already:
 --- whole parts, or the clips reaching into a stretch of time.
-function A.mute(region: Region)
+function A.mute(region: Region, only?: {integer: boolean})
   -- A part's `mute` or a clip's `muted`, read and written by its name.
   local things: {{string: boolean}} = {}
   local field = "muted"
   for _, id in ipairs(A.parts(region)) do
-    if region.kind == "line" then
+    if region.kind == "line" and not only then
       things[#things + 1], field = paw.part(id) as {string: boolean}, "mute"
     else
-      for _, c in ipairs(touching(id, region)) do
+      for _, c in ipairs(touching(id, region, only)) do
         things[#things + 1] = paw.clip(c.id) as {string: boolean}
       end
     end
@@ -585,12 +588,12 @@ function A.mute(region: Region)
 end
 
 --- The places in `notes` of the notes of a clip that a region covers: each
---- note for whole parts or clips chosen one by one, else the notes that
---- start in its stretch of time. A note of a looped clip is in it when one
---- of its repeats starts there.
-local function notes_covered(c: types.Clip, notes: {types.Note}, region: Region): {integer: boolean}
+--- note for whole parts or a selection of clips (`whole`), else the notes
+--- that start in its stretch of time. A note of a looped clip is in it
+--- when one of its repeats starts there.
+local function notes_covered(c: types.Clip, notes: {types.Note}, region: Region, whole: boolean): {integer: boolean}
   local places: {integer: boolean} = {}
-  if region.clips or region.kind == "line" then
+  if whole or region.kind == "line" then
     for i = 1, #notes do
       places[i] = true
     end
@@ -623,16 +626,17 @@ local function clips_in_words(names: {string}, count: integer): string
 end
 
 --- Move the notes that a region covers in the MIDI clips reaching into it
---- up or down, and say how many moved, how far and in which clips.
-function A.transpose(region: Region, semitones: integer)
+--- up or down, and say how many moved, how far and in which clips. With
+--- `only`, every note of the clips of that set.
+function A.transpose(region: Region, semitones: integer, only?: {integer: boolean})
   local moved, changed: integer, integer = 0, 0
   -- The names of the clips that changed, each once.
   local names, named: {string}, {string: boolean} = {}, {}
   for _, id in ipairs(A.parts(region)) do
-    for _, c in ipairs(touching(id, region)) do
+    for _, c in ipairs(touching(id, region, only)) do
       if c.kind == "midi" then
         local notes = api.clip_notes(c.id)
-        local covered = notes_covered(c, notes, region)
+        local covered = notes_covered(c, notes, region, only ~= nil)
         local here = 0
         for i, n in ipairs(notes) do
           local pitch = util.clamp(n.pitch + semitones, 0, 127) as integer
@@ -672,7 +676,7 @@ end
 --- in the set `only`, if given). Returns whether there was more than one
 --- to join.
 function A.join(part: integer, from: number, to: number, only?: {integer: boolean}): boolean
-  local clips = touching(part, {c0 = from, c1 = to, clips = only})
+  local clips = touching(part, {c0 = from, c1 = to}, only)
   if #clips < 2 then
     return false
   end
@@ -752,10 +756,12 @@ end
 
 -- Piano roll ------------------------------------------------------------------
 
---- Whether a region names a note of a clip, when it names notes at all.
+--- Note ids by clip id: the notes of a selection of notes.
+local type Only = {integer: {integer: boolean}}
+
+--- Whether `only` names a note of a clip, when it names notes at all.
 --- Without the clip, a note of any clip with the note's id is named.
-local function named(note: types.Note, region: Region, clip?: integer): boolean
-  local by_clip = region.notes
+local function named(note: types.Note, by_clip: Only, clip?: integer): boolean
   if not by_clip then
     return true
   end
@@ -770,9 +776,10 @@ local function named(note: types.Note, region: Region, clip?: integer): boolean
   return false
 end
 
---- Whether a note (of the clip `clip`, an id) belongs to a region.
-function R.inside(note: types.Note, region: Region, clip?: integer): boolean
-  if not named(note, region, clip) then
+--- Whether a note (of the clip `clip`, an id) belongs to a region, and to
+--- the notes `only` when they are given (a selection of notes).
+function R.inside(note: types.Note, region: Region, clip?: integer, only?: Only): boolean
+  if not named(note, only, clip) then
     return false
   end
   local rows = note.pitch >= region.r0 and note.pitch <= region.r1
@@ -788,7 +795,7 @@ end
 
 --- The notes of a region and the place of each among the clip's notes.
 --- Only the part of the clip the region covers is asked for.
-function R.notes(clip: objects.Clip, region: Region): {types.Note}, {integer}
+function R.notes(clip: objects.Clip, region: Region, only?: Only): {types.Note}, {integer}
   local range: objects.NoteRangeInput = {}
   if region.kind ~= "line" then
     range.from, range.to = region.c0 - 2 * EPS, region.c1
@@ -799,7 +806,7 @@ function R.notes(clip: objects.Clip, region: Region): {types.Note}, {integer}
   local notes, places: {types.Note}, {integer} = {}, {}
   local found, at = clip:notes(range)
   for i, n in ipairs(found) do
-    if R.inside(n, region, clip.id) then
+    if R.inside(n, region, clip.id, only) then
       notes[#notes + 1], places[#places + 1] = n, at[i]
     end
   end
@@ -825,13 +832,13 @@ end
 
 --- A region of a clip's notes as a value for a register. Taken from
 --- several clips, each note says which it came from (`clip`).
-function R.yank(target: Target, region: Region): Yanked
+function R.yank(target: Target, region: Region, only?: Only): Yanked
   local portions, single = portions_of(target)
   local notes: {YankedNote} = {}
   for _, portion in ipairs(portions) do
     local controls = note_data.controls_of(portion.clip)
     local owner_of = #controls > 0 and note_data.owners(portion.clip.id, controls) or {}
-    for _, n in ipairs((R.notes(portion.clip, shifted(region, portion.offset)))) do
+    for _, n in ipairs((R.notes(portion.clip, shifted(region, portion.offset), only))) do
       local start = n.start + portion.offset
       local own = #controls > 0 and note_data.relative(controls, n, owner_of) or {}
       -- Whole pitches keep their place in time; anything else counts from
@@ -860,11 +867,11 @@ function R.yank(target: Target, region: Region): Yanked
   return {kind = "notes", shape = region.kind, top = region.r1, length = region.c1 - region.c0, notes = notes}
 end
 
---- Remove a region's notes and return them.
-function R.delete(target: Target, region: Region): Yanked
-  local value = R.yank(target, region)
+--- Remove a region's notes (of `only`, when given) and return them.
+function R.delete(target: Target, region: Region, only?: Only): Yanked
+  local value = R.yank(target, region, only)
   for _, portion in ipairs((portions_of(target))) do
-    local _, places = R.notes(portion.clip, shifted(region, portion.offset))
+    local _, places = R.notes(portion.clip, shifted(region, portion.offset), only)
     if #places > 0 then
       portion.clip:edit_notes({remove = places})
     end
@@ -874,10 +881,10 @@ end
 
 --- Where the first note of a region starts, in the beats of the first
 --- clip, or nil when the region holds no note.
-function R.first(target: Target, region: Region): number
+function R.first(target: Target, region: Region, only?: Only): number
   local first: number
   for _, portion in ipairs((portions_of(target))) do
-    for _, n in ipairs((R.notes(portion.clip, shifted(region, portion.offset)))) do
+    for _, n in ipairs((R.notes(portion.clip, shifted(region, portion.offset), only))) do
       local start = n.start + portion.offset
       if not first or start < first then
         first = start
@@ -890,9 +897,9 @@ end
 --- Change the notes of a region with `fn(note, offset)`, each note's start
 --- in its own clip's beats, and `offset` how far its clip starts after the
 --- first clip.
-function R.each(target: Target, region: Region, fn: function(note: types.Note, offset: number))
+function R.each(target: Target, region: Region, fn: function(note: types.Note, offset: number), only?: Only)
   for _, portion in ipairs((portions_of(target))) do
-    local notes, places = R.notes(portion.clip, shifted(region, portion.offset))
+    local notes, places = R.notes(portion.clip, shifted(region, portion.offset), only)
     local set: {objects.NoteChangeInput} = {}
     for i, n in ipairs(notes) do
       fn(n, portion.offset)

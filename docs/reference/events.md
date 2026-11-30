@@ -69,7 +69,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `render.done`, `render.failed`, `render.cancelled` | `{ path, ... }` | a render in the background stopped |
 | `key.pre` | `{ key, mode, view }` | a key, before the keymap gets it. A handler can refuse: then the key does nothing more |
 | `escape` | `{ cancelled }` | `Esc` in normal mode had nothing to cancel in the view. A handler that ends something, such as a recording, sets `cancelled` to true, and paw then shows no hint about how to leave the view |
-| `selection.changed` | `{ view, kind, region, clips, notes }` | the selection changed. `kind` is `region` (visual mode, `region` as an operator gets it), `clips` (ids, selected with the pointer), `notes` (notes of the clips that the piano roll edits, `{ clip, place }`) or nil |
+| `selection.changed` | `{ window, view, family, count, selection }` | the selection of a window changed. `family` is `ranges` (visual mode with `v`, `V` or `Ctrl-v`) or `objects` (things such as clips or notes), `count` is the number of members, and `selection` is the set, with its members. When the selection closes, `count` is 0 and there is no `selection` |
 | `command.pre`, `command.post` | `{ name, command, args }` | before and after a command |
 | `view.focused` | `{ view, old }` | another view gets the keys |
 | `view.opened`, `view.closed` | `{ name }` | a view came on the screen, or went off the screen |
@@ -123,6 +123,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `render.finished` | `{ path, frames, seconds, sample_rate, peak, format, bits, channels, gain, loudness, nonfinite, elapsed, processing, blocks, threads, device_runs, device_sleeps, left_out, silenced }` | what a render in the foreground wrote | `paw.render.finished` |
 | `roll_clips.changed` | `{ active, count }` | the clips that the piano roll edits changed | `paw.roll_clips.changed` |
 | `scope.changed` | `{ scope, win, level }` | a window shows a different scope (`paw.scope`), or the whole song. `scope` is the innermost group of the scope, if any, and `level` is the scope that the window shows now, or nil for the song | `paw.scope.changed` |
+| `selection.changed` | `{ window, view, family, count, selection }` | the set of a window changed. Sent at the end of a turn | `paw.selection.changed` |
 | `snippet.expanded` | `{ name, clip }` | a snippet went into a clip | `paw.snippet.expanded` |
 | `snippet.finished` | `{ name }` | a snippet stopped, and the notes that it wrote stay | `paw.snippet.finished` |
 | `startup` | `{}` | the runtime, the extensions and the configuration loaded | `paw.events.startup` |

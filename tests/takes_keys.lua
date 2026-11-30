@@ -123,7 +123,7 @@ T.test("<localleader>c on a take lane comps a selection to the take of the lane,
   T.keys("zaj")
   paw.cursor.set_tick(2 * TPQ)
   T.keys("vll")
-  local sel = paw.keymap.selection()
+  local sel = paw.selection.extent()
   local from, to = sel.c0, sel.c1
   T.keys("<localleader>c")
   eq(paw.keymap.mode, "n", "back in normal mode")

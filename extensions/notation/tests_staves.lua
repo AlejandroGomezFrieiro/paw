@@ -173,7 +173,7 @@ test(
     view:set(nil, 0)
     -- Bar 1 of the two flutes and the clarinet.
     keys("<C-v><C-j><C-j>3l")
-    local sel = keymap.selection()
+    local sel = paw.selection.extent()
     ok(sel and sel.kind == "block", "a block")
     keys("x")
     eq(

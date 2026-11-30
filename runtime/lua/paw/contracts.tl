@@ -455,13 +455,12 @@ local record contracts
   -- Keys -------------------------------------------------------------------------
 
   --- An area of a view's grid: rows `r0` to `r1`, columns `c0` to `c1`.
-  --- `kind` is `char`, `line` or `block`.
-  --- `visual` when a selection made it, `object` when a text object made
-  --- it, and `clips` the clips chosen one by one in the arrange view (a
-  --- set). `c1` is where the region ends, the end not included: a selection
-  --- ends after the cell of its later end.
-  --- `notes` names the notes of a piano roll text object (`iv`): note ids
-  --- by clip id. An operator then acts on those notes alone.
+  --- `kind` is the shape: `char` a stretch of time on rows, `line` whole
+  --- rows, `block` a rectangle. `c1` is where the region ends, the end not
+  --- included: a selection ends after the cell of its later end. `made`
+  --- tells what made it, so that a view knows if the end is a cell that the
+  --- user put the cursor on (`selection`), the end of a thing (`object`),
+  --- or where a motion landed (nil).
   record Region
     view: string
     kind: string
@@ -469,18 +468,76 @@ local record contracts
     r1: number
     c0: number
     c1: number
-    visual: boolean
-    object: boolean
-    clips: {integer: boolean}
-    notes: {integer: {integer: boolean}}
-    --- The nodes of the devices graph that a region names outright (`im`,
-    --- the devices that the macros of a container move), by id.
-    nodes: {integer: boolean}
+    made: RegionMade
     --- What a text object covers as a scope (`zn{motion}`): `ar` the
     --- region, `ag` the group, `it` the part. Nil for a block.
     scope: Scope
     --- True for the whole of what the view shows (`ie`): `znie` enters nothing.
     entire: boolean
+  end
+
+  --- What made a region: visual mode (`selection`), or a text object
+  --- (`object`). A motion makes a region with no `made`.
+  enum RegionMade
+    "selection"
+    "object"
+  end
+
+  --- What a selection holds: stretches of time and rows (`ranges`), or
+  --- things of one kind (`objects`).
+  enum SelectionFamily
+    "ranges"
+    "objects"
+  end
+
+  --- The shape of a member of a range selection: `char` a stretch of time
+  --- (`v`), `line` whole rows (`V`), `block` a rectangle (`Ctrl-v`).
+  enum MemberShape
+    "char"
+    "line"
+    "block"
+  end
+
+  --- A thing that a selection of objects holds: its kind (`clip`, `note`),
+  --- its id, and the id of what owns it (the clip of a note).
+  record ObjectRef
+    kind: string
+    id: integer
+    owner: integer
+  end
+
+  --- One member of a selection: the region that it covers and, in a
+  --- selection of objects, the thing.
+  record Member
+    region: Region
+    ref: ObjectRef
+  end
+
+  --- A selection: an ordered set of members in one view, with one primary
+  --- member (`primary`, a place in `members`). `members` are in the order of
+  --- the view: by start, then by row. `kind` is the kind of the objects, nil
+  --- for ranges.
+  record Selection
+    view: string
+    family: SelectionFamily
+    kind: string
+    members: {Member}
+    primary: integer
+  end
+
+  --- A kind of object that a selection can hold (`paw.selection.kind`):
+  --- the view whose sets hold it, its words (`noun`, `plural`), the thing
+  --- under the cursor (`at`), where each thing is (`regions`, nil for one
+  --- that is gone), its name in a message (`name`), and a function that
+  --- puts the cursor on it (`go`).
+  interface SelectionKind
+    view: string
+    noun: string
+    plural: string
+    at: function(): ObjectRef
+    regions: function(refs: {ObjectRef}): {Region}
+    name: function(ref: ObjectRef): string
+    go: function(ref: ObjectRef)
   end
 
   --- What a function of a key mapping gets: the count typed before it,
@@ -501,6 +558,10 @@ local record contracts
     kind: TextKindInfo
     args: {string}
     target: string
+    --- The selection that an operator acts on: the whole set.
+    selection: Selection
+    --- The member that an operator made with `each = true` acts on now.
+    member: Member
   end
 
   --- A key mapping's function.
@@ -2595,9 +2656,9 @@ local record contracts
   --- A range before a command (`paw.ex`): of time (`from` and `to` in
   --- beats of the song, `to` not included, and `bars`, the first and last
   --- bar they touch), of parts (`parts`), or the visual selection
-  --- (`selection`, its `region` and `view`; `pitches` { low, high } when
-  --- it was of some pitches, `clip_ids` when it was of clips chosen one by
-  --- one). `items` are the matches that `:g` hands a command, `clips` the
+  --- (`selection`, the set, with `region` the span of it and `view`;
+  --- `pitches` { low, high } when it was of some pitches, `clip_ids` when
+  --- it was a selection of clips). `items` are the matches that `:g` hands a command, `clips` the
   --- clips that a view's own address named, `single` one plain number (a
   --- count to commands without a range), `text` the range as typed.
   record CommandRange
@@ -2607,7 +2668,7 @@ local record contracts
     parts: {integer}
     part_range: boolean
     whole: boolean
-    selection: boolean
+    selection: Selection
     region: Region
     view: string
     pitches: {integer}
@@ -2877,7 +2938,7 @@ local record contracts
     clip: integer
     take: integer
     cursor: EditorCursor
-    selection: Region
+    selection: Selection
   end
 
   --- What `paw.editor.define(name, spec)` takes.

@@ -26,6 +26,7 @@ local util = require("paw.util")
 local events = require("paw.events")
 local commands = require("paw.commands")
 local registry = require("paw.registry")
+local selection = require("paw.selection")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
@@ -242,7 +243,9 @@ local record InsertOptions
   block: Block
 end
 
-local type Operator = KeymapModule.Operator
+--- An operator of the text: what it does to the region of each member of
+--- a selection.
+local type Operator = function(region: Region, ctx?: KeyContext)
 
 --- The operators of the text.
 local record Ops
@@ -1348,35 +1351,32 @@ motions.half_up = move(
   function(t: Text, s: Cursor, n: integer) vertical(t, s, -n * math.max(1, math.floor((s.height or 20) / 2))) end
 )
 
--- Motions that take the character they land on, after an operator.
-local inclusive: {string: boolean} = {e = true, E = true, f = true, t = true, ["$"] = true, [";"] = true, [","] = true}
-
 -- Regions ---------------------------------------------------------------------------
 
 --- A region of the keymap as a span of the text: `kind` "line" (rows
 --- `r0` to `r1`), "char" (from (r0, c0) up to (r1, c1), the end left out)
---- or "block" (rows and columns `c0` to `c1`, the end left out).
-local function span(region: Region, ctx: KeyContext, t: Text): Span
+--- or "block" (rows and columns `c0` to `c1`, the end left out). The end
+--- of the region is the end of its last character (`paw.selection` and
+--- the inclusive motions give it so). A selection that takes the end of a
+--- line takes its line break.
+local function span(region: Region, t: Text): Span
   if region.kind == "line" then
     return {
       kind = "line", r0 = math.tointeger(math.max(1, region.r0)), r1 = math.tointeger(math.min(t:count(), region.r1))
     }
   end
-  local inclusive_end = region.visual and not region.object
-  local last = inclusive_end and region.c1 - 1 or region.c1
-  local a, b = math.tointeger(region.c0), math.tointeger(last)
+  local a, b = math.tointeger(region.c0), math.tointeger(region.c1)
   local r0, c0 = a // BIG, a % BIG
   local r1, c1 = b // BIG, b % BIG
   if region.kind == "block" then
-    local lo, hi = math.min(c0, c1), math.max(c0, c1)
+    local lo, hi = math.min(c0, c1 - 1), math.max(c0, c1 - 1)
     return {kind = "block", r0 = math.tointeger(region.r0), r1 = math.tointeger(region.r1), c0 = lo, c1 = hi + 1}
   end
-  -- A selection takes its last character; so does a motion that lands on it.
-  if inclusive_end or (region.object == nil and ctx and inclusive[ctx.keys or ""]) then
-    if c1 < t:len(r1) then
-      c1 = c1 + 1
-    elseif r1 < t:count() and region.visual then
+  if region.made == "selection" and c1 > t:len(r1) then
+    if r1 < t:count() then
       r1, c1 = r1 + 1, 0
+    else
+      c1 = t:len(r1)
     end
   end
   return {kind = "char", r0 = r0, c0 = c0, r1 = r1, c1 = c1}
@@ -1384,7 +1384,13 @@ end
 
 local function region_of(r0: integer, c0: integer, r1: integer, c1: integer, kind?: string): Region
   return {
-    view = "textbuf", kind = kind or "char", r0 = r0, r1 = r1, c0 = r0 * BIG + c0, c1 = r1 * BIG + c1, object = true
+    view = "textbuf",
+    kind = kind or "char",
+    r0 = r0,
+    r1 = r1,
+    c0 = r0 * BIG + c0,
+    c1 = r1 * BIG + c1,
+    made = "object",
   }
 end
 
@@ -1630,7 +1636,7 @@ local function on_span(fn: SpanFn): Operator
     if not win then
       return
     end
-    local sp = span(region, ctx, t)
+    local sp = span(region, t)
     t:begin(s.row, s.col)
     local keep_open = fn(t, sp, ctx or {}, s, buf)
     if not keep_open then
@@ -2075,11 +2081,11 @@ local function address(text: string, t: Text, s: Cursor): integer, string
   elseif take("%$") then
     base = t:count()
   elseif take("'<") then
-    local v = keymap.last_visual
-    base = v and math.tointeger(math.min(v.row, v.cursor_row or v.row)) or s.row
+    local v = selection.span(selection.last())
+    base = v and math.tointeger(v.r0) or s.row
   elseif take("'>") then
-    local v = keymap.last_visual
-    base = v and math.tointeger(math.max(v.row, v.cursor_row or v.row)) or s.row
+    local v = selection.span(selection.last())
+    base = v and math.tointeger(v.r1) or s.row
   else
     local n = take("%d+")
     if n then
@@ -2723,8 +2729,8 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
   local G = gutter(buf)
   local tw = W - G
   local mode = ctx.focused and keymap.mode or "n"
-  local sel = ctx.focused and keymap.selection()
-  local sp = sel and sel.view == "textbuf" and span(sel, nil, t)
+  local sel = ctx.focused and selection.extent()
+  local sp = sel and sel.view == "textbuf" and span(sel, t)
   canvas:fill(0, 1, W, rows, " ", "Normal")
   for i = 0, rows - 1 do
     local row = s.top + i
@@ -3033,6 +3039,10 @@ end
 local function linewise(): MapOptions
   return {motion = true, linewise = true}
 end
+--- A motion that takes the character it lands on after an operator.
+local function inclusive(): MapOptions
+  return {motion = true, inclusive = true}
+end
 local function with_count(fn: function(n: integer, ctx: KeyContext)): contracts.KeyFn
   return function(ctx?: KeyContext) fn(ctx.count or 1, ctx) end
 end
@@ -3050,25 +3060,25 @@ tmap("G", motions.last, "Last line, or line N", {motion = true, linewise = true,
 tmap("0", motions.home, "Start of the line", motion())
 tmap("<Home>", motions.home, "Start of the line", motion())
 tmap("^", motions.nonblank, "First character of the line", motion())
-tmap("$", motions.line_end, "End of the line", motion())
-tmap("<End>", motions.line_end, "End of the line", motion())
+tmap("$", motions.line_end, "End of the line", inclusive())
+tmap("<End>", motions.line_end, "End of the line", inclusive())
 tmap("w", motions.w, "Next word", motion())
 tmap("W", motions.W, "Next WORD", motion())
 tmap("b", motions.b, "Previous word", motion())
 tmap("B", motions.B, "Previous WORD", motion())
-tmap("e", motions.e, "End of the word", motion())
-tmap("E", motions.E, "End of the WORD", motion())
-tmap("f", motions.f, "To the next character typed", {motion = true, char = true})
+tmap("e", motions.e, "End of the word", inclusive())
+tmap("E", motions.E, "End of the WORD", inclusive())
+tmap("f", motions.f, "To the next character typed", {motion = true, char = true, inclusive = true})
 tmap("F", motions.F, "To the previous character typed", {motion = true, char = true})
-tmap("t", motions.t, "Till the next character typed", {motion = true, char = true})
+tmap("t", motions.t, "Till the next character typed", {motion = true, char = true, inclusive = true})
 tmap("T", motions.T, "Till the previous character typed", {motion = true, char = true})
-tmap(";", motions[";"], "The last f, t, F or T again", motion())
-tmap(",", motions[","], "The last f, t, F or T, the other way", motion())
+tmap(";", motions[";"], "The last f, t, F or T again", inclusive())
+tmap(",", motions[","], "The last f, t, F or T, the other way", inclusive())
 tmap("<C-d>", motions.half_down, "Down half a window", linewise())
 tmap("<C-u>", motions.half_up, "Up half a window", linewise())
 
 local function op(lhs: string, fn: Operator, desc: string)
-  map(lhs, nil, {view = "textbuf", mode = nx, desc = desc, operator = fn})
+  map(lhs, nil, {view = "textbuf", mode = nx, desc = desc, operator = selection.for_each(fn)})
 end
 op("d", M.ops.delete, "Delete")
 op("y", M.ops.yank, "Yank")
@@ -3077,7 +3087,7 @@ op("gu", M.ops.lower, "Make lowercase")
 op("gU", M.ops.upper, "Make uppercase")
 op("g~", M.ops.swapcase, "Swap case")
 local function vop(lhs: string, fn: Operator, desc: string)
-  map(lhs, nil, {view = "textbuf", mode = "x", desc = desc, operator = fn})
+  map(lhs, nil, {view = "textbuf", mode = "x", desc = desc, operator = selection.for_each(fn)})
 end
 vop("x", M.ops.delete, "Delete the selection")
 vop("u", M.ops.lower, "Make the selection lowercase")
@@ -3103,7 +3113,7 @@ local function block_insert(append: boolean): Operator
     if not win then
       return
     end
-    local sp = span(region, nil, t)
+    local sp = span(region, t)
     if sp.kind ~= "block" then
       s.row, s.col =
         sp.r0, append and (sp.kind == "line" and t:len(sp.r1) or sp.c1) or (sp.kind == "line" and 0 or sp.c0)
@@ -3123,7 +3133,7 @@ vop("A", block_insert(true), "Append after the block, on every line")
 map(
   "r",
   function(ctx?: KeyContext)
-    local region = keymap.selection()
+    local region = selection.extent()
     local ch = ctx.char
     keymap.set_mode("n")
     if not (region and ch) or ch:match("^<.+>$") then

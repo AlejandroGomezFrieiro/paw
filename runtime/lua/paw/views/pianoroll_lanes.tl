@@ -8,6 +8,7 @@ local strip = require("paw.views.pianoroll_strip")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
 local type contracts = require("paw.contracts")
+local selections = require("paw.selection")
 local type DrawModule = require("paw.draw")
 local type EditModule = require("paw.edit")
 local type Roll = require("paw.views.pianoroll")
@@ -203,11 +204,12 @@ end
 
 --- In visual mode in the roll, the notes chosen in the clip, or nil.
 local function chosen_notes(clip: objects.Clip): {types.Note}
-  local region = paw.ui.focused == "pianoroll" and paw.keymap.selection()
+  local set = paw.ui.focused == "pianoroll" and selections.get()
+  local region = selections.span(set)
   if not (region and region.view == "pianoroll") then
     return nil
   end
-  return (paw.edit.roll.notes(clip, region))
+  return (paw.edit.roll.notes(clip, region, selections.notes(set)))
 end
 
 --- The lanes under the notes, drawn by the lane host (`paw.editor.lanes`),
@@ -602,13 +604,22 @@ vmap("<C-a>", louder(1), "The note louder by the count", {role = "main+"})
 vmap("<C-x>", louder(-1), "The note softer by the count", {role = "main-"})
 
 local function louder_region(sign: integer): paw.keymap.Operator
-  return function(region: contracts.Region, ctx: contracts.KeyContext)
+  return function(sel: contracts.Selection, ctx: contracts.KeyContext)
     if not view:clip() then
       return
     end
     local by = sign * (ctx and ctx.count or 1)
-    paw.edit.roll.each(
-      editing(), region, function(n: types.Note) n.velocity = math.floor(util.clamp(n.velocity + by, 1, 127)) end
+    local only = selections.notes(sel)
+    selections.each(
+      sel,
+      function(region: contracts.Region)
+        paw.edit.roll.each(
+          editing(),
+          region,
+          function(n: types.Note) n.velocity = math.floor(util.clamp(n.velocity + by, 1, 127)) end,
+          only
+        )
+      end
     )
   end
 end
