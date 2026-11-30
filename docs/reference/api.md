@@ -2170,13 +2170,14 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.roll_draw.accidental(semitones)`: `#` or `b` right after `r` and a name: a semitone up or down.
 - `paw.roll_draw.active()`: True if you draw a note now: insert mode in the piano roll, the kind that draws.
 - `paw.roll_draw.again()`: Keep the notes being drawn and draw them again where they end (`.`), count times.
+- `paw.roll_draw.all_controls(clip, info)`: Every move of a clip, read from the kernel once for each change of its moves and kept. The list is shared: a caller does not change it.
 - `paw.roll_draw.append()`: The next insert mode takes up the note under the cursor at its end, or starts a step on (`a`).
 - `paw.roll_draw.articulate()`: Give the notes being drawn an articulation (`a`): asked by name, with the names of the part's instrument to complete.
 - `paw.roll_draw.articulation(provider)`: Set where `a` takes articulations from (the articulations extension does): `names(part)` and `apply(part, text, note)`.
 - `paw.roll_draw.back()`: Take back the last note kept: it is the one being drawn again.
 - `paw.roll_draw.back_all()`: Take back all that this insert drew (`Ctrl-u`): the pencil is where it began.
 - `paw.roll_draw.bend(dir)`: Bend the notes being drawn by `dir` steps of `bend_step` semitones (times the count): their own pitch bend rises (or falls) to that at their end, from half of each.
-- `paw.roll_draw.bend_of(controls, note)`: The bend of a note of a clip in the clip's beats, or nil: `semis` at its end and where its ramp starts, as a fraction of its length. The piano roll shows it on the note, `K` says it.
+- `paw.roll_draw.bend_of(controls, note, owner_of)`: The bend of a note of a clip in the clip's beats, or nil: `semis` at its end and where its ramp starts, as a fraction of its length. The piano roll shows it on the note, `K` says it.
 - `paw.roll_draw.chord(pitches, name)`: Make the notes being drawn these pitches, the first under the cursor: a chord at the same start and as long.
 - `paw.roll_draw.click_step()`: The Step button of the window: step input on or off, from normal mode too.
 - `paw.roll_draw.controls_of(clip)`: Per-note bends of a clip, read once for each frame that shows it. On a part's handle (`Clip:shifted`), each key is at the pitch that the note on it plays, as the part's notes are.
@@ -2203,6 +2204,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.roll_draw.next(how)`: Keep the notes and go on. "legato" starts the next note at the end, "rest" a step (the note length, or count steps) after it; a note of the clip that starts there is taken up. "chord" draws another note at the same start and as long (`chord`'s count stacks).
 - `paw.roll_draw.note_bends_of(clip)`: The bends of single notes of a clip (the moves with a `key`), kept while the clip's `control_stamp` and the handle's transpose stay the same. The roll draws each note's bend from them in each frame.
 - `paw.roll_draw.nudge(steps)`: Move the notes being drawn `steps` grid steps later, or earlier: `>` `<`. They keep their distance from the grid.
+- `paw.roll_draw.owners_of(clip, info)`: The note that owns each move of `all_controls(clip)`, by its id, kept with that list while the moves and the notes of the clip stay the same: for `note_data.own`.
 - `paw.roll_draw.pen()`: The notes being drawn now, as `{ pitch, start, length, velocity }` in project beats, the one under the cursor first. An extension's key changes them in place, then calls `paw.roll_draw.shown()`.
 - `paw.roll_draw.pick_chord(strum)`: Choose a chord to draw at the pencil (`c`): the diatonic chord on the pencil's pitch first (`4c` its seventh, `5c` its ninth), the others of the key, then common chords on the pitch. Typing searches them; a symbol typed (`V7/V`, `F#m9/C#`, `C4maj7`) is drawn as typed. The chord takes the note's place, its start and length, and the keys shape it as one note until Enter or Escape.
 - `paw.roll_draw.pitch(semitones, step)`: Move the notes being drawn by `semitones` (times the count), and hear the new pitch. `step(pitch, n)`, if given, says where `n` such moves go instead: by steps of a scale, say.
@@ -2861,7 +2863,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_add(part, opts)`: A clip of a defined kind: `kind` is its name, with `data` and `length`, and `version`, `timeline`, `offset`, `media`, `sound` and `signals` as `clip_custom` gives them.
 - `paw.api.clip_add_notes(id, notes)`
 - `paw.api.clip_collect()`: Make every clip that refers to a MIDI clip file outside the project the project's own. Returns how many.
-- `paw.api.clip_controls(id)`: Controller, pitch wheel and pressure moves of a MIDI clip: { start, type = "cc" | "bend" | "pressure", number, value }.
+- `paw.api.clip_control_owners(id)`: The id of the note that owns each move of a MIDI clip, in the order of `clip_controls`: the note on its key that sounds at its start, and of two such notes the one that started last; 0 for none.
+- `paw.api.clip_controls(id, range)`: Controller, pitch wheel and pressure moves of a MIDI clip: { start, type = "cc" | "bend" | "pressure", number, value }. With a range `{ from, to, key, type, number, note }` (beats in the clip, `to` not included; `note` the id of the note that owns the moves), only the moves in it.
 - `paw.api.clip_custom(id)`: The content of a clip of a defined kind, as the project saves it: `{ type, version?, timeline?, offset?, data, media?, sound?, signals? }`. `data` is `{ json = value }`, a plain value (tables, strings, numbers, booleans; a JSON null reads as nil), or `{ text = { ext, text } }`, UTF-8 text in the kind's own format.
 - `paw.api.clip_edit_add(id, edit)`: Add an edit to an audio clip's edit list (`edits.rs`): `{ kind = "gain", from, to, db }` or `{ kind = "pencil", at, channel, values }`, in seconds from where the clip starts in its sound. Returns how many edits it has.
 - `paw.api.clip_edits(id)`: An audio clip's edit list, as `clip_edit_add` takes its edits (with times in seconds of its sound).
@@ -2881,6 +2884,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_peaks(id, n, from, to)`: `n` { min, max, rms } for the sound that an audio clip plays, each for an equal stretch of beats: from beat `from` to beat `to` of the clip (0 is its start), else all of it. A point gives the sound that starts in its stretch, and silence outside the clip. Kept, so a view can ask for it each frame.
 - `paw.api.clip_remove(id)`
 - `paw.api.clip_render(id, count)`: Render the first `count` modifiers of a MIDI clip, or all of them when `count` is nil, as one undo step. Their result becomes the notes and controller moves of the clip, and they leave its `modifiers`. It fails on a linked clip, and on a modifier in those entries that can't run. Gives the number of modifiers that it rendered, the number of notes of the clip after it, and the number of notes that a modifier left out.
+- `paw.api.clip_replace_controls(id, range, controls)`: Put `controls` in place of the moves of a MIDI clip in `range` (as `clip_controls` takes it), as one edit. Each move is in the range.
 - `paw.api.clip_reverse(id)`: Audio clip operations that leave the source file alone (session/clipops.rs).
 - `paw.api.clip_set(id, key, value)`: Change a clip: a table of the entries to change, as `clip_get` gives them, or one `key` and its value. Only the key form clears an entry (`nil`).
 - `paw.api.clip_set_controls(id, controls)`
