@@ -49,6 +49,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `<Space>cf`, `\ff` | Types the fade in and fade out of the audio clip, in beats (`1 2`, or one length for both). |
 | `\fi` `\fo` | Fades the audio clip in from its start to the cursor. Fades it out from the cursor to its end. A count gives the beats: `2\fo`. |
 | `\Ti` `\Ts` `\Tr` | Makes a copy of a template at the cursor part, saves the part as a template, saves its devices as a rack. See [Templates](templates.md). |
+| `\Tl` `\Tu` `\Tp` | Adds a linked rack from a template to the cursor part, makes the linked rack of the cursor part a plain copy, takes the template of a linked rack again. See [Linked templates](templates.md#linked-templates). |
 | `\fx` | Crossfades the audio clip into the next clip, over a grid step. A count gives the beats. |
 | `grC` | Chooses the color of the part from the colors of the theme. |
 | `Enter` | Edits the notes of the clip in the piano roll. |

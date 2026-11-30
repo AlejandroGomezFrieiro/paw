@@ -143,13 +143,15 @@ local function make_rack(text: string, at: contracts.TemplateAt): contracts.Temp
   local part = part_at(at)
   local body = rack_body(text)
   local now = api.chain_text({part = part.id})
+  local before = #part:devices()
   local applied = api.chain_apply({part = part.id}, now:gsub("\n*$", "\n") .. table.concat(body, "\n") .. "\n")
   if not applied.applied then
     error(applied.message, 0)
   end
+  local added = #part:devices() - before
   return {
     part = part.id,
-    message = string.format("%d device%s added to “%s”", #body, #body == 1 and "" or "s", part.name),
+    message = string.format("%d device%s added to “%s”", added, added == 1 and "" or "s", part.name),
   }
 end
 
@@ -243,6 +245,7 @@ end
 
 local function link_rack(text: string, at: contracts.TemplateAt, name: string): contracts.TemplateMade
   local part = part_at(at)
+  local before = #part:devices()
   local def = rack_named(name)
   if def then
     place_rack(part.id, def.id)
@@ -252,7 +255,7 @@ local function link_rack(text: string, at: contracts.TemplateAt, name: string): 
     def = {id = api.rack_define(h, split, name)}
     api.rack_redefine(def.id, text)
   end
-  local devices = #rack_body(api.rack_text(def.id))
+  local devices = #part:devices() - before
   local count = instance_count(def.id)
   return {
     part = part.id,
