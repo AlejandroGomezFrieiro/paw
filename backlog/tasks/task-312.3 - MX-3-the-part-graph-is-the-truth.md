@@ -4,7 +4,7 @@ title: 'MX-3: the part graph is the truth'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-30T03:32:00Z'
+updated_date: '2026-11-30T03:37:00Z'
 labels:
   - agent:builder
   - mix
@@ -84,4 +84,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30: a fourth builder takes the soft points, a3, c, d, the docs and AC 6 on branch task-312.3-mx3d-graph-is-truth.
 
 2026-11-30 partial 4: the four soft points; step a3 (MASTER_ID and graph/today.rs gone; compose reads only part.graph; root parts have a stored Master head; End::Lane gone); load drops each wire that breaks the mix rules with a problems line and opens the file (ADR 0076 proposed); compose/reference.rs and the comparison property deleted, the incremental property widened; :bus.new with a real-key test; :send finds the master by role. Render gate identical. Left: step c (devices.chain), :group.sum (needs folders: a new ticket), AC 6 key tests, docs. An opus review runs.
+
+2026-11-30 review of partial 4: send back, one hard finding: compose drops side-chain keys and output pairs from every Master head, so a subproject master no longer feeds a key or an output pair (main dropped only the song master); no test covered it, since the oracle is gone and the property compares compose with itself. Soft: keep the refusal of a non-0 song master while Lua sites still read id 0; the gate comment about fader moves; the stored role of a nest master. The same builder fixes.
 <!-- SECTION:NOTES:END -->
