@@ -1,10 +1,12 @@
 --- What the head node of a part is, for the views that show it: the
 --- arrange view's heads and the mixer's columns. The role of the head
 --- (paw/graph.tl) gives the switches of its row and the word in place of
---- an input: a strip has `M S R I`, a bus and a VCA `M S`, a folder none.
+--- an input: a strip has `M S R I`, a bus, a VCA and a folder `M S`. The
+--- switches of a folder act on its parts.
 local api = require("paw.api")
 local graph = require("paw.graph")
 local type types = require("paw.types")
+local type GroupsModule = require("paw.groups")
 
 local record M
   --- A switch of a head: the field of the part that it shows.
@@ -28,14 +30,28 @@ function M.records(part: integer): boolean
 end
 
 --- The switches of the head of a part, in the order of its chips: `M S
---- R I` for a strip that records, `M S` for a bus, a VCA or a return row
---- of a subproject, none for a folder or the master.
+--- R I` for a strip that records, `M S` for a bus, a VCA, a folder or a
+--- return row of a subproject, none for the master.
 function M.flags(part: integer): {M.Flag}
   local role: types.Role = graph.role(part)
-  if role == nil or role == "master" then
+  if role == nil then
+    return graph.is_folder(part) and MIX or NONE
+  end
+  if role == "master" then
     return NONE
   end
   return M.records(part) and ALL or MIX
+end
+
+--- How a chip shows switch `flag` of a part whose field is `on`: lit
+--- (`on`), and in lower case when only some parts of a folder have it
+--- on (`some`).
+function M.chip(part: integer, flag: M.Flag, on: boolean): boolean, boolean
+  if (flag == "mute" or flag == "solo") and graph.is_folder(part) then
+    local share = paw.groups.share(part, flag as GroupsModule.Switch)
+    return share ~= "none", share == "some"
+  end
+  return on, false
 end
 
 --- The word that a head shows in place of the input of a strip: `bus`,

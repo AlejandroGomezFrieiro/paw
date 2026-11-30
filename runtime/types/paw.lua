@@ -4851,6 +4851,12 @@ function paw.groups.fold(group, on) end
 ---@param group any
 function paw.groups.folded(group) end
 
+--- The parts that the mute and the solo of a folder act on: its members,
+--- and the members of each folder in it. A group with a bus in a folder
+--- counts as one part, as its own switches act on its sum.
+---@param folder any
+function paw.groups.folder_parts(folder) end
+
 --- Put a group's members right under it, in the order they are in.
 ---@param group any
 function paw.groups.gather(group) end
@@ -4921,6 +4927,20 @@ function paw.groups.remove(part, stay) end
 --- (see `paw.lanes`).
 ---@param opts any
 function paw.groups.rows(opts) end
+
+--- How many parts of a folder have `switch` on: all, some or none. A
+--- folder with no parts gives none.
+---@param folder any
+---@param switch any
+function paw.groups.share(folder, switch) end
+
+--- Set `switch` of each part of a folder: on, unless all of them have it
+--- on already, when `on` is nil. Gives the message that says what
+--- changed, or nil when the folder has no parts.
+---@param folder any
+---@param switch any
+---@param on any
+function paw.groups.switch(folder, switch, on) end
 
 --- The parts to draw under a row that is open in place, or nil
 --- (`paw.groups.rows` asks for each row).

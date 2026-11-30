@@ -367,8 +367,8 @@ The limits page lists what paw does not do, and the known limits of what it does
     cursor. Keys that work on a time at the cursor (`i`, `p`, `d` with a
     motion) still work in the time of the song there.
 - Folders:
-  - A folder has no mute or solo. To mute the parts of a folder, mute each
-    part, or give the folder a bus with `:group.bus`.
+  - The mute and solo of a folder set those of its parts. A folder has no
+    arm or input monitor.
   - No command takes the bus from a group. Take the parts out of the group
     with `:part.ungroup` and make a folder of them with `:group.sum`.
   - A subproject saved from a view (`<Space>zw`) keeps a folder as a part

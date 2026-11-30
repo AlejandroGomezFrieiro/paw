@@ -657,17 +657,21 @@ local function folder_refuses(part, what)
 end
 
 local on_lane = { mute = "mute", solo = "solo", armed = "arm", monitor = "monitor" }
-local flag_words = { mute = "mute", solo = "solo", armed = "strip to record into", monitor = "strip to hear an input" }
+local flag_words = { armed = "strip to record into", monitor = "strip to hear an input" }
 for _, flag in ipairs({ "mute", "solo", "armed", "monitor" }) do
   command("part." .. flag, function()
     local part = need_part()
     if not part then return end
     local lane = lane_row()
     if lane then return paw.lane_arm[on_lane[flag]](part.id, lane) end
+    if paw.groups.is_folder(part.id) and (flag == "mute" or flag == "solo") then
+      local said = paw.groups.switch(part.id, flag)
+      return paw.notify(said or (part.name .. " holds no parts to " .. flag), said and "info" or "warn")
+    end
     if folder_refuses(part, flag_words[flag]) then return end
     if flag == "armed" then return paw.lane_arm.arm_part(part.id) end
     part[flag] = not part[flag]
-  end, { desc = "Toggle " .. flag .. "; on a lane row, of the lane" })
+  end, { desc = "Toggle " .. flag .. "; on a lane row, of the lane; on a folder, of its parts" })
 end
 
 command("part.volume", function(ctx)

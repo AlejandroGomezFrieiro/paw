@@ -1,5 +1,5 @@
  Song 1.1           │
- 1 ▾█ Drums         │
+ 1 ▾█ Drums      MS │
    │█sum            │
  2 │▌ Kick     MSRI │
    │▌in ─────── 0.0 │

@@ -243,7 +243,9 @@ local function chips(ctx: Ctx): {Chip}
   local all: {Chip} = {}
   for _, flag in ipairs(head_kind.flags(ctx.part.id)) do
     local look = CHIP_LOOK[flag as string]
-    all[#all + 1] = {letter = look[1], on = fields[flag as string], style = look[2], flag = flag as string}
+    local on, some = head_kind.chip(ctx.part.id, flag, fields[flag as string])
+    local letter = some and look[1]:lower() or look[1]
+    all[#all + 1] = {letter = letter, on = on, style = look[2], flag = flag as string}
   end
   if ctx.class ~= "narrow" then
     return all

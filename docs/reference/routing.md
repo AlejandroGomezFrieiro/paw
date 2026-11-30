@@ -44,15 +44,18 @@ sound: it keeps parts together on the screen, and `za` folds them.
 | --- | --- |
 | `:group.sum Drums` | Put the selected parts, or the part at the cursor, in a new folder. With no name, paw asks for one. |
 | `:group.bus` | Give the folder at the cursor, or the folder of the part at the cursor, a bus at 0 dB. It becomes a group, and its members play through the bus. |
+| `M`, `s` on a folder | Mute or solo each part in the folder, and the parts of the folders in it. When all of them are muted already, `M` unmutes them, and `s` works the same way. The message names the count: `muted the 2 parts of Drums`. One `u` undoes it. |
 
 - The arrange view shows `sum` on the row of a folder, where a group shows
-  `bus`, and no switches.
+  `bus`, and the switches `M` and `S`. A switch is lit when all the parts
+  of the folder have it on, lit in lower case (`m`) when some of them
+  have it on, and dark when none has.
 - The mixer shows a folder as a header over the strips of its members: the
-  name, `sum` and the bracket. It has no fader, meter, pan or switches, and
-  `j` `k` find no rows in it.
-- A folder has no fader, pan, mute, solo, devices, sends or output. `+`,
-  `-`, `M` and `s` on a folder say so and name `:group.bus`. An output or a
-  send into a folder is refused.
+  name, `sum`, the switches `M` and `S`, and the bracket. It has no fader,
+  meter or pan, and `j` `k` find no rows in it.
+- A folder has no fader, pan, devices, sends or output of its own. `+`,
+  `-`, `[` and `]` on a folder say so and name `:group.bus`. An output or
+  a send into a folder is refused.
 - `K` on a folder says where its members play.
 - To take the bus from a group, type `:part.ungroup` on the group and then
   `:group.sum` on its members.

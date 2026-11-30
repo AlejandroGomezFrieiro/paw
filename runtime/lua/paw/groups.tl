@@ -66,6 +66,17 @@ local paw = (_G as {string: Paw}).paw
 
 local record M
   type PartRef = PartRef
+  --- A switch of a folder that acts on its parts.
+  enum Switch
+    "mute"
+    "solo"
+  end
+  --- How many parts of a folder have a switch on.
+  enum Share
+    "all"
+    "some"
+    "none"
+  end
   rows: function(): {integer}
   gather: function(group: integer)
   --- The parts to draw under a row besides its group's members, or nil:
@@ -438,6 +449,62 @@ function M.bus(folder: PartRef): boolean
   end
   api.node_set(id, {role = "bus"})
   return true
+end
+
+--- The parts that the mute and the solo of a folder act on: its members,
+--- and the members of each folder in it. A group with a bus in a folder
+--- counts as one part, as its own switches act on its sum.
+function M.folder_parts(folder: PartRef): {integer}
+  local out: {integer} = {}
+  for _, id in ipairs(M.members(folder)) do
+    if M.is_folder(id) then
+      for _, inner in ipairs(M.folder_parts(id)) do
+        out[#out + 1] = inner
+      end
+    else
+      out[#out + 1] = id
+    end
+  end
+  return out
+end
+
+local part_flag = api.part_get as function(integer, string): boolean
+local part_text = api.part_get as function(integer, string): string
+
+--- How many parts of a folder have `switch` on: all, some or none. A
+--- folder with no parts gives none.
+function M.share(folder: PartRef, switch: M.Switch): M.Share
+  local parts = M.folder_parts(folder)
+  local on = 0
+  for _, id in ipairs(parts) do
+    if part_flag(id, switch as string) then
+      on = on + 1
+    end
+  end
+  if on == 0 then
+    return "none"
+  end
+  return on == #parts and "all" or "some"
+end
+
+--- Set `switch` of each part of a folder: on, unless all of them have it
+--- on already, when `on` is nil. Gives the message that says what
+--- changed, or nil when the folder has no parts.
+function M.switch(folder: PartRef, switch: M.Switch, on?: boolean): string
+  local id = id_of(folder)
+  local parts = M.folder_parts(id)
+  if #parts == 0 then
+    return nil
+  end
+  if on == nil then
+    on = M.share(id, switch) ~= "all"
+  end
+  for _, part in ipairs(parts) do
+    local patch: {string: boolean} = {[switch as string] = on}
+    api.part_set(part, patch as types.PartChanges)
+  end
+  local verb = switch == "mute" and (on and "muted" or "unmuted") or (on and "soloed" or "unsoloed")
+  return string.format("%s the %d part%s of %s", verb, #parts, #parts == 1 and "" or "s", part_text(id, "name"))
 end
 
 --- Fold a group away, or open it, in the current window: `on` nil flips

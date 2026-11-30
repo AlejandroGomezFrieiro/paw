@@ -1132,6 +1132,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.groups.dissolve(group)`: Undo a group: its members go up a level and the group, if it holds nothing of its own (no clips, no devices), goes away.
 - `paw.groups.fold(group, on)`: Fold a group away, or open it, in the current window: `on` nil flips it. View state: no undo step (paw/folds.tl).
 - `paw.groups.folded(group)`: True if the parts of a group are folded and hidden, in the window a view shows (paw/folds.tl).
+- `paw.groups.folder_parts(folder)`: The parts that the mute and the solo of a folder act on: its members, and the members of each folder in it. A group with a bus in a folder counts as one part, as its own switches act on its sum.
 - `paw.groups.gather(group)`: Put a group's members right under it, in the order they are in.
 - `paw.groups.hidden(part, top)`: True if a part is hidden: inside a folded group. Inside group `top` (the group of a narrowed window), only the groups inside it count. `top` itself is open there.
 - `paw.groups.home(part, above)`: The group that a new part goes into when it is added next to `part` (`o`, `O`, `:nest.new`): below an open group's own row, that group; else the group of `part`. Nil at the top level, and for a group in another place (a subproject) than `part`.
@@ -1144,6 +1145,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.groups.of(part)`: The group a part belongs to (its id), or nil.
 - `paw.groups.remove(part, stay)`: Remove a part from its group, up one level. It sounds where the group sounds, and it is in the parent group of the group, if any. It moves out of the rows of the group, unless `stay`.
 - `paw.groups.rows(opts)`: The parts that are drawn, in order: all but those folded away in the window (`paw.folds`), and in a scope only those of the scope (`paw.scope`). Rows of the arrange view and of a graphical frontend are places in this list. With `{ lanes = true }`, every row: `{ part = id }` for a part and `{ part = id, lane = id }` for an automation lane shown under it (see `paw.lanes`).
+- `paw.groups.share(folder, switch)`: How many parts of a folder have `switch` on: all, some or none. A folder with no parts gives none.
+- `paw.groups.switch(folder, switch, on)`: Set `switch` of each part of a folder: on, unless all of them have it on already, when `on` is nil. Gives the message that says what changed, or nil when the folder has no parts.
 - `paw.groups.under(row)`: The parts to draw under a row that is open in place, or nil (`paw.groups.rows` asks for each row).
 
 ## Module paw.harmony

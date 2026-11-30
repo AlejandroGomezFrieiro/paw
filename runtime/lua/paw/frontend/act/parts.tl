@@ -6,6 +6,7 @@ local api = require("paw.api")
 local util = require("paw.util")
 local commands = require("paw.commands")
 local type types = require("paw.types")
+local type GroupsModule = require("paw.groups")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 
@@ -38,7 +39,23 @@ function A.set_pan(part: integer, pan: number)
   api.part_set(part, {pan = util.clamp(pan, -1, 1)})
 end
 
+--- Set the mute or the solo of each part of folder `part`, and say so:
+--- true when `part` is a folder and `flag` is one of these switches.
+local function folder_switch(part: integer, flag: string, on?: boolean): boolean
+  if (flag ~= "mute" and flag ~= "solo") or not paw.groups.is_folder(part) then
+    return false
+  end
+  local said = paw.groups.switch(part, flag as GroupsModule.Switch, on)
+  if said then
+    paw.notify(said)
+  end
+  return true
+end
+
 function A.toggle(part: integer, flag: string)
+  if folder_switch(part, flag) then
+    return
+  end
   local patch: {string: boolean} = {[flag] = not part_flag(part, flag)}
   api.part_set(part, patch as types.PartChanges)
 end
@@ -155,6 +172,9 @@ end
 function A.set_flag(part: integer, flag: string, on: boolean)
   if flag ~= "mute" and flag ~= "solo" and flag ~= "armed" then
     error("not a flag of a part: " .. tostring(flag), 2)
+  end
+  if folder_switch(part, flag, on and true or false) then
+    return
   end
   local patch: {string: boolean} = {[flag] = on and true or false}
   api.part_set(part, patch as types.PartChanges)

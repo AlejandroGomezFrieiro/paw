@@ -76,19 +76,50 @@ test(":group.bus gives the folder a bus in one step that u takes back", function
   eq(said(), "not in a folder: `:group.bus` gives a folder a bus", "a part in no folder")
 end)
 
-test("the keys of a strip on a folder say that it has none, and K says where its parts play", function()
+test("M and s on a folder mute and solo its parts in one step that u takes back", function()
+  for _, view in ipairs({ "arrange", "mixer" }) do
+    local p = song()
+    keys("V<Down>:group.sum Drums<CR>")
+    if view == "mixer" then keys("<Space>wm") end
+    local drums = paw.part("Drums")
+    local function flags(field) return { p.kick:get()[field], p.snare:get()[field], p.bass:get()[field] } end
+    paw.cursor.set_part(drums)
+    keys("M")
+    eq(said(), "muted the 2 parts of Drums", view .. ": M on the folder")
+    eq(flags("mute"), { true, true, false }, view .. ": Kick and Snare are muted, Bass is not")
+    keys("u")
+    eq(flags("mute"), { false, false, false }, view .. ": one u unmutes both")
+    keys("s")
+    eq(said(), "soloed the 2 parts of Drums", view .. ": s on the folder")
+    eq(flags("solo"), { true, true, false }, view .. ": Kick and Snare are soloed")
+    keys("s")
+    eq(said(), "unsoloed the 2 parts of Drums", view .. ": s again, when all are soloed")
+    eq(flags("solo"), { false, false, false }, view .. ": no part is soloed")
+  end
+end)
+
+test("the row of a folder and its mixer header show whether all, some or none of its parts are muted", function()
+  local p = song()
+  keys("V<Down>:group.sum Drums<CR>")
+  local drums = paw.part("Drums")
+  paw.cursor.set_part(p.kick)
+  keys("M")
+  T.expect_screen("heads_some", 80, 24, { rows = { 1, 4 }, cols = { 1, 21 }, styles = false })
+  paw.cursor.set_part(drums)
+  keys("M")
+  eq(said(), "muted the 2 parts of Drums", "M with some muted mutes them all")
+  T.expect_screen("heads_all", 80, 24, { rows = { 1, 2 }, cols = { 1, 21 } })
+  keys("M")
+  eq(said(), "unmuted the 2 parts of Drums", "M with all muted unmutes them")
+  paw.cursor.set_part(p.snare)
+  keys("M<Space>wm")
+  T.expect_screen("mixer_some", 80, 24, { rows = { 1, 4 }, styles = false })
+end)
+
+test("the value keys on a folder say that it has none, and K says where its parts play", function()
   song()
   keys("V<Down>:group.sum Drums<CR>")
   local drums = paw.part("Drums")
-  local cases = {
-    { "M", "Drums is a folder: it has no mute, and `:group.bus` gives it a bus" },
-    { "s", "Drums is a folder: it has no solo, and `:group.bus` gives it a bus" },
-  }
-  for _, case in ipairs(cases) do
-    paw.cursor.set_part(drums)
-    keys(case[1])
-    eq(said(), case[2], case[1] .. " on the folder row")
-  end
   keys("<Space>wm")
   paw.cursor.set_part(drums)
   keys("+")

@@ -24,6 +24,7 @@ local type FrontendModule = require("paw.frontend")
 local type MouseModule = require("paw.mouse")
 local type TempoModule = require("paw.tempo")
 local type RulerModule = require("paw.ruler")
+local type GroupsModule = require("paw.groups")
 local type Buf = contracts.Buf
 local type MouseEvent = contracts.MouseEvent
 local type Row = Arrange.Row
@@ -781,6 +782,9 @@ local function press_chip(s: contracts.HeadSubject, e: MouseEvent, flag: string)
     return
   end
   local on = not (api.part_get(id) as {string: boolean})[flag]
+  if paw.groups.is_folder(id) then
+    on = paw.groups.share(id, flag as GroupsModule.Switch) ~= "all"
+  end
   A.set_flag(id, flag, on)
   local row = part_row(view, id)
   if row then
