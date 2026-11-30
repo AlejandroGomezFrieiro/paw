@@ -13,8 +13,8 @@ local command, map, keymap, cursor = paw.command, paw.keymap.set, paw.keymap, pa
 
 local function part_or_warn()
   local id = cursor.part_id()
-  if not id or id == 0 then paw.notify("no part selected", "warn") end
-  return id ~= 0 and id or nil
+  if not id or id == paw.master.id then paw.notify("no part selected", "warn") end
+  return id ~= paw.master.id and id or nil
 end
 
 --- A row from a command's argument (from 1), or the cursor's.

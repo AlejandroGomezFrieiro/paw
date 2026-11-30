@@ -16,6 +16,7 @@
 -- takes hold of its target once it has reached the target's value
 -- (`paw.opt.learn_pickup`, on by default), instead of jumping it there.
 local api = paw.api
+local songmaster = require("paw.songmaster")
 local M = {}
 
 paw.option.define("learn_pickup", true)
@@ -358,7 +359,7 @@ local function look_all()
   for _, id in ipairs(api.part_list({ all = true })) do
     look(id)
   end
-  look(0)
+  look(songmaster.id())
 end
 paw.on("part.changed", function(e)
   if e.id then look(e.id) end

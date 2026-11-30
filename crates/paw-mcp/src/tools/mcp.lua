@@ -10,6 +10,8 @@
 local api = paw.api
 local T = {}
 
+local function master_id() return api.project_get("master") end
+
 local function clean(e)
   local text = tostring(e)
   text = text:match("^(.-)\nstack traceback") or text
@@ -30,7 +32,7 @@ local function part_id(ref)
     return ref
   end
   local text = tostring(ref)
-  if text:lower() == "master" then return 0 end
+  if text:lower() == "master" then return master_id() end
   if tonumber(text) then return part_id(tonumber(text)) end
   local wanted, partial = text:lower(), {}
   for _, id in ipairs(api.part_list()) do
@@ -405,7 +407,7 @@ local function project_view()
   for i, id in ipairs(api.part_list()) do
     v.parts[i] = part_view(id, false)
   end
-  v.master = part_view(0, false)
+  v.master = part_view(master_id(), false)
   return v
 end
 
@@ -1222,7 +1224,7 @@ function T.diagnose(a)
   local fed = {}
   for _, id in ipairs(api.part_list()) do
     local t = api.part_get(id)
-    if t.output and t.output ~= 0 then fed[t.output] = true end
+    if t.output and t.output ~= master_id() then fed[t.output] = true end
     for _, s in ipairs(t.sends or {}) do
       fed[s.target] = true
     end
@@ -1297,7 +1299,7 @@ function T.diagnose(a)
         end
       end
     end
-    if sounding > 0 and not has_instrument and id ~= 0 then
+    if sounding > 0 and not has_instrument and id ~= master_id() then
       add(
         "error",
         "silent_midi_part",
@@ -1308,11 +1310,11 @@ function T.diagnose(a)
         where
       )
     end
-    if id == 0 and #clips > 0 then
+    if id == master_id() and #clips > 0 then
       add("warning", "clip_on_master", "the master part holds clips, which nothing plays", where)
     end
     local out = t.output
-    if out and out ~= 0 and exists(api.part_get, out) and api.part_get(out).mute then
+    if out and out ~= master_id() and exists(api.part_get, out) and api.part_get(out).mute then
       add(
         "warning",
         "muted_destination",
@@ -1363,7 +1365,7 @@ function T.diagnose(a)
   for _, id in ipairs(ids) do
     check_part(id)
   end
-  if a.part == nil then check_part(0) end
+  if a.part == nil then check_part(master_id()) end
 
   local summary
   if a.measure then

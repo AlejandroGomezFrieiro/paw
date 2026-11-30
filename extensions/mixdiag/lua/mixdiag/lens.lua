@@ -16,7 +16,7 @@ local ctx, doc
 -- A finding as a diagnostic of LSP's shape, with this program's location
 -- and fixes in `data`.
 function M.diagnostic(f)
-  local part = f.part or 0
+  local part = f.part or paw.master.id
   local ok = pcall(paw.api.part_get, part)
   local uri = ok and A.part(part) or A.project()
   local location = { uri = uri, selector = f.beat and { time = { f.beat, f.beat } } or nil }
@@ -25,7 +25,7 @@ function M.diagnostic(f)
     local name = paw.api.part_get(part, "name")
     local now = paw.api.part_get(part, "volume")
     fixes[1] = {
-      title = string.format("Lower %s by %.1f dB", part == 0 and "the master" or name, f.lower),
+      title = string.format("Lower %s by %.1f dB", part == paw.master.id and "the master" or name, f.lower),
       edit = { { uri = A.part(part), set = { volume = now - f.lower } } },
     }
   end

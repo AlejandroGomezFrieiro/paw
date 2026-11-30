@@ -28,6 +28,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local commands = require("paw.commands")
@@ -798,7 +799,7 @@ commands.define(
   function(_: Context): Result
     local _, t = current()
     local part = t and t.part and t.part() or paw.cursor.part_id()
-    if part == 0 then
+    if songmaster.is(part) then
       part = nil
     end
     if M.ask_input(part) then

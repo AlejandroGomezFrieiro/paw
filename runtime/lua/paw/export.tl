@@ -18,6 +18,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local commands = require("paw.commands")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
@@ -776,9 +777,6 @@ local function dynamics_of(id: integer): {string}
   return out
 end
 
---- The id of the master, which `api.part_get` takes.
-local MASTER = 0
-
 --- A note for each group or master that several renders of the plan pass
 --- and that has a compressor or the like on it: there, the stems differ
 --- from the mix.
@@ -805,7 +803,7 @@ local function dynamics_notes(renders: {Render}): {string}
         end
       end
       if r.tap == "master" then
-        pass(MASTER)
+        pass(songmaster.id())
       end
     end
   end
@@ -813,7 +811,7 @@ local function dynamics_notes(renders: {Render}): {string}
   for _, id in ipairs(order) do
     local found = passes[id] > 1 and dynamics_of(id) or {}
     if #found > 0 then
-      local where = id == MASTER and "the master" or name_of(id)
+      local where = songmaster.is(id) and "the master" or name_of(id)
       notes[#notes + 1] = string.format(
         "%s has %s: it hears each file alone, so the files differ a little from the mix",
         where,
