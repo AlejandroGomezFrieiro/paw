@@ -338,6 +338,13 @@ end
 local function source_take(id: integer, index?: integer): Made
   local now = takes.of(id)
   if index and now and index ~= now.active then
+    local entry = now.list[index]
+    if not entry then
+      error(string.format("the clip has %d takes", #now.list), 0)
+    end
+    if not entry.provenance then
+      error(string.format("take %d of the clip is a source take: only a derived take is rendered", index), 0)
+    end
     takes.select(id, index)
   end
   local take = lane_derive.render_clip(id)

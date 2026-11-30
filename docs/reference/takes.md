@@ -185,6 +185,9 @@ source takes that keep where they came from:
 | `paw.render({ lane = id })` | A run of the store wire of the lane, then a source take of each result. |
 | `paw.render({ part = id, node = "p1" })` | A store wire from the node into a new lane named `p1 render`, then the same as a lane. |
 
+The form with a node is two undo steps: one `u` takes the source takes
+away, and a second `u` takes the store wire and the new lane away.
+
 A producer of tier `live` is refused. `paw.render(path, opts)` with a
 path renders the song to a file, as before. A producer spec can name the
 head of its lanes with `head`, and gives its ports with `ports`. paw

@@ -347,6 +347,9 @@ impl Clip {
         if index >= takes.list.len() {
             bail!("the clip has {} takes", takes.list.len());
         }
+        if takes.list.len() == 1 {
+            bail!("the only take of a derived lane: use :lane.detach");
+        }
         if index == takes.active {
             self.select_take(if index > 0 { index - 1 } else { 1 })?;
         }

@@ -173,6 +173,11 @@ test(
       "the refusal names :lane.render"
     )
     eq(tostring(err):find(":lane.detach", 1, true) ~= nil, true, "and :lane.detach")
+    T.fails(
+      function() api.clip_take_remove(made.id, 1) end,
+      "the only take of a derived lane: use :lane.detach",
+      "the only take of a derived clip stays"
+    )
     T.keys(":lane.render<CR>")
     eq(last_message(), "take 2 of A: a source take, made from the derived take, which you can edit", "the message")
     local takes = api.clip_get(made.id).takes
@@ -198,7 +203,7 @@ test(":lane.detach cuts the provenance of a derived lane as one undo step, and s
   T.keys(":lane.detach<CR>")
   eq(
     last_message(),
-    "Voicing is a source lane: #p1 test.up no longer feeds it, 1 takes are source takes now",
+    "Voicing is a source lane: #p1 test.up no longer feeds it, 1 take is a source take now",
     "the message"
   )
   eq(paw.lane_derive.wire(part.id, voicing), nil, "the store wire is gone")
@@ -232,6 +237,13 @@ test(
     local made = voicing_clip(part)
     local takes = api.clip_get(made.id).takes
     eq({ takes.active, #takes.list, takes.list[2].rendered.producer }, { 2, 2, "test.up" }, "a source take of the lane")
+    api.clip_take_select(made.id, 1)
+    T.fails(
+      function() paw.render({ clip = made.id, take = 2 }) end,
+      "take 2 of the clip is a source take",
+      "a source take is not rendered"
+    )
+    eq(api.clip_get(made.id).takes.active, 1, "and a refused render leaves the derived take playing")
     local _, clip_made = paw.render({ clip = made.id, take = 1 })
     eq(api.clip_get(made.id).takes.list[clip_made.take].rendered.producer, "test.up", "a derived take renders")
     api.clip_set(source.id, { modifiers = { { kind = "transpose", params = { semitones = 12 } } } })

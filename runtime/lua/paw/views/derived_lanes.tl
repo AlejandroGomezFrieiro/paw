@@ -133,7 +133,8 @@ paw.command(
       what[#what + 1] = detached.producer .. " no longer feeds it"
     end
     if detached.takes > 0 then
-      what[#what + 1] = string.format("%d takes are source takes now", detached.takes)
+      what[#what + 1] = detached.takes == 1 and "1 take is a source take now"
+        or string.format("%d takes are source takes now", detached.takes)
     end
     paw.notify(string.format("%s is a source lane: %s", name, table.concat(what, ", ")))
   end,
