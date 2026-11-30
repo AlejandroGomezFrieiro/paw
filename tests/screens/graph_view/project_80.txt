@@ -1,5 +1,5 @@
 ▌ Graph  project  5 strips, 2 buses, 1 VCA                     Bass gain 0.0 dB
- Bass › strip #3  ↯ key from Kick  ◆ Rhythm  → Master
+ Bass › strip #NNNN  ↯ key from Kick  ◆ Rhythm  → Master
   strips                            buses                    master
 ╭┄▌Kick       ◆  0.0 ───────────┐
 ┆                               ├─▶ ▌Drums   bus   0.0 ──┐
