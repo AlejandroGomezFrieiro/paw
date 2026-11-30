@@ -4,7 +4,7 @@ title: Editor subject by clip kind, and every view on window instances (B7)
 status: To Do
 assignee: []
 created_date: '2026-11-22T23:12:00Z'
-updated_date: '2026-11-30T13:10:00Z'
+updated_date: '2026-11-30T13:31:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -32,13 +32,14 @@ No other bundle that edits layout.tl or the piano roll in its batch. Read first:
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 paw.editor.define(clip_kind, view, impl) and paw.editor.current(clip_kind) give { owner, lane, clip, cursor, selection } (lane is nil until LA). Several editors for each clip kind, one default; the piano roll is the default editor of midi
-- [ ] #2 No module outside the piano roll imports its private Roll type; views:get("pianoroll") appears only in an allow-list that tools/privatepath.lua checks (the suite runs it)
-- [ ] #3 A second note editor registered in a test (a minimal view) gets Ex ranges and diagnostics with real keys
-- [ ] #4 No view keeps window state by copying fields; the copy code in layout.tl is gone
-- [ ] #5 Two windows of each view keep their own state, by a test with real keys for each view that has window state
-- [ ] #6 Frame times stay within the spread of main's, measured in bench/
-- [ ] #7 Docs: the extension skill and the API reference are true; Vale reports 0 alerts
+- [ ] #1 No module outside the piano roll imports its private Roll type; views:get("pianoroll") appears only in an allow-list that tools/privatepath.lua checks (the suite runs it)
+- [ ] #2 A second note editor registered in a test (a minimal view) gets Ex ranges and diagnostics with real keys
+- [ ] #3 No view keeps window state by copying fields; the copy code in layout.tl is gone
+- [ ] #4 Two windows of each view keep their own state, by a test with real keys for each view that has window state
+- [ ] #5 Frame times stay within the spread of main's, measured in bench/
+- [ ] #6 Docs: the extension skill and the API reference are true; Vale reports 0 alerts
+- [ ] #7 paw.editor.define(name, spec) with kinds, subject, placement (view, tool, program), title, default, view, program (ProgramSpec), exchange, live, returns (ADR 0087). Each field is checked, and an unknown field is refused with its name. paw.editor.current(kind) gives { editor, owner, lane, clip, take, cursor, selection }. Several editors for each kind, one default, and paw.opt.editors overrides it. The piano roll is the default of midi
+- [ ] #8 :editor [name] and its picker, with real keys. An open of a tool or program editor gives a clear message until TASK-477 or TASK-478 lands
 <!-- AC:END -->
 
 ## Definition of Done
@@ -61,4 +62,6 @@ Board review 2026-11-23: still open. The spike (TASK-130) is on main (427c65d7):
 Lane heads (HD, TASK-323): the head key scope uses the key_scope of the editor subject; privatepath covers paw/heads/ (design: backlog/docs/designs/lane-heads.md)
 
 2026-11-30: wait for TASK-476 (editors in three places: paw view, tool view, outside program), so that paw.editor.define gets its placement field in the first version.
+
+2026-11-30: ADR 0087 accepted by the owner (editors in three places); criteria 1 and 8 follow it. Design: backlog/docs/designs/editors-in-three-places.md.
 <!-- SECTION:NOTES:END -->
