@@ -364,6 +364,22 @@ impl Document {
         self.chain_edit(owner, &[device.into()], true, |chain, _| Ok(Edited::of(edit::tap(chain, device, from)?, ())))
     }
 
+    /// Whether `device` may take its key from `from` in the chain of
+    /// `owner`: the error that `chain_tap` gives, or nothing. The project
+    /// does not change.
+    pub(crate) fn tap_check(&self, owner: OwnerRef, device: DeviceId, from: Option<KeyFrom>) -> Result<()> {
+        let mut next = self.next_id;
+        let mut new_id = || {
+            next += 1;
+            NodeId::new(next - 1)
+        };
+        let chain = self.chain_now(owner, &mut new_id)?;
+        let made = edit::tap(&chain, device, from)?;
+        let t = self.project.owner(owner).context("no owner")?;
+        made.check(&t.device_ids(), &self.split_kinds)?;
+        Ok(())
+    }
+
     /// A copy of `chain` for the copies `to` of the devices `from` (in the
     /// same order), with new ids for its own parts.
     pub(crate) fn copy_chain(
