@@ -33,12 +33,15 @@ The limits page lists what paw does not do, and the known limits of what it does
     24 semitones at most in each direction.
   - paw always makes a stretch from the start of its file, so if you put the playhead far into a long clip that changed a short time before, the clip is silent there until paw reaches that point.
   - Only the `tonal` method keeps formants.
-  - The `tonal` method blurs two tones closer than about 40 Hz under
-    500 Hz, or closer than about 150 Hz above it. It adds roughness
-    between them, and their beat slows down or speeds up with the stretch.
-    For about a quarter of a second before and after each onset, it blurs
-    tones closer than about 150 Hz at any height.
-  - Under 500 Hz, the `tonal` method can make a vibrato up to a third
+  - The `tonal` method blurs two tones closer than about 16 Hz under
+    500 Hz, two tones closer than about 130 Hz above 2 kHz, and two tones
+    less than a semitone apart. It adds roughness between them, and their
+    beat slows down or speeds up with the stretch. For about a quarter of
+    a second before and after each onset, or half a second in a file with
+    tones closer than about 32 Hz, it blurs tones closer than about
+    130 Hz at any height.
+  - Where the `tonal` method uses its long window, under 500 Hz and up to
+    2 kHz in a file with close tones, it can make a vibrato up to a third
     deeper or a quarter shallower.
   - A looped clip that follows the tempo stretches evenly. paw does not
     bend it along a ramp inside it.
