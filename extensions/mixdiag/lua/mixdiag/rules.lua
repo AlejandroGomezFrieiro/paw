@@ -60,7 +60,7 @@ rules.clip = {
           message = string.format("%d more clipped passages after these", #groups - rule.max + (r.clip_runs - #r.runs)),
           beat = g.beat,
           seconds = g.seconds,
-          part = ctx.range.part or 0,
+          part = ctx.range.part or paw.master.id,
         })
         break
       end
@@ -82,7 +82,7 @@ rules.clip = {
           ),
         beat = g.beat,
         seconds = g.seconds,
-        part = ctx.range.part or 0,
+        part = ctx.range.part or paw.master.id,
       })
     end
   end,
@@ -114,7 +114,7 @@ rules.true_peak = {
         ),
         beat = beat,
         seconds = r.true_peak_at,
-        part = 0,
+        part = paw.master.id,
         -- How far a fader should come down to fix it (the diagnostic's fix).
         lower = math.ceil((r.true_peak - ceiling) * 10) / 10,
       })
@@ -129,7 +129,7 @@ rules.true_peak = {
         fix = "a converter or lossy encoder will clip it; leave about 1 dB of headroom (a true-peak limiter, or the master down)",
         beat = beat,
         seconds = r.true_peak_at,
-        part = 0,
+        part = paw.master.id,
       })
     end
   end,
@@ -164,7 +164,7 @@ rules.loudness = {
           diff < 0 and string.format(" (true peak would then be %s dBTP)", db(r.true_peak - diff)) or ""
         ),
         beat = beat,
-        part = 0,
+        part = paw.master.id,
         lower = diff > 0 and math.floor(diff * 10 + 0.5) / 10 or nil,
       })
     elseif t.kind == "normalize" then
@@ -181,7 +181,7 @@ rules.loudness = {
           ),
           fix = "the extra loudness is not heard there; if it came from limiting, less of it keeps more dynamics at the same playback level",
           beat = beat,
-          part = 0,
+          part = paw.master.id,
         })
       elseif diff < -rule.slack then
         -- Quiet parts are raised only as far as the true-peak ceiling allows.
@@ -204,7 +204,7 @@ rules.loudness = {
               db(t.true_peak or -1)
             ),
             beat = beat,
-            part = 0,
+            part = paw.master.id,
           })
         end
       end
@@ -217,7 +217,7 @@ rules.part_over = {
   check = function(ctx, add)
     local master_clips = ctx.result.clip_runs > 0
     for _, t in ipairs(ctx.result.parts or {}) do
-      if t.id ~= 0 and t.over_at then
+      if t.id ~= paw.master.id and t.over_at then
         local beat = ctx.beat(t.over_at)
         add({
           severity = master_clips and "warn" or "info",
@@ -279,7 +279,7 @@ rules.phase = {
           fix = "look for a part with one side's polarity flipped, a widener, or a doubled sound a few ms apart",
           beat = beat,
           seconds = from,
-          part = ctx.range.part or 0,
+          part = ctx.range.part or paw.master.id,
         })
       end
       first, low = nil, 1
@@ -310,7 +310,7 @@ rules.mono = {
         message = string.format("the %s cancels completely in mono (correlation %.2f)", ctx.range.label, r.correlation),
         fix = "one side is the other with its polarity flipped: find the part and undo the flip",
         beat = ctx.range.start,
-        part = ctx.range.part or 0,
+        part = ctx.range.part or paw.master.id,
       })
     elseif r.mono_loss > rule.limit then
       add({
@@ -324,7 +324,7 @@ rules.mono = {
         ),
         fix = "check wideners and polarity, and keep the low end centred",
         beat = ctx.range.start,
-        part = ctx.range.part or 0,
+        part = ctx.range.part or paw.master.id,
       })
     end
   end,
@@ -355,7 +355,7 @@ rules.dc = {
         fix = "it wastes headroom and clicks at edits; high-pass the offending source (a DC filter, or EQ at 20 Hz)",
         beat = beat or (ctx.kind ~= "file" and ctx.range.start or nil),
         seconds = from,
-        part = ctx.range.part or 0,
+        part = ctx.range.part or paw.master.id,
       })
     end
     for ch, side in ipairs({ "left", "right" }) do
@@ -406,7 +406,7 @@ rules.silence = {
           or "start the export where the sound starts, or move the material earlier",
         beat = ctx.beat(0),
         seconds = 0,
-        part = 0,
+        part = paw.master.id,
       })
     end
     local content = r.seconds - (r.tail or 0)
@@ -422,7 +422,7 @@ rules.silence = {
         fix = ctx.kind == "file" and "trim the end" or "shorten the last clip, or end the export earlier",
         beat = beat,
         seconds = r.sound_end,
-        part = 0,
+        part = paw.master.id,
       })
     end
   end,
@@ -444,7 +444,7 @@ rules.infrasonic = {
           ),
           fix = "it costs headroom and moves woofers; high-pass the bass, kick and pads around 25-30 Hz",
           beat = ctx.range.start,
-          part = ctx.range.part or 0,
+          part = ctx.range.part or paw.master.id,
         })
       end
     end
@@ -548,7 +548,7 @@ rules.no_sound = {
     end
     if any_solo then return end
     for _, peak in ipairs(ctx.result.parts or {}) do
-      if peak.id ~= 0 and peak.peak <= rule.floor then
+      if peak.id ~= paw.master.id and peak.peak <= rule.floor then
         local ok, t = pcall(api.part_get, peak.id)
         local playing = 0
         for _, c in ipairs(ok and api.clip_list(peak.id) or {}) do

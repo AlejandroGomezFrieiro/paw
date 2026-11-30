@@ -2,7 +2,7 @@
 -- could talk about, built from ids so that it survives edits.
 --
 --   paw://project
---   paw://part/12                        paw://part/0 is the master
+--   paw://part/12                        a part; the master is the part of `paw.master.id`
 --   paw://part/12/device/3               paw://part/12/device/3/param/cutoff
 --   paw://part/12/send/5                 the send to part 5
 --   paw://clip/7                          paw://clip/7/note/41 (the note's own id)
@@ -29,6 +29,7 @@ local events = require("paw.events")
 local render = require("paw.render")
 local kernel = require("paw.events.kernel")
 local util = require("paw.util")
+local songmaster = require("paw.songmaster")
 local registry = require("paw.registry")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
@@ -504,7 +505,7 @@ function M.children(uri: string): {string}
     for _, id in ipairs(api.part_list()) do
       out[#out + 1] = M.part(id)
     end
-    out[#out + 1] = M.part(0)
+    out[#out + 1] = M.part(songmaster.id())
     out[#out + 1] = M.tempo()
   elseif p.kind == "part" then
     local t = try(api.part_get, p.part)
@@ -639,7 +640,7 @@ local function plan(change: Change): Parts, string
       end
     elseif what == "insert" and not (change.insert.device or change.insert.clip) then
       return nil, change.uri .. ": a part takes a device or a clip"
-    elseif what == "delete" and p.part == 0 then
+    elseif what == "delete" and songmaster.is(p.part) then
       return nil, "the master part stays"
     end
   elseif p.kind == "device" then

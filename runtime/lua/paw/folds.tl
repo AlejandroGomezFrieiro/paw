@@ -32,6 +32,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local events = require("paw.events")
 local timegrid = require("paw.timegrid")
 local type axis = require("paw.axis")
@@ -453,7 +454,7 @@ end
 
 --- The closed block fold at a part and a beat in a window, or nil.
 local function closed_block_at(id: integer, beat: number, win?: Window): Fold
-  local f = id and id ~= 0 and block_at(id, beat, win)
+  local f = id and not songmaster.is(id) and block_at(id, beat, win)
   return f and f.closed and f or nil
 end
 
@@ -591,13 +592,13 @@ function M.at(id?: integer, win?: Window): Fold
       return s.fold
     end
     local part = paw.cursor.part_id()
-    local block = part and part ~= 0 and block_at(part, paw.cursor.beat, win)
+    local block = part and not songmaster.is(part) and block_at(part, paw.cursor.beat, win)
     if block then
       return block
     end
   end
   id = id or paw.cursor.part_id()
-  local list = (id and id ~= 0) and around(id, win) or {}
+  local list = (id and not songmaster.is(id)) and around(id, win) or {}
   for i = #list, 1, -1 do
     if list[i].closed then
       return list[i]
@@ -638,7 +639,7 @@ end
 --- row that stands for it.
 function M.reveal()
   local id = paw.cursor.part_id()
-  if not id or id == 0 or shown(id) then
+  if not id or songmaster.is(id) or shown(id) then
     return
   end
   for _, row in ipairs(paw.groups.rows()) do

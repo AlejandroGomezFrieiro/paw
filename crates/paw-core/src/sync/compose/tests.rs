@@ -249,3 +249,30 @@ fn each_song_of_the_corpus_composes_the_graph_of_its_snapshot() {
         insta::assert_snapshot!(format!("corpus_{song}"), graph_text(&graph));
     }
 }
+
+fn song_with_master_id(id: Id) -> Project {
+    let mut song = project(vec![part(1, "Bass"), part(2, "Lead")]);
+    Arc::make_mut(&mut song.master).ids_mut(&mut |field, old| {
+        if field.own && field.kind == crate::model::walk::IdKind::Part {
+            *old = id;
+        }
+    });
+    song
+}
+
+#[test]
+fn a_song_whose_master_has_another_id_is_valid_survives_a_file_and_composes_with_that_master_last() {
+    let song = song_with_master_id(900);
+    assert_eq!(song.master.id(), 900);
+    song.validate().unwrap();
+
+    let file = serde_json::to_value(&song).unwrap();
+    let again: Project = serde_json::from_value(file).unwrap();
+    assert_eq!(again.master.id(), 900, "the load keeps the id of the master");
+    again.validate().unwrap();
+
+    let graph = compose(&again, None);
+    assert_eq!(graph.master(), 900);
+    assert_eq!(graph.screen(), [1, 2, 900]);
+    assert!(graph.master_head().is_some(), "the master has a head that plays");
+}

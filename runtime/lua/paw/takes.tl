@@ -57,6 +57,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local command = require("paw.command")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
@@ -1036,7 +1037,7 @@ end
 --- lanes or fold them. False when the cursor is on neither.
 function M.fold_at_cursor(): boolean
   local part = paw.cursor.part_id()
-  if not part or part == 0 or paw.cursor.lane_id() then
+  if not part or songmaster.is(part) or paw.cursor.lane_id() then
     return false
   end
   if paw.cursor.take() then

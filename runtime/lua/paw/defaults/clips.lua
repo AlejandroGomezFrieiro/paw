@@ -196,7 +196,7 @@ command("import", function(ctx)
     end
     if paw.midifile.is_clip_file(path) then
       local part = cursor.part_id() and paw.part(cursor.part_id())
-      if not part or part.id == 0 then
+      if not part or part.master then
         part = paw.add_part({ name = (path:match("([^/]+)$") or path):gsub("%.[^.]+$", "") })
       end
       local ok, clip = pcall(paw.midifile.import_clip, path, part, cursor.beat)

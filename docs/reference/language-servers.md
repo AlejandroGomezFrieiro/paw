@@ -51,7 +51,7 @@ Each thing in the project has an address, which is a URI made from ids, and an a
 | Address | Thing |
 | --- | --- |
 | `paw://project` | the project |
-| `paw://part/12` | a part (`paw://part/0` is the master) |
+| `paw://part/12` | a part (the master has the id of `paw.master`) |
 | `paw://part/12/device/3` | a device |
 | `paw://part/12/device/3/param/cutoff` | a parameter |
 | `paw://part/12/send/5` | a send |

@@ -1,10 +1,10 @@
 ---
 id: TASK-465
 title: Lua and extensions find the song master by its role, not by id 0
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T04:07:00Z'
-updated_date: '2026-11-30T06:50:00Z'
+updated_date: '2026-11-30T07:09:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -41,4 +41,8 @@ Follow-up of TASK-312.3 (MX-3, ADR 0076). The kernel keeps the song master at id
 2026-11-30 review: send back: about 15 readers of id 0 as the master are left (grid motions to the master row, the frontend state and meters, mouse on the master strip, export notes, the send menu, mixdiag, step input, and guards in insert, folds, takes, devices, nest, transport); no test moves the master for them. The worker fixes each with a moved-master test, reruns wide tests with the master at another id, or puts the kernel refusal back if it cannot finish.
 
 2026-11-30 fix round in: every listed site and four more read the master by songmaster; the zeros left are not part ids; tests/master_role.lua has 10 tests (7 fail on the old runtime), one runs the arrange screen, the mixer and the frontend state with the master at id 0 and id 7. Orchestrator grep found no reader left. Merged in the scratch tree; merge checks run.
+
+On main in merge f04f427a01c (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (f04f427a01c); merge checks passed except the known Rust flake; master_role.lua passed through nextest. ADR 0076 and 08-concepts now say a song master can have any id. paw-gui (paused) still needs a check for id-0 readers when it restarts.
 <!-- SECTION:NOTES:END -->

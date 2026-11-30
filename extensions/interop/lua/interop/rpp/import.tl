@@ -968,17 +968,17 @@ end
 local function import_master(project: Node, ctx: Ctx)
   local mv = project:child("MASTER_VOLUME")
   if mv then
-    api.part_set(0, {volume = db(mv:argn(1))})
-    api.part_set(0, {pan = clamp(mv:argn(2) or 0, -1, 1)})
+    api.part_set(paw.master.id, {volume = db(mv:argn(1))})
+    api.part_set(paw.master.id, {pan = clamp(mv:argn(2) or 0, -1, 1)})
   end
   if ((project:getn("MASTERMUTESOLO") or 0) % 2) == 1 then
-    api.part_set(0, {mute = true})
+    api.part_set(paw.master.id, {mute = true})
   end
   local mfx = project:child("MASTERFXLIST")
   if mfx then
-    keep_placeholders(0, import_chain(mfx, 0, "Master", ctx, project:getn("MASTER_FX") == 0))
+    keep_placeholders(paw.master.id, import_chain(mfx, paw.master.id, "Master", ctx, project:getn("MASTER_FX") == 0))
   end
-  import_envelopes(project, 0, ctx, "Master")
+  import_envelopes(project, paw.master.id, ctx, "Master")
 end
 
 --- A part of the file as it became a part of paw.

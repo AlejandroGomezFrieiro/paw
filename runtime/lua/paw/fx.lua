@@ -1,6 +1,7 @@
 -- Working with devices the way one does all day: adding them by hand,
 -- presets, favourites, wet/dry, controller learn. `paw.fx`.
 local api = paw.api
+local songmaster = require("paw.songmaster")
 local M = {}
 
 paw.option.define("editor_on_add", true) -- a plugin added by hand opens its own window
@@ -519,7 +520,7 @@ end
 --- "effect" is for the other parts (a part with an instrument, the
 --- master, a part of audio).
 function M.preferred(part_id)
-  if not part_id or part_id == 0 then return "effect" end
+  if not part_id or songmaster.is(part_id) then return "effect" end
   local part = paw.part(part_id)
   if not part then return "effect" end
   local category = {}

@@ -11,6 +11,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local places_text = require("paw.views.arrange_part").places_text
@@ -430,7 +431,7 @@ heads.piece(
         at = at + (narrow and #pan + 1 or math.max(4, #pan + 1))
       end
       local out = ""
-      if t.output and t.output ~= 0 then
+      if t.output and not songmaster.is(t.output) then
         local ok, to = pcall(api.part_get, t.output)
         if ok then
           out = g.out .. " " .. to.name

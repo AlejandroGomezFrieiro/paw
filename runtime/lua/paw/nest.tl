@@ -21,6 +21,7 @@ local command = require("paw.command")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local util = require("paw.util")
+local songmaster = require("paw.songmaster")
 local registry = require("paw.registry")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
@@ -1305,7 +1306,7 @@ end
 --- cursor, else the row's block, else the group row of its stems.
 local function at_cursor(): integer, integer
   local id = paw.cursor.part_id()
-  if not id or id == 0 then
+  if not id or songmaster.is(id) then
     return nil, nil
   end
   local m = meta_of(id)
@@ -1456,7 +1457,7 @@ local function block_at_cursor(): types.Clip
     end
   end
   local id = paw.cursor.part_id()
-  local n = id and id ~= 0 and returned(id)
+  local n = id and not songmaster.is(id) and returned(id)
   return n and block_on(id, n) or nil
 end
 

@@ -12,6 +12,7 @@ local graph = require("paw.graph")
 local type types = require("paw.types")
 local music = require("paw.music")
 local util = require("paw.util")
+local songmaster = require("paw.songmaster")
 local options = require("paw.options")
 local events = require("paw.events")
 local kernel_events = require("paw.events.kernel")
@@ -656,6 +657,12 @@ local type Field = function(id: integer, key: string): Value
 --- How a field of an object is set.
 local type Set = function(id: integer, key: string, value: Value)
 
+--- The id of an object. The master of the song (`paw.master`) has none of
+--- its own: its id is the one that the open project gives it.
+local function identity(object: {string: integer}): integer
+  return rawget(object, "id") or songmaster.id()
+end
+
 -- `field(id, key)`, when given, reads one entry without the whole table.
 local function class<T>(cls: metatable<T>, name: string, get: Get, set: Set, field?: Field)
   local methods = cls as {string: Value}
@@ -665,19 +672,17 @@ local function class<T>(cls: metatable<T>, name: string, get: Get, set: Set, fie
     if method ~= nil then
       return method
     end
-    local id = rawget(self as {string: integer}, "id")
+    local id = identity(self as {string: integer})
     if field and type(key) == "string" then
       return field(id, key)
     end
     return get(id)[key]
   end
-  cls.__newindex = function(self: T, key: string, value: Value)
-    set(rawget(self as {string: integer}, "id"), key, value)
-  end
+  cls.__newindex = function(self: T, key: string, value: Value) set(identity(self as {string: integer}), key, value) end
   cls.__eq = function(a: T, b: T): boolean
-    return rawget(a as {string: integer}, "id") == rawget(b as {string: integer}, "id")
+    return identity(a as {string: integer}) == identity(b as {string: integer})
   end
-  cls.__tostring = function(self: T): string return name .. "(" .. rawget(self as {string: integer}, "id") .. ")" end
+  cls.__tostring = function(self: T): string return name .. "(" .. identity(self as {string: integer}) .. ")" end
 end
 
 local function wrap<T>(cls: metatable<T>, id: integer): T
@@ -1880,7 +1885,8 @@ function M.lane(id: integer): Lane
   return wrap(lane_mt, id)
 end
 
-M.master = wrap(part_mt, 0)
+--- The master part of the song.
+M.master = setmetatable({} as Part, part_mt)
 
 -- Fields set before the table has its metatable: the project's own setter
 -- takes only settings.

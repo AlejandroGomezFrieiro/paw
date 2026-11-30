@@ -13,6 +13,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local mouse_menus = require("paw.mouse_menus")
+local songmaster = require("paw.songmaster")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type CommandsModule = require("paw.commands")
@@ -235,7 +236,7 @@ end
 function M.send(part: integer): {Entry}
   local items: {Entry} = {}
   for i, t in ipairs(frontend().routing(part).targets) do
-    items[i] = {label = t.name, enabled = t.id ~= 0, run = function() act().add_send(part, t.id) end}
+    items[i] = {label = t.name, enabled = not songmaster.is(t.id), run = function() act().add_send(part, t.id) end}
   end
   return items
 end

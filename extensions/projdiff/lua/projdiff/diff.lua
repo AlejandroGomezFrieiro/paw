@@ -401,9 +401,10 @@ end
 -- Parts ---------------------------------------------------------------------
 
 --- `nest` is the subproject that holds the part, if any: its master
---- part is named as the song's master is.
-local function part_label(t, nest)
-  if t.id == 0 or (nest and nest.master == t.id) then return "master" end
+--- part is named as the song's master is. `song_master` is true for the
+--- master of the song, whatever its id.
+local function part_label(t, nest, song_master)
+  if song_master or (nest and nest.master == t.id) then return "master" end
   return string.format('part %d "%s"', t.id, t.name or "")
 end
 
@@ -423,11 +424,12 @@ local function send_node(p, part)
 end
 
 --- The changes of one part. `within` is the subproject that holds it, as
---- `{ nest, trail }`, or nil for a part of the song.
-local function part_node(a, b, within)
+--- `{ nest, trail }`, or nil for a part of the song. `song_master` is true
+--- for the master of the song.
+local function part_node(a, b, within, song_master)
   local t = b or a
   local address = "paw://part/" .. t.id
-  local label = part_label(t, within and within.nest)
+  local label = part_label(t, within and within.nest, song_master)
   local part = { address = address, trail = within and (within.trail .. " › " .. label) or label }
   if not a or not b then
     local head =
@@ -731,7 +733,7 @@ function M.diff(a, b)
   add(root, #project.children > 0 and project or nil)
   add(root, tempo_group(a, b))
   add(root, places_group(places_of(a), places_of(b)))
-  if a.master or b.master then add(root, part_node(a.master, b.master)) end
+  if a.master or b.master then add(root, part_node(a.master, b.master, nil, true)) end
   -- A part shows under the subproject that holds it now, or held it when
   -- it was removed.
   local in_nest, known = {}, {}
