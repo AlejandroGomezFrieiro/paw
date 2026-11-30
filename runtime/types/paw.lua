@@ -12746,11 +12746,13 @@ function paw.api.clip_get(id) end
 function paw.api.clip_glue(ids) end
 
 --- Land the result of a clip job that ended, as one edit: `state` is "done",
---- or "changed" or "gone" when its clips are not as they were.
+--- or "changed" or "gone" when what the result depends on is not as it
+--- was. The file of a glue that lands nowhere goes to `unused/`.
 ---@param job integer
 function paw.api.clip_job_apply(job) end
 
---- Stop a clip job: its result lands nowhere. Returns whether it ran.
+--- Stop a clip job, or drop the result of one that ended: nothing lands,
+--- and the file of a glue goes to `unused/`. Returns whether it was there.
 ---@param job integer
 function paw.api.clip_job_cancel(job) end
 

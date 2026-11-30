@@ -455,10 +455,11 @@ end
 
 --- What a job that landed says.
 local function landed_message(job: Job, landed: types.ClipJobApplied): string
+  local kept = landed.unused and ", and its file went to unused/" or ""
   if landed.state == "changed" then
-    return string.format("%s changed before the %s ended: nothing is changed", job.name, job.done_word)
+    return string.format("%s changed before the %s ended: nothing is changed%s", job.name, job.done_word, kept)
   elseif landed.state == "gone" then
-    return string.format("%s is gone: the %s is dropped", job.name, job.done_word)
+    return string.format("%s is gone: the %s is dropped%s", job.name, job.done_word, kept)
   elseif landed.gain then
     return string.format("%s: clip gain %+.1f dB", job.name, landed.gain)
   end

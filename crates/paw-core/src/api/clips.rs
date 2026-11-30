@@ -402,12 +402,14 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             to_lua(lua, &sh.session.borrow_mut().clip_glue(&ids).lua()?)
         }
         // Land the result of a clip job that ended, as one edit: `state` is "done",
-        // or "changed" or "gone" when its clips are not as they were.
+        // or "changed" or "gone" when what the result depends on is not as it
+        // was. The file of a glue that lands nowhere goes to `unused/`.
         // @return types.ClipJobApplied
         fn clip_job_apply(lua, sh, job => u64) {
             to_lua(lua, &sh.session.borrow_mut().clip_job_apply(job).lua()?)
         }
-        // Stop a clip job: its result lands nowhere. Returns whether it ran.
+        // Stop a clip job, or drop the result of one that ended: nothing lands,
+        // and the file of a glue goes to `unused/`. Returns whether it was there.
         // @return boolean
         fn clip_job_cancel(_, sh, job => u64) {
             Ok(sh.session.borrow_mut().clip_job_cancel(job))

@@ -5,14 +5,18 @@
 //!
 //! A job keeps the clips as they were when it was asked for. When its work
 //! ends, the session says `clip.job`, and the runtime lands the result
-//! ([`Session::clip_job_apply`]) as one undo step. A job whose clips
-//! changed, moved or went away while it ran lands nowhere. A project that
-//! opens stops each job of the project before. One clip has one job at a
-//! time: the same ask again stops the job, and another ask on its clips
-//! takes its place.
+//! ([`Session::clip_job_apply`]) as one undo step. A job lands nowhere when
+//! what its result depends on changed while it ran: the sound that a clip
+//! plays, where a glued clip is, or the tempo. A name does not count. A
+//! project that opens stops each job of the project before. One clip has
+//! one job that runs at a time: the same ask again stops the job, and
+//! another ask on its clips takes its place.
+//!
+//! The project never deletes a file: the file of a glue that lands nowhere
+//! goes to `unused/` beside the media folder.
 
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -21,6 +25,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use paw_engine::AudioData;
 use paw_engine::DiskStore;
 use serde::Serialize;
+use serde_json::Value;
 
 use super::files_watch::OwnFile;
 use super::{RenderOpts, Session};
@@ -29,6 +34,10 @@ use crate::doorbell::Woken;
 use crate::edits::AudioEdit;
 use crate::events::{ClipJobEnded, KernelEvent as E};
 use crate::model::{Clip, ClipContent, Id, Project};
+
+/// How many results of ended jobs wait to land at most: a caller that
+/// never lands its results does not keep each one.
+const ENDED_KEPT: usize = 64;
 
 /// What a job does with its clips.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -63,7 +72,7 @@ enum Made {
     Glued(OwnFile),
 }
 
-/// Where a job is.
+/// Where a job that runs is.
 enum Stage {
     /// A thread finds the loudest sample; `cancel` stops it.
     Measuring { cancel: Arc<AtomicBool> },
@@ -72,7 +81,6 @@ enum Stage {
     Waiting(Box<Glue>),
     /// The render of the session makes the file of a glue.
     Rendering { file: OwnFile },
-    Ended(Result<Made>),
 }
 
 /// A glue that waits to render: the clips alone on a bare part, how to
@@ -86,49 +94,80 @@ struct Glue {
 /// The loudest sample that the thread of a normalize found, by job.
 type PeakFound = (u64, Result<f32>);
 
-struct ClipJob {
+/// What a job was asked for, and the project as its result needs it.
+struct Request {
     id: u64,
     ask: Ask,
     part: Id,
     /// The clips as they were when the job was asked for, the named one
-    /// first. A clip of the project that is not the same `Arc` changed.
+    /// first.
     clips: Vec<Arc<Clip>>,
+    /// The clips of a glue in the order of the part.
+    order: Vec<Id>,
     /// The tempo map when the job was asked for (`Project::tempo_stamp`).
     tempo: u64,
-    stage: Stage,
 }
 
-impl ClipJob {
+impl Request {
     fn ids(&self) -> HashSet<Id> {
         self.clips.iter().map(|c| c.id).collect()
     }
 }
 
+struct ClipJob {
+    request: Request,
+    stage: Stage,
+}
+
+/// A job whose work ended, and what it made: it waits to land.
+struct Ended {
+    request: Request,
+    made: Result<Made>,
+}
+
 /// The jobs on audio clips of the session.
 pub(crate) struct ClipJobs {
     next: u64,
+    /// The jobs that run.
     jobs: Vec<ClipJob>,
+    /// The jobs that ended, oldest first, until they land.
+    ended: VecDeque<Ended>,
     /// The loudest samples that the threads found, by job.
     peaks: (Sender<PeakFound>, Receiver<PeakFound>),
-    /// Jobs that were stopped while their thread runs: in flight until it
-    /// ends.
+    /// Normalizes that were stopped while their thread runs: in flight
+    /// until it ends.
     stopping: HashSet<u64>,
+    /// Glues that were stopped while their render runs: their file goes to
+    /// `unused/` when it ends.
+    dropping: HashMap<u64, OwnFile>,
 }
 
 impl Default for ClipJobs {
     fn default() -> Self {
-        Self { next: 0, jobs: Vec::new(), peaks: channel(), stopping: HashSet::new() }
+        Self {
+            next: 0,
+            jobs: Vec::new(),
+            ended: VecDeque::new(),
+            peaks: channel(),
+            stopping: HashSet::new(),
+            dropping: HashMap::new(),
+        }
     }
 }
 
 impl ClipJobs {
     fn find(&mut self, id: u64) -> Option<&mut ClipJob> {
-        self.jobs.iter_mut().find(|job| job.id == id)
+        self.jobs.iter_mut().find(|job| job.request.id == id)
     }
 
     fn take(&mut self, id: u64) -> Option<ClipJob> {
-        let at = self.jobs.iter().position(|job| job.id == id)?;
+        let at = self.jobs.iter().position(|job| job.request.id == id)?;
         Some(self.jobs.remove(at))
+    }
+
+    fn take_ended(&mut self, id: u64) -> Option<Ended> {
+        let at = self.ended.iter().position(|e| e.request.id == id)?;
+        self.ended.remove(at)
     }
 }
 
@@ -148,7 +187,8 @@ pub(crate) struct ClipJobAsked {
 pub(crate) enum Landed {
     /// In the project, as one edit.
     Done,
-    /// Nowhere: a clip of the job changed or moved, or the tempo changed.
+    /// Nowhere: the sound of a clip of the job changed, a glued clip moved,
+    /// or the tempo changed.
     Changed,
     /// Nowhere: a clip of the job or its part is gone.
     Gone,
@@ -169,11 +209,14 @@ pub(crate) struct ClipJobApplied {
     pub file: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub glued: Option<usize>,
+    /// Where the file of a glue that landed nowhere went, in `unused/`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unused: Option<PathBuf>,
 }
 
 impl ClipJobApplied {
     fn nowhere(state: Landed, kind: ClipJobKind) -> Self {
-        Self { state, kind, gain: None, id: None, file: None, glued: None }
+        Self { state, kind, gain: None, id: None, file: None, glued: None, unused: None }
     }
 }
 
@@ -228,6 +271,30 @@ impl PeakInput {
     }
 }
 
+/// The file, the offset and the edit list of an audio clip.
+fn audio_source(clip: &Clip) -> Option<(&Path, f64, &[AudioEdit])> {
+    match &clip.content {
+        ClipContent::Audio { file, offset, edits, .. } => Some((file, *offset, edits)),
+        _ => None,
+    }
+}
+
+/// What a glue of `clip` plays: the clip without its name and its data of
+/// extensions.
+fn glue_sound(clip: &Clip) -> Option<Value> {
+    let mut value = serde_json::to_value(clip).ok()?;
+    if let Some(fields) = value.as_object_mut() {
+        fields.remove("name");
+        fields.remove("meta");
+    }
+    Some(value)
+}
+
+/// The ids of `picked` in the order of `clips`.
+fn in_order<'a>(clips: impl IntoIterator<Item = &'a Arc<Clip>>, picked: &HashSet<Id>) -> Vec<Id> {
+    clips.into_iter().map(|c| c.id).filter(|id| picked.contains(id)).collect()
+}
+
 impl Session {
     /// Start a job that brings the loudest sample an audio clip plays to
     /// `level` dB, by its gain. A level that is not a number at or below 0
@@ -243,10 +310,7 @@ impl Session {
         if !start {
             return Ok(asked);
         }
-        let edits = match &clip.content {
-            ClipContent::Audio { edits, .. } => edits.clone(),
-            _ => Vec::new(),
-        };
+        let edits = audio_source(&clip).map(|(_, _, edits)| edits.to_vec()).unwrap_or_default();
         let input = PeakInput {
             decoded: self.audio.loaded(&file),
             seconds: self.played_seconds(&clip, offset),
@@ -301,11 +365,16 @@ impl Session {
         Ok(asked)
     }
 
-    /// Stop the job that runs on any of `clips`. The same ask on the same
-    /// clips only stops it: the start says false.
+    /// Stop the job that runs on any of `clips`, and drop the results of
+    /// their jobs that ended. The same ask on the same clips as a job that
+    /// runs only stops it: the start says false.
     fn clip_job_ask(&mut self, ask: Ask, clips: &[Arc<Clip>]) -> (ClipJobAsked, bool) {
         let ids: HashSet<Id> = clips.iter().map(|c| c.id).collect();
-        let before = self.clip_jobs.jobs.iter().find(|job| !job.ids().is_disjoint(&ids)).map(|job| (job.id, job.ask == ask && job.ids() == ids));
+        let ended: Vec<u64> = self.clip_jobs.ended.iter().map(|e| &e.request).filter(|r| !r.ids().is_disjoint(&ids)).map(|r| r.id).collect();
+        for id in ended {
+            self.clip_job_cancel(id);
+        }
+        let before = self.clip_jobs.jobs.iter().map(|job| &job.request).find(|r| !r.ids().is_disjoint(&ids)).map(|r| (r.id, r.ask == ask && r.ids() == ids));
         let Some((stopped, same)) = before else {
             return (ClipJobAsked { job: Some(self.clip_jobs.next), stopped: None }, true);
         };
@@ -318,11 +387,21 @@ impl Session {
         let id = self.clip_jobs.next;
         self.clip_jobs.next += 1;
         let tempo = self.doc.project.tempo_stamp();
-        self.clip_jobs.jobs.push(ClipJob { id, ask, part, clips, tempo, stage });
+        let ids: HashSet<Id> = clips.iter().map(|c| c.id).collect();
+        let order = self.doc.project.part(part).map(|p| in_order(p.clips.iter(), &ids)).unwrap_or_default();
+        let request = Request { id, ask, part, clips, order, tempo };
+        self.clip_jobs.jobs.push(ClipJob { request, stage });
     }
 
-    /// Stop job `id`: its result lands nowhere. Gives whether it was there.
+    /// Stop job `id`, or drop its result when it ended: nothing lands, and
+    /// the file of a glue goes to `unused/`. Gives whether it was there.
     pub(crate) fn clip_job_cancel(&mut self, id: u64) -> bool {
+        if let Some(ended) = self.clip_jobs.take_ended(id) {
+            if let Ok(Made::Glued(file)) = ended.made {
+                self.clip_job_unused(file);
+            }
+            return true;
+        }
         let Some(job) = self.clip_jobs.take(id) else {
             return false;
         };
@@ -331,32 +410,82 @@ impl Session {
                 cancel.store(true, Relaxed);
                 self.clip_jobs.stopping.insert(id);
             }
-            Stage::Rendering { .. } => self.render_clip_job_cancel(id),
-            Stage::Waiting(_) | Stage::Ended(_) => {}
+            Stage::Rendering { file } => {
+                self.render_clip_job_cancel(id);
+                self.clip_jobs.dropping.insert(id, file);
+            }
+            Stage::Waiting(_) => {}
         }
         true
     }
 
-    /// Stop each job: another project opens.
+    /// Stop each job and drop each result: another project opens.
     pub(super) fn clip_jobs_forget(&mut self) {
-        let ids: Vec<u64> = self.clip_jobs.jobs.iter().map(|job| job.id).collect();
+        let jobs = self.clip_jobs.jobs.iter().map(|job| job.request.id);
+        let ids: Vec<u64> = jobs.chain(self.clip_jobs.ended.iter().map(|e| e.request.id)).collect();
         for id in ids {
             self.clip_job_cancel(id);
         }
     }
 
-    /// The render of the glue of job `id` ended.
+    /// Move the file of a glue that lands nowhere to `unused/` beside its
+    /// folder, at the same path. Gives where it went; a file that the
+    /// render did not write goes nowhere.
+    fn clip_job_unused(&mut self, file: OwnFile) -> Option<PathBuf> {
+        let path = file.path();
+        if !path.is_file() {
+            return None;
+        }
+        let folder = path.parent()?;
+        let root = folder.parent()?;
+        let rel = Path::new(folder.file_name()?).join(path.file_name()?);
+        let to = root.join(super::folder::unused_place(root, &rel));
+        let moved = to
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| self.files_watch.own.rename(path, &to));
+        match moved {
+            Ok(()) => Some(to),
+            Err(err) => {
+                self.doc.warnings.push(format!("could not move {} to unused/: {err}", path.display()));
+                None
+            }
+        }
+    }
+
+    /// The work of job `id` ended: it waits to land, and the session says
+    /// so. The oldest result past [`ENDED_KEPT`] is dropped.
+    fn clip_job_ended(&mut self, request: Request, made: Result<Made>) {
+        let (job, kind) = (request.id, request.ask.kind());
+        self.clip_jobs.ended.push_back(Ended { request, made });
+        if self.clip_jobs.ended.len() > ENDED_KEPT
+            && let Some(oldest) = self.clip_jobs.ended.front().map(|e| e.request.id)
+        {
+            self.clip_job_cancel(oldest);
+        }
+        self.doc.emit(E::ClipJobEnded(ClipJobEnded { job, kind }));
+    }
+
+    /// The render of the glue of job `id` ended. The file of a glue that
+    /// was stopped, or whose render failed, goes to `unused/`.
     pub(super) fn clip_job_rendered(&mut self, id: u64, result: Result<()>) {
-        let Some(job) = self.clip_jobs.find(id) else {
+        if let Some(file) = self.clip_jobs.dropping.remove(&id) {
+            self.clip_job_unused(file);
+            return;
+        }
+        let Some(job) = self.clip_jobs.take(id) else {
             return;
         };
-        let stage = std::mem::replace(&mut job.stage, Stage::Ended(Err(anyhow!("the glue ended twice"))));
-        job.stage = match (stage, result) {
-            (Stage::Rendering { file }, Ok(())) => Stage::Ended(Ok(Made::Glued(file))),
-            (_, Err(err)) => Stage::Ended(Err(err)),
-            (_, Ok(())) => Stage::Ended(Err(anyhow!("the glue was not rendered"))),
+        let made = match (job.stage, result) {
+            (Stage::Rendering { file }, Ok(())) => Ok(Made::Glued(file)),
+            (Stage::Rendering { file }, Err(err)) => {
+                self.clip_job_unused(file);
+                Err(err)
+            }
+            (_, Err(err)) => Err(err),
+            (_, Ok(())) => Err(anyhow!("the glue was not rendered")),
         };
-        self.doc.emit(E::ClipJobEnded(ClipJobEnded { job: id, kind: job.ask.kind() }));
+        self.clip_job_ended(job.request, made);
     }
 
     /// Start the render of the first glue that waits, when the render of
@@ -379,20 +508,16 @@ impl Session {
         if !ready {
             return;
         }
-        let job = &mut self.clip_jobs.jobs[at];
-        let id = job.id;
-        let Stage::Waiting(glue) = std::mem::replace(&mut job.stage, Stage::Ended(Err(anyhow!("the glue did not start")))) else {
+        let job = self.clip_jobs.jobs.remove(at);
+        let Stage::Waiting(glue) = job.stage else {
             return;
         };
+        let id = job.request.id;
         let Glue { project, opts, file } = *glue;
         let path = file.path().to_path_buf();
+        self.clip_jobs.jobs.insert(at, ClipJob { request: job.request, stage: Stage::Rendering { file } });
         match self.render_snapshot(project, &path, &opts) {
-            Ok(()) => {
-                self.render_for_clip_job(id);
-                if let Some(job) = self.clip_jobs.find(id) {
-                    job.stage = Stage::Rendering { file };
-                }
-            }
+            Ok(()) => self.render_for_clip_job(id),
             Err(err) => self.clip_job_rendered(id, Err(err)),
         }
     }
@@ -406,55 +531,55 @@ impl Session {
             if self.clip_jobs.stopping.remove(&id) {
                 continue;
             }
-            if let Some(job) = self.clip_jobs.find(id) {
-                job.stage = Stage::Ended(peak.map(Made::Peak));
-                let kind = job.ask.kind();
-                self.doc.emit(E::ClipJobEnded(ClipJobEnded { job: id, kind }));
+            if let Some(job) = self.clip_jobs.take(id) {
+                self.clip_job_ended(job.request, peak.map(Made::Peak));
             }
         }
         self.start_waiting_glue();
         news
     }
 
-    /// What the jobs leave for the loop: each one that has not ended, and
-    /// each thread of a stopped job, is in flight.
+    /// What the jobs leave for the loop: each job that runs, each thread of
+    /// a stopped normalize and each render of a stopped glue is in flight.
     pub(super) fn clip_jobs_agenda(&self) -> Agenda {
         let jobs = &self.clip_jobs;
-        let running = jobs.jobs.iter().filter(|job| !matches!(job.stage, Stage::Ended(_))).count() + jobs.stopping.len();
+        let running = jobs.jobs.len() + jobs.stopping.len() + jobs.dropping.len();
         Agenda { in_flight: u32::try_from(running).unwrap_or(u32::MAX), ..Agenda::default() }
     }
 
     /// Land the result of job `id`, which ended, as one edit: the gain of a
     /// normalized clip, or the clip of a glue in place of the clips that it
-    /// joins. A job whose clips changed or went away lands nowhere.
+    /// joins. A job lands nowhere when what its result depends on changed.
     ///
     /// # Errors
     ///
     /// A job that is not there or has not ended, or why its work failed.
     pub(crate) fn clip_job_apply(&mut self, id: u64) -> Result<ClipJobApplied> {
-        if self.clip_jobs.find(id).is_some_and(|job| !matches!(job.stage, Stage::Ended(_))) {
+        if self.clip_jobs.find(id).is_some() {
             bail!("clip job {id} has not ended");
         }
-        let job = self.clip_jobs.take(id).with_context(|| format!("no clip job {id}"))?;
-        let kind = job.ask.kind();
-        let Stage::Ended(made) = job.stage else {
-            bail!("clip job {id} has not ended");
-        };
+        let Ended { request, made } = self.clip_jobs.take_ended(id).with_context(|| format!("no clip job {id}"))?;
+        let kind = request.ask.kind();
         let made = made?;
-        if let Some(state) = self.clip_job_stale(&job.clips, job.part, job.tempo) {
-            return Ok(ClipJobApplied::nowhere(state, kind));
+        if let Some(state) = self.clip_job_stale(&request) {
+            let unused = match made {
+                Made::Glued(file) => self.clip_job_unused(file),
+                Made::Peak(_) => None,
+            };
+            return Ok(ClipJobApplied { unused, ..ClipJobApplied::nowhere(state, kind) });
         }
-        match (job.ask, made) {
+        match (request.ask, made) {
             (Ask::Normalize { level }, Made::Peak(peak)) => {
-                let gain = self.normalize_land(job.clips[0].id, level, peak)?;
+                let gain = self.normalize_land(request.clips[0].id, level, peak)?;
                 Ok(ClipJobApplied { gain: Some(gain), ..ClipJobApplied::nowhere(Landed::Done, kind) })
             }
             (Ask::Glue, Made::Glued(file)) => {
-                let clip = self.glue_land(job.part, &job.clips, file.path())?;
+                let now: Vec<Arc<Clip>> = request.clips.iter().filter_map(|c| self.doc.project.clip(c.id).cloned()).collect();
+                let clip = self.glue_land(request.part, &now, file.path())?;
                 Ok(ClipJobApplied {
                     id: Some(clip),
                     file: Some(file.path().to_path_buf()),
-                    glued: Some(job.clips.len()),
+                    glued: Some(now.len()),
                     ..ClipJobApplied::nowhere(Landed::Done, kind)
                 })
             }
@@ -462,23 +587,47 @@ impl Session {
         }
     }
 
-    /// Why the clips of a job are not as they were: one is gone, or it
-    /// changed or moved, or the tempo changed.
-    fn clip_job_stale(&self, clips: &[Arc<Clip>], part: Id, tempo: u64) -> Option<Landed> {
+    /// Why the result of a job does not fit the project now: a clip is
+    /// gone, or it left its part, or the tempo changed, or what the result
+    /// depends on changed. A normalize depends on the file, the offset and
+    /// the edit list of its clip, and on the seconds of the file that it
+    /// plays. A glue depends on all that its clips play and where they
+    /// are, in their order. A name depends on nothing.
+    fn clip_job_stale(&self, request: &Request) -> Option<Landed> {
         let project = &self.doc.project;
-        for clip in clips {
-            let Some((now_on, _)) = project.find_clip(clip.id) else {
+        let mut now = Vec::with_capacity(request.clips.len());
+        for clip in &request.clips {
+            let Some((on, _)) = project.find_clip(clip.id) else {
                 return Some(Landed::Gone);
             };
-            let same = now_on == part && project.clip(clip.id).is_some_and(|now| Arc::ptr_eq(now, clip));
-            if !same {
+            let Some(clip_now) = project.clip(clip.id) else {
+                return Some(Landed::Gone);
+            };
+            if on != request.part {
                 return Some(Landed::Changed);
             }
+            now.push((clip, clip_now));
         }
-        (project.tempo_stamp() != tempo).then_some(Landed::Changed)
+        if project.tempo_stamp() != request.tempo {
+            return Some(Landed::Changed);
+        }
+        let same = |(then, now): &(&Arc<Clip>, &Arc<Clip>)| {
+            Arc::ptr_eq(then, now)
+                || match request.ask {
+                    Ask::Normalize { .. } => {
+                        let seconds = |clip: &Clip| audio_source(clip).map(|(_, offset, _)| self.played_seconds(clip, offset));
+                        audio_source(then) == audio_source(now) && seconds(then) == seconds(now)
+                    }
+                    Ask::Glue => glue_sound(then) == glue_sound(now),
+                }
+        };
+        if !now.iter().all(same) {
+            return Some(Landed::Changed);
+        }
+        let order = project.part(request.part).map(|p| in_order(p.clips.iter(), &request.ids()));
+        (request.ask == Ask::Glue && order.as_ref() != Some(&request.order)).then_some(Landed::Changed)
     }
 }
-
 #[cfg(test)]
 mod tests {
     use paw_engine::Registry;
@@ -486,21 +635,24 @@ mod tests {
 
     use super::*;
     use crate::doorbell::Waiter;
+    use crate::model::Factor;
     use crate::session::document::{ClipOpts, PartOpts};
 
-    /// A session on the null backend whose workers ring `waiter`, and that
-    /// decodes apart each sound file, however short: the kernel thread
-    /// decodes none.
-    fn session(waiter: &Waiter) -> Session {
+    /// A session on the null backend whose workers ring `waiter`, whose
+    /// project is in `dir` (its media in `dir/media`), and that decodes
+    /// apart each sound file, however short: the kernel thread decodes
+    /// none.
+    fn session(waiter: &Waiter, dir: &Path) -> Session {
         let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
         let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
         session.set_doorbell(waiter.doorbell().clone());
         session.audio.decode_apart_past(0.0);
+        session.path = Some(dir.join("song"));
         session
     }
 
     /// A second of a tone at half of full scale (-6.02 dB).
-    fn tone(dir: &std::path::Path, name: &str) -> PathBuf {
+    fn tone(dir: &Path, name: &str) -> PathBuf {
         let wav = dir.join(name);
         let mut w = paw_engine::wav::Writer::create(&wav, 48_000, paw_engine::wav::WavFormat::Int16).unwrap();
         for _ in 0..48_000 {
@@ -511,7 +663,7 @@ mod tests {
     }
 
     /// Clips of `files` one after another on a new part, as one undo step.
-    fn clips_of(session: &mut Session, files: &[&std::path::Path]) -> Vec<Id> {
+    fn clips_of(session: &mut Session, files: &[&Path]) -> Vec<Id> {
         let part = session.doc.part_add(PartOpts::default()).unwrap();
         let mut ids = Vec::new();
         let mut start = 0.0;
@@ -525,17 +677,31 @@ mod tests {
         ids
     }
 
-    /// Turn the upkeep until no clip job is in flight, waiting for a ring
-    /// between turns.
-    fn until_ended(session: &mut Session, waiter: &Waiter) {
+    /// Turn the upkeep until `done`. Between turns the clock moves to the
+    /// next due time of the session, as the loop wakes then, or else the
+    /// test waits for a ring.
+    fn until(session: &mut Session, waiter: &Waiter, done: impl Fn(&Session) -> bool) {
         loop {
             session.idle();
-            if session.clip_jobs_agenda().in_flight == 0 {
+            if done(session) {
                 return;
             }
-            waiter.wait(None).unwrap();
-            waiter.doorbell().take();
+            match session.agenda(session.now).next_due {
+                Some(due) => session.set_now(due.max(session.now)),
+                None => {
+                    waiter.wait(None).unwrap();
+                    waiter.doorbell().take();
+                }
+            }
         }
+    }
+
+    fn until_ended(session: &mut Session, waiter: &Waiter) {
+        until(session, waiter, |s| s.clip_jobs_agenda().in_flight == 0);
+    }
+
+    fn until_rendering(session: &mut Session, waiter: &Waiter) {
+        until(session, waiter, Session::rendering);
     }
 
     fn gain_of(session: &Session, id: Id) -> f64 {
@@ -545,11 +711,35 @@ mod tests {
         }
     }
 
+    fn edit(session: &mut Session, id: Id, change: impl FnOnce(&mut Clip)) {
+        session
+            .doc
+            .edit(|p| {
+                change(p.clip_mut(id).unwrap());
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    /// The files in `dir`, by name, none when it is not there.
+    fn files_in(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .map(|list| list.filter_map(|e| Some(e.ok()?.file_name().to_string_lossy().into_owned())).collect())
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    fn peak_of(file: &Path) -> f32 {
+        let data = AudioData::load(file).unwrap();
+        data.channels.iter().flatten().fold(0f32, |m, s| m.max(s.abs()))
+    }
+
     #[test]
     fn a_normalize_returns_before_its_work_and_lands_its_gain_with_no_decode_on_the_kernel_thread() {
         let dir = tempfile::tempdir().unwrap();
         let waiter = Waiter::new().unwrap();
-        let mut session = session(&waiter);
+        let mut session = session(&waiter, dir.path());
         let id = clips_of(&mut session, &[&tone(dir.path(), "vox.wav")])[0];
 
         let asked = session.clip_normalize(id, -12.0).unwrap();
@@ -567,41 +757,66 @@ mod tests {
     }
 
     #[test]
-    fn a_job_whose_clip_changed_or_went_away_lands_nowhere_and_a_new_project_stops_it() {
+    fn a_job_lands_nowhere_when_what_its_result_depends_on_changed_and_a_dropped_glue_file_goes_to_unused() {
         type Race = fn(&mut Session, Id);
-        let rows: [(&str, Race, Option<Landed>); 4] = [
-            ("the clip is renamed", |s, id| {
-                s.doc.edit(|p| {
-                    p.clip_mut(id).unwrap().name = "other".into();
-                    Ok(())
-                })
-                .unwrap();
-            }, Some(Landed::Changed)),
-            ("the clip moves", |s, id| {
-                s.doc.edit(|p| {
-                    p.clip_mut(id).unwrap().start = 8.0;
-                    Ok(())
-                })
-                .unwrap();
-            }, Some(Landed::Changed)),
-            ("the clip is deleted", |s, id| s.doc.clip_remove(id).unwrap(), Some(Landed::Gone)),
-            ("another project opens", |s, _| s.project_new(), None),
+        let rows: [(&str, Race, Option<Landed>, Option<Landed>); 8] = [
+            ("the clip is renamed", |s, id| edit(s, id, |c| c.name = "other".into()), Some(Landed::Done), Some(Landed::Done)),
+            ("the clip moves", |s, id| edit(s, id, |c| c.start += 8.0), Some(Landed::Done), Some(Landed::Changed)),
+            ("the clip gain changes", |s, id| edit(s, id, |c| {
+                if let ClipContent::Audio { gain, .. } = &mut c.content {
+                    *gain = -3.0;
+                }
+            }), Some(Landed::Done), Some(Landed::Changed)),
+            ("the clip is trimmed", |s, id| edit(s, id, |c| c.length /= 2.0), Some(Landed::Changed), Some(Landed::Changed)),
+            ("an edit is added", |s, id| {
+                s.clip_edit_add(id, AudioEdit::Reverse).unwrap();
+            }, Some(Landed::Changed), Some(Landed::Changed)),
+            ("the tempo changes", |s, _| s.doc.tempo_set(0.0, 90.0, None).unwrap(), Some(Landed::Changed), Some(Landed::Changed)),
+            ("the clip is deleted", |s, id| s.doc.clip_remove(id).unwrap(), Some(Landed::Gone), Some(Landed::Gone)),
+            ("another project opens", |s, _| s.project_new(), None, None),
         ];
         let dir = tempfile::tempdir().unwrap();
-        let file = tone(dir.path(), "vox.wav");
-        for (race, during, landed) in rows {
-            let waiter = Waiter::new().unwrap();
-            let mut session = session(&waiter);
-            let id = clips_of(&mut session, &[&file])[0];
-            let job = session.clip_normalize(id, -12.0).unwrap().job.unwrap();
-            during(&mut session, id);
-            until_ended(&mut session, &waiter);
-            match landed {
-                Some(state) => assert_eq!(session.clip_job_apply(job).unwrap().state, state, "{race}"),
-                None => assert!(session.clip_job_apply(job).is_err(), "{race}: the job is gone with its project"),
-            }
-            if let Some(clip) = session.doc.project.clip(id) {
-                assert!(gain_of(&session, clip.id).abs() < 1e-9, "{race}: no gain lands");
+        let (a, b) = (tone(dir.path(), "a.wav"), tone(dir.path(), "b.wav"));
+        for (race, during, normalized, glued) in rows {
+            for (kind, landed) in [(ClipJobKind::Normalize, normalized), (ClipJobKind::Glue, glued)] {
+                let song = tempfile::tempdir().unwrap();
+                let waiter = Waiter::new().unwrap();
+                let mut session = session(&waiter, song.path());
+                let ids = clips_of(&mut session, &[&a, &b]);
+                let job = match kind {
+                    ClipJobKind::Normalize => session.clip_normalize(ids[0], -12.0),
+                    ClipJobKind::Glue => session.clip_glue(&ids[..1]),
+                }
+                .unwrap()
+                .job
+                .unwrap();
+                during(&mut session, ids[0]);
+                until_ended(&mut session, &waiter);
+                let what = format!("{race}, {kind:?}");
+                let Some(state) = landed else {
+                    assert!(session.clip_job_apply(job).is_err(), "{what}: the job is gone with its project");
+                    assert!(files_in(&song.path().join("media")).is_empty(), "{what}: no file of the glue is left in media/");
+                    continue;
+                };
+                let applied = session.clip_job_apply(job).unwrap();
+                assert_eq!(applied.state, state, "{what}");
+                let unused = files_in(&song.path().join("unused/media"));
+                match (kind, state) {
+                    (ClipJobKind::Glue, Landed::Done) => assert!(unused.is_empty(), "{what}: the glued file is used"),
+                    (ClipJobKind::Glue, _) => {
+                        assert_eq!(applied.unused.as_deref().map(Path::exists), Some(true), "{what}: {applied:?}");
+                        assert_eq!(unused.len(), 1, "{what}: the file of the glue is in unused/");
+                        assert!(files_in(&song.path().join("media")).is_empty(), "{what}: and not in media/");
+                    }
+                    (ClipJobKind::Normalize, Landed::Done) => {
+                        assert!((gain_of(&session, ids[0]) - (-12.0 + 6.0206)).abs() < 1e-3, "{what}: the gain lands");
+                    }
+                    (ClipJobKind::Normalize, _) => {
+                        if session.doc.project.clip(ids[0]).is_some() {
+                            assert!(gain_of(&session, ids[0]).abs() < 1e-9 || race == "the clip gain changes", "{what}: no gain lands");
+                        }
+                    }
+                }
             }
         }
     }
@@ -610,7 +825,7 @@ mod tests {
     fn the_same_ask_again_stops_the_job_and_another_ask_on_its_clip_takes_its_place() {
         let dir = tempfile::tempdir().unwrap();
         let waiter = Waiter::new().unwrap();
-        let mut session = session(&waiter);
+        let mut session = session(&waiter, dir.path());
         let id = clips_of(&mut session, &[&tone(dir.path(), "vox.wav")])[0];
         let first = session.clip_normalize(id, -12.0).unwrap().job.unwrap();
 
@@ -629,10 +844,33 @@ mod tests {
     }
 
     #[test]
+    fn a_job_that_ended_and_did_not_land_does_not_stop_the_same_ask_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let waiter = Waiter::new().unwrap();
+        let mut session = session(&waiter, dir.path());
+        let ids = clips_of(&mut session, &[&tone(dir.path(), "a.wav"), &tone(dir.path(), "b.wav")]);
+        for kind in [ClipJobKind::Normalize, ClipJobKind::Glue] {
+            let ask = |s: &mut Session| match kind {
+                ClipJobKind::Normalize => s.clip_normalize(ids[0], -12.0).unwrap(),
+                ClipJobKind::Glue => s.clip_glue(&ids[..1]).unwrap(),
+            };
+            let first = ask(&mut session).job.unwrap();
+            until_ended(&mut session, &waiter);
+            let again = ask(&mut session);
+            assert_eq!(again.stopped, None, "{kind:?}: no job ran");
+            assert!(again.job.is_some(), "{kind:?}: the same ask starts a job");
+            assert!(session.clip_job_apply(first).is_err(), "{kind:?}: the result before is dropped");
+            assert!(session.clip_job_cancel(again.job.unwrap()));
+            until_ended(&mut session, &waiter);
+        }
+        assert_eq!(files_in(&dir.path().join("unused/media")).len(), 1, "the file of the glue that ended and did not land is in unused/");
+    }
+
+    #[test]
     fn a_glue_of_long_files_returns_before_its_render_and_the_kernel_thread_decodes_none() {
         let dir = tempfile::tempdir().unwrap();
         let waiter = Waiter::new().unwrap();
-        let mut session = session(&waiter);
+        let mut session = session(&waiter, dir.path());
         let (a, b) = (tone(dir.path(), "a.wav"), tone(dir.path(), "b.wav"));
         let ids = clips_of(&mut session, &[&a, &b]);
         let before = session.doc.project.clone();
@@ -648,5 +886,67 @@ mod tests {
         assert_eq!(part.clips.iter().map(|c| c.id).collect::<Vec<_>>(), [landed.id.unwrap()], "one clip in place of the two");
         assert_eq!(session.audio.on_kernel.decodes, 0, "the kernel thread decoded nothing");
         assert!(landed.file.unwrap().exists(), "the glued file is written");
+    }
+
+    #[test]
+    fn a_normalize_and_a_glue_play_the_edit_list_of_their_clips() {
+        let dir = tempfile::tempdir().unwrap();
+        let waiter = Waiter::new().unwrap();
+        let mut session = session(&waiter, dir.path());
+        let (a, b) = (tone(dir.path(), "a.wav"), tone(dir.path(), "b.wav"));
+        let plain = clips_of(&mut session, &[&a, &b]);
+        let edited = clips_of(&mut session, &[&a, &b]);
+        for id in &edited {
+            session.clip_edit_add(*id, AudioEdit::Gain { from: 0.0, to: 1.0, db: 6.0206 }).unwrap();
+        }
+
+        let job = session.clip_normalize(edited[0], -12.0).unwrap().job.unwrap();
+        until_ended(&mut session, &waiter);
+        session.clip_job_apply(job).unwrap();
+        assert!((gain_of(&session, edited[0]) - -12.0).abs() < 1e-3, "the edit doubles the loudest sample: {}", gain_of(&session, edited[0]));
+
+        let mut glued = Vec::new();
+        for ids in [&plain, &edited] {
+            let job = session.clip_glue(&ids[1..2]).unwrap().job.unwrap();
+            until_ended(&mut session, &waiter);
+            glued.push(session.clip_job_apply(job).unwrap().file.unwrap());
+        }
+        let ratio = peak_of(&glued[1]) / peak_of(&glued[0]);
+        assert!((ratio - 2.0).abs() < 1e-2, "the glue of the edited clips is twice as loud: {ratio}");
+    }
+
+    #[test]
+    fn a_glue_waits_behind_the_bake_of_a_stretched_clip_and_a_stop_while_it_waits_or_renders_lands_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (tone(dir.path(), "a.wav"), tone(dir.path(), "b.wav"));
+        for stop in [None, Some("waits"), Some("renders")] {
+            let song = tempfile::tempdir().unwrap();
+            let waiter = Waiter::new().unwrap();
+            let mut session = session(&waiter, song.path());
+            let ids = clips_of(&mut session, &[&a, &b]);
+            edit(&mut session, ids[1], |c| c.stretch = Factor(2.0));
+            let job = session.clip_glue(&ids[..1]).unwrap().job.unwrap();
+            assert!(!session.rendering(), "{stop:?}: the glue waits for the stretched sound");
+            match stop {
+                Some("waits") => assert!(session.clip_job_cancel(job)),
+                Some(_) => {
+                    until_rendering(&mut session, &waiter);
+                    assert!(session.clip_job_cancel(job));
+                }
+                None => {}
+            }
+            until_ended(&mut session, &waiter);
+            match stop {
+                None => {
+                    assert_eq!(session.clip_job_apply(job).unwrap().state, Landed::Done, "the glue ends with no due time");
+                    assert_eq!(session.doc.project.parts[0].clips.len(), 1);
+                }
+                Some(_) => {
+                    assert!(session.clip_job_apply(job).is_err(), "{stop:?}: nothing to land");
+                    assert_eq!(session.doc.project.parts[0].clips.len(), 2, "{stop:?}: the clips stay");
+                    assert!(files_in(&song.path().join("media")).is_empty(), "{stop:?}: no file of the glue in media/");
+                }
+            }
+        }
     }
 }

@@ -2202,7 +2202,8 @@ local record types
 
   --- What `clip_job_apply` gives: where the result landed, and for a
   --- normalize the new gain in dB, for a glue the new clip, its file and how
-  --- many clips it joined.
+  --- many clips it joined, and where the file of a glue that landed nowhere
+  --- went, in `unused/`.
   record ClipJobApplied
     state: ClipJobLanded
     kind: ClipJobKind
@@ -2210,6 +2211,7 @@ local record types
     id: integer
     file: string
     glued: integer
+    unused: string
   end
 
   --- A MIDI 2.0 clip file (`clipfile`): `length` in beats; `skipped` says

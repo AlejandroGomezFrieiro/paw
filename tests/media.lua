@@ -679,25 +679,75 @@ test(
   end
 )
 
-test("a normalize lands nowhere when it is stopped, or when its clip changes or goes, and says so", function()
-  local rows = {
-    { "the same key again", function() T.keys(":clip.normalize -12<CR>") end, "stopped normalizing Vox-a" },
-    { "Esc", function() T.keys("<Esc>") end, "stopped normalizing Vox-a" },
-    { "a move", function(clip) clip.start = 8 end, "Vox-a changed before the normalize ended: nothing is changed" },
-    { "a delete", function(clip) clip:remove() end, "Vox-a is gone: the normalize is dropped" },
-  }
-  for _, row in ipairs(rows) do
-    local what, during, said = row[1], row[2], row[3]
-    local _, a = two_clips()
-    a.name = "Vox-a"
-    paw.flush()
-    T.keys(":clip.normalize -12<CR>")
-    during(a)
-    paw.flush()
-    T.settle()
-    eq(paw.ui.message.text, said, what)
-    if a:exists() then eq(a.gain, 0, what .. ": no gain lands") end
+test(
+  "a normalize or a glue lands nowhere when it is stopped, or when what it depends on changes, and says so",
+  function()
+    local rows = {
+      {
+        "normalize",
+        "the same key again",
+        function() T.keys(":clip.normalize -12<CR>") end,
+        "stopped normalizing Vox-a",
+      },
+      { "normalize", "Esc", function() T.keys("<Esc>") end, "stopped normalizing Vox-a" },
+      {
+        "normalize",
+        "a trim",
+        function(clip) clip.length = 1 end,
+        "Vox-a changed before the normalize ended: nothing is changed",
+      },
+      { "normalize", "a delete", function(clip) clip:remove() end, "Vox-a is gone: the normalize is dropped" },
+      { "glue", "the same key again", function() T.keys(":clip.glue<CR>") end, "stopped gluing Vox-a" },
+      { "glue", "Esc", function() T.keys("<Esc>") end, "stopped gluing Vox-a" },
+      {
+        "glue",
+        "a gain change",
+        function(clip) clip.gain = -3 end,
+        "Vox-a changed before the glue ended: nothing is changed, and its file went to unused/",
+      },
+      {
+        "glue",
+        "a delete",
+        function(clip) clip:remove() end,
+        "Vox-a is gone: the glue is dropped, and its file went to unused/",
+      },
+    }
+    for _, row in ipairs(rows) do
+      local command, what, during, said = row[1], row[2], row[3], row[4]
+      local t, a = two_clips()
+      a.name = "Vox-a"
+      paw.flush()
+      T.keys(":clip." .. command .. (command == "normalize" and " -12" or "") .. "<CR>")
+      during(a)
+      paw.flush()
+      T.settle()
+      eq(paw.ui.message.text, said, command .. ", " .. what)
+      eq(#t:clips(), a:exists() and 2 or 1, command .. ", " .. what .. ": no glue lands")
+      if a:exists() and command == "normalize" then eq(a.gain, 0, what .. ": no gain lands") end
+    end
   end
+)
+
+test("a rename while a normalize runs keeps it", function()
+  local _, a = two_clips()
+  T.keys(":clip.normalize -12<CR>")
+  a.name = "Lead"
+  paw.flush()
+  T.settle()
+  T.near(a.gain, -5.9794, 1e-3, "the gain lands")
+end)
+
+test("a script that starts a job through paw.api and lands nothing can start the same job again", function()
+  local _, a = two_clips()
+  local first = api.clip_normalize(a.id, -12)
+  T.settle()
+  local again = api.clip_normalize(a.id, -12)
+  eq(again.stopped, nil, "the job that ended is not stopped")
+  eq(again.job ~= nil and again.job ~= first.job, true, "a new job starts")
+  T.fails(function() api.clip_job_apply(first.job) end, "no clip job", "the result before is dropped")
+  T.settle()
+  eq(api.clip_job_apply(again.job).state, "done", "the new job lands")
+  T.near(a.gain, -5.9794, 1e-3, "its gain")
 end)
 
 --- Thirty seconds at a level of one half: long enough to be decoded apart

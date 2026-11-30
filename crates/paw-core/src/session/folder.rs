@@ -951,7 +951,7 @@ fn sync_dirs(dirs: &BTreeSet<PathBuf>) {
 }
 
 /// A place in `unused/` for `rel` that nothing has yet.
-fn unused_place(dir: &Path, rel: &Path) -> PathBuf {
+pub(super) fn unused_place(dir: &Path, rel: &Path) -> PathBuf {
     let base = Path::new("unused").join(rel);
     let mut place = base.clone();
     let mut n = 2;
