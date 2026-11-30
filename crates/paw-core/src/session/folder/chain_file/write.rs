@@ -326,7 +326,9 @@ impl<'a> Devices<'a> {
             kind: device.kind.clone(),
             id: Some(device.id.to_string()),
             name: device.name.clone(),
+            link: None,
             fields,
+            keeps: None,
             body: Body::default(),
             trivia: Default::default(),
         }
@@ -357,7 +359,9 @@ impl<'a> Devices<'a> {
             kind: word.to_owned(),
             id: Some(split.id.to_string()),
             name: (!split.name.is_empty()).then(|| split.name.clone()),
+            link: None,
             fields,
+            keeps: None,
             body,
             trivia: Default::default(),
         }
@@ -380,6 +384,7 @@ impl<'a> Devices<'a> {
             name: (!branch.name.is_empty()).then(|| branch.name.clone()),
             id: Some(branch.id.to_string()),
             fields,
+            keeps: None,
             nodes: branch.nodes.iter().filter_map(|n| self.node(n)).collect(),
             trivia: Default::default(),
         }
@@ -404,6 +409,7 @@ fn mods(split: &Split) -> Option<Mods> {
         id: Some(m.id.to_string()),
         name: (!m.name.is_empty()).then(|| m.name.clone()),
         fields: if m.value == 0.0 { Vec::new() } else { vec![field("value", Value::Number(Number::plain(m.value)))] },
+        keeps: None,
         links: links(m.id),
         trivia: Default::default(),
     });
@@ -412,6 +418,7 @@ fn mods(split: &Split) -> Option<Mods> {
         id: Some(m.id.to_string()),
         name: (!m.name.is_empty()).then(|| m.name.clone()),
         fields: m.values.iter().map(|(key, value)| json_field(key, value)).collect(),
+        keeps: None,
         links: links(m.id),
         trivia: Default::default(),
     });
