@@ -18,6 +18,7 @@ use serde::Serialize;
 use super::print::{self, field};
 use super::values::switch;
 use super::producers::{self as producer_text, Producers};
+use super::lane_wires::{self, Asked as LaneAsked};
 use super::{ChainDiagnostic, ChainSeverity, apply, diagnostics};
 use crate::model::chain::SplitKinds;
 use crate::model::graph::{
@@ -125,6 +126,7 @@ impl Printer<'_> {
         if let Some(head) = self.part.graph.head {
             graph.extend(self.lane_wires(head));
         }
+        graph.extend(lane_wires::lines(self.part).into_iter().map(Item::Wire));
         for (id, producer) in &producers {
             graph.extend(producer_text::wire_lines(self.part, *id, producer).into_iter().map(Item::Wire));
         }
@@ -250,8 +252,14 @@ impl Printer<'_> {
     /// each other part of the place, and for a VCA the gain of each head.
     fn context(&self) -> Context {
         let mut context = Context::new();
-        context.lanes =
-            self.lanes.iter().map(|(name, stream)| Lane { name: name.clone(), stream: stream.clone(), props: Default::default() }).collect();
+        let curves = self.part.curve_lanes().map(|lane| (lane.name.clone(), lane.base.word().to_owned()));
+        context.lanes = self
+            .lanes
+            .iter()
+            .cloned()
+            .chain(curves)
+            .map(|(name, stream)| Lane { name, stream, props: Default::default() })
+            .collect();
         let vca = self.part.role() == Some(Role::Vca);
         for other in self.project.all_parts().filter(|other| other.id() != self.part.id() && self.paths.name(other.id()).is_some()) {
             let silent = other.is_muted();
@@ -468,6 +476,13 @@ impl Reader<'_> {
             Some(crate::model::graph::Local::Made(Made::Send(index))) => Some(index),
             _ => None,
         };
+        match lane_wires::asked(self.part, wire) {
+            LaneAsked::NotALane => {}
+            LaneAsked::Kept => return,
+            LaneAsked::Moved(kept) => {
+                return self.error(line, format!("the text cannot move the wire of a lane yet: keep the line `{kept}`, or delete the line to keep the wire as it is"));
+            }
+        }
         match (&wire.from, &wire.to) {
             (End::Lane(name), End::Node { id, .. }) if is_head(id) => {
                 for (lane, seen) in &mut self.lanes {

@@ -68,9 +68,11 @@ song/
   after its kind: `Notes`, `Audio`, `Subprojects`, or the name of the
   kind. When the last clip of such a lane goes, the lane goes too, unless
   it has another name, more takes, modifiers or data of an extension.
-- `part.json` lists the folders of its lanes in order as `"clip_lanes"`,
-  and `lane.json` lists the folders of its takes as `"takes"`, with the
-  id of the take that plays as `"active"`. paw refuses a project whose
+- `part.json` lists the folders of all its lanes in order as `"lanes"`:
+  the lanes of clips and the automation lanes in one list. The `"kind"`
+  in each `lane.json` tells them apart. The `lane.json` of a lane of
+  clips lists the folders of its takes as `"takes"`, with the id of the
+  take that plays as `"active"`. paw refuses a project whose
   take holds a clip of another kind than its lane, a lane with no take,
   and a lane whose `"active"` is not one of its takes.
 - When the clips of a part are in another order than the lanes and takes
@@ -82,7 +84,7 @@ song/
 - An automation lane is a lane of the kind `curve`, or `state` for a
   lane of states. Its `lane.json` holds its id, its name, its kind, its
   points as `{ "beat": 8.0, "value": -18.0 }` and the shapes of its
-  stretches. `part.json` lists the folders of these lanes as `"lanes"`.
+  stretches. No kind of clip can have the name `curve` or `state`.
   paw names a new automation lane after what it moves: `Volume`, `Pan`,
   the device and the parameter as in `synth wave`, or `Send 1 level`.
   What the lane moves is a wire in `devices.chain`, from the name of the
@@ -92,7 +94,8 @@ song/
   `level` or `mute` of a send node (`"Send 1 level" -> #s1.level`), and a
   state lane moves the state of a device (`"synth state" -> #74.state`).
   A folder of an older paw kept its lanes in `automation/`. paw does not
-  read those files.
+  read those files. A `part.json` of an older paw that lists its lanes of
+  clips as `"clip_lanes"` does not open: paw says so and names the file.
 - The JSON files have their keys in alphabetical order.
 - The entry of a clip names each clip file by its path in the folder. It names a
   file outside the folder by its full path, or from the home folder as

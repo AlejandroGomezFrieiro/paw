@@ -1519,9 +1519,6 @@ local record types
     chain_origin: string
     --- A chain read from a chain file outside the project's folder.
     chain_source: string
-    --- The rows of the part that hold its clips, one clip kind each,
-    --- with their takes.
-    clip_lanes: {ClipLane}
     clips: {integer}
     color: string
     devices: {integer}
@@ -1609,6 +1606,19 @@ local record types
     solo: boolean
     --- The fader in dB, from -120 to 24.
     volume: number
+  end
+
+  record PartLane
+    active: integer
+    arm: LaneArm
+    enabled: boolean
+    id: integer
+    kind: string
+    meta: Meta
+    modifiers: {Modifier}
+    mute: boolean
+    name: string
+    takes: {Take}
   end
 
   --- The part graph of a part, as `paw.api.part_get(id).graph` gives it.

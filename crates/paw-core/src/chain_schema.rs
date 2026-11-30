@@ -45,7 +45,7 @@ pub(crate) fn schema<'a>(
 ) -> Schema {
     let mut schema = Schema::new("paw");
     schema.streams = streams.into_iter().cloned().collect();
-    schema.default_ports = vec![port("in", "audio", false), port("out", "audio", true)];
+    schema.default_ports = vec![port("in", "audio", false), port("out", "audio", true), state_port()];
     schema.nodes = nodes();
     schema.io = io();
     schema.devices = devices.into_iter().map(device).collect();
@@ -65,8 +65,9 @@ fn device(info: &DeviceInfo) -> Kind {
         // for each instance (`DeviceInfo::params`).
         open_params: info.params.is_empty() && info.format != DeviceFormat::Builtin,
         // An instrument plays the notes that come in; an effect has the
-        // default ports, audio in and out.
-        ports: (info.category == Category::Instrument).then(|| vec![port("notes", "midi", false), port("out", "audio", true)]),
+        // default ports, audio in and out. Each takes a state lane.
+        ports: (info.category == Category::Instrument)
+            .then(|| vec![port("notes", "midi", false), port("out", "audio", true), state_port()]),
         traits: traits(&info.features),
         ..Kind::default()
     }
@@ -87,6 +88,12 @@ fn traits(features: &[String]) -> Vec<Trait> {
         .collect();
     traits.dedup();
     traits
+}
+
+/// The input of a device that a state lane feeds: the wire of the lane
+/// ends at `#<device>.state`.
+fn state_port() -> Port {
+    Port { main: false, ..port("state", "state", false) }
 }
 
 /// A main port of `stream`: an output when `out`.

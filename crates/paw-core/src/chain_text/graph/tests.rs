@@ -206,3 +206,35 @@ fn a_detach_cuts_the_store_wire_and_a_lane_with_no_provenance_says_so() {
     let (_, producer) = t.graph.producers().next().expect("the producer stays");
     assert_eq!((producer.store.is_none(), t.clip_lanes().count()), (true, 2), "the lane stays, with no store wire");
 }
+
+#[test]
+fn the_text_has_the_wire_of_each_curve_lane_an_apply_keeps_it_and_refuses_to_move_it() {
+    let Mix { mut session, bass, .. } = mix();
+    let eq = session.doc.project.part(bass).expect("Bass").devices()[0].id;
+    for opts in [json!({ "target": "volume" }), json!({ "target": "param", "device": eq, "param": "b1_freq" })] {
+        session.lane_add(bass, serde_json::from_value(opts).expect("lane options")).expect("a lane");
+    }
+    session.flush();
+    session.checkpoint();
+    let text = session.part_graph_text(bass).expect("a text");
+    let want = "chain 2 \"Bass\"\nstrip #1\n  eq #5\nsend #s1 level=-9dB\n\"Volume\" -> #1.gain\n\"eq b1_freq\" -> #5.b1_freq\n#1 -> #s1\n";
+    assert!(text.starts_with(want), "the lines of the lanes after the nodes:\n{text}");
+    let context = session.part_graph_context(bass).expect("a context");
+    let linted = chain_syntax::lint_text(&text, &session.chain_schema(), Some(&context));
+    let found: Vec<String> = linted.diagnostics.iter().map(|d| format!("{} {}", d.code.as_str(), d.message)).collect();
+    assert_eq!(found, Vec::<String>::new(), "the diagnostics of {text}");
+    let wires = session.doc.project.part(bass).expect("Bass").graph.lane_wires.clone();
+    let same = session.part_graph_apply(bass, &text, false).expect("an apply");
+    assert_eq!(same.message, "Bass: no change");
+    let without = edited(&text, &[("\"Volume\" -> #1.gain\n", "")]);
+    let kept = session.part_graph_apply(bass, &without, false).expect("an apply");
+    assert_eq!(kept.message, "Bass: no change", "a line that is not there keeps the wire");
+    let moved = edited(&text, &[("\"Volume\" -> #1.gain", "\"Volume\" -> #1.pan")]);
+    let refused = session.part_graph_apply(bass, &moved, false).expect("an apply");
+    assert!(refused.refused, "{refused:?}");
+    assert_eq!(
+        refused.message,
+        "line 5: the text cannot move the wire of a lane yet: keep the line `\"Volume\" -> #1.gain`, or delete the line to keep the wire as it is; nothing changed"
+    );
+    assert_eq!(session.doc.project.part(bass).expect("Bass").graph.lane_wires, wires, "the wires as they were");
+}

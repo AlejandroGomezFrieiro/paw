@@ -183,14 +183,14 @@ local function add_lane(name, kind, lane_name, arm)
   local project = api.undo_project()
   for _, p in ipairs(project.parts) do
     if p.name == name then
-      for _, lane in ipairs(p.clip_lanes) do
+      for _, lane in ipairs(p.lanes) do
         if lane.kind == kind then
           local copy = api.json_decode(api.json_encode(lane))
           local id = max_id(project) + 1
           copy.id, copy.name, copy.active = id, lane_name, id + 1
           copy.takes = { { id = id + 1, name = "1" } }
           copy.arm = arm
-          p.clip_lanes[#p.clip_lanes + 1] = copy
+          p.lanes[#p.lanes + 1] = copy
           break
         end
       end

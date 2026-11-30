@@ -290,8 +290,6 @@ local function remap_clip(c, map)
   end
 end
 
-local function remap_lane(l, map) remap(l, "id", map) end
-
 --- The wire of a lane: its lane, and the node of its end, `<node>.<key>`.
 local function remap_lane_wire(w, map)
   remap(w, "lane", map)
@@ -303,8 +301,8 @@ end
 --- A take of a clip lane.
 local function remap_take(take, map) remap(take, "id", map) end
 
---- A clip lane, its takes and the take that plays.
-local function remap_clip_lane(l, map)
+--- A lane of any kind; a clip lane with its takes and the take that plays.
+local function remap_lane(l, map)
   remap(l, "id", map)
   remap(l, "active", map)
   for _, take in ipairs(l.takes or {}) do
@@ -330,9 +328,6 @@ local function remap_part(t, map)
   end
   for _, w in ipairs(t.lane_wires or {}) do
     remap_lane_wire(w, map)
-  end
-  for _, l in ipairs(t.clip_lanes or {}) do
-    remap_clip_lane(l, map)
   end
   for _, c in ipairs(t.cues or {}) do
     remap_clip(c, map)
@@ -364,9 +359,6 @@ local function things(project)
     end
     for _, l in ipairs(t.lanes or {}) do
       add(l, t.id, remap_lane)
-    end
-    for _, l in ipairs(t.clip_lanes or {}) do
-      add(l, t.id, remap_clip_lane)
       for _, take in ipairs(l.takes or {}) do
         add(take, l.id, remap_take)
       end
