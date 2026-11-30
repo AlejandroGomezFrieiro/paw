@@ -3,10 +3,10 @@ id: TASK-446
 title: >-
   Devices graph taps: a tap has no latency delay, the master chain in :keys, and
   key=@ in chain text
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-30T09:38:00Z'
+updated_date: '2026-11-30T21:00:00Z'
 labels:
   - agent:builder
   - keys
@@ -48,4 +48,8 @@ Follow-ups of taps and :keys (G8a). 1. A tap does not delay for latency, and doc
 Decision 2026-11-29: keep the limit in limits.md (a tap has no latency delay) until MX-3 (312.3) lands, because the graph plan changes how latency is handled. Then decide again.
 
 2026-11-30 PO: MX-3 has landed (devices.chain holds the whole part graph, ADR 0077), so the decision of 2026-11-29 can be made now. The builder decides the tap latency against the graph plan and says it in the report. MX-4 is in flight and touches the same graph code: start after it merges.
+
+2026-11-30: worker started.
+
+2026-11-30: done (taps delayed by the latency they skip; :keys of master tested; key=@ in the part text). In review.
 <!-- SECTION:NOTES:END -->

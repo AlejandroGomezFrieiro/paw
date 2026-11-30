@@ -1,10 +1,10 @@
 ---
 id: TASK-509
 title: 'Chain language: a macro link depth in dB is read as a percent'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T19:31:00Z'
-updated_date: '2026-11-30T20:08:00Z'
+updated_date: '2026-11-30T20:33:00Z'
 labels:
   - agent:worker
   - bug
@@ -38,4 +38,6 @@ Found by TASK-284. In a chain text, a link depth with a unit (`macro ... -> #7.g
 2026-11-30: worker started.
 
 2026-11-30: fixed; a depth prints in the unit of its parameter (decided: keep the parameter's unit). Merges after RD-3.
+
+On main in merge 3cff8e0eaae8 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
