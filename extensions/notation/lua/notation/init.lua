@@ -663,7 +663,7 @@ function view:set(step, beat)
   local clip = self:clip()
   if not clip then return end
   if step then self.step = util.clamp(step, 0, 74) end
-  if beat then self.beat = util.clamp(beat, 0, clip.length) end
+  if beat then self.beat = paw.timegrid.beat(paw.timegrid.tick(util.clamp(beat, 0, clip.length))) end
   api.ui_redraw()
 end
 
@@ -683,6 +683,23 @@ function view:move(dbeat, dstep)
   local was = self.step
   self:set(self.step + dstep, util.clamp(self.beat + dbeat, 0, clip.length))
   if self.step ~= was then self:audition() end
+end
+
+--- A grid motion (`h`, `l`): `count` lines later (`dir` 1) or earlier
+--- (-1) on the grid of the entry value. The lines start again at each bar
+--- of the song, and the start and the end of the clip are lines. In a
+--- score of a part's clips (`parts`), the clip is no bound: the cursor goes
+--- on into the clip before or after (`notation.staves`). From off the
+--- grid, the first step goes to the line next to the cursor.
+function view:move_time(dir, count)
+  local clip = self:clip()
+  if not clip then return end
+  local timegrid = paw.timegrid
+  local origin = timegrid.tick(clip.start)
+  local scope = not self.parts and { from = origin, to = origin + timegrid.tick(clip.length) } or nil
+  local grid = timegrid.window({ note = true, bare = true, setting = self:entry_length(), scope = scope })
+  local at = paw.motion.grid(dir, count, origin + timegrid.tick(self.beat), grid)
+  self:set(nil, timegrid.beat(at - origin))
 end
 
 --- Every place something is written, in time order: starts of notes and rests.
