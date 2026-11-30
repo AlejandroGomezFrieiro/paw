@@ -3,10 +3,10 @@ id: TASK-316.2
 title: >-
   RD-2: producer nodes and store wires, paw.render of a wire or a take,
   re-derive, detach, stale marks and the script head
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T09:37:00Z'
-updated_date: '2026-11-30T12:44:00Z'
+updated_date: '2026-11-30T15:48:00Z'
 labels:
   - agent:builder
   - render
@@ -52,4 +52,6 @@ Second step of TASK-316 (RD). Design: architecture/decisions/0025, 0028, 0034 (l
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30 from RD-1: the refusal of the kernel lock (model/provenance.rs refusal) names only commands that exist; when RD-2 builds :lane.detach, add it to that message and to docs/reference/takes.md. paw.takes.recipe is now paw.takes.provenance.
+
+2026-11-30: builder started.
 <!-- SECTION:NOTES:END -->

@@ -1500,6 +1500,17 @@ insert_key = function(key: string, pasted?: boolean)
   if key == "<Esc>" or key == "<C-c>" or key == "<C-[>" then
     return insert_finish()
   end
+  if key == "<C-o>" then
+    ui().grabber = nil
+    keymap.insert_once(
+      function(resumed: boolean)
+        if resumed and ins then
+          ui().grabber = insert_key
+        end
+      end
+    )
+    return api.ui_redraw()
+  end
   if key == "<CR>" or key == "<C-j>" or key == "<C-m>" then
     s.row, s.col = t:insert(s.row, s.col, "\n")
   elseif key == "<BS>" or key == "<C-h>" then

@@ -7,12 +7,13 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-30T15:29:00Z'
-updated_date: '2026-11-30T15:44:00Z'
+updated_date: '2026-11-30T16:03:00Z'
 labels:
   - agent:builder
   - ux
 milestone: m-19
-dependencies: []
+dependencies:
+  - TASK-500
 priority: high
 ordinal: 751000
 ---

@@ -1480,18 +1480,7 @@ drawmap("<C-u>", function() drawing.back_all() end, "Take back all that this ins
 drawmap("]", function() drawing.velocity(1) end, "Louder notes")
 drawmap("[", function() drawing.velocity(-1) end, "Softer notes")
 drawmap("I", function() drawing.toggle_step() end, "Step input on or off: notes played on a MIDI keyboard go in")
-drawmap("<C-o>", function()
-  -- One command of normal mode: what is drawn is written, and insert mode
-  -- (step input if it was on) starts again after it.
-  local stepping = drawing.stepping()
-  keymap.set_mode("n")
-  keymap.after_next(function()
-    if paw.ui.focused == "pianoroll" and keymap.mode == "n" then
-      if stepping then drawing.step_next() end
-      keymap.set_mode("i")
-    end
-  end)
-end, "One command of normal mode, then draw again")
+drawmap("<C-o>", function() keymap.insert_once() end, "One command of normal mode, then draw again")
 
 -- Piano roll: snippets (runtime/lua/paw/snippet.tl). While one is active its
 -- keys come first; otherwise each key does what it does everywhere else.

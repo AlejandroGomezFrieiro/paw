@@ -439,7 +439,7 @@ for the controls.
 | --- | --- |
 | `/`, `//` then a letter | a grace note before the note at the cursor: an acciaccatura, an appoggiatura |
 | `Ctrl-t` | a tuplet to enter: `3` (three in the time of two), `5` (in four), `5:4`, `2:3`, `off` |
-| `Ctrl-o` | one command of normal mode, then back to note entry |
+| `Ctrl-o` | one command of normal mode, then back to note entry; `Esc` before the command cancels it |
 | `Ctrl-r` and a register | paste it at the cursor and step past it (`Ctrl-r "`) |
 | `Tab` | take the suggestion `paw.complete` shows as ghost notes; in normal mode `3 Tab` takes three notes or chords of it (with none shown, `Tab` is the next view) |
 
