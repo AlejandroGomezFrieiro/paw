@@ -88,7 +88,7 @@ impl Writer<'_> {
     fn nest(&mut self, project: &Project, nest: &Nest, root: &Path) -> Result<()> {
         let parts = project
             .nest_parts(nest.id)
-            .filter(|t| t.id != nest.master);
+            .filter(|t| t.id() != nest.master);
         let order = self.parts(parts, root, None)?;
         let master = project
             .part(nest.master)

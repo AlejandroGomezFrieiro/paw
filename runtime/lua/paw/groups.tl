@@ -8,9 +8,9 @@
 --   paw.groups.add(basses, strings)
 --   paw.groups.remove(violas)
 --
--- A group is a full part (clips, lanes, devices) marked in its `meta`
--- (`group_head`, a key that this module declares with `paw.meta.define`),
--- and each member names its group in its field `parent`, so groups are
+-- A group is a full part (clips, lanes, devices) whose head node is a bus
+-- (paw/graph.tl), and each member names its group in its field `parent`,
+-- so groups are
 -- saved, undone and copied with the parts. Groups hold groups to any
 -- depth, and the kernel refuses a move that puts a group inside itself.
 -- Whether a group is folded is view state of each window
@@ -19,6 +19,7 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local events = require("paw.events")
+local graph = require("paw.graph")
 local kernel = require("paw.events.kernel")
 local util = require("paw.util")
 local type types = require("paw.types")
@@ -33,10 +34,8 @@ local type CursorModule = require("paw.cursor")
 --- A part: its id, or the part itself (`paw.part`).
 local type PartRef = integer | contracts.PartHandle
 
---- What this module keeps in a part's `meta`: on a group `group_head`
---- and `group_link`.
+--- What this module keeps in a part's `meta`: on a group `group_link`.
 local record Marks
-  group_head: boolean
   group_link: boolean
 end
 
@@ -102,13 +101,14 @@ end
 -- In `kept_group`, a part in no group: no part has a negative id.
 local NO_GROUP = -1
 local kept_marks: {integer: Marks} = {}
+local kept_bus: {integer: boolean} = {}
 local kept_group: {integer: integer} = {}
 local kept_stamp = -1
 
 local function keep_current()
   local now = events.stamp()
   if now ~= kept_stamp then
-    kept_marks, kept_group, kept_stamp = {}, {}, now
+    kept_marks, kept_bus, kept_group, kept_stamp = {}, {}, {}, now
   end
 end
 
@@ -142,7 +142,14 @@ local part_id_of = api.part_get as function(integer, string): integer
 
 --- True if a part is a group.
 function M.is_group(part: PartRef): boolean
-  return meta(id_of(part)).group_head == true
+  local id = id_of(part)
+  keep_current()
+  local bus = kept_bus[id]
+  if bus == nil then
+    bus = graph.role(id) == "bus"
+    kept_bus[id] = bus
+  end
+  return bus
 end
 
 --- The group a part belongs to (its id), or nil.
@@ -374,9 +381,7 @@ function M.make(parts?: {PartRef}, name?: string): contracts.PartHandle
     end
   end
   local group = paw.add_part({name = name or "Group", index = first})
-  local gm = read_marks(group.id)
-  gm.group_head = true
-  set_meta(group.id, gm)
+  api.node_set(graph.head(group.id), {role = "bus"})
   -- Parts that were together in a group stay in it, one level down.
   local outer = ids[1] and M.of(ids[1])
   local same = outer ~= nil
@@ -410,9 +415,7 @@ function M.dissolve(group: PartRef): boolean
   if #t.clips == 0 and #t.devices == 0 then
     api.part_remove(gid)
   else
-    local m = read_marks(gid)
-    m.group_head = nil
-    set_meta(gid, m)
+    api.node_set(graph.head(gid), {role = "strip"})
   end
   return true
 end

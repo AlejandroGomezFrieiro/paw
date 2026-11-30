@@ -1412,6 +1412,83 @@
     ],
     "type": "string"
   },
+  "GraphNode": {
+    "description": "A node of a part graph, as `paw.api.node_get(id)` gives it. `gain` is\nin dB and `pan` from -1 to 1; a field that the role has not is nil.",
+    "properties": {
+      "gain": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "id": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "mute": {
+        "type": "boolean"
+      },
+      "name": {
+        "description": "The name of the node: the name of its part for the head.",
+        "type": "string"
+      },
+      "pan": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "part": {
+        "description": "The part that owns the node.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "role": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Role"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "`strip`, `bus`, `master` or `vca` for a head."
+      },
+      "solo": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "part",
+      "name",
+      "mute"
+    ],
+    "type": "object"
+  },
+  "GraphWire": {
+    "description": "A wire of a part graph: from one end to another.",
+    "properties": {
+      "from": {
+        "$ref": "#/$defs/WireEnd"
+      },
+      "to": {
+        "$ref": "#/$defs/WireEnd"
+      }
+    },
+    "required": [
+      "from",
+      "to"
+    ],
+    "type": "object"
+  },
   "KeyChange": {
     "additionalProperties": false,
     "description": "The key of a timeline from `beat` on, to the next key change.",
@@ -1861,6 +1938,57 @@
     ],
     "x-teal": "string | NestPart"
   },
+  "NodeChanges": {
+    "additionalProperties": false,
+    "description": "What `paw.api.node_set` changes in a node: what is left out stays.",
+    "properties": {
+      "gain": {
+        "default": null,
+        "description": "The fader in dB, from -120 to 24.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "mute": {
+        "default": null,
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "pan": {
+        "default": null,
+        "description": "From -1 (left) to 1 (right).",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "role": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Role"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The role of a head: `strip`, `bus` or `vca`. A strip and a bus keep\ntheir devices; a part with devices does not become a VCA."
+      },
+      "solo": {
+        "default": null,
+        "type": [
+          "boolean",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
   "Note": {
     "properties": {
       "attr": {
@@ -2268,6 +2396,10 @@
         },
         "type": "array"
       },
+      "graph": {
+        "$ref": "#/$defs/PartGraph",
+        "description": "The nodes of the mix that the part owns, and the wires that end\nin it."
+      },
       "height": {
         "format": "double",
         "type": [
@@ -2434,6 +2566,7 @@
       "master",
       "monitor",
       "automation",
+      "graph",
       "listens",
       "pairs_into"
     ],
@@ -2596,6 +2729,38 @@
         ]
       }
     },
+    "type": "object"
+  },
+  "PartGraph": {
+    "description": "The part graph of a part, as `paw.api.part_get(id).graph` gives it.",
+    "properties": {
+      "head": {
+        "description": "The node that the row of the part controls; nil for a folder.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "nodes": {
+        "items": {
+          "$ref": "#/$defs/GraphNode"
+        },
+        "type": "array"
+      },
+      "wires": {
+        "description": "Each wire that ends in the part.",
+        "items": {
+          "$ref": "#/$defs/GraphWire"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "nodes",
+      "wires"
+    ],
     "type": "object"
   },
   "Project": {
@@ -2861,6 +3026,16 @@
       "length"
     ],
     "type": "object"
+  },
+  "Role": {
+    "description": "The role of a head node: what its part is for in the mix.",
+    "enum": [
+      "master",
+      "vca",
+      "bus",
+      "strip"
+    ],
+    "type": "string"
   },
   "Send": {
     "properties": {
@@ -3287,6 +3462,43 @@
       "target",
       "beat"
     ],
+    "type": "object"
+  },
+  "WireEnd": {
+    "additionalProperties": false,
+    "description": "One end of a wire: `{ node = id }`, `{ node = id, port = \"pre\" }`,\n`{ lane = id }` or `{ node = id, param = \"gain\" }`.",
+    "properties": {
+      "lane": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "node": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "param": {
+        "description": "A parameter of the node: `gain`.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "port": {
+        "description": "A port of the node: `notes`, `pre`, `midi` or `key`; nil for its\nmain port.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
     "type": "object"
   }
 }

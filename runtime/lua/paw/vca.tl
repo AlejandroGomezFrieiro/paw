@@ -9,30 +9,24 @@
 --   paw.vca.unassign(snare, drums)
 --
 -- A part may be in several VCAs; their gains add in dB. The VCA is a part
--- marked in its `meta`, which is how its fader can have automation lanes
--- like any other; each member names its VCAs in its own. Both are saved,
--- undone and copied with the parts. The sync reads the marks: it folds the
--- VCAs' faders into each member's gain, and their lanes into the member's
--- own, so what is heard (and rendered) is the sum, sample by sample.
+-- whose head node is a VCA, which is how its fader can have automation
+-- lanes like any other; each member keeps a control wire from the VCA to
+-- the gain of its head (paw/graph.tl). Both are saved, undone and copied
+-- with the parts. The sync folds the VCAs' faders into each member's gain,
+-- and their lanes into the member's own, so what is heard (and rendered)
+-- is the sum, sample by sample.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local events = require("paw.events")
+local graph = require("paw.graph")
 local kernel = require("paw.events.kernel")
-local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type objects = require("paw.objects")
 
 --- A part: its id, or the part itself (`paw.part`).
 local type PartRef = integer | contracts.PartHandle
-
---- What this module keeps in a part's `meta`: `vca` on a VCA, and on a
---- member the VCAs it is in, by id.
-local record Marks
-  vca: boolean
-  vcas: {integer}
-end
 
 -- What this module reads of `paw`, which paw/init.lua makes.
 local record Paw is partial.Paw
@@ -51,44 +45,48 @@ local function id_of(part: PartRef): integer
   return part
 end
 
--- One entry of a part: quicker than the whole part, which lists its clips (api.rs).
-local part_meta = api.part_get as function(integer, string): types.Meta
-
-local function meta(id: integer): Marks
-  local ok, m = pcall(part_meta, id, "meta")
-  return ok and m as Marks or {}
-end
-
-local function set_meta(id: integer, m: Marks)
-  api.part_set(id, {meta = m as types.Meta})
-end
-
 --- True if a part is a VCA.
 function M.is_vca(part: PartRef): boolean
-  return meta(id_of(part)).vca == true
+  return graph.role(id_of(part)) == "vca"
 end
 
 --- The VCAs of a part (their ids), in the order in which paw put the part in them.
 function M.of(part: PartRef): {integer}
   local out: {integer} = {}
-  for _, id in ipairs(meta(id_of(part)).vcas or {}) do
-    if M.is_vca(id) then
+  for _, head in ipairs(graph.vca_heads(id_of(part))) do
+    local id = graph.part_of(head)
+    if id and M.is_vca(id) then
       out[#out + 1] = id
     end
   end
   return out
 end
 
---- The parts in a VCA, in the order of the part list.
-function M.members(vca: PartRef): {integer}
-  local vid = id_of(vca)
-  local out: {integer} = {}
-  for _, id in ipairs(api.part_list()) do
-    for _, v in ipairs(meta(id).vcas or {}) do
-      if v == vid then
-        out[#out + 1] = id
+-- The members of each VCA, made once for each `paw.events.stamp()`: the
+-- mixer asks for them for each VCA strip on each draw.
+local kept_members: {integer: {integer}} = nil
+local kept_stamp = -1
+
+local function all_members(): {integer: {integer}}
+  local now = events.stamp()
+  if now ~= kept_stamp or not kept_members then
+    kept_members, kept_stamp = {}, now
+    for _, id in ipairs(api.part_list()) do
+      for _, v in ipairs(M.of(id)) do
+        local list = kept_members[v] or {}
+        list[#list + 1] = id
+        kept_members[v] = list
       end
     end
+  end
+  return kept_members
+end
+
+--- The parts in a VCA, in the order of the part list.
+function M.members(vca: PartRef): {integer}
+  local out: {integer} = {}
+  for i, id in ipairs(all_members()[id_of(vca)] or {}) do
+    out[i] = id
   end
   return out
 end
@@ -113,43 +111,27 @@ function M.assign(part: PartRef, vca: PartRef)
   if tid == vid or M.is_vca(tid) then
     error("a VCA cannot be put under a VCA", 2)
   end
-  local m = meta(tid)
-  local list = m.vcas or {}
-  for _, v in ipairs(list) do
-    if v == vid then
-      return
-    end
-  end
-  list[#list + 1] = vid
-  m.vcas = list
-  set_meta(tid, m)
+  api.wire_add({node = graph.head(vid)}, {node = graph.head(tid), param = "gain"})
 end
 
 --- Take a part out of a VCA, or out of all of them without `vca`.
 function M.unassign(part: PartRef, vca?: PartRef): boolean
-  local tid = id_of(part)
-  local m = meta(tid)
-  local list, keep: {integer}, {integer} = m.vcas or {}, {}
-  for _, v in ipairs(list) do
-    if vca ~= nil and v ~= id_of(vca) then
-      keep[#keep + 1] = v
+  local head = graph.head(id_of(part))
+  local only = vca ~= nil and graph.head(id_of(vca)) or nil
+  local removed = false
+  for _, v in ipairs(graph.vca_heads(id_of(part))) do
+    if (vca == nil or v == only) and api.wire_remove({node = v}, {node = head, param = "gain"}) then
+      removed = true
     end
   end
-  if #keep == #list then
-    return false
-  end
-  m.vcas = #keep > 0 and keep or nil
-  set_meta(tid, m)
-  return true
+  return removed
 end
 
 --- A new VCA over `parts` (ids or parts), after the last part. Returns
 --- its part.
 function M.make(parts?: {PartRef}, name?: string): contracts.PartHandle
   local vca = paw.add_part({name = name or "VCA"})
-  local m = meta(vca.id)
-  m.vca = true
-  set_meta(vca.id, m)
+  api.node_set(graph.head(vca.id), {role = "vca"})
   for _, part in ipairs(parts or {}) do
     M.assign(part, vca.id)
   end
@@ -169,8 +151,9 @@ function M.dissolve(vca: PartRef): boolean
   return true
 end
 
--- A VCA that is removed (or restored) leaves its members' lists holding an id
--- that names nothing, which is ignored; they are tidied when it is removed.
+-- A VCA that is removed leaves control wires from a head that is not
+-- there, which do nothing; they are tidied when it is removed. Its head
+-- has the id of the part (the kernel gives a new part a head with its id).
 events.on(
   kernel.part_removed,
   function(event: kernel.PartId)
@@ -178,12 +161,10 @@ events.on(
       return
     end
     for _, id in ipairs(api.part_list()) do
-      local list = meta(id).vcas
-      if list then
-        for _, v in ipairs(list) do
-          if v == event.id then
-            M.unassign(id, v)
-          end
+      local head = graph.head(id)
+      for _, v in ipairs(graph.vca_heads(id)) do
+        if v == event.id then
+          api.wire_remove({node = v}, {node = head, param = "gain"})
         end
       end
     end

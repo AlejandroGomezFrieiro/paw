@@ -1,6 +1,5 @@
 ---
 source: crates/paw-core/src/sync/compose/tests.rs
-assertion_line: 286
 expression: graph_text(&graph)
 ---
 order
@@ -23,3 +22,10 @@ faders
   Bass -3 dB pan 0
   Drums -2 dB pan 0
   Band 0 dB pan -0.2
+inserts
+  Master automation Read
+  Kick drums 2 automation Read
+  Snare synth 7 automation Read
+  Bass synth 12 automation Read
+  Drums compressor 17 automation Read
+  Band delay 19 automation Read

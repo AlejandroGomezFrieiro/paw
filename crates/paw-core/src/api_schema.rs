@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::model::{Control, Note};
 use crate::session::{
-    ClipPatch, ClipView, DevicePatch, DeviceView, LanePatch, LaneView, PartPatch, PartView, ProjectPatch, ProjectView,
+    ClipPatch, ClipView, DevicePatch, DeviceView, LanePatch, LaneView, NodePatch, NodeView, PartPatch, PartView, ProjectPatch, ProjectView, WireEnd,
     KindInfo, TransportPatch, TransportView,
 };
 
@@ -26,6 +26,9 @@ pub(crate) fn definitions() -> Map<String, Value> {
     generator.subschema_for::<ClipPatch>();
     generator.subschema_for::<PartView<'static>>();
     generator.subschema_for::<PartPatch>();
+    generator.subschema_for::<NodeView>();
+    generator.subschema_for::<NodePatch>();
+    generator.subschema_for::<WireEnd>();
     generator.subschema_for::<ProjectView<'static>>();
     generator.subschema_for::<ProjectPatch>();
     generator.subschema_for::<TransportView>();

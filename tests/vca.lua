@@ -181,7 +181,7 @@ test("VCAs are saved with the project and undone", function()
   eq(#paw.vca.members(loaded), 2, "is put back by undo")
   paw.vca.dissolve(loaded)
   eq(paw.part("Drums"), nil, "a dissolved VCA is gone")
-  eq(#(paw.part("Kick"):get().meta.vcas or {}), 0, "and the parts forget it")
+  eq(#paw.graph.vca_heads(paw.part("Kick").id), 0, "and the parts forget it")
   near(
     peak(0.2, 3, { tail = 0, bits = 16, parts = { paw.part("Kick").id } }),
     0.5,
@@ -220,6 +220,22 @@ test("VCA commands put the selected parts under a VCA and take them out", functi
   paw.keymap.feed("<C-u>Strings<CR>")
   eq(paw.vca.is_vca(paw.part("Strings")), true, "Space tv makes a VCA")
   eq(paw.vca.of(pad)[1], paw.part("Strings").id, "over the cursor's part")
+end)
+
+test("a VCA says that it has no pan and no automation mode, and keeps none", function()
+  local kick = setup()
+  paw.cursor.set_part(kick)
+  paw.commands.exec("vca.make Drums")
+  local drums = paw.part("Drums")
+  T.keys("<Esc><Esc>")
+  paw.cursor.set_part(drums)
+  T.expect_error("Drums is a VCA, and a VCA has no pan")
+  T.keys(":part.pan by=0.1<CR>")
+  T.expect_error("Drums is a VCA, and a VCA has no automation mode")
+  T.keys(":automation touch<CR>")
+  eq(api.part_get(drums.id, "pan") .. " " .. api.part_get(drums.id, "automation"), "0 read", "nothing changed")
+  T.keys(":automation touch all<CR>")
+  eq(api.part_get(kick.id, "automation"), "touch", "every part but the VCA takes the mode")
 end)
 
 test("VCAs are drawn after the parts, in the arrange view's rows and the mixer's strips", function()

@@ -232,7 +232,7 @@ mod tests {
                 { "id": 54, "nodes": [] },
             ] } },
         ] }] } });
-        *part.chain_mut() = Some(Arc::new(serde_json::from_value(chain).unwrap()));
+        *part.chain_mut().unwrap() = Some(Arc::new(serde_json::from_value(chain).unwrap()));
         part
     }
 
@@ -270,8 +270,8 @@ mod tests {
             values: serde_json::Map::new(),
         });
         split.links.push(chain::Link { source: 60.into(), device: 3.into(), param: "time".into(), depth: 0.5 });
-        *part.chain_mut() = Some(Arc::new(chain));
-        Arc::make_mut(&mut part.devices_mut()[1]).params.insert("time".into(), 300.0);
+        *part.chain_mut().unwrap() = Some(Arc::new(chain));
+        Arc::make_mut(&mut part.devices_mut().unwrap()[1]).params.insert("time".into(), 300.0);
         let devices = HashMap::from([(2, DeviceSlot(7)), (3, DeviceSlot(8))]);
         let params = |id: Id| (id == 3).then(|| Arc::new(vec![ParamInfo::new("time").range(0.0, 1000.0)]));
         let slots = Slots { devices: &devices, latency: &|_| 0, kinds: &SplitKinds::builtin(), params: &params };
@@ -297,7 +297,7 @@ mod tests {
     /// Part 1 with `chain` of its devices 2 and 3.
     fn with_chain(chain: serde_json::Value) -> Part {
         let mut part = part("layer");
-        *part.chain_mut() = Some(Arc::new(serde_json::from_value(chain).unwrap()));
+        *part.chain_mut().unwrap() = Some(Arc::new(serde_json::from_value(chain).unwrap()));
         part
     }
 

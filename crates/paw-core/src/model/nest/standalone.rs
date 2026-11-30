@@ -292,7 +292,7 @@ fn cut_routes(t: &mut Part, ids: &HashSet<Id>, master: Id, name_of: &dyn Fn(Id) 
     }
     t.sends.retain(|s| !outside(s.target));
     let part_name = t.name.clone();
-    for d in t.devices_mut().iter_mut() {
+    for d in t.devices_in_place_mut() {
         let listens = d.sidechain.filter(|s| outside(*s));
         let pairs: Vec<u32> = d.outputs.iter().filter(|(_, to)| outside(**to)).map(|(n, _)| *n).collect();
         if listens.is_none() && pairs.is_empty() {

@@ -303,7 +303,7 @@ fn a_part_that_plays_a_file_is_sent_again_once_the_file_is_replayed() {
     frozen.clips = Vec::new().into();
     frozen.meta.insert("frozen".into(), json!({ "file": file }));
     let mut held = frozen.clone();
-    held.id = 2;
+    held.set_id(2);
     held.meta.clear();
     project.parts.push(Arc::new(held));
     let registry = Registry::with_builtins();
@@ -902,7 +902,7 @@ fn a_muted_block_is_silent_and_a_tail_rings_past_the_end() {
 fn a_frozen_block_plays_its_file_and_its_subproject_rests() {
     let (dir, file) = tone_wav("frozen-block");
     let mut frozen = with_nest(vec![row(&[32.0], 4.0, false)], 4.0, &phrase(), instrument(false));
-    let block = frozen.parts.iter_mut().find(|t| t.id == 1).unwrap();
+    let block = frozen.parts.iter_mut().find(|t| t.id() == 1).unwrap();
     let block = Arc::make_mut(Arc::make_mut(block).clips.get_mut(0).unwrap());
     block.meta.insert("frozen".into(), json!({ "file": file, "length": 4.0 }));
     let audio = json!({ "id": 100, "name": "", "start": 32.0, "length": 4.0, "muted": false,
@@ -966,7 +966,7 @@ fn the_return_row_mixes_the_subproject() {
     let loud = with_nest(vec![row(&[32.0], 8.0, false)], 8.0, &phrase(), instrument(false));
     let full = played_from(&loud, 31.5);
     let mut half = loud.clone();
-    Arc::make_mut(half.parts.iter_mut().find(|t| t.id == 1).unwrap()).set_volume(20.0 * 0.5f64.log10());
+    Arc::make_mut(half.parts.iter_mut().find(|t| t.id() == 1).unwrap()).set_volume(20.0 * 0.5f64.log10());
     let quiet = played_from(&half, 31.5);
     assert!((peak(&quiet) / peak(&full) - 0.5).abs() < 1e-3, "-6 dB on the row halves it");
     // A send of the row to a song part with a reverb.
@@ -976,7 +976,7 @@ fn the_return_row_mixes_the_subproject() {
     sent.parts.push(Arc::new(verb));
     assert!(played_from(&sent, 31.5) == full, "a song reverb with no send changes nothing");
     let send = crate::model::Send { target: 3, level: 0.0, pre: false };
-    Arc::make_mut(sent.parts.iter_mut().find(|t| t.id == 1).unwrap()).sends.push(send);
+    Arc::make_mut(sent.parts.iter_mut().find(|t| t.id() == 1).unwrap()).sends.push(send);
     let wet = played_from(&sent, 31.5);
     assert!(wet != full, "the send reaches the song's reverb");
 }
@@ -1103,14 +1103,14 @@ fn null_saved_and_loaded() -> Project {
 /// The mix with the delay of Keys bypassed.
 fn null_bypassed() -> Project {
     let mut p = null_mix();
-    Arc::make_mut(&mut p.part_mut(1).unwrap().devices_mut()[1]).bypass = true;
+    Arc::make_mut(&mut p.part_mut(1).unwrap().devices_mut().unwrap()[1]).bypass = true;
     p
 }
 
 /// The mix with no delay on Keys.
 fn null_without_delay() -> Project {
     let mut p = null_mix();
-    p.part_mut(1).unwrap().devices_mut().remove(1);
+    p.part_mut(1).unwrap().devices_mut().unwrap().remove(1);
     p
 }
 
@@ -1149,7 +1149,7 @@ fn null_chained(kind: &str, rest: usize) -> Project {
         { "device": 2 },
         { "split": { "id": 52, "kind": kind, "name": "Inner", "branches": branches } },
     ] }] } });
-    *p.part_mut(1).unwrap().chain_mut() = Some(Arc::new(serde_json::from_value(chain).unwrap()));
+    *p.part_mut(1).unwrap().chain_mut().unwrap() = Some(Arc::new(serde_json::from_value(chain).unwrap()));
     p
 }
 
@@ -1280,7 +1280,7 @@ fn a_part_is_as_late_as_the_slowest_path_of_its_chain() {
             { "id": 54, "nodes": [{ "device": 3 }] },
         ] } },
     ] }] } });
-    *layered.part_mut(1).unwrap().chain_mut() = Some(Arc::new(serde_json::from_value(chain).unwrap()));
+    *layered.part_mut(1).unwrap().chain_mut().unwrap() = Some(Arc::new(serde_json::from_value(chain).unwrap()));
     let one = compiles(&[&series]).0.latency() / 2;
     assert!(one > 0, "a limiter looks ahead");
     assert_eq!(compiles(&[&layered]).0.latency(), one, "two limiters side by side");

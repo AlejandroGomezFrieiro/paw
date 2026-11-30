@@ -187,9 +187,9 @@ impl Session {
                     .writing
                     .latched
                     .iter()
-                    .any(|l| l.part == part.id && l.target == lane.target);
-                if !known && let Some(value) = self.target_value(part.id, &lane.target) {
-                    wanted.push((part.id, lane.target.clone(), value));
+                    .any(|l| l.part == part.id() && l.target == lane.target);
+                if !known && let Some(value) = self.target_value(part.id(), &lane.target) {
+                    wanted.push((part.id(), lane.target.clone(), value));
                 }
             }
         }

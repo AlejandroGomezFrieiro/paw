@@ -290,13 +290,13 @@ impl Session {
     fn glue_project(&mut self, part: Id, chosen: &[Id]) -> Result<crate::model::Project> {
         self.capture_states();
         let mut project = self.doc.project.clone();
-        project.parts.retain(|t| t.id == part);
+        project.parts.retain(|t| t.id() == part);
         if part == MASTER_ID {
             bail!("clips on the master part cannot be glued");
         }
         let t = Arc::make_mut(&mut project.parts[0]);
         t.clips.retain(|c| chosen.contains(&c.id));
-        t.devices_mut().clear();
+        t.retain_devices(|_| false);
         t.lanes.clear();
         t.sends.clear();
         t.set_volume(0.0);

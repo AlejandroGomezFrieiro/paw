@@ -98,7 +98,7 @@ fn reconcile(sent: &mut Sent, part: &Part, slot: PartSlot, follows: Option<Id>, 
     let (first, channels) = part.input.map_or((0, 0), |i| (usize::from(i.first), usize::from(i.count)));
     // An armed part is always heard, so that what is recorded is what
     // the player hears; the monitor switch is for hearing it otherwise.
-    let followed = follows == Some(part.id) && channels == 0 && part.id != MASTER_ID;
+    let followed = follows == Some(part.id()) && channels == 0 && part.id() != MASTER_ID;
     let input = InputSent { first, channels, monitor: part.armed || part.monitor || followed, armed: part.armed };
     if sent.audio != Some(input) {
         sent.audio = Some(input);

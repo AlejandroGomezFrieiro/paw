@@ -38,6 +38,7 @@ mod carry;
 mod clips;
 pub(crate) mod controls;
 mod devices;
+mod graph;
 mod chain;
 mod kinds;
 mod links;
@@ -56,6 +57,7 @@ pub(crate) use automation::{LanePatch, LaneView};
 pub(crate) use devices::DevicePatch;
 pub(super) use clips::{check_clip_part, check_pitch, check_ratio, check_tempo, check_warp};
 pub(crate) use clips::{ClipChange, ClipKind, ClipOpts, ClipPatch, CustomSet};
+pub(crate) use graph::{NodePatch, NodeView, WireEnd};
 pub(crate) use parts::{PartListOpts, PartPatch, PartView};
 pub(crate) use project::{ProjectPatch, ProjectView};
 #[cfg(test)]
@@ -353,15 +355,15 @@ impl Document {
             return None;
         }
         let before: HashMap<Id, &Arc<Part>> =
-            self.undo.checkpoint.parts.iter().map(|t| (t.id, t)).collect();
-        let now: HashMap<Id, &Arc<Part>> = self.project.parts.iter().map(|t| (t.id, t)).collect();
+            self.undo.checkpoint.parts.iter().map(|t| (t.id(), t)).collect();
+        let now: HashMap<Id, &Arc<Part>> = self.project.parts.iter().map(|t| (t.id(), t)).collect();
         // The places of the parts that came, changed or went.
         let changed = self
             .project
             .parts
             .iter()
-            .filter(|t| before.get(&t.id).is_none_or(|b| !Arc::ptr_eq(b, t)))
-            .chain(before.values().copied().filter(|t| !now.contains_key(&t.id)))
+            .filter(|t| before.get(&t.id()).is_none_or(|b| !Arc::ptr_eq(b, t)))
+            .chain(before.values().copied().filter(|t| !now.contains_key(&t.id())))
             .map(|t| t.nest);
         let mut place = None;
         for nest in changed {
@@ -426,7 +428,7 @@ impl Document {
                 p.parts
                     .iter()
                     .filter(|t| t.nest.is_some_and(|n| group.contains(&n)))
-                    .map(|t| (t.id, t.clone()))
+                    .map(|t| (t.id(), t.clone()))
                     .collect()
             };
             let (before, now) = (ours(old), ours(new));
@@ -460,31 +462,31 @@ impl Document {
             .parts
             .iter()
             .filter(|t| t.source.is_some() || t.chain_source.is_some())
-            .map(|t| (t.id, t))
+            .map(|t| (t.id(), t))
             .collect();
         if before.is_empty() {
             return;
         }
         let (mut parts, mut chains) = (Vec::new(), Vec::new());
         for t in &self.project.parts {
-            let Some(old) = before.get(&t.id) else {
+            let Some(old) = before.get(&t.id()) else {
                 continue;
             };
             let same_source = t.source.is_some() && t.source == old.source;
             if same_source && links_one_of(t, racks) {
-                parts.push(t.id);
+                parts.push(t.id());
                 continue;
             }
             if Arc::ptr_eq(old, t) {
                 continue;
             }
             if same_source && without_states(old) != without_states(t) {
-                parts.push(t.id);
+                parts.push(t.id());
             } else if t.chain_source.is_some()
                 && t.chain_source == old.chain_source
                 && stateless(old.devices()) != stateless(t.devices())
             {
-                chains.push(t.id);
+                chains.push(t.id());
             }
         }
         for id in parts {
@@ -516,11 +518,11 @@ impl Document {
         // Only the clips of the parts the step changed, and of those only
         // the stretch it changed, can have been edited.
         let (old, new) = (&self.undo.checkpoint, &self.project);
-        let mut after = crate::model::ById::new(&new.parts, |t: &Arc<Part>| t.id);
+        let mut after = crate::model::ById::new(&new.parts, |t: &Arc<Part>| t.id());
         let mut before: HashMap<Id, &Arc<Clip>> = HashMap::new();
         let mut changed: Vec<(&Arc<Part>, Option<&Arc<Part>>)> = Vec::new();
         for part in old.all_parts() {
-            let now = if part.id == MASTER_ID { Some(&new.master) } else { after.find(part.id) };
+            let now = if part.id() == MASTER_ID { Some(&new.master) } else { after.find(part.id()) };
             if now.is_some_and(|n| Arc::ptr_eq(n, part)) {
                 continue;
             }
@@ -537,9 +539,9 @@ impl Document {
         if before.is_empty() {
             return;
         }
-        let mut was = crate::model::ById::new(&old.parts, |t: &Arc<Part>| t.id);
+        let mut was = crate::model::ById::new(&old.parts, |t: &Arc<Part>| t.id());
         for part in &new.parts {
-            if was.find(part.id).is_none() {
+            if was.find(part.id()).is_none() {
                 changed.push((part, None));
             }
         }
@@ -627,7 +629,7 @@ mod tests {
         assert!(doc.undo(), "the step is undone");
         assert!(doc.project.parts.is_empty(), "the undo takes the part away");
         assert!(doc.redo(), "the step is redone");
-        let parts: Vec<Id> = doc.project.parts.iter().map(|t| t.id).collect();
+        let parts: Vec<Id> = doc.project.parts.iter().map(|t| t.id()).collect();
         assert_eq!(parts, [id], "the redo gives the part back");
         assert!(!doc.redo(), "nothing is left to redo");
     }

@@ -82,11 +82,11 @@ impl Part {
     /// signal order.
     pub(crate) fn fit_chain(&mut self) {
         let ids = self.device_ids();
-        let Some(chain) = &mut self.chain_mut() else { return };
+        let Some(chain) = self.chain_in_place_mut() else { return };
         let chain = Arc::make_mut(chain);
         chain.fit(&ids);
         let order: HashMap<DeviceId, usize> = chain.devices().into_iter().enumerate().map(|(i, id)| (id, i)).collect();
-        self.devices_mut().sort_by_key(|d| order.get(&DeviceId::from(d.id)).copied().unwrap_or(usize::MAX));
+        self.devices_in_place_mut().sort_by_key(|d| order.get(&DeviceId::from(d.id)).copied().unwrap_or(usize::MAX));
     }
 
     /// Remove the lanes of the macros that the chain no longer has: a lane

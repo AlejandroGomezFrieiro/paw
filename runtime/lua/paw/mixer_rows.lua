@@ -16,7 +16,7 @@ local TOGGLES = { mute = "Mute", solo = "Solo", armed = "Arm", monitor = "Monito
 --- The rows of a part's strip, top to bottom: { key, kind, index }.
 function M.rows(id)
   local t = api.part_get(id)
-  local vca = t.meta and t.meta.vca == true
+  local vca = paw.vca.is_vca(id)
   local out = {}
   if not vca then
     for i, device in ipairs(t.devices or {}) do

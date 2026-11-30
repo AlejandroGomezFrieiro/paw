@@ -96,7 +96,7 @@ local function strip(buf, x, t, index, selected, height, sw, here)
   -- Where each part is, for the pointer.
   local parts = { x = x, w = w, id = t.id }
   local y = 1
-  local vca = t.meta and t.meta.vca == true
+  local vca = paw.vca.is_vca(t.id)
   -- Where it plays into, with room: a click chooses another.
   if not vca and height >= 14 then
     parts.output = y

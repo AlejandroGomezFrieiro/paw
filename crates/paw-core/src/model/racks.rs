@@ -475,7 +475,7 @@ impl Project {
     /// Make each linked rack in the chain of part `id` a copy that follows
     /// no definition: its devices stay.
     pub(crate) fn unlink_racks_of(&mut self, id: Id) {
-        let Some(chain) = self.part_mut(id).and_then(|t| t.chain_mut().as_mut()) else {
+        let Some(chain) = self.part_mut(id).and_then(Part::chain_in_place_mut) else {
             return;
         };
         Arc::make_mut(chain).root.each_split_mut(&mut |split| split.linked = None);
@@ -492,7 +492,7 @@ impl Project {
     /// The split `split` of the chain of `owner`, to change.
     fn owned_split_mut(&mut self, owner: OwnerRef, split: NodeId) -> Result<&mut Split> {
         let t = self.owner_mut(owner).with_context(|| format!("no {owner}"))?;
-        let chain = Arc::make_mut(t.chain_mut().as_mut().context("no chain")?);
+        let chain = Arc::make_mut(t.chain_in_place_mut().context("no chain")?);
         chain.root.split_mut(split).context("no split")
     }
 
@@ -578,7 +578,7 @@ impl Project {
         let gone: HashSet<u64> = here.devices().into_iter().map(DeviceId::get).collect();
         *self.owned_split_mut(owner, split)? = made;
         let t = self.owner_mut(owner).context("no owner")?;
-        put_devices(t, &gone, devices);
+        put_devices(t, &gone, devices)?;
         t.drop_lanes_of_gone_macros();
         Ok(())
     }
@@ -713,11 +713,11 @@ fn set_overrides(p: &mut Project, owner: OwnerRef, split: NodeId, values: Keyed<
 /// Put the devices of a rack made again on its owner: the devices of
 /// `gone` that it does not have go (with their lanes), the others change
 /// in place, and new ones join the list. The chain's order comes after.
-fn put_devices(t: &mut Part, gone: &HashSet<u64>, devices: Vec<DeviceInst>) {
+fn put_devices(t: &mut Part, gone: &HashSet<u64>, devices: Vec<DeviceInst>) -> Result<()> {
     let mut made: HashMap<u64, DeviceInst> = devices.into_iter().map(|d| (d.id, d)).collect();
-    t.devices_mut().retain(|d| !gone.contains(&d.id) || made.contains_key(&d.id));
+    t.retain_devices(|d| !gone.contains(&d.id) || made.contains_key(&d.id));
     t.lanes.retain(|l| l.target.device().is_none_or(|d| !gone.contains(&d) || made.contains_key(&d)));
-    for d in t.devices_mut() {
+    for d in t.devices_in_place_mut() {
         // Only the bypass and the parameters come from the rack.
         if let Some(new) = made.remove(&d.id)
             && (d.bypass != new.bypass || d.params != new.params)
@@ -727,7 +727,8 @@ fn put_devices(t: &mut Part, gone: &HashSet<u64>, devices: Vec<DeviceInst>) {
     }
     let mut rest: Vec<DeviceInst> = made.into_values().collect();
     rest.sort_by_key(|d| d.id);
-    t.devices_mut().extend(rest.into_iter().map(Arc::new));
+    t.devices_mut()?.extend(rest.into_iter().map(Arc::new));
+    Ok(())
 }
 
 /// A split as a message names it: its name, else its kind and id.
@@ -748,7 +749,7 @@ mod tests {
         let mut amp = (*from.parts[0]).clone();
         amp.sends.push(Send { target: 1, level: 0.0, pre: false });
         amp.parent = Some(1);
-        amp.meta.insert("vcas".into(), json!([1]));
+        let mut amp = amp.with_vcas(&[1]);
         let block = json!({ "id": 9, "name": "", "start": 0.0, "length": 4.0, "muted": false,
             "content": { "kind": "nest", "nest": 2, "play": { "part": 3 } } });
         amp.clips.push(Arc::new(serde_json::from_value(block).expect("a clip")));
@@ -759,7 +760,7 @@ mod tests {
         p.bring_racks(4, &from.racks).expect("brought");
 
         let amp = p.part(4).expect("Amp keeps its id");
-        assert_eq!((amp.sends[0].target, amp.parent, amp.meta.get("vcas")), (1, Some(1), Some(&json!([1]))));
+        assert_eq!((amp.sends[0].target, amp.parent, amp.vcas().collect::<Vec<_>>()), (1, Some(1), vec![1]));
         assert!(
             matches!(amp.clips[0].content, ClipContent::Nest { nest: NestId(2), play: NestPlay::Part(3), .. }),
             "{:?}",

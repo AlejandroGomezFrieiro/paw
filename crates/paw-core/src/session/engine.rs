@@ -258,7 +258,7 @@ impl Session {
         if self.engine.watches.is_empty() {
             return;
         }
-        let parts: HashSet<Id> = self.doc.project.parts.iter().map(|p| p.id).collect();
+        let parts: HashSet<Id> = self.doc.project.parts.iter().map(|p| p.id()).collect();
         self.meter_watches_end(|_, part| !parts.contains(&part));
     }
 
@@ -280,21 +280,21 @@ impl Session {
         if let Some(chain) = &part.chain() {
             chain.root.each_split(&mut |split| {
                 for id in std::iter::once(split.id).chain(split.branches.iter().map(|b| b.id)) {
-                    if let Some((l, r)) = map.chain_peak(part.id, id.get()) {
+                    if let Some((l, r)) = map.chain_peak(part.id(), id.get()) {
                         peaks.insert(id.get(), l.max(r));
                     }
-                    if let Some(power) = map.chain_loudness(part.id, id.get()) {
+                    if let Some(power) = map.chain_loudness(part.id(), id.get()) {
                         loudness.insert(id.get(), power);
                     }
                 }
             });
         }
-        let loudness_in = map.chain_loudness(part.id, paw_engine::plan::INPUT_TAG).unwrap_or(paw_engine::plan::LOUDNESS_FLOOR);
-        let loudness_out = map.chain_loudness(part.id, paw_engine::plan::OUTPUT_TAG).unwrap_or(paw_engine::plan::LOUDNESS_FLOOR);
+        let loudness_in = map.chain_loudness(part.id(), paw_engine::plan::INPUT_TAG).unwrap_or(paw_engine::plan::LOUDNESS_FLOOR);
+        let loudness_out = map.chain_loudness(part.id(), paw_engine::plan::OUTPUT_TAG).unwrap_or(paw_engine::plan::LOUDNESS_FLOOR);
         let rate = f64::from(self.engine.stream.info.sample_rate.max(1));
-        let latency = map.chain_latency(part.id).map_or(0.0, |frames| f64::from(frames) * 1000.0 / rate);
-        let loudness_seconds = map.chain_loudness_seconds(part.id);
-        let measured = map.measured.contains(&part.id);
+        let latency = map.chain_latency(part.id()).map_or(0.0, |frames| f64::from(frames) * 1000.0 / rate);
+        let loudness_seconds = map.chain_loudness_seconds(part.id());
+        let measured = map.measured.contains(&part.id());
         Some(ChainMeters { latency, peaks, time, loudness, loudness_in, loudness_out, loudness_seconds, measured })
     }
 

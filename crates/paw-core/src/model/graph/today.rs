@@ -2,9 +2,9 @@
 //! [`Part`] as nodes and wires, by the table "What moves" and the rules
 //! "Old projects" of the design of the mix as nodes.
 //!
-//! - Each part gets a head: the master for a root part, a VCA for
-//!   `meta.vca`, a bus for `meta.group_head`, for a part with children and
-//!   for a part with no lanes that sends feed, else a strip.
+//! - Each part has its stored head, with the id of the part (ADR 0070).
+//!   The head of a root part is the master. A strip head is a bus when the
+//!   part has children, or no lanes and a send that feeds it.
 //! - The fader, pan, solo, mute, devices, chain, automation mode and
 //!   attribute map go to the head.
 //! - An output that equals the default ([`default_feed`]) is no wire.
@@ -14,7 +14,8 @@
 //! - A side-chain is a wire from the head of its source into the `key` of
 //!   the device. A further output pair of a device is a wire from the
 //!   device into the head of its target.
-//! - Each VCA in `meta.vcas` is a wire from the VCA to the gain of the head.
+//! - The control wires from a VCA to the gain of the head are the stored
+//!   wires of the part.
 //! - The MIDI output is an `io` node that the head feeds.
 //!
 //! Arm, input and monitor stay on the part until lanes hold them, and
@@ -23,16 +24,16 @@
 //! and a further output of the master: the converter writes no wire for
 //! them.
 //!
-//! Until a file keeps the part graph, the converter names each node it
-//! makes from the id of its part ([`made_id`]), at the top of the space of
-//! ids, so that the same part gives the same ids.
+//! The send and MIDI output nodes are not stored yet: the converter names
+//! each one from the id of its part ([`made_id`]), at the top of the space
+//! of ids, so that the same part gives the same ids.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::{
-    Arrow, Body, End, Inserts, Io, IoKind, Node, PartGraph, Port, PortRef, SendNode, Strip, Vca, Wire,
-    default_feed, gain_param,
+    Arrow, Body, End, Inserts, Io, IoKind, Node, PartGraph, Port, PortRef, Role, SendNode, Strip, Vca, Wire,
+    default_feed, gain_param, vca_wire,
 };
 use crate::model::ids::NodeId;
 use crate::model::{DeviceInst, Id, MASTER_ID, Part, Project};
@@ -42,8 +43,6 @@ use crate::model::{DeviceInst, Id, MASTER_ID, Part, Project};
 const MADE: u64 = 1 << 63;
 /// The bits of the place of a node in its part.
 const PLACE_BITS: u32 = 12;
-/// The place of the head; a send takes its index plus one.
-const HEAD_PLACE: u64 = 0;
 /// The place of the MIDI output.
 const MIDI_OUT_PLACE: u64 = (1 << PLACE_BITS) - 1;
 
@@ -52,29 +51,9 @@ fn made_id(part: Id, place: u64) -> NodeId {
     NodeId::new(MADE | (part << PLACE_BITS) | place)
 }
 
-/// The id of the head node that the converter gives to part `part`.
-pub(crate) fn head_id(part: Id) -> NodeId {
-    made_id(part, HEAD_PLACE)
-}
-
 /// The id of the node of send `index` of part `part`.
 fn send_id(part: Id, index: usize) -> NodeId {
     made_id(part, index as u64 + 1)
-}
-
-/// The role of the head of a part of today.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Role {
-    Master,
-    Vca,
-    Bus,
-    Strip,
-}
-
-impl Role {
-    fn takes_children(self) -> bool {
-        matches!(self, Role::Bus | Role::Strip)
-    }
 }
 
 /// What the converter knows of the whole project: the role of each head,
@@ -102,7 +81,7 @@ impl<'p> Today<'p> {
 
     /// The part graph of `part`, a part of the project.
     pub(crate) fn graph(&self, part: &Part) -> PartGraph {
-        let head = head_id(part.id);
+        let head = head_of(part);
         let role = self.roles.get(&part.id).copied().unwrap_or(Role::Strip);
         let mut graph = PartGraph { head: Some(head), ..PartGraph::default() };
         graph.nodes.insert(head, head_node(part, head, role));
@@ -119,6 +98,11 @@ impl<'p> Today<'p> {
 
     fn exists(&self, id: Id) -> bool {
         self.parts.contains_key(&id)
+    }
+
+    /// The head of part `id`, a part of the project.
+    fn head(&self, id: Id) -> NodeId {
+        self.parts.get(&id).map_or(NodeId::new(id), |part| head_of(part))
     }
 
     /// The root part of the place of `part`: the master of its nest, or of
@@ -154,11 +138,11 @@ impl<'p> Today<'p> {
             }
             let target = part.output.filter(|id| self.exists(*id) && *id != part.id).unwrap_or(self.root_of(part));
             if target != self.default_of(part) {
-                incoming.entry(target).or_default().push(live(node(head_id(part.id), None), node(head_id(target), None)));
+                incoming.entry(target).or_default().push(live(node(self.head(part.id), None), node(self.head(target), None)));
             }
             for (index, send) in part.sends.iter().enumerate() {
                 if self.exists(send.target) && send.target != part.id {
-                    let wire = live(node(send_id(part.id, index), None), node(head_id(send.target), None));
+                    let wire = live(node(send_id(part.id, index), None), node(self.head(send.target), None));
                     incoming.entry(send.target).or_default().push(wire);
                 }
             }
@@ -167,7 +151,7 @@ impl<'p> Today<'p> {
             for device in part.devices() {
                 for (&pair, &target) in &device.outputs {
                     if pair >= 2 && self.exists(target) && target != part.id {
-                        let wire = live(node(NodeId::new(device.id), Some(Port::Pair(pair))), node(head_id(target), None));
+                        let wire = live(node(NodeId::new(device.id), Some(Port::Pair(pair))), node(self.head(target), None));
                         incoming.entry(target).or_default().push(wire);
                     }
                 }
@@ -221,33 +205,47 @@ impl<'p> Today<'p> {
             let Some(source) = device.sidechain.filter(|s| self.exists(*s) && *s != part.id && *s != MASTER_ID) else {
                 continue;
             };
-            let from = node(head_id(source), device.sidechain_pre.then_some(Port::Pre));
+            let from = node(self.head(source), device.sidechain_pre.then_some(Port::Pre));
             graph.wires.push(live(from, node(NodeId::new(device.id), Some(Port::Key))));
         }
     }
 
-    /// A control wire from each VCA that the part is in, in the order of
-    /// the parts.
+    /// The control wire from each VCA that the part is in, in the order of
+    /// the parts. A wire from a part that is not a VCA does nothing.
     fn vcas(&self, part: &Part, head: NodeId, graph: &mut PartGraph) {
-        let Some(ids) = part.meta.get("vcas").and_then(|v| v.as_array()) else { return };
+        let wired: HashSet<NodeId> = part.graph.wires.iter().filter_map(|w| vca_of(w, head)).collect();
         for vca in &self.project.parts {
-            if self.roles.get(&vca.id) == Some(&Role::Vca) && ids.iter().any(|id| id.as_u64() == Some(vca.id)) {
-                let to = PortRef { end: End::Param(head, gain_param()), port: None };
-                graph.wires.push(live(node(head_id(vca.id), None), to));
+            if self.roles.get(&vca.id) == Some(&Role::Vca) && wired.contains(&head_of(vca)) {
+                graph.wires.push(vca_wire(head_of(vca), head));
             }
         }
     }
 }
 
-/// The role of the head of `part`, by rule 1 of "Old projects".
+/// The VCA that wire `wire` comes from, when it goes to the gain of `head`.
+fn vca_of(wire: &Wire, head: NodeId) -> Option<NodeId> {
+    match (&wire.from.end, &wire.to.end) {
+        (End::Node(vca), End::Param(to, key)) if *to == head && *key == gain_param() => Some(*vca),
+        _ => None,
+    }
+}
+
+/// The head of `part`: the part keeps one with the id of the part.
+fn head_of(part: &Part) -> NodeId {
+    part.graph.head.unwrap_or(NodeId::new(part.id))
+}
+
+/// The role of the head of `part`, by rule 1 of "Old projects": the
+/// master for a root part, else the role of its head, and a bus for a
+/// strip with children or for a part with no lanes that sends feed.
 fn role_of(project: &Project, part: &Part, has_children: bool, fed_by_sends: bool) -> Role {
-    let flag = |key: &str| part.meta.get(key).and_then(serde_json::Value::as_bool) == Some(true);
     let is_nest_master = part.nest.and_then(|n| project.nest(n)).is_some_and(|nest| nest.master == part.id);
+    let stored = part.head().and_then(|node| Role::of(&node.body)).unwrap_or(Role::Strip);
     if part.id == MASTER_ID || is_nest_master {
         Role::Master
-    } else if flag("vca") {
-        Role::Vca
-    } else if flag("group_head") || has_children || (part.clip_lanes.is_empty() && part.clips.is_empty() && fed_by_sends) {
+    } else if stored != Role::Strip {
+        stored
+    } else if has_children || (part.clip_lanes.is_empty() && part.clips.is_empty() && fed_by_sends) {
         Role::Bus
     } else {
         Role::Strip
