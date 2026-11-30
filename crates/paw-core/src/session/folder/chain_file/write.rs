@@ -10,6 +10,7 @@ use chain_syntax::{
 use serde_json::Value as Json;
 
 use super::{Paths, field, json_field, json_text, switch};
+use crate::chain_text::producers;
 use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Node as ChainNode, Split};
 use crate::model::graph::{Body as NodeBody, End, Io, IoKind, LaneWire, Node, Port, PortRef, Strip, Wire, made_of, made_word};
 use crate::model::ids::NodeId;
@@ -41,7 +42,7 @@ pub(crate) struct DeviceFiles {
 /// the text has no device lines.
 pub(crate) fn write(part: &Part, paths: &Paths, files: &[DeviceFiles], inserts: bool) -> String {
     let writer = Writer { part, paths, files, inserts };
-    let mut graph: Vec<Item> = part.graph.nodes.values().map(|node| Item::Node(writer.node(node))).collect();
+    let mut graph: Vec<Item> = part.graph.nodes.values().filter_map(|node| writer.node(node).map(Item::Node)).collect();
     let mut wires: Vec<(usize, &Wire)> = part
         .graph
         .wires
@@ -52,6 +53,9 @@ pub(crate) fn write(part: &Part, paths: &Paths, files: &[DeviceFiles], inserts: 
         .collect();
     wires.sort_by_key(|(at, wire)| writer.order(*at, wire));
     graph.extend(wires.into_iter().map(|(_, wire)| Item::Wire(writer.wire(wire))));
+    for (id, producer) in part.graph.producers() {
+        graph.extend(producers::wire_lines(part, id, producer).into_iter().map(Item::Wire));
+    }
     graph.extend(part.graph.lane_wires.iter().filter_map(|wire| writer.lane_wire(wire)).map(Item::Wire));
     let name = (!part.name.is_empty()).then(|| part.name.clone());
     let document = Document { header: Header { version: VERSION, name, ..Header::default() }, graph, ..Document::default() };
@@ -71,8 +75,9 @@ struct Writer<'a> {
 }
 
 impl Writer<'_> {
-    fn node(&self, node: &Node) -> GraphNode {
+    fn node(&self, node: &Node) -> Option<GraphNode> {
         let (role, kind, fields, inserts) = match &node.body {
+            NodeBody::Producer(producer) => return producers::node_line(node.id, producer),
             NodeBody::Strip(strip) => (TextRole::Strip, None, self.strip_fields(strip, node.mute), self.inserts(strip)),
             NodeBody::Bus(strip) => (TextRole::Bus, None, self.strip_fields(strip, node.mute), self.inserts(strip)),
             NodeBody::Master(strip) => (TextRole::Master, None, self.strip_fields(strip, node.mute), self.inserts(strip)),
@@ -92,7 +97,7 @@ impl Writer<'_> {
             }
             NodeBody::Io(Io { kind: IoKind::MidiOut(out) }) => (TextRole::Io, Some("midi-out".to_owned()), midi_out_fields(out), Body::default()),
         };
-        GraphNode { role, kind, id: Some(self.local(node.id)), name: None, fields, inserts, trivia: Default::default() }
+        Some(GraphNode { role, kind, id: Some(self.local(node.id)), name: None, fields, inserts, trivia: Default::default() })
     }
 
     fn strip_fields(&self, strip: &Strip, mute: bool) -> Vec<Field> {

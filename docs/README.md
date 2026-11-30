@@ -117,6 +117,7 @@ groups below link the main ones.
 - [How to freeze a heavy part](how-to/freeze-a-heavy-part.md)
 - [How to duck a part under the kick](how-to/duck-a-part-under-the-kick.md)
 - [How to route a part by its text](how-to/route-a-part-by-its-text.md): its output, sends and VCA as a text of the chain language
+- [How to derive a lane and render it](how-to/derive-a-lane-and-render-it.md): a producer makes a lane from another lane, again after an edit, and its result becomes notes that you can edit
 - [How to write automation with the faders](how-to/write-automation-with-the-faders.md)
 
 ### Render and share
@@ -293,6 +294,7 @@ groups below link the main ones.
 - [About time and tempo](explanation/about-time-and-tempo.md): the tempo map, and which clock each thing keeps
 - [About time stretch](explanation/about-stretching.md): the two methods, formants, why paw stretches a file one time
 - [About cues](explanation/about-cues.md): clips off the timeline played from a beat, and why a render plays only the timeline
+- [About derived lanes and rendering](explanation/about-derived-lanes.md): why a derived lane keeps its result and its recipe, and why nothing runs by itself
 - [About groups and VCAs](explanation/about-groups-and-vcas.md): why groups and VCAs are usual parts, narrowing, freezing
 - [About scopes](explanation/about-scopes.md): narrowing, folds and subprojects as one model, why a fold is not an undo step, why a scope never copies
 - [About MIDI 2.0 in paw](explanation/about-midi-2.md): fractions, controllers for each note, ports, MPE

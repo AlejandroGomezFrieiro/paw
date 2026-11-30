@@ -171,15 +171,28 @@ impl Part {
     /// Whether a plain lane holds no clip.
     fn has_empty_lane(&self) -> bool {
         let used = self.used_takes();
-        self.clip_lanes.iter().any(|l| l.is_plain() && !used.contains(&l.active))
+        self.clip_lanes.iter().any(|l| self.is_unused(l, &used))
     }
 
     /// Remove each plain lane that no clip is on. True when one went.
     fn drop_empty_lanes(&mut self) -> bool {
         let used = self.used_takes();
         let before = self.clip_lanes.len();
-        self.clip_lanes.retain(|l| !l.is_plain() || used.contains(&l.active));
+        let unused: HashSet<LaneId> = self.clip_lanes.iter().filter(|l| self.is_unused(l, &used)).map(|l| l.id).collect();
+        self.clip_lanes.retain(|l| !unused.contains(&l.id));
         self.clip_lanes.len() != before
+    }
+
+    /// Whether `lane` is a plain lane that no clip is on and that no
+    /// producer reads or feeds.
+    fn is_unused(&self, lane: &ClipLane, used: &HashSet<TakeId>) -> bool {
+        lane.is_plain() && !used.contains(&lane.active) && !self.producers_name(lane.id)
+    }
+
+    /// Whether a producer of the part graph reads lane `lane` or keeps its
+    /// result in it.
+    fn producers_name(&self, lane: LaneId) -> bool {
+        self.graph.producers().any(|(_, p)| p.reads.iter().chain(&p.store).any(|end| end.lane == lane))
     }
 
     pub(super) fn used_takes(&self) -> HashSet<TakeId> {

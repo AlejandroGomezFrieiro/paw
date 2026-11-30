@@ -28,19 +28,24 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use paw_types::kinds::{KindId, ProducerFamily};
+use serde_json::{Map, Value};
+
 use super::ids::{NodeId, ParamKey};
-use super::{AutoMode, Chain, DeviceInst, Id, MidiOutput};
+use super::{AutoMode, Chain, DeviceInst, Id, LaneId, MidiOutput};
 use crate::attr_map::AttrMap;
 
 mod head;
 mod paths;
+mod producers;
 mod routes;
 #[cfg(test)]
 mod tests;
 mod validate;
 
 pub(crate) use paths::{Local, PartPaths, local_word, made_word};
-pub(crate) use routes::{Made, Routes, made_of, midi_out_id, moved_node, owner_of, send_id};
+pub(crate) use producers::{LaneName, ProducerRecord, producer_place};
+pub(crate) use routes::{Made, Routes, made_of, midi_out_id, moved_node, owner_of, producer_id, send_id};
 
 /// The nodes of the mix that one part owns, and the wires that end in it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -114,6 +119,53 @@ pub(crate) enum Body {
     Vca(Vca),
     /// A port to the outside.
     Io(Io),
+    /// Makes a stream from the lanes that it reads, out of the live graph.
+    /// Its store wire gives the result to a lane: a derived lane.
+    Producer(ProducerNode),
+}
+
+/// The fields of a producer node, with the wires between it and the lanes
+/// of its part.
+///
+/// The wires of a producer end at lanes of its own part, so the node keeps
+/// them. A lane end is not an end of [`Wire`]: the routes between parts
+/// read only node ends.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ProducerNode {
+    /// The kind of producer (`paw.producers.define`). A kind that no
+    /// extension defines stays, and its lane keeps what it holds.
+    pub kind: KindId<ProducerFamily>,
+    /// The values that the producer reads, as its spec takes them.
+    pub params: Map<String, Value>,
+    pub seed: Option<u64>,
+    /// The lanes that it reads, in order: the wires `"Notes" -> #p1`.
+    pub reads: Vec<LaneEnd>,
+    /// The lane that keeps its result: the store wire `#p1 => "Voicing"`.
+    pub store: Option<LaneEnd>,
+}
+
+/// A lane of the part at one end of a wire of a producer, and the port of
+/// the producer at the other end (`None` for its main port).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LaneEnd {
+    pub lane: LaneId,
+    pub port: Option<String>,
+}
+
+impl PartGraph {
+    /// The producer nodes of the graph, with their ids, in order.
+    pub(crate) fn producers(&self) -> impl Iterator<Item = (NodeId, &ProducerNode)> {
+        self.nodes.iter().filter_map(|(id, node)| match &node.body {
+            Body::Producer(producer) => Some((*id, producer)),
+            _ => None,
+        })
+    }
+
+    /// The producer whose store wire feeds lane `lane`: the lane is a
+    /// derived lane.
+    pub(crate) fn store_of(&self, lane: LaneId) -> Option<(NodeId, &ProducerNode)> {
+        self.producers().find(|(_, producer)| producer.store.as_ref().is_some_and(|end| end.lane == lane))
+    }
 }
 
 /// The role of a head node: what its part is for in the mix.
@@ -135,7 +187,7 @@ impl Role {
             Body::Vca(_) => Some(Role::Vca),
             Body::Bus(_) => Some(Role::Bus),
             Body::Strip(_) => Some(Role::Strip),
-            Body::Send(_) | Body::Io(_) => None,
+            Body::Send(_) | Body::Io(_) | Body::Producer(_) => None,
         }
     }
 

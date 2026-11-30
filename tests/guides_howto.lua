@@ -1649,3 +1649,51 @@ test("guide: enter notes from a MIDI keyboard", function()
   keys("<Esc>")
   paw.step.unbind({ port = port, note = 36 })
 end)
+
+test("guide: derive a lane and render it", function()
+  start()
+  paw.producers.define("drop2", {
+    tier = "kernel",
+    run = function(run)
+      local out = {}
+      for i, n in ipairs(run.input.notes) do
+        out[i] = { start = n.start, length = n.length, pitch = n.pitch - 12, velocity = n.velocity }
+      end
+      return { notes = out }
+    end,
+  })
+  T.after(function() paw.producers.remove("drop2") end)
+  local part = paw.add_part({ name = "Keys" })
+  part:add_clip({ name = "A", start = 0, length = 4, notes = { { pitch = 64, start = 0, length = 1 } } })
+  paw.flush()
+  api.undo_checkpoint()
+  keys(":e paw://part/Keys/devices<CR>")
+  keys('Goproducer drop2 #p1<CR>"Notes" -> #p1<CR>#p1 => "Voicing"<Esc>:w<CR>')
+  eq(
+    paw.ui.messages[#paw.ui.messages].text,
+    "Keys: producer #p1 drop2; new lane Voicing, which #p1 drop2 feeds",
+    "step 2"
+  )
+  paw.ui.focus("arrange")
+  keys(":lane.show<CR>gg")
+  local voicing
+  for _, l in ipairs(paw.lanes.clip_lanes(part.id)) do
+    if l.name == "Voicing" then voicing = l.id end
+  end
+  for _ = 1, 3 do
+    if paw.cursor.source() ~= voicing then keys("j") end
+  end
+  shows("← Notes", "step 3: the head names the lane that the producer reads")
+  eq(paw.lane_derive.bake(part.id, voicing), "stale", "step 3: nothing is derived yet")
+  keys(":lane.derive<CR>")
+  T.settle()
+  eq(paw.lane_derive.bake(part.id, voicing), "fresh", "step 4")
+  local made = paw.lane_derive.clips(part.id, voicing)[1]
+  eq(api.clip_notes(made.id)[1].pitch, 52, "step 4: the result")
+  keys(":lane.render<CR>")
+  eq(api.clip_get(made.id).takes.list[2].rendered.producer, "drop2", "a source take that keeps where it came from")
+  keys(":lane.detach<CR>")
+  eq(paw.lane_derive.wire(part.id, voicing), nil, "detach removes the store wire")
+  keys("u")
+  eq(paw.lane_derive.wire(part.id, voicing) ~= nil, true, "one u brings the producer back")
+end)

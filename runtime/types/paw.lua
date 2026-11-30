@@ -188,6 +188,9 @@ paw.kinds = {}
 ---@class paw.lane_arm
 paw.lane_arm = {}
 
+---@class paw.lane_derive
+paw.lane_derive = {}
+
 ---@class paw.lanes
 paw.lanes = {}
 
@@ -5077,10 +5080,29 @@ function paw.heads.describe(part) end
 ---@param row any
 function paw.heads.draw(row) end
 
+--- Draw the head of the row of the derived lane `lane` of part `part` in
+--- `w` columns of `buf` from `x`, on line `y`. A head that fails draws
+--- nothing, and paw says so once.
+---@param buf any
+---@param x any
+---@param y any
+---@param w any
+---@param part any
+---@param lane any
+---@param selected any
+function paw.heads.draw_lane(buf, x, y, w, part, lane, selected) end
+
 --- The head that a row uses, which is the first head that the row asks for
 --- that's defined and isn't out, or the default head when there's none.
 ---@param s any
 function paw.heads.of(s) end
+
+--- The head of the row of a derived lane: the head that the lane names in
+--- `meta.head`, else the `head` of the producer that feeds it, else
+--- `script`.
+---@param part any
+---@param lane any
+function paw.heads.of_lane(part, lane) end
 
 --- Define a piece that heads draw with, such as the name or the meter
 --- (paw/heads/pieces.tl). Returns the piece.
@@ -5824,6 +5846,80 @@ function paw.lane_arm.solo(part, id) end
 ---@param lane any
 function paw.lane_arm.unheard(part, lane) end
 
+--- How fresh lane `lane` of part `part` is, and the share of the job that
+--- is done while it runs (0 to 1). Nil for a lane that is not derived.
+---@param part any
+---@param lane any
+function paw.lane_derive.bake(part, lane) end
+
+--- The clips of part `part` on lane `lane`, in the order of their starts.
+---@param part any
+---@param lane any
+function paw.lane_derive.clips(part, lane) end
+
+--- Run the store wire of lane `lane` of part `part`: the producer makes a
+--- derived take for each clip of the first lane that it reads, from that
+--- clip and the clips of its other lanes that overlap it. Each derived
+--- take goes on the clip of the lane that the producer made from the same
+--- clip before (a re-derive keeps the old takes), or on a new clip of the
+--- lane. All of it is one job, and one undo step when the job ends, with
+--- `after` when it is given. Gives the job and the number of clips.
+---@param part any
+---@param lane any
+---@param after any
+function paw.lane_derive.derive(part, lane, after) end
+
+--- Cut the provenance of lane `lane`: its store wire goes, and the takes of
+--- its clips become source takes. One undo step. Gives what was cut.
+---@param lane any
+function paw.lane_derive.detach(lane) end
+
+--- Whether lane `lane` of part `part` is derived: a store wire feeds it,
+--- or a clip on it plays a derived take.
+---@param part any
+---@param lane any
+function paw.lane_derive.is_derived(part, lane) end
+
+--- The name of lane `lane` of part `part`.
+---@param part any
+---@param lane any
+function paw.lane_derive.name(part, lane) end
+
+--- The part that holds the clip lane `lane`, or nil.
+---@param lane any
+function paw.lane_derive.part_of(lane) end
+
+--- Make a source take of the derived take that clip `id` plays: a copy
+--- that plays and can be edited, and that keeps where it came from. The
+--- derived take stays. One undo step. Gives the number of the new take.
+---@param id any
+function paw.lane_derive.render_clip(id) end
+
+--- Render each clip of lane `lane` that plays a derived take. Gives the
+--- number of clips.
+---@param part any
+---@param lane any
+function paw.lane_derive.render_lane(part, lane) end
+
+--- The names of the lanes that a derived lane reads, from its store wire
+--- or else from the provenance of its clips.
+---@param part any
+---@param lane any
+function paw.lane_derive.sources(part, lane) end
+
+--- Add a store wire from the producer node `node` (`p1`) of part `part`
+--- into a new lane named `name`, through the text of the part graph. One
+--- undo step. Gives the id of the new lane.
+---@param part any
+---@param node any
+---@param name any
+function paw.lane_derive.store_into(part, node, name) end
+
+--- The store wire that feeds lane `lane` of part `part`, or nil.
+---@param part any
+---@param lane any
+function paw.lane_derive.wire(part, lane) end
+
 --- True if a part shows rows under it: its automation lanes or its take
 --- lanes.
 function paw.lanes.any_open() end
@@ -5831,6 +5927,12 @@ function paw.lanes.any_open() end
 --- The clip lanes of a part, in order.
 ---@param part any
 function paw.lanes.clip_lanes(part) end
+
+--- What `K` says more of a derived lane: the producer that feeds it, the
+--- lanes that it reads, how fresh it is, and the commands of a derived lane.
+---@param part any
+---@param lane any
+function paw.lanes.derived_lines(part, lane) end
 
 --- What `K` says of a clip lane of a part, a line each: what it feeds,
 --- or that it is silent, then its mute, its arm and its input.
@@ -8368,10 +8470,13 @@ function paw.producers.remove(name) end
 
 --- Start a job of the producer `name` of tier kernel on `run`. `done`
 --- gets the output when the job ends. The job starts in the next turn.
+--- `body` runs in place of the `run` of the producer: a caller that runs
+--- the producer on many inputs in one job gives it.
 ---@param name any
 ---@param run any
 ---@param done any
-function paw.producers.start(name, run, done) end
+---@param body any
+function paw.producers.start(name, run, done, body) end
 
 --- Run a command line on each entry of the current list of a stack (`:cdo`),
 --- all as one undo step. For each entry, the cursor goes to the entry
@@ -8849,6 +8954,24 @@ function paw.render.render(path, opts) end
 --- the project's folder, apart from the files of the project; the folder
 --- of a project kept in one file; nil before the first save.
 function paw.render.renders_dir() end
+
+--- Make source data of a thing of the project, in place of a file, and
+--- keep where it came from (`rendered` in `paw.api.clip_take`).
+--- `paw.render(what)` with a table is the same. `what` is one of these:
+--- 
+---   { clip = id }               the derived take that the clip plays
+---   { clip = id, take = n }     take n of the clip, a derived take
+---   { clip = id, stack = n }    the first n modifiers of the stack of the clip
+---   { lane = id }               the store wire that feeds a derived lane
+---   { part = id, node = "p1" }  a producer node, into a new lane
+--- 
+--- A derived take and a stack become a source take of the clip now, as one
+--- undo step. A lane and a node run their producer in a job, and give each
+--- clip that it makes a source take when the job ends, as one undo step.
+--- A producer of tier live is refused. Gives `{ clip, take }` or
+--- `{ lane, job }`, and `message`.
+---@param what any
+function paw.render.source(what) end
 
 --- The render in the background: `{ path, fraction, seconds, cancelling,
 --- stage, queued }`, or nil. `stage` is "rendering", or "encoding" when
@@ -10476,6 +10599,14 @@ function paw.takes.derive(clip, producer, params, opts) end
 ---@param row any
 function paw.takes.describe(clip, row) end
 
+--- Cut the provenance of take `index` of a clip (by default the take that
+--- plays): a derived take becomes a source take, and a rendered take
+--- forgets where it came from. One undo step. Returns the kind of the
+--- producer that made it.
+---@param id any
+---@param index any
+function paw.takes.detach(id, index) end
+
 --- Each take as a separate clip, on new parts below the part of the clip,
 --- one take on each part. The clip keeps the take that plays. Returns the parts.
 ---@param id any
@@ -10572,8 +10703,9 @@ function paw.takes.record_over(id) end
 function paw.takes.remove(id, index) end
 
 --- Make a source take of the derived take that a clip plays: a copy of it
---- with no provenance, which plays and can be edited. The derived take stays.
---- One undo step. Returns the number of the new take.
+--- that plays and can be edited, and that keeps the provenance of the
+--- derived take as `rendered`. The derived take stays. One undo step.
+--- Returns the number of the new take.
 ---@param id any
 function paw.takes.render(id) end
 
@@ -12426,6 +12558,14 @@ function paw.api.clip_source_length(id) end
 ---@param index integer
 function paw.api.clip_take(id, index) end
 
+--- Cut the provenance of take `index` of a clip (from 1): a derived
+--- take becomes a source take that you can edit, and a rendered take
+--- forgets what it was rendered from. No producer makes it again. One
+--- undo step. Gives the kind of the producer that made it.
+---@param id integer
+---@param index integer
+function paw.api.clip_take_detach(id, index) end
+
 --- Whether take `index` of a clip (from 1) is what its producer makes
 --- now: "fresh", "stale" when a clip that the producer read changed
 --- or is gone, or "absent" when no producer of its kind is defined.
@@ -12448,6 +12588,14 @@ function paw.api.clip_take_new(id, first, name) end
 ---@param id integer
 ---@param index integer
 function paw.api.clip_take_remove(id, index) end
+
+--- Make a source take of the derived take that a clip plays: a copy
+--- named `name`, which plays and can be edited, and which keeps the
+--- provenance of the derived take as `rendered`. The derived take
+--- stays. One undo step. Gives the number of the new take.
+---@param id integer
+---@param name string
+function paw.api.clip_take_render(id, name) end
 
 --- Play take `index` of a clip (from 1). The clip and the take swap
 --- what they hold, so a clip of many notes changes take at once.
@@ -13045,6 +13193,13 @@ function paw.api.lane_add_point(id, beat, value) end
 ---@param id integer
 ---@param state any
 function paw.api.lane_add_state(id, state) end
+
+--- Cut the provenance of a clip lane, as one undo step: the store
+--- wire that feeds it goes, so no producer makes its takes again,
+--- and each take of its clips that a producer or a render made
+--- becomes a source take. A lane with no provenance is refused.
+---@param lane integer
+function paw.api.lane_detach(lane) end
 
 ---@param id integer
 function paw.api.lane_get(id) end

@@ -30,7 +30,9 @@ pub(crate) fn json(session: &crate::session::Session) -> String {
 /// The schema of the kinds of device that `session` has now.
 pub(crate) fn of(session: &crate::session::Session) -> Schema {
     let devices = session.registry.iter().map(|factory| factory.info());
-    schema(devices, session.doc.split_kinds(), session.doc.kinds.streams())
+    let mut schema = schema(devices, session.doc.split_kinds(), session.doc.kinds.streams());
+    schema.producers = session.doc.kinds.schema_producers();
+    schema
 }
 
 /// The schema of the kinds of device in `devices`, with the kinds of

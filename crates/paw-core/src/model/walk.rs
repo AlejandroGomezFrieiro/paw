@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::graph::{End, moved_node, owner_of};
+use super::graph::{Body, End, moved_node, owner_of};
 use super::ids::NodeId;
 
 use super::linked::Defs;
@@ -164,11 +164,26 @@ fn wires_mut(part: &mut Part, f: &mut impl FnMut(IdField, &mut Id)) {
         f(to(IdKind::Part), &mut id);
         *node = moved_node(*node, was, id);
     }
+    if part.graph.producers().next().is_none() {
+        return;
+    }
+    for node in Arc::make_mut(&mut part.graph).nodes.values_mut() {
+        if let Body::Producer(producer) = &mut node.body {
+            for end in producer.reads.iter_mut().chain(producer.store.as_mut()) {
+                f(to(IdKind::ClipLane), end.lane.raw_mut());
+            }
+        }
+    }
 }
 
 fn wires_ref(part: &Part, f: &mut impl FnMut(IdField, &Id)) {
     for node in part.outside_ends() {
         f(to(IdKind::Part), &owner_of(node));
+    }
+    for (_, producer) in part.graph.producers() {
+        for end in producer.reads.iter().chain(producer.store.as_ref()) {
+            f(to(IdKind::ClipLane), end.lane.raw());
+        }
     }
 }
 

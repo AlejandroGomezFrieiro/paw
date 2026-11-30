@@ -24,6 +24,7 @@ local type Part = types.Part
 local draw = paw.draw
 local util = paw.util
 local heads = require("paw.heads")
+local lane_derive = require("paw.lane_derive")
 local head_kind = require("paw.head_kind")
 local graph = require("paw.graph")
 local gestures = heads.gestures
@@ -154,6 +155,17 @@ heads.piece(
     keep = 100,
     min = 5,
     draw = function(ctx: Ctx, x: integer, y: integer, w: integer): integer
+      if ctx.clip_lane then
+        local lane = ctx.clip_lane
+        local mark = lane.kind == "audio" and ctx.g.wave or lane.kind == "midi" and ctx.g.notes or " "
+        local label: contracts.LabelMark = {
+          text = util.fit("↳ " .. mark .. " " .. lane.name, w),
+          style = ctx.selected and "PartHeaderSel" or "PartHeader",
+          tone = "text",
+        }
+        ctx.buf:mark("label", x, y, w, 1, label)
+        return w
+      end
       local t = ctx.part
       local name = name_text(t)
       if api.str_width(name) > w then
@@ -316,16 +328,69 @@ local function frozen(ctx: Ctx): string
   return not ctx.part.master and paw.freeze and paw.freeze.state(ctx.part.id) as string or nil
 end
 
--- An `F` on a frozen part, an `f` on one held inside a frozen group.
+--- The mark of a derived lane, and its style: `✓` when it is fresh, `!`
+--- when a source changed, `◔` and the share that is done while a job
+--- runs, `?` when its producer is not defined.
+local function lane_bake(ctx: Ctx): string, string
+  local state, share = lane_derive.bake(ctx.part.id, ctx.clip_lane.id)
+  if state == "fresh" then
+    return "✓", "PartInfo"
+  elseif state == "stale" then
+    return "!", "Warn"
+  elseif state == "progress" then
+    return string.format("◔%d%%", math.floor((share or 0) * 100)), "PartInfo"
+  elseif state == "absent" then
+    return "?", "Dim"
+  end
+end
+
+-- An `F` on a frozen part, an `f` on one held inside a frozen group. On
+-- the row of a derived lane: how fresh the lane is (`lane_bake`).
 heads.piece(
   "bake",
   {
     keep = 60,
-    width = function(): integer return 1 end,
-    has = function(ctx: Ctx): boolean return frozen(ctx) ~= nil end,
+    width = function(ctx: Ctx): integer
+      if ctx.clip_lane then
+        return api.str_width(lane_bake(ctx) or "")
+      end
+      return 1
+    end,
+    has = function(ctx: Ctx): boolean
+      if ctx.clip_lane then
+        return lane_bake(ctx) ~= nil
+      end
+      return frozen(ctx) ~= nil
+    end,
     draw = function(ctx: Ctx, x: integer, y: integer, _: integer): integer
+      if ctx.clip_lane then
+        local text, style = lane_bake(ctx)
+        ctx.buf:text(x, y, text, style)
+        return api.str_width(text)
+      end
       ctx.buf:text(x, y, frozen(ctx) == "frozen" and "F" or "f", "PartInfo")
       return 1
+    end,
+  }
+)
+
+--- The lanes that a derived lane reads, as the piece `source` shows them.
+local function source_text(ctx: Ctx): string
+  local names = lane_derive.sources(ctx.part.id, ctx.clip_lane.id)
+  return #names > 0 and ("← " .. table.concat(names, ",")) or nil
+end
+
+-- On the row of a derived lane: the lanes that its producer reads.
+heads.piece(
+  "source",
+  {
+    keep = 20,
+    width = function(ctx: Ctx): integer return api.str_width(source_text(ctx) or "") end,
+    has = function(ctx: Ctx): boolean return ctx.clip_lane ~= nil and source_text(ctx) ~= nil end,
+    draw = function(ctx: Ctx, x: integer, y: integer, _: integer): integer
+      local text = source_text(ctx)
+      ctx.buf:text(x, y, text, "PartInfo")
+      return api.str_width(text)
     end,
   }
 )
