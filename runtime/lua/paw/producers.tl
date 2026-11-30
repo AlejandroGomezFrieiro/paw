@@ -1,0 +1,261 @@
+local type types = require("paw.types")
+local type contracts = require("paw.contracts")
+local registry = require("paw.registry")
+local kinds = require("paw.kinds")
+
+local type Kind = contracts.ProducerKind
+local type Run = contracts.ProducerRun
+
+--- `paw.producers`: the kinds of producer, the `producer` family of
+--- `paw.kinds`, and the jobs of the producers of tier kernel. A producer
+--- makes a derived take from the content of other clips
+--- (`paw.takes.derive`):
+---
+---   paw.producers.define("sing", {
+---     tier = "kernel",
+---     ports = { { port = "words", type = "midi" }, { port = "voice", out = true, type = "midi" } },
+---     run = function(run)
+---       local out = {}
+---       for i, n in ipairs(run.input.notes) do
+---         out[i] = { start = n.start, length = n.length, pitch = n.pitch + 12, velocity = n.velocity }
+---         run:step()
+---       end
+---       return { notes = out }
+---     end,
+---   })
+---
+--- The kernel keeps a copy of each kind on top (`paw.api.kinds_put`): a
+--- derived take whose producer is not defined is absent. It keeps and
+--- plays what it holds (`paw.api.clip_take_freshness`).
+---
+--- A job of tier kernel runs on the kernel thread, in a coroutine. Each
+--- `run:step(ms)` says that it did `ms` milliseconds of work (1 when not
+--- given, and at least 1), and the jobs of one turn share a budget of
+--- `M.BUDGET` of them.
+--- A job that is over the budget waits for the next turn: the kernel
+--- thread never waits for it, and the keys of the user come in between.
+--- The steps count the work, not the clock, so a job spreads over the same
+--- turns on each machine. Opening a project starts no job: only a derive
+--- does.
+local record M
+  --- A job of a producer of tier kernel: its kind, the milliseconds of
+  --- work that its steps said, the turns that it ran in, and whether it
+  --- is done, with the error that stopped it.
+  record Job
+    kind: string
+    steps: number
+    turns: integer
+    done: boolean
+    error: string
+  end
+
+  --- The milliseconds of work that the jobs of one turn share.
+  BUDGET: number
+
+  --- The defined kinds by name, with the extension that defined each.
+  kinds: registry.Registry<Kind>
+end
+M.BUDGET = 50
+
+--- What this module reads of `paw`, which paw/init.lua makes.
+local record Paw
+  defer: function(fn: function(), ms?: number): integer
+  notify: function(msg: string, level?: string)
+end
+local paw = (_G as {string: Paw}).paw
+
+local TIERS: {string: boolean} = {live = true, kernel = true, bake = true}
+
+M.kinds = registry.new(
+  "producers",
+  "producers",
+  {
+    changed = function(name: string, spec: Kind)
+      kinds.mirror(
+        "producer",
+        name,
+        spec and {title = spec.title, tier = spec.tier as string, version = spec.version},
+        M.kinds:owner(name)
+      )
+    end,
+  }
+)
+
+--- Refuse `spec` of the kind `name` with a message that names `field`.
+local function refuse(name: string, field: string, want: string)
+  error(string.format("producer `%s`: `%s` %s", name, field, want), 0)
+end
+
+--- Check each port of `spec`: a name, a kind of stream, and `out` a flag.
+local function check_ports(name: string, ports: {contracts.ProducerPort})
+  if ports == nil then
+    return
+  end
+  if type(ports) ~= "table" then
+    refuse(name, "ports", "is a list of ports")
+  end
+  for i, port in ipairs(ports) do
+    local field = string.format("ports[%d]", i)
+    if type(port) ~= "table" or type(port.port) ~= "string" then
+      refuse(name, field .. ".port", "is the name of the port")
+    elseif type(port.type) ~= "string" then
+      refuse(name, field .. ".type", "is the kind of stream of the port, as midi or audio")
+    elseif port.out ~= nil and type(port.out) ~= "boolean" then
+      refuse(name, field .. ".out", "is true for an output")
+    end
+  end
+end
+
+--- Check `spec` of the kind `name`, field by field, and complete it.
+local function check(name: string, spec: Kind)
+  if not TIERS[spec.tier as string] then
+    refuse(name, "tier", "is live, kernel or bake")
+  end
+  local version = spec.version or 1
+  if math.type(version) ~= "integer" or version < 1 then
+    refuse(name, "version", "is a whole number from 1")
+  end
+  check_ports(name, spec.ports)
+  local functions: {{string, function}} = {
+    {"span", spec.span as function}, {"run", spec.run as function}, {"job", spec.job as function}
+  }
+  for _, field in ipairs(functions) do
+    if field[2] ~= nil and type(field[2]) ~= "function" then
+      refuse(name, field[1], "is a function")
+    end
+  end
+  if spec.tier == "kernel" and spec.run == nil then
+    refuse(name, "run", "is the function that a producer of tier kernel makes its output with")
+  elseif spec.tier == "bake" and spec.job == nil then
+    refuse(name, "job", "is the function that gives the bake job of a producer of tier bake")
+  end
+  if spec.controls ~= nil and type(spec.controls) ~= "table" then
+    refuse(name, "controls", "is a table of the values that the producer reads on each note")
+  end
+  if spec.head ~= nil and type(spec.head) ~= "string" then
+    refuse(name, "head", "is the name of a lane head")
+  end
+  spec.name, spec.version = name, version
+  spec.title = spec.title or name
+end
+
+kinds.family(
+  "producer",
+  {
+    define = function(name: string, given: contracts.Kind): contracts.Kind
+      local spec = given as Kind
+      check(name, spec)
+      kinds.put(M.kinds, name, spec)
+      return spec
+    end,
+    remove = function(name: string) M.kinds:remove(name) end,
+    get = function(name: string): contracts.Kind return M.kinds:get(name) end,
+    owner = function(name: string): string return M.kinds:owner(name) end,
+  }
+)
+
+--- Define the producer `name` (`paw.kinds.define("producer", name, spec)`).
+--- A spec with a wrong field is refused with a message that names the field.
+function M.define(name: string, spec: Kind): Kind
+  return kinds.define("producer", name, spec) as Kind
+end
+
+--- Take away the producer `name`: its derived takes keep and play what
+--- they hold, and show that it is absent.
+function M.remove(name: string)
+  M.kinds:remove(name)
+end
+
+--- The producer `name` as defined, or nil.
+function M.get(name: string): Kind
+  return M.kinds:get(name)
+end
+
+--- A job that waits or runs: its coroutine, and what to do with the output.
+local record Running
+  job: M.Job
+  co: thread
+  done: function(output: types.TakeContent)
+  turn: integer
+end
+
+local queue: {Running} = {}
+local timer: integer = nil
+local turns = 0
+
+local pump: function()
+
+--- Run the jobs of the queue in order for one budget, then ask for the
+--- next turn while jobs are left.
+pump = function()
+  timer = nil
+  turns = turns + 1
+  local left = M.BUDGET
+  while left > 0 and #queue > 0 do
+    local r = queue[1]
+    if r.turn ~= turns then
+      r.turn, r.job.turns = turns, r.job.turns + 1
+    end
+    local ok, result = coroutine.resume(r.co)
+    if coroutine.status(r.co) == "dead" then
+      table.remove(queue, 1)
+      r.job.done = true
+      local failure: string
+      if not ok then
+        failure = tostring(result)
+      else
+        local committed, err = pcall(r.done, result as types.TakeContent) as (boolean, string)
+        failure = not committed and err or nil
+      end
+      if failure then
+        r.job.error = failure
+        paw.notify(string.format("the producer %s failed: %s", r.job.kind, r.job.error), "error")
+      end
+    else
+      local ms = result as number
+      r.job.steps = r.job.steps + ms
+      left = left - ms
+    end
+  end
+  if #queue > 0 then
+    timer = paw.defer(pump, 0)
+  end
+end
+
+--- Start a job of the producer `name` of tier kernel on `run`. `done`
+--- gets the output when the job ends. The job starts in the next turn.
+function M.start(name: string, run: Run, done: function(output: types.TakeContent)): M.Job
+  local spec = M.get(name)
+  if not spec then
+    error(string.format("no producer `%s` is defined", name), 2)
+  elseif spec.tier ~= "kernel" then
+    error(
+      string.format("the producer `%s` is of tier %s: a job of the kernel runs only tier kernel", name, spec.tier), 2
+    )
+  end
+  run.step = function(_: Run, ms?: number)
+    local cost = ms or 1
+    if type(cost) ~= "number" or cost < 0 then
+      error("run:step(ms) takes the milliseconds of work as a number from 0", 2)
+    end
+    coroutine.yield(math.max(cost, 1))
+  end
+  local job: M.Job = {kind = name, steps = 0, turns = 0, done = false}
+  local co = coroutine.create(function(): types.TakeContent return spec.run(run) end)
+  queue[#queue + 1] = {job = job, co = co, done = done}
+  if not timer then
+    timer = paw.defer(pump, 0)
+  end
+  return job
+end
+
+--- The jobs that wait or run, in order.
+function M.jobs(): {M.Job}
+  local out: {M.Job} = {}
+  for i, r in ipairs(queue) do
+    out[i] = r.job
+  end
+  return out
+end
+
+return M

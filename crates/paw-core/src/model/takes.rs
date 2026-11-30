@@ -17,7 +17,8 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use super::{Clip, ClipContent, Control, Id, Note, Notes};
+use super::provenance::Provenance;
+use super::{Clip, ClipContent, Control, Note, Notes};
 
 /// Beats under which two starts count as the same beat.
 const SAME_BEAT: f64 = 1e-9;
@@ -41,28 +42,14 @@ pub struct ClipTakes {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ClipTake {
     pub name: String,
-    /// The seed that a producer made the take with.
+    /// How a producer made the take: a derived take, which is kept and not
+    /// edited. `None` for a take that was recorded or made by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seed: Option<u64>,
-    /// How a producer made the take: a derived take. `None` for a take that
-    /// was recorded or made by hand.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recipe: Option<Recipe>,
+    pub(crate) provenance: Option<Provenance>,
     /// What the take plays, as the clip would hold it. `None` only for the
     /// take that plays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<ClipContent>,
-}
-
-/// How a producer made a derived take: the producer, the clip whose notes
-/// it read (the source), and the stamp of those notes then, as
-/// `paw.api.clip_get` gives it. The provenance of the producers replaces it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[schemars(rename = "TakeRecipe")]
-pub struct Recipe {
-    pub producer: String,
-    pub source: Id,
-    pub stamp: f64,
 }
 
 /// A take as `paw.api.clip_get` gives it: no content.
@@ -71,9 +58,7 @@ pub struct Recipe {
 pub(crate) struct TakeView<'a> {
     name: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    seed: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    recipe: Option<&'a Recipe>,
+    provenance: Option<&'a Provenance>,
 }
 
 /// The takes of a clip as `paw.api.clip_get` gives them: the take that
@@ -92,7 +77,7 @@ impl ClipTakes {
             list: self
                 .list
                 .iter()
-                .map(|t| TakeView { name: &t.name, seed: t.seed, recipe: t.recipe.as_ref() })
+                .map(|t| TakeView { name: &t.name, provenance: t.provenance.as_ref() })
                 .collect(),
         }
     }
@@ -316,7 +301,7 @@ impl Clip {
             Arc::new(ClipTakes {
                 active: 0,
                 origin,
-                list: vec![ClipTake { name: first.to_owned(), seed: None, recipe: None, content: None }],
+                list: vec![ClipTake { name: first.to_owned(), provenance: None, content: None }],
             })
         });
         let takes = Arc::make_mut(takes);
@@ -329,7 +314,7 @@ impl Clip {
         }
         takes.origin = origin;
         takes.list[takes.active].content = Some(current);
-        takes.list.push(ClipTake { name: name.to_owned(), seed: None, recipe: None, content: None });
+        takes.list.push(ClipTake { name: name.to_owned(), provenance: None, content: None });
         takes.active = takes.list.len() - 1;
         takes.active
     }
@@ -361,7 +346,8 @@ impl Clip {
 /// The takes of a clip that an older paw kept in `clip.meta.takes`
 /// (`{ active, origin, list }`, each entry with `notes` and `controls` or
 /// `file`, `offset` and `gain`), as the model keeps them. Takes out the
-/// key. Says what it leaves out in `problems`.
+/// key. Says what it leaves out in `problems`: the takes that it cannot
+/// read, and the recipe of a derived take, which has no hash of its source.
 pub(crate) fn from_meta(clip: &mut Clip, problems: &mut Vec<String>) {
     let Some(old) = clip.meta.remove("takes") else { return };
     let what = |why: &str| format!("clip {}: the takes in its meta are left out: {why}", clip.name);
@@ -383,15 +369,20 @@ pub(crate) fn from_meta(clip: &mut Clip, problems: &mut Vec<String>) {
                 Err(err) => return problems.push(what(&format!("take {}: {err:#}", i + 1))),
             }
         };
-        takes.push(ClipTake {
-            name: text("name").unwrap_or_else(|| format!("{} {}", clip.name, i + 1)),
-            seed: entry.get("seed").and_then(serde_json::Value::as_u64),
-            recipe: entry.get("recipe").and_then(|r| serde_json::from_value(r.clone()).ok()),
-            content,
-        });
+        let name = text("name").unwrap_or_else(|| format!("{} {}", clip.name, i + 1));
+        if entry.get("recipe").is_some() {
+            problems.push(old_recipe(&clip.name, &name));
+        }
+        takes.push(ClipTake { name, provenance: None, content });
     }
     let origin = old.get("origin").and_then(serde_json::Value::as_f64).or_else(|| offset_of(&clip.content));
     clip.takes = Some(Arc::new(ClipTakes { active, origin, list: takes }));
+}
+
+/// The line of `problems` for the recipe of an older paw on take `take` of
+/// clip `clip`: it is left out, and the take is a source take now.
+pub(crate) fn old_recipe(clip: &str, take: &str) -> String {
+    format!("clip {clip}: take {take} keeps the recipe of an older paw, which is left out: it is a source take now")
 }
 
 /// The content of an entry of `meta.takes` of a clip that holds `like`.
