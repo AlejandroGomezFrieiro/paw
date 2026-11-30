@@ -27,7 +27,7 @@ local note_data = require("paw.note_data")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
-local type objects = require("paw.objects")
+local objects = require("paw.objects")
 local type AttrModule = require("paw.attr")
 local type DrawModule = require("paw.draw")
 local type EditModule = require("paw.edit")
@@ -518,7 +518,7 @@ local function exists(id: integer): boolean
   end
   local edits = project_field("edits")
   if seen.id ~= id or seen.edits ~= edits then
-    seen = {id = id, edits = edits, there = pcall(api.clip_get, id)}
+    seen = {id = id, edits = edits, there = pcall(objects.read_clip, id)}
   end
   return seen.there
 end
@@ -646,7 +646,7 @@ function view:time_axis(_ctx?: contracts.RenderContext): number, number, number
   if not clip then
     return nil
   end
-  return clip.start + self.scroll, zoom_of(), self.geometry and self.geometry.span
+  return clip:get().start + self.scroll, zoom_of(), self.geometry and self.geometry.span
 end
 
 function view:set_time_axis(left: number, zoom: number, _ctx?: contracts.RenderContext)
@@ -1308,7 +1308,7 @@ local function frame_of(self: PianoRoll, buf: Buf, clip: objects.Clip): Frame
     bar = bar,
     tw = tw,
     time = view:time_grid(),
-    origin = timegrid.tick(clip.start),
+    origin = timegrid.tick(clip:get().start),
     lo = lo,
     hi = hi,
   }
@@ -1882,7 +1882,7 @@ end
 --- Where the active clip starts, in ticks of the song: 0 with no clip.
 function view:origin(): integer
   local clip = self:clip()
-  return clip and timegrid.tick(clip.start) or 0
+  return clip and timegrid.tick(clip:get().start) or 0
 end
 
 --- The cursor in the roll's beats: from the start of the active clip.
@@ -2542,7 +2542,7 @@ function view:change(fn: function(note: types.Note)): boolean
   if not place then
     return false
   end
-  local note = portion.clip:note(place)
+  local note = portion.clip:note_at(self.pitch, self:beat() - portion.offset)
   fn(note)
   portion.clip:set_note(
     place,
