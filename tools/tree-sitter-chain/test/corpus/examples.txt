@@ -1573,3 +1573,77 @@ compressor #2 ratio=4 -- allow L004
       (field_key)
       (number)))
   (comment))
+
+========================================
+Example: A part graph with the wires that leave it
+========================================
+
+chain 2 "Bass"
+strip #1
+  eq #5
+send #s1 level=-9dB pre=on
+io midi-out #mo port="synth" channel=2
+#1 -> #s1
+#s1 -> @"Reverb"
+#1.out -> @"Drums#s1.gain"
+#1 -> @"Master"
+
+----------------------------------------
+
+(source_file
+  (header
+    (version)
+    (name
+      (quoted)))
+  (graph_node
+    (role)
+    (id))
+  (node
+    (kind
+      (word))
+    (id))
+  (graph_node
+    (role)
+    (id)
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (word)))
+  (graph_node
+    (role)
+    (kind)
+    (id)
+    (field
+      (field_key)
+      (quoted))
+    (field
+      (field_key)
+      (number)))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (id)))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (outside)))
+  (wire
+    (end
+      (id)
+      (port
+        (word)))
+    (arrow)
+    (end
+      (outside)))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (outside))))
