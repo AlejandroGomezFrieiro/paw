@@ -370,17 +370,63 @@ function M.clear_edits(clip: ClipRef): integer
   return api.clip_edits_clear(id_of(clip))
 end
 
---- Bring the loudest sample an audio clip plays to `level` dB (0) by its gain.
---- Returns the new gain.
-function M.normalize(clip: ClipRef, level?: number): number
-  return api.clip_normalize(id_of(clip), level)
+--- What a job on audio clips calls when its result lands: the result, or
+--- nil and why it failed.
+local type JobDone = function(landed: types.ClipJobApplied, err: string)
+
+--- A job on audio clips that runs in the background, by its number: what
+--- it does, in words, and the name of its clip.
+local record Job
+  doing: string
+  done_word: string
+  name: string
+  done: JobDone
+end
+
+local running: {integer: Job} = {}
+
+--- The name of a clip, or its id when it has none.
+local function clip_name(id: integer): string
+  local fine, clip = pcall(api.clip_get, id) as (boolean, types.Clip)
+  local name = fine and clip and clip.name
+  return name and name ~= "" and name or ("clip " .. id)
+end
+
+--- Keep the job that a start gives, and say what it does or what it
+--- stopped. Returns the number of the job, or nil when the same ask stopped
+--- the job that ran.
+local function started(asked: types.ClipJobAsked, job: Job): integer
+  local stopped = asked.stopped and running[asked.stopped]
+  if stopped then
+    running[asked.stopped] = nil
+  end
+  if not asked.job then
+    paw.notify("stopped " .. (stopped and stopped.doing or job.doing))
+    return nil
+  end
+  running[asked.job] = job
+  paw.notify(job.doing .. "…")
+  return asked.job
+end
+
+--- Bring the loudest sample an audio clip plays to `level` dB (0) by its
+--- gain. The work runs in the background: the new gain lands as one undo
+--- step when it ends, and `done` (if given) gets `{ state, gain }`. The same
+--- call again while it runs stops it. Returns the number of the job.
+function M.normalize(clip: ClipRef, level?: number, done?: JobDone): integer
+  local id = id_of(clip)
+  local name = clip_name(id)
+  local asked = api.clip_normalize(id, level)
+  return started(asked, {doing = "normalizing " .. name, done_word = "normalize", name = name, done = done})
 end
 
 --- Join audio clips of one part into one clip that plays a new file: the
 --- clips of the list, by id or as clips. A list of one clip joins it and
 --- each audio clip that touches or overlaps it. Lua can also give one clip
---- without a list. Returns { id, file, glued }.
-function M.glue(clips: {ClipRef}): types.ClipGlued
+--- without a list. The render runs in the background: the new clip lands
+--- as one undo step when it ends, and `done` (if given) gets
+--- `{ state, id, file, glued }`. Returns the number of the job.
+function M.glue(clips: {ClipRef}, done?: JobDone): integer
   -- One clip given without a list (from Lua): a clip has an id, a list has none.
   local list = clips
   if type(clips) ~= "table" or (clips as objects.Clip).id ~= nil then
@@ -390,8 +436,82 @@ function M.glue(clips: {ClipRef}): types.ClipGlued
   for i, c in ipairs(list) do
     ids[i] = id_of(c)
   end
-  return api.clip_glue(ids)
+  local name = clip_name(ids[1])
+  local asked = api.clip_glue(ids)
+  return started(asked, {doing = "gluing " .. name, done_word = "glue", name = name, done = done})
 end
+
+--- Stop the job `job` of `M.normalize` or `M.glue`: nothing lands. Returns
+--- true when it ran.
+function M.stop(job: integer): boolean
+  local stopped = running[job]
+  running[job] = nil
+  local ran = api.clip_job_cancel(job)
+  if stopped and ran then
+    paw.notify("stopped " .. stopped.doing)
+  end
+  return ran
+end
+
+--- What a job that landed says.
+local function landed_message(job: Job, landed: types.ClipJobApplied): string
+  if landed.state == "changed" then
+    return string.format("%s changed before the %s ended: nothing is changed", job.name, job.done_word)
+  elseif landed.state == "gone" then
+    return string.format("%s is gone: the %s is dropped", job.name, job.done_word)
+  elseif landed.gain then
+    return string.format("%s: clip gain %+.1f dB", job.name, landed.gain)
+  end
+  return string.format("glued %d clips into %s", landed.glued, name_of(landed.file))
+end
+
+events.on(
+  kernel.clip_job,
+  function(e: kernel.ClipJobEnded)
+    local job = running[e.job]
+    if not job then
+      return
+    end
+    running[e.job] = nil
+    api.undo_checkpoint()
+    local ok, landed = pcall(api.clip_job_apply, e.job) as (boolean, types.ClipJobApplied)
+    if not ok then
+      local why = tostring(landed)
+      paw.notify(string.format("could not %s %s: %s", job.done_word, job.name, why), "error")
+      if job.done then
+        job.done(nil, why)
+      end
+      return
+    end
+    if landed.state == "done" then
+      api.undo_label(job.done_word .. " " .. job.name)
+      api.undo_checkpoint()
+    end
+    paw.notify(landed_message(job, landed), landed.state == "done" and "info" or "warn")
+    if job.done then
+      job.done(landed)
+    end
+  end
+)
+
+-- `Esc` stops the jobs on audio clips that run.
+local escape: events.Event<events.Payload> = events.event("escape")
+events.on(
+  escape,
+  function(e: events.Payload)
+    local jobs: {integer} = {}
+    for job in pairs(running) do
+      jobs[#jobs + 1] = job
+    end
+    for _, job in ipairs(jobs) do
+      if M.stop(job) then
+        (e as {string: boolean}).cancelled = true
+      end
+    end
+  end
+)
+
+events.on(kernel.project_loaded, function() running = {} end)
 
 command.define(
   "clip.reverse",
@@ -488,10 +608,9 @@ command.define(
     if not clip then
       return
     end
-    local gain = M.normalize(clip, tonumber(ctx.args[1]) or 0)
-    paw.notify(string.format("%s: clip gain %+.1f dB", clip.name, gain))
+    M.normalize(clip, tonumber(ctx.args[1]) or 0)
   end,
-  {desc = "Bring the audio clip's loudest sample to a level by its gain: `clip.normalize -1`"}
+  {desc = "Bring the audio clip's loudest sample to a level by its gain, in the background: `clip.normalize -1`"}
 )
 
 command.define(
@@ -501,10 +620,9 @@ command.define(
     if not clip then
       return
     end
-    local result = M.glue({clip})
-    paw.notify(string.format("glued %d clips into %s", result.glued, name_of(result.file)))
+    M.glue({clip})
   end,
-  {desc = "Join the audio clip under the cursor and those touching it into one clip (a new file)"}
+  {desc = "Join the audio clip under the cursor and those touching it into one clip (a new file), in the background"}
 )
 
 return M

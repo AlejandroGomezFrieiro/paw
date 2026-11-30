@@ -59,6 +59,8 @@ pub(crate) use midi_in::{FilterRule, TransportChange, TransportPatch, TransportV
 mod engine;
 mod audition;
 mod clipops;
+mod clip_jobs;
+pub(crate) use clip_jobs::ClipJobKind;
 mod encode;
 mod file_check;
 mod files_watch;
@@ -422,6 +424,8 @@ pub(crate) struct Session {
     render_job: Option<render::Job>,
     /// The bakes of freezes: session/freezing.rs.
     freezes: freezing::Freezes,
+    /// The jobs of normalize and glue: session/clip_jobs.rs.
+    clip_jobs: clip_jobs::ClipJobs,
     /// The state each state lane last gave its device from the main
     /// thread: see `session/statelanes.rs`.
     state_given: statelanes::Given,
@@ -518,6 +522,7 @@ impl Session {
             dirs: Dirs::default(),
             render_job: None,
             freezes: Default::default(),
+            clip_jobs: Default::default(),
             state_given: Default::default(),
             loads: Default::default(),
             readbacks: Default::default(),

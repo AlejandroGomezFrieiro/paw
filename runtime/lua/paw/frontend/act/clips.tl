@@ -742,8 +742,8 @@ end
 --- Glue the chosen clips on each part into one clip, the gaps between
 --- them included: what the clip menu's "Glue" and `J` on chosen clips do.
 --- MIDI clips are joined; audio clips are glued into a new file
---- (`paw.media.glue`). A part whose chosen clips are of both kinds is left
---- as it is.
+--- in the background (`paw.media.glue`). A part whose chosen clips are of
+--- both kinds is left as it is.
 function A.glue_clips()
   local region = clip_region()
   if not region then
@@ -766,11 +766,8 @@ function A.glue_clips()
     local why: string
     if #audio >= 2 and midi == 0 then
       local fine, result = pcall(paw.media.glue, audio)
-      ok = fine
-      if fine then
-        local made = result as types.ClipGlued
-        done = made and made.glued and made.glued > 1
-      else
+      ok, done = fine, fine
+      if not fine then
         why = tostring(result)
       end
     elseif midi >= 2 and #audio == 0 then

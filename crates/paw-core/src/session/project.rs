@@ -148,6 +148,7 @@ impl Session {
         self.doc.undo.edits += 1;
         self.close_bakes();
         self.freezes_forget();
+        self.clip_jobs_forget();
         self.doc.dirty = true;
         self.doc.undo.restoring = true;
         // The count-in is the user's, not the project's.

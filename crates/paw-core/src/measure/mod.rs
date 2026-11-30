@@ -68,7 +68,8 @@ type Outcome = Result<(Option<(Engine, EngineHandle)>, Analysis, Vec<PartPeak>)>
 
 struct Job {
     done: Arc<AtomicU64>,
-    total: u64,
+    /// The frames to measure: known once a file is decoded, on the thread.
+    total: Arc<AtomicU64>,
     cancel: Arc<AtomicBool>,
     thread: Option<JoinHandle<Outcome>>,
     live: Option<LiveDevices>,
@@ -160,14 +161,16 @@ fn start(shared: &Shared, opts: MeasureOpts) -> Result<Job> {
         if opts.part.is_some() {
             bail!("`file` and `part` cannot be measured together");
         }
-        let data = AudioData::load(&path)?;
-        let total = data.frames() as u64;
+        let total = Arc::new(AtomicU64::new(0));
+        let (frames, file) = (total.clone(), path.clone());
         let token = shared.measures.enter();
         let thread =
             std::thread::Builder::new()
                 .name("measure".into())
                 .spawn(move || -> Outcome {
                     let _token = token;
+                    let data = AudioData::load(&file)?;
+                    frames.store(data.frames() as u64, Relaxed);
                     let mut analyzer = Analyzer::new(data.sample_rate as f64);
                     let [left, right] = &data.channels;
                     for (l, r) in left.chunks(1 << 16).zip(right.chunks(1 << 16)) {
@@ -291,7 +294,7 @@ fn start(shared: &Shared, opts: MeasureOpts) -> Result<Job> {
         })?;
     Ok(Job {
         done,
-        total: frames as u64,
+        total: Arc::new(AtomicU64::new(frames as u64)),
         cancel,
         thread: Some(thread),
         live: Some(live),
@@ -348,9 +351,10 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 let jobs = js.borrow();
                 let job = &jobs[&id];
                 let done = job.done.load(Relaxed) as f64;
+                let total = job.total.load(Relaxed);
                 let status = json!({
                     "done": false,
-                    "progress": if job.total > 0 { done / job.total as f64 } else { 0.0 },
+                    "progress": if total > 0 { done / total as f64 } else { 0.0 },
                     "elapsed": job.started.elapsed().as_secs_f64(),
                 });
                 return to_lua(lua, &status);
