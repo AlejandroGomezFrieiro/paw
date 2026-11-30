@@ -52,12 +52,6 @@ local view = Mixer
 view.scroll, view.row = 0, "volume"
 view.window_state = {"scroll", "geometry", "row"}
 view.window_fresh = {"geometry"}
-paw.seats.fields(
-  "mixer",
-  view as {string: util.Data},
-  {"scroll", "geometry", "row"},
-  {scroll = 0, row = "volume"} as {string: util.Data}
-)
 view.live_roles = {"meter", "peak"}
 view.fader_position, view.fader_volume, view.fader_row = strip.fader_position, strip.fader_volume, strip.fader_row
 

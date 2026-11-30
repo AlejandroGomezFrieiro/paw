@@ -48,14 +48,13 @@ A view has the same fields in both frontends, and the graphical window shows a v
 | `title_of(self)` | the title of its pane in the graphical window, for what the view shows now |
 | `window_state` | the names of the fields of the view that each window has for itself (see [A state for each window](#a-state-for-each-window)) |
 | `window_fresh` | the fields of `window_state` that a new window starts without, e.g., caches |
-| `window_instances` | true to give each window its own table of the `window_state` fields (see [A state for each window](#a-state-for-each-window)) |
 | `open_target(self, target)` | opens a thing by name in the window, for `:e view://target`. It returns false and a message when it cannot |
 | `window_target(self)` | the name of what the window shows, for a saved layout. It gives nil when that thing is gone (undone or deleted) |
 | `share` | the part of the room that the view keeps: `column`, `least` and `most`, fractions (see [Windows, buffers and tabs](windows.md#sizes)) |
 
 ### A state for each window
 
-A view keeps its state in its own table, e.g., `self.clip_id`. Without `window_state`, the view shows in one window at a time, and with `window_state`, any number of windows show the view and each has its own values of those fields. paw puts the values of a window into the table before the view draws in that window, and also before a key, the pointer or a command acts in the window, so the code of the view does not change.
+A view keeps its state in its own table, e.g., `self.clip_id`. Without `window_state`, the view shows in one window at a time, and with `window_state`, any number of windows show the view and each has its own values of those fields. Each window has its own table, which holds the fields of `window_state` and takes the other fields and the functions from the view. The view draws in a window with that table as `self`. The table of the view reads and writes the fields of `window_state` in the window that drew or acted last, so a key, the pointer or a command acts in that window, and the code of the view does not change. The view's table never holds those fields itself, so read them by name, not with `rawget` or `pairs`.
 
 ```lua
 paw.ui.view("score", {
@@ -74,15 +73,12 @@ paw.ui.view("score", {
 })
 ```
 
-With `window_instances = true`, each window has its own table, which holds the fields of `window_state` and takes the other fields and the functions from the view. The view draws in a window with that table as `self`. The view that `paw.ui.view` returns reads and writes the fields of `window_state` in the window that drew or acted last, as before. The piano roll works this way.
-
 | Function | Effect |
 | --- | --- |
-| `paw.ui.instance(view)` | the table of a view with `window_instances` in its window with the keyboard, else in the window that had it last. With no window, it gives the view |
-| `paw.ui.instance_of(win)` | the table of the window `win`, for a view with `window_instances` |
-| `paw.layout.window_keep(view, get, set, fresh)` | keeps other state of a view for each window, e.g., locals of a module. `get()` gives one value, `set(value)` puts it back, `fresh(value)` gives the value of a new window |
-| `paw.layout.within(win, fn, ...)` | runs `fn` with the state of the window `win` in the table, then puts the state before back |
-| `paw.layout.bound(view)` | the window whose state the table of the view has now |
+| `paw.ui.instance(view)` | the table of a view with `window_state` in its window with the keyboard, else in the window that had it last. With no window, it gives the view |
+| `paw.ui.instance_of(win)` | the table of the window `win`, for a view with `window_state` |
+| `paw.layout.within(win, fn, ...)` | runs `fn` with the table of the view reading the window `win`, then the window before again |
+| `paw.layout.bound(view)` | the window whose state the table of the view reads now |
 | `paw.layout.clip_named(target)` | the clip of a number, an address or a name |
 | `paw.layout.loose(view, from)` | a window in no tab, for a view in a window of its own of the graphical window, with the state of the window `from` to start |
 | `paw.layout.hand_over(from, to)` | gives the state of the window `from` to the window `to` of the same view |
@@ -439,9 +435,54 @@ paw.complete.show(items, { keys = false })   -- ghost notes for a preview, from 
 paw.on("complete.changed", function(e) end)  -- e.shown
 ```
 
+## Editors of clips
+
+An editor of clips shows a clip and edits it. `paw.editor.define(name, spec)` registers one, and `:editor` opens the clip under the cursor in an editor of its kind. Each kind of clip can have several editors, and one of them is its default, which `Enter` on a clip opens. The piano roll is the default editor of MIDI clips, and `paw.opt.editors` chooses another one for a kind.
+
+```lua
+paw.editor.define("notelist", {
+  kinds = { "midi" },     -- the kinds of clip that it edits
+  placement = "view",     -- "view", "tool" or "program"
+  view = "notelist",      -- the view that shows it, which paw.ui.view registers
+  title = "Note list",    -- its name in the picker of :editor
+})
+```
+
+| Field | Value |
+| --- | --- |
+| `kinds` | the kinds of clip that the editor edits, a list of names |
+| `subject` | `"clip"` (the default), or `"lanes"` for an editor of lanes over a stretch of time |
+| `placement` | `"view"`, a view of paw; `"tool"`, a tool program drawn in a view of paw; or `"program"`, an outside program in a window of its own |
+| `title` | the name of the editor in the picker, the name when not given |
+| `default` | `true` to make it the default editor of its kinds. A kind has one default, and a second one is an error |
+| `view` | for placement view, the name of its view |
+| `open(subject, win)` | for placement view, a function that opens the subject in the window, in place of `view:edit(clip)` |
+| `program` | for placement tool or program, the program: `name`, `argv`, `version`, `install` and `network` |
+| `live` | for placement tool, the version of the live protocol, `1` |
+| `exchange` | for placement program, the format of the file that paw gives the program |
+| `returns` | for placement program, `"take"`: what paw reads back, a take of the clip |
+
+An unknown field, a field of the wrong type and a field of another placement are errors, and the message names the field. An editor with the name of another one takes its place until its extension unloads. paw does not open an editor of placement tool or program yet, and `:editor` says so.
+
+A view of a note editor gives the fields and the functions of the `paw.contracts.NoteEditor` interface: `clip_id`, `pitch`, `tick`, `clip()`, `beat()`, `set(pitch, beat)` and `edit(clip)`, and `portions()` when it edits several clips at a time. With them, the Ex ranges, the diagnostics, the quickfix list, snippets, completion and the language servers work in the editor, and paw adds its locator. A key that the editor wants, such as `]d`, it maps in its view.
+
+| Function | Gives |
+| --- | --- |
+| `paw.editor.define(name, spec)` | registers the editor, and gives it |
+| `paw.editor.get(name)` | the editor of the name, or nil |
+| `paw.editor.list(kind)` | the editors of a kind of clip, by name |
+| `paw.editor.default(kind)` | the default editor of a kind of clip, or nil |
+| `paw.editor.open(clip, name)` | opens the clip in the editor `name`, or in the default editor of its kind. It gives false and the reason when it cannot |
+| `paw.editor.current(kind)` | the subject of the editor with the keyboard: `{ editor, owner, lane, clip, take, cursor, selection }`, where `owner` is the part of the clip and `cursor` is `{ tick, pitch }`. Nil when no editor has the keyboard |
+| `paw.editor.focused()` | the view of the note editor with the keyboard, or nil |
+| `paw.editor.view(kind)` | the view of the note editor with the keyboard, else of the default editor |
+| `paw.editor.layer(name, order, paint)` | adds a layer to each note editor (see below) |
+
+`paw.editor.opened` is the event `editor.opened`, which an editor sends when it opens a clip.
+
 ## Layers of the piano roll
 
-A module draws over the grid of the piano roll in a layer, and the layers have a fixed order from back to front, as the table shows.
+A module draws over the grid of a note editor in a layer, with `paw.editor.layer(name, order, paint)`, and the layers have a fixed order from back to front, as the table shows. The piano roll and every other note editor that calls `paw.editor.paint_layers(p)` draw them.
 
 | Order | Layer |
 | --- | --- |
@@ -462,14 +503,14 @@ A layer draws with `paint(p)`, one time for both frontends.
 - The row of tools of the roll takes switches.
 
 ```lua
-local roll = paw.ui.views:get("pianoroll")
-roll.layer("lint", 30,
+paw.editor.layer("lint", 30,
   function(p)                           -- p.roll, p.plane, p.x(beat), p.row(pitch) (nil off the screen), p.data, p.hue
     local row = p.row(60)
     if not row then return end
     local w = p.roll:text(p.x(4), row, "! parallel fifths", "Error")
     p.roll:hit(p.x(4), row, w, 1, { kind = "act", act = "my_fix", arg = 1, tip = "fix it" })   -- a chip to click
   end)
+local roll = paw.editor.view("midi")
 roll:key_scope("pianoroll.lint", 30, function() return showing end)   -- then map keys in the view "pianoroll.lint"
 roll:tool("lint", function() return { label = "Lint", on = enabled, act = "toggle_lint", tip = "..." } end)
 paw.ui.keybar.set("pianoroll.lint", "n", { { "<C-y>", "fix" } })     -- the key line while the scope is on
@@ -487,6 +528,7 @@ paw.ui.keybar.set("pianoroll.lint", "n", { { "<C-y>", "fix" } })     -- the key 
 Four more hooks tell the piano roll about an instrument whose keys are not only pitches (keyswitches, a range that it plays). Each hook has a name, and nil removes it.
 
 ```lua
+local roll = paw.ui.views:get("pianoroll")
 roll.rows("mine", function(pitch, part)       -- the edge of the keyboard and the shade of the row
   if pitch < 55 then return { shade = "RollOutside" } end
   if pitch == 24 then return { label = "sus", style = "PianoC" } end
@@ -516,7 +558,7 @@ up with the ruler, the clips and the playhead. `p.x(beat)` uses it, and
 
 | Function | Draws on |
 | --- | --- |
-| `paw.ui.views:get("pianoroll").layer(name, order, paint)` | the piano roll, in order. Below 20 is under the notes of the clip. `paint(p)` gets the cells of the roll and the ruler, the clip, `p.x(beat)`, `p.axis` and `p.row(pitch)` |
+| `paw.editor.layer(name, order, paint)` | each note editor, in order. Below 20 is under the notes of the clip. `paint(p)` gets the cells of the editor and the ruler, the clip, `p.x(beat)`, `p.axis` and `p.row(pitch)` |
 | `paw.ui.views:get("arrange").layers[name] = function(view, layer)` | the timeline and its ruler |
 | `paw.ui.layer(view, part, name, order, paint)` | a part of a view, where the view calls `paw.ui.paint(view, part, ctx)`: the `header` and `clip` of the arrange view, the `strip` and `strip_foot` of the mixer, the `device` and `param` of the device panel |
 

@@ -49,7 +49,7 @@ local type EditModule = require("paw.edit")
 local type AuditionModule = require("paw.audition")
 local type CompleteModule = require("paw.complete")
 local type DrawModule = require("paw.draw")
-local type Roll = require("paw.views.pianoroll")
+local editor = require("paw.editor")
 
 --- A note of a snippet, in project beats: `start` (or `at`), and in the
 --- context the note's `place` in the clip (from 1).
@@ -257,9 +257,8 @@ end
 
 -- What this module reads of the modules that are still in Lua.
 
---- What a layer of the piano roll gets, and the roll (paw/views/pianoroll.tl).
-local type Layer = Roll.Layer
-local type PianoRoll = Roll.PianoRoll
+--- What a layer of a note editor gets.
+local type Layer = contracts.NoteLayer
 
 --- What `paw.pick.state()` gives, as far as this module reads it.
 local record PickState
@@ -555,7 +554,7 @@ end
 --- `selection` (a region; the visual selection's when nil).
 function M.context(opts?: ContextOptions): Ctx, string
   opts = opts or {}
-  local roll = paw.ui.views:get("pianoroll") as PianoRoll
+  local roll = editor.view()
   local clip = roll and roll:clip()
   if not clip then
     return nil, "open a MIDI clip in the piano roll"
@@ -589,7 +588,7 @@ function M.context(opts?: ContextOptions): Ctx, string
   )
   ctx.key = harmony.key(ctx.at)
   local region = opts.selection
-  if region == nil and paw.ui.focused == "pianoroll" then
+  if region == nil and editor.focused() then
     region = paw.keymap.selection()
   end
   if region is contracts.Region then
@@ -853,7 +852,7 @@ function M.active(): Active
   if not active then
     return nil
   end
-  local roll = paw.ui.views:get("pianoroll") as PianoRoll
+  local roll = editor.view()
   local clip = roll and roll:clip()
   local stale = project_edits("edits") ~= active.edits or not pcall(api.clip_get, active.clip)
   local away = not clip
@@ -1073,7 +1072,7 @@ function M.pick(opts?: PickOptions): Picker
   local view = paw.ui.focused
   local items = M.offered(view)
   -- The context is the cursor's now, before the picker takes the keys.
-  local region = opts.selection or (view == "pianoroll" and paw.keymap.selection()) or nil
+  local region = opts.selection or (editor.of_view(view) and paw.keymap.selection()) or nil
   local run_opts: ContextOptions = {count = opts.count, selection = region or false}
   -- What each snippet would write here, made once while the picker is open:
   -- its pane and the ghosts in the roll both show it.
@@ -1292,7 +1291,7 @@ events.on(
     end
     -- `:` typed over a selection: the command works on it.
     if e.mode == "c" then
-      from_visual = e.old == "x" and paw.ui.focused == "pianoroll" and paw.keymap.selection() or nil
+      from_visual = e.old == "x" and editor.focused() and paw.keymap.selection() or nil
     end
   end
 )

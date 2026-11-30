@@ -119,12 +119,6 @@ local view: Devices = {
   window_state = {"cursor", "open", "scroll", "pin", "row_part", "scope"},
   window_fresh = {},
 }
-paw.seats.fields(
-  "devices",
-  view as {string: util.Data},
-  {"cursor", "open", "scroll", "pin", "row_part", "scope"},
-  {open = {}, scroll = 0} as {string: util.Data}
-)
 
 local BUILTIN_KINDS: {string: boolean} = {}
 for _, word in ipairs({"chain", "layer", "band", "ms", "lr", "key", "vel", "select", "outs"}) do

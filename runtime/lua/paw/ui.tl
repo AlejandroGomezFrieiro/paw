@@ -495,27 +495,22 @@ seats.keep("ui",
 ---
 --- `window_state` names the fields of the view's table that are each
 --- window's own (the cursor, the scroll, the open clip). Then any number of
---- windows show the view, and the table holds the state of the window that
---- draws or acts (`paw.layout.bind`). `window_fresh` names the fields a
---- new window starts without, such as caches. Without `window_state`, the
---- view shows in one window at a time. `open_target(self, target)` opens
---- a thing by name in the window (`:e roll://7`), and `window_target(self)`
---- gives that name back for a saved layout. `share` says what part of the
---- room the view keeps where windows share it: `{ column, least, most }`.
+--- windows show the view, and each window has its own table of these
+--- fields, an instance, which takes the rest from the view
+--- (`paw.ui.instance_of`). The view draws with that table as `self`. The
+--- view's table reads and writes the fields in the window that drew or
+--- acted last (`paw.layout.bind`): do not read it with `rawget`, `pairs`
+--- or `next`. `window_fresh` names the fields a new window starts
+--- without, such as caches. Without `window_state`, the view shows in one
+--- window at a time.
 ---
---- With `window_instances`, each window has its own table of the
---- `window_state` fields, which takes the rest from the view
---- (`paw.ui.instance_of`), and the view draws with that table as `self`.
---- The view that `paw.ui.view` returns then reads and writes those fields
---- in the window that drew or acted last.
+--- `open_target(self, target)` opens a thing by name in the window (`:e roll://7`), and `window_target(self)` gives that name
+--- back for a saved layout. `share` says what part of the room the view
+--- keeps where windows share it: `{ column, least, most }`.
 function M.view<V is contracts.View>(name: string, def: V): V
   def.name = name
-  -- With `window_instances`, `paw.ui.views` holds a proxy of the view
-  -- (paw/layout.tl: `instances`), and each window an instance.
-  if def.window_state and def.window_instances then
-    def = L.instances(name, def, def.window_state, def.window_fresh)
-  elseif def.window_state then
-    L.window_fields(name, def as {string:L.Kept}, def.window_state, def.window_fresh)
+  if def.window_state then
+    L.instances(name, def, def.window_state, def.window_fresh)
   end
   M.views:put(name, def)
   return def
@@ -2118,8 +2113,8 @@ M.redraw = api.ui_redraw
 --
 -- What modules draw over a view (diagnostics, annotations, a suggestion),
 -- each a layer of a part of it, drawn in order; and how a view says where
--- things with an address are (paw/address.tl). The piano roll has layers
--- of its own (`paw.ui.views:get("pianoroll").layer`).
+-- things with an address are (paw/address.tl). The note editors have
+-- layers of their own (`paw.editor.layer`).
 
 M.layers = {}
 
@@ -2174,8 +2169,8 @@ M.locators = {}
 ---   go(location)    put its cursor there
 function M.locator(view: string, spec: contracts.Locator) M.locators[view] = spec end
 
---- The state of a view for one window (a view with `window_instances`):
---- a table with the fields of `window_state` that takes the rest from the
+--- The state of a view for one window (a view with `window_state`): a
+--- table with the fields of `window_state` that takes the rest from the
 --- view. Nil for another view.
 function M.instance_of(win: contracts.Window): View
   return L.instance_of(win as Node) as View
@@ -2183,10 +2178,10 @@ end
 
 --- The state of a view in its window with the keyboard, else in the
 --- window that had it last, else in any window of the view. With no window,
---- the view itself (its proxy). Nil for a view without `window_instances`.
+--- the view itself. Nil for a view without `window_state`.
 function M.instance(name: string): View
   local view = M.views:get(name)
-  if not (view and view.window_instances) then return nil end
+  if not (view and view.window_state) then return nil end
   local win = L.find(M.layout, name)
   return win and M.instance_of(win) or view
 end

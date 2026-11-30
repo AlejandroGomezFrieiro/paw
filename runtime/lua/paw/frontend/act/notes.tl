@@ -13,6 +13,7 @@ local type objects = require("paw.objects")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 local timegrid = require("paw.timegrid")
+local type Roll = require("paw.views.pianoroll")
 
 local paw = host.paw
 local opt = options.opt
@@ -23,6 +24,11 @@ local to_arrange = host.to_arrange
 local type Portion = host.Portion
 local type Point = host.Point
 local type Value = host.Value
+
+--- The piano roll, whose notes these gestures edit.
+local function piano_roll(): Roll.PianoRoll
+  return paw.ui.views:get("pianoroll") as Roll.PianoRoll
+end
 
 function A.close_roll()
   paw.ui.hide("pianoroll")
@@ -261,7 +267,7 @@ function A.add_note(clip: integer, pitch: integer, start: number, length?: numbe
   if start >= c.length or c:note_at(pitch, start) then
     return
   end
-  local roll = host.roll()
+  local roll = piano_roll()
   if not length or length <= 0 then
     length = roll:step_length()
   else
@@ -721,7 +727,7 @@ end
 --- The length a click on the grid gives a note: the piano roll's note
 --- length. 0 or nil for one grid step.
 function A.set_note_length(length?: number)
-  host.roll():set_step(length and length > 0 and length or nil)
+  piano_roll():set_step(length and length > 0 and length or nil)
 end
 
 --- The snap button: whether the pointer's notes land on the grid.
@@ -739,7 +745,7 @@ function A.quantize_notes(clip: integer, strength?: number): integer
   local map, chosen_count = chosen_map(clip)
   local some = chosen_count > 0
   local count = 0
-  local time_grid = host.roll():time_grid()
+  local time_grid = piano_roll():time_grid()
   local after: {integer: {Wanted}} = {}
   for _, portion in ipairs(portions_for(clip)) do
     local notes, order = by_place(portion.clip)

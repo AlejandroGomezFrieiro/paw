@@ -195,9 +195,16 @@ end
 
 local plan -- the last measurement: { part, results }
 
+--- The part of the clip of the note editor, else the part at the cursor.
+local function part_here()
+  local note = paw.editor.view("midi")
+  local clip = note and note:clip()
+  if clip then return clip:get().part end
+  return paw.cursor.part() and paw.cursor.part().id
+end
+
 paw.command("art.measure", function()
-  local part = paw.ui.views:get("pianoroll"):clip() and paw.ui.views:get("pianoroll"):clip():get().part
-    or (paw.cursor.part() and paw.cursor.part().id)
+  local part = part_here()
   if not part then error("no part here", 0) end
   local results = M.measure(part)
   plan = { part = part, results = results }
@@ -207,8 +214,7 @@ end, {
 })
 
 paw.command("art.measure!", function()
-  local part = paw.ui.views:get("pianoroll"):clip() and paw.ui.views:get("pianoroll"):clip():get().part
-    or (paw.cursor.part() and paw.cursor.part().id)
+  local part = part_here()
   if not part then error("no part here", 0) end
   local results = plan and plan.part == part and plan.results or M.measure(part)
   plan = nil
