@@ -203,12 +203,13 @@ A device can also take its key from a node of its own chain, which is called a t
 | `:device.sidechain @3` | Key the device with the output of node 3, a device or a split that the signal leaves before it reaches the device. |
 | `gS` in the device panel | The list has `@in` and each node that the device can hear, before the parts. |
 | `paw.chain.tap(h, device, from)` | The same in Lua: `from` is `"in"`, the id of a node, or nil for no node. |
-| `:keys` | List each device of the part that listens to a key, and where the key comes from. |
+| `key=@in`, `key=@3` | The same in the text of a part graph, on the line of the device (see [the chain language](chain-language.md#reference)). |
+| `:keys` | List each device of the part, the master included, that listens to a key, and where the key comes from. |
 
 - paw refuses a tap from the device itself, from a split that holds the device, or from a node that comes later in the signal. The message names the node.
 - A device has one key. A tap takes the place of a side-chain from a part, and a side-chain from a part takes the place of a tap. Each change is one undo step.
 - A tap from a branch that a `select` split does not choose gives no key, and the device hears its own input.
-- paw does not delay a tap for the latency of the devices between the node and the device that listens.
+- paw delays a tap by the latency of the devices between the node and the device that listens, so the key meets the signal of the device. A tap of the input to a device after a plugin that adds 64 frames of latency arrives 64 frames late.
 - The title of the device panel lists the taps with the parts, for example `keys @in, Kick`.
 
 ### Loops and lifetime

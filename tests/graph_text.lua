@@ -158,3 +158,38 @@ test("checkhealth parts names a wire of a part's file that names no part, and th
   T.keys(":wa<CR>")
   eq(T.read_file(file):find('@"Nobody" -> ' .. head, 1, true) ~= nil, true, "a save keeps it in the file")
 end)
+
+test(
+  "key=@ in the text of a part is a tap of its chain and one undo step, and a key from a part is a field and not a comment",
+  function()
+    local bass = mix()
+    local kick = paw.add_part({ name = "Kick" })
+    local eq_id = bass:devices()[1].id
+    local comp = bass:add_device("compressor")
+    paw.flush()
+    api.undo_checkpoint()
+    T.keys(":e paw://part/Bass/devices<CR>")
+    T.keys("/compressor<CR>A key=@" .. eq_id .. "<Esc>:w<CR>")
+    eq(last_message(), "Bass: #" .. comp.id .. " takes its key from @" .. eq_id, "the message")
+    eq(paw.routes.sidechain_text(api.device_get(comp.id)), "@" .. eq_id .. " EQ", "the key of the compressor")
+    eq(
+      table.concat(lines(), "\n"):find("compressor #" .. comp.id .. " key=@" .. eq_id, 1, true) ~= nil,
+      true,
+      "the text gives it back"
+    )
+    T.keys(":%s/key=@[0-9]*/key=@in/<CR>:w<CR>")
+    eq(last_message(), "Bass: #" .. comp.id .. " takes its key from @in", "a tap of the input")
+    paw.ui.focus("arrange")
+    T.keys("u")
+    eq(paw.routes.sidechain_text(api.device_get(comp.id)), "@" .. eq_id .. " EQ", "one u takes back the last apply")
+    comp:set_sidechain(kick)
+    paw.flush()
+    T.keys(":e paw://part/Bass/devices<CR>")
+    eq(
+      table.concat(lines(), "\n"):find('key=@"Kick"', 1, true) ~= nil,
+      true,
+      "a key from a part is a field, not a comment"
+    )
+    eq(table.concat(lines(), "\n"):find("-- key", 1, true) == nil, true, "and the text has no key comment")
+  end
+)

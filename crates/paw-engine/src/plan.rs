@@ -160,10 +160,12 @@ pub(crate) enum Op {
         buf: Buf,
         source: u16,
     },
-    /// Copy a buffer into the side-chain of the device `key`.
+    /// Copy a buffer into the side-chain of the device `key`, held back by
+    /// its delay line `ring` when the path to the device adds latency.
     Tap {
         buf: Buf,
         key: DeviceSlot,
+        ring: Option<u16>,
     },
 }
 
