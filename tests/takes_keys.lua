@@ -356,3 +356,27 @@ T.test("a clip of a custom kind has takes: a step swaps its data, as one undo st
   T.keys("u")
   eq(api.clip_custom(id).data.json.cut, "second", "one u gives take 2 back")
 end)
+
+T.test("takes that break the rules are refused, and the clip stays as it was", function()
+  local lead = two_takes()
+  local id = lead:clips()[1].id
+  local undo = api.undo_current()
+  T.fails(
+    function() api.clip_takes_set(id, { active = 1, list = { { name = "a", from = 1 } } }) end,
+    "two or more",
+    "one take only"
+  )
+  T.fails(
+    function()
+      api.clip_takes_set(id, {
+        active = 2,
+        list = { { name = "a", from = 1 }, { name = "b", content = { kind = "audio", file = "x.wav" } } },
+      })
+    end,
+    "cannot have a take of the kind audio",
+    "a sound take on a MIDI clip"
+  )
+  eq(pitches(lead), "0:72", "the clip plays what it played")
+  eq(table.concat({ paw.takes.count(id) }, " "), "2 2", "with its takes")
+  eq(api.undo_current(), undo, "and no undo step")
+end)

@@ -1454,6 +1454,7 @@ fn take_clip_file(
     clip: &mut Value,
     files: &mut Vec<(u64, PathBuf)>,
     dir: &Path,
+    problems: &mut Vec<String>,
 ) -> Result<()> {
     let id = clip.get("id").and_then(Value::as_u64).unwrap_or(0);
     let Some(content) = clip.get_mut("content") else {
@@ -1477,22 +1478,52 @@ fn take_clip_file(
         files.push((id, home.resolve(Path::new(file), dir)));
     }
     *content = json!({ "kind": "midi", "notes": [] });
-    read_take_files(fs, home, clip, dir)
+    read_take_files(fs, home, clip, dir, problems);
+    Ok(())
 }
 
 /// Put the notes of each MIDI take of a clip's entry back into it, from the
-/// clip file that the take names as its `content.file`.
-fn read_take_files(fs: &dyn ProjectFiles, home: &Home, clip: &mut Value, dir: &Path) -> Result<()> {
-    let list = clip.get_mut("takes").and_then(|t| t.get_mut("list")).and_then(Value::as_array_mut);
-    for take in list.into_iter().flatten() {
-        let Some(content) = take.get_mut("content") else { continue };
-        let Some(file) = content.get("file").and_then(Value::as_str) else { continue };
-        let path = home.resolve(Path::new(file), dir);
-        let bytes = fs.read(&path).with_context(|| format!("reading {}", path.display()))?;
-        let read = clipfile::decode(&bytes).with_context(|| format!("reading {}", path.display()))?;
-        *content = serde_json::to_value(ClipContent::Midi { notes: Notes::from(read.notes), controls: read.controls })?;
+/// clip file that the take names as its `content.file`. A take whose file
+/// is missing or cannot be read is left out, and `problems` says so; with
+/// one take left, the clip keeps no takes.
+fn read_take_files(fs: &dyn ProjectFiles, home: &Home, clip: &mut Value, dir: &Path, problems: &mut Vec<String>) {
+    let name = clip.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let Some(takes) = clip.get_mut("takes") else { return };
+    let active = takes.get("active").and_then(Value::as_u64).and_then(|a| usize::try_from(a).ok()).unwrap_or(0);
+    let Some(list) = takes.get_mut("list").and_then(Value::as_array_mut) else { return };
+    let mut kept = Vec::with_capacity(list.len());
+    let mut new_active = active;
+    for (i, mut take) in std::mem::take(list).into_iter().enumerate() {
+        if let Some(path) = take.pointer("/content/file").and_then(Value::as_str).map(|f| home.resolve(Path::new(f), dir)) {
+            let read = fs
+                .read(&path)
+                .with_context(|| format!("reading {}", path.display()))
+                .and_then(|bytes| clipfile::decode(&bytes));
+            match read {
+                Ok(read) => {
+                    if !read.skipped.is_empty() {
+                        problems.push(format!("{}: left out {}", path.display(), read.skipped.join(", ")));
+                    }
+                    let content = ClipContent::Midi { notes: Notes::from(read.notes), controls: read.controls };
+                    take["content"] = serde_json::to_value(content).unwrap_or_default();
+                }
+                Err(e) => {
+                    problems.push(format!("clip {name}: take {} is left out: {e:#}", i + 1));
+                    if i < active {
+                        new_active -= 1;
+                    }
+                    continue;
+                }
+            }
+        }
+        kept.push(take);
     }
-    Ok(())
+    if kept.len() < 2 {
+        clip.as_object_mut().map(|c| c.remove("takes"));
+        return;
+    }
+    *list = kept;
+    takes["active"] = json!(new_active);
 }
 
 /// The text of a file that a custom clip's entry names.
@@ -1731,11 +1762,11 @@ fn read_all_parts(
     problems: &mut Vec<String>,
 ) -> Result<(Vec<Value>, Value)> {
     let mut parts = Vec::new();
-    let fix = |mut part: Value, files: &mut Vec<(u64, PathBuf)>, root: &Path| -> Result<Value> {
+    let fix = |mut part: Value, files: &mut Vec<(u64, PathBuf)>, root: &Path, problems: &mut Vec<String>| -> Result<Value> {
         for key in ["clips", "cues"] {
             if let Some(Value::Array(clips)) = part.get_mut(key) {
                 for clip in clips {
-                    take_clip_file(fs, home, clip, files, root)?;
+                    take_clip_file(fs, home, clip, files, root, problems)?;
                 }
             }
         }
@@ -1780,15 +1811,15 @@ fn read_all_parts(
     }
     for ((entry, part), id) in entries.iter().zip(read_parts).zip(given) {
         if let Some(part) = part {
-            parts.push(fix(part, files, dir)?);
+            parts.push(fix(part, files, dir, problems)?);
             continue;
         }
         // A part folder outside the project: read from where it is.
         let folder = home.resolve(&entry.folder, dir);
         let part = read_outside_part(fs, home, &folder, id, &mut used, problems)?;
-        parts.push(fix(part, files, &part_root(&folder))?);
+        parts.push(fix(part, files, &part_root(&folder), problems)?);
     }
-    let master = fix(master, files, dir)?;
+    let master = fix(master, files, dir, problems)?;
     Ok((parts, master))
 }
 
@@ -2117,11 +2148,14 @@ impl super::Session {
         for key in ["clips", "cues"] {
             if let Some(Value::Array(clips)) = value.get_mut(key) {
                 for clip in clips {
-                    take_clip_file(&DiskFiles, &self.home, clip, &mut files, &root)?;
+                    take_clip_file(&DiskFiles, &self.home, clip, &mut files, &root, &mut problems)?;
                 }
             }
         }
-        let mut part: Part = serde_json::from_value(value).with_context(|| format!("reading {}", folder.display()))?;
+        let part: Part = serde_json::from_value(value).with_context(|| format!("reading {}", folder.display()))?;
+        let mut part = Arc::new(part);
+        problems.extend(old_meta::convert_one(&mut part));
+        let mut part = Arc::unwrap_or_clone(part);
         let unique: Vec<PathBuf> = files.iter().map(|(_, p)| p.clone()).collect::<BTreeSet<_>>().into_iter().collect();
         let read = read_clips(&DiskFiles, &unique);
         left_out(&unique, &read, &mut problems);
@@ -2680,6 +2714,26 @@ mod tests {
         assert_eq!(notes.iter().map(|n| n.pitch).collect::<Vec<_>>(), first, "take 1 keeps its notes");
         let names: Vec<String> = files.keys().filter_map(|k| Some(k.file_name()?.to_str()?.to_owned())).collect();
         assert!(names.iter().any(|n| n.ends_with(" take 1.midi2")), "take 1 has a clip file: {names:?}");
+    }
+
+    #[test]
+    fn a_missing_take_file_leaves_out_that_take_and_the_project_opens() {
+        use crate::session::project_files::MemoryFiles;
+        let mut p = project(1, 1);
+        let clip = Arc::make_mut(&mut Arc::make_mut(&mut p.parts[0]).clips[0]);
+        clip.new_take("take 1", "take 2");
+        let dir = scratch("lost-take");
+        let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
+        let memory = layout
+            .files
+            .into_iter()
+            .filter(|(k, _)| !k.to_string_lossy().ends_with(" take 1.midi2"))
+            .map(|(k, v)| (k, Arc::from(v.as_slice())))
+            .collect();
+        let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).expect("the project opens");
+        assert!(read.project.parts[0].clips[0].takes.is_none(), "one take left is a clip with no takes");
+        assert_eq!(read.problems.len(), 1, "{:?}", read.problems);
+        assert!(read.problems[0].contains("take 1 is left out"), "{}", read.problems[0]);
     }
 
     #[test]

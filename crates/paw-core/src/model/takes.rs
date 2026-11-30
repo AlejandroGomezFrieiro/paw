@@ -123,7 +123,7 @@ impl ClipTakes {
     /// The takes of the piece of a clip from beat `from` to `to` of the
     /// clip: what a cut gives each side. For notes, each take keeps those
     /// that start in the piece, counted from its start and each whole, and
-    /// the moves of those notes (by the owner rule of `carry::owners`) and
+    /// the moves of those notes (by the owner rule of `model::owners`) and
     /// the moves of no note in the piece. A looped clip gives each piece
     /// all its notes and moves, moved by `shift` (the shift of its repeats).
     /// Other kinds keep their content: the offset of the piece tells where
@@ -240,6 +240,14 @@ fn set_offset(content: &mut ClipContent, to: f64) {
 }
 
 impl Clip {
+    /// What the clip plays, then what each other take holds: each content
+    /// that the clip keeps, for the readers that must see all of them (the
+    /// nests that a song holds, the files that it uses).
+    pub(crate) fn contents(&self) -> impl Iterator<Item = &ClipContent> {
+        let takes = self.takes.as_deref().into_iter().flat_map(|t| &t.list);
+        std::iter::once(&self.content).chain(takes.filter_map(|t| t.content.as_ref()))
+    }
+
     /// How far the clip's offset moved since the offsets of its other takes
     /// were written.
     fn take_shift(&self, takes: &ClipTakes) -> f64 {

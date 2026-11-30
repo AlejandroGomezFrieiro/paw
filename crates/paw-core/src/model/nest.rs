@@ -451,8 +451,10 @@ impl Project {
         let mut held: HashMap<Option<NestId>, BTreeSet<NestId>> = HashMap::new();
         for t in self.all_parts() {
             for c in t.clips.iter().chain(&t.cues) {
-                if let ClipContent::Nest { nest, .. } = &c.content {
-                    held.entry(t.nest).or_default().insert(*nest);
+                for content in c.contents() {
+                    if let ClipContent::Nest { nest, .. } = content {
+                        held.entry(t.nest).or_default().insert(*nest);
+                    }
                 }
             }
         }
@@ -529,8 +531,8 @@ fn check_parts_and_clips(p: &Project) -> Result<()> {
         {
             bail!("part {} ({}) belongs to subproject {n}, which is not there", t.id, t.name);
         }
-        for c in t.clips.iter().chain(&t.cues) {
-            let ClipContent::Nest { nest, play, .. } = &c.content else {
+        for (c, content) in t.clips.iter().chain(&t.cues).flat_map(|c| c.contents().map(move |x| (c, x))) {
+            let ClipContent::Nest { nest, play, .. } = content else {
                 continue;
             };
             let Some(held) = p.nests.get(nest) else {
@@ -723,6 +725,19 @@ pub(crate) mod tests {
         let mut p = song(10);
         add_nest(&mut p, 10, "Bridge", vec![nest_clip(100, 20, 0.0, json!("master"))]);
         add_nest(&mut p, 20, "Verse", vec![nest_clip(200, 10, 0.0, json!("master"))]);
+        let text = refused(&p);
+        assert!(text.contains("Bridge › Verse › Bridge"), "{text}");
+    }
+
+    #[test]
+    fn a_cycle_through_a_take_of_a_block_is_refused() {
+        let mut p = song(10);
+        let mut block = Arc::unwrap_or_clone(nest_clip(100, 30, 0.0, json!("master")));
+        block.new_take("Coda", "Verse");
+        block.content = ClipContent::Nest { nest: NestId(20), offset: 0.0, play: NestPlay::Master };
+        add_nest(&mut p, 10, "Bridge", vec![Arc::new(block)]);
+        add_nest(&mut p, 20, "Verse", vec![nest_clip(200, 10, 0.0, json!("master"))]);
+        add_nest(&mut p, 30, "Coda", Vec::new());
         let text = refused(&p);
         assert!(text.contains("Bridge › Verse › Bridge"), "{text}");
     }

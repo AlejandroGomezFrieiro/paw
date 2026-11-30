@@ -279,8 +279,6 @@ function A.clear(part: integer, from: number, to: number, only?: {integer: boole
       if not keep then
         api.clip_remove(c.id)
       else
-        -- Each piece keeps the takes, lined up: the kernel cuts them from
-        -- the clip as it is before the cut.
         local function takes_of(into: integer, a: number, b: number)
           if c.takes then
             local shift = c.loop and paw.stretch.moved(c, a - c.start).shift or nil

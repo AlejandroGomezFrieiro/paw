@@ -1605,7 +1605,6 @@ function Clip:snapshot(): ClipSnapshot
     warp = paw.stretch.markers(c),
     formants = c.formants or nil,
     comp = c.comp,
-    -- Its takes go with it, each with what it holds.
     takes = c.takes and api.clip_takes(self.id) or nil,
     -- What extensions keep with the clip goes where the clip goes.
     meta = next(c.meta) and c.meta or nil,

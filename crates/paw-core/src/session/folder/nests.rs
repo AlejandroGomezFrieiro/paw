@@ -402,6 +402,25 @@ mod tests {
     }
 
     #[test]
+    fn a_nest_that_only_a_take_of_a_block_places_is_saved_and_played_after_a_step() {
+        let dir = scratch("take-nest");
+        let mut p = ballad();
+        add_nest(&mut p, 40, "Chorus", Vec::new());
+        let block = Arc::make_mut(&mut p.part_mut(1).expect("Ballad").clips[0]);
+        block.new_take("Bridge", "Chorus");
+        block.content = ClipContent::Nest { nest: NestId(40), offset: 0.0, play: crate::model::NestPlay::Master };
+        block.select_take(0).expect("Bridge plays");
+        p.validate().expect("a valid project");
+        save(&p, &dir);
+        assert!(dir.join("nests/Chorus/nest.toml").is_file(), "the take keeps Chorus in use");
+        let mut read = read(&Home::default(), &dir).expect("read back").project;
+        let block = Arc::make_mut(&mut read.part_mut(1).expect("Ballad").clips[0]);
+        block.select_take(1).expect("Chorus plays");
+        read.validate().expect("the block plays Chorus, which is there");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_nest_inside_a_nest_is_flat_under_nests() {
         let dir = scratch("flat");
         let mut p = song(10);

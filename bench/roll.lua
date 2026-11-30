@@ -171,4 +171,25 @@ local function in_arrange()
   paw.cursor.set_beat(middle)
 end
 measure("4 takes: arrange ]t then [t", { "]t", "[t" }, 60, in_arrange)
+
+--- The copy of the clip that a yank or a move keeps (`Clip:snapshot`):
+--- the notes of the clip and of each of its takes, read into Lua.
+local times = {}
+for i = 1, reps do
+  local t = B.cpu_ms()
+  clip:snapshot()
+  times[i] = B.cpu_ms() - t
+end
+table.sort(times)
+B.emit({
+  bench = "roll",
+  key = "4 takes: the snapshot of the clip (a yank)",
+  notes = count,
+  reps = reps,
+  budget_ms = 60,
+  cpu_ms_median = times[math.ceil(#times / 2)],
+  cpu_ms_min = times[1],
+  cpu_ms_max = times[#times],
+  load = B.load(),
+})
 os.exit(0)

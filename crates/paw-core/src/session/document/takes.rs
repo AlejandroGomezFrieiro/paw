@@ -130,7 +130,7 @@ impl Document {
             if let Some(other) = contents.iter().find(|c| c.kind() != kind) {
                 bail!("a {kind} clip cannot have a take of the kind {}", other.kind());
             }
-            clip.content = contents[active].clone();
+            let playing = contents[active].clone();
             let list = data
                 .list
                 .into_iter()
@@ -143,8 +143,9 @@ impl Document {
                     content: (i != active).then_some(content),
                 })
                 .collect();
-            let takes = ClipTakes { active, origin: crate::model::takes::offset_of(&clip.content), list };
+            let takes = ClipTakes { active, origin: crate::model::takes::offset_of(&playing), list };
             takes.check(&kind)?;
+            clip.content = playing;
             clip.takes = Some(Arc::new(takes));
             Ok(())
         })
@@ -154,7 +155,12 @@ impl Document {
     /// `start` and `end` of `from` (`ClipTakes::piece`): what a cut gives
     /// each piece. `shift` is for a looped clip.
     pub(crate) fn clip_takes_piece(&mut self, into: Id, from: Id, (start, end): (f64, f64), shift: Option<f64>) -> Result<()> {
-        let piece = takes_of(self.clip_ref(from)?)?.piece(start, end, shift);
+        let source = self.clip_ref(from)?;
+        let (kind, piece) = (source.content.kind().to_owned(), takes_of(source)?.piece(start, end, shift));
+        let target = self.clip_ref(into)?.content.kind().to_owned();
+        if target != kind {
+            bail!("the takes of a {kind} clip do not go on a {target} clip");
+        }
         self.edit(|p| {
             p.clip_in(into)?.takes = Some(Arc::new(piece));
             Ok(())
