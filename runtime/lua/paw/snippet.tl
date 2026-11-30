@@ -1287,7 +1287,7 @@ events.on(kernel.project_loaded, function() M.finish() end)
 events.on(
   mode_changed,
   function(e: ModeChanged)
-    if e.old == "i" and e.mode == "n" then
+    if e.insert == "end" and e.mode == "n" then
       M.finish()
     end
     -- `:` typed over a selection: the command works on it.
