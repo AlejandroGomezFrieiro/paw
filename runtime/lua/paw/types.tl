@@ -612,8 +612,12 @@ local record types
   --- its properties, each a flag, a count, a word, or a ratio `{n, d}`.
   record StreamType
     base: string
-    props: {string: boolean | integer | string | {integer}}
+    props: StreamProps
   end
+
+  --- The properties of a stream by name, each a flag, a count, a word, or
+  --- a ratio `{n, d}`: `{ channels = 1 }`, `{ lyrics = true }`.
+  type StreamProps = {string: boolean | integer | string | {integer}}
 
   --- The time a stream counts in: `samples`, `beats` or `seconds`.
   enum StreamTime
@@ -643,13 +647,18 @@ local record types
     tier: string
     --- The ports of a producer kind.
     ports: {KindPort}
+    --- A producer kind with one input and one output that turns one type
+    --- of a stream into another.
+    converts: boolean
   end
 
-  --- A port of a producer kind, as the kernel keeps it.
+  --- A port of a producer kind, as the kernel keeps it: the base kind of
+  --- its stream, and the properties that it needs or gives.
   record KindPort
     port: string
     type: string
     out: boolean
+    props: StreamProps
   end
 
   -- The records below come from paw.api.api_schema (tools/apidoc.lua): change the Rust types.

@@ -2150,6 +2150,7 @@ local record contracts
     port: string
     out: boolean
     type: string
+    props: types.StreamProps
   end
 
   --- What the `run` of a producer gets: the content of each input clip as
@@ -2178,6 +2179,7 @@ local record contracts
   --- it.
   record ProducerKind is Kind
     tier: ProducerTier
+    converts: boolean
     version: integer
     ports: {ProducerPort}
     span: function(input: types.TakeContent): number, number

@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::model::walk::IdKind;
+use crate::model::{LaneBase, LaneId};
+use paw_types::stream::{Join, Prop, StreamType};
 use crate::model::{AutoMode, DeviceInst, MidiOutput, Part, Project, Send};
 
 fn part(id: Id, name: &str) -> Part {
@@ -238,4 +240,64 @@ fn the_master_of_a_subproject_that_a_file_gives_a_bus_is_a_master_with_a_line() 
     let problems = p.settle_routes();
     assert_eq!(problems, ["Master is a master, and a master is not a bus: it is a master now"]);
     assert_eq!(p.part(11).and_then(|t| t.role()), Some(Role::Master));
+}
+
+fn with_channels(mut part: Part, channels: u32) -> Part {
+    part.set_channels(Channels::new(channels).unwrap());
+    part
+}
+
+fn with_audio_lane(mut part: Part, lane: u64, props: &[(&str, Prop)]) -> Part {
+    let mut clips = crate::model::ClipLane::new(LaneId::new(lane), crate::model::TakeId::new(lane), "audio".parse().unwrap());
+    clips.name = "Room".into();
+    for (key, value) in props {
+        clips.props.insert(*key, value.clone());
+    }
+    part.lanes.push(clips.into());
+    part
+}
+
+#[test]
+fn each_built_in_kind_gives_its_lanes_a_type_with_the_defaults_of_its_stream() {
+    let streams = ClipStreams::default();
+    let lane = |kind: &str| crate::model::ClipLane::new(LaneId::new(1), crate::model::TakeId::new(1), kind.parse().unwrap());
+    let ty = |kind: &str| streams.lane_type(&lane(kind)).expect("a type");
+    assert_eq!((ty("midi").base.as_str(), ty("midi").prop("lyrics")), ("midi", Some(Prop::Flag(false))));
+    assert_eq!((ty("audio").base.as_str(), ty("audio").prop("channels")), ("audio", Some(Prop::Count(2))));
+    assert_eq!(ty("nest").base.as_str(), "audio", "a subproject clip gives sound");
+    for base in [LaneBase::Curve, LaneBase::State] {
+        let ty = StreamType::of(base.word().parse().unwrap());
+        assert!(ty.prop("channels").is_none() && ty.prop("lyrics").is_none(), "{} has no property", base.word());
+    }
+    let film = ClipStreams::new([("film".to_owned(), "video".to_owned())]);
+    assert_eq!(film.lane_type(&lane("film")).unwrap().base.as_str(), "video", "a kind of an extension gives its stream");
+}
+
+#[test]
+fn a_feed_between_heads_of_two_counts_of_channels_takes_a_converter_or_is_refused_with_the_property() {
+    let mono = with_channels(part(2, "Mono bus").with_role(Role::Bus), 1);
+    let wide = with_channels(part(3, "Surround").with_role(Role::Bus), 6);
+    let p = project(vec![part(1, "Lead"), mono, wide]);
+    let converter = |from, to| match p.feed_join(from, to) {
+        Some(Join::Convert(converter)) => Some(converter.kind),
+        _ => None,
+    };
+    assert_eq!((converter(1, 2), converter(2, 1)), (Some("mono"), Some("stereo")));
+    assert!(p.check_feed(1, 2).is_ok(), "the converter joins them");
+    let refused = p.check_feed(1, 3).unwrap_err().to_string();
+    assert_eq!(refused, "Surround needs audio with channels=6, and Lead gives channels=2, and paw has no converter");
+}
+
+#[test]
+fn a_change_of_channels_checks_the_lanes_and_the_feeds_of_the_part() {
+    let streams = ClipStreams::default();
+    let stereo = with_audio_lane(with_channels(part(1, "Mono").with_role(Role::Bus), 1), 10, &[]);
+    let p = project(vec![stereo, routed(part(2, "Lead"), Some(1), &[])]);
+    assert!(p.check_types_of(1, &streams).is_ok(), "a stereo lane and a stereo part into a mono bus take the converter mono");
+    let wide = with_audio_lane(part(3, "Pad"), 11, &[("channels", Prop::Count(6))]);
+    let p = project(vec![wide]);
+    assert_eq!(
+        p.check_types_of(3, &streams).unwrap_err().to_string(),
+        "Pad needs audio with channels=2, and \"Room\" gives channels=6, and paw has no converter"
+    );
 }

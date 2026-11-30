@@ -16,6 +16,7 @@ use rtrb::Producer;
 use crate::automation::Automation;
 use crate::clip::{ClipSet, PieceEdit};
 use crate::device::Device;
+use crate::devices::convert::Converter;
 use crate::host::HostPath;
 use crate::launch::{Launch, Slots};
 use crate::midi_out::MidiOut;
@@ -44,7 +45,8 @@ impl Engine {
                 pan,
                 mute,
                 quiet,
-            } => self.set_mix(slot, gain, pan, mute, quiet),
+                mono,
+            } => self.set_mix(slot, gain, pan, mute, quiet, mono),
             Msg::SetGraph { slot, plan } => self.set_graph(slot, plan),
             Msg::SetLocalTime { part, time } => self.set_local_time(part, time),
             Msg::InsertDevice { slot, device } => self.insert_device(slot, device),
@@ -168,8 +170,9 @@ impl Engine {
         }
     }
 
-    fn set_mix(&mut self, slot: PartSlot, gain: f32, pan: f32, mute: bool, quiet: bool) {
+    fn set_mix(&mut self, slot: PartSlot, gain: f32, pan: f32, mute: bool, quiet: bool, mono: bool) {
         if let Some(part) = self.part_mut(slot) {
+            part.input = mono.then_some(Converter::Mono);
             part.gain = gain;
             part.pan = pan;
             part.mute = mute;

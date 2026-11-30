@@ -119,6 +119,10 @@ impl Work<'_> {
             0.0
         };
         self.gather(t, slack);
+        if let Some(converter) = t.input {
+            let [left, right] = &mut t.buf;
+            converter.run(&mut left[..n], &mut right[..n]);
+        }
         let mut programs = Programs::default();
         if self.block.ctx.playing {
             self.automate(t);

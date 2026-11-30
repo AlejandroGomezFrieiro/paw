@@ -183,14 +183,15 @@ impl Project {
         Ok(())
     }
 
-    /// Part `from` may play into part `to`: `to` is not a VCA.
+    /// Part `from` may play into part `to`: `to` is not a VCA, and the
+    /// types of their sound join.
     pub(crate) fn check_feed(&self, from: Id, to: Id) -> Result<()> {
         let Some(target) = self.part(to) else { return Ok(()) };
         if target.role() == Some(Role::Vca) {
             let name = self.part(from).map_or("?", |t| t.name.as_str());
             bail!("{name} -> {}: {} is a VCA, and a VCA takes no sound", target.name, target.name);
         }
-        Ok(())
+        self.check_feed_type(from, to)
     }
 
     /// The head of part `id` may take the role `role` with the wires that

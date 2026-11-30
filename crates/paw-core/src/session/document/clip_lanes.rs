@@ -1,9 +1,11 @@
-//! The edits of the mute and the arm of a clip lane (`model/arm.rs`),
-//! through `paw.api.lane_set`. Each is one edit.
+//! The edits of the mute, the arm and the properties of a clip lane
+//! (`model/arm.rs`, ADR 0028), through `paw.api.lane_set`. Each is one
+//! edit.
 
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
+use paw_types::stream::Props;
 use serde::Deserialize;
 
 use super::Document;
@@ -34,6 +36,11 @@ patch! {
         "mute" mute: bool => Mute value,
         /// How the lane records: the fields that are given change.
         "arm" arm: ArmPatch => Arm value,
+        /// The properties of the stream of the lane, such as `channels`
+        /// of audio or `lyrics` of MIDI. They replace the properties that
+        /// the lane had; an empty table gives the defaults of the stream.
+        #[schemars(with = "std::collections::BTreeMap<String, serde_json::Value>", extend("x-teal" = "StreamProps"))]
+        "props" props: Props => Props value,
     }
 }
 
@@ -100,7 +107,13 @@ impl Document {
             match change {
                 ClipLaneChange::Mute(on) => new.mute = on,
                 ClipLaneChange::Arm(arm) => new.arm = arm.applied(&new)?,
+                ClipLaneChange::Props(props) => new.props = props,
             }
+        }
+        let streams = self.kinds.clip_streams();
+        if new.props != lane.props {
+            let ty = streams.lane_type(&new).with_context(|| format!("the lane \"{}\" has no stream", new.name))?;
+            self.kinds.check_stream(&ty)?;
         }
         if new.arm.heard() && part == self.project.master.id() {
             bail!("the master part records nothing: arm a part");
@@ -112,7 +125,7 @@ impl Document {
             let t = p.part_in(part)?;
             let slot = t.clip_lanes_mut().find(|l| l.id == lane_id).context("the lane went")?;
             *slot = Arc::new(new);
-            Ok(())
+            p.check_types_of(part, &streams)
         })
     }
 }

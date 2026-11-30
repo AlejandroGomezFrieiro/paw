@@ -24,7 +24,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use super::nests::Placed;
-use crate::model::graph::{Arrow, Body, End, Inserts, PartGraph, Port, PortRef, Wire, default_feed, gain_param};
+use crate::model::graph::{Arrow, Body, Channels, End, Inserts, PartGraph, Port, PortRef, Wire, default_feed, gain_param};
 use crate::model::ids::NodeId;
 use crate::model::{DeviceInst, Id, NestId, Part, Project};
 
@@ -112,6 +112,9 @@ pub(crate) struct Mix {
     pub mute: bool,
     /// Silent because a solo elsewhere does not reach it.
     pub quiet: bool,
+    /// The node takes one channel: the converter `mono` sums what plays
+    /// into it (ADR 0028).
+    pub mono: bool,
 }
 
 /// Where the clips of nests place them: the part that holds the first
@@ -197,6 +200,7 @@ struct Fader {
     pan: f64,
     mute: bool,
     solo: bool,
+    mono: bool,
 }
 
 impl Read {
@@ -213,14 +217,14 @@ impl Read {
         let mut sends = Vec::new();
         let mut faders = Vec::new();
         for node in graph.nodes.values() {
-            let fader = |gain_db, pan, solo| Fader { gain_db, pan, mute: node.mute, solo };
+            let fader = |gain_db, pan, solo, mono| Fader { gain_db, pan, mute: node.mute, solo, mono };
             match &node.body {
                 Body::Strip(strip) | Body::Bus(strip) | Body::Master(strip) => {
-                    faders.push((node.id, fader(strip.gain_db, strip.pan, strip.solo)));
+                    faders.push((node.id, fader(strip.gain_db, strip.pan, strip.solo, strip.channels == Channels::MONO)));
                     shape.devices.extend(strip.inserts.devices.iter().map(|d| (NodeId::new(d.id), node.id)));
                     shape.wires.extend(device_wires(part.id(), &strip.inserts, song_master));
                 }
-                Body::Vca(vca) => faders.push((node.id, fader(vca.gain_db, 0.0, vca.solo))),
+                Body::Vca(vca) => faders.push((node.id, fader(vca.gain_db, 0.0, vca.solo, false))),
                 Body::Send(send) => {
                     shape.sends.push(node.id);
                     sends.push((node.id, send.level_db, send.pre));
@@ -679,6 +683,7 @@ impl<'g> Resolver<'g> {
                     pan: own.pan,
                     mute: own.mute || in_vcas(*node).any(|v| v.mute),
                     quiet: Some(*node) != song_master && !soloed.is_empty() && !audible.contains(node),
+                    mono: own.mono,
                 };
                 Some((*node, mix))
             })

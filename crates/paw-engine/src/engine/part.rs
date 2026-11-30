@@ -6,6 +6,7 @@ use paw_types::EventKind;
 
 use crate::automation::Automation;
 use crate::clip::ClipSet;
+use crate::devices::convert::Converter;
 use crate::{event::Event, event::EventBuf};
 use crate::launch::Launcher;
 use crate::plan::GraphPlan;
@@ -28,6 +29,9 @@ pub struct PartRt {
     pub(super) gain: f32,
     pub(super) pan: f32,
     pub(super) mute: bool,
+    /// The converter that runs on what plays into the part, before its
+    /// devices: `mono` for a part of one channel.
+    pub(super) input: Option<Converter>,
     /// Silenced because another part is soloed: not heard, but what
     /// listens to it as a side-chain still hears it.
     pub(super) quiet: bool,
@@ -93,6 +97,7 @@ impl PartRt {
             gain: 1.0,
             pan: 0.0,
             mute: false,
+            input: None,
             quiet: false,
             applied: [1.0, 1.0],
             applied_pre: 1.0,

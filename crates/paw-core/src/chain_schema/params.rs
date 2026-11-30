@@ -60,11 +60,15 @@ pub(super) struct Fader {
     solo: bool,
     #[schemars(title = "Automation", extend("enum" = ["read", "touch", "latch", "write", "off"]))]
     automation: String,
+    /// The channels of the sound that the node takes and gives: the
+    /// property `channels` of the audio at its ports.
+    #[schemars(range(min = 1, max = 64))]
+    channels: u32,
 }
 
 impl Default for Fader {
     fn default() -> Self {
-        Self { gain: 0.0, pan: 0.0, mute: false, solo: false, automation: "read".into() }
+        Self { gain: 0.0, pan: 0.0, mute: false, solo: false, automation: "read".into(), channels: 2 }
     }
 }
 

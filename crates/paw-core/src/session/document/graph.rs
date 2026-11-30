@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::Document;
 use super::values::finite;
 use super::parts::PartChange;
-use crate::model::graph::{Body, End, LaneWire, Port, PortRef, Role, Routes, Wire, gain_param, owner_of};
+use crate::model::graph::{Body, Channels, End, LaneWire, Port, PortRef, Role, Routes, Wire, gain_param, owner_of};
 use crate::model::ids::NodeId;
 use crate::model::{Id, Part, Project, Send};
 
@@ -69,6 +69,8 @@ pub(crate) struct NodeView {
     gain: Option<f64>,
     pan: Option<f64>,
     solo: Option<bool>,
+    /// The channels of the sound of a strip, a bus or the master.
+    channels: Option<u32>,
     /// The level of a send node in dB.
     level: Option<f64>,
     /// Whether a send node takes the sound before the fader.
@@ -93,6 +95,7 @@ impl NodeView {
             (Body::Send(_), Some(made)) if node.name.is_empty() => crate::model::graph::made_word(made),
             _ => node.name.clone(),
         };
+        let channels = node.body.strip().map(|s| s.channels.get());
         let (gain, pan, solo) = match &node.body {
             Body::Strip(s) | Body::Bus(s) | Body::Master(s) => (Some(s.gain_db), Some(s.pan), Some(s.solo)),
             Body::Vca(vca) => (Some(vca.gain_db), None, Some(vca.solo)),
@@ -107,7 +110,7 @@ impl NodeView {
             Body::Producer(p) => (Some(p.kind.to_string()), Some(p.params.clone()), p.seed),
             _ => (None, None, None),
         };
-        Some(Self { id: id.get(), part: part.id(), name, role, mute: node.mute, gain, pan, solo, level, pre, producer, params, seed })
+        Some(Self { id: id.get(), part: part.id(), name, role, mute: node.mute, gain, pan, solo, channels, level, pre, producer, params, seed })
     }
 }
 
@@ -222,6 +225,10 @@ pub(crate) struct NodePatch {
     level: Option<f64>,
     /// Whether a send node takes the sound before the fader.
     pre: Option<bool>,
+    /// The channels of the sound that a strip, a bus or the master takes
+    /// and gives, from 1 to 64. paw puts a converter on each wire whose
+    /// two ends differ, or refuses the change.
+    channels: Option<u32>,
 }
 
 impl NodePatch {
@@ -233,6 +240,7 @@ impl NodePatch {
             ("solo", self.solo.is_some()),
             ("gain", self.gain.is_some()),
             ("pan", self.pan.is_some()),
+            ("channels", self.channels.is_some()),
         ];
         fields.into_iter().filter(|(_, given)| *given).map(|(name, _)| name).collect()
     }
@@ -370,18 +378,24 @@ impl Document {
         }
         let gain = patch.gain.map(|g| finite("gain", g).map(|g| g.clamp(-120.0, 24.0))).transpose()?;
         let pan = patch.pan.map(|p| finite("pan", p).map(|p| p.clamp(-1.0, 1.0))).transpose()?;
+        let channels = patch.channels.map(Channels::new).transpose()?;
         let t = self.project.part(part).context("no part")?;
         if pan.is_some() && patch.role.or(t.role()) == Some(Role::Vca) {
             bail!("{} is a VCA, and a VCA has no pan", t.name);
+        }
+        if channels.is_some() {
+            t.strip_field("channels")?;
         }
         let same = patch.role.is_none_or(|r| t.role() == Some(r))
             && patch.mute.is_none_or(|m| t.is_muted() == m)
             && patch.solo.is_none_or(|s| t.solo() == s)
             && gain.is_none_or(|g| t.volume().to_bits() == g.to_bits())
-            && pan.is_none_or(|p| t.pan().to_bits() == p.to_bits());
+            && pan.is_none_or(|p| t.pan().to_bits() == p.to_bits())
+            && channels.is_none_or(|c| t.channels() == c);
         if same {
             return Ok(());
         }
+        let streams = self.kinds.clip_streams();
         if let Some(role) = patch.role {
             self.project.check_role(part, role)?;
         }
@@ -402,8 +416,14 @@ impl Document {
             if let Some(pan) = pan {
                 t.set_pan(pan);
             }
+            if let Some(channels) = channels {
+                t.set_channels(channels);
+            }
             if patch.role.is_some() {
                 p.tidy_outputs();
+            }
+            if channels.is_some() {
+                p.check_types_of(part, &streams)?;
             }
             Ok(())
         })
