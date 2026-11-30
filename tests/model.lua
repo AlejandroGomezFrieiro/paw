@@ -146,6 +146,23 @@ test("a new output tells both parts, and a fader names the node that changed", f
   bass.volume = -3
   paw.flush()
   eq(seen, { string.format("%d:volume:%d", bass.id, bass.id) }, "the head is the node of the fader")
+  seen = {}
+  api.undo_checkpoint()
+  api.part_remove(room.id)
+  paw.flush()
+  eq(seen, { string.format("%d:output:", bass.id) }, "a target that goes moves its sources to the master")
+  seen = {}
+  paw.undo()
+  paw.flush()
+  eq(seen, { string.format("%d:output:", bass.id) }, "and its undo moves them back")
+  local drums = paw.add_part({ name = "Drums" })
+  api.node_set(drums.id, { role = "bus" })
+  bass.output = nil
+  paw.flush()
+  seen = {}
+  api.part_set(bass.id, "parent", drums.id)
+  paw.flush()
+  eq(seen, { string.format("%d:parent,output:", bass.id) }, "a new group is a new output")
 end)
 
 test("events report what changed", function()
@@ -399,7 +416,7 @@ test("a key that a setter does not know names the key", function()
   eq(api.part_get(t.id, "automation"), "read", "a field that a script sets reads as the view has it")
 end)
 
-test("a damaged project file is refused whole", function()
+test("a damaged project file is refused whole, and a part routed into itself opens with a warning", function()
   fresh()
   local t = paw.add_part({ name = "kept" })
   t:add_device("synth")

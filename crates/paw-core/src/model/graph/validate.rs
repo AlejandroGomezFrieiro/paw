@@ -156,6 +156,9 @@ impl Project {
             if let Some(from) = part.graph.wires.iter().find_map(|w| super::routes::feed_of(w, head)) {
                 bail!("{} -> {}: {} is a VCA, and a VCA takes no sound", name(super::owner_of(from)), part.name, part.name);
             }
+            if let Some(from) = self.all_parts().find(|t| t.id() != id && self.output_with(&routes, t.id()) == Some(id)) {
+                bail!("{} -> {}: {} is a VCA, and a VCA takes no sound", from.name, part.name, part.name);
+            }
             if let Some(from) = self.all_parts().find(|t| t.devices().iter().any(|d| d.outputs.values().any(|o| *o == id))) {
                 bail!("{} -> {}: {} is a VCA, and a VCA takes no sound", from.name, part.name, part.name);
             }

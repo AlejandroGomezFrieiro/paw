@@ -304,6 +304,9 @@ impl Document {
             if let Some(pan) = pan {
                 t.set_pan(pan);
             }
+            if patch.role.is_some() {
+                p.tidy_outputs();
+            }
             Ok(())
         })
     }
@@ -347,7 +350,7 @@ impl Document {
     pub(crate) fn wire_add(&mut self, from: &WireEnd, to: &WireEnd) -> Result<bool> {
         match Audio::of(&self.project, from, to)? {
             Some(Audio::Output { from, to }) => {
-                if self.project.output(from) == Some(to) {
+                if self.project.output_or_root(from) == to {
                     return Ok(false);
                 }
                 self.part_set(from, PartChange::Output(Some(to)))?;
@@ -393,7 +396,7 @@ impl Document {
             Ok(Some(Audio::Output { from, to })) => {
                 let p = &self.project;
                 let default = p.default_output(from);
-                if p.output(from) != Some(to) || default == to {
+                if p.output_or_root(from) != to || default == to {
                     return Ok(false);
                 }
                 let back = (!p.is_root(default)).then_some(default);
@@ -585,5 +588,67 @@ mod tests {
         let level = NodePatch { level: Some(-3.0), ..NodePatch::default() };
         assert_eq!(doc.node_set(bass, level).unwrap_err().to_string(), "Bass is a head: a head has no level or pre, a send node has");
         assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "nothing changed");
+    }
+
+    #[test]
+    fn a_group_whose_member_plays_into_it_by_default_does_not_become_a_vca() {
+        let (mut doc, ids) = doc_of(&[("Drums", Some(Role::Bus)), ("Kick", None)]);
+        let (drums, kick) = (ids[0], ids[1]);
+        doc.part_set(kick, PartChange::Parent(Some(drums))).unwrap();
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        let error = doc.node_set(drums, NodePatch { role: Some(Role::Vca), ..NodePatch::default() }).unwrap_err();
+        assert_eq!(error.to_string(), "Kick -> Drums: Drums is a VCA, and a VCA takes no sound");
+        assert_eq!(doc.node_view(drums).unwrap().role, Some(Role::Bus), "the role stays");
+        assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "nothing changed");
+    }
+
+    /// Kick in the group Drums of `doc`, with a wire into the root part
+    /// `root` of its place, then without it.
+    fn check_a_wire_into_the_root(doc: &mut Document, kick: Id, drums: Id, root: Id) {
+        doc.part_set(kick, PartChange::Parent(Some(drums))).unwrap();
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        assert!(doc.wire_add(&end(kick, None), &end(root, None)).unwrap(), "the wire into the root is new");
+        assert!(!doc.wire_add(&end(kick, None), &end(root, None)).unwrap(), "a second add finds it");
+        assert_eq!(doc.project.output_or_root(kick), root);
+        assert!(doc.wire_remove(&end(kick, None), &end(root, None)).unwrap(), "there was a wire");
+        assert_eq!(doc.project.output(kick), Some(drums), "the member plays into its group again");
+        assert!(!doc.wire_remove(&end(kick, None), &end(root, None)).unwrap(), "and now there is none");
+    }
+
+    #[test]
+    fn a_wire_from_a_member_into_the_master_is_added_once_and_removed() {
+        let (mut doc, ids) = doc_of(&[("Drums", Some(Role::Bus)), ("Kick", None)]);
+        check_a_wire_into_the_root(&mut doc, ids[1], ids[0], crate::model::MASTER_ID);
+    }
+
+    #[test]
+    fn a_wire_from_a_member_into_the_master_of_its_subproject_is_added_once_and_removed() {
+        use crate::model::nest::tests::{add_nest, song};
+        let mut project = song(10);
+        add_nest(&mut project, 10, "Ballad", Vec::new());
+        let mut drums = Part::new(20).with_role(Role::Bus);
+        drums.name = "Drums".into();
+        drums.nest = Some(crate::model::NestId(10));
+        project.parts.push(Arc::new(drums));
+        let mut doc = Document::default();
+        doc.edit(|p| {
+            *p = project;
+            Ok(())
+        })
+        .unwrap();
+        doc.next_id = 100;
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        check_a_wire_into_the_root(&mut doc, 12, 20, 11);
+    }
+
+    #[test]
+    fn a_wire_into_the_master_that_a_removed_group_makes_the_default_goes_with_the_group() {
+        let (mut doc, ids) = doc_of(&[("Drums", Some(Role::Bus)), ("Kick", None)]);
+        let (drums, kick) = (ids[0], ids[1]);
+        doc.part_set(kick, PartChange::Parent(Some(drums))).unwrap();
+        doc.wire_add(&end(kick, None), &end(crate::model::MASTER_ID, None)).unwrap();
+        doc.part_remove(drums).unwrap();
+        assert_eq!(doc.project.output(kick), None, "Kick plays into the master");
+        assert!(doc.project.master.graph.wires.is_empty(), "as the default, with no wire, as a reload has it");
     }
 }

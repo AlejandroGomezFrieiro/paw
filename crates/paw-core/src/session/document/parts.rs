@@ -66,8 +66,8 @@ view! {
         mute: bool,
         solo: bool,
         armed: bool,
-        output: Option<Id>,
-        sends: Vec<Send>,
+        output: Lazy<(&'a Project, Id), Option<Id>>,
+        sends: Lazy<(&'a Project, Id), Vec<Send>>,
         devices: DeviceIds<'a>,
         clips: ClipIds<'a>,
         /// The rows of the part that hold its clips, one clip kind each,
@@ -171,8 +171,8 @@ impl<'a> PartView<'a> {
             mute: t.is_muted(),
             solo: t.solo(),
             armed: t.armed,
-            output: p.output(t.id()),
-            sends: p.sends(t.id()),
+            output: Lazy::new((p, t.id()), |(p, id)| p.output(*id)),
+            sends: Lazy::new((p, t.id()), |(p, id)| p.sends(*id)),
             devices: DeviceIds(t.devices()),
             clips: ClipIds(&t.clips),
             clip_lanes: &t.clip_lanes,
@@ -273,6 +273,7 @@ impl Document {
                     Arc::make_mut(part).parent = None;
                 }
             }
+            p.tidy_outputs();
             // Devices that listened to it listen to their own input again,
             // and output pairs that played into it are no longer heard.
             let routed = |d: &DeviceInst| {

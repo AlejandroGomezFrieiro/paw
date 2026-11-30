@@ -682,15 +682,14 @@ fn part_name(t: &Part) -> String {
 
 /// The fields of `part` that differ from `prev`, by name.
 fn part_changes(prev: &Part, part: &Part) -> Vec<&'static str> {
-    let checks: [(&str, bool); 16] = [
+    let checks: [(&str, bool); 15] = [
         ("name", prev.name != part.name),
         ("volume", prev.volume() != part.volume()),
         ("pan", prev.pan() != part.pan()),
         ("mute", prev.is_muted() != part.is_muted()),
         ("solo", prev.solo() != part.solo()),
         ("armed", prev.armed != part.armed),
-        ("routing", prev.graph.wires != part.graph.wires),
-        ("sends", !prev.send_nodes().eq(part.send_nodes())),
+        ("vcas", !prev.vcas().eq(part.vcas())),
         ("color", prev.color != part.color),
         ("meta", prev.meta != part.meta),
         ("kind", prev.kind != part.kind),
@@ -770,16 +769,19 @@ impl Diff {
     fn parts(&mut self, a: &Project, b: &Project) {
         let parts_a: HashMap<Id, &Arc<Part>> = a.all_parts().map(|t| (t.id(), t)).collect();
         let parts_b: HashMap<Id, &Arc<Part>> = b.all_parts().map(|t| (t.id(), t)).collect();
+        let mut rerouted = b.rerouted_since(a);
         for part in b.all_parts() {
             let Some(prev) = parts_a.get(&part.id()) else {
                 self.parts.added += 1;
                 self.item(format!("+ {}", part_name(part)));
                 continue;
             };
-            if Arc::ptr_eq(prev, part) {
+            let routes = rerouted.remove(&part.id()).unwrap_or_default();
+            if Arc::ptr_eq(prev, part) && routes.is_empty() {
                 continue;
             }
-            let fields = part_changes(prev, part);
+            let mut fields = part_changes(prev, part);
+            fields.extend(routes);
             if !fields.is_empty() {
                 self.parts.changed += 1;
                 let name = if prev.name != part.name {
@@ -1051,6 +1053,19 @@ mod tests {
                 "- pan automation on part 4",
             ])
         );
+    }
+
+    #[test]
+    fn a_new_output_is_a_change_of_the_part_whose_output_it_is() {
+        let mut a = Project::default();
+        for (id, name) in [(1, "Bass"), (2, "Room")] {
+            let mut part = Part::new(id);
+            part.name = name.into();
+            a.parts.push(Arc::new(part));
+        }
+        let mut b = a.clone();
+        b.set_output(1, Some(2));
+        assert_eq!(diff(&a, &b)["items"], json!(["~ part Bass: output"]));
     }
 
     #[test]

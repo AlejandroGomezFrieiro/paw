@@ -265,6 +265,32 @@ impl Project {
         (to != self.root_of(id)).then_some(to)
     }
 
+    /// The parts of the project whose output or sends differ from those
+    /// of the same part in `before`, an earlier state: for each, `output`,
+    /// `sends` or both, as `part_get` names the fields. A change of a
+    /// parent or of a role can change the output of other parts, and so can
+    /// a part that goes.
+    pub(crate) fn rerouted_since(&self, before: &Project) -> BTreeMap<Id, BTreeSet<&'static str>> {
+        let (now, was) = (self.routes_of_parts(), before.routes_of_parts());
+        let mut changed: BTreeMap<Id, BTreeSet<&'static str>> = BTreeMap::new();
+        for (id, (output, sends)) in &now {
+            let Some((output_was, sends_was)) = was.get(id) else { continue };
+            if output != output_was {
+                changed.entry(*id).or_default().insert("output");
+            }
+            if sends != sends_was {
+                changed.entry(*id).or_default().insert("sends");
+            }
+        }
+        changed
+    }
+
+    /// The part that part `id` plays into, the root part of its place
+    /// included.
+    pub(crate) fn output_or_root(&self, id: Id) -> Id {
+        self.output(id).unwrap_or_else(|| self.root_of(id))
+    }
+
     /// The sends of part `id`, in their order.
     pub(crate) fn sends(&self, id: Id) -> Vec<Send> {
         self.part(id).map_or_else(Vec::new, |t| Routes::of(self).sends(t))
@@ -288,6 +314,21 @@ impl Project {
     /// change of its group can make it.
     pub(crate) fn tidy_output(&mut self, id: Id) {
         if Routes::of(self).output_wire(id) == Some(self.default_output(id)) {
+            self.set_output(id, Some(self.default_output(id)));
+        }
+    }
+
+    /// Drop each output wire that now goes where the default output goes,
+    /// after a group went or changed its role: the graph keeps no wire for
+    /// the default.
+    pub(crate) fn tidy_outputs(&mut self) {
+        let routes = Routes::of(self);
+        let tidy: Vec<Id> = self
+            .all_parts()
+            .map(|t| t.id())
+            .filter(|id| routes.output_wire(*id).is_some_and(|to| to == self.default_output(*id)))
+            .collect();
+        for id in tidy {
             self.set_output(id, Some(self.default_output(id)));
         }
     }
@@ -349,11 +390,11 @@ impl Project {
 
     /// Put each wire that a part read from its file holds
     /// ([`Part::hold_routes`]) into the part graph of its target, and drop
-    /// an output wire that equals the default. An output to the part
-    /// itself goes to the root part of its place, as the routing of today
-    /// plays it. Gives a line for each output or send to a part that the
-    /// project does not have, and for each output or send of a VCA, for
-    /// the problems of the reading: they are left out.
+    /// an output wire that equals the default. Gives a line for each output
+    /// or send to the part itself or to a part that the project does not
+    /// have, for each route of a root part other than its own root, and for
+    /// each output or send of a VCA, for the problems of the reading: they
+    /// are left out, and such an output is the default output.
     pub(crate) fn settle_routes(&mut self) -> Vec<String> {
         let mut moving: Vec<(Id, Wire)> = Vec::new();
         let parts = self.parts.iter_mut().chain(std::iter::once(&mut self.master));
@@ -455,24 +496,6 @@ impl Part {
         for (node, send) in nodes.into_iter().zip(sends) {
             graph.wires.push(output_wire(node, NodeId::new(send.target)));
         }
-    }
-
-    /// The parts whose output or sends come into the head of the part, or
-    /// stopped, since `before`, the same part in an earlier state: for
-    /// each, `output` or `sends`, as `part_get` names the fields.
-    pub(crate) fn changed_feeds(&self, before: &Part) -> BTreeMap<Id, BTreeSet<&'static str>> {
-        let feeds = |t: &Part| -> BTreeSet<NodeId> {
-            let Some(head) = t.graph.head else { return BTreeSet::new() };
-            t.graph.wires.iter().filter_map(|w| feed_of(w, head)).collect()
-        };
-        let (now, was) = (feeds(self), feeds(before));
-        let mut changed: BTreeMap<Id, BTreeSet<&'static str>> = BTreeMap::new();
-        for node in now.symmetric_difference(&was) {
-            let field = if is_made(*node) { "sends" } else { "output" };
-            changed.entry(owner_of(*node)).or_default().insert(field);
-        }
-        changed.remove(&self.id());
-        changed
     }
 
     /// Whether the part holds its own output or sends
