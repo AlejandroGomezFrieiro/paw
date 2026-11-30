@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-29T09:03:00Z'
+updated_date: '2026-11-30T09:38:00Z'
 labels:
   - agent:builder
   - ux
@@ -20,6 +21,14 @@ ordinal: 703000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Found by TASK-283: opening the command line from insert mode changes the mode to c, which closes the insert undo step and fires the view's insert-end handler. A generic keymap rule 'a prompt opened from insert mode keeps the insert' would let the rack name prompt (and others) use the real line editor with cursor keys. Every view that ends its insert on old == 'i' must follow the rule.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 A prompt opened from insert mode (the command line, a name prompt) keeps the insert: the mode goes to the prompt and back to insert, with no insert-end event and with one undo step for the whole insert. Evidence: a real-key test with u, in a view that ends its insert on old == 'i'
+- [ ] #2 Each view that ends its insert on old == 'i' follows the rule (a git grep lists them in the report). Evidence: the tests of each view pass
+- [ ] #3 The rack name prompt of the devices view uses the real line editor with cursor keys. Evidence: a real-key test
+- [ ] #4 Docs: the modes reference and the keys pages tell the rule. The stale-docs search is in the report
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

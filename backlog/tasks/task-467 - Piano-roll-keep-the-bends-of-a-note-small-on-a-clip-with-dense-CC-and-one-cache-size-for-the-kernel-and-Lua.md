@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-30T09:34:00Z'
+updated_date: '2026-11-30T09:38:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -19,6 +20,14 @@ ordinal: 731000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Follow-up of TASK-462. roll_draw.tl bend_in and pianoroll.tl note_data.own now scan every move inside the span of each drawn note, not only the bends with a key; on a clip with dense CC (CC1 each 1/64 beat) the cost of a frame can go up. Keep a subset of own bends in paw.clip_moves and bench a dense-CC row. clip_moves.tl keeps 64 clips and the kernel 16: align them or write the relation. view:change calls note_at twice. The kernel's carry finds the owners of all moves twice for each edit (about 3 ms on 27 500 moves).
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 A clip with dense CC (CC1 each 1/64 beat) draws a frame of the roll in the same time as a clip with few CC, within the spread. Evidence: a new dense-CC row in bench/roll.lua with before and after numbers
+- [ ] #2 paw.clip_moves keeps a subset of own bends for the notes that it draws, and the scan of moves in the span of each note is gone from roll_draw.tl and pianoroll.tl. Evidence: git grep of the old scan, and the roll tests pass
+- [ ] #3 The cache sizes of the kernel (16) and of clip_moves.tl (64) are one value, or the file says why they differ. view:change reads note_at once. Evidence: a test of the single read, or a count of reads
+- [ ] #4 The carry of the kernel finds the owners of all moves once for each edit, not twice. Evidence: a Rust test or a bench number (3 ms on 27 500 moves before)
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

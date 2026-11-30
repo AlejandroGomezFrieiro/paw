@@ -6,13 +6,14 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-29T17:52:00Z'
+updated_date: '2026-11-30T09:38:00Z'
 labels:
   - agent:builder
 milestone: m-16
 dependencies:
   - TASK-312.3
   - TASK-451
+  - TASK-298
 references:
   - architecture/decisions/0021-one-template-store.md
   - architecture/decisions/0031-templates-shape-content-linked.md
@@ -55,4 +56,6 @@ The same chain goes on many tracks (four DI guitars, a vocal double), and a new 
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): G5. A rack is a template of kind rack in templates/rack/ (ADR 0021, 0031). Unblocked by: B8 (TASK-298) and MX.
+
+2026-11-30 PO: now depends on TASK-298 (B8, the Template trait in the core): its criterion 6 says this ticket builds on it, and the plan (V2.13) says racks wait for B8 and MX. TASK-298 waits on TASK-311 (B4), which is ready. The ticket is still true after today's merges: MX-3 is on main, DP3 (TASK-451) is in flight.
 <!-- SECTION:NOTES:END -->

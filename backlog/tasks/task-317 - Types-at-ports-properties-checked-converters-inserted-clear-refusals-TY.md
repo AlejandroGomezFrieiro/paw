@@ -4,7 +4,7 @@ title: 'Types at ports: properties checked, converters inserted, clear refusals 
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T14:08:00Z'
+updated_date: '2026-11-30T09:38:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -23,6 +23,16 @@ Bundle TY of backlog/docs/designs/architecture-plan.md V2.7 step 8 (phase 5). Po
 
 This ticket has a title and a description only. The product owner adds the acceptance criteria when its phase starts, from backlog/docs/designs/architecture-plan.md and the ADRs in the references. One Opus agent does the bundle.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 A port declares the type that it needs (a base kind and properties as a ParamSchema). Wires and lanes get a type from the stream of the clip kind plus the lane's properties. Evidence: Rust tests of the type of each built-in kind (midi, audio, curve, state)
+- [ ] #2 A wire between two types that differ gets a converter when one exists: the built-in live converters mono and stereo are devices that allocate nothing on the audio thread, and other converters are tier bake. A refusal names the missing property, for example the channels. Evidence: a test for each refusal message and for each built-in converter, and the check for no allocation on the audio thread
+- [ ] #3 The refusal comes from the kernel for every way to make a wire (the keys, the chain text, paw.graph, an import). Evidence: one test for each way, with the same message
+- [ ] #4 The chain text 2 and the chain schema show the types. Evidence: a round trip test of a text with a converter
+- [ ] #5 TASK-240 can read the channels property of a bus. Evidence: a test of a stereo lane into a mono bus that inserts the converter
+- [ ] #6 Docs and the architecture sections are true; the stale-docs search is in the report
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

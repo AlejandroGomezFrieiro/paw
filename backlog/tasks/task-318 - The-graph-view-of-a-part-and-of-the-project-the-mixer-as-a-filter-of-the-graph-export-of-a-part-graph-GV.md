@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T14:08:00Z'
+updated_date: '2026-11-30T09:38:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -27,6 +27,18 @@ Bundle GV of backlog/docs/designs/architecture-plan.md V2.7 step 10 (phase 5). A
 
 This ticket has a title and a description only. The product owner adds the acceptance criteria when its phase starts, from backlog/docs/designs/architecture-plan.md and the ADRs in the references. One Opus agent does the bundle.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Design first, in the report: golden screens (before and after) of the graph view of a part and of the project at 80 by 24 and 120 by 40, and a proposed ADR if a contract changes. The owner sees the screens before the code is blessed
+- [ ] #2 One Lua view draws the graph of a part (nodes, lanes, wires, ports) and one draws the project graph (parts, buses, sends, master). The terminal and the window get the same scene (ADR 0003). Evidence: golden screens in tests, and a test that the view reads no private type of the kernel
+- [ ] #3 The keys follow the key rule: h j k l w b e 0 ^ $ gg G only move, + - change the main value, K describes, Esc cancels, the keys of the view are on <localleader>. Evidence: real-key tests, and :keys of the view lists them
+- [ ] #4 paw.graph.of(owner) and paw.graph.project() give nodes and wires and have connect, disconnect, export and import. Each change is one undo step with a message of what it did, and a refused wire says why (the types of ADR 0028 when TASK-317 has landed). Evidence: Lua tests with real keys and u
+- [ ] #5 The mixer view is the graph filtered to strips, buses, sends and master, drawn as columns, and its golden screens of TASK-312.6 stay equal. Evidence: the golden screens of the mixer pass unchanged
+- [ ] #6 Export of a part graph writes chain text 2 (the form of TASK-312.5) and import reads it, with the errors with line numbers. Evidence: a round trip test
+- [ ] #7 A key stays well under 100 ms on a project of 200 parts (bench row). Evidence: a bench/ row with the numbers and the spread
+- [ ] #8 Docs: a reference page of the graph view, the how-to to route a part, and the keys pages are true. The stale-docs search is in the report
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

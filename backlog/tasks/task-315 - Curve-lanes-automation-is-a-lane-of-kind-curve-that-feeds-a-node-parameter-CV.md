@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T14:08:00Z'
+updated_date: '2026-11-30T09:38:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -26,6 +26,16 @@ Bundle CV of backlog/docs/designs/architecture-plan.md V2.5 and V2.7 step 5 (pha
 
 This ticket has a title and a description only. The product owner adds the acceptance criteria when its phase starts, from backlog/docs/designs/architecture-plan.md and the ADRs in the references. One Opus agent does the bundle.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Each automation lane of a part becomes a lane of base kind curve with a live wire to Param(strip, key); Target::State becomes a lane of base kind state. The automation mode (read, write, touch, latch) is a field of the strip. Evidence: Rust tests of the model, and a test of the files: a folder saved before and after has the lanes in the new form (no compatibility before a release: the old form is not read)
+- [ ] #2 The null test of renders: each project of the test corpus renders the same bits before and after. Evidence: the corpus test run, in the report
+- [ ] #3 The user keeps the same keys, screens and word lane for automation. Evidence: the golden screens of the arrange view with automation lanes stay equal, and the real-key tests of automation pass unchanged
+- [ ] #4 A curve lane can feed any Param of any node, including a send level and a mute of a send: TASK-238 can build on it. Evidence: a test with an automated send level that changes the rendered sound
+- [ ] #5 Volume and Pan lanes mean the head node of the part (ADR 0070). Evidence: a test of a part whose head has the id of the part
+- [ ] #6 Docs: the pages that tell about automation, the file format reference and the architecture sections are true. The stale-docs search (Target, automation, lanes) is in the report
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
