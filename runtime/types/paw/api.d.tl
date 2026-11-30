@@ -80,16 +80,6 @@ local record api
    clip_notes: function(id: integer, range?: types.NoteRange): {types.Note}, {integer}
    clip_notes_edit: function(id: integer, edit: types.NotesEdit)
    clip_notes_reach: function(id: integer): number
-   clip_takes: function(id: integer, start?: number, stop?: number, shift?: number): types.TakesData
-   clip_take: function(id: integer, index: integer): types.TakeData
-   clip_take_select: function(id: integer, index: integer)
-   clip_take_new: function(id: integer, first: string, name: string): integer
-   clip_take_remove: function(id: integer, index: integer)
-   clip_takes_set: function(id: integer, takes?: types.TakesData)
-   clip_takes_piece: function(into: integer, from: integer, start: number, stop: number, shift?: number)
-   clip_takes_shift: function(id: integer, by: number)
-   clip_takes_join: function(id: integer, next: integer)
-   clip_takes_within: function(id: integer): boolean
    clip_peaks: function(id: integer, n: integer, from?: number, to?: number): {types.Peak}
    clip_remove: function(id: integer)
    clip_render: function(id: integer, count?: integer): types.Rendered
@@ -101,6 +91,16 @@ local record api
    clip_set_custom: function(id: integer, set: types.CustomSet)
    clip_set_notes: function(id: integer, notes: {types.Note})
    clip_source_length: function(id: integer): number
+   clip_take: function(id: integer, index: integer): types.TakeData
+   clip_take_new: function(id: integer, first: string, name: string): integer
+   clip_take_remove: function(id: integer, index: integer)
+   clip_take_select: function(id: integer, index: integer)
+   clip_takes: function(id: integer, start?: number, stop?: number, shift?: number): types.TakesData
+   clip_takes_join: function(id: integer, next: integer)
+   clip_takes_piece: function(into: integer, from: integer, start: number, stop: number, shift?: number)
+   clip_takes_set: function(id: integer, takes?: types.TakesData)
+   clip_takes_shift: function(id: integer, by: number)
+   clip_takes_within: function(id: integer): boolean
    clip_to_cues: function(id: integer, part: integer): integer
    clip_unlink: function(id: integer)
    clip_warp_add: function(id: integer, beat: number): integer

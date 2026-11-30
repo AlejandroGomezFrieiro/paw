@@ -909,6 +909,8 @@ local record types
     --- The take of the part's lane that the clip is on. A cue keeps the
     --- take of the clip that it was, and a clip of an old file has none.
     take: integer
+    --- The takes of a clip that has more than one: their names and which
+    --- plays, without what they hold (`paw.api.clip_take`).
     takes: ClipTakes
     timebase: Timebase
     warp: {WarpMarker}
@@ -985,16 +987,18 @@ local record types
     takes: {Take}
   end
 
-  --- A controller moving to a value at a point in a MIDI clip: a control
-  --- change, the pitch wheel, pressure, a registered or assignable controller,
-  --- or a program change. With `key` it belongs to the note on that key
-  --- alone, as MIDI 2.0 has it: that note's own pitch bend, pressure or
-  --- controller.
+  --- The takes of a clip as `paw.api.clip_get` gives them: the take that
+  --- plays, from 1, and the list.
   record ClipTakes
     active: integer
     list: {TakeEntry}
   end
 
+  --- A controller moving to a value at a point in a MIDI clip: a control
+  --- change, the pitch wheel, pressure, a registered or assignable controller,
+  --- or a program change. With `key` it belongs to the note on that key
+  --- alone, as MIDI 2.0 has it: that note's own pitch bend, pressure or
+  --- controller.
   record Control
     bank: integer
     index: integer
@@ -1551,7 +1555,10 @@ local record types
     name: string
   end
 
-  --- Where a device takes its key from inside the chain of its part.
+  --- One take as `paw.api.clip_takes_set` takes it. Its content is what the
+  --- clip would hold if the take played, with the offsets of now; or the
+  --- content of take `from` of the clip (from 1); or, for the take that
+  --- plays, nothing: the clip keeps what it plays.
   record TakeData
     content: TakeContent
     from: integer
@@ -1560,23 +1567,31 @@ local record types
     seed: integer
   end
 
+  --- A take as `paw.api.clip_get` gives it: no content.
   record TakeEntry
     name: string
     recipe: TakeRecipe
     seed: integer
   end
 
+  --- How a producer made a derived take: the producer, the clip whose notes
+  --- it read (the source), and the stamp of those notes then, as
+  --- `paw.api.clip_get` gives it. The provenance of the producers replaces it.
   record TakeRecipe
     producer: string
     source: integer
     stamp: number
   end
 
+  --- The takes of a clip as `paw.api.clip_takes_set` takes them and
+  --- `paw.api.clip_takes` gives them.
   record TakesData
+    --- The take that plays, from 1.
     active: integer
     list: {TakeData}
   end
 
+  --- Where a device takes its key from inside the chain of its part.
   record TapView
     --- The node whose output it hears; nil for the input of the chain.
     from: integer

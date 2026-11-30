@@ -678,6 +678,17 @@
         ],
         "description": "The take of the part's lane that the clip is on. A cue keeps the\ntake of the clip that it was, and a clip of an old file has none."
       },
+      "takes": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ClipTakes"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The takes of a clip that has more than one: their names and which\nplays, without what they hold (`paw.api.clip_take`)."
+      },
       "timebase": {
         "anyOf": [
           {
@@ -951,6 +962,27 @@
       "kind",
       "takes",
       "active"
+    ],
+    "type": "object"
+  },
+  "ClipTakes": {
+    "description": "The takes of a clip as `paw.api.clip_get` gives them: the take that\nplays, from 1, and the list.",
+    "properties": {
+      "active": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "list": {
+        "items": {
+          "$ref": "#/$defs/TakeEntry"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "active",
+      "list"
     ],
     "type": "object"
   },
@@ -3149,11 +3181,127 @@
     ],
     "type": "object"
   },
+  "TakeData": {
+    "description": "One take as `paw.api.clip_takes_set` takes it. Its content is what the\nclip would hold if the take played, with the offsets of now; or the\ncontent of take `from` of the clip (from 1); or, for the take that\nplays, nothing: the clip keeps what it plays.",
+    "properties": {
+      "content": {
+        "x-teal": "TakeContent"
+      },
+      "from": {
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "name": {
+        "type": "string"
+      },
+      "recipe": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TakeRecipe"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "seed": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
+  "TakeEntry": {
+    "description": "A take as `paw.api.clip_get` gives it: no content.",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "recipe": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TakeRecipe"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "seed": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
   "TakeId": {
     "description": "A take of a clip lane.",
     "format": "uint64",
     "minimum": 0,
     "type": "integer"
+  },
+  "TakeRecipe": {
+    "description": "How a producer made a derived take: the producer, the clip whose notes\nit read (the source), and the stamp of those notes then, as\n`paw.api.clip_get` gives it. The provenance of the producers replaces it.",
+    "properties": {
+      "producer": {
+        "type": "string"
+      },
+      "source": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "stamp": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "producer",
+      "source",
+      "stamp"
+    ],
+    "type": "object"
+  },
+  "TakesData": {
+    "description": "The takes of a clip as `paw.api.clip_takes_set` takes them and\n`paw.api.clip_takes` gives them.",
+    "properties": {
+      "active": {
+        "description": "The take that plays, from 1.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "list": {
+        "items": {
+          "$ref": "#/$defs/TakeData"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "active",
+      "list"
+    ],
+    "type": "object"
   },
   "TapView": {
     "description": "Where a device takes its key from inside the chain of its part.",
