@@ -4,7 +4,7 @@ title: 'Tests: master_role moves the master to an id that no part of the run has
 status: In Progress
 assignee: []
 created_date: '2026-11-30T09:45:00Z'
-updated_date: '2026-11-30T10:01:00Z'
+updated_date: '2026-11-30T10:13:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -36,4 +36,6 @@ Found by TASK-451. tests/master_role.lua sets MASTER = 7. In a suite run with on
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a worker takes it on branch task-468-master-role-test-ids.
+
+2026-11-30 report: master_role takes its id from T.move_master(), which picks an id above every id of the project and refuses a used one; a geometry test reads the screen first. only-runs pass. Read by me; merges after TASK-451.
 <!-- SECTION:NOTES:END -->
