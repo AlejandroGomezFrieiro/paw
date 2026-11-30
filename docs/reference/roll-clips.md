@@ -56,7 +56,7 @@ Rules:
 | Make the clip of a context note active | `ga` on the note | click the note |
 | Edit the clip of a note too, or stop | `gE` on the note | Ctrl and a click, or the box in the side panel |
 | Make the next or previous edited clip active | `gn` `gN` | a click on its name in the side panel |
-| Edit the next or previous shown part (its clip at the cursor) | `]t` `[t`, or `Tab` `Shift-Tab` to go round | click one of its notes |
+| Edit the next or previous shown part (its clip at the cursor) | `Tab` `Shift-Tab`, round (`]t` `[t` with the classic keys) | click one of its notes |
 | Open several clips | select them in the arrange view, `Enter` | select them, double click one |
 | Edit one clip again | `:roll.only`, or open a clip | open a clip |
 
@@ -67,7 +67,8 @@ Rules:
 | `paw.roll_clips.ids()` | The ids of the edited clips. |
 | `paw.roll_clips.active()` | The id of the active clip. |
 | `paw.roll_clips.editable(id)` | True if the clip is edited. |
-| `paw.roll_clips.portions()` | `{ id, clip, offset, start, length, part, name }` for each edited clip, the active clip first. `offset` is the number of beats after the active clip where it starts. |
+| `paw.roll_clips.portions()` | `{ id, clip, offset, start, length, part, name }` for each edited clip, the active clip first. `offset` is the number of beats after the active clip where it starts. A clip that plays a derived take has `locked`, the reason that paw does not edit it, and its `clip` refuses each edit with that reason. |
+| `paw.roll_clips.add(ids)` | Edit these clips too, with no message. |
 | `paw.roll_clips.span()` | The range that the clips cover, in the beats of the roll. |
 | `paw.roll_clips.open(ids, active)` | Edit these clips. |
 | `paw.roll_clips.only()` | Edit the active clip only. |
@@ -75,7 +76,7 @@ Rules:
 | `paw.roll_clips.toggle(id)` | Edit a clip too, or stop. |
 | `paw.roll_clips.cycle(n)` | Make the clip `n` places away active. |
 | `paw.roll_clips.visible()` | The parts that the roll shows, in the order of the part list. |
-| `paw.roll_clips.step_part(n, wrap)` | Edit the part `n` places away (`]t`, `[t`, `Tab`). |
+| `paw.roll_clips.step_part(n, wrap)` | Edit the part `n` places away (`Tab`, `Shift-Tab`). |
 | `paw.roll_clips.notes(range)` | The notes of each edited clip, in the beats of the roll. Each note has `clip` and `place` (its position in its clip, for `Clip:edit_notes`). |
 | `paw.roll_clips.note_at(pitch, beat)` | The note at a pitch and beat. |
 | `paw.roll_clips.parts()`, `paw.roll_clips.show_part(id, on)` | The parts near the roll; show or hide one. |

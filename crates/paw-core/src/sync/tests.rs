@@ -450,6 +450,24 @@ fn a_source_cuts_its_notes_where_they_reach() {
     assert_eq!(last_event(3.0), (2, 2.5), "the note plays whole; a note after the end does not play");
 }
 
+/// A note's own move after the end of its piece plays while the notes
+/// reach there; a move of the channel there does not.
+#[test]
+fn a_note_keeps_its_own_moves_as_far_as_it_reaches() {
+    let clip: Clip = serde_json::from_value(json!({ "id": 7, "name": "", "start": 0.0, "length": 1.0,
+        "muted": false, "content": { "kind": "midi",
+        "notes": [{ "start": 0.5, "length": 2.0, "pitch": 60, "velocity": 100 }],
+        "controls": [
+            { "start": 1.5, "type": "bend", "key": 60, "value": 0.5 },
+            { "start": 1.5, "type": "cc", "number": 1, "value": 0.5 },
+        ] } }))
+    .unwrap();
+    let Some(ClipContent::Midi { notes, controls }) = clip.playable() else { panic!("a MIDI clip") };
+    let count = |reach: f64| clips::Source::whole(&clip, notes, controls).reaching(reach).compile(0.0).len();
+    assert_eq!(count(1.0), 2, "at the end of the clip: the note on and off, no move");
+    assert_eq!(count(2.0), 3, "in a run to 2: the note's own bend plays, the controller of the channel does not");
+}
+
 /// Two pieces of one comp: piece 7 from 0 to 2 with a note from 1 to 3,
 /// and an empty piece 8 from 2 to 8.
 fn comp() -> Project {

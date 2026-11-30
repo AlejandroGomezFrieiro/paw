@@ -41,10 +41,17 @@
 -- meets the next piece of the same comp plays whole, from the take where
 -- it starts, to the end of the run of pieces that touch
 -- (`paw.notes.as_played`, `paw.api.clip_notes_reach`). A gap, a trim, a
--- delete and the outer end of a comp cut it.
+-- delete and the outer end of a comp cut it. Its own moves (those with its
+-- key that the kernel's owner rule gives it, `paw.api.control_owners`) stay
+-- in its piece and play as far as it does.
+--
+-- A derived take is one that a producer made: its entry has a `recipe`
+-- (`{ producer, source, stamp }`) and a `seed`. The piano roll shows it and
+-- does not edit it; `M.render` makes a source take of it.
 --
 -- Where they are kept: `clip.meta.takes = { active, origin, list }`. The
--- playing take is the clip's own content and its entry holds only a name;
+-- playing take is the clip's own content and its entry holds only a name
+-- (and a seed and recipe);
 -- the others hold theirs: `file`, `offset` and `gain` for sound, `notes`
 -- and `controls` for notes. `origin` is the clip's own offset into its file
 -- at the time the others' offsets were written, so that a clip trimmed or
@@ -60,18 +67,31 @@ local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type LanesModule = require("paw.lanes")
-local type objects = require("paw.objects")
+local objects = require("paw.objects")
 local type CursorModule = require("paw.cursor")
 local type EditModule = require("paw.edit")
 
+--- How a producer made a derived take: the producer, the id of the clip
+--- whose notes it read (the source), and the `stamp` of those notes then.
+--- A derived take is kept, not edited: `:lane.render` makes a source take
+--- of it.
+local record Recipe
+  producer: string
+  source: integer
+  stamp: integer
+end
+
 --- A take of a clip, as `clip.meta.takes.list` keeps it. The one that plays
---- holds only its name; the others hold what they play: `file`, `offset`
---- and `gain` for sound, `notes` and `controls` for notes.
+--- holds only its name, its seed and its recipe; the others hold what they
+--- play too: `file`, `offset` and `gain` for sound, `notes` and `controls`
+--- for notes.
 local record Take
   name: string
   --- The seed that made a take that a producer made; nil for a take that
   --- was recorded or made by hand.
   seed: integer
+  --- How a producer made the take; nil for a source take.
+  recipe: Recipe
   file: string
   offset: number
   gain: number
@@ -154,6 +174,7 @@ local type Result = command.Result
 
 local record M
   type Take = Take
+  type Recipe = Recipe
   type Takes = Takes
   type Content = Content
   --- Keys as the user types them, for the messages: the keymap sets it
@@ -176,7 +197,7 @@ local function clip_of(clip: ClipRef): types.Clip
   if clip is types.Clip then
     return clip
   end
-  return api.clip_get(clip)
+  return objects.read_clip(clip)
 end
 
 --- The takes of a clip: { active, list = { { name }, ... } }, or nil for a
@@ -205,13 +226,18 @@ local function write(id: integer, c: types.Clip, takes: Takes)
   api.clip_set(id, {meta = meta})
 end
 
---- What the clip plays now, as an entry of the list.
-local function current(id: integer, c: types.Clip, name: string): Take
+--- What the clip plays now, as an entry of the list, with the name, seed
+--- and recipe of `entry`, the entry of the take that plays.
+local function current(id: integer, c: types.Clip, entry: Take): Take
   if c.kind == "audio" then
-    return {name = name, file = c.file, offset = c.offset, gain = c.gain}
+    return {
+      name = entry.name, seed = entry.seed, recipe = entry.recipe, file = c.file, offset = c.offset, gain = c.gain
+    }
   end
   return {
-    name = name,
+    name = entry.name,
+    seed = entry.seed,
+    recipe = entry.recipe,
     notes = api.clip_notes(id),
     controls = c.control_count > 0 and api.clip_controls(id) or nil,
   }
@@ -262,9 +288,9 @@ function M.select(id: integer, index: integer): string
   local shift = c.kind == "audio" and (c.offset - (takes.origin or c.offset)) or 0
   for i, entry in ipairs(takes.list) do
     if i == takes.active then
-      list[i] = current(id, c, entry.name)
+      list[i] = current(id, c, entry)
     elseif i == index then
-      list[i] = {name = entry.name}
+      list[i] = {name = entry.name, seed = entry.seed, recipe = entry.recipe}
     else
       list[i] = copy(entry)
       if c.kind == "audio" then
@@ -304,7 +330,7 @@ function M.new(id: integer, name?: string): integer
   if takes then
     for i, entry in ipairs(takes.list) do
       if i == takes.active then
-        list[i] = current(id, c, entry.name)
+        list[i] = current(id, c, entry)
       else
         list[i] = copy(entry)
         if c.kind == "audio" then
@@ -313,7 +339,7 @@ function M.new(id: integer, name?: string): integer
       end
     end
   else
-    list[1] = current(id, c, c.name .. " 1")
+    list[1] = current(id, c, {name = c.name .. " 1"})
   end
   list[#list + 1] = {name = name or (c.name .. " " .. (#list + 1))}
   write(id, c, {active = #list, origin = c.kind == "audio" and c.offset or nil, list = list})
@@ -429,8 +455,13 @@ function M.piece(c: types.Clip, from: number, to: number, shift?: number): Takes
     end
     if entry.controls then
       e.controls = {}
-      for _, move in ipairs(entry.controls) do
-        if shift or (move.start >= a - EPS and move.start < b - EPS) then
+      local places: {number} = {}
+      if not shift then
+        places = paw.edit.move_places(entry.notes or {}, entry.controls, true)
+      end
+      for j, move in ipairs(entry.controls) do
+        local at = places[j] or move.start
+        if shift or (at >= a - EPS and at < b - EPS) then
           local m = copy(move)
           m.start = move.start - a
           e.controls[#e.controls + 1] = m
@@ -470,6 +501,34 @@ function M.shift(id: integer, by: number)
     list[i] = e
   end
   write(id, c, {active = takes.active, list = list})
+end
+
+--- The recipe of take `index` of a clip (by default the take that plays):
+--- how a producer made it. Nil for a source take, and for a clip that has
+--- no other takes.
+function M.recipe(clip: ClipRef, index?: integer): Recipe
+  local takes = M.of(clip)
+  local entry = takes and takes.list[index or takes.active]
+  return entry and entry.recipe or nil
+end
+
+--- True if the source of a recipe changed since the producer read it, or
+--- is not there.
+function M.stale(recipe: Recipe): boolean
+  local ok, source = pcall(api.clip_get, recipe.source) as (boolean, types.Clip)
+  return not ok or source.stamp ~= recipe.stamp
+end
+
+--- Make a source take of the derived take that a clip plays: a copy of it
+--- with no recipe, which plays and can be edited. The derived take stays.
+--- One undo step. Returns the number of the new take.
+function M.render(id: integer): integer
+  local takes = M.of(id)
+  local entry = takes and takes.list[takes.active]
+  if not (entry and entry.recipe) then
+    error("the clip plays a source take: only a derived take is rendered", 0)
+  end
+  return M.new(id, (entry.name or ("take " .. takes.active)) .. " render")
 end
 
 --- A clip's takes in a few characters, for its label: "2/4", or nil.
@@ -975,14 +1034,14 @@ local function add_sounds(c: types.Clip, sounds: {Take}, playing: integer)
     local shift = c.offset - (takes.origin or c.offset)
     for i, entry in ipairs(takes.list) do
       if i == takes.active then
-        list[i] = current(c.id, c, entry.name)
+        list[i] = current(c.id, c, entry)
       else
         list[i] = copy(entry)
         list[i].offset = (entry.offset or 0) + shift
       end
     end
   else
-    list[1] = current(c.id, c, c.name)
+    list[1] = current(c.id, c, {name = c.name})
   end
   local first = #list
   for i, sound in ipairs(sounds) do

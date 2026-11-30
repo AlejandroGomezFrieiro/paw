@@ -12,7 +12,7 @@ use serde::Deserialize;
 use super::Document;
 use super::carry::owners;
 use super::values::check_controls;
-use crate::model::{ClipContent, Control, ControlKind, Id, Notes, Project};
+use crate::model::{ClipContent, Control, ControlKind, Id, Note, Notes, Project};
 
 /// The ends of a range are found to a millionth of a beat, far under a
 /// tick: a time in Lua as text (a triplet) is a little off its true value.
@@ -140,6 +140,27 @@ fn midi_mut(project: &mut Project, id: Id) -> Result<(&Notes, &mut Vec<Control>)
     }
 }
 
+/// The owner of each move of `controls` among `notes`, both in any order,
+/// by the rule of [`owners`]: the place of the note in `notes` from 1, or
+/// 0 for a move of no note. A list in no clip (a take that does not play)
+/// gets its owners by the same rule as a clip.
+pub(crate) fn owner_places(mut notes: Vec<Note>, controls: &[Control]) -> Vec<usize> {
+    for (place, note) in notes.iter_mut().enumerate() {
+        note.id = place as u64 + 1;
+    }
+    notes.sort_by(|a, b| a.start.total_cmp(&b.start));
+    let mut sorted = Notes::new();
+    sorted.assign(notes);
+    let mut order: Vec<usize> = (0..controls.len()).collect();
+    order.sort_by(|&a, &b| controls[a].start.total_cmp(&controls[b].start));
+    let in_order: Vec<Control> = order.iter().map(|&i| controls[i].clone()).collect();
+    let mut places = vec![0; controls.len()];
+    for (at, note) in owners(&sorted, &in_order) {
+        places[order[at]] = usize::try_from(note.id).unwrap_or(0);
+    }
+    places
+}
+
 impl Document {
     /// The moves of a MIDI clip in `range`, in the order of their start.
     pub(crate) fn clip_controls_in(&self, id: Id, range: &ControlRange) -> Result<Vec<&Control>> {
@@ -248,5 +269,21 @@ mod tests {
         let gone = range(json!({ "from": 1.0, "to": 3.0, "key": 60, "type": "bend", "note": 9 }));
         let error = replace(&notes, &mut all, &gone, vec![]).unwrap_err().to_string();
         assert!(error.contains("has no note 9"), "a note that is not there: {error}");
+    }
+
+    #[test]
+    fn the_owners_of_a_list_in_no_clip_are_places_in_the_list() {
+        let list: Vec<Note> = serde_json::from_value(json!([
+            { "start": 1.5, "length": 1.0, "pitch": 60 },
+            { "start": 1.0, "length": 2.0, "pitch": 60 },
+        ]))
+        .unwrap();
+        let mut all = moves();
+        all.reverse();
+        assert_eq!(
+            owner_places(list, &all),
+            [0, 1, 2, 2, 0, 0],
+            "the bend at 2 is the note at 1.5 (place 1), the bends at 1 and 1.25 the note at 1 (place 2)"
+        );
     }
 }

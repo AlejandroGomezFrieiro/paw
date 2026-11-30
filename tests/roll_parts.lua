@@ -1,6 +1,6 @@
 -- The piano roll over several parts, as REAPER's editable and visible
--- parts: the other parts' notes behind in their colours, `]t` `[t` and
--- `Tab` making another shown part the one edited, a click on a note
+-- parts: the other parts' notes behind in their colours, `Tab` (and the
+-- classic `]t` `[t`) making another shown part the one edited, a click on a note
 -- behind doing the same, and edits going to the active part's clip.
 -- Loaded by tests/suite.lua with its helpers.
 local T = ...
@@ -32,37 +32,44 @@ end
 
 local function part_of(roll) return api.part_get(roll:clip():get().part).name end
 
-test("the piano roll: ]t [t and Tab make the next shown part the one edited, its notes then edited", function()
-  local roll, clips = three()
-  eq(part_of(roll), "Viola", "the clip opened is edited")
-  eq(#paw.roll_clips.context(), 2, "the other two parts' notes behind")
-  keys("]t")
-  eq(part_of(roll), "Cello", "]t: the next part")
-  eq(#paw.roll_clips.context(), 2, "the viola's notes behind now")
-  keys("2[t")
-  eq(part_of(roll), "Violin", "2[t: two before")
-  keys("<Tab>")
-  eq(part_of(roll), "Viola", "Tab: the next")
-  keys("<Tab><Tab>")
-  eq(part_of(roll), "Violin", "and round")
-  -- An edit goes to the active part's clip alone.
-  roll:set(62, 2)
-  keys("<CR>")
-  eq(
-    #clips[1]:notes() .. " " .. #clips[2]:notes() .. " " .. #clips[3]:notes(),
-    "2 1 1",
-    "a note entered into the violin's clip"
-  )
-  -- A click on a note behind makes its clip the one edited.
-  paw.frontend.act.add_note(clips[1].id, 55, 0)
-  eq(part_of(roll), "Cello", "a click on the cello's note behind")
-  -- With nothing shown behind, Tab is the next view as everywhere.
-  paw.opt.roll_context = "none"
-  keys(":vs mixer<CR><C-w>p")
-  keys("<Tab>")
-  eq(paw.ui.focused ~= "pianoroll", true, "Tab goes to the next view")
-  paw.opt.roll_context = "all"
-end)
+test(
+  "the piano roll: Tab and the classic ]t [t make the next shown part the one edited, its notes then edited",
+  function()
+    local roll, clips = three()
+    eq(part_of(roll), "Viola", "the clip opened is edited")
+    eq(#paw.roll_clips.context(), 2, "the other two parts' notes behind")
+    local keys_option = paw.opt.keys
+    T.after(function() paw.opt.keys = keys_option end)
+    paw.opt.keys = "classic"
+    keys("]t")
+    eq(part_of(roll), "Cello", "classic ]t: the next part")
+    eq(#paw.roll_clips.context(), 2, "the viola's notes behind now")
+    keys("2[t")
+    eq(part_of(roll), "Violin", "classic 2[t: two before")
+    paw.opt.keys = keys_option
+    keys("<Tab>")
+    eq(part_of(roll), "Viola", "Tab: the next")
+    keys("<Tab><Tab>")
+    eq(part_of(roll), "Violin", "and round")
+    -- An edit goes to the active part's clip alone.
+    roll:set(62, 2)
+    keys("<CR>")
+    eq(
+      #clips[1]:notes() .. " " .. #clips[2]:notes() .. " " .. #clips[3]:notes(),
+      "2 1 1",
+      "a note entered into the violin's clip"
+    )
+    -- A click on a note behind makes its clip the one edited.
+    paw.frontend.act.add_note(clips[1].id, 55, 0)
+    eq(part_of(roll), "Cello", "a click on the cello's note behind")
+    -- With nothing shown behind, Tab is the next view as everywhere.
+    paw.opt.roll_context = "none"
+    keys(":vs mixer<CR><C-w>p")
+    keys("<Tab>")
+    eq(paw.ui.focused ~= "pianoroll", true, "Tab goes to the next view")
+    paw.opt.roll_context = "all"
+  end
+)
 
 test(":roll.parts: Enter on a part or a clip shows its new state on its line", function()
   three()

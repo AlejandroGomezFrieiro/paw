@@ -465,9 +465,11 @@ A folder shows as lines to edit, and as a tree (`:Files`). The edits are those o
 ## Other parts in the piano roll
 
 In the piano roll, the notes of the other parts show behind, in their
-colors (as the visible parts of REAPER). `]t` `[t` make the next or the
-previous of them the edited part. `<Tab>` `<S-Tab>` go round them. With no
-part shown, `<Tab>` is the next view. A click on a note behind makes its
+colors (as the visible parts of REAPER). `<Tab>` `<S-Tab>` make the next
+or the previous of them the edited part, round, and with
+`paw.opt.keys = "classic"`, `]t` `[t` do the same. With no part shown,
+`<Tab>` is the next view. In the piano roll, `]t` `[t` change the take
+(see [Takes and comps](piano-roll.md#takes-and-comps)). A click on a note behind makes its
 part the edited part.
 
 ## Keys of the extensions
