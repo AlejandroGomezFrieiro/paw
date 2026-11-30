@@ -248,6 +248,7 @@ groups below link the main ones.
 
 - [Project files](reference/project-files.md): the project folder, `:w` and `:wa`, MIDI clip files, safety copies, `:recover`
 - [Export](reference/export.md): `:export`, sound files, MIDI files, project folders, tags, stems, bounce
+- [Templates](reference/templates.md): parts, groups and racks saved under a name, `:template`, the layers of the store, `paw.templates.define`
 - [Files that paw keeps](reference/state-files.md): configuration, state, cache, recent projects
 - [The programs and their options](reference/programs.md): `paw`, `paw-gui`, `paw-mcp`, environment variables
 - [Scripts and `paw ctl`](reference/ctl.md): `paw -l`, `paw ctl`, `paw attach`, `paw doctor`

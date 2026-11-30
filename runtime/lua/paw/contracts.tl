@@ -2326,6 +2326,69 @@ local record contracts
     formats: {string}
   end
 
+  -- Kinds of template ------------------------------------------------------------
+
+  --- Where a template is captured from or made: the part at the cursor,
+  --- the view that has the focus, and the place in the list of parts
+  --- below which a new part goes. Each may be nil.
+  record TemplateAt
+    part: integer
+    view: string
+    index: integer
+  end
+
+  --- How a template is captured. `content` keeps what the thing holds
+  --- (the clips of a part) besides its shape.
+  record TemplateCapture
+    content: boolean
+  end
+
+  --- What a kind's `make` did: the part that it made or changed, and the
+  --- words of the message.
+  record TemplateMade
+    part: integer
+    message: string
+  end
+
+  --- A template that a kind's `generate` gives for a place: its name and
+  --- its data. It is listed with the extension that gave it, and
+  --- `:template.keep` saves it as a template of your own.
+  record TemplateGenerated<D>
+    name: string
+    data: D
+  end
+
+  --- A kind of template (`paw.templates.define(name, spec)`, or
+  --- `paw.kinds.define("template", ...)`). `D` is the record of its data.
+  ---
+  --- `capture` gives the data of the thing at a place, and `make` makes
+  --- the data again at a place, in one undo step. A kind without `make`
+  --- is used by its own command (an export preset by `:export`).
+  ---
+  --- A file of the kind is `templates/<kind>/<name>.<ending>` in a layer
+  --- of the store (`ending` is `json` if not given). The store keeps the
+  --- bytes and never reads them. Without `encode` and `decode`, paw
+  --- writes the data as JSON with its version (`version`, `kind`,
+  --- `name`, `data`). With them, the file is in the kind's own form:
+  --- `encode` gives its text, and `decode` gives the data and the
+  --- version that the text holds. `version` is the version of `D` (1 if
+  --- not given), and `migrate` moves data of an older version to it.
+  ---
+  --- `generate` gives templates for a place, made when they are listed.
+  --- `views` names the views where the kind is made from the list of
+  --- templates; without it, every view.
+  record TemplateKind<D> is Kind
+    version: integer
+    ending: string
+    views: {string}
+    capture: function(at: TemplateAt, opts: TemplateCapture): D
+    make: function(data: D, at: TemplateAt): TemplateMade
+    encode: function(data: D, version: integer): string
+    decode: function(text: string): D, integer
+    migrate: function(data: D, from: integer): D
+    generate: function(at: TemplateAt): {TemplateGenerated<D>}
+  end
+
   -- Kinds of subproject ----------------------------------------------------------
 
   --- What a kind of subproject's `create` gets: the new subproject

@@ -31,13 +31,12 @@ Each extension has a README. Its pictures are in `extensions/<name>/images`, and
 | [`sampler`](../../extensions/sampler/README.md) | the sample player of paw, a CLAP plugin written in Rust | `native` |
 | [`sections`](../../extensions/sections/README.md) | named sections of the song as text objects, and edits by section | none |
 | [`snippets`](../../extensions/snippets/README.md) | a set of snippets to start with: chords, parts and voices | none |
-| [`templates`](../../extensions/templates/README.md) | a part, a group of parts or a chain of devices, saved under a name | none |
 | [`tutor`](../../extensions/tutor/README.md) | a course for new users, inside the program | none |
 | [`undotree`](../../extensions/undotree/README.md) | a window on the undo tree, named checkpoints, A/B comparison | none |
 | [`utau`](../../extensions/utau/README.md) | singing synthesis: vocal parts, a vocal editor, the device that plays the voice and the engine that sings | `ffi`, `processes`, `native` |
 | [`vinput`](../../extensions/vinput/README.md) | virtual inputs: a guitar heard as MIDI through gdi2m, as a port that any part takes | `processes` |
 
-The manifests of doctor, drums, mixdiag, notation, plugstate, templates and tutor name their commands, keys and views, so `paw.ext.use` makes them wait for their first use ([Load on first use](#load-on-first-use)). The other extensions load at once, for example articulations, which sends keyswitches while the song plays, and the extensions whose devices a project needs when it opens.
+The manifests of doctor, drums, mixdiag, notation, plugstate and tutor name their commands, keys and views, so `paw.ext.use` makes them wait for their first use ([Load on first use](#load-on-first-use)). The other extensions load at once, for example articulations, which sends keyswitches while the song plays, and the extensions whose devices a project needs when it opens.
 
 `crates/paw-mcp` is not an extension, but it is also outside the core. It is a Model Context Protocol server in front of the control socket.
 

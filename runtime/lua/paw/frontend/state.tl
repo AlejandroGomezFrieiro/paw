@@ -106,7 +106,7 @@ local function device_state(id: integer): DeviceState
   }
 end
 
---- What extensions add to the frontend's right-click menus: on a clip, on a
+--- What paw and extensions add to the frontend's right-click menus: on a clip, on a
 --- part's header, on an empty stretch of the timeline.
 ---
 ---   table.insert(paw.frontend.menus.clip, { label = "Open as notation", command = "notation.open", only = "midi" })
@@ -115,7 +115,15 @@ end
 --- `command` is a command line and `run` a function given the clip or part
 --- and the beat that was clicked; either runs with the cursor put there
 --- first. `only` keeps a clip's entry to "midi" or "audio" clips.
-M.menus = {clip = {}, part = {}, timeline = {}}
+M.menus = {
+  clip = {},
+  part = {
+    {label = "Save as a template…", command = "template.save"},
+    {label = "Save its devices as a rack…", command = "template.save kind=rack"},
+    {label = "Add a rack from a template…", command = "template.insert kind=rack"},
+  },
+  timeline = {{label = "From a template…", command = "template.insert"}},
+}
 
 local function menus(): {string: {MenuLabel}}
   local out: {string: {MenuLabel}} = {}

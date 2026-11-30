@@ -350,6 +350,9 @@ paw.stretch = {}
 ---@class paw.takes
 paw.takes = {}
 
+---@class paw.templates
+paw.templates = {}
+
 ---@class paw.tempo
 paw.tempo = {}
 
@@ -5596,8 +5599,8 @@ function paw.kinds.builtin(family, name) end
 ---@param name any
 function paw.kinds.core(family, name) end
 
---- Define the kind `name` of `family` (`stream`, `clip`, `part` or
---- `meta`) with `spec`. `name` is a lowercase word, or words joined by
+--- Define the kind `name` of `family` (`stream`, `clip`, `part`, `meta`,
+--- `modifier` or `template`) with `spec`. `name` is a lowercase word, or words joined by
 --- dots. Defining a kind again replaces it, and an extension's kind goes
 --- when the extension unloads. Gives the spec as the family completed it.
 ---@param family any
@@ -10106,6 +10109,10 @@ function paw.store.add_folder(dir) end
 ---@param after any
 function paw.store.find(kind, name, ending, after) end
 
+--- The kinds that a layer has a template of, sorted: also the kinds that
+--- no loaded extension defines.
+function paw.store.kinds() end
+
 --- Each template of `kind` in each layer, the nearer layer first, and in
 --- a layer by origin and name. Two templates of one name are both in the
 --- list: the first one wins. With `ending` (`json`), only the files that
@@ -10488,6 +10495,94 @@ function paw.takes.step(id, by) end
 --- Show the take lanes of a part, or hide them. Returns true if they show.
 ---@param part any
 function paw.takes.toggle_lanes(part) end
+
+--- Why the template `e` cannot be made, saved over or deleted: its kind
+--- is absent. Nil when it is ready.
+---@param e any
+function paw.templates.absent_reason(e) end
+
+--- Define the kind of template `name` with `spec` (see
+--- `contracts.TemplateKind`). An extension names its kinds
+--- `<extension>.<word>`, so that paw can say which extension a template
+--- of an absent kind needs. Gives the spec as completed.
+---@param name any
+---@param spec any
+function paw.templates.define(name, spec) end
+
+--- Delete the template `e`: a file of the user goes to the trash, and a
+--- template of the project goes in one undo step (a save moves its file
+--- to `unused/`). paw does not delete a template of paw or of
+--- an extension, or one of an absent kind.
+---@param e any
+function paw.templates.delete(e) end
+
+--- The text of a file of the kind `kind` that holds `data`: the kind's
+--- own form, or paw's.
+---@param kind any
+---@param name any
+---@param data any
+function paw.templates.encode(kind, name, data) end
+
+--- The template of the file `t`, as `list` gives it.
+--- The entry of the template `t` of the store: its kind, name, layer
+--- and whether paw can make it.
+---@param t any
+function paw.templates.entry(t) end
+
+--- The name that a template is kept under: `name` with each character
+--- that a file name cannot hold made `_`. An error when nothing is left.
+---@param name any
+function paw.templates.file_name(name) end
+
+--- The template named `name` that wins: of `kind` (of any kind when nil),
+--- in the nearest layer. When no name is the same, a part of a name is
+--- enough if one template alone has it. Nil when none.
+---@param kind any
+---@param name any
+---@param at any
+function paw.templates.find(kind, name, at) end
+
+--- The place of the cursor: its part, and the place of that part.
+---@param view any
+function paw.templates.here(view) end
+
+--- Make the template `e` at `at` (the cursor's place when nil), in one
+--- undo step. Gives what the kind made.
+---@param e any
+---@param at any
+function paw.templates.insert(e, at) end
+
+--- Save the template `e` of another layer, or a generated one, as a
+--- template of the user (or of `layer`). The bytes of a file stay as
+--- they are.
+---@param e any
+---@param layer any
+---@param replace any
+function paw.templates.keep(e, layer, replace) end
+
+--- The names of the kinds: each kind that is defined, and each kind that
+--- a layer of the store has a template of. Sorted.
+function paw.templates.kind_names() end
+
+--- Each template of `kind` (of every kind when nil): the files of each
+--- layer, the nearer layer first, and the templates that the kinds
+--- generate for `at` (the cursor's place when nil). By kind, then layer.
+---@param kind any
+---@param at any
+function paw.templates.list(kind, at) end
+
+--- The data of the template `e`, moved to the version of its kind. An
+--- error when its kind is absent, when the file cannot be read, or when a
+--- newer paw or extension wrote it.
+---@param e any
+function paw.templates.read(e) end
+
+--- Save the thing at `opts.at` (the cursor's) as the template `name` of
+--- `kind`. Gives the template and the name that it is kept under.
+---@param kind any
+---@param name any
+---@param opts any
+function paw.templates.save(kind, name, opts) end
 
 --- The tempo at a beat (the start if left out).
 ---@param beat any

@@ -205,6 +205,42 @@ function M.list(kind: string, ending?: string): {Template}
   return out
 end
 
+--- The folders in the folder `dir`, as names of kinds. None when it is
+--- not there.
+local function kinds_in(dir: string, out: {string: boolean})
+  local ok, entries = pcall(api.read_dir, dir) as (boolean, {types.DirEntry})
+  for _, entry in ipairs(ok and entries or {}) do
+    if entry.is_dir and plain(entry.name) then
+      out[entry.name] = true
+    end
+  end
+end
+
+--- The kinds that a layer has a template of, sorted: also the kinds that
+--- no loaded extension defines.
+function M.kinds(): {string}
+  local found: {string: boolean} = {}
+  for _, path in ipairs(api.section_list("templates")) do
+    local kind = path:match("^templates/([^/]+)/")
+    if kind and plain(kind) then
+      found[kind] = true
+    end
+  end
+  kinds_in(M.user_dir(), found)
+  for dir in pairs(M.folders:entries()) do
+    kinds_in(dir, found)
+  end
+  for _, given in pairs(M.provided:entries()) do
+    found[given.kind] = true
+  end
+  local out: {string} = {}
+  for kind in pairs(found) do
+    out[#out + 1] = kind
+  end
+  table.sort(out)
+  return out
+end
+
 --- The template of `kind` named `name` (the file without its ending) that
 --- wins: the one of the nearest layer. With `after`, only the layers after
 --- that one: a template of the project can name the one under it. Nil when
