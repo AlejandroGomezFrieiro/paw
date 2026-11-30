@@ -581,22 +581,9 @@ local function link_to(ctx: contracts.CommandContext)
       step(
         ":chain.link " .. api.part_get(target).name,
         function(): string
-          if not instance_of(split) then
-            for _, def in ipairs(api.rack_list()) do
-              if def.name == name then
-                error(
-                  string.format(
-                    "the song has a linked rack “%s” already: give this rack another name (`cc`)", name
-                  ),
-                  0
-                )
-              end
-            end
-            api.rack_define(owner(), split.id, name)
-          end
-          local entry: Entry = {kind = "rack", name = name, layer = "project", origin = "project", state = "ready"}
-          entry.generated = templates.kinds:get("rack").link.held(name)
-          return templates.link(entry, {part = target}).message
+          local from = here()
+          from.node = split.id
+          return templates.share("rack", name, from, {part = target}).message
         end
       )
     end

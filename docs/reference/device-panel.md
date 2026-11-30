@@ -135,12 +135,12 @@ Under the graph, the row `~ mods` names each macro and modulator of the chain wi
 
 ### Racks
 
-A rack template is a rack that you saved under a name, as a file of the [chain language](chain-language.md). The keys of racks are under `\R`, and each change is one undo step with a message. [Templates](templates.md) tells where the files are and which file wins when two have the same name.
+A rack template is a rack that you saved under a name, as a file of the [chain language](chain-language.md). It keeps the devices with their settings, and the macros and modulators of the rack with what they move. The keys of racks are under `\R`, and each change is one undo step with a message. [Templates](templates.md) tells where the files are and which file wins when two have the same name.
 
 | Keys | Command | Effect |
 | --- | --- | --- |
 | `\Rs` | `:rack.save [layer=project] [name]` | Saves the rack at the cursor as a rack template, or the whole chain when the cursor is in no rack. With no name, it asks for one, and starts from the name of the rack. `layer=project` saves it into the project. `:rack.save!` replaces a template of the same name. |
-| `\Ri` | `:rack.load [name]` | Adds a copy of a rack template after the node, as a rack with the name of the template. With no name, you choose from a list with a preview. |
+| `\Ri` | `:rack.load [name]` | Adds a copy of a rack template after the node, as a rack with the name of the template, and with its macros, which move the new devices. When a macro moves a node that the template does not have, paw leaves that link out, and the message names it, for example `Glue: 1 macro link not kept: #21 is not in the rack`. With no name, you choose from a list with a preview. |
 | `\Rl` | `:rack.link [name]` | Adds a linked rack of a template after the node. Each linked rack of that name in the song follows one definition. See [Linked templates](templates.md#linked-templates). |
 | `\Rp` | `:rack.update` | On a linked rack, takes its template again, and each linked rack of it follows. On a copy, puts the devices of the template of the same name in the rack again. |
 | `\Rr` | `:rack.reset` | Gives the linked rack at the cursor each value of its definition, so it has no overrides. |

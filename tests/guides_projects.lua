@@ -265,7 +265,11 @@ T.last("guide: make and use part templates", function()
   eq(paw.ui.message.text:find("rack template “Guitar bus” saved", 1, true) ~= nil, true, "\\Rs saves the rack")
   keys(":chain.copy Vocal<CR>")
   eq(
-    paw.ui.message.text:find("rack “Guitar” added to “Vocal”: 15 devices; keys Kick ▸ Kick, Vocal empty", 1, true) ~= nil,
+    paw.ui.message.text:find(
+      "rack “Guitar” added to “Vocal”: 15 devices; keys Kick ▸ Kick, Vocal empty",
+      1,
+      true
+    ) ~= nil,
     true,
     ":chain.copy leaves empty the key of the part itself: " .. paw.ui.message.text
   )

@@ -123,6 +123,78 @@ test("racks: :rack.save keeps the rack at the cursor, and :rack.load adds a copy
   eq(message():find("rack template “Glue” saved", 1, true) ~= nil, true, "the bang replaces it")
 end)
 
+test("racks: a rack keeps its macros: \\Rs saves them, and a load links them to its own devices in one u", function()
+  T.start()
+  local dir = user_folder()
+  local t = part_with("Gtr", { "eq", "saturation", "gain" })
+  local h = paw.chain.of({ part = t.id })
+  local ids = api.part_get(t.id).devices
+  local rack = paw.chain.wrap(h, { ids[2], ids[3] }, "chain").id
+  paw.chain.set(h, rack, { name = "Glue" })
+  open(t)
+  go(ids[2])
+  keys(":macro Drive<CR>")
+  keys(":mod link drive 50<CR>")
+  go(rack)
+  keys("\\Rs<CR>")
+  local text = T.read_file(dir .. "/rack/Glue.chain")
+  eq(
+    (text:gsub("#%d+", "#n")),
+    'chain 1 "Glue"\nsaturation #n\ngain\nmods\n  macro "Drive" -> #n.drive +50%\n',
+    "the template keeps the macro and the id of its target only:\n" .. text
+  )
+
+  local other = part_with("Bass", { "eq" })
+  open(other)
+  keys(":rack.load Glue<CR>")
+  eq(message(), "rack “Glue” added to “Bass”: 2 devices", "the message")
+  local sat = api.part_get(other.id).devices[2]
+  eq(api.device_get(sat).kind, "saturation", "the new saturation")
+  local chain = api.chain_text({ part = other.id })
+  eq(chain:find("-> #" .. sat .. ".drive +50%", 1, true) ~= nil, true, "the macro moves the new saturation:\n" .. chain)
+  keys("u")
+  eq(shape(other), "eq", "one u takes the rack and its macro back")
+
+  keys(":rack.link Glue<CR>")
+  sat = api.part_get(other.id).devices[2]
+  chain = api.chain_text({ part = other.id })
+  eq(chain:find("-> #" .. sat .. ".drive +50%", 1, true) ~= nil, true, "a linked rack has the macro too:\n" .. chain)
+end)
+
+test("racks: a macro link whose target is not in the rack goes, and the message says so", function()
+  T.start()
+  local dir = user_folder()
+  user_rack(dir, "Lost", 'gain #4\nmods\n  macro "Level" -> #4.gain -6%, #7.gain +3%\n')
+  local t = part_with("Keys", { "eq" })
+  open(t)
+  keys(":rack.load Lost<CR>")
+  eq(
+    message(),
+    "rack “Lost” added to “Keys”: 1 device; Lost: 1 macro link not kept: #7 is not in the rack",
+    "the message names the link that went"
+  )
+  local gain = api.part_get(t.id).devices[2]
+  local chain = api.chain_text({ part = t.id })
+  eq(chain:find("-> #" .. gain .. ".gain -6%", 1, true) ~= nil, true, "the link that maps stays:\n" .. chain)
+end)
+
+test("racks: \\Rs keeps the key of a device as a comment, not as a field", function()
+  T.start()
+  local dir = user_folder()
+  local kick = paw.add_part({ name = "Kick" })
+  local t = part_with("Bass", { "compressor", "gain" })
+  local ids = api.part_get(t.id).devices
+  paw.device(ids[1]):set_sidechain(kick)
+  local h = paw.chain.of({ part = t.id })
+  local rack = paw.chain.wrap(h, { ids[1], ids[2] }, "chain").id
+  paw.chain.set(h, rack, { name = "Duck" })
+  open(t)
+  go(rack)
+  keys("\\Rs<CR>")
+  local text = T.read_file(dir .. "/rack/Duck.chain")
+  eq(text, 'chain 1 "Duck"\ncompressor -- key Kick\ngain\n', "the key is a comment:\n" .. text)
+end)
+
 test("racks: the project's rack template wins over the user's and paw's of the same name", function()
   T.start()
   local dir = user_folder()

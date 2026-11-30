@@ -46,7 +46,7 @@ A name that a file cannot hold, such as `Bass/Sub`, is kept as `Bass_Sub`, and t
 | Kind | File | What it holds |
 | --- | --- | --- |
 | `part` | `.json` | A part: its name, level, pan, color, input, devices with their parameters and plugin state, the splits and racks of its chain, automation lanes, and what extensions keep with it. A group holds the part of the group and every part in it. Clips only with `content=yes`. It does not hold the parts that the part played into or sent to, because they belong to the project that the template came from. |
-| `rack` | `.chain` | The devices of a part, or the rack at the cursor of the devices view, with their settings, as a text of the [chain language](chain-language.md). A copy is a rack with the name of the template. A device line can name a key, a part that the device listens to, as in `compressor -- key Kick` (see [Racks](device-panel.md#racks)). |
+| `rack` | `.chain` | The devices of a part, or the rack at the cursor of the devices view, with their settings and the macros and modulators of the rack, as a text of the [chain language](chain-language.md). A node keeps its `#id` only when a macro moves it, and a copy links each macro to the new node in the same place. A copy is a rack with the name of the template. A device line can name a key, a part that the device listens to, as in `compressor -- key Kick` (see [Racks](device-panel.md#racks)). |
 | `export` | `.json` | A preset of `:export` (see [Export](export.md#presets)). `:export.preset` saves one, and `:export <name>` uses it. |
 | `project` | `.json` | A song: its tempo, time signature and key, and each part at the top with the parts of each group, as a part template holds them. Clips, marks and regions only with `content=yes`. `:template.insert kind=project` makes it in an empty song only, so start one with `:new` first. |
 | `lane` | `.json` | An automation lane of the cursor part: what it moves (the volume, the pan, or a parameter or the state of a device, by the kind of the device) and the states of a state lane. Points only with `content=yes`. Put the cursor on the row of the lane to save it. Insert it on a part that has a device of that kind. A lane of a macro is not kept. |
@@ -94,6 +94,8 @@ paw.templates.insert(e)                            -- make a copy at the cursor
 paw.templates.save("rack", "Vocal rack")           -- the devices of the cursor part
 ```
 
+`paw.templates.share(kind, name, from, to)` links a thing of the song: when the thing at `from` follows no definition, it becomes the first instance of the definition `name`, and a linked instance goes at `to`, in one undo step. `:chain.link` uses it.
+
 An extension defines a kind of its own with `paw.templates.define(name, spec)`, the same as `paw.kinds.define("template", name, spec)`. Name the kind `<extension>.<word>`, so that paw can tell which extension a template needs.
 
 | Field | Meaning |
@@ -106,4 +108,4 @@ An extension defines a kind of its own with `paw.templates.define(name, spec)`, 
 | `version`, `migrate(data, from)` | The version of the data, 1 when you do not give one, and a function that moves data of an older version. paw refuses a file of a newer version. |
 | `generate(at)` | Gives templates for the place, `{ { name, data } }`, made when paw lists them. `:template.keep` saves one as your own. |
 | `views` | The views where `\Ti` lists the kind. Without it, every view. |
-| `link` | How the kind keeps linked instances: `make(data, at, name)` makes one, `at(at)` gives those at a place as `{ name, part, id, overrides }`, `push(instance)` makes the definition what the instance is and gives its data, `pull(name, data)` gives the definition new data and the count of instances, and `unlink(instance)` makes a plain copy, and `held(name)` gives the data of the definition that the song holds of that name, or nil. Without it, the kind makes copies only. |
+| `link` | How the kind keeps linked instances: `make(data, at, name)` makes one, `at(at)` gives those at a place as `{ name, part, id, overrides }`, `push(instance)` makes the definition what the instance is and gives its data, `pull(name, data)` gives the definition new data and the count of instances, and `unlink(instance)` makes a plain copy, and `held(name)` gives the data of the definition that the song holds of that name, or nil, and `define(at, name)` makes the thing at `at.node` the first instance of a new definition. Without `link`, the kind makes copies only. |

@@ -10949,6 +10949,17 @@ function paw.templates.read(e) end
 ---@param opts any
 function paw.templates.save(kind, name, opts) end
 
+--- Share the thing at `from` (`from.node`) with the place `to`, in one
+--- undo step: when it follows no definition, it becomes the first
+--- instance of a new definition `name` of `kind`; then a linked instance
+--- of its definition goes at `to`. This is the one path that links a
+--- thing of the song, as `link` is for a template.
+---@param kind any
+---@param name any
+---@param from any
+---@param to any
+function paw.templates.share(kind, name, from, to) end
+
 --- The template outside the project with the name of the definition
 --- `name` of `kind`: the one of the nearest layer after the project, or
 --- nil.

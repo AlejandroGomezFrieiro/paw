@@ -501,6 +501,35 @@ function M.link(e: Entry, at?: contracts.TemplateAt): contracts.TemplateMade
   return made
 end
 
+--- Share the thing at `from` (`from.node`) with the place `to`, in one
+--- undo step: when it follows no definition, it becomes the first
+--- instance of a new definition `name` of `kind`; then a linked instance
+--- of its definition goes at `to`. This is the one path that links a
+--- thing of the song, as `link` is for a template.
+function M.share(
+  kind: string, name: string, from: contracts.TemplateAt, to: contracts.TemplateAt
+): contracts.TemplateMade
+  local spec = linking(kind)
+  local follows: contracts.TemplateInstance
+  for _, instance in ipairs(spec.link.at(from)) do
+    if instance.id == from.node then
+      follows = instance
+    end
+  end
+  if follows then
+    name = follows.name
+  elseif not spec.link.define then
+    error(string.format("a %s template is not shared from the song", spec.title), 0)
+  elseif spec.link.held(name) ~= nil then
+    error(string.format("the song has a linked %s “%s” already: give this one another name", spec.title, name), 0)
+  else
+    spec.link.define(from, name)
+  end
+  local e: Entry = {kind = kind, name = name, layer = "project", origin = "project", state = "ready"}
+  e.generated = spec.link.held(name)
+  return M.link(e, to)
+end
+
 --- The linked instances of templates at `at` (the cursor's place when
 --- nil), of each kind that links, by kind.
 function M.instances(at?: contracts.TemplateAt): {contracts.TemplateInstance}

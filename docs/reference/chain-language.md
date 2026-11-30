@@ -587,6 +587,8 @@ compressor #1 "Vocal \"glue\"" key="Lead vox"
 
 A comment starts with `--` and goes to the end of the line. The formatter keeps each comment at its place.
 
+In a rack template of paw, a comment `-- key Name` at the end of a device line names a key to fill: the part that the device listens to, which paw chooses when it adds the rack (see [Racks](device-panel.md#racks)).
+
 ```chain
 -- a comment can come before the header
 chain 1

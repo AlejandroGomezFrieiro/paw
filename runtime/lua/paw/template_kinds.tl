@@ -202,19 +202,47 @@ local function inserts_of(text: string): {string}
   return out
 end
 
---- `lines` without the ids of their nodes.
-local function without_ids(lines: {string}): {string}
-  local out: {string} = {}
-  for i, line in ipairs(lines) do
-    out[i] = (line:gsub(" #%d+", ""))
+--- The part of `line` before its links (`->`), and the links.
+local function head_links(line: string): string, string
+  local head, links = line:match("^(.-)%s*%->%s*(.*)$")
+  if head then
+    return head, links
+  end
+  return line, nil
+end
+
+--- The ids that the links of the modulators of `lines` name.
+local function link_targets(lines: {string}): {string: boolean}
+  local out: {string: boolean} = {}
+  for _, line in ipairs(lines) do
+    local _, links = head_links(line)
+    for id in (links or ""):gmatch("#(%d+)%.") do
+      out[id] = true
+    end
   end
   return out
 end
 
---- The lines of the inserts of a chain text: no header, no ids, no
---- checks.
+--- `lines` as a rack template keeps them: a node keeps its id only when a
+--- link of a modulator names it, so that the macros come with the rack.
+local function template_lines(lines: {string}): {string}
+  local keep = link_targets(lines)
+  local out: {string} = {}
+  for i, line in ipairs(lines) do
+    local head, links = head_links(line)
+    local modulator = links ~= nil or line:match("^%s*macro%s") ~= nil
+    head = head:gsub(
+      " #(%d+)", function(id: string): string return (not modulator and keep[id]) and (" #" .. id) or "" end
+    )
+    out[i] = links and (head .. " -> " .. links) or head
+  end
+  return out
+end
+
+--- The lines of the inserts of a chain text: no header, no checks, and
+--- no ids but those of the targets of links.
 local function rack_body(text: string): {string}
-  return without_ids(inserts_of(text))
+  return template_lines(inserts_of(text))
 end
 
 --- The name in the header of a rack template, or nil.
@@ -310,7 +338,7 @@ local function capture_rack(at: contracts.TemplateAt, _: contracts.TemplateCaptu
     lines = split_lines(lines, at.node) or lines
     name = split_name(part.id, at.node) or name
   end
-  local body = without_ids(lines)
+  local body = template_lines(lines)
   if #body == 0 then
     error("the part has no devices to save", 0)
   end
@@ -358,6 +386,155 @@ local function fill_rack(part: integer, split: integer, body: {string})
   end
 end
 
+--- The id of the node of a line of a template, or nil.
+local function own_id(line: string): string
+  local head = head_links(line)
+  return (head:gsub("%s*%-%-.*$", "")):match(" #(%d+)")
+end
+
+--- The first word of a line: the kind of its node, or `|`.
+local function word_of(line: string): string
+  return line:match("^%s*(%S+)")
+end
+
+--- A block of modulators of a template: the line of the container it is
+--- in (0 for the rack), and its lines under `mods`, with their indent
+--- after the indent of `mods`.
+local record ModsBlock
+  container: integer
+  lines: {string}
+end
+
+--- The lines of a template without its `mods` blocks, the old id of each
+--- of those lines, and the blocks.
+local function split_mods(lines: {string}): {string}, {integer: string}, {ModsBlock}
+  local plain: {string} = {}
+  local olds: {integer: string} = {}
+  local blocks: {ModsBlock} = {}
+  local i = 1
+  while i <= #lines do
+    local line = lines[i]
+    local depth = indent_of(line)
+    if line:match("^%s*mods%s*$") then
+      local block: ModsBlock = {container = 0, lines = {}}
+      for k = #plain, 1, -1 do
+        if indent_of(plain[k]) < depth then
+          block.container = k
+          break
+        end
+      end
+      i = i + 1
+      while lines[i] and indent_of(lines[i]) > depth do
+        block.lines[#block.lines + 1] = lines[i]:sub(depth + 1)
+        i = i + 1
+      end
+      blocks[#blocks + 1] = block
+    else
+      plain[#plain + 1] = (line:gsub(" #%d+", ""))
+      olds[#plain] = own_id(line)
+      i = i + 1
+    end
+  end
+  return plain, olds, blocks
+end
+
+--- The line `line` of a modulator with the targets of its links mapped by
+--- `map`. A link whose target does not map goes, and its id goes into
+--- `lost`.
+local function map_links(line: string, map: {string: string}, lost: {string}): string
+  local head, links = head_links(line)
+  head = head:gsub(" #%d+", "")
+  if not links then
+    return head
+  end
+  local kept: {string} = {}
+  for link in (links .. ","):gmatch("%s*([^,]-)%s*,") do
+    local id = link:match("^#(%d+)%.")
+    if id and map[id] then
+      kept[#kept + 1] = (link:gsub("^#%d+", "#" .. map[id]))
+    elseif id then
+      lost[#lost + 1] = "#" .. id
+    end
+  end
+  return #kept > 0 and (head .. " -> " .. table.concat(kept, ", ")) or head
+end
+
+--- Give the rack `split` of the part `part`, filled from the template
+--- lines `plain`, the modulators `blocks`. A link goes to the node that
+--- has the place and the kind of its old target. Gives the ids of the
+--- targets that did not map.
+local function put_mods(
+  part: integer, split: integer, plain: {string}, olds: {integer: string}, blocks: {ModsBlock}
+): {string}
+  local lost: {string} = {}
+  if #blocks == 0 then
+    return lost
+  end
+  local h: types.ChainOwner = {part = part}
+  local lines: {string} = {}
+  for line in (api.chain_text(h) .. "\n"):gmatch("([^\n]*)\n") do
+    lines[#lines + 1] = line
+  end
+  local first, last = block_of(lines, split)
+  local map: {string: string} = {}
+  if last - first == #plain then
+    for k, old in pairs(olds) do
+      local now = lines[first + k]
+      if word_of(now) == word_of(plain[k]) then
+        map[old] = own_id(now)
+      end
+    end
+  end
+  table.sort(blocks, function(a: ModsBlock, b: ModsBlock): boolean return a.container > b.container end)
+  for _, block in ipairs(blocks) do
+    local at = first + block.container
+    local stop = at
+    while stop < last and indent_of(lines[stop + 1]) > indent_of(lines[at]) do
+      stop = stop + 1
+    end
+    local pad = string.rep(" ", indent_of(lines[at]) + 2)
+    local add: {string} = {pad .. "mods"}
+    for _, line in ipairs(block.lines) do
+      add[#add + 1] = pad .. map_links(line, map, lost)
+    end
+    for j = #add, 1, -1 do
+      table.insert(lines, stop + 1, add[j])
+    end
+  end
+  local applied = api.chain_apply(h, table.concat(lines, "\n"))
+  if not applied.applied then
+    error(applied.message, 0)
+  end
+  return lost
+end
+
+--- Fill the rack `split` of the part `part` from the rack template
+--- `text`: its devices, then its macros and modulators. Gives the words
+--- of the links that did not map, or nil.
+local function load_rack(part: integer, split: integer, text: string, name: string): string
+  local plain, olds, blocks = split_mods(inserts_of(text))
+  fill_rack(part, split, plain)
+  local lost = put_mods(part, split, plain, olds, blocks)
+  if #lost == 0 then
+    return nil
+  end
+  return string.format(
+    "%s: %d macro link%s not kept: %s %s not in the rack",
+    name,
+    #lost,
+    #lost == 1 and "" or "s",
+    table.concat(lost, ", "),
+    #lost == 1 and "is" or "are"
+  )
+end
+
+--- Stop with the first error of the devices of the rack template `text`
+--- before anything changes.
+local function check_text(name: string, text: string)
+  local plain = split_mods(inserts_of(text))
+  check_rack(name, plain)
+end
+
 --- Fill the keys that `body` names for the devices of the rack `split`
 --- of the part `part`, as `at.keys` chose them or by a guess. Gives the
 --- words of the message, or nil when the rack has no keys.
@@ -371,25 +548,33 @@ local function fill_keys(part: integer, split: integer, body: {string}, at: cont
   return "keys " .. rack_keys.words(keys)
 end
 
---- `message`, and the words of the keys after it when there are some.
-local function with_words(message: string, keys: string): string
-  return keys and (message .. "; " .. keys) or message
+--- `message`, and each of `more` that is there after it.
+local function with_words(message: string, ...: string): string
+  local out = message
+  for i = 1, select("#", ...) do
+    local words = select(i, ...)
+    if words then
+      out = out .. "; " .. words
+    end
+  end
+  return out
 end
 
 local function make_rack(text: string, at: contracts.TemplateAt): contracts.TemplateMade
   local part = part_at(at)
   local body = rack_body(text)
   local name = rack_name(text) or "rack"
-  check_rack(name, body)
+  check_text(name, text)
   local before = #part:devices()
   local split = api.chain_split_add({part = part.id}, "chain", at.place, {name = name})
-  fill_rack(part.id, split, body)
+  local lost = load_rack(part.id, split, text, name)
   local added = #part:devices() - before
   return {
     part = part.id,
     message = with_words(
       string.format("rack “%s” added to “%s”: %d device%s", name, part.name, added, added == 1 and "" or "s"),
-      fill_keys(part.id, split, body, at)
+      fill_keys(part.id, split, body, at),
+      lost
     ),
   }
 end
@@ -490,7 +675,7 @@ local function link_rack(text: string, at: contracts.TemplateAt, name: string): 
   if def then
     instance = place_rack(part.id, def.id, at.place)
   else
-    check_rack(name, rack_body(text))
+    check_text(name, text)
     local h: types.ChainOwner = {part = part.id}
     instance = api.chain_split_add(h, "chain", at.place, {name = name})
     def = {id = api.rack_define(h, instance, name)}
@@ -555,12 +740,12 @@ M.rack_body = rack_body
 function M.refill(part: integer, split: integer, text: string, at: contracts.TemplateAt): string
   local body = rack_body(text)
   local name = rack_name(text) or "rack"
-  check_rack(name, body)
+  check_text(name, text)
   local before = #rack_keys.devices_of(split_of(part, split))
-  fill_rack(part, split, body)
+  local lost = load_rack(part, split, text, name)
   local now = #rack_keys.devices_of(split_of(part, split))
   return with_words(
-    string.format("%d device%s, %d before", now, now == 1 and "" or "s", before), fill_keys(part, split, body, at)
+    string.format("%d device%s, %d before", now, now == 1 and "" or "s", before), fill_keys(part, split, body, at), lost
   )
 end
 
@@ -568,12 +753,12 @@ local rack_link: contracts.TemplateLink<string> = {
   make = link_rack,
   held = function(name: string): string
     local def = rack_named(name)
-    return def and rack_text(name, rack_body(api.rack_text(def.id)))
+    return def and rack_text(name, template_lines(inserts_of(api.rack_text(def.id))))
   end,
   at = rack_instances,
   push = function(instance: contracts.TemplateInstance): string
     api.rack_apply({part = instance.part}, instance.id)
-    return rack_text(instance.name, rack_body(api.rack_text(existing_rack(instance.name).id)))
+    return rack_text(instance.name, template_lines(inserts_of(api.rack_text(existing_rack(instance.name).id))))
   end,
   pull = function(name: string, text: string): integer
     local def = existing_rack(name)
@@ -581,6 +766,7 @@ local rack_link: contracts.TemplateLink<string> = {
     return instance_count(def.id)
   end,
   unlink = function(instance: contracts.TemplateInstance) api.rack_unlink({part = instance.part}, instance.id) end,
+  define = function(at: contracts.TemplateAt, name: string) api.rack_define({part = at.part}, at.node, name) end,
 }
 
 kinds.core("template", "rack")

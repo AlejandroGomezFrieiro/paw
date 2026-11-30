@@ -2470,7 +2470,9 @@ local record contracts
   --- that name uses it, and the project's template of it is written again
   --- when it is gone. `at` gives each instance that the song holds, also
   --- one whose template the project no longer has, so that it can always
-  --- be unlinked.
+  --- be unlinked. `define` makes the thing at a place (`at.node`) the
+  --- first instance of a new definition `name`, as `paw.templates.share`
+  --- asks; a kind without it shares nothing.
   record TemplateLink<D>
     make: function(data: D, at: TemplateAt, name: string): TemplateMade
     held: function(name: string): D
@@ -2478,6 +2480,7 @@ local record contracts
     push: function(instance: TemplateInstance): D
     pull: function(name: string, data: D): integer
     unlink: function(instance: TemplateInstance)
+    define: function(at: TemplateAt, name: string)
   end
 
   --- `generate` gives templates for a place, made when they are listed.
