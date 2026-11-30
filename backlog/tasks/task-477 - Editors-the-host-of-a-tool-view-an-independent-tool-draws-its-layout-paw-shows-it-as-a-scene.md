@@ -6,10 +6,12 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-30T13:12:00Z'
+updated_date: '2026-11-30T13:31:00Z'
 labels:
   - agent:builder
 milestone: m-18
 dependencies:
+  - TASK-177
   - TASK-476
 priority: low
 ordinal: 744000
@@ -20,6 +22,19 @@ ordinal: 744000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Build of the tool view placement of TASK-476. An independent tool (notation, utau) runs as its own process and sends its layout; paw shows it as a scene on both frontends; keys go through paw's keymap and the key rule; the subject stays in paw (lanes are the truth). Acceptance criteria come from the accepted ADR of TASK-476. First user: notation as an independent tool (TASK-474).
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The tool host view shows the frames of a stub tool, and scene_parity passes
+- [ ] #2 Actions with key-rule roles map in tool.<editor>; a key that breaks the rule is refused at hello and :checkhealth names it
+- [ ] #3 + makes an edit that paw applies as one undo step, and u undoes it, with real keys
+- [ ] #4 An operator with a motion uses range
+- [ ] #5 K gives the tool's describe
+- [ ] #6 A crash of the tool shows the line and :editor.restart
+- [ ] #7 A project open starts no tool; the first key in its view starts it; a tool shipped in an extension's store path has one permit for each user, other tools one for each project (owner 2026-11-30)
+- [ ] #8 A missing tool opens the next editor and K says what to install
+- [ ] #9 Docs: the protocol page, lua-views and the extension skill change; Vale 0
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

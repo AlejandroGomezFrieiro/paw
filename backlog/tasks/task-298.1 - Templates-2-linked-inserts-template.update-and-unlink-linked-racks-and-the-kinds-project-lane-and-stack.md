@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-30T13:29:00Z'
+updated_date: '2026-11-30T13:33:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -33,3 +34,9 @@ Cut 2 of TASK-298 (templates in the core). Cut 1 built the template family, the 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30, from the review of cut 1 (fold in): delete only by exact name, or ask first (find matches a part of a name, so :template.delete Bas trashes Bass); a save to the user folder that clashes with a project template of the same name cannot replace it; one u for a group insert (test); AC7 test plays or renders, not only opens; the old group/ and fx/ user folders show as (no kind): tell the user in the docs; a rack inserted in another project keeps key=@ side-chain lines and the instrument line (check the message); templates.tl M.entry has two doc comments; template_keys.tl shown copies util.tilde.
+<!-- SECTION:NOTES:END -->
