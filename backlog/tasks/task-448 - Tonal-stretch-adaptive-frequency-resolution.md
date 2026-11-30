@@ -4,7 +4,7 @@ title: 'Tonal stretch: adaptive frequency resolution'
 status: Done
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-30T08:35:00Z'
+updated_date: '2026-11-30T08:36:00Z'
 labels:
   - agent:builder
   - audio
@@ -51,4 +51,6 @@ The tonal stretch uses one FFT size. Tones less than 3 bins apart blur, and the 
 2026-11-30 round 2 in: the harmonics of one note are not close tones (bass at 55 Hz, 100 Hz with vibrato, and a slide keep the default layout; harm80 bit-identical again; only c3chord, with a real 31 Hz pair, changes); the analysis stops on cancel. Merged in the scratch tree with MX-3; full merge checks run.
 
 On main in merge 0ea2510882f (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (0ea2510882f) with MX-3; full merge checks and nix flake check passed.
 <!-- SECTION:NOTES:END -->

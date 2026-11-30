@@ -4,7 +4,7 @@ title: 'MX-3: the part graph is the truth'
 status: Done
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-30T08:35:00Z'
+updated_date: '2026-11-30T08:36:00Z'
 labels:
   - agent:builder
   - mix
@@ -102,4 +102,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30: merged in the scratch tree on top of the takes change (one conflict in the folder reader: both the problems argument and the links kept); full merge checks, then the queued flake check.
 
 On main in merge b3fd5c00178 (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 step c merged (b3fd5c00178) with TASK-448; full merge checks passed except the known Rust flake; nix flake check passed through the queue. ADR 0077 accepted (supersedes in part 0054 and 0071). MX-3 done; :group.sum is TASK-464.
 <!-- SECTION:NOTES:END -->
