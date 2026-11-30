@@ -4,7 +4,7 @@ title: paw chain test and apply on the part graph of version 2
 status: In Progress
 assignee: []
 created_date: '2026-11-29T23:18:00Z'
-updated_date: '2026-11-30T20:22:00Z'
+updated_date: '2026-11-30T21:26:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -45,4 +45,10 @@ After MX-5: paw chain test and apply read and write the part graph of version 2 
 2026-11-30 PO: the dependency was TASK-312.3, but the description says after MX-5 (the text of the part graph). It is now TASK-312.5.
 
 2026-11-30: builder started (slot of the TASK-500 design).
+
+2026-11-30: reported; ADR 0099 proposed. Decided: version 1 texts keep working; the stale guard of version 2 is an m-16 bug ticket; the MCP tools follow in m-18. In review.
+
+2026-11-30: review: fix first (a throwing extension lint gives a traceback in check and test); version and split tests; doc sentence on open projects. The lock goes to TASK-519. Sent back.
+
+2026-11-30: review fixes done. Merges after PR8 and TASK-446.
 <!-- SECTION:NOTES:END -->

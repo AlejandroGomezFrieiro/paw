@@ -42,6 +42,7 @@ An extension adds options of its own with `paw.option.define(name, default, spec
 | `paw.opt.learn_pickup` | `true` | A MIDI controller moves a learned parameter only after it reaches the value of the parameter. |
 | `paw.opt.editor_on_add` | `true` | A plugin added by hand opens its own window. |
 | `paw.opt.editors` | `{}` | The default editor of each kind of clip, by kind, for example `{ midi = "notelist" }`. `Enter` on a clip and `:clip.edit` open it. Without an entry, the piano roll edits MIDI clips. |
+| `paw.opt.editor_follow` | `true` | The cursor of each window that shows a clip in an editor follows the window with the keys on the same clip, for example the piano roll and the event list side by side. `false` lets each window keep its own cursor. |
 
 ## Undo and safety
 

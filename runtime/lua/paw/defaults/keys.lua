@@ -1100,9 +1100,15 @@ pmap("E", "notes.list", "The clip's notes and controller moves as a list, to cha
 command("notes.list", function()
   local clip = roll:clip()
   if not clip then return paw.notify("open a clip in the piano roll first", "warn") end
-  paw.ui.open("eventlist", { title = "Events · " .. clip.name, width = 60, height = 24 })
+  local ok, why
+  if paw.editor.focused() then
+    ok, why = paw.editor.switch("eventlist")
+  else
+    ok, why = paw.editor.open(clip, "eventlist")
+  end
+  if not ok then return paw.notify(why, "warn") end
 end, {
-  desc = "List the piano roll's notes and controller moves, each cell changed in place (Enter), `x` deletes, `a` adds a move",
+  desc = "Show the piano roll's notes and controller moves as a list in its window, each cell changed in place (Enter); Ctrl-^ goes back",
 })
 command("controls.line", function(ctx)
   local clip = roll:clip()

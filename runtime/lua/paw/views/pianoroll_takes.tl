@@ -1,19 +1,16 @@
 local api = require("paw.api")
 local util = require("paw.util")
 local events = require("paw.events")
-local lanes = require("paw.editor.lanes")
 local editor = require("paw.editor")
+local editor_takes = require("paw.editor.takes")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type Roll = require("paw.views.pianoroll")
 local type RollClips = require("paw.roll_clips")
-local type TakesModule = require("paw.takes")
 
-local type Context = lanes.Context
 local type PianoRoll = Roll.PianoRoll
 local type Layer = Roll.Layer
 local type Portion = RollClips.Portion
-local type Provenance = TakesModule.Provenance
 local type Buf = contracts.Buf
 
 local view = paw.ui.views:get("pianoroll") as PianoRoll
@@ -35,49 +32,14 @@ end
 
 local EPS = 1e-9
 
---- The pieces that `M.pieces` found, and the count of edits and the
---- active clip then. A read of a clip with takes reads every take.
-local record Found
-  edits: integer
-  active: integer
-  pieces: {types.Clip}
-end
-local found: Found = {pieces = {}}
-
-local project_field = api.project_get as function(key: string): integer
-
 function M.pieces(): {types.Clip}
   local clip = view:clip()
-  if not clip then
-    return {}
-  end
-  local edits = project_field("edits")
-  if found.edits == edits and found.active == clip.id then
-    return found.pieces
-  end
-  local c = clip:get()
-  local out: {types.Clip} = {}
-  if c.comp then
-    for _, other in ipairs(api.clip_list(c.part)) do
-      if other.comp == c.comp then
-        out[#out + 1] = other
-      end
-    end
-    table.sort(out, function(a: types.Clip, b: types.Clip): boolean return a.start < b.start end)
-  else
-    out[1] = c
-  end
-  found = {edits = edits, active = clip.id, pieces = out}
-  return out
+  return clip and editor_takes.pieces(clip) or {}
 end
 
 --- The piece at a beat of the song, or nil.
 local function piece_at(beat: number): types.Clip
-  for _, p in ipairs(M.pieces()) do
-    if beat >= p.start - EPS and beat < p.start + p.length - EPS then
-      return p
-    end
-  end
+  return editor_takes.piece_at(view:clip(), beat)
 end
 
 --- The piece under the cursor, else the active clip.
@@ -91,11 +53,7 @@ local function roll_beat(beat: number): number
   return beat - view:clip().start
 end
 
---- The name of take `k` of a clip with takes.
-local function take_name(takes: TakesModule.Takes, k: integer): string
-  local entry = takes.list[k]
-  return entry and entry.name or ("take " .. k)
-end
+local take_name = editor_takes.name
 
 view.takes_label = function(self: PianoRoll, c: types.Clip): string, string
   local takes = paw.takes.of(c)
@@ -196,27 +154,7 @@ local function draw_notes(L: Layer, notes: {types.Note}, offset: number, glyph: 
   end
 end
 
---- The first clip that a producer read, or nil when it read none or the
---- clip is gone.
-local function source_of(made: Provenance): types.Clip
-  local id = made.inputs and made.inputs[1]
-  if not id then
-    return nil
-  end
-  local ok, source = pcall(api.clip_get, id) as (boolean, types.Clip)
-  return ok and source or nil
-end
-
---- The source of a derived take and who made it, in words.
-local function made_by(made: Provenance): string
-  local source = source_of(made)
-  return string.format(
-    "This take was made from %s by %s%s.",
-    source and source.name or (#(made.inputs or {}) == 0 and "nothing" or "a clip that is gone"),
-    made.producer,
-    made.seed and string.format(", seed %d", made.seed) or ""
-  )
-end
+local made_by = editor_takes.made_by
 
 view.layer(
   "takes",
@@ -277,56 +215,6 @@ view.describer(
     end
     return out
   end
-)
-
---- The words at the right of row `k` of the takes lane: what kind of take it is.
-local function role(entry: TakesModule.Take): string
-  local made = entry.provenance
-  if not made then
-    return "source"
-  end
-  return "derived" .. (made.seed and string.format(" · seed %d", made.seed) or "")
-end
-
---- The takes lane: a row for each take, a line over each piece, thick
---- where the take plays, dotted for a derived take, and its role at the right.
-local function draw_takes(ctx: Context): string
-  local pieces = M.pieces()
-  local takes = pieces[1] and paw.takes.of(pieces[1])
-  local x0 = math.max(0, ctx.axis:x_of(0))
-  if not takes then
-    ctx.buf:text(x0, 0, util.fit("one take", math.max(1, ctx.width - x0)), "Faint")
-    return nil
-  end
-  local origin = view:clip().start
-  for k = 1, math.min(#takes.list, ctx.rows) do
-    local y = k - 1
-    local entry = takes.list[k]
-    local derived = entry.provenance ~= nil
-    for _, p in ipairs(pieces) do
-      local a = math.max(0, ctx.axis:x_of(p.start - origin))
-      local b = math.min(ctx.width, ctx.axis:x_of(p.start + p.length - origin))
-      if b > a then
-        local _, playing = paw.takes.count(p)
-        local glyph = derived and "┈" or (playing == k and "━" or "─")
-        ctx.buf:fill(a, y, b - a, 1, glyph, playing == k and ctx.hue.fg or "Faint")
-      end
-    end
-    ctx.buf:text(x0, y, tostring(k), ctx.hue.fg)
-    local said = role(entry)
-    ctx.buf:text(math.max(0, ctx.width - api.str_width(said) - 1), y, said, "Faint")
-  end
-  local _, playing = paw.takes.count(piece_here())
-  return string.format("%d/%d", playing, #takes.list)
-end
-
-lanes.define(
-  {
-    name = "takes",
-    label = function(): string return "Takes" end,
-    short = function(): string return "take" end,
-    draw = draw_takes,
-  }
 )
 
 --- After a comp or a change of take, the roll edits the pieces of the comp
@@ -481,7 +369,7 @@ local function to_source()
       "warn"
     )
   end
-  local source = source_of(made)
+  local source = editor_takes.source_of(made)
   if not source then
     return paw.notify("the source of this take is gone", "warn")
   end

@@ -359,28 +359,29 @@ test("the event list shows every note and move in time order and changes each ce
   eq(all[#all], "2.4.00|cc|11|0|", "a move added")
 end)
 
-test("the event list floats over the terminal, its keys change a cell, and the window opens it alone", function()
-  fresh()
-  local t = paw.add_part({ name = "Keys" })
-  local clip =
-    t:add_clip({ start = 0, length = 4, notes = { { pitch = "C4", start = 0, length = 1, velocity = 100 } } })
-  clip:set_controls({ { start = 1, type = "cc", number = 1, value = 0 } })
-  paw.ui.views:get("pianoroll"):edit(clip)
-  paw.keymap.feed("E")
-  eq(paw.ui.float and paw.ui.float.name, "eventlist", "E in the piano roll lists its clip's events")
-  local list = paw.ui.views:get("eventlist")
-  list.row, list.column = 1, 4
-  paw.keymap.feed("j<CR><C-u>64<CR>")
-  near(clip:controls()[1].value, 64 / 127, 1e-9, "Enter asks for the cell's text, and sets it")
-  paw.keymap.feed("kx")
-  eq(#clip:notes(), 0, "x deletes the row under the cursor")
-  paw.keymap.feed("q")
-  eq(paw.ui.float, nil, "q closes it")
-  A.open_event_list(clip.id)
-  local open = false
-  for _, w in ipairs(paw.canvas.windows()) do
-    open = open or w.name == "eventlist"
+test(
+  "the event list shows the roll's clip in its window, its keys change a cell, and the window opens it alone",
+  function()
+    fresh()
+    local t = paw.add_part({ name = "Keys" })
+    local clip =
+      t:add_clip({ start = 0, length = 4, notes = { { pitch = "C4", start = 0, length = 1, velocity = 100 } } })
+    clip:set_controls({ { start = 1, type = "cc", number = 1, value = 0 } })
+    paw.ui.views:get("pianoroll"):edit(clip)
+    paw.keymap.feed("E")
+    eq(paw.ui.focused, "eventlist", "E in the piano roll lists its clip's events")
+    paw.keymap.feed("jlll<CR><C-u>64<CR>")
+    near(clip:controls()[1].value, 64 / 127, 1e-9, "Enter asks for the cell's text, and sets it")
+    paw.keymap.feed("kx")
+    eq(#clip:notes(), 0, "x deletes the row under the cursor")
+    paw.keymap.feed("q")
+    eq(paw.ui.focused, "pianoroll", "q shows the roll again")
+    A.open_event_list(clip.id)
+    local open = false
+    for _, w in ipairs(paw.canvas.windows()) do
+      open = open or w.name == "eventlist"
+    end
+    eq(open, true, "the window's piano roll opens it in a window of its own")
+    paw.canvas.close("eventlist")
   end
-  eq(open, true, "the window's piano roll opens it in a window of its own")
-  paw.canvas.close("eventlist")
-end)
+)

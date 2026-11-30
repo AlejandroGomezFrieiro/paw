@@ -312,8 +312,14 @@ local record Commands
   exec: function(line: string, ctx?: contracts.CommandContext)
   owner: function(): string
 end
+--- What a key reads of `paw.editor`: the cursor of the other windows of
+--- the subject follows the window with the keys.
+local record Editor
+  follow: function()
+end
 local record Paw is partial.Paw
   ui: Ui
+  editor: Editor
   statusline: Statusline
   commands: Commands
   limit: LimitModule
@@ -2191,6 +2197,9 @@ function M.dispatch(key: string)
   elseif not M.screen_kept then
     -- Unless a prompt drew only its line (`paw.views.cmdline`), all of it.
     api.ui_redraw()
+  end
+  if outer and paw.editor then
+    paw.editor.follow()
   end
   finish_command()
 end

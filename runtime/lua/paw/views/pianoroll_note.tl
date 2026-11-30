@@ -1,9 +1,8 @@
-local api = require("paw.api")
 local util = require("paw.util")
 local music = require("paw.music")
 local lanes = require("paw.editor.lanes")
+local noteline = require("paw.editor.noteline")
 local note_data = require("paw.note_data")
-local clip_moves = require("paw.clip_moves")
 local strip = require("paw.views.pianoroll_strip")
 local roll_draw = require("paw.roll_draw")
 local type types = require("paw.types")
@@ -113,7 +112,7 @@ local function reach_of(list: {types.Control}): number
   return math.ceil(most / 100) * 100 / (note_data.BEND_RANGE * 100)
 end
 
-local NO_NOTE = "no note at the cursor: `w` goes to the next note"
+local NO_NOTE = noteline.NO_NOTE
 
 --- A note lane: the edges of the note at the cursor on the first row, and
 --- under them its curve, a dot at each move. With the keys, the cursor at
@@ -250,60 +249,17 @@ lanes.define(
   }
 )
 
---- The field of the note line that has the cursor, by the id of its window.
-local field_at: {integer: integer} = {}
-
-local function window_id(): integer
-  local win = paw.vzoom.window("pianoroll")
-  return win and win.id or 0
+--- The note line of the window of the roll that has the keys, or nil.
+local function note_line(): Lane
+  local clip = view:clip()
+  local state = clip and view:lanes(clip)
+  local lane = state and lanes.focused(state)
+  return lane and lane.kind == "note" and lane or nil
 end
 
-local function field_index(): integer
-  return util.clamp(field_at[window_id()] or 1, 1, #note_data.fields) as integer
-end
-
---- The note line: each field of the note at the cursor, the field with the
---- cursor lit while the line has the keys, then its own pitch bend.
-local function draw_note_line(ctx: Context): string
+local function describe_note_line(lane: Lane, _: objects.Clip): contracts.Description
   local note, _, portion = M.note_here()
-  if not note then
-    ctx.buf:text(0, 0, util.fit(NO_NOTE, ctx.width), "Faint")
-    return nil
-  end
-  local x = 1
-  local chosen = field_index()
-  for i, f in ipairs(note_data.fields) do
-    local text = f.text(note, portion.clip)
-    if text ~= "" or (ctx.focused and i == chosen) then
-      if x > 1 then
-        ctx.buf:text(x, 0, "·", "Faint")
-        x = x + 2
-      end
-      local shown = text ~= "" and text or f.key .. "?"
-      ctx.buf:text(x, 0, shown, ctx.focused and i == chosen and "RollCursor" or ctx.hue.fg)
-      x = x + api.str_width(shown) + 1
-    end
-  end
-  local bend = note_data.bend_text(clip_moves.own_bends(roll_draw.moves_of(portion.clip), note))
-  if bend and x < ctx.width then
-    ctx.buf:text(x, 0, util.fit("· pitch bend " .. bend, ctx.width - x), "Faint")
-  end
-  return nil
-end
-
-local function describe_note_line(): contracts.Description
-  local lines: contracts.Description = {only = true, title = "Note line"}
-  local note, _, portion = M.note_here()
-  if not note then
-    lines[#lines + 1] = "  " .. NO_NOTE
-    return lines
-  end
-  for i, f in ipairs(note_data.fields) do
-    local mark = i == field_index() and "▸" or " "
-    lines[#lines + 1] = string.format("  %s %-8s %s", mark, f.key, f.text(note, portion.clip))
-  end
-  lines[#lines + 1] = "  `h` `l` choose a field, `+` `-` change it, `c` types it"
-  return lines
+  return noteline.describe(lane, note, portion and portion.clip)
 end
 
 lanes.define(
@@ -312,7 +268,7 @@ lanes.define(
     over = "note",
     label = function(): string return "Note line" end,
     short = function(): string return "note" end,
-    draw = draw_note_line,
+    draw = noteline.draw,
     describe = describe_note_line,
     scope = "pianoroll.lane.noteline",
   }
@@ -549,10 +505,10 @@ paw.ui.keybar.set("pianoroll.lane.note", "n", {{"h", "step"}, {"w", "next move"}
 --- `h` `l` in the note line: the field before or after.
 local function by_field(dir: integer): contracts.KeyFn
   return function(ctx: contracts.KeyContext)
-    local id = window_id()
-    field_at[id] = util.clamp(field_index() + dir * (ctx.count or 1), 1, #note_data.fields) as integer
-    paw.notify("field " .. note_data.fields[field_at[id]].key)
-    api.ui_redraw()
+    local lane = note_line()
+    if lane then
+      paw.notify("field " .. noteline.step(lane, dir * (ctx.count or 1)).key)
+    end
   end
 end
 
@@ -563,7 +519,7 @@ local function step_field(dir: integer): contracts.KeyFn
     if not note then
       return paw.notify(NO_NOTE, "warn")
     end
-    local f = note_data.fields[field_index()]
+    local f = noteline.field(note_line() or {kind = "note"})
     if not f.step then
       return paw.notify("the " .. f.key .. " has no steps: `c` types it", "warn")
     end
@@ -584,7 +540,7 @@ local function type_field()
   if not note then
     return paw.notify(NO_NOTE, "warn")
   end
-  local f = note_data.fields[field_index()]
+  local f = noteline.field(note_line() or {kind = "note"})
   paw.ui.input(
     {prompt = string.format("%s (%s): ", f.key, f.text(note, portion.clip))},
     function(text: string)
