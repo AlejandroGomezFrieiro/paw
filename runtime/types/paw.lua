@@ -5379,6 +5379,9 @@ function paw.keymap.hints() end
 ---@param keys any
 function paw.keymap.human(keys) end
 
+--- True in insert mode, and in a prompt that holds an insert.
+function paw.keymap.inserting() end
+
 --- Return through the places of the jumps (with a negative `n`, go forward again).
 ---@param n any
 function paw.keymap.jump(n) end

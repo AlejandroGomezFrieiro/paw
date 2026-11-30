@@ -331,7 +331,7 @@ local record M
   last_visual: Visual
   --- The text of the last search (`/`).
   search_text: string
-  --- The event `mode.changed`: the mode of the keymap changed.
+  --- The event `mode.changed`: the mode of the keymap changed. `insert` is `begin` or `end` when an insert starts or stops, and `hold` or `resume` when a prompt opens from insert mode and closes back into it.
   mode_changed: events.Event<ModeChanged>
   --- True in insert mode, and in a prompt that opened from insert mode:
   --- what is done there joins the one undo step of the insert.

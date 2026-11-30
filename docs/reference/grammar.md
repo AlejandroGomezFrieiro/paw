@@ -175,6 +175,12 @@ a delete closes the gap and a paste moves the music after it.
 | `@@` | Plays the last macro again. |
 | `@:` | Repeats the last command line. |
 
+## Prompts in insert mode
+
+A key of insert mode can open a prompt, such as the name of a rack in the devices view or the file of `f` in the arrange view. The prompt keeps the insert. When you press `Enter` or `Esc` in the prompt, you are back in insert mode, at the same place, and the next key goes on with the same insert. `Esc` in the prompt cancels only the prompt, as `Esc` does on the command line that Vim opens with `Ctrl-o :`, so a second `Esc` stops insert mode.
+
+What the prompt changes is part of the insert. One `u` takes back the whole insert, with the answer to the prompt, and the message of the insert comes once, when insert mode stops.
+
 ## Undo
 
 | Keys | Effect |
