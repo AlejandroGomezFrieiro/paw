@@ -26,6 +26,16 @@ fn same_places(before: &Notes, after: &Notes) -> bool {
             .all(|(a, b)| a.id == b.id && a.pitch == b.pitch && (a.start - b.start).abs() <= EPS)
 }
 
+/// The owner in `after` of each move of `controls` at one of `places`, by
+/// its place in `controls`. Only these moves are looked at, so a change that
+/// loses a note does not find the owners of all the moves again.
+fn owners_at<'a>(after: &'a Notes, controls: &[Control], places: &HashSet<usize>) -> HashMap<usize, &'a Note> {
+    let mut at: Vec<usize> = places.iter().copied().collect();
+    at.sort_unstable();
+    let picked: Vec<Control> = at.iter().map(|&place| controls[place].clone()).collect();
+    owners(after, &picked).into_iter().map(|(i, note)| (at[i], note)).collect()
+}
+
 /// Give the moves of each note of `before` to the same note in `after`
 /// (by its id): moved by the change of its start, on its new key. The
 /// moves of a note that is not in `after` go, unless a note of `after`
@@ -44,8 +54,8 @@ pub(crate) fn carry(before: &Notes, after: &Notes, controls: &mut Vec<Control>) 
     for note in after.iter().filter(|n| ids.contains(&n.id)) {
         now.entry(note.id).or_insert(note);
     }
-    let lost = owners.values().any(|o| !now.contains_key(&o.id));
-    let again = if lost { self::owners(after, controls) } else { HashMap::new() };
+    let lost: HashSet<usize> = owners.iter().filter(|(_, o)| !now.contains_key(&o.id)).map(|(&place, _)| place).collect();
+    let again = if lost.is_empty() { HashMap::new() } else { owners_at(after, controls, &lost) };
     let mut changed = false;
     let mut kept = Vec::with_capacity(controls.len());
     for (place, mut c) in controls.drain(..).enumerate() {
@@ -162,5 +172,27 @@ mod tests {
             o
         };
         assert_eq!(owned, [(0, 1), (1, 2), (2, 2)], "the move at 1.5 is the second note's, which started last");
+    }
+
+    #[test]
+    fn the_owners_after_an_edit_are_found_for_the_moves_of_lost_notes_only() {
+        let after = notes(json!([
+            { "start": 0.0, "length": 2.0, "pitch": 60, "id": 1 },
+            { "start": 1.0, "length": 2.0, "pitch": 60, "id": 2 },
+        ]));
+        let controls = [bend(0.5, 60, 0.1), bend(0.75, 60, 0.1), bend(1.5, 60, 0.2), bend(2.5, 60, 0.3)];
+        let places: HashSet<usize> = [0, 3].into();
+        let mut found: Vec<(usize, u64)> = owners_at(&after, &controls, &places).into_iter().map(|(p, n)| (p, n.id)).collect();
+        found.sort();
+        assert_eq!(found, [(0, 1), (3, 2)], "only the asked places, at their places in the whole list");
+    }
+
+    #[test]
+    fn a_lost_note_hands_its_moves_to_the_note_that_owns_them_now() {
+        let (before, mut controls) = before();
+        controls.push(bend(0.75, 60, 0.5));
+        let after = notes(json!([{ "start": 0.0, "length": 1.0, "pitch": 60 }, { "start": 2.0, "length": 1.0, "pitch": 64, "id": 2 }]));
+        assert!(!carry(&before, &after, &mut controls), "the note came back without its id: nothing moves");
+        assert_eq!(moves(&controls), [(0.5, Some(60), 0.25), (0.75, Some(60), 0.5)], "both moves stay");
     }
 }

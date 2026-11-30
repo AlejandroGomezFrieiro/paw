@@ -9,6 +9,35 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-11-30: a clip with dense CC in the piano roll
+
+`bench/roll.lua 2000 9`, run through `tests/tools/run.sh --clean
+--no-plugins -l bench/roll.lua 2000 9`, with the dev build. The numbers
+are from a dev build on a shared machine (load average 9 to 35), so only
+the ratios and the counts mean something. The clip has 2 000 notes, a
+bend on each note, and either CC1 each beat (2 500 moves) or CC1 each
+1/64 beat (34 000 moves). A turn is `l` and one frame. Three runs of each
+build, the median of the 9 turns of each run, in ms:
+
+| Row | Before | After |
+| --- | --- | --- |
+| CC1 each beat | 16.0, 15.5, 14.7 | 18.7, 15.8, 17.1 |
+| CC1 each 1/64 beat | 211.4, 134.6, 238.1 | 21.3, 16.8, 23.4 |
+
+The count of moves that the search for the bends of the drawn notes
+looks at in one frame does not depend on the load: 564 with CC1 each
+beat and 7 650 with CC1 each 1/64 beat before, 452 and 482 after. These
+changes brought the dense row down:
+
+- `paw.clip_moves.own_bends` searches only the bends that have a key,
+  kept as a subset of the moves of the clip, and not every move in the
+  span of each note.
+- `paw.clip_moves.used` keeps the kinds of move of the channel, so the
+  lanes that a clip uses are found once for each change and not for each
+  frame.
+- A controller lane starts its columns at the first move in view and not
+  at the first move of the clip.
+
 ## 2026-11-30: the moves of a clip kept and changed in place
 
 `bench/roll.lua 10000 9`, run through `tests/tools/run.sh --clean
