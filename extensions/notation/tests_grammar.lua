@@ -343,6 +343,8 @@ test("grammar: in insert mode Ctrl-o runs one command, Ctrl-r pastes a register"
   eq(paw.keymap.mode, "n", "Ctrl-o: normal mode")
   keys("w")
   eq(paw.keymap.mode, "i", "back to entering after one command")
+  keys("<C-o><Esc>")
+  eq(paw.keymap.mode, "i", "Esc after Ctrl-o cancels the command and goes on entering")
   view:set(C4, 4)
   keys('<C-r>"')
   eq(written(view), "q C4 q D4 hr | q C4 q D4 hr", 'Ctrl-r ": the bar pasted')

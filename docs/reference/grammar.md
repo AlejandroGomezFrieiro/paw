@@ -181,6 +181,10 @@ A key of insert mode can open a prompt, such as the name of a rack in the device
 
 What the prompt changes is part of the insert. One `u` takes back the whole insert, with the answer to the prompt, and the message of the insert comes once, when insert mode stops.
 
+## One command from insert mode
+
+`Ctrl-o` in insert mode does one command of normal mode, such as a motion, an operator or a command line, and then goes back to the same insert. The insert stays open while the command runs, so the command is part of the one undo step of the insert, and the message of the insert comes once. The insert goes on at the cursor that the command leaves. `Esc` before the command cancels the command and goes back to insert mode. If the command moves the focus to another view, insert mode stops. The arrange view, the text buffers, the piano roll, the devices view and notation have this key.
+
 ## Undo
 
 | Keys | Effect |

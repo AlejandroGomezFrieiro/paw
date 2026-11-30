@@ -237,7 +237,7 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 | `<C-u>` | take back all that this insert drew |
 | `[` `]` | softer, louder |
 | `I` | step input on or off (notes from a MIDI keyboard) |
-| `<C-o>` | one command of normal mode, then draw again |
+| `<C-o>` | one command of normal mode, then draw again (the insert stays open: [One command from insert mode](grammar.md#one-command-from-insert-mode)) |
 | `<Esc>` | write what was drawn (one undo step; `.` draws it again) and return to normal mode |
 
 ## Enter notes from a MIDI keyboard (step input, R)

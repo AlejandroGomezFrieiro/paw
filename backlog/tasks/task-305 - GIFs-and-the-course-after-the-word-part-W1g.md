@@ -1,10 +1,10 @@
 ---
 id: TASK-305
 title: GIFs and the course after the word part (W1g)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23T16:01:00Z'
-updated_date: '2026-11-24T14:21:00Z'
+updated_date: '2026-11-30T16:51:00Z'
 labels:
   - agent:worker
   - docs
@@ -53,4 +53,8 @@ Size: S.
 
 <!-- SECTION:NOTES:BEGIN -->
 From W1: stale GIFs and scripts: docs/images/make cast-basics, gui-mix, rig, stills, tui-arrange, tui-config, tui-ex, tui-narrow, tui-textbuf, tui-tour; extensions articulations, drums, notation tui-score, projdiff, sampler, sections, templates, utau (scene.lua, tui-utau). Plus every GIF or cast that shows the arrange view.
+
+2026-11-30: worker started.
+
+On main in merge 7a5594613c6f (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

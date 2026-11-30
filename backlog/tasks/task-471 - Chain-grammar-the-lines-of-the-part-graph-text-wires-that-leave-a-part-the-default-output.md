@@ -3,9 +3,10 @@ id: TASK-471
 title: >-
   Chain grammar: the lines of the part graph text (wires that leave a part, the
   default output)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T11:48:00Z'
+updated_date: '2026-11-30T16:52:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -33,3 +34,9 @@ Follow-up of TASK-459 and TASK-312.5 (MX-5). The tree-sitter grammar in tools/tr
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: worker started.
+<!-- SECTION:NOTES:END -->
