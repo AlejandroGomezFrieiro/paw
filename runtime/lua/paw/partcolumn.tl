@@ -37,6 +37,7 @@ local type Frame = contracts.PartColumnFrame
 local type Cells = contracts.ColumnCells
 local type Sign = contracts.PartSign
 local type FoldsModule = require("paw.folds")
+local type LanesModule = require("paw.lanes")
 local type Piece = contracts.Piece
 local type Patch = contracts.ColumnPatch
 
@@ -68,6 +69,7 @@ local record Paw is partial.Paw
   nest: Nest
   groups: GroupsModule
   folds: FoldsModule
+  lanes: LanesModule
   draw: DrawModule
   frontend: Frontend
   scope: Scope
@@ -292,6 +294,9 @@ local record Tree
   --- The return rows in the tree: their guide is dotted, and their last
   --- row has the closing line under it, not `╰`.
   returns: {integer: boolean}
+  --- The parts with two or more clip lanes: `za` shows their lanes as
+  --- rows, with a guide down them and `╰` on the last.
+  lanes: {integer: boolean}
   --- Each song part's number: its place among the song's parts drawn.
   --- The parts of a subproject shown in place have none.
   number: {integer: integer}
@@ -309,6 +314,8 @@ local function tree_key(rows: {integer}): string
     .. folds.generation
     .. "|"
     .. project_field("edits")
+    .. "|"
+    .. paw.lanes.generation
 end
 
 --- The groups a part is in, the outermost first.
@@ -334,6 +341,7 @@ local function tree_of(rows: {integer}, key: string): Tree
     fold = {},
     last = {},
     returns = {},
+    lanes = {},
     number = {},
     width = 0,
   }
@@ -362,10 +370,12 @@ local function tree_of(rows: {integer}, key: string): Tree
       t.number[id] = songs
     end
     t.chain[id], t.depth[id] = chain, #chain
-    if groups.is_group(id) then
+    if groups.is_group(id) and #groups.members(id) > 0 then
       t.group[id], t.folded[id] = true, groups.folded(id)
     elseif not under and nest.returns(id) then
       t.group[id], t.folded[id], t.returns[id] = true, not nest.is_open(id), true
+    elseif #paw.lanes.clip_lanes(id) > 1 then
+      t.group[id], t.folded[id], t.lanes[id] = true, not paw.lanes.is_open(id), true
     end
     -- The first row of a fold of parts stands for all of it.
     local fold = folds.row(id)
@@ -384,6 +394,20 @@ end
 local frame_rows: {integer} = {}
 -- The tree of the last layout's parts.
 local tree: Tree
+
+--- True on the last line of the rows under a part whose lanes show: the
+--- last line of its last automation lane, else of its last clip lane.
+local function last_lane_line(part: integer, ctx: Context): boolean
+  if ctx.line ~= (ctx.height or 1) - 1 then
+    return false
+  end
+  local autos = paw.lanes.shown(part)
+  if #autos > 0 then
+    return ctx.kind == "lane" and ctx.lane == autos[#autos].id
+  end
+  local sources = paw.lanes.sources(part)
+  return ctx.kind == "source" and #sources > 0 and ctx.lane == sources[#sources].id
+end
 
 -- The tree of `rows`: the kept one while its key is the same.
 local function tree_for(rows: {integer}): Tree
@@ -570,6 +594,8 @@ M.add(
       elseif t.group[part] then
         if first_line then
           out[#out + 1] = t.folded[part] and glyph(ctx, "closed") or glyph(ctx, "open")
+        elseif t.lanes[part] and not t.folded[part] then
+          out[#out + 1] = last_lane_line(part, ctx) and last_mark or guide
         elseif not t.folded[part] and t.last[part] then
           out[#out + 1] = t.returns[part] and dotted or guide
         end
@@ -586,6 +612,8 @@ M.add(
       if t.group[part] and ctx.line == 0 and ctx.kind == "part" and ctx.x == t.depth[part] then
         if t.returns[part] then
           paw.nest.toggle(part)
+        elseif t.lanes[part] then
+          paw.lanes.toggle(part)
         else
           paw.frontend.act.fold(part)
         end
@@ -601,8 +629,8 @@ M.add(
           "the fold %s of %d parts, folded (za opens it, zd deletes it)", paw.folds.name(fold), paw.folds.count(fold)
         )
       end
-      if groups.is_group(part) then
-        local n = #groups.members(part)
+      local n = groups.is_group(part) and #groups.members(part) or 0
+      if n > 0 then
         words[1] = string.format(
           "a group of %d part%s, %s",
           n,

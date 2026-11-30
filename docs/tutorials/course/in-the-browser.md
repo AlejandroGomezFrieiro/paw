@@ -408,7 +408,7 @@ In this lesson, we mix a short song. We change the level and the pan of the bass
 
 To mix, you set the level of each part with its fader, in dB, and its position from left to right with the pan. You mute some parts, or solo a part to hear it alone. You also set where the sound of each part goes, which is either the master or a bus that groups parts under one fader. A send can also take a part of the sound to an effect part.
 
-Automation changes a fader, or a parameter, over time. The mixer shows one strip for each part, and you can make the same changes from the arrange view.
+Automation changes a fader, or a parameter, over time. The mixer shows one column for each part, and you can make the same changes from the arrange view. A column is a strip, a bus or a VCA, and the title of the mixer counts them.
 
 <span data-paw-open='{"lesson":10,"keys":"&lt;Esc&gt;"}' data-paw-label='Open lesson 10 in paw'></span>
 

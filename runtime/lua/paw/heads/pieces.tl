@@ -1,7 +1,8 @@
 -- The pieces of the core that heads draw with (paw/heads.tl): the name,
 -- the badge of the kind, the chips, the automation letter, the bake
--- letter, the volume, the input button, the meter, the route, the sends,
--- the input. Each piece draws in the cells of a head from
+-- letter, the volume, the word of the kind of the head, the input
+-- button, the meter, the route, the sends, the input. Each piece draws
+-- in the cells of a head from
 -- the part of the context, and gives the columns that it used. The pieces
 -- that take the pointer give hits; the arrange view's mouse code does
 -- what they start (`paw.heads.gestures`).
@@ -23,6 +24,8 @@ local type Part = types.Part
 local draw = paw.draw
 local util = paw.util
 local heads = require("paw.heads")
+local head_kind = require("paw.head_kind")
+local graph = require("paw.graph")
 local gestures = heads.gestures
 
 local record M
@@ -212,15 +215,24 @@ end
 --- The colours a window lights each chip in.
 local chip_tones: {string: string} = {mute = "mute", solo = "solo", armed = "rec", monitor = "select"}
 
---- The chips to show: M S R I, or on a narrow head only those that are on.
+--- The letter and the style of each chip, by the flag it switches.
+local CHIP_LOOK: {string: {string, string}} = {
+  mute = {"M", "Mute"},
+  solo = {"S", "Solo"},
+  armed = {"R", "Armed"},
+  monitor = {"I", "Monitor"},
+}
+
+--- The chips to show: those of the kind of the head (`M S R I` on a
+--- strip, `M S` on a bus or a VCA), or on a narrow head only those that
+--- are on.
 local function chips(ctx: Ctx): {Chip}
-  local t = ctx.part
-  local all: {Chip} = {
-    {letter = "M", on = t.mute, style = "Mute", flag = "mute"},
-    {letter = "S", on = t.solo, style = "Solo", flag = "solo"},
-    {letter = "R", on = t.armed, style = "Armed", flag = "armed"},
-    {letter = "I", on = t.monitor, style = "Monitor", flag = "monitor"},
-  }
+  local fields = ctx.part as {string: boolean}
+  local all: {Chip} = {}
+  for _, flag in ipairs(head_kind.flags(ctx.part.id)) do
+    local look = CHIP_LOOK[flag as string]
+    all[#all + 1] = {letter = look[1], on = fields[flag as string], style = look[2], flag = flag as string}
+  end
   if ctx.class ~= "narrow" then
     return all
   end
@@ -343,7 +355,7 @@ heads.piece(
     keep = 20,
     edge = true,
     width = function(): integer return 2 end,
-    has = function(ctx: Ctx): boolean return ctx.class ~= "narrow" and not ctx.part.master end,
+    has = function(ctx: Ctx): boolean return ctx.class ~= "narrow" and head_kind.records(ctx.part.id) end,
     draw = function(ctx: Ctx, x: integer, y: integer, _: integer): integer
       local input: contracts.ButtonMark = {
         text = "in",
@@ -361,6 +373,24 @@ heads.piece(
   }
 )
 
+-- In place of the input's button, what the head is when it is no strip:
+-- `bus`, `bus ←2` for a bus that two sends feed, `vca 3` for a VCA over
+-- three parts.
+heads.piece(
+  "head_word",
+  {
+    keep = 20,
+    edge = true,
+    width = function(ctx: Ctx): integer return api.str_width(head_kind.word(ctx.part.id) or "") end,
+    has = function(ctx: Ctx): boolean return ctx.class ~= "narrow" and head_kind.word(ctx.part.id) ~= nil end,
+    draw = function(ctx: Ctx, x: integer, y: integer, _: integer): integer
+      local word = head_kind.word(ctx.part.id)
+      ctx.buf:text(x, y, word, "PartIndex")
+      return api.str_width(word)
+    end,
+  }
+)
+
 -- The meter with the fader's place, which a window moves with the live
 -- values, the volume at its end, and the clip light (both sides on the
 -- master's). A drag along it moves the volume; a press on the volume puts
@@ -370,6 +400,7 @@ heads.piece(
   {
     keep = 70,
     line = true,
+    has = function(ctx: Ctx): boolean return ctx.part.master or graph.role(ctx.part.id) ~= nil end,
     draw = function(ctx: Ctx, x: integer, y: integer, w: integer): integer
       local t = ctx.part
       local left, right, hold, clipped = draw.part_peak(t.id)
@@ -405,6 +436,20 @@ heads.piece(
 
 -- The lines under the meter --------------------------------------------------------------
 
+local part_name = api.part_get as function(integer, string): string
+
+--- The names of the parts that a VCA moves, in a few words: `Kick Snare Bass`.
+local function member_names(vca: integer): string
+  local names: {string} = {}
+  for _, id in ipairs(paw.vca.members(vca)) do
+    local ok, name = pcall(part_name, id, "name")
+    if ok then
+      names[#names + 1] = name
+    end
+  end
+  return table.concat(names, " ")
+end
+
 -- The pan as a knob (a window turns it, a drag moves it), the devices the
 -- sound goes through, and the part it goes out to.
 heads.piece(
@@ -412,8 +457,13 @@ heads.piece(
   {
     keep = 50,
     line = true,
+    has = function(ctx: Ctx): boolean return ctx.part.master or graph.role(ctx.part.id) ~= nil end,
     draw = function(ctx: Ctx, x: integer, y: integer, w: integer): integer
       local t, g = ctx.part, draw.g
+      if graph.role(t.id) == "vca" then
+        words(ctx, x, y, util.fit(member_names(t.id), w), "PartInfo", "text_2")
+        return w
+      end
       local right = x + w
       local narrow = ctx.class == "narrow"
       local pan = draw.pan_text(t.pan or 0)

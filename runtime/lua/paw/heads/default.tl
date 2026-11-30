@@ -10,7 +10,8 @@ require("paw.heads.pieces")
 local heads = require("paw.heads")
 
 -- A part: its badge and name, then the volume on one row, the bake, the
--- automation and the chips; under them the input's button and the meter,
+-- automation and the chips; under them the input's button (or the word of
+-- a bus or a VCA) and the meter,
 -- then the route, the sends and the input, as many as there are rows for.
 heads.builtin(
   "default",
@@ -19,7 +20,7 @@ heads.builtin(
     render = heads.compose(
       {
         {left = {"badge", "name"}, right = {"volume", "bake", "automation", "chips"}},
-        {left = {"input_button", "meter"}, right = {}},
+        {left = {"input_button", "head_word", "meter"}, right = {}},
         "route",
         "sends",
         "input",

@@ -85,4 +85,32 @@ function M.part_of(id: integer): integer
   return kept ~= false and kept as integer or nil
 end
 
+--- The node that the lanes of a part feed: its head when the head is a
+--- strip, a bus or the master. Nil when the lanes are silent: the part is
+--- a folder, a VCA or not there.
+function M.lanes_feed(part: integer): integer
+  local role = M.role(part)
+  if role == "strip" or role == "bus" or role == "master" then
+    return M.head(part)
+  end
+  return nil
+end
+
+--- How many sends of other parts feed the head of a part: the wires into
+--- the head from nodes that are not the head of their own part.
+function M.sends_in(part: integer): integer
+  local graph = M.of(part)
+  local n = 0
+  for _, wire in ipairs(graph and graph.wires or {}) do
+    local from = wire.from.node
+    if wire.to.node == graph.head and not wire.to.param and from then
+      local owner = M.part_of(from)
+      if owner and M.head(owner) ~= from then
+        n = n + 1
+      end
+    end
+  end
+  return n
+end
+
 return M
