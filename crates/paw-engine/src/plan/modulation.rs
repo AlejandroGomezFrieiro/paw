@@ -2,9 +2,10 @@
 //! LFOs, followers, MIDI sources, random sources) and the links that move
 //! parameters of its devices.
 //!
-//! The main thread puts only the sources that a link reads into the
-//! [`Tree`](super::Tree). A chain with no link compiles to no operation of
-//! modulation, so a modulator that nothing reads costs nothing.
+//! The compiler puts only the sources that a link reads into the
+//! [`Program`](super::Program). A chain with no link compiles to no
+//! operation of modulation, so a modulator that nothing reads costs
+//! nothing. [`source_of`] reads the source of a modulator of the chain.
 //!
 //! Once a block, at the start of the plan, [`Op::Modulate`](super::Op)
 //! moves each source on and adds `depth * value` of each link to its
@@ -17,7 +18,9 @@
 //! ([`ModTarget`]): the value that the project, a lane or a key gives it.
 //! The modulation adds to that base, and the project keeps only the base.
 
+use paw_types::chain::{BuiltinModulator, Modulator};
 use paw_types::{Ctl, EventKind};
+use serde_json::{Map, Value};
 
 use crate::event::EventBuf;
 use crate::slot::DeviceSlot;
@@ -87,7 +90,7 @@ pub struct Modulation {
 /// A link of a source to a parameter of a device of the chain.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ModLink {
-    /// The index of the source in [`Tree::mods`](super::Tree::mods).
+    /// The index of the source in the sources of the plan.
     pub source: usize,
     pub device: DeviceSlot,
     /// The index of the parameter in the device's list.
@@ -334,6 +337,86 @@ fn midi_value(which: MidiSource, kind: &EventKind) -> Option<f32> {
     }
 }
 
+/// `v` at the width of the engine's values.
+#[expect(clippy::cast_possible_truncation, reason = "the engine plays its values as f32")]
+pub fn narrow(v: f64) -> f32 {
+    v as f32
+}
+
+fn number(values: &Map<String, Value>, key: &str, default: f64) -> f64 {
+    values.get(key).and_then(Value::as_f64).filter(|v| v.is_finite()).unwrap_or(default)
+}
+
+fn word<'a>(values: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    values.get(key).and_then(Value::as_str)
+}
+
+/// The beats of a note length such as `1/4` (a quarter note, one beat),
+/// `1/8.` (dotted) or `1/8t` (a triplet).
+pub fn note_beats(text: &str) -> Option<f64> {
+    let (text, scale) = match text.strip_suffix('.') {
+        Some(rest) => (rest, 1.5),
+        None => match text.strip_suffix('t') {
+            Some(rest) => (rest, 2.0 / 3.0),
+            None => (text, 1.0),
+        },
+    };
+    let (num, den) = text.split_once('/').unwrap_or((text, "1"));
+    let (num, den): (f64, f64) = (num.trim().parse().ok()?, den.trim().parse().ok()?);
+    (num > 0.0 && den > 0.0).then(|| 4.0 * num / den * scale)
+}
+
+/// The shape of an LFO by its name.
+pub fn lfo_shape(name: &str) -> Option<LfoShape> {
+    Some(match name {
+        "sine" => LfoShape::Sine,
+        "triangle" => LfoShape::Triangle,
+        "square" => LfoShape::Square,
+        "saw" => LfoShape::Saw,
+        _ => return None,
+    })
+}
+
+/// What a MIDI source reads, by its name, and the controller of `cc`.
+pub fn midi_source(name: &str, cc: u8) -> Option<MidiSource> {
+    Some(match name {
+        "velocity" => MidiSource::Velocity,
+        "key" => MidiSource::Key,
+        "cc" => MidiSource::Cc(cc.min(127)),
+        "pressure" => MidiSource::Pressure,
+        "bend" => MidiSource::Bend,
+        _ => return None,
+    })
+}
+
+/// The source of a modulator of a kind that the engine runs, from its
+/// values. A value that is not there has its default; see the reference of
+/// the devices view for each value.
+pub fn source_of(m: &Modulator) -> Option<Source> {
+    let v = &m.values;
+    Some(match BuiltinModulator::of(&m.kind)? {
+        BuiltinModulator::Lfo => Source::Lfo {
+            rate: narrow(number(v, "rate", 1.0).max(0.0)),
+            sync: word(v, "sync").and_then(note_beats),
+            shape: word(v, "shape").and_then(lfo_shape).unwrap_or(LfoShape::Sine),
+            phase: narrow((number(v, "phase", 0.0) / 100.0).rem_euclid(1.0)),
+        },
+        BuiltinModulator::Follower => Source::Follower {
+            attack: narrow(number(v, "attack", 10.0).max(0.0) / 1000.0),
+            release: narrow(number(v, "release", 200.0).max(0.0) / 1000.0),
+        },
+        BuiltinModulator::Midi => {
+            let cc = v.get("cc").and_then(Value::as_u64).and_then(|c| u8::try_from(c).ok()).unwrap_or(1);
+            Source::Midi(word(v, "source").and_then(|s| midi_source(s, cc)).unwrap_or(MidiSource::Velocity))
+        }
+        BuiltinModulator::Random => Source::Random {
+            rate: narrow(number(v, "rate", 4.0).max(0.0)),
+            smooth: narrow(number(v, "smooth", 0.0).clamp(0.0, 1.0)),
+            seed: v.get("seed").and_then(Value::as_u64).unwrap_or(m.id.get()),
+        },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -382,5 +465,23 @@ mod tests {
         assert_eq!(m.value, 0.25, "CC 1, not CC 2");
         m.advance(&at, &EventBuf::with_capacity(1));
         assert_eq!(m.value, 0.25, "a block with no CC 1 keeps the value");
+    }
+
+    #[test]
+    fn a_note_length_gives_its_beats() {
+        let cases = [("1/4", Some(1.0)), ("1/1", Some(4.0)), ("1/8.", Some(0.75)), ("1/4t", Some(2.0 / 3.0)), ("2", Some(8.0)), ("0/4", None), ("x", None)];
+        for (text, beats) in cases {
+            assert_eq!(note_beats(text), beats, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_modulator_with_no_values_has_the_defaults_of_its_kind_and_one_of_another_kind_moves_nothing() {
+        let m = |kind: &str| Modulator { id: 5.into(), kind: kind.parse().unwrap(), name: String::new(), values: Map::new() };
+        assert_eq!(source_of(&m("lfo")), Some(Source::Lfo { rate: 1.0, sync: None, shape: LfoShape::Sine, phase: 0.0 }));
+        assert_eq!(source_of(&m("follower")), Some(Source::Follower { attack: 0.01, release: 0.2 }));
+        assert_eq!(source_of(&m("midi")), Some(Source::Midi(MidiSource::Velocity)));
+        assert_eq!(source_of(&m("random")), Some(Source::Random { rate: 4.0, smooth: 0.0, seed: 5 }));
+        assert_eq!(source_of(&m("drums.envelope")), None);
     }
 }

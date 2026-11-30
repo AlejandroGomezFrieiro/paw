@@ -19,6 +19,8 @@ paw-measure.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 serde.workspace = true
+# The values of the splits and modulators of a chain (`paw_types::chain`).
+serde_json.workspace = true
 # The JSON Schema of the kind of a parameter (`ParamKind`), for the typed
 # views of paw-core. Only with the feature `schemars`.
 schemars = { workspace = true, optional = true }
@@ -43,7 +45,6 @@ memmap2.workspace = true
 rustix = { version = "1", default-features = false, features = ["std", "event", "process"] }
 
 [dev-dependencies]
-serde_json.workspace = true
 proptest.workspace = true
 rtrb = "0.4"
 alsa-sys = "0.4"

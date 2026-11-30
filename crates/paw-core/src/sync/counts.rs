@@ -10,7 +10,6 @@ use serde_json::json;
 
 use super::compose::ComposeStats;
 use super::{AudioCache, LiveDevices, Mapper, SyncCtx, sync};
-use crate::model::chain::SplitRegistry as _;
 use crate::model::graph::Role;
 use crate::model::{Part, Project, Send};
 

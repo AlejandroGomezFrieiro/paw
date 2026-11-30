@@ -1,9 +1,9 @@
 //! A plan of a chain: the flat list of operations that the audio thread
-//! runs for one processor slot, made from a tree of splits and branches.
+//! runs for one processor slot, made from the chain of the model.
 //!
-//! The main thread describes a chain as a [`Tree`] of device slots,
-//! splits and branches, and [`compile`] turns it into a [`GraphPlan`]. The
-//! plan owns everything its operations need: its work buffers and delay
+//! The main thread gives [`compile`] the chain (`paw_types::chain`) and the
+//! slots of its devices, and [`Program::plan`] turns the result into a
+//! [`GraphPlan`]. The plan owns everything its operations need: its work buffers and delay
 //! lines in one `Box<[f32]>`, an event list for each branch that needs
 //! its own, the state of its crossover filters, and the gains of its
 //! branches. The audio thread runs the operations in order. It never
@@ -14,14 +14,13 @@
 //! chain and its output. A chain in series compiles to one run of each
 //! device on buffer 0, so it does the same work as a list of devices.
 //!
-//! The kinds of split here are those that the engine plays. The main
-//! thread resolves the kind of each split of the model before it builds the
-//! tree: a kind that the engine does not play becomes its first branch in
-//! series.
+//! The compiler reads the row of the kind of each split (`paw_types::chain::kinds`):
+//! a kind that the engine does not play plays its first branch in series.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::float_cmp, reason = "debt: pay down")]
 
+mod compile;
 mod crossover;
 pub mod modulation;
 
@@ -36,90 +35,13 @@ use crate::engine::MAX_BLOCK;
 use crate::event::EventBuf;
 use crate::slot::DeviceSlot;
 
+pub use compile::{Compiled, Devices, Layout, Program, UnplayedSplit, compile};
 pub(crate) use crossover::{Allpass, Crossover};
-use modulation::{ModLink, ModState, Modulation};
+use modulation::{ModLink, ModState};
 
 /// The longest delay that lines up the branches of a split, in frames.
 pub const MAX_PLAN_DELAY: u32 = 1 << 17;
 
-
-/// A chain as the main thread describes it: nodes in series, and the
-/// sources and links of the modulation of its containers.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Tree {
-    pub nodes: Vec<Node>,
-    /// The sources that a link reads, in any order.
-    pub mods: Vec<Modulation>,
-    pub links: Vec<ModLink>,
-}
-
-/// One node of a branch.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Node {
-    /// A device, and the frames by which its output is behind its input.
-    Device {
-        slot: DeviceSlot,
-        latency: u32,
-    },
-    Split(Box<Split>),
-    /// The signal at this place goes to the side-chain of the device in
-    /// `key`: a tap. The main thread puts it after the node that the device
-    /// listens to, so it comes before the device in the plan.
-    Tap {
-        key: DeviceSlot,
-    },
-}
-
-/// A split: its input goes into each branch, and the branches are summed.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Split {
-    /// What the main thread knows the split by: the key of its meter.
-    pub tag: u64,
-    pub splitter: Splitter,
-    pub branches: Vec<Branch>,
-    /// The share of the merged branches in the output, 0 (dry) to 1 (wet).
-    pub mix: f32,
-    /// The gain after the merge, linear.
-    pub gain: f32,
-}
-
-/// One path through a split: nodes in series.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Branch {
-    /// What the main thread knows the branch by: the key of its meter.
-    pub tag: u64,
-    pub nodes: Vec<Node>,
-    /// Linear.
-    pub gain: f32,
-    /// -1 (left) to 1 (right).
-    pub pan: f32,
-    pub mute: bool,
-    pub solo: bool,
-    /// The notes (a [`Splitter::Keys`] split) or velocities (a
-    /// [`Splitter::Velocities`] split) that the branch hears, both ends in
-    /// it; `None` for all.
-    pub zone: Option<(u8, u8)>,
-}
-
-/// How a split divides its input between its branches.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Splitter {
-    /// Each branch gets a copy of the input.
-    Layer,
-    /// Each branch gets a band of frequencies: Linkwitz-Riley crossovers of
-    /// 24 dB an octave at these frequencies in Hz, low to high, one fewer
-    /// than the branches. The bands sum flat.
-    Band(Vec<f32>),
-    /// The first branch gets the mid signal, the second the side signal.
-    MidSide,
-    /// The first branch gets the left channel, the second the right.
-    LeftRight,
-    /// Each branch gets a copy of the input and the notes of its key zone.
-    Keys,
-    /// Each branch gets a copy of the input and the notes of its velocity
-    /// zone.
-    Velocities,
-}
 
 /// A stereo buffer of a plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -490,11 +412,6 @@ pub struct GraphPlan {
 }
 
 impl GraphPlan {
-    /// The devices in `slots` in series.
-    pub fn serial(slots: &[DeviceSlot]) -> Box<Self> {
-        compile(&Tree::serial(slots), SERIAL_RATE)
-    }
-
     /// The frames by which the output of the chain is behind its input.
     pub fn latency(&self) -> u32 {
         self.latency
@@ -573,332 +490,9 @@ impl GraphPlan {
     }
 }
 
-/// The rate a plan with no crossover is compiled at: it uses none.
-const SERIAL_RATE: f32 = 48000.0;
-
-impl Tree {
-    /// The devices in `slots` in series, with no latency.
-    pub fn serial(slots: &[DeviceSlot]) -> Self {
-        Self { nodes: slots.iter().map(|&slot| Node::Device { slot, latency: 0 }).collect(), ..Self::default() }
-    }
-
-    /// The frames by which the output of the chain is behind its input:
-    /// the latencies in series added, and the longest branch of a split.
-    pub fn latency(&self) -> u32 {
-        series_latency(&self.nodes)
-    }
-}
-
-fn series_latency(nodes: &[Node]) -> u32 {
-    nodes
-        .iter()
-        .map(|node| match node {
-            Node::Device { latency, .. } => (*latency).min(MAX_PLAN_DELAY),
-            Node::Split(split) => split.latency(),
-            Node::Tap { .. } => 0,
-        })
-        .fold(0u32, u32::saturating_add)
-        .min(MAX_PLAN_DELAY)
-}
-
-impl Split {
-    fn latency(&self) -> u32 {
-        self.branches.iter().map(|b| series_latency(&b.nodes)).max().unwrap_or(0)
-    }
-
-    /// True when the split changes nothing around its one branch: a rack
-    /// at unity, which runs as its nodes in series.
-    fn is_plain(&self) -> bool {
-        self.splitter == Splitter::Layer
-            && self.mix == 1.0
-            && self.gain == 1.0
-            && matches!(self.branches.as_slice(), [b] if b.gain == 1.0 && b.pan == 0.0 && !b.mute)
-    }
-}
-
-impl Branch {
-    /// The gain of each channel: equal-power pan, unity in the middle.
-    fn gains(&self, silenced: bool) -> [f32; 2] {
-        if self.mute || silenced {
-            return [0.0, 0.0];
-        }
-        if self.pan == 0.0 {
-            return [self.gain, self.gain];
-        }
-        let angle = (self.pan.clamp(-1.0, 1.0) + 1.0) * std::f32::consts::FRAC_PI_4;
-        let scale = self.gain * std::f32::consts::SQRT_2;
-        [scale * angle.cos(), scale * angle.sin()]
-    }
-}
-
-/// Make the plan of `tree` at `sample_rate`. On the main thread: it
-/// allocates everything the plan will need.
-pub fn compile(tree: &Tree, sample_rate: f32) -> Box<GraphPlan> {
-    let follows = tree
-        .mods
-        .iter()
-        .enumerate()
-        .filter_map(|(i, m)| Some((m.hears?, i as u16)))
-        .filter(|_| !tree.links.is_empty())
-        .collect();
-    let mut c = Compiler { sample_rate, follows, ..Compiler::default() };
-    c.meter(INPUT_TAG, Buf::SLOT);
-    if !tree.links.is_empty() {
-        c.ops.push(Op::Modulate);
-    }
-    c.series(&tree.nodes, Buf::SLOT, Ev(0));
-    c.meter(OUTPUT_TAG, Buf::SLOT);
-    let mut lines = 0;
-    let rings: Vec<Ring> = c
-        .rings
-        .iter()
-        .map(|&len| {
-            let ring = Ring { start: lines, len, at: 0 };
-            lines += 2 * len;
-            ring
-        })
-        .collect();
-    let arena_len = c.max_bufs * 2 * MAX_BLOCK + lines;
-    let meters = PlanMeters {
-        peaks: c.meters.iter().map(|_| [AtomicF32::new(0.0), AtomicF32::new(0.0)]).collect(),
-        loudness: c.meters.iter().map(|_| AtomicF32::new(LOUDNESS_FLOOR)).collect(),
-        measuring: AtomicBool::new(false),
-        heard: AtomicF32::new(0.0),
-        tags: c.meters.into(),
-    };
-    Box::new(GraphPlan {
-        ops: c.ops.into(),
-        arena: vec![0.0; arena_len].into(),
-        bufs: c.max_bufs,
-        events: (0..c.max_events).map(|_| EventBuf::with_capacity(crate::event::PART_EVENTS)).collect(),
-        crossovers: c.crossovers.into(),
-        allpasses: c.allpasses.into(),
-        gains: c.gains.into(),
-        rings: rings.into(),
-        windows: vec![LoudnessWindow::default(); meters.tags.len()].into(),
-        meters: Arc::new(meters),
-        mods: if tree.links.is_empty() { Box::default() } else { tree.mods.iter().map(ModState::new).collect() },
-        links: sorted_links(&tree.links),
-        latency: tree.latency(),
-    })
-}
-
-/// The links of a plan, side by side for each device and parameter, so
-/// that the audio thread adds up the links of one parameter in a row.
-fn sorted_links(links: &[ModLink]) -> Box<[ModLink]> {
-    let mut out = links.to_vec();
-    out.sort_by_key(|l| (l.device.index(), l.param));
-    out.into()
-}
-
-/// What [`compile`] keeps while it walks the tree. Buffers and event lists
-/// are taken as a stack: a split takes its own, the splits in its branches
-/// take theirs above them, and each gives them back when it is done. So
-/// the plan needs as many buffers as the deepest path through the tree.
-#[derive(Default)]
-struct Compiler {
-    sample_rate: f32,
-    ops: Vec<Op>,
-    bufs: usize,
-    max_bufs: usize,
-    events: usize,
-    max_events: usize,
-    crossovers: Vec<Crossover>,
-    allpasses: Vec<Allpass>,
-    gains: Vec<Gain>,
-    /// The length of each delay line.
-    rings: Vec<usize>,
-    /// The tag of each meter.
-    meters: Vec<u64>,
-    /// The followers: the tag of the split each one hears, and its source.
-    follows: Vec<(u64, u16)>,
-}
-
-impl Compiler {
-    fn buf(&mut self) -> Buf {
-        self.bufs += 1;
-        self.max_bufs = self.max_bufs.max(self.bufs);
-        Buf(self.bufs as u16)
-    }
-
-    fn events(&mut self) -> Ev {
-        self.events += 1;
-        self.max_events = self.max_events.max(self.events);
-        Ev(self.events as u16)
-    }
-
-    fn gain(&mut self, target: [f32; 2]) -> u16 {
-        self.gains.push(Gain { target, applied: target });
-        (self.gains.len() - 1) as u16
-    }
-
-    fn meter(&mut self, tag: u64, buf: Buf) {
-        let meter = self.meters.len() as u16;
-        self.meters.push(tag);
-        self.ops.push(Op::Meter { buf, meter });
-    }
-
-    fn delay(&mut self, buf: Buf, frames: u32) {
-        if frames > 0 {
-            self.rings.push(frames.min(MAX_PLAN_DELAY) as usize);
-            let ring = (self.rings.len() - 1) as u16;
-            self.ops.push(Op::Delay { buf, ring });
-        }
-    }
-
-    fn series(&mut self, nodes: &[Node], buf: Buf, events: Ev) {
-        for node in nodes {
-            match node {
-                Node::Device { slot, .. } => self.ops.push(Op::Run { device: *slot, buf, events }),
-                Node::Split(split) => self.split(split, buf, events),
-                Node::Tap { key } => self.ops.push(Op::Tap { buf, key: *key }),
-            }
-        }
-    }
-
-    fn split(&mut self, split: &Split, buf: Buf, events: Ev) {
-        for &(_, source) in self.follows.iter().filter(|(tag, _)| *tag == split.tag) {
-            self.ops.push(Op::Follow { buf, source });
-        }
-        if split.branches.is_empty() {
-            // Nothing to split into: the signal goes on as it is.
-            return;
-        }
-        if split.is_plain() {
-            let branch = &split.branches[0];
-            self.series(&branch.nodes, buf, events);
-            self.meter(branch.tag, buf);
-            self.meter(split.tag, buf);
-            return;
-        }
-        let (mark_bufs, mark_events) = (self.bufs, self.events);
-        let latency = split.latency();
-        let wet = self.buf();
-        let branch_buf = self.buf();
-        self.ops.push(Op::Clear { buf: wet });
-        // The dry signal waits for the branches; with no latency it is the
-        // input itself, still in its buffer at the end.
-        let dry = (split.mix < 1.0 && latency > 0).then(|| {
-            let dry = self.buf();
-            self.ops.push(Op::Copy { from: buf, to: dry });
-            self.delay(dry, latency);
-            dry
-        });
-        let rest = match &split.splitter {
-            Splitter::Band(_) => {
-                let rest = self.buf();
-                self.ops.push(Op::Copy { from: buf, to: rest });
-                Some(rest)
-            }
-            _ => None,
-        };
-        let solo = split.branches.iter().any(|b| b.solo);
-        let count = split.branches.len();
-        for (i, branch) in split.branches.iter().enumerate() {
-            let part = self.source(split, i, buf, branch_buf, rest);
-            let branch_events = self.branch_events(split, branch, count, events);
-            self.series(&branch.nodes, branch_buf, branch_events);
-            self.delay(branch_buf, latency - series_latency(&branch.nodes));
-            self.meter(branch.tag, branch_buf);
-            let gain = self.gain(branch.gains(solo && !branch.solo));
-            self.ops.push(Op::Merge { from: branch_buf, to: wet, gain, part });
-            if branch_events != events {
-                self.events -= 1;
-            }
-        }
-        let wet_gain = self.gain([split.gain * split.mix; 2]);
-        let dry_gain = self.gain([1.0 - split.mix; 2]);
-        if let Some(dry) = dry {
-            self.ops.push(Op::Copy { from: dry, to: buf });
-        }
-        self.ops.push(Op::Out { wet, to: buf, wet_gain, dry_gain });
-        self.meter(split.tag, buf);
-        self.bufs = mark_bufs;
-        self.events = mark_events;
-    }
-
-    /// Put the input of branch `i` into `to`: how the branch goes back
-    /// into the merge.
-    fn source(&mut self, split: &Split, i: usize, from: Buf, to: Buf, rest: Option<Buf>) -> Part {
-        match &split.splitter {
-            Splitter::Layer | Splitter::Keys | Splitter::Velocities => {
-                self.ops.push(Op::Copy { from, to });
-                Part::Stereo
-            }
-            Splitter::MidSide => {
-                let part = if i == 0 { Part::Mid } else { Part::Side };
-                self.ops.push(Op::Take { from, to, part });
-                part
-            }
-            Splitter::LeftRight => {
-                let part = if i == 0 { Part::Left } else { Part::Right };
-                self.ops.push(Op::Take { from, to, part });
-                part
-            }
-            Splitter::Band(xovers) => {
-                let rest = rest.expect("a band split has a buffer for the rest");
-                let bands = split.branches.len();
-                if i + 1 < bands {
-                    let freq = band_edge(xovers, i, bands);
-                    self.crossovers.push(Crossover::new(freq, self.sample_rate));
-                    let xover = (self.crossovers.len() - 1) as u16;
-                    self.ops.push(Op::Band { rest, low: to, xover });
-                    // The bands above split again; this band goes through
-                    // the same phase as they do, so that all sum flat.
-                    for j in i + 1..bands - 1 {
-                        let freq = band_edge(xovers, j, bands);
-                        self.allpasses.push(Allpass::new(freq, self.sample_rate));
-                        let filter = (self.allpasses.len() - 1) as u16;
-                        self.ops.push(Op::Allpass { buf: to, filter });
-                    }
-                } else {
-                    self.ops.push(Op::Copy { from: rest, to });
-                }
-                Part::Stereo
-            }
-        }
-    }
-
-    /// The event list of a branch: a copy of the split's, filtered by the
-    /// branch's zone, when the branch could change it for the others.
-    fn branch_events(&mut self, split: &Split, branch: &Branch, count: usize, from: Ev) -> Ev {
-        let filter = match (&split.splitter, branch.zone) {
-            (Splitter::Keys, Some((low, high))) => Filter::Keys(low, high),
-            (Splitter::Velocities, Some((low, high))) => Filter::Velocities(low, high),
-            _ if count > 1 => Filter::All,
-            _ => return from,
-        };
-        let to = self.events();
-        self.ops.push(Op::Events { from, to, filter });
-        to
-    }
-}
-
-/// The crossover `i` of a band split of `bands` bands: the frequency the
-/// main thread gave, or one spread over the range of music.
-fn band_edge(xovers: &[f32], i: usize, bands: usize) -> f32 {
-    xovers.get(i).copied().unwrap_or_else(|| {
-        // Even steps on a log scale from 80 Hz to 10 kHz.
-        let steps = (bands.max(2) - 1) as f32;
-        80.0 * 125.0f32.powf(i as f32 / steps.max(1.0))
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn device(slot: u32) -> Node {
-        Node::Device { slot: DeviceSlot(slot), latency: 0 }
-    }
-
-    fn branch(tag: u64, nodes: Vec<Node>) -> Branch {
-        Branch { tag, nodes, gain: 1.0, pan: 0.0, mute: false, solo: false, zone: None }
-    }
-
-    fn split(splitter: Splitter, branches: Vec<Branch>) -> Node {
-        Node::Split(Box::new(Split { tag: 1, splitter, branches, mix: 1.0, gain: 1.0 }))
-    }
 
     /// A block of `n` frames of a sine of `hz` with the peak `peak`, from the frame `from`.
     fn sine(hz: f64, peak: f64, from: usize, n: usize) -> Vec<f32> {
@@ -946,82 +540,5 @@ mod tests {
             reading = w.add_silence(480, &spec);
         }
         assert_eq!(reading, LOUDNESS_FLOOR, "3 s of silence reads the floor");
-    }
-
-    #[test]
-    fn a_new_source_leaves_the_state_of_each_running_source_as_it_was() {
-        use modulation::{LfoShape, ModLink, Source};
-        let lfo = Modulation { tag: 9, source: Source::Lfo { rate: 1.0, sync: None, shape: LfoShape::Sine, phase: 0.0 }, hears: None };
-        let lfo_link = |source| ModLink { source, device: DeviceSlot(1), param: 0, depth: 1.0 };
-        let nodes = vec![device(1)];
-        let mut old = compile(&Tree { nodes: nodes.clone(), mods: vec![lfo.clone()], links: vec![lfo_link(0)] }, 48000.0);
-        old.mods[0].free = 0.3;
-        old.mods[0].value = 0.7;
-        let macro_ = Modulation { tag: 5, source: Source::Macro { value: 0.5 }, hears: None };
-        let tree = Tree { nodes, mods: vec![macro_, lfo], links: vec![ModLink { depth: 0.5, ..lfo_link(0) }, lfo_link(1)] };
-        let mut new = compile(&tree, 48000.0);
-        assert!(new.same_shape(&old), "a second link keeps the shape of the plan");
-        new.adopt(&mut old);
-        assert_eq!((new.mods[1].free, new.mods[1].value), (0.3, 0.7), "the LFO goes on from where it was");
-    }
-
-    #[test]
-    fn a_source_that_no_link_reads_adds_no_work_to_the_plan() {
-        use modulation::{LfoShape, ModLink, Source};
-        let lfo = Modulation { tag: 9, source: Source::Lfo { rate: 1.0, sync: None, shape: LfoShape::Sine, phase: 0.0 }, hears: None };
-        let follower = Modulation { tag: 8, source: Source::Follower { attack: 0.0, release: 0.1 }, hears: Some(1) };
-        let nodes = vec![split(Splitter::Layer, vec![branch(6, vec![device(1)])])];
-        let unread = compile(&Tree { nodes: nodes.clone(), mods: vec![lfo.clone(), follower.clone()], links: vec![] }, 48000.0);
-        assert!(!unread.ops.iter().any(|op| matches!(op, Op::Modulate | Op::Follow { .. })), "no link, no operation");
-        assert!(unread.mods.is_empty(), "and no source to move");
-        let link = ModLink { source: 1, device: DeviceSlot(1), param: 0, depth: 1.0 };
-        let read = compile(&Tree { nodes, mods: vec![lfo, follower], links: vec![link] }, 48000.0);
-        assert_eq!(read.ops.iter().filter(|op| matches!(op, Op::Modulate)).count(), 1, "one step of modulation a block");
-        assert!(read.ops.iter().any(|op| matches!(op, Op::Follow { source: 1, .. })), "the follower hears its split");
-    }
-
-    #[test]
-    fn a_chain_in_series_runs_each_device_on_the_slot_buffer() {
-        let plan = GraphPlan::serial(&[DeviceSlot(3), DeviceSlot(1)]);
-        let ev = Ev(0);
-        assert_eq!(
-            &*plan.ops,
-            [
-                Op::Meter { buf: Buf::SLOT, meter: 0 },
-                Op::Run { device: DeviceSlot(3), buf: Buf::SLOT, events: ev },
-                Op::Run { device: DeviceSlot(1), buf: Buf::SLOT, events: ev },
-                Op::Meter { buf: Buf::SLOT, meter: 1 },
-            ]
-        );
-        assert_eq!(&*plan.meters.tags, [INPUT_TAG, OUTPUT_TAG], "the input and the output are measured");
-        assert_eq!(plan.buffers(), 0, "no buffer besides the slot's");
-        assert!(plan.arena.is_empty(), "nothing allocated for buffers");
-    }
-
-    #[test]
-    fn splits_side_by_side_share_their_buffers_and_nested_ones_take_more() {
-        let layer = |inner: Vec<Node>| split(Splitter::Layer, vec![branch(2, inner), branch(3, vec![device(9)])]);
-        let side_by_side = compile(&Tree { nodes: vec![layer(vec![device(1)]), layer(vec![device(2)])], ..Tree::default() }, 48000.0);
-        assert_eq!(side_by_side.buffers(), 2, "two splits in series reuse one pair");
-        let nested = compile(&Tree { nodes: vec![layer(vec![layer(vec![device(1)])])], ..Tree::default() }, 48000.0);
-        assert_eq!(nested.buffers(), 4, "a split in a branch takes a pair above its parent's");
-    }
-
-    #[test]
-    fn values_do_not_change_the_shape_and_branches_do() {
-        let band = |xover: f32, gain: f32| {
-            let mut b = vec![branch(2, vec![device(1)]), branch(3, vec![])];
-            b[0].gain = gain;
-            compile(&Tree { nodes: vec![split(Splitter::Band(vec![xover]), b)], ..Tree::default() }, 48000.0)
-        };
-        assert!(band(200.0, 1.0).same_shape(&band(900.0, 0.5)), "other values, the same shape");
-        let three = compile(
-            &Tree {
-                nodes: vec![split(Splitter::Layer, vec![branch(2, vec![]), branch(3, vec![]), branch(4, vec![])])],
-                ..Tree::default()
-            },
-            48000.0,
-        );
-        assert!(!band(200.0, 1.0).same_shape(&three), "another split is another shape");
     }
 }

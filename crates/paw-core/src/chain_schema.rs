@@ -1,7 +1,7 @@
 //! paw's schema for the chain language (`paw chain schema`): the kinds of
 //! stream that `paw.kinds` defined, the roles of a node of the part's graph, each kind of device
 //! that the registry has (built-in, CLAP, VST3, LV2 and Lua), the kinds of
-//! split of the model's registry (`model/chain/kinds.rs`), and the kinds of
+//! split of the registry (`paw_types::chain::kinds`), and the kinds of
 //! modulator, as the generic crate `chain-syntax` reads them.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
@@ -10,7 +10,7 @@
 use chain_syntax::{Count, Kind, Param, ParamValue, Port, Schema, SplitKind, Stream, Trait, Unit};
 use paw_engine::{Category, DeviceFormat, DeviceInfo, ParamInfo};
 
-use crate::model::chain::{BuiltinSplit, KindSpec, SplitImpl, SplitKinds};
+use crate::model::chain::{BuiltinSplit, Fields, KindSpec, SplitImpl, SplitKinds};
 
 mod params;
 
@@ -139,17 +139,20 @@ fn exact(value: f32) -> f64 {
 }
 
 /// The kinds of split of `kinds`: the built-in kinds in their order, then
-/// the kinds that extensions defined. Each split has a dry and wet `mix`
-/// and an output `gain`, and each branch a gain, a pan, a mute and a solo.
-/// The text names the kind `chain` (one branch in series) `rack`, as the
-/// header of a document is `chain`.
+/// the other kinds. Each split has a dry and wet `mix` and an output
+/// `gain`, and each branch a gain, a pan, a mute and a solo. A built-in
+/// kind has the name, the title and the fields of its row: the text names
+/// the kind `chain` (one branch in series) `rack`, as the header of a
+/// document is `chain`.
 fn splits(kinds: &SplitKinds) -> Vec<SplitKind> {
-    let builtin = BuiltinSplit::ALL.into_iter().filter(|b| kinds.get(&b.kind()) == Some(&SplitImpl::Builtin(*b)));
-    let declared = kinds.iter().filter_map(|(kind, found)| match found {
-        SplitImpl::Declared(spec) => Some(split(kind.as_str(), "", *spec)),
-        SplitImpl::Builtin(_) => None,
-    });
-    builtin.map(builtin_split).chain(declared).collect()
+    kinds
+        .in_order()
+        .into_iter()
+        .map(|(kind, found)| match found {
+            SplitImpl::Builtin(row) => builtin_split(row),
+            SplitImpl::Declared(spec) => split(kind.as_str(), "", spec),
+        })
+        .collect()
 }
 
 /// A split kind of the language with the parameters that each split has.
@@ -164,44 +167,30 @@ fn split(kind: &str, name: &str, spec: KindSpec) -> SplitKind {
     }
 }
 
-/// A built-in kind of split, with its own parameters.
-fn builtin_split(builtin: BuiltinSplit) -> SplitKind {
-    let spec = builtin.spec();
-    match builtin {
-        BuiltinSplit::Chain => split("rack", "Rack", spec),
-        BuiltinSplit::Layer => SplitKind { sum: Some("gain".into()), ..split("layer", "Layer", spec) },
-        BuiltinSplit::Band => {
-            let mut band = split("band", "Band split", spec);
-            band.params.push(Param {
-                key: "xover".into(),
-                name: "Crossovers".into(),
-                label: String::new(),
-                description: String::new(),
-                value: ParamValue::List {
-                    unit: Some(Unit::Hertz),
-                    min: Some(20.0),
-                    max: Some(20000.0),
-                    count: Some(Count { min: spec.min - 1, max: spec.max - 1 }),
-                    ascending: true,
-                },
-            });
-            band
-        }
-        BuiltinSplit::Ms => split("ms", "Mid and side", spec),
-        BuiltinSplit::Lr => split("lr", "Left and right", spec),
-        BuiltinSplit::Key | BuiltinSplit::Vel => {
-            let name = if builtin == BuiltinSplit::Key { "Key split" } else { "Velocity split" };
-            let mut zones = split(builtin.word(), name, spec);
-            zones.branch_params.extend(params_of::<params::Zone>());
-            zones
-        }
-        BuiltinSplit::Select => {
-            let mut select = split("select", "Selector", spec);
-            select.params.extend(params_of::<params::Select>());
-            select
-        }
-        BuiltinSplit::Outs => split("outs", "Outputs of the device before", spec),
+/// A built-in kind of split, with the fields of its row.
+fn builtin_split(row: &BuiltinSplit) -> SplitKind {
+    let spec = row.spec;
+    let mut kind = split(row.text, row.title, spec);
+    match row.fields {
+        Fields::Plain => {}
+        Fields::Sum => kind.sum = Some("gain".into()),
+        Fields::Crossovers => kind.params.push(Param {
+            key: "xover".into(),
+            name: "Crossovers".into(),
+            label: String::new(),
+            description: String::new(),
+            value: ParamValue::List {
+                unit: Some(Unit::Hertz),
+                min: Some(20.0),
+                max: Some(20000.0),
+                count: Some(Count { min: spec.min - 1, max: spec.max - 1 }),
+                ascending: true,
+            },
+        }),
+        Fields::Zones => kind.branch_params.extend(params_of::<params::Zone>()),
+        Fields::Select => kind.params.extend(params_of::<params::Select>()),
     }
+    kind
 }
 
 /// The kinds of modulator of a chain.
@@ -220,7 +209,6 @@ mod tests {
     use super::*;
     use chain_syntax::TimeBase;
 
-    use crate::model::chain::SplitRegistry as _;
 
     /// The kinds of stream that the runtime defines when paw starts
     /// (`runtime/lua/paw/kinds/streams.tl`).
