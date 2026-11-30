@@ -4,11 +4,13 @@ title: 'Mix: :group.sum, a group that only sums (a folder, a part with no head)'
 status: To Do
 assignee: []
 created_date: '2026-11-30T04:07:00Z'
+updated_date: '2026-11-30T09:39:00Z'
 labels:
   - agent:builder
   - follow-up
 milestone: m-17
-dependencies: []
+dependencies:
+  - TASK-312.3
 ordinal: 728000
 ---
 
@@ -17,6 +19,14 @@ ordinal: 728000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Follow-up of TASK-312.3 (MX-3). :group.sum makes a group whose parts play straight to the group's output with no strip of its own. It needs folders: parts with no head node in the part graph (ADR 0051). Design the folder, then the command, with a real-key test that includes u.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 A design in the report (and a proposed ADR) of the folder: a part with no head node in the part graph, the command :group.sum, and how the mixer and the arrange view show it. Evidence: the ADR
+- [ ] #2 :group.sum makes a group of the selected parts whose parts play straight to the output of the group, with no strip of the group. The change is one undo step and says what it did. Evidence: a real-key test with u, and a render test that the sum equals the sum of the parts
+- [ ] #3 A file with a part that has no head and no wire is refused or opened without the wire by the rule of ADR 0076, with a message. Evidence: a folder test of the opening
+- [ ] #4 Docs: the group page, the keys and the mixer page are true. The stale-docs search is in the report
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
@@ -29,3 +39,9 @@ Follow-up of TASK-312.3 (MX-3). :group.sum makes a group whose parts play straig
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30 PO: depends on MX-3 only. It can start in the MX-6 window; it is not on the critical path.
+<!-- SECTION:NOTES:END -->

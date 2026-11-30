@@ -4,13 +4,13 @@ title: paw chain test and apply on the part graph of version 2
 status: To Do
 assignee: []
 created_date: '2026-11-29T23:18:00Z'
-updated_date: '2026-11-29T23:19:00Z'
+updated_date: '2026-11-30T09:38:00Z'
 labels:
   - agent:builder
   - follow-up
 milestone: m-16
 dependencies:
-  - TASK-312.3
+  - TASK-312.5
 ordinal: 724000
 ---
 
@@ -19,6 +19,13 @@ ordinal: 724000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 After MX-5: paw chain test and apply read and write the part graph of version 2 (devices.chain as the truth), not the head strip of today. Follow-up of TASK-287. Milestone m-16.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 paw chain test reads the part graph of version 2 (devices.chain as the truth, chain text 2) and checks each node and wire, with the lints of TASK-287. Evidence: a command line test on a project folder written by MX-5, and an error case with line and code
+- [ ] #2 paw chain apply writes a part graph from text as one change and refuses a text with an error, with no change on disk. Evidence: a test of the refusal that compares the folder bytes before and after
+- [ ] #3 The pages of the chain tools (docs/how-to and docs/reference) and the --help text name the version-2 form. The stale-docs search is in the report
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
@@ -31,3 +38,9 @@ After MX-5: paw chain test and apply read and write the part graph of version 2 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30 PO: the dependency was TASK-312.3, but the description says after MX-5 (the text of the part graph). It is now TASK-312.5.
+<!-- SECTION:NOTES:END -->

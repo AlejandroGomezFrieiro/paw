@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-29T23:49:00Z'
-updated_date: '2026-11-30T08:37:00Z'
+updated_date: '2026-11-30T09:34:00Z'
 labels:
   - perf
   - agent:builder
@@ -38,4 +38,8 @@ Follow-up of TASK-423 and TASK-424. After each edit of notes or moves, the next 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a builder takes it on branch task-462-roll-moves-cache.
+
+2026-11-30 report: the kernel keeps the moves and owners Lua last read (up to 16 clips, a token); paw.api.clip_control_changes gives only what changed; paw.clip_moves patches in place. Dev bench: bend-on-each-note +/- 79 to 25 ms (budget 60), velocity lane l 19 to 6.5 ms (budget 15). ADR 0080 proposed (new API). An opus review runs.
+
+2026-11-30 review: merge, no hard findings (two readers or an evicted copy give a full read, never a wrong diff). Soft points in TASK-467. Merged in the scratch tree; merge checks run.
 <!-- SECTION:NOTES:END -->

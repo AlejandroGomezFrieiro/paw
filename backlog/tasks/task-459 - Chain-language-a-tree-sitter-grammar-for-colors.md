@@ -4,7 +4,7 @@ title: 'Chain language: a tree-sitter grammar for colors'
 status: To Do
 assignee: []
 created_date: '2026-11-29T23:18:00Z'
-updated_date: '2026-11-29T23:19:00Z'
+updated_date: '2026-11-30T09:38:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -18,6 +18,14 @@ ordinal: 723000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Criterion 7 of TASK-287: a tree-sitter grammar of the chain language for colors in editors, with its corpus tests. The build machine needs the tree-sitter CLI (add it to the dev shell). Milestone m-16.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 A tree-sitter grammar of the chain language is in the repository, with corpus tests that parse each example of docs/reference/chain-language.md. Evidence: the corpus test run
+- [ ] #2 A highlight query gives the colors for nodes, parameters, wires and comments. Evidence: a test of the query on a corpus file
+- [ ] #3 The tree-sitter CLI is in the dev shell and the check of the grammar is a tier of nix flake check. Evidence: nix flake check output
+- [ ] #4 The README of the grammar says how to use it in an editor. Vale reports 0 alerts
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

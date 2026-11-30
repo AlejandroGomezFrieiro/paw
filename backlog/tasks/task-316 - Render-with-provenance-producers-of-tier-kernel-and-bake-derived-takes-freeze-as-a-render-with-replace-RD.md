@@ -3,10 +3,10 @@ id: TASK-316
 title: >-
   Render with provenance: producers of tier kernel and bake, derived takes,
   freeze as a render with replace (RD)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T01:26:00Z'
+updated_date: '2026-11-30T09:40:00Z'
 labels:
   - agent:builder
   - architecture
@@ -49,4 +49,6 @@ This ticket has a title and a description only. The product owner adds the accep
 Lane heads: head on paw.producers.define; the pieces bake (states fresh/stale/progress/absent) and source; the head script (design: backlog/docs/designs/lane-heads.md)
 
 2026-11-30 from TASK-426 (ADR 0074): the roll locks a derived take only in its own clip handles; RD adds the lock in the kernel, so no edit path outside the roll can change a derived take.
+
+2026-11-30 PO: split into TASK-316.1 (kernel provenance, producer registry, kernel lock), TASK-316.2 (producer nodes, store wires, paw.render, re-derive, detach, script head) and TASK-316.3 (freeze as a render with replace, bake tier; covers TASK-214). Order .1, .2, .3, one builder each. The parent has no criteria of its own: it is Done when the three are. Facts after today's merges: the takes of a clip are Clip.takes in the kernel (ADR 0078), so the plan text that puts takes on the lane (Take with Role) is replaced by ClipTake with a provenance; the bake cache, Provenance and Freshness already exist in crates/paw-core/src/bake/; Arrow::Store exists in model/graph.rs. paw.render already means render to a file, so the new form dispatches on the type of its first argument. The lock in the kernel (ADR 0074) is criterion 4 of RD-1.
 <!-- SECTION:NOTES:END -->
