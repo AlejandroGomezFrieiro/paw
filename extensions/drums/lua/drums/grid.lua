@@ -74,9 +74,6 @@ function view:beat()
   return clip and paw.timegrid.beat(self.tick - paw.timegrid.tick(clip.start)) or 0
 end
 
---- The place of the cell of the cursor among `cells`.
-function view:place(cells) return cells:place(self.tick) end
-
 --- The piece under the cursor: `{ note, name }`.
 function view:piece() return self:rows()[self.row] end
 
@@ -225,8 +222,8 @@ function view:render(buf, ctx)
   local grid = self:cells()
   local total = math.max(1, grid:count())
 
-  -- Keep the cursor on screen, on a line of the grid of today.
-  local cur = self:place(grid)
+  -- Keep the cursor on screen.
+  local cur = grid:place(self.tick)
   self.tick = grid:start(cur)
   if cur < self.scroll then self.scroll = cur end
   if cur >= self.scroll + cells then self.scroll = cur - cells + 1 end
@@ -399,7 +396,7 @@ end
 function view:move(dsteps, drows)
   local cells = self:cells()
   if not cells then return end
-  self:set_place(self:place(cells) + dsteps, cells)
+  self:set_place(cells:place(self.tick) + dsteps, cells)
   self:set(self.row + drows, nil)
 end
 
@@ -412,7 +409,7 @@ function view:to_hit(dir, count)
   for _, n in ipairs(clip:notes({ low = piece.note, high = piece.note })) do
     places[#places + 1] = cells:at(n.start)
   end
-  local at = self:place(cells)
+  local at = cells:place(self.tick)
   for _ = 1, count or 1 do
     local found
     for i = dir > 0 and 1 or #places, dir > 0 and #places or 1, dir do
@@ -448,7 +445,7 @@ end
 function view:toggle()
   local cells, piece = self:cells(), self:piece()
   if not (cells and piece) then return end
-  local beat, width = cells:span(self:place(cells))
+  local beat, width = cells:span(cells:place(self.tick))
   if E.set(self:clip(), piece.note, beat, width, nil, paw.opt.drums_velocity) then self:hear() end
 end
 
@@ -461,7 +458,7 @@ end
 function view:velocity(by)
   local cells, piece = self:cells(), self:piece()
   if not (cells and piece) then return end
-  local beat, width = cells:span(self:place(cells))
+  local beat, width = cells:span(cells:place(self.tick))
   local v = E.velocity(self:clip(), piece.note, beat, width, by)
   if v then paw.notify(piece.name .. " velocity " .. v) end
 end
@@ -470,7 +467,7 @@ end
 --- clip.
 function view:cell()
   local cells = self:cells()
-  local beat, width = cells:span(self:place(cells))
+  local beat, width = cells:span(cells:place(self.tick))
   return beat, beat + width
 end
 
@@ -481,8 +478,7 @@ function view:set_step(step)
   paw.notify("step " .. E.step_label(step))
 end
 
--- What modal editing works on: rows are the pieces, counted downwards. The
--- columns are beats of the clip, and the cursor is always on a cell.
+-- What modal editing works on: rows are the pieces, counted downwards.
 view.grid = {
   get = function() return view.row, view:beat() end,
   set = function(row, col) view:set(row, col) end,
@@ -546,7 +542,7 @@ local function finish(self, drag)
       end
     end
     for cell, on in pairs(drag.cells) do
-      if on and not existing[cell] and cell < cells:count() then
+      if on and not existing[cell] then
         local start, width = cells:span(cell)
         add[#add + 1] = { pitch = piece.note, start = start, length = width, velocity = paw.opt.drums_velocity }
       end
