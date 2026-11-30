@@ -196,7 +196,7 @@ fn a_wire_whose_path_names_no_part_or_two_stays_in_the_file_plays_nothing_and_is
     assert!(hall.ends_with("@\"Nobody\" -> #4\n@\"Kick\" -> #4\n"), "the next save keeps the wires:\n{hall}");
     let part_json = String::from_utf8_lossy(&again[Path::new("parts/Hall/part.json")]).into_owned();
     assert!(!part_json.contains("Nobody"), "part.json does not keep the lines:\n{part_json}");
-    let mut fixed = again.clone();
+    let mut fixed = again;
     fixed.insert(PathBuf::from("parts/Hall/devices.chain"), Arc::from(hall.replace("@\"Nobody\" -> #4\n@\"Kick\" -> #4\n", "").as_bytes()));
     let read = read_from(&MemoryFiles::new(dir, fixed), &Home::default(), dir).expect("the song reads");
     let hall = read.project.all_parts().find(|part| part.name == "Hall").expect("Hall");
