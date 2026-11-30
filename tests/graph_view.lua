@@ -14,6 +14,11 @@ end
 --- Rhythm over Kick, Snare and Bass. The cursor is on Bass.
 local function song()
   T.start()
+  local burned = paw.add_part({ name = "ids" })
+  while paw.graph.head(burned.id) < 1000 do
+    burned = paw.add_part({ name = "ids" })
+  end
+  T.fresh()
   paw.ui.focus("arrange")
   local p = {}
   p.kick = paw.add_part({ name = "Kick" })
@@ -49,8 +54,8 @@ test("<Space>mg shows the project graph over the windows, and <Space>mg again gi
   song()
   keys("<Space>mg")
   eq(paw.layout.current().view, "graph", "the graph has the window")
-  T.expect_screen("project_80", 80, 24, { styles = false })
-  T.expect_screen("project_120", 120, 40, { styles = false })
+  T.expect_screen("project_80", 80, 24, { mask_ids = true, styles = false })
+  T.expect_screen("project_120", 120, 40, { mask_ids = true, styles = false })
   keys("<Space>mg")
   eq(paw.layout.current().view, "arrange", "the arrange view is back")
 end)
@@ -58,8 +63,8 @@ end)
 test(":graph Bass shows the part graph of Bass, with its text at 120 columns", function()
   song()
   keys(":graph Bass<CR>")
-  T.expect_screen("part_80", 80, 24, { styles = false })
-  T.expect_screen("part_120", 120, 40, { styles = false })
+  T.expect_screen("part_80", 80, 24, { mask_ids = true, styles = false })
+  T.expect_screen("part_120", 120, 40, { mask_ids = true, styles = false })
   keys("zw")
   eq(paw.ui.views:get("graph").scope, nil, "zw gives the project graph")
 end)
@@ -163,7 +168,7 @@ test("K on a node tells its role, inserts, output, send and VCA", function()
   song()
   keys("<Space>mg")
   keys("K")
-  T.expect_screen("describe_80", 80, 24, { styles = false })
+  T.expect_screen("describe_80", 80, 24, { mask_ids = true, styles = false })
   keys("<Esc>")
 end)
 
@@ -178,7 +183,7 @@ test("\\c draws the control wires of the VCA in the margin, and \\c again hides 
   song()
   keys("<Space>mg")
   keys("<localleader>c")
-  T.expect_screen("control_80", 80, 24, { rows = { 1, 16 }, styles = false })
+  T.expect_screen("control_80", 80, 24, { mask_ids = true, rows = { 1, 16 }, styles = false })
   keys("<localleader>c")
   eq(paw.ui.views:get("graph").control, false, "the lines are hidden again")
 end)
@@ -231,7 +236,7 @@ test("a curve lane shows in the part graph as a control line to its parameter, a
     { ["⌇ Volume"] = 3, ["⌇ Compressor › Threshold"] = 2 },
     "each curve lane goes to the row of its parameter"
   )
-  T.expect_screen("curve_80", 80, 24, { styles = false })
+  T.expect_screen("curve_80", 80, 24, { mask_ids = true, styles = false })
 end)
 
 test(
@@ -273,6 +278,6 @@ test(
       "♩ Voicing > Pad",
       "⚙ test.up > ♩ Voicing",
     }, "Notes feeds the producer, its store wire feeds Voicing, and both lanes play into Pad")
-    T.expect_screen("producer_80", 80, 24, { styles = false })
+    T.expect_screen("producer_80", 80, 24, { mask_ids = true, styles = false })
   end
 )
