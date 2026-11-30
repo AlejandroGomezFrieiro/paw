@@ -1,0 +1,286 @@
+--- The mixer: a column for each head of the parts in the scope (strips and
+--- buses), a part of its own for the VCAs after a rule, and the master
+--- after a heavier rule. The columns are the rows of the arrange view
+--- (`paw.groups.rows`): a folded group shows only its bus, and a bracket
+--- over the columns names each group. The title counts the strips, the
+--- buses and the VCAs, and `›` says that more columns are to the right.
+--- paw/views/mixer_strip.tl draws each column.
+local api = require("paw.api")
+local util = require("paw.util")
+local songmaster = require("paw.songmaster")
+local graph = require("paw.graph")
+local strip = require("paw.views.mixer_strip")
+local type contracts = require("paw.contracts")
+
+local type Buf = contracts.Buf
+local type Row = strip.Row
+local type Placed = strip.Placed
+
+--- Where the mixer drew its columns last: their width with the gap, how
+--- many parts show, and where the pieces of each column are.
+local record Geometry
+  sw: integer
+  shown: integer
+  strips: {Placed}
+end
+
+local record Mixer is contracts.View
+  type Row = Row
+  type Placed = Placed
+  type Geometry = Geometry
+  --- The first of the columns that shows, from 0.
+  scroll: integer
+  --- The row of a strip that the cursor is on (paw/mixer_rows.tl):
+  --- "volume", "pan", "send2", "insert1", "mute" ...
+  row: string
+  geometry: Geometry
+  strip_width: function(w: integer): integer
+  fader_position: function(volume: number): number
+  fader_volume: function(position: number): number
+  fader_row: function(volume: number, rows: integer): integer
+  --- How many columns the mixer drew since paw started, the kept ones
+  --- left out: tests count work with it.
+  draws: function(): integer
+  --- The row under the cursor and its part (paw/mixer_rows.tl sets it).
+  current: function(): Row, integer, integer
+  --- What a row is called and holds (paw/mixer_rows.tl sets it).
+  describe_row: function(id: integer, row: Row): string, string
+  curve_uri: function(self: Mixer): string, string
+end
+
+local view = Mixer
+view.scroll, view.row = 0, "volume"
+view.window_state = {"scroll", "geometry", "row"}
+view.window_fresh = {"geometry"}
+paw.seats.fields(
+  "mixer",
+  view as {string: util.Data},
+  {"scroll", "geometry", "row"},
+  {scroll = 0, row = "volume"} as {string: util.Data}
+)
+view.live_roles = {"meter", "peak"}
+view.fader_position, view.fader_volume, view.fader_row = strip.fader_position, strip.fader_volume, strip.fader_row
+
+--- Columns of the dB scale on the left.
+local SCALE = 4
+--- Columns of the rule before the VCAs, and of the `›` after the last column.
+local RULE, MORE = 2, 2
+
+--- Columns a strip takes on a screen `w` wide, the gap after it included.
+function view.strip_width(w: integer): integer
+  return w < 80 and 8 or 10
+end
+
+function view.draws(): integer
+  return strip.draws
+end
+
+--- What the scale names: where the fader's cap is at each of these levels.
+local marks = {6, 0, -6, -12, -24, -48}
+
+--- The words of the title: how many strips, buses, VCAs and folders the
+--- scope has.
+local function counts(): string
+  local n: {string: integer} = {}
+  for _, id in ipairs(paw.scope.parts()) do
+    local role = graph.role(id) as string or "folder"
+    n[role] = (n[role] or 0) + 1
+  end
+  local words: {string} = {}
+  for _, kind in ipairs({{"strip", "strips"}, {"bus", "buses"}, {"vca", "VCAs"}, {"folder", "folders"}}) do
+    local count = n[kind[1]]
+    if count then
+      local one = kind[1] == "vca" and "VCA" or kind[1]
+      words[#words + 1] = count .. " " .. (count == 1 and one or kind[2])
+    end
+  end
+  return #words > 0 and table.concat(words, ", ") or "no parts"
+end
+
+--- True when part `id` is inside the group `group`, at any depth.
+local function inside(id: integer, group: integer): boolean
+  local at = paw.groups.of(id)
+  local seen: {integer: boolean} = {}
+  while at and not seen[at] do
+    if at == group then
+      return true
+    end
+    seen[at] = true
+    at = paw.groups.of(at)
+  end
+  return false
+end
+
+--- True when the columns from `first` (counted from 1) to `last` fit in
+--- `w` cells with the master: a VCA among them takes the rule, and a
+--- column after them the `›`.
+local function fits(list: {integer}, first: integer, last: integer, w: integer, sw: integer): boolean
+  local width = SCALE + (last - first + 1) * sw + 1 + sw
+  for i = first, last do
+    if paw.vca.is_vca(list[i]) then
+      width = width + RULE
+      break
+    end
+  end
+  if last < #list then
+    width = width + MORE
+  end
+  return width <= w
+end
+
+--- How many columns from `first` show in `w` cells: one at least.
+local function room(list: {integer}, first: integer, w: integer, sw: integer): integer
+  local n = 1
+  while first + n <= #list and fits(list, first, first + n, w, sw) do
+    n = n + 1
+  end
+  return n
+end
+
+--- The bracket over the columns of each group that shows: `╭─Drums──╮`
+--- from the group's column to its last member's.
+local function brackets(body: Buf, columns: {integer}, xs: {integer}, sw: integer)
+  local g = paw.draw.g
+  for i, id in ipairs(columns) do
+    if paw.groups.is_group(id) and #paw.groups.members(id) > 0 then
+      local last = i
+      while columns[last + 1] and inside(columns[last + 1], id) do
+        last = last + 1
+      end
+      local from, to = xs[i] + 1, xs[last] + sw - 1
+      local name = (api.part_get as function(integer, string): string)(id, "name")
+      local inner = to - from - 1
+      local text = g.h .. name
+      local have = api.str_width(text)
+      text = have > inner and util.fit(text, inner) or text .. string.rep(g.h, inner - have)
+      local line = g.tl .. text .. g.tr
+      body:text(from, 0, line, "PartIndex")
+    end
+  end
+end
+
+--- The scale beside the first strip, on the rows the fader's cap takes.
+local function scale(body: Buf, block: Placed)
+  if not block or block.rows < 6 then
+    return
+  end
+  local last: integer
+  for _, mark in ipairs(marks) do
+    local row = block.y + block.rows - 1 - strip.fader_row(mark, block.rows)
+    local label = (mark > 0 and "+" or "") .. mark
+    if row ~= last then
+      body:text(SCALE - 1 - #label, row, label, mark == 0 and "FaderZero" or "MeterScale")
+    end
+    last = row
+  end
+end
+
+function view:render(buf?: Buf, ctx?: contracts.RenderContext)
+  local g = paw.draw.g
+  local list = paw.groups.rows()
+  local row, row_part: Row, integer
+  if view.current then
+    row, row_part = view.current()
+  end
+  local here: string
+  if row and ctx.focused then
+    local name, value = view.describe_row(row_part, row)
+    here = (api.part_get as function(integer, string): string)(row_part, "name") .. " " .. name .. " " .. value
+  end
+  local body = paw.ui.titlebar(buf, {name = "Mixer", context = counts(), focused = ctx.focused, right = here})
+  local w, h = body.width, body.height
+  body:fill(0, 0, w, h, " ", "PartHeader")
+  local sw = view.strip_width(w + 1)
+  local cursor_part = paw.cursor.part_id()
+  local index = 1
+  for i, id in ipairs(list) do
+    if id == cursor_part then
+      index = i
+    end
+  end
+  if songmaster.is(cursor_part) then
+    index = #list
+  end
+  local scroll = math.max(0, math.min(self.scroll or 0, index - 1))
+  while index > scroll + room(list, scroll + 1, w, sw) do
+    scroll = scroll + 1
+  end
+  while scroll > 0 and scroll + 1 + room(list, scroll, w, sw) > #list + 1 do
+    scroll = scroll - 1
+  end
+  self.scroll = scroll
+  local shown = math.min(room(list, scroll + 1, w, sw), #list - scroll)
+  local top = 0
+  for i = 1, #list do
+    if paw.vca.is_vca(list[i]) or (paw.groups.is_group(list[i]) and #paw.groups.members(list[i]) > 0) then
+      top = 1
+    end
+  end
+  local columns, xs, strips: {integer}, {integer}, {Placed} = {}, {}, {}
+  local x, ruled, block = SCALE, false, nil as Placed
+  for i = 1, shown do
+    local id = list[scroll + i]
+    if paw.vca.is_vca(id) and not ruled then
+      ruled = true
+      body:fill(x + 1, 0, 1, h, g.rule, "Rule")
+      body:text(x + RULE + 1, 0, "VCA", "PartIndex")
+      x = x + RULE
+    end
+    local folded = paw.groups.is_group(id) and paw.groups.folded(id)
+    local selected = id == cursor_part
+    block = strip.draw(
+      body,
+      x,
+      {
+        part = api.part_get(id),
+        index = scroll + i,
+        selected = selected,
+        here = selected and ctx.focused and row or nil,
+        width = sw,
+        mark = folded and g.closed or nil,
+        top = top,
+      }
+    )
+    if selected and row and ctx.focused then
+      strip.mark_row(body, block, row)
+    end
+    columns[#columns + 1], xs[#xs + 1], strips[#strips + 1] = id, x, block
+    x = x + sw
+  end
+  if scroll + shown < #list then
+    body:text(x - 1, top, g.more, "PartIndex")
+    x = x + MORE
+  end
+  body:fill(x, 0, 1, h, g.strip_sep, "Rule")
+  local master_id = songmaster.id()
+  local on_master = cursor_part == master_id
+  local master = strip.draw(
+    body,
+    x + 1,
+    {
+      part = api.part_get(master_id),
+      selected = on_master,
+      here = on_master and ctx.focused and row or nil,
+      width = sw,
+      top = top,
+    }
+  )
+  if on_master and row and ctx.focused then
+    strip.mark_row(body, master, row)
+  end
+  strips[#strips + 1] = master
+  if top > 0 then
+    brackets(body, columns, xs, sw)
+  end
+  scale(body, master or block)
+  self.geometry = {sw = sw, shown = shown, strips = strips}
+end
+
+--- What a window of the mixer shows besides what events announce (the
+--- screen keeps the window while it is the same): its scroll.
+function view:stamp(_?: contracts.RenderContext): string
+  return tostring(self.scroll)
+end
+
+paw.ui.view("mixer", view)
+return Mixer

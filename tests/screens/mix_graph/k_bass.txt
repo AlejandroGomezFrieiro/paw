@@ -1,0 +1,22 @@
+ Song 1.1           │1 ▏ ▏ ▏ 2 ▏ ▏ ▏ 3 ▏ ▏ ▏ 4 ▏ ▏ ▏▕5 ▏ ▏ ▏ 6 ▏ ▏ ▏ 7 ▏ ▏ ▏ 8 ▏
+ 1 ▾▌ Drums      MS │▏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   │▌bus ────── 0.0 │▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
+ 2 │▌ Kick     MSRI │▏kick
+   │▌in ─────── 0.0 │▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀
+ 3 ╰▌ Snare    MSRI │▏snare
+    ▌in ─────── 0.0 │▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀
+ 4 ▸█ Bass     MSRI │▏bass line                      ▏       ▏       ▏       ▏
+    █in ─────── 0.0 │╭─ Clip  bass line ────────────╮█       ▏       ▏       ▏
+ 5  ▌ Vocal    MSRI ││   1.1.00 to 5.1.00, 16 beats │▏       ▏       ▏       ▏
+    ▌in ─────── 0.0 ││   16 notes, lane Notes       │▏       ▏       ▏       ▏
+ 6  ▌ Pad    F MSRI ││                              │
+    ▌in ─────── 0.0 ││ Part  Bass                   │▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀
+ 7  ▌ Reverb     MS ││   strip   +0.0 dB, pan C     │▏       ▏       ▏       ▏
+    ▌bus ←2 ─── 0.0 ││   feeds   Master             │▏       ▏       ▏       ▏
+ 8  ▌ Rhythm     MS ││   VCA     Rhythm             │▏       ▏       ▏       ▏
+    ▌vca 3 ──── 0.0 ││   lanes   Notes, Audio       │▏       ▏       ▏       ▏
+        o new part  ││ K again: all of it           │
+                    │╰──────────────────────────────╯
+                    │
+    ▌ Master        │
+    ▌   ▀▀▀▀▀▀▀ 0.0 │

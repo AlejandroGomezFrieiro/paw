@@ -213,7 +213,6 @@ global record paw
    meta: MetaModule
    midi: ObjectsModule.Midi
    midifile: MidifileModule
-   mixer_rows: Untyped
    modifier_kinds: ModifierKindsModule
    modifiers: ModifiersModule
    motion: MotionModule

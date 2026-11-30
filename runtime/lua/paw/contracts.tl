@@ -65,6 +65,9 @@ local record contracts
     bar: integer
     --- The state of a device that a click on its status changes.
     status: string
+    --- The switch of a part that a click flips: `mute`, `solo`, `armed`
+    --- or `monitor`.
+    flag: string
   end
 
   --- The props of a mark (`buf:mark(role, x, y, w, h, props)`): what the
@@ -232,6 +235,40 @@ local record contracts
   record PowerMark is MarkProps
     on: boolean
     label: string
+  end
+
+  --- A `fader`: its cap `at` (0 at the bottom to 1 at the top of its
+  --- travel), 0 dB marked at `zero`, and `value` the level in dB.
+  record FaderMark is MarkProps
+    at: number
+    zero: number
+    value: number
+    selected: boolean
+  end
+
+  --- The `meter` of a part: `levels` (linear, a column each), `hold`, the
+  --- loudest of late, and `clipped`, the clip light on top.
+  record MeterMark is MarkProps
+    levels: {number}
+    hold: number
+    clipped: boolean
+  end
+
+  --- The `peak`: the loudest of late (`hold`, linear) in dB, red with
+  --- `clipped`.
+  record PeakMark is MarkProps
+    hold: number
+    clipped: boolean
+  end
+
+  --- A `chip`: a name on a plate in the highlight group `style`, with the
+  --- part's `color` and its `number` for a window.
+  record ChipMark is MarkProps
+    text: string
+    style: Style
+    color: string
+    selected: boolean
+    number: integer
   end
 
   --- A `band`: the heading of a group of rows, `selected` where the cursor
@@ -1238,6 +1275,16 @@ local record contracts
     --- Where a part that a row stands for has clips: on a group's row,
     --- a folded group's, and in a closed block fold.
     overview: string
+    --- Before the count of sends that feed a bus: `bus ←2`.
+    send_in: string
+    --- The mark of a MIDI lane on its row.
+    notes: string
+    --- The mark of an audio lane on its row.
+    wave: string
+    --- On the row of a lane that feeds no strip: it is silent.
+    silent: string
+    --- More columns of the mixer to the right.
+    more: string
     --- A cell filled from the bottom, one eighth to eight.
     eighths: {string}
   end
@@ -1332,6 +1379,8 @@ local record contracts
   record PartColumnContext
     row: integer
     line: integer
+    --- The lines of the row: the last line is `height - 1`.
+    height: integer
     kind: string
     lane: integer
     relative: integer

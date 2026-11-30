@@ -6,6 +6,7 @@ local cursor = paw.cursor
 local keymap = paw.keymap
 local common = require("paw.defaults.common")
 local need_part = common.need_part
+local head_kind = require("paw.head_kind")
 
 command(
   "visual",
@@ -97,11 +98,24 @@ local function position(lines)
   lines[#lines + 1] = ""
 end
 
+--- `, lane Notes` after what a clip holds, when its part has two or more
+--- clip lanes: which of them the clip is on.
+local function lane_words(part, c)
+  local list = paw.lanes.clip_lanes(part)
+  if #list < 2 then return "" end
+  for _, lane in ipairs(list) do
+    for _, take in ipairs(lane.takes) do
+      if take.id == c.take then return ", lane " .. lane.name end
+    end
+  end
+  return ""
+end
+
 --- What is under the cursor, in lines: what the view says first
 --- (`view:describe()`: a fold or the scope in the arrange view), then the
 --- clip and the part. With the view's `only`, its lines alone. Nil with
 --- no part (`need_part` says why).
-local function under_cursor()
+local function under_cursor(full)
   local view = paw.ui.views:get(paw.ui.focused)
   local first = view and view.describe and view:describe() or nil
   if first and first.only then return first end
@@ -137,7 +151,7 @@ local function under_cursor()
       if frozen then lines[#lines + 1] = "  " .. frozen end
       lines[#lines + 1] = { text = "  znn enters it · <Space>zp makes its parts the song's", style = "Dim" }
     elseif c.kind == "midi" then
-      lines[#lines + 1] = string.format("  %d notes", c.note_count)
+      lines[#lines + 1] = string.format("  %d notes%s", c.note_count, lane_words(part.id, c))
       if c.link then lines[#lines + 1] = string.format("  linked: %s, %d clips", c.link, c.link_count) end
       local plays = paw.modifiers.text(c.modifiers)
       if plays then lines[#lines + 1] = "  plays with " .. plays end
@@ -147,7 +161,7 @@ local function under_cursor()
       end
       if c.origin then lines[#lines + 1] = string.format("  copied from %s", c.origin) end
     else
-      lines[#lines + 1] = string.format("  %s", c.file)
+      lines[#lines + 1] = string.format("  %s%s", c.file, lane_words(part.id, c))
       lines[#lines + 1] = string.format("  from %.3f s into the file, gain %+.1f dB", c.offset, c.gain)
     end
     lines[#lines + 1] = ""
@@ -160,14 +174,17 @@ local function under_cursor()
   if t.chain_origin then lines[#lines + 1] = "  devices copied from " .. t.chain_origin end
   local kind = paw.part_kinds.describe(part.id)
   if kind then lines[#lines + 1] = "  kind    " .. kind end
-  -- The keys of its meta, each with the module that keeps it.
-  local keys = {}
-  for key in pairs(type(t.meta) == "table" and t.meta or {}) do
-    keys[#keys + 1] = key
-  end
-  table.sort(keys)
-  for _, key in ipairs(keys) do
-    lines[#lines + 1] = string.format("  meta    %s (%s)", key, paw.meta.owner(key) or "no loaded module declares it")
+  -- The page of `:info` names the keys of its meta, each with the module
+  -- that keeps it.
+  if full then
+    local keys = {}
+    for key in pairs(type(t.meta) == "table" and t.meta or {}) do
+      keys[#keys + 1] = key
+    end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+      lines[#lines + 1] = string.format("  meta    %s (%s)", key, paw.meta.owner(key) or "no loaded module declares it")
+    end
   end
   -- What the head of the part's row says of it (paw/heads.tl).
   for _, line in ipairs(paw.heads.describe(part.id)) do
@@ -180,19 +197,11 @@ local function under_cursor()
   for _, line in ipairs(paw.partcolumn.describe(part.id)) do
     lines[#lines + 1] = "  " .. line
   end
-  lines[#lines + 1] = string.format(
-    "  volume %+.1f dB, pan %+.2f%s%s%s",
-    t.volume,
-    t.pan,
-    t.mute and ", muted" or "",
-    t.solo and ", solo" or "",
-    t.armed and ", armed" or ""
-  )
-  lines[#lines + 1] = "  output  " .. (t.output and api.part_get(t.output, "name") or "Master")
-  if t.input then lines[#lines + 1] = "  input   " .. t.input end
-  for _, send in ipairs(t.sends) do
-    lines[#lines + 1] = string.format("  send    %s at %+.1f dB", api.part_get(send.target, "name"), send.level)
+  -- What the head of the part is, what feeds it and where it goes.
+  for _, line in ipairs(head_kind.describe(part.id)) do
+    lines[#lines + 1] = "  " .. line
   end
+  if t.input then lines[#lines + 1] = "  input   " .. t.input end
   for i, device in ipairs(part:devices()) do
     local d = device:get()
     lines[#lines + 1] = string.format("  %d. %s%s", i, d.name, d.bypass and "  (bypassed)" or "")
@@ -217,7 +226,7 @@ local function under_cursor()
   return lines
 end
 command("info", function()
-  local lines = under_cursor()
+  local lines = under_cursor(true)
   if lines then paw.ui.page(lines.title or "Under the cursor", lines) end
 end, { desc = "Describe all that is under the cursor in a page: a fold or the scope, the clip, the part" })
 -- `K` says it in a float next to the cursor, with its first title on the

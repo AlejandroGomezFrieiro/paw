@@ -291,6 +291,13 @@ local function closing_lines(parts: {integer}): {integer: integer}
   return out
 end
 
+--- The lines of a clip lane row: one fewer than a take lane or an
+--- automation lane, one at least. A clip lane row shows the clips of its
+--- lane, which the row of its part shows too.
+local function clip_lane_rows(): integer
+  return math.max(1, paw.vzoom.lane_rows() - 1)
+end
+
 --- The rows from `self.top` when some parts show their take lanes or their
 --- automation lanes, or the parts of a subproject under its return row:
 --- each part, then a row `{ kind = "take", id, take, index, y, h }` for
@@ -305,6 +312,7 @@ function view:rows_with_lanes(
 ): {Row}, integer
   local bottom = ruler_rows + room
   local lane_rows = paw.vzoom.lane_rows()
+  local source_rows = clip_lane_rows()
   local closing = closing_lines(parts)
   -- The rows from part `top` down, the line after them, and whether
   -- every row of the parts placed fits.
@@ -320,11 +328,11 @@ function view:rows_with_lanes(
       out[#out + 1] = {kind = "part", id = id, index = index, y = y, h = h}
       y = y + h
       for _, l in ipairs(paw.lanes.sources(id)) do
-        if y + lane_rows > bottom then
+        if y + source_rows > bottom then
           return out, y, false
         end
-        out[#out + 1] = {kind = "source", id = id, source = l, index = index, y = y, h = lane_rows}
-        y = y + lane_rows
+        out[#out + 1] = {kind = "source", id = id, source = l, index = index, y = y, h = source_rows}
+        y = y + source_rows
       end
       for k = 1, paw.takes.lane_count(id) do
         if y + lane_rows > bottom then
@@ -430,7 +438,9 @@ function view:layout(w: integer, h: integer): Layout
   local lane_lines, own = 0, paw.vzoom.any_own()
   local lane_rows = paw.vzoom.lane_rows()
   for _, id in ipairs(parts) do
-    lane_lines = lane_lines + lane_rows * (#paw.lanes.sources(id) + paw.takes.lane_count(id) + #paw.lanes.shown(id))
+    lane_lines = lane_lines + clip_lane_rows() * #paw.lanes.sources(id) + lane_rows * (
+      paw.takes.lane_count(id) + #paw.lanes.shown(id)
+    )
     own = own or (part_number(id, "height") or 1) ~= 1
   end
   local th = view.part_height(#parts, math.max(1, room - lane_lines))
@@ -1222,6 +1232,7 @@ function view:draw_column(column: Buf, L: Layout, cursor_part: integer, cursor_l
         {
           row = row.index,
           line = k,
+          height = row.h,
           kind = row.kind,
           lane = row_lane(row),
           relative = line and at and math.abs(line - at) or nil,
@@ -1342,6 +1353,19 @@ function view:describe(): contracts.Description
     end
   end
   add(paw.scope.under_cursor())
+  -- On a clip lane row: the lane, and whether it is heard.
+  local source = paw.cursor.source()
+  if source then
+    for _, lane in ipairs(paw.lanes.clip_lanes(paw.cursor.part_id())) do
+      if lane.id == source then
+        lines[#lines + 1] = {text = "Lane  " .. lane.name, style = "Title"}
+        for _, line in ipairs(paw.lanes.describe(paw.cursor.part_id(), lane)) do
+          lines[#lines + 1] = line
+        end
+        lines[#lines + 1] = ""
+      end
+    end
+  end
   -- On a clip, `K` tells of the clip: the ruler only between clips.
   if paw.cursor.beat and not paw.cursor.clip() then
     add(mark_keys.describe_at(paw.cursor.beat))
@@ -1353,22 +1377,64 @@ function view:describe(): contracts.Description
   return #lines > 0 and lines or nil
 end
 
---- One clip lane of a part: its name and the flags of its mute, arm and
---- input in the header, and the clips of the take that plays in the
+--- The switches of a clip lane row, from the left: `M` for its mute,
+--- or `∅` when the lane feeds no strip, then `R` for its arm when its
+--- kind records.
+local function source_chips(part: integer, lane: types.ClipLane): {contracts.SwitchMark}
+  local chips: {contracts.SwitchMark} = {}
+  if paw.lanes.feeds(part) then
+    chips[1] = {letter = "M", on = lane.mute, style = "Mute", tone = "mute", label = "mute"}
+  else
+    chips[1] = {letter = draw.g.silent, on = true, style = "Warn", tone = "mute", label = "silent"}
+  end
+  if paw.lanes.records(lane) then
+    local armed = lane.arm and lane.arm.armed or false
+    chips[#chips + 1] = {letter = "R", on = armed, style = "Armed", tone = "rec", label = "armed"}
+  end
+  return chips
+end
+
+--- The header of a clip lane row: `↳`, the mark of its kind and its name,
+--- then its input when there is room, and its switches at the right.
+local function source_head(headers: Buf, y: integer, part: integer, lane: types.ClipLane, style: string)
+  local g, hw = draw.g, headers.width
+  local chips = source_chips(part, lane)
+  local chips_x = hw - (hw < 20 and 0 or 1) - (#chips * 2 - 1)
+  for i, chip in ipairs(chips) do
+    headers:mark("switch", chips_x + (i - 1) * 2, y, 1, 1, chip)
+  end
+  local mark = lane.kind == "audio" and g.wave or lane.kind == "midi" and g.notes or " "
+  local name = "↳ " .. mark .. " " .. lane.name
+  local input = paw.lanes.input_text(lane)
+  if input and lane.kind == "audio" then
+    input = "in " .. input
+  elseif lane.kind == "midi" and not input then
+    input = "all"
+  end
+  local INPUT_W = 4
+  local input_x = chips_x - 2 - INPUT_W
+  if input and api.str_width(name) + 2 <= input_x - 2 then
+    headers:text(input_x, y, util.fit(input, INPUT_W + 1), "PartInfo")
+    headers:text(2, y, util.fit(name, input_x - 4), style)
+  else
+    headers:text(2, y, util.fit(name, math.max(1, chips_x - 4)), style)
+  end
+end
+
+--- One clip lane of a part: its name, its input and the switches of its
+--- mute and arm in the header, and the clips of the take that plays in the
 --- timeline. Returns the columns its clips take, for the playhead.
 function view:draw_source_row(headers: Buf, timeline: Buf, row: Row, lines: {GridLine}): {Span}
   local lane, y, h = row.source, row.y, row.h
   local ax = self.axis
-  local hw, tw = headers.width, timeline.width
+  local tw = timeline.width
   local on = paw.cursor.source() == lane.id and paw.cursor.part_id() == row.id
   local part = api.part_get(row.id)
   local hue = draw.part_hue(part, row.index)
   local colour = draw.part_colour(part, row.index)
   local style = on and "PartHeaderSel" or "PartHeader"
   lane_header(headers, y, h, hue, style)
-  local flags = paw.lanes.flags(lane)
-  headers:text(2, y, util.fit("↳ " .. lane.name, math.max(1, hw - #flags - 4)), style)
-  headers:text(math.max(2, hw - #flags - 1), y, flags, lane.mute and "FlagOff" or style)
+  source_head(headers, y, row.id, lane, style)
   local ground: roles.BeatsProps = {
     from = ax.left,
     per = ax.zoom,

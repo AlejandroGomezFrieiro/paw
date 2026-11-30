@@ -20,6 +20,7 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local events = require("paw.events")
+local graph = require("paw.graph")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
@@ -82,7 +83,10 @@ local record M
   --- The event `lanes.changed`: the lanes shown (automation or takes) changed.
   changed: events.Event<Changed>
   param_of: function(lane: types.Lane): types.ParamInfo, types.Device
+  --- Goes up each time the lanes shown under a part change.
+  generation: integer
 end
+M.generation = 0
 
 M.changed = events.event("lanes.changed")
 
@@ -100,6 +104,7 @@ do
 end
 
 local function save()
+  M.generation = M.generation + 1
   local out: {string: boolean} = {}
   for id, on in pairs(open) do
     if on then
@@ -201,6 +206,41 @@ function M.lane_of_take(part: PartRef, take: integer): types.ClipLane
       end
     end
   end
+end
+
+--- True when a clip lane records: its kind is MIDI or audio.
+function M.records(lane: types.ClipLane): boolean
+  return lane.kind == "midi" or lane.kind == "audio"
+end
+
+--- The node that the lanes of a part feed, or nil when they feed no
+--- strip and are silent (paw/graph.tl).
+function M.feeds(part: PartRef): integer
+  return graph.lanes_feed(id_of(part))
+end
+
+--- What `K` says of a clip lane of a part, a line each: what it feeds,
+--- or that it is silent, then its mute, its arm and its input.
+function M.describe(part: PartRef, lane: types.ClipLane): {string}
+  local id = id_of(part)
+  local name = (api.part_get as function(integer, string): string)(id, "name")
+  local lines: {string} = {}
+  if M.feeds(id) then
+    lines[1] = string.format("  %s lane, feeds %s", lane.kind, name)
+  else
+    lines[1] = string.format("  %s lane, feeds nothing and is silent: %s has no strip", lane.kind, name)
+  end
+  if lane.mute then
+    lines[#lines + 1] = "  muted"
+  end
+  if lane.arm and lane.arm.armed then
+    lines[#lines + 1] = "  armed"
+  end
+  local input = M.input_text(lane)
+  if input then
+    lines[#lines + 1] = "  input   " .. input
+  end
+  return lines
 end
 
 --- The flags of a clip lane row: `M` when it is muted, `R` when it is

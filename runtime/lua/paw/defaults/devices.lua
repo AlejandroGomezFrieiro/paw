@@ -115,7 +115,7 @@ command("device.editor", function()
   -- The device selected in the panel, else the part's first one with a window.
   local device = (paw.ui.focused == "inspector" or paw.ui.focused == "devices")
       and paw.ui.views:get("inspector"):selected()
-    or paw.ui.focused == "mixer" and paw.mixer_rows.device()
+    or paw.ui.focused == "mixer" and require("paw.mixer_rows").device()
     or nil
   if device and not device.editor then
     -- A chosen device keeps the key: another device's window is a surprise.

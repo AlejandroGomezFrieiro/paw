@@ -1,6 +1,6 @@
  Song 1.1               │1 ▏ ▏
  1   █ Drums   0.0 MSRI │▏
- 2 ▾ ▌ Strings 0.0 MSRI │▏
+ 2 ▾ ▌ Strings   0.0 MS │▏
  3 │ ▌ Violins 0.0 MSRI │▏
- 4 │▾▌ Low     0.0 MSRI │▏
+ 4 │▾▌ Low       0.0 MS │▏
  5 ││▌ Cellos  0.0 MSRI │▏

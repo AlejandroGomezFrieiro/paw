@@ -1,0 +1,22 @@
+ Song 1.1           │
+ 1 ▾▌ Drums      MS │
+   │▌bus ────── 0.0 │
+ 2 │█ Kick     MSRI │
+   │█in ─────── 0.0 │
+ 3 ╰▌ Snare    MSRI │
+    ▌in ─────── 0.0 │
+ 4 ▸▌ Bass     MSRI │
+    ▌in ─────── 0.0 │
+ 5  ▌ Vocal    MSRI │
+    ▌in ─────── 0.0 │
+ 6  ▌ Pad    F MSRI │
+    ▌in ─────── 0.0 │
+ 7  ▌ Reverb     MS │
+    ▌bus ←2 ─── 0.0 │
+ 8  ▌ Rhythm     MS │
+    ▌vca 3 ──── 0.0 │
+        o new part  │
+                    │
+                    │
+    ▌ Master        │
+    ▌   ▀▀▀▀▀▀▀ 0.0 │

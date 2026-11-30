@@ -1,6 +1,6 @@
  Strings 1.1            │1 ▏ ▏
- 1 ▾ █ Strings 0.0 MSRI │▏
+ 1 ▾ █ Strings   0.0 MS │▏
  2 │ ▌ Violins 0.0 MSRI │▏
- 3 │▾▌ Low     0.0 MSRI │▏
+ 3 │▾▌ Low       0.0 MS │▏
  4 ││▌ Cellos  0.0 MSRI │▏
  5 ╰╰▌ Violas  0.0 MSRI │▏

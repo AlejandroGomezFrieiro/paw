@@ -1,0 +1,30 @@
+ Song 1.1                   │
+ 1 ▾▌ Drums             M S │
+   │▌bus ────────────── 0.0 │
+   │▌   C                   │
+ 2 │█ Kick          M S R I │
+   │█in ─────────────── 0.0 │
+   │█   C   Drums   → Drums │
+ 3 ╰▌ Snare         M S R I │
+    ▌in ─────────────── 0.0 │
+    ▌   C   Drums   → Drums │
+ 4 ▾▌ Bass          M S R I │
+   │▌in ─────────────── 0.0 │
+   │▌   C   Synth › Compre… │
+   │▏ ↳ ♩ Notes   all   M R │
+   ╰▏ ↳ ∿ Audio   in 1  M R │
+ 5  ▌ Vocal         M S R I │
+    ▌in ─────────────── 0.0 │
+    ▌   C                   │
+ 6  ▌ Pad         F M S R I │
+    ▌in ─────────────── 0.0 │
+    ▌   C   Synth           │
+ 7  ▌ Reverb            M S │
+    ▌bus ←2 ─────────── 0.0 │
+    ▌   C   Delay           │
+ 8  ▌ Rhythm            M S │
+    ▌vca 3 ──────────── 0.0 │
+    ▌   Kick Snare Bass     │
+        o new part          │
+                            │
+                            │
