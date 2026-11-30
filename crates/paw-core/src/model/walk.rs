@@ -139,6 +139,16 @@ macro_rules! walk_part {
                     f(to(IdKind::Part), part);
                 }
             }
+            if let Some(takes) = c.takes.$opt() {
+                for take in $arc!(takes).list.$iter() {
+                    if let Some(ClipContent::Nest { nest, play, .. }) = take.content.$opt() {
+                        f(to(IdKind::Nest), $r!(nest.0));
+                        if let NestPlay::Part(part) = play {
+                            f(to(IdKind::Part), part);
+                        }
+                    }
+                }
+            }
         }
     }};
 }

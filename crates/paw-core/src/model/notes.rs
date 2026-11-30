@@ -24,7 +24,7 @@ use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::Note;
+use super::{Control, Note};
 
 /// How many notes a run is made with. One grows to twice this before it is
 /// split in two.
@@ -560,6 +560,53 @@ impl DoubleEndedIterator for Iter<'_> {
 }
 
 impl ExactSizeIterator for Iter<'_> {}
+
+/// A move at the start of a note is the note's. A move at its end is not.
+const OWNER_EPS: f64 = 1e-9;
+
+fn sounds_at(note: &Note, beat: f64) -> bool {
+    note.start - OWNER_EPS <= beat && beat < note.start + note.length - OWNER_EPS
+}
+
+/// The notes of one key in the order of their start, the next one that has
+/// not started yet, and the ones that have started and may still sound.
+#[derive(Default)]
+struct Key<'a> {
+    notes: Vec<&'a Note>,
+    next: usize,
+    started: Vec<&'a Note>,
+}
+
+impl<'a> Key<'a> {
+    /// The note that owns a move at `beat`: of the notes that sound there,
+    /// the one that started last. `beat` never goes back between calls.
+    fn owner_at(&mut self, beat: f64) -> Option<&'a Note> {
+        while let Some(&note) = self.notes.get(self.next) {
+            if note.start - OWNER_EPS > beat {
+                break;
+            }
+            self.started.push(note);
+            self.next += 1;
+        }
+        self.started.retain(|n| n.start + n.length - OWNER_EPS > beat);
+        self.started.iter().rev().find(|n| sounds_at(n, beat)).copied()
+    }
+}
+
+/// The owner of each move with a key, by its place in `controls`, which
+/// is in the order of the starts. One pass over the notes and the moves.
+pub(crate) fn owners<'a>(notes: &'a Notes, controls: &[Control]) -> HashMap<usize, &'a Note> {
+    let keys: HashSet<u8> = controls.iter().filter_map(|c| c.key).collect();
+    let mut by_key: HashMap<u8, Key<'a>> = HashMap::with_capacity(keys.len());
+    for note in notes.iter().filter(|n| keys.contains(&n.pitch)) {
+        by_key.entry(note.pitch).or_default().notes.push(note);
+    }
+    controls
+        .iter()
+        .enumerate()
+        .filter_map(|(place, c)| Some((place, by_key.get_mut(&c.key?)?.owner_at(c.start)?)))
+        .collect()
+}
 
 #[cfg(test)]
 mod tests {

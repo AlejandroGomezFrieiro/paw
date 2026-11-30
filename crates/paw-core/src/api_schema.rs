@@ -40,6 +40,8 @@ pub(crate) fn definitions() -> Map<String, Value> {
     // The data of a MIDI clip.
     generator.subschema_for::<Note>();
     generator.subschema_for::<Control>();
+    // The takes of a clip, with what each holds.
+    generator.subschema_for::<crate::session::TakesData>();
     // A kind of a family, as `kinds_list` gives it.
     generator.subschema_for::<KindInfo>();
     // The words of a parameter of a Lua device (`dsp.lua`) and of a kind

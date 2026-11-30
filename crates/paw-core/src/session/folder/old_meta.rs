@@ -1,4 +1,5 @@
-//! The converter of the keys of `meta` that became fields: a part's
+//! The converter of the keys of `meta` that became fields: a clip's
+//! `meta.takes` becomes `Clip::takes` (`model/takes.rs`), a part's
 //! `meta.kind` becomes `Part::kind`, its `meta.group` becomes
 //! `Part::parent`, a note's `meta.lyric` becomes `Note::lyric`, and the
 //! `meta.markers` of the song and of each nest become its marks, regions
@@ -26,12 +27,20 @@ pub(crate) fn clip_lyric(extra: &Map<String, Value>) -> Option<String> {
     extra.get("lyric").and_then(Value::as_str).map(str::to_owned)
 }
 
-/// Move the old keys of `meta` of each part and note of `project` into
-/// their fields. A field that has a value keeps it, and the old key goes.
-pub(crate) fn convert(project: &mut Project) {
+/// Move the old keys of `meta` of each part, clip and note of `project`
+/// into their fields. A field that has a value keeps it, and the old key
+/// goes. Gives a line for each set of takes in a clip's meta that it
+/// leaves out.
+pub(crate) fn convert(project: &mut Project) -> Vec<String> {
+    let mut problems = Vec::new();
     for part in project.parts.iter_mut().chain(std::iter::once(&mut project.master)) {
         if needs_part(part) {
             convert_part(Arc::make_mut(part));
+        }
+        if part.clips.iter().any(|c| c.meta.contains_key("takes")) {
+            for clip in Arc::make_mut(part).clips.iter_mut().filter(|c| c.meta.contains_key("takes")) {
+                crate::model::takes::from_meta(Arc::make_mut(clip), &mut problems);
+            }
         }
     }
     convert_markers(&mut project.meta, &mut project.markings);
@@ -41,6 +50,7 @@ pub(crate) fn convert(project: &mut Project) {
             convert_markers(&mut nest.meta, &mut nest.markings);
         }
     }
+    problems
 }
 
 /// Move each entry of the list `meta.markers` into `markings`, after what

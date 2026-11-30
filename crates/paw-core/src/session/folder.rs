@@ -380,8 +380,25 @@ impl Writer<'_> {
     }
 
     /// A clip as its list in a file holds it, its own files written in
-    /// `files`.
+    /// `files`, with the notes of each of its other MIDI takes in a clip
+    /// file of its own there (`<clip> take <n>.midi2`), which the entry of
+    /// the take names as its `content.file`.
     fn clip(&mut self, clip: &Clip, files: &Path, taken: &mut BTreeSet<String>) -> Result<Value> {
+        let mut entry = self.clip_content(clip, files, taken)?;
+        let Some(takes) = clip.takes.as_deref() else { return Ok(entry) };
+        let stem = file_name(if clip.name.is_empty() { "clip" } else { &clip.name });
+        for (i, take) in takes.list.iter().enumerate() {
+            let Some(ClipContent::Midi { notes, controls }) = &take.content else { continue };
+            let bytes = clipfile::encode(notes.iter(), controls, clip.length)
+                .with_context(|| format!("writing take {} of clip {}", i + 1, clip.id))?;
+            let path = self.clip_file(files, taken, &stem, &format!(" take {}", i + 1), "midi2", bytes);
+            entry["takes"]["list"][i]["content"] = json!({ "kind": "midi", "file": path });
+        }
+        Ok(entry)
+    }
+
+    /// A clip as its list in a file holds it, but for its takes.
+    fn clip_content(&mut self, clip: &Clip, files: &Path, taken: &mut BTreeSet<String>) -> Result<Value> {
         let ClipContent::Midi { notes, controls } = &clip.content else {
             if let ClipContent::Custom(_) = &clip.content {
                 return self.custom_clip(clip, files, taken);
@@ -1460,6 +1477,21 @@ fn take_clip_file(
         files.push((id, home.resolve(Path::new(file), dir)));
     }
     *content = json!({ "kind": "midi", "notes": [] });
+    read_take_files(fs, home, clip, dir)
+}
+
+/// Put the notes of each MIDI take of a clip's entry back into it, from the
+/// clip file that the take names as its `content.file`.
+fn read_take_files(fs: &dyn ProjectFiles, home: &Home, clip: &mut Value, dir: &Path) -> Result<()> {
+    let list = clip.get_mut("takes").and_then(|t| t.get_mut("list")).and_then(Value::as_array_mut);
+    for take in list.into_iter().flatten() {
+        let Some(content) = take.get_mut("content") else { continue };
+        let Some(file) = content.get("file").and_then(Value::as_str) else { continue };
+        let path = home.resolve(Path::new(file), dir);
+        let bytes = fs.read(&path).with_context(|| format!("reading {}", path.display()))?;
+        let read = clipfile::decode(&bytes).with_context(|| format!("reading {}", path.display()))?;
+        *content = serde_json::to_value(ClipContent::Midi { notes: Notes::from(read.notes), controls: read.controls })?;
+    }
     Ok(())
 }
 
@@ -1556,7 +1588,7 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
     for part in project.all_parts() {
         part.check_lanes().with_context(|| format!("reading {}", dir.display()))?;
     }
-    old_meta::convert(&mut project);
+    problems.extend(old_meta::convert(&mut project));
     problems.extend(project.take_route_problems());
     bring_outside_racks(fs, &mut project, &mut problems);
     nests::adopt_references(fs, home, dir, &mut project, references, &mut problems, depth)?;

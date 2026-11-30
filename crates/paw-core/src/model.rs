@@ -41,6 +41,7 @@ pub mod modifiers;
 pub(crate) mod nest;
 mod notes;
 mod record;
+pub(crate) mod takes;
 pub(crate) use record::lost_at_load;
 pub mod owner;
 pub mod racks;
@@ -61,7 +62,7 @@ pub(crate) use lanes::ClipLane;
 pub(crate) use walk::{IdField, IdKind};
 pub(crate) use links::Links;
 pub(crate) use marks::{KeyChange, Mark, Markings, Region};
-pub(crate) use notes::Notes;
+pub(crate) use notes::{Notes, owners};
 pub(crate) use modifiers::{Modifier, Stack};
 pub(crate) use racks::RackDef;
 
@@ -675,6 +676,10 @@ pub struct Clip {
     /// lane. A cue keeps the take of the clip that it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub take: Option<TakeId>,
+    /// The other versions of what the clip plays, and which of them plays
+    /// (`model/takes.rs`). `None` for a clip with one take.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takes: Option<Arc<takes::ClipTakes>>,
 }
 
 /// What an audio clip keeps when the tempo changes. Either way it keeps its
@@ -736,6 +741,7 @@ impl Clip {
             link: None,
             stack: Stack::default(),
             take: None,
+            takes: None,
         }
     }
 
@@ -1880,6 +1886,11 @@ impl Project {
         for t in self.all_parts() {
             check_part(t, &parts, &routes, self.master.id)?;
             t.check_lanes()?;
+            for clip in t.clips.iter().chain(&t.cues) {
+                if let Some(takes) = &clip.takes {
+                    anyhow::Context::with_context(takes.check(clip.content.kind()), || format!("the takes of clip {}", clip.name))?;
+                }
+            }
         }
         self.check_routing_loops(&parts)?;
         self.check_links()?;
