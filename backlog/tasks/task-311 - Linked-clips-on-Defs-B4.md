@@ -4,7 +4,7 @@ title: Linked clips on Defs (B4)
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T11:36:00Z'
+updated_date: '2026-11-30T11:41:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -56,4 +56,6 @@ This ticket has a title and a description only. The product owner adds the accep
 2026-11-30: the first builder stopped by accident after two commits; a new builder finishes it on the same branch.
 
 2026-11-30 report: linked clips are instances of a NotesDef in Defs; files in linked/notes/; an old folder opens and :w moves the file; golden folder updated (a linked clip and a transposed instance); render gate identical; no ADR needed (ADR 0031, 0032). Opus review runs.
+
+2026-11-30 review: send back. part_import_folder fails on a part folder with a linked clip (the link names are taken out only on open). Soft: a test of where an old link file goes, the settle rule, ids not saved, two plain comments. Queued for the next free builder slot.
 <!-- SECTION:NOTES:END -->
