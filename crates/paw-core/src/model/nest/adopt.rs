@@ -278,7 +278,7 @@ mod tests {
         p.validate().expect("a valid song");
         let amp = p.part(55).expect("Amp is the folder's 4 from the nest's id on");
         let chain = amp.chain().expect("its chain");
-        let (_, of) = chain.root.linked_racks()[0];
+        let of = chain.root.linked()[0].1.of;
         let def = p.rack(of).expect("the definition the chain links");
         assert_eq!(p.racks.iter().count(), 1, "one definition");
         assert_eq!(def.name, "Glue");
@@ -296,8 +296,7 @@ mod tests {
         let linked: BTreeSet<u64> = p
             .all_parts()
             .filter_map(|t| t.chain())
-            .flat_map(|c| c.root.linked_racks())
-            .map(|(_, of)| of.get())
+            .flat_map(|c| c.root.linked().into_iter().map(|(_, link)| link.of.get()))
             .collect();
         let defined: BTreeSet<u64> = p.racks.iter().map(|r| r.id.get()).collect();
         assert_eq!(defined.len(), 2, "two definitions");

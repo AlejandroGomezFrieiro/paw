@@ -213,7 +213,7 @@ impl Planner<'_, '_> {
 
     fn split(&mut self, node: &TextNode) -> Result<Split> {
         let line = node.trivia.span.line;
-        let kind: SplitKind = if node.kind == RACK { BuiltinSplit::Chain.kind() } else { node.kind.parse()? };
+        let kind: SplitKind = if node.kind == RACK { BuiltinSplit::CHAIN.kind() } else { node.kind.parse()? };
         if self.inputs.kinds.get(&kind).is_none() {
             bail!("line {line}: no kind of split is called `{}`", node.kind);
         }

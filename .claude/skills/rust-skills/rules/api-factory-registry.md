@@ -88,7 +88,7 @@ impl Registry {
 
 ## In paw
 
-- The registries are values that the session owns: `Registry` in `crates/paw-engine/src/device.rs`, the `ModRegistry` and `SplitRegistry` traits in paw-core, and `Kinds<F, S>` in `crates/paw-types/src/kinds.rs`. A new kind family uses `Kinds` or the same shape. It does not get a new global.
+- The registries are values that the session owns: `Registry` in `crates/paw-engine/src/device.rs`, the `ModRegistry` trait in paw-core, and `Kinds<F, S>` (the split kinds read the table of `crates/paw-types/src/chain/kinds.rs`) in `crates/paw-types/src/kinds.rs`. A new kind family uses `Kinds` or the same shape. It does not get a new global.
 - A factory lives on the main thread. It makes the device there, and the device then goes to the audio thread in a message. No factory runs on the audio thread, because `create` allocates.
 - An unknown kind is an error with the name in its message (`no device kind `x``), not a panic and not a silent `None`. A saved project with a kind that is not loaded still opens (ADR "Lanes are the truth"): the caller keeps the saved data and marks the device absent.
 - Unregister removes the factory only. The things that it made go on until their owner drops them.
