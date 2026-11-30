@@ -4,7 +4,7 @@ title: 'MX-4: arm, input, monitor and mute on lanes'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:08:00Z'
-updated_date: '2026-11-30T11:16:00Z'
+updated_date: '2026-11-30T11:18:00Z'
 labels:
   - agent:builder
   - mix
@@ -57,4 +57,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "Arm
 2026-11-30: the builder stopped by accident mid send-back; a new builder finishes the review fixes on the same branch.
 
 2026-11-30 send-back done: the arm message names the lane a part does not play, R warns for a MIDI lane that records nothing, arms are checked on read (folder and project_replace), on_lane has a test, plus the soft items. Full suite passed. A short opus re-review checks the fixes, the lane-solo state outside undo, and the lane_rows test run.
+
+2026-11-30 re-review: send back. The lane solo keeps a flag outside the project, so s s u s (or a save and reopen) drops the part's own solo. Fix: keep it in the project in the same undo step. Plus a doc line and ADR 0081 text. Queued for the next free agent slot, first in line.
 <!-- SECTION:NOTES:END -->
