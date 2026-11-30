@@ -11,7 +11,6 @@ extensions/plugstate/lua/plugstate/soundshed.tl 1 a model of Soundshed in its ow
 extensions/plugstate/lua/plugstate/tone3000_api.tl 4 a model that TONE3000 sends, in the cache
 extensions/plugstate/lua/plugstate/tone3000_auth.tl 2 the sign-in of TONE3000, in the state folder
 extensions/projdiff/lua/projdiff/init.lua 2 a temporary copy of a merged project file, in the temporary folder
-extensions/templates/lua/templates/init.lua 2 the templates of the user, in the data folder
 extensions/tutor/lua/tutor/store.lua 2 the progress of the tutor, in the state folder
 extensions/tutor/make-docs.lua 1 a tool of the developers that writes the pages of the course
 extensions/utau/lua/utau/engine.lua 2 the log of the engine, in its own temporary folder

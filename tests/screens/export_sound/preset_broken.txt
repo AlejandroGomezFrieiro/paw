@@ -2,7 +2,7 @@
    │█in ─────── 0.0 │▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
  ╭─ Export presets ───────────────────────────────────────────────────────────╮
  │ preset   from      words                                                   │
- │ bad      user      BROKEN: the preset export/bad.json is not JSON: key     │
+ │ bad      user      BROKEN: the template export/bad.json is not JSON: key   │
  │   must be a string at line 1 column 3                                      │
  │ nothing  user      BROKEN: export/nothing.json is not a preset: it holds   │
  │   the words of `:export` under "data"                                      │

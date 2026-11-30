@@ -1,6 +1,6 @@
 local store = require("paw.store")
 
---- The chain templates that paw gives (kind `chain` of the template
+--- The rack templates that paw gives (kind `rack` of the template
 --- store): chains of built-in devices only, each with a `checks` block
 --- that `paw chain test` measures. The suite runs the checks of each one.
 local record Templates
@@ -56,7 +56,7 @@ checks
 --- Put each template into the bundled layer of the store.
 function Templates.provide()
   for _, t in ipairs(Templates.list) do
-    store.provide("chain", t.file, t.text)
+    store.provide("rack", t.file, t.text)
   end
 end
 

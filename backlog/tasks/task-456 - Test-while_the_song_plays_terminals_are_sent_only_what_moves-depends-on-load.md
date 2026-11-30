@@ -1,16 +1,16 @@
 ---
 id: TASK-456
 title: 'Test: while_the_song_plays_terminals_are_sent_only_what_moves depends on load'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T19:21:00Z'
-updated_date: '2026-11-29T20:24:00Z'
+updated_date: '2026-11-30T13:59:00Z'
 labels:
   - bug
   - tests
   - agent:builder
 dependencies: []
-priority: medium
+priority: high
 ordinal: 720000
 ---
 
@@ -42,4 +42,8 @@ crates/paw-tui/tests/remote.rs, the test while_the_song_plays_terminals_are_sent
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-29: a second load-dependent Rust test, paw-engine threads::only_a_group_with_enough_work_is_shared_between_threads: it failed in a nextest run under load during MX-2 and passed alone 3 times of 3. Fix both in this ticket.
+
+2026-11-30: fails 1 run in 2 on main alone (few whole frames: full 11, live 216). No longer only under load.
+
+2026-11-30: a builder takes it on branch task-456-remote-frames-flake (find the cause first).
 <!-- SECTION:NOTES:END -->
