@@ -18,7 +18,7 @@ render the song to a WAV file and an MP3 file, and listen to the file.
 ## Set the levels and the pan
 
 1. Press `<Space>mm` (the space bar, then m two times).
-   - The mixer opens at the bottom, with one strip for each part. The
+   - The mixer opens at the bottom, with one column for each part. The
      cursor is on the fader of Drums.
 2. Press `V` and `$`, then `6-`. Press `<Esc>`.
    - `V` selects strips, and `$` goes to the last strip. `6-` lowers each
