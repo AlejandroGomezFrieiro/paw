@@ -176,6 +176,7 @@ paw.lane_arm = require("paw.lane_arm")
 paw.stretch = require("paw.stretch")
 paw.harmony = require("paw.harmony")
 paw.chords = require("paw.chords")
+paw.editor = require("paw.editor")
 paw.snippet = require("paw.snippet")
 -- The window's menus, shown by it and built here (paw/window_menus.tl).
 require("paw.window_menus")
@@ -251,7 +252,8 @@ function K.startup()
   for _, name in ipairs({ "arrange_mouse", "pianoroll_mouse", "panels_mouse" }) do
     require("paw.views." .. name)
   end
-  paw.editor = require("paw.editor")
+  paw.editor.lanes = require("paw.editor.lanes")
+  require("paw.editor.command")
   require("paw.views.pianoroll_lanes")
   require("paw.views.pianoroll_note")
   require("paw.views.pianoroll_takes")

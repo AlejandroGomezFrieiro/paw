@@ -29,19 +29,29 @@ local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local EPS = 1e-6
 local INFO = 26
 
+local per_window = { scroll = true, hscroll = true, heads = true, measures = true, buttons = true }
 -- bar_h is the toolbar's height: it grows a row for every row the buttons wrap to.
-local gui = {
+--- The state of the painted drawing. Its scroll and hit places are each
+--- window's own: they live in the view's `window_state` as `gui_<field>`.
+local gui = setmetatable({
   bar_h = 44,
-  scroll = 0,
-  hscroll = 0,
   drag = nil,
   hits = paw.canvas.hit_list(),
-  buttons = {},
-  heads = {},
   accidental = nil,
   rest = false,
-  measures = {},
-}
+}, {
+  __index = function(_, k)
+    if per_window[k] then return view["gui_" .. k] end
+  end,
+  __newindex = function(t, k, v)
+    if per_window[k] then
+      view["gui_" .. k] = v
+    else
+      rawset(t, k, v)
+    end
+  end,
+})
+view.gui_scroll, view.gui_hscroll, view.gui_heads, view.gui_measures, view.gui_buttons = 0, 0, {}, {}, {}
 view.gui = gui
 view.space = nil -- the staff space chosen by zooming, in px; nil: by the size of a cell
 view.galley = false -- one endless system, scrolled sideways

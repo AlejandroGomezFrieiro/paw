@@ -718,12 +718,12 @@ local record contracts
     scene_key: function(self: View): string
     scene_roles: {string}
     titled: boolean
-    --- The state of each window, by the names of its fields.
+    --- The state of each window, by the names of its fields: each window
+    --- has its own table of them (an instance). The view's table reads and
+    --- writes them in the bound window, so `rawget`, `pairs` and `next` on
+    --- it do not see them.
     window_state: {string}
     window_fresh: {string}
-    --- Each window has its own table of `window_state` (an instance), not
-    --- the fields swapped into the view's table.
-    window_instances: boolean
     open_target: function(self: View, target: string): boolean, string
     window_target: function(self: View): string | integer
     share: Share
@@ -2767,6 +2767,168 @@ local record contracts
     loaded_by: string
     --- True for one that the program was built with (`paw.ext.load_packaged`).
     packaged: boolean
+  end
+
+  --- Where an editor shows its subject: a view of paw, the layout of an
+  --- independent tool in a view of paw, or an outside program in its own
+  --- window.
+  enum EditorPlacement
+    "view"
+    "tool"
+    "program"
+  end
+
+  --- What an editor edits: one clip, or lanes of parts over a span of time.
+  enum EditorSubjectKind
+    "clip"
+    "lanes"
+  end
+
+  --- The program of a tool or outside editor: its name, its command
+  --- (`{file}`, `{socket}` and `{dir}` are filled in), how to find its
+  --- version, the line that `K` gives when it is missing, and whether it
+  --- uses the network.
+  record ProgramSpec
+    name: string
+    argv: {string}
+    version: {string} | function(): string
+    install: string
+    network: boolean
+  end
+
+  --- The cursor of an editor: a tick of the song and a pitch.
+  record EditorCursor
+    tick: integer
+    pitch: integer
+  end
+
+  --- What the focused editor edits (`paw.editor.current`): the editor,
+  --- the part that owns the clip (`owner`), the lane (nil until parts have
+  --- lanes), the clip, the take that it plays, the cursor and the
+  --- selection.
+  record EditorSubject
+    editor: string
+    owner: integer
+    lane: integer
+    clip: integer
+    take: integer
+    cursor: EditorCursor
+    selection: Region
+  end
+
+  --- What `paw.editor.define(name, spec)` takes.
+  interface EditorSpec
+    kinds: {string}
+    subject: EditorSubjectKind
+    placement: EditorPlacement
+    title: string
+    default: boolean
+    view: string
+    open: function(subject: EditorSubject, win: Window)
+    program: ProgramSpec
+    exchange: string
+    live: integer
+    returns: string
+  end
+
+  --- An editor of the registry: its spec and its name.
+  record Editor is EditorSpec
+    name: string
+  end
+
+  --- An editable clip of a note editor: its id, a handle whose pitches
+  --- are those that the clip plays, where it starts in the editor's beats
+  --- (`offset`) and in the song's, its length, part and name, and why the
+  --- editor shows it and does not edit it (`locked`, nil for a clip that
+  --- it edits).
+  interface NotePortion
+    id: integer
+    clip: objects.Clip
+    offset: number
+    start: number
+    length: number
+    part: integer
+    name: string
+    locked: string
+  end
+
+  --- What a layer of a note editor gets (`paw.editor.layer`). `roll` and
+  --- `ruler` are cell buffers, `plane` the notes as a plane of beats along
+  --- and pitches up (see `buf:plane`), `clip` the active clip and `data`
+  --- its fields, `portions` every clip edited, `x(beat)` a column,
+  --- `row(pitch)` its first row (nil when off screen or folded),
+  --- `rank(pitch)` its place on the plane's axis of pitch, `from` and `to`
+  --- the beats that show, `top` and `low` the highest and lowest pitch
+  --- that show, `rows` the rows shown, `per` the lines of a row, and the
+  --- note under the cursor (`under_place` in `under_portion`). Beats count
+  --- from the start of the active clip.
+  interface NoteLayer
+    roll: Buf
+    ruler: Buf
+    plane: Plane
+    clip: objects.Clip
+    data: types.Clip
+    portions: {NotePortion}
+    scroll: number
+    from: number
+    to: number
+    top: integer
+    low: integer
+    rows: integer
+    per: integer
+    zoom: number
+    axis: axis.Axis
+    width: integer
+    focused: boolean
+    under_place: integer
+    under_portion: NotePortion
+    x: function(beat: number): integer
+    row: function(pitch: integer): integer
+    rank: function(pitch: integer): number
+  end
+
+  --- A switch that a module adds to the row of tools of a note editor
+  --- (`tool`): its label, whether it is on, what the pointer over it says,
+  --- and the name of the `paw.frontend.act` function that a click calls
+  --- with the clip.
+  record NoteTool
+    label: string
+    on: boolean
+    act: string
+    tip: string
+  end
+
+  --- A chip of a layer that does something: a click calls
+  --- `paw.frontend.act[act](clip, arg)`, and `tip` is what the pointer
+  --- over it says.
+  record ActHit is HitAction
+    act: string
+    arg: integer
+    tip: string
+  end
+
+  --- The view of a note editor (an editor of placement `view` for MIDI
+  --- clips): its clip and cursor in the window that drew or acted last.
+  --- The modules that serve every note editor (ranges, the language
+  --- servers, snippets, diagnostics, the quickfix list, locators,
+  --- completion) read and move it through this interface. `beat()` and
+  --- the beat of `set` count from the start of the clip. `portions()`
+  --- gives the clips edited together, the active one first: without it,
+  --- the editor edits its clip alone. `key_scope(name, order, active)`
+  --- gives the keys of the scope `name` while `active()` is true, and
+  --- `tool(name, fn)` adds a switch to its row of tools. Both are
+  --- optional.
+  interface NoteEditor is View
+    clip_id: integer
+    pitch: integer
+    tick: integer
+    clip: function(self: NoteEditor): objects.Clip
+    beat: function(self: NoteEditor): number
+    set: function(self: NoteEditor, pitch: integer, beat: number)
+    edit: function(self: NoteEditor, clip: objects.Clip)
+    portions: function(self: NoteEditor): {NotePortion}
+    key_scope: function(self: NoteEditor, name: string, order: number, active: function(): boolean)
+    tool: function(self: NoteEditor, name: string, fn: function(): NoteTool)
   end
 end
 

@@ -38,7 +38,7 @@ local type objects = require("paw.objects")
 local type DiagnosticModule = require("paw.diagnostic")
 local type LanesModule = require("paw.lanes")
 local type CursorModule = require("paw.cursor")
-local type Roll = require("paw.views.pianoroll")
+local editor = require("paw.editor")
 local type NestModule = require("paw.nest")
 local type ScopeModule = require("paw.scope")
 
@@ -674,7 +674,8 @@ end
 
 --- Put the cursor on the address of an entry, in the view that shows it
 --- best, and focus that view. A thing inside a subproject goes inside
---- that subproject first. A note goes to the piano roll, and a device
+--- that subproject first. A note goes to the focused note editor, else
+--- the default editor of MIDI clips (`paw.editor`), and a device
 --- or a parameter to the device panel. A clip, a part, a lane or a range
 --- of time goes to the arrange view. Returns true if there was a place to go.
 function M.go(e: Located): boolean
@@ -718,10 +719,25 @@ function M.go(e: Located): boolean
       return true
     end
   end
-  for _, name in ipairs({"pianoroll", "inspector", "arrange", "mixer"}) do
+  local names: {string} = {}
+  if editor.focused() then
+    names[#names + 1] = paw.ui.focused
+  end
+  local note = editor.default("midi")
+  if note and note.placement == "view" then
+    names[#names + 1] = note.view
+  end
+  for _, name in ipairs({"inspector", "arrange", "mixer"}) do
+    names[#names + 1] = name
+  end
+  for _, name in ipairs(names) do
     local locator = paw.ui.locators[name]
     if locator and locator.place(loc, true) then
-      paw.ui.go(loc)
+      if name == paw.ui.focused then
+        locator.go(loc)
+      else
+        paw.ui.go(loc)
+      end
       return true
     end
   end
@@ -1571,12 +1587,13 @@ both(
   {label = "Fix the entries"}
 )
 
--- What the window shows: the piano roll its clip, the mixer and the device
--- panel the cursor's part, the arrange view everything.
+--- What the window shows: a note editor its clip, the mixer and the
+--- device panel the cursor's part, the arrange view everything.
 local function shown_target(): DiagnosticModule.Target
   local view = paw.ui.focused
-  if view == "pianoroll" then
-    return (paw.ui.views:get("pianoroll") as Roll.PianoRoll).clip_id
+  local note = editor.focused()
+  if note then
+    return note.clip_id
   end
   if view == "mixer" or view == "devices" or view == "inspector" then
     local id = paw.cursor.part_id()

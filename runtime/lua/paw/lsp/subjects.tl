@@ -31,12 +31,8 @@ local type CursorModule = require("paw.cursor")
 local type SeatsModule = require("paw.seats")
 local type MarksModule = require("paw.marks")
 local type RegionsModule = require("paw.regions")
-local type RollClipsModule = require("paw.roll_clips")
-local type Roll = require("paw.views.pianoroll")
-
---- The piano roll's view (paw/views/pianoroll.tl), and the clips that it
---- edits with the active one (paw/roll_clips.tl).
-local type PianoRoll = Roll.PianoRoll
+local editor = require("paw.editor")
+local type contracts = require("paw.contracts")
 
 local record Paw is partial.Paw
   ui: UiModule
@@ -46,7 +42,6 @@ local record Paw is partial.Paw
   seats: SeatsModule
   marks: MarksModule
   regions: RegionsModule
-  roll_clips: RollClipsModule
 end
 local paw = (_G as {string: Paw}).paw
 local opt = options.opt
@@ -285,9 +280,9 @@ local function each_seat(look: function())
   end
 end
 
--- The clips open in a piano roll, the active one and every other it edits
--- with it (paw.roll_clips): each seat (each person's terminal or window)
--- has its own, and the servers are shared, so they get all of them.
+--- The clips open in a note editor, the active one and every other it
+--- edits with it: each seat (each person's terminal or window) has its
+--- own, and the servers are shared, so they get all of them.
 local function open_clips(): {integer}
   local open: {integer: boolean} = {}
   local out: {integer} = {}
@@ -299,10 +294,13 @@ local function open_clips(): {integer}
   end
   each_seat(
     function()
-      local view = paw.ui.views:get("pianoroll") as PianoRoll
-      add(view and view.clip_id)
-      for _, id in ipairs(paw.roll_clips and paw.roll_clips.ids() or {}) do
-        add(id)
+      for _, e in ipairs(editor.list("midi")) do
+        local view = e.placement == "view" and paw.ui.views:get(e.view) as contracts.NoteEditor
+        if view and view.clip_id then
+          for _, id in ipairs(editor.clips(view)) do
+            add(id)
+          end
+        end
       end
     end
   )

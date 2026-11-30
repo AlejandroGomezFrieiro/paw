@@ -2811,8 +2811,9 @@ function paw.diagnostic.severity_of(value) end
 ---@param d any
 function paw.diagnostic.show(d) end
 
---- The status line's piece: `E1 W2` for the clip in the piano roll, or the
---- whole project when none is open. Nil when there is nothing to say.
+--- The status line's piece: `E1 W2` for the clip of the note editor that
+--- shows (`paw.editor.shown`), or the whole project when none is open.
+--- Nil when there is nothing to say.
 function paw.diagnostic.status() end
 
 --- Where a diagnostic is about, in a few words: `Lead › Synth · cutoff`,
@@ -3152,6 +3153,91 @@ function paw.draw.waveform(peaks, rows, halves) end
 ---@param moves any
 ---@param whole any
 function paw.edit.move_places(notes, moves, whole) end
+
+--- The clips that a note editor edits, the active one first.
+---@param v any
+function paw.editor.clips(v) end
+
+--- The subject of the focused editor: `{ editor, owner, lane, clip,
+--- take, cursor, selection }`. With `kind`, only an editor of that kind
+--- of clip. Nil when no editor has the keys, or it shows no clip.
+---@param kind any
+function paw.editor.current(kind) end
+
+--- The default editor of a kind of clip: the one that `paw.opt.editors`
+--- names for it, else the one defined with `default`, else the first by
+--- name. Nil when the kind has none.
+---@param kind any
+function paw.editor.default(kind) end
+
+--- Define an editor of clips, or define it again (the same extension).
+---   paw.editor.define("pianoroll", { kinds = { "midi" }, placement = "view", view = "pianoroll", default = true })
+--- `kinds` are the kinds of clip that it edits, `subject` is `"clip"`
+--- (the default) or `"lanes"`, `placement` is `"view"`, `"tool"` or
+--- `"program"`, `title` is its name in the picker of `:editor`, and
+--- `default = true` makes it the default editor of its kinds. A view
+--- editor names its `view` and may give `open(subject, win)`. A tool or
+--- program editor gives `program` (`name`, `argv`, `version`, `install`,
+--- `network`). A program editor also gives `exchange` and `returns =
+--- "take"`, and a tool editor `live = 1`. An unknown field, a field of
+--- the wrong type, a name that another extension took and a second
+--- default of a kind are errors that name the field or the editors.
+---@param name any
+---@param spec any
+function paw.editor.define(name, spec) end
+
+--- The view of the focused editor when it is a note editor of placement
+--- view, or nil.
+function paw.editor.focused() end
+
+--- The editor `name`, or nil.
+---@param name any
+function paw.editor.get(name) end
+
+--- Draw `paint(layer)` as a layer of every note editor, replacing one of
+--- the same name (nil removes it), from back to front by `order`.
+--- `contracts.NoteLayer` tells what `layer` holds. A failing layer is
+--- skipped and logged.
+---@param name any
+---@param order any
+---@param paint any
+function paw.editor.layer(name, order, paint) end
+
+--- The layers of the note editors, from back to front.
+function paw.editor.layer_list() end
+
+--- The editors of a kind of clip, sorted by name.
+---@param kind any
+function paw.editor.list(kind) end
+
+--- The editor whose view is `name` (an editor of placement view), or nil.
+---@param name any
+function paw.editor.of_view(name) end
+
+--- Open `clip` in the editor `name`, or in the default editor of its kind
+--- (`paw.opt.editors`): the view of the editor in the window, then its
+--- `open`, else `view:edit(clip)`. Gives false and the reason when it
+--- cannot: no editor, an editor of another kind, or one of placement
+--- tool or program.
+---@param clip any
+---@param name any
+function paw.editor.open(clip, name) end
+
+--- Draw each layer of the note editors with `layer`.
+---@param layer any
+function paw.editor.paint_layers(layer) end
+
+--- The view of the note editor of `kind` (`"midi"` when not given) that
+--- shows on the screen: the focused editor, else the default editor when
+--- a window shows it. Nil when none shows.
+---@param kind any
+function paw.editor.shown(kind) end
+
+--- The view of the note editor that the modules serve: the focused
+--- editor of `kind` (`"midi"` when not given), else the default editor of
+--- the kind when it is a view. Nil when neither is.
+---@param kind any
+function paw.editor.view(kind) end
 
 --- Add `lane` at the end of the set, or find it there. Gives its place
 --- and whether it was new.
@@ -5904,9 +5990,9 @@ function paw.layout.as_tabs(spec) end
 --- opened in it. Returns false when nothing changes.
 function paw.layout.back() end
 
---- Put the state of `win` in the table of its view, and keep the state of
---- the window before. A window new to the view starts from that state
---- (`fresh`). Nothing happens for a view with one state.
+--- Make `win` the window whose state its view's table reads and writes.
+--- A window new to the view starts from the state of the window before
+--- (`instance_of`). Nothing happens for a view with one state.
 ---@param win any
 function paw.layout.bind(win) end
 
@@ -6073,8 +6159,9 @@ function paw.layout.instance_of(win) end
 
 --- Give a view an instance for each window. `def` is the view's table and
 --- `keys` the fields of each window (`fresh`: the ones a split starts
---- without). The fields leave `def` for the home state. Returns the proxy
---- that `paw.ui.views` holds.
+--- without). The fields leave `def` for the home state, and `def` reads
+--- and writes them in the instance of the bound window from then on. A
+--- view loaded again gives its table again: it keeps its state.
 ---@param name any
 ---@param def any
 ---@param keys any
@@ -6140,8 +6227,7 @@ function paw.layout.only(win) end
 ---@param target any
 function paw.layout.parent_of(node, target) end
 
---- True if a view keeps a state for each window: by fields that `bind`
---- swaps (`window_keep`), or by instances (`instances`).
+--- True if a view keeps a state for each window (`window_state`).
 ---@param name any
 function paw.layout.per_window(name) end
 
@@ -6331,27 +6417,6 @@ function paw.layout.to_tab() end
 --- The view a name or a short name (`roll`) stands for, or nil.
 ---@param name any
 function paw.layout.view_named(name) end
-
---- Keep fields of a view's table for each window: `keys` names them,
---- `fresh` the ones a new window starts without (caches, what drawing
---- measures). A new window starts with the others as they are.
----@param name any
----@param tbl any
----@param keys any
----@param fresh any
----@param key any
-function paw.layout.window_fields(name, tbl, keys, fresh, key) end
-
---- Keep some state of a view for each window. `get()` gives it (one
---- value), `set(value)` puts it back, `fresh(value)` gives what a new
---- window starts with from the value of the window it is split from.
---- `key` names it: the same key again (a module loaded again) replaces it.
----@param name any
----@param get any
----@param set any
----@param fresh any
----@param key any
-function paw.layout.window_keep(name, get, set, fresh, key) end
 
 --- The windows of a tree in order, the hidden ones too with `all`. A window
 --- made by code that only gave it a view gets what a window has.
@@ -8356,7 +8421,8 @@ function paw.qf.from_diagnostics(target, filter) end
 
 --- Put the cursor on the address of an entry, in the view that shows it
 --- best, and focus that view. A thing inside a subproject goes inside
---- that subproject first. A note goes to the piano roll, and a device
+--- that subproject first. A note goes to the focused note editor, else
+--- the default editor of MIDI clips (`paw.editor`), and a device
 --- or a parameter to the device panel. A clip, a part, a lane or a range
 --- of time goes to the arrange view. Returns true if there was a place to go.
 ---@param e any
@@ -11174,12 +11240,12 @@ function paw.ui.input(opts, on_submit) end
 
 --- The state of a view in its window with the keyboard, else in the
 --- window that had it last, else in any window of the view. With no window,
---- the view itself (its proxy). Nil for a view without `window_instances`.
+--- the view itself. Nil for a view without `window_state`.
 ---@param name any
 function paw.ui.instance(name) end
 
---- The state of a view for one window (a view with `window_instances`):
---- a table with the fields of `window_state` that takes the rest from the
+--- The state of a view for one window (a view with `window_state`): a
+--- table with the fields of `window_state` that takes the rest from the
 --- view. Nil for another view.
 ---@param win any
 function paw.ui.instance_of(win) end
@@ -11417,19 +11483,17 @@ function paw.ui.transport() end
 --- 
 --- `window_state` names the fields of the view's table that are each
 --- window's own (the cursor, the scroll, the open clip). Then any number of
---- windows show the view, and the table holds the state of the window that
---- draws or acts (`paw.layout.bind`). `window_fresh` names the fields a
---- new window starts without, such as caches. Without `window_state`, the
---- view shows in one window at a time. `open_target(self, target)` opens
---- a thing by name in the window (`:e roll://7`), and `window_target(self)`
---- gives that name back for a saved layout. `share` says what part of the
---- room the view keeps where windows share it: `{ column, least, most }`.
---- 
---- With `window_instances`, each window has its own table of the
---- `window_state` fields, which takes the rest from the view
---- (`paw.ui.instance_of`), and the view draws with that table as `self`.
---- The view that `paw.ui.view` returns then reads and writes those fields
---- in the window that drew or acted last.
+--- windows show the view, and each window has its own table of these
+--- fields, an instance, which takes the rest from the view
+--- (`paw.ui.instance_of`). The view draws with that table as `self`. The
+--- view's table reads and writes the fields in the window that drew or
+--- acted last (`paw.layout.bind`): do not read it with `rawget`, `pairs`
+--- or `next`. `window_fresh` names the fields a new window starts
+--- without, such as caches. Without `window_state`, the view shows in one
+--- window at a time. `open_target(self, target)` opens a thing by name in
+--- the window (`:e roll://7`), and `window_target(self)` gives that name
+--- back for a saved layout. `share` says what part of the room the view
+--- keeps where windows share it: `{ column, least, most }`.
 ---@param name any
 ---@param def any
 function paw.ui.view(name, def) end

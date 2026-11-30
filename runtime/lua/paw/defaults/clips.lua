@@ -5,7 +5,6 @@ local command = paw.command
 local cursor = paw.cursor
 local timegrid = paw.timegrid
 local keymap, edit = paw.keymap, paw.edit
-local roll = paw.ui.views:get("pianoroll")
 local common = require("paw.defaults.common")
 local need_part, need_clip, plain_folder = common.need_part, common.need_clip, common.plain_folder
 
@@ -775,8 +774,9 @@ command("clip.insert", function()
   if clip and clip.kind ~= "midi" then return paw.notify("notes cannot be entered in an audio clip", "warn") end
   clip = clip or part:add_clip({ start = cursor.beat, length = paw.opt.clip_length })
   local at = cursor.beat - clip.start
-  roll:edit(clip)
-  roll:set(nil, math.floor(at / paw.timegrid.step("note") + 1e-9) * paw.timegrid.step("note"))
+  local ok, why = paw.editor.open(clip)
+  if not ok then return paw.notify(why, "warn") end
+  paw.editor.view("midi"):set(nil, math.floor(at / paw.timegrid.step("note") + 1e-9) * paw.timegrid.step("note"))
   keymap.set_mode("i")
 end, { desc = "Enter notes at the cursor from the keyboard, in a new clip if there is none" })
 command("clip.fade", function(ctx)
@@ -1004,7 +1004,8 @@ command("clip.edit", function()
   for _, opener in ipairs(paw.frontend.openers) do
     if opener(clip) then return end
   end
-  paw.ui.views:get("pianoroll"):edit(clip)
+  local ok, why = paw.editor.open(clip)
+  if not ok then paw.notify(why, "warn") end
 end, {
-  desc = "Open the clip in its editor: the piano roll, or one an extension has for it; a subproject's clip enters the subproject",
+  desc = "Open the clip in its default editor (`:editor`), or one an extension has for it; a subproject's clip enters the subproject",
 })

@@ -14,7 +14,10 @@ paw.seats.fields("eventlist", view, { "row", "column", "scroll" }, { row = 1, co
 local HEADINGS = { time = "Time", kind = "Kind", which = "Which", value = "Value", length = "Length" }
 local WIDTHS = { time = 11, kind = 11, which = 10, value = 11, length = 8 }
 
-function view:clip() return paw.ui.views:get("pianoroll"):clip() end
+function view:clip()
+  local note = paw.editor.view("midi")
+  return note and note:clip()
+end
 
 --- The rows of the clip open in the piano roll, with the cursor kept on one.
 function view:rows()

@@ -60,23 +60,9 @@ local interface Window
   edit: function(self: Window, clip: objects.Clip)
 end
 
---- An editable clip: its id, a handle whose pitches are those that the
---- clip plays (`Clip:shifted`), where it starts in the roll's beats
---- (`offset`) and in the song's, and its length, part and name. A
---- module that keeps more of a part has a record of its own that is one.
-local interface Portion
-  id: integer
-  clip: objects.Clip
-  offset: number
-  start: number
-  length: number
-  part: integer
-  name: string
-  --- Why the roll shows the clip and does not edit it: it plays a derived
-  --- take, which is kept and not edited. Nil for a clip that the roll edits.
-  --- `clip` then refuses each change with this text (`Clip:locked`).
-  locked: string
-end
+--- An editable clip (`contracts.NotePortion`). A module that keeps more
+--- of a part has a record of its own that is one.
+local type Portion = contracts.NotePortion
 
 --- A note of an editable clip in the roll's beats: the note, its clip's id
 --- (`clip`), its place among that clip's notes (`place`, for `edit_notes`)

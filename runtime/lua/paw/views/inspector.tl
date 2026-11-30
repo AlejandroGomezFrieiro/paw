@@ -150,12 +150,6 @@ local view: Inspector = {
   window_state = {"row", "scroll", "geometry", "row_node", "seen"},
   window_fresh = {"geometry"},
 }
-paw.seats.fields(
-  "inspector",
-  view as {string: util.Data},
-  {"row", "scroll", "geometry", "row_node", "seen"},
-  {row = 1, scroll = 0} as {string: util.Data}
-)
 -- A parameter that a lane moves is drawn bound to its live value: a
 -- window moves it as the song plays with no new scene.
 view.live_roles = {"param"}

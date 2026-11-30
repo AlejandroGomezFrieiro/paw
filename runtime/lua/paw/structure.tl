@@ -6,7 +6,6 @@
 --   [{  ]}    up to the group the part is in; to the group's last part
 --   [u  ]u    up to the group (as `[{`); down into the group: its first part
 --   ig  ag    the parts of the group the cursor is in; with the group part
---   ]]  [[    in the piano roll: the next or previous note of the same pitch
 --
 -- `:select` and `:query` run a query (docs/reference/queries.md).
 --
@@ -17,13 +16,8 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type QueryModule = require("paw.query")
 local type KeymapModule = require("paw.keymap")
-local type RollClipsModule = require("paw.roll_clips")
-local type Roll = require("paw.views.pianoroll")
 
 local type Context = command.Context
-
---- The piano roll, which its motions read (paw/views/pianoroll.tl).
-local type PianoRoll = Roll.PianoRoll
 
 --- A node that a query finds, and how `:select`, `:query` and `:lquery`
 --- run a query (`paw.query.select`).
@@ -240,39 +234,6 @@ local function group_object(with_head: boolean): function(): contracts.Region
   end
 end
 
--- Notes of the same pitch --------------------------------------------------------------
-
-local function to_same_note(dir: integer): function(contracts.KeyContext)
-  return function(ctx: contracts.KeyContext)
-    local roll = paw.ui.views:get("pianoroll") as PianoRoll
-    if not roll:clip() then
-      return
-    end
-    local pitch = roll.pitch
-    local beat = roll:beat()
-    local notes = roll:ordered()
-    local found: RollClipsModule.Note
-    for _ = 1, ctx.count or 1 do
-      local step: RollClipsModule.Note
-      for i = dir > 0 and 1 or #notes, dir > 0 and #notes or 1, dir do
-        local n = notes[i]
-        if n.pitch == pitch and (dir > 0 and n.start > beat + EPS or dir < 0 and n.start < beat - EPS) then
-          step = n
-          break
-        end
-      end
-      if not step then
-        break
-      end
-      found, beat = step, step.start
-    end
-    if not found then
-      return paw.notify("no other " .. paw.music.name(pitch) .. (dir > 0 and " after it" or " before it"), "warn")
-    end
-    roll:set(pitch, found.start)
-  end
-end
-
 -- Keys ---------------------------------------------------------------------------------
 --- How a key of this module is mapped (`paw.keymap.set`).
 local type KeyOptions = KeymapModule.MapOptions
@@ -292,14 +253,6 @@ amap("[u", to_parent, "Up to the group the part is in (as [{)", {motion = true, 
 amap("]u", to_child, "Down into the group: its first part", {motion = true, linewise = true})
 keymap.textobject("ig", group_object(false), {view = "arrange", desc = "The parts of the group"})
 keymap.textobject("ag", group_object(true), {view = "arrange", desc = "The group with its parts"})
-
--- `]n` `[n`, not `]]` `[[`: `]` and `[` change the velocity at once.
-keymap.set(
-  "]n", to_same_note(1), {view = "pianoroll", desc = "The next note of the same pitch", motion = true, jump = true}
-)
-keymap.set(
-  "[n", to_same_note(-1), {view = "pianoroll", desc = "The note of the same pitch before", motion = true, jump = true}
-)
 
 -- Commands -------------------------------------------------------------------------------
 

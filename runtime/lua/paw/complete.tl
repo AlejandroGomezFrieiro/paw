@@ -38,6 +38,7 @@ local seats = require("paw.seats")
 local limit = require("paw.limit")
 local util = require("paw.util")
 local registry = require("paw.registry")
+local type contracts = require("paw.contracts")
 local music = require("paw.music")
 local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
@@ -47,7 +48,7 @@ local type UiModule = require("paw.ui")
 local type objects = require("paw.objects")
 local type HarmonyModule = require("paw.harmony")
 local type DrawModule = require("paw.draw")
-local type Roll = require("paw.views.pianoroll")
+local editor = require("paw.editor")
 
 --- A note of an item as a source gives it: `start` (or `at`) in beats from
 --- the clip's start.
@@ -164,8 +165,8 @@ local record ShowOptions
   keys: boolean
 end
 
---- The switch of the window's piano roll toolbar.
-local type Tool = Roll.Tool
+--- The switch of the row of tools of a note editor.
+local type Tool = contracts.NoteTool
 
 --- The payload of `complete.changed`: whether something shows.
 local record Changed
@@ -180,11 +181,9 @@ local record SeatState
   audition_stop: function()
 end
 
--- The piano roll (paw/views/pianoroll.tl): a layer of it, the roll, and
--- a hit region of the badge (a gesture of the window).
-local type Layer = Roll.Layer
-local type PianoRoll = Roll.PianoRoll
-local type ActHit = Roll.ActHit
+local type Layer = contracts.NoteLayer
+local type NoteEditor = contracts.NoteEditor
+local type ActHit = contracts.ActHit
 
 --- The gestures of the window (paw/frontend.tl) that this module adds.
 local record Acts
@@ -262,8 +261,8 @@ seats.keep(
   function(): SeatState return {} end
 )
 
-local function roll(): PianoRoll
-  return paw.ui.views:get("pianoroll") as PianoRoll
+local function roll(): NoteEditor
+  return editor.view()
 end
 local function frontend(): Frontend
   return paw.frontend
@@ -371,7 +370,7 @@ function M.context(trigger?: Trigger): Context
       selection[#selection + 1] = notes[place]
     end
   else
-    local region = paw.ui.focused == "pianoroll" and paw.keymap.selection()
+    local region = editor.focused() and paw.keymap.selection()
     if region then
       for _, n in ipairs(notes) do
         if
@@ -563,11 +562,7 @@ function M.current(): Current
 end
 
 local function keys_on(): boolean
-  return shown ~= nil
-    and shown.keys
-    and M.current() ~= nil
-    and paw.ui.focused == "pianoroll"
-    and roll().clip_id == shown.clip
+  return shown ~= nil and shown.keys and M.current() ~= nil and editor.focused() ~= nil and roll().clip_id == shown.clip
 end
 
 -- Requests --------------------------------------------------------------------
@@ -938,10 +933,7 @@ local function idle_ask()
   end
   local mode = paw.keymap.mode
   if
-    paw.ui.focused ~= "pianoroll"
-    or paw.ui.float
-    or not (mode == "n" or mode == "i")
-    or (paw.keymap.pending() as string) ~= ""
+    not editor.focused() or paw.ui.float or not (mode == "n" or mode == "i") or (paw.keymap.pending() as string) ~= ""
   then
     return
   end
@@ -1079,7 +1071,7 @@ local function paint(l: Layer)
   l.roll:hit(x, row, w, 1, hit)
 end
 
-roll().layer("complete", 50, paint)
+editor.layer("complete", 50, paint)
 
 roll():key_scope("pianoroll.complete", 50, keys_on)
 -- The terminal's key line while a suggestion shows.

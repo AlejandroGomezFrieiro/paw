@@ -1311,7 +1311,9 @@ end
 map("<leader>li", "lsp info", { desc = "The language servers and what they can do" })
 command(
   "diagnostics",
-  function(ctx) paw.diagnostic.list(ctx.args[1] == "clip" and paw.ui.views:get("pianoroll").clip_id or nil) end,
+  function(ctx)
+    paw.diagnostic.list(ctx.args[1] == "clip" and paw.editor.view("midi") and paw.editor.view("midi").clip_id or nil)
+  end,
   {
     desc = "List the diagnostics, grouped by what they are about, or (`diagnostics clip`) the piano roll's; Enter goes to one",
     complete = { "clip" },
@@ -1493,7 +1495,7 @@ end, "One command of normal mode, then draw again")
 
 -- Piano roll: snippets (runtime/lua/paw/snippet.tl). While one is active its
 -- keys come first; otherwise each key does what it does everywhere else.
-roll.layer("snippet", 40, function(p) paw.snippet.paint(p) end)
+paw.editor.layer("snippet", 40, function(p) paw.snippet.paint(p) end)
 command("snippet", function(ctx)
   local name = ctx.args[1]
   local region = paw.snippet.take_cmdline_selection()

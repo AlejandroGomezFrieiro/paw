@@ -119,8 +119,8 @@ end)
 
 --- Open a linked lane of the roll's clip (the map's first, or by id) in the curve view.
 function M.open(id)
-  local roll = paw.ui.views:get("pianoroll")
-  local clip = roll:clip() or paw.cursor.clip()
+  local note = paw.editor.view("midi")
+  local clip = note and note:clip() or paw.cursor.clip()
   if not clip then error("no clip here", 0) end
   local c = clip:get()
   local entry = M.entry(c.part, id)
@@ -135,7 +135,7 @@ function M.open(id)
       0
     )
   end
-  local beat = roll:clip() and (c.start + roll:beat()) or paw.cursor.beat
+  local beat = note and note:clip() and (c.start + note:beat()) or paw.cursor.beat
   return paw.curves.editor.open(M.uri(c.id, entry), { beat = beat })
 end
 

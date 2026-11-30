@@ -673,7 +673,7 @@ function A.open_clip(id: integer)
   if #together > 1 then
     paw.roll_clips.open(together, id)
   else
-    host.roll():edit(clip)
+    paw.editor.open(clip)
   end
 end
 

@@ -38,20 +38,13 @@ view.window_state = {
   "cell_hover",
   "chord",
   "last",
+  "gui_scroll",
+  "gui_hscroll",
+  "gui_heads",
+  "gui_measures",
+  "gui_buttons",
 }
 view.window_fresh = { "cache", "geometry", "caret_cell", "cell_hover", "chord", "last" }
--- And the scroll and the hit places of its painted drawing (notation.gui).
-local gui = view.gui
-paw.layout.window_keep(
-  "notation",
-  function() return { gui.scroll, gui.hscroll, gui.heads, gui.measures, gui.buttons } end,
-  function(v)
-    gui.scroll, gui.hscroll, gui.heads, gui.measures, gui.buttons =
-      v[1] or 0, v[2] or 0, v[3] or {}, v[4] or {}, v[5] or {}
-  end,
-  function(v) return { v[1], v[2], {}, {}, {} } end,
-  "notation.gui"
-)
 paw.ui.view("notation", view)
 paw.ui.dock("notation", { side = "bottom", hidden = true })
 -- Staves need rows: the panel takes twice the share of the arrange view.

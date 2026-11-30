@@ -1283,10 +1283,10 @@ command("curve.open", function(ctx)
   end
   if not uri then return paw.notify(why, "warn") end
   local beat = paw.ui.focused ~= "curve" and paw.cursor.beat or nil
-  if paw.ui.focused == "pianoroll" then
-    local roll = paw.ui.views:get("pianoroll")
-    local clip = roll:clip()
-    beat = clip and clip.start + roll:beat()
+  local note = paw.editor.focused()
+  if note then
+    local clip = note:clip()
+    beat = clip and clip.start + note:beat()
   end
   local win, err = M.open(uri, { window = opts.window, here = opts.here, vertical = opts.vertical, beat = beat })
   if not win then return paw.notify(err, "warn") end
