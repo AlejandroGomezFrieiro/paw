@@ -2185,13 +2185,16 @@ local entered: Entered
 events.on(
   paw.keymap.mode_changed,
   function(e: ModeChanged)
-    if e.old == "i" and e.mode == "c" and session then
+    if e.insert == "hold" then
       return
     end
-    if e.old == "c" and e.mode == "i" and session then
-      return changed()
+    if e.insert == "resume" then
+      if session then
+        changed()
+      end
+      return
     end
-    if e.old == "i" or (e.old == "c" and session) then
+    if e.insert == "end" then
       local said = M.finish()
       -- Whatever was entered, drawn or typed, is said once it is in.
       local from = entered
@@ -2208,7 +2211,7 @@ events.on(
       end
       return
     end
-    if e.mode == "i" and paw.ui.focused == "pianoroll" and roll():clip() then
+    if e.insert == "begin" and paw.ui.focused == "pianoroll" and roll():clip() then
       local clip = roll():clip()
       entered = {clip = clip, notes = #clip:notes()}
       local how = how_next

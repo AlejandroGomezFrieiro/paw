@@ -974,7 +974,7 @@ local function title(self: Devices, part: types.Part, tree: Tree, focused: boole
     return "Devices", context
   end
   local mode = paw.keymap.mode
-  if mode == "i" and self.wire_caret then
+  if paw.keymap.inserting() and self.wire_caret then
     return "INSERT", caret_words(self, tree) .. " · " .. part.name
   elseif mode == "x" then
     local reg = paw.keymap.selection()
@@ -1109,7 +1109,7 @@ function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
     self.scroll = row + 2 - area
   end
   self.scroll = math.tointeger(util.clamp(self.scroll, 0, math.max(0, laid.height - area)))
-  local inserting = ctx.focused and paw.keymap.mode == "i" and self.wire_caret
+  local inserting = ctx.focused and paw.keymap.inserting() and self.wire_caret
   local graph = inner:sub(0, 1, w, area)
   paint(graph, laid, self.scroll, (not inserting) and cursor or nil, chosen_ids(self, ctx.focused))
   if inserting then

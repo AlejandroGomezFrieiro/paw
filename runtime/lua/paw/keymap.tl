@@ -176,10 +176,25 @@ local record Visual
   cursor_col: number
 end
 
---- The payload of `mode.changed`: the mode, and the one before.
+--- What a change of mode does to the insert. "begin": insert mode
+--- starts. "end": the insert stops. "hold": a prompt opens from insert
+--- mode and keeps the insert. "resume": that prompt closes and insert
+--- mode goes on with the same insert.
+local enum InsertEdge
+  "begin"
+  "end"
+  "hold"
+  "resume"
+end
+
+--- The payload of `mode.changed`: the mode, the one before, and what the
+--- change does to the insert (nil when the insert is not concerned). A
+--- view that ends its insert reads `insert == "end"`, not `old == "i"`:
+--- a prompt opened from insert mode keeps the insert.
 local record ModeChanged
   mode: Mode
   old: Mode
+  insert: InsertEdge
 end
 
 --- What belongs to the user, for `paw.shada`: the last search and the registers.
@@ -246,7 +261,17 @@ local record LeaderGroup
 end
 
 --- What each seat has its own of.
+--- The insert that ended last: its undo state, and the key that ended it.
+local record LeftInsert
+  undo: integer
+  key: integer
+end
+
 local record Kept
+  insert_undo: integer
+  insert_hint_at: number
+  left_insert: LeftInsert
+  insert_held: boolean
   pending: {string}
   count: integer
   register: string
@@ -302,6 +327,7 @@ local record M
   type Hint = Hint
   type Visual = Visual
   type ModeChanged = ModeChanged
+  type InsertEdge = InsertEdge
   type UserState = UserState
   type Register = registers.Register
   type Place = marks.Place
@@ -315,8 +341,11 @@ local record M
   last_visual: Visual
   --- The text of the last search (`/`).
   search_text: string
-  --- The event `mode.changed`: the mode of the keymap changed.
+  --- The event `mode.changed`: the mode of the keymap changed. `insert` is `begin` or `end` when an insert starts or stops, and `hold` or `resume` when a prompt opens from insert mode and closes back into it.
   mode_changed: events.Event<ModeChanged>
+  --- True in insert mode, and in a prompt that opened from insert mode:
+  --- what is done there joins the one undo step of the insert.
+  inserting: function(): boolean
   --- Counts the jumps (what goes into the jump list), so that a view can tell
   --- a jump of the cursor from a step: the view scrolls to the target of a jump.
   jump_serial: integer
@@ -397,11 +426,25 @@ local timer: integer
 local hint_at: number -- when to start listing the keys that can follow
 local command: Command = {} -- the command being typed
 local last_change: {string} -- the keys of the last command that changed the project
+--- The undo state current when insert mode began. What is done from then
+--- until insert mode ends (the clip `i` made, the notes drawn into it) is
+--- one undo step, as an insert is in Vim: the steps after the first join it.
+local insert_undo: integer
+--- When insert mode's keys show, in a view that lists them.
+local insert_hint_at: number
+local left_insert: LeftInsert
+--- True while a prompt that opened from insert mode is open: the insert
+--- goes on after the prompt closes.
+local insert_held = false
 
 paw.seats.keep(
   "keymap",
   function(): Kept
     return {
+      insert_undo = insert_undo,
+      insert_hint_at = insert_hint_at,
+      left_insert = left_insert,
+      insert_held = insert_held,
       pending = pending,
       count = count,
       register = register,
@@ -421,8 +464,10 @@ paw.seats.keep(
     pending, count, register, op, awaiting = k.pending, k.count, k.register, k.op, k.awaiting
     timer, hint_at, command, last_change = k.timer, k.hint_at, k.command, k.last_change
     M.mode, M.visual, M.last_visual, M.search_text = k.mode, k.visual, k.last_visual, k.search_text
+    insert_undo, insert_hint_at, left_insert = k.insert_undo, k.insert_hint_at, k.left_insert
+    insert_held = k.insert_held
   end,
-  function(): Kept return {pending = {}, command = {}, mode = "n"} end
+  function(): Kept return {pending = {}, command = {}, mode = "n", insert_held = false} end
 )
 
 local replaying = false -- `.` is running: its keys are not a new change
@@ -1067,19 +1112,7 @@ local function lines_show_waiting(mode_before: Mode, hint_up: boolean): boolean
   return true
 end
 
--- The undo state current when insert mode began. What is done from then
--- until insert mode ends (the clip `i` made, the notes drawn into it) is
--- one undo step, as an insert is in Vim: the steps after the first join it.
-local insert_undo: integer
-local insert_hint_at: number -- when insert mode's keys show, in a view that lists them
 local key_serial = 0 -- counts the keys handled: what one key did together
-
---- The insert that ended last: its undo state, and the key that ended it.
-local record LeftInsert
-  undo: integer
-  key: integer
-end
-local left_insert: LeftInsert
 
 --- The selection `v` as it was closed with the cursor at `row`, `col`.
 local function closed(v: Visual, row: number, col: number): Visual
@@ -1111,6 +1144,25 @@ local function remember(first: string, last: string, c0: number, c1: number)
   end
 end
 
+--- What the change from `old` to `mode` does to the insert. A prompt
+--- ("c") opened from insert mode holds the insert, as Ctrl-o `:` does in
+--- Vim, and gives it back when it closes into insert mode.
+local function insert_edge(old: Mode, mode: Mode): InsertEdge
+  if mode == "i" then
+    return insert_held and "resume" or "begin"
+  elseif old == "i" then
+    return mode == "c" and "hold" or "end"
+  elseif insert_held then
+    return "end"
+  end
+  return nil
+end
+
+--- True in insert mode, and in a prompt that holds an insert.
+function M.inserting(): boolean
+  return M.mode == "i" or insert_held
+end
+
 --- Change mode, and say so (`mode.changed`), but ask for no frame. True
 --- when the mode changed.
 local function change_mode(mode: Mode): boolean
@@ -1130,13 +1182,17 @@ local function change_mode(mode: Mode): boolean
   if mode == old then
     return false
   end
-  if mode == "i" then
+  local edge = insert_edge(old, mode)
+  insert_held = edge == "hold"
+  if edge == "begin" then
     insert_undo = api.undo_current()
     -- Insert mode that hands over to another view's in the same key (the
     -- arrange view's `m` then Enter: the piano roll) is one insert still.
     if left_insert and left_insert.key == key_serial then
       insert_undo = left_insert.undo
     end
+  end
+  if mode == "i" then
     -- A view whose insert mode is a choice of keys lists them after a moment.
     local view = paw.ui.views:get(paw.ui.focused)
     if view and view.insert_hints then
@@ -1145,8 +1201,8 @@ local function change_mode(mode: Mode): boolean
     end
   end
   M.mode = mode
-  events.emit(M.mode_changed, {mode = mode, old = old})
-  if old == "i" then
+  events.emit(M.mode_changed, {mode = mode, old = old, insert = edge})
+  if edge == "end" then
     local g = grid()
     if g then
       local _, col = g.get()
@@ -2031,8 +2087,9 @@ function M.dispatch(key: string)
   if depth == 0 then
     registers.typed(key)
   end
-  -- A key of insert mode: its edits join the step the insert made first.
-  if M.mode == "i" and insert_undo and api.undo_current() ~= insert_undo then
+  -- A key of insert mode, or of a prompt that holds the insert: its edits
+  -- join the step the insert made first.
+  if M.inserting() and insert_undo and api.undo_current() ~= insert_undo then
     api.undo_join(api.undo_current())
   end
   if not command.keys then

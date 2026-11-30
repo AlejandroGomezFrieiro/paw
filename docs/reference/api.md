@@ -1260,6 +1260,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.keymap.has(mode, map)`: True if a mapping with the same keys and scope is also made in `mode`.
 - `paw.keymap.hints()`: The keys that can come after the typed keys, when the user stops to type: a list of { key, desc }, and a title. Nil when there is nothing to show.
 - `paw.keymap.human(keys)`: Keys as a person writes them: `<A-h>` is `Alt-h`, `<leader>at` is `Space at`, `<localleader>d` is `\d`, `<C-w>o` is `Ctrl-w o`, `<CR>` is `Enter`. Takes an `lhs` or a list of keys.
+- `paw.keymap.inserting()`: True in insert mode, and in a prompt that holds an insert.
 - `paw.keymap.jump(n)`: Return through the places of the jumps (with a negative `n`, go forward again).
 - `paw.keymap.jumps(view)`: The places that the cursor jumped from in a view, oldest first.
 - `paw.keymap.last_selection()`: The last selection made in the focused view, as `'<,'>` names it: the one open now, or the one visual mode last closed. Nil if there is none.
