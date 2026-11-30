@@ -5644,6 +5644,10 @@ function paw.lane_arm.arm(part, id) end
 ---@param part any
 function paw.lane_arm.arm_part(part) end
 
+--- The inputs that lane `lane` can take, with the one it has checked.
+---@param lane any
+function paw.lane_arm.choices(lane) end
+
 --- The name of a lane for a message: `Part/Lane`.
 ---@param part any
 ---@param lane any
@@ -5658,11 +5662,6 @@ function paw.lane_arm.monitor(part, id) end
 ---@param part any
 ---@param id any
 function paw.lane_arm.mute(part, id) end
-
---- Choose the input of lane `id` of `part` from a list.
----@param part any
----@param id any
-function paw.lane_arm.pick_input(part, id) end
 
 --- Whether a lane records: an audio lane or a MIDI lane.
 ---@param lane any
@@ -5713,6 +5712,11 @@ function paw.lanes.input_text(lane) end
 --- True if the lanes of a part show as rows.
 ---@param part any
 function paw.lanes.is_open(part) end
+
+--- The clip lane of `part` that holds take `take`, or nil.
+---@param part any
+---@param take any
+function paw.lanes.lane_of_take(part, take) end
 
 --- Every row of the arrange view in order: each part drawn, then its clip
 --- lanes, its take lanes when they show, then its automation lanes when
@@ -10355,7 +10359,7 @@ function paw.takes.peaks(clip, index, n, from, to) end
 function paw.takes.recipe(clip, index) end
 
 --- Make a new audio recording, clip `id`, the newest take of the audio
---- clips under it on its part, instead of a clip on top of them. paw cuts
+--- clips under it on its lane, instead of a clip on top of them. paw cuts
 --- those clips where the recording starts and ends. Each piece gets all the
 --- takes of the recording, lined up, and plays the take that the recording
 --- plays. What the piece played before stays as a take. The part of the
@@ -10924,9 +10928,10 @@ function paw.ui.frame_ms() end
 function paw.ui.go(location) end
 
 --- Take every key and every pasted text until `release_keys`: `grabber(key,
---- pasted)` gets each one. The extension that calls owns the grabber, and
---- its unload gives the keys back. A grabber that another extension held
---- before comes back then. A second call by the same extension replaces its
+--- pasted)` gets each one. The extension that calls owns the grabber of the
+--- current seat, and its unload gives the keys back in each seat that it
+--- took them in. A grabber that another extension held before comes back
+--- then. A second call by the same extension in the same seat replaces its
 --- grabber.
 ---@param grabber any
 function paw.ui.grab_keys(grabber) end
@@ -11096,13 +11101,12 @@ function paw.ui.recolour() end
 
 paw.ui.redraw = paw.api.ui_redraw
 
---- Give the keys back that the calling extension took with `grab_keys`.
---- The grabber that it took over from comes back. When the extension took
---- the keys from a prompt, the prompt has them again if it is still open.
---- If another extension
---- took the keys after it, that extension keeps them, and the grabber of
---- the caller goes from under it. Does nothing when the calling extension
---- holds no grabber.
+--- Give the keys back that the calling extension took with `grab_keys` in
+--- the current seat. The grabber that it took over from comes back. When
+--- the extension took the keys from a prompt, the prompt has them again if
+--- it is still open. If another extension took the keys after it, that
+--- extension keeps them, and the grabber of the caller goes from under it.
+--- Does nothing when the calling extension holds no grabber in this seat.
 function paw.ui.release_keys() end
 
 --- Draw the whole screen. Called by the kernel.

@@ -1742,7 +1742,7 @@
         "type": "boolean"
       },
       "input": {
-        "description": "The input of the lane: audio channels for an audio lane (`\"1\"`,\n`\"1/2\"`), or a MIDI port and channel for a MIDI lane. `None` is no\ninput for an audio lane, and every port and channel for a MIDI lane.",
+        "description": "The input of the lane: audio channels for an audio lane (`\"1\"`,\n`\"1/2\"`), or a MIDI port and channel for a MIDI lane. With none, an\naudio lane hears nothing and a MIDI lane hears every port and channel.",
         "x-teal": "string | MidiInput"
       },
       "monitor": {

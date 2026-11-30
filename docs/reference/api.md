@@ -1335,10 +1335,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.lane_arm.arm(part, id)`: Arm lane `id` of `part`, or disarm it.
 - `paw.lane_arm.arm_part(part)`: Arm each lane of `part` that records, or disarm them. A part with no such lane gets a MIDI lane in the same undo step, and the message names it.
+- `paw.lane_arm.choices(lane)`: The inputs that lane `lane` can take, with the one it has checked.
 - `paw.lane_arm.label(part, lane)`: The name of a lane for a message: `Part/Lane`.
 - `paw.lane_arm.monitor(part, id)`: Hear the input of lane `id` of `part` without an arm, or stop.
 - `paw.lane_arm.mute(part, id)`: Mute lane `id` of `part`, or unmute it.
-- `paw.lane_arm.pick_input(part, id)`: Choose the input of lane `id` of `part` from a list.
 - `paw.lane_arm.records(lane)`: Whether a lane records: an audio lane or a MIDI lane.
 - `paw.lane_arm.set_input(part, id, input)`: Set the input of lane `id` of `part`: channels such as "1/2" or "none" for an audio lane, a port or "all" for a MIDI lane.
 - `paw.lane_arm.solo(part, id)`: Solo lane `id` of `part`: solo the strip that it feeds and mute the other lanes into it, in one undo step. On a soloed lane, the reverse. The message names the lanes that it muted or unmuted.
@@ -1352,6 +1352,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.lanes.format(lane, value)`: A value of a lane as its target shows it: "-6.0 dB", "L30", "800 Hz".
 - `paw.lanes.input_text(lane)`: The input of a clip lane as text: its channels, the port of a MIDI lane, or nil when it has none.
 - `paw.lanes.is_open(part)`: True if the lanes of a part show as rows.
+- `paw.lanes.lane_of_take(part, take)`: The clip lane of `part` that holds take `take`, or nil.
 - `paw.lanes.lines()`: Every row of the arrange view in order: each part drawn, then its clip lanes, its take lanes when they show, then its automation lanes when they are open.
 - `paw.lanes.name(lane)`: What a lane is called: Volume, Pan, or its device and parameter.
 - `paw.lanes.open(part, on)`: Show a part's lanes as rows, or hide them (`on` false).
@@ -2510,7 +2511,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.takes.of(clip)`: The takes of a clip: { active, list = { { name }, ... } }, or nil for a clip that has only what it plays.
 - `paw.takes.peaks(clip, index, n, from, to)`: The waveform of take `index` of an audio clip, as `n` `{ min, max, rms }` across the beats `from` to `to` of the clip (all of it when not given), as `paw.api.clip_peaks` gives the clip's. The take that plays is the clip's own waveform, stretched. Another take is its file, stretched in time as the clip stretches it, and repeated as a looped clip repeats. A point is the sound that starts in its stretch of beats, and silence outside the clip. Nothing for a missing file.
 - `paw.takes.recipe(clip, index)`: The recipe of take `index` of a clip (by default the take that plays): how a producer made it. Nil for a source take, and for a clip that has no other takes.
-- `paw.takes.record_over(id)`: Make a new audio recording, clip `id`, the newest take of the audio clips under it on its part, instead of a clip on top of them. paw cuts those clips where the recording starts and ends. Each piece gets all the takes of the recording, lined up, and plays the take that the recording plays. What the piece played before stays as a take. The part of the recording where no clip was stays a clip. Returns the number of clips that got takes.
+- `paw.takes.record_over(id)`: Make a new audio recording, clip `id`, the newest take of the audio clips under it on its lane, instead of a clip on top of them. paw cuts those clips where the recording starts and ends. Each piece gets all the takes of the recording, lined up, and plays the take that the recording plays. What the piece played before stays as a take. The part of the recording where no clip was stays a clip. Returns the number of clips that got takes.
 - `paw.takes.remove(id, index)`: Discard a take: by default the take that plays. Then the take before it plays. With one take left, the clip becomes a clip without takes again.
 - `paw.takes.render(id)`: Make a source take of the derived take that a clip plays: a copy of it with no recipe, which plays and can be edited. The derived take stays. One undo step. Returns the number of the new take.
 - `paw.takes.select(id, index)`: Play take `index` of a clip. One undo step. Returns the take's name.
@@ -2657,7 +2658,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.ui.focus_next(step)`: Focus the next (or with -1 the previous) window that takes the keyboard.
 - `paw.ui.frame_ms()`: How many milliseconds at least go between two frames while something moves: 1000 / `paw.opt.fps`, as the option is now.
 - `paw.ui.go(location)`: Go to a location in the view that shows it best, and focus that view. The piano roll shows notes, the inspector shows devices and parameters, and the arrange view shows parts and time.
-- `paw.ui.grab_keys(grabber)`: Take every key and every pasted text until `release_keys`: `grabber(key, pasted)` gets each one. The extension that calls owns the grabber, and its unload gives the keys back. A grabber that another extension held before comes back then. A second call by the same extension replaces its grabber.
+- `paw.ui.grab_keys(grabber)`: Take every key and every pasted text until `release_keys`: `grabber(key, pasted)` gets each one. The extension that calls owns the grabber of the current seat, and its unload gives the keys back in each seat that it took them in. A grabber that another extension held before comes back then. A second call by the same extension in the same seat replaces its grabber.
 - `paw.ui.hide(name)`: Close the window of a view, in each tab. The view keeps its place for the next time. The last window of a tab does not close: it goes on showing the view, as `Ctrl-w c` leaves it. An editor of a clip that opened in a window (`paw.ui.edit`) gives the window back to what it showed before.
 - `paw.ui.hl(name, def)`: Define a highlight group: a table of `fg`, `bg`, `bold`, `dim`, `italic`, `underline`, `reverse`, `strike`, or the name of a group to follow. Colors are `#rrggbb`, or a number for one of the 256 colors of the terminal. On a terminal without 24-bit color, each `#rrggbb` shows as the nearest of the 256.
 - `paw.ui.hover(title, lines)`: Show lines next to the cursor of the focused window, in a small float that leaves the keys where they are: the next key closes it and does what it does. Each line is a string or `{ text = ..., style = ... }`.
@@ -2705,7 +2706,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.ui.prompt()`: The prompt that is open (`paw.ui.input`, or the command line), for a view that draws its own: what it asks, the text before and after the caret, its candidates and its preview. Nil when no prompt is open.
 - `paw.ui.recolour()`: Set each group again. Call it after `paw.opt.termcolors` changes.
 - `paw.ui.redraw`: the same as `paw.api.ui_redraw`.
-- `paw.ui.release_keys()`: Give the keys back that the calling extension took with `grab_keys`. The grabber that it took over from comes back. When the extension took the keys from a prompt, the prompt has them again if it is still open. If another extension took the keys after it, that extension keeps them, and the grabber of the caller goes from under it. Does nothing when the calling extension holds no grabber.
+- `paw.ui.release_keys()`: Give the keys back that the calling extension took with `grab_keys` in the current seat. The grabber that it took over from comes back. When the extension took the keys from a prompt, the prompt has them again if it is still open. If another extension took the keys after it, that extension keeps them, and the grabber of the caller goes from under it. Does nothing when the calling extension holds no grabber in this seat.
 - `paw.ui.render(buf)`: Draw the whole screen. Called by the kernel.
 - `paw.ui.render_live(buf)`: Draw the live parts of the screen again, on the frame drawn last. Called by the kernel (`paw.api.ui_redraw_live`). False when the screen must be drawn whole instead.
 - `paw.ui.render_scene(name, w, h, cell, win)`: Draw one view alone as a scene for a graphical frontend (see crates/paw-scene). The scene is `w` by `h` units (fractions are permitted). `cell` is the cell `{ w, h }` of the frontend in pixels, and `win` is the window of the layout that it shows in, if any.
