@@ -1,0 +1,48 @@
+chain 2 "Violin I" rev=a41c07
+-- the notes play the synth
+-- ^ comment
+strip #1 "Violin I" gain=-3dB
+-- <- keyword
+--    ^ label
+--       ^ string
+--                  ^ property
+--                       ^ number
+  compressor #4 ratio=3 key=@"Drums/Kick"
+--^ type
+--           ^ label
+--              ^ property
+--                    ^ number
+--                      ^ property
+--                          ^ string.special
+producer midi-keys #9 smooth=20ms
+--       ^ type
+"Notes" -> #9.notes
+-- <- string.special
+--      ^ operator
+--         ^ label
+--            ^ property
+#9 => "Keys"
+-- <- label
+-- ^ operator
+--    ^ string.special
+band #8 "Tame" xover=150Hz,2.5kHz -- a comment
+--                   ^ number
+--                        ^ punctuation.delimiter
+--                         ^ number
+--                                ^ comment
+  | Low #81
+--^ punctuation.delimiter
+--  ^ label
+--      ^ label
+macro #3 "push" -> #1.threshold -6dB, #2.drive +20%
+--              ^ operator
+--                 ^ label
+--                    ^ property
+--                              ^ number
+--                                             ^ number
+checks
+-- <- keyword
+  gain pink -20dB = 0dB +- 1dB
+--^ constant
+--          ^ number
+--                ^ operator

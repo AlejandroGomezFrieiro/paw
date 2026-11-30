@@ -1,0 +1,18 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "chain",
+      "camelcase": "Chain",
+      "scope": "source.chain",
+      "path": ".",
+      "file-types": ["chain"],
+      "highlights": "queries/highlights.scm"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT OR Apache-2.0",
+    "description": "The chain language, the text form of the graph of one part"
+  }
+}

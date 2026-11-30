@@ -49,3 +49,4 @@ The guide shows you how to edit files of the [chain language](../reference/chain
 - [The chain language](../reference/chain-language.md): the grammar and the codes of the diagnostics.
 - [The programs and their options](../reference/programs.md): the options of `chain-lsp`.
 - [Language servers and diagnostics](../reference/language-servers.md): the extension `chainlsp`, which starts the same server inside paw.
+- [The tree-sitter grammar of the chain language](../../tools/tree-sitter-chain/README.md): the colors of a chain file in Neovim, which work with or without the server.
