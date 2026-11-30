@@ -158,6 +158,48 @@ for _, chain in ipairs({ { "guitar", guitar_bus }, { "drums", drum_bus }, { "voc
   end)
 end
 
+local function short_chain()
+  local t, b = builder("Short")
+  b.dev("eq", "HP 100")
+  b.dev("compressor", "Level 3:1")
+  return t
+end
+
+for _, size in ipairs({ { 80, 24 }, { 120, 40 } }) do
+  local w, h = size[1], size[2]
+  test("at " .. w .. "x" .. h .. " the graph window of a short chain has the height of its content", function()
+    T.start()
+    open(short_chain())
+    T.expect_screen("short_" .. w .. "x" .. h, w, h, { styles = false })
+  end)
+  test("at " .. w .. "x" .. h .. " the graph window of a long chain takes the free rows", function()
+    T.start()
+    open(guitar_bus())
+    keys("zR")
+    T.expect_screen("long_" .. w .. "x" .. h, w, h, { styles = false })
+  end)
+end
+
+test(
+  "at 80x24 the inspector opens with Enter and goes back with Ctrl-w p, and \\i floats and closes it, also on a long chain",
+  function()
+    for _, make in ipairs({ short_chain, guitar_bus }) do
+      T.start()
+      open(make())
+      keys("zR")
+      eq(paw.ui.visible("inspector"), true, "the inspector is a window under the graph")
+      keys("<CR>")
+      eq(paw.ui.focused, "inspector", "Enter gives the keys to the inspector")
+      keys("<C-w>p")
+      eq(paw.ui.focused, "devices", "Ctrl-w p gives them back to the graph")
+      keys("\\i")
+      eq(paw.ui.float and paw.ui.float.name, "inspector", "\\i floats the inspector")
+      keys("\\i")
+      eq(paw.ui.float, nil, "\\i again closes it")
+    end
+  end
+)
+
 test("in a narrow window the devices view is an outline, one row for each node", function()
   T.start()
   paw.cursor.set_part(vocal())

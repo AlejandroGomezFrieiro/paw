@@ -11790,9 +11790,12 @@ function paw.ui.transport() end
 --- with no mapping, `modal` (each key goes to `on_key`), `on_mouse(self, event)`,
 --- `on_show(self)`, `on_hide(self)`, and `hide_below`, a number of rows:
 --- on a screen with fewer rows, the view's window gives its rows to the
---- others of its stack, and the view floats over them when it gets the keys. A
---- view is a buffer type with one buffer, with the name of the view or the
---- name from `bufname`.
+--- others of its stack, and the view floats over them when it gets the keys.
+--- A view can also have `fit_rows(self, width)`, the number of rows that its
+--- window needs to show all of its content: in a stack, the window then gets
+--- no more rows than that, and the other windows get the rest. A view is a
+--- buffer type with one buffer, with the name of the view or the name from
+--- `bufname`.
 --- 
 --- `window_state` names the fields of the view's table that are each
 --- window's own (the cursor, the scroll, the open clip). Then any number of
