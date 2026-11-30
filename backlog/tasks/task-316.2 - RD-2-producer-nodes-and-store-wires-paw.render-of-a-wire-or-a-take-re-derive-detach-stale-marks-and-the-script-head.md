@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T09:37:00Z'
-updated_date: '2026-11-30T15:48:00Z'
+updated_date: '2026-11-30T16:56:00Z'
 labels:
   - agent:builder
   - render
@@ -54,4 +54,6 @@ Second step of TASK-316 (RD). Design: architecture/decisions/0025, 0028, 0034 (l
 2026-11-30 from RD-1: the refusal of the kernel lock (model/provenance.rs refusal) names only commands that exist; when RD-2 builds :lane.detach, add it to that message and to docs/reference/takes.md. paw.takes.recipe is now paw.takes.provenance.
 
 2026-11-30: builder started.
+
+2026-11-30: reported; ACs 1 to 7 met by its evidence, ADR 0091 proposed. In review.
 <!-- SECTION:NOTES:END -->
