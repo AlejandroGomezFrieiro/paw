@@ -573,6 +573,7 @@ impl Engine {
         let pre_from = if t.started { t.applied_pre } else { pre };
         t.applied_pre = pre;
         for send in entry.sends.iter_mut().filter(|send| send.pre) {
+            let (gain_from, gain) = send.gains(&t.automation.lanes);
             if let Some(dst) = self
                 .parts
                 .get_mut(send.target.index())
@@ -583,8 +584,8 @@ impl Engine {
                 send.delay.mix(
                     src,
                     [&mut l[..n], &mut r[..n]],
-                    send.gain * pre_from,
-                    send.gain * pre,
+                    gain_from * pre_from,
+                    gain * pre,
                 );
             }
         }
@@ -612,7 +613,9 @@ impl Engine {
                 .delay
                 .mix(src, [&mut l[..n], &mut r[..n]], heard_from, heard);
         }
+        let lanes = &t.automation.lanes;
         for send in entry.sends.iter_mut().filter(|send| !send.pre) {
+            let (gain_from, gain) = send.gains(lanes);
             if let Some(dst) = self
                 .parts
                 .get_mut(send.target.index())
@@ -622,8 +625,8 @@ impl Engine {
                 send.delay.mix(
                     src,
                     [&mut l[..n], &mut r[..n]],
-                    send.gain * heard_from,
-                    send.gain * heard,
+                    gain_from * heard_from,
+                    gain * heard,
                 );
             }
         }

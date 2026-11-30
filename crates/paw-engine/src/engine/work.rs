@@ -272,6 +272,8 @@ impl Work<'_> {
                 AutoTarget::Volume => t.gain = crate::db_to_gain(value),
                 AutoTarget::Pan => t.pan = value as f32,
                 AutoTarget::Macro { tag } => t.plan.automate_macro(tag, value as f32),
+                AutoTarget::Send { mute: false, .. } => lane.last = f64::from(crate::db_to_gain(value)),
+                AutoTarget::Send { mute: true, .. } => lane.last = if value >= 0.5 { 0.0 } else { 1.0 },
                 AutoTarget::Param { device, index } => {
                     if self.block.reapply || value != lane.last {
                         if let Some(mut dev) = self.device(device)

@@ -716,7 +716,10 @@ fn set_overrides(p: &mut Project, owner: OwnerRef, split: NodeId, values: Keyed<
 fn put_devices(t: &mut Part, gone: &HashSet<u64>, devices: Vec<DeviceInst>) -> Result<()> {
     let mut made: HashMap<u64, DeviceInst> = devices.into_iter().map(|d| (d.id, d)).collect();
     t.retain_devices(|d| !gone.contains(&d.id) || made.contains_key(&d.id));
-    t.lanes.retain(|l| l.target.device().is_none_or(|d| !gone.contains(&d) || made.contains_key(&d)));
+    t.retain_lanes(|_, end| end.is_none_or(|end| {
+        let node = end.end.node().get();
+        !gone.contains(&node) || made.contains_key(&node)
+    }));
     for d in t.devices_in_place_mut() {
         // Only the bypass and the parameters come from the rack.
         if let Some(new) = made.remove(&d.id)

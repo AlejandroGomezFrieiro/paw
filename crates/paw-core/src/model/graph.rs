@@ -51,6 +51,10 @@ pub(crate) struct PartGraph {
     pub nodes: BTreeMap<NodeId, Node>,
     /// Each wire whose `to` end is in this part.
     pub wires: Vec<Wire>,
+    /// The wire of each curve or state lane of the part: from the lane to
+    /// a parameter, or to the state port, of a node of the part. No rule
+    /// of the routes of sound reads them (`model/curves.rs`).
+    pub lane_wires: Vec<LaneWire>,
     /// The lines of wires that the file of the part gives and that name no
     /// node of the project: they play nothing, and the file keeps them as
     /// it read them.
@@ -61,7 +65,7 @@ impl PartGraph {
     /// A graph with one node, `head`, as its head.
     pub(crate) fn with_head(head: Node) -> Self {
         let id = head.id;
-        Self { head: Some(id), nodes: BTreeMap::from([(id, head)]), wires: Vec::new(), unresolved: Vec::new() }
+        Self { head: Some(id), nodes: BTreeMap::from([(id, head)]), wires: Vec::new(), lane_wires: Vec::new(), unresolved: Vec::new() }
     }
 
     /// A graph with one strip at 0 dB, centered, as its head: the graph of
@@ -225,6 +229,15 @@ pub(crate) struct Wire {
     pub arrow: Arrow,
 }
 
+/// A live wire from a curve or state lane of a part to a parameter, or to
+/// the state port, of a node of the same part.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LaneWire {
+    /// The id of the lane.
+    pub lane: Id,
+    pub to: PortRef,
+}
+
 /// One end of a wire: a lane, a node or a parameter, and a port of it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PortRef {
@@ -265,6 +278,8 @@ pub(crate) enum Port {
     Key,
     /// A further output pair of a device: 2 for its second pair.
     Pair(u32),
+    /// The state of a device, which a state lane gives.
+    State,
 }
 
 /// What a wire carries.

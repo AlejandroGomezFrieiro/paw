@@ -15,7 +15,7 @@ use super::SyncCtx;
 use super::devices::{is_host, param_value};
 use super::compose::ProjectGraph;
 use super::mapper::Ledger;
-use crate::model::{Id, Lane, Part, Target};
+use crate::model::{Id, Lane, Part, SendParam, Target};
 
 /// Whether a lane moves its target: it is on and has somewhere to take it.
 pub(crate) fn is_active(lane: &Lane) -> bool {
@@ -38,9 +38,9 @@ pub(super) fn build_automation(
     for lane in &part.lanes {
         map.state_main.remove(&lane.id);
     }
-    for lane in part.lanes.iter().filter(|l| on && is_active(l)) {
+    for (lane, target) in part.targeted_lanes().filter(|(l, _)| on && is_active(l)) {
         let mut range = None;
-        let target = match &lane.target {
+        let target = match &target {
             Target::State { device } => {
                 if let Some(state) = state_lane(lane, *device, map, ctx) {
                     set.states.push(state);
@@ -66,6 +66,7 @@ pub(super) fn build_automation(
                 }
             }
             Target::Macro { node } => AutoTarget::Macro { tag: *node },
+            Target::Send { node, param } => AutoTarget::Send { tag: node.get(), mute: *param == SendParam::Mute },
         };
         // Shaped stretches go to the engine as the straight pieces they are played as.
         let played = lane.played();
@@ -146,11 +147,7 @@ pub(super) fn fader_points(part: &Part) -> Option<&[(f64, f64)]> {
     if part.automation() == crate::model::AutoMode::Off {
         return None;
     }
-    part
-        .lanes
-        .iter()
-        .find(|l| l.target == Target::Volume && is_active(l))
-        .map(|l| l.points.as_slice())
+    part.curve_for(&Target::Volume).filter(|l| is_active(l)).map(|l| l.points.as_slice())
 }
 
 /// The fader lane of a part that is in VCAs, when any lane is in play: the
@@ -216,19 +213,15 @@ pub(super) fn release_targets(
     ctx: &mut SyncCtx,
     send: &mut dyn FnMut(Msg),
 ) {
-    let active =
-        |t: &Part, target: &Target| t.lanes.iter().any(|l| &l.target == target && is_active(l));
-    for lane in old
-        .lanes
-        .iter()
-        .filter(|l| is_active(l) && !active(new, &l.target))
-    {
-        match &lane.target {
+    let active = |t: &Part, target: &Target| t.targeted_lanes().any(|(l, t)| &t == target && is_active(l));
+    for (_, target) in old.targeted_lanes().filter(|(l, target)| is_active(l) && !active(new, target)) {
+        match &target {
             // Forget what the engine was last told, so that the mix is sent again.
             Target::Volume | Target::Pan => map.remix.push(new.id()),
             // The engine puts each macro back at its value when the lanes
-            // of the part change.
-            Target::Macro { .. } => {}
+            // of the part change, and a send plays at its own level when no
+            // lane names it.
+            Target::Macro { .. } | Target::Send { .. } => {}
             Target::Param { device, param } => {
                 let Some(inst) = new.devices().iter().find(|d| d.id == *device) else {
                     continue;

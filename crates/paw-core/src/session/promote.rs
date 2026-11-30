@@ -68,6 +68,7 @@ fn target_name(t: &Target) -> String {
         Target::Param { param, .. } => param.clone(),
         Target::State { .. } => "state".into(),
         Target::Macro { .. } => "macro".into(),
+        Target::Send { param, .. } => format!("send {}", param.key()),
     }
 }
 
@@ -135,7 +136,7 @@ impl Session {
         let (row_devices, row_lanes) = if b.keep_row {
             self.doc.copy_devices_and_lanes(&row, &Default::default())
         } else {
-            (row.devices().to_vec(), row.lanes.clone())
+            (row.devices().to_vec(), row.targeted_lanes().map(|(lane, target)| ((**lane).clone(), target)).collect())
         };
         if b.keep_row {
             *group.chain_mut()? = row
@@ -148,21 +149,24 @@ impl Session {
         group.set_volume(master.volume() + row.volume());
         group.set_role(Role::Bus)?;
         let mut combined = Vec::new();
-        let mut lanes: Vec<Arc<Lane>> = row_lanes;
+        let mut lanes: Vec<(Lane, Target)> = row_lanes;
         let place = [(b.zero, b.from, b.to)];
-        for lane in &master.lanes {
+        for (lane, target) in master.targeted_lanes() {
             let moved = placed_lane(lane, &place);
-            match lanes.iter_mut().find(|l| l.target == moved.target) {
-                Some(have) if moved.target == Target::Volume => {
-                    *have = Arc::new(summed(have, &moved));
-                    combined.push(target_name(&moved.target));
+            match lanes.iter_mut().find(|(_, t)| *t == target) {
+                Some((have, _)) if target == Target::Volume => {
+                    *have = summed(have, &moved);
+                    combined.push(target_name(&target));
                 }
                 // The row's pan and its other lanes win: the row is what the song heard last.
-                Some(_) => combined.push(target_name(&moved.target)),
-                None => lanes.push(Arc::new(moved)),
+                Some(_) => combined.push(target_name(&target)),
+                None => lanes.push((moved, target)),
             }
         }
-        group.lanes = lanes;
+        group.retain_lanes(|_, _| false);
+        for (lane, target) in lanes {
+            group.add_lane(lane, &target);
+        }
         // The subproject's parts, now the place's, their clips in the song's time.
         let mut members = Vec::new();
         let mut into_group = Vec::new();
@@ -334,14 +338,7 @@ mod tests {
     use crate::model::Clip;
 
     fn lane(points: &[(f64, f64)]) -> Lane {
-        Lane {
-            id: 1,
-            target: Target::Volume,
-            enabled: true,
-            points: points.to_vec(),
-            shapes: Vec::new(),
-            states: Vec::new(),
-        }
+        Lane { points: points.to_vec(), ..Lane::new(1, crate::model::LaneBase::Curve) }
     }
 
     #[test]

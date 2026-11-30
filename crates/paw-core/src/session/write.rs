@@ -23,7 +23,8 @@ use anyhow::Result;
 use paw_types::automation::value_at;
 
 use super::{LaneKind, LaneOpts, Session};
-use crate::model::{AutoMode, Id, Target};
+use crate::model::graph::Body;
+use crate::model::{AutoMode, Id, SendParam, Target};
 
 /// Whether moving a fader or a parameter while playing writes automation,
 /// and the values being written.
@@ -172,6 +173,14 @@ impl Session {
             }
             Target::State { .. } => None,
             Target::Macro { node } => t.chain().map(|c| &**c)?.find_macro((*node).into()).map(|m| m.value),
+            Target::Send { node, param } => {
+                let found = t.graph.nodes.get(node)?;
+                match (&found.body, param) {
+                    (Body::Send(send), SendParam::Level) => Some(send.level_db),
+                    (Body::Send(_), SendParam::Mute) => Some(f64::from(u8::from(found.mute))),
+                    _ => None,
+                }
+            }
         }
     }
 
@@ -182,14 +191,10 @@ impl Session {
             if part.automation() != AutoMode::Write {
                 continue;
             }
-            for lane in &part.lanes {
-                let known = self
-                    .writing
-                    .latched
-                    .iter()
-                    .any(|l| l.part == part.id() && l.target == lane.target);
-                if !known && let Some(value) = self.target_value(part.id(), &lane.target) {
-                    wanted.push((part.id(), lane.target.clone(), value));
+            for (_, target) in part.targeted_lanes() {
+                let known = self.writing.latched.iter().any(|l| l.part == part.id() && l.target == target);
+                if !known && let Some(value) = self.target_value(part.id(), &target) {
+                    wanted.push((part.id(), target, value));
                 }
             }
         }
@@ -239,7 +244,7 @@ impl Session {
         let Some(part) = self.doc.project.part(latch.part) else {
             return Ok(None);
         };
-        if let Some(lane) = part.lanes.iter().find(|l| l.target == latch.target) {
+        if let Some(lane) = part.curve_for(&latch.target) {
             return Ok(Some(lane.id));
         }
         let (target, device, param, node) = match &latch.target {
@@ -247,6 +252,7 @@ impl Session {
             Target::Pan => (LaneKind::Pan, None, None, None),
             Target::Param { device, param } => (LaneKind::Param, Some(*device), Some(param.clone()), None),
             Target::Macro { node } => (LaneKind::Macro, None, None, Some(*node)),
+            Target::Send { node, param } => (LaneKind::Send, None, Some(param.key().to_owned()), Some(node.get())),
             // Nothing moves a state lane but its points.
             Target::State { .. } => return Ok(None),
         };
@@ -254,6 +260,8 @@ impl Session {
             latch.part,
             LaneOpts {
                 target: Some(target),
+                to: None,
+                name: None,
                 device,
                 param,
                 enabled: Some(true),

@@ -344,15 +344,9 @@ end
 
 -- Lanes (automation) ---------------------------------------------------------
 
-local function lane_label(l)
-  local t = l.target or {}
-  if t.kind == "param" then
-    return string.format("lane %d: %s of device %s", l.id, tostring(t.param), tostring(t.device))
-  end
-  return string.format("lane %d: %s", l.id, tostring(t.kind))
-end
+local function lane_label(l) return string.format("lane %d: %s", l.id, tostring(l.name)) end
 
-local function point_text(p) return "beat " .. num(p[1]) .. " = " .. num(p[2]) end
+local function point_text(p) return "beat " .. num(p.beat) .. " = " .. num(p.value) end
 
 local function lane_node(a, b, part)
   local l = b or a
@@ -369,7 +363,7 @@ local function lane_node(a, b, part)
   local head = node("~", lane_label(b), { address = address, trail = trail })
   fields(head, a, b, { id = true, points = true }, { address = address, trail = trail })
   local lines, added, removed, moved = {}, 0, 0, 0
-  for _, p in ipairs((match(a.points or {}, b.points or {}, 1))) do
+  for _, p in ipairs((match(a.points or {}, b.points or {}, "beat"))) do
     local where = { address = address, trail = trail .. " › points", change = true }
     if p.a == nil then
       added = added + 1
@@ -377,9 +371,9 @@ local function lane_node(a, b, part)
     elseif p.b == nil then
       removed = removed + 1
       lines[#lines + 1] = node("-", point_text(p.a), where)
-    elseif p.a[2] ~= p.b[2] then
+    elseif p.a.value ~= p.b.value then
       moved = moved + 1
-      lines[#lines + 1] = node("~", "beat " .. num(p.key) .. ": " .. num(p.a[2]) .. " -> " .. num(p.b[2]), where)
+      lines[#lines + 1] = node("~", "beat " .. num(p.key) .. ": " .. num(p.a.value) .. " -> " .. num(p.b.value), where)
     end
   end
   if #lines > 0 then

@@ -16,7 +16,7 @@ local data = require("projdiff.data")
 local M = {}
 
 -- Lists that are kept in the order of a field, by their key.
-local SORTED = { notes = "start", controls = "start", points = 1, tempo_changes = "beat", sig_changes = "beat" }
+local SORTED = { notes = "start", controls = "start", points = "beat", tempo_changes = "beat", sig_changes = "beat" }
 
 -- Lists whose items are told apart by an id of the list's own, which two
 -- sides adding different items may give the same number.
@@ -290,9 +290,14 @@ local function remap_clip(c, map)
   end
 end
 
-local function remap_lane(l, map)
-  remap(l, "id", map)
-  if l.target then remap(l.target, "device", map) end
+local function remap_lane(l, map) remap(l, "id", map) end
+
+--- The wire of a lane: its lane, and the node of its end, `<node>.<key>`.
+local function remap_lane_wire(w, map)
+  remap(w, "lane", map)
+  local node, key = tostring(w.to):match("^(%d+)%.(.+)$")
+  local moved = node and map[tonumber(node)]
+  if moved then w.to = moved .. "." .. key end
 end
 
 --- A take of a clip lane.
@@ -322,6 +327,9 @@ local function remap_part(t, map)
   end
   for _, l in ipairs(t.lanes or {}) do
     remap_lane(l, map)
+  end
+  for _, w in ipairs(t.lane_wires or {}) do
+    remap_lane_wire(w, map)
   end
   for _, l in ipairs(t.clip_lanes or {}) do
     remap_clip_lane(l, map)

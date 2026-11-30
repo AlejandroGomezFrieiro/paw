@@ -278,7 +278,7 @@ impl Document {
     /// Copies of a part's devices and lanes, with new ids: a lane of a
     /// device follows its copy, and the side-chains and output pairs of the
     /// devices go to the parts `parts` names (by old id), else stay.
-    pub(crate) fn copy_devices_and_lanes(&mut self, t: &Part, parts: &HashMap<Id, Id>) -> (Vec<Arc<DeviceInst>>, Vec<Arc<Lane>>) {
+    pub(crate) fn copy_devices_and_lanes(&mut self, t: &Part, parts: &HashMap<Id, Id>) -> (Vec<Arc<DeviceInst>>, Vec<(Lane, Target)>) {
         let part = |id: Id| parts.get(&id).copied().unwrap_or(id);
         let mut ids: HashMap<Id, Id> = HashMap::new();
         let devices = t
@@ -297,15 +297,14 @@ impl Document {
             .collect();
         let device = |id: Id| ids.get(&id).copied().unwrap_or(id);
         let lanes = t
-            .lanes
-            .iter()
-            .map(|l| {
-                let target = match &l.target {
-                    Target::Param { device: d, param } => Target::Param { device: device(*d), param: param.clone() },
-                    Target::State { device: d } => Target::State { device: device(*d) },
-                    other => other.clone(),
+            .targeted_lanes()
+            .map(|(l, target)| {
+                let target = match target {
+                    Target::Param { device: d, param } => Target::Param { device: device(d), param },
+                    Target::State { device: d } => Target::State { device: device(d) },
+                    other => other,
                 };
-                Arc::new(Lane { id: self.new_id(), target, ..(**l).clone() })
+                (Lane { id: self.new_id(), ..(**l).clone() }, target)
             })
             .collect();
         (devices, lanes)
@@ -325,9 +324,12 @@ impl Document {
         }
         let (devices, lanes) = self.copy_devices_and_lanes(t, ids);
         let chain = t.chain().map(|g| Arc::new(self.copy_chain(g, t.devices(), &devices)));
-        copy.lanes = lanes;
         if let Some(strip) = copy.strip_mut() {
             strip.inserts = Inserts { devices, chain };
+        }
+        copy.retain_lanes(|_, _| false);
+        for (lane, target) in lanes {
+            copy.add_lane(lane, &target);
         }
         copy.clips = t.clips.iter().map(|c| Arc::new(Clip { id: self.new_id(), ..(**c).clone() })).collect();
         copy.cues = t.cues.iter().map(|c| Arc::new(Clip { id: self.new_id(), ..(**c).clone() })).collect();

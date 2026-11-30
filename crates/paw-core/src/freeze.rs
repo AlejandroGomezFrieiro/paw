@@ -31,7 +31,7 @@ use serde_json::{Map, Value};
 
 use crate::model::nest::Timing;
 use crate::model::graph::{Role, Routes};
-use crate::model::{Clip, ClipContent, Id, NestId, NestPlay, Project, Target, Timebase, Part};
+use crate::model::{Clip, ClipContent, Id, NestId, NestPlay, Project, Timebase, Part};
 
 /// What the engine plays of a part.
 #[derive(Clone, Debug, PartialEq)]
@@ -247,9 +247,8 @@ pub(crate) fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader) -> Re
             part.set_volume(0.0);
             part.set_pan(0.0);
             part.set_mute(false);
-            part
-                .lanes
-                .retain(|l| !matches!(l.target, Target::Volume | Target::Pan));
+            let head = part.graph.head;
+            part.retain_lanes(|_, end| end.is_none_or(|end| Some(end.end.node()) != head));
             part.leave_vcas();
         }
     }
