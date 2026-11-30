@@ -3,10 +3,10 @@ id: TASK-442
 title: >-
   Takes in the model: ClipLane.takes and one Comp replace clip.meta.takes, for
   nest clips and custom clip kinds too
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-30T07:40:00Z'
+updated_date: '2026-11-30T08:09:00Z'
 labels:
   - agent:builder
   - takes
@@ -57,4 +57,6 @@ The first take keys keep the takes of a clip in clip.meta.takes and use whole_no
 2026-11-30 review: send back, three data-safety findings: a subproject held only by a take goes to unused at save (and a cycle through a take passes the check); a refused clip_takes_set changes the clip before it refuses; a missing take file stops the open of the whole project. Soft: cues and part import convert old takes, a kind check, a problems line in place of a refusal, lazy snapshot, a 40 000-note bench row. ADR 0078 accepted in principle (takes on the clip). The same builder fixes.
 
 2026-11-30 fix round in: take contents count for subprojects held (and cycles); a refused clip_takes_set changes nothing; a missing take file leaves out that take with a problems line; cues and part import convert; kind check; 40 000-note row (roll ]t+[t 59 ms). Merged in the scratch tree; merge checks, then the queued flake check.
+
+2026-11-30 merged with TASK-463 (44375e0a117). AC#1 as built: clip.meta.takes is gone; a clip keeps its takes in Clip.takes and a comp stays Clip.comp, saved and loaded with the project (ADR 0078 accepted).
 <!-- SECTION:NOTES:END -->

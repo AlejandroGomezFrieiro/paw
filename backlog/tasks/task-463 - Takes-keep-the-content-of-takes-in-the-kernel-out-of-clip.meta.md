@@ -4,7 +4,7 @@ title: 'Takes: keep the content of takes in the kernel, out of clip.meta'
 status: Done
 assignee: []
 created_date: '2026-11-30T00:42:00Z'
-updated_date: '2026-11-30T08:08:00Z'
+updated_date: '2026-11-30T08:09:00Z'
 labels:
   - perf
   - agent:builder
@@ -45,4 +45,6 @@ Takes of a MIDI clip keep their notes in clip.meta (TASK-314, ADR 0063 notes). E
 2026-11-30 fix round in: take contents count for subprojects held (and cycles); a refused clip_takes_set changes nothing; a missing take file leaves out that take with a problems line; cues and part import convert; kind check; 40 000-note row (roll ]t+[t 59 ms). Merged in the scratch tree; merge checks, then the queued flake check.
 
 On main in merge 44375e0a117 (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (44375e0a117); merge checks passed (the Rust run was rerun after a fault in the orchestrator's merge-check flag: 1054 passed); nix flake check passed through the queue. ADR 0078 accepted; ADRs 0026, 0063, 0074, the glossary (clip take, lane take), 05 and 08 updated.
 <!-- SECTION:NOTES:END -->
