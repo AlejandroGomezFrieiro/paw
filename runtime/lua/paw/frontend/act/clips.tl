@@ -22,7 +22,7 @@ local snap, press = host.snap, host.press
 local to_arrange = host.to_arrange
 local type Value = host.Value
 
--- Clips chosen with the pointer -----------------------------------------------
+-- The set of clips ---------------------------------------------------------
 --
 -- The pointer and the keys edit one set: the set of visual mode
 -- (`paw.selection`). A click on a clip makes a set of that clip, in visual

@@ -9,6 +9,32 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-01: the keys of the piano roll on a set of 1 000 notes
+
+`bench/roll.lua 10000 9`, run through `tests/tools/run.sh --clean
+--no-plugins -l bench/roll.lua 10000 9` (the dev build and the dev
+runtime of the branch where the pointer chooses into the set). A set
+of 1 000 notes of the clip of 10 000 notes is in visual mode, as `m` or
+the pointer makes it, and the screen marks each member. Load average 12
+to 19. Two runs: the first before a kind of the set had a stamp, so each
+edit of the project placed the 1 000 notes again; the second with it.
+
+| Key | Budget ms | first run median | second run median | min | max |
+| --- | --- | --- | --- | --- | --- |
+| `l` (no set, for comparison) | 15 | | 4.7 | 4.1 | 7.1 |
+| `+` then `-` (no set, for comparison) | 60 | | 8.5 | 7.7 | 10.6 |
+| a set of 1 000 notes: `l` | 15 | 9.4 | 4.5 | 4.2 | 7.2 |
+| a set of 1 000 notes: `]m` | 60 | 52.4 | 31.5 | 22.1 | 39.6 |
+| a set of 1 000 notes: `Ctrl-a` then `u` | 60 | 16.4 | 12.1 | 10.3 | 23.6 |
+
+The min and the max are those of the second run. The bench also prints
+`places_per_rep`, the count of times that one turn places the notes of
+the set: it does not change with the load. It is 0 for `l` and for
+`Ctrl-a` then `u`, and 2 for `]m`: `]` runs at once in the roll (louder,
+on each member) and `]m` takes it back, so the notes change two times.
+A member names itself and moves the cursor from the place that the set
+keeps, with no second search of the notes.
+
 ## 2026-11-30: the keys of the graph view on 200 parts
 
 `bench/graph.lua 200 25`, run through `tests/tools/run.sh --clean

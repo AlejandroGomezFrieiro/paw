@@ -7,7 +7,7 @@
 -- In the arrange view rows are positions in the part list. "line" regions
 -- are whole parts; the other kinds are a stretch of time on some parts,
 -- and clips reaching across its ends are cut there. A region with `clips`
--- (a set of clip ids, from clips chosen with the pointer) is about those
+-- (a set of clip ids, the clips of a set) is about those
 -- clips alone, whole, and nothing else in its stretch.
 --
 -- In the piano roll rows are pitches and beats count from the start of the
