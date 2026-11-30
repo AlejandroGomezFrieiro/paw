@@ -74,7 +74,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are the columns (str
 | `A` | add a volume automation point | |
 | `<Space>at` `<Space>ax` | automation off and on, clear it | |
 | `<Space>am` | the part's automation mode: read, touch, latch, write, off in turn | |
-| `]t` `[t` | the clip's next take, the one before | |
+| `]t` `[t` | the clip's next take, the one before; in visual mode, of each selected clip with takes | |
 | `zt` `zT` | show or hide the part's take lanes, the tempo lane under the ruler | |
 | `]` `[`, `\c` on a take lane | the next take, the one before, plays the piece under the cursor; the take of the lane plays over the selection or the piece | |
 | `g'a` `` g`a `` | go to mark a, and the jump list stays as it is | |

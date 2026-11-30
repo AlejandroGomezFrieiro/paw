@@ -6,12 +6,15 @@
 -- Any clip can be given takes by hand as well (`:take.new`).
 --
 --   ]t and [t             -- the next take of the clip under the cursor, the one before
---   :take 2               -- play the second; over a selection, only there (see below)
+--   :take 2               -- play the second; over a stretch, comp it on each part (see below)
 --   :take.list            -- choose from a list
 --   :take.new             -- keep what the clip plays as a take and carry on in a copy
 --   :take.remove          -- throw the playing take away
 --   :take.keep            -- throw the others away
 --   :take.explode         -- every take as a clip on a part of its own
+--
+-- All but `:take.new` and `:take.explode` act on every clip with takes of a
+-- visual selection, in one undo step.
 --
 -- Comping, choosing the best of each take: cut the clip where the choice
 -- changes (`S`, or select a stretch of time and say `:take 2`, which cuts
@@ -72,6 +75,7 @@ local objects = require("paw.objects")
 local type CursorModule = require("paw.cursor")
 local type EditModule = require("paw.edit")
 local producers = require("paw.producers")
+local util = require("paw.util")
 
 --- How a producer made a derived take: the producer, its version and
 --- params, the clips that it read (`inputs`), the hash of their content
@@ -1130,15 +1134,51 @@ local function said(id: integer)
   paw.notify(string.format("take %d of %d plays: %s", active, n, takes and takes.list[active].name or ""))
 end
 
---- The cursor's part and the stretch of time selected on it, or nil when
---- no stretch is selected.
-local function selected_stretch(): integer, number, number
+--- The clips with takes in the visual selection of the arrange view, and
+--- the selection itself. Nil when no selection is open there.
+local function selected_takes(): {integer}, contracts.Region
   local sel = paw.keymap.selection()
-  local part = paw.cursor.part_id()
-  if not (sel and sel.kind ~= "line" and sel.c0 and sel.c1 and sel.c1 > sel.c0 and part) then
+  if not (sel and sel.view == "arrange") then
     return nil
   end
-  return part, sel.c0, sel.c1
+  local ids: {integer} = {}
+  for _, c in ipairs(paw.edit.arrange.clips(sel)) do
+    if M.of(c) then
+      ids[#ids + 1] = c.id
+    end
+  end
+  return ids, sel
+end
+
+--- The parts and the stretch of time that a charwise or blockwise selection
+--- covers, or nil for another selection or none.
+local function selected_stretch(): {integer}, number, number
+  local sel = paw.keymap.selection()
+  if not (sel and sel.view == "arrange" and (sel.kind == "char" or sel.kind == "block") and sel.c1 > sel.c0) then
+    return nil
+  end
+  local parts = paw.edit.arrange.parts(sel)
+  if #parts == 0 then
+    return nil
+  end
+  return parts, sel.c0, sel.c1
+end
+
+--- Leave visual mode, run `one` on each clip of `ids` and say what was done
+--- as `what` and the count of the clips it worked on. `one` tells whether it
+--- worked on the clip. One command is one undo step.
+local function on_each(ids: {integer}, what: string, one: function(id: integer): boolean): Result
+  paw.keymap.set_mode("n")
+  local done = 0
+  for _, id in ipairs(ids) do
+    if one(id) then
+      done = done + 1
+    end
+  end
+  if done == 0 then
+    return paw.notify("no clip in the selection can do that", "warn")
+  end
+  paw.notify(string.format("%s %s", what, util.amount(done, "clip")))
 end
 
 --- The key that comps, as the user's local leader spells it.
@@ -1146,25 +1186,42 @@ local function comp_key(): string
   return M.key_name and M.key_name("<localleader>c") or "<localleader>c"
 end
 
---- Make take `take` play over the selected stretch of the cursor's part,
---- or with no selection in the piece under the cursor, and say where.
+--- Make take `take` play over the selected stretch on each part of the
+--- selection, or with no stretch in the piece under the cursor, and say where.
 local function comp_here(take: integer): Result
-  local part, from, to = selected_stretch()
-  if part then
+  local parts, from, to = selected_stretch()
+  if parts then
     paw.keymap.set_mode("n")
-    if M.comp(part, take, from, to) == 0 then
+    local comped = 0
+    for _, part in ipairs(parts) do
+      if M.comp(part, take, from, to) > 0 then
+        comped = comped + 1
+      end
+    end
+    if comped == 0 then
       return paw.notify(string.format("no clip in the selection has a take %d", take), "warn")
     end
-  else
-    part = paw.cursor.part_id()
-    local under = paw.cursor.clip()
-    local piece = under and under:get()
-    if not (part and piece and M.choose_at(part, take, paw.cursor.beat)) then
-      return paw.notify(string.format("no clip under the cursor has a take %d", take), "warn")
-    end
-    from, to = piece.start, piece.start + piece.length
+    return paw.notify(
+      string.format(
+        "take %d plays from %s to %s%s",
+        take,
+        paw.time.format(from),
+        paw.time.format(to),
+        comped > 1 and " on " .. util.amount(comped, "part") or ""
+      )
+    )
   end
-  paw.notify(string.format("take %d plays from %s to %s", take, paw.time.format(from), paw.time.format(to)))
+  local part = paw.cursor.part_id()
+  local under = paw.cursor.clip()
+  local piece = under and under:get()
+  if not (part and piece and M.choose_at(part, take, paw.cursor.beat)) then
+    return paw.notify(string.format("no clip under the cursor has a take %d", take), "warn")
+  end
+  paw.notify(
+    string.format(
+      "take %d plays from %s to %s", take, paw.time.format(piece.start), paw.time.format(piece.start + piece.length)
+    )
+  )
 end
 
 --- `za` on takes: on a take lane, fold the take lanes of the part and
@@ -1245,6 +1302,55 @@ local record Choice
   index: integer
 end
 
+--- The take that `ctx` names in a clip: a number, or the name of a take.
+local function take_named(id: integer, ctx: Context): integer
+  local word = ctx.args[1] as string
+  local index = tonumber(word) as integer
+  if index then
+    return index
+  end
+  for i, entry in ipairs(M.of(id).list) do
+    if entry.name == table.concat(ctx.args as {string}, " ") then
+      return i
+    end
+  end
+end
+
+--- The warning for a selection that holds no clip with takes. It leaves
+--- visual mode.
+local function no_takes_selected(): Result
+  paw.keymap.set_mode("n")
+  return paw.notify("no clip in the selection has takes: record with the loop on, or `:take.new`", "warn")
+end
+
+--- `:take` on the clips with takes of a selection.
+local function take_selected(ids: {integer}, ctx: Context): Result
+  local word = ctx.args[1] as string
+  if word == "next" or not word then
+    return on_each(
+      ids, "played the next take of", function(id: integer): boolean return M.step(id, ctx.count or 1) ~= nil end
+    )
+  elseif word == "prev" then
+    return on_each(
+      ids, "played the take before of", function(id: integer): boolean return M.step(id, -(ctx.count or 1)) ~= nil end
+    )
+  end
+  local lacking = 0
+  local function pick_take(id: integer): boolean
+    local index = take_named(id, ctx)
+    if index and index >= 1 and M.of(id).list[index] then
+      M.select(id, index)
+      return true
+    end
+    lacking = lacking + 1
+    return false
+  end
+  on_each(ids, "played take " .. word .. " in", pick_take)
+  if lacking > 0 then
+    paw.notify(string.format("%s has no take %s", util.amount(lacking, "clip"), word), "warn")
+  end
+end
+
 command.define(
   "take",
   function(ctx: Context): Result
@@ -1252,6 +1358,13 @@ command.define(
     -- Comping: this take over the selected stretch, whatever plays around it.
     if word and tonumber(word) and selected_stretch() then
       return comp_here(tonumber(word) as integer)
+    end
+    local ids = selected_takes()
+    if ids then
+      if #ids == 0 then
+        return no_takes_selected()
+      end
+      return take_selected(ids, ctx)
     end
     local clip = need_clip()
     if not clip then
@@ -1262,14 +1375,7 @@ command.define(
     elseif word == "prev" then
       M.step(clip.id, -(ctx.count or 1))
     else
-      local index = tonumber(word) as integer
-      if not index then
-        for i, entry in ipairs(M.of(clip.id).list) do
-          if entry.name == table.concat(ctx.args as {string}, " ") then
-            index = i
-          end
-        end
-      end
+      local index = take_named(clip.id, ctx)
       if not index then
         return paw.notify("take: a number, `next` or `prev`", "warn")
       end
@@ -1277,12 +1383,58 @@ command.define(
     end
     said(clip.id)
   end,
-  {desc = "Play another take of the clip: `take 2`, `take next`, `take prev`; over a selected stretch, only there"}
+  {
+    desc = "Play another take of the clip: `take 2`, `take next`, `take prev`; over a selection, of each clip with takes, and a stretch is comped on each part",
+  }
 )
 
 command.define(
   "take.list",
   function(): Result
+    local ids = selected_takes()
+    if ids then
+      if #ids == 0 then
+        return no_takes_selected()
+      end
+      local most = 0
+      local counts: {integer: integer} = {}
+      for _, id in ipairs(ids) do
+        local n = M.count(id)
+        most = math.max(most, n)
+        for k = 1, n do
+          counts[k] = (counts[k] or 0) + 1
+        end
+      end
+      local items: {Choice} = {}
+      for k = 1, most do
+        items[k] = {text = string.format("  %d  in %s", k, util.amount(counts[k], "clip")), index = k}
+      end
+      paw.keymap.set_mode("n")
+      return paw.pick(
+        {
+          title = "Takes of " .. util.amount(#ids, "clip"),
+          items = items,
+          on_choose = function(item: Choice)
+            local lacking = 0
+            for _, id in ipairs(ids) do
+              if item.index <= M.count(id) then
+                M.select(id, item.index)
+              else
+                lacking = lacking + 1
+              end
+            end
+            paw.notify(
+              string.format(
+                "take %d plays in %s%s",
+                item.index,
+                util.amount(#ids - lacking, "clip"),
+                lacking > 0 and string.format(", and %s has no take %d", util.amount(lacking, "clip"), item.index) or ""
+              )
+            )
+          end,
+        }
+      )
+    end
     local clip = need_clip()
     if not clip then
       return
@@ -1300,7 +1452,7 @@ command.define(
       }
     )
   end,
-  {desc = "Choose the take that plays from a list"}
+  {desc = "Choose the take that plays from a list; over a selection, one take number for each clip with takes"}
 )
 
 command.define(
@@ -1319,23 +1471,50 @@ command.define(
 command.define(
   "take.remove",
   function(ctx: Context): Result
+    local index = tonumber(ctx.args[1]) as integer
+    local ids = selected_takes()
+    if ids then
+      if #ids == 0 then
+        return no_takes_selected()
+      end
+      return on_each(
+        ids,
+        index and "threw away take " .. index .. " of" or "threw away the playing take of",
+        function(id: integer): boolean
+          if index and index > M.count(id) then
+            return false
+          end
+          M.remove(id, index)
+          return true
+        end
+      )
+    end
     local clip = need_clip()
     if not clip then
       return
     end
-    M.remove(clip.id, tonumber(ctx.args[1]) as integer)
+    M.remove(clip.id, index)
     if M.of(clip.id) then
       said(clip.id)
     else
       paw.notify("one take left: the clip is a clip again")
     end
   end,
-  {desc = "Throw away the playing take, or the one numbered: `take.remove 1`"}
+  {
+    desc = "Throw away the playing take, or the one numbered: `take.remove 1`; over a selection, in each clip with takes",
+  }
 )
 
 command.define(
   "take.keep",
   function(): Result
+    local ids = selected_takes()
+    if ids then
+      if #ids == 0 then
+        return no_takes_selected()
+      end
+      return on_each(ids, "kept the playing take of", function(id: integer): boolean M.keep(id); return true end)
+    end
     local clip = need_clip()
     if not clip then
       return
@@ -1343,7 +1522,7 @@ command.define(
     M.keep(clip.id)
     paw.notify("kept the playing take alone")
   end,
-  {desc = "Throw away every take but the one that plays"}
+  {desc = "Throw away every take but the one that plays; over a selection, in each clip with takes"}
 )
 
 command.define(
