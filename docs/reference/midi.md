@@ -103,6 +103,8 @@ The event list shows each note and move of a clip, with one row for each, in tim
 | value | a velocity, seven-bit steps with the fine part as decimals, the wheel from -8192 to 8191, the bend of a note in cents, for example `+100 cents` |
 | length | the length of a note |
 
+Each column is as wide as its widest value, so no value is cut. When the window is too narrow for all five columns, the list leaves out the length, and `K` gives it.
+
 `E` in the piano roll (`:notes.list`) shows the clip of the piano roll in the list, in the same window, and `Ctrl-^` shows the piano roll again. `\v` in the piano roll or in the list chooses the editor of the window. To see the piano roll and the list side by side, press `Ctrl-w v` and then `\v` in one of the two windows. In the graphical window, List in the toolbar of the piano roll opens the list in a window of its own.
 
 While `paw.opt.editor_follow` is on, the cursor of the list follows the cursor of the piano roll on the same clip, and the other way round.
@@ -117,6 +119,7 @@ While `paw.opt.editor_follow` is on, the cursor of the list follows the cursor o
 | `<CR>`, `i`, `c`, double click | change the cell under the cursor |
 | `x`, `dd`, `<Del>` | delete the row |
 | `a`, `o` | add a move at the time of the row |
+| `K` | describe the row, with each of its cells |
 | `\v` | show the clip in another editor, in this window |
 | `q` | show what the window showed before the list, or close the window |
 

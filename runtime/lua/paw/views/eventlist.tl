@@ -45,6 +45,7 @@ local record EventList is contracts.NoteEditor
   row: integer
   column: integer
   scroll: integer
+  shown: integer
   rows: function(self: EventList): {Row}, objects.Clip
 end
 
@@ -56,11 +57,55 @@ local view: EventList = {
   scroll = 0,
   pitch = 60,
   tick = 0,
-  window_state = {"clip_id", "row", "column", "scroll", "tick", "pitch"},
+  shown = 5,
+  window_state = {"clip_id", "row", "column", "scroll", "tick", "pitch", "shown"},
 }
 
 local HEADINGS: {string: string} = {time = "Time", kind = "Kind", which = "Which", value = "Value", length = "Length"}
-local WIDTHS: {string: integer} = {time = 8, kind = 10, which = 7, value = 7, length = 6}
+
+--- The widths of the columns of a clip, each as wide as its heading and
+--- its widest cell, so that no column cuts a value. Kept until the
+--- project or the clip changes: a measure reads every row.
+local record Measured
+  edits: integer
+  clip: integer
+  widths: {string: integer}
+end
+local measured: Measured = {}
+
+local project_field = api.project_get as function(key: string): integer
+
+local function widths_of(clip: objects.Clip, rows: {Row}): {string: integer}
+  local edits = project_field("edits")
+  if measured.edits == edits and measured.clip == clip.id then
+    return measured.widths
+  end
+  local widths: {string: integer} = {}
+  for _, name in ipairs(controls.columns) do
+    widths[name] = api.str_width(HEADINGS[name])
+  end
+  for _, row in ipairs(rows) do
+    for name, text in pairs(controls.cells(clip.id, row)) do
+      widths[name] = math.max(widths[name] or 0, api.str_width(text))
+    end
+  end
+  measured = {edits = edits, clip = clip.id, widths = widths}
+  return widths
+end
+
+--- How many columns show in `room` cells: all of them, or all but the
+--- length when the window is too narrow. `K` gives the length then.
+local function shown_in(widths: {string: integer}, room: integer): integer
+  local count = #controls.columns
+  local need = 1
+  for _, name in ipairs(controls.columns) do
+    need = need + widths[name] + 1
+  end
+  if need - 1 > room then
+    count = count - 1
+  end
+  return count
+end
 
 --- The rows above the first row of events: the title and the headings.
 local HEAD = 2
@@ -88,7 +133,7 @@ function view:rows(): {Row}, objects.Clip
   local clip = self:clip()
   local rows = clip and controls.rows(clip.id) or {}
   self.row = math.floor(util.clamp(self.row, 1, math.max(1, #rows)))
-  self.column = math.floor(util.clamp(self.column, 1, #controls.columns))
+  self.column = math.floor(util.clamp(self.column, 1, self.shown or #controls.columns))
   local row = rows[self.row]
   if row then
     self.tick = tick_of(clip, row)
@@ -188,10 +233,14 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
     return
   end
   draw_title(self, buf, clip, ctx.focused)
+  local widths = widths_of(clip, rows)
+  self.shown = shown_in(widths, w)
+  self.column = math.min(self.column, self.shown)
   local x = 1
-  for _, name in ipairs(controls.columns) do
+  for c = 1, self.shown do
+    local name = controls.columns[c]
     buf:text(x, 1, HEADINGS[name], "HelpSection")
-    x = x + WIDTHS[name] + 1
+    x = x + widths[name] + 1
   end
   local room = math.max(1, h - HEAD)
   if self.row <= self.scroll then
@@ -214,17 +263,37 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
     end
     local cells = controls.cells(clip.id, row)
     x = 1
-    for c, name in ipairs(controls.columns) do
+    for c = 1, self.shown do
+      local name = controls.columns[c]
       local style = here and (c == self.column and ctx.focused and "RollCursor" or "Selected")
         or name == "kind" and (row.kind == "note" and "Bright" or "Accent")
         or "Normal"
-      buf:text(x, y, util.fit(cells[name], WIDTHS[name]), style)
-      x = x + WIDTHS[name] + 1
+      buf:text(x, y, util.fit(cells[name], widths[name]), style)
+      x = x + widths[name] + 1
     end
   end
   if #rows == 0 then
     buf:text(1, HEAD, "The clip has no notes or controller moves.", "Empty")
   end
+end
+
+--- What `K` says: each cell of the row under the cursor, the length too
+--- when the window is too narrow to show it.
+function view:describe(): contracts.Description
+  local self = self as EventList
+  local rows, clip = self:rows()
+  local row = rows[self.row]
+  if not row then
+    return nil
+  end
+  local cells = controls.cells(clip.id, row)
+  local lines: contracts.Description = {{text = "Row " .. self.row .. " of " .. #rows, style = "Title"}}
+  for _, name in ipairs(controls.columns) do
+    if cells[name] ~= "" then
+      lines[#lines + 1] = string.format("  %-7s %s", HEADINGS[name], cells[name])
+    end
+  end
+  return lines
 end
 
 --- The row under the cursor and the clip, or nil.
@@ -303,7 +372,7 @@ end
 
 --- Move the cursor `by` columns right (left when negative).
 local function move_column(by: integer)
-  view.column = math.floor(util.clamp(view.column + by, 1, #controls.columns))
+  view.column = math.floor(util.clamp(view.column + by, 1, view.shown or #controls.columns))
   api.ui_redraw()
 end
 
@@ -380,12 +449,14 @@ function view:on_mouse(event: contracts.MouseEvent): boolean
     move_row(-3)
   elseif (event.kind == "down" or event.kind == "double") and event.y >= HEAD then
     self.row = self.scroll + math.floor(event.y) - HEAD + 1
+    local clip = self:clip()
+    local widths = clip and widths_of(clip, controls.rows(clip.id)) or {}
     local x = 1
-    for c, name in ipairs(controls.columns) do
+    for c = 1, self.shown do
       if event.x >= x - 1 then
         self.column = c
       end
-      x = x + WIDTHS[name] + 1
+      x = x + (widths[controls.columns[c]] or 0) + 1
     end
     self:rows()
     if event.kind == "double" then

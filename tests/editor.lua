@@ -250,8 +250,65 @@ test(
     T.keys("x")
     eq(#clip:notes(), 2, "x deletes the row")
     eq(paw.ui.message.text, "note deleted", "and says so")
+    T.keys("u")
+    eq(#clip:notes(), 3, "one u brings the row back")
+    T.keys("a<CR>")
+    eq(#clip:controls(), 1, "a adds a move")
+    eq(paw.ui.message.text, "added cc 1", "and says so")
+    T.keys("u")
+    eq(#clip:controls(), 0, "one u takes the move away")
   end
 )
+
+test("editor: no column of the event list cuts a value, and a narrow window leaves out the length", function()
+  start()
+  local part = paw.add_part({ name = "Keys" })
+  local clip = part:add_clip({
+    start = 3996,
+    length = 4,
+    name = "far",
+    notes = { { pitch = 1, start = 0, length = 1 }, { pitch = 64, start = 2, length = 0.5 } },
+  })
+  clip:set_controls({
+    { start = 0.5, type = "bend", key = 1, value = 1 / 48 },
+    { start = 1, type = "program", program = 5, bank = 128 },
+  })
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(3996)
+  T.keys("<CR><C-w>v<localleader>veventlist<CR>")
+  eq(paw.ui.focused, "eventlist", "the list has the keys")
+  T.expect_screen("eventlist-narrow-80", 80, 24, { rows = { 1, 6 }, cols = { 41, 80 } })
+  T.expect_screen("eventlist-wide-120", 120, 24, { rows = { 1, 6 }, cols = { 61, 120 } })
+end)
+
+test("editor: K in the event list names each cell of the row, the length too", function()
+  start()
+  riff()
+  T.keys("<CR>E")
+  T.keys("K")
+  local text = T.hover_text()
+  eq(text:find("Length  1", 1, true) ~= nil, true, "K gives the length: " .. text)
+  eq(text:find("Which   C4", 1, true) ~= nil, true, "and the pitch")
+end)
+
+test("editor: a key that does not move the cursor moves no other window of the clip", function()
+  start()
+  riff()
+  T.keys("<CR><C-w>v<localleader>veventlist<CR><C-w>w")
+  eq(paw.ui.focused, "pianoroll", "the roll has the keys")
+  local list = paw.ui.views:get("eventlist")
+  local take_cursor = list.take_cursor
+  local calls = 0
+  list.take_cursor = function(...)
+    calls = calls + 1
+    return take_cursor(...)
+  end
+  T.after(function() list.take_cursor = take_cursor end)
+  T.keys("l")
+  eq(calls, 1, "l to an empty cell moves the list to the next row")
+  T.keys("<Esc><Esc><Esc>")
+  eq(calls, 1, "keys that leave the cursor where it is move nothing")
+end)
 
 test("editor: two windows of one clip, the cursor of the window with the keys moves the other's", function()
   start()

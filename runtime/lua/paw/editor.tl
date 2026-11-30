@@ -556,9 +556,31 @@ local function move_to(v: NoteEditor, tick: integer, pitch: integer)
   end
 end
 
+--- The cursor of an editor window when `follow` ran last: the clip,
+--- the tick and the pitch.
+local record Seen
+  clip: integer
+  tick: integer
+  pitch: integer
+end
+
+--- For each window, the cursor that it had after the last `follow`. A
+--- window whose cursor did not change since then moves no other window,
+--- so a key that does not move the cursor costs no work of the editors.
+local seen: {LayoutModule.Node: Seen} = setmetatable({}, {__mode = "k"})
+
+local function same(a: Seen, v: NoteEditor): boolean
+  return a ~= nil and a.clip == v.clip_id and a.tick == v.tick and a.pitch == v.pitch
+end
+
+local function remember(win: LayoutModule.Node, v: NoteEditor)
+  seen[win] = {clip = v.clip_id, tick = v.tick, pitch = v.pitch}
+end
+
 --- After a key: while `paw.opt.editor_follow` is on, each other window of
 --- an editor that shows the clip of the window with the keys takes its
---- cursor, its tick of the song and its pitch.
+--- cursor, its tick of the song and its pitch. Nothing moves when the
+--- cursor of the window with the keys is where it was after the last call.
 function M.follow()
   if not options.opt.editor_follow then
     return
@@ -566,14 +588,16 @@ function M.follow()
   local cur = paw.layout.current()
   local from = editor_in(cur)
   local clip = from and from.clip_id
-  if not clip then
+  if not clip or same(seen[cur], from) then
     return
   end
+  remember(cur, from)
   local tick, pitch = from.tick, from.pitch
   for _, win in ipairs(paw.layout.windows()) do
     local other = win ~= cur and editor_in(win)
     if other and other.clip_id == clip and (other.tick ~= tick or other.pitch ~= pitch) then
       move_to(other, tick, pitch)
+      remember(win, other)
       api.ui_redraw()
     end
   end
