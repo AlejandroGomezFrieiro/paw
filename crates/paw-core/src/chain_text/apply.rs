@@ -12,10 +12,9 @@ use chain_syntax::{
 };
 use serde_json::{Map, Value as Json};
 
-use super::print::{RACK, split_word};
 use super::values::{of_number, to_json, to_number};
 use crate::model::DeviceInst;
-use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Macro, Modulator, Node, Split, SplitKind, SplitKinds, Zone};
+use crate::model::chain::{Branch, Chain, Link, Macro, Modulator, Node, Split, SplitKind, SplitKinds, Zone};
 use crate::model::ids::{DeviceId, NodeId, ParamKey};
 use crate::model::serde_util::Factor;
 
@@ -72,7 +71,7 @@ pub(crate) fn plan(document: &Document, inputs: &Inputs, new_id: &mut dyn FnMut(
     let mut gone = Vec::new();
     now.each_split(&mut |split| {
         if split.id != now.id && !planner.splits.contains(&split.id) {
-            gone.push(format!("removed {} #{}", split_word(split), split.id));
+            gone.push(format!("removed {} #{}", inputs.kinds.text_of(&split.kind), split.id));
         }
     });
     planner.changes.extend(gone);
@@ -213,7 +212,8 @@ impl Planner<'_, '_> {
 
     fn split(&mut self, node: &TextNode) -> Result<Split> {
         let line = node.trivia.span.line;
-        let kind: SplitKind = if node.kind == RACK { BuiltinSplit::CHAIN.kind() } else { node.kind.parse()? };
+        let word = self.inputs.kinds.word_of_text(&node.kind).unwrap_or(&node.kind);
+        let kind: SplitKind = word.parse()?;
         if self.inputs.kinds.get(&kind).is_none() {
             bail!("line {line}: no kind of split is called `{}`", node.kind);
         }
