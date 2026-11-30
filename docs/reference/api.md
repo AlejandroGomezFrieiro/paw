@@ -741,6 +741,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
   `kinds` are the kinds of clip that it edits, `subject` is `"clip"` (the default) or `"lanes"`, `placement` is `"view"`, `"tool"` or `"program"`, `title` is its name in the picker of `:editor`, and `default = true` makes it the default editor of its kinds. A view editor names its `view` and may give `open(subject, win)`. A tool or program editor gives `program` (`name`, `argv`, `version`, `install`, `network`). A program editor also gives `exchange` and `returns = "take"`, and a tool editor `live = 1`. An unknown field, a field of the wrong type and a second default of a kind are errors that name the field or the editors. An editor of the name of another one takes its place until the extension that defined it unloads.
 - `paw.editor.focused()`: The view of the focused editor when it is a note editor of placement view, or nil.
+- `paw.editor.follow()`: After a key: while `paw.opt.editor_follow` is on, each other window of an editor that shows the clip of the window with the keys takes its cursor, its tick of the song and its pitch.
 - `paw.editor.get(name)`: The editor `name`, or nil.
 - `paw.editor.layer(name, order, paint)`: Draw `paint(layer)` as a layer of every note editor, replacing one of the same name (nil removes it), from back to front by `order`. `contracts.NoteLayer` tells what `layer` holds. A failing layer is skipped and logged.
 - `paw.editor.layer_list()`: The layers of the note editors, from back to front.
@@ -749,6 +750,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.editor.open(clip, name)`: Open `clip` in the editor `name`, or in the default editor of its kind (`paw.opt.editors`): the view of the editor in the window, then its `open`, else `view:edit(clip)`. Gives false and the reason when it cannot: no editor, an editor of another kind, or one of placement tool or program.
 - `paw.editor.paint_layers(layer)`: Draw each layer of the note editors with `layer`.
 - `paw.editor.shown(kind)`: The view of the note editor of `kind` (`"midi"` when not given) that shows on the screen: the focused editor, else the default editor when a window shows it. Nil when none shows.
+- `paw.editor.switch(name)`: Show the clip of the window with the keys in the editor `name`, in the same window, with the same cursor. `Ctrl-^` shows the editor before again. Gives false and the reason when it cannot: no editor in the window, no clip, or an editor that does not edit the clip.
 - `paw.editor.view(kind)`: The view of the note editor that the modules serve: the focused editor of `kind` (`"midi"` when not given), else the default editor of the kind when it is a view. Nil when neither is.
 
 ## Module paw.editor.lanes
@@ -767,6 +769,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.editor.lanes.move(state, index, by)`: Move the lane at `index` `by` places down the set (up when negative).
 - `paw.editor.lanes.name_text(lane, width, focused)`: The text of a lane's name in a column `width` wide: the short name, and `▸` at the right edge on the lane that has the keys.
 - `paw.editor.lanes.of(win, clip)`: The lanes of a window. A window that has none, or whose lanes came from another clip and were not changed since, takes the defaults of `clip`.
+- `paw.editor.lanes.paint(buf, frame)`: Draw the lanes of a window into the buffer of its editor: for each lane, its rows in the lane's color, its name in the column of names (a button that opens the lane's menu), the lines of the bars, what its kind draws, and the kind's text at the right of its first row. A press on a lane finds a `Hit` with the lane's place among those shown.
 - `paw.editor.lanes.place(state, h, room)`: Where the lanes of `state` show in a window `h` rows tall, with `room` rows for them: each lane at its height, in order, until the room or the most lanes of the window (`most`) end. The lane that has the keys always shows: in the place of the last lane, if it is after it, or alone if the others take its room. If it cannot show at all, the keys go back to the rows of the editor.
 - `paw.editor.lanes.remove(state, index)`: Remove the lane at `index`. The focus goes to the lane before, or to the rows.
 - `paw.editor.lanes.replace(state, index, lane)`: Put the lane of `kind` and `number` in place of the lane at `index`.
@@ -774,6 +777,28 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.editor.lanes.rows(placed)`: The rows that the lanes of `placed` take.
 - `paw.editor.lanes.short(lane)`: The name of a lane in its column of names: "vel", "cc74".
 - `paw.editor.lanes.step(state, by)`: Move the focus `by` lanes down (up when negative). Gives false when no lane is there: the focus stays.
+
+## Module paw.editor.noteline
+
+- `paw.editor.noteline.describe(lane, note, clip)`: What `K` says in the note line `lane`: each field of `note` of `clip`, the field with the cursor marked, and the keys.
+- `paw.editor.noteline.draw(ctx)`: Draw the note line: each field of the note at the cursor that has a value, the field with the cursor lit while the lane has the keys, then the note's own pitch bend.
+- `paw.editor.noteline.field(lane)`: The field that has the cursor in the note line `lane`.
+- `paw.editor.noteline.index(lane)`: The place of the field that has the cursor in the note line `lane`.
+- `paw.editor.noteline.step(lane, by)`: Move the cursor of the note line `lane` `by` fields to the right (to the left when negative), as far as the first or the last field. Gives the field that has it then.
+
+## Module paw.editor.takes
+
+- `paw.editor.takes.draw(ctx)`: Draw the takes lane: a row for each take, a line over each piece, thick where the take plays, dotted for a derived take, and its role at the right. Gives the take that plays at the cursor and how many there are.
+- `paw.editor.takes.made_by(made)`: The source of a derived take and who made it, in words.
+- `paw.editor.takes.name(list, k)`: The name of take `k` of a clip with takes.
+- `paw.editor.takes.piece_at(clip, beat)`: The piece of the comp of `clip` at a beat of the song, or nil.
+- `paw.editor.takes.pieces(clip)`: The pieces of the comp of `clip`, in the order of their start: the clip alone when it is a piece of no comp.
+- `paw.editor.takes.role(entry)`: What kind of take an entry is: "source", or "derived" and its seed.
+- `paw.editor.takes.source_of(made)`: The first clip that a producer read, or nil when it read none or the clip is gone.
+
+## Module paw.editor.velocity
+
+- `paw.editor.velocity.bar(buf, x, rows, level, style)`: A bar from the bottom of `rows` rows of `buf` in column `x`, `level` eighths of a row high.
 
 ## Module paw.events
 

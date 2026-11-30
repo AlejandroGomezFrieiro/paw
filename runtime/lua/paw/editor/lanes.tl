@@ -5,22 +5,25 @@ local type axis = require("paw.axis")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 local type types = require("paw.types")
-local type DrawModule = require("paw.draw")
-local type RollClips = require("paw.roll_clips")
+local draw = require("paw.draw")
 
 local type Buf = contracts.Buf
 local type Window = contracts.Window
 local type Lane = contracts.EditorLane
 local type Lanes = contracts.EditorLanes
+local type Portion = contracts.NotePortion
 
 --- What a kind of lane draws with: the lane's cells (`buf`, right of the
 --- column of names), the lane and its place in the window (`index`),
 --- whether it has the keys (`focused`), the clip and every clip edited
 --- with it (`portions`), the clip as plain data, read once for each frame
---- (`info`: a read of it costs a scan of its moves), the time axis of the editor in the clip's beats
---- (`axis`, `from` and `to` the beats that show), the size, the cursor's
---- beat, the note under the cursor (`under_place` in `under_portion`), the
---- colors of the part and the lines of the ruler.
+--- (`info`: a read of it costs a scan of its moves), the time axis of the
+--- editor in the clip's beats (`axis`, `from` and `to` the beats that
+--- show), `x(beat)` the column of a beat of the clip, the size, the
+--- cursor's beat, the note under the cursor (`under_place` in
+--- `under_portion`), the colors of the part and the lines of the ruler.
+--- `chosen` holds the notes chosen in the editor (nil when none), and
+--- `pitch` keeps the lanes of notes to the notes of one pitch (nil: all).
 local record Context
   buf: Buf
   lane: Lane
@@ -28,17 +31,20 @@ local record Context
   focused: boolean
   clip: objects.Clip
   info: types.Clip
-  portions: {RollClips.Portion}
+  portions: {Portion}
   axis: axis.Axis
+  x: function(beat: number): integer
   from: number
   to: number
   width: integer
   rows: integer
   cursor: number
   under_place: integer
-  under_portion: RollClips.Portion
-  hue: DrawModule.Hue
-  lines: {DrawModule.RulerLine}
+  under_portion: Portion
+  hue: draw.Hue
+  lines: {draw.RulerLine}
+  chosen: {types.Note}
+  pitch: integer
 end
 
 --- A kind of lane. `label` names a lane in full and `short` in its column
@@ -71,6 +77,21 @@ local record Hit is contracts.HitAction
   lane: integer
 end
 
+--- What `paint` draws the lanes of a window with: where each lane shows
+--- (`placed`), the first row of the lanes in the editor's buffer (`top`),
+--- the width of the column of names (`names`), the lane that has the keys
+--- (`focus`, 0 for none), whether the editor has the keys (`focused`), and
+--- the fields that each lane's `Context` shares (`shared`: the clip, the
+--- axis, the cursor, the colors).
+local record Frame
+  placed: {Placed}
+  top: integer
+  names: integer
+  focus: integer
+  focused: boolean
+  shared: Context
+end
+
 --- Where a lane shows in a window: its place in the set, its first row and its rows.
 local record Placed
   index: integer
@@ -92,6 +113,7 @@ local record M
   type Kind = Kind
   type Placed = Placed
   type Hit = Hit
+  type Frame = Frame
 end
 
 local kinds: {string: Kind} = {}
@@ -341,6 +363,52 @@ function M.name_text(lane: Lane, width: integer, focused: boolean): string
   local name = util.fit(M.short(lane), math.max(1, width - 1))
   local pad = string.rep(" ", math.max(0, width - 1 - api.str_width(name)))
   return name .. pad .. (focused and (options.opt.ascii and ">" or "▸") or " ")
+end
+
+--- The props of the button of a lane's name, which opens its menu.
+local type ButtonMark = contracts.ButtonMark
+
+--- Draw the lanes of a window into the buffer of its editor: for each
+--- lane, its rows in the lane's color, its name in the column of names (a
+--- button that opens the lane's menu), the lines of the bars, what its
+--- kind draws, and the kind's text at the right of its first row. A press
+--- on a lane finds a `Hit` with the lane's place among those shown.
+function M.paint(buf: Buf, frame: Frame)
+  local shared = frame.shared
+  local width = shared.width
+  local bar = draw.g.bar
+  for i, placed in ipairs(frame.placed) do
+    local top, rows = frame.top + placed.top, placed.rows
+    local focused = frame.focused and frame.focus == placed.index
+    buf:fill(0, top, buf.width, rows, " ", "VelocityLane")
+    local hit: Hit = {kind = "lane", lane = i}
+    buf:hit(0, top, buf.width, rows, hit)
+    local button: ButtonMark = {
+      text = M.name_text(placed.lane, frame.names, focused),
+      menu = true,
+      style = focused and "RollKeyCursor" or "VelocityLane",
+      label = M.label(placed.lane),
+      hit = hit,
+    }
+    buf:mark("button", 0, top, frame.names, 1, button)
+    local cells = buf:sub(frame.names, top, width, rows)
+    for _, line in ipairs(shared.lines or {}) do
+      if line.bar then
+        cells:fill(line.x, 0, 1, rows, bar, "RollBar")
+      end
+    end
+    local kind = kinds[placed.lane.kind]
+    if kind then
+      local ctx = setmetatable(
+        {buf = cells, lane = placed.lane, index = placed.index, focused = focused, rows = rows} as Context,
+        {__index = shared} as metatable<Context>
+      )
+      local text = kind.draw(ctx)
+      if text then
+        cells:text(math.max(0, width - api.str_width(text)), 0, text, focused and "Bright" or "VelocityLane")
+      end
+    end
+  end
 end
 
 return M

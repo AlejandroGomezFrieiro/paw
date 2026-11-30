@@ -104,6 +104,15 @@ paw.editor = {}
 ---@class paw.editor.lanes
 paw.editor.lanes = {}
 
+---@class paw.editor.noteline
+paw.editor.noteline = {}
+
+---@class paw.editor.takes
+paw.editor.takes = {}
+
+---@class paw.editor.velocity
+paw.editor.velocity = {}
+
 ---@class paw.events
 paw.events = {}
 
@@ -3204,6 +3213,11 @@ function paw.editor.define(name, spec) end
 --- view, or nil.
 function paw.editor.focused() end
 
+--- After a key: while `paw.opt.editor_follow` is on, each other window of
+--- an editor that shows the clip of the window with the keys takes its
+--- cursor, its tick of the song and its pitch.
+function paw.editor.follow() end
+
 --- The editor `name`, or nil.
 ---@param name any
 function paw.editor.get(name) end
@@ -3246,6 +3260,13 @@ function paw.editor.paint_layers(layer) end
 --- a window shows it. Nil when none shows.
 ---@param kind any
 function paw.editor.shown(kind) end
+
+--- Show the clip of the window with the keys in the editor `name`, in
+--- the same window, with the same cursor. `Ctrl-^` shows the editor
+--- before again. Gives false and the reason when it cannot: no editor in
+--- the window, no clip, or an editor that does not edit the clip.
+---@param name any
+function paw.editor.switch(name) end
 
 --- The view of the note editor that the modules serve: the focused
 --- editor of `kind` (`"midi"` when not given), else the default editor of
@@ -3323,6 +3344,15 @@ function paw.editor.lanes.name_text(lane, width, focused) end
 ---@param clip any
 function paw.editor.lanes.of(win, clip) end
 
+--- Draw the lanes of a window into the buffer of its editor: for each
+--- lane, its rows in the lane's color, its name in the column of names (a
+--- button that opens the lane's menu), the lines of the bars, what its
+--- kind draws, and the kind's text at the right of its first row. A press
+--- on a lane finds a `Hit` with the lane's place among those shown.
+---@param buf any
+---@param frame any
+function paw.editor.lanes.paint(buf, frame) end
+
 --- Where the lanes of `state` show in a window `h` rows tall, with `room`
 --- rows for them: each lane at its height, in order, until the room or
 --- the most lanes of the window (`most`) end. The lane that has the keys
@@ -3366,6 +3396,77 @@ function paw.editor.lanes.short(lane) end
 ---@param state any
 ---@param by any
 function paw.editor.lanes.step(state, by) end
+
+--- What `K` says in the note line `lane`: each field of `note` of `clip`,
+--- the field with the cursor marked, and the keys.
+---@param lane any
+---@param note any
+---@param clip any
+function paw.editor.noteline.describe(lane, note, clip) end
+
+--- Draw the note line: each field of the note at the cursor that has a
+--- value, the field with the cursor lit while the lane has the keys, then
+--- the note's own pitch bend.
+---@param ctx any
+function paw.editor.noteline.draw(ctx) end
+
+--- The field that has the cursor in the note line `lane`.
+---@param lane any
+function paw.editor.noteline.field(lane) end
+
+--- The place of the field that has the cursor in the note line `lane`.
+---@param lane any
+function paw.editor.noteline.index(lane) end
+
+--- Move the cursor of the note line `lane` `by` fields to the right (to
+--- the left when negative), as far as the first or the last field. Gives
+--- the field that has it then.
+---@param lane any
+---@param by any
+function paw.editor.noteline.step(lane, by) end
+
+--- Draw the takes lane: a row for each take, a line over each piece,
+--- thick where the take plays, dotted for a derived take, and its role at
+--- the right. Gives the take that plays at the cursor and how many there are.
+---@param ctx any
+function paw.editor.takes.draw(ctx) end
+
+--- The source of a derived take and who made it, in words.
+---@param made any
+function paw.editor.takes.made_by(made) end
+
+--- The name of take `k` of a clip with takes.
+---@param list any
+---@param k any
+function paw.editor.takes.name(list, k) end
+
+--- The piece of the comp of `clip` at a beat of the song, or nil.
+---@param clip any
+---@param beat any
+function paw.editor.takes.piece_at(clip, beat) end
+
+--- The pieces of the comp of `clip`, in the order of their start: the clip
+--- alone when it is a piece of no comp.
+---@param clip any
+function paw.editor.takes.pieces(clip) end
+
+--- What kind of take an entry is: "source", or "derived" and its seed.
+---@param entry any
+function paw.editor.takes.role(entry) end
+
+--- The first clip that a producer read, or nil when it read none or the
+--- clip is gone.
+---@param made any
+function paw.editor.takes.source_of(made) end
+
+--- A bar from the bottom of `rows` rows of `buf` in column `x`, `level`
+--- eighths of a row high.
+---@param buf any
+---@param x any
+---@param rows any
+---@param level any
+---@param style any
+function paw.editor.velocity.bar(buf, x, rows, level, style) end
 
 --- Check the names of events that `paw.on` got as text. paw calls it when
 --- it has started: the runtime, the extensions and the configuration have

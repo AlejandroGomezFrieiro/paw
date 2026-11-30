@@ -6,7 +6,8 @@ local type objects = require("paw.objects")
 local type Editor = contracts.Editor
 
 --- `:editor [name]` and its picker: open the clip of the focused editor,
---- else the clip under the cursor, in another editor of its kind.
+--- else the clip under the cursor, in another editor of its kind. From a
+--- window of an editor (`\v`), the other editor takes the window.
 local record M
 end
 
@@ -18,9 +19,15 @@ local function subject_clip(): objects.Clip
   return clip or paw.cursor.clip()
 end
 
---- Open `clip` in `e`, and say so, or say why not.
+--- Open `clip` in `e`, and say so, or say why not. From a window of an
+--- editor, `e` takes its place in the window, with the same cursor.
 local function open(e: Editor, clip: objects.Clip)
-  local ok, why = editor.open(clip, e.name)
+  local ok, why: boolean, string
+  if editor.focused() then
+    ok, why = editor.switch(e.name)
+  else
+    ok, why = editor.open(clip, e.name)
+  end
   if not ok then
     return paw.notify(why, "warn")
   end

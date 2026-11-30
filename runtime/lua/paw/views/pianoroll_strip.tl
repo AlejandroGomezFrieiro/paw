@@ -5,6 +5,7 @@ local mouse = require("paw.mouse")
 local axis = require("paw.axis")
 local menus = require("paw.mouse_menus")
 local lanes = require("paw.editor.lanes")
+local velocity = require("paw.editor.velocity")
 local roll_draw = require("paw.roll_draw")
 local clip_moves = require("paw.clip_moves")
 local type types = require("paw.types")
@@ -140,78 +141,6 @@ function M.picture(g: contracts.Painter, px: contracts.StripPixels, o: Picture)
   end
 end
 
---- A bar from the bottom of `rows` rows of `buf` in column `x`, `level`
---- eighths of a row high.
-local function bar(buf: Buf, x: integer, rows: integer, level: number, style: string)
-  local eighths = paw.draw.g.eighths
-  for row = 0, rows - 1 do
-    local amount = level - (rows - 1 - row) * 8
-    if amount >= 1 then
-      buf:text(x, row, eighths[math.min(8, math.floor(amount))], style)
-    end
-  end
-end
-
---- The tallest bar of a column of the velocity lane, and its color.
-local record Tallest
-  level: number
-  style: string
-end
-
---- In visual mode in the roll, the velocities of the chosen notes as
---- "v75-85" (one value when they agree), or nil.
-local function chosen_range(ctx: Context): string
-  local region = paw.ui.focused == "pianoroll" and paw.keymap.selection()
-  if not (region and region.view == "pianoroll") then
-    return nil
-  end
-  local low, high: integer, integer = nil, nil
-  for _, note in ipairs((paw.edit.roll.notes(ctx.clip, region))) do
-    low = math.min(low or note.velocity, note.velocity)
-    high = math.max(high or note.velocity, note.velocity)
-  end
-  if not low then
-    return nil
-  end
-  return low == high and "v" .. low or string.format("v%d-%d", low, high)
-end
-
---- The notes of the velocity lane: one bar for each note at the column of
---- its start. Where several notes start in one column (a chord), the
---- tallest bar shows, and the bar of the note under the cursor is drawn in
---- front of it, brighter.
-local function draw_velocity(ctx: Context): string
-  local rows = ctx.rows
-  local tallest: {integer: Tallest} = {}
-  local front_x: integer
-  local under: types.Note
-  for i, portion in ipairs(ctx.portions) do
-    local fg = i == 1 and ctx.hue.fg or paw.draw.part_hue(api.part_get(portion.part)).fg
-    local all, places = portion.clip:notes({from = ctx.from - portion.offset, to = ctx.to - portion.offset})
-    for k, note in ipairs(all) do
-      local x = ctx.axis:x_of(note.start + portion.offset)
-      local level = note.velocity / 127 * rows * 8
-      if not tallest[x] or tallest[x].level < level then
-        tallest[x] = {level = level, style = fg}
-      end
-      if ctx.under_portion and ctx.under_portion.id == portion.id and places[k] == ctx.under_place then
-        front_x, under = x, note
-      end
-    end
-  end
-  for x, t in pairs(tallest) do
-    bar(ctx.buf, x, rows, t.level, t.style)
-  end
-  if under then
-    bar(ctx.buf, front_x, rows, under.velocity / 127 * rows * 8, "Bright")
-  end
-  local range = chosen_range(ctx)
-  if range then
-    return range
-  end
-  return under and "v" .. under.velocity or nil
-end
-
 --- The value of a controller at a beat of the clip, or nil before its
 --- first move (the wheel rests at 0).
 local function value_at(list: {Shown}, beat: number, kind: string): number
@@ -322,7 +251,7 @@ local function draw_control(ctx: Context): string
       end
       if value then
         local style = here and (chosen[here.place] and "Bright" or hue.fg) or "Faint"
-        bar(buf, x, rows, paw.controls.fraction(kind, value) * rows * 8, style)
+        velocity.bar(buf, x, rows, paw.controls.fraction(kind, value) * rows * 8, style)
       end
     end
   end
@@ -368,16 +297,6 @@ local function used_controls(clip: objects.Clip, kind: string): {Lane}
   return out
 end
 
-lanes.define(
-  {
-    name = "velocity",
-    label = function(): string return "Velocity" end,
-    short = function(): string return "vel" end,
-    used = function(): {Lane} return {{kind = "velocity"}} end,
-    draw = draw_velocity,
-    scope = "pianoroll.lane.velocity",
-  }
-)
 lanes.define(
   {
     name = "cc",

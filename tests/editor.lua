@@ -113,7 +113,7 @@ test("editor: each kind has a default, and paw.opt.editors overrides it", functi
   for _, e in ipairs(paw.editor.list("midi")) do
     names[#names + 1] = e.name
   end
-  eq(table.concat(names, " "), "notelist pianoroll", "the editors of MIDI clips")
+  eq(table.concat(names, " "), "eventlist notelist pianoroll", "the editors of MIDI clips")
   paw.opt.editors = { midi = "notelist" }
   eq(paw.editor.default("midi").name, "notelist", "the option chooses another")
   local _, clip = riff()
@@ -199,4 +199,74 @@ test("editor: a second note editor gets Ex ranges and diagnostics with real keys
     status[#status + 1] = piece[1]
   end
   eq(table.concat(status), "E1", "the status line counts the diagnostics of its clip alone")
+end)
+
+--- The state of the view `name` in its window that shows the clip, read
+--- through the window: each window of an editor keeps its own cursor.
+local function shown(name) return paw.ui.instance_of(L.find(paw.ui.layout, name)) end
+
+test("editor: \\v shows the clip of the roll in the event list in the same window, and Ctrl-^ goes back", function()
+  start()
+  local _, clip = riff()
+  T.keys("<CR>w")
+  local roll = paw.ui.views:get("pianoroll")
+  eq(roll.tick, 5 * TPQ, "w in the roll goes to the second note")
+  T.keys("<localleader>v")
+  eq(paw.ui.float and paw.ui.float.title, "Editors of midi clips", "\\v lists the editors of the clip's kind")
+  T.keys("eventlist<CR>")
+  eq(paw.ui.focused, "eventlist", "the event list takes the window")
+  eq(#L.windows(), 1, "in place of the roll")
+  local list = shown("eventlist")
+  eq(list.clip_id, clip.id, "on the clip of the roll")
+  eq(list.row .. " " .. list.pitch .. " " .. list.tick, "2 64 " .. 5 * TPQ, "with the cursor on the note of the roll")
+  eq(paw.ui.message.text, "riff in Event list", "and says so")
+  T.keys("<localleader>v")
+  T.keys("pianoroll<CR>")
+  eq(paw.ui.focused, "pianoroll", "\\v in the list goes back to the roll")
+  T.keys("<C-^>")
+  eq(paw.ui.focused, "eventlist", "Ctrl-^ shows the editor before again")
+end)
+
+test(
+  "editor: E in the roll shows the event list in its window, and the list changes a cell as one undo step",
+  function()
+    start()
+    local _, clip = riff()
+    T.keys("<CR>E")
+    eq(paw.ui.focused, "eventlist", "E shows the list")
+    eq(#L.windows(), 1, "in the window of the roll")
+    T.keys("lll")
+    T.keys("<CR>")
+    T.keys("<C-u>99<CR>")
+    local function velocity_of_c4()
+      for _, n in ipairs(clip:notes()) do
+        if n.pitch == 60 then return n.velocity end
+      end
+    end
+    eq(velocity_of_c4(), 99, "Enter types the cell under the cursor")
+    eq(paw.ui.message.text, "value 99", "and says so")
+    T.keys("u")
+    eq(velocity_of_c4(), 100, "one u puts it back")
+    T.keys("x")
+    eq(#clip:notes(), 2, "x deletes the row")
+    eq(paw.ui.message.text, "note deleted", "and says so")
+  end
+)
+
+test("editor: two windows of one clip, the cursor of the window with the keys moves the other's", function()
+  start()
+  riff()
+  T.keys("<CR><C-w>v<localleader>veventlist<CR>")
+  eq(#L.windows(), 2, "the roll and the list side by side")
+  T.keys("j")
+  local roll = shown("pianoroll")
+  eq(roll.pitch .. " " .. roll.tick, "64 " .. 5 * TPQ, "j in the list moves the roll to its row")
+  T.keys("<C-w>w")
+  eq(paw.ui.focused, "pianoroll", "Ctrl-w w goes to the roll")
+  T.keys("w")
+  local list = shown("eventlist")
+  eq(list.row .. " " .. list.pitch, "3 67", "w in the roll moves the list to the note")
+  paw.opt.editor_follow = false
+  T.keys("b")
+  eq(list.row, 3, "with editor_follow off, the list stays")
 end)

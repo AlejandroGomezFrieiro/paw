@@ -961,12 +961,14 @@ local record contracts
   end
 
   --- A lane of an editor (paw/editor/lanes.tl): its kind ("velocity",
-  --- "cc", "bend"), the number of a controller, and its rows (nil: as the
-  --- height of the window gives).
+  --- "cc", "bend"), the number of a controller, its rows (nil: as the
+  --- height of the window gives), and in a note line the place of the
+  --- field that has the cursor (nil: the first).
   record EditorLane
     kind: string
     number: integer
     height: integer
+    field: integer
   end
 
   --- The lanes of a window of an editor (paw/editor/lanes.tl): the set in
@@ -2968,8 +2970,10 @@ local record contracts
   --- gives the clips edited together, the active one first: without it,
   --- the editor edits its clip alone. `key_scope(name, order, active)`
   --- gives the keys of the scope `name` while `active()` is true, and
-  --- `tool(name, fn)` adds a switch to its row of tools. Both are
-  --- optional.
+  --- `tool(name, fn)` adds a switch to its row of tools.
+  --- `take_cursor(tick, pitch)` puts the cursor where another window of the
+  --- clip has it (`paw.opt.editor_follow`): without it, paw sets `tick`
+  --- and `pitch`. The three are optional.
   interface NoteEditor is View
     clip_id: integer
     pitch: integer
@@ -2981,6 +2985,7 @@ local record contracts
     portions: function(self: NoteEditor): {NotePortion}
     key_scope: function(self: NoteEditor, name: string, order: number, active: function(): boolean)
     tool: function(self: NoteEditor, name: string, fn: function(): NoteTool)
+    take_cursor: function(self: NoteEditor, tick: integer, pitch: integer)
   end
 end
 
