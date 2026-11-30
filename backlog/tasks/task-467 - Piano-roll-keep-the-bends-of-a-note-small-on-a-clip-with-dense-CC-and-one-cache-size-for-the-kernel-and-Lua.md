@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T09:34:00Z'
-updated_date: '2026-11-30T11:39:00Z'
+updated_date: '2026-11-30T11:42:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -47,4 +47,6 @@ Follow-up of TASK-462. roll_draw.tl bend_in and pianoroll.tl note_data.own now s
 2026-11-30: a worker takes it on branch task-467-roll-dense-cc (dev-build bench with spread and a count of moves scanned).
 
 2026-11-30 report: dense CC frame from about 211 ms to 21 ms median (dev build, shared machine); moves scanned per frame 7650 to 482; own bends and used controller kinds kept in paw.clip_moves; both caches 16; view:change reads note_at once; carry's second owner pass covers only the moves of lost notes. A review runs (carry ownership).
+
+2026-11-30 review: merge, no hard findings (the owner pass gives the same result where it is read; caches follow the control stamp). Merge checks run.
 <!-- SECTION:NOTES:END -->
