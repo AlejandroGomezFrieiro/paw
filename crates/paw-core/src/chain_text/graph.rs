@@ -19,6 +19,7 @@ use super::print::{self, field};
 use super::values::switch;
 use super::producers::{self as producer_text, Producers};
 use super::lane_wires::{self, Asked as LaneAsked};
+use super::racks;
 use super::{ChainDiagnostic, ChainSeverity, apply, diagnostics};
 use crate::model::chain::SplitKinds;
 use crate::model::graph::{
@@ -164,6 +165,9 @@ impl Printer<'_> {
             _ => print::document(&part.name, part.chain().map(|chain| &chain.root), part.devices(), self.schema, self.kinds).root,
         };
         each_node(&mut inserts, &mut |node| self.device_fields(node));
+        if let Some(chain) = part.chain() {
+            racks::print(&mut inserts, chain, &self.project.racks, self.schema, self.kinds);
+        }
         GraphNode { role: text_role(role), kind: None, id: Some(local(node.id)), name: None, fields, inserts, trivia: Default::default() }
     }
 
@@ -741,7 +745,7 @@ impl Session {
             root,
             ..Document::default()
         });
-        let devices = part.devices().to_vec();
+        let (devices, racks) = (part.devices().to_vec(), project.racks.clone());
         let kinds = self.doc.split_kinds().clone();
         let registry = &self.registry;
         let plugin_name = |kind: &str| {
@@ -749,7 +753,7 @@ impl Session {
         };
         let make = |now: &crate::model::chain::Chain, new_id: &mut dyn FnMut() -> NodeId| {
             let document = inserts.as_ref().context("no inserts")?;
-            let inputs = apply::Inputs { now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: false };
+            let inputs = apply::Inputs { now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: false, racks: Some(&racks) };
             apply::plan(document, &inputs, new_id)
         };
         let mut changes = Vec::new();

@@ -153,7 +153,8 @@ paw ctl --connect studio:7700 --token-file studio.token cmd transport.toggle
 | Option | Effect |
 | --- | --- |
 | `--schema <file>` | The [schema](chain-schema.md) of the host, as a JSON file. |
-| `--schema-command <program> [args...]` | A program that prints the schema of the host, for example `paw chain schema`. It takes the rest of the command line. |
+| `--schema-command <program> [args...]` | A program that prints the schema of the host, for example `paw chain schema`. It takes the rest of the command line, so it goes last. |
+| `--link-folder <dir>` | A folder of the definitions of linked racks, for going to the definition from `link "Name"`. Give it once for each folder, the nearest first. The server looks for a relative folder from the folder of the text upward. |
 | `--stdio` | Does nothing, because the server always talks over stdin and stdout. Some editors give it. |
 
 The `initializationOptions` of the editor come before these options. Without a schema, the server checks only the grammar.

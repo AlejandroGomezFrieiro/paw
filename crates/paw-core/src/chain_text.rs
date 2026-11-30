@@ -13,6 +13,7 @@ mod graph;
 pub(crate) mod lane_wires;
 pub(crate) mod print;
 pub(crate) mod producers;
+mod racks;
 mod values;
 
 use anyhow::{Context as _, Result, bail};
@@ -259,7 +260,7 @@ impl Session {
         let plan = |new_id: &mut dyn FnMut() -> NodeId| {
             let (kind, values) = kinds.new_split_kind("chain", 1)?;
             let now = Chain { root: Split::new(kind, values, 1, new_id), taps: Vec::new() };
-            let inputs = apply::Inputs { now: &now, devices: &[], schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: true };
+            let inputs = apply::Inputs { now: &now, devices: &[], schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: true, racks: None };
             apply::plan(&parsed.document, &inputs, new_id)
         };
         self.doc.rack_redefine(rack, &plan)
@@ -326,7 +327,7 @@ impl Session {
         let registry = &self.registry;
         let plugin_name = |kind: &str| plugin_name(registry, kind);
         let make = |now: &Chain, new_id: &mut dyn FnMut() -> NodeId| {
-            let inputs = apply::Inputs { now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: options.fresh };
+            let inputs = apply::Inputs { now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: options.fresh, racks: None };
             apply::plan(&parsed.document, &inputs, new_id)
         };
         let plan = match self.doc.chain_plan(owner, &make) {

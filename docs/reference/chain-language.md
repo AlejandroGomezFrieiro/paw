@@ -360,7 +360,7 @@ strip #1 "Bass"
     compressor #4 ratio=3
 ```
 
-In paw, the definition is the rack template of that name in the project, `templates/rack/Glue.chain`, and the project keeps its rack even when the template file is gone. paw writes `link` on each linked rack of a part graph. If you delete `link` and its name, the apply unlinks the rack, and it keeps its devices. A text can keep a link but it can't make one, so a `link` on a rack that isn't linked to that definition is an error. Use `:rack.link` to link a rack (see [Racks](device-panel.md#racks)).
+In paw, the definition is the rack template of that name in the project, `templates/rack/Glue.chain`, and the project keeps its rack even when the template file is gone. paw writes `link` on each linked rack of a part graph. If you delete `link` and its name, the apply removes the link of the rack, and the rack keeps its devices. A text can keep a link but it can't make one, so a `link` on a rack that isn't linked to that definition is an error. To add a linked rack, use `:rack.link` (see [Racks](device-panel.md#racks)).
 
 ### `definition`
 
