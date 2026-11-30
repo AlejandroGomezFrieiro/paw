@@ -556,30 +556,26 @@ local function nmap(lhs, rhs, desc, opts)
   map(lhs, rhs, util.merge({ view = "notation", desc = desc }, opts))
 end
 
-local function move(dvalue, dstep)
-  return function(ctx)
-    local n = ctx.count or 1
-    view:move(dvalue * n * view:entry_length(), dstep * n)
-  end
+local function move(dstep)
+  return function(ctx) view:move(0, dstep * (ctx.count or 1)) end
 end
-nmap("h", move(-1, 0), "Back by the chosen value", motion)
-nmap("l", move(1, 0), "On by the chosen value", motion)
-nmap("<Left>", move(-1, 0), "Back by the chosen value", motion)
-nmap("<Right>", move(1, 0), "On by the chosen value", motion)
-nmap("j", move(0, -1), "Down a line or space", linewise)
-nmap("k", move(0, 1), "Up a line or space", linewise)
-nmap("<Down>", move(0, -1), "Down a line or space", linewise)
-nmap("<Up>", move(0, 1), "Up a line or space", linewise)
+local function move_time(dir)
+  return function(ctx) view:move_time(dir, ctx.count or 1) end
+end
+nmap("h", move_time(-1), "Back to the line before on the grid of the chosen value", motion)
+nmap("l", move_time(1), "On to the next line on the grid of the chosen value", motion)
+nmap("<Left>", move_time(-1), "Back to the line before on the grid of the chosen value", motion)
+nmap("<Right>", move_time(1), "On to the next line on the grid of the chosen value", motion)
+nmap("j", move(-1), "Down a line or space", linewise)
+nmap("k", move(1), "Up a line or space", linewise)
+nmap("<Down>", move(-1), "Down a line or space", linewise)
+nmap("<Up>", move(1), "Up a line or space", linewise)
 -- An octave is half a page: `Ctrl-d` `Ctrl-u`, as in the piano roll. `K`
 -- describes, as in every view.
-nmap("<C-d>", move(0, -7), "Down an octave", linewise)
-nmap("<C-u>", move(0, 7), "Up an octave", linewise)
-keymap.classic(
-  "J",
-  present(move(0, -7)),
-  { view = "notation", desc = "Down an octave", motion = true, linewise = true }
-)
-keymap.classic("K", present(move(0, 7)), { view = "notation", desc = "Up an octave", motion = true, linewise = true })
+nmap("<C-d>", move(-7), "Down an octave", linewise)
+nmap("<C-u>", move(7), "Up an octave", linewise)
+keymap.classic("J", present(move(-7)), { view = "notation", desc = "Down an octave", motion = true, linewise = true })
+keymap.classic("K", present(move(7)), { view = "notation", desc = "Up an octave", motion = true, linewise = true })
 nmap("w", function(ctx) view:to_event(1, ctx.count) end, "Next note or rest", motion)
 nmap("b", function(ctx) view:to_event(-1, ctx.count) end, "Previous note or rest", motion)
 nmap("e", function(ctx)
@@ -955,8 +951,8 @@ end, "Enter triplets, or plain values again")
 imap("R", function() view:repeat_chord() end, "Enter the last chord again and step on")
 imap("<Left>", function() view:step_on(-1) end, "Step back")
 imap("<Right>", function() view:step_on(1) end, "Step on")
-imap("<Up>", function() view:move(0, 1) end, "Up a line or space")
-imap("<Down>", function() view:move(0, -1) end, "Down a line or space")
+imap("<Up>", function() view:move(1) end, "Up a line or space")
+imap("<Down>", function() view:move(-1) end, "Down a line or space")
 
 -- What modal editing works on: rows are pitches, counting upwards.
 view.grid = {

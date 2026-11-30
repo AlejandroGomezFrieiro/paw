@@ -213,13 +213,13 @@ test("drums: motions move by steps, rows, hits and bars", function()
   keys("j")
   eq(grid:piece().name, "Snare", "j is the next row")
   keys("w")
-  eq(grid.beat, 1, "w is the next hit on the row")
+  eq(grid:beat(), 1, "w is the next hit on the row")
   keys("w")
-  eq(grid.beat, 3, "and the next")
+  eq(grid:beat(), 3, "and the next")
   keys("b")
-  eq(grid.beat, 1, "b goes back")
+  eq(grid:beat(), 1, "b goes back")
   keys("W")
-  eq(grid.beat, 4, "W is the next bar")
+  eq(grid:beat(), 4, "W is the next bar")
   keys("G")
   eq(grid:piece().name, "Tambourine", "G is the last row")
   keys("gg")
@@ -303,6 +303,60 @@ test("drums: > and < move hits by a step", function()
   eq(hits(clip), "36@0.25", "a step later")
   keys("<lt>ih")
   eq(hits(clip), "36@0", "and back")
+end)
+
+local TPQ = paw.timegrid.TPQ
+
+test("drums: in a clip that starts between two lines, the cells start at the bars of the song", function()
+  local _, clip, grid = drum_part()
+  clip.start = 1.6
+  grid:edit(clip)
+  eq(grid.tick, paw.timegrid.tick(1.6), "the cursor starts at the start of the clip")
+  keys("l")
+  eq(grid.tick, 1.75 * TPQ, "l goes to the next line of the song, not a step after the clip's start")
+  keys("<CR>")
+  eq(hits(clip), "36@0.15", "the hit starts on the line")
+  keys("3l")
+  eq(grid.tick, 2.5 * TPQ, "3l: three lines on")
+  keys("h")
+  eq(grid.tick, 2.25 * TPQ, "h: the line before")
+  keys("W")
+  eq(grid.tick, 4 * TPQ, "W: the bar line of the song")
+  keys("0")
+  eq(grid.tick, paw.timegrid.tick(1.6), "0: the start of the clip")
+end)
+
+test("drums: a short bar of the song's meter and swing move the cells", function()
+  local cases = {
+    { what = "7/8 from bar 2", step = 1, timesig = "timesig 7/8 at 2", from = 6, keys = "ll", want = 7.5 },
+    { what = "after the short cell", step = 1, timesig = "timesig 7/8 at 2", from = 7, keys = "ll", want = 8.5 },
+    { what = "swing 60 %: the second eighth is later", step = 0.5, swing = 60, from = 0, keys = "l", want = 0.6 },
+    { what = "swing 60 %: then the beat", step = 0.5, swing = 60, from = 0, keys = "ll", want = 1 },
+  }
+  for _, case in ipairs(cases) do
+    local _, clip, grid = drum_part()
+    clip.length = 12
+    paw.opt.drums_step, paw.opt.swing = case.step, case.swing or 50
+    if case.timesig then paw.commands.exec(case.timesig) end
+    grid:edit(clip)
+    grid:set(nil, case.from)
+    keys(case.keys)
+    eq(grid.tick, paw.timegrid.tick(case.want), case.what)
+  end
+end)
+
+test("drums: an off-grid hit shows in its cell with a dot, and the keys of its cell reach it", function()
+  local _, clip, grid = drum_part()
+  clip:add_notes({ { pitch = 36, start = 0, length = 0.25 }, { pitch = 36, start = 1.1, length = 0.25 } })
+  api.undo_checkpoint()
+  paw.flush()
+  T.expect_screen("offgrid-hit-80", 80, 24, { rows = { 3, 5 } })
+  keys("w")
+  eq(grid.tick, 1 * TPQ, "w goes to the cell that holds the hit")
+  keys("+")
+  eq(hits(clip, true), "36@0:100 36@1.1:116", "+ makes the hit in the cell harder")
+  keys("x")
+  eq(hits(clip), "36@0", "x removes it")
 end)
 
 test("drums: Enter opens a drum part's clip in the grid, other clips in the piano roll", function()

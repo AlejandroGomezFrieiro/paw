@@ -355,8 +355,9 @@ function M.phrase_region(view, count, around)
   local list = phrases(clip)
   if #list == 0 then return end
   local first = #list
+  local pitch, beat = v.grid.get()
   for i, p in ipairs(list) do
-    if v.beat < p.finish - EPS then
+    if beat < p.finish - EPS then
       first = i
       break
     end
@@ -364,7 +365,7 @@ function M.phrase_region(view, count, around)
   local last = math.min(#list, first + (count or 1) - 1)
   local c0, c1 = list[first].start, list[last].finish
   if around then c1 = list[last + 1] and list[last + 1].start or math.max(c1, clip.length) end
-  return { view = view, kind = "char", r0 = v.pitch, r1 = v.pitch, c0 = c0, c1 = c1 }
+  return { view = view, kind = "char", r0 = pitch, r1 = pitch, c0 = c0, c1 = c1 }
 end
 
 --- Go to the start of the next (`dir` 1) or previous (-1) phrase.
@@ -372,7 +373,7 @@ function M.phrase_motion(view, dir, count)
   local clip, v = M.view_clip(view)
   if not clip then return end
   local list = phrases(clip)
-  local pitch, beat = v.pitch, v.beat
+  local pitch, beat = v.grid.get()
   for _ = 1, count or 1 do
     local found
     if dir > 0 then

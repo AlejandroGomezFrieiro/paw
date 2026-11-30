@@ -13,5 +13,4 @@ extensions/notation/lua/notation/score.lua 1 the score rounds to the entry value
 extensions/notation/lua/notation/tui.lua 1 the score rounds to the entry value of its own grid
 extensions/tutor/lua/tutor/init.lua 2 the tutor keeps and gives back the grid options around a lesson
 extensions/tutor/lua/tutor/lessons/your_own.lua 5 a lesson teaches how to set an option, with the grid
-extensions/utau/lua/utau/editor.lua 1 the vocal editor's cursor steps on its own grid, and moves to Rust
 extensions/utau/lua/utau/gui.lua 2 the vocal editor's window has a grid menu and its own snap, and moves to Rust
