@@ -156,11 +156,11 @@ test("an apply that changes only the macros of a rack changes them, and one u ta
   local rack = paw.chain.wrap(paw.chain.of(h), { sat }, "chain").id
   api.undo_checkpoint()
   local text = paw.chain.text(h):gsub("\n$", "")
-  local with = text .. '\n  mods\n    macro "Drive" value=40% -> #' .. sat .. ".drive +6%\n"
+  local with = text .. '\n  mods\n    macro "Drive" value=40% -> #' .. sat .. ".drive +6dB\n"
   local applied = paw.chain.apply(h, with, { force = true })
   eq(applied.message, "applied: changed the modulators of rack #" .. rack, "the message")
   eq(
-    paw.chain.text(h):find('macro #%d+ "Drive" value=40%% %-> #' .. sat .. "%.drive %+6%%") ~= nil,
+    paw.chain.text(h):find('macro #%d+ "Drive" value=40%% %-> #' .. sat .. "%.drive %+6dB") ~= nil,
     true,
     paw.chain.text(h)
   )
