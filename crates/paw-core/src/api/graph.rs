@@ -47,6 +47,17 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let (from, to): (WireEnd, WireEnd) = (options(lua, from)?, options(lua, to)?);
             sh.session.borrow_mut().doc.wire_add(&from, &to).lua()
         }
+        // The project graph: `parts` in the order of the screen, each node
+        // of each part, each wire with its `kind` (`audio`, `notes`,
+        // `control` or `key`), the default outputs with `default = true`,
+        // the part that keeps each wire (`kept_in`), the order of the
+        // slots, and a `revision` that changes only when a node or a wire
+        // comes or goes.
+        // @return types.ProjectGraph
+        fn graph_project(lua, sh, () => ()) {
+            let view = sh.session.borrow_mut().doc.graph_project();
+            to_lua(lua, &view)
+        }
         // Remove a wire that `wire_add` gives, as one undo step. Returns
         // whether there was such a wire. A head plays into its group again,
         // or else the master, and a send goes with its send node.

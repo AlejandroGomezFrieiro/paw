@@ -1554,7 +1554,7 @@
         "type": "boolean"
       },
       "name": {
-        "description": "The name of the node: the name of its part for the head.",
+        "description": "The name of the node: the name of its part for the head, and the\nword of the text for a send node with no name (`s1`).",
         "type": "string"
       },
       "pan": {
@@ -3328,6 +3328,95 @@
     },
     "type": "object"
   },
+  "ProjectGraph": {
+    "description": "The project graph, as `paw.api.graph_project()` gives it.",
+    "properties": {
+      "nodes": {
+        "description": "Each node of each part graph, in the order of `parts`.",
+        "items": {
+          "$ref": "#/$defs/GraphNode"
+        },
+        "type": "array"
+      },
+      "order": {
+        "description": "The nodes that have a slot, each after the nodes that feed it.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "parts": {
+        "description": "The parts in the order of the screen, the master of the song last.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "revision": {
+        "description": "Changes only when a node or a wire comes or goes, or the order of\nthe parts changes: a view keeps its layout while it is the same.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "wires": {
+        "items": {
+          "$ref": "#/$defs/ProjectWire"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "revision",
+      "parts",
+      "nodes",
+      "wires",
+      "order"
+    ],
+    "type": "object"
+  },
+  "ProjectWire": {
+    "description": "A wire of the project graph.",
+    "properties": {
+      "default": {
+        "description": "The default output of a head or a lane, which no part keeps.",
+        "type": "boolean"
+      },
+      "from": {
+        "$ref": "#/$defs/WireEnd"
+      },
+      "kept_in": {
+        "description": "The part whose file keeps the wire; nil for a default.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "kind": {
+        "$ref": "#/$defs/WireKind"
+      },
+      "store": {
+        "description": "A store wire: the lane at its `to` end keeps the result of the\nproducer at its `from` end.",
+        "type": "boolean"
+      },
+      "to": {
+        "$ref": "#/$defs/WireEnd"
+      }
+    },
+    "required": [
+      "from",
+      "to",
+      "kind",
+      "default",
+      "store"
+    ],
+    "type": "object"
+  },
   "PropValue": {
     "anyOf": [
       {
@@ -3998,8 +4087,17 @@
   },
   "WireEnd": {
     "additionalProperties": false,
-    "description": "One end of a wire: `{ node = id }`, `{ node = id, port = \"pre\" }`,\n`{ lane = id }` or `{ node = id, param = \"gain\" }`.",
+    "description": "One end of a wire: `{ node = id }`, `{ node = id, port = \"pre\" }`,\n`{ lane = id }`, `{ node = id, param = \"gain\" }` or `{ device = id,\nport = \"key\" }`.",
     "properties": {
+      "device": {
+        "description": "A device of the inserts of a strip: `{ device = id, port = \"key\" }`\nis its key input, and `{ device = id, port = \"out2\" }` its second\noutput pair.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "lane": {
         "format": "uint64",
         "minimum": 0,
@@ -4024,7 +4122,7 @@
         ]
       },
       "port": {
-        "description": "A port of the node: `notes`, `pre`, `midi` or `key`; nil for its\nmain port.",
+        "description": "A port of the node or the device: `notes`, `pre`, `midi`, `key` or\n`out2`; nil for its main port.",
         "type": [
           "string",
           "null"
@@ -4032,5 +4130,27 @@
       }
     },
     "type": "object"
+  },
+  "WireKind": {
+    "description": "What a wire carries.",
+    "oneOf": [
+      {
+        "enum": [
+          "audio",
+          "notes"
+        ],
+        "type": "string"
+      },
+      {
+        "const": "control",
+        "description": "A VCA to the gain of a member, or a curve or state lane to a\nparameter or the state of a node or a device of its part.",
+        "type": "string"
+      },
+      {
+        "const": "key",
+        "description": "The sound that a device listens to: a side-chain.",
+        "type": "string"
+      }
+    ]
   }
 }

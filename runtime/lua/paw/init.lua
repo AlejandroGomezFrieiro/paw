@@ -315,6 +315,8 @@ function K.startup()
   -- The keys of the devices view, with its insert mode, which reads the
   -- insert keys of paw.insert.
   require("paw.views.devices_keys")
+  -- The graph view of the routes, and its keys and commands.
+  require("paw.views.graph_keys")
   -- The kinds part and rack, and the commands and keys of templates.
   require("paw.template_kinds")
   require("paw.template_keys")

@@ -29,6 +29,7 @@ pub(crate) fn definitions() -> Map<String, Value> {
     generator.subschema_for::<NodeView>();
     generator.subschema_for::<NodePatch>();
     generator.subschema_for::<WireEnd>();
+    generator.subschema_for::<crate::session::ProjectGraphView>();
     generator.subschema_for::<ProjectView<'static>>();
     generator.subschema_for::<ProjectPatch>();
     generator.subschema_for::<TransportView>();

@@ -14,6 +14,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::Document;
+use super::routing::LineError;
 use super::values::{Given, NoTable, patch, whole};
 use crate::model::{Id, Lane, Part, Project, Target};
 
@@ -41,9 +42,9 @@ impl Document {
             }
             if let Some(source) = p.device(id).and_then(|d| d.sidechain)
                 && from != part
-                && (source == part || p.would_cycle(source, part))
+                && let Some(refusal) = p.loop_refusal(source, part)
             {
-                bail!("the device listens to part {source}: on part {part} that would make a loop");
+                bail!("the device listens to its side-chain: {refusal}");
             }
             if let Some(source) = p.device(id).and_then(|d| d.sidechain)
                 && from != part
@@ -152,6 +153,108 @@ impl Document {
     }
 }
 
+impl Document {
+    /// Make device `id` listen to `key`, a part and whether it takes the
+    /// sound before the fader, or to no part, as one undo step. Gives
+    /// whether the device changed.
+    pub(crate) fn device_key_set(&mut self, id: Id, key: Option<(Id, bool)>) -> Result<bool> {
+        let now = self.project.device(id).with_context(|| format!("no device {id}"))?;
+        let (source, pre) = key.map_or((None, false), |(source, pre)| (Some(source), pre));
+        if now.sidechain == source && now.sidechain_pre == pre {
+            return Ok(false);
+        }
+        self.edit(|p| {
+            let (part, _) = p.find_device(id).with_context(|| format!("no device {id}"))?;
+            if let Some(source) = source {
+                check_sidechain(p, part, source)?;
+                untap(p.part_in(part)?, id);
+            }
+            let device = p.device_in(id)?;
+            device.sidechain = source;
+            device.sidechain_pre = pre;
+            Ok(true)
+        })
+    }
+}
+
+/// The fields of a device that the text of a part graph gives besides
+/// its parameters, as the file of its part keeps them (ADR 0089).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct DeviceFields {
+    pub device: Id,
+    /// The line of the device in the text.
+    pub line: u32,
+    pub bypass: bool,
+    pub offline: bool,
+    /// The part that the device listens to.
+    pub key: Option<Id>,
+    pub key_pre: bool,
+}
+
+impl Document {
+    /// The changes, in words, that `asked` makes to the devices of part
+    /// `part`. The project does not change.
+    pub(crate) fn device_fields_plan(&self, part: Id, asked: &[DeviceFields]) -> Result<Vec<String>, LineError> {
+        set_fields(&mut self.project.clone(), part, asked)
+    }
+
+    /// Make the changes of `asked` to the devices of part `part`, as one
+    /// edit. A change that paw refuses changes nothing.
+    pub(crate) fn device_fields_apply(&mut self, part: Id, asked: &[DeviceFields]) -> Result<(), LineError> {
+        let mut refused = None;
+        let done = self.edit(|p| {
+            set_fields(p, part, asked).map(drop).map_err(|error| {
+                let message = error.message.clone();
+                refused = Some(error);
+                anyhow::anyhow!(message)
+            })
+        });
+        done.map_err(|error| refused.unwrap_or(LineError { line: 0, message: format!("{error:#}") }))
+    }
+}
+
+/// Set the fields of `asked` on the devices of part `part` in `p`, and
+/// give each change in words.
+fn set_fields(p: &mut Project, part: Id, asked: &[DeviceFields]) -> Result<Vec<String>, LineError> {
+    let mut changes = Vec::new();
+    let name = |p: &Project, id: Id| p.part(id).map_or_else(|| format!("part {id}"), |t| t.name.clone());
+    for fields in asked {
+        let at = |error: anyhow::Error| LineError { line: fields.line, message: format!("{error:#}") };
+        let id = fields.device;
+        let now = match p.find_device(id) {
+            Some((owner, _)) if owner == part => p.device(id).cloned(),
+            _ => None,
+        };
+        let now = now.ok_or_else(|| at(anyhow::anyhow!("the part has no device #{id}")))?;
+        let same = (now.sidechain, now.bypass, now.offline, now.sidechain_pre) == (fields.key, fields.bypass, fields.offline, fields.key_pre);
+        if same {
+            continue;
+        }
+        if now.sidechain != fields.key {
+            match fields.key {
+                Some(source) => {
+                    check_sidechain(p, part, source).map_err(at)?;
+                    untap(p.part_in(part).map_err(at)?, id);
+                    changes.push(format!("#{id} listens to {}", name(p, source)));
+                }
+                None => changes.push(format!("#{id} listens to no part")),
+            }
+        }
+        let switches = [("bypass", now.bypass, fields.bypass), ("offline", now.offline, fields.offline), ("key_pre", now.sidechain_pre, fields.key_pre)];
+        for (word, before, after) in switches {
+            if before != after {
+                changes.push(format!("#{id} {word} {}", if after { "on" } else { "off" }));
+            }
+        }
+        let device = p.device_in(id).map_err(at)?;
+        device.sidechain = fields.key;
+        device.bypass = fields.bypass;
+        device.offline = fields.offline;
+        device.sidechain_pre = fields.key_pre;
+    }
+    Ok(changes)
+}
+
 /// Take away the tap of the chain of `part` that gives device `id` its
 /// key: a side-chain from a part takes its place.
 fn untap(part: &mut Part, id: Id) {
@@ -174,8 +277,8 @@ fn check_sidechain(p: &Project, part: Id, source: Id) -> Result<()> {
     if source == part {
         bail!("a device cannot take a side-chain from its own part");
     }
-    if p.would_cycle(source, part) {
-        bail!("a side-chain from part {source} to part {part} would make a loop");
+    if let Some(refusal) = p.loop_refusal(source, part) {
+        bail!("a side-chain from {refusal}");
     }
     p.check_route(source, part, crate::model::Route::SideChain)
 }
@@ -257,8 +360,10 @@ fn check_output(p: &Project, part: Id, pair: u32, to: Id) -> Result<()> {
     if to == part {
         bail!("output pair {pair} cannot play into the device's own part");
     }
-    if to != p.master.id() && p.would_cycle(part, to) {
-        bail!("output pair {pair} into part {to} would make a loop");
+    if to != p.master.id()
+        && let Some(refusal) = p.loop_refusal(part, to)
+    {
+        bail!("output pair {pair} of {refusal}");
     }
     p.check_route(part, to, crate::model::Route::Pair)
 }

@@ -687,6 +687,7 @@ local function paste(before: boolean): function(ctx: KeyContext)
 end
 mmap("p", paste(false), "Paste rows' settings on this strip, or parts after it")
 mmap("P", paste(true), "Paste rows' settings on this strip, or parts before it")
+mmap("<localleader>g", "graph", "Open the graph view on the node of the column")
 
 local function vop(lhs: string, fn: KeymapModule.Operator, desc: string, role?: string)
   map(lhs, nil, {view = "mixer", mode = "x", desc = desc, role = role, operator = fn})

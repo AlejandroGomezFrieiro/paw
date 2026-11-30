@@ -158,6 +158,7 @@ map("<Tab>", "view.next", { mode = nx, desc = "Focus the next view" })
 map("<S-Tab>", "view.prev", { mode = nx, desc = "Focus the previous view" })
 -- Windows and tabs (`Ctrl-w`, `gt`) are mapped in paw/layout.tl.
 map("<leader>mm", "view.toggle mixer", { desc = "Show or hide the mixer" })
+map("<leader>mg", "graph.toggle", { desc = "Show the graph of the routes over the windows, or close it" })
 -- The device panel is the devices view and the inspector under it. The
 -- inspector gets the keys: its rows are the parameters, and `Ctrl-w k`
 -- goes to the graph.

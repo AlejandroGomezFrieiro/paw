@@ -4539,10 +4539,55 @@ function paw.fx.toggle_favourite(kind) end
 ---@param kind any
 function paw.fx.user_presets(kind) end
 
+--- Join two ends with a wire, as one undo step, and give true and the
+--- message. A refusal gives false and the message, and changes nothing.
+--- `{ send = true }` adds a send node and its wire, with `level` and
+--- `pre`.
+---@param from any
+---@param to any
+---@param opts any
+function paw.graph.connect(from, to, opts) end
+
+--- The part that owns device `id`, or nil.
+---@param id any
+function paw.graph.device_part(id) end
+
+--- Remove a wire, as one undo step, and give true and the message. A send
+--- wire removes its send node. The default output has no wire: it gives
+--- false and says how to choose another part.
+---@param from any
+---@param to any
+function paw.graph.disconnect(from, to) end
+
+--- The `WireEnd` of an end, or nil and why.
+---@param given any
+function paw.graph.end_of(given) end
+
+--- The text of the part graph of a part, with the fields of its devices
+--- that its file keeps. With `path`, also write the text into that file.
+---@param owner any
+---@param path any
+function paw.graph.export(owner, path) end
+
 --- The id of the head node of a part, or nil for a folder or a part that
 --- is not there.
 ---@param part any
 function paw.graph.head(part) end
+
+--- Apply a text to the part graph of a part, as `:w` does in its buffer:
+--- one undo step that says what changed. With `{ file = true }`, `source`
+--- is the path of a file, and an error names the file and the line:
+--- `bass.chain:7: no part or lane "Drumz"; nothing changed`. A part or a
+--- file that is not there gives a refusal that says so.
+---@param owner any
+---@param source any
+---@param opts any
+function paw.graph.import(owner, source, opts) end
+
+--- The devices of a part, in the order of its chain, each with the part
+--- it listens to (`key`).
+---@param part any
+function paw.graph.inserts(part) end
 
 --- The node that the lanes of a part feed: its head when the head is a
 --- strip, a bus or the master. Nil when the lanes are silent: the part is
@@ -4550,23 +4595,58 @@ function paw.graph.head(part) end
 ---@param part any
 function paw.graph.lanes_feed(part) end
 
---- The part graph of a part, or nil for a part that is not there.
+--- The name of a part.
 ---@param part any
-function paw.graph.of(part) end
+function paw.graph.name(part) end
+
+--- A node of a part graph, as the kernel keeps it now.
+---@param id any
+function paw.graph.node(id) end
+
+--- The part graph of a part, given by its id, its object or its name, or
+--- nil for a part that is not there.
+---@param owner any
+function paw.graph.of(owner) end
+
+--- The id of a part given by its id, its object or its name, or nil and
+--- why.
+---@param owner any
+function paw.graph.part(owner) end
 
 --- The part that owns node `id`, or nil when no part has it.
 ---@param id any
 function paw.graph.part_of(id) end
+
+--- The project graph: the parts in the order of the screen, each node,
+--- each wire with its kind (`audio`, `notes`, `control` or `key`), the
+--- default outputs (`default = true`) and the part that keeps each wire
+--- (`kept_in`), and a `revision` that changes only when a node or a wire
+--- comes or goes. With `{ filter = "mix" }`, only the strips, buses,
+--- sends, VCAs and the master and the wires between them.
+---@param opts any
+function paw.graph.project(opts) end
 
 --- The role of the head of a part: "strip", "bus", "vca" or "master", or
 --- nil for a folder or a part that is not there.
 ---@param part any
 function paw.graph.role(part) end
 
+--- The word of the text for a send node of a part: `s1`, `s2`.
+---@param node any
+function paw.graph.send_word(node) end
+
 --- How many sends of other parts feed the head of a part: the wires into
 --- the head from nodes that are not the head of their own part.
 ---@param part any
 function paw.graph.sends_in(part) end
+
+--- Change a node as one undo step named `message`: its gain, pan, mute,
+--- the level of a send or whether a send takes the sound before the
+--- fader. Gives true and the message, or false and why.
+---@param node any
+---@param patch any
+---@param message any
+function paw.graph.set(node, patch, message) end
 
 --- The heads of the VCAs whose control wires go to the gain of the head of
 --- a part, in the order of the wires.
@@ -12993,6 +13073,14 @@ function paw.api.fs_trash(path) end
 ---@param path string
 ---@param data any
 function paw.api.fs_write(path, data) end
+
+--- The project graph: `parts` in the order of the screen, each node
+--- of each part, each wire with its `kind` (`audio`, `notes`,
+--- `control` or `key`), the default outputs with `default = true`,
+--- the part that keeps each wire (`kept_in`), the order of the
+--- slots, and a `revision` that changes only when a node or a wire
+--- comes or goes.
+function paw.api.graph_project() end
 
 --- Restyle the area `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, in
 --- `style` as `grid_text` takes it, and overwrite its characters when
