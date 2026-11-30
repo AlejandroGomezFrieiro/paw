@@ -871,11 +871,12 @@ mod tests {
         doc.part_set(drums, PartChange::Sends(vec![Send { target: hall, level: 0.0, pre: false }])).unwrap();
         doc.wire_add(&end(vca, None), &end(drums, Some("gain"))).unwrap();
         doc.part_set(kick, PartChange::Output(Some(drums))).unwrap();
+        doc.part_set(drums, PartChange::Automation(crate::model::AutoMode::Touch)).unwrap();
         doc.checkpoint(ScheduleTime::ZERO, 0.0);
         let refused = |doc: &mut Document, id: Id| doc.node_set(id, role(HeadRole::Folder)).unwrap_err().to_string();
         assert_eq!(
             refused(&mut doc, drums),
-            "Drums has sends, a VCA over it, parts that play into it, a fader that is not at 0 dB, and a folder has no strip to keep them"
+            "Drums has sends, a VCA over it, parts that play into it, a fader that is not at 0 dB, an automation mode that is not read, and a folder has no strip to keep them"
         );
         assert_eq!(refused(&mut doc, vca), "Rhythm is a VCA, and a VCA does not become a folder");
         let master = doc.project.master.id();
@@ -902,6 +903,9 @@ mod tests {
         ];
         for (id, change, message) in cases {
             assert_eq!(refused(&mut doc, id, change), message);
+        }
+        for off in [PartChange::Mute(false), PartChange::Solo(false), PartChange::Armed(false), PartChange::Monitor(false)] {
+            doc.part_set(drums, off).unwrap();
         }
         assert_eq!(
             doc.wire_add(&end(vca, None), &end(drums, Some("gain"))).unwrap_err().to_string(),

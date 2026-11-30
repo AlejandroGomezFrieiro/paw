@@ -57,6 +57,13 @@ sound: it keeps parts together on the screen, and `za` folds them.
   `-`, `[` and `]` on a folder say so and name `:group.bus`. An output or
   a send into a folder is refused.
 - `K` on a folder says where its members play.
+- A folder holds parts and no clips, and paw refuses a clip on it. It
+  cannot be frozen: freeze the parts in it, or give it a bus with
+  `:group.bus` first. A render or a bounce of a folder renders the parts
+  in it.
+- A command over many parts, such as `:t* volume -3`, `:t* mute` or
+  `:automation touch all`, changes the parts in a folder and passes over
+  the folder itself.
 - To take the bus from a group, type `:part.ungroup` on the group and then
   `:group.sum` on its members.
 - `paw.groups.make(parts, "Drums", true)` makes a folder, and

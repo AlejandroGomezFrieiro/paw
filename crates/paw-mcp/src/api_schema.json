@@ -93,7 +93,7 @@
       },
       "fresh": {
         "default": false,
-        "description": "Make each node of the text new, in place of the chain now: for a\ntext of another project, such as a template. Its `#id`s only name\nthe nodes for its links.",
+        "description": "Make each node of the text new, in place of the chain now: for a\ntext of another project, such as a template. Its `#id`s only name\nthe nodes for its links. A text of version 2 gives the inserts of\nits head, with the `bypass` and `offline` of each device.",
         "type": "boolean"
       }
     },
@@ -356,6 +356,22 @@
     ],
     "type": "object"
   },
+  "ChainLintOptions": {
+    "description": "How `paw.api.chain_lint` lints a text.",
+    "properties": {
+      "part": {
+        "default": null,
+        "description": "The part whose part graph a text of version 2 is: the lint then\nchecks each lane and each end in another part. With no part, such\nan end gets the warning W302.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
   "ChainLinted": {
     "description": "What `paw.api.chain_lint` gives: the diagnostics of a text, and its\nnodes for the lints of extensions. The nodes are empty when the text has\nan error.",
     "properties": {
@@ -377,9 +393,16 @@
           "$ref": "#/$defs/ChainLintNode"
         },
         "type": "array"
+      },
+      "version": {
+        "description": "The version of the language that the header of the text gives: 1\nfor the inserts of a strip, 2 for a part graph.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
+      "version",
       "diagnostics",
       "nodes",
       "checks"

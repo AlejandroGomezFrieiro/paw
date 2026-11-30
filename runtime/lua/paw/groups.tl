@@ -11,12 +11,10 @@
 -- A group is a full part (clips, lanes, devices) whose head node is a bus
 -- (paw/graph.tl), or a folder: a part with no head, whose members play
 -- where the folder would play. Each member names its group in its field
--- `parent`,
--- so groups are
--- saved, undone and copied with the parts. Groups hold groups to any
--- depth, and the kernel refuses a move that puts a group inside itself.
--- Whether a group is folded is view state of each window
--- (paw/folds.tl), not of the project.
+-- `parent`, so groups are saved, undone and copied with the parts.
+-- Groups hold groups to any depth, and the kernel refuses a move that puts
+-- a group inside itself. Whether a group is folded is view state of each
+-- window (paw/folds.tl), not of the project.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -468,6 +466,30 @@ function M.folder_parts(folder: PartRef): {integer}
   return out
 end
 
+--- The parts `ids` with each folder replaced by its parts
+--- (`folder_parts`), each part once, in their order: the parts whose
+--- strips a loop over `ids` changes.
+function M.sounding(ids: {integer}): {integer}
+  local out: {integer} = {}
+  local seen: {integer: boolean} = {}
+  local function add(id: integer)
+    if not seen[id] then
+      seen[id] = true
+      out[#out + 1] = id
+    end
+  end
+  for _, id in ipairs(ids) do
+    if M.is_folder(id) then
+      for _, inner in ipairs(M.folder_parts(id)) do
+        add(inner)
+      end
+    else
+      add(id)
+    end
+  end
+  return out
+end
+
 local part_flag = api.part_get as function(integer, string): boolean
 local part_text = api.part_get as function(integer, string): string
 
@@ -569,7 +591,7 @@ events.on(
       return
     end
     for _, id in ipairs(M.members(group)) do
-      if id ~= event.id then
+      if id ~= event.id and not M.is_folder(id) then
         local was = volumes[id] or part_number(id, "volume")
         volumes[id] = util.clamp(was + now - before, -120, 24)
         api.part_set(id, {volume = volumes[id]})

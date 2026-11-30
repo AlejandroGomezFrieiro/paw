@@ -289,7 +289,7 @@ impl Project {
             if root && part.is_folder() {
                 problems.push(format!("{} is a master, and a master is not a folder: it is a master now", part.name));
                 let part = Arc::make_mut(part);
-                part.give_head(Role::Strip).expect("a folder takes a strip");
+                let Ok(()) = part.give_head(Role::Strip) else { continue };
                 part.make_root(true);
                 continue;
             }

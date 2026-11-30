@@ -898,7 +898,7 @@ function Part:snapshot(): PartSnapshot
     name = t.name,
     volume = t.volume,
     pan = t.pan,
-    output = t.output,
+    output = not graph.is_folder(self.id) and t.output or nil,
     color = t.color,
     mute = t.mute,
     sends = t.sends,

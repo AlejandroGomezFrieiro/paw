@@ -632,19 +632,27 @@ impl PartChange {
                 t.set_pan(finite("pan", pan)?.clamp(-1.0, 1.0));
             }
             Self::Mute(on) => {
-                t.head_field("mute")?;
+                if on {
+                    t.head_field("mute")?;
+                }
                 t.set_mute(on);
             }
             Self::Solo(on) => {
-                t.head_field("solo")?;
+                if on {
+                    t.head_field("solo")?;
+                }
                 t.set_solo(on);
             }
             Self::Armed(on) => {
-                t.head_field("strip to record into")?;
+                if on {
+                    t.head_field("strip to record into")?;
+                }
                 t.arm_all(check_records(master, on)?, ids);
             }
             Self::Monitor(on) => {
-                t.head_field("strip to hear an input")?;
+                if on {
+                    t.head_field("strip to hear an input")?;
+                }
                 t.monitor_all(check_records(master, on)?, ids);
             }
             Self::Color(color) => t.color = color,

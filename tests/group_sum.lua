@@ -135,3 +135,56 @@ test("the value keys on a folder say that it has none, and K says where its part
   local text = T.hover_text()
   eq(text:find("no strip: its parts play straight into Master", 1, true) ~= nil, true, "K on the folder:\n" .. text)
 end)
+
+test("a folder is not frozen, renders as its parts, and takes no clip", function()
+  local p = song()
+  keys("V<Down>:group.sum Drums<CR>")
+  local drums = paw.part("Drums")
+  T.expect_error("Drums is a folder, which plays nothing of its own: freeze the parts in it, or give it a bus")
+  keys("<Space>tf")
+  eq(#drums:clips(), 0, "no frozen clip lands on the folder")
+  local folder = samples(T.render({ bits = 16, tail = 0.1, parts = { drums.id } }))
+  local parts = samples(T.render({ bits = 16, tail = 0.1, parts = { p.kick.id, p.snare.id } }))
+  eq(folder == parts, true, "a render of the folder is the render of its parts")
+  T.fails(
+    function() api.clip_add(drums.id, { name = "x", start = 0, length = 1, notes = {} }) end,
+    "Drums is a folder, which holds parts and no clips",
+    "a clip on a folder"
+  )
+end)
+
+test("a command over every part skips a folder or acts on its parts", function()
+  local p = song()
+  paw.cursor.set_part(p.snare)
+  keys(":group.sum Drums<CR>")
+  local drums = paw.part("Drums")
+  local function each(field) return { p.kick:get()[field], p.snare:get()[field], p.bass:get()[field] } end
+  paw.cursor.set_part(p.kick)
+  keys(":automation touch all<CR>")
+  eq(each("automation"), { "touch", "touch", "touch" }, "automation all goes past the folder")
+  keys(":t* volume -3<CR>")
+  eq(each("volume"), { -3, -3, -3 }, ":t* volume sets each part once, the part in the folder too")
+  keys(":t* mute<CR>")
+  eq(each("mute"), { true, true, true }, ":t* mute mutes each part")
+  eq(paw.groups.share(drums, "mute"), "all", "and the folder shows them all muted")
+end)
+
+test("a copy of a folder inside a group is a folder in the same group, and u takes it back", function()
+  for _, typed in ipairs({ "yyp", ":part.duplicate<CR>" }) do
+    song()
+    keys("V<Down>:group.sum Drums<CR>")
+    local drums = paw.part("Drums")
+    keys("V<Down><Down><Down>:part.group Band<CR>")
+    local band = paw.part("Band")
+    eq(drums:get().parent, band.id, "Drums is in Band")
+    local count = #api.part_list({ all = true })
+    paw.cursor.set_part(drums)
+    keys(typed)
+    local copy = paw.cursor.part()
+    eq(copy.id ~= drums.id and paw.groups.is_folder(copy), true, typed .. " makes a folder")
+    eq(copy:get().parent, band.id, typed .. ": in Band")
+    eq(#api.part_list({ all = true }), count + 1, typed .. ": one part more, and no stray strip")
+    keys("u")
+    eq(#api.part_list({ all = true }), count, typed .. ": u takes it back")
+  end
+end)

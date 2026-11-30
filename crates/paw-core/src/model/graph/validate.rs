@@ -196,6 +196,24 @@ impl Project {
         Ok(())
     }
 
+    /// The parts that sound for the parts `ids`: each part that is not a
+    /// folder, and in place of a folder the parts in it, through each
+    /// folder in it. A folder plays nothing of its own: its parts are where
+    /// it plays.
+    pub(crate) fn sounding_parts(&self, ids: &[Id]) -> Vec<Id> {
+        let mut out = Vec::new();
+        for &id in ids {
+            match self.part(id) {
+                Some(t) if t.is_folder() => {
+                    let inside: Vec<Id> = self.all_parts().filter(|c| c.parent == Some(id)).map(|c| c.id()).collect();
+                    out.extend(self.sounding_parts(&inside));
+                }
+                _ => out.push(id),
+            }
+        }
+        out
+    }
+
     /// The head of part `id` may go, so that the part becomes a folder: the
     /// part is not a root part or a VCA, and its head holds nothing that
     /// the part would lose. A folder plays no clips, so the part has none.
@@ -229,6 +247,11 @@ impl Project {
             ("a pan that is not centered", part.pan() != 0.0),
             ("mute", part.is_muted()),
             ("solo", part.solo()),
+            ("an armed lane", part.armed()),
+            ("a lane that hears its input", part.monitor()),
+            ("an attribute map", part.attr_map().is_some()),
+            ("an automation mode that is not read", part.automation() != crate::model::AutoMode::default()),
+            ("producers", part.graph.producers().next().is_some()),
         ];
         let held: Vec<&str> = holds.into_iter().filter_map(|(what, held)| held.then_some(what)).collect();
         if !held.is_empty() {

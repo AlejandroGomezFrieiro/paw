@@ -672,7 +672,7 @@ op(
 op(
   "gc",
   function(region: Region)
-    local ids = strips(region)
+    local ids = paw.groups.sounding(strips(region))
     local all = #ids > 0
     for _, id in ipairs(ids) do
       all = all and part_field(id, "mute")

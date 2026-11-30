@@ -1923,12 +1923,12 @@ local function parts_in(ctx: Context, name: string): {integer}
         seen[item.part], out[#out + 1] = true, item.part
       end
     end
-    return out
+    return paw.groups.sounding(out)
   end
   if not r.parts then
     fail("`%s` takes parts: `:t2,t4 %s`", name, name)
   end
-  return r.parts
+  return paw.groups.sounding(r.parts)
 end
 
 --- Set a field of the parts a command works on: `read` makes the patch
