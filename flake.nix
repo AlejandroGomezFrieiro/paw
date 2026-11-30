@@ -636,7 +636,7 @@
             ./docs/reference/chain-language.md
           ];
         };
-        nativeBuildInputs = [pkgs.tree-sitter pkgs.nodejs];
+        nativeBuildInputs = [pkgs.tree-sitter pkgs.nodejs pkgs.stdenv.cc];
       } ''
         cp -r $src $TMPDIR/tree
         chmod -R u+w $TMPDIR/tree
