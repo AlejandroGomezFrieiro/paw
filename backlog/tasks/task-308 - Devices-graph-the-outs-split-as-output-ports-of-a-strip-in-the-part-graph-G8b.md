@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:01:00Z'
-updated_date: '2026-11-30T22:44:00Z'
+updated_date: '2026-11-30T23:21:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -60,4 +60,6 @@ blocked-by-plan: starts after MX (architecture-plan.md V2.14).
 2026-12-01: outs split removed (refused, old files dissolve it); out2= in the text works. In review; renumbers its code after TASK-458 (E219 clash).
 
 2026-12-01: review: fix first (merge of main drops TASK-460 helpers; out2= kept on a fresh apply; pair count not checked; racks with an outs split). Sent back.
+
+2026-12-01: review fixes done. Merge queue after TASK-464; renumber its E219 at merge (TASK-458 takes E219).
 <!-- SECTION:NOTES:END -->
