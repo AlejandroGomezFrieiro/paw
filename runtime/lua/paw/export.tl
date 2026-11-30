@@ -25,6 +25,8 @@ local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local render = require("paw.render")
 local store = require("paw.store")
+local templates = require("paw.templates")
+local families = require("paw.kinds")
 local util = require("paw.util")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
@@ -235,9 +237,13 @@ local BUILTIN: {string: Preset} = {
   },
 }
 
---- The text of the file of a preset: its value under `data`.
+families.core("template", "export")
+templates.define("export", {title = "export preset", ending = "json"} as contracts.TemplateKind<PresetValue>)
+
+--- The text of the file of a preset: its value under `data`, in paw's
+--- form of a template.
 local function preset_file(name: string, value: PresetValue): string
-  return api.json_encode({version = 1, kind = "export", name = name, data = value}, true) .. "\n"
+  return templates.encode("export", name, value as templates.Data)
 end
 
 for name, preset in pairs(BUILTIN) do
@@ -827,21 +833,13 @@ end
 --- The file of a preset read back: its value, or an error that names
 --- the file.
 local function preset_value(t: store.Template): PresetValue
-  local text, err = store.read(t)
   local where = (t.path or ("paw's " .. t.file))
-  if not text then
-    error(string.format("the preset %s cannot be read: %s", where, err), 0)
+  local ok, data = pcall(templates.read, templates.entry(t)) as (boolean, PresetValue)
+  if not ok then
+    error(tostring(data), 0)
   end
-  local decoded, reason = api.json_decode(text) as ({string: PresetValue}, string)
-  if decoded == nil and reason ~= nil then
-    error(string.format("the preset %s is not JSON: %s", where, tostring(reason)), 0)
-  end
-  local value: PresetValue
-  if type(decoded) == "table" then
-    value = decoded.data
-  end
-  if value is string or value is Preset then
-    return value
+  if data is string or data is Preset then
+    return data
   end
   error(string.format("%s is not a preset: it holds the words of `:export` under \"data\"", where), 0)
 end

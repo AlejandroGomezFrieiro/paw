@@ -27,7 +27,6 @@ for _, name in ipairs({
   "notation", -- a MIDI clip as staff notation, to read and edit (`\n` on a clip)
   "utau", -- singing synthesis and the vocal editor (`\Vt` adds a vocal part)
   "vinput", -- virtual inputs: a guitar heard as MIDI through gdi2m (`\i`)
-  "templates", -- parts, groups and device chains saved under a name (`\Tl` makes one, `\Ts` saves)
   "pattern", -- clips written as a line of pattern text (`\tt`)
   "sections", -- named sections of the song, and arranging by section (`\S…`)
   "musicops", -- humanize, strum, arpeggiate, scales and the project's key

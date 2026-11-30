@@ -4,7 +4,7 @@ title: 'MX-6: the mixer and the heads show the graph'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:08:00Z'
-updated_date: '2026-11-30T13:29:00Z'
+updated_date: '2026-11-30T13:51:00Z'
 labels:
   - agent:builder
   - mix
@@ -57,4 +57,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30 review: send back. A VCA column keeps its old member names after an assign, a rename or an undo from another view (the cache key lacks them). Soft: :set ascii leaves stale glyphs; the first K hides the VCA line; a za case in keys.md; two doc comments. Screens otherwise match the design. Queued for the next free builder slot.
 
 2026-11-30: a builder takes the fix (brief MX6-FIX.md).
+
+2026-11-30 fix report: the VCA column key holds the member names (real-key test: assign, rename, u); an option-change count in the key (:set ascii test); the first K names the VCA; keys.md za on takes; doc comments. Full suite 201/201. Merges after templates cut 1.
 <!-- SECTION:NOTES:END -->

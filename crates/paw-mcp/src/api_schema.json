@@ -1619,8 +1619,15 @@
   "KindInfo": {
     "description": "One kind as `paw.api.kinds_list` gives it.",
     "properties": {
+      "ending": {
+        "description": "The ending of the files of a template kind: `json`, `chain`.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "family": {
-        "description": "The family: `stream`, `clip`, `part`, `meta`, `modifier` or\n`producer`.",
+        "description": "The family: `stream`, `clip`, `part`, `meta`, `modifier`,\n`producer` or `template`.",
         "type": "string"
       },
       "gives": {
@@ -1669,7 +1676,7 @@
         "type": "string"
       },
       "version": {
-        "description": "The version of the data of a `meta` key or of a modifier kind, or\nof what a producer makes.",
+        "description": "The version of the data of a `meta` key, of a modifier kind or of a\ntemplate kind, or of what a producer makes.",
         "format": "uint32",
         "minimum": 0,
         "type": [

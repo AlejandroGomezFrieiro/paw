@@ -127,8 +127,8 @@ end)
 
 test("paw chain test passes the checks of each bundled chain template", function()
   T.fresh()
-  local templates = paw.store.list("chain")
-  eq(#templates >= 3, true, "paw gives chain templates")
+  local templates = paw.store.list("rack")
+  eq(#templates >= 3, true, "paw gives rack templates")
   local cli = require("paw.chain_cli")
   for _, template in ipairs(templates) do
     local text = paw.store.read(template)

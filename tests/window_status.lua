@@ -46,7 +46,7 @@ test("the command line's candidates are told with their descriptions, around the
   local list = modal().prompt.matches
   eq(list ~= nil and #list.items > 0, true, "something to complete to")
   eq(list.chosen, 0, "none chosen yet")
-  eq(list.items[1].label:match("^tempo") ~= nil, true, "the first is tempo")
+  eq(list.items[1].label:match("^template") ~= nil, true, "the first is template, in the order of the names")
   eq(type(list.items[1].desc), "string", "with its description")
   paw.keymap.feed("<Tab>")
   eq(modal().prompt.matches.chosen, 1, "Tab chooses the first")

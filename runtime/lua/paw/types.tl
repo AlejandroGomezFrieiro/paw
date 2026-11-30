@@ -626,8 +626,9 @@ local record types
   --- keeps of each family. `title` and `schema` (the words of each field
   --- of the kind's data) are of each family. `time`, `records`, `control`
   --- and `props` (its properties, in the words of `schema`) are of a
-  --- stream kind, `gives` of a clip kind, `version` of a `meta` key or a
-  --- modifier kind, and `main` of a modifier kind.
+  --- stream kind, `gives` of a clip kind, `version` of a `meta` key, a
+  --- modifier kind or a template kind, `main` of a modifier kind, and
+  --- `ending` (of its files) of a template kind.
   record KindSpec
     title: string
     schema: {string: ParamSchema}
@@ -638,6 +639,7 @@ local record types
     gives: string
     version: integer
     main: string
+    ending: string
     tier: string
   end
 
@@ -1181,8 +1183,10 @@ local record types
 
   --- One kind as `paw.api.kinds_list` gives it.
   record KindInfo
-    --- The family: `stream`, `clip`, `part`, `meta`, `modifier` or
-    --- `producer`.
+    --- The ending of the files of a template kind: `json`, `chain`.
+    ending: string
+    --- The family: `stream`, `clip`, `part`, `meta`, `modifier`,
+    --- `producer` or `template`.
     family: string
     --- The stream that the clips of a clip kind give to their lane.
     gives: string
@@ -1197,8 +1201,8 @@ local record types
     --- When the producers of a producer kind run.
     tier: ProducerTier
     title: string
-    --- The version of the data of a `meta` key or of a modifier kind, or
-    --- of what a producer makes.
+    --- The version of the data of a `meta` key, of a modifier kind or of a
+    --- template kind, or of what a producer makes.
     version: integer
     --- A tool may write the data of the kind: the kind gave a schema.
     writable: boolean
