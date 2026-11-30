@@ -46,7 +46,9 @@ use paw_types::kinds::Version;
 /// The kind of the producer of a freeze (`paw.producers`).
 pub(crate) const PRODUCER: &str = "freeze";
 
-/// The name of the lane that holds the clips of the freezes of a part.
+/// The name that a new lane of the clips of the freezes of a part asks
+/// for. The lane is found by the provenance of its clips, not by its name:
+/// the part can have a lane of that name already.
 pub(crate) const LANE: &str = "Freeze";
 
 /// What the engine plays of a part.
@@ -93,11 +95,15 @@ pub(crate) fn replaces(clip: &Clip) -> Option<Replaces> {
     freeze_of(clip).map(Replaces::of)
 }
 
-/// The clips of freezes of `part` that play, with what each replaces. A
-/// part with no lane `Freeze` has none, and its clips are not read.
+/// The clips of freezes of `part` that play, with what each replaces.
 fn playing_freezes(part: &Part) -> impl Iterator<Item = (&Arc<Clip>, Replaces)> {
-    let any = part.clip_lanes().any(|lane| lane.name == LANE);
-    part.clips.iter().filter(move |c| any && part.plays(c)).filter_map(|c| replaces(c).map(|r| (c, r)))
+    part.clips.iter().filter_map(|c| replaces(c).map(|r| (c, r))).filter(|(c, _)| part.plays(c))
+}
+
+/// The playing take of the lane of `part` that holds the clips of its
+/// freezes: the lane of a clip that the producer `freeze` made.
+pub(crate) fn freeze_take(part: &Part) -> Option<crate::model::TakeId> {
+    part.clips.iter().filter(|c| freeze_of(c).is_some()).find_map(|c| c.take)
 }
 
 /// The sound file that a part is frozen to: the file of a clip of a part
@@ -468,8 +474,7 @@ pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Re
 /// when the part has none: a project as a freeze leaves it, for a test.
 #[cfg(test)]
 pub(crate) fn freeze_on(part: &mut Part, id: Id, file: &std::path::Path, replaces: Replaces, place: (f64, f64)) {
-    let found = part.clip_lanes().find(|lane| lane.name == LANE).map(|lane| lane.active);
-    let take = match found {
+    let take = match freeze_take(part) {
         Some(take) => take,
         None => {
             let mut lane = crate::model::ClipLane::new(

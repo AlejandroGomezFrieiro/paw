@@ -177,3 +177,32 @@ test("another project opened while a freeze bakes gets nothing of it", function(
   eq(media, "", "no file in its media folder")
   eq(said("frozen: Keys · its devices rest; `:unfreeze` plays them again"), false, "nothing is frozen")
 end)
+
+local function lane_names(part)
+  local names = {}
+  for _, l in ipairs(paw.lanes.all(part.id)) do
+    names[#names + 1] = l.name .. ":" .. l.kind
+  end
+  return table.concat(names, " ")
+end
+
+test("a part with a lane of its own named Freeze freezes on a lane of another name, found by its clip", function()
+  start()
+  local t = synth("Keys")
+  api.lane_add(t.id, { target = "pan", name = "Freeze", points = { { 0, 0.5 } } })
+  paw.flush()
+  local before = lane_names(t)
+  api.undo_checkpoint()
+  paw.cursor.set_part(t)
+  keys(":freeze<CR>")
+  T.until_(function() return paw.freeze.state(t) == "frozen" end, "the file to play")
+  eq(lane_names(t), "Notes:midi Freeze 2:audio Freeze:curve", "the freeze is on a lane of a free name")
+  eq(paw.freeze.describe(t), "frozen, up to date", "K describes it")
+  keys(":unfreeze<CR>")
+  eq(paw.freeze.state(t), nil, ":unfreeze plays the part live")
+  eq(lane_names(t), before, ":unfreeze takes away its lane only")
+  eq(#t:clips(), 1, "the clip of the user stays")
+  keys("u")
+  eq(paw.freeze.state(t), "frozen", "u brings the freeze back")
+  eq(lane_names(t), "Notes:midi Freeze 2:audio Freeze:curve", "with its lane")
+end)

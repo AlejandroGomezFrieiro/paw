@@ -2,6 +2,7 @@
 //! lane `Freeze` of the part, in place of what it renders, and its removal.
 //! Each is one edit.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -23,7 +24,7 @@ impl Document {
     pub(crate) fn freeze_put(&mut self, part: Id, replaces: Replaces, file: PathBuf, place: (f64, f64), made: Provenance) -> Result<String> {
         let t = self.project.part(part).with_context(|| format!("no part {part}: it is gone"))?;
         let name = self.frozen_name(t, replaces)?;
-        let lane = freeze_lane(t);
+        let lane = freeze::freeze_take(t);
         let new_lane = lane.is_none().then(|| {
             let mut lane = ClipLane::new(LaneId::new(self.new_id()), TakeId::new(self.new_id()), "audio".parse().expect("a kind"));
             lane.name = freeze::LANE.into();
@@ -46,7 +47,7 @@ impl Document {
     }
 
     /// Take away the clip of the freeze of `replaces` on part `part`, and
-    /// the lane `Freeze` when it holds no clip then. Gives the name of
+    /// its lane when it holds no clip then. Gives the name of
     /// what was frozen.
     pub(crate) fn freeze_take(&mut self, part: Id, replaces: Replaces) -> Result<String> {
         let t = self.project.part(part).with_context(|| format!("no part {part}"))?;
@@ -56,9 +57,11 @@ impl Document {
         }
         self.edit(|p| {
             let t = p.part_mut(part).context("the part was found")?;
+            let taken: HashSet<TakeId> = t.clips.iter().filter(|c| freeze::replaces(c) == Some(replaces)).filter_map(|c| c.take).collect();
             t.clips.retain(|c| freeze::replaces(c) != Some(replaces));
-            let used: std::collections::HashSet<TakeId> = t.clips.iter().filter_map(|c| c.take).collect();
-            t.lanes.retain(|lane| lane.as_clips().is_none_or(|lane| lane.name != freeze::LANE || lane.takes.iter().any(|take| used.contains(&take.id))));
+            let used: HashSet<TakeId> = t.clips.iter().filter_map(|c| c.take).collect();
+            let emptied = |lane: &ClipLane| lane.takes.iter().any(|take| taken.contains(&take.id)) && !lane.takes.iter().any(|take| used.contains(&take.id));
+            t.lanes.retain(|lane| lane.as_clips().is_none_or(|lane| !emptied(lane)));
             Ok(())
         })?;
         Ok(name)
@@ -75,9 +78,4 @@ impl Document {
             },
         }
     }
-}
-
-/// The playing take of the lane `Freeze` of audio of `part`, if it has one.
-fn freeze_lane(part: &Part) -> Option<TakeId> {
-    part.clip_lanes().find(|l| l.name == freeze::LANE && l.kind.as_str() == "audio").map(|l| l.active)
 }
