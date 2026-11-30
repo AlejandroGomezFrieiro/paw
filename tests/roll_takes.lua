@@ -348,3 +348,29 @@ test("roll takes: the screens of a comp at 80 by 24 and 120 by 40, and of a deri
   roll:set(79, 5)
   T.expect_screen("derived-80", 80, 24)
 end)
+
+test(
+  "roll takes: a read of a clip gives its new value after a rename, an undo, a redo and the load of a project",
+  function()
+    T.start()
+    local part = paw.add_part({ name = "Keys" })
+    local first = part:add_clip({ name = "first", start = 0, length = 4, notes = notes({ { 60, 0, 1 } }) })
+    paw.flush()
+    api.undo_checkpoint()
+    local dir = T.scratch .. "/clip-reads"
+    T.keys(":w " .. dir .. "<CR>")
+    eq(first:get().name, "first", "the first read")
+    first.name = "renamed"
+    paw.flush()
+    api.undo_checkpoint()
+    eq(first:get().name, "renamed", "a read after a rename")
+    paw.ui.focus("arrange")
+    T.keys("u")
+    eq(first:get().name, "first", "a read after u")
+    T.keys("<C-r>")
+    eq(first:get().name, "renamed", "a read after Ctrl-r")
+    api.project_load(dir)
+    paw.flush()
+    eq(paw.clip(first.id):get().name, "first", "a read of the same id in the project loaded")
+  end
+)
