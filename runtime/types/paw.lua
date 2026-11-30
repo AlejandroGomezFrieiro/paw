@@ -6016,11 +6016,16 @@ function paw.lane_derive.store_into(part, node, name) end
 ---@param lane any
 function paw.lane_derive.wire(part, lane) end
 
+--- The lanes of a part, of every kind, in order: each clip lane with
+--- its takes, and each curve and state lane without its points.
+---@param part any
+function paw.lanes.all(part) end
+
 --- True if a part shows rows under it: its automation lanes or its take
 --- lanes.
 function paw.lanes.any_open() end
 
---- The clip lanes of a part, in order.
+--- The clip lanes of a part, in order: the lanes that hold its clips.
 ---@param part any
 function paw.lanes.clip_lanes(part) end
 
@@ -13434,7 +13439,7 @@ function paw.api.lane_remove(id) end
 
 --- Change a lane: a table of the entries to change, as `lane_get`
 --- gives them, or one `key` and its value. Only the key form clears
---- an entry (`nil`). A clip lane (one of `clip_lanes` of `part_get`)
+--- an entry (`nil`). A clip lane (one of `lanes` of `part_get` with `takes`)
 --- takes `mute` and `arm`, a table of `armed`, `monitor` and `input`:
 --- channels such as "1/2" for an audio lane, a port for a MIDI lane.
 ---@param id integer

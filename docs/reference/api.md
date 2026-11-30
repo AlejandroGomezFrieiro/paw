@@ -1409,8 +1409,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.lanes
 
+- `paw.lanes.all(part)`: The lanes of a part, of every kind, in order: each clip lane with its takes, and each curve and state lane without its points.
 - `paw.lanes.any_open()`: True if a part shows rows under it: its automation lanes or its take lanes.
-- `paw.lanes.clip_lanes(part)`: The clip lanes of a part, in order.
+- `paw.lanes.clip_lanes(part)`: The clip lanes of a part, in order: the lanes that hold its clips.
 - `paw.lanes.derived_lines(part, lane)`: What `K` says more of a derived lane: the producer that feeds it, the lanes that it reads, how fresh it is, and the commands of a derived lane.
 - `paw.lanes.describe(part, lane)`: What `K` says of a clip lane of a part, a line each: what it feeds, or that it is silent, then its mute, its arm and its input.
 - `paw.lanes.edit(lane_id, fn)`: Change the lane's points with `fn(points)`, which edits the list in place.
@@ -3154,7 +3155,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.lane_list(part)`: --- automation ---
 - `paw.api.lane_points(id)`
 - `paw.api.lane_remove(id)`
-- `paw.api.lane_set(id, key, value)`: Change a lane: a table of the entries to change, as `lane_get` gives them, or one `key` and its value. Only the key form clears an entry (`nil`). A clip lane (one of `clip_lanes` of `part_get`) takes `mute` and `arm`, a table of `armed`, `monitor` and `input`: channels such as "1/2" for an audio lane, a port for a MIDI lane.
+- `paw.api.lane_set(id, key, value)`: Change a lane: a table of the entries to change, as `lane_get` gives them, or one `key` and its value. Only the key form clears an entry (`nil`). A clip lane (one of `lanes` of `part_get` with `takes`) takes `mute` and `arm`, a table of `armed`, `monitor` and `input`: channels such as "1/2" for an audio lane, a port for a MIDI lane.
 - `paw.api.lane_set_points(id, points)`
 - `paw.api.lane_set_shapes(id, shapes)`
 - `paw.api.lane_set_states(id, states)`: Replace the states of a state lane, as one undo step. A point that names a state no longer there names the last.

@@ -96,7 +96,7 @@ pub(crate) fn replaces(clip: &Clip) -> Option<Replaces> {
 /// The clips of freezes of `part` that play, with what each replaces. A
 /// part with no lane `Freeze` has none, and its clips are not read.
 fn playing_freezes(part: &Part) -> impl Iterator<Item = (&Arc<Clip>, Replaces)> {
-    let any = part.clip_lanes.iter().any(|lane| lane.name == LANE);
+    let any = part.clip_lanes().any(|lane| lane.name == LANE);
     part.clips.iter().filter(move |c| any && part.plays(c)).filter_map(|c| replaces(c).map(|r| (c, r)))
 }
 
@@ -468,8 +468,9 @@ pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Re
 /// when the part has none: a project as a freeze leaves it, for a test.
 #[cfg(test)]
 pub(crate) fn freeze_on(part: &mut Part, id: Id, file: &std::path::Path, replaces: Replaces, place: (f64, f64)) {
-    let take = match part.clip_lanes.iter().find(|lane| lane.name == LANE) {
-        Some(lane) => lane.active,
+    let found = part.clip_lanes().find(|lane| lane.name == LANE).map(|lane| lane.active);
+    let take = match found {
+        Some(take) => take,
         None => {
             let mut lane = crate::model::ClipLane::new(
                 crate::model::LaneId::new(id + 1000),
@@ -478,7 +479,7 @@ pub(crate) fn freeze_on(part: &mut Part, id: Id, file: &std::path::Path, replace
             );
             lane.name = LANE.into();
             let take = lane.active;
-            part.clip_lanes.push(Arc::new(lane));
+            part.add_clip_lane(lane);
             take
         }
     };

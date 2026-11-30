@@ -34,7 +34,9 @@ impl Document {
         self.edit(|p| {
             let t = p.part_mut(part).context("the part was found")?;
             t.clips.retain(|c| freeze::replaces(c) != Some(replaces));
-            t.clip_lanes.extend(new_lane.map(Arc::new));
+            if let Some(lane) = new_lane {
+                t.add_clip_lane(lane);
+            }
             let clip = freeze::freeze_clip(id, file, place.0, place.1, made);
             t.clips.insert(0, Arc::new(crate::model::Clip { take: Some(take), ..clip }));
             p.found_clip(id, part, 0);
@@ -56,7 +58,7 @@ impl Document {
             let t = p.part_mut(part).context("the part was found")?;
             t.clips.retain(|c| freeze::replaces(c) != Some(replaces));
             let used: std::collections::HashSet<TakeId> = t.clips.iter().filter_map(|c| c.take).collect();
-            t.clip_lanes.retain(|lane| lane.name != freeze::LANE || lane.takes.iter().any(|take| used.contains(&take.id)));
+            t.lanes.retain(|lane| lane.as_clips().is_none_or(|lane| lane.name != freeze::LANE || lane.takes.iter().any(|take| used.contains(&take.id))));
             Ok(())
         })?;
         Ok(name)
@@ -77,5 +79,5 @@ impl Document {
 
 /// The playing take of the lane `Freeze` of audio of `part`, if it has one.
 fn freeze_lane(part: &Part) -> Option<TakeId> {
-    part.clip_lanes.iter().find(|l| l.name == freeze::LANE && l.kind.as_str() == "audio").map(|l| l.active)
+    part.clip_lanes().find(|l| l.name == freeze::LANE && l.kind.as_str() == "audio").map(|l| l.active)
 }

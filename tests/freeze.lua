@@ -48,7 +48,7 @@ test(":freeze returns at once, the part plays live while it bakes, and the swap 
   keys("<C-r>")
   eq(paw.freeze.state(t), "frozen", "<C-r> plays the file again")
   local lane
-  for _, l in ipairs(api.part_get(t.id).clip_lanes) do
+  for _, l in ipairs(api.part_get(t.id).lanes) do
     if l.name == "Freeze" then lane = l.id end
   end
   api.lane_set(lane, { mute = true })
@@ -112,7 +112,7 @@ end
 
 local function freeze_lanes(id)
   local n = 0
-  for _, l in ipairs(api.part_get(id).clip_lanes) do
+  for _, l in ipairs(api.part_get(id).lanes) do
     if l.name == "Freeze" then n = n + 1 end
   end
   return n
