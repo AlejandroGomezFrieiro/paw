@@ -141,21 +141,13 @@ local function three_takes()
   local wav = render({ tail = 0, bits = 32 })
   source:remove()
   local t = paw.add_part({ name = "vox" })
-  t:add_clip({
-    file = wav.path,
-    start = 0,
-    length = 8,
-    offset = 8,
-    meta = {
-      takes = {
-        active = 3,
-        origin = 8,
-        list = {
-          { name = "vox.1", file = wav.path, offset = 0, gain = 0 },
-          { name = "vox.2", file = wav.path, offset = 4, gain = -6 },
-          { name = "vox.3" },
-        },
-      },
+  local clip = t:add_clip({ file = wav.path, start = 0, length = 8, offset = 8 })
+  api.clip_takes_set(clip.id, {
+    active = 3,
+    list = {
+      { name = "vox.1", content = { kind = "audio", file = wav.path, offset = 0, gain = 0 } },
+      { name = "vox.2", content = { kind = "audio", file = wav.path, offset = 4, gain = -6 } },
+      { name = "vox.3" },
     },
   })
   paw.takes.show_lanes(t.id, true)

@@ -208,8 +208,8 @@ impl Session {
         if file.version > FILE_VERSION {
             bail!("{} was saved by a newer version", path.display());
         }
-        folder::old_meta::convert(&mut file.project);
-        let mut doubled = file.project.take_route_problems();
+        let mut doubled = folder::old_meta::convert(&mut file.project);
+        doubled.extend(file.project.take_route_problems());
         doubled.extend(file.project.take_double_letters());
         file.project
             .validate()
@@ -268,8 +268,8 @@ impl Session {
         if file.version > FILE_VERSION {
             bail!("{} was saved by a newer version", path.display());
         }
-        folder::old_meta::convert(&mut file.project);
-        let mut doubled = file.project.take_route_problems();
+        let mut doubled = folder::old_meta::convert(&mut file.project);
+        doubled.extend(file.project.take_route_problems());
         doubled.extend(file.project.take_double_letters());
         file.project
             .validate()

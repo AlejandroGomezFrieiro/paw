@@ -10268,19 +10268,6 @@ function paw.takes.of(clip) end
 ---@param to any
 function paw.takes.peaks(clip, index, n, from, to) end
 
---- The takes of a piece of a clip, from beat `from` to `to` of the
---- timeline: what a cut gives to each side. Sound keeps its entries as they
---- are (the offset of the piece tells where it is in them). Notes are those
---- of the range, counted from the start of the piece, each whole: the
---- pieces of the comp decide where a note stops. Nil for a clip
---- without takes. All notes of a looped clip go with each piece, moved by
---- `shift` as the notes of the piece are (see `paw.stretch.moved`).
----@param c any
----@param from any
----@param to any
----@param shift any
-function paw.takes.piece(c, from, to, shift) end
-
 --- The recipe of take `index` of a clip (by default the take that plays):
 --- how a producer made it. Nil for a source take, and for a clip that has
 --- no other takes.
@@ -12046,6 +12033,81 @@ function paw.api.clip_set_notes(id, notes) end
 --- Beats of sound left in an audio clip's file from where the clip starts in it.
 ---@param id integer
 function paw.api.clip_source_length(id) end
+
+--- Take `index` of a clip (from 1): its name, seed and recipe, and
+--- what the clip would hold if it played.
+---@param id integer
+---@param index integer
+function paw.api.clip_take(id, index) end
+
+--- Keep what a clip plays as a take, named `first` when it has no
+--- takes yet, and go on in a copy of it named `name`, which plays.
+--- Gives the number of the new take.
+---@param id integer
+---@param first string
+---@param name string
+function paw.api.clip_take_new(id, first, name) end
+
+--- Throw away take `index` of a clip. When it plays, the take before
+--- it plays. With one take left, the clip has no takes.
+---@param id integer
+---@param index integer
+function paw.api.clip_take_remove(id, index) end
+
+--- Play take `index` of a clip (from 1). The clip and the take swap
+--- what they hold, so a clip of many notes changes take at once.
+---@param id integer
+---@param index integer
+function paw.api.clip_take_select(id, index) end
+
+--- The takes of a clip, each with what it holds as the clip would
+--- hold it if the take played; the take that plays holds nothing, as
+--- it is the clip's own. Nil for a clip with one take. `clip_get`
+--- gives the names without the content, which is quicker. With
+--- `start` and `stop` (beats from the start of the clip), the takes
+--- of that piece of it, as `clip_takes_piece` gives them.
+---@param id integer
+---@param start number?
+---@param stop number?
+---@param shift number?
+function paw.api.clip_takes(id, start, stop, shift) end
+
+--- Add the takes of clip `next` to those of clip `id`, as from the end
+--- of `id`: the takes of a join of two pieces side by side.
+---@param id integer
+---@param next integer
+function paw.api.clip_takes_join(id, next) end
+
+--- Give clip `into` the takes of the piece of clip `from` between
+--- `start` and `stop`, in beats from the start of `from`: what a cut
+--- gives each piece. Each take keeps the notes that start in the
+--- piece, whole, and their moves. A looped clip gives all its notes,
+--- moved by `shift`.
+---@param into integer
+---@param from integer
+---@param start number
+---@param stop number
+---@param shift number?
+function paw.api.clip_takes_piece(into, from, start, stop, shift) end
+
+--- Put a list of takes in place of the takes of a clip, as
+--- `clip_takes` gives them; nil takes them away and the clip keeps
+--- what it plays. An entry can say `from = n` in place of its
+--- content: it holds what take `n` of the clip holds now.
+---@param id integer
+---@param takes any
+function paw.api.clip_takes_set(id, takes) end
+
+--- Move the notes of the takes of a clip that do not play by `by`
+--- beats, as a trim of its start moves its own.
+---@param id integer
+---@param by number
+function paw.api.clip_takes_shift(id, by) end
+
+--- True if every note of a clip, and of each of its takes, starts
+--- inside the clip.
+---@param id integer
+function paw.api.clip_takes_within(id) end
 
 --- Copy a clip, with its `meta`, off the timeline of a part. Returns the copy's id.
 ---@param id integer

@@ -32,7 +32,8 @@ use super::files_watch::OwnFile;
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
 use crate::events::{KernelEvent as E, Record, Recorded};
-use crate::model::Velocity;
+use crate::model::{Notes, Velocity};
+use crate::model::takes::{ClipTake, ClipTakes};
 
 /// What records takes: the take under way, the takes that close, how many
 /// takes were begun, and how much earlier recordings are moved.
@@ -571,7 +572,7 @@ impl Session {
     /// Turn a part's recorded file into clips. A take that never went
     /// round the loop is one clip where it began. One that did becomes a
     /// clip over the loop whose takes are the times round, the last of them
-    /// the one that plays (`clip.meta.takes`, see `paw.takes`), and a clip
+    /// the one that plays (`Clip::takes`, see `paw.takes`), and a clip
     /// before the loop for what was played on the way in.
     fn add_recorded_audio(
         &mut self,
@@ -652,36 +653,31 @@ impl Session {
         if length <= 1e-6 {
             return Ok(());
         }
-        let mut meta = Map::new();
-        if kept.len() > 1 {
-            let list: Vec<Value> = kept
+        let takes = (kept.len() > 1).then(|| {
+            let list = kept
                 .iter()
                 .enumerate()
-                .map(|(i, (_, offset))| {
-                    let label = format!("{name}.{}", i + 1);
-                    if i + 1 == kept.len() {
-                        json!({ "name": label })
-                    } else {
-                        json!({ "name": label, "file": path, "offset": offset, "gain": 0.0 })
-                    }
+                .map(|(i, (_, offset))| ClipTake {
+                    name: format!("{name}.{}", i + 1),
+                    seed: None,
+                    recipe: None,
+                    content: (i + 1 < kept.len()).then(|| ClipContent::Audio {
+                        file: path.to_path_buf(),
+                        offset: *offset,
+                        gain: 0.0,
+                        edits: Vec::new(),
+                    }),
                 })
                 .collect();
-            // `origin`: the offset of the clip itself while the others'
-            // offsets are as written here (see `paw.takes`).
-            meta.insert(
-                "takes".into(),
-                json!({
-                    "active": kept.len(), "origin": kept[kept.len() - 1].1, "list": list,
-                }),
-            );
-        }
+            ClipTakes { active: kept.len() - 1, origin: Some(kept[kept.len() - 1].1), list }
+        });
         let opts = ClipOpts {
             name: Some(name.to_string()),
             start: loop_start,
             length: Some(length),
             file: Some(path.to_path_buf()),
             offset: kept[kept.len() - 1].1,
-            meta,
+            takes,
             source_tempo: Some(map.tempo(loop_start)),
             ..ClipOpts::default()
         };
@@ -780,19 +776,10 @@ impl Session {
             return Ok(());
         };
         place(&mut notes, &mut controls, loop_start);
-        let mut meta = Map::new();
-        if !played.is_empty() {
-            let mut list: Vec<Value> = Vec::new();
-            for (i, (_, mut notes, mut controls)) in played.into_iter().enumerate() {
-                place(&mut notes, &mut controls, loop_start);
-                list.push(json!({
-                    "name": format!("{name}.{}", i + 1),
-                    "notes": sorted(notes), "controls": controls,
-                }));
-            }
-            list.push(json!({ "name": format!("{name}.{}", list.len() + 1) }));
-            meta.insert("takes".into(), json!({ "active": list.len(), "list": list }));
+        for (_, notes, controls) in &mut played {
+            place(notes, controls, loop_start);
         }
+        let takes = note_takes(name, played.into_iter().map(|(_, notes, controls)| (notes, controls)).collect());
         let opts = ClipOpts {
             kind: Some(ClipKind::Midi),
             name: Some(name.to_string()),
@@ -800,7 +787,7 @@ impl Session {
             length: Some(loop_end - loop_start),
             notes,
             controls,
-            meta,
+            takes,
             ..ClipOpts::default()
         };
         self.clip_add(part, opts).map(|_| ())
@@ -855,6 +842,31 @@ fn scratch_media_dir(dirs: &Dirs) -> PathBuf {
 /// The part that plays in engine slot `slot`.
 fn slot_part(parts: &HashMap<Id, PartSlot>, slot: PartSlot) -> Option<Id> {
     parts.iter().find(|(_, s)| **s == slot).map(|(id, _)| *id)
+}
+
+/// The takes of a loop recording of notes: one for each earlier time
+/// round (`earlier`, placed from the loop start), and the last, which
+/// plays. `None` when there was only one time round.
+fn note_takes(name: &str, earlier: Vec<(Vec<Note>, Vec<Control>)>) -> Option<ClipTakes> {
+    if earlier.is_empty() {
+        return None;
+    }
+    let mut list: Vec<ClipTake> = earlier
+        .into_iter()
+        .enumerate()
+        .map(|(i, (notes, controls))| {
+            let mut kept = Notes::new();
+            kept.assign(sorted(notes));
+            ClipTake {
+                name: format!("{name}.{}", i + 1),
+                seed: None,
+                recipe: None,
+                content: Some(ClipContent::Midi { notes: kept, controls }),
+            }
+        })
+        .collect();
+    list.push(ClipTake { name: format!("{name}.{}", list.len() + 1), seed: None, recipe: None, content: None });
+    Some(ClipTakes { active: list.len() - 1, origin: None, list })
 }
 
 #[cfg(test)]

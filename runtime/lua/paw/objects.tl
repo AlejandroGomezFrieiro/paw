@@ -127,6 +127,8 @@ local record ClipSnapshot
   formants: boolean
   --- The comp that a MIDI clip is a piece of (`paw.takes.comp`).
   comp: integer
+  --- The takes of the clip, each with what it holds (`paw.api.clip_takes`).
+  takes: types.TakesData
   meta: types.Meta
   cue: boolean
   modifiers: {types.Modifier}
@@ -1608,6 +1610,7 @@ function Clip:snapshot(): ClipSnapshot
     warp = paw.stretch.markers(c),
     formants = c.formants or nil,
     comp = c.comp,
+    takes = c.takes and api.clip_takes(self.id) or nil,
     -- What extensions keep with the clip goes where the clip goes.
     meta = next(c.meta) and c.meta or nil,
     -- A clip off the timeline, played only when cued.
@@ -1771,10 +1774,13 @@ end
 --- Add a clip from a snapshot to a part.
 function M.restore_clip(snap: ClipSnapshot, part: integer | Part): Clip
   local opts = util.merge(snap as {string: Value}, {}) as ClipSnapshot
-  opts.muted = nil
+  opts.muted, opts.takes = nil, nil
   local clip = wrap(clip_mt, api.clip_add(id_of(part), opts as types.ClipOptions))
   if snap.muted then
     clip.muted = true
+  end
+  if snap.takes then
+    api.clip_takes_set(clip.id, snap.takes)
   end
   return clip
 end

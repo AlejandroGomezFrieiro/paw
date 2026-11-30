@@ -240,7 +240,11 @@ test("recording with the loop on goes round it and keeps every time round as a t
     eq(c.start .. "+" .. c.length, "4+2", "over the loop")
     local n, active = paw.takes.count(c.id)
     eq(n .. " " .. active, "3 3", "three takes, the last one playing")
-    local list = c.meta.takes.list
+    local list = {}
+    for i, entry in ipairs(paw.takes.of(c).list) do
+      list[i] = paw.takes.content(c, i)
+      list[i].name = entry.name
+    end
     near(list[1].offset, 0, 0.02, "the first take is the start of the file")
     near(list[2].offset - list[1].offset, 1, 0.02, "the second a loop later")
     near(c.offset - list[2].offset, 1, 0.02, "and the one playing a loop after that")
@@ -322,7 +326,7 @@ test("a take that never went round the loop is one clip, and a lead-in is a clip
     eq(lead.start .. "+" .. lead.length, "3+1", "the lead-in up to the loop")
     eq(loop.start .. "+" .. loop.length, "4+2", "the loop")
     eq(paw.takes.count(loop.id), 2, "two takes")
-    near(loop.meta.takes.list[1].offset, 0.5, 0.02, "the first begins where the lead-in ends")
+    near(paw.takes.content(loop, 1).offset, 0.5, 0.02, "the first begins where the lead-in ends")
   end)
 end)
 
@@ -648,7 +652,7 @@ test("punching with the loop on keeps every time through the punch range as a ta
     local c = clips[1]:get()
     eq(c.start .. "+" .. c.length, "1+2", "over the punch range")
     eq(table.concat({ paw.takes.count(c.id) }, " "), "3 3", "a take each time through it, the last playing")
-    local list = c.meta.takes.list
+    local list = { paw.takes.content(c, 1), paw.takes.content(c, 2) }
     near(list[1].offset, 0, 1e-6, "the first from the start of the file")
     near(list[2].offset, 1, 1e-4, "the second right after it: only the range was captured")
     near(c.offset, 2, 1e-4, "and the one playing after that")
@@ -672,21 +676,13 @@ local function three_takes()
   local wav = render({ tail = 0, bits = 32 })
   source:remove()
   local t = paw.add_part({ name = "vox" })
-  local clip = t:add_clip({
-    file = wav.path,
-    start = 0,
-    length = 8,
-    offset = 8,
-    meta = {
-      takes = {
-        active = 3,
-        origin = 8,
-        list = {
-          { name = "vox.1", file = wav.path, offset = 0, gain = 0 },
-          { name = "vox.2", file = wav.path, offset = 4, gain = -6 },
-          { name = "vox.3" },
-        },
-      },
+  local clip = t:add_clip({ file = wav.path, start = 0, length = 8, offset = 8 })
+  api.clip_takes_set(clip.id, {
+    active = 3,
+    list = {
+      { name = "vox.1", content = { kind = "audio", file = wav.path, offset = 0, gain = 0 } },
+      { name = "vox.2", content = { kind = "audio", file = wav.path, offset = 4, gain = -6 } },
+      { name = "vox.3" },
     },
   })
   return t, clip, wav

@@ -1,4 +1,5 @@
-//! The converter of the keys of `meta` that became fields: a part's
+//! The converter of the keys of `meta` that became fields: a clip's
+//! `meta.takes` becomes `Clip::takes` (`model/takes.rs`), a part's
 //! `meta.kind` becomes `Part::kind`, its `meta.group` becomes
 //! `Part::parent`, a note's `meta.lyric` becomes `Note::lyric`, and the
 //! `meta.markers` of the song and of each nest become its marks, regions
@@ -26,13 +27,14 @@ pub(crate) fn clip_lyric(extra: &Map<String, Value>) -> Option<String> {
     extra.get("lyric").and_then(Value::as_str).map(str::to_owned)
 }
 
-/// Move the old keys of `meta` of each part and note of `project` into
-/// their fields. A field that has a value keeps it, and the old key goes.
-pub(crate) fn convert(project: &mut Project) {
+/// Move the old keys of `meta` of each part, clip and note of `project`
+/// into their fields. A field that has a value keeps it, and the old key
+/// goes. Gives a line for each set of takes in a clip's meta that it
+/// leaves out.
+pub(crate) fn convert(project: &mut Project) -> Vec<String> {
+    let mut problems = Vec::new();
     for part in project.parts.iter_mut().chain(std::iter::once(&mut project.master)) {
-        if needs_part(part) {
-            convert_part(Arc::make_mut(part));
-        }
+        problems.extend(convert_one(part));
     }
     convert_markers(&mut project.meta, &mut project.markings);
     for nest in project.nests.values_mut() {
@@ -40,6 +42,43 @@ pub(crate) fn convert(project: &mut Project) {
             let nest = Arc::make_mut(nest);
             convert_markers(&mut nest.meta, &mut nest.markings);
         }
+    }
+    problems
+}
+
+/// The part of [`convert`] for one part and its clips and cues: also for
+/// a part folder from outside the project.
+pub(crate) fn convert_one(part: &mut Arc<Part>) -> Vec<String> {
+    let mut problems = Vec::new();
+    if needs_part(part) {
+        convert_part(Arc::make_mut(part));
+    }
+    let old_takes = |c: &Arc<Clip>| c.meta.contains_key("takes");
+    if part.clips.iter().chain(&part.cues).any(old_takes) {
+        let part = Arc::make_mut(part);
+        for clip in part.clips.iter_mut().chain(part.cues.iter_mut()).filter(|c| old_takes(c)) {
+            crate::model::takes::from_meta(Arc::make_mut(clip), &mut problems);
+        }
+    }
+    drop_bad_takes(part, &mut problems);
+    problems
+}
+
+/// Take away the takes of each clip of `part` that break the rules of
+/// takes (`ClipTakes::check`), with a line in `problems`: the clip keeps
+/// what it plays, and the rest of the project opens.
+fn drop_bad_takes(part: &mut Arc<Part>, problems: &mut Vec<String>) {
+    let bad = |c: &Arc<Clip>| c.takes.as_deref().is_some_and(|t| t.check(c.content.kind()).is_err());
+    if !part.clips.iter().chain(&part.cues).any(bad) {
+        return;
+    }
+    let part = Arc::make_mut(part);
+    for clip in part.clips.iter_mut().chain(part.cues.iter_mut()).filter(|c| bad(c)) {
+        let clip = Arc::make_mut(clip);
+        if let Some(Err(e)) = clip.takes.as_deref().map(|t| t.check(clip.content.kind())) {
+            problems.push(format!("clip {}: its takes are left out: {e:#}", clip.name));
+        }
+        clip.takes = None;
     }
 }
 

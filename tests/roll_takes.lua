@@ -256,20 +256,17 @@ local function derived()
   local lyrics = words:add_clip({ name = "Lyrics", start = 0, length = 16, notes = take(2) })
   local pitch = paw.add_part({ name = "Pitch" })
   local clip = pitch:add_clip({ name = "melody", start = 0, length = 16, notes = notes(MELODY[2]) })
-  local meta = {
-    takes = {
-      active = 2,
-      list = {
-        { name = "sung", notes = notes(MELODY[1]) },
-        {
-          name = "s1",
-          seed = 7,
-          recipe = { producer = "diffsinger", source = lyrics.id, stamp = lyrics:get().stamp },
-        },
+  api.clip_takes_set(clip.id, {
+    active = 2,
+    list = {
+      { name = "sung", content = { kind = "midi", notes = notes(MELODY[1]) } },
+      {
+        name = "s1",
+        seed = 7,
+        recipe = { producer = "diffsinger", source = lyrics.id, stamp = lyrics:get().stamp },
       },
     },
-  }
-  api.clip_set(clip.id, { meta = meta })
+  })
   paw.ui.focus("arrange")
   paw.cursor.set_part(pitch)
   paw.cursor.set_beat(0)

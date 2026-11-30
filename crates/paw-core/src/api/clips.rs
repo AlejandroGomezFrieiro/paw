@@ -180,6 +180,77 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // between them. `paw.notes.as_played` reads it.
         // @return number
         fn clip_notes_reach(_, sh, id => Id) { sh.session.borrow().clip_notes_reach(id).lua() }
+        // The takes of a clip, each with what it holds as the clip would
+        // hold it if the take played; the take that plays holds nothing, as
+        // it is the clip's own. Nil for a clip with one take. `clip_get`
+        // gives the names without the content, which is quicker. With
+        // `start` and `stop` (beats from the start of the clip), the takes
+        // of that piece of it, as `clip_takes_piece` gives them.
+        // @return types.TakesData
+        fn clip_takes(lua, sh, (id, start, stop, shift) => (Id, Option<f64>, Option<f64>, Option<f64>)) {
+            let piece = start.zip(stop);
+            to_lua(lua, &sh.session.borrow().doc.clip_takes(id, piece, shift).lua()?)
+        }
+        // Take `index` of a clip (from 1): its name, seed and recipe, and
+        // what the clip would hold if it played.
+        // @return types.TakeData
+        fn clip_take(lua, sh, (id, index) => (Id, usize)) {
+            to_lua(lua, &sh.session.borrow().doc.clip_take(id, index).lua()?)
+        }
+        // Play take `index` of a clip (from 1). The clip and the take swap
+        // what they hold, so a clip of many notes changes take at once.
+        // @return nil
+        fn clip_take_select(_, sh, (id, index) => (Id, usize)) {
+            sh.session.borrow_mut().doc.clip_take_select(id, index).lua()
+        }
+        // Keep what a clip plays as a take, named `first` when it has no
+        // takes yet, and go on in a copy of it named `name`, which plays.
+        // Gives the number of the new take.
+        // @return integer
+        fn clip_take_new(_, sh, (id, first, name) => (Id, String, String)) {
+            sh.session.borrow_mut().doc.clip_take_new(id, &first, &name).lua()
+        }
+        // Throw away take `index` of a clip. When it plays, the take before
+        // it plays. With one take left, the clip has no takes.
+        // @return nil
+        fn clip_take_remove(_, sh, (id, index) => (Id, usize)) {
+            sh.session.borrow_mut().doc.clip_take_remove(id, index).lua()
+        }
+        // Put a list of takes in place of the takes of a clip, as
+        // `clip_takes` gives them; nil takes them away and the clip keeps
+        // what it plays. An entry can say `from = n` in place of its
+        // content: it holds what take `n` of the clip holds now.
+        // @param takes? types.TakesData
+        // @return nil
+        fn clip_takes_set(lua, sh, (id, takes) => (Id, LuaValue)) {
+            let takes: Option<crate::session::TakesData> = from_lua(lua, takes)?;
+            sh.session.borrow_mut().doc.clip_takes_set(id, takes).lua()
+        }
+        // Give clip `into` the takes of the piece of clip `from` between
+        // `start` and `stop`, in beats from the start of `from`: what a cut
+        // gives each piece. Each take keeps the notes that start in the
+        // piece, whole, and their moves. A looped clip gives all its notes,
+        // moved by `shift`.
+        // @return nil
+        fn clip_takes_piece(_, sh, (into, from, start, stop, shift) => (Id, Id, f64, f64, Option<f64>)) {
+            sh.session.borrow_mut().doc.clip_takes_piece(into, from, (start, stop), shift).lua()
+        }
+        // Move the notes of the takes of a clip that do not play by `by`
+        // beats, as a trim of its start moves its own.
+        // @return nil
+        fn clip_takes_shift(_, sh, (id, by) => (Id, f64)) {
+            sh.session.borrow_mut().doc.clip_takes_shift(id, by).lua()
+        }
+        // Add the takes of clip `next` to those of clip `id`, as from the end
+        // of `id`: the takes of a join of two pieces side by side.
+        // @return nil
+        fn clip_takes_join(_, sh, (id, next) => (Id, Id)) {
+            sh.session.borrow_mut().doc.clip_takes_join(id, next).lua()
+        }
+        // True if every note of a clip, and of each of its takes, starts
+        // inside the clip.
+        // @return boolean
+        fn clip_takes_within(_, sh, id => Id) { sh.session.borrow().doc.clip_takes_within(id).lua() }
         // Where new recordings and bounces go: `media` beside the project
         // file, or the user's data directory before the project has one.
         // @return string

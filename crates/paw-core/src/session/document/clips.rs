@@ -121,6 +121,9 @@ pub(crate) struct ClipOpts {
     /// (its mix when absent). `offset` is then beats into the subproject.
     pub nest: Option<crate::model::NestId>,
     pub play: Option<crate::model::NestPlay>,
+    /// The other takes of a clip that paw makes (a recording round a loop).
+    #[serde(skip)]
+    pub takes: Option<crate::model::takes::ClipTakes>,
 }
 
 /// What [`Document::clip_set_custom`] gives a custom clip: what its kind
@@ -585,6 +588,7 @@ fn build_clip(
         meta: opts.meta,
         source,
         stack: opts.modifiers,
+        takes: opts.takes.map(Arc::new),
         ..Clip::new(id, content)
     }
 }

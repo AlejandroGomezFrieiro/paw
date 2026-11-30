@@ -16,7 +16,7 @@ local function song()
   t[1]:add_clip({ start = 0, length = 4 })
   t[1]:add_clip({ start = 8, length = 4 })
   local keys = t[4]:add_clip({ start = 0, length = 4 })
-  api.clip_set(keys.id, { meta = { takes = { active = 1, list = { { name = "take 1" }, { name = "take 2" } } } } })
+  paw.takes.new(keys.id)
   paw.opt.part_height = 1
   paw.cursor.set_part(t[1])
   paw.ext.load("extensions/columnplus")

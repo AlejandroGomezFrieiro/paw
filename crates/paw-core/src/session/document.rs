@@ -48,6 +48,7 @@ mod project;
 mod sections;
 mod stacks;
 pub(crate) use stacks::Rendered;
+mod takes;
 mod tempo;
 mod parts;
 mod undo_tree;
@@ -67,6 +68,7 @@ use undo_tree::{SWEEP_GAP, Undo};
 pub(super) use values::{finite, sorted};
 pub(crate) use values::{Change, Settable};
 pub(crate) use chain::{Place, WrapOpts};
+pub(crate) use takes::TakesData;
 pub(crate) use kinds::{KindBook, KindInfo};
 
 /// The project, its undo tree, and what its edits report.

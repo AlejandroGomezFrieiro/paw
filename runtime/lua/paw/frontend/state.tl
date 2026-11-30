@@ -461,7 +461,7 @@ function M.take_rows(clip: types.Clip): {TakeRow}
         tostring(clip.stamp),
         takes.active,
         i,
-        #(entry.notes or {}),
+        #takes.list,
         clip.length,
         tostring(clip.loop),
         clip.loop_start,

@@ -42,36 +42,36 @@ use crate::model::{Clip, ClipContent, Part, Project, Sound};
 const SEARCH_DEPTH: usize = 8;
 const SEARCH_ENTRIES: usize = 50_000;
 
-/// The files of a clip's other takes: `meta.takes.list[].file`, which
-/// `paw.takes` keeps (the take that plays is the clip's own file).
+/// The files of a clip's other audio takes (`Clip::takes`; the take that
+/// plays is the clip's own file).
 fn take_files(clip: &Clip) -> impl Iterator<Item = PathBuf> + '_ {
-    clip.meta
-        .get("takes")
-        .and_then(|takes| takes.get("list"))
-        .and_then(Value::as_array)
+    clip.takes
+        .as_deref()
         .into_iter()
-        .flatten()
-        .filter_map(|take| take.get("file").and_then(Value::as_str))
-        .map(PathBuf::from)
+        .flat_map(|takes| &takes.list)
+        .filter_map(|take| match &take.content {
+            Some(ClipContent::Audio { file, .. }) => Some(file.clone()),
+            _ => None,
+        })
 }
 
 /// Change the files of a clip's other takes for which `f` gives a new one.
 fn map_take_files(clip: &mut Clip, f: &mut impl FnMut(&Path) -> Option<PathBuf>) {
-    let Some(list) = clip
-        .meta
-        .get_mut("takes")
-        .and_then(|takes| takes.get_mut("list"))
-        .and_then(Value::as_array_mut)
-    else {
+    let Some(takes) = clip.takes.as_mut() else { return };
+    let news: Vec<Option<PathBuf>> = takes
+        .list
+        .iter()
+        .map(|take| match &take.content {
+            Some(ClipContent::Audio { file, .. }) => f(file),
+            _ => None,
+        })
+        .collect();
+    if news.iter().all(Option::is_none) {
         return;
-    };
-    for take in list {
-        let new = take
-            .get("file")
-            .and_then(Value::as_str)
-            .and_then(|file| f(Path::new(file)));
-        if let Some(new) = new {
-            take["file"] = Value::String(new.to_string_lossy().into_owned());
+    }
+    for (take, new) in std::sync::Arc::make_mut(takes).list.iter_mut().zip(news) {
+        if let (Some(ClipContent::Audio { file, .. }), Some(new)) = (&mut take.content, new) {
+            *file = new;
         }
     }
 }

@@ -75,7 +75,7 @@ mod save;
 mod export;
 mod schedule;
 mod upkeep;
-pub(crate) use document::{Place, WrapOpts};
+pub(crate) use document::{Place, TakesData, WrapOpts};
 mod monitor;
 mod statelanes;
 mod stretching;
@@ -744,6 +744,10 @@ pub(crate) struct ClipView<'a> {
     /// The comp that a MIDI clip is a piece of.
     #[serde(skip_serializing_if = "Option::is_none")]
     comp: Option<Id>,
+    /// The takes of a clip that has more than one: their names and which
+    /// plays, without what they hold (`paw.api.clip_take`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    takes: Option<crate::model::takes::TakesView<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cue: Option<bool>,
     // A MIDI clip's.
@@ -845,6 +849,7 @@ fn clip_json<'a>(c: &'a Clip, part: Id, files: &file_check::FileCheck) -> ClipVi
         loop_start: c.loop_start,
         loop_length: c.loop_length,
         comp: c.comp,
+        takes: c.takes.as_deref().map(crate::model::takes::ClipTakes::view),
         cue: None,
         source: None,
         offline: None,

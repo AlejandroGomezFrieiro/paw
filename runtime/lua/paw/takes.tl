@@ -49,13 +49,11 @@
 -- (`{ producer, source, stamp }`) and a `seed`. The piano roll shows it and
 -- does not edit it; `M.render` makes a source take of it.
 --
--- Where they are kept: `clip.meta.takes = { active, origin, list }`. The
--- playing take is the clip's own content and its entry holds only a name
--- (and a seed and recipe);
--- the others hold theirs: `file`, `offset` and `gain` for sound, `notes`
--- and `controls` for notes. `origin` is the clip's own offset into its file
--- at the time the others' offsets were written, so that a clip trimmed or
--- cut since (which moves its offset) still finds them lined up.
+-- Where they are kept: in the kernel (`Clip::takes`, `crates/paw-core/src/model/takes.rs`).
+-- `paw.api.clip_get` gives the names of the takes and which plays
+-- (`clip.takes`), without what they hold; `paw.api.clip_take` gives what one
+-- take holds, and `paw.api.clip_take_select` makes another take play by a
+-- swap in the kernel, so a clip of many notes changes take at once.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -76,46 +74,19 @@ local type EditModule = require("paw.edit")
 --- whose notes it read (the source), and the `stamp` of those notes then.
 --- A derived take is kept, not edited: `:lane.render` makes a source take
 --- of it.
-local record Recipe
-  producer: string
-  source: integer
-  stamp: integer
-end
+local type Recipe = types.TakeRecipe
 
---- A take of a clip, as `clip.meta.takes.list` keeps it. The one that plays
---- holds only its name, its seed and its recipe; the others hold what they
---- play too: `file`, `offset` and `gain` for sound, `notes` and `controls`
---- for notes.
-local record Take
-  name: string
-  --- The seed that made a take that a producer made; nil for a take that
-  --- was recorded or made by hand.
-  seed: integer
-  --- How a producer made the take; nil for a source take.
-  recipe: Recipe
-  file: string
-  offset: number
-  gain: number
-  notes: {types.Note}
-  controls: {types.Control}
-end
+--- A take of a clip as `paw.api.clip_get` gives it: its name, and its seed
+--- and recipe when a producer made it.
+local type Take = types.TakeEntry
 
---- The takes of a clip (`clip.meta.takes`): which plays, the list, and the
---- clip's offset into its file when the others' offsets were written.
-local record Takes
-  active: integer
-  origin: number
-  list: {Take}
-end
+--- The takes of a clip as `paw.api.clip_get` gives them: which plays, and
+--- the list.
+local type Takes = types.ClipTakes
 
---- What a take plays, as the clip would have it (`content`).
-local record Content
-  file: string
-  offset: number
-  gain: number
-  notes: {types.Note}
-  controls: {types.Control}
-end
+--- What a take plays, as the clip would hold it (`paw.api.clip_take`):
+--- `notes` and `controls` for notes, `file`, `offset` and `gain` for sound.
+local type Content = types.TakeContent
 
 --- A clip: its id, or the clip (`paw.api.clip_get`, `paw.clip`).
 local type ClipRef = integer | types.Clip
@@ -204,12 +175,7 @@ end
 --- The takes of a clip: { active, list = { { name }, ... } }, or nil for a
 --- clip that has only what it plays.
 function M.of(clip: ClipRef): Takes
-  local c = clip_of(clip)
-  local takes = type(c.meta) == "table" and c.meta.takes as Takes
-  if type(takes) ~= "table" or type(takes.list) ~= "table" or #takes.list < 2 then
-    return nil
-  end
-  return takes
+  return clip_of(clip).takes
 end
 
 --- How many takes a clip has (1 without any others), and which plays.
@@ -219,44 +185,6 @@ function M.count(clip: ClipRef): integer, integer
     return 1, 1
   end
   return #takes.list, takes.active
-end
-
-local function write(id: integer, c: types.Clip, takes: Takes)
-  local meta = copy(type(c.meta) == "table" and c.meta or {})
-  meta.takes = takes
-  api.clip_set(id, {meta = meta})
-end
-
---- What the clip plays now, as an entry of the list, with the name, seed
---- and recipe of `entry`, the entry of the take that plays.
-local function current(id: integer, c: types.Clip, entry: Take): Take
-  if c.kind == "audio" then
-    return {
-      name = entry.name, seed = entry.seed, recipe = entry.recipe, file = c.file, offset = c.offset, gain = c.gain
-    }
-  end
-  return {
-    name = entry.name,
-    seed = entry.seed,
-    recipe = entry.recipe,
-    notes = api.clip_notes(id),
-    controls = c.control_count > 0 and api.clip_controls(id) or nil,
-  }
-end
-
---- Make an entry what the clip plays. `shift` is how far the clip's offset
---- has moved since the entry's own was written.
-local function play(id: integer, c: types.Clip, entry: Take, shift: number)
-  if c.kind == "audio" then
-    if entry.file ~= c.file then
-      api.clip_set(id, {file = entry.file})
-    end
-    api.clip_set(id, {offset = math.max(0, (entry.offset or 0) + shift)})
-    api.clip_set(id, {gain = entry.gain or 0})
-  else
-    api.clip_set_notes(id, entry.notes or {})
-    api.clip_set_controls(id, entry.controls or {})
-  end
 end
 
 --- True if the name of a clip comes from its takes: the name of the take
@@ -284,22 +212,7 @@ function M.select(id: integer, index: integer): string
   if index == takes.active then
     return takes.list[index].name
   end
-  local list: {Take} = {}
-  -- How far the clip has been trimmed or slipped since the offsets were written.
-  local shift = c.kind == "audio" and (c.offset - (takes.origin or c.offset)) or 0
-  for i, entry in ipairs(takes.list) do
-    if i == takes.active then
-      list[i] = current(id, c, entry)
-    elseif i == index then
-      list[i] = {name = entry.name, seed = entry.seed, recipe = entry.recipe}
-    else
-      list[i] = copy(entry)
-      if c.kind == "audio" then
-        list[i].offset = (entry.offset or 0) + shift
-      end
-    end
-  end
-  play(id, c, takes.list[index], shift)
+  api.clip_take_select(id, index)
   -- A clip named after its recording ("take 1", its takes "take 1.1" and
   -- "take 1.2") or after the take it played is named after the take it
   -- plays now: a piece of a comp says which take it is. A name of the
@@ -307,8 +220,6 @@ function M.select(id: integer, index: integer): string
   if takes.list[index].name and M.named_by_take(c, takes) then
     api.clip_set(id, {name = takes.list[index].name})
   end
-  local origin = c.kind == "audio" and api.clip_get(id).offset or nil
-  write(id, c, {active = index, origin = origin, list = list})
   return takes.list[index].name
 end
 
@@ -325,33 +236,14 @@ end
 --- copy becomes the take that plays. Use it to try a variation. Returns its number.
 function M.new(id: integer, name?: string): integer
   local c = api.clip_get(id)
-  local takes = M.of(c)
-  local list: {Take} = {}
-  local shift = takes and c.kind == "audio" and (c.offset - (takes.origin or c.offset)) or 0
-  if takes then
-    for i, entry in ipairs(takes.list) do
-      if i == takes.active then
-        list[i] = current(id, c, entry)
-      else
-        list[i] = copy(entry)
-        if c.kind == "audio" then
-          list[i].offset = (entry.offset or 0) + shift
-        end
-      end
-    end
-  else
-    list[1] = current(id, c, {name = c.name .. " 1"})
-  end
-  list[#list + 1] = {name = name or (c.name .. " " .. (#list + 1))}
-  write(id, c, {active = #list, origin = c.kind == "audio" and c.offset or nil, list = list})
-  return #list
+  local n = M.count(c)
+  return api.clip_take_new(id, c.name .. " 1", name or (c.name .. " " .. (n + 1)))
 end
 
 --- Discard a take: by default the take that plays. Then the take before it
 --- plays. With one take left, the clip becomes a clip without takes again.
 function M.remove(id: integer, index?: integer)
-  local c = api.clip_get(id)
-  local takes = M.of(c)
+  local takes = M.of(api.clip_get(id))
   if not takes then
     error("the clip has no other takes", 2)
   end
@@ -361,147 +253,23 @@ function M.remove(id: integer, index?: integer)
   end
   if index == takes.active then
     M.select(id, index > 1 and index - 1 or 2)
-    c = api.clip_get(id)
-    takes = M.of(c)
   end
-  local list, active: {Take}, integer = {}, takes.active
-  for i, entry in ipairs(takes.list) do
-    if i ~= index then
-      list[#list + 1] = entry
-    end
-  end
-  if index < active then
-    active = active - 1
-  end
-  write(id, c, #list > 1 and {active = active, origin = takes.origin, list = list} or nil)
+  api.clip_take_remove(id, index)
 end
 
 --- Throw away every take but the one that plays.
 function M.keep(id: integer)
-  local c = api.clip_get(id)
-  if M.of(c) then
-    write(id, c, nil)
+  if M.of(api.clip_get(id)) then
+    api.clip_takes_set(id, nil)
   end
-end
-
---- Each take as a separate clip, on new parts below the part of the clip,
---- one take on each part. The clip keeps the take that plays. Returns the parts.
-function M.explode(id: integer): {contracts.PartHandle}
-  local c = api.clip_get(id)
-  local takes = M.of(c)
-  if not takes then
-    error("the clip has no other takes", 2)
-  end
-  local part = api.part_get(c.part)
-  local shift = c.kind == "audio" and (c.offset - (takes.origin or c.offset)) or 0
-  local out, at: {contracts.PartHandle}, integer = {}, part.index
-  for i, entry in ipairs(takes.list) do
-    if i ~= takes.active then
-      at = at + 1
-      local t = paw.add_part({name = entry.name or (part.name .. " take " .. i), index = at})
-      local snap: objects.ClipSnapshot = {
-        name = entry.name or c.name, start = c.start, length = c.length, kind = c.kind
-      }
-      -- Each plays as the clip does: stretched, shifted, looped.
-      paw.stretch.carry(c, snap, 0)
-      if c.kind == "audio" then
-        snap.file, snap.offset, snap.gain = entry.file, math.max(0, (entry.offset or 0) + shift), entry.gain or 0
-        snap.fade_in, snap.fade_out = c.fade_in, c.fade_out
-      else
-        snap.notes, snap.controls = entry.notes or {}, entry.controls
-      end
-      paw.restore_clip(snap, t)
-      out[#out + 1] = t
-    end
-  end
-  write(id, c, nil)
-  return out
-end
-
---- The takes of a piece of a clip, from beat `from` to `to` of the
---- timeline: what a cut gives to each side. Sound keeps its entries as they
---- are (the offset of the piece tells where it is in them). Notes are those
---- of the range, counted from the start of the piece, each whole: the
---- pieces of the comp decide where a note stops. Nil for a clip
---- without takes. All notes of a looped clip go with each piece, moved by
---- `shift` as the notes of the piece are (see `paw.stretch.moved`).
-function M.piece(c: types.Clip, from: number, to: number, shift?: number): Takes
-  local takes = M.of(c)
-  if not takes then
-    return nil
-  end
-  if c.kind == "audio" then
-    return takes
-  end
-  local a, b = from - c.start, to - c.start
-  if shift then
-    a, b = -shift, math.huge
-  end
-  local list: {Take} = {}
-  for i, entry in ipairs(takes.list) do
-    local e = copy(entry)
-    if entry.notes then
-      e.notes = {}
-      for _, n in ipairs(entry.notes) do
-        if shift then
-          local note = copy(n)
-          note.start = n.start + shift
-          e.notes[#e.notes + 1] = note
-        elseif n.start >= a - EPS and n.start < b - EPS then
-          local note = copy(n)
-          note.start = n.start - a
-          e.notes[#e.notes + 1] = note
-        end
-      end
-    end
-    if entry.controls then
-      e.controls = {}
-      local places: {number} = {}
-      if not shift then
-        places = paw.edit.move_places(entry.notes or {}, entry.controls, true)
-      end
-      for j, move in ipairs(entry.controls) do
-        local at = places[j] or move.start
-        if shift or (at >= a - EPS and at < b - EPS) then
-          local m = copy(move)
-          m.start = move.start - a
-          e.controls[#e.controls + 1] = m
-        end
-      end
-    end
-    list[i] = e
-  end
-  return {active = takes.active, list = list}
 end
 
 --- Move the notes of a clip's other takes by `by` beats, as its own are
 --- moved when its start is trimmed or its content slipped.
 function M.shift(id: integer, by: number)
-  local c = api.clip_get(id)
-  local takes = M.of(c)
-  if not takes or c.kind ~= "midi" then
-    return
+  if M.of(api.clip_get(id)) then
+    api.clip_takes_shift(id, by)
   end
-  local list: {Take} = {}
-  for i, entry in ipairs(takes.list) do
-    local e = copy(entry)
-    if entry.notes then
-      e.notes = {}
-      for j, n in ipairs(entry.notes) do
-        e.notes[j] = copy(n)
-        e.notes[j].start = n.start + by
-      end
-    end
-    if entry.controls then
-      e.controls = {}
-      for j, move in ipairs(entry.controls) do
-        e.controls[j] = copy(move)
-        e.controls[j].start = move.start + by
-      end
-    end
-    list[i] = e
-  end
-  write(id, c, {active = takes.active, list = list})
 end
 
 --- The recipe of take `index` of a clip (by default the take that plays):
@@ -546,18 +314,51 @@ end
 function M.content(clip: ClipRef, index: integer): Content
   local c = clip_of(clip)
   local takes = M.of(c)
-  local entry = takes and index ~= takes.active and takes.list[index]
-  if not entry then
+  if not takes or index == takes.active or not takes.list[index] then
     if c.kind == "audio" then
       return {file = c.file, offset = c.offset, gain = c.gain}
     end
     return {notes = api.clip_notes(c.id), controls = c.control_count > 0 and api.clip_controls(c.id) or {}}
   end
-  if c.kind == "audio" then
-    local shift = c.offset - (takes.origin or c.offset)
-    return {file = entry.file, offset = math.max(0, (entry.offset or 0) + shift), gain = entry.gain or 0}
+  local content = api.clip_take(c.id, index).content
+  if c.kind ~= "audio" then
+    content.notes, content.controls = content.notes or {}, content.controls or {}
   end
-  return {notes = entry.notes or {}, controls = entry.controls or {}}
+  return content
+end
+
+--- Each take as a separate clip, on new parts below the part of the clip,
+--- one take on each part. The clip keeps the take that plays. Returns the parts.
+function M.explode(id: integer): {contracts.PartHandle}
+  local c = api.clip_get(id)
+  local takes = M.of(c)
+  if not takes then
+    error("the clip has no other takes", 2)
+  end
+  local part = api.part_get(c.part)
+  local out, at: {contracts.PartHandle}, integer = {}, part.index
+  for i, entry in ipairs(takes.list) do
+    if i ~= takes.active then
+      at = at + 1
+      local t = paw.add_part({name = entry.name or (part.name .. " take " .. i), index = at})
+      local snap: objects.ClipSnapshot = {
+        name = entry.name or c.name, start = c.start, length = c.length, kind = c.kind
+      }
+      -- Each plays as the clip does: stretched, shifted, looped.
+      paw.stretch.carry(c, snap, 0)
+      local content = M.content(c, i)
+      if c.kind == "audio" then
+        snap.file, snap.offset, snap.gain = content.file, content.offset, content.gain or 0
+        snap.fade_in, snap.fade_out = c.fade_in, c.fade_out
+      else
+        snap.notes, snap.controls = content.notes, content.controls
+      end
+      paw.restore_clip(snap, t)
+      out[#out + 1] = t
+    end
+  end
+  M.keep(id)
+  return out
 end
 
 local SILENT: types.Peak = {0, 0, 0}
@@ -676,17 +477,6 @@ end
 
 -- Comping --------------------------------------------------------------------------
 
---- Whether every note of a list lies within a clip `length` beats long:
---- notes hidden past either edge would show if the clip were joined to another.
-local function within(notes: {types.Note}, length: number): boolean
-  for _, n in ipairs(notes or {}) do
-    if n.start < -EPS or n.start >= length - EPS then
-      return false
-    end
-  end
-  return true
-end
-
 --- Whether two lists of notes or controller moves are the same, the first
 --- moved by `by` beats.
 local function same_moved(xs: {Item}, ys: {Item}, by: number): boolean
@@ -725,7 +515,7 @@ end
 --- Whether looped clip `b` carries on `a`'s repeats where `a` ends: the
 --- same loop, turned on as far as `a` is long (see `paw.stretch.moved`),
 --- and for notes the same notes, every take's too.
-local function loop_continues(a: types.Clip, b: types.Clip, ta: Takes, tb: Takes): boolean
+local function loop_continues(a: types.Clip, b: types.Clip, ta: Takes): boolean
   if not (a.loop and b.loop) or math.abs(a.loop_length - b.loop_length) > 1e-9 then
     return false
   end
@@ -753,10 +543,11 @@ local function loop_continues(a: types.Clip, b: types.Clip, ta: Takes, tb: Takes
   end
   for i = 1, #ta.list do
     if i ~= ta.active then
-      if not same_moved(ta.list[i].notes as {Item}, tb.list[i].notes as {Item}, m.shift) then
+      local x, y = M.content(a, i), M.content(b, i)
+      if not same_moved(x.notes as {Item}, y.notes as {Item}, m.shift) then
         return false
       end
-      if not same_moved(ta.list[i].controls as {Item}, tb.list[i].controls as {Item}, m.shift) then
+      if not same_moved(x.controls as {Item}, y.controls as {Item}, m.shift) then
         return false
       end
     end
@@ -815,18 +606,10 @@ local function continues(a: types.Clip, b: types.Clip): boolean
     if a.kind == "audio" and ((a.fade_out or 0) > EPS or (b.fade_in or 0) > EPS) then
       return false
     end
-    return loop_continues(a, b, ta, tb)
+    return loop_continues(a, b, ta)
   end
   if a.kind == "midi" then
-    if not (within(api.clip_notes(a.id), a.length) and within(api.clip_notes(b.id), b.length)) then
-      return false
-    end
-    for i = 1, #ta.list do
-      if not (within(ta.list[i].notes, a.length) and within(tb.list[i].notes, b.length)) then
-        return false
-      end
-    end
-    return true
+    return api.clip_takes_within(a.id) and api.clip_takes_within(b.id)
   end
   if (a.fade_out or 0) > EPS or (b.fade_in or 0) > EPS then
     return false
@@ -873,25 +656,13 @@ local function join(a: types.Clip, b: types.Clip)
       api.clip_set(a.id, {fade_out = b.fade_out or 0})
     end
   elseif a.kind == "midi" then
-    local ta, tb = M.of(a), M.of(b)
     local mine = a.control_count > 0 and api.clip_controls(a.id) or {}
     api.clip_set_notes(a.id, append(api.clip_notes(a.id), shifted(api.clip_notes(b.id), a.length)))
     if a.control_count > 0 or b.control_count > 0 then
       local theirs = b.control_count > 0 and api.clip_controls(b.id) or {}
       api.clip_set_controls(a.id, append(mine, shifted(theirs, a.length)))
     end
-    local list: {Take} = {}
-    for i, entry in ipairs(ta.list) do
-      local e = copy(entry)
-      if i ~= ta.active then
-        e.notes = append(shifted(entry.notes, 0), shifted(tb.list[i].notes, a.length))
-        if entry.controls or tb.list[i].controls then
-          e.controls = append(shifted(entry.controls, 0), shifted(tb.list[i].controls, a.length))
-        end
-      end
-      list[i] = e
-    end
-    write(a.id, a, {active = ta.active, list = list})
+    api.clip_takes_join(a.id, b.id)
   else
     api.clip_set(a.id, {fade_out = b.fade_out or 0})
   end
@@ -1023,35 +794,27 @@ end
 
 -- Recording over clips --------------------------------------------------------------
 
---- Give clip `c` more takes, `sounds` (sound as `Take` entries, each from
+--- Give clip `c` more takes, `sounds` (each a name and what it plays from
 --- the clip's start), and play the take `playing` of them. What the clip
 --- plays now stays as a take. A clip named after its recording or its take
 --- is named after the take that it plays.
-local function add_sounds(c: types.Clip, sounds: {Take}, playing: integer)
+local function add_sounds(c: types.Clip, sounds: {types.TakeData}, playing: integer)
   local takes = M.of(c)
   local renamed = takes and M.named_by_take(c, takes) or (not takes and c.name:match("^take %d+$") ~= nil)
-  local list: {Take} = {}
+  local list: {types.TakeData} = {}
   if takes then
-    local shift = c.offset - (takes.origin or c.offset)
     for i, entry in ipairs(takes.list) do
-      if i == takes.active then
-        list[i] = current(c.id, c, entry)
-      else
-        list[i] = copy(entry)
-        list[i].offset = (entry.offset or 0) + shift
-      end
+      list[i] = {name = entry.name, seed = entry.seed, recipe = entry.recipe, from = i}
     end
   else
-    list[1] = current(c.id, c, {name = c.name})
+    list[1] = {name = c.name, from = 1}
   end
   local first = #list
   for i, sound in ipairs(sounds) do
-    list[first + i] = copy(sound)
+    list[first + i] = sound
   end
   local active = first + playing
-  play(c.id, c, list[active], 0)
-  list[active] = {name = list[active].name}
-  write(c.id, c, {active = active, origin = api.clip_get(c.id).offset, list = list})
+  api.clip_takes_set(c.id, {active = active, list = list})
   if renamed and list[active].name then
     api.clip_set(c.id, {name = list[active].name})
   end
@@ -1087,15 +850,12 @@ function M.record_over(id: integer): integer
   -- Each take of the recording, from its start.
   local takes = M.of(r)
   local n, playing = M.count(r)
-  local sounds: {Take} = {}
+  local sounds: {Content} = {}
+  local names: {string} = {}
   for i = 1, n do
     local content = M.content(r, i)
-    sounds[i] = {
-      name = takes and takes.list[i].name or r.name,
-      file = content.file,
-      offset = content.offset,
-      gain = content.gain,
-    }
+    sounds[i] = {kind = "audio", file = content.file, offset = content.offset, gain = content.gain or 0}
+    names[i] = takes and takes.list[i].name or r.name
   end
   paw.edit.arrange.clear(part, from, from, set)
   set = under()
@@ -1104,10 +864,11 @@ function M.record_over(id: integer): integer
   for _, c in ipairs(api.clip_list(part, from, to)) do
     if c.id ~= id and c.kind == "audio" and c.start >= from - EPS and c.start + c.length <= to + EPS then
       local by = paw.stretch.file_seconds(r, c.start - from)
-      local lined: {Take} = {}
+      local lined: {types.TakeData} = {}
       for i, sound in ipairs(sounds) do
-        lined[i] = copy(sound)
-        lined[i].offset = sound.offset + by
+        local content = copy(sound)
+        content.offset = sound.offset + by
+        lined[i] = {name = names[i], content = content}
       end
       add_sounds(c, lined, playing)
       covered[#covered + 1] = {c.start, c.start + c.length}

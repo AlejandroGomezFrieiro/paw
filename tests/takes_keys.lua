@@ -305,3 +305,81 @@ T.test(
     T.keys("<Esc>")
   end
 )
+
+T.test("S on a piece of a comp gives both halves the comp and every take, as one undo step", function()
+  local lead = two_takes()
+  paw.takes.comp(lead.id, 1, 2, 4)
+  api.undo_checkpoint()
+  paw.cursor.set_tick(6 * TPQ)
+  T.keys("S")
+  local clips = lead:clips()
+  eq(pitches(lead), "0:72 2:60 4:72 6:72", "the last piece is cut at beat 6")
+  local left, right = clips[3]:get(), clips[4]:get()
+  eq(right.comp ~= nil and right.comp == left.comp, true, "both halves are pieces of the comp")
+  eq(table.concat({ paw.takes.count(right) }, " "), "2 2", "the right half has both takes")
+  eq(paw.takes.content(right, 1).notes[1].start, 0, "take 1 lined up from the start of the half")
+  paw.takes.select(right.id, 1)
+  eq(pitches(lead), "0:72 2:60 4:72 6:60", "the right half plays take 1")
+  T.keys("uu")
+  eq(pitches(lead), "0:72 2:60 4:72", "two u undo the choice and the cut")
+end)
+
+T.test("a block of a subproject has takes: each plays another subproject, and u steps back", function()
+  T.start()
+  local row = paw.add_part({ name = "Row" })
+  local verse = api.nest_add({ name = "Verse", length = 8 })
+  local chorus = api.nest_add({ name = "Chorus", length = 8 })
+  local block = api.clip_add(row.id, { nest = verse, start = 0 })
+  local other = api.clip_add(row.id, { nest = chorus, start = 16 })
+  paw.takes.new(other)
+  local chorus_take = api.clip_take(other, 1).content
+  api.clip_remove(other)
+  api.clip_takes_set(block, { active = 1, list = { { name = "Verse" }, { name = "Chorus", content = chorus_take } } })
+  api.undo_checkpoint()
+  eq(paw.takes.step(block, 1), "Chorus", "the next take")
+  eq(api.clip_get(block).nest, chorus, "the block plays the chorus")
+  T.keys("u")
+  eq(api.clip_get(block).nest, verse, "one u gives the verse back")
+end)
+
+T.test("a clip of a custom kind has takes: a step swaps its data, as one undo step", function()
+  T.start()
+  api.kinds_put("clip", "film", { title = "Film clip", gives = "midi" }, "film")
+  T.after(function() api.kinds_put("clip", "film", nil) end)
+  local t = paw.add_part({ name = "Film" })
+  local id = api.clip_add(t.id, { kind = "film", data = { json = { cut = "first" } }, length = 4 })
+  paw.takes.new(id)
+  api.clip_set_custom(id, { data = { json = { cut = "second" } } })
+  api.undo_checkpoint()
+  paw.takes.step(id, 1)
+  eq(api.clip_custom(id).data.json.cut, "first", "take 1 plays its own data")
+  T.keys("u")
+  eq(api.clip_custom(id).data.json.cut, "second", "one u gives take 2 back")
+end)
+
+T.test("takes that break the rules are refused, and the clip stays as it was", function()
+  local lead = two_takes()
+  local id = lead:clips()[1].id
+  local undo = api.undo_current()
+  T.fails(
+    function() api.clip_takes_set(id, { active = 1, list = { { name = "a", from = 1 } } }) end,
+    "two or more",
+    "one take only"
+  )
+  T.fails(
+    function()
+      api.clip_takes_set(id, {
+        active = 2,
+        list = {
+          { name = "a", from = 1 },
+          { name = "b", content = { kind = "audio", file = "x.wav", offset = 0, gain = 0 } },
+        },
+      })
+    end,
+    "cannot have a take of the kind audio",
+    "a sound take on a MIDI clip"
+  )
+  eq(pitches(lead), "0:72", "the clip plays what it played")
+  eq(table.concat({ paw.takes.count(id) }, " "), "2 2", "with its takes")
+  eq(api.undo_current(), undo, "and no undo step")
+end)
