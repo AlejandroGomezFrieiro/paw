@@ -18,6 +18,7 @@ use serde::Serialize;
 use super::print::{self, field};
 use super::values::switch;
 use super::{ChainDiagnostic, ChainSeverity, apply, diagnostics};
+use crate::model::chain::SplitKinds;
 use crate::model::graph::{
     End as ModelEnd, Made, Node, PartPaths, Port, PortRef, Role, SendNode, Wire, made_of, made_word, owner_of,
 };
@@ -106,6 +107,7 @@ struct Printer<'a> {
     part: &'a Part,
     paths: PartPaths,
     schema: &'a Schema,
+    kinds: &'a SplitKinds,
     lanes: Vec<(String, String)>,
 }
 
@@ -151,7 +153,7 @@ impl Printer<'_> {
         }
         let inserts = match role {
             Role::Vca => Body::default(),
-            _ => print::document(&part.name, part.chain().map(|chain| &chain.root), part.devices(), self.schema).root,
+            _ => print::document(&part.name, part.chain().map(|chain| &chain.root), part.devices(), self.schema, self.kinds).root,
         };
         GraphNode { role: text_role(role), kind: None, id: Some(local(node.id)), name: None, fields, inserts, trivia: Default::default() }
     }
@@ -508,7 +510,7 @@ impl Session {
     fn graph_printer<'a>(&'a self, id: Id, schema: &'a Schema) -> Result<Printer<'a>> {
         let project = &self.doc.project;
         let part = project.part(id).with_context(|| format!("no part {id}"))?;
-        Ok(Printer { project, part, paths: PartPaths::of_place(project, id), schema, lanes: lane_streams(self, part) })
+        Ok(Printer { project, part, paths: PartPaths::of_place(project, id), schema, kinds: self.doc.split_kinds(), lanes: lane_streams(self, part) })
     }
 
     /// The part graph of part `id` as a text of the chain language,

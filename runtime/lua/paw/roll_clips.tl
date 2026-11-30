@@ -531,18 +531,26 @@ function M.notes(range?: Range, portions?: {Portion}): {Note}
 end
 
 --- The note of an editable clip on `pitch` that sounds at roll beat `beat`,
---- the active clip first. Returns the note (in the beats of the roll), its
---- place and its part.
-function M.note_at(pitch: integer, beat: number, portions?: {Portion}): types.Note, integer, Portion
+--- the active clip first. Returns the note in the beats of its own clip,
+--- its place and its part.
+function M.note_in(pitch: integer, beat: number, portions?: {Portion}): types.Note, integer, Portion
   for _, portion in ipairs(portions or M.portions()) do
     local note, place = portion.clip:note_at(pitch, beat - portion.offset)
     if note then
-      if portion.offset ~= 0 then
-        note.start = note.start + portion.offset
-      end
       return note, place, portion
     end
   end
+end
+
+--- The note of an editable clip on `pitch` that sounds at roll beat `beat`,
+--- the active clip first. Returns the note (in the beats of the roll), its
+--- place and its part.
+function M.note_at(pitch: integer, beat: number, portions?: {Portion}): types.Note, integer, Portion
+  local note, place, portion = M.note_in(pitch, beat, portions)
+  if note and portion.offset ~= 0 then
+    note.start = note.start + portion.offset
+  end
+  return note, place, portion
 end
 
 -- Context ---------------------------------------------------------------------

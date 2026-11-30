@@ -186,16 +186,12 @@ function M.placed(relative: {Relative}, start: number, pitch: integer): {types.C
   return out
 end
 
---- A text of a note's own pitch bend: the bend where the note ends, and
+--- A text of a note's own pitch bend (`bends`, from `paw.clip_moves`): the
+--- bend where the note ends, and
 --- how many moves make it ("+100 cents at its end, 3 moves"), or nil.
-function M.bend_text(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): string
-  local last: types.Control
-  local count = 0
-  for _, c in ipairs(M.own(controls, note, owner_of)) do
-    if c.type == "bend" then
-      last, count = c, count + 1
-    end
-  end
+function M.bend_text(bends: {types.Control}): string
+  local last = bends[#bends]
+  local count = #bends
   if not last then
     return nil
   end

@@ -203,6 +203,7 @@ local record M
   --- change it. `info` is the clip as `clip:get()` gives it.
   all_controls: function(clip: objects.Clip, info?: types.Clip): {types.Control}
   owners_of: function(clip: objects.Clip, info?: types.Clip): {types.Control: integer}
+  moves_of: function(clip: objects.Clip, info?: types.Clip): clip_moves.Moves
 end
 M.keys = registry.new(
   "pencil",
@@ -293,17 +294,15 @@ end
 
 --- A note's own bend, as its clip holds it: the per-note pitch bend moves
 --- on its key from its start to its end. Nil for none.
-local function bend_in(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): Bend
+local function bend_in(moves: clip_moves.Moves, note: types.Note): Bend
   local start, length = note.start, note.length
   local first: number
   local last: number
-  for _, c in ipairs(note_data.own(controls, note, owner_of)) do
-    if c.type == "bend" then
-      if not first and math.abs(c.value) > EPS then
-        first = c.start
-      end
-      last = c.value
+  for _, c in ipairs(clip_moves.own_bends(moves, note)) do
+    if not first and math.abs(c.value) > EPS then
+      first = c.start
     end
+    last = c.value
   end
   if not first or not last or math.abs(last) <= EPS then
     return nil
@@ -327,6 +326,12 @@ local function all_controls(clip: objects.Clip, info?: types.Clip): {types.Contr
   return clip_moves.of(clip, info).list
 end
 
+--- The moves of a clip with their owners, for `bend_of`: kept and changed
+--- in place with the clip (`paw.clip_moves`).
+local function moves_of(clip: objects.Clip, info?: types.Clip): clip_moves.Moves
+  return clip_moves.of(clip, info)
+end
+
 --- The note that owns each move of `all_controls(clip)`, by its id, kept
 --- and changed in place with that list: for `note_data.own`.
 local function owners_of(clip: objects.Clip, info?: types.Clip): {types.Control: integer}
@@ -336,8 +341,8 @@ end
 --- The bend of a note of a clip in the clip's beats, or nil: `semis` at
 --- its end and where its ramp starts, as a fraction of its length. The
 --- piano roll shows it on the note, `K` says it.
-function M.bend_of(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): number, number
-  local b = bend_in(controls, note, owner_of)
+function M.bend_of(moves: clip_moves.Moves, note: types.Note): number, number
+  local b = bend_in(moves, note)
   if not b then
     return nil
   end
@@ -346,6 +351,7 @@ end
 
 M.controls_of = controls_of
 M.all_controls = all_controls
+M.moves_of = moves_of
 M.owners_of = owners_of
 
 --- The note of a clip edited in the roll that `fits(start, finish)` on a
@@ -377,7 +383,7 @@ local function took(n: types.Note, portion: Portion): Drawn
     length = n.length,
     velocity = n.velocity,
     source = {clip = portion.id, id = n.id, pitch = n.pitch, start = start, length = n.length},
-    bend = bend_in(all_controls(portion.clip), n, owners_of(portion.clip)),
+    bend = bend_in(moves_of(portion.clip), n),
   }
 end
 

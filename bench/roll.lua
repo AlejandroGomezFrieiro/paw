@@ -140,6 +140,94 @@ local pitch = paw.editor.lanes.add(lanes, { kind = "pitch" })
 measure("note lane: w in the pitch bend lane", { "w" }, 15, in_lane(pitch))
 measure("note lane: w, + then - on a move of the note", { "w", "+", "-" }, 75, in_lane(pitch))
 
+--- A clip of 2 000 notes with a bend on each note, once with a controller
+--- move each beat (few CC) and once with CC1 each 1/64 beat (dense CC, 64
+--- moves in each beat). A frame draws every note of the screen and reads
+--- the bend of each, so the two frames must cost the same. The count is
+--- the moves that the search for the bends of a note looks at, summed over
+--- the notes of a frame: it does not change with the load of the machine.
+--- It is read from the calls that the draw makes, so the same file gives
+--- the number of an older build.
+local dense_notes = math.min(count, 2000)
+local scanned = 0
+local note_data = require("paw.note_data")
+local clip_moves = require("paw.clip_moves")
+local function look_at(list, note)
+  local finish = note.start + note.length - 1e-9
+  local first = 0
+  for _, c in ipairs(list) do
+    local start = c.start or c.c.start
+    if start >= note.start - 1e-9 and start < finish then first = first + 1 end
+  end
+  return first
+end
+local old_own, old_bends = note_data.own, clip_moves.own_bends
+function note_data.own(controls, note, owner_of)
+  scanned = scanned + look_at(controls, note)
+  return old_own(controls, note, owner_of)
+end
+if old_bends then
+  function clip_moves.own_bends(moves, note)
+    scanned = scanned
+      + look_at(clip_moves.subset(moves, "own bends", function(c) return c.type == "bend" and c.key ~= nil end), note)
+    return old_bends(moves, note)
+  end
+end
+
+local function density_row(name, per_beat)
+  local dense_clip = part:add_clip({ name = name, start = 0, length = dense_notes / 4, notes = {} })
+  local list, moves = {}, {}
+  for i = 1, dense_notes do
+    list[i] = { pitch = 60 + scale[(i - 1) % #scale + 1], start = (i - 1) / 4, length = 0.25, velocity = 90 }
+  end
+  dense_clip:set_notes(list)
+  for i, n in ipairs(list) do
+    moves[#moves + 1] = { start = n.start + n.length / 2, type = "bend", key = n.pitch, value = 1 / 48 }
+  end
+  for step = 0, dense_notes / 4 * per_beat - 1 do
+    moves[#moves + 1] = { start = step / per_beat, type = "cc", number = 1, value = (step % 128) / 128 }
+  end
+  table.sort(moves, function(a, b) return a.start < b.start end)
+  dense_clip:set_controls(moves)
+  paw.flush()
+  api.undo_checkpoint()
+  roll:edit(dense_clip)
+  roll:set(60, dense_notes / 8)
+  api.ui_snapshot(120, 40)
+  scanned = 0
+  api.ui_snapshot(120, 40)
+  local frame_scan = scanned
+  local times = {}
+  for i = 1, reps do
+    local t = B.cpu_ms()
+    for _ = 1, 4 do
+      paw.keymap.feed("l")
+      paw.flush()
+      api.ui_snapshot(120, 40)
+    end
+    times[i] = (B.cpu_ms() - t) / 4
+    paw.keymap.feed("<Esc>")
+    roll:set(60, dense_notes / 8)
+  end
+  table.sort(times)
+  B.emit({
+    bench = "roll",
+    key = name,
+    notes = dense_notes,
+    moves = #moves,
+    reps = reps,
+    moves_scanned_per_frame = frame_scan,
+    cpu_ms_median = times[math.ceil(#times / 2)],
+    cpu_ms_min = times[1],
+    cpu_ms_max = times[#times],
+    load = B.load(),
+  })
+end
+density_row("a bend on each note, CC1 each beat: l and a frame", 1)
+density_row("a bend on each note, CC1 each 1/64 beat: l and a frame", 64)
+note_data.own, clip_moves.own_bends = old_own, old_bends
+roll:edit(clip)
+
 --- Four takes of the clip, with no moves: `]t` then `[t` change the take
 --- that plays, and `\c` then `u` comp the bar at the cursor from the take
 --- of the ghosts and undo it.

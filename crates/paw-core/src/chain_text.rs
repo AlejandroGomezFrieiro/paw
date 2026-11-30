@@ -10,7 +10,7 @@
 
 pub(crate) mod apply;
 mod graph;
-mod print;
+pub(crate) mod print;
 mod values;
 
 use anyhow::{Context as _, Result};
@@ -228,7 +228,7 @@ impl Session {
     /// The chain of `owner` as a document, with the `rev` in its header.
     fn chain_document(&self, owner: OwnerRef, schema: &Schema) -> Result<Document> {
         let part = self.doc.project.owner(owner).with_context(|| format!("no {owner}"))?;
-        let mut document = print::document(&part.name, part.chain().map(|chain| &chain.root), part.devices(), schema);
+        let mut document = print::document(&part.name, part.chain().map(|chain| &chain.root), part.devices(), schema, self.doc.split_kinds());
         let rev = rev(&document);
         document.header.fields.push(print::field("rev", Value::Text(rev)));
         Ok(document)

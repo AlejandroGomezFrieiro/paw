@@ -8773,6 +8773,14 @@ function paw.roll_clips.locked_reason(id) end
 ---@param portions any
 function paw.roll_clips.note_at(pitch, beat, portions) end
 
+--- The note of an editable clip on `pitch` that sounds at roll beat `beat`,
+--- the active clip first. Returns the note in the beats of its own clip,
+--- its place and its part.
+---@param pitch any
+---@param beat any
+---@param portions any
+function paw.roll_clips.note_in(pitch, beat, portions) end
+
 --- The notes of the editable clips in the roll's beats, in the order they
 --- start (lower pitches first in a chord), each with `clip` (its clip's id),
 --- `place` (its place among that clip's notes, for `edit_notes`) and
@@ -8904,10 +8912,9 @@ function paw.roll_draw.bend(dir) end
 --- The bend of a note of a clip in the clip's beats, or nil: `semis` at
 --- its end and where its ramp starts, as a fraction of its length. The
 --- piano roll shows it on the note, `K` says it.
----@param controls any
+---@param moves any
 ---@param note any
----@param owner_of any
-function paw.roll_draw.bend_of(controls, note, owner_of) end
+function paw.roll_draw.bend_of(moves, note) end
 
 --- Make the notes being drawn these pitches, the first under the cursor:
 --- a chord at the same start and as long.
@@ -8995,6 +9002,12 @@ function paw.roll_draw.list() end
 --- marker. Each asks its value, and is in the insert's undo step.
 ---@param kind any
 function paw.roll_draw.mark(kind) end
+
+--- The moves of a clip with their owners, for `bend_of`: kept and changed
+--- in place with the clip (`paw.clip_moves`).
+---@param clip any
+---@param info any
+function paw.roll_draw.moves_of(clip, info) end
 
 --- Set the pitch by its name (`r` then a letter): the nearest of that
 --- name, the chord with it. `#` and `b` next make it sharp or flat.

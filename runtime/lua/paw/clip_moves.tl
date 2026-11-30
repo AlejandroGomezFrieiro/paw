@@ -17,6 +17,13 @@ local record M
     place: integer
   end
 
+  --- A kind of move that the channel of a clip has: a move with no key.
+  --- `number` is the controller number of a `cc`, else 0.
+  record Used
+    type: types.ControlType
+    number: integer
+  end
+
   --- The moves of one clip. `list` is every move, in the order of their
   --- start, `owners` the id of the note that owns each move of a note.
   --- Both change in place with the clip: a caller does not change them.
@@ -27,6 +34,9 @@ local record M
 
   of: function(clip: objects.Clip, info?: types.Clip): Moves
   subset: function(moves: Moves, name: string, match: function(c: types.Control): boolean): {Placed}
+  own_bends: function(moves: Moves, note: types.Note): {types.Control}
+  used: function(moves: Moves): {Used}
+  first_starting: function(list: {Placed}, beat: number): integer
 end
 
 --- A subset of the moves of a clip (`M.subset`): the moves that `match`
@@ -44,10 +54,17 @@ local record Kept is M.Moves
   shift: integer
   token: integer
   subsets: {string: Subset}
+  used: {M.Used}
 end
 
 local EMPTY: M.Moves = {list = {}, owners = {}}
-local MOST = 64
+local EPS = 1e-9
+
+--- The clips that keep moves: the number that the kernel keeps for its
+--- changes (`KEPT` in the kernel's `controls/reads.rs`). With more, the
+--- oldest clip goes in the kernel and Lua keeps a copy that its next read
+--- cannot patch.
+local MOST = 16
 
 local kept: {integer: Kept} = {}
 local count = 0
@@ -142,6 +159,7 @@ local function take(entry: Kept, changes: types.ControlChanges)
     patch(subset, from, removed, added)
   end
   entry.token = changes.token
+  entry.used = nil
 end
 
 --- The moves of `clip` and their owners, kept while its moves and its
@@ -192,6 +210,72 @@ function M.subset(moves: M.Moves, name: string, match: function(c: types.Control
     entry.subsets[name] = subset
   end
   return subset.list
+end
+
+local function is_own_bend(c: types.Control): boolean
+  return c.type == "bend" and c.key ~= nil
+end
+
+--- The first entry of `list` that starts at `beat` or after it.
+function M.first_starting(list: {M.Placed}, beat: number): integer
+  local lo, hi = 1, #list + 1
+  while lo < hi do
+    local mid = (lo + hi) // 2
+    if list[mid].c.start < beat then
+      lo = mid + 1
+    else
+      hi = mid
+    end
+  end
+  return lo
+end
+
+--- The kinds of move that the channel of the clip has (the moves with no
+--- key), by type and controller number: each is found once for each change
+--- of the clip, not for each frame. The list is shared: a caller does not
+--- change it.
+function M.used(moves: M.Moves): {M.Used}
+  if moves == EMPTY then
+    return {}
+  end
+  local entry = moves as Kept
+  if not entry.used then
+    local seen: {string: boolean} = {}
+    local out: {M.Used} = {}
+    for _, c in ipairs(entry.list) do
+      if c.key == nil then
+        local number = c.type == "cc" and c.number or 0
+        local id = c.type .. ":" .. number
+        if not seen[id] then
+          seen[id] = true
+          out[#out + 1] = {type = c.type, number = number}
+        end
+      end
+    end
+    entry.used = out
+  end
+  return entry.used
+end
+
+--- The pitch bend moves of `note` on its own key, from its start up to
+--- its end, that the kernel gives to this note (of two notes on a key that
+--- sound at a move, the one that started last). Only the bends with a key
+--- are searched, so other moves in the span of the note cost nothing.
+function M.own_bends(moves: M.Moves, note: types.Note): {types.Control}
+  local out: {types.Control} = {}
+  local list = M.subset(moves, "own bends", is_own_bend)
+  local finish = note.start + note.length - EPS
+  local owners = moves.owners
+  for i = M.first_starting(list, note.start - EPS), #list do
+    local c = list[i].c
+    if c.start >= finish then
+      break
+    end
+    if c.key == note.pitch and owners[c] == note.id then
+      out[#out + 1] = c
+    end
+  end
+  return out
 end
 
 return M

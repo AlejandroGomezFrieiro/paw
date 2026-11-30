@@ -3,10 +3,10 @@ id: TASK-298
 title: >-
   Templates in the core: one Template trait for every kind of object, and the
   templates extension moves into paw
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T13:39:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-30T12:24:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -65,4 +65,6 @@ Owner 2026-11-23: extensions must be able to define their own template serializa
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): B8. Not as a Rust trait: the contract is a Teal record with a Rust list of kinds (ADR 0020). The kinds are project, part, lane, rack, stack and export (ADR 0031); track, group and device chain templates become part and rack templates. The store is bundle B3. Unblocked by: B3 and B4.
 
 PO 2026-11-23 (plan V2 bundles): Bundle B8 (architecture-plan.md V2.15). The criteria follow ADR 0020 and 0031; the store is B3 (TASK-310), the linked definitions use Defs of B4 (TASK-311).
+
+2026-11-30: a builder takes it on branch task-298-templates-in-core, based on the TASK-311 branch (reviewed, merging). It may stop at a clear cut and report the rest.
 <!-- SECTION:NOTES:END -->

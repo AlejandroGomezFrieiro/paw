@@ -24,6 +24,7 @@ local lanes = require("paw.editor.lanes")
 local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local note_data = require("paw.note_data")
+local type clip_moves = require("paw.clip_moves")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -430,9 +431,8 @@ M.opened = events.event("pianoroll.opened")
 local record RollDraw
   hidden: function(clip: integer): {integer: boolean}
   controls_of: function(clip: objects.Clip): {types.Control}
-  all_controls: function(clip: objects.Clip): {types.Control}
-  owners_of: function(clip: objects.Clip): {types.Control: integer}
-  bend_of: function(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): number, number
+  moves_of: function(clip: objects.Clip): clip_moves.Moves
+  bend_of: function(moves: clip_moves.Moves, note: types.Note): number, number
   stepping: function(): boolean
   status: function(): string
   label: function(): string
@@ -967,8 +967,7 @@ view.layer(
       -- The notes insert mode's pencil holds show where it has them; each
       -- note's own bend shows on it.
       local held = paw.roll_draw.hidden(portion.id) or {}
-      local controls = #shown > 0 and paw.roll_draw.all_controls(portion.clip) or {}
-      local owner_of = #controls > 0 and paw.roll_draw.owners_of(portion.clip) or {}
+      local moves = #shown > 0 and paw.roll_draw.moves_of(portion.clip) or nil
       local ids: {integer: boolean} = named and named[portion.id] or {}
       for k, note in ipairs(shown) do
         if not held[note.id] then
@@ -984,7 +983,10 @@ view.layer(
           -- Long enough notes say which they are, or the articulation
           -- (MIDI 2.0 attribute) they carry.
           local said = note.attr and paw.attr.describe(note.attr)
-          local bend, bend_at = paw.roll_draw.bend_of(controls, note, owner_of)
+          local bend, bend_at: number, number
+          if moves then
+            bend, bend_at = paw.roll_draw.bend_of(moves, note)
+          end
           local at = L.axis:exact(start)
           local hit: NoteHit = {
             kind = "note",
@@ -2446,7 +2448,7 @@ local function describe_more(lines: contracts.Description, note: types.Note, por
       attr = note.attr,
     }
   end
-  local bend = note_data.bend_text(paw.roll_draw.all_controls(portion.clip), own, paw.roll_draw.owners_of(portion.clip))
+  local bend = note_data.bend_text(clip_moves.own_bends(paw.roll_draw.moves_of(portion.clip), own))
   if bend then
     lines[#lines + 1] = "  pitch bend " .. bend
   end
@@ -2536,11 +2538,13 @@ end
 --- Change the note under the cursor with `fn(note)`, the note's start in
 --- its own clip's beats, which it does not leave. Returns whether there was one.
 function view:change(fn: function(note: types.Note)): boolean
-  local _, place, portion = self:note_at(self.pitch, self:beat())
+  if not self:clip() or self.pitch < 0 or self.pitch > 127 then
+    return false
+  end
+  local note, place, portion = clips.note_in(self.pitch, self:beat())
   if not place then
     return false
   end
-  local note = portion.clip:note_at(self.pitch, self:beat() - portion.offset)
   fn(note)
   portion.clip:set_note(
     place,

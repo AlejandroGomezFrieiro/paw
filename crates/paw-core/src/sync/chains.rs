@@ -128,7 +128,7 @@ mod tests {
     /// A kind of split that only this test defines: one row of the table.
     static SPREAD: BuiltinSplit = BuiltinSplit {
         word: "spread",
-        text: "spread",
+        text: "fan",
         title: "Spread",
         spec: KindSpec { min: 2, max: 4, first: 2 },
         sound: Some(Sound::Layer),
@@ -151,8 +151,22 @@ mod tests {
         split.branches.push(crate::model::chain::Branch::new(110.into()));
         assert!(matches!(kinds.check(&split), Err(ChainError::Branches { count: 5, .. })), "the row takes 2 to 4 branches");
         let schema = crate::chain_schema::schema([], &kinds, &[]);
-        let spread = schema.splits.iter().find(|s| s.kind == "spread").expect("the schema has the kind");
+        let spread = schema.splits.iter().find(|s| s.kind == "fan").expect("the schema has the kind");
         assert_eq!((spread.name.as_str(), spread.branches.min, spread.branches.max), ("Spread", 2, 4));
+        let spread_part = part("spread");
+        let devices = spread_part.devices().to_vec();
+        let chain = spread_part.chain().expect("a chain");
+        let printed = crate::chain_text::print::document("Keys", Some(&chain.root), &devices, &schema, &kinds);
+        let text = chain_syntax::print(&printed);
+        assert!(text.contains("fan #52"), "the text names the kind by the text of its row: {text}");
+        assert!(!text.contains("spread #52"), "{text}");
+        let parsed = chain_syntax::parse(&text);
+        assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
+        let inputs =
+            crate::chain_text::apply::Inputs { now: chain, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &|_| None, fresh: false };
+        let plan = crate::chain_text::apply::plan(&parsed.document, &inputs, &mut || 900.into()).expect("the text applies");
+        assert_eq!(plan.changes, Vec::<String>::new(), "the text is the chain");
+        assert_eq!(plan.chain.root.split(52.into()).map(|split| split.kind.as_str()), Some("spread"), "the text of the row reads as its kind");
         let played = compiled(&part("spread"), &kinds);
         assert_eq!(played.unplayed, [], "the engine plays the kind");
         assert_eq!(played.program, compiled(&part("layer"), &kinds).program, "as a layer");

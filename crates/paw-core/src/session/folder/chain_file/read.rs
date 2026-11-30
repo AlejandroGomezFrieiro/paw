@@ -329,7 +329,7 @@ impl Reader<'_> {
             self.problem(line, &format!("the split `{}` with no number as its id", node.kind));
             return None;
         };
-        let word = if node.kind == "rack" { BuiltinSplit::CHAIN.word() } else { node.kind.as_str() };
+        let word = BuiltinSplit::word_of_text(&node.kind).unwrap_or(&node.kind);
         let Ok(kind) = word.parse() else {
             self.problem(line, &format!("the split of the kind `{}`", node.kind));
             return None;
