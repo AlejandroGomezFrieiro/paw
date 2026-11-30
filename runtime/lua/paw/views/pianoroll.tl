@@ -1646,7 +1646,7 @@ local function draw_cursor(self: PianoRoll, roll: Buf, f: Frame, ctx: contracts.
   local rows, per, ax, tw = g.rows, g.per, g.axis, f.tw
   local set = ctx.focused and selections.get()
   -- A selection of notes shows on the notes themselves.
-  for _, member in ipairs(set and set.family == "ranges" and set.members or {}) do
+  for i, member in ipairs(set and set.family == "ranges" and set.members or {}) do
     local selection = member.region
     local x0 = math.max(0, ax:x_of(selection.c0))
     local x1 = math.min(tw, ax:x_of(selection.c1))
@@ -1659,7 +1659,14 @@ local function draw_cursor(self: PianoRoll, roll: Buf, f: Frame, ctx: contracts.
       y0, y1 = 0, rows - 1
     end
     if x1 > x0 and y1 >= y0 then
-      roll:fill(x0, y0 * per, x1 - x0, (y1 - y0 + 1) * per, nil, "Visual")
+      roll:mark(
+        "selection",
+        x0,
+        y0 * per,
+        x1 - x0,
+        (y1 - y0 + 1) * per,
+        {member = i == set.primary and "primary" or "member"} as contracts.SelectionProps
+      )
     end
   end
   local inserting = ctx.focused and paw.keymap.mode == "i"

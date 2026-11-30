@@ -166,6 +166,7 @@ The widget roles are in this table.
 | `param` | `fraction` (0 to 1), `text` (the value), `bar` (the columns of the slider), `centred`, `steps` |
 | `power` | `on`: a device's power chip |
 | `band` | `off`: the heading of a group of rows, a band in the window and nothing in cells |
+| `selection` | `member`: a range of the set of visual mode, `"member"` or `"primary"`. The terminal lights its cells in `Visual` or `VisualPrimary`, and the window paints a fill |
 
 - `style` is how the terminal draws the role, `tone` is a color of the palette of the graphical window, by name, and `label` is the name of the role for a screen reader.
 - The action of a hit region can be `keys` to type or `cmd` to run, in place of a gesture, and `hint` is what the status line shows for the region.
@@ -209,7 +210,8 @@ A thing in the set of visual mode has the prop `member`: `"member"`, or
 `"primary"` for the primary member. A `note` and a `clip` have it. The
 terminal draws a member in the highlight group `Visual` and the primary
 member in `VisualPrimary`. A window marks them from the prop, so a view
-that draws things of a set gives each of them the prop and the style.
+that draws things of a set gives each of them the prop and the style. A range of the set (a stretch of time, a block, whole parts or
+pitches) is a `selection` role over its cells, with the same prop.
 
 ## Buffer types
 

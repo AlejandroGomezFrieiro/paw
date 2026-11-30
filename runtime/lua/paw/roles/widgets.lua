@@ -168,6 +168,16 @@ role("power", {
 --- The heading of a group of rows, such as a device and its parameters:
 --- nothing of its own in cells, where the rows' text says it all; a window
 --- paints a band across, dimmed when `off`.
+--- A range of the set of visual mode: a stretch of time, a block, whole
+--- parts or pitches. `member` is "member", or "primary" for the primary
+--- member. The terminal lights the cells under it; a window paints a fill.
+role("selection", {
+  props = { member = "member or primary" },
+  cells = function(buf, p)
+    buf:fill(0, 0, buf.width, buf.height, nil, p.member == "primary" and "VisualPrimary" or "Visual")
+  end,
+})
+
 role("band", {
   props = { off = "boolean", selected = "boolean: the keyboard's cursor is on it" },
   cells = function() end,

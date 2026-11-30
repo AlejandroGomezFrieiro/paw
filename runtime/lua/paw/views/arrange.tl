@@ -2114,18 +2114,19 @@ end
 
 --- One range of the selection of visual mode: whole parts, or a stretch
 --- of time on some.
-local function draw_range(F: Frame, selection: contracts.Region)
+local function draw_range(F: Frame, selection: contracts.Region, member: string)
   local L = F.L
+  local props: contracts.SelectionProps = {member = member}
   for _, row in ipairs(L.rows) do
     if row.kind == "part" and row.index >= selection.r0 and row.index <= selection.r1 then
       if selection.kind == "line" then
-        F.buf:fill(0, row.y, L.hw - 1, row.h, nil, "Visual")
-        F.lanes:fill(0, row.y, L.tw, row.h, nil, "Visual")
+        F.buf:mark("selection", 0, row.y, L.hw - 1, row.h, props)
+        F.lanes:mark("selection", 0, row.y, L.tw, row.h, props)
       else
         local x0 = math.max(0, F.ax:x_of(selection.c0))
         local x1 = math.min(L.tw, F.ax:x_of(selection.c1))
         if x1 > x0 then
-          F.lanes:fill(x0, row.y, x1 - x0, row.h, nil, "Visual")
+          F.lanes:mark("selection", x0, row.y, x1 - x0, row.h, props)
         end
       end
     end
@@ -2139,8 +2140,8 @@ local function draw_selection(F: Frame)
   if not sel or sel.family ~= "ranges" or F.cursor_lane or F.cursor_take or F.cursor_source then
     return
   end
-  for _, member in ipairs(sel.members) do
-    draw_range(F, member.region)
+  for i, member in ipairs(sel.members) do
+    draw_range(F, member.region, i == sel.primary and "primary" or "member")
   end
 end
 

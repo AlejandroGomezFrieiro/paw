@@ -397,4 +397,13 @@ test("a set of clips and a set of notes are their drawing, and mark each member 
   end
   table.sort(marks)
   eq(table.concat(marks, " "), "member primary", "each note of the set says that it is a member")
+  paw.keymap.feed("<Esc><Esc>vl")
+  eq(paw.frontend.selection().family, "ranges", "a stretch of time")
+  eq(all_checked({ "pianoroll" }, lowered), "", "its scene is its drawing")
+  api.scene_forget(0)
+  marks = {}
+  for _, node in ipairs(scene_of("pianoroll", 120, 40).set) do
+    if node.role == "selection" then marks[#marks + 1] = node.props.member end
+  end
+  eq(table.concat(marks, " "), "primary", "the range is a fill of the role selection, its one member the primary")
 end)

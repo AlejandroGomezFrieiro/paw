@@ -82,6 +82,12 @@ local record contracts
     key: string
   end
 
+  --- The props of the role `selection`, a range of the set of visual
+  --- mode: `member` is "member", or "primary" for the primary member.
+  record SelectionProps is MarkProps
+    member: string
+  end
+
   --- One axis of a plane: values of `domain` (`beat`, `pitch`), `from`
   --- at the edge of the area, `per` cells for one unit. It goes to the
   --- scene as it is (`types.SceneAxis`).
