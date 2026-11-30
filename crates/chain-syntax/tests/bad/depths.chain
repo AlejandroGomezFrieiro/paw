@@ -1,0 +1,6 @@
+chain 1
+saturation #1 drive=6dB curve=tube
+compressor #2 ratio=4 attack=10ms
+mods
+  macro #3 "glue" value=40% -> #1.drive -6dB, #1.drive 20Hz, #2.ratio +3dB, #2.attack +2ms, #1.mix +10%
+  macro #4 "push" -> #1.drive +0.25, #2.attack 5Hz

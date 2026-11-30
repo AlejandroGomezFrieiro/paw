@@ -4,7 +4,7 @@
 //! switch. A split, a branch and a modulator keep JSON values.
 
 use anyhow::{Result, bail};
-use chain_syntax::{Number, Param, ParamValue, Value};
+use chain_syntax::{Dimension, Number, Param, ParamValue, Unit, Value};
 use serde_json::Value as Json;
 
 /// A number of a device as the text writes it.
@@ -90,4 +90,45 @@ pub(super) fn to_json(param: Option<&Param>, key: &str, value: &Value) -> Result
         (_, Value::Text(text)) => Json::String(text.clone()),
         (_, Value::Reference(_) | Value::List(_)) => bail!("`{key}` cannot take `{}`", chain_syntax::value_text(value)),
     })
+}
+
+/// The unit of a numeric parameter and the width of its range in that
+/// unit: what a depth in that unit is a share of. None when the
+/// parameter has no unit or no range.
+fn depth_span(param: Option<&Param>) -> Option<(Unit, f64)> {
+    match param.map(|param| &param.value) {
+        Some(ParamValue::Number { unit: Some(unit), min: Some(min), max: Some(max), .. }) if max > min => Some((*unit, max - min)),
+        _ => None,
+    }
+}
+
+/// The depth of a link, a share of the range of its parameter, as the
+/// text writes it: in the unit of the parameter, or in % when the
+/// parameter has no unit or no range.
+pub(super) fn of_depth(param: Option<&Param>, depth: f64) -> Value {
+    match depth_span(param) {
+        Some((unit, span)) => {
+            let moved = (depth * span * 1e6).round() / 1e6;
+            Value::Number(Number::with(unit.to_base(moved), unit.dimension()))
+        }
+        None => Value::Number(Number::with(depth * 100.0, Dimension::Percent)),
+    }
+}
+
+/// The depth of a link in the text as a share of the range of its
+/// parameter. A bare number is the share itself, `%` is a percent of the
+/// range, and a unit must be the unit of the parameter.
+pub(super) fn to_depth(param: Option<&Param>, key: &str, value: &Value) -> Result<f64> {
+    let Value::Number(number) = value else {
+        bail!("the depth of a link is a number, such as `+20%`");
+    };
+    match number.dimension {
+        None => Ok(number.value),
+        Some(Dimension::Percent) => Ok(number.value / 100.0),
+        Some(dimension) => match depth_span(param) {
+            Some((unit, span)) if unit.dimension() == dimension => Ok(unit.from_base(number.value) / span),
+            Some((unit, _)) => bail!("a depth on `{key}` is a number in {} or in %, not `{}`", unit.as_str(), chain_syntax::value_text(value)),
+            None => bail!("`{key}` has no range, so a depth on it is a bare number or in %, not `{}`", chain_syntax::value_text(value)),
+        },
+    }
 }

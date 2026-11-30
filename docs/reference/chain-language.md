@@ -383,7 +383,7 @@ mods
 
 ### `link`
 
-A link names a parameter of a node and the depth of the change. The depth has the unit of the parameter, or `%` of its range, and a `+` or `-` sign. Commas separate the links of one modulator.
+A link names a parameter of a node and the depth of the change. The depth has a `+` or `-` sign. It is a number in the unit of the parameter (`dB` for a gain, `Hz` for a frequency), a number in `%` of the range of the parameter, or a bare number that is the share of the range (`0.25` is `+25%`). A unit that the parameter does not take is error E204, and so is a unit on a parameter that has no range. The print writes a depth in the unit of the parameter when it has a range, and in `%` when it has none. Commas separate the links of one modulator.
 
 ```chain
 chain 1

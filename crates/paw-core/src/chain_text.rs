@@ -481,3 +481,6 @@ fn checks(document: &Document) -> Vec<ChainCheck> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;
