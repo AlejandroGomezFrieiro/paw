@@ -3,7 +3,7 @@ use paw_engine::backend::{BackendChoice, BackendOptions};
 use serde_json::{Value, json};
 
 use crate::model::{Id, Send};
-use crate::session::{NodePatch, PartChange, PartOpts, Session, WireEnd};
+use crate::session::{LaneOpts, NodePatch, PartChange, PartOpts, Session, WireEnd};
 
 /// A song of Bass, Reverb, the bus Drums with a compressor, and the VCA
 /// Beat over Bass. Bass sends to Reverb.
@@ -117,4 +117,19 @@ fn the_revision_changes_when_a_wire_comes_and_not_when_a_gain_changes() {
     assert_eq!(revision(&mut session), first, "a gain moves no wire");
     session.doc.wire_add(&end(json!({ "node": bass })), &end(json!({ "node": drums }))).expect("an output");
     assert_ne!(revision(&mut session), first, "a new wire");
+}
+
+#[test]
+fn a_curve_lane_is_a_control_wire_from_the_lane_to_a_parameter_of_its_part() {
+    let Song { mut session, bass, drums, compressor, .. } = song();
+    let opts = |value: Value| serde_json::from_value::<LaneOpts>(value).expect("lane options");
+    let volume = session.lane_add(bass, opts(json!({ "target": "volume" }))).expect("a volume lane");
+    let threshold = session.lane_add(drums, opts(json!({ "target": "param", "device": compressor, "param": "threshold" }))).expect("a lane");
+    let got = wires(&mut session);
+    for want in [
+        format!("lane={volume} -> node={bass},param=gain control default=false kept_in={bass}"),
+        format!("lane={threshold} -> device={compressor},param=threshold control default=false kept_in={drums}"),
+    ] {
+        assert!(got.contains(&want), "the wire {want} in\n{}", got.join("\n"));
+    }
 }

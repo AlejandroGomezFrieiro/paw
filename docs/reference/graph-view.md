@@ -11,7 +11,9 @@ windows while it shows.
   left margin.
 - The part graph shows one part. Its lanes come in at the left, its head
   is a card with a row for each insert and a row for the fader, and the
-  ends in other parts show as `@Name`. At 120 columns and wider, a pane at
+  ends in other parts show as `@Name`. An automation lane (`⌇ Volume`)
+  is a dotted line into the row of the fader or of the insert that it
+  moves. The project graph does not show automation lanes. At 120 columns and wider, a pane at
   the right shows the text of the part graph, and `▸` marks the lines of
   the node under the cursor.
 

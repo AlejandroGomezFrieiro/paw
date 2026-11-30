@@ -205,3 +205,31 @@ test("a rename, a new lane and another project show in the graph at once", funct
   eq(paw.ui.views:get("graph"):item().name, "Solo", "the graph of the new project")
   eq(other.id ~= nil, true, "a part")
 end)
+
+test("a curve lane shows in the part graph as a control line to its parameter, and not in the project graph", function()
+  local p = song()
+  api.lane_add(p.bass.id, { target = "volume", points = { { 0, -6 }, { 4, 0 } } })
+  api.lane_add(p.bass.id, { target = "param", device = p.compressor.id, param = "threshold" })
+  keys("<Space>mg")
+  local view = paw.ui.views:get("graph")
+  for _, item in pairs(view:build(80).items) do
+    eq(
+      item.kind ~= "lane" and item.name ~= "?",
+      true,
+      "the project graph has no lane and no unknown VCA: " .. item.name
+    )
+  end
+  eq(view:build(80).moved_by[paw.graph.head(p.bass.id)], { "Rhythm" }, "only the VCA moves the gain of Bass")
+  keys(":graph Bass<CR>")
+  local curves = {}
+  for _, line in ipairs(view:build(80).lines) do
+    local from = view.model.items[line.from]
+    if line.kind == "control" and from and from.kind == "lane" then curves[from.name] = line.port end
+  end
+  eq(
+    curves,
+    { ["⌇ Volume"] = 3, ["⌇ Compressor › Threshold"] = 2 },
+    "each curve lane goes to the row of its parameter"
+  )
+  T.expect_screen("curve_80", 80, 24, { styles = false })
+end)

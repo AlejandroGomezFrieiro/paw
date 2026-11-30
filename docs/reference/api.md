@@ -1400,7 +1400,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.lanes.is_open(part)`: True if the lanes of a part show as rows.
 - `paw.lanes.lane_of_take(part, take)`: The clip lane of `part` that holds take `take`, or nil.
 - `paw.lanes.lines()`: Every row of the arrange view in order: each part drawn, then its clip lanes, its take lanes when they show, then its automation lanes when they are open.
-- `paw.lanes.name(lane)`: What a lane is called: Volume, Pan, or its device and parameter.
+- `paw.lanes.name(lane)`: What a lane is called: Volume, Pan, its device and parameter, or the name of a send lane.
 - `paw.lanes.open(part, on)`: Show a part's lanes as rows, or hide them (`on` false).
 - `paw.lanes.param_of(lane)`: The parameter a lane moves: its name, and the parameter's description for a device's lane.
 - `paw.lanes.point_at(lane_id, beat, reach)`: The point at a beat, within `reach` beats: its index in the lane's points, and the point { beat, value }.

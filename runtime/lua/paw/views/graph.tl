@@ -237,7 +237,7 @@ local function project_model(self: Graph, pg: types.ProjectGraph): Model, {layou
     if wire.to.device then
       to = node_of[graph.head(graph.device_part(wire.to.device))]
     end
-    if wire.kind == "control" then
+    if wire.kind == "control" and not wire.from.lane then
       local member = wire.to.node
       m.moved_by[member] = m.moved_by[member] or {}
       table.insert(m.moved_by[member], items[wire.from.node] and items[wire.from.node].name or "?")
@@ -296,7 +296,6 @@ local function project_model(self: Graph, pg: types.ProjectGraph): Model, {layou
       return (a.send or 0) < (b.send or 0)
     end
   )
-  m.key = string.format("project %d %s %s %s", pg.revision, self.filter, tostring(self.control), folds_key(pg.parts))
   local nodes: {layout.Node} = {}
   for id, item in pairs(items) do
     if item.kind == "head" or item.kind == "other" or (item.kind == "vca" and self.control) then
@@ -307,10 +306,17 @@ local function project_model(self: Graph, pg: types.ProjectGraph): Model, {layou
   return m, nodes
 end
 
+--- The name of a curve or state lane: its target, `Volume` or
+--- `Compressor › Threshold`.
+local function curve_name(lane: integer): string
+  local ok, name = pcall(paw.lanes.name, lane) as (boolean, string)
+  return ok and name or ("lane " .. lane)
+end
+
 --- The part graph of `part` as items and lines: its lanes, its head with
 --- a row for each insert and a row for the fader, its other nodes, and
 --- the ends in other parts.
-local function part_model(self: Graph, pg: types.ProjectGraph, part: integer): Model, {layout.Node}
+local function part_model(pg: types.ProjectGraph, part: integer): Model, {layout.Node}
   local items: {integer: Item} = {}
   local m: Model = {items = items, lines = {}, vcas = {}, moved_by = {}}
   local own: {integer: types.GraphNode} = {}
@@ -361,7 +367,30 @@ local function part_model(self: Graph, pg: types.ProjectGraph, part: integer): M
     if wire.from.device and graph.device_part(wire.from.device) == part then
       from = head
     end
-    if wire.from.lane and to and own[to] then
+    if wire.from.lane and wire.kind == "control" then
+      local target = wire.to.device and graph.device_part(wire.to.device) == part and head or nil
+      if wire.to.node and own[wire.to.node] then
+        target = own[wire.to.node].level and head or wire.to.node
+      end
+      if target then
+        node_item(
+          wire.from.lane,
+          {id = wire.from.lane, kind = "lane", part = part, name = "⌇ " .. curve_name(wire.from.lane)},
+          1,
+          false
+        )
+        m.lines[#m.lines + 1] = {
+          from = wire.from.lane,
+          to = target,
+          kind = "control",
+          default = false,
+          kept_in = wire.kept_in,
+          from_end = wire.from,
+          to_end = wire.to,
+          port = wire.to.device and port_of[wire.to.device] or nil,
+        }
+      end
+    elseif wire.from.lane and to and own[to] then
       local name = lane_name[wire.from.lane] or "lane"
       node_item(
         wire.from.lane,
@@ -462,11 +491,10 @@ local function part_model(self: Graph, pg: types.ProjectGraph, part: integer): M
     end
   end
   for _, line in ipairs(m.lines) do
-    if line.kind == "control" and line.to == head then
+    if line.kind == "control" and line.to == head and not line.port then
       line.port = fader
     end
   end
-  m.key = string.format("part %d %d %s", part, pg.revision, self.filter)
   return m, nodes
 end
 
@@ -531,7 +559,7 @@ function view:build(w: integer): Model
   local m: Model
   local nodes: {layout.Node}
   if scope then
-    m, nodes = part_model(self, pg, scope)
+    m, nodes = part_model(pg, scope)
   else
     m, nodes = project_model(self, pg)
   end

@@ -52,7 +52,8 @@ struct ProjectWire {
 enum WireKind {
     Audio,
     Notes,
-    /// A VCA to the gain of a member.
+    /// A VCA to the gain of a member, or a curve or state lane to a
+    /// parameter or the state of a node or a device of its part.
     Control,
     /// The sound that a device listens to: a side-chain.
     Key,
@@ -106,6 +107,7 @@ impl View<'_> {
         let mut wires: Vec<ProjectWire> = parts.iter().flat_map(|part| self.lane_wires(part)).collect();
         wires.extend(self.graph.edges().iter().flat_map(|edge| self.edge_wires(edge)));
         wires.extend(parts.iter().flat_map(|part| self.vca_wires(part)));
+        wires.extend(parts.iter().flat_map(|part| curve_wires(part)));
         ProjectGraphView {
             revision,
             parts: self.graph.screen().to_vec(),
@@ -182,6 +184,19 @@ impl View<'_> {
         })
         .collect()
     }
+}
+
+/// The wire of each curve and state lane of `part`, kept in its file. An
+/// end on a device names it as `{ device = id }`, as a key end does.
+fn curve_wires(part: &Part) -> impl Iterator<Item = ProjectWire> + '_ {
+    part.graph.lane_wires.iter().map(move |wire| {
+        let mut to = WireEnd::of(&wire.to);
+        if let Some(node) = to.node.filter(|node| !part.graph.nodes.contains_key(&NodeId::new(*node))) {
+            to.node = None;
+            to.device = Some(node);
+        }
+        ProjectWire { from: WireEnd::lane(wire.lane), to, kind: WireKind::Control, default: false, kept_in: Some(part.id()) }
+    })
 }
 
 #[cfg(test)]
