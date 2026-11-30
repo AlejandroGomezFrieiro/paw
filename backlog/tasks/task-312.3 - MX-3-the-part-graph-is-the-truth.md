@@ -4,7 +4,7 @@ title: 'MX-3: the part graph is the truth'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-30T02:14:00Z'
+updated_date: '2026-11-30T02:33:00Z'
 labels:
   - agent:builder
   - mix
@@ -74,4 +74,8 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30 review of partial 3: send back, two hard findings: a bus whose members route to it by default can become a VCA, and the members move to the master with no message (main refused it); wire_remove cannot remove a stored wire into the master or a nest master. Soft: lazy routes in the part view (O(N^2) now), part.changed on removal and on default output changes, the undo detail names the part that changed, drop a member's wire that becomes the default, doc and test-name fixes, two ADR 0075 points. The same builder fixes.
 
 2026-11-30 fix round of partial 3 in: a group with a member that plays into it by default cannot become a VCA; wires into the master or a nest master are added once and removed; part.changed from the change of each turn's routes; the undo detail names the part that changed; outputs equal to the default are dropped on group removal or role change; lazy routes in part_get; ADR 0075 points. A short opus review runs.
+
+2026-11-30 review of the fix round: merge, no hard findings. For the next builder: gate rerouted_since on a change of a part's graph, parent or role; one predicate for tidy_output and tidy_outputs; a test of part.changed for a part with no slot (a nest part); rename the Lua test 'a new output tells both parts'. Partial 3 merged in the scratch tree; merge checks and nix flake check run.
+
+2026-11-30: merge check and nix flake check failed on clippy: validate and validate_mix are used only by tests since the routing edits use check_feed and check_role (the builder ran clippy with --tests, which hides it). Fixed in the merge by gating them to tests. Open for the next builder: load does not check the mix rules (no validate_mix in Project::validate); decide whether it should, and what a file that breaks them does (open with problems, as for dropped routes, not a refusal). Checks run again.
 <!-- SECTION:NOTES:END -->
