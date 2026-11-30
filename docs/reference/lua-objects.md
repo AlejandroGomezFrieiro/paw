@@ -211,5 +211,7 @@ fade:points()   fade:value_at(4)   bass:lanes()   bass:value_at("volume", 4)   s
 | `paw.lanes.name(lane)` | the name of a lane |
 | `paw.lanes.format(lane, value)` | a value as text |
 | `paw.lanes.value_at(lane, beat)` | the value at a beat |
+| `paw.lanes.all(part)` | the lanes of a part, of every kind, in order, as `paw.api.part_get(id).lanes` gives them |
+| `paw.lanes.clip_lanes(part)` | the lanes of a part that hold clips, in order |
 
 `paw.groups.rows({ lanes = true })` gives the same rows as `lines()`, `paw.cursor.lane_id()` is the lane row under the cursor, and `paw.cursor.line()` is the place of the cursor among all the rows. Keys mapped with `view = "arrange.lane"` act on a lane row before the keys of the arrange view.

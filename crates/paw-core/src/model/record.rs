@@ -19,7 +19,9 @@ use super::arm::OldArm;
 use super::curves::{end_of_text, end_text};
 use super::graph::{Body, Inserts, LaneWire, Node, PartGraph, ProducerRecord, Strip, Vca, vca_wire};
 use super::ids::NodeId;
-use super::{AutoMode, Chain, ClipLane, Clips, DeviceInst, Id, InputChannels, Lane, MidiInput, MidiOutput, NestId, Part, Send, is_default};
+use serde::de::IgnoredAny;
+
+use super::{AutoMode, Chain, Clips, DeviceInst, Id, InputChannels, MidiInput, MidiOutput, NestId, Part, PartLane, Send, is_default};
 
 /// A part as `part.json` and the project as JSON keep it: the fields of
 /// the mix are fields of the part.
@@ -49,16 +51,16 @@ pub(crate) struct PartRecord {
     /// the mix hold it.
     #[serde(rename = "graph", default, skip_serializing_if = "Option::is_none")]
     pub(crate) chain: Option<Arc<Chain>>,
-    /// The clips of every take of every lane in `clip_lanes`; each names
+    /// The clips of every take of every clip lane in `lanes`; each names
     /// its take (`Clip::take`).
     pub(crate) clips: Clips,
-    /// The rows of the part that hold its clips, one clip kind each, in
-    /// order (`model/lanes.rs`).
+    /// The lanes of every kind, in order (`Part::lanes`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) clip_lanes: Vec<Arc<ClipLane>>,
-    /// The curve and state lanes: at most one lane for each target.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) lanes: Vec<Arc<Lane>>,
+    pub(crate) lanes: Vec<PartLane>,
+    /// Read only, to refuse it: the list of clip lanes of an older paw,
+    /// which kept them apart from `lanes`.
+    #[serde(default, rename = "clip_lanes", skip_serializing)]
+    pub(crate) old_clip_lanes: Option<IgnoredAny>,
     /// The wire of each curve or state lane: the lane, and the end as the
     /// text of the part writes it (`28.gain`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -142,8 +144,16 @@ pub(crate) struct LaneWireRecord {
     pub(crate) to: String,
 }
 
-impl From<PartRecord> for Part {
-    fn from(record: PartRecord) -> Self {
+impl TryFrom<PartRecord> for Part {
+    type Error = String;
+
+    fn try_from(record: PartRecord) -> Result<Self, String> {
+        if record.old_clip_lanes.is_some() {
+            return Err(format!(
+                "part {} ({}) has `clip_lanes`, the list of lanes of an older paw, which this paw does not read: it reads one list, `lanes`",
+                record.id, record.name
+            ));
+        }
         let PartRecord {
             id,
             name,
@@ -157,8 +167,8 @@ impl From<PartRecord> for Part {
             devices,
             chain,
             clips,
-            clip_lanes,
             lanes,
+            old_clip_lanes: _,
             lane_wires,
             color,
             meta,
@@ -199,7 +209,7 @@ impl From<PartRecord> for Part {
         graph.lane_wires = lane_wires
             .into_iter()
             .filter_map(|wire| {
-                let base = lanes.iter().find(|lane| lane.id == wire.lane)?.base;
+                let base = lanes.iter().filter_map(PartLane::as_curve).find(|lane| lane.id == wire.lane)?.base;
                 Some(LaneWire { lane: wire.lane, to: end_of_text(id, base, &wire.to)? })
             })
             .collect();
@@ -208,7 +218,6 @@ impl From<PartRecord> for Part {
             name,
             graph: Arc::new(graph),
             clips,
-            clip_lanes,
             lanes,
             color,
             meta,
@@ -226,7 +235,7 @@ impl From<PartRecord> for Part {
         part.set_midi_output(midi_output);
         part.set_producers(producers);
         OldArm { armed, monitor, input, midi_input }.put(&mut part, id);
-        part
+        Ok(part)
     }
 }
 
@@ -247,7 +256,6 @@ impl From<Part> for PartRecord {
             graph: _,
             mut meta,
             clips,
-            clip_lanes,
             lanes,
             color,
             height,
@@ -274,8 +282,8 @@ impl From<Part> for PartRecord {
             devices,
             chain,
             clips,
-            clip_lanes,
             lanes,
+            old_clip_lanes: None,
             lane_wires,
             color,
             meta,

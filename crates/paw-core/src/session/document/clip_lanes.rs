@@ -110,7 +110,7 @@ impl Document {
         }
         self.edit(|p| {
             let t = p.part_in(part)?;
-            let slot = t.clip_lanes.iter_mut().find(|l| l.id == lane_id).context("the lane went")?;
+            let slot = t.clip_lanes_mut().find(|l| l.id == lane_id).context("the lane went")?;
             *slot = Arc::new(new);
             Ok(())
         })

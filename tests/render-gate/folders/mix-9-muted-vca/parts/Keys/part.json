@@ -1,10 +1,10 @@
 {
   "armed": false,
-  "clip_lanes": [
-    "Notes"
-  ],
   "color": null,
   "id": 192,
+  "lanes": [
+    "Notes"
+  ],
   "meta": {
     "vcas": [
       197

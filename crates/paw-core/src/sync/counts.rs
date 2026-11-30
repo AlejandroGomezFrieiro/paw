@@ -248,11 +248,11 @@ fn a_lane_with_two_takes_plays_only_the_take_that_plays() {
         let strip = part(p, 10_002);
         strip.clips.push(take(60_000, 70));
         strip.clips.push(take(60_001, 71));
-        strip.clip_lanes.push(lane(70));
+        strip.lanes.push(crate::model::PartLane::Clips(lane(70)));
     });
     assert_eq!(sounding(&rig), [50_000, 60_000], "the clip on no lane and the clip of take 1");
 
-    let w = rig.edit(|p| part(p, 10_002).clip_lanes[0] = lane(71));
+    let w = rig.edit(|p| *part(p, 10_002).clip_lanes_mut().next().expect("a lane") = lane(71));
     assert_eq!(w.others.get("clips"), Some(&1), "a switch of the take sends the clips again");
     assert_eq!(sounding(&rig), [50_000, 60_001], "the clip of take 2");
 }

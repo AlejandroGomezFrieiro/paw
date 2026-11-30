@@ -211,7 +211,7 @@ impl Project {
                 .iter()
                 .filter_map(|c| placed_clip(c, -from, 0.0, to - from, c.id).map(Arc::new))
                 .collect();
-            t.lanes = t.lanes.iter().map(|l| Arc::new(placed_lane(l, &[(-from, 0.0, to - from)]))).collect();
+            t.map_curve_lanes(|l| placed_lane(l, &[(-from, 0.0, to - from)]));
             // A copy cut to the time is the project's own, not a part
             // folder outside that it refers to.
             t.origin = t.source.take().or(t.origin);

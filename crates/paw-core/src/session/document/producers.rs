@@ -57,7 +57,7 @@ impl Document {
         if now == records {
             return Ok(Vec::new());
         }
-        let has = |name: &LaneName| t.clip_lanes.iter().any(|lane| lane.name == name.lane);
+        let has = |name: &LaneName| t.clip_lanes().any(|lane| lane.name == name.lane);
         let mut changes = Vec::new();
         for record in records {
             if let Some(missing) = record.reads.iter().find(|name| !has(name)) {
@@ -69,6 +69,7 @@ impl Document {
                 Some(was) if was != record => changes.push(format!("producer {} changed", named(record))),
                 Some(_) => {}
             }
+            stores_in_clips(t, record)?;
             if let Some(store) = &record.store
                 && was.and_then(|w| w.store.as_ref()) != Some(store)
             {
@@ -95,8 +96,9 @@ impl Document {
         let t = self.project.part(part).with_context(|| format!("no part {part}"))?;
         let mut new_lanes: Vec<(String, KindId<ClipFamily>)> = Vec::new();
         for record in &records {
+            stores_in_clips(t, record)?;
             if let Some(store) = &record.store
-                && !t.clip_lanes.iter().any(|lane| lane.name == store.lane)
+                && !t.clip_lanes().any(|lane| lane.name == store.lane)
                 && !new_lanes.iter().any(|(name, _)| *name == store.lane)
             {
                 new_lanes.push((store.lane.clone(), self.lane_kind_for(record)?));
@@ -112,7 +114,9 @@ impl Document {
             .collect();
         self.edit(|p| {
             let t = p.part_in(part)?;
-            t.clip_lanes.extend(lanes.into_iter().map(Arc::new));
+            for lane in lanes {
+                t.add_clip_lane(lane);
+            }
             let missing = t.set_producers(records);
             if let Some(name) = missing.first() {
                 bail!("no lane \"{name}\" in {}", t.name);
@@ -181,4 +185,15 @@ fn derived_takes(t: &Part, lane: LaneId) -> usize {
         .filter_map(|c| c.takes.as_deref())
         .map(|takes| takes.list.iter().filter(|take| take.provenance.is_some() || take.rendered.is_some()).count())
         .sum()
+}
+
+/// Refuse a store wire of `record` into a curve or state lane of `part`:
+/// a producer keeps its result in a lane of clips.
+fn stores_in_clips(part: &Part, record: &ProducerRecord) -> Result<()> {
+    if let Some(store) = &record.store
+        && part.curve_lanes().any(|lane| lane.name == store.lane)
+    {
+        bail!("{} keeps its result in \"{}\", a curve or state lane of {}: a producer keeps its result in a lane of clips", named(record), store.lane, part.name);
+    }
+    Ok(())
 }

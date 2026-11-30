@@ -1095,8 +1095,8 @@ test("a song that refers to a subproject whose lanes have the song's ids saves a
   eq(names(api.nest_get(nest).parts), "Sub keys", "it plays the folder's part, whose lanes had the song's ids")
   local seen, twice = {}, {}
   for _, part in ipairs(api.undo_project().parts) do
-    for _, lane in ipairs(part.clip_lanes or {}) do
-      for _, id in ipairs({ lane.id, lane.takes[1].id }) do
+    for _, lane in ipairs(part.lanes or {}) do
+      for _, id in ipairs({ lane.id, lane.takes and lane.takes[1].id }) do
         if seen[id] then twice[#twice + 1] = id end
         seen[id] = true
       end
@@ -1864,8 +1864,8 @@ test(":nest.unique gives the copy's lanes and takes ids of their own, so the pro
   keys(":nest.unique<CR>")
   local seen, twice = {}, {}
   for _, part in ipairs(api.undo_project().parts) do
-    for _, lane in ipairs(part.clip_lanes or {}) do
-      for _, id in ipairs({ lane.id, lane.takes[1].id }) do
+    for _, lane in ipairs(part.lanes or {}) do
+      for _, id in ipairs({ lane.id, lane.takes and lane.takes[1].id }) do
         if seen[id] then twice[#twice + 1] = id end
         seen[id] = true
       end

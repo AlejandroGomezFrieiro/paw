@@ -161,8 +161,7 @@ impl View<'_> {
     fn lane_wires(&self, part: &Part) -> Vec<ProjectWire> {
         let sums = |node: &&crate::model::graph::Node| matches!(node.body, Body::Strip(_) | Body::Bus(_) | Body::Master(_));
         let Some(head) = part.graph.head_node().filter(sums) else { return Vec::new() };
-        part.clip_lanes
-            .iter()
+        part.clip_lanes()
             .filter_map(|lane| {
                 let stream = self.kinds.gives(&lane.kind).unwrap_or(lane.kind.as_str());
                 let (kind, port) = match stream {
@@ -179,7 +178,7 @@ impl View<'_> {
     /// The kind of the wires of a lane: notes for a lane of MIDI, else
     /// sound.
     fn lane_kind(&self, part: &Part, lane: LaneId) -> WireKind {
-        let kind = part.clip_lanes.iter().find(|l| l.id == lane).map(|l| self.kinds.gives(&l.kind).unwrap_or(l.kind.as_str()));
+        let kind = part.clip_lanes().find(|l| l.id == lane).map(|l| self.kinds.gives(&l.kind).unwrap_or(l.kind.as_str()));
         if kind == Some("midi") { WireKind::Notes } else { WireKind::Audio }
     }
 

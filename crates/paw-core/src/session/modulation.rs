@@ -134,9 +134,9 @@ impl Session {
                 chain = edit::link(&chain, source, device, key.clone(), None)?;
             }
             *t.chain_mut()? = Some(Arc::new(chain));
-            match t.lane_place(&target) {
-                Some(at) => {
-                    let lane = Arc::make_mut(&mut t.lanes[at]);
+            match t.curve_for(&target).map(|lane| lane.id) {
+                Some(id) => {
+                    let lane = t.curve_lane_mut(id).context("no lane")?;
                     let (points, shapes) = rewrite(lane, from, to, baked);
                     lane.points = points;
                     lane.shapes = shapes;

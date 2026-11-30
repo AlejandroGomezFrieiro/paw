@@ -1047,7 +1047,7 @@ test("a part keeps its clips on a lane for each clip kind, which a folder saves 
   end
   local wav = T.write_wav(T.scratch .. "/lanes-hit.wav", samples)
   local hit = api.clip_add(part, { name = "hit", start = 4, file = wav })
-  local lanes = api.part_get(part).clip_lanes
+  local lanes = api.part_get(part).lanes
   eq(#lanes, 2, "a lane for the MIDI clip and one for the sound")
   eq(lanes[1].name .. " " .. lanes[1].kind .. ", " .. lanes[2].name .. " " .. lanes[2].kind, "Notes midi, Audio audio")
   eq(api.clip_get(riff).take, lanes[1].active, "the MIDI clip is on the playing take of the Notes lane")
@@ -1065,7 +1065,7 @@ test("a part keeps its clips on a lane for each clip kind, which a folder saves 
   api.project_load(dir)
   paw.flush()
   local back = api.part_list()[1]
-  eq(api.part_get(back).clip_lanes, lanes, "the same lanes and takes")
+  eq(api.part_get(back).lanes, lanes, "the same lanes and takes")
   eq(api.clip_get(api.part_get(back).clips[1]).take, lanes[1].active, "each clip on its take")
 end)
 
@@ -1079,8 +1079,8 @@ test("a project whose lane has no take, or plays a take it does not have, is ref
     { "active", 7, "lane Notes of Keys plays take 7, which it does not have" },
   }) do
     local project = api.undo_project()
-    project.parts[1].clip_lanes[1][case[1]] = case[2]
+    project.parts[1].lanes[1][case[1]] = case[2]
     T.fails(function() api.project_replace(project) end, case[3], case[1])
-    eq(#api.part_get(part).clip_lanes[1].takes, 1, "the open project as it was")
+    eq(#api.part_get(part).lanes[1].takes, 1, "the open project as it was")
   end
 end)

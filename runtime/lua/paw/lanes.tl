@@ -168,13 +168,25 @@ function M.shown(part: PartRef): {types.Lane}
   return ok and list or {}
 end
 
--- `part_get(id, "clip_lanes")`: one field, without the clips of the part.
-local clip_lanes_of = api.part_get as function(integer, string): {types.ClipLane}
+-- `part_get(id, "lanes")`: one field, without the clips of the part.
+local lanes_of = api.part_get as function(integer, string): {types.PartLane}
 
---- The clip lanes of a part, in order.
-function M.clip_lanes(part: PartRef): {types.ClipLane}
-  local ok, list = pcall(clip_lanes_of, id_of(part), "clip_lanes")
+--- The lanes of a part, of every kind, in order: each clip lane with
+--- its takes, and each curve and state lane without its points.
+function M.all(part: PartRef): {types.PartLane}
+  local ok, list = pcall(lanes_of, id_of(part), "lanes")
   return ok and list or {}
+end
+
+--- The clip lanes of a part, in order: the lanes that hold its clips.
+function M.clip_lanes(part: PartRef): {types.ClipLane}
+  local out: {types.ClipLane} = {}
+  for _, lane in ipairs(M.all(part)) do
+    if lane.takes then
+      out[#out + 1] = lane as types.ClipLane
+    end
+  end
+  return out
 end
 
 --- The clip lanes shown as rows under a part: each of them while its lanes

@@ -1528,9 +1528,6 @@ local record types
     chain_origin: string
     --- A chain read from a chain file outside the project's folder.
     chain_source: string
-    --- The rows of the part that hold its clips, one clip kind each,
-    --- with their takes.
-    clip_lanes: {ClipLane}
     clips: {integer}
     color: string
     devices: {integer}
@@ -1547,6 +1544,9 @@ local record types
     --- The kind of the part (`paw.kinds.define("part", ...)`); nil for
     --- an ordinary part.
     kind: string
+    --- The lanes of the part, of every kind, in order: each clip lane
+    --- with its takes, and each curve and state lane without its points.
+    lanes: {PartLane}
     --- The parts that devices on this one listen to as side-chains.
     listens: {integer}
     master: boolean
@@ -1631,6 +1631,32 @@ local record types
     --- Each wire that ends in the part, then the wire of each curve and
     --- state lane: `{ from = { lane = id }, to = { node = id, param = key } }`.
     wires: {GraphWire}
+  end
+
+  --- A lane of a part as `paw.api.part_get` gives it: a clip lane with its takes (it has `takes`), or a curve or
+  --- state lane without its points (it has `enabled`), which `paw.api.lane_get` gives whole.
+  record PartLane
+    --- The take that plays: one of `takes`.
+    active: integer
+    --- How the lane records (`model/arm.rs`). It stays at rest on a lane
+    --- whose kind does not record.
+    arm: LaneArm
+    --- A curve or state lane that is off keeps its points but does not move its target.
+    enabled: boolean
+    id: integer
+    --- `curve` or `state` for a lane that moves a value, else the clip kind of a clip lane:
+    --- `midi`, `audio`, `nest`, or a kind that an extension defines.
+    kind: string
+    --- Free-form data for extensions.
+    meta: Meta
+    --- The modifiers of the lane, after the stack of each clip. Kept, not
+    --- played yet.
+    modifiers: {Modifier}
+    --- A muted lane plays nothing.
+    mute: boolean
+    name: string
+    --- The versions of the lane's content, in order. Never empty.
+    takes: {Take}
   end
 
   --- `paw.api.project_get()`.

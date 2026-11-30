@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-30T18:08:00Z'
+updated_date: '2026-11-30T19:04:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -64,4 +64,6 @@ PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): G5. A rack is a templ
 2026-11-30: builds on paw.templates.link and paw.api.rack_redefine (ADR 0092, TASK-298.1).
 
 2026-11-30: builder started. Decided: the :rack.* commands of the devices view run through paw.templates (ADR 0092), no second path; :rack.update is the pull of the rack's template, :rack.reset clears the overrides of one instance.
+
+2026-11-30: reported; ADR 0094 proposed. Review: fix first. Decided: a rack template keeps its macros (targets mapped by device order and kind, an unmapped link is named in the message); one link path in paw.templates; a save test with a keyed device; the -- key Name convention in the chain language page. Sent back.
 <!-- SECTION:NOTES:END -->

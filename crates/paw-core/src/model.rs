@@ -61,7 +61,7 @@ pub(crate) use custom::{
 };
 pub(crate) use nest::{MAX_DEPTH, Nest, NestId, NestMeter, NestPlay, NestTempo, Route, Standalone, check_nest};
 pub(crate) use chain::Chain;
-pub(crate) use lanes::ClipLane;
+pub(crate) use lanes::{ClipLane, PartLane};
 pub(crate) use curves::{Lane, LaneBase, LaneState, MACRO_VALUE, Segment, SendParam, Shape, Target, end_text};
 pub(crate) use walk::{IdField, IdKind};
 pub(crate) use links::{Links, NotesDef};
@@ -207,7 +207,7 @@ impl Default for Project {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(from = "record::PartRecord", into = "record::PartRecord")]
+#[serde(try_from = "record::PartRecord", into = "record::PartRecord")]
 pub struct Part {
     id: Id,
     pub name: String,
@@ -216,15 +216,14 @@ pub struct Part {
     /// automation mode and attribute map, its sends, its MIDI output, and
     /// the outputs and sends of other parts into it (`model/graph.rs`).
     pub(crate) graph: Arc<graph::PartGraph>,
-    /// The clips of every take of every lane in `clip_lanes`; each names
+    /// The clips of every take of every clip lane in `lanes`; each names
     /// its take (`Clip::take`).
     pub clips: Clips,
-    /// The rows of the part that hold its clips, one clip kind each, in
-    /// order (`model/lanes.rs`).
-    pub(crate) clip_lanes: Vec<Arc<ClipLane>>,
-    /// The curve and state lanes, in order: at most one lane for each
-    /// target. The part graph keeps the wire of each (`model/curves.rs`).
-    pub(crate) lanes: Vec<Arc<Lane>>,
+    /// The lanes of the part, of every kind, in order: the clip lanes,
+    /// one clip kind each (`model/lanes.rs`), and the curve and state
+    /// lanes, at most one for each target, whose wires the part graph
+    /// keeps (`model/curves.rs`).
+    pub(crate) lanes: Vec<PartLane>,
     pub color: Option<String>,
     pub meta: Map<String, Value>,
     /// How tall the part is drawn, as a share of the height all parts
@@ -389,7 +388,6 @@ impl Part {
             name: String::new(),
             graph: Arc::new(graph::PartGraph::strip_head(ids::NodeId::new(id))),
             clips: Clips::new(),
-            clip_lanes: Vec::new(),
             lanes: Vec::new(),
             color: None,
             meta: Map::new(),
@@ -413,7 +411,7 @@ impl Part {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Arc::ptr_eq(x, y))
         }
         let sends = |t: &Part| t.send_nodes().map(|(id, send)| (id, *send)).collect::<Vec<_>>();
-        let checks: [(&'static str, bool); 29] = [
+        let checks: [(&'static str, bool); 28] = [
             ("name", self.name == before.name),
             ("volume", self.volume() == before.volume()),
             ("pan", self.pan() == before.pan()),
@@ -424,8 +422,7 @@ impl Part {
             ("devices", same_arcs(self.devices(), before.devices())),
             ("graph", self.chain() == before.chain() && self.role() == before.role() && self.graph.wires == before.graph.wires),
             ("clips", self.clips.same(&before.clips)),
-            ("clip_lanes", same_arcs(&self.clip_lanes, &before.clip_lanes)),
-            ("lanes", same_arcs(&self.lanes, &before.lanes) && self.graph.lane_wires == before.graph.lane_wires),
+            ("lanes", self.same_lanes(before) && self.graph.lane_wires == before.graph.lane_wires),
             ("color", self.color == before.color),
             ("meta", self.meta == before.meta),
             ("input", self.input() == before.input()),
@@ -1345,7 +1342,7 @@ impl Project {
                         + device.params.len() * 48;
                 }
             }
-            bytes += part.lanes.iter().map(|l| l.points.len() * 16).sum::<usize>();
+            bytes += part.curve_lanes().map(|l| l.points.len() * 16).sum::<usize>();
         }
         bytes
     }
@@ -1374,20 +1371,18 @@ impl Project {
             .find_map(|t| t.devices().iter().position(|d| d.id == id).map(|i| (t.id, i)))
     }
 
-    /// The part that holds an automation lane, and the lane's index on it.
-    pub(crate) fn find_lane(&self, id: Id) -> Option<(Id, usize)> {
-        self.all_parts()
-            .find_map(|t| t.lanes.iter().position(|l| l.id == id).map(|i| (t.id, i)))
+    /// The part that holds curve or state lane `id`.
+    pub(crate) fn find_lane(&self, id: Id) -> Option<Id> {
+        self.all_parts().find(|t| t.curve_lane(id).is_some()).map(|t| t.id)
     }
 
     pub(crate) fn lane(&self, id: Id) -> Option<&Arc<Lane>> {
-        let (part, index) = self.find_lane(id)?;
-        Some(&self.part(part)?.lanes[index])
+        self.all_parts().find_map(|t| t.curve_lane(id))
     }
 
     pub(crate) fn lane_mut(&mut self, id: Id) -> Option<&mut Lane> {
-        let (part, index) = self.find_lane(id)?;
-        Some(Arc::make_mut(&mut self.part_mut(part)?.lanes[index]))
+        let part = self.find_lane(id)?;
+        self.part_mut(part)?.curve_lane_mut(id)
     }
 
     /// The part that holds a clip, and the clip's index on it.
@@ -1894,14 +1889,14 @@ fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>, routes: &g
     for c in t.clips.iter().chain(&t.cues) {
         check_clip(c)?;
     }
-    for l in &t.lanes {
+    for l in t.curve_lanes() {
         check_lane(t, l)?;
     }
     let mut names = std::collections::HashSet::new();
-    if let Some(twice) = t.lanes.iter().map(|l| l.name.as_str()).find(|n| !names.insert(*n)) {
+    if let Some(twice) = t.curve_lanes().map(|l| l.name.as_str()).find(|n| !names.insert(*n)) {
         anyhow::bail!("{name} has two lanes named \"{twice}\"");
     }
-    if let Some(wire) = t.graph.lane_wires.iter().find(|w| !t.lanes.iter().any(|l| l.id == w.lane)) {
+    if let Some(wire) = t.graph.lane_wires.iter().find(|w| t.curve_lane(w.lane).is_none()) {
         anyhow::bail!("{name} has a wire from lane {}, which it does not have", wire.lane);
     }
     Ok(())

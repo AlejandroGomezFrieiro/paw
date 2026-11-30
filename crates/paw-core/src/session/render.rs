@@ -970,7 +970,7 @@ fn with_left_out(mut info: Value, left_out: Vec<String>) -> Value {
 fn bypass_master(project: &mut Project) {
     let master = Arc::make_mut(&mut project.master);
     master.retain_devices(|_| false);
-    master.lanes.clear();
+    master.clear_curve_lanes();
     master.set_volume(0.0);
     master.set_pan(0.0);
     master.set_mute(false);

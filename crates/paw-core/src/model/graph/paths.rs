@@ -64,7 +64,7 @@ impl PartPaths {
         let parts = project.place_parts(nest).chain(project.part(root));
         let mut paths = Self::from_parts(parts.map(|part| (part.id(), part.name.clone(), part.parent)));
         for part in project.place_parts(nest) {
-            paths.lanes.insert(part.id(), part.clip_lanes.iter().map(|lane| lane.name.clone()).collect());
+            paths.lanes.insert(part.id(), part.clip_lanes().map(|lane| lane.name.clone()).collect());
         }
         paths
     }

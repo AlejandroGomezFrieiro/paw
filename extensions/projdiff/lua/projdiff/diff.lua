@@ -355,7 +355,7 @@ local function lane_node(a, b, part)
   if not a or not b then
     return node(
       a and "-" or "+",
-      lane_label(l) .. ", " .. plural(#(l.points or {}), "point"),
+      lane_label(l) .. ", " .. (l.takes and plural(#l.takes, "take") or plural(#(l.points or {}), "point")),
       { address = a and part.address or address, trail = trail, change = true }
     )
   end

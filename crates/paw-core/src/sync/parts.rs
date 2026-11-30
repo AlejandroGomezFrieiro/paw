@@ -285,11 +285,10 @@ fn cues(turn: &mut Turn<'_, '_, '_>, part: &Part, look: &Look, held: bool) {
 /// A part's automation lanes, and what the lanes it lost give back.
 /// `prev` is the part as the engine last had it.
 fn lanes(turn: &mut Turn<'_, '_, '_>, part: &Part, prev: Option<&Part>, look: &Look, same_chain: bool) {
-    let same_lanes = prev.map_or(part.lanes.is_empty(), |p| {
-        p.lanes.len() == part.lanes.len() && p.lanes.iter().zip(&part.lanes).all(|(a, b)| Arc::ptr_eq(a, b))
-    });
+    let has_lanes = part.curve_lanes().next().is_some();
+    let same_lanes = prev.map_or(!has_lanes, |p| part.same_curve_lanes(p));
     // A lane's compiled form names device slots, so a new chain needs it rebuilt.
-    if !same_lanes || (!same_chain && !part.lanes.is_empty()) {
+    if !same_lanes || (!same_chain && has_lanes) {
         turn.told.items.lanes |= !same_lanes;
         let automation = build_automation(part, turn.graph, turn.map, turn.ctx);
         (turn.send)(Msg::SetAutomation { part: look.slot, automation: Box::new(automation) });

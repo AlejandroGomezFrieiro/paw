@@ -48,7 +48,7 @@ impl Domain for Items {
                 [E::LaneAdded, E::LaneChanged, E::LaneRemoved],
                 (old_parts, &new_parts),
                 &touched,
-                |was, t| (was.map_or(Vec::new(), |w| w.lanes.iter().collect()), t.lanes.iter().collect()),
+                |was, t| (was.map_or(Vec::new(), |w| w.curve_lanes().collect()), t.curve_lanes().collect()),
                 |l| (l.id, None),
                 &mut emit,
             );
