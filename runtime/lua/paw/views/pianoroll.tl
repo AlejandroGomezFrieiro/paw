@@ -27,7 +27,7 @@ local note_data = require("paw.note_data")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
-local type objects = require("paw.objects")
+local objects = require("paw.objects")
 local type AttrModule = require("paw.attr")
 local type DrawModule = require("paw.draw")
 local type EditModule = require("paw.edit")
@@ -430,7 +430,7 @@ M.opened = events.event("pianoroll.opened")
 local record RollDraw
   hidden: function(clip: integer): {integer: boolean}
   controls_of: function(clip: objects.Clip): {types.Control}
-  note_bends_of: function(clip: objects.Clip): {types.Control}
+  all_controls: function(clip: objects.Clip): {types.Control}
   owners_of: function(clip: objects.Clip): {types.Control: integer}
   bend_of: function(controls: {types.Control}, note: types.Note, owner_of?: {types.Control: integer}): number, number
   stepping: function(): boolean
@@ -518,7 +518,7 @@ local function exists(id: integer): boolean
   end
   local edits = project_field("edits")
   if seen.id ~= id or seen.edits ~= edits then
-    seen = {id = id, edits = edits, there = pcall(api.clip_get, id)}
+    seen = {id = id, edits = edits, there = pcall(objects.read_clip, id)}
   end
   return seen.there
 end
@@ -646,7 +646,7 @@ function view:time_axis(_ctx?: contracts.RenderContext): number, number, number
   if not clip then
     return nil
   end
-  return clip.start + self.scroll, zoom_of(), self.geometry and self.geometry.span
+  return clip:get().start + self.scroll, zoom_of(), self.geometry and self.geometry.span
 end
 
 function view:set_time_axis(left: number, zoom: number, _ctx?: contracts.RenderContext)
@@ -967,7 +967,7 @@ view.layer(
       -- The notes insert mode's pencil holds show where it has them; each
       -- note's own bend shows on it.
       local held = paw.roll_draw.hidden(portion.id) or {}
-      local controls = #shown > 0 and paw.roll_draw.note_bends_of(portion.clip) or {}
+      local controls = #shown > 0 and paw.roll_draw.all_controls(portion.clip) or {}
       local owner_of = #controls > 0 and paw.roll_draw.owners_of(portion.clip) or {}
       local ids: {integer: boolean} = named and named[portion.id] or {}
       for k, note in ipairs(shown) do
@@ -1308,7 +1308,7 @@ local function frame_of(self: PianoRoll, buf: Buf, clip: objects.Clip): Frame
     bar = bar,
     tw = tw,
     time = view:time_grid(),
-    origin = timegrid.tick(clip.start),
+    origin = timegrid.tick(clip:get().start),
     lo = lo,
     hi = hi,
   }
@@ -1882,7 +1882,7 @@ end
 --- Where the active clip starts, in ticks of the song: 0 with no clip.
 function view:origin(): integer
   local clip = self:clip()
-  return clip and timegrid.tick(clip.start) or 0
+  return clip and timegrid.tick(clip:get().start) or 0
 end
 
 --- The cursor in the roll's beats: from the start of the active clip.
@@ -2446,9 +2446,7 @@ local function describe_more(lines: contracts.Description, note: types.Note, por
       attr = note.attr,
     }
   end
-  local bend = note_data.bend_text(
-    paw.roll_draw.note_bends_of(portion.clip), own, paw.roll_draw.owners_of(portion.clip)
-  )
+  local bend = note_data.bend_text(paw.roll_draw.all_controls(portion.clip), own, paw.roll_draw.owners_of(portion.clip))
   if bend then
     lines[#lines + 1] = "  pitch bend " .. bend
   end
@@ -2542,7 +2540,7 @@ function view:change(fn: function(note: types.Note)): boolean
   if not place then
     return false
   end
-  local note = portion.clip:note(place)
+  local note = portion.clip:note_at(self.pitch, self:beat() - portion.offset)
   fn(note)
   portion.clip:set_note(
     place,

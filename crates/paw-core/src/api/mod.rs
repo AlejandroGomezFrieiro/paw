@@ -97,6 +97,9 @@ pub(crate) struct Shared {
     pub(crate) looked_on_a_tick: Cell<bool>,
     /// The scenes graphical frontends are sent (`crate::scene`).
     pub scenes: RefCell<crate::scene::Scenes>,
+    /// What Lua last read of the moves of each clip, for
+    /// `paw.api.clip_control_changes`.
+    pub(crate) control_reads: RefCell<crate::session::controls::reads::Reads>,
     pub env: Env,
 }
 

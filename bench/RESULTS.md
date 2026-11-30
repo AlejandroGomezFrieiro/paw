@@ -9,6 +9,50 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-11-30: the moves of a clip kept and changed in place
+
+`bench/roll.lua 10000 9`, run through `tests/tools/run.sh --clean
+--no-plugins -l bench/roll.lua 10000 9`, with the dev build of the branch.
+"Before" is the runtime of main (`PAW_RUNTIME`, made with
+`tools/dev-runtime.sh` from main) on the same binary, "after" the runtime
+of the branch. The runs alternate: before, after, before, after. The
+machine was shared: load average 20 to 34 in each run. Each median is
+the mean of the medians of the two runs, and min and max are the lowest
+and the highest of the 18 times.
+
+| Key | Budget ms | before median | min | max | after median | min | max |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `l` (no lanes, for comparison) | 15 | 4.9 | 4.2 | 8.9 | 6.8 | 3.2 | 10.2 |
+| `+` then `-` (no moves) | 60 | 22.3 | 18.2 | 32.0 | 13.3 | 8.8 | 34.0 |
+| 8 lanes: `l` in the velocity lane | 15 | 18.9 | 12.4 | 46.2 | 6.5 | 3.6 | 39.6 |
+| 8 lanes: `+` then `-` in the velocity lane | 60 | 28.2 | 23.4 | 49.0 | 16.4 | 10.1 | 28.9 |
+| 8 lanes and a bend on each note: `+` then `-` in a controller lane | 60 | 86.4 | 71.3 | 118.5 | 42.9 | 19.7 | 67.8 |
+| a bend on each note: `+` then `-` on a note, which carries its bend | 60 | 79.2 | 71.2 | 116.5 | 24.9 | 20.4 | 43.3 |
+| a bend on each note: `]` then `[` on a note (its velocity) | 60 | 38.2 | 30.5 | 68.9 | 19.5 | 14.8 | 39.3 |
+| note lane: `w` in the pitch bend lane | 15 | 12.8 | 9.8 | 39.0 | 5.7 | 4.4 | 19.3 |
+| note lane: `w`, `+` then `-` on a move of the note | 75 | 145.5 | 93.6 | 302.4 | 46.8 | 34.2 | 60.3 |
+
+The two rows of the change are under their budgets: `+` then `-` on a
+note with a bend, and `l` in the velocity lane. The row with no lanes,
+which the change does not touch, shows the noise of the load: its median
+went from 4.9 to 6.8. These changes brought the rows down:
+
+- The kernel keeps a copy of the moves and owners that it gave last for
+  each clip, and `api.clip_control_changes` gives only what changed
+  since then. `paw.clip_moves` changes the list, the owners and the
+  moves of each lane in place. A read of all 27 500 moves took about
+  26 ms, and of their owners about 8 ms.
+- `h` and `l` in the velocity lane read the notes 32 beats around the
+  cursor, and all the notes only when the step leaves them.
+- An edit of the note at the cursor (`+`, `]`) reads that note, not
+  every note of the clip.
+- The start of the clip that the roll reads in each frame, and the part
+  of a clip, come from the clip that `paw.objects.read_clip` keeps.
+  `api.clip_get` hashes every move of the clip.
+
+The rest of an edit on this clip is the frame itself, and the edit in
+the kernel: `carry` finds the owners of all the moves twice.
+
 ## 2026-11-30: the takes of a clip in the kernel
 
 `bench/roll.lua 10000 9`, run through `tests/tools/run.sh --clean
