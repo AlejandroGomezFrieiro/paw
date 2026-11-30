@@ -137,7 +137,7 @@ end
 --- The value of the check `latency` of a rack template, in words, or nil.
 local function latency_of(text: string): string
   local limit = text:match("\n%s*latency%s*<=%s*([%d%.]+%s*ms)")
-  return limit and ("at most " .. limit:gsub("%s", "") .. " by its checks")
+  return limit and ("at most " .. limit:gsub("%s", "") .. ", by its checks")
 end
 
 --- The names of the macros of the lines `body`.
@@ -176,32 +176,27 @@ local function preview_rack(e: Entry, width: integer): {string | contracts.PageL
   end
   local body = template_kinds.rack_body(text)
   local wanted = rack_keys.wanted(body)
-  local lines: {string | contracts.PageLine} = {
-    {text = string.format("▣ %s    rack · %s", e.name, e.origin), style = "Title"},
-  }
-  for _, line in ipairs(body) do
-    lines[#lines + 1] = util.fit((line:gsub("%s*%-%-.*$", "")), math.max(8, (width or 60) - 1))
-  end
   local count = rack_keys.count(body)
   local macros = macros_of(body)
   local linked = templates.definition("rack", e.name) ~= nil
-  lines[#lines + 1] = ""
-  lines[#lines + 1] = "Macros   " .. (#macros > 0 and table.concat(macros, ", ") or "none")
-  lines[#lines + 1] = "Keys     " .. keys_words(body)
-  lines[#lines + 1] = string.format(
-    "Adds     %d device%s · latency %s · cpu once it plays",
-    count,
-    count == 1 and "" or "s",
-    latency_of(text) or "not checked"
-  )
-  lines[#lines + 1] = "Loads    "
-    .. (linked and "a copy; Ctrl-l links it to the definition in this song" or "a copy; Ctrl-l adds it linked")
+  local lines: {string | contracts.PageLine} = {
+    {text = string.format("▣ %s    rack · %s", e.name, e.origin), style = "Title"},
+    "Loads    " .. (linked and "a copy; Ctrl-l links it to the song's definition" or "a copy; Ctrl-l adds it linked"),
+    string.format("Adds     %d device%s", count, count == 1 and "" or "s"),
+    "Macros   " .. (#macros > 0 and table.concat(macros, ", ") or "none"),
+    "Keys     " .. keys_words(body),
+    "Latency  " .. (latency_of(text) or "not checked"),
+    "CPU      shown once it plays",
+  }
   if #wanted > 0 then
     lines[#lines + 1] = {text = "A form shows the keys before it loads", style = "Dim"}
   end
+  lines[#lines + 1] = ""
+  for _, line in ipairs(body) do
+    lines[#lines + 1] = util.fit((line:gsub("%s*%-%-.*$", "")), math.max(8, (width or 60) - 1))
+  end
   return lines
 end
-
 
 local FOOTER = "Enter keeps them · Tab next · Ctrl-n Ctrl-p other parts · Esc: no keys"
 
@@ -212,7 +207,9 @@ local record Form is contracts.View
   done: function(chosen: {string: string})
 end
 local form: Form = {modal = true, focusable = true, window = false, keys = {}, row = 1}
-paw.seats.fields("rack.keys", form as {string: util.Data}, {"keys", "row", "done"}, {keys = {}, row = 1} as {string: util.Data})
+paw.seats.fields(
+  "rack.keys", form as {string: util.Data}, {"keys", "row", "done"}, {keys = {}, row = 1} as {string: util.Data}
+)
 
 --- The line of the key `key` in the form.
 local function key_line(key: rack_keys.Key): string
@@ -298,7 +295,6 @@ local function ask_keys(name: string, body: {string}, done: function(chosen: {st
     }
   )
 end
-
 
 --- Load the rack template `e` after the cursor (or at `place`): a copy, or
 --- linked when `linked` is set. A template with keys asks for them first.
@@ -433,7 +429,6 @@ local function save(ctx: contracts.CommandContext)
   paw.notify(string.format("rack template “%s” saved (%s)", kept, where))
 end
 
-
 --- The linked instance of a template that the split `split` is, or nil.
 local function instance_of(split: types.ChainSplit): contracts.TemplateInstance
   for _, instance in ipairs(templates.instances({part = view:part_id()})) do
@@ -474,7 +469,9 @@ local function update(split: types.ChainSplit)
   end
   local e = split.name ~= "" and templates.find("rack", split.name, here())
   if not e or e.name ~= split.name then
-    return paw.notify(string.format("no rack template is named “%s”: nothing to update it from", split.name), "warn")
+    return paw.notify(
+      string.format("no rack template is named “%s”: nothing to update it from", split.name), "warn"
+    )
   end
   step(
     ":rack.update " .. e.name,
@@ -568,7 +565,12 @@ local function link_to(ctx: contracts.CommandContext)
           if not instance_of(split) then
             for _, def in ipairs(api.rack_list()) do
               if def.name == name then
-                error(string.format("the song has a linked rack “%s” already: give this rack another name (`cc`)", name), 0)
+                error(
+                  string.format(
+                    "the song has a linked rack “%s” already: give this rack another name (`cc`)", name
+                  ),
+                  0
+                )
               end
             end
             api.rack_define(owner(), split.id, name)
@@ -581,7 +583,6 @@ local function link_to(ctx: contracts.CommandContext)
     end
   )
 end
-
 
 local NAMESPACE = "rack.keys"
 --- The devices that a load left waiting for a key, by id.
@@ -631,7 +632,6 @@ events.on(
 )
 events.on(kernel.device_added, function() scan() end)
 events.on(kernel.device_removed, function() publish() end)
-
 
 --- The rack templates and the presets of the devices, for the picker of `a`.
 function M.extras(): {Extra}
@@ -709,7 +709,6 @@ function M.choose(item: Extra, place: types.ChainPlace, linked: boolean)
   paw.notify(string.format("added %s with the preset “%s” to %s", p.device, p.name, part.name))
 end
 
-
 paw.command(
   "rack.save",
   save,
@@ -722,12 +721,20 @@ commands.alias("rack.save!", "rack.save")
 paw.command(
   "rack.load",
   function(ctx: contracts.CommandContext) with_template(ctx, function(e: Entry) add_rack(e, false) end) end,
-  {desc = "Add a copy of a rack template after the cursor: `rack.load Glue`; alone, choose from a list", raw = true, complete = rack_names}
+  {
+    desc = "Add a copy of a rack template after the cursor: `rack.load Glue`; alone, choose from a list",
+    raw = true,
+    complete = rack_names,
+  }
 )
 paw.command(
   "rack.link",
   function(ctx: contracts.CommandContext) with_template(ctx, function(e: Entry) add_rack(e, true) end) end,
-  {desc = "Add a linked rack of a template after the cursor: `rack.link Glue`; alone, choose from a list", raw = true, complete = rack_names}
+  {
+    desc = "Add a linked rack of a template after the cursor: `rack.link Glue`; alone, choose from a list",
+    raw = true,
+    complete = rack_names,
+  }
 )
 paw.command(
   "rack.update",
@@ -735,15 +742,18 @@ paw.command(
   {desc = "Take the template of the rack at the cursor again: a linked rack and each other instance follow it"}
 )
 paw.command(
-  "rack.reset", function() with_rack(reset) end, {desc = "Give the linked rack at the cursor each value of its definition"}
+  "rack.reset",
+  function() with_rack(reset) end,
+  {desc = "Give the linked rack at the cursor each value of its definition"}
 )
-paw.command(
-  "rack.unlink", function() with_rack(unlink) end, {desc = "Make the linked rack at the cursor a plain copy"}
-)
+paw.command("rack.unlink", function() with_rack(unlink) end, {desc = "Make the linked rack at the cursor a plain copy"})
 paw.command(
   "chain.copy",
   copy_to,
-  {desc = "Copy the rack at the cursor, or the whole chain, onto the end of the chain of another part: `chain.copy Bass`", raw = true}
+  {
+    desc = "Copy the rack at the cursor, or the whole chain, onto the end of the chain of another part: `chain.copy Bass`",
+    raw = true,
+  }
 )
 paw.command(
   "chain.link",

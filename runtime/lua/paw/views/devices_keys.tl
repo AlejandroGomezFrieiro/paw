@@ -1061,11 +1061,15 @@ local function pick_at(place: types.ChainPlace, insert: boolean, kept?: Kept)
     return item and racks.is_extra(item) and item as racks.Extra or nil
   end
   local function choose_extra(item: racks.Extra, linked: boolean)
-    adding = nil
+    if item.template then
+      adding = nil
+    end
     racks.choose(item, place, linked)
+    adding = nil
   end
   local spec: contracts.PickSource<contracts.PickInfo> = setmetatable(
     {
+      width = not insert and 118 or nil,
       items = function(): {contracts.PickInfo}
         local list = source.items as function(): {contracts.PickInfo}
         local out = list()
@@ -1110,7 +1114,10 @@ local function pick_at(place: types.ChainPlace, insert: boolean, kept?: Kept)
             end,
           },
         } as {string: function(item: contracts.PickInfo, query: string) | contracts.PickAction<contracts.PickInfo>},
-        {__index = source.actions} as metatable<{string: function(item: contracts.PickInfo, query: string) | contracts.PickAction<contracts.PickInfo>}>
+        {__index = source.actions}
+          as metatable<{string: function(
+            item: contracts.PickInfo, query: string
+          ) | contracts.PickAction<contracts.PickInfo>}>
       ),
       on_choose = function(item: contracts.PickInfo)
         local e = extra(item)

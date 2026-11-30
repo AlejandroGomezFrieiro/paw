@@ -118,10 +118,15 @@ local function shape_text(node: PartData, part: objects.Part): string
       now[node.devices[i]] = device.id
     end
   end
-  return (node.chain:gsub(' rev="?[%w]*"?', ""):gsub(" #(%d+)", function(id: string): string
-    local here = now[math.tointeger(tonumber(id))]
-    return here and (" #" .. here) or ""
-  end))
+  return (
+    node.chain:gsub(' rev="?[%w]*"?', ""):gsub(
+      " #(%d+)",
+      function(id: string): string
+        local here = now[math.tointeger(tonumber(id))]
+        return here and (" #" .. here) or ""
+      end
+    )
+  )
 end
 
 --- Give the part `part` the shape of the chain that `node` keeps. A shape
@@ -589,9 +594,13 @@ templates.define(
     make = make_rack,
     link = rack_link,
     encode = function(text: string, _: integer, name: string): string
-      return (text:gsub('^chain%s+(%d+)%s+"[^"\n]*"', function(version: string): string
-        return string.format("chain %s %q", version, name)
-      end, 1))
+      return (
+        text:gsub(
+          '^chain%s+(%d+)%s+"[^"\n]*"',
+          function(version: string): string return string.format("chain %s %q", version, name) end,
+          1
+        )
+      )
     end,
     decode = function(text: string): string, integer
       local version = text:match("^chain%s+(%d+)")
