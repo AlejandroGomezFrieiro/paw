@@ -2119,7 +2119,7 @@ function view:edit(clip)
   if not clip then return paw.notify("no clip here", "warn") end
   if clip.kind ~= "midi" then return paw.notify("only MIDI clips can be shown as notation", "warn") end
   open(self, clip)
-  paw.ui.focus("notation")
+  paw.ui.edit("notation")
   if paw.canvas then paw.canvas.open("notation", { title = "Notation", width = 1100, height = 560 }) end
 end
 

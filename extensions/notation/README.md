@@ -25,8 +25,8 @@ paw.ext.load("extensions/notation")   -- or put it in ~/.config/paw/extensions
 
 1. Type `:ext.load notation`. Put the arrange cursor on a MIDI clip with a
    melody.
-2. Type `:notation`. The clip opens as a score at the bottom of the
-   terminal.
+2. Type `:notation`. The clip opens as a score in the arrange
+   window, and `Ctrl-^` shows the arrange view again.
 3. Press `W` until the cursor is on an empty bar. Press `i`, then type
    `cdeg`. Four notes appear, and the cursor moves after each one. Press
    `Esc`.

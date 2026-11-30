@@ -1,10 +1,10 @@
 ---
 id: TASK-426
 title: Piano roll takes and comps (PR6)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T23:20:00Z'
+updated_date: '2026-11-29T23:49:00Z'
 labels:
   - agent:builder
   - ux
@@ -49,4 +49,6 @@ Bundle PR6 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: ready (takes TASK-314 and the lane host TASK-423 are on main). Starts after TASK-424 merges: both change the piano-roll files.
+
+2026-11-30: a builder builds it on branch task-426-roll-takes, after PR4 merged.
 <!-- SECTION:NOTES:END -->

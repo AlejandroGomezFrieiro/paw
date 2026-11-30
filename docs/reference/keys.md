@@ -55,7 +55,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are strips, `j` `k` 
 | `gh` | | hear the pitch |
 | `ga` `gE` | | edit the clip of another part's note under the cursor instead; edit it too, or no longer |
 | `gn` `gN` | | the next, the previous clip edited becomes the active one |
-| `gC` `gX` | the lane's curve (on a lane row; `gc` turns it off and on) | the lane of the controller at the cursor (`Ctrl-w f` opens its curve), the note's own curve |
+| `gC` `gX` | the lane's curve (on a lane row; `gc` turns it off and on) | the lane of the controller at the cursor (`Ctrl-w f` opens its curve), the pitch bend lane of the note |
 | `o` `O` | add a part below, above | |
 | `grn` `grc` | rename the part, the clip | |
 | `gw` `gW` | put a warp marker on an audio clip at the cursor, take off the nearest | |

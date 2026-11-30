@@ -1,10 +1,10 @@
 ---
 id: TASK-441
 title: Vocal editor and notation open in place, as the piano roll
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T15:41:00Z'
-updated_date: '2026-11-29T23:37:00Z'
+updated_date: '2026-11-29T23:41:00Z'
 labels:
   - agent:worker
   - ux
@@ -23,10 +23,10 @@ Follow-up of TASK-422: the piano roll opens in place through paw.ui.edit (ADR 00
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The vocal editor of utau opens in place by default, and in a split with roll_open = split
-- [ ] #2 The notation view (and its score and parts commands) the same
-- [ ] #3 A real-key test for each: in place, Ctrl-^ back, split, Ctrl-w c back to the arrangement
-- [ ] #4 Each page that said these views open a split is updated
+- [x] #1 The vocal editor of utau opens in place by default, and in a split with roll_open = split
+- [x] #2 The notation view (and its score and parts commands) the same
+- [x] #3 A real-key test for each: in place, Ctrl-^ back, split, Ctrl-w c back to the arrangement
+- [x] #4 Each page that said these views open a split is updated
 <!-- AC:END -->
 
 ## Definition of Done
@@ -51,4 +51,8 @@ Follow-up of TASK-422: the piano roll opens in place through paw.ui.edit (ADR 00
 2026-11-30 review: merge, no hard findings (moving the score and parts commands is right: they show one notation view). Before the merge: one options.md sentence, and the notation and utau GIFs made again. The worker does both.
 
 2026-11-30: the options.md line is fixed; the notation GIFs are made again (tui-notation, tui-score). tui-utau.gif and tui-utau-editor.gif are not: their scenes need the owner's utau singer (owner list). tui-parts already failed before this change: TASK-461. Merge checks run.
+
+On main in merge 9c52500b2e (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (9c52500b2e); only the Rust flake failed.
 <!-- SECTION:NOTES:END -->

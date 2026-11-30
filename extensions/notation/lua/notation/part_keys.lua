@@ -49,7 +49,7 @@ local function show(parts)
   local F = view:frame()
   if not view.parts then return end
   local layout = F and F.layout
-  paw.ui.focus("notation")
+  paw.ui.edit("notation")
   -- In the graphical frontend, the notation's window.
   if paw.canvas and not paw.canvas.open_views.notation then
     paw.canvas.open("notation", { title = "Notation", width = 1100, height = 560 })

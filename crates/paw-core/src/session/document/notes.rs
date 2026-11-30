@@ -17,9 +17,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::Document;
+use super::carry::carry;
 use super::values::Patch;
 use crate::model::check_notes;
-use crate::model::{ClipContent, Id, Note, NoteAttr, Notes, Project, Velocity, de_attr};
+use crate::model::{ClipContent, Control, Id, Note, NoteAttr, Notes, Project, Velocity, de_attr};
 
 /// What to change about a note. Fields left out stay as they are.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -203,14 +204,16 @@ impl NoteColumns {
 /// clip's notes in their order when a note can have moved.
 fn write_changes(project: &mut Project, changes: Vec<ClipChanges>, moves: bool) -> Result<()> {
     for ClipChanges { id, changed } in changes {
-        let notes = notes_mut(project, id)?;
-        for (place, note) in changed {
-            notes[place] = note;
-        }
-        if moves {
-            // Stable, so notes that did not move keep their order.
-            notes.sort_by(order);
-        }
+        edit_notes(project, id, |notes| {
+            for (place, note) in changed {
+                notes[place] = note;
+            }
+            if moves {
+                // Stable, so notes that did not move keep their order.
+                notes.sort_by(order);
+            }
+            Ok(())
+        })?;
     }
     Ok(())
 }
@@ -259,6 +262,30 @@ fn notes_mut(project: &mut Project, id: Id) -> Result<&mut Notes> {
     }
 }
 
+/// Change the notes of clip `id` with `change`. The moves that belong to
+/// one note (a key and a start in it) go with it (`carry`).
+pub(super) fn edit_notes<R>(project: &mut Project, id: Id, change: impl FnOnce(&mut Notes) -> Result<R>) -> Result<R> {
+    let (notes, controls) = midi_mut(project, id)?;
+    let before = controls.iter().any(|c| c.key.is_some()).then(|| notes.clone());
+    let result = change(notes)?;
+    if let Some(before) = before {
+        carry(&before, notes, controls);
+    }
+    Ok(result)
+}
+
+fn midi_mut(project: &mut Project, id: Id) -> Result<(&mut Notes, &mut Vec<Control>)> {
+    match &mut project
+        .clip_mut(id)
+        .with_context(|| format!("no clip {id}"))?
+        .content
+    {
+        ClipContent::Midi { notes, controls } => Ok((notes, controls)),
+        ClipContent::Audio { .. } => bail!("clip {id} is an audio clip"),
+        other => bail!("clip {id} is a clip of the kind `{}`", other.kind()),
+    }
+}
+
 fn no_note(id: Id, index: usize, count: usize) -> anyhow::Error {
     anyhow::anyhow!("clip {id} has no note {}: it has {count} notes", index + 1)
 }
@@ -301,14 +328,15 @@ impl Document {
         let stays = order(before, &note) == Ordering::Equal;
         check_notes(std::slice::from_ref(&note))?;
         self.edit_named(|p| {
-            let notes = notes_mut(p, id)?;
-            if stays {
-                notes[index] = note;
-                Ok(index)
-            } else {
-                notes.remove(index);
-                Ok(insert(notes, note))
-            }
+            edit_notes(p, id, |notes| {
+                if stays {
+                    notes[index] = note;
+                    Ok(index)
+                } else {
+                    notes.remove(index);
+                    Ok(insert(notes, note))
+                }
+            })
         })
     }
 
@@ -318,8 +346,10 @@ impl Document {
             return Err(no_note(id, index, count));
         }
         self.edit_named(|p| {
-            notes_mut(p, id)?.remove(index);
-            Ok(())
+            edit_notes(p, id, |notes| {
+                notes.remove(index);
+                Ok(())
+            })
         })
     }
 
@@ -347,23 +377,24 @@ impl Document {
             check_notes(std::slice::from_ref(note))?;
         }
         self.edit(|p| {
-            let notes = notes_mut(p, id)?;
-            for (index, note) in changed {
-                notes[index] = note;
-            }
-            if !edit.remove.is_empty() {
-                let mut gone = vec![false; notes.len()];
-                edit.remove.iter().for_each(|i| gone[*i] = true);
-                let mut at = 0;
-                notes.retain(|_| {
-                    at += 1;
-                    !gone[at - 1]
-                });
-            }
-            notes.extend(edit.add);
-            // Stable, so notes that did not move keep their order.
-            notes.sort_by(order);
-            Ok(())
+            edit_notes(p, id, |notes| {
+                for (index, note) in changed {
+                    notes[index] = note;
+                }
+                if !edit.remove.is_empty() {
+                    let mut gone = vec![false; notes.len()];
+                    edit.remove.iter().for_each(|i| gone[*i] = true);
+                    let mut at = 0;
+                    notes.retain(|_| {
+                        at += 1;
+                        !gone[at - 1]
+                    });
+                }
+                notes.extend(edit.add);
+                // Stable, so notes that did not move keep their order.
+                notes.sort_by(order);
+                Ok(())
+            })
         })
     }
 

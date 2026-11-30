@@ -118,7 +118,9 @@ A vocal part is a kind of part (`paw.part_kinds`).
 - The header shows `V` before the name of the part. `K` and the header in
   the graphical window tell who sings.
 - Enter on a clip of a vocal part opens the vocal editor and not the piano
-  roll.
+  roll. The editor opens in the same window, and `Ctrl-^` shows the arrange
+  view again. With `paw.opt.roll_open = "split"`, it opens in a window of its
+  own beside the arrange view.
 - In insert mode of the arrange view (`i`), `u` inserts a vocal clip at
   the cursor, and Enter after it opens the vocal editor. On a part that
   is not a vocal part, `u` tells you so and inserts nothing. See [Insert

@@ -70,6 +70,8 @@ paw.modifiers
 paw.timegrid
 # Pure transforms of lists of notes, on the lines of the grid of time.
 paw.notes
+# The data of one note and its units: its fields and its own controllers.
+paw.note_data
 paw.cursor
 # The motion layer: how each class of key moves a position on the grid of time.
 paw.motion

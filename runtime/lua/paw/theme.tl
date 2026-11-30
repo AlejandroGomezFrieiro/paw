@@ -319,6 +319,7 @@ local function build(): Groups
     Note = {fg = c.bg, bg = c.green},
     NoteCursor = {fg = c.bg, bg = c.bright, bold = true},
     RollCursor = {bg = "#2a3a50"},
+    RollBend = {fg = c.accent},
     Velocity = {fg = c.dim},
     VelocityLane = {fg = c.faint, bg = c.bg_dark},
     -- Chord symbols over the piano roll, and a snippet: its notes while it

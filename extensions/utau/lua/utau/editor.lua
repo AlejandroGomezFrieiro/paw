@@ -219,7 +219,7 @@ function view:edit(clip_id)
   self.clip_id, self.beat, self.scroll, self.top = clip_id, 0, 0, nil
   local first = notes.list(clip_id)[1]
   self.pitch = first and first.pitch or 60
-  paw.ui.focus("utau")
+  paw.ui.edit("utau")
 end
 
 --- The note under the cursor and its index.

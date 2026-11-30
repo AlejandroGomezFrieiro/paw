@@ -1324,3 +1324,31 @@ stepping_test("utau step input: <Space> rests one step and adds nothing", functi
   eq(#clip:notes(), 0, "<BS> takes the last note back")
   eq(editor.beat, 0.5, "and the cursor")
 end)
+
+local function shown()
+  local out = {}
+  for _, w in ipairs(paw.layout.focusable_windows()) do
+    out[#out + 1] = w.view
+  end
+  return table.concat(out, " ") .. " · " .. tostring(paw.ui.focused)
+end
+
+test(
+  "utau: Enter on a vocal clip opens the editor in place, Ctrl-^ returns, and roll_open split opens it below",
+  function()
+    T.start()
+    local part = voice_part("Lead")
+    paw.cursor.set_part(part)
+    paw.cursor.set_beat(0.5)
+    T.keys("<CR>")
+    eq(shown(), "utau · utau", "the editor takes the arrange window")
+    T.keys("<C-^>")
+    eq(shown(), "arrange · arrange", "Ctrl-^ shows the arrange view again")
+    paw.opt.roll_open = "split"
+    T.keys("<CR>")
+    eq(shown(), "arrange utau · utau", "with roll_open split it opens beside the arrange view")
+    T.keys("<C-w>c")
+    eq(shown(), "arrange · arrange", "Ctrl-w c closes it")
+    paw.ui.hide("utau")
+  end
+)

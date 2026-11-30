@@ -10,6 +10,7 @@
 local api = paw.api
 local util = paw.util
 local music = paw.music
+local note_data = require("paw.note_data")
 local M = {}
 
 -- The moves chosen with the pointer: places in one clip's list of moves,
@@ -270,11 +271,11 @@ end
 
 --- A move's value in the units the list shows it in: seven-bit steps (with
 --- the finer part as decimals) for controllers and pressure, -8192 to 8191
---- for the pitch wheel, semitones for a note's own bend, the number of a
+--- for the pitch wheel, cents for a note's own bend, the number of a
 --- program.
 local function shown_value(control)
   if control.type == "program" then return tostring(control.program) end
-  if control.type == "bend" and control.key then return string.format("%+.2f st", control.value * 48) end
+  if control.type == "bend" and control.key then return note_data.format("bend", control.value) end
   if control.type == "bend" then return trim(control.value * 8192) end
   return trim(control.value * 127)
 end
@@ -309,17 +310,13 @@ end
 --- A time as the list writes it, `bar.beat.hundredths` (or `bar.beat`, or
 --- `bar`), as beats from the clip's start.
 local function parse_time(clip, text)
-  local bar, beat, part = text:match("^%s*(%d+)%.?(%d*)%.?(%d*)%s*$")
-  if not bar then error("a time is bar.beat.hundredths, like 3.2.50", 0) end
-  local at = paw.time.bar_start(tonumber(bar))
-  local _, den = api.tempo_signature(at)
-  local unit = 4 / (den or 4)
-  at = at + ((tonumber(beat) or 1) - 1 + (tonumber(part) or 0) / 100) * unit
-  return at - api.clip_get(clip).start
+  local beat, why = note_data.parse_time(text)
+  if not beat then error(why, 0) end
+  return beat - api.clip_get(clip).start
 end
 
 local function number(text, what)
-  local value = tonumber((text:gsub("st%s*$", ""):gsub("^%s*%+?", ""):gsub("%s+$", "")))
+  local value = tonumber((text:gsub("^%s*%+?", ""):gsub("%s+$", "")))
   if not value then error(what, 0) end
   return value
 end
@@ -356,11 +353,16 @@ function M.edit(clip, row, column, text)
   elseif column == "length" then
     error("a controller move has no length", 0)
   elseif column == "value" then
+    if m.type == "bend" and m.key then
+      local value, why = note_data.parse("bend", text)
+      if not value then error(why, 0) end
+      m.value = value
+      c:set_controls(list)
+      return
+    end
     local v = number(text, "a value is a number")
     if m.type == "program" then
       m.program = util.clamp(math.floor(v + 0.5), 0, 127)
-    elseif m.type == "bend" and m.key then
-      m.value = util.clamp(v / 48, -1, 1)
     elseif m.type == "bend" then
       m.value = util.clamp(v / 8192, -1, 1)
     else

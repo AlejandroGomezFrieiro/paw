@@ -15,11 +15,11 @@ The piano roll shows the notes of a MIDI clip, with pitches as rows and time as 
 | `Alt-l` `Alt-h` | Moves the end of the note to the next line of the grid, or the line before. |
 | `H` `L` | Moves the note a grid step earlier or later, and keeps its distance from the grid. The cursor goes with it. |
 | `]` `[` | Changes the velocity of the note, by 10. |
-| `K` | Describes the note: its start as bar, beat and hundredths, how far that is after the grid, its length as a note value and in beats, and its velocity. |
+| `K` | Describes the note: its start as bar, beat and hundredths, how far that is after the grid, its length as a note value and in beats, its velocity, and its own pitch bend in cents. |
 | `gh` | Plays the pitch. |
 | `E` | Opens the event list, which shows the notes and controller moves of the clip and lets you change them in place. |
 | `gC` | Gives the keys to the lane of the controller that moves last before the cursor, or adds that lane. With no controller there, it's the lane of modulation (CC 1). See [Lanes](#lanes). |
-| `gX` | Opens the curve of the note's own expression. |
+| `gX` | Gives the keys to the pitch bend lane of the note under the cursor, and adds the lane when it isn't there. See [The data of a note](#the-data-of-a-note). |
 | `Esc` | Releases the notes chosen with the pointer. The view stays. |
 | `Ctrl-w p` | Returns to the window before (the arrange view). When the piano roll is the only window, it shows the arrange view again, as `Ctrl-^` does. |
 | `Ctrl-s` | Writes a snippet, e.g., the dominant of the next chord, and `Tab` and `Ctrl-n` step through its choices. See [Completion](completion.md). |
@@ -111,6 +111,47 @@ The lanes, their order and their heights belong to the window, as the folds do. 
 
 The velocity lane draws the tallest bar in each column, and the bar of the note under the cursor in front of the others, so each note of a chord shows its own velocity when the cursor is on it. The program and takes lanes only show their data.
 
+### The data of a note
+
+A note has data of its own, besides its pitch, start, length and velocity. It can have a lyric, an attribute (for example pizzicato), and controllers of its own, as MIDI 2.0 gives each note: its own pitch bend, its own pressure and its own controllers. The clip keeps these moves with the key of the note, and a move belongs to the note on that key that sounds when the move comes. When two notes on one key sound then, the move belongs to the note that started last.
+
+Every edit of notes takes the data of a note with it. When you move a note with `H` `L`, `+` `-` or `>`, quantize it with `=`, copy and paste it, or delete it and put it back with `p`, its lyric, its attribute and its own moves go with it, to the new time and the new key. A delete takes the moves of the note away, and `u` puts them back with the note.
+
+The lanes of a note show the data of the note under the cursor:
+
+| Lane | Name in the key column | Shows |
+| --- | --- | --- |
+| Pitch bend of the note | `pitch` | the edges of the note on the first row, and its own pitch bend under them, in cents |
+| Pressure of the note | `touch` | its own pressure, 0 to 127 |
+| CC 74 of the note, and each number | `n74` | its own controller, 0 to 127 |
+| Note line | `note` | the fields of the note: pitch, start, length, velocity and lyric, and the bend at its end |
+
+A lane of a note follows the cursor. When the cursor is on no note, the lane says so, and `w` goes to the next note. `gX` gives the keys to the pitch bend lane, and `\l` adds the others. While the pitch bend lane shows, the pitch that the note bends to is a line of `╌` over the rows, where the bend reaches half a semitone or more.
+
+The keys of a lane of a note are the keys of a controller lane, with these changes:
+
+| Keys | Effect |
+| --- | --- |
+| `h` `l` | A step of the grid, inside the note. A step past its start or end stays and says so. |
+| `w` `e` | The next move of the note. After its last move, the first move of the next note, or its start. |
+| `b` | The move before. Before the first move, the last move of the note before. |
+| `+` `-`, `Ctrl-a` `Ctrl-x` | The value of the move at the cursor: 10 cents for a bend. |
+| `c` | Types the value: `+100`, `-50 cents` or `64`. |
+| `Ctrl-w f` | Opens the curve of the note in a window of its own. |
+
+In the note line, the keys work on its fields:
+
+| Keys | Effect |
+| --- | --- |
+| `h` `l` | The field before or after. |
+| `+` `-`, `Ctrl-a` `Ctrl-x` | The field a step up or down: a semitone, a step of the grid, or 1 of velocity. |
+| `c` | Types the field, for example `2.1.50` for the start or `la` for the lyric. |
+| `w` `b` | The next note, or the note before. |
+
+`:note.set` sets fields of the note under the cursor, or of each note of a visual selection, in one undo step, for example `:note.set velocity=90 lyric=la`. Its keys are `pitch`, `start`, `length`, `velocity` and `lyric`, and `Tab` completes them and then the value of the note under the cursor.
+
+`K`, the note line, the lanes of the note and the [event list](midi.md#the-event-list) give a time as bar, beat and hundredths, a length in beats, and a pitch bend of a note in cents.
+
 In the graphical window and with the mouse in the terminal, a click on the name of a lane opens a menu of what the lane shows, with More lanes for the picker and Remove the lane. A drag across the velocity lane sets the velocities, and a drag on the lane of a controller draws its moves (see [Edit controller moves](midi.md#edit-controller-moves)).
 
 ## Several clips
@@ -195,7 +236,7 @@ At `Esc`, paw tells what it did: `wrote 3 notes, changed 1 note`.
 
 `k` and `j` bend the note with its own pitch bend (MIDI 2.0 per-note pitch bend). The bend rises or falls from the middle of the note to its end, and a second `k` bends one step more.
 
-paw writes the bend as short steps of the pitch bend of that key in the clip, and a plugin that takes MIDI 2.0 or MPE plays it. The note shows the bend as an arrow at its end in the terminal and as a line in the window, and `K` in normal mode gives the bend. `gX` opens the pitch bend of the note as a curve, to draw it by hand.
+paw writes the bend as short steps of the pitch bend of that key in the clip, and a plugin that takes MIDI 2.0 or MPE plays it. The note shows the bend as an arrow at its end in the terminal and as a line in the window, and `K` in normal mode gives the bend. `gX` gives the keys to the pitch bend lane of the note, to draw the bend by hand.
 
 ### Chords
 
