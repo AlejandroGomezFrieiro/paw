@@ -86,7 +86,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `Ctrl-r` | Inserts the nodes of a register at the caret. |
 | `Backspace` `Ctrl-u` | Take back the node inserted last, and all that the insert added. |
 | Arrows | Move the caret along the branch and across the branches. |
-| `Ctrl-o` | Does one command of normal mode, then starts insert mode again with the caret before the node of the cursor. |
+| `Ctrl-o` | Does one command of normal mode, then goes on with the same insert, with the caret before the node of the cursor. `Esc` before the command cancels it. |
 | `Enter` | Goes to the inspector of the node inserted last. |
 | `K` | Says what each insert key adds. |
 

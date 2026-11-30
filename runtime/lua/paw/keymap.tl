@@ -260,6 +260,13 @@ local record LeaderGroup
   keys: string
 end
 
+--- The view that has an insert that `Ctrl-o` holds, and what to run when
+--- the one command is over.
+local record InsertOnce
+  view: string
+  done: function(boolean)
+end
+
 --- What each seat has its own of.
 --- The insert that ended last: its undo state, and the key that ended it.
 local record LeftInsert
@@ -272,6 +279,7 @@ local record Kept
   insert_hint_at: number
   left_insert: LeftInsert
   insert_held: boolean
+  insert_once: InsertOnce
   pending: {string}
   count: integer
   register: string
@@ -343,6 +351,8 @@ local record M
   search_text: string
   --- The event `mode.changed`: the mode of the keymap changed. `insert` is `begin` or `end` when an insert starts or stops, and `hold` or `resume` when a prompt opens from insert mode and closes back into it.
   mode_changed: events.Event<ModeChanged>
+  --- `Ctrl-o` in insert mode: run one command of normal mode, then go back to the same insert, which stays one undo step. `Esc` cancels the command. `done` runs when the command is over, and gets true when the insert goes on.
+  insert_once: function(?function(boolean))
   --- True in insert mode, and in a prompt that opened from insert mode:
   --- what is done there joins the one undo step of the insert.
   inserting: function(): boolean
@@ -436,6 +446,9 @@ local left_insert: LeftInsert
 --- True while a prompt that opened from insert mode is open: the insert
 --- goes on after the prompt closes.
 local insert_held = false
+--- Set while `Ctrl-o` runs one command of normal mode over a held insert:
+--- the view that has the insert, and what to run when the command is done.
+local insert_once: InsertOnce
 
 paw.seats.keep(
   "keymap",
@@ -445,6 +458,7 @@ paw.seats.keep(
       insert_hint_at = insert_hint_at,
       left_insert = left_insert,
       insert_held = insert_held,
+      insert_once = insert_once,
       pending = pending,
       count = count,
       register = register,
@@ -465,7 +479,7 @@ paw.seats.keep(
     timer, hint_at, command, last_change = k.timer, k.hint_at, k.command, k.last_change
     M.mode, M.visual, M.last_visual, M.search_text = k.mode, k.visual, k.last_visual, k.search_text
     insert_undo, insert_hint_at, left_insert = k.insert_undo, k.insert_hint_at, k.left_insert
-    insert_held = k.insert_held
+    insert_held, insert_once = k.insert_held, k.insert_once
   end,
   function(): Kept return {pending = {}, command = {}, mode = "n", insert_held = false} end
 )
@@ -1151,7 +1165,9 @@ local function insert_edge(old: Mode, mode: Mode): InsertEdge
   if mode == "i" then
     return insert_held and "resume" or "begin"
   elseif old == "i" then
-    return mode == "c" and "hold" or "end"
+    return (mode == "c" or insert_once ~= nil) and "hold" or "end"
+  elseif insert_once then
+    return nil
   elseif insert_held then
     return "end"
   end
@@ -1183,7 +1199,12 @@ local function change_mode(mode: Mode): boolean
     return false
   end
   local edge = insert_edge(old, mode)
-  insert_held = edge == "hold"
+  if edge or not insert_once then
+    insert_held = edge == "hold"
+  end
+  if mode == "i" then
+    insert_once = nil
+  end
   if edge == "begin" then
     insert_undo = api.undo_current()
     -- Insert mode that hands over to another view's in the same key (the
@@ -1763,6 +1784,41 @@ local after: After
 --- it for Ctrl-o, to return to insert mode after one command.
 function M.after_next(fn: function())
   after = {fn = fn}
+end
+
+--- `Ctrl-o` in insert mode: run one command of normal mode, then go back
+--- to the same insert. The insert is held, so the command joins its undo
+--- step. `Esc` cancels the command and goes back. `done` runs when the
+--- command is over, and gets true when the insert goes on. If the focus
+--- moved to another view, or the command made its own insert, the insert
+--- of the key does not go on.
+function M.insert_once(done?: function(boolean))
+  if M.mode ~= "i" then
+    return
+  end
+  local once: InsertOnce = {view = paw.ui.focused, done = done}
+  insert_once = once
+  change_mode("n")
+  M.after_next(
+    function()
+      local resume = insert_once == once and M.mode == "n" and paw.ui.focused == once.view
+      if resume then
+        change_mode("i")
+      end
+      if once.done then
+        once.done(resume)
+      end
+      if insert_once == once then
+        insert_once, insert_held = nil, false
+        if not resume then
+          events.emit(M.mode_changed, {mode = M.mode, old = M.mode, insert = "end"})
+          left_insert = {undo = insert_undo, key = key_serial}
+          insert_undo = nil
+        end
+      end
+      api.ui_redraw()
+    end
+  )
 end
 
 --- Once a command is complete, remember it for `.` if it changed the project.
