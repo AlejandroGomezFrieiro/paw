@@ -193,10 +193,18 @@ test("R in insert mode asks for the name of the rack on the command line, and th
   T.start()
   local t = part_with("Vox", { "eq" })
   open(t)
+  local said = {}
+  local notify = paw.notify
+  paw.notify = function(text, ...)
+    said[#said + 1] = text
+    return notify(text, ...)
+  end
+  T.after(function() paw.notify = notify end)
   keys("iR")
   local prompt = paw.ui.prompt()
   eq({ prompt.prompt, prompt.before .. prompt.after }, { "Rack name: ", "Rack 1" }, "R asks for a name")
   keys("Drms<Left><Left>u<End>x<BS><CR>")
+  eq(said, { "inserted Drums" }, "the prompt says what it inserted once")
   eq(paw.keymap.mode, "i", "insert mode goes on")
   keys("c<Esc>")
   local rack = paw.chain.get({ part = t.id }).root.branches[1].nodes[1].split
@@ -205,7 +213,9 @@ test("R in insert mode asks for the name of the rack on the command line, and th
   eq(message(), "inserted 1 device, 1 container", "the insert ends once, with Esc")
   keys("u")
   eq(shape(t), "eq", "one u takes back the rack, its name and its device")
+  said = {}
   keys("iR<Esc>")
+  eq(said, { "inserted Rack 1" }, "Esc says it once too")
   eq(paw.keymap.mode, "i", "Esc cancels the prompt and stays in insert mode")
   keys("<Esc>")
   eq(paw.chain.get({ part = t.id }).root.branches[1].nodes[1].split.name, "Rack 1", "Esc keeps the first name")

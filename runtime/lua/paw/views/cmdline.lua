@@ -224,8 +224,8 @@ end
 --- what it is about, or nil for the bottom row), `on_key(key, text)` (a
 --- key the prompt handles itself before the line does: it returns true
 --- when it took the key, or the new text of the line), `mode` (the mode to
---- go back to when it closes: "i" when it opened from insert mode, which it
---- keeps, else "n"), `ghost` (examples shown
+--- go back to when it closes: "i" when it opened from insert mode or from
+--- a prompt that holds an insert, which it keeps, else "n"), `ghost` (examples shown
 --- dimly in the empty line), `still` (a preview that asks for a whole
 --- frame itself when it changes another view; the other keys then draw only
 --- the line and the list). `text` comes selected, so
@@ -237,7 +237,7 @@ end
 function M.open(opts, on_submit)
   opts = opts or {}
   local name = opts.history or opts.prompt or ""
-  local held = paw.keymap.mode == "i"
+  local held = paw.keymap.inserting()
   active = {
     prompt = opts.prompt or "",
     on_submit = on_submit,
@@ -268,7 +268,7 @@ end
 --- too). It may ask again. Asked from insert mode, it keeps the insert.
 function M.ask_key(prompt, on_key)
   active = { prompt = prompt, chars = {}, pos = 0, history = {}, single = true }
-  local back = paw.keymap.mode == "i" and "i" or "n"
+  local back = paw.keymap.inserting() and "i" or "n"
   paw.ui.grabber = function(key)
     if active and active.single then
       active = nil

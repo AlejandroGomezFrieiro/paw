@@ -261,7 +261,17 @@ local record LeaderGroup
 end
 
 --- What each seat has its own of.
+--- The insert that ended last: its undo state, and the key that ended it.
+local record LeftInsert
+  undo: integer
+  key: integer
+end
+
 local record Kept
+  insert_undo: integer
+  insert_hint_at: number
+  left_insert: LeftInsert
+  insert_held: boolean
   pending: {string}
   count: integer
   register: string
@@ -416,11 +426,25 @@ local timer: integer
 local hint_at: number -- when to start listing the keys that can follow
 local command: Command = {} -- the command being typed
 local last_change: {string} -- the keys of the last command that changed the project
+--- The undo state current when insert mode began. What is done from then
+--- until insert mode ends (the clip `i` made, the notes drawn into it) is
+--- one undo step, as an insert is in Vim: the steps after the first join it.
+local insert_undo: integer
+--- When insert mode's keys show, in a view that lists them.
+local insert_hint_at: number
+local left_insert: LeftInsert
+--- True while a prompt that opened from insert mode is open: the insert
+--- goes on after the prompt closes.
+local insert_held = false
 
 paw.seats.keep(
   "keymap",
   function(): Kept
     return {
+      insert_undo = insert_undo,
+      insert_hint_at = insert_hint_at,
+      left_insert = left_insert,
+      insert_held = insert_held,
       pending = pending,
       count = count,
       register = register,
@@ -440,8 +464,10 @@ paw.seats.keep(
     pending, count, register, op, awaiting = k.pending, k.count, k.register, k.op, k.awaiting
     timer, hint_at, command, last_change = k.timer, k.hint_at, k.command, k.last_change
     M.mode, M.visual, M.last_visual, M.search_text = k.mode, k.visual, k.last_visual, k.search_text
+    insert_undo, insert_hint_at, left_insert = k.insert_undo, k.insert_hint_at, k.left_insert
+    insert_held = k.insert_held
   end,
-  function(): Kept return {pending = {}, command = {}, mode = "n"} end
+  function(): Kept return {pending = {}, command = {}, mode = "n", insert_held = false} end
 )
 
 local replaying = false -- `.` is running: its keys are not a new change
@@ -1086,22 +1112,7 @@ local function lines_show_waiting(mode_before: Mode, hint_up: boolean): boolean
   return true
 end
 
--- The undo state current when insert mode began. What is done from then
--- until insert mode ends (the clip `i` made, the notes drawn into it) is
--- one undo step, as an insert is in Vim: the steps after the first join it.
-local insert_undo: integer
-local insert_hint_at: number -- when insert mode's keys show, in a view that lists them
 local key_serial = 0 -- counts the keys handled: what one key did together
-
---- The insert that ended last: its undo state, and the key that ended it.
-local record LeftInsert
-  undo: integer
-  key: integer
-end
-local left_insert: LeftInsert
---- True while a prompt that opened from insert mode is open: the insert
---- goes on after the prompt closes.
-local insert_held = false
 
 --- The selection `v` as it was closed with the cursor at `row`, `col`.
 local function closed(v: Visual, row: number, col: number): Visual

@@ -2040,24 +2040,27 @@ local kinds = paw.insert.view_kinds("devices")
 --- Ask for the name of the rack `id` on the command line, with `first`
 --- in it. `Enter` keeps the name typed, or `first` when the line is
 --- empty, and `Esc` keeps `first`. The prompt keeps the insert, its caret
---- and its one undo step.
+--- and its one undo step. It says what it inserted once, when it closes.
 local function ask_rack_name(id: integer, first: string)
+  local function said()
+    paw.notify("inserted " .. name_of(id))
+  end
   paw.ui.input(
     {
       prompt = "Rack name: ",
       text = first,
-      preview = function(text: string): string, string
-        if text == nil then
-          paw.notify("inserted " .. name_of(id))
+      on_key = function(key: string, text: string): boolean | string
+        if key == "<Esc>" or key == "<C-c>" or (key == "<BS>" and text == "") then
+          said()
         end
-        return nil, nil
+        return nil
       end,
     },
     function(text: string)
       if text ~= "" and text ~= first then
         try(function() api.chain_set(owner(), id, {name = text}) end)
-        paw.notify("inserted " .. name_of(id))
       end
+      said()
     end
   )
 end
