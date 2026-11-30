@@ -4,10 +4,10 @@ title: 'Rust: no constant helpers and no per-value serde defaults'
 status: To Do
 assignee: []
 created_date: '2026-11-24T05:11:00Z'
-updated_date: '2026-11-29T12:07:00Z'
+updated_date: '2026-11-30T09:46:00Z'
 labels:
   - agent:worker
-milestone: m-10
+milestone: m-18
 dependencies: []
 priority: medium
 ordinal: 578000
@@ -44,4 +44,6 @@ The owner found functions such as fn yes() -> bool { true } (paw-core attr_map.r
 Done inside TASK-342 (the one sweep-fix bundle, owner 2026-11-24).
 
 2026-11-24: set back to To Do. It was In Progress with no agent and no branch.
+
+2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
 <!-- SECTION:NOTES:END -->

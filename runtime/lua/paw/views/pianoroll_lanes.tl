@@ -496,9 +496,11 @@ lmap(
   "Open the lane's curve in a window of its own"
 )
 
---- The notes of the clips edited, in order, and the place of the note under the cursor.
-local function notes_here(): {paw.roll_clips.Note}, integer
-  local notes = view:ordered()
+--- The notes of the clips edited, in order, and the place among them of
+--- the note under the cursor. With `range` (the roll's beats), only the
+--- notes that sound in it.
+local function notes_here(range?: paw.roll_clips.Range): {paw.roll_clips.Note}, integer
+  local notes = range and paw.roll_clips.notes(range) or view:ordered()
   local _, place, portion = view:note_at(view.pitch, view:beat())
   if place then
     for i, n in ipairs(notes) do
@@ -516,21 +518,41 @@ local function to(n: paw.roll_clips.Note)
   end
 end
 
---- `h` `l`: the note before or after, the notes of a chord one by one.
-local function by_note(dir: integer): contracts.KeyFn
-  return function(ctx: contracts.KeyContext)
-    local notes, at = notes_here()
-    local beat = view:beat()
-    for _ = 1, ctx.count or 1 do
-      if at then
-        at = at + dir
-      else
-        for i, n in ipairs(notes) do
-          if (dir > 0 and n.start > beat + 1e-9 and not at) or (dir < 0 and n.start < beat - 1e-9) then
-            at = i
-          end
+--- The place in `notes` (in order) that `count` steps of `dir` from the
+--- note at `at` give, or from the cursor at `beat` when `at` is nil.
+local function step_from(notes: {paw.roll_clips.Note}, at: integer, beat: number, dir: integer, count: integer): integer
+  for _ = 1, count do
+    if at then
+      at = at + dir
+    else
+      for i, n in ipairs(notes) do
+        if (dir > 0 and n.start > beat + 1e-9 and not at) or (dir < 0 and n.start < beat - 1e-9) then
+          at = i
         end
       end
+    end
+  end
+  return at
+end
+
+--- Beats on each side of the cursor that `h` and `l` read first: the
+--- notes that start there are in their order with no note left out.
+local NEAR = 32
+
+--- `h` `l`: the note before or after, the notes of a chord one by one.
+--- The notes near the cursor serve when the note that the steps give
+--- starts among them, so a step on a long clip reads few notes.
+local function by_note(dir: integer): contracts.KeyFn
+  return function(ctx: contracts.KeyContext)
+    local beat, count = view:beat(), ctx.count or 1
+    local from = beat - NEAR
+    local near, here = notes_here({from = from, to = beat + NEAR})
+    local at = step_from(near, here, beat, dir, count)
+    local sure = at and near[at] and near[at].start >= from and (not here or near[here].start >= from)
+    local notes = near
+    if not sure then
+      local all, place = notes_here()
+      notes, at = all, step_from(all, place, beat, dir, count)
     end
     to(at and notes[util.clamp(at, 1, math.max(1, #notes)) as integer])
   end

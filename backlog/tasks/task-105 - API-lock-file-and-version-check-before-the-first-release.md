@@ -4,13 +4,13 @@ title: 'API: lock file and version check before the first release'
 status: To Do
 assignee: []
 created_date: '2026-11-22T10:39:00Z'
-updated_date: '2026-11-29T15:41:00Z'
+updated_date: '2026-11-30T09:46:00Z'
 labels:
   - extensions
   - release
   - blocked-by-plan
   - agent:builder
-milestone: m-10
+milestone: m-18
 dependencies:
   - TASK-132
 priority: low
@@ -58,4 +58,6 @@ PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): Part of LOCK: the API
 PO 2026-11-24: roadmap lists the API lock under LOCK. It must not start before all other bundles land. Close m-6 without it only if the owner moves it to m-10.
 
 Before the lock: decide the status of paw.dsp, paw.lsp.*, paw.util, paw.xml, paw.zip, paw.midifile, paw.formats, paw.markers (goes with marks, TASK-436.2) and paw.events.kernel. Bundled extensions require them, and they are untagged. Put each on the paw global and document it, or make it internal and give the extensions a public form. paw.remote stays public until a public form to add methods exists (protocol.md documents methods).
+
+2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
 <!-- SECTION:NOTES:END -->

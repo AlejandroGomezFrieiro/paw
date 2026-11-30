@@ -4,10 +4,11 @@ title: 'Modifier kinds: tidy after M2 and M3'
 status: To Do
 assignee: []
 created_date: '2026-11-29T15:39:00Z'
+updated_date: '2026-11-30T09:46:00Z'
 labels:
   - agent:worker
   - modifiers
-milestone: m-10
+milestone: m-18
 dependencies:
   - TASK-75.3
   - TASK-132
@@ -32,3 +33,9 @@ Follow-ups from the reviews of TASK-75.2 and 75.3: (1) tag paw.modifier_kinds.cl
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
+<!-- SECTION:NOTES:END -->

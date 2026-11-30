@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-29T23:18:00Z'
-updated_date: '2026-11-29T23:19:00Z'
+updated_date: '2026-11-30T09:38:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -20,6 +20,14 @@ ordinal: 722000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Criterion 8 of TASK-287 left this: chain-lsp cannot go to the definition of a linked rack, because the chain language has no syntax for a linked rack. Design the syntax (an ADR), build it in chain-syntax, and give chain-lsp go to definition into the rack. A test over stdio with no paw. Milestone m-16.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The chain language has a syntax for a linked rack, with an ADR and a version of the grammar. Evidence: the ADR, and tests of chain-syntax: parse and print give the same text
+- [ ] #2 chain-lsp goes to the definition of a linked rack, in the project and in the store layers. Evidence: a test over stdio with no paw that sends textDocument/definition
+- [ ] #3 paw writes and reads the linked rack in chain text 2. Evidence: a round trip test of a part with a linked rack
+- [ ] #4 The chain language reference page and the how-to for the language server are true. The stale-docs search is in the report
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

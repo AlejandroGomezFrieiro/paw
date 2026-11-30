@@ -6,11 +6,11 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-24T10:51:00Z'
-updated_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-11-30T09:46:00Z'
 labels:
   - agent:worker
   - quality
-milestone: m-10
+milestone: m-18
 dependencies: []
 priority: medium
 ordinal: 580000
@@ -33,3 +33,9 @@ From the review of TASK-342 (2026-11-24). (1) R2: export one allocation-free Tru
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
+<!-- SECTION:NOTES:END -->

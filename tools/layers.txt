@@ -73,6 +73,8 @@ paw.timegrid
 paw.notes
 # The data of one note and its units: its fields and its own controllers.
 paw.note_data
+# The moves of a clip and their owners, kept for the views and changed in place.
+paw.clip_moves
 paw.cursor
 # The motion layer: how each class of key moves a position on the grid of time.
 paw.motion

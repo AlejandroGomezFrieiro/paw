@@ -4,14 +4,14 @@ title: 'Modifier stacks 5: the piano roll and the readers of the stack (M5)'
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T17:47:00Z'
+updated_date: '2026-11-30T09:46:00Z'
 labels:
   - nondestructive
   - midi
   - ux
   - bundle
   - agent:builder
-milestone: m-10
+milestone: m-18
 dependencies:
   - TASK-75.4
   - TASK-307
@@ -46,4 +46,6 @@ This ticket has a title and a description only. The product owner adds the accep
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-29: TASK-425 (PR5) is the user interface of M5: backlog/docs/designs/piano-roll.md part 10 "Modifier stacks: ink and ghosts".
+
+2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
 <!-- SECTION:NOTES:END -->
