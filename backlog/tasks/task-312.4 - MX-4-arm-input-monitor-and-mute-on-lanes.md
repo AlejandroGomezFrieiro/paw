@@ -4,7 +4,7 @@ title: 'MX-4: arm, input, monitor and mute on lanes'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:08:00Z'
-updated_date: '2026-11-30T11:36:00Z'
+updated_date: '2026-11-30T12:21:00Z'
 labels:
   - agent:builder
   - mix
@@ -61,4 +61,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "Arm
 2026-11-30 re-review: send back. The lane solo keeps a flag outside the project, so s s u s (or a save and reopen) drops the part's own solo. Fix: keep it in the project in the same undo step. Plus a doc line and ADR 0081 text. Queued for the next free agent slot, first in line.
 
 2026-11-30: a builder takes the solo fix.
+
+2026-11-30 solo fix done: the flag is the key lane_solo_kept of the part's meta, set and cleared in the lane solo's undo step; real-key tests for s s u s and for :w and reopen fail on the old code; full suite passed. Read by me: merge after RD-1.
 <!-- SECTION:NOTES:END -->
