@@ -4,7 +4,7 @@ title: 'MX-3: the part graph is the truth'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-30T07:23:00Z'
+updated_date: '2026-11-30T07:43:00Z'
 labels:
   - agent:builder
   - mix
@@ -96,4 +96,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30 report of step c: each part folder saves its part graph as devices.chain (head, devices with every field, sends, MIDI output, the wires that end in the part); part.json keeps no mix key; old folders convert; a parse error refuses the load with file and line; the 11 corpus folders round-trip as the same bytes; render gate identical; AC 6 key tests with u; docs. ADR 0077 proposed. An opus review runs.
 
 2026-11-30 review of step c: send back, two data-loss findings: a split with no branches reads back as a phantom device; in an old-form folder a partial :w writes one part's devices.chain but not the target's, so outputs and sends are lost at the next open. Soft: the stamp per part (quadratic, empties caches), param keys ending in .json, a VCA wire into an outside part, id casts. The parse-error policy stays: refuse the load with file and line (ADR 0077 supersedes the opens-silent bullet of 0054). The same builder fixes.
+
+2026-11-30 fix round of step c in: an empty split saves with branches=0; a partial save of an old folder writes every part's devices.chain (real :w and :wa test on a corpus copy); the soft points with tests; ADR 0077 supersedes the opens-silent bullet of 0054. Merges after the takes branch, which touches the same folder code.
 <!-- SECTION:NOTES:END -->
