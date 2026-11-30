@@ -10,7 +10,7 @@ use chain_syntax::{
 };
 use serde_json::{Map, Value as Json};
 
-use super::values::{of_json, of_number, switch};
+use super::values::{of_depth, of_json, of_number, switch};
 use crate::model::DeviceInst;
 use crate::model::chain::{Branch, BuiltinSplit, Link, Node, Split, SplitKinds};
 
@@ -122,9 +122,24 @@ impl Printer<'_> {
         }
     }
 
+    fn link(&self, link: &Link) -> TextLink {
+        let param = self
+            .devices
+            .iter()
+            .find(|device| device.id == link.device.get())
+            .and_then(|device| self.schema.insert(&device.kind))
+            .and_then(|kind| kind.params.iter().find(|param| param.key == link.param.as_str()));
+        TextLink {
+            target: link.device.to_string(),
+            key: link.param.to_string(),
+            depth: of_depth(param, link.depth),
+            span: Spanned::default(),
+        }
+    }
+
     fn mods(&self, split: &Split) -> Option<Mods> {
         let links = |source| -> Vec<TextLink> {
-            split.links.iter().filter(|link| link.source == source).map(link).collect()
+            split.links.iter().filter(|link| link.source == source).map(|link| self.link(link)).collect()
         };
         let macros = split.macros.iter().map(|m| TextModulator {
             kind: "macro".into(),
@@ -147,15 +162,6 @@ impl Printer<'_> {
         });
         let modulators: Vec<TextModulator> = macros.chain(modulators).collect();
         (!modulators.is_empty()).then(|| Mods { modulators, trivia: Default::default() })
-    }
-}
-
-fn link(link: &Link) -> TextLink {
-    TextLink {
-        target: link.device.to_string(),
-        key: link.param.to_string(),
-        depth: Value::Number(Number::with(link.depth * 100.0, chain_syntax::Dimension::Percent)),
-        span: Spanned::default(),
     }
 }
 

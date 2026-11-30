@@ -307,10 +307,12 @@ impl<'s> Checker<'s> {
             .map(|device| device.params.as_slice())
     }
 
-    /// A modulation depth: a number in the unit of the parameter, or in %.
+    /// A modulation depth: a bare number, a number in %, or a number in
+    /// the unit of the parameter when the parameter has a range.
     fn depth(&mut self, depth: &Value, param: &Param, span: Span) {
-        let unit = match &param.value {
-            ParamValue::Number { unit, .. } | ParamValue::List { unit, .. } => *unit,
+        let (unit, ranged) = match &param.value {
+            ParamValue::Number { unit, min, max, .. } => (*unit, min.is_some() && max.is_some()),
+            ParamValue::List { unit, .. } => (*unit, false),
             _ => {
                 let message = format!("`{}` is not a number, so it cannot be modulated", param.key);
                 self.error(Code::Link, span, message);
@@ -319,18 +321,17 @@ impl<'s> Checker<'s> {
         };
         let fits = |number: &Number| {
             number.dimension.is_none_or(|dimension| {
-                dimension == Dimension::Percent || Some(dimension) == unit.map(Unit::dimension)
+                dimension == Dimension::Percent || (ranged && Some(dimension) == unit.map(Unit::dimension))
             })
         };
         match depth {
             Value::Number(number) if fits(number) => {}
             other => {
-                let wanted = unit.map_or("no unit".to_string(), |unit| unit.as_str().to_string());
-                let message = format!(
-                    "a depth on `{}` is a number in {wanted} or in %, not `{}`",
-                    param.key,
-                    value_text(other)
-                );
+                let wanted = match unit {
+                    Some(unit) if ranged => format!("a number in {} or in %", unit.as_str()),
+                    _ => "a bare number or a number in %".to_string(),
+                };
+                let message = format!("a depth on `{}` is {wanted}, not `{}`", param.key, value_text(other));
                 self.error(Code::WrongUnit, span, message);
             }
         }
