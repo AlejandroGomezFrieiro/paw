@@ -767,7 +767,7 @@ local mode_changed = paw.keymap.mode_changed
 events.on(
   mode_changed,
   function(e: ModeChanged)
-    if e.mode == "i" or e.old == "i" then
+    if e.insert == "begin" or e.insert == "end" then
       session = {items = {}, specs = {}}
     end
   end

@@ -1601,7 +1601,7 @@ local type ModeChanged = KeymapModule.ModeChanged
 events.on(
   paw.keymap.mode_changed,
   function(e: ModeChanged)
-    if e.old == "i" and e.mode ~= "i" and ins then
+    if e.insert == "end" and ins then
       insert_finish()
     end
   end

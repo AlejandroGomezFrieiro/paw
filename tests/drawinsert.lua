@@ -558,6 +558,9 @@ test("pencil: a region, controller points, and a word when no extension gives ar
   eq(cc and cc.number .. " " .. math.floor(cc.value * 127 + 0.5), "1 100", "100em: the modulation wheel at 100 here")
   typed("ee64<CR>")
   eq(#clip:controls(), 2, "ee asks the value of expression")
+  eq(paw.keymap.mode, "i", "the prompt goes back to insert mode")
+  typed("ee<Esc>")
+  eq(paw.keymap.mode .. " " .. #clip:controls(), "i 2", "Esc cancels the prompt and keeps insert mode")
   local provider = draw.articulations
   draw.articulations = nil
   typed("a")

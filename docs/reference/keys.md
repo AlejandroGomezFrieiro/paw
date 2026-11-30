@@ -194,7 +194,7 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 
 ## Insert at the cursor (insert mode, A)
 
-`i` starts insert mode in A. Each key inserts one item at the cursor, and the cursor steps past the item, so `mmm` inserts three clips. Letters only insert, the arrows move, and insert mode never moves a clip. Everything from `i` to `<Esc>` is one undo step. See [Insert mode](insert-mode.md).
+`i` starts insert mode in A. Each key inserts one item at the cursor, and the cursor steps past the item, so `mmm` inserts three clips. Letters only insert, the arrows move, and insert mode never moves a clip. Everything from `i` to `<Esc>` is one undo step, also what you type in a prompt that a key of insert mode opens. `<Esc>` in such a prompt closes it and keeps insert mode (see [Prompts in insert mode](grammar.md#prompts-in-insert-mode)). See [Insert mode](insert-mode.md).
 
 | Keys | |
 | --- | --- |

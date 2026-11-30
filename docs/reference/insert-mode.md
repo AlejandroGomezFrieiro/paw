@@ -30,6 +30,7 @@ The other keys of insert mode are in the table below.
 - The letters only insert, so `h` `j` `k` `l` `w` `b` do not move the cursor in insert mode. To move, use the arrow keys, or press `Esc`, move, and press `i` again.
 - Insert mode never moves a clip that is there. A clip that starts in another clip, or goes over it, is not inserted, and a message tells you why. Regions and marks can go over other items.
 - All that you insert from `i` to `Esc` is one undo step, so `u` removes all of it and `.` inserts it again.
+- A key that asks for something, such as the file of `f`, keeps insert mode. After you answer, or press `Esc` to cancel the prompt, you are in insert mode again, and the answer is part of the same undo step.
 - A key with no item says so, and `K` tells the keys.
 - After a moment, a box shows each key and what it inserts, and in the graphical window the box is the same.
 - `i` then `Enter` enters notes at the cursor in two keys, in the clip under the cursor or in a new clip.

@@ -2037,39 +2037,32 @@ end
 
 local kinds = paw.insert.view_kinds("devices")
 
---- Ask for the name of the rack `id` on the message line. `Enter` keeps
---- the name typed, or `first` when none is typed, and `Esc` keeps `first`.
---- `Backspace` takes back a character, `Ctrl-w` a word and `Ctrl-u` all.
---- The keys go to a grabber, not to the command line: the command line is
---- a mode of its own, and leaving insert mode for it would end the insert,
---- its caret and its one undo step.
+--- Ask for the name of the rack `id` on the command line, with `first`
+--- in it. `Enter` keeps the name typed, or `first` when the line is
+--- empty, and `Esc` keeps `first`. The prompt keeps the insert, its caret
+--- and its one undo step. It says what it inserted once, when it closes.
 local function ask_rack_name(id: integer, first: string)
-  local typed = ""
-  local function show()
-    paw.notify("Rack name (Enter keeps " .. first .. "): " .. typed)
+  local function said()
+    paw.notify("inserted " .. name_of(id))
   end
-  show()
-  paw.ui.grabber = function(key: string)
-    if key == "<CR>" or key == "<Esc>" then
-      paw.ui.grabber = nil
-      if key == "<CR>" and typed ~= "" then
-        try(function() api.chain_set(owner(), id, {name = typed}) end)
+  paw.ui.input(
+    {
+      prompt = "Rack name: ",
+      text = first,
+      on_key = function(key: string, text: string): boolean | string
+        if key == "<Esc>" or key == "<C-c>" or (key == "<BS>" and text == "") then
+          said()
+        end
+        return nil
+      end,
+    },
+    function(text: string)
+      if text ~= "" and text ~= first then
+        try(function() api.chain_set(owner(), id, {name = text}) end)
       end
-      paw.notify("inserted " .. name_of(id))
-      return
-    elseif key == "<BS>" then
-      typed = typed:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
-    elseif key == "<C-w>" then
-      typed = typed:gsub("%S*%s*$", "")
-    elseif key == "<C-u>" then
-      typed = ""
-    elseif key == "<Space>" then
-      typed = typed .. " "
-    elseif not key:match("^<.+>$") then
-      typed = typed .. key
+      said()
     end
-    show()
-  end
+  )
 end
 
 --- What the key `key` inserts at the caret, as many as the count (for a
@@ -2355,7 +2348,7 @@ imap(
 events.on(
   paw.keymap.mode_changed,
   function(e: KeymapModule.ModeChanged)
-    if e.old ~= "i" or not view.wire_caret then
+    if e.insert ~= "end" or not view.wire_caret then
       return
     end
     view.wire_caret = nil

@@ -143,7 +143,7 @@ paw.step.target(
 paw.on(
   paw.keymap.mode_changed,
   function(e: paw.keymap.ModeChanged)
-    if e.mode == "i" and e.old ~= "i" then
+    if e.insert == "begin" then
       began = paw.api.undo_current()
     end
     paw.step.refresh()
