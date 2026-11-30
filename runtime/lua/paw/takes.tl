@@ -821,7 +821,7 @@ local function add_sounds(c: types.Clip, sounds: {types.TakeData}, playing: inte
 end
 
 --- Make a new audio recording, clip `id`, the newest take of the audio
---- clips under it on its part, instead of a clip on top of them. paw cuts
+--- clips under it on its lane, instead of a clip on top of them. paw cuts
 --- those clips where the recording starts and ends. Each piece gets all the
 --- takes of the recording, lined up, and plays the take that the recording
 --- plays. What the piece played before stays as a take. The part of the
@@ -833,11 +833,19 @@ function M.record_over(id: integer): integer
     return 0
   end
   local part, from, to = r.part, r.start, r.start + r.length
+  local function lane_id(take: integer): integer
+    local lane = take and paw.lanes.lane_of_take(part, take)
+    return lane and lane.id
+  end
+  local lane = lane_id(r.take)
+  local function on_lane(c: types.Clip): boolean
+    return not lane or lane_id(c.take) == lane
+  end
   local function under(): {integer: boolean}, boolean
     local set: {integer: boolean} = {}
     local any = false
     for _, c in ipairs(api.clip_list(part, from, to)) do
-      if c.id ~= id and c.kind == "audio" and c.start < to - EPS and c.start + c.length > from + EPS then
+      if c.id ~= id and c.kind == "audio" and on_lane(c) and c.start < to - EPS and c.start + c.length > from + EPS then
         set[c.id], any = true, true
       end
     end
@@ -862,7 +870,7 @@ function M.record_over(id: integer): integer
   paw.edit.arrange.clear(part, to, to, set)
   local covered: {{number}} = {}
   for _, c in ipairs(api.clip_list(part, from, to)) do
-    if c.id ~= id and c.kind == "audio" and c.start >= from - EPS and c.start + c.length <= to + EPS then
+    if c.id ~= id and c.kind == "audio" and on_lane(c) and c.start >= from - EPS and c.start + c.length <= to + EPS then
       local by = paw.stretch.file_seconds(r, c.start - from)
       local lined: {types.TakeData} = {}
       for i, sound in ipairs(sounds) do

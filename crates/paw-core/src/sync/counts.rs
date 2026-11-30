@@ -200,7 +200,15 @@ fn a_part_that_joins_another_group_reads_only_itself() {
 #[test]
 fn arming_a_part_sends_its_input() {
     let mut rig = Rig::new();
-    let w = rig.edit(|p| part(p, 10_006).armed = true);
+    let mut ids = 90_000..;
+    let w = rig.edit(|p| {
+        part(p, 10_006).lane_for(crate::model::arm::Records::Audio, &mut || ids.next().unwrap()).0.arm.input =
+            Some(crate::model::arm::LaneInput::Audio("1".parse().unwrap()));
+    });
+    assert_eq!(w.others.get("input"), Some(&1), "a new input");
+    let w = rig.edit(|p| {
+        part(p, 10_006).arm_all(true, &mut || unreachable!("the part has a lane that records"));
+    });
     assert_eq!((w.stats.parts, w.stats.order, w.mix, w.others), (1, false, 0, BTreeMap::from([("input", 1)])));
 }
 

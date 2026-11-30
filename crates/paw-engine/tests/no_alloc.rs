@@ -419,6 +419,8 @@ fn the_audio_thread_never_allocates() {
                 part: slot,
                 port: if i == 1 { 77 } else { 0 },
                 channel: if i == 1 { 2 } else { 0 },
+                heard: i == 1,
+                armed: i == 1,
             },
         );
         // Two parts send what they play to MIDI output ports, one of them

@@ -565,11 +565,22 @@ command("part.duplicate", function()
   if part then cursor.set_part(part:duplicate()) end
 end, { desc = "Duplicate the part" })
 
+--- The clip lane row of the cursor in the arrange view, or nil: the keys
+--- of a part act on that lane there (paw/lane_arm.tl).
+local function lane_row()
+  if paw.ui.focused == "arrange" then return cursor.source() end
+end
+
+local on_lane = { mute = "mute", solo = "solo", armed = "arm", monitor = "monitor" }
 for _, flag in ipairs({ "mute", "solo", "armed", "monitor" }) do
   command("part." .. flag, function()
     local part = need_part()
-    if part then part[flag] = not part[flag] end
-  end, { desc = "Toggle " .. flag })
+    if not part then return end
+    local lane = lane_row()
+    if lane then return paw.lane_arm[on_lane[flag]](part.id, lane) end
+    if flag == "armed" then return paw.lane_arm.arm_part(part.id) end
+    part[flag] = not part[flag]
+  end, { desc = "Toggle " .. flag .. "; on a lane row, of the lane" })
 end
 
 command("part.volume", function(ctx)
@@ -601,10 +612,32 @@ end, { desc = "Move the part down or up, by the count: `part.move by=-1`" })
 -- What each choice of input means, and the lists, are `paw.audio`'s; here
 -- they are commands.
 local function input_picker(part) paw.audio.pick(part) end
+--- The picker of the input of clip lane `id` of `part`.
+local function lane_input_picker(part, id)
+  local lane
+  for _, l in ipairs(paw.lanes.clip_lanes(part.id)) do
+    if l.id == id then lane = l end
+  end
+  if not paw.lane_arm.records(lane) then
+    return paw.notify(
+      paw.lane_arm.label(part.id, lane) .. " holds " .. lane.kind .. " clips, which do not record",
+      "warn"
+    )
+  end
+  paw.pick({
+    title = "Input of " .. paw.lane_arm.label(part.id, lane),
+    items = paw.lane_arm.choices(lane),
+    format = function(item) return (item.checked and "● " or "  ") .. item.label end,
+    on_choose = function(item) paw.lane_arm.set_input(part.id, id, item.input) end,
+  })
+end
 command("part.input", function(ctx)
   local part = need_part()
   if not part then return end
   local spec = ctx.args[1]
+  local lane = lane_row()
+  if lane and spec == nil then return lane_input_picker(part, lane) end
+  if lane then return paw.lane_arm.set_input(part.id, lane, tostring(spec)) end
   if spec == nil then return input_picker(part) end
   part.input = tostring(spec)
   paw.notify(part.name .. " ← " .. (paw.audio.label(part:get()) or "no audio input"))

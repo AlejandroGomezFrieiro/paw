@@ -973,6 +973,9 @@ local record types
   record ClipLane
     --- The take that plays: one of `takes`.
     active: integer
+    --- How the lane records (`model/arm.rs`). It stays at rest on a lane
+    --- whose kind does not record.
+    arm: LaneArm
     id: integer
     --- The one kind of clip that the lane holds: `midi`, `audio`, `nest`,
     --- or a kind that an extension defines.
@@ -982,9 +985,19 @@ local record types
     --- The modifiers of the lane, after the stack of each clip. Kept, not
     --- played yet.
     modifiers: {Modifier}
+    --- A muted lane plays nothing.
+    mute: boolean
     name: string
     --- The versions of the lane's content, in order. Never empty.
     takes: {Take}
+  end
+
+  --- What `paw.api.lane_set` changes in a clip lane.
+  record ClipLaneChanges
+    --- How the lane records: the fields that are given change.
+    arm: LaneArmChanges
+    --- A muted lane plays nothing.
+    mute: boolean
   end
 
   --- The takes of a clip as `paw.api.clip_get` gives them: the take that
@@ -1166,6 +1179,30 @@ local record types
     --- The names of the states of a state lane.
     states: {string}
     target: LaneTarget
+  end
+
+  --- How a lane records: whether it is armed, whether its input is heard
+  --- when it is not armed, and its input.
+  record LaneArm
+    --- The lane records when the song records, and its input is heard.
+    armed: boolean
+    --- The input of the lane: audio channels for an audio lane (`"1"`,
+    --- `"1/2"`), or a MIDI port and channel for a MIDI lane. With none, an
+    --- audio lane hears nothing and a MIDI lane hears every port and channel.
+    input: string | MidiInput
+    --- The input is heard also when the lane is not armed.
+    monitor: boolean
+  end
+
+  --- What `arm` of `paw.api.lane_set` changes: each field that is given.
+  record LaneArmChanges
+    --- The lane records when the song records.
+    armed: boolean
+    --- For an audio lane, channels such as "1" or "1/2", or "none". For a
+    --- MIDI lane, a port's name, a table of `port` and `channel`, or "all".
+    input: string | integer | MidiInput
+    --- The input is heard also when the lane is not armed.
+    monitor: boolean
   end
 
   --- What `paw.api.lane_set` changes in a lane.

@@ -194,6 +194,7 @@ local record api
    lane_points: function(id: integer): {types.LanePoint}
    lane_remove: function(id: integer)
    lane_set: function(id: integer, patch: types.LaneChanges)
+   lane_set: function(id: integer, patch: types.ClipLaneChanges)
    lane_set: function(id: integer, key: string, value: nil)
    lane_set_points: function(id: integer, points: {types.LanePoint})
    lane_set_shapes: function(id: integer, shapes: {types.LaneSegment})

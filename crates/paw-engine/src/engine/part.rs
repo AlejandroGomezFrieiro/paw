@@ -48,8 +48,12 @@ pub struct PartRt {
     pub(super) input_channels: usize,
     /// Whether the input is heard.
     pub(super) monitor: bool,
-    /// Armed parts without an audio input receive MIDI input.
+    /// Whether the part records its audio input.
     pub(super) armed: bool,
+    /// Whether the part plays MIDI input.
+    pub(super) midi_heard: bool,
+    /// Whether the part records MIDI input.
+    pub(super) midi_armed: bool,
     /// Which MIDI input it takes when armed: a port's key from
     /// [`crate::midi::port_key`], or 0 for every port; and a channel from 1
     /// to 16, or 0 for every channel.
@@ -101,6 +105,8 @@ impl PartRt {
             input_channels: 0,
             monitor: false,
             armed: false,
+            midi_heard: false,
+            midi_armed: false,
             midi_port: 0,
             midi_channel: 0,
             held: 0,
@@ -115,10 +121,9 @@ impl PartRt {
         })
     }
 
-    /// An armed part with an audio input records that; one without plays
-    /// and records MIDI input. A monitored one without plays it only.
+    /// Whether the part plays MIDI input.
     pub(super) fn takes_midi(&self) -> bool {
-        (self.armed || self.monitor) && self.input_channels == 0
+        self.midi_heard
     }
 
     /// Whether a message from MIDI input on `port` is for this part.

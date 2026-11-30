@@ -419,7 +419,7 @@ fn follows(follow: Follow) -> bool {
     let mut sent = Vec::new();
     sync(&Project::default(), &project, &mut map, &mut ctx, &mut |msg| sent.push(msg), &mut Vec::new());
     let slot = map.ledger.parts[&1];
-    sent.iter().any(|m| matches!(m, Msg::SetInput { part, monitor: true, .. } if *part == slot))
+    sent.iter().any(|m| matches!(m, Msg::SetMidiInput { part, heard: true, .. } if *part == slot))
 }
 
 /// The selected part yields to an armed one; step input's part does not.

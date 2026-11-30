@@ -32,7 +32,8 @@ use super::files_watch::OwnFile;
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
 use crate::events::{KernelEvent as E, Record, Recorded};
-use crate::model::{Notes, Velocity};
+use crate::model::arm::Records;
+use crate::model::{LaneId, Notes, Velocity};
 use crate::model::takes::{ClipTake, ClipTakes};
 
 /// What records takes: the take under way, the takes that close, how many
@@ -58,6 +59,8 @@ pub(super) struct Take {
     pub shared: Arc<TakeShared>,
     pub audio: Vec<TakeFile>,
     midi: Consumer<MidiCapture>,
+    /// The armed MIDI lane of each part that records notes.
+    midi_lanes: HashMap<Id, LaneId>,
     /// Notes still held, by part and key.
     held: HashMap<(Id, u8), Held>,
     /// Finished notes by part and time round the loop, with `start` in
@@ -107,9 +110,18 @@ struct Held {
     attr: Option<NoteAttr>,
 }
 
-/// The file of one armed part with an input, and the thread that writes it.
+/// The lane that a take records into, and its part.
+#[derive(Clone, Copy)]
+struct TakeLane {
+    part: Id,
+    lane: LaneId,
+}
+
+/// The file of one armed audio lane with an input, and the thread that
+/// writes it.
 pub(super) struct TakeFile {
     pub part: Id,
+    pub lane: LaneId,
     pub file: OwnFile,
     writer: JoinHandle<record::Written>,
 }
@@ -282,8 +294,9 @@ impl Session {
         }
     }
 
-    /// Start capturing every armed part: audio from those with an input,
-    /// notes from the others.
+    /// Start capturing every armed lane: audio from each audio lane with
+    /// an input, notes into the armed MIDI lane of each part. An armed
+    /// audio lane with no input records nothing, and a warning says so.
     pub(super) fn start_take(&mut self) {
         if self.rec.take.is_some() {
             return;
@@ -298,8 +311,19 @@ impl Session {
         let dir = self.media_dir();
         let mut audio = Vec::new();
         let mut captures = Vec::new();
-        for part in self.doc.project.parts.iter().filter(|t| t.armed) {
-            let Some(input) = part.input else {
+        let midi_lanes: HashMap<Id, LaneId> = self
+            .doc
+            .project
+            .parts
+            .iter()
+            .filter_map(|t| t.heard_midi().filter(|l| l.arm.armed).map(|l| (t.id(), l.id)))
+            .collect();
+        let armed_audio = self.doc.project.parts.iter().flat_map(|t| {
+            t.recording_lanes().filter(|l| l.arm.armed && l.records() == Some(Records::Audio)).map(move |l| (t, l))
+        });
+        for (part, lane) in armed_audio {
+            let Some(input) = lane.audio_input() else {
+                self.doc.warnings.push(format!("{} has no input: I picks one", lane.label(part)));
                 continue;
             };
             let (first, channels) = (usize::from(input.first), usize::from(input.count));
@@ -312,7 +336,8 @@ impl Session {
             let started = std::fs::create_dir_all(&dir)
                 .with_context(|| format!("creating {}", dir.display()))
                 .and_then(|()| {
-                    let file = self.files_watch.own.new_wav(&dir, &format!("{}-take{number}", file_safe(&part.name)));
+                    let stem = if lane.name == "Audio" { part.name.clone() } else { lane.label(part).replace('/', "-") };
+                    let file = self.files_watch.own.new_wav(&dir, &format!("{}-take{number}", file_safe(&stem)));
                     // Two seconds of room for the writer to fall behind by.
                     let (tx, rx) = RingBuffer::new(sample_rate as usize * channels * 2);
                     let writer = file.spawn_take(sample_rate, channels as u16, rx, shared.clone())?;
@@ -320,7 +345,7 @@ impl Session {
                 });
             match started {
                 Ok((file, writer, ring)) => {
-                    audio.push(TakeFile { part: part.id(), file, writer });
+                    audio.push(TakeFile { part: part.id(), lane: lane.id, file, writer });
                     captures.push(AudioCapture { first, channels, ring });
                 }
                 Err(err) => self.doc.warnings.push(format!("cannot record {}: {err:#}", part.name)),
@@ -357,6 +382,7 @@ impl Session {
             shared,
             audio,
             midi: midi_rx,
+            midi_lanes,
             held: HashMap::new(),
             notes: BTreeMap::new(),
             controls: BTreeMap::new(),
@@ -467,7 +493,7 @@ impl Session {
 
         self.checkpoint();
         let name = format!("take {}", take.number);
-        for TakeFile { part, file, writer } in std::mem::take(&mut take.audio) {
+        for TakeFile { part, lane, file, writer } in std::mem::take(&mut take.audio) {
             let path = file.path();
             // A writer that stopped on an error has kept what it wrote, as a
             // whole WAV file: that becomes the clip like any other.
@@ -489,7 +515,7 @@ impl Session {
                 continue;
             }
             let laid = Laid { passes: &passes, looped, punched: take.punch.is_some(), behind: take.behind.audio };
-            if let Err(err) = self.add_recorded_audio(part, path, &name, &laid) {
+            if let Err(err) = self.add_recorded_audio(TakeLane { part, lane }, path, &name, &laid) {
                 self.doc.warnings
                     .push(format!("recorded {} but could not add it: {err:#}", path.display()));
             }
@@ -500,7 +526,8 @@ impl Session {
             let parts: BTreeSet<Id> =
                 take.notes.keys().chain(take.controls.keys()).map(|(part, _)| *part).collect();
             for part in parts {
-                if let Err(err) = self.add_recorded_notes(part, &mut take, &name, &passes, looped, late) {
+                let Some(&lane) = take.midi_lanes.get(&part) else { continue };
+                if let Err(err) = self.add_recorded_notes(TakeLane { part, lane }, &mut take, &name, &passes, looped, late) {
                     self.doc.warnings.push(format!("could not add the recorded notes: {err:#}"));
                 }
             }
@@ -527,7 +554,7 @@ impl Session {
         let files: Vec<Value> = take
             .audio
             .iter()
-            .map(|take| json!({ "part": take.part, "file": take.file.path() }))
+            .map(|take| json!({ "part": take.part, "lane": take.lane, "file": take.file.path() }))
             .collect();
         json!({
             "name": format!("take {}", take.number), "start": start,
@@ -554,7 +581,11 @@ impl Session {
             {
                 path = self.media_dir().join(name);
             }
+            let lane = entry["lane"].as_u64().map(LaneId::new).filter(|&lane| {
+                self.doc.project.part(part as Id).is_some_and(|t| t.clip_lane(lane).is_some())
+            });
             let opts = ClipOpts {
+                lane,
                 name: take["name"].as_str().map(String::from),
                 start,
                 file: Some(path),
@@ -569,14 +600,22 @@ impl Session {
         }
     }
 
-    /// Turn a part's recorded file into clips. A take that never went
+    /// Add a recorded clip to `lane` of `part`: the lane that was armed.
+    /// A lane that went while the take recorded leaves the clip to the
+    /// first lane of its kind.
+    fn record_clip(&mut self, TakeLane { part, lane }: TakeLane, opts: ClipOpts) -> Result<Id> {
+        let there = self.doc.project.part(part).is_some_and(|t| t.clip_lane(lane).is_some());
+        self.clip_add(part, ClipOpts { lane: there.then_some(lane), ..opts })
+    }
+
+    /// Turn a lane's recorded file into clips. A take that never went
     /// round the loop is one clip where it began. One that did becomes a
     /// clip over the loop whose takes are the times round, the last of them
     /// the one that plays (`Clip::takes`, see `paw.takes`), and a clip
     /// before the loop for what was played on the way in.
     fn add_recorded_audio(
         &mut self,
-        part: Id,
+        into: TakeLane,
         path: &Path,
         name: &str,
         laid: &Laid<'_>,
@@ -595,7 +634,7 @@ impl Session {
                 source_tempo: Some(self.doc.project.tempo_map().tempo(pass.start)),
                 ..ClipOpts::default()
             };
-            return self.clip_add(part, opts).map(|_| ());
+            return self.record_clip(into, opts).map(|_| ());
         };
         let map = self.doc.project.tempo_map().clone();
         let first = &passes[0];
@@ -628,7 +667,7 @@ impl Session {
                 source_tempo: Some(map.tempo(first.start)),
                 ..ClipOpts::default()
             };
-            self.clip_add(part, opts)?;
+            self.record_clip(into, opts)?;
         } else if !from_start {
             if first.start >= loop_start + length - 1e-6 {
                 // It began after everything else ends: a clip of its own.
@@ -641,7 +680,7 @@ impl Session {
                     source_tempo: Some(map.tempo(first.start)),
                     ..ClipOpts::default()
                 };
-                self.clip_add(part, opts)?;
+                self.record_clip(into, opts)?;
             } else {
                 self.doc.warnings.push(format!(
                     "{name}: the first time round began in the middle of the loop and is left out; its sound is the first {:.1} s of {}",
@@ -681,7 +720,7 @@ impl Session {
             source_tempo: Some(map.tempo(loop_start)),
             ..ClipOpts::default()
         };
-        self.clip_add(part, opts).map(|_| ())
+        self.record_clip(into, opts).map(|_| ())
     }
 
     /// Turn the notes and controller moves recorded for a part into clips,
@@ -689,7 +728,7 @@ impl Session {
     /// every time round the loop that something was played in is a take.
     fn add_recorded_notes(
         &mut self,
-        part: Id,
+        into: TakeLane,
         take: &mut Take,
         name: &str,
         passes: &[Pass],
@@ -698,8 +737,8 @@ impl Session {
     ) -> Result<()> {
         let mut played: Vec<(u32, Vec<Note>, Vec<Control>)> = Vec::new();
         for pass in passes {
-            let notes = take.notes.remove(&(part, pass.index)).unwrap_or_default();
-            let controls = take.controls.remove(&(part, pass.index)).unwrap_or_default();
+            let notes = take.notes.remove(&(into.part, pass.index)).unwrap_or_default();
+            let controls = take.controls.remove(&(into.part, pass.index)).unwrap_or_default();
             if !notes.is_empty() || !controls.is_empty() {
                 played.push((pass.index, notes, controls));
             }
@@ -741,7 +780,7 @@ impl Session {
                 controls,
                 ..ClipOpts::default()
             };
-            return self.clip_add(part, opts).map(|_| ());
+            return self.record_clip(into, opts).map(|_| ());
         };
         // What was played on the way into the loop is a clip before it.
         let start = passes[0].start;
@@ -768,7 +807,7 @@ impl Session {
                     controls: moves,
                     ..ClipOpts::default()
                 };
-                self.clip_add(part, opts)?;
+                self.record_clip(into, opts)?;
             }
         }
         played.retain(|(_, notes, controls)| !notes.is_empty() || !controls.is_empty());
@@ -790,7 +829,7 @@ impl Session {
             takes,
             ..ClipOpts::default()
         };
-        self.clip_add(part, opts).map(|_| ())
+        self.record_clip(into, opts).map(|_| ())
     }
 
     /// Seconds by which what is recorded is behind the song it was played
@@ -894,6 +933,7 @@ mod tests {
             shared: Arc::new(TakeShared::default()),
             audio: Vec::new(),
             midi: midi_rx,
+            midi_lanes: HashMap::new(),
             held: HashMap::new(),
             notes: BTreeMap::new(),
             controls: BTreeMap::new(),

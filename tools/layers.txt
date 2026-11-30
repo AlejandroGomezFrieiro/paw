@@ -123,6 +123,7 @@ paw.freeze_block
 paw.freeze
 paw.bounce
 paw.audio
+paw.lane_arm
 paw.media
 paw.audition
 paw.undofile
