@@ -3,10 +3,10 @@ id: TASK-443
 title: >-
   Takes: lane heads show the take, the take keys join only different takes, and
   the take GIFs are made again
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-30T10:43:00Z'
+updated_date: '2026-11-30T10:51:00Z'
 labels:
   - agent:worker
   - takes
@@ -52,4 +52,6 @@ Follow-ups of the takes keys and screens. The lane head shows the take and the p
 2026-11-30 report: the take row moves to arrange_takes.tl; the head shows the take and the piece count; ] and [ in the arrange view never join pieces of one take (a real-key test documents it; the roll's ]t joins pieces that end up on one take, which keeps the sound with fewer pieces: kept, orchestrator decision); joined_name keeps the user's name over a take name (test fails before the fix); tui-takes and tui-tour GIFs remade. Merges after TASK-451.
 
 2026-11-30: merging with TASK-468; merge checks run.
+
+On main in merge be7cae1058e (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
