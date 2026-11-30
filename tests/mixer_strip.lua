@@ -101,8 +101,8 @@ test("a mixer strip names four devices, the last counting those it has no room f
   eq(paw.ui.views:get("inspector"):selected().id, a:get().devices[4], "in the device panel")
   -- The keyboard's cursor on the sixth device: the fourth row names it.
   paw.ui.focus("mixer")
-  paw.mixer_rows.to(6)
-  eq(paw.mixer_rows.current().index, 6, "the cursor on the sixth device")
+  require("paw.mixer_rows").to(6)
+  eq(require("paw.mixer_rows").current().index, 6, "the cursor on the sixth device")
   local _, _, named = shown(a, 30)
   eq(named:find("+3 more", 1, true), nil, "the fourth row names it instead of counting")
   done()

@@ -31,7 +31,7 @@ A command is a count, an operator, and a motion or a text object, e.g., `3>ic`, 
 | `zs` `zz` `ze` | put the cursor at the left, in the middle, at the right of the timeline | |
 | `zh` `zl` | scroll a bar | |
 
-The motion keys only move, in every view. In **M**, `h` `l` are strips, `j` `k` are the rows of a strip (devices, sends, fader, pan, mute, solo, arm), `gg` `G` are its top and bottom, and `0` `$` are the first and last strip. In **D**, `h` `l` `w` `b` are the nodes of the chain in the order of the signal, `j` `k` are the branches of a split, and `za` `zR` `zM` fold and open splits and racks as Vim folds lines. In **I**, `j` `k` are rows, `w` `b` are devices, and `e` is the last parameter of a device.
+The motion keys only move, in every view. In **M**, `h` `l` are the columns (strips, buses and VCAs), `j` `k` are the rows of a column (devices, sends, fader, pan, and the switches of its kind), `gg` `G` are its top and bottom, and `0` `$` are the first and last column. A folded group is one column. In **D**, `h` `l` `w` `b` are the nodes of the chain in the order of the signal, `j` `k` are the branches of a split, and `za` `zR` `zM` fold and open splits and racks as Vim folds lines. In **I**, `j` `k` are rows, `w` `b` are devices, and `e` is the last parameter of a device.
 
 ## Act (operators and single keys)
 
@@ -64,7 +64,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are strips, `j` `k` 
 | `zn` `znn` | `zn` and a motion: enter what the motion covers as a scope, in this window: `znar` the region, `znag` the group, `znit` the part, `Vjjzn` the selected parts; `znn` the innermost scope at the cursor ([Scopes](narrowing.md)) | |
 | `zw` `zW` | up one level of scope; up to the whole song | |
 | `zf` | `zf` and a motion: fold what the motion covers: `zfar` the region into one column (`Bridge ▸ 8`), `zfag` the group into one row, `Vjjzf` the selected parts into one row (`Fold 1`), a visual block into one frame over its parts and bars (`Piano, Pad 9-24`) ([Folds](narrowing.md#folds)) | |
-| `za` `zc` | close the fold, group or region at the cursor, or open it; close it. `za` on a clip with takes in none of them shows or hides its take lanes, and on a take lane hides them | |
+| `za` `zc` | close the fold, group or region at the cursor, or open it; close it. `za` on a clip with takes in none of them shows or hides its take lanes, and on a take lane hides them. `za` on a part with two or more clip lanes (in no fold) shows or hides its lanes as rows, and on a clip lane row hides them. In the mixer, `za` on the column of a group's bus folds or opens the group | |
 | `zm` `zr` | close one more level of regions, the deepest first; open one level | |
 | `zd` `zE` | delete the fold at the cursor (its parts and clips stay); delete every fold of the window | |
 | `zM` `zR` | close every group, region and fold of the window; open them all | |

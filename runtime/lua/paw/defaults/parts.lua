@@ -408,16 +408,37 @@ local function fold_command(name, fn, verb, desc)
     paw.notify(verb(f) .. " " .. fold_words(f))
   end, { desc = desc })
 end
+--- `za` on a part with two or more clip lanes that is not a group: show
+--- its lanes as rows, or fold them and go back to the part's row. False
+--- when the part has fewer lanes.
+local function toggle_lanes(id)
+  if not id or songmaster.is(id) or paw.groups.is_group(id) then return false end
+  local list = paw.lanes.clip_lanes(id)
+  if #list < 2 then return false end
+  local name = api.part_get(id, "name")
+  if paw.lanes.is_open(id) then
+    paw.lanes.open(id, false)
+    cursor.set_part(id)
+    paw.notify("folded the lanes of " .. name)
+  else
+    paw.lanes.open(id, true)
+    paw.notify(string.format("%d lanes of %s: `j` goes down to one, `za` folds them", #list, name))
+  end
+  return true
+end
+
 command("fold.toggle", function()
   if cursor.take() and paw.takes.fold_at_cursor() then return end
   local id = cursor.part_id()
+  if cursor.source() and toggle_lanes(id) then return end
   if id and not songmaster.is(id) and not paw.groups.is_group(id) and paw.nest.toggle(id) then return end
   if not paw.folds.at() and paw.takes.fold_at_cursor() then return end
+  if not paw.folds.at() and toggle_lanes(id) then return end
   local f, why = paw.folds.toggle()
   if not f then return paw.notify(why, "warn") end
   paw.notify((f.closed and "folded " or "opened ") .. fold_words(f))
 end, {
-  desc = "Fold the fold at the cursor (a group, a fold of parts, a region), or open it; on a take lane, or a clip with takes in no fold, the take lanes; on a return row, its parts",
+  desc = "Fold the fold at the cursor (a group, a fold of parts, a region), or open it; on a take lane, or a clip with takes in no fold, the take lanes; on a return row, its parts; on a part with two or more lanes, its lanes",
 })
 fold_command("fold.close", paw.folds.close, function() return "folded" end, "Fold the fold at the cursor")
 fold_command("fold.open", paw.folds.open, function() return "opened" end, "Open the fold at the cursor")

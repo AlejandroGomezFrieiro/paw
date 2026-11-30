@@ -1,28 +1,28 @@
  Song                   │1       3      ▕5       7       9       11      13      15      17      19
  cur 9.1                │▏Intro                          ▏Verse                          ▏Chorus
- 1 ▾▌ Drums        MSRI │▏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   │▌in ─────────── 0.0 │▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏
+ 1 ▾▌ Drums          MS │▏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   │▌bus ────────── 0.0 │▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏
    │▌   C               │▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏
  2 │▌ Kick         MSRI │▏Kick
    │▌in ─────────── 0.0 │▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄
    │▌   C       → Drums │
  3 ╰▌ Snare        MSRI │▏Snare
     ▌in ─────────── 0.0 │▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄  ▄▄
-    ▌   C       → Drums │
- 4 ▾▌ Keys         MSRI │▏━━╭─ ⧉ Bridge ───────────────────────────────────────────────────────────╮
-   │▌in ─────────── 0.0 │▏  │   9.1.00 to 17.1.00, 32 beats                                        │
-   │▌   C               │▏  │   subproject Bridge · 4/4 of the song · 8 bars · follows the tempo · │
- 5 │▌ Piano        MSRI │▏Pi│   live                                                               │
-   │▌in ─────────── 0.0 │▄▄ │   2 parts: Part 1, Organ                                             │
-   │▌   C        → Keys │   │   plays in 2 places: @9 (here), @25                                  │
- 6 ╰▌ Pad          MSRI │▏Pa│   znn enters it · <Space>zp makes its parts the song's               │
-    ▌in ─────────── 0.0 │▄▄ │                                                                      │
-    ▌   C        → Keys │   │ Part  Bridge                                                         │
- 7  ▌ Bass         MSRI │▏Ba│   volume +0.0 dB, pan +0.00                                          │
-    ▌in ─────────── 0.0 │▄▄ │   output  Master                                                     │
+    ▌   C       → Drums │   ╭─ ⧉ Bridge ───────────────────────────────────────────────────────────╮
+ 4 ▾▌ Keys           MS │▏━━│   9.1.00 to 17.1.00, 32 beats                                        │
+   │▌bus ────────── 0.0 │▏  │   subproject Bridge · 4/4 of the song · 8 bars · follows the tempo · │
+   │▌   C               │▏  │   live                                                               │
+ 5 │▌ Piano        MSRI │▏Pi│   2 parts: Part 1, Organ                                             │
+   │▌in ─────────── 0.0 │▄▄ │   plays in 2 places: @9 (here), @25                                  │
+   │▌   C        → Keys │   │   znn enters it · <Space>zp makes its parts the song's               │
+ 6 ╰▌ Pad          MSRI │▏Pa│                                                                      │
+    ▌in ─────────── 0.0 │▄▄ │ Part  Bridge                                                         │
+    ▌   C        → Keys │   │   strip   +0.0 dB, pan C                                             │
+ 7  ▌ Bass         MSRI │▏Ba│   feeds   Master                                                     │
+    ▌in ─────────── 0.0 │▄▄ │   lanes   Subprojects                                                │
     ▌   C               │   ╰──────────────────────────────────────────────────────────────────────╯
- 8 ▸█ ⧉ Bridge ×2  MSRI │▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ╭⧉ Bridge ×2 ──────────────────╮▏   ▏   ▏
-    █in ─────────── 0.0 │▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   │                              │▏   ▏   ▏
+ 8 ▸█ ⧉ Bridge ×2    MS │▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ╭⧉ Bridge ×2 ──────────────────╮▏   ▏   ▏
+    █ ───────────── 0.0 │▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   │                              │▏   ▏   ▏
     █   C               │▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   │                              │▏   ▏   ▏
     ▌ Master            │
     ▌   ▀▀▀▀▀▀▀▀▀▀▀ 0.0 │

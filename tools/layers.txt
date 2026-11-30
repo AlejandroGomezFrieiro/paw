@@ -155,6 +155,7 @@ paw.extmarks
 paw.ruler
 paw.ruler_builtin
 paw.partcolumn
+paw.head_kind
 
 [input]
 # Keys, commands, the command line, the quickfix list, completion, help,
