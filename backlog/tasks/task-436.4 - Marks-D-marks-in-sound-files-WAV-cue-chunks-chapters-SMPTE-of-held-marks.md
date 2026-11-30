@@ -4,12 +4,12 @@ title: 'Marks D: marks in sound files (WAV cue chunks, chapters, SMPTE of held m
 status: To Do
 assignee: []
 created_date: '2026-11-29T15:32:00Z'
-updated_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-11-30T09:46:00Z'
 labels:
   - agent:builder
   - marks
   - media
-milestone: m-10
+milestone: m-18
 dependencies:
   - TASK-436.2
 parent_task_id: TASK-436
@@ -42,3 +42,9 @@ Bundle of TASK-436. Design: backlog/docs/designs/marks.md, part "6.4 Ticket D". 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
+<!-- SECTION:NOTES:END -->
