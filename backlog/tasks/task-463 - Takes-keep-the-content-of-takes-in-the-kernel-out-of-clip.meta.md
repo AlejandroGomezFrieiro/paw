@@ -4,7 +4,7 @@ title: 'Takes: keep the content of takes in the kernel, out of clip.meta'
 status: In Progress
 assignee: []
 created_date: '2026-11-30T00:42:00Z'
-updated_date: '2026-11-30T06:48:00Z'
+updated_date: '2026-11-30T06:52:00Z'
 labels:
   - perf
   - agent:builder
@@ -39,4 +39,6 @@ Takes of a MIDI clip keep their notes in clip.meta (TASK-314, ADR 0063 notes). E
 2026-11-30: TASK-463 and TASK-442 are one piece of work (takes in the kernel's lane model). One builder builds both on branch task-463-takes-in-the-kernel.
 
 2026-11-30 report: takes kept in the kernel (Clip.takes, ten clip_take* API functions, lazy reads; a take step is one edit); MIDI takes save as take files beside the clip; old meta takes convert at load; nest and custom kinds get takes. Dev bench: roll ]t+[t 656 to 27 ms, arrange 580 to 7 ms, comp+undo 592 to 66 ms. Takes stay on the clip, not ClipLane.takes (ADR 0078 proposed argues it). An opus review runs.
+
+2026-11-30 review: send back, three data-safety findings: a subproject held only by a take goes to unused at save (and a cycle through a take passes the check); a refused clip_takes_set changes the clip before it refuses; a missing take file stops the open of the whole project. Soft: cues and part import convert old takes, a kind check, a problems line in place of a refusal, lazy snapshot, a 40 000-note bench row. ADR 0078 accepted in principle (takes on the clip). The same builder fixes.
 <!-- SECTION:NOTES:END -->
