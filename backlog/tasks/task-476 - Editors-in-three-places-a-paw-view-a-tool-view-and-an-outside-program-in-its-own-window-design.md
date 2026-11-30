@@ -3,10 +3,10 @@ id: TASK-476
 title: >-
   Editors in three places: a paw view, a tool view, and an outside program in
   its own window (design)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T13:10:00Z'
-updated_date: '2026-11-30T13:24:00Z'
+updated_date: '2026-11-30T13:30:00Z'
 labels:
   - agent:builder
   - design
@@ -40,4 +40,6 @@ Owner, 2026-11-30: some subjects open in other editing tools, either in the term
 2026-11-30 (owner agreed): this ticket is the design only (the placement field of paw.editor.define, the exchange, the session, trust, a proposed ADR), in m-10 so that B7 builds the field before the API lock. The build of the two new placements is in m-18.
 
 2026-11-30: a builder writes the design on branch task-476-editors-three-places.
+
+On main in merge 7b7af14942da (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
