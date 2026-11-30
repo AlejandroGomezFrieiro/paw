@@ -6,19 +6,17 @@ local T = ...
 local test, eq = T.test, T.eq
 local api = paw.api
 
-local MASTER = 7
-
 local function song()
   T.start()
   api.part_add({ name = "Bass" })
   api.part_add({ name = "Lead" })
-  T.move_master(MASTER)
+  return T.move_master()
 end
 
 local function last_part() return api.part_list()[2] end
 
 test("paw.master is the master part of the project, whatever its id", function()
-  song()
+  local MASTER = song()
   eq(paw.master.id, MASTER, "its id")
   eq(paw.master.name, "Master", "its name")
   paw.master.volume = -3
@@ -28,7 +26,7 @@ test("paw.master is the master part of the project, whatever its id", function()
 end)
 
 test("the cursor reaches the master with j from the last part, and leaves it with k", function()
-  song()
+  local MASTER = song()
   paw.cursor.set_part(last_part())
   T.keys("j")
   eq(paw.cursor.part_id(), MASTER, "on the master")
@@ -40,7 +38,7 @@ test("the cursor reaches the master with j from the last part, and leaves it wit
 end)
 
 test("the arrange view draws the master that the cursor is on", function()
-  song()
+  local MASTER = song()
   paw.cursor.set_part(MASTER)
   paw.ui.focus("arrange")
   T.settle()
@@ -48,7 +46,7 @@ test("the arrange view draws the master that the cursor is on", function()
 end)
 
 test("the mixer draws the master strip that the cursor is on", function()
-  song()
+  local MASTER = song()
   paw.ui.show("mixer")
   T.after(function() paw.ui.hide("mixer") end)
   paw.cursor.set_part(MASTER)
@@ -59,7 +57,7 @@ test("the mixer draws the master strip that the cursor is on", function()
 end)
 
 test("the routing of a part lists the master first, by its id", function()
-  song()
+  local MASTER = song()
   local routing = paw.frontend.routing(last_part())
   eq(routing.targets[1].id, MASTER, "the first target")
   eq(routing.output_id, MASTER, "a part with no output plays into the master")
@@ -68,28 +66,29 @@ test("the routing of a part lists the master first, by its id", function()
 end)
 
 test("the master part cannot be frozen, whatever its id", function()
-  song()
+  local MASTER = song()
   T.fails(function() paw.freeze.freeze(MASTER) end, "the master part cannot be frozen", "the master")
 end)
 
-local function states(id)
+local function states(moved)
   T.start()
   local bass = api.part_add({ name = "Bass" })
   api.part_add({ name = "Lead" })
   api.clip_add(bass, { name = "riff", start = 0, length = 4, notes = {} })
-  if id ~= 0 then T.move_master(id) end
+  local id = moved and T.move_master() or 0
   paw.master.volume = -3
   paw.ui.show("mixer")
   paw.cursor.set_part(api.part_list()[1])
   paw.ui.focus("arrange")
   T.settle()
+  return id
 end
 
 test("the arrange view, the mixer and the frontend state are the same for a master of any id", function()
   T.after(function() paw.ui.hide("mixer") end)
   local seen = {}
-  for _, id in ipairs({ 0, MASTER }) do
-    states(id)
+  for _, moved in ipairs({ false, true }) do
+    local id = states(moved)
     local state = paw.frontend.state(-1)
     local last = state.parts[#state.parts]
     eq(last.master, true, "the last part of the state is the master, id " .. id)
@@ -102,7 +101,7 @@ end)
 
 test("the grid of the arrange view and of the mixer reaches the master past the last part", function()
   for _, view in ipairs({ "arrange", "mixer" }) do
-    song()
+    local MASTER = song()
     paw.ui.show("mixer")
     T.after(function() paw.ui.hide("mixer") end)
     local grid = paw.ui.views:get(view).grid
@@ -114,10 +113,11 @@ test("the grid of the arrange view and of the mixer reaches the master past the 
 end)
 
 test("the geometry of the arrange view gives the master its id", function()
-  song()
+  local MASTER = song()
   paw.cursor.set_part(MASTER)
   paw.ui.focus("arrange")
   T.settle()
+  T.screen()
   eq(paw.ui.views:get("arrange").geometry.layout.master.id, MASTER, "the master row")
 end)
 
@@ -143,7 +143,7 @@ test("an export plan names the master that hears each file alone", function()
 end)
 
 test("step input on the master asks for no part", function()
-  song()
+  local MASTER = song()
   paw.cursor.set_part(MASTER)
   local step = require("paw.step")
   local asked = "not asked"
@@ -158,7 +158,7 @@ test("step input on the master asks for no part", function()
 end)
 
 test("the diagnostic of a mix finding with no part is on the master, whatever its id", function()
-  song()
+  local MASTER = song()
   paw.ext.load("extensions/mixdiag")
   local lens = require("mixdiag.lens")
   local d = lens.diagnostic({ severity = "warn", rule = "true_peak", message = "hot", lower = 1 })
