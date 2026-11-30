@@ -610,6 +610,13 @@ function paw.Clip:exists() end
 --- Everything about the clip as plain data (`paw.api.clip_get`).
 function paw.Clip:get() end
 
+--- A handle on the same clip, at the same pitches, that reads the notes
+--- and moves as this one does and refuses each change of them with
+--- `reason`. The piano roll holds a clip that plays a derived take through
+--- one: such a take is kept, not edited.
+---@param reason any
+function paw.Clip:locked(reason) end
+
 --- The note at a place in the notes of the clip (from 1), at the pitch
 --- that the handle gives (`Clip:shifted`). Nothing when there is no such
 --- note, or when the shift takes it below 0 or above 127.
@@ -3107,6 +3114,16 @@ function paw.draw.wave_reach(a) end
 ---@param rows any
 ---@param halves any
 function paw.draw.waveform(peaks, rows, halves) end
+
+--- Where each move of `moves` goes when its notes are cut into pieces, in
+--- beats of the notes: the start of the note that owns it when the notes
+--- stay `whole` past a cut (the kernel's rule, `paw.api.control_owners`),
+--- so a note that plays across the edge of a comp keeps its own bend and
+--- pressure; else, and for a move of the channel, its own start.
+---@param notes any
+---@param moves any
+---@param whole any
+function paw.edit.move_places(notes, moves, whole) end
 
 --- Add `lane` at the end of the set, or find it there. Gives its place
 --- and whether it was new.
@@ -8665,6 +8682,10 @@ function paw.roll_clips.activate(id) end
 --- The id of the active clip, or nil with no clip open.
 function paw.roll_clips.active() end
 
+--- Edit the clips `ids` with the active one too, and say nothing.
+---@param ids any
+function paw.roll_clips.add(ids) end
+
 --- The context notes, in the beats of the roll. These are the notes of the
 --- other clips of the active clip's part, and of the clips of the shown
 --- parts (not the editable clips), that sound in the range of the editable
@@ -8687,6 +8708,11 @@ function paw.roll_clips.cycle(n) end
 --- True if a clip is one of the editable clips.
 ---@param id any
 function paw.roll_clips.editable(id) end
+
+--- The portions of `portions` that the roll edits: not those that play a
+--- derived take.
+---@param portions any
+function paw.roll_clips.editable_portions(portions) end
 
 --- The ids of the editable clips, the active one first, then the others in
 --- the order they were added. In a narrowed window, only the clips that its
@@ -10223,6 +10249,13 @@ function paw.takes.peaks(clip, index, n, from, to) end
 ---@param shift any
 function paw.takes.piece(c, from, to, shift) end
 
+--- The recipe of take `index` of a clip (by default the take that plays):
+--- how a producer made it. Nil for a source take, and for a clip that has
+--- no other takes.
+---@param clip any
+---@param index any
+function paw.takes.recipe(clip, index) end
+
 --- Make a new audio recording, clip `id`, the newest take of the audio
 --- clips under it on its part, instead of a clip on top of them. paw cuts
 --- those clips where the recording starts and ends. Each piece gets all the
@@ -10238,6 +10271,12 @@ function paw.takes.record_over(id) end
 ---@param id any
 ---@param index any
 function paw.takes.remove(id, index) end
+
+--- Make a source take of the derived take that a clip plays: a copy of it
+--- with no recipe, which plays and can be edited. The derived take stays.
+--- One undo step. Returns the number of the new take.
+---@param id any
+function paw.takes.render(id) end
 
 --- Play take `index` of a clip. One undo step. Returns the take's name.
 ---@param id any
@@ -10255,6 +10294,11 @@ function paw.takes.shift(id, by) end
 ---@param part any
 ---@param on any
 function paw.takes.show_lanes(part, on) end
+
+--- True if the source of a recipe changed since the producer read it, or
+--- is not there.
+---@param recipe any
+function paw.takes.stale(recipe) end
 
 --- Make clip `c` a comp of its own if it is a piece of none, so that the
 --- pieces that a cut makes of it are one comp (`comp`, the id of the clip).
@@ -11997,6 +12041,14 @@ function paw.api.clip_warp_remove(id, index) end
 --- The schedule clock of the process: "manual" when it moves only
 --- when a script waits (`paw --clock manual`, the tests), else "wall".
 function paw.api.clock() end
+
+--- The note that owns each move of a list of notes and moves that no
+--- clip holds (a take that does not play), by the rule of
+--- `clip_control_owners`: the place of the note in `notes`, from 1, for
+--- each move in the order of `controls`; 0 for a move of no note.
+---@param notes any
+---@param controls any
+function paw.api.control_owners(notes, controls) end
 
 --- The CRC-32 of bytes, as zip and gzip use it.
 ---@param data any

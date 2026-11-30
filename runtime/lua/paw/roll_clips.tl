@@ -38,6 +38,17 @@ local type UiModule = require("paw.ui")
 
 local EPS = 1e-9
 
+--- What this module reads of `clip.meta.takes` (paw/takes.tl, a module
+--- above this one): which take plays, and whether a producer made it.
+local record TakeEntry
+  name: string
+  recipe: {string: integer | string}
+end
+local record Takes
+  active: integer
+  list: {TakeEntry}
+end
+
 -- Which parts' notes the roll shows behind its own: "all" pitched parts,
 -- those of the active clip's "group", "none", or a list of part ids. Drum
 -- parts (those with a drum map) are left out of "all" and "group".
@@ -72,6 +83,10 @@ local interface Portion
   length: number
   part: integer
   name: string
+  --- Why the roll shows the clip and does not edit it: it plays a derived
+  --- take, which is kept and not edited. Nil for a clip that the roll edits.
+  --- `clip` then refuses each change with this text (`Clip:locked`).
+  locked: string
 end
 
 --- A note of an editable clip in the roll's beats: the note, its clip's id
@@ -275,6 +290,20 @@ function M.offset(id: integer): number
   return (a and c) and c.start - a.start or 0
 end
 
+--- Why the roll does not edit clip `c`, or nil: the take that it plays
+--- was made by a producer (its entry in `meta.takes` has a `recipe`).
+local function derived_reason(c: types.Clip): string
+  local takes = type(c.meta) == "table" and c.meta.takes as Takes
+  local entry = type(takes) == "table" and type(takes.list) == "table" and takes.list[takes.active]
+  if not (entry and entry.recipe) then
+    return nil
+  end
+  return string.format(
+    "%s is a derived take: it is kept, not edited. :lane.render makes a source take of it",
+    entry.name or ("take " .. tostring(takes.active))
+  )
+end
+
 --- The editable clips, the active one first: `{ id, clip, offset, start,
 --- length, part, name }` each, `clip` a handle (`paw.clip`) whose pitches
 --- are those that the clip plays (`Clip:shifted`).
@@ -286,17 +315,43 @@ function M.portions(): {Portion}
   local out: {Portion} = {}
   for _, id in ipairs(M.ids()) do
     local c = midi(id)
+    local locked = derived_reason(c)
+    local handle = paw.clip(id):shifted(modifiers.shift(c.modifiers))
     out[#out + 1] = {
       id = id,
-      clip = paw.clip(id):shifted(modifiers.shift(c.modifiers)),
+      clip = locked and handle:locked(locked) or handle,
       offset = c.start - a.start,
       start = c.start,
       length = c.length,
       part = c.part,
       name = c.name,
+      locked = locked,
     }
   end
   return out
+end
+
+--- The portions of `portions` that the roll edits: not those that play a
+--- derived take.
+function M.editable_portions(portions: {Portion}): {Portion}
+  local out: {Portion} = {}
+  for _, portion in ipairs(portions) do
+    if not portion.locked then
+      out[#out + 1] = portion
+    end
+  end
+  return out
+end
+
+--- Edit the clips `ids` with the active one too, and say nothing.
+function M.add(ids: {integer})
+  local list = others()
+  for _, id in ipairs(ids) do
+    if midi(id) and not M.editable(id) then
+      list[#list + 1] = id
+    end
+  end
+  changed()
 end
 
 --- The stretch of the roll the editable clips cover: from, to. In a scope

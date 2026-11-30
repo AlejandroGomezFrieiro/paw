@@ -76,6 +76,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   ```
 - `paw.Clip:exists()`: True if the clip is still in the project.
 - `paw.Clip:get()`: Everything about the clip as plain data (`paw.api.clip_get`).
+- `paw.Clip:locked(reason)`: A handle on the same clip, at the same pitches, that reads the notes and moves as this one does and refuses each change of them with `reason`. The piano roll holds a clip that plays a derived take through one: such a take is kept, not edited.
 - `paw.Clip:note(place)`: The note at a place in the notes of the clip (from 1), at the pitch that the handle gives (`Clip:shifted`). Nothing when there is no such note, or when the shift takes it below 0 or above 127.
 - `paw.Clip:note_at(pitch, beat)`: The note on a pitch that sounds at a beat of the clip, and its place in the notes of the clip. Nothing when there is no such note.
 - `paw.Clip:notes(range)`: The notes of a MIDI clip: a list of { pitch, start, length, velocity }. `start` is in beats from the start of the clip. A note can have `meta`, a table of extension data such as a lyric. A note can also have `attr`, the MIDI 2.0 attribute of its note-on (`{ type, data }`, see `paw.attr`).
@@ -718,6 +719,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.draw.vmeter(buf, x, y, height, peak, hold)`: A level meter `height` cells tall, lit from the bottom, with the peak held (`hold`, linear) marked by a line over its cell.
 - `paw.draw.wave_reach(a)`: How far a sample of size `a` (0 to 1) goes up a waveform, 0 to 1. With `paw.opt.wave_scale` "linear", the size does not change, and a kick shows over a hat. With `"db"`, the scale is in decibels from -48, and quiet sounds show.
 - `paw.draw.waveform(peaks, rows, halves)`: Peaks (`{ min, max }` pairs from -1 to 1, one for each column) as a waveform of `rows` text rows. Each column goes from its lowest to its highest sample around the middle of the rows, in eighths of a row. Returns the rows as text. It also returns, for each row, its runs `{ column, text, mark }` of cells with the same mark. The column counts from 0. The text of a run has the style of the mark, `nil` for none. "flip" is for cells whose upper part is the wave. Such a cell is an eighth block in reverse video, because blocks only grow from the bottom. "clip" is for a column that reaches full scale, and `clipflip` for both. With `halves`, `peaks` has two pairs for each column, its left and right half. A column whose sound starts in its right half, or ends in its left half, draws only that half where the wave covers three eighths of a row or more (not in ASCII), so that a sound starts and ends to the half cell.
+
+## Module paw.edit
+
+- `paw.edit.move_places(notes, moves, whole)`: Where each move of `moves` goes when its notes are cut into pieces, in beats of the notes: the start of the note that owns it when the notes stay `whole` past a cut (the kernel's rule, `paw.api.control_owners`), so a note that plays across the edge of a comp keeps its own bend and pressure; else, and for a move of the channel, its own start.
 
 ## Module paw.editor.lanes
 
@@ -2135,10 +2140,12 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.roll_clips.activate(id)`: Make a clip the active clip. A clip that is not editable yet takes the place of the old active clip in the set. The cursor stays at its position in the song.
 - `paw.roll_clips.active()`: The id of the active clip, or nil with no clip open.
+- `paw.roll_clips.add(ids)`: Edit the clips `ids` with the active one too, and say nothing.
 - `paw.roll_clips.context()`: The context notes, in the beats of the roll. These are the notes of the other clips of the active clip's part, and of the clips of the shown parts (not the editable clips), that sound in the range of the editable clips. Each is `{ pitch, start, length, velocity, clip, part, color }`, at most `paw.opt.roll_context_max` of them. paw finds them again only when those clips, the shown parts, the edited clips or their span change: an edit of the notes of an edited clip keeps them.
 - `paw.roll_clips.context_at(pitch, beat)`: The context note on `pitch` that sounds at roll beat `beat`, if any.
 - `paw.roll_clips.cycle(n)`: Make the clip `n` places after the active one (before it, with a negative `n`) active, the editable clips taken in the order they start.
 - `paw.roll_clips.editable(id)`: True if a clip is one of the editable clips.
+- `paw.roll_clips.editable_portions(portions)`: The portions of `portions` that the roll edits: not those that play a derived take.
 - `paw.roll_clips.ids()`: The ids of the editable clips, the active one first, then the others in the order they were added. In a narrowed window, only the clips that its scope shows (the active one always).
 - `paw.roll_clips.note_at(pitch, beat, portions)`: The note of an editable clip on `pitch` that sounds at roll beat `beat`, the active clip first. Returns the note (in the beats of the roll), its place and its part.
 - `paw.roll_clips.notes(range, portions)`: The notes of the editable clips in the roll's beats, in the order they start (lower pitches first in a chord), each with `clip` (its clip's id), `place` (its place among that clip's notes, for `edit_notes`) and `offset`. With one clip they are that clip's notes in its own order. `range` is as for `Clip:notes`, its beats the roll's.
@@ -2477,11 +2484,14 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.takes.of(clip)`: The takes of a clip: { active, list = { { name }, ... } }, or nil for a clip that has only what it plays.
 - `paw.takes.peaks(clip, index, n, from, to)`: The waveform of take `index` of an audio clip, as `n` `{ min, max, rms }` across the beats `from` to `to` of the clip (all of it when not given), as `paw.api.clip_peaks` gives the clip's. The take that plays is the clip's own waveform, stretched. Another take is its file, stretched in time as the clip stretches it, and repeated as a looped clip repeats. A point is the sound that starts in its stretch of beats, and silence outside the clip. Nothing for a missing file.
 - `paw.takes.piece(c, from, to, shift)`: The takes of a piece of a clip, from beat `from` to `to` of the timeline: what a cut gives to each side. Sound keeps its entries as they are (the offset of the piece tells where it is in them). Notes are those of the range, counted from the start of the piece, each whole: the pieces of the comp decide where a note stops. Nil for a clip without takes. All notes of a looped clip go with each piece, moved by `shift` as the notes of the piece are (see `paw.stretch.moved`).
+- `paw.takes.recipe(clip, index)`: The recipe of take `index` of a clip (by default the take that plays): how a producer made it. Nil for a source take, and for a clip that has no other takes.
 - `paw.takes.record_over(id)`: Make a new audio recording, clip `id`, the newest take of the audio clips under it on its part, instead of a clip on top of them. paw cuts those clips where the recording starts and ends. Each piece gets all the takes of the recording, lined up, and plays the take that the recording plays. What the piece played before stays as a take. The part of the recording where no clip was stays a clip. Returns the number of clips that got takes.
 - `paw.takes.remove(id, index)`: Discard a take: by default the take that plays. Then the take before it plays. With one take left, the clip becomes a clip without takes again.
+- `paw.takes.render(id)`: Make a source take of the derived take that a clip plays: a copy of it with no recipe, which plays and can be edited. The derived take stays. One undo step. Returns the number of the new take.
 - `paw.takes.select(id, index)`: Play take `index` of a clip. One undo step. Returns the take's name.
 - `paw.takes.shift(id, by)`: Move the notes of a clip's other takes by `by` beats, as its own are moved when its start is trimmed or its content slipped.
 - `paw.takes.show_lanes(part, on)`: Show a part's take lanes, or hide them (`on` false). When they hide, a cursor on one of them moves to the row of the part.
+- `paw.takes.stale(recipe)`: True if the source of a recipe changed since the producer read it, or is not there.
 - `paw.takes.start_comp(c)`: Make clip `c` a comp of its own if it is a piece of none, so that the pieces that a cut makes of it are one comp (`comp`, the id of the clip). A note that crosses an edge between pieces of one comp that touch plays whole (`paw.notes.as_played`).
 - `paw.takes.step(id, by)`: Step through a clip's takes, round and round.
 - `paw.takes.toggle_lanes(part)`: Show the take lanes of a part, or hide them. Returns true if they show.
@@ -2889,6 +2899,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_warp_move(id, index, beat)`
 - `paw.api.clip_warp_remove(id, index)`
 - `paw.api.clock()`: The schedule clock of the process: "manual" when it moves only when a script waits (`paw --clock manual`, the tests), else "wall".
+- `paw.api.control_owners(notes, controls)`: The note that owns each move of a list of notes and moves that no clip holds (a take that does not play), by the rule of `clip_control_owners`: the place of the note in `notes`, from 1, for each move in the order of `controls`; 0 for a move of no note.
 - `paw.api.crc32(data)`: The CRC-32 of bytes, as zip and gzip use it.
 - `paw.api.cue(list)`: `{ { part =, clip = id }, { part =, stop = true }, { part =, timeline = true }, ... }`, each with `quantize` (`bar` when not given: off 1/16 1/8 1/4 beat bar 2bars 4bars), `legato` and `from`: all on their boundary, timed together by the engine.
 - `paw.api.cue_list(part)`: --- cues (session/cues.rs) --- A clip goes off the timeline with `clip_add(part, { cue = true, ... })`: it starts at 0, loops over its length, and plays only when cued. You edit it as a usual clip; `clip_set(id, "part", other)` moves it.

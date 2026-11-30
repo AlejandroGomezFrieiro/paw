@@ -82,6 +82,13 @@ impl<'a> Source<'a> {
         self.runs.iter().flat_map(|r| r.iter())
     }
 
+    /// Where the moves of `control` stop: a note's own move plays as far
+    /// as the notes reach, so a note that plays across the edge of a comp
+    /// keeps its own bend there; a move of the channel stops at the end.
+    fn end_of(&self, control: &Control) -> f64 {
+        if control.key.is_some() { self.reach } else { self.length }
+    }
+
     /// Its notes and controller moves as engine events, sorted, from
     /// `origin` (0 for a piece, which plays them from its clip's start). A
     /// looped clip plays what lies in its repeated stretch over and over,
@@ -92,7 +99,7 @@ impl<'a> Source<'a> {
         let mut set = ClipSet::default();
         let length = self.length;
         let Some((from, beats)) = self.repeat else {
-            for control in self.controls.iter().filter(|c| c.start >= 0.0 && c.start < length) {
+            for control in self.controls.iter().filter(|c| c.start >= 0.0 && c.start < self.end_of(c)) {
                 set.push_event(origin + control.start, control.event(0));
             }
             for note in self.notes().filter(|n| n.start >= 0.0 && n.start < length) {

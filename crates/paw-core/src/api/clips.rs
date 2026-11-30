@@ -10,7 +10,7 @@ use std::rc::Rc;
 use mlua::{Lua, LuaSerdeExt, Table, Value as LuaValue};
 
 use crate::model::{ClipContent, Control, Id, Note, NoteAttr, Velocity};
-use crate::session::controls::ControlRange;
+use crate::session::controls::{ControlRange, owner_places};
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
 
 use super::{LuaResult, Shared, from_lua, kind_data, options, patch, to_lua};
@@ -532,6 +532,18 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @return {integer}
         fn clip_control_owners(lua, sh, id => Id) {
             to_lua(lua, &sh.session.borrow().doc.clip_control_owners(id).lua()?)
+        }
+        // The note that owns each move of a list of notes and moves that no
+        // clip holds (a take that does not play), by the rule of
+        // `clip_control_owners`: the place of the note in `notes`, from 1, for
+        // each move in the order of `controls`; 0 for a move of no note.
+        // @param notes {types.Note}
+        // @param controls {types.Control}
+        // @return {integer}
+        fn control_owners(lua, _sh, (notes, controls) => (LuaValue, LuaValue)) {
+            let notes = notes_from_lua(lua, notes)?;
+            let controls: Vec<Control> = from_lua(lua, controls)?;
+            to_lua(lua, &owner_places(notes, &controls))
         }
         // Put `controls` in place of the moves of a MIDI clip in `range`
         // (as `clip_controls` takes it), as one edit. Each move is in the range.

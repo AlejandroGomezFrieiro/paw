@@ -139,4 +139,27 @@ measure("a bend on each note: ] then [ on a note (its velocity)", { "]", "[" }, 
 local pitch = paw.editor.lanes.add(lanes, { kind = "pitch" })
 measure("note lane: w in the pitch bend lane", { "w" }, 15, in_lane(pitch))
 measure("note lane: w, + then - on a move of the note", { "w", "+", "-" }, 75, in_lane(pitch))
+
+--- Four takes of the clip, with no moves: `]t` then `[t` change the take
+--- that plays, and `\c` then `u` comp the bar at the cursor from the take
+--- of the ghosts and undo it.
+paw.editor.lanes.remove(lanes, pitch)
+clip:set_controls({})
+for k = 2, 4 do
+  paw.takes.new(clip.id)
+  for i, n in ipairs(notes) do
+    n.pitch = 60 + scale[(i + k - 1) % #scale + 1]
+  end
+  clip:set_notes(notes)
+end
+paw.flush()
+api.undo_checkpoint()
+roll:edit(clip)
+local function with_ghosts()
+  roll:edit(clip)
+  roll:set(60, middle)
+  roll.ghost_take = 2
+end
+measure("4 takes: ]t then [t", { "]t", "[t" }, 60, with_ghosts)
+measure("4 takes: \\c (the bar at the cursor) then u", { "\\c", "u" }, 120, with_ghosts)
 os.exit(0)

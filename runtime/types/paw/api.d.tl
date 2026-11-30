@@ -97,6 +97,7 @@ local record api
    clip_warp_move: function(id: integer, index: integer, beat: number): integer
    clip_warp_remove: function(id: integer, index: integer)
    clock: function(): string
+   control_owners: function(notes: {types.Note}, controls: {types.Control}): {integer}
    crc32: function(data: string): integer
    cue: function(list: {types.Cue})
    cue_list: function(part: integer): {types.Clip}

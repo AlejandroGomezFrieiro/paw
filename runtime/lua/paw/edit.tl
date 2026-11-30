@@ -134,6 +134,7 @@ local record M
   type Target = Target
   arrange: A
   roll: R
+  move_places: function(notes: {types.Note}, moves: {types.Control}, whole: boolean): {number}
 end
 M.arrange, M.roll = A, R
 
@@ -153,6 +154,21 @@ end
 -- A copy of a record with some of its fields changed.
 local function with<T>(t: T, changes: {string: Value}): T
   return util.merge(t as {string: Value}, changes) as T
+end
+
+--- Where each move of `moves` goes when its notes are cut into pieces, in
+--- beats of the notes: the start of the note that owns it when the notes
+--- stay `whole` past a cut (the kernel's rule, `paw.api.control_owners`),
+--- so a note that plays across the edge of a comp keeps its own bend and
+--- pressure; else, and for a move of the channel, its own start.
+function M.move_places(notes: {types.Note}, moves: {types.Control}, whole: boolean): {number}
+  local owner: {integer} = whole and #moves > 0 and api.control_owners(notes, moves) or {}
+  local out: {number} = {}
+  for i, move in ipairs(moves) do
+    local note = notes[owner[i] or 0]
+    out[i] = note and note.start or move.start
+  end
+  return out
 end
 
 --- The part of a clip between two beats as a snapshot, or nil if there is none.
@@ -200,6 +216,7 @@ local function piece(c: types.Clip, notes: {types.Note}, from: number, to: numbe
     snap.nest, snap.play = c.nest, c.play
     snap.offset = (c.offset or 0) + (a - c.start)
   elseif c.kind == "midi" then
+    local whole = takes ~= nil or c.comp ~= nil
     snap.notes = {}
     for _, n in ipairs(notes) do
       local start = c.start + n.start
@@ -208,17 +225,17 @@ local function piece(c: types.Clip, notes: {types.Note}, from: number, to: numbe
           n,
           {
             start = (start - a) as Value,
-            length = ((takes ~= nil or c.comp ~= nil) and n.length or math.min(n.length, b - start)) as Value,
+            length = (whole and n.length or math.min(n.length, b - start)) as Value,
           }
         )
       end
     end
-    -- Controller moves go with the stretch they happen in.
-    for _, move in ipairs(c.control_count > 0 and api.clip_controls(c.id) or {}) do
-      local start = c.start + move.start
+    local moves = c.control_count > 0 and api.clip_controls(c.id) or {}
+    for i, at in ipairs(M.move_places(notes, moves, whole)) do
+      local start = c.start + at
       if start >= a - EPS and start < b - EPS then
         snap.controls = snap.controls or {}
-        snap.controls[#snap.controls + 1] = with(move, {start = (start - a) as Value})
+        snap.controls[#snap.controls + 1] = with(moves[i], {start = (c.start + moves[i].start - a) as Value})
       end
     end
   else
