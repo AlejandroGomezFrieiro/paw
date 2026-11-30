@@ -60,11 +60,8 @@ local function clip_of(clip)
   return clip
 end
 
---- The cell a beat falls in.
-function E.cell(beat, step) return math.floor(beat / step + EPS) end
-
---- The hit of a pitch in the step that starts at `beat`: the note and its
---- place among the clip's notes.
+--- The hit of a pitch in the cell from `beat`, `step` beats long: the note
+--- and its place among the clip's notes.
 function E.hit(clip, pitch, beat, step)
   clip = clip_of(clip)
   local found, at = clip:notes({ from = beat - EPS, to = beat + step - EPS, low = pitch, high = pitch })
@@ -179,10 +176,10 @@ end
 
 --- Put a register's hits in a clip at a beat, with the first row of a block
 --- at `row`. A stretch of time keeps its pitches; a piano roll's notes paste
---- the same way. Hits already in the cells pasted over give way, and the
---- clip grows a bar at a time if they reach past its end. Returns where the
---- pasted stretch ends.
-function E.paste(clip, rows, value, row, beat, step)
+--- the same way. Hits already in the cells (`drums.cells`) pasted over give
+--- way, and the clip grows a bar at a time if they reach past its end.
+--- Returns where the pasted stretch ends.
+function E.paste(clip, rows, value, row, beat, cells)
   clip = clip_of(clip)
   if not value then return paw.notify("nothing to paste yet", "warn") end
   if value.kind ~= "drums" and value.kind ~= "notes" then
@@ -206,16 +203,17 @@ function E.paste(clip, rows, value, row, beat, step)
     end
     if note.pitch then
       add[#add + 1] = note
-      finish = math.max(finish, note.start + math.min(note.length, step))
+      local _, width = cells:span(cells:at(note.start))
+      finish = math.max(finish, note.start + math.min(note.length, width))
     end
   end
   if value.shape ~= "line" then finish = math.max(finish, beat + (value.length or 0)) end
   local remove, taken = {}, {}
   for _, new in ipairs(add) do
-    taken[new.pitch .. ":" .. E.cell(new.start, step)] = true
+    taken[new.pitch .. ":" .. cells:at(new.start)] = true
   end
   for index, old in ipairs(clip:notes()) do
-    if taken[old.pitch .. ":" .. E.cell(old.start, step)] then remove[#remove + 1] = index end
+    if taken[old.pitch .. ":" .. cells:at(old.start)] then remove[#remove + 1] = index end
   end
   local bar = paw.time.bar()
   if finish > clip.length + EPS then clip.length = math.ceil((finish - EPS) / bar) * bar end
@@ -249,37 +247,44 @@ function E.repeat_bar(clip, beat, times)
   return (last - b0) / bar - 1
 end
 
---- Move the hits of a region by `steps` steps; never before the clip's start.
-function E.shift(clip, rows, region, by)
-  return E.each(clip, rows, region, function(n) n.start = math.max(0, n.start + by) end)
+--- Move the hits of a region by `steps` cells of `cells` (`drums.cells`),
+--- back when negative. A hit keeps how far it is after the start of its
+--- cell, and stays in the clip.
+function E.shift(clip, rows, region, steps, cells)
+  return E.each(clip, rows, region, function(n) n.start = cells:beat(cells.grid:steps(cells:tick(n.start), steps)) end)
 end
 
 --- Swing: every other step of a region comes later by `amount` of a step
---- (0.33 is a triplet feel; 0 puts them back on the grid). Hits are counted
---- from the start of the clip, and only those on the grid or swung already
---- are moved, so swinging twice does not add up.
+--- (0.33 is a triplet feel; 0 puts them back on the grid). Steps are
+--- counted from the start of the song, as the lines of the grid are, and
+--- only hits on the grid or swung already are moved, so swinging twice
+--- does not add up.
 function E.swing(clip, rows, region, amount, step)
-  local by = util.clamp(amount, 0, 0.75) * step
+  clip = clip_of(clip)
+  local by, origin = util.clamp(amount, 0, 0.75) * step, clip.start
   return E.each(clip, rows, region, function(n)
-    local pair = math.floor(n.start / (2 * step) + EPS)
-    local offbeat = pair * 2 * step + step
-    local within = n.start - offbeat
-    if within > -EPS and within < 0.75 * step + EPS then n.start = offbeat + by end
+    local at = origin + n.start
+    local offbeat = math.floor(at / (2 * step) + EPS) * 2 * step + step
+    local within = at - offbeat
+    if within > -EPS and within < 0.75 * step + EPS then n.start = offbeat + by - origin end
   end)
 end
 
---- The clip's hits by cell: `cells[pitch][cell] = { velocity, off }` where
---- `off` says the hit is not on the step's start. Only `from` to `to`.
-function E.cells(clip, step, from, to)
+--- The clip's hits by cell (`drums.cells`), from place `first` up to
+--- `last`: `hits[pitch][place] = { velocity, off }`, where `off` says that
+--- the hit starts after the start of its cell. The hardest hit of a cell
+--- shows.
+function E.hits(clip, cells, first, last)
   clip = clip_of(clip)
+  local from = cells:beat(cells:start(first))
   local out = {}
-  for _, n in ipairs(clip:notes({ from = (from or 0) - EPS, to = to or clip.length })) do
-    local cell = E.cell(n.start, step)
-    local row = out[n.pitch] or {}
-    out[n.pitch] = row
-    local old = row[cell]
-    if not old or n.velocity > old.velocity then
-      row[cell] = { velocity = n.velocity, off = math.abs(n.start - cell * step) > 1e-4 }
+  for _, n in ipairs(clip:notes({ from = from - EPS, to = cells:beat(cells:start(last)) })) do
+    local place = cells:at(n.start)
+    if place >= first and place < last then
+      local row = out[n.pitch] or {}
+      out[n.pitch] = row
+      local old = row[place]
+      if not old or n.velocity > old.velocity then row[place] = { velocity = n.velocity, off = cells:off(n.start) } end
     end
   end
   return out

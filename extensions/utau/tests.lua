@@ -508,13 +508,82 @@ end)
 
 local UNDER = { 4, 5, 6, 7, 7.9 }
 
+test("utau: in the vocal editor h and l go to the lines of the song's grid, and w to the exact note", function()
+  T.start()
+  load()
+  local TPQ = paw.timegrid.TPQ
+  paw.opt.note_grid = 0.25
+  local _, clip = vocal("Lead", { 60, 62 }, 5.312)
+  local editor = require("utau.editor").editor
+  editor:edit(clip.id)
+  paw.ui.focus("utau")
+  local start = paw.timegrid.tick(5.312)
+  eq(editor.tick, start, "the cursor starts at the start of the clip, off the grid")
+  T.keys("l")
+  eq(editor.tick, 5.5 * TPQ, "l goes to the next line of the song")
+  T.keys("w")
+  eq(editor.tick, start + TPQ, "w goes to the start of the next note, off the grid")
+  T.settle()
+  T.expect_screen("offgrid-cursor-80", 80, 24, { rows = { 2, 12 } })
+  eq(T.screen(120, 30):find("grid 1/16 · +.06", 1, true) ~= nil, true, "the status line gives the offset")
+  T.keys("h")
+  eq(editor.tick, 6.25 * TPQ, "h goes to the line before")
+  T.keys("0")
+  eq(editor.tick, start, "0 goes to the start of the clip")
+  T.keys("3l")
+  eq(editor.tick, 6 * TPQ, "3l: three lines on")
+end)
+
+test("utau: in the vocal editor a short bar of the song's meter and swing move the lines", function()
+  local cases = {
+    { what = "7/8 from bar 2", grid = 1, timesig = "timesig 7/8 at 2", from = 6, keys = "ll", want = 7.5 },
+    { what = "after the short cell", grid = 1, timesig = "timesig 7/8 at 2", from = 7, keys = "ll", want = 8.5 },
+    { what = "swing 60 %: the second eighth is later", grid = 0.5, swing = 60, from = 0, keys = "l", want = 0.6 },
+    { what = "swing 60 %: then the beat", grid = 0.5, swing = 60, from = 0, keys = "ll", want = 1 },
+  }
+  for _, case in ipairs(cases) do
+    T.start()
+    load()
+    local editor = require("utau.editor").editor
+    paw.opt.note_grid, paw.opt.swing = case.grid, case.swing or 50
+    if case.timesig then paw.commands.exec(case.timesig) end
+    local _, clip = vocal("Lead", { 60, 62 }, 0)
+    clip.length = 12
+    editor:edit(clip.id)
+    paw.ui.focus("utau")
+    editor:set_beat(case.from)
+    T.keys(case.keys)
+    eq(editor.tick, paw.timegrid.tick(case.want), case.what)
+  end
+end)
+
+test("utau: u takes back a note added at a cursor between two lines, and the cursor stays", function()
+  T.start()
+  load()
+  paw.opt.note_grid = 0.25
+  local _, clip = vocal("Lead", { 60, 62 }, 5.312)
+  local editor = require("utau.editor").editor
+  editor:edit(clip.id)
+  paw.ui.focus("utau")
+  T.keys("wk")
+  local at = editor.tick
+  paw.api.undo_checkpoint()
+  T.keys("<CR>")
+  eq(#clip:notes(), 3, "Enter on an empty row adds a note")
+  eq(clip:notes()[3].start, 1, "at the cursor, between two lines")
+  T.keys("u")
+  eq(#clip:notes(), 2, "u takes it back")
+  eq(editor.tick, at, "and the cursor stays")
+end)
+
 test("utau: = puts the curve back over what it covers", function()
   local part, clip = sung()
   local editor = require("utau.editor").editor
   editor:edit(clip.id)
   paw.ui.focus("utau")
   keep_curve()
-  editor.curve, editor.beat, editor.pitch = "dyn", 1, 62
+  editor.curve, editor.pitch = "dyn", 62
+  editor:set_beat(1)
   T.keys("=in")
   paw.flush()
   eq(curves(part, { 4, 5, 7 }), "4:-50/0 5:0/100 7:5/-100", "=in under the note at the cursor, that curve only")
@@ -1237,7 +1306,8 @@ local function stepping()
   paw.cursor.set_beat(0)
   paw.cmd("clip.edit")
   local editor = require("utau.editor").editor
-  editor.beat, editor.pitch = 0, 60
+  editor.pitch = 60
+  editor:set_beat(0)
   return editor, clip
 end
 
@@ -1271,7 +1341,7 @@ stepping_test(
     eq(list[1].pitch .. "@" .. list[1].start .. "+" .. list[1].length, "60@0+0.5", "a step long: two steps of the grid")
     eq(list[2].pitch .. "@" .. list[2].start, "64@0.5", "the second after the first")
     eq(list[1].lyric, nil, "with the default lyric")
-    eq(editor.beat, 1, "the cursor is at the end of the second")
+    eq(editor:beat(), 1, "the cursor is at the end of the second")
     T.keys("<Esc>")
     T.keys("u")
     eq(#clip:notes(), 0, "u takes back every note of the insert")
@@ -1309,20 +1379,20 @@ stepping_test("utau step input: a chord enters its highest note, and paw says so
     if text:find("one note at a time", 1, true) then count = count + 1 end
   end
   eq(count, 1, "the message comes once")
-  eq(editor.beat, 1, "the cursor stepped on twice")
+  eq(editor:beat(), 1, "the cursor stepped on twice")
 end)
 
 stepping_test("utau step input: <Space> rests one step and adds nothing", function()
   local editor, clip = stepping()
   T.keys("I")
   T.keys("<Space>")
-  eq(editor.beat, 0.5, "one step on")
+  eq(editor:beat(), 0.5, "one step on")
   eq(#clip:notes(), 0, "no note")
   strike(60)
   eq(clip:notes()[1].start, 0.5, "the next note starts after the rest")
   T.keys("<BS>")
   eq(#clip:notes(), 0, "<BS> takes the last note back")
-  eq(editor.beat, 0.5, "and the cursor")
+  eq(editor:beat(), 0.5, "and the cursor")
 end)
 
 local function shown()

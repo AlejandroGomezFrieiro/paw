@@ -292,12 +292,14 @@ return function(gui)
         p.vb = not shapes.vb(note) and shapes.copy(shapes.DEFAULT_VB) or nil
         return true
       end, { [index] = true })
-      view.pitch, view.beat = note.pitch, note.start
+      view.pitch = note.pitch
+      view:set_beat(note.start)
       return true
     end
     -- A click on a note makes it the one whose vibrato shows.
     if note and e.button ~= "right" and not next(view.sel) then
-      view.pitch, view.beat = note.pitch, note.start
+      view.pitch = note.pitch
+      view:set_beat(note.start)
     end
     return false
   end

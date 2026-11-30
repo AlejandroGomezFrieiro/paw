@@ -59,11 +59,11 @@ local function paste_here(ctx)
   if not clip then return end
   local value = keymap.getreg(ctx.register)
   if not value or value.kind ~= "notes" then return paw.notify("nothing to paste yet", "warn") end
-  edit.roll.paste(paw.clip(clip.id), value, editor.pitch, editor.beat)
+  edit.roll.paste(paw.clip(clip.id), value, editor.pitch, editor:beat())
   local sel = {}
   for _, n in ipairs(value.notes) do
     local note = util.merge(n, {})
-    if value.shape ~= "line" then note.start = editor.beat + n.start end
+    if value.shape ~= "line" then note.start = editor:beat() + n.start end
     if value.shape ~= "char" then note.pitch = n.pitch + editor.pitch - value.top end
     sel[editor.key_of(note)] = true
   end
@@ -84,7 +84,7 @@ local function select_all()
   paw.notify(#all .. " notes selected")
 end
 local function select_phrase()
-  local phrase = editor:phrase_at(editor.beat)
+  local phrase = editor:phrase_at(editor:beat())
   if not phrase then return end
   local indices = {}
   for i = phrase.first, phrase.last do
@@ -100,7 +100,7 @@ for _, lhs in ipairs({ "ip", "ap" }) do
   keymap.textobject(lhs, function()
     local clip = editor:clip()
     local list = clip and notes.list(clip.id)
-    local phrase = list and editor:phrase_at(editor.beat, list)
+    local phrase = list and editor:phrase_at(editor:beat(), list)
     if not phrase then return end
     local a, b = list[phrase.first], list[phrase.last]
     return { view = "utau", kind = "char", r0 = 0, r1 = 127, c0 = a.start, c1 = b.start + b.length - 1e-6 }
