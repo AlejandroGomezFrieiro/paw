@@ -196,7 +196,7 @@ A part plays the input of one audio lane and one MIDI lane at a time. It plays t
 | `r` | Arms the lane. |
 | `I` | Chooses the input of the lane from a list: audio channels for an audio lane, a MIDI port for a MIDI lane. `:part.input 1/2` sets it. |
 | `Alt-i` | Monitors the input of the lane. |
-| `s` | Solos the part and mutes the other lanes of the part, so that you hear only this lane. `s` again takes the solo off the part and unmutes the other lanes. |
+| `s` | Solos the part and mutes the other lanes of the part, so that you hear only this lane. `s` again unmutes the other lanes and takes the solo off the part. If the part was soloed before, it stays soloed, also after `u` or after you save and open the project again. |
 
 Each key is one undo step and says what it did, for example `armed Bass/Audio (input 1)`.
 

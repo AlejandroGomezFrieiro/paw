@@ -43,6 +43,7 @@ local text_of = api.part_get as function(integer, string): string
 local lanes_field = api.part_get as function(integer, string): {types.ClipLane}
 local flag_of = api.part_get as function(integer, string): boolean
 local heard_of = api.part_get as function(integer, string): types.HeardLanes
+local meta_of = api.part_get as function(integer, string): types.Meta
 
 local function name_of(part: integer): string
   return text_of(part, "name")
@@ -180,9 +181,27 @@ local function soloed(part: integer, id: integer, lanes: {types.ClipLane}): bool
   return true
 end
 
---- The parts that were soloed before the solo of one of their lanes: the
---- reverse keeps their solo.
-local soloed_before: {integer: boolean} = {}
+--- The key of a part's meta that is true while a lane of the part is
+--- soloed and the part was soloed before that solo. The project keeps it,
+--- so undo, save and open keep it with the solo of the lane.
+local kept_solo_key = "lane_solo_kept"
+
+local function solo_was_kept(part: integer): boolean
+  local meta = meta_of(part, "meta") or {}
+  return meta[kept_solo_key] == true
+end
+
+local function keep_solo(part: integer, keep: boolean)
+  if solo_was_kept(part) == keep then
+    return
+  end
+  local meta: types.Meta = {}
+  for key, value in pairs(meta_of(part, "meta") or {}) do
+    meta[key] = value
+  end
+  meta[kept_solo_key] = keep or nil
+  api.part_set(part, {meta = meta})
+end
 
 --- Solo lane `id` of `part`: solo the strip that it feeds and mute the
 --- other lanes into it, in one undo step. On a soloed lane, the reverse:
@@ -194,12 +213,8 @@ function M.solo(part: integer, id: integer)
   local lane = lane_of(part, id)
   local back = soloed(part, id, lanes)
   local changed: {string} = {}
-  local keep = back and soloed_before[part] == true
-  if back then
-    soloed_before[part] = nil
-  else
-    soloed_before[part] = flag_of(part, "solo")
-  end
+  local keep = back and solo_was_kept(part)
+  keep_solo(part, not back and flag_of(part, "solo") == true)
   api.part_set(part, {solo = keep or not back})
   for _, other in ipairs(lanes) do
     local mute = not back and other.id ~= id
