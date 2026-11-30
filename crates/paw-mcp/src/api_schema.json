@@ -1524,7 +1524,7 @@
         "type": "string"
       },
       "mix": {
-        "description": "The faders, pans, mutes and outputs of the parts that play.",
+        "description": "The faders, pans, mutes and outputs of the parts that play, and\ntheir lane strips.",
         "type": "string"
       },
       "tempo": {

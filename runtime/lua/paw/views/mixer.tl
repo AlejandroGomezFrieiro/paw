@@ -35,6 +35,12 @@ local record Mixer is contracts.View
   --- The row of a strip that the cursor is on (paw/mixer_rows.tl):
   --- "volume", "pan", "send2", "insert1", "mute" ...
   row: string
+  --- The lane strip whose column the cursor is on, when it is a lane
+  --- strip of the cursor's part (paw/mixer_rows.tl): `l` goes on to it.
+  lane_strip: integer
+  --- The columns in order, parts and lane strips, with the node of each
+  --- lane strip.
+  columns: function(): {integer}, {integer: types.GraphNode}
   geometry: Geometry
   strip_width: function(w: integer): integer
   fader_position: function(volume: number): number
@@ -199,6 +205,8 @@ local function column_parts(): {integer}, {integer: types.GraphNode}
   return out, lane_nodes
 end
 
+view.columns = column_parts
+
 function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   local g = paw.draw.g
   local list, lane_nodes = column_parts()
@@ -209,16 +217,19 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   local here: string
   if row and ctx.focused then
     local name, value = view.describe_row(row_part, row)
-    here = (api.part_get as function(integer, string): string)(row_part, "name") .. " " .. name .. " " .. value
+    local lane = lane_nodes[row_part]
+    local owner = lane and lane.name or (api.part_get as function(integer, string): string)(row_part, "name")
+    here = owner .. " " .. name .. " " .. value
   end
   local body = paw.ui.titlebar(buf, {name = "Mixer", context = counts(), focused = ctx.focused, right = here})
   local w, h = body.width, body.height
   body:fill(0, 0, w, h, " ", "PartHeader")
   local sw = view.strip_width(w + 1)
   local cursor_part = paw.cursor.part_id()
+  local cursor_column = lane_nodes[row_part] and row_part or cursor_part
   local index = 1
   for i, id in ipairs(list) do
-    if id == cursor_part then
+    if id == cursor_column then
       index = i
     end
   end
@@ -248,9 +259,14 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
     local lane_node = lane_nodes[id]
     if lane_node then
       local owner = api.part_get(lane_node.part)
-      strips[#strips + 1] = strip.draw_lane(
-        body, x, {node = lane_node, part = owner, index = scroll + i, width = sw, top = top}
+      local on = id == cursor_column
+      local placed = strip.draw_lane(
+        body, x, {node = lane_node, part = owner, index = scroll + i, selected = on, width = sw, top = top}
       )
+      if on and row and ctx.focused then
+        strip.mark_row(body, placed, row)
+      end
+      strips[#strips + 1] = placed
       x = x + sw
       goto continue
     end
@@ -261,7 +277,7 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
       x = x + RULE
     end
     local folded = paw.groups.is_group(id) and paw.groups.folded(id)
-    local selected = id == cursor_part
+    local selected = id == cursor_column
     block = strip.draw(
       body,
       x,

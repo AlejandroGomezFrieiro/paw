@@ -453,7 +453,9 @@ impl Document {
     }
 
     /// Change the lane strip `node` of part `owner` by `patch`: its mute,
-    /// solo, gain and pan. A patch that changes nothing makes no step.
+    /// solo, gain and pan. A patch that changes nothing makes no step. A
+    /// patch of the gain alone, or of the pan alone, is a move of a control:
+    /// moves of one control close together are one undo step.
     fn lane_strip_set(&mut self, owner: Id, node: NodeId, patch: &NodePatch) -> Result<()> {
         let name = node_name(&self.project, node);
         if patch.role.is_some() || patch.level.is_some() || patch.pre.is_some() {
@@ -470,6 +472,11 @@ impl Document {
         if same {
             return Ok(());
         }
+        let control = match (gain, pan, patch.mute, patch.solo) {
+            (Some(_), None, None, None) => Some("gain"),
+            (None, Some(_), None, None) => Some("pan"),
+            _ => None,
+        };
         self.edit(|p| {
             let t = p.part_in(owner)?;
             let node = Arc::make_mut(&mut t.graph).nodes.get_mut(&node).context("the lane strip went")?;
@@ -487,7 +494,11 @@ impl Document {
                 strip.pan = pan;
             }
             Ok(())
-        })
+        })?;
+        if let Some(control) = control {
+            self.swept(format!("node {} {control}", node.get()));
+        }
+        Ok(())
     }
 
     /// Add the wire from `from` to `to`, as one undo step, and give whether

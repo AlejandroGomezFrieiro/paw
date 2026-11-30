@@ -1187,7 +1187,8 @@ local record types
     clips: string
     --- The devices, with their values, saved states and plugin versions.
     devices: string
-    --- The faders, pans, mutes and outputs of the parts that play.
+    --- The faders, pans, mutes and outputs of the parts that play, and
+    --- their lane strips.
     mix: string
     --- The tempo and the meter over what the freeze plays.
     tempo: string

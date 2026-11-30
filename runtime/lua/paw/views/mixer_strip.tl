@@ -90,12 +90,13 @@ local record Column
 end
 
 --- What `draw_lane` takes: the node of a lane strip, the part that owns
---- it, the column's width with its gap and the first line of the strip.
---- A lane strip shows; the cursor and the pointer do not stop on it.
+--- it, whether the cursor is on it, the column's width with its gap and
+--- the first line of the strip.
 local record LaneColumn
   node: types.GraphNode
   part: Part
   index: integer
+  selected: boolean
   width: integer
   top: integer
 end
@@ -581,6 +582,7 @@ end
 --- Draw the column of a lane strip at `x` of the mixer's body `buf`: the
 --- name of its lane on a plate in the colour of its part, the part that
 --- it plays into, the meters, the fader, the pan and its mute and solo.
+--- Each piece is a hit region with the node of the strip (`hit.node`).
 function M.draw_lane(buf: Buf, x: integer, c: LaneColumn): Placed
   M.draws = M.draws + 1
   local g = paw.draw.g
@@ -588,11 +590,16 @@ function M.draw_lane(buf: Buf, x: integer, c: LaneColumn): Placed
   local w = c.width - 1
   local area = buf.height - c.top
   local body = buf:sub(0, c.top, buf.width, area)
-  body:fill(x, 0, w, area, " ", "PartHeader")
+  local function on(kind: string, flag?: string): Hit
+    return {kind = kind, part = c.part.id, node = node.id, flag = flag}
+  end
+  body:fill(x, 0, w, area, " ", c.selected and "PartHeaderSel" or "PartHeader")
+  body:hit(x, 0, w, area, on("strip"))
   local hue = paw.draw.part_hue(c.part, c.index)
   local chip: contracts.ChipMark = {
     text = node.name:match("[^/]*$"),
-    style = hue.plate,
+    style = c.selected and hue.title_cur or hue.plate,
+    selected = c.selected,
     color = paw.draw.part_colour(c.part, c.index),
   }
   body:mark("chip", x, 0, w, 1, chip)
@@ -602,25 +609,52 @@ function M.draw_lane(buf: Buf, x: integer, c: LaneColumn): Placed
   local y = M.above_fader(buf.height)
   local rows = math.max(1, area - y - 4)
   local volume = node.gain or 0
-  local fader: contracts.FaderMark = {at = M.fader_position(volume), zero = M.fader_position(0), value = volume}
+  body:hit(x, y, w, rows, on("fader"))
+  local fader: contracts.FaderMark = {
+    at = M.fader_position(volume),
+    zero = M.fader_position(0),
+    value = volume,
+    selected = c.selected,
+  }
   body:mark("fader", x + math.floor(w / 2), y, 3, rows, fader)
-  local placed: Placed = {x = x, w = w, id = node.id, fader = y, rows = rows}
+  local pan_w = math.min(7, w - 1)
+  local placed: Placed = {
+    x = x,
+    w = w,
+    id = node.id,
+    fader = y,
+    rows = rows,
+    vol = y + rows + 1,
+    pan = y + rows + 2,
+    pan_w = pan_w,
+    chips = y + rows + 3,
+    chip_gap = w >= 8 and 1 or 0,
+    flags = {"mute", "solo"},
+  }
   live_marks(body, placed)
   local vol = paw.draw.db_text(volume)
-  body:text(x + w - #vol, y + rows + 1, vol, "PartInfo")
-  local knob: contracts.KnobMark = {value = node.pan or 0}
-  body:mark("knob", x + 1, y + rows + 2, math.min(7, w - 1), 1, knob)
-  local chip_gap = w >= 8 and 1 or 0
+  body:hit(x, placed.vol, w, 1, on("volume"))
+  local label: contracts.LabelMark = {
+    text = vol,
+    style = c.selected and "Bright" or "PartInfo",
+    tone = c.selected and "text" or "text_2",
+  }
+  body:mark("label", x + w - #vol, placed.vol, #vol, 1, label)
+  local knob: contracts.KnobMark = {value = node.pan or 0, hit = on("pan")}
+  body:mark("knob", x + 1, placed.pan, pan_w, 1, knob)
   for i, look in ipairs({{"M", "Mute", "mute", node.mute}, {"S", "Solo", "solo", node.solo}}) do
     local switch: contracts.SwitchMark = {
       letter = look[1] as string,
       on = look[4] == true,
       style = look[2] as string,
       tone = look[3] as string,
+      hit = on("flag", look[3] as string),
     }
-    body:mark("switch", x + 1 + (i - 1) * (1 + chip_gap), y + rows + 3, 1, 1, switch)
+    body:mark("switch", x + 1 + (i - 1) * (1 + placed.chip_gap), placed.chips, 1, 1, switch)
   end
-  return moved(placed, c.top)
+  local out = moved(placed, c.top)
+  out.y = out.fader
+  return out
 end
 
 --- Mark the row of the strip the cursor is on (`j` `k` move it): a mark

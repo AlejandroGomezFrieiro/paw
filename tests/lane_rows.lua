@@ -425,12 +425,98 @@ test(":lane.strip refuses a MIDI lane and a part row, and says why", function()
   eq(lane_strips(part), "", "nothing changed")
 end)
 
-test("the mixer shows the strip of a lane as a column after its part", function()
+--- Duo with a strip of its own for Room, shown in the mixer, and the
+--- cursor on the column of Duo. Gives the part and the node of the strip.
+local function mixed()
   local part = duo()
   local room = paw.lanes.clip_lanes(part.id)[2]
   api.lane_set(room.id, { strip = true })
   keys("<leader>mm")
   T.after(function() keys("<leader>mm") end)
+  api.undo_checkpoint()
+  return part, paw.lane_arm.strip_of(part.id, room.id)
+end
+
+--- The column that the cursor is on in the mixer: a part or a lane strip.
+local function column()
+  local _, id = require("paw.mixer_rows").current()
+  return id
+end
+
+test("the mixer shows the strip of a lane as a column after its part, and l puts the cursor on it", function()
+  mixed()
+  keys("l")
   T.settle()
   T.expect_screen("mixer_lane_strip", 60, 30, { rows = { 9, 28 }, cols = { 1, 40 }, styles = false })
+end)
+
+test("l and h go onto the strip of a lane and back, and + - [ ] M s change it, each by one undo step", function()
+  local part, strip = mixed()
+  keys("l")
+  eq(column(), strip, "l: the strip of Room")
+  local function node() return api.node_get(strip) end
+  keys("+")
+  eq({ node().gain, part:get().volume }, { 1, 0 }, "+ raises the fader of the strip, not of the part")
+  eq(said(), "Duo/Room: volume +1.0 dB", "and says so")
+  keys("u")
+  eq(node().gain, 0, "u lowers it again")
+  keys("3<C-x>")
+  eq(node().gain, -3, "Ctrl-x with a count")
+  keys("u")
+  keys("]")
+  eq({ node().pan, said() }, { 0.1, "Duo/Room: pan +0.10" }, "] pans it right")
+  keys("u")
+  eq(node().pan, 0, "u centres it")
+  keys("M")
+  eq({ node().mute, part:get().mute, said() }, { true, false, "Duo/Room: muted" }, "M mutes the strip alone")
+  keys("u")
+  eq(node().mute, false, "u unmutes it")
+  keys("s")
+  eq({ node().solo, said() }, { true, "Duo/Room: soloed" }, "s solos it")
+  keys("u")
+  eq(node().solo, false, "u takes the solo back")
+  keys("h")
+  eq(column(), part.id, "h: the part again")
+  keys("+")
+  eq({ node().gain, part:get().volume }, { 0, 1 }, "+ on the part is the part's")
+end)
+
+test("K on the strip of a lane says whose lane it is and where it plays", function()
+  mixed()
+  keys("l")
+  keys("K")
+  local text = T.hover_text()
+  paw.ui.close()
+  eq(text:find("Room, a strip of the lane Room of Duo, plays into Duo", 1, true) ~= nil, true, "K: " .. text)
+  eq(text:find("Part  Duo", 1, true), nil, "the strip, not the part")
+end)
+
+test("the pointer drags the fader of a lane strip as one undo step, and its switches switch", function()
+  local _, strip = mixed()
+  api.ui_snapshot(60, 30)
+  local rect
+  for _, r in ipairs(paw.ui.rects) do
+    if r.name == "mixer" then rect = r end
+  end
+  local s = paw.ui.views:get("mixer").geometry.strips[2]
+  eq(s.id, strip, "the second column is the strip of Room")
+  local function mouse(kind, x, y)
+    paw.ui.mouse({ kind = kind, x = rect.x + x, y = rect.y + 1 + y, button = "left", mods = "" })
+  end
+  local fx, fy = s.x + math.floor(s.w / 2) + 1, s.fader + s.rows - 2
+  mouse("down", fx, fy)
+  mouse("drag", fx, fy - 1)
+  mouse("drag", fx, fy - 3)
+  mouse("up", fx, fy - 3)
+  paw.mouse.forget()
+  local gain = api.node_get(strip).gain
+  eq(gain > 0, true, "dragged up, louder: " .. gain)
+  eq(column(), strip, "the press put the cursor on the strip")
+  eq(said(), "Duo/Room: volume " .. paw.draw.db_text(gain) .. " dB", "the end of the drag says where it is")
+  keys("u")
+  eq(api.node_get(strip).gain, 0, "one u takes the whole drag back")
+  mouse("down", s.x + 1, s.chips)
+  mouse("up", s.x + 1, s.chips)
+  paw.mouse.forget()
+  eq({ api.node_get(strip).mute, said() }, { true, "Duo/Room: muted" }, "a click on M mutes the strip")
 end)
