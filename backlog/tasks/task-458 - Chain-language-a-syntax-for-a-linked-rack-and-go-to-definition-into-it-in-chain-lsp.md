@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-29T23:18:00Z'
-updated_date: '2026-11-30T21:08:00Z'
+updated_date: '2026-11-30T22:11:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -45,4 +45,6 @@ Criterion 8 of TASK-287 left this: chain-lsp cannot go to the definition of a li
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: builder started (slot of TASK-460).
+
+2026-12-01: reported; ADR 0101 proposed. In review.
 <!-- SECTION:NOTES:END -->
