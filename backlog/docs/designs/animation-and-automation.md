@@ -1,8 +1,11 @@
 # Animation and automation: one model and one language
 
-Status: draft for the owner, 2026-11-30. Ticket TASK-482. It gives the
-model and the language that the curve editor bundles (TASK-483 to
-TASK-489) and the video lanes (TASK-320) build on.
+Status: approved for now by the owner on 2026-11-30, with the
+recommendations of part 10. Refine it as needed. Milestone m-20 builds
+it, and AN0 designs the user experience first, with real screens.
+Ticket TASK-482. It gives the model and the language that the curve
+editor bundles (TASK-483 to TASK-489) and the video lanes (TASK-320)
+build on.
 
 The owner asked for one design that serves four uses:
 
@@ -430,7 +433,7 @@ The curve editor bundles map to these: CE0 needs AN1, CE3 is the
 editor part of the shapes of AN1, CE4 builds the modifiers of part 3.3
 on AN1, and CE6 builds the trim of part 3.5.
 
-## 10. Questions for the owner
+## 10. Decisions (owner, 2026-11-30, as recommended)
 
 1. **The syntax of a formula.** Recommendation: the subset of
    Blender's drivers that runs without Python, with units. People who make drivers in
