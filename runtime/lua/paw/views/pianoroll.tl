@@ -2446,9 +2446,7 @@ local function describe_more(lines: contracts.Description, note: types.Note, por
       attr = note.attr,
     }
   end
-  local bend = note_data.bend_text(
-    paw.roll_draw.all_controls(portion.clip), own, paw.roll_draw.owners_of(portion.clip)
-  )
+  local bend = note_data.bend_text(paw.roll_draw.all_controls(portion.clip), own, paw.roll_draw.owners_of(portion.clip))
   if bend then
     lines[#lines + 1] = "  pitch bend " .. bend
   end

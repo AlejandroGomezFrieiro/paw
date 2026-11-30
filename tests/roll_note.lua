@@ -413,58 +413,61 @@ local function kept_matches(moves, clip, what)
   eq(table.concat(bends, ", "), table.concat(want, ", "), what .. ": the subset of own bends")
 end
 
-test("roll note: the moves that the roll keeps change in place with each kind of edit, undo, redo and take step", function()
-  local clip = melody()
-  local clip_moves = require("paw.clip_moves")
-  clip:set_controls({
-    { start = 0, type = "cc", number = 1, value = 0.25 },
-    { start = 1, type = "bend", key = 64, value = 0 },
-    { start = 1.5, type = "bend", key = 64, value = 100 / 4800 },
-    { start = 2.5, type = "pressure", key = 67, value = 0.5 },
-    { start = 3, type = "cc", number = 1, value = 0.5 },
-    { start = 3.5, type = "bend", key = 67, value = 0.125 },
-  })
-  api.undo_checkpoint()
-  local moves = clip_moves.of(clip)
-  local list = moves.list
-  kept_matches(moves, clip, "the first read")
-  local steps = {
-    { "L+", "a move of the E4 an eighth later and a semitone up" },
-    { "u", "an undo" },
-    { "<C-r>", "a redo" },
-    { function() clip:set_note(2, { start = 1.05 }) end, "a move by the API" },
-    {
-      function() api.clip_note_add(clip.id, { pitch = 65, start = 1.25, length = 0.5, velocity = 90 }) end,
-      "a note by the API that takes a move that does not change",
-    },
-    { "=in", "a quantize" },
-    { "din", "a delete" },
-    { "P", "a paste" },
-    {
-      function()
-        paw.takes.new(clip.id)
-        clip:set_controls({ { start = 0.5, type = "cc", number = 1, value = 1 } })
-        api.undo_checkpoint()
-      end,
-      "a new take with other moves",
-    },
-    { "[t", "a take step" },
-    { "]t", "a take step back" },
-    { "gXw+", "an edit of a move in the pitch lane of the note" },
-  }
-  for _, step in ipairs(steps) do
-    local keys, what = step[1], step[2]
-    if type(keys) == "function" then
-      keys()
-    else
-      for _, n in ipairs(clip:notes()) do
-        if n.lyric == "ku" then roll:set(n.pitch, n.start) end
+test(
+  "roll note: the moves that the roll keeps change in place with each kind of edit, undo, redo and take step",
+  function()
+    local clip = melody()
+    local clip_moves = require("paw.clip_moves")
+    clip:set_controls({
+      { start = 0, type = "cc", number = 1, value = 0.25 },
+      { start = 1, type = "bend", key = 64, value = 0 },
+      { start = 1.5, type = "bend", key = 64, value = 100 / 4800 },
+      { start = 2.5, type = "pressure", key = 67, value = 0.5 },
+      { start = 3, type = "cc", number = 1, value = 0.5 },
+      { start = 3.5, type = "bend", key = 67, value = 0.125 },
+    })
+    api.undo_checkpoint()
+    local moves = clip_moves.of(clip)
+    local list = moves.list
+    kept_matches(moves, clip, "the first read")
+    local steps = {
+      { "L+", "a move of the E4 an eighth later and a semitone up" },
+      { "u", "an undo" },
+      { "<C-r>", "a redo" },
+      { function() clip:set_note(2, { start = 1.05 }) end, "a move by the API" },
+      {
+        function() api.clip_note_add(clip.id, { pitch = 65, start = 1.25, length = 0.5, velocity = 90 }) end,
+        "a note by the API that takes a move that does not change",
+      },
+      { "=in", "a quantize" },
+      { "din", "a delete" },
+      { "P", "a paste" },
+      {
+        function()
+          paw.takes.new(clip.id)
+          clip:set_controls({ { start = 0.5, type = "cc", number = 1, value = 1 } })
+          api.undo_checkpoint()
+        end,
+        "a new take with other moves",
+      },
+      { "[t", "a take step" },
+      { "]t", "a take step back" },
+      { "gXw+", "an edit of a move in the pitch lane of the note" },
+    }
+    for _, step in ipairs(steps) do
+      local keys, what = step[1], step[2]
+      if type(keys) == "function" then
+        keys()
+      else
+        for _, n in ipairs(clip:notes()) do
+          if n.lyric == "ku" then roll:set(n.pitch, n.start) end
+        end
+        T.keys(keys)
       end
-      T.keys(keys)
+      T.screen(80, 24)
+      local now = clip_moves.of(clip)
+      eq(now.list == list, true, what .. ": the same list, changed in place")
+      kept_matches(now, clip, what)
     end
-    T.screen(80, 24)
-    local now = clip_moves.of(clip)
-    eq(now.list == list, true, what .. ": the same list, changed in place")
-    kept_matches(now, clip, what)
   end
-end)
+)
