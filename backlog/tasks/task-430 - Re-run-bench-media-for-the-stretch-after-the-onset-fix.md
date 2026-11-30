@@ -1,10 +1,10 @@
 ---
 id: TASK-430
 title: Re-run bench/media for the stretch after the onset fix
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T11:46:00Z'
-updated_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-11-30T06:30:00Z'
 labels:
   - agent:worker
   - performance
@@ -41,4 +41,6 @@ The tonal stretch now holds onsets and Auto also measures spectral flatness (one
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-29: run this after TASK-448 (adaptive resolution), so one run measures both.
+
+2026-11-30: a worker re-runs the rows on branch task-430-stretch-bench.
 <!-- SECTION:NOTES:END -->
