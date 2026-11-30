@@ -102,10 +102,10 @@ impl Project {
     /// subproject of six channels has six.
     pub(crate) fn take_channels_of_output(&mut self, id: Id) {
         let to = self.output_or_root(id);
-        if let (Some(Join::Gap(_)), Some(channels)) = (self.feed_join(id, to), self.part(to).map(|t| t.channels())) {
-            if let Some(part) = self.part_mut(id) {
-                part.set_channels(channels);
-            }
+        if let (Some(Join::Gap(_)), Some(channels)) = (self.feed_join(id, to), self.part(to).map(|t| t.channels()))
+            && let Some(part) = self.part_mut(id)
+        {
+            part.set_channels(channels);
         }
     }
 
