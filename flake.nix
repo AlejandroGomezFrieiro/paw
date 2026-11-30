@@ -621,6 +621,30 @@
         touch $out
       '';
 
+    /**
+    The tree-sitter grammar of the chain language (tools/tree-sitter-chain):
+    it generates, passes its corpus and highlight tests, and parses each
+    example of the reference page. Git does not keep the generated parser,
+    so the check makes it.
+    */
+    treeSitterChain = pkgs:
+      pkgs.runCommand "paw-tree-sitter-chain" {
+        src = nixpkgs.lib.fileset.toSource {
+          root = ./.;
+          fileset = nixpkgs.lib.fileset.unions [
+            ./tools/tree-sitter-chain
+            ./docs/reference/chain-language.md
+          ];
+        };
+        nativeBuildInputs = [pkgs.tree-sitter pkgs.nodejs];
+      } ''
+        cp -r $src $TMPDIR/tree
+        chmod -R u+w $TMPDIR/tree
+        export HOME=$TMPDIR
+        sh $TMPDIR/tree/tools/tree-sitter-chain/check.sh
+        touch $out
+      '';
+
     # tools/testlint.lua: no test sleeps, reads the clock or checks a
     # speed beyond tests/timing-allowed.txt. It reads text only.
     testLint = pkgs:
@@ -711,6 +735,7 @@
         rustlint = rustlint pkgs;
         machete = machete pkgs;
         chaindeps = chainDeps pkgs;
+        tree-sitter-chain = treeSitterChain pkgs;
         website = website pkgs;
       });
 
@@ -824,7 +849,7 @@
         default = pkgs.mkShell {
           # The interop tests use xmllint to check DAWproject files against the schema.
           nativeBuildInputs = with pkgs;
-            [cargo rustc clippy rustfmt rust-analyzer pkg-config rustPlatform.bindgenHook ffmpeg-headless sccache cargo-sweep cargo-nextest cargo-insta cargo-machete cargo-deny ast-grep (lib.getBin libxml2)]
+            [cargo rustc clippy rustfmt rust-analyzer pkg-config rustPlatform.bindgenHook ffmpeg-headless sccache cargo-sweep cargo-nextest cargo-insta cargo-machete cargo-deny ast-grep tree-sitter nodejs (lib.getBin libxml2)]
             ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.mold-wrapped;
           PAW_CARGO = "${pkgs.cargo}/bin/cargo";
           shellHook = ''
