@@ -680,9 +680,25 @@ local function append<T>(into: {T}, more: {T}): {T}
   return into
 end
 
+--- The name of the clip that two pieces make: the name of `a`, except
+--- when `a` has the exact name of the take that it plays and `b` has
+--- another name. That name of `b` is the user's, and it stays.
+local function joined_name(a: types.Clip, b: types.Clip): string
+  local takes = M.of(a)
+  local take_name = takes and takes.list[takes.active].name
+  if take_name and a.name == take_name and b.name ~= take_name then
+    return b.name
+  end
+  return a.name
+end
+
 --- Make clip `b` part of clip `a`, which `continues` has found it carries on.
 --- A looped clip already holds what the other repeats.
 local function join(a: types.Clip, b: types.Clip)
+  local name = joined_name(a, b)
+  if name ~= a.name then
+    api.clip_set(a.id, {name = name})
+  end
   if a.loop then
     if a.kind == "audio" then
       api.clip_set(a.id, {fade_out = b.fade_out or 0})

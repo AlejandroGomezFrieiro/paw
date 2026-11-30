@@ -68,7 +68,7 @@ To comp is to select the best part of each take.
 - A piece has the name of the take that it plays. A recording round the
   loop is `take 1`, and its takes are `take 1.1`, `take 1.2` and so on, so a
   piece that plays the second take is `take 1.2`. A name that you gave the
-  clip stays.
+  clip stays, also when pieces join and one of them has the name of its take.
 
 ## Derived takes
 
@@ -97,7 +97,8 @@ graphical window do the same.
   automation lanes when you zoom the rows. The first row shows the name of
   each take, and the active take is bright with `▶` before its name. The rows
   under it show the waveform or the notes of the take, at the same time as
-  the clip. With the mouse you drag across a lane.
+  the clip. The head of a lane shows its take, and how many of the pieces
+  that have the take play it. With the mouse you drag across a lane.
 - `j` and `k` go onto the lanes as onto other rows, and the head of the lane
   that the cursor is on is lit. On a lane, `]` and `[` change the take that
   plays in the piece under the cursor. `v`, a motion and `\c` play the take
