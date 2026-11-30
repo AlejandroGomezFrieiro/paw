@@ -66,11 +66,14 @@ song/
   The first clip of a kind gets a lane of that kind with one take, `1`,
   and the next clips of that kind go on its take. paw names a new lane
   after its kind: `Notes`, `Audio`, `Subprojects`, or the name of the
-  kind. When the last clip of such a lane goes, the lane goes too, unless
+  kind, with a number after it (`Notes 2`) when another lane of the part
+  has that name. It goes after the other lanes of clips, above the
+  automation lanes. When the last clip of such a lane goes, the lane goes too, unless
   it has another name, more takes, modifiers or data of an extension.
 - `part.json` lists the folders of all its lanes in order as `"lanes"`:
-  the lanes of clips and the automation lanes in one list. The `"kind"`
-  in each `lane.json` tells them apart. The `lane.json` of a lane of
+  the lanes of clips and the automation lanes in one list. A lane of
+  clips has `"takes"` and an automation lane has none, so the
+  `"takes"` in each `lane.json` tells them apart. The `lane.json` of a lane of
   clips lists the folders of its takes as `"takes"`, with the id of the
   take that plays as `"active"`. paw refuses a project whose
   take holds a clip of another kind than its lane, a lane with no take,
@@ -84,7 +87,7 @@ song/
 - An automation lane is a lane of the kind `curve`, or `state` for a
   lane of states. Its `lane.json` holds its id, its name, its kind, its
   points as `{ "beat": 8.0, "value": -18.0 }` and the shapes of its
-  stretches. It has no `"takes"`, which tells it from a lane of clips.
+  stretches. It has no `"takes"`.
   paw names a new automation lane after what it moves: `Volume`, `Pan`,
   the device and the parameter as in `synth wave`, or `Send 1 level`.
   What the lane moves is a wire in `devices.chain`, from the name of the

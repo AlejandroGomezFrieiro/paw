@@ -16,7 +16,7 @@ struct Mix {
 fn mix() -> Mix {
     let backend = BackendOptions { backend: BackendChoice::Step, ..Default::default() };
     let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
-    for (stream, control) in [("audio", false), ("midi", false), ("curve", true)] {
+    for (stream, control) in [("audio", false), ("midi", false), ("curve", true), ("state", true)] {
         let spec = json!({ "title": stream, "control": control });
         session.doc.kinds.put("stream", stream, Some(spec), Some("paw.streams".into())).expect("a stream kind");
     }
@@ -280,4 +280,62 @@ fn the_text_has_the_wire_of_each_curve_lane_an_apply_keeps_it_and_refuses_to_mov
         "line 5: the text cannot move the wire of a lane yet: keep the line `\"Volume\" -> #1.gain`, or delete the line to keep the wire as it is; nothing changed"
     );
     assert_eq!(session.doc.project.part(bass).expect("Bass").graph.lane_wires, wires, "the wires as they were");
+}
+
+#[test]
+fn a_state_lane_has_its_wire_into_the_state_port_of_its_device() {
+    let Mix { mut session, bass, .. } = mix();
+    let eq = session.doc.project.part(bass).expect("Bass").devices()[0].id;
+    session.lane_add(bass, serde_json::from_value(json!({ "target": "state", "device": eq })).expect("lane options")).expect("a lane");
+    session.flush();
+    session.checkpoint();
+    let text = session.part_graph_text(bass).expect("a text");
+    let name = session.doc.project.part(bass).expect("Bass").curve_lanes().next().expect("the lane").name.clone();
+    let line = format!("\"{name}\" -> #5.state\n");
+    assert!(text.contains(&line), "the line {line:?} in\n{text}");
+    let context = session.part_graph_context(bass).expect("a context");
+    let linted = chain_syntax::lint_text(&text, &session.chain_schema(), Some(&context));
+    let found: Vec<String> = linted.diagnostics.iter().map(|d| format!("{} {}", d.code.as_str(), d.message)).collect();
+    assert_eq!(found, Vec::<String>::new(), "the diagnostics of {text}");
+    let same = session.part_graph_apply(bass, &text, false).expect("an apply");
+    assert_eq!(same.message, "Bass: no change");
+}
+
+#[test]
+fn a_store_wire_makes_its_lane_of_clips_above_the_curve_lanes_and_refuses_a_curve_lane() {
+    let Mix { mut session, bass, .. } = mix();
+    let spec = json!({ "title": "Drop 2", "tier": "bake" });
+    session.doc.kinds.put("producer", "drop2", Some(spec), Some("paw.producers".into())).expect("a producer kind");
+    session.clip_add(bass, crate::session::ClipOpts { length: Some(4.0), ..Default::default() }).expect("a clip");
+    session.lane_add(bass, serde_json::from_value(json!({ "target": "volume" })).expect("lane options")).expect("a lane");
+    session.flush();
+    session.checkpoint();
+    let text = session.part_graph_text(bass).expect("a text");
+    let applied = session.part_graph_apply(bass, &format!("{text}producer drop2 #p1\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), false).expect("an apply");
+    assert!(applied.applied, "{applied:?}");
+    let names = |session: &Session| -> Vec<String> {
+        session.doc.project.part(bass).expect("Bass").lanes.iter().map(|lane| lane.name().to_owned()).collect()
+    };
+    assert_eq!(names(&session), ["Notes", "Voicing", "Volume"], "the new lane of clips after the lanes of clips");
+    let text = session.part_graph_text(bass).expect("a text");
+    let into_volume = edited(&text, &[("#p1 => \"Voicing\"", "#p1 => \"Volume\"")]);
+    let refused = session.part_graph_apply(bass, &into_volume, false);
+    let said = match refused {
+        Ok(result) => {
+            assert!(!result.applied, "{result:?}");
+            result.message
+        }
+        Err(err) => format!("{err:#}"),
+    };
+    assert_eq!(said, "line 10: \"Volume\" takes curve, and `#p1` gives midi; nothing changed");
+    let spec = json!({ "title": "Swell", "tier": "bake", "ports": [{ "port": "out", "type": "curve", "out": true }] });
+    session.doc.kinds.put("producer", "swell", Some(spec), Some("paw.producers".into())).expect("a producer kind");
+    let swell = format!("{text}producer swell #p2\n#p2 => \"Volume\"\n");
+    let refused = session.part_graph_apply(bass, &swell, false).expect("an apply");
+    assert!(!refused.applied, "{refused:?}");
+    assert_eq!(
+        refused.message,
+        "line 1: #p2 swell keeps its result in \"Volume\", a curve or state lane of Bass: a producer keeps its result in a lane of clips; nothing changed"
+    );
+    assert_eq!(names(&session), ["Notes", "Voicing", "Volume"], "the lanes as they were");
 }

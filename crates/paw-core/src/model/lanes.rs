@@ -249,8 +249,10 @@ impl Part {
 
     /// Put a new clip lane after the last clip lane of the part, or first
     /// when it has none: the lanes of clips keep their place above the
-    /// curve and state lanes when one is made again.
-    pub(crate) fn add_clip_lane(&mut self, lane: ClipLane) {
+    /// curve and state lanes when one is made again. A name that another
+    /// lane of the part has gets a number (`Notes 2`).
+    pub(crate) fn add_clip_lane(&mut self, mut lane: ClipLane) {
+        lane.name = self.free_lane_name(&lane.name, None);
         let at = self.lanes.iter().rposition(|lane| lane.as_clips().is_some()).map_or(0, |last| last + 1);
         self.lanes.insert(at, lane.into());
     }
@@ -764,5 +766,17 @@ mod tests {
             err.to_string(),
             "part 1 (Bass) has `clip_lanes`, the list of lanes of an older paw, which this paw does not read: it reads one list, `lanes`"
         );
+    }
+
+    #[test]
+    fn a_new_lane_of_clips_takes_a_name_that_no_curve_lane_has() {
+        let mut p = project_with(vec![midi(2)]);
+        let mut notes = Lane::new(20, crate::model::LaneBase::Curve);
+        notes.name = "Notes".into();
+        Arc::make_mut(&mut p.parts[0]).add_lane(notes, &crate::model::Target::Volume);
+        let mut next_id = 30;
+        p.fit_lanes(None, &mut next_id);
+        let names: Vec<&str> = p.parts[0].lanes.iter().map(PartLane::name).collect();
+        assert_eq!(names, ["Notes 2", "Notes"]);
     }
 }
