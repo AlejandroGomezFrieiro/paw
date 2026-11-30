@@ -421,7 +421,7 @@ impl Reader<'_> {
                 }
                 _ => self.error(
                     line,
-                    format!("a part graph holds the head `#{head_id}`, its sends `#s1`..., its MIDI output `#midi` and its producers `#p1`..., not `#{id}`"),
+                    format!("a part graph holds the head `#{head_id}`, its sends `#s1`..., its MIDI output `#midi`, its producers `#p1`... and its lane strips `#l1`..., not `#{id}`"),
                 ),
             }
         }
@@ -429,8 +429,32 @@ impl Reader<'_> {
             self.error(1, format!("the text has no line for the head `#{head_id}` of {}", part.name));
         }
         sends.sort_by_key(|(index, ..)| *index);
+        let strips = self.read_wires(document, &head_id, &mut routing, &mut sends);
+        for (index, _, line) in &sends {
+            if !self.fed.contains(index) {
+                let (n, line) = (index + 1, *line);
+                self.error(line, format!("the send `#s{n}` takes the sound of the head: keep the wire `#{head_id} -> #s{n}`, or delete the line of the send to remove it"));
+            }
+        }
+        if routing.midi_output.value.is_some() && !self.midi_fed {
+            let line = routing.midi_output.line;
+            self.error(line, format!("the MIDI output takes the notes of the head: keep the wire `#{head_id}.midi -> #midi`, or delete the line `io midi-out #midi`"));
+        }
+        for (index, send, line) in sends {
+            if send.target == 0 {
+                self.error(line, format!("the send `#s{}` plays into no part: add a wire `#s{} -> @\"Part\"`", index + 1, index + 1));
+            }
+            routing.sends.push(Lined { value: send, line });
+        }
+        Asked { routing, inserts, producers: std::mem::take(&mut self.producers).finish(), strips }
+    }
+
+    /// Read the wires of `document`, and give the lane strips that the
+    /// text asks for. A lane that plays into the head and has no wire in
+    /// the text is an error.
+    fn read_wires(&mut self, document: &Document, head_id: &str, routing: &mut Routing, sends: &mut [(usize, Send, u32)]) -> Vec<LaneStripRecord> {
         for wire in document.wires() {
-            let read = self.producers.wire(wire).and_then(|done| if done { Ok(true) } else { self.strips.wire(wire, Some(&head_id)) });
+            let read = self.producers.wire(wire).and_then(|done| if done { Ok(true) } else { self.strips.wire(wire, Some(head_id)) });
             match read {
                 Ok(true) => {
                     if let End::Lane(name) = &wire.from {
@@ -439,7 +463,7 @@ impl Reader<'_> {
                         }
                     }
                 }
-                Ok(false) => self.wire(wire, &head_id, &mut routing, &mut sends),
+                Ok(false) => self.wire(wire, head_id, routing, sends),
                 Err((line, message)) => self.error(line, message),
             }
         }
@@ -460,23 +484,7 @@ impl Reader<'_> {
                 ),
             );
         }
-        for (index, _, line) in &sends {
-            if !self.fed.contains(index) {
-                let (n, line) = (index + 1, *line);
-                self.error(line, format!("the send `#s{n}` takes the sound of the head: keep the wire `#{head_id} -> #s{n}`, or delete the line of the send to remove it"));
-            }
-        }
-        if routing.midi_output.value.is_some() && !self.midi_fed {
-            let line = routing.midi_output.line;
-            self.error(line, format!("the MIDI output takes the notes of the head: keep the wire `#{head_id}.midi -> #midi`, or delete the line `io midi-out #midi`"));
-        }
-        for (index, send, line) in sends {
-            if send.target == 0 {
-                self.error(line, format!("the send `#s{}` plays into no part: add a wire `#s{} -> @\"Part\"`", index + 1, index + 1));
-            }
-            routing.sends.push(Lined { value: send, line });
-        }
-        Asked { routing, inserts, producers: std::mem::take(&mut self.producers).finish(), strips }
+        strips
     }
 
     fn head_fields(&mut self, node: &GraphNode) -> HeadFields {
@@ -722,8 +730,10 @@ impl Session {
     /// Add to `changes` what an apply of `records` changes in the producers
     /// of part `id`, or to `errors` why paw refuses them. True when they
     /// change.
-    fn plan_producers(&self, id: Id, records: &[ProducerRecord], changes: &mut Vec<String>, errors: &mut Vec<LineError>) -> bool {
-        match self.doc.producers_plan(id, records) {
+    /// Add the words of `plan` to `changes`, or its error to `errors`:
+    /// true when the plan changes something.
+    fn take_plan(plan: Result<Vec<String>>, changes: &mut Vec<String>, errors: &mut Vec<LineError>) -> bool {
+        match plan {
             Ok(more) => {
                 let change = !more.is_empty();
                 changes.extend(more);
@@ -734,6 +744,27 @@ impl Session {
                 false
             }
         }
+    }
+
+    /// What the text `document` asks of the part graph of part `id`, and
+    /// the errors of its lines.
+    fn read_part_graph(&self, id: Id, schema: &Schema, paths: &PartPaths, document: &Document) -> Result<(Asked, Vec<LineError>)> {
+        let project = &self.doc.project;
+        let part = project.part(id).with_context(|| format!("no part {id}"))?;
+        let lanes = self.graph_printer(id, schema)?.wired_lanes().into_iter().map(|lane| (lane, false)).collect();
+        let mut reader = Reader {
+            project,
+            part,
+            paths,
+            errors: Vec::new(),
+            lanes,
+            fed: Vec::new(),
+            midi_fed: false,
+            producers: Producers::default(),
+            strips: LaneStrips::default(),
+        };
+        let asked = reader.read(document);
+        Ok((asked, reader.errors))
     }
 
     /// Apply `text` to the part graph of part `id` as one undo step: see
@@ -755,21 +786,7 @@ impl Session {
         let project = &self.doc.project;
         let part = project.part(id).with_context(|| format!("no part {id}"))?;
         let paths = PartPaths::of_place(project, id);
-        let lanes = self.graph_printer(id, &schema)?.wired_lanes().into_iter().map(|lane| (lane, false)).collect();
-        let mut reader =
-            Reader {
-            project,
-            part,
-            paths: &paths,
-            errors: Vec::new(),
-            lanes,
-            fed: Vec::new(),
-            midi_fed: false,
-            producers: Producers::default(),
-            strips: LaneStrips::default(),
-        };
-        let mut asked = reader.read(&parsed.document);
-        let mut errors = reader.errors;
+        let (mut asked, mut errors) = self.read_part_graph(id, &schema, &paths, &parsed.document)?;
         let (device_fields, field_errors) = match asked.inserts.as_mut() {
             Some(root) => take_device_fields(root, &paths, project),
             None => (Vec::new(), Vec::new()),
@@ -812,17 +829,8 @@ impl Session {
                 Err(error) => errors.push(error),
             }
         }
-        let producers_change = errors.is_empty() && self.plan_producers(id, &asked.producers, &mut changes, &mut errors);
-        let mut strips_change = false;
-        if errors.is_empty() {
-            match self.doc.lane_strips_plan(id, &asked.strips) {
-                Ok(words) => {
-                    strips_change = !words.is_empty();
-                    changes.extend(words);
-                }
-                Err(error) => errors.push(LineError { line: 1, message: format!("{error:#}") }),
-            }
-        }
+        let producers_change = errors.is_empty() && Self::take_plan(self.doc.producers_plan(id, &asked.producers), &mut changes, &mut errors);
+        let strips_change = errors.is_empty() && Self::take_plan(self.doc.lane_strips_plan(id, &asked.strips), &mut changes, &mut errors);
         if !errors.is_empty() {
             report.diagnostics.extend(errors.into_iter().map(|error| line_diagnostic(error.line, error.message)));
             report.diagnostics.sort_by_key(|d| (d.line, d.column));

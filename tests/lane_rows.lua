@@ -266,7 +266,7 @@ test("r on a second audio lane says that the part plays the input of the first",
   eq(lanes(part), "Audio:R I1 Room:R I2", "both lanes are armed")
   eq(
     said(),
-    "armed Duo/Room (input 2): it records, and Duo plays the input of Duo/Audio, one lane at a time",
+    "armed Duo/Room (input 2): it records, and Duo plays the input of Duo/Audio, one lane at a time: :lane.strip gives it a strip of its own",
     "the message names the lane that the part plays"
   )
 end)
@@ -365,4 +365,74 @@ test("a project put in place with an audio input on a MIDI lane rests that arm a
     warned = warned or paw.ui.messages[i].text:find("Keys/Keys 2: lane Keys 2 records MIDI", 1, true) ~= nil
   end
   eq(warned, true, "a message names the lane whose arm is left out")
+end)
+
+--- The names of the clip lanes of `part` that have a strip of their own.
+local function lane_strips(part)
+  local out = {}
+  for _, lane in ipairs(paw.lanes.clip_lanes(part.id)) do
+    if paw.lane_arm.strip_of(part.id, lane.id) then out[#out + 1] = lane.name end
+  end
+  return table.concat(out, " ")
+end
+
+test("<leader>tS on a lane row gives the lane a strip of its own, and one u plays it into the part again", function()
+  local part = duo()
+  keys("<leader>aa")
+  T.after(function() paw.lanes.open(part, false) end)
+  api.undo_checkpoint()
+  keys("jj<leader>tS")
+  eq(lane_strips(part), "Room", "Room has a strip of its own")
+  eq(said(), "Duo/Room: a strip of its own, which plays into Duo", "and says so")
+  local room = paw.lanes.clip_lanes(part.id)[2]
+  local strip = paw.lane_arm.strip_of(part.id, room.id)
+  local fed = false
+  for _, wire in ipairs(api.graph_project().wires) do
+    fed = fed or (wire.from.lane == room.id and wire.to.node == strip)
+  end
+  eq(fed, true, "the graph of the project has the wire from Room into its strip")
+  eq(paw.lane_arm.unheard(part.id, room), "", "the strip of Room plays its input")
+  keys("u")
+  eq(lane_strips(part), "", "one u takes the strip away")
+  keys("<leader>tS")
+  keys("<leader>tS")
+  eq(said(), "Duo/Room plays into Duo again", "<leader>tS again takes it away")
+end)
+
+test("two armed audio lanes on two inputs both play once the second has a strip of its own", function()
+  local part = duo()
+  api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
+  T.after(function() api.engine_restart({}) end)
+  local room = paw.lanes.clip_lanes(part.id)[2]
+  api.lane_set(room.id, { strip = true })
+  local strip = paw.lane_arm.strip_of(part.id, room.id)
+  T.next_block(4)
+  local left = api.part_meter(strip)
+  eq(left > 0.1, true, "the strip of Room plays input 2: " .. left)
+  eq(T.level(part) > 0.1, true, "the part plays input 1 and the strip of Room")
+  api.lane_set(room.id, { strip = false })
+  eq(lane_strips(part), "", "the strip is gone")
+end)
+
+test(":lane.strip refuses a MIDI lane and a part row, and says why", function()
+  local part = bass()
+  keys(":lane.strip<CR>")
+  eq(said(), "the cursor is not on a clip lane: `Space aa` shows the lanes", "a part row")
+  keys("j:lane.strip<CR>")
+  eq(
+    said(),
+    "Bass/Notes holds midi clips: only an audio lane takes a strip of its own, which has no instrument",
+    "a MIDI lane"
+  )
+  eq(lane_strips(part), "", "nothing changed")
+end)
+
+test("the mixer shows the strip of a lane as a column after its part", function()
+  local part = duo()
+  local room = paw.lanes.clip_lanes(part.id)[2]
+  api.lane_set(room.id, { strip = true })
+  keys("<leader>mm")
+  T.after(function() keys("<leader>mm") end)
+  T.settle()
+  T.expect_screen("mixer_lane_strip", 60, 30, { rows = { 9, 28 }, cols = { 1, 40 }, styles = false })
 end)

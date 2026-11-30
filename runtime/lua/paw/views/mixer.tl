@@ -12,6 +12,7 @@ local songmaster = require("paw.songmaster")
 local graph = require("paw.graph")
 local strip = require("paw.views.mixer_strip")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 
 local type Buf = contracts.Buf
 local type Row = strip.Row
@@ -172,26 +173,35 @@ end
 
 --- The parts that have a column: each row of the arrange view whose part
 --- has a head in the mix filter of the project graph, and each folder.
-local function column_parts(): {integer}
+local function column_parts(): {integer}, {integer: types.GraphNode}
   local mix = graph.project({filter = "mix"})
   local heads: {integer: boolean} = {}
+  local strips: {integer: {types.GraphNode}} = {}
+  local lane_nodes: {integer: types.GraphNode} = {}
   for _, node in ipairs(mix.nodes) do
-    if node.role then
+    if node.role and graph.head(node.part) == node.id then
       heads[node.part] = true
+    elseif node.role then
+      strips[node.part] = strips[node.part] or {}
+      table.insert(strips[node.part], node)
     end
   end
   local out: {integer} = {}
   for _, id in ipairs(paw.groups.rows()) do
     if heads[id] or not graph.head(id) then
       out[#out + 1] = id
+      for _, node in ipairs(strips[id] or {}) do
+        out[#out + 1] = node.id
+        lane_nodes[node.id] = node
+      end
     end
   end
-  return out
+  return out, lane_nodes
 end
 
 function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   local g = paw.draw.g
-  local list = column_parts()
+  local list, lane_nodes = column_parts()
   local row, row_part: Row, integer
   if view.current then
     row, row_part = view.current()
@@ -226,7 +236,8 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   local shown = math.min(room(list, scroll + 1, w, sw), #list - scroll)
   local top = 0
   for i = 1, #list do
-    if paw.vca.is_vca(list[i]) or (paw.groups.is_group(list[i]) and #paw.groups.members(list[i]) > 0) then
+    local group = paw.groups.is_group(list[i]) and #paw.groups.members(list[i]) > 0
+    if not lane_nodes[list[i]] and (paw.vca.is_vca(list[i]) or group) then
       top = 1
     end
   end
@@ -234,6 +245,15 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   local x, ruled, block = SCALE, false, nil as Placed
   for i = 1, shown do
     local id = list[scroll + i]
+    local lane_node = lane_nodes[id]
+    if lane_node then
+      local owner = api.part_get(lane_node.part)
+      strips[#strips + 1] = strip.draw_lane(
+        body, x, {node = lane_node, part = owner, index = scroll + i, width = sw, top = top}
+      )
+      x = x + sw
+      goto continue
+    end
     if paw.vca.is_vca(id) and not ruled then
       ruled = true
       body:fill(x + 1, 0, 1, h, g.rule, "Rule")
@@ -260,6 +280,7 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
     end
     columns[#columns + 1], xs[#xs + 1], strips[#strips + 1] = id, x, block
     x = x + sw
+    ::continue::
   end
   if scroll + shown < #list then
     body:text(x - 1, top, g.more, "PartIndex")

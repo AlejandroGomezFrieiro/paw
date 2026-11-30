@@ -421,6 +421,7 @@ for lhs, name in pairs({ ["<leader>tf"] = "freeze", ["<leader>tF"] = "unfreeze" 
   })
 end
 amap("<leader>to", "part.output", "Choose where the part's sound goes")
+amap("<leader>tS", "lane.strip toggle", "Give the clip lane at the cursor a strip of its own, or take it away")
 map("<leader>tb", "bounce", {
   view = "arrange",
   mode = nx,

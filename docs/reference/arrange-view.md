@@ -193,12 +193,15 @@ Each lane of an audio or MIDI clip records. An armed audio lane records a take o
 
 A part plays the input of one audio lane and one MIDI lane at a time. It plays the first armed or monitored audio lane with an input, and the first armed MIDI lane. The other armed audio lanes still record, but you don't hear their inputs. The other armed MIDI lanes record nothing. When you arm such a lane, and when you press `R`, the message names the lane that the part plays.
 
+To hear two audio lanes of one part at the same time, give the second lane a strip of its own with `:lane.strip` on its row. A lane strip plays the clips and the input of its lane, and it plays into the strip of its part, so the fader of the part still sets the level of both. The mixer shows a lane strip as a column after its part, and the graph view and the text of the part graph show it as `#l1`. Only an audio lane takes a strip of its own. `:lane.strip off` plays the lane into the strip of its part again.
+
 | Keys | On a clip lane row |
 | --- | --- |
 | `M` | Mutes the lane. A muted lane plays nothing. |
 | `r` | Arms the lane. |
 | `I` | Chooses the input of the lane from a list: audio channels for an audio lane, a MIDI port for a MIDI lane. `:part.input 1/2` sets it. |
 | `Alt-i` | Monitors the input of the lane. |
+| `<Space>tS` | Gives the lane a strip of its own, or takes it away. `:lane.strip` gives it, and `:lane.strip off` takes it away. |
 | `s` | Solos the part and mutes the other lanes of the part, so that you hear only this lane. `s` again unmutes the other lanes and takes the solo off the part. If the part was soloed before, it stays soloed, also after `u` or after you save and open the project again. |
 
 Each key is one undo step and says what it did, for example `armed Bass/Audio (input 1)`.

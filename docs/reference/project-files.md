@@ -133,7 +133,10 @@ song/
   `producer drop2 #p1 spread=2 seed=7`, with the wires
   `"Notes" -> #p1` from each lane that it reads and the store wire
   `#p1 => "Voicing"` into the lane that keeps its result (see
-  [Derived lanes](takes.md#derived-lanes)). The wires come last.
+  [Derived lanes](takes.md#derived-lanes)). A clip lane with a strip of
+  its own is a line such as `strip #l1 gain=-3dB`, with the wire
+  `"Room" -> #l1` from its lane. The strip plays into the head of its
+  part, and the file does not write that wire. The wires come last.
 
   ```chain
   chain 2 "Bass"

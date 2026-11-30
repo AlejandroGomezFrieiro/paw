@@ -1057,6 +1057,9 @@ local record types
     arm: LaneArmChanges
     --- A muted lane plays nothing.
     mute: boolean
+    --- The lane plays into a strip of its own, not into the strip of
+    --- its part. Only an audio lane takes one.
+    strip: boolean
   end
 
   --- The takes of a clip as `paw.api.clip_get` gives them: the take that
@@ -1367,6 +1370,12 @@ local record types
     takes: integer
   end
 
+  --- A clip lane with a strip of its own, and the node of the strip.
+  record LaneStripView
+    lane: integer
+    strip: integer
+  end
+
   --- A place in a timeline. Each field after `beat` is optional.
   record Mark
     --- Its place, in beats of its timeline.
@@ -1573,6 +1582,9 @@ local record types
     --- The kind of the part (`paw.kinds.define("part", ...)`); nil for
     --- an ordinary part.
     kind: string
+    --- Each clip lane with a strip of its own (`:lane.strip`), and the
+    --- id of the node of that strip, in the order of the lanes.
+    lane_strips: {LaneStripView}
     --- The lanes of the part, of every kind, in order: each clip lane
     --- with its takes, and each curve and state lane without its points.
     lanes: {PartLane}

@@ -6036,6 +6036,22 @@ function paw.lane_arm.set_input(part, id, input) end
 ---@param id any
 function paw.lane_arm.solo(part, id) end
 
+--- How `M.strip` changes the strip of a lane: give it, take it away, or
+--- the other of the two.
+--- Give lane `id` of `part` a strip of its own (`"on"`), or play it into
+--- the head of the part again (`"off"`), as one undo step. A lane strip
+--- plays the clips and the input of its lane, and plays into the head.
+---@param part any
+---@param id any
+---@param change any
+function paw.lane_arm.strip(part, id, change) end
+
+--- The node of the strip of lane `id` of `part`, or nil when the lane
+--- plays into the head of the part.
+---@param part any
+---@param id any
+function paw.lane_arm.strip_of(part, id) end
+
 --- What a message adds about lane `lane` of `part` when the strip of the
 --- part does not play its input: a strip plays one audio lane and one
 --- MIDI lane (`part_get(id, "heard")`). An audio lane still records, and
@@ -14108,6 +14124,8 @@ function paw.api.part_import_folder(folder, index) end
 ---@param opts any
 function paw.api.part_list(opts) end
 
+--- The peak level after the fader of a part, or of a lane strip by
+--- the id of its node, from 0 to 1, left and right.
 ---@param id integer
 function paw.api.part_meter(id) end
 
