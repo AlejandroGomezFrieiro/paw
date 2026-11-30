@@ -1554,7 +1554,7 @@
         "type": "boolean"
       },
       "name": {
-        "description": "The name of the node: the name of its part for the head.",
+        "description": "The name of the node: the name of its part for the head, and the\nword of the text for a send node with no name (`s1`).",
         "type": "string"
       },
       "pan": {

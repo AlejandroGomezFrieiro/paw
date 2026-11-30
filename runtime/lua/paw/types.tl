@@ -1178,7 +1178,8 @@ local record types
     --- The level of a send node in dB.
     level: number
     mute: boolean
-    --- The name of the node: the name of its part for the head.
+    --- The name of the node: the name of its part for the head, and the
+    --- word of the text for a send node with no name (`s1`).
     name: string
     pan: number
     --- The part that owns the node.

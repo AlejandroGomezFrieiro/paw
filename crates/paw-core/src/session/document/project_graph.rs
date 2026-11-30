@@ -9,6 +9,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::Document;
+use super::kinds::KindBook;
 use super::graph::{NodeView, WireEnd};
 use crate::model::graph::{Body, End, Wire};
 use crate::model::ids::NodeId;
@@ -85,7 +86,7 @@ impl Document {
         if graph.stats().order {
             self.composed.revision += 1;
         }
-        let view = View { graph: &graph }.of(self.composed.revision);
+        let view = View { graph: &graph, kinds: &self.kinds }.of(self.composed.revision);
         self.composed.graph = Some(graph);
         view
     }
@@ -94,13 +95,15 @@ impl Document {
 /// Reads a composed graph into its view.
 struct View<'a> {
     graph: &'a ProjectGraph,
+    /// The kinds of clip, which give the stream of each lane.
+    kinds: &'a KindBook,
 }
 
 impl View<'_> {
     fn of(&self, revision: u64) -> ProjectGraphView {
         let parts: Vec<&Part> = self.graph.screen().iter().filter_map(|id| self.graph.part(*id).map(|t| &**t)).collect();
         let nodes = parts.iter().flat_map(|part| part.graph.nodes.keys().filter_map(|id| NodeView::of(part, *id))).collect();
-        let mut wires: Vec<ProjectWire> = parts.iter().flat_map(|part| lane_wires(part)).collect();
+        let mut wires: Vec<ProjectWire> = parts.iter().flat_map(|part| self.lane_wires(part)).collect();
         wires.extend(self.graph.edges().iter().flat_map(|edge| self.edge_wires(edge)));
         wires.extend(parts.iter().flat_map(|part| self.vca_wires(part)));
         ProjectGraphView {
@@ -145,6 +148,26 @@ impl View<'_> {
         }
     }
 
+    /// The wire from each lane of `part` that gives notes or sound into
+    /// its head, when the head sums sound: no part keeps it.
+    fn lane_wires(&self, part: &Part) -> Vec<ProjectWire> {
+        let sums = |node: &&crate::model::graph::Node| matches!(node.body, Body::Strip(_) | Body::Bus(_) | Body::Master(_));
+        let Some(head) = part.graph.head_node().filter(sums) else { return Vec::new() };
+        part.clip_lanes
+            .iter()
+            .filter_map(|lane| {
+                let stream = self.kinds.gives(&lane.kind).unwrap_or(lane.kind.as_str());
+                let (kind, port) = match stream {
+                    "midi" => (WireKind::Notes, Some("notes")),
+                    "audio" => (WireKind::Audio, None),
+                    _ => return None,
+                };
+                let from = WireEnd { lane: Some(lane.id.get()), ..WireEnd::default() };
+                Some(ProjectWire { from, to: node_end(head.id, port), kind, default: true, kept_in: None })
+            })
+            .collect()
+    }
+
     /// The control wires from each VCA of `part` to the gain of each member.
     fn vca_wires(&self, part: &Part) -> Vec<ProjectWire> {
         let vcas = part.graph.nodes.values().filter(|node| matches!(node.body, Body::Vca(_)));
@@ -159,26 +182,6 @@ impl View<'_> {
         })
         .collect()
     }
-}
-
-/// The wire from each MIDI and audio lane of `part` into its head, when
-/// the head sums sound: no part keeps it.
-fn lane_wires(part: &Part) -> Vec<ProjectWire> {
-    let Some(head) = part.graph.head_node().filter(|node| matches!(node.body, Body::Strip(_) | Body::Bus(_) | Body::Master(_))) else {
-        return Vec::new();
-    };
-    part.clip_lanes
-        .iter()
-        .filter_map(|lane| {
-            let (kind, port) = match lane.kind.as_str() {
-                "midi" => (WireKind::Notes, Some("notes")),
-                "audio" => (WireKind::Audio, None),
-                _ => return None,
-            };
-            let from = WireEnd { lane: Some(lane.id.get()), ..WireEnd::default() };
-            Some(ProjectWire { from, to: node_end(head.id, port), kind, default: true, kept_in: None })
-        })
-        .collect()
 }
 
 #[cfg(test)]

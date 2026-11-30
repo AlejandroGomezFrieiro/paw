@@ -52,7 +52,8 @@ pub(crate) struct NodeView {
     id: Id,
     /// The part that owns the node.
     part: Id,
-    /// The name of the node: the name of its part for the head.
+    /// The name of the node: the name of its part for the head, and the
+    /// word of the text for a send node with no name (`s1`).
     name: String,
     /// `strip`, `bus`, `master` or `vca` for a head.
     role: Option<Role>,
@@ -69,7 +70,11 @@ pub(crate) struct NodeView {
 impl NodeView {
     pub(super) fn of(part: &Part, id: NodeId) -> Option<Self> {
         let node = part.graph.nodes.get(&id)?;
-        let name = if part.graph.head == Some(id) { part.name.clone() } else { node.name.clone() };
+        let name = match (&node.body, crate::model::graph::made_of(id)) {
+            _ if part.graph.head == Some(id) => part.name.clone(),
+            (Body::Send(_), Some(made)) if node.name.is_empty() => crate::model::graph::made_word(made),
+            _ => node.name.clone(),
+        };
         let (gain, pan, solo) = match &node.body {
             Body::Strip(s) | Body::Bus(s) | Body::Master(s) => (Some(s.gain_db), Some(s.pan), Some(s.solo)),
             Body::Vca(vca) => (Some(vca.gain_db), None, Some(vca.solo)),
