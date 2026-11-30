@@ -4,7 +4,6 @@ local api = paw.api
 local command = paw.command
 local cursor, transport = paw.cursor, paw.transport
 local keymap = paw.keymap
-local roll = paw.ui.views:get("pianoroll")
 local common = require("paw.defaults.common")
 local need_part, plain_folder = common.need_part, common.plain_folder
 
@@ -54,7 +53,7 @@ command("redo", function(ctx)
   paw.notify("redid " .. table.concat(redone, ", "))
 end, { desc = "Redo, saying what was redone" })
 --- The files of a project kept in a folder that the buffer of the current
---- window shows: a clip's file in the piano roll, a chain's files in the
+--- window shows: a clip's file in a note editor, a chain's files in the
 --- device panel; nil for the whole project. With each, the files that it
 --- needs to be found: its part's `part.json`, `lane.json` and `take.json`
 --- files, and `project.toml`.
@@ -63,8 +62,9 @@ local function buffer_files()
   local files = api.project_files()
   if #files == 0 or not win then return nil end
   local want
-  if win.view == "pianoroll" and roll:clip() then
-    local id = roll:clip().id
+  local note = paw.editor.of_view(win.view) and paw.ui.instance_of(win)
+  if note and note:clip() then
+    local id = note:clip().id
     want = function(f) return f.clip == id end
   elseif win.view == "devices" and cursor.part_id() then
     local id = cursor.part_id()

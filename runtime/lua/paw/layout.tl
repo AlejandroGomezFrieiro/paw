@@ -54,12 +54,11 @@ local enum Dir
   "h"
 end
 
---- What a view keeps for a window (`window_keep`): this module passes it
---- from the view to the window and back, and never reads it.
+--- A value of a view's state that this module keeps and never reads.
 local record Kept
 end
 
---- The state of one window of a view with instances (`window_instances`):
+--- The state of one window of a view with `window_state`:
 --- the fields of the view's `window_state`. The rest comes from the view's
 --- table through `__index`.
 local type Instance = {string: Kept}
@@ -78,8 +77,8 @@ end
 
 --- A node of a tab's tree: a split, which stacks its children, or a
 --- window (a leaf, with `view`). A window has the fields of
---- `contracts.Window`; `kept` is its views' state while another window
---- has it, `alt` what it showed before, `pending` what its view opens in it
+--- `contracts.Window`; `instances` holds its state of each view that it
+--- shows (`window_state`), `alt` what it showed before, `pending` what its view opens in it
 --- once it is in a tab (`import`).
 local record Node is {Node}, contracts.Window
   dir: Dir
@@ -87,7 +86,6 @@ local record Node is {Node}, contracts.Window
   weight: number
   min: integer
   float_below: integer
-  kept: {Kept}
   instances: {string: Instance}
   alt: Alt
   pending: string
@@ -143,15 +141,6 @@ local record LeafFields
   float_below: integer
   hidden: boolean
   opts: {string: string | number | boolean}
-end
-
---- How a view keeps a state for each window: `get` gives it, `set` puts
---- it back, `fresh` gives what a new window starts with.
-local record Keeper
-  key: string
-  get: function(): Kept
-  set: function(Kept)
-  fresh: function(Kept): Kept
 end
 
 --- A border between two windows of an arrangement: the node whose
@@ -370,7 +359,6 @@ local record M
   type Home = Home
   type DockOptions = DockOptions
   type LeafFields = LeafFields
-  type Keeper = Keeper
   type Border = Border
   type Place = Place
   type Tabline = Tabline
@@ -401,8 +389,6 @@ local record M
   --- The smallest window a split leaves, and the smallest that is drawn.
   min_width: integer
   min_height: integer
-  --- How each view keeps a state for each window.
-  keepers: {string: {Keeper}}
   --- Layouts a configuration names, by name: `paw.layouts.edit = { ... }`.
   layouts: {string: Spec}
 
@@ -640,16 +626,17 @@ end
 M.parent_of = parent_of
 
 -- Views with a state for each window ---------------------------------------------
---
--- A view keeps its state in its own table (`self.clip_id`), as it always
--- did. A view that names that state (`window_state` in `paw.ui.view`, or
--- `M.window_keep`) is shown by any number of windows, each with a state of
--- its own: before the view draws in a window, or a key, the pointer or a
--- command acts in one, paw puts the state of that window in the table and
--- keeps the state of the window before. So the view's code is the same for
--- one window or many.
-M.keepers = {} -- view name -> { { key, get, set, fresh } }
-local bound: {string: Node} = {} -- view name -> the window whose state is in the view's table now
+
+--- The window whose instance each view's table reads now, by view name.
+--- A view that names its state for each window (`window_state` in
+--- `paw.ui.view`) is shown by any number of windows. Each window holds an
+--- instance: a table with the fields of `window_state`, which takes the
+--- rest (the methods, the shared fields) from the view's table. The view's
+--- table holds none of these fields: it reads and writes them in the
+--- instance of the bound window (`bind`), else in the home state, which
+--- each seat keeps. `bind` sets a pointer and copies no field. So the
+--- view's code is the same for one window or many.
+local bound: {string: Node} = {}
 -- Windows that are in no tab: a view in a window of its own in a graphical
 -- frontend (paw/canvas.tl). Each has a state of its own, as a window of a
 -- tab has.
@@ -660,82 +647,6 @@ seats.keep(
   function(b: {string: Node}) bound = b end,
   function(): {string: Node} return {} end
 )
-
---- Keep some state of a view for each window. `get()` gives it (one
---- value), `set(value)` puts it back, `fresh(value)` gives what a new
---- window starts with from the value of the window it is split from.
---- `key` names it: the same key again (a module loaded again) replaces it.
-function M.window_keep<T>(name: string, get: function(): (T), set: function(T), fresh?: function(T): (T), key?: string)
-  local list = M.keepers[name] or {}
-  M.keepers[name] = list
-  local entry: Keeper = {
-    key = key,
-    get = get as function(): (Kept),
-    set = set as function(Kept),
-    fresh = (fresh as function(Kept): (Kept)) or function(v: Kept): Kept return v end,
-  }
-  for i, k in ipairs(list) do
-    if key ~= nil and k.key == key then
-      list[i] = entry
-      return
-    end
-  end
-  list[#list + 1] = entry
-end
-
---- Keep fields of a view's table for each window: `keys` names them,
---- `fresh` the ones a new window starts without (caches, what drawing
---- measures). A new window starts with the others as they are.
-function M.window_fields(name: string, tbl: {string: Kept}, keys: {string}, fresh?: {string}, key?: string)
-  local without: {string: boolean} = {}
-  for _, k in ipairs(fresh or {}) do
-    without[k] = true
-  end
-  M.window_keep(
-    name,
-    function(): {Kept}
-      local out: {Kept} = {}
-      for i, k in ipairs(keys) do
-        out[i] = tbl[k]
-      end
-      return out
-    end,
-    function(values: {Kept})
-      for i, k in ipairs(keys) do
-        tbl[k] = values[i]
-      end
-    end,
-    function(values: {Kept}): {Kept}
-      local out: {Kept} = {}
-      for i, k in ipairs(keys) do
-        local v = values[i]
-        if without[k] then
-          v = nil
-        elseif type(v) == "table" then
-          -- A list or a set of the window's own, not shared with the other.
-          local copied: {Kept: Kept} = {}
-          for kk, x in pairs(v as {Kept: Kept}) do
-            copied[kk] = x
-          end
-          v = copied as Kept
-        end
-        out[i] = v
-      end
-      return out
-    end,
-    key or "fields"
-  )
-end
-
--- Views with an instance for each window -----------------------------------------
---
--- The spike of the view instance spike: a view that says `window_instances` gets one table
--- for each window, an instance. The instance holds the fields of
--- `window_state`, and takes the rest (the methods, the shared fields) from
--- the view's table through `__index`. `bind` sets a pointer and copies no
--- field. The name of the view in `paw.ui.views` is a proxy: it reads and
--- writes the fields of `window_state` in the instance of the bound window,
--- so that a reader outside the view reads as before.
 
 --- A view with instances. `base` is the view's table: it never holds a
 --- field of `keys`. `order` lists the keys, `fresh` the keys that a split
@@ -758,7 +669,7 @@ local function shows(win: Node, name: string): boolean
 end
 
 --- A copy of a state. A split (`split`) starts without the fresh keys and
---- with its own copy of each list or set, as `window_fields` does.
+--- with its own copy of each list or set.
 local function copy_state(entry: Instanced, from: Instance, split: boolean, meta?: metatable<Instance>): Instance
   local out: Instance = setmetatable({}, meta)
   for _, k in ipairs(entry.order) do
@@ -807,8 +718,8 @@ local function current_state(name: string, entry: Instanced): Instance
 end
 
 --- When a window stops showing a view with instances: the home state
---- takes its state if it is the bound window, as the view's table kept the
---- state of the last window with the swap of fields.
+--- takes its state if it is the bound window, so that the view keeps the
+--- state of its last window.
 local function drop_instances(win: Node)
   for name, own in pairs(win.instances or {}) do
     local entry = instanced[name]
@@ -821,25 +732,34 @@ end
 
 --- Give a view an instance for each window. `def` is the view's table and
 --- `keys` the fields of each window (`fresh`: the ones a split starts
---- without). The fields leave `def` for the home state. Returns the proxy
---- that `paw.ui.views` holds.
-function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string}): V
+--- without). The fields leave `def` for the home state, and `def` reads
+--- and writes them in the instance of the bound window from then on. A
+--- view loaded again gives its table again: it keeps its state.
+function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string})
   local base = def as {string: Kept}
   local had = instanced[name]
+  if had and had.base == base then
+    return
+  end
   local entry: Instanced = {base = base, keys = {}, order = keys, fresh = {}, home = {}}
   for _, k in ipairs(fresh or {}) do
     entry.fresh[k] = true
   end
   for _, k in ipairs(keys) do
     entry.keys[k] = true
-    entry.home[k] = base[k]
-    base[k] = nil
+    entry.home[k] = rawget(base, k)
+    rawset(base, k, nil)
   end
   -- A deep copy: a new seat shares no list with this one.
   entry.start = copy(entry.home)
   -- An instance: its own fields of `keys`, the rest from the view.
   entry.meta = {
-    __index = base,
+    __index = function(_: Instance, k: string): Kept
+      if entry.keys[k] then
+        return nil
+      end
+      return base[k]
+    end,
     __newindex = function(own: Instance, k: string, v: Kept)
       if entry.keys[k] then
         rawset(own, k, v)
@@ -849,7 +769,6 @@ function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string}):
     end,
   }
   instanced[name] = entry
-  -- Each seat has its own home state. A view loaded again keeps the keeper.
   if not had then
     seats.keep(
       "layout.instances." .. name,
@@ -858,31 +777,29 @@ function M.instances<V>(name: string, def: V, keys: {string}, fresh?: {string}):
       function(): Instance return copy(instanced[name].start) end
     )
   end
-  local proxy: {string: Kept} = setmetatable(
-    {},
+  setmetatable(
+    base,
     {
       __index = function(_: {string: Kept}, k: string): Kept
         if entry.keys[k] then
           return current_state(name, entry)[k]
         end
-        return base[k]
+        return nil
       end,
       __newindex = function(_: {string: Kept}, k: string, v: Kept)
         if entry.keys[k] then
           current_state(name, entry)[k] = v
         else
-          base[k] = v
+          rawset(base, k, v)
         end
       end,
     } as metatable<{string: Kept}>
   )
-  return proxy as V
 end
 
---- True if a view keeps a state for each window: by fields that `bind`
---- swaps (`window_keep`), or by instances (`instances`).
+--- True if a view keeps a state for each window (`window_state`).
 function M.per_window(name: string): boolean
-  return M.keepers[name] ~= nil or instanced[name] ~= nil
+  return instanced[name] ~= nil
 end
 
 --- True if a view is shown in one window at a time: a view without a
@@ -891,60 +808,27 @@ function M.one_window(name: string): boolean
   return not M.types:get(name) and not M.per_window(name)
 end
 
---- Put the state of `win` in the table of its view, and keep the state of
---- the window before. A window new to the view starts from that state
---- (`fresh`). Nothing happens for a view with one state.
+--- Make `win` the window whose state its view's table reads and writes.
+--- A window new to the view starts from the state of the window before
+--- (`instance_of`). Nothing happens for a view with one state.
 function M.bind(win: Node)
   local name = win and win.view
-  -- A view with instances: the window's instance, and a pointer to it.
   local entry = name and instanced[name]
-  if entry then
-    local was = bound[name]
-    if was == win then
-      return
-    end
-    -- The window before went or shows another view: its state is the
-    -- view's latest, and this window takes it in place of its own.
-    local latest = was and was.instances and was.instances[name]
-    if latest and win.instances and win.instances[name] and not shows(was, name) then
-      win.instances[name] = copy_state(entry, latest, false, entry.meta)
-    end
-    M.instance_of(win)
-    bound[name] = win
-    return
-  end
-  local keep = name and M.keepers[name]
-  if not keep or bound[name] == win then
+  if not entry then
     return
   end
   local was = bound[name]
-  local now: {Kept} = {}
-  for i, k in ipairs(keep) do
-    now[i] = k.get()
+  if was == win then
+    return
   end
-  local saved = win.kept
-  -- The window before went (another layout, a closed tab) or shows
-  -- another view now: what the table holds is the view's latest state,
-  -- and this window takes it.
-  if was and (was.view ~= name or not (loose[was] or M.get(was.id))) then
-    was, saved = nil, nil
+  local latest: Instance
+  if was and not shows(was, name) then
+    latest = was.instances and was.instances[name] or entry.home
   end
-  if was then
-    was.kept = now
-    if not saved then
-      saved = {}
-      for i, k in ipairs(keep) do
-        saved[i] = k.fresh(now[i])
-      end
-    end
-  else
-    -- The first window takes the state that the table has.
-    saved = saved or now
+  if latest and win.instances and win.instances[name] then
+    win.instances[name] = copy_state(entry, latest, false, entry.meta)
   end
-  for i, k in ipairs(keep) do
-    k.set(saved[i])
-  end
-  win.kept = nil
+  M.instance_of(win)
   bound[name] = win
 end
 
@@ -989,10 +873,7 @@ function M.hand_over(from: Node, to: Node)
     return
   end
   M.bind(from)
-  to.kept = nil
-  if instanced[from.view] then
-    to.instances = {[from.view] = M.instance_of(from)}
-  end
+  to.instances = {[from.view] = M.instance_of(from)}
   bound[from.view] = to
 end
 
@@ -1035,14 +916,7 @@ function M.settle()
     return
   end
   local canvas = paw.canvas
-  local names: {string: boolean} = {}
-  for name in pairs(M.keepers) do
-    names[name] = true
-  end
   for name in pairs(instanced) do
-    names[name] = true
-  end
-  for name in pairs(names) do
     -- A view in a window of its own of a graphical frontend, which has
     -- the keyboard there.
     local window = canvas and canvas.open_views[name]
@@ -1072,7 +946,7 @@ function M.copy_tabs(tabs: {Tab}): {Tab}
     end
     local out: {Kept: Kept} = {}
     for k, v in pairs(value as {Kept: Kept}) do
-      if k ~= "kept" as Kept and k ~= "instances" as Kept then
+      if k ~= "instances" as Kept then
         out[k] = walk(v)
       end
     end
@@ -1988,6 +1862,7 @@ function M.reveal(name: string, go?: boolean): Node
   if buf then
     buf.listed = true
   end
+  M.bind(win)
   local view = u.views:get(name)
   if view and view.on_show then
     view:on_show()
@@ -2264,7 +2139,7 @@ function M.show_in(win: Node, name: string, buf?: integer, target?: string): Nod
     buf = M.buf_create(name).id
   end
   drop_instances(win)
-  win.view, win.buf, win.state, win.kept = name, not single_view and buf or nil, {}, nil
+  win.view, win.buf, win.state = name, not single_view and buf or nil, {}
   M.buf_of(win).listed = M.buf_of(win).listed or single_view
   if old_view ~= name and not old_buf and not M.find(t.layout, old_view, true) then
     local view = u.views:get(old_view)

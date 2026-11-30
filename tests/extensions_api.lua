@@ -639,6 +639,12 @@ local registries = {
   { reg = paw.roll_draw.keys, put = "paw.roll_draw.key(%q, { desc = 'Mine', run = function() end })" },
   { reg = paw.frontend.bands, put = "paw.frontend.bands:put(%q, function() return {} end)" },
   { reg = paw.chain.lint.lints, put = "paw.chain.lint.add(%q, function() return {} end)" },
+  {
+    reg = paw.editor.editors,
+    core = "pianoroll",
+    put = "paw.editor.define(%q, { kinds = { 'mine' }, placement = 'view', view = 'arrange' })",
+  },
+  { reg = paw.editor.layers, core = "diagnostics", put = "paw.editor.layer(%q, 99, function() end)" },
 }
 
 test(

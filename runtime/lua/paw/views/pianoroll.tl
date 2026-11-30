@@ -21,6 +21,7 @@ local statusline = require("paw.statusline")
 local clips = require("paw.roll_clips")
 local roll_rows = require("paw.roll_rows")
 local lanes = require("paw.editor.lanes")
+local editor = require("paw.editor")
 local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local note_data = require("paw.note_data")
@@ -83,50 +84,15 @@ local record Geometry
   axis: axis.Axis
 end
 
---- What a layer of the roll gets (`view.layer`). `roll` and `ruler` are
---- cell buffers, `plane` the roll as a plane of beats along and pitches up
---- (see `buf:plane`), `clip` the active clip and `data` its fields,
---- `parts` every clip edited (paw/roll_clips.tl), `x(beat)` a column of the
---- roll, `row(pitch)` its first row (nil when off screen or folded),
---- `rank(pitch)` its place on the plane's axis of pitch, `from` and `to`
---- the beats that show, `top` and `low` the highest and lowest pitch that
---- show, `rows` the rows shown, `per` the lines of a row, and the note under
---- the cursor (`under_place` in `under_portion`).
-local record Layer
-  roll: Buf
-  ruler: Buf
-  plane: contracts.Plane
-  clip: objects.Clip
-  data: types.Clip
-  portions: {Portion}
-  scroll: number
-  from: number
-  to: number
-  top: integer
-  low: integer
-  rows: integer
-  per: integer
-  zoom: number
-  axis: axis.Axis
-  width: integer
-  focused: boolean
+--- What a layer of the roll gets (`view.layer`, and the layers of every
+--- note editor, `paw.editor.layer`): `contracts.NoteLayer`, and the hues
+--- of the part (`hue`).
+local record Layer is contracts.NoteLayer
   hue: DrawModule.Hue
-  under_place: integer
-  under_portion: Portion
-  x: function(beat: number): integer
-  row: function(pitch: integer): integer
-  rank: function(pitch: integer): number
 end
 
---- A switch that a module adds to the row of tools (`view:tool`): its
---- label, whether it is on, what the pointer over it says, and the name of
---- the `paw.frontend.act` function that a click calls with the clip.
-local record Tool
-  label: string
-  on: boolean
-  act: string
-  tip: string
-end
+--- A switch that a module adds to the row of tools (`view:tool`).
+local type Tool = contracts.NoteTool
 
 local record ToolEntry
   name: string
@@ -264,11 +230,7 @@ local record ToolHit is contracts.HitAction
 end
 
 --- A chip that a layer marks: a click calls `paw.frontend.act[act](clip, arg)`.
-local record ActHit is contracts.HitAction
-  act: string
-  arg: integer
-  tip: string
-end
+local type ActHit = contracts.ActHit
 
 local record ScrollHit is contracts.HitAction
   axis: string
@@ -295,11 +257,6 @@ local record ScrollbarMark is contracts.MarkProps
   total: number
 end
 
---- The payload of `pianoroll.opened`: the clip opened.
-local record Opened
-  clip: integer
-end
-
 --- A grid the row of tools offers: its name and its step in beats.
 local type GridChoice = {string | number}
 
@@ -308,7 +265,7 @@ local type GridChoice = {string | number}
 --- in beats, the note length, the clips edited with the active one).
 --- The cursor is a tick of the song (`tick`, with `want`). The scroll and
 --- the other beats count from the start of the active clip.
-local record PianoRoll is contracts.View, clips.Window
+local record PianoRoll is contracts.NoteEditor, clips.Window
   -- Each window's own (`window_state`).
   --- The tick of the song that the last move of time asked for. A move by
   --- rows goes back to it when the stretch of the clips kept the cursor
@@ -417,14 +374,10 @@ local record M
   type NoteHit = NoteHit
   type ToolHit = ToolHit
   type ActHit = ActHit
-  type Opened = Opened
   type GridChoice = GridChoice
-  --- The event `pianoroll.opened`: the piano roll opened a clip.
-  opened: events.Event<Opened>
   --- The view, as `paw.ui.views:get("pianoroll")` gives it.
   view: PianoRoll
 end
-M.opened = events.event("pianoroll.opened")
 
 -- What this module reads of the modules that draw on the roll and act on
 -- it: they name this module's types, so it cannot name theirs.
@@ -494,7 +447,6 @@ local view: PianoRoll = {
     "ghost_take",
   },
   window_fresh = {"geometry"},
-  window_instances = true,
 }
 
 -- The clip -------------------------------------------------------------------------
@@ -570,7 +522,7 @@ function view:edit(clip: objects.Clip)
   end
   open(self, clip)
   paw.ui.edit("pianoroll")
-  events.emit(M.opened, {clip = clip.id})
+  events.emit(editor.opened, {editor = "pianoroll", clip = clip.id})
 end
 
 --- Open the clip a window's name gives (`:e roll://riff`, `:vs roll://7`):
@@ -584,7 +536,7 @@ function view:open_target(target: string): boolean, string
     return false, "only MIDI clips open in the piano roll"
   end
   open(self, clip)
-  events.emit(M.opened, {clip = clip.id})
+  events.emit(editor.opened, {editor = "pianoroll", clip = clip.id})
 end
 
 --- What a saved layout keeps of the window: the number of its clip, if
@@ -842,12 +794,26 @@ function view.layer(name: string, order: number, paint: function(layer: Layer))
 end
 
 local function paint_layers(p: Layer)
+  local shared = editor.layer_list()
+  local i = 1
+  local function shared_until(order: number)
+    while shared[i] and shared[i].order <= order do
+      local layer = shared[i]
+      i = i + 1
+      local ok, err = pcall(layer.paint, p as contracts.NoteLayer) as (boolean, string)
+      if not ok then
+        api.log("piano roll layer " .. layer.name .. ": " .. tostring(err), "warn")
+      end
+    end
+  end
   for _, layer in ipairs(view.layers) do
+    shared_until((layer.order or 0) - 1e-9)
     local ok, err = pcall(layer.paint, p) as (boolean, string)
     if not ok then
       api.log("piano roll layer " .. layer.name .. ": " .. tostring(err), "warn")
     end
   end
+  shared_until(math.huge)
 end
 
 -- What modules say about rows and notes, for an instrument whose keys mean
@@ -2566,8 +2532,9 @@ view.titled = true
 -- What moves on its own as the song plays is the playhead: a frontend that
 -- paints it with the live values needs no new scene of the roll for it.
 view.live_roles = {"playhead"}
--- From here on, `view` is the proxy that `paw.ui.view` gives: the code
--- above reads `view.pitch` in the window that drew or acted last.
-view = paw.ui.view("pianoroll", view)
+paw.ui.view("pianoroll", view)
+editor.define(
+  "pianoroll", {kinds = {"midi"}, placement = "view", view = "pianoroll", default = true, title = "Piano roll"}
+)
 M.view = view
 return M

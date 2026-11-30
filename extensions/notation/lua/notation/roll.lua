@@ -65,6 +65,6 @@ local function paint(L)
   end
 end
 
-roll.layer("notation", 36, paint)
+paw.editor.layer("notation", 36, paint)
 
 return M

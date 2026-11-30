@@ -1,0 +1,16 @@
+# The files outside the piano roll that name its view or require its
+# module, each with its reason (tools/privatepath.lua). The list only gets
+# shorter: `<file> <count> <reason>`.
+extensions/articulations/lua/articulations/commands.lua 1 the keys of an articulation map on the roll, and its note under the cursor (note_at)
+extensions/articulations/lua/articulations/roll.lua 1 the rows and the pen of the roll that a map sets (roll.rows, roll.pen)
+extensions/musicops/lua/musicops/keys.lua 1 changes the roll's own keys of pitch to follow the scale (roll:change)
+extensions/notation/fixtures/plain_roll.lua 1 a script that edits a project in the piano roll without the notation extension
+extensions/notation/lua/notation/roll.lua 1 the outline of one note in the roll beside the notation view (roll:note_at)
+extensions/tutor/lua/tutor/init.lua 1 the lessons teach the piano roll and reset its step
+extensions/tutor/lua/tutor/lessons/grammar_notes.lua 2 a lesson of the piano roll checks its cursor
+extensions/tutor/lua/tutor/lessons/moving.lua 2 a lesson of the piano roll checks its cursor
+extensions/tutor/lua/tutor/lessons/pianoroll.lua 2 a lesson of the piano roll checks its cursor
+extensions/tutor/lua/tutor/look.lua 1 what the lessons of the piano roll look at
+runtime/lua/paw/defaults/keys.lua 1 the default keys of the piano roll
+runtime/lua/paw/defaults/views.lua 2 the commands of the piano roll's window (roll.toggle, the zoom of its notes)
+runtime/lua/paw/frontend/act/notes.tl 2 the pointer's gestures in the piano roll

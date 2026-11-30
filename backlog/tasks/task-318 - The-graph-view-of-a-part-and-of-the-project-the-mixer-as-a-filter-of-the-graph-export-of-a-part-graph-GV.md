@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T15:21:00Z'
+updated_date: '2026-11-30T15:39:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -56,4 +56,6 @@ This ticket has a title and a description only. The product owner adds the accep
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a builder does the design step (AC1) on branch task-318-graph-view; the build waits for the owner.
+
+2026-11-30: AC1 design reported (backlog/docs/designs/graph-view.md, ADR 0089 proposed). Waits for the owner's answers to the 9 questions of part 13 before the build.
 <!-- SECTION:NOTES:END -->

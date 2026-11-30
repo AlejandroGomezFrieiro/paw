@@ -660,4 +660,42 @@ view.layer(
   end
 )
 
+--- A motion to the next (`dir` 1) or previous (-1) note of the pitch at
+--- the cursor, in any clip edited.
+local function to_same_note(dir: integer): function(contracts.KeyContext)
+  return function(ctx: contracts.KeyContext)
+    local roll = view
+    if not roll:clip() then
+      return
+    end
+    local pitch = roll.pitch
+    local beat = roll:beat()
+    local notes = roll:ordered()
+    local found: RollClips.Note
+    for _ = 1, ctx.count or 1 do
+      local step: RollClips.Note
+      for i = dir > 0 and 1 or #notes, dir > 0 and #notes or 1, dir do
+        local n = notes[i]
+        if n.pitch == pitch and (dir > 0 and n.start > beat + EPS or dir < 0 and n.start < beat - EPS) then
+          step = n
+          break
+        end
+      end
+      if not step then
+        break
+      end
+      found, beat = step, step.start
+    end
+    if not found then
+      return paw.notify("no other " .. paw.music.name(pitch) .. (dir > 0 and " after it" or " before it"), "warn")
+    end
+    roll:set(pitch, found.start)
+  end
+end
+
+map("]n", to_same_note(1), {view = "pianoroll", desc = "The next note of the same pitch", motion = true, jump = true})
+map(
+  "[n", to_same_note(-1), {view = "pianoroll", desc = "The note of the same pitch before", motion = true, jump = true}
+)
+
 return M

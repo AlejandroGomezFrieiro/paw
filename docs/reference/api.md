@@ -665,7 +665,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.diagnostic.setqflist(opts)`: Put the diagnostics in the quickfix list, as `vim.diagnostic.setqflist`: `opts` has `target`, `severity` (the least severe), `title`, `open`. `setloclist` puts them in the current window's location list.
 - `paw.diagnostic.severity_of(value)`: A severity from 1 (error) to 4 (hint), from a number or a word.
 - `paw.diagnostic.show(d)`: Put the cursor of the view that shows it best on a diagnostic, and say it.
-- `paw.diagnostic.status()`: The status line's piece: `E1 W2` for the clip in the piano roll, or the whole project when none is open. Nil when there is nothing to say.
+- `paw.diagnostic.status()`: The status line's piece: `E1 W2` for the clip of the note editor that shows (`paw.editor.shown`), or the whole project when none is open. Nil when there is nothing to say.
 - `paw.diagnostic.where(d)`: Where a diagnostic is about, in a few words: `Lead › Synth · cutoff`, `chords 2.1.00`, `5.1.00–9.1.00`, `mix.wav`.
 - `paw.diagnostic.worst(uri, filter)`: The worst severity said about an address or what it holds, or nil.
 
@@ -727,6 +727,29 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.edit
 
 - `paw.edit.move_places(notes, moves, whole)`: Where each move of `moves` goes when its notes are cut into pieces, in beats of the notes: the start of the note that owns it when the notes stay `whole` past a cut (the kernel's rule, `paw.api.control_owners`), so a note that plays across the edge of a comp keeps its own bend and pressure; else, and for a move of the channel, its own start.
+
+## Module paw.editor
+
+- `paw.editor.clips(v)`: The clips that a note editor edits, the active one first.
+- `paw.editor.current(kind)`: The subject of the focused editor: `{ editor, owner, lane, clip, take, cursor, selection }`. With `kind`, only an editor of that kind of clip. Nil when no editor has the keys, or it shows no clip.
+- `paw.editor.default(kind)`: The default editor of a kind of clip: the one that `paw.opt.editors` names for it, else the one defined with `default`, else the first by name. Nil when the kind has none.
+- `paw.editor.define(name, spec)`: Define an editor of clips, or define it again (the same extension).
+
+  ```lua
+  paw.editor.define("pianoroll", { kinds = { "midi" }, placement = "view", view = "pianoroll", default = true })
+  ```
+
+  `kinds` are the kinds of clip that it edits, `subject` is `"clip"` (the default) or `"lanes"`, `placement` is `"view"`, `"tool"` or `"program"`, `title` is its name in the picker of `:editor`, and `default = true` makes it the default editor of its kinds. A view editor names its `view` and may give `open(subject, win)`. A tool or program editor gives `program` (`name`, `argv`, `version`, `install`, `network`). A program editor also gives `exchange` and `returns = "take"`, and a tool editor `live = 1`. An unknown field, a field of the wrong type and a second default of a kind are errors that name the field or the editors. An editor of the name of another one takes its place until the extension that defined it unloads.
+- `paw.editor.focused()`: The view of the focused editor when it is a note editor of placement view, or nil.
+- `paw.editor.get(name)`: The editor `name`, or nil.
+- `paw.editor.layer(name, order, paint)`: Draw `paint(layer)` as a layer of every note editor, replacing one of the same name (nil removes it), from back to front by `order`. `contracts.NoteLayer` tells what `layer` holds. A failing layer is skipped and logged.
+- `paw.editor.layer_list()`: The layers of the note editors, from back to front.
+- `paw.editor.list(kind)`: The editors of a kind of clip, sorted by name.
+- `paw.editor.of_view(name)`: The editor whose view is `name` (an editor of placement view), or nil.
+- `paw.editor.open(clip, name)`: Open `clip` in the editor `name`, or in the default editor of its kind (`paw.opt.editors`): the view of the editor in the window, then its `open`, else `view:edit(clip)`. Gives false and the reason when it cannot: no editor, an editor of another kind, or one of placement tool or program.
+- `paw.editor.paint_layers(layer)`: Draw each layer of the note editors with `layer`.
+- `paw.editor.shown(kind)`: The view of the note editor of `kind` (`"midi"` when not given) that shows on the screen: the focused editor, else the default editor when a window shows it. Nil when none shows.
+- `paw.editor.view(kind)`: The view of the note editor that the modules serve: the focused editor of `kind` (`"midi"` when not given), else the default editor of the kind when it is a view. Nil when neither is.
 
 ## Module paw.editor.lanes
 
@@ -1398,7 +1421,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.layout.alternate(win)`: Show again what a window (the current one) showed before what it shows now: Vim's alternate buffer, `Ctrl-^` and `:b#`.
 - `paw.layout.as_tabs(spec)`: A layout as `M.restore` takes it, from any of the forms a configuration writes: a view's name (`"notation"`), a tree (`{ dir = "h", "roll", "notation" }`), a list of tabs, or what `M.capture` gives.
 - `paw.layout.back()`: Give the keyboard to the window that had it before the current one (`Ctrl-w p`), else to another window of the tab. The only window of a tab shows again what it showed before (`Ctrl-^`), as when an editor opened in it. Returns false when nothing changes.
-- `paw.layout.bind(win)`: Put the state of `win` in the table of its view, and keep the state of the window before. A window new to the view starts from that state (`fresh`). Nothing happens for a view with one state.
+- `paw.layout.bind(win)`: Make `win` the window whose state its view's table reads and writes. A window new to the view starts from the state of the window before (`instance_of`). Nothing happens for a view with one state.
 - `paw.layout.border_at(rects, x, y)`: The border between two windows at a cell of an arrangement (`paw.ui.arrange`). This is the rule between windows side by side, or the top row of a window below a different window.
 - `paw.layout.bound(name)`: The window whose state the table of a view holds now, if any.
 - `paw.layout.buf_create(type_name, target)`: A buffer of a type for a target, made if there is none. A view's type has one buffer, whatever the target.
@@ -1428,7 +1451,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.layout.hand_over(from, to)`: Give the state of the window `from` to the window `to` of the same view, in place of its own: a view in a window of its own that returns into its pane takes what it showed there.
 - `paw.layout.import(spec)`: A node as saved, or as a configuration writes it: `"roll"` or `{ view = "roll", size = 20 }` for a window, `{ dir = "h", "arrange", "roll" }` (or with `children`) for a split. Windows of views that are not there (an extension not loaded) are left out.
 - `paw.layout.instance_of(win)`: The instance of the view that a window shows, made the first time: a split takes a fresh copy of the bound window's state, a window after one that went takes all of its state, and the first window takes the home state. Nil for a view without instances.
-- `paw.layout.instances(name, def, keys, fresh)`: Give a view an instance for each window. `def` is the view's table and `keys` the fields of each window (`fresh`: the ones a split starts without). The fields leave `def` for the home state. Returns the proxy that `paw.ui.views` holds.
+- `paw.layout.instances(name, def, keys, fresh)`: Give a view an instance for each window. `def` is the view's table and `keys` the fields of each window (`fresh`: the ones a split starts without). The fields leave `def` for the home state, and `def` reads and writes them in the instance of the bound window from then on. A view loaded again gives its table again: it keeps its state.
 - `paw.layout.layout_names()`: The names of the layouts there are: the configuration's and those saved.
 - `paw.layout.layout_spec(name)`: Layout `name` as `M.restore` takes it: the one saved with `:layout save`, else the configuration's (`paw.layouts`). Nil and the reason when there is none.
 - `paw.layout.leaf(view, fields)`: A new window that shows `view`, with fields such as `size` or `hidden`.
@@ -1441,7 +1464,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.layout.one_window(name)`: True if a view is shown in one window at a time: a view without a state for each window. A buffer type is not.
 - `paw.layout.only(win)`: Close every window of the current tab but one.
 - `paw.layout.parent_of(node, target)`: The split that contains `target` in the tree under `node`, and its place there.
-- `paw.layout.per_window(name)`: True if a view keeps a state for each window: by fields that `bind` swaps (`window_keep`), or by instances (`instances`).
+- `paw.layout.per_window(name)`: True if a view keeps a state for each window (`window_state`).
 - `paw.layout.powers(scope, def, wrap)`: Map the items that `def` declares in key scope `scope` (the name of a view, or a part of a view: see `paw.keymap.scopes`). So a buffer type or a kind of text buffer declares its keys where it is made:
 
   ```lua
@@ -1490,8 +1513,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.layout.title(buf)`: What a buffer is called on screen.
 - `paw.layout.to_tab()`: Move the current window to a tab of its own.
 - `paw.layout.view_named(name)`: The view a name or a short name (`roll`) stands for, or nil.
-- `paw.layout.window_fields(name, tbl, keys, fresh, key)`: Keep fields of a view's table for each window: `keys` names them, `fresh` the ones a new window starts without (caches, what drawing measures). A new window starts with the others as they are.
-- `paw.layout.window_keep(name, get, set, fresh, key)`: Keep some state of a view for each window. `get()` gives it (one value), `set(value)` puts it back, `fresh(value)` gives what a new window starts with from the value of the window it is split from. `key` names it: the same key again (a module loaded again) replaces it.
 - `paw.layout.windows(root, all)`: The windows of a tree in order, the hidden ones too with `all`. A window made by code that only gave it a view gets what a window has.
 - `paw.layout.within(win, fn, ...)`: Run `fn(...)` with the state of `win` in its view's table, then put back the state that was there.
 
@@ -2009,7 +2030,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.qf.fix_title(e)`: The title of an entry's fix, or nil.
 - `paw.qf.format(e, list)`: An entry in one line, as said when going to it: `(2 of 7) error: …`.
 - `paw.qf.from_diagnostics(target, filter)`: Diagnostics as entries (as `paw.diagnostic.get` takes `target` and `filter`).
-- `paw.qf.go(e)`: Put the cursor on the address of an entry, in the view that shows it best, and focus that view. A thing inside a subproject goes inside that subproject first. A note goes to the piano roll, and a device or a parameter to the device panel. A clip, a part, a lane or a range of time goes to the arrange view. Returns true if there was a place to go.
+- `paw.qf.go(e)`: Put the cursor on the address of an entry, in the view that shows it best, and focus that view. A thing inside a subproject goes inside that subproject first. A note goes to the focused note editor, else the default editor of MIDI clips (`paw.editor`), and a device or a parameter to the device panel. A clip, a part, a lane or a range of time goes to the arrange view. Returns true if there was a place to go.
 - `paw.qf.jump(n, stack)`: Make entry `n` of a stack's current list the current entry and go to it.
 - `paw.qf.last(stack)`: Go to the list's last entry.
 - `paw.qf.loc_stack(win, make)`: The location lists of a window (of the current window without `win`), made when you ask with `make`. A window that shows a location list uses the list that it shows, as in Neovim.
@@ -2716,8 +2737,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   ```
 
   paw does not call the callback when the user cancels the prompt. The options are those of the command line (`paw.views.cmdline.open`): `complete`, `history`, `on_change` (live preview), `anchor` (draw it next to its subject), `on_key`, `still` (the preview asks for a whole frame itself when it changes another view).
-- `paw.ui.instance(name)`: The state of a view in its window with the keyboard, else in the window that had it last, else in any window of the view. With no window, the view itself (its proxy). Nil for a view without `window_instances`.
-- `paw.ui.instance_of(win)`: The state of a view for one window (a view with `window_instances`): a table with the fields of `window_state` that takes the rest from the view. Nil for another view.
+- `paw.ui.instance(name)`: The state of a view in its window with the keyboard, else in the window that had it last, else in any window of the view. With no window, the view itself. Nil for a view without `window_state`.
+- `paw.ui.instance_of(win)`: The state of a view for one window (a view with `window_state`): a table with the fields of `window_state` that takes the rest from the view. Nil for another view.
 - `paw.ui.layer(view, part, name, order, paint)`: Draw `paint(ctx)` as a layer of a part of a view (`"arrange", "header"`). It replaces a layer with the same name (nil removes it). The view tells what `ctx` contains where it calls `paw.ui.paint`.
 - `paw.ui.live(buf, draw_part, stamp)`: Draw a live part on `buf`: `draw(buf)` draws it, now and each time it is drawn again by itself. With `stamp`, a function that gives a text of the values the part is drawn from (nil: unknown), the part is drawn again only when that text changes; its cells stay as they were drawn.
 - `paw.ui.live_drawing()`: True if a live part drawn now is one of the terminal's screen.
@@ -2777,9 +2798,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
   Optional fields: `focusable` (default true), `on_key(self, key)` for keys with no mapping, `modal` (each key goes to `on_key`), `on_mouse(self, event)`, `on_show(self)`, `on_hide(self)`, and `hide_below`, a number of rows: on a screen with fewer rows, the view's window gives its rows to the others of its stack, and the view floats over them when it gets the keys. A view is a buffer type with one buffer, with the name of the view or the name from `bufname`.
 
-  `window_state` names the fields of the view's table that are each window's own (the cursor, the scroll, the open clip). Then any number of windows show the view, and the table holds the state of the window that draws or acts (`paw.layout.bind`). `window_fresh` names the fields a new window starts without, such as caches. Without `window_state`, the view shows in one window at a time. `open_target(self, target)` opens a thing by name in the window (`:e roll://7`), and `window_target(self)` gives that name back for a saved layout. `share` says what part of the room the view keeps where windows share it: `{ column, least, most }`.
+  `window_state` names the fields of the view's table that are each window's own (the cursor, the scroll, the open clip). Then any number of windows show the view, and each window has its own table of these fields, an instance, which takes the rest from the view (`paw.ui.instance_of`). The view draws with that table as `self`. The view's table reads and writes the fields in the window that drew or acted last (`paw.layout.bind`): do not read it with `rawget`, `pairs` or `next`. `window_fresh` names the fields a new window starts without, such as caches. Without `window_state`, the view shows in one window at a time.
 
-  With `window_instances`, each window has its own table of the `window_state` fields, which takes the rest from the view (`paw.ui.instance_of`), and the view draws with that table as `self`. The view that `paw.ui.view` returns then reads and writes those fields in the window that drew or acted last.
+  `open_target(self, target)` opens a thing by name in the window (`:e roll://7`), and `window_target(self)` gives that name back for a saved layout. `share` says what part of the room the view keeps where windows share it: `{ column, least, most }`.
 - `paw.ui.visible(name)`: True if a view is on the screen now.
 - `paw.ui.wake()`: Start the frames of what moves, unless they run: nothing happens when nothing moves.
 

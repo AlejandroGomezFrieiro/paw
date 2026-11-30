@@ -2155,12 +2155,13 @@ function view:window_target()
   if self.clip_id and pcall(api.clip_get, self.clip_id) then return self.clip_id end
 end
 
---- The clip to open: the piano roll's when it has the keyboard, else the
---- one under the arrange cursor.
+--- The clip to open: the clip of the note editor that has the keyboard,
+--- else the one under the arrange cursor.
 function view.target()
   local focused = paw.ui.focused
-  if focused == "pianoroll" then
-    local c = paw.ui.views:get("pianoroll"):clip()
+  local note = paw.editor.focused()
+  if note then
+    local c = note:clip()
     if c then return c end
   end
   if focused == "notation" and view:clip() then return view:clip() end

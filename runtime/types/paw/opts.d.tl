@@ -32,6 +32,7 @@ local record Opts
    device_sleep: boolean
    devices_width: number
    editor_on_add: boolean
+   editors: {string | number}
    ffmpeg: string
    files_depth: integer
    files_hear: boolean
