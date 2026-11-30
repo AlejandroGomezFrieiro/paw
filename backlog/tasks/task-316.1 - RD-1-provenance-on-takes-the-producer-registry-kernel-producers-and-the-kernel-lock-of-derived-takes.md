@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T09:37:00Z'
-updated_date: '2026-11-30T10:51:00Z'
+updated_date: '2026-11-30T11:01:00Z'
 labels:
   - agent:builder
   - render
@@ -53,4 +53,8 @@ First step of TASK-316 (RD). Design: architecture/decisions/0025 (render with pr
 2026-11-30: a builder takes it on branch task-316.1-rd1-provenance.
 
 2026-11-30 report: provenance on ClipTake, freshness computed, paw.producers with kernel-tier jobs on a step budget, the kernel lock in edit_then; ADR 0082 proposed. The agent stopped (by accident) before its full suite ended: the suite runs at the merge. Opus review runs.
+
+2026-11-30 review: send back. A link spread could write into a derived take after the kernel check (an edit of a linked sibling). Soft: step(0) could hang a kernel turn; messages named commands that RD-2 builds; paw.takes.recipe renamed provenance; a dead field. Decisions: the 256-bit source hash is accepted; messages name only commands that exist. A builder fixes it on the same branch.
+
+2026-11-30 review: send back. A link spread could write into a derived take after the kernel check (an edit of a linked sibling). Soft: step(0) could hang a kernel turn; messages named commands that RD-2 builds; paw.takes.recipe renamed provenance; a dead field. Decisions: the 256-bit source hash is accepted; messages name only commands that exist. A builder fixes it on the same branch.
 <!-- SECTION:NOTES:END -->
