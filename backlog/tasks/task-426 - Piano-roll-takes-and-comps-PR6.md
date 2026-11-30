@@ -4,7 +4,7 @@ title: Piano roll takes and comps (PR6)
 status: Done
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-30T01:25:00Z'
+updated_date: '2026-11-30T01:26:00Z'
 labels:
   - agent:builder
   - ux
@@ -63,4 +63,6 @@ Bundle PR6 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 2026-11-30: the three small points are in (clips with a source file are read fresh; one memo; a memo test across rename, undo, redo and load). Merged in the scratch tree; merge checks run.
 
 On main in merge ae8dc57b26 (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (ae8dc57b26), all merge checks passed. ADR 0074 accepted. The take step stays over 100 ms until TASK-463.
 <!-- SECTION:NOTES:END -->
