@@ -3,10 +3,10 @@ id: TASK-502
 title: >-
   Lanes: join clip_lanes and lanes into one list of a part (the rest of CV, ADR
   0046 and 0090)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T16:58:00Z'
-updated_date: '2026-11-30T18:37:00Z'
+updated_date: '2026-11-30T19:20:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -42,4 +42,6 @@ CV (ADR 0090) made automation lanes of kind curve and state but kept Part.clip_l
 2026-11-30: reported; ADR 0093 proposed. Decided: part_get stays small; moving a lane wire through the text waits (m-18). In review.
 
 2026-11-30: review: fix first (new derived clip lanes appended below curve lanes; docs line; rename clash check; state-port test). Sent back.
+
+On main in merge 26e6b4266e36 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
