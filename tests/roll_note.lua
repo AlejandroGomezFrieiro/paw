@@ -411,6 +411,18 @@ local function kept_matches(moves, clip, what)
     if is_own_bend(c) then want[#want + 1] = place .. ":" .. moves_text({ c }) end
   end
   eq(table.concat(bends, ", "), table.concat(want, ", "), what .. ": the subset of own bends")
+  local used, seen, kinds = {}, {}, {}
+  for _, u in ipairs(require("paw.clip_moves").used(moves)) do
+    used[#used + 1] = u.type .. u.number
+  end
+  for _, c in ipairs(fresh) do
+    local id = c.type .. (c.type == "cc" and c.number or 0)
+    if c.key == nil and not seen[id] then
+      seen[id] = true
+      kinds[#kinds + 1] = id
+    end
+  end
+  eq(table.concat(used, " "), table.concat(kinds, " "), what .. ": the kinds of move of the channel")
 end
 
 test(
@@ -471,3 +483,96 @@ test(
     end
   end
 )
+
+test(
+  "roll note: the bends of a note are found among the bends with a key, also in a span full of other moves",
+  function()
+    T.start()
+    local part = paw.add_part({ name = "Lead" })
+    local clip = part:add_clip({
+      name = "dense",
+      start = 0,
+      length = 8,
+      notes = {
+        { pitch = 64, start = 1, length = 2, velocity = 80 },
+        { pitch = 64, start = 2, length = 1, velocity = 80 },
+        { pitch = 67, start = 1, length = 2, velocity = 80 },
+      },
+    })
+    local controls = {
+      { start = 1.25, type = "bend", key = 64, value = 0.01 },
+      { start = 1.5, type = "bend", key = 64, value = 0.02 },
+      { start = 2.5, type = "bend", key = 64, value = 0.03 },
+      { start = 1.5, type = "bend", key = 67, value = 0.04 },
+      { start = 1.5, type = "bend", value = 0.05 },
+      { start = 1.5, type = "pressure", key = 64, value = 0.06 },
+    }
+    for step = 0, 8 * 64 - 1 do
+      controls[#controls + 1] = { start = step / 64, type = "cc", number = 1, value = (step % 128) / 128 }
+    end
+    table.sort(controls, function(a, b) return a.start < b.start end)
+    clip:set_controls(controls)
+    paw.flush()
+    local moves = require("paw.clip_moves").of(clip)
+    local function bends(pitch, start)
+      local out = {}
+      for _, n in ipairs(clip:notes()) do
+        if n.pitch == pitch and n.start == start then
+          for _, c in ipairs(require("paw.clip_moves").own_bends(moves, n)) do
+            out[#out + 1] = c.start .. "=" .. c.value
+          end
+        end
+      end
+      return table.concat(out, " ")
+    end
+    eq(bends(64, 1), "1.25=0.01 1.5=0.02", "the first note on the key keeps the bends before the second starts")
+    eq(bends(64, 2), "2.5=0.03", "the note that started last owns the bends while it sounds")
+    eq(bends(67, 1), "1.5=0.04", "a note on another key keeps its own bend")
+    eq(
+      require("paw.note_data").bend_text(require("paw.clip_moves").own_bends(moves, clip:notes()[1])),
+      "+96 cents at its end, 2 moves",
+      "the text of the bend"
+    )
+  end
+)
+
+test("roll note: more clips than the kernel keeps copies of read their moves right", function()
+  T.start()
+  local part = paw.add_part({ name = "Many" })
+  local clip_moves = require("paw.clip_moves")
+  local made = {}
+  for i = 1, 20 do
+    local clip = part:add_clip({
+      name = "c" .. i,
+      start = (i - 1) * 4,
+      length = 4,
+      notes = { { pitch = 60, start = 0, length = 1, velocity = 90 } },
+    })
+    clip:set_controls({
+      { start = 0.5, type = "cc", number = i, value = 0.5 },
+      { start = 0.5, type = "bend", key = 60, value = 0.25 },
+    })
+    made[i] = clip
+  end
+  paw.flush()
+  for round = 1, 2 do
+    for i, clip in ipairs(made) do
+      kept_matches(clip_moves.of(clip), clip, "clip " .. i .. " of round " .. round)
+    end
+  end
+end)
+
+test("roll note: a change of the note under the cursor reads the note once", function()
+  local clip = melody()
+  local reads = 0
+  local read = api.clip_note_at
+  api.clip_note_at = function(...)
+    reads = reads + 1
+    return read(...)
+  end
+  T.after(function() api.clip_note_at = read end)
+  eq(roll:change(function(n) n.velocity = 33 end), true, "there is a note under the cursor")
+  api.clip_note_at = read
+  eq(reads, 1, "reads of the note")
+  eq(clip:note_at(64, 1).velocity, 33, "the velocity")
+end)
