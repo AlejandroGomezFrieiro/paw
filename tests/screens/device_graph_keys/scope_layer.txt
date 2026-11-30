@@ -4,16 +4,16 @@
  {6:in ━▶ ┳━▶ }1 {6:━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ }{3:0.0}{6: ━┳ ━▶ }{3:out}
        {6:┗━▶ }2 {7:Saturation  ▁}{6: ━▶ }{7:Compressor  ▁}{6: ━ }{3:0.0}{6: ━┛}
              {6:drive 6.0 dB}     {6:threshold -1…}
-
-
-
-
-
 {8:▌}{9: }{10:Inspector}{9:  layer                                                                                  }
  {7:▾ layer                                                                  }  {6:layer split · 2 devices}
 
  {11:+ add a device  }
  {3:→ Master ▾}                                                                                 {3:+ send }
+
+
+
+
+
 
 
 

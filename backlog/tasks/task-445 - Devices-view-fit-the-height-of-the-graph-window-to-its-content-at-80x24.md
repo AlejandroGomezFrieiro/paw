@@ -1,10 +1,10 @@
 ---
 id: TASK-445
 title: 'Devices view: fit the height of the graph window to its content at 80x24'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-30T21:28:00Z'
+updated_date: '2026-11-30T23:12:00Z'
 labels:
   - agent:builder
   - ux
@@ -49,4 +49,6 @@ At 80x24 the graph window is taller than its content and hides rows of the chain
 2026-11-30: merge stopped: the full suite fails device_graph_keys (zf/zW) and mix_graph (two mixer screens). Sent back.
 
 2026-11-30: fixed: the rule was right; goldens re-blessed (mixer gains rows); a fold test added. Merge queue.
+
+On main in merge c42c352583f0 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
