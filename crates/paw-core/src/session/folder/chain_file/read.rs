@@ -14,6 +14,7 @@ use serde_json::{Map, Value as Json, json};
 
 use super::write::{DEVICE_FIELDS, FILE_FIELD, NO_BRANCHES, OUT_FIELD, PARAM};
 use super::{JSON, field_json};
+use crate::chain_text::producers::Producers;
 use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Macro, Modulator, Node as ChainNode, Split, Tap, Zone};
 use crate::model::graph::{Local, Made, PartPaths, default_feed, local_word, made_of, owner_of};
 use crate::model::ids::{DeviceId, NodeId, ParamKey};
@@ -73,7 +74,9 @@ pub(crate) fn read(text: &str, file: &Path) -> Result<Read> {
         solo: false,
         extra: Map::new(),
         devices: Vec::new(),
+        lane_wires: Vec::new(),
         links: Links::default(),
+        producers: Producers::default(),
         problems: Vec::new(),
     };
     reader.document(&document);
@@ -83,7 +86,14 @@ pub(crate) fn read(text: &str, file: &Path) -> Result<Read> {
     fields.insert("mute".into(), json!(reader.mute));
     fields.insert("solo".into(), json!(reader.solo));
     fields.insert("devices".into(), Json::Array(reader.devices));
+    if !reader.lane_wires.is_empty() {
+        fields.insert(LANE_WIRES.into(), Json::Array(reader.lane_wires));
+    }
     fields.extend(reader.extra);
+    let producers = reader.producers.finish();
+    if !producers.is_empty() {
+        fields.insert("producers".into(), serde_json::to_value(producers)?);
+    }
     Ok(Read { fields, role: reader.role, links: reader.links, problems: reader.problems })
 }
 
@@ -97,9 +107,17 @@ struct Reader<'a> {
     solo: bool,
     extra: Map<String, Json>,
     devices: Vec<Json>,
+    /// The wire of each curve and state lane: `{ "lane": name, "to": end }`,
+    /// with the name of the lane, which the reader of the folder turns into
+    /// its id.
+    lane_wires: Vec<Json>,
     links: Links,
+    producers: Producers,
     problems: Vec<String>,
 }
+
+/// The key of the part record that holds the wires of the lanes.
+pub(crate) const LANE_WIRES: &str = "lane_wires";
 
 impl Reader<'_> {
     fn problem(&mut self, line: u32, what: &str) {
@@ -112,6 +130,11 @@ impl Reader<'_> {
                 Role::Strip | Role::Bus | Role::Master | Role::Vca if self.head.is_none() => self.head(node),
                 Role::Send => self.send(node),
                 Role::Io if node.kind.as_deref() == Some("midi-out") => self.midi_out(node),
+                Role::Producer => {
+                    if let Err((line, message)) = self.producers.node(node) {
+                        self.problem(line, &message);
+                    }
+                }
                 _ => self.problem(node.trivia.span.line, &format!("a second head or a node of the role `{}`", node.role.as_str())),
             }
         }
@@ -194,6 +217,11 @@ impl Reader<'_> {
     }
 
     fn wire(&mut self, wire: &TextWire, line: u32) {
+        match self.producers.wire(wire) {
+            Ok(true) => return,
+            Ok(false) => {}
+            Err((line, message)) => return self.problem(line, &message),
+        }
         let head = self.head.clone().unwrap_or_default();
         let text = || wire_line(wire);
         match (&wire.from, &wire.to) {
@@ -211,6 +239,9 @@ impl Reader<'_> {
                 if *id == head && matches!(local_word(send), Some(Local::Made(Made::Send(_)))) => {}
             (TextEnd::Node { id, port: Some(port) }, TextEnd::Node { id: out, .. })
                 if *id == head && port == "midi" && matches!(local_word(out), Some(Local::Made(Made::MidiOut))) => {}
+            (TextEnd::Lane(name), TextEnd::Node { id, port: Some(key) }) if local_word(id).is_some() => {
+                self.lane_wires.push(json!({ "lane": name, "to": format!("{id}.{key}") }));
+            }
             _ => self.problem(line, "a wire that paw does not keep yet"),
         }
     }

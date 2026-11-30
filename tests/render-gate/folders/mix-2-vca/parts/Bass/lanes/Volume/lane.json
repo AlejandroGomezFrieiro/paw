@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "id": 42,
+  "kind": "curve",
+  "name": "Volume",
+  "points": [
+    {
+      "beat": 0.0,
+      "value": 0.0
+    },
+    {
+      "beat": 6.0,
+      "value": -9.0
+    }
+  ]
+}

@@ -93,9 +93,11 @@ local record api
    clip_set_notes: function(id: integer, notes: {types.Note})
    clip_source_length: function(id: integer): number
    clip_take: function(id: integer, index: integer): types.TakeData
+   clip_take_detach: function(id: integer, index: integer): string
    clip_take_freshness: function(id: integer, index: integer): types.TakeFreshness
    clip_take_new: function(id: integer, first: string, name: string): integer
    clip_take_remove: function(id: integer, index: integer)
+   clip_take_render: function(id: integer, name: string): integer
    clip_take_select: function(id: integer, index: integer)
    clip_takes: function(id: integer, start?: number, stop?: number, shift?: number): types.TakesData
    clip_takes_join: function(id: integer, next: integer)
@@ -192,6 +194,7 @@ local record api
    lane_add: function(part: integer, opts: types.LaneOptions): integer
    lane_add_point: function(id: integer, beat: number, value: number)
    lane_add_state: function(id: integer, state: types.LaneState): integer
+   lane_detach: function(lane: integer): types.LaneDetached
    lane_get: function(id: integer): types.Lane
    lane_list: function(part: integer): {types.Lane}
    lane_points: function(id: integer): {types.LanePoint}

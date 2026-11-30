@@ -28,19 +28,24 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use paw_types::kinds::{KindId, ProducerFamily};
+use serde_json::{Map, Value};
+
 use super::ids::{NodeId, ParamKey};
-use super::{AutoMode, Chain, DeviceInst, Id, MidiOutput};
+use super::{AutoMode, Chain, DeviceInst, Id, LaneId, MidiOutput};
 use crate::attr_map::AttrMap;
 
 mod head;
 mod paths;
+mod producers;
 mod routes;
 #[cfg(test)]
 mod tests;
 mod validate;
 
 pub(crate) use paths::{Local, PartPaths, local_word, made_word};
-pub(crate) use routes::{Made, Routes, made_of, midi_out_id, moved_node, owner_of, send_id};
+pub(crate) use producers::{LaneName, ProducerRecord, producer_place};
+pub(crate) use routes::{Made, Routes, made_of, midi_out_id, moved_node, owner_of, producer_id, send_id};
 
 /// The nodes of the mix that one part owns, and the wires that end in it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -51,6 +56,10 @@ pub(crate) struct PartGraph {
     pub nodes: BTreeMap<NodeId, Node>,
     /// Each wire whose `to` end is in this part.
     pub wires: Vec<Wire>,
+    /// The wire of each curve or state lane of the part: from the lane to
+    /// a parameter, or to the state port, of a node of the part. No rule
+    /// of the routes of sound reads them (`model/curves.rs`).
+    pub lane_wires: Vec<LaneWire>,
     /// The lines of wires that the file of the part gives and that name no
     /// node of the project: they play nothing, and the file keeps them as
     /// it read them.
@@ -61,7 +70,7 @@ impl PartGraph {
     /// A graph with one node, `head`, as its head.
     pub(crate) fn with_head(head: Node) -> Self {
         let id = head.id;
-        Self { head: Some(id), nodes: BTreeMap::from([(id, head)]), wires: Vec::new(), unresolved: Vec::new() }
+        Self { head: Some(id), nodes: BTreeMap::from([(id, head)]), wires: Vec::new(), lane_wires: Vec::new(), unresolved: Vec::new() }
     }
 
     /// A graph with one strip at 0 dB, centered, as its head: the graph of
@@ -110,6 +119,53 @@ pub(crate) enum Body {
     Vca(Vca),
     /// A port to the outside.
     Io(Io),
+    /// Makes a stream from the lanes that it reads, out of the live graph.
+    /// Its store wire gives the result to a lane: a derived lane.
+    Producer(ProducerNode),
+}
+
+/// The fields of a producer node, with the wires between it and the lanes
+/// of its part.
+///
+/// The wires of a producer end at lanes of its own part, so the node keeps
+/// them. A lane end is not an end of [`Wire`]: the routes between parts
+/// read only node ends.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ProducerNode {
+    /// The kind of producer (`paw.producers.define`). A kind that no
+    /// extension defines stays, and its lane keeps what it holds.
+    pub kind: KindId<ProducerFamily>,
+    /// The values that the producer reads, as its spec takes them.
+    pub params: Map<String, Value>,
+    pub seed: Option<u64>,
+    /// The lanes that it reads, in order: the wires `"Notes" -> #p1`.
+    pub reads: Vec<LaneEnd>,
+    /// The lane that keeps its result: the store wire `#p1 => "Voicing"`.
+    pub store: Option<LaneEnd>,
+}
+
+/// A lane of the part at one end of a wire of a producer, and the port of
+/// the producer at the other end (`None` for its main port).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LaneEnd {
+    pub lane: LaneId,
+    pub port: Option<String>,
+}
+
+impl PartGraph {
+    /// The producer nodes of the graph, with their ids, in order.
+    pub(crate) fn producers(&self) -> impl Iterator<Item = (NodeId, &ProducerNode)> {
+        self.nodes.iter().filter_map(|(id, node)| match &node.body {
+            Body::Producer(producer) => Some((*id, producer)),
+            _ => None,
+        })
+    }
+
+    /// The producer whose store wire feeds lane `lane`: the lane is a
+    /// derived lane.
+    pub(crate) fn store_of(&self, lane: LaneId) -> Option<(NodeId, &ProducerNode)> {
+        self.producers().find(|(_, producer)| producer.store.as_ref().is_some_and(|end| end.lane == lane))
+    }
 }
 
 /// The role of a head node: what its part is for in the mix.
@@ -131,7 +187,7 @@ impl Role {
             Body::Vca(_) => Some(Role::Vca),
             Body::Bus(_) => Some(Role::Bus),
             Body::Strip(_) => Some(Role::Strip),
-            Body::Send(_) | Body::Io(_) => None,
+            Body::Send(_) | Body::Io(_) | Body::Producer(_) => None,
         }
     }
 
@@ -225,6 +281,15 @@ pub(crate) struct Wire {
     pub arrow: Arrow,
 }
 
+/// A live wire from a curve or state lane of a part to a parameter, or to
+/// the state port, of a node of the same part.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LaneWire {
+    /// The id of the lane.
+    pub lane: Id,
+    pub to: PortRef,
+}
+
 /// One end of a wire: a lane, a node or a parameter, and a port of it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PortRef {
@@ -265,6 +330,8 @@ pub(crate) enum Port {
     Key,
     /// A further output pair of a device: 2 for its second pair.
     Pair(u32),
+    /// The state of a device, which a state lane gives.
+    State,
 }
 
 /// What a wire carries.

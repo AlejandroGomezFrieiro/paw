@@ -59,7 +59,8 @@ impl Part {
             })
             .collect();
         graph.head = graph.head.map(moves);
-        for end in graph.wires.iter_mut().flat_map(|w| [&mut w.from.end, &mut w.to.end]) {
+        let lane_ends = graph.lane_wires.iter_mut().map(|w| &mut w.to.end);
+        for end in graph.wires.iter_mut().flat_map(|w| [&mut w.from.end, &mut w.to.end]).chain(lane_ends) {
             let (End::Node(node) | End::Param(node, _)) = end;
             *node = moves(*node);
         }
@@ -127,7 +128,7 @@ impl Part {
         let Some(node) = self.head_mut() else { return false };
         let strip = match std::mem::replace(&mut node.body, Body::Strip(Strip::default())) {
             Body::Strip(strip) | Body::Bus(strip) | Body::Master(strip) => strip,
-            Body::Vca(_) | Body::Send(_) | Body::Io(_) => Strip { gain_db, solo, ..Strip::default() },
+            Body::Vca(_) | Body::Send(_) | Body::Io(_) | Body::Producer(_) => Strip { gain_db, solo, ..Strip::default() },
         };
         node.body = if root { Body::Master(strip) } else { Body::Strip(strip) };
         true
@@ -387,6 +388,7 @@ impl Body {
             Body::Send(_) => "send",
             Body::Vca(_) => "VCA",
             Body::Io(_) => "port",
+            Body::Producer(_) => "producer",
         }
     }
 
@@ -394,7 +396,7 @@ impl Body {
     pub(crate) fn strip(&self) -> Option<&Strip> {
         match self {
             Body::Strip(s) | Body::Bus(s) | Body::Master(s) => Some(s),
-            Body::Send(_) | Body::Vca(_) | Body::Io(_) => None,
+            Body::Send(_) | Body::Vca(_) | Body::Io(_) | Body::Producer(_) => None,
         }
     }
 
@@ -402,7 +404,7 @@ impl Body {
     pub(crate) fn strip_mut(&mut self) -> Option<&mut Strip> {
         match self {
             Body::Strip(s) | Body::Bus(s) | Body::Master(s) => Some(s),
-            Body::Send(_) | Body::Vca(_) | Body::Io(_) => None,
+            Body::Send(_) | Body::Vca(_) | Body::Io(_) | Body::Producer(_) => None,
         }
     }
 }

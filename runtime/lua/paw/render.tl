@@ -14,6 +14,9 @@ local util = require("paw.util")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
+local producers = require("paw.producers")
+local takes = require("paw.takes")
+local lane_derive = require("paw.lane_derive")
 
 --- A range that a render can take: where it starts and ends, in beats (no
 --- end: the end of the last clip), or nil and why not.
@@ -62,6 +65,32 @@ local record Batch
   label: string
 end
 
+--- A thing of the project that `paw.render` makes into source data, in
+--- place of a file: a derived take of a clip (`{ clip = id }`, or
+--- `{ clip = id, take = n }`), the first `stack` modifiers of the stack of
+--- a clip (`{ clip = id, stack = n }`), the store wire that feeds a derived
+--- lane (`{ lane = id }`), or the output of a producer node of a part
+--- (`{ part = id, node = "p1" }`).
+local record Source
+  clip: integer
+  take: integer
+  stack: integer
+  lane: integer
+  part: integer
+  node: string
+end
+
+--- What `paw.render` of a `Source` made: the clip and its new source take,
+--- or the derived lane and the job that runs its store wire. A source take
+--- keeps where it came from (`rendered` in `paw.api.clip_take`).
+local record Made
+  clip: integer
+  take: integer
+  lane: integer
+  job: producers.Job
+  message: string
+end
+
 --- The render that runs in the background, and how many wait after it.
 local record Status
   path: string
@@ -100,6 +129,8 @@ local record M
   type Status = Status
   type Before = Before
   type Batch = Batch
+  type Source = Source
+  type Made = Made
   --- Named ranges a render can take besides beats: each a function giving
   --- `start, end` in beats, or nil and why not. Extensions may add their own
   --- (`paw.render.ranges.chorus = function() return 32, 48 end`).
@@ -114,8 +145,10 @@ local record M
   renders_dir: function(): string
   --- The export that runs, while it runs (paw/export.tl sets it).
   batch: Batch
-  --- `paw.render(path, opts)` is `paw.render.render(path, opts)`.
-  metamethod __call: function(self: M, path: string, opts?: Options): types.RenderResult
+  --- `paw.render(path, opts)` is `paw.render.render(path, opts)`, and
+  --- `paw.render(source)` is `paw.render.source(source)` (its result is the
+  --- second value).
+  metamethod __call: function(self: M, what: string | Source, opts?: Options): types.RenderResult, Made
 end
 
 M.before = events.event("render.before")
@@ -300,6 +333,116 @@ function M.render(path: string, opts?: Options): types.RenderResult
   return info
 end
 
+--- Make a source take of the derived take `index` of clip `id` (the take
+--- that plays when nil). The take plays and can be edited.
+local function source_take(id: integer, index?: integer): Made
+  local now = takes.of(id)
+  if index and now and index ~= now.active then
+    local entry = now.list[index]
+    if not entry then
+      error(string.format("the clip has %d takes", #now.list), 0)
+    end
+    if not entry.provenance then
+      error(string.format("take %d of the clip is a source take: only a derived take is rendered", index), 0)
+    end
+    takes.select(id, index)
+  end
+  local take = lane_derive.render_clip(id)
+  return {clip = id, take = take, message = string.format("rendered the derived take into the source take %d", take)}
+end
+
+--- Make a source take of the first `count` modifiers of the stack of clip
+--- `id`: a new take with them applied, which keeps the clip and the count
+--- that it came from.
+local function stack_take(id: integer, count: integer): Made
+  local c = api.clip_get(id)
+  if not (math.type(count) == "integer" and count >= 1 and count <= #(c.modifiers or {})) then
+    error(string.format("the clip has %d modifiers: `stack` is a count from 1 to it", #(c.modifiers or {})), 0)
+  end
+  local hash = api.clips_hash({id})
+  local before = takes.of(c)
+  api.clip_take_new(
+    id, before and before.list[before.active].name or c.name, string.format("%s stack %d", c.name, count)
+  )
+  local rendered = api.clip_render(id, count)
+  local now = takes.of(id)
+  local list: {types.TakeData} = {}
+  for i, entry in ipairs(now.list) do
+    list[i] = {name = entry.name, provenance = entry.provenance, rendered = entry.rendered, from = i}
+  end
+  list[now.active].rendered = {
+    producer = "modifiers",
+    version = 1,
+    params = {count = count},
+    inputs = {id},
+    source = hash,
+  }
+  api.clip_takes_set(id, {active = now.active, list = list})
+  return {
+    clip = id,
+    take = now.active,
+    message = string.format("rendered %d modifiers into the source take %d", rendered.modifiers, now.active),
+  }
+end
+
+--- Run the store wire of the derived lane `lane`, then make a source take
+--- of each derived take that it made.
+local function lane_takes(lane: integer): Made
+  local part = lane_derive.part_of(lane)
+  if not part then
+    error(string.format("no clip lane %s", tostring(lane)), 0)
+  end
+  local wire = lane_derive.wire(part, lane)
+  if not wire then
+    error(
+      string.format(
+        "the lane %s has no store wire: `paw.render({ clip = id })` renders a derived take",
+        lane_derive.name(part, lane)
+      ),
+      0
+    )
+  end
+  local spec = producers.get(wire.producer)
+  if spec and spec.tier == "live" then
+    error(string.format("the producer %s is live: paw renders only a producer of tier kernel yet", wire.producer), 0)
+  end
+  local job, n = lane_derive.derive(part, lane, function() lane_derive.render_lane(part, lane) end)
+  return {lane = lane, job = job, message = string.format("rendering %s: %d clips", lane_derive.name(part, lane), n)}
+end
+
+--- Make source data of a thing of the project, in place of a file, and
+--- keep where it came from (`rendered` in `paw.api.clip_take`).
+--- `paw.render(what)` with a table is the same. `what` is one of these:
+---
+---   { clip = id }               the derived take that the clip plays
+---   { clip = id, take = n }     take n of the clip, a derived take
+---   { clip = id, stack = n }    the first n modifiers of the stack of the clip
+---   { lane = id }               the store wire that feeds a derived lane
+---   { part = id, node = "p1" }  a producer node, into a new lane
+---
+--- A derived take and a stack become a source take of the clip now, as one
+--- undo step. A lane and a node run their producer in a job, and give each
+--- clip that it makes a source take when the job ends, as one undo step.
+--- A producer of tier live is refused. Gives `{ clip, take }` or
+--- `{ lane, job }`, and `message`.
+function M.source(what: Source): Made
+  if what.clip and what.stack then
+    return stack_take(what.clip, what.stack)
+  elseif what.clip then
+    return source_take(what.clip, what.take)
+  elseif what.lane then
+    return lane_takes(what.lane)
+  elseif what.part and what.node then
+    local node = tostring(what.node):gsub("^#", "")
+    local lane = lane_derive.store_into(what.part, node, node .. " render")
+    return lane_takes(lane)
+  end
+  error(
+    "paw.render takes a path, or { clip = id }, { clip = id, stack = n }, { lane = id } or { part = id, node = \"p1\" }",
+    0
+  )
+end
+
 M.tag_names = {"title", "artist", "album", "track", "year", "genre", "comment", "cover"}
 
 --- What the project's rendered files are tagged with (`project.meta.tags`):
@@ -445,6 +588,11 @@ end
 return setmetatable(
   M,
   {
-    __call = function(_: M, path: string, opts?: Options): types.RenderResult return M.render(path, opts) end,
+    __call = function(_: M, what: string | Source, opts?: Options): types.RenderResult, Made
+      if what is Source then
+        return nil, M.source(what)
+      end
+      return M.render(what, opts)
+    end,
   } as metatable<M>
 )

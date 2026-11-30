@@ -77,7 +77,7 @@ mod save;
 mod export;
 mod schedule;
 mod upkeep;
-pub(crate) use document::{Place, TakesData, WrapOpts};
+pub(crate) use document::{Detached, Place, TakesData, WrapOpts};
 mod monitor;
 mod statelanes;
 mod stretching;
@@ -220,7 +220,8 @@ pub(crate) struct DeviceOpts {
     pub state: Option<String>,
 }
 
-/// What a new lane automates: `volume`, `pan`, `param` or `state` in Lua.
+/// What a new lane automates: `volume`, `pan`, `param`, `state`, `macro`
+/// or `send` in Lua.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase", try_from = "String")]
 pub(crate) enum LaneKind {
@@ -229,6 +230,7 @@ pub(crate) enum LaneKind {
     Param,
     State,
     Macro,
+    Send,
 }
 
 impl std::str::FromStr for LaneKind {
@@ -241,7 +243,8 @@ impl std::str::FromStr for LaneKind {
             "param" => Self::Param,
             "state" => Self::State,
             "macro" => Self::Macro,
-            other => bail!("cannot automate `{other}`: use volume, pan, param, state or macro"),
+            "send" => Self::Send,
+            other => bail!("cannot automate `{other}`: use volume, pan, param, state, macro or send"),
         })
     }
 }
@@ -257,16 +260,23 @@ impl TryFrom<String> for LaneKind {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct LaneOpts {
-    /// Required: a missing target fails like an unknown one.
+    /// What the lane moves; required unless `to` is given.
     pub target: Option<LaneKind>,
-    /// For `param`: the device, on the same part, and its parameter by key or name.
+    /// The end of the wire of the lane, in place of `target`: a parameter
+    /// of a node of the part, or the state port of one of its devices.
+    pub to: Option<document::WireEnd>,
+    /// The name of the lane; else the name of its target.
+    pub name: Option<String>,
+    /// For `param`: the device, on the same part, and its parameter by key
+    /// or name. For `send`: `level` or `mute`.
     pub device: Option<Id>,
     pub param: Option<String>,
     pub enabled: Option<bool>,
     pub points: Vec<(f64, f64)>,
     /// For `state`: the states the lane gives its device.
     pub states: Vec<LaneState>,
-    /// For `macro`: the macro of the part's chain, by its id.
+    /// For `macro`: the macro of the part's chain, by its id. For `send`:
+    /// the send node of the part.
     pub node: Option<Id>,
 }
 

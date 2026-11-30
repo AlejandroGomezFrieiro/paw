@@ -3,10 +3,10 @@ id: TASK-471
 title: >-
   Chain grammar: the lines of the part graph text (wires that leave a part, the
   default output)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T11:48:00Z'
-updated_date: '2026-11-30T16:52:00Z'
+updated_date: '2026-11-30T16:59:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -39,4 +39,6 @@ Follow-up of TASK-459 and TASK-312.5 (MX-5). The tree-sitter grammar in tools/tr
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: worker started.
+
+On main in merge e53948882fc5 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

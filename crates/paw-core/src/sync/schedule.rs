@@ -188,13 +188,13 @@ impl Plan<'_> {
                         };
                         entry.delay = wait(node, target, 0);
                     }
-                    Edge::Send { to, level_db, pre, .. } => {
+                    Edge::Send { to, node: send, level_db, pre, .. } => {
                         if let Some(target) = slot(*to) {
                             entry.sends.push(SendRt {
-                                target,
-                                gain: db_to_gain(*level_db),
                                 pre: *pre,
                                 delay: wait(node, Some(*to), 0),
+                                tag: send.get(),
+                                ..SendRt::new(target, db_to_gain(*level_db))
                             });
                         }
                     }

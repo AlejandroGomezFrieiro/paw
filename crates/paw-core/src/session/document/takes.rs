@@ -29,6 +29,10 @@ pub(crate) struct TakeData {
     /// How a producer made the take: a derived take.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provenance: Option<Provenance>,
+    /// The provenance of the derived take that a render made this source
+    /// take from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rendered: Option<Provenance>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<serde_json::Value>", extend("x-teal" = "TakeContent"))]
     pub content: Option<ClipContent>,
@@ -62,7 +66,7 @@ impl Document {
             .enumerate()
             .map(|(i, take)| {
                 let content = (i != takes.active).then(|| clip.take_content(i)).transpose()?;
-                Ok(TakeData { name: take.name.clone(), provenance: take.provenance.clone(), content, from: None })
+                Ok(TakeData { name: take.name.clone(), provenance: take.provenance.clone(), rendered: take.rendered.clone(), content, from: None })
             })
             .collect::<Result<_>>()?;
         Ok(Some(TakesData { active: takes.active + 1, list }))
@@ -79,6 +83,7 @@ impl Document {
         Ok(TakeData {
             name: take.name.clone(),
             provenance: take.provenance.clone(),
+            rendered: take.rendered.clone(),
             content: Some(clip.take_content(at)?),
             from: None,
         })
@@ -95,6 +100,58 @@ impl Document {
     /// its number, from 1.
     pub(crate) fn clip_take_new(&mut self, id: Id, first: &str, name: &str) -> Result<usize> {
         self.edit(|p| Ok(p.clip_in(id)?.new_take(first, name) + 1))
+    }
+
+    /// Make a source take of the derived take that clip `id` plays: a copy
+    /// named `name`, which plays and can be edited, and which keeps the
+    /// provenance of the derived take as `rendered`. The derived take
+    /// stays. Gives the number of the new take, from 1.
+    ///
+    /// # Errors
+    ///
+    /// No clip `id`, or a clip that plays a source take.
+    pub(crate) fn clip_take_render(&mut self, id: Id, name: &str) -> Result<usize> {
+        let clip = self.clip_ref(id)?;
+        let Some((_, made)) = provenance::playing(clip) else {
+            bail!("the clip plays a source take: only a derived take is rendered");
+        };
+        let made = made.clone();
+        self.edit(|p| {
+            let clip = p.clip_in(id)?;
+            let at = clip.new_take("1", name);
+            let takes = clip.takes.as_mut().context("the clip has no takes")?;
+            Arc::make_mut(takes).list[at].rendered = Some(made);
+            Ok(at + 1)
+        })
+    }
+
+    /// Cut the provenance of take `index` (from 1) of clip `id`: a derived
+    /// take becomes a source take, and a rendered take forgets what it was
+    /// rendered from. Gives the name of the producer that made it.
+    ///
+    /// # Errors
+    ///
+    /// No clip `id` or no such take, or a take with no provenance.
+    pub(crate) fn clip_take_detach(&mut self, id: Id, index: usize) -> Result<String> {
+        let takes = takes_of(self.clip_ref(id)?)?;
+        let at = index.checked_sub(1).filter(|&i| i < takes.list.len());
+        let at = at.with_context(|| format!("the clip has {} takes", takes.list.len()))?;
+        let take = &takes.list[at];
+        let Some(made) = take.provenance.as_ref().or(take.rendered.as_ref()) else {
+            bail!("take {} has no provenance: no producer made it, and no render", take.name);
+        };
+        let producer = made.producer.to_string();
+        self.edit(|p| {
+            let clip = p.clip_in(id)?;
+            let takes = Arc::make_mut(clip.takes.as_mut().context("the clip has no takes")?);
+            let take = &mut takes.list[at];
+            take.provenance = None;
+            take.rendered = None;
+            if takes.list.len() < 2 && !takes.keeps_provenance() {
+                clip.takes = None;
+            }
+            Ok(producer)
+        })
     }
 
     /// Throw away take `index` (from 1) of clip `id`.
@@ -141,6 +198,7 @@ impl Document {
                 .map(|(i, (take, content))| ClipTake {
                     name: take.name,
                     provenance: take.provenance,
+                    rendered: take.rendered,
                     content: (i != active).then_some(content),
                 })
                 .collect();
@@ -279,8 +337,8 @@ mod tests {
             Some(TakesData {
                 active: 2,
                 list: vec![
-                    TakeData { name: "sung".into(), provenance: None, content: None, from: Some(1) },
-                    TakeData { name: "s1".into(), provenance: Some(made), content: Some(content), from: None },
+                    TakeData { name: "sung".into(), provenance: None, rendered: None, content: None, from: Some(1) },
+                    TakeData { name: "s1".into(), provenance: Some(made), rendered: None, content: Some(content), from: None },
                 ],
             }),
         )
@@ -342,7 +400,8 @@ mod tests {
             assert_eq!(
                 error.to_string(),
                 "clip clip 5 plays the derived take s1, which the producer sing made: a derived take is kept, not edited. \
-                 Edit the clips that the producer read and derive it again, or :lane.render makes a source take of it",
+                 Edit the clips that the producer read and derive it again, :lane.render makes a source take of it, \
+                 or :lane.detach cuts its provenance",
                 "{what}"
             );
             assert_eq!(pitches(doc, MELODY), [69, 71], "{what}: the notes stay");

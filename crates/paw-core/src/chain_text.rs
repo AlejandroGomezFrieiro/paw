@@ -11,6 +11,7 @@
 pub(crate) mod apply;
 mod graph;
 pub(crate) mod print;
+pub(crate) mod producers;
 mod values;
 
 use anyhow::{Context as _, Result, bail};

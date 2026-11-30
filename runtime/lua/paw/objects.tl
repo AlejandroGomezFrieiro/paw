@@ -186,6 +186,9 @@ end
 local record LaneSnapshot
   target: types.LaneTarget
   device: integer
+  --- The send node of a send lane, by its place among the send nodes of
+  --- the part.
+  send: integer
   param: string
   enabled: boolean
   points: {types.LanePoint}
@@ -872,6 +875,19 @@ function Part:send(target: integer | Part, level?: number, opts?: PreOptions)
   api.part_set(self.id, {sends = sends})
 end
 
+--- The send nodes of part `id`, each with its place among them, from 1.
+local function send_places(id: integer): {integer: integer}
+  local places: {integer: integer} = {}
+  local count = 0
+  for _, node in ipairs(api.part_get(id).graph.nodes) do
+    if node.level then
+      count = count + 1
+      places[node.id] = count
+    end
+  end
+  return places
+end
+
 --- Everything about the part as plain data: its settings, devices (plugins
 --- with their state), clips and automation. `paw.restore_part` makes a
 --- part from it again, in this project or after the original is gone.
@@ -914,10 +930,12 @@ function Part:snapshot(): PartSnapshot
   for _, clip in ipairs(api.cue_list(self.id)) do
     snap.clips[#snap.clips + 1] = wrap(clip_mt, clip.id):snapshot()
   end
+  local sends = send_places(self.id)
   for i, lane in ipairs(api.lane_list(self.id)) do
     snap.lanes[i] = {
       target = lane.target,
       device = lane.device and position[lane.device],
+      send = lane.target == "send" and sends[lane.node] or nil,
       param = lane.param,
       enabled = lane.enabled,
       points = api.lane_points(lane.id),
@@ -1001,17 +1019,24 @@ function M.restore_part(snap: PartSnapshot, index?: integer): Part
   for _, clip in ipairs(snap.clips or {}) do
     M.restore_clip(clip, part)
   end
+  local send_nodes: {integer} = {}
+  for node, place in pairs(send_places(part.id)) do
+    send_nodes[place] = node
+  end
   for _, lane in ipairs(snap.lanes or {}) do
-    api.lane_add(
-      part.id,
-      {
-        target = lane.target,
-        device = lane.device and devices[lane.device].id,
-        param = lane.param,
-        enabled = lane.enabled,
-        points = lane.points,
-      }
-    )
+    if lane.target ~= "send" or send_nodes[lane.send] then
+      api.lane_add(
+        part.id,
+        {
+          target = lane.target,
+          device = lane.device and devices[lane.device].id,
+          node = lane.send and send_nodes[lane.send],
+          param = lane.param,
+          enabled = lane.enabled,
+          points = lane.points,
+        }
+      )
+    end
   end
   return part
 end

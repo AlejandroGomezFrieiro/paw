@@ -93,9 +93,11 @@ impl Part {
     /// of a macro goes with its macro.
     pub(crate) fn drop_lanes_of_gone_macros(&mut self) {
         let chain = self.chain().cloned();
-        self.lanes.retain(|l| match l.target {
-            super::Target::Macro { node } => chain.as_ref().is_some_and(|c| c.is_macro(node.into())),
+        let is_macro = |end: &super::graph::PortRef| match &end.end {
+            super::graph::End::Param(node, key) if key.as_str() == super::MACRO_VALUE => chain.as_ref().is_some_and(|c| c.is_macro(*node)),
             _ => true,
-        });
+        };
+        let devices: Vec<u64> = self.devices().iter().map(|d| d.id).collect();
+        self.retain_lanes(|_, end| end.is_none_or(|end| devices.contains(&end.end.node().get()) || is_macro(end)));
     }
 }

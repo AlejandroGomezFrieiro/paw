@@ -641,6 +641,15 @@ local record types
     main: string
     ending: string
     tier: string
+    --- The ports of a producer kind.
+    ports: {KindPort}
+  end
+
+  --- A port of a producer kind, as the kernel keeps it.
+  record KindPort
+    port: string
+    type: string
+    out: boolean
   end
 
   -- The records below come from paw.api.api_schema (tools/apidoc.lua): change the Rust types.
@@ -685,6 +694,12 @@ local record types
     "closed"
   end
 
+  --- The base kind of the stream of a lane that moves a value.
+  enum LaneBase
+    "curve"
+    "state"
+  end
+
   --- What a lane moves.
   enum LaneTarget
     "volume"
@@ -692,6 +707,7 @@ local record types
     "param"
     "state"
     "macro"
+    "send"
   end
 
   --- What a MIDI output sends where the port takes no MIDI 2.0 (see
@@ -1173,18 +1189,27 @@ local record types
     --- The name of the node: the name of its part for the head.
     name: string
     pan: number
+    --- The values that a producer node reads.
+    params: Meta
     --- The part that owns the node.
     part: integer
     --- Whether a send node takes the sound before the fader.
     pre: boolean
+    --- The kind of a producer node (`paw.producers.define`).
+    producer: string
     --- `strip`, `bus`, `master` or `vca` for a head.
     role: Role
+    --- The seed of a producer node.
+    seed: integer
     solo: boolean
   end
 
   --- A wire of a part graph: from one end to another.
   record GraphWire
     from: WireEnd
+    --- A store wire: the lane at its `to` end keeps the result of the
+    --- producer at its `from` end, and is a derived lane.
+    store: boolean
     to: WireEnd
   end
 
@@ -1238,19 +1263,29 @@ local record types
     --- A lane that is off keeps its points but does not move its target.
     enabled: boolean
     id: integer
+    --- `curve`, or `state` for a lane of states.
+    kind: LaneBase
     --- The highest value of the target.
     max: number
     --- The lowest value of the target.
     min: number
-    --- The macro of a macro lane, by its id in the part's chain.
+    --- The name of the lane, one name in its part.
+    name: string
+    --- The macro of a macro lane, by its id in the part's chain, or the
+    --- send node of a send lane.
     node: integer
-    --- The key of the parameter of a parameter lane.
+    --- The key of the parameter of a parameter lane, or `level` or `mute`
+    --- of a send lane.
     param: string
     part: integer
     point_count: integer
     --- The names of the states of a state lane.
     states: {string}
+    --- What the lane moves; nil for a lane whose wire names nothing.
     target: LaneTarget
+    --- The end of the wire of the lane: `{ node = id, param = key }`, or
+    --- `{ node = id, port = "state" }` for a state lane.
+    to: WireEnd
   end
 
   --- How a lane records: whether it is armed, whether its input is heard
@@ -1281,6 +1316,17 @@ local record types
   record LaneChanges
     --- A lane that is off keeps its points but does not move its target.
     enabled: boolean
+  end
+
+  --- What `paw.api.lane_detach` cut.
+  record LaneDetached
+    --- The producer whose store wire went, as `#p1 drop2`: the lane is no
+    --- longer a derived lane.
+    producer: string
+    --- How many takes of the clips of the lane lost their provenance: a
+    --- derived take became a source take, and a rendered take lost the
+    --- record of what it was rendered from.
+    takes: integer
   end
 
   --- A place in a timeline. Each field after `beat` is optional.
@@ -1573,7 +1619,8 @@ local record types
     --- The lines of wires of the file of the part that name no part of the
     --- project: they play nothing, and the file keeps them.
     unresolved: {string}
-    --- Each wire that ends in the part.
+    --- Each wire that ends in the part, then the wire of each curve and
+    --- state lane: `{ from = { lane = id }, to = { node = id, param = key } }`.
     wires: {GraphWire}
   end
 
@@ -1683,12 +1730,18 @@ local record types
     name: string
     --- How a producer made the take: a derived take.
     provenance: TakeProvenance
+    --- The provenance of the derived take that a render made this source
+    --- take from.
+    rendered: TakeProvenance
   end
 
   --- A take as `paw.api.clip_get` gives it: no content.
   record TakeEntry
     name: string
     provenance: TakeProvenance
+    --- The provenance of the derived take that a render made this source
+    --- take from.
+    rendered: TakeProvenance
   end
 
   --- How a producer made a derived take.
@@ -2060,9 +2113,14 @@ local record types
   end
 
   --- What `paw.api.lane_add` takes (`LaneOpts`): `node` is the macro of a
-  --- `macro` lane.
+  --- `macro` lane or the send node of a `send` lane, whose `param` is
+  --- `level` (the default) or `mute`. In place of `target`, `to` names the
+  --- end of the wire of the lane: `{ node = id, param = key }`, or
+  --- `{ node = id, port = "state" }`.
   record LaneOptions
     target: LaneTarget
+    to: WireEnd
+    name: string
     device: integer
     param: string
     node: integer

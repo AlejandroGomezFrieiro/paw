@@ -177,7 +177,7 @@ impl Role {
             Body::Bus(_) => Some(Role::Bus),
             Body::Master(_) => Some(Role::Master),
             Body::Vca(_) => Some(Role::Vca),
-            Body::Send(_) | Body::Io(_) => None,
+            Body::Send(_) | Body::Io(_) | Body::Producer(_) => None,
         }
     }
 
@@ -225,7 +225,7 @@ impl Read {
                     shape.sends.push(node.id);
                     sends.push((node.id, send.level_db, send.pre));
                 }
-                Body::Io(_) => {}
+                Body::Io(_) | Body::Producer(_) => {}
             }
             if let Some(role) = Role::of(&node.body) {
                 shape.nodes.push((node.id, role));

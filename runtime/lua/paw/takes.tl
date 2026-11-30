@@ -317,15 +317,25 @@ function M.stale(clip: ClipRef, index?: integer): boolean
 end
 
 --- Make a source take of the derived take that a clip plays: a copy of it
---- with no provenance, which plays and can be edited. The derived take stays.
---- One undo step. Returns the number of the new take.
+--- that plays and can be edited, and that keeps the provenance of the
+--- derived take as `rendered`. The derived take stays. One undo step.
+--- Returns the number of the new take.
 function M.render(id: integer): integer
   local takes = M.of(id)
   local entry = takes and takes.list[takes.active]
   if not (entry and entry.provenance) then
     error("the clip plays a source take: only a derived take is rendered", 0)
   end
-  return M.new(id, (entry.name or ("take " .. takes.active)) .. " render")
+  return api.clip_take_render(id, (entry.name or ("take " .. takes.active)) .. " render")
+end
+
+--- Cut the provenance of take `index` of a clip (by default the take that
+--- plays): a derived take becomes a source take, and a rendered take
+--- forgets where it came from. One undo step. Returns the kind of the
+--- producer that made it.
+function M.detach(id: integer, index?: integer): string
+  local takes = M.of(id)
+  return api.clip_take_detach(id, index or (takes and takes.active) or 1)
 end
 
 --- A clip's takes in a few characters, for its label: "2/4", or nil.
@@ -396,7 +406,7 @@ function M.derive(clip: ClipRef, producer: string, params?: types.Meta, opts?: M
       local list: {types.TakeData} = {}
       if takes then
         for i, entry in ipairs(takes.list) do
-          list[i] = {name = entry.name, provenance = entry.provenance, from = i}
+          list[i] = {name = entry.name, provenance = entry.provenance, rendered = entry.rendered, from = i}
         end
       else
         list[1] = {name = now.name, from = 1}
@@ -935,7 +945,7 @@ local function add_sounds(c: types.Clip, sounds: {types.TakeData}, playing: inte
   local list: {types.TakeData} = {}
   if takes then
     for i, entry in ipairs(takes.list) do
-      list[i] = {name = entry.name, provenance = entry.provenance, from = i}
+      list[i] = {name = entry.name, provenance = entry.provenance, rendered = entry.rendered, from = i}
     end
   else
     list[1] = {name = c.name, from = 1}

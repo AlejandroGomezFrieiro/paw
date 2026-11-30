@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::Document;
 use super::values::finite;
 use super::parts::PartChange;
-use crate::model::graph::{Body, End, Port, PortRef, Role, Routes, Wire, gain_param, owner_of};
+use crate::model::graph::{Body, End, LaneWire, Port, PortRef, Role, Routes, Wire, gain_param, owner_of};
 use crate::model::ids::NodeId;
 use crate::model::{Id, Part, Project, Send};
 
@@ -25,7 +25,8 @@ pub(crate) struct GraphView {
     /// The node that the row of the part controls; nil for a folder.
     head: Option<Id>,
     nodes: Vec<NodeView>,
-    /// Each wire that ends in the part.
+    /// Each wire that ends in the part, then the wire of each curve and
+    /// state lane: `{ from = { lane = id }, to = { node = id, param = key } }`.
     wires: Vec<WireView>,
     /// The lines of wires of the file of the part that name no part of the
     /// project: they play nothing, and the file keeps them.
@@ -38,7 +39,14 @@ impl GraphView {
         Self {
             head: part.graph.head.map(NodeId::get),
             nodes: part.graph.nodes.keys().filter_map(|id| NodeView::of(part, *id)).collect(),
-            wires: part.graph.wires.iter().map(WireView::of).collect(),
+            wires: part
+                .graph
+                .wires
+                .iter()
+                .map(WireView::of)
+                .chain(producer_wires(part))
+                .chain(part.graph.lane_wires.iter().map(WireView::of_lane))
+                .collect(),
             unresolved: part.graph.unresolved.clone(),
         }
     }
@@ -64,6 +72,16 @@ pub(crate) struct NodeView {
     level: Option<f64>,
     /// Whether a send node takes the sound before the fader.
     pre: Option<bool>,
+    /// The kind of a producer node (`paw.producers.define`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    producer: Option<String>,
+    /// The values that a producer node reads.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-teal" = "Meta"))]
+    params: Option<serde_json::Map<String, serde_json::Value>>,
+    /// The seed of a producer node.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seed: Option<u64>,
 }
 
 impl NodeView {
@@ -73,14 +91,18 @@ impl NodeView {
         let (gain, pan, solo) = match &node.body {
             Body::Strip(s) | Body::Bus(s) | Body::Master(s) => (Some(s.gain_db), Some(s.pan), Some(s.solo)),
             Body::Vca(vca) => (Some(vca.gain_db), None, Some(vca.solo)),
-            Body::Send(_) | Body::Io(_) => (None, None, None),
+            Body::Send(_) | Body::Io(_) | Body::Producer(_) => (None, None, None),
         };
         let (level, pre) = match &node.body {
             Body::Send(send) => (Some(send.level_db), Some(send.pre)),
             _ => (None, None),
         };
         let role = Role::of(&node.body);
-        Some(Self { id: id.get(), part: part.id(), name, role, mute: node.mute, gain, pan, solo, level, pre })
+        let (producer, params, seed) = match &node.body {
+            Body::Producer(p) => (Some(p.kind.to_string()), Some(p.params.clone()), p.seed),
+            _ => (None, None, None),
+        };
+        Some(Self { id: id.get(), part: part.id(), name, role, mute: node.mute, gain, pan, solo, level, pre, producer, params, seed })
     }
 }
 
@@ -90,12 +112,33 @@ impl NodeView {
 pub(crate) struct WireView {
     from: WireEnd,
     to: WireEnd,
+    /// A store wire: the lane at its `to` end keeps the result of the
+    /// producer at its `from` end, and is a derived lane.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    store: bool,
 }
 
 impl WireView {
     fn of(wire: &Wire) -> Self {
-        Self { from: WireEnd::of(&wire.from), to: WireEnd::of(&wire.to) }
+        Self { from: WireEnd::of(&wire.from), to: WireEnd::of(&wire.to), store: false }
     }
+
+    fn of_lane(wire: &LaneWire) -> Self {
+        Self { from: WireEnd::lane(wire.lane), to: WireEnd::of(&wire.to), store: false }
+    }
+}
+
+/// The wires of the producers of `part`: from each lane that a producer
+/// reads, and its store wire.
+fn producer_wires(part: &Part) -> Vec<WireView> {
+    let mut out = Vec::new();
+    for (id, producer) in part.graph.producers() {
+        let node = |port: &Option<String>| WireEnd { node: Some(id.get()), port: port.clone(), ..WireEnd::default() };
+        let lane = |lane: crate::model::LaneId| WireEnd { lane: Some(lane.get()), ..WireEnd::default() };
+        out.extend(producer.reads.iter().map(|end| WireView { from: lane(end.lane), to: node(&end.port), store: false }));
+        out.extend(producer.store.iter().map(|end| WireView { from: node(&end.port), to: lane(end.lane), store: true }));
+    }
+    out
 }
 
 /// One end of a wire: `{ node = id }`, `{ node = id, port = "pre" }`,
@@ -118,13 +161,30 @@ pub(crate) struct WireEnd {
 }
 
 impl WireEnd {
-    fn of(end: &PortRef) -> Self {
+    /// An end that names lane `lane`.
+    pub(crate) fn lane(lane: Id) -> Self {
+        Self { lane: Some(lane), ..Self::default() }
+    }
+
+    /// The end of the wire of a curve or state lane: a parameter of a
+    /// node, `{ node = id, param = key }`, or the state port of a device,
+    /// `{ node = id, port = "state" }`.
+    pub(crate) fn lane_end(&self) -> Result<PortRef> {
+        match (self.node, self.lane, &self.param, self.port.as_deref()) {
+            (Some(node), None, Some(param), None) => Ok(PortRef { end: End::Param(NodeId::new(node), param.as_str().into()), port: None }),
+            (Some(node), None, None, Some("state")) => Ok(PortRef { end: End::Node(NodeId::new(node)), port: Some(Port::State) }),
+            _ => bail!("a lane feeds a parameter of a node, {{ node = id, param = key }}, or the state of a device, {{ node = id, port = \"state\" }}"),
+        }
+    }
+
+    pub(super) fn of(end: &PortRef) -> Self {
         let port = end.port.map(|port| match port {
             Port::Notes => "notes".to_owned(),
             Port::Pre => "pre".to_owned(),
             Port::Midi => "midi".to_owned(),
             Port::Key => "key".to_owned(),
             Port::Pair(n) => n.to_string(),
+            Port::State => "state".to_owned(),
         });
         match &end.end {
             End::Node(node) => Self { node: Some(node.get()), port, ..Self::default() },

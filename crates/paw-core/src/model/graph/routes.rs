@@ -29,6 +29,8 @@ const MADE: u64 = 1 << 52;
 const PLACE_BITS: u32 = 12;
 /// The place of the MIDI output.
 const MIDI_OUT_PLACE: u64 = (1 << PLACE_BITS) - 1;
+/// The place of the first producer node: the places under it are of sends.
+const PRODUCER_PLACE: u64 = 1 << (PLACE_BITS - 1);
 
 /// The end of a wire held by [`Part::hold_routes`] for an output into the
 /// root part of the place, whichever part that is: no part makes it.
@@ -42,6 +44,11 @@ fn made_id(part: Id, place: u64) -> NodeId {
 /// The id of the node of send `index` of part `part`.
 pub(crate) fn send_id(part: Id, index: usize) -> NodeId {
     made_id(part, index as u64 + 1)
+}
+
+/// The id of the node of producer `index` of part `part`.
+pub(crate) fn producer_id(part: Id, index: usize) -> NodeId {
+    made_id(part, PRODUCER_PLACE + index as u64)
 }
 
 /// The id of the MIDI output node of part `part`.
@@ -82,6 +89,8 @@ pub(crate) fn is_made(node: NodeId) -> bool {
 pub(crate) enum Made {
     Send(usize),
     MidiOut,
+    /// A producer node, by its place among the producers of the part.
+    Producer(usize),
 }
 
 /// What the made node `node` is for ([`Made`]).
@@ -92,6 +101,7 @@ pub(crate) fn made_of(node: NodeId) -> Option<Made> {
     match node.get() & MIDI_OUT_PLACE {
         MIDI_OUT_PLACE => Some(Made::MidiOut),
         0 => None,
+        place if place >= PRODUCER_PLACE => usize::try_from(place - PRODUCER_PLACE).ok().map(Made::Producer),
         place => usize::try_from(place - 1).ok().map(Made::Send),
     }
 }

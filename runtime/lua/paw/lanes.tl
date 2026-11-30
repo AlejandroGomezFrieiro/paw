@@ -74,6 +74,8 @@ local paw = (_G as {string: Paw}).paw
 
 local record M
   type Row = Row
+  --- What `K` says more of a derived lane (paw/lane_derive.tl sets it).
+  derived_lines: function(part: integer, lane: types.ClipLane): {string}
   type LaneRef = LaneRef
   type Changed = Changed
   --- The automation modes a part can be in (`part.automation`), in the
@@ -240,6 +242,9 @@ function M.describe(part: PartRef, lane: types.ClipLane): {string}
   if input then
     lines[#lines + 1] = "  input   " .. input
   end
+  for _, line in ipairs(M.derived_lines and M.derived_lines(id, lane) or {}) do
+    lines[#lines + 1] = line
+  end
   return lines
 end
 
@@ -306,7 +311,8 @@ M.mode_text = {
   off = "the lanes are kept but do not play",
 }
 
---- What a lane is called: Volume, Pan, or its device and parameter.
+--- What a lane is called: Volume, Pan, its device and parameter, or the
+--- name of a send lane.
 function M.name(lane: LaneRef): string
   local l = lane_of(lane)
   if l.target == "volume" then
@@ -314,6 +320,9 @@ function M.name(lane: LaneRef): string
   end
   if l.target == "pan" then
     return "Pan"
+  end
+  if l.target == "send" then
+    return l.name
   end
   if l.target == "state" then
     local ok, d = pcall(api.device_get, l.device)
@@ -326,8 +335,11 @@ end
 --- A value of a lane as its target shows it: "-6.0 dB", "L30", "800 Hz".
 function M.format(lane: LaneRef, value: number): string
   local l = lane_of(lane)
-  if l.target == "volume" then
+  if l.target == "volume" or (l.target == "send" and l.param == "level") then
     return string.format("%.1f dB", value)
+  end
+  if l.target == "send" then
+    return value >= 0.5 and "muted" or "on"
   end
   if l.target == "pan" then
     return paw.draw.pan_text(value)
@@ -344,7 +356,7 @@ end
 --- hundredth of the parameter's range.
 function M.step(lane: LaneRef): number
   local l = lane_of(lane)
-  if l.target == "volume" then
+  if l.target == "volume" or l.target == "send" then
     return 1
   end
   if l.target == "pan" then
@@ -376,6 +388,10 @@ function M.value_at(lane: LaneRef, beat: number): number
   end
   if l.target == "volume" or l.target == "pan" then
     return part_number(l.part, l.target)
+  end
+  if l.target == "send" then
+    local node = api.node_get(l.node)
+    return l.param == "level" and node.level or (node.mute and 1 or 0)
   end
   if l.target == "state" then
     return 0

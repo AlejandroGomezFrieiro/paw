@@ -27,6 +27,7 @@ mod clips;
 pub(crate) mod comps;
 pub mod chain;
 mod custom;
+mod curves;
 pub(crate) mod graph;
 pub mod ids;
 pub(crate) use ids::{LaneId, TakeId};
@@ -61,6 +62,7 @@ pub(crate) use custom::{
 pub(crate) use nest::{MAX_DEPTH, Nest, NestId, NestMeter, NestPlay, NestTempo, Route, Standalone, check_nest};
 pub(crate) use chain::Chain;
 pub(crate) use lanes::ClipLane;
+pub(crate) use curves::{Lane, LaneBase, LaneState, MACRO_VALUE, Segment, SendParam, Shape, Target, end_text};
 pub(crate) use walk::{IdField, IdKind};
 pub(crate) use links::{Links, NotesDef};
 pub(crate) use marks::{KeyChange, Mark, Markings, Region};
@@ -220,7 +222,8 @@ pub struct Part {
     /// The rows of the part that hold its clips, one clip kind each, in
     /// order (`model/lanes.rs`).
     pub(crate) clip_lanes: Vec<Arc<ClipLane>>,
-    /// The automation lanes: at most one lane per target.
+    /// The curve and state lanes, in order: at most one lane for each
+    /// target. The part graph keeps the wire of each (`model/curves.rs`).
     pub(crate) lanes: Vec<Arc<Lane>>,
     pub color: Option<String>,
     pub meta: Map<String, Value>,
@@ -422,7 +425,7 @@ impl Part {
             ("graph", self.chain() == before.chain() && self.role() == before.role() && self.graph.wires == before.graph.wires),
             ("clips", self.clips.same(&before.clips)),
             ("clip_lanes", same_arcs(&self.clip_lanes, &before.clip_lanes)),
-            ("lanes", same_arcs(&self.lanes, &before.lanes)),
+            ("lanes", same_arcs(&self.lanes, &before.lanes) && self.graph.lane_wires == before.graph.lane_wires),
             ("color", self.color == before.color),
             ("meta", self.meta == before.meta),
             ("input", self.input() == before.input()),
@@ -1258,180 +1261,6 @@ pub(crate) fn name_notes(notes: &mut Notes) -> bool {
     true
 }
 
-/// Automation of one of a part's settings, or of a parameter of one of its devices.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct Lane {
-    pub id: Id,
-    pub target: Target,
-    /// A lane that is off keeps its points but does not move its target.
-    pub enabled: bool,
-    /// `(beat, value)` in the target's own units, sorted by beat. Values are
-    /// joined by straight lines; before the first point and after the last
-    /// the nearest value holds.
-    pub points: Vec<(f64, f64)>,
-    /// How the curve goes from a point to the next where it does not go in
-    /// a straight line, by the beat of the point it leaves.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub shapes: Vec<Segment>,
-    /// For a state lane: the states its device takes. The value of a
-    /// point is the index of one of them, and it holds up to the next
-    /// point (see [`Target::State`]).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub states: Vec<Arc<LaneState>>,
-}
-
-/// One of the states a state lane gives its device: a whole saved state,
-/// a request that changes it (an LV2 property set to a file), parameter
-/// values, a program change, or some of these together. A state the device
-/// takes on its audio thread (parameters, a program, a request its
-/// controller can prepare) lands on the point's frame; a whole saved state
-/// is loaded on the main thread. See the explanation of state lanes.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub(crate) struct LaneState {
-    /// The name the lane shows for it.
-    pub name: String,
-    /// The plugin's whole saved state, base64 encoded.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub state: Option<String>,
-    /// Parameter values by key.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub params: BTreeMap<String, f64>,
-    /// A request to the device, as `paw.api.device_call` makes it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub call: Option<StateCall>,
-    /// A program change, 0 to 127, with its bank when one is given.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub program: Option<u8>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bank: Option<u16>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub(crate) struct StateCall {
-    pub method: String,
-    pub data: String,
-}
-
-/// The shape of the stretch of a lane from one point to the next.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Segment {
-    /// The beat of the point the stretch leaves from.
-    pub beat: f64,
-    pub shape: Shape,
-    /// For a smooth stretch, -1 to 1: above 0 it moves early and settles,
-    /// below 0 it waits and then moves.
-    #[serde(default)]
-    pub tension: f64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Shape {
-    Linear,
-    /// The value holds and jumps at the next point.
-    Hold,
-    /// An S curve, bent by the tension.
-    Smooth,
-}
-
-/// How many straight pieces a smooth stretch is played as.
-const SMOOTH_PIECES: usize = 32;
-
-/// Where a smooth stretch is `t` of the way along, 0 to 1.
-pub(crate) fn smooth(t: f64, tension: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
-    let t = t.powf(4f64.powf(-tension.clamp(-1.0, 1.0)));
-    t * t * (3.0 - 2.0 * t)
-}
-
-impl Lane {
-    /// The points as they are played: joined by straight lines, a held
-    /// stretch as a jump at the next point and a smooth one as many short
-    /// lines. The points themselves when every stretch is straight.
-    pub(crate) fn played(&self) -> std::borrow::Cow<'_, [(f64, f64)]> {
-        // A state lane has no curve: each state holds to the next point.
-        let states = matches!(self.target, Target::State { .. });
-        if self.shapes.is_empty() && !states {
-            return std::borrow::Cow::Borrowed(&self.points);
-        }
-        let hold = Segment {
-            beat: 0.0,
-            shape: Shape::Hold,
-            tension: 0.0,
-        };
-        let mut out = Vec::with_capacity(self.points.len() * 2);
-        for (i, &(beat, value)) in self.points.iter().enumerate() {
-            out.push((beat, value));
-            let Some(&(next, to)) = self.points.get(i + 1) else { break };
-            let seg = if states {
-                &hold
-            } else {
-                let Some(seg) = self.shapes.iter().find(|s| s.beat == beat) else { continue };
-                seg
-            };
-            match seg.shape {
-                Shape::Linear => {}
-                Shape::Hold => out.push((next, value)),
-                Shape::Smooth => {
-                    for k in 1..SMOOTH_PIECES {
-                        let t = k as f64 / SMOOTH_PIECES as f64;
-                        out.push((beat + (next - beat) * t, value + (to - value) * smooth(t, seg.tension)));
-                    }
-                }
-            }
-        }
-        std::borrow::Cow::Owned(out)
-    }
-
-    /// The value the lane plays at a beat: on the curve between two
-    /// points, the nearest point's value before the first and after the
-    /// last. 0 for a lane with no points.
-    pub(crate) fn value_at(&self, beat: f64) -> f64 {
-        let played = self.played();
-        let Some(&(first_beat, first)) = played.first() else {
-            return 0.0;
-        };
-        if beat <= first_beat {
-            return first;
-        }
-        for pair in played.windows(2) {
-            let ((b0, v0), (b1, v1)) = (pair[0], pair[1]);
-            if beat <= b1 {
-                return if b1 > b0 { v0 + (v1 - v0) * (beat - b0) / (b1 - b0) } else { v1 };
-            }
-        }
-        played.last().map_or(0.0, |p| p.1)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-pub(crate) enum Target {
-    /// The part's fader, in dB.
-    Volume,
-    /// The part's pan, -1 to 1.
-    Pan,
-    /// A parameter, by key, of a device on the same part.
-    Param { device: Id, param: String },
-    /// The state of a device on the same part: a lane of states, whose
-    /// points each name one of the lane's [`Lane::states`] and hold it up
-    /// to the next point, with no curve between.
-    State { device: Id },
-    /// A macro of the part's chain, by its node id: 0 to 1.
-    Macro { node: Id },
-}
-
-impl Target {
-    pub(crate) fn device(&self) -> Option<Id> {
-        match self {
-            Target::Param { device, .. } | Target::State { device } => Some(*device),
-            _ => None,
-        }
-    }
-}
-
 impl Project {
     /// Give the notes that have none an id (see `Note::id`), looking only at
     /// the clips that are not the very same as in `before` (the state the
@@ -2045,6 +1874,13 @@ fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>, routes: &g
     for l in &t.lanes {
         check_lane(t, l)?;
     }
+    let mut names = std::collections::HashSet::new();
+    if let Some(twice) = t.lanes.iter().map(|l| l.name.as_str()).find(|n| !names.insert(*n)) {
+        anyhow::bail!("{name} has two lanes named \"{twice}\"");
+    }
+    if let Some(wire) = t.graph.lane_wires.iter().find(|w| !t.lanes.iter().any(|l| l.id == w.lane)) {
+        anyhow::bail!("{name} has a wire from lane {}, which it does not have", wire.lane);
+    }
     Ok(())
 }
 
@@ -2116,9 +1952,10 @@ fn check_clip(c: &Clip) -> anyhow::Result<()> {
     check_range(&what, c.loop_start, -1e9, 1e9)
 }
 
-/// One automation lane of part `t`: its points, shapes and target.
+/// One curve or state lane of part `t`: its points, its shapes, and the
+/// target of its wire. A lane with no wire moves nothing.
 fn check_lane(t: &Part, l: &Lane) -> anyhow::Result<()> {
-    use anyhow::bail;
+    use anyhow::{Context, bail};
     if l.points
         .iter()
         .any(|(b, v)| !b.is_finite() || !v.is_finite() || *b < 0.0)
@@ -2131,33 +1968,29 @@ fn check_lane(t: &Part, l: &Lane) -> anyhow::Result<()> {
     if l.shapes.iter().any(|s| !s.beat.is_finite() || !s.tension.is_finite()) {
         bail!("automation lane {} has a shape that is not at a finite beat", l.id);
     }
-    let limits = match &l.target {
-        Target::Volume => Some((-120.0, 24.0)),
+    let Some(end) = t.lane_end(l.id) else {
+        return Ok(());
+    };
+    let target = t.target_at(end).with_context(|| {
+        format!("automation lane {} has a wire to {}, which its part does not have", l.id, end.end.node().get())
+    })?;
+    if target.base() != l.base {
+        bail!("automation lane {} is not of the kind of its wire", l.id);
+    }
+    let limits = match &target {
+        Target::Volume | Target::Send { param: SendParam::Level, .. } => Some((-120.0, 24.0)),
         Target::Pan => Some((-1.0, 1.0)),
+        Target::Send { param: SendParam::Mute, .. } | Target::Macro { .. } => Some((0.0, 1.0)),
         Target::Param { .. } => None,
         Target::State { .. } => Some((0.0, l.states.len().saturating_sub(1) as f64)),
-        Target::Macro { node } => {
-            if !t.chain().map(|c| &**c).is_some_and(|c| c.is_macro((*node).into())) {
-                bail!("automation lane {} is for macro {node}, which is not in the chain of its part", l.id);
-            }
-            Some((0.0, 1.0))
-        }
     };
     if let Some((lo, hi)) = limits {
         for (_, v) in &l.points {
             check_range(&format!("a point of automation lane {}", l.id), *v, lo, hi)?;
         }
     }
-    if matches!(l.target, Target::State { .. }) && !l.points.is_empty() && l.states.is_empty() {
+    if l.base == LaneBase::State && !l.points.is_empty() && l.states.is_empty() {
         bail!("state lane {} has points but no states", l.id);
-    }
-    if let Some(device) = l.target.device()
-        && !t.devices().iter().any(|d| d.id == device)
-    {
-        bail!(
-            "automation lane {} is for device {device}, which is not on its part",
-            l.id
-        );
     }
     Ok(())
 }
@@ -2361,43 +2194,3 @@ mod by_key {
     }
 }
 
-#[cfg(test)]
-mod lane_shapes {
-    use paw_types::automation::value_at;
-
-    use super::*;
-
-    fn lane(shapes: Vec<Segment>) -> Lane {
-        Lane { id: 1, target: Target::Volume, enabled: true, points: vec![(0.0, -12.0), (4.0, 0.0), (8.0, -6.0)], shapes, states: Vec::new() }
-    }
-
-    #[test]
-    fn a_state_lane_holds_each_state_to_the_next_point() {
-        let mut states = lane(Vec::new());
-        states.target = Target::State { device: 7 };
-        states.points = vec![(0.0, 0.0), (4.0, 1.0), (8.0, 0.0)];
-        assert_eq!(value_at(&states.played(), 3.99), Some(0.0));
-        assert_eq!(value_at(&states.played(), 4.0), Some(1.0));
-        assert_eq!(value_at(&states.played(), 7.0), Some(1.0), "no curve between");
-        assert_eq!(value_at(&states.played(), 9.0), Some(0.0));
-    }
-
-    #[test]
-    fn a_held_stretch_jumps_at_the_next_point_and_a_smooth_one_eases() {
-        let straight = lane(Vec::new());
-        assert_eq!(value_at(&straight.played(), 2.0), Some(-6.0));
-        let held = lane(vec![Segment { beat: 0.0, shape: Shape::Hold, tension: 0.0 }]);
-        assert_eq!(value_at(&held.played(), 3.99), Some(-12.0));
-        assert_eq!(value_at(&held.played(), 4.0), Some(0.0));
-        assert_eq!(value_at(&held.played(), 6.0), Some(-3.0), "the next stretch is straight");
-        let eased = lane(vec![Segment { beat: 0.0, shape: Shape::Smooth, tension: 0.0 }]);
-        assert!((value_at(&eased.played(), 2.0).unwrap() + 6.0).abs() < 1e-9, "half way at the middle");
-        assert!(value_at(&eased.played(), 0.5).unwrap() < -11.0, "slow to leave");
-        let early = lane(vec![Segment { beat: 0.0, shape: Shape::Smooth, tension: 1.0 }]);
-        assert!(value_at(&early.played(), 1.0).unwrap() > value_at(&eased.played(), 1.0).unwrap());
-        let text = serde_json::to_string(&straight).unwrap();
-        assert!(!text.contains("shapes"), "{text}");
-        let back: Lane = serde_json::from_str(&serde_json::to_string(&held).unwrap()).unwrap();
-        assert_eq!(back.shapes, held.shapes);
-    }
-}

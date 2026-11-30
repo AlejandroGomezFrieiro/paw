@@ -129,7 +129,7 @@ impl Document {
         let tapped: HashSet<u64> = made.taps.iter().map(|tap| tap.device.get()).collect();
         let result = self.edit(|p| {
             let t = p.owner_mut(owner).context("no owner")?;
-            t.lanes.retain(|l| l.target.device().is_none_or(|d| !gone.contains(&d)));
+            t.retain_lanes(|_, end| end.is_none_or(|end| !gone.contains(&end.end.node().get())));
             let inserts = t.inserts_mut()?;
             inserts.devices.retain(|d| !gone.contains(&d.id));
             inserts.devices.extend(added.into_iter().map(Arc::new));

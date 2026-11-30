@@ -421,6 +421,7 @@ local function project_text() return api.json_encode(api.undo_project()) end
 --- The keys whose numbers are ids.
 local ID_KEYS = {
   id = true,
+  lane = true,
   nest = true,
   master = true,
   output = true,
@@ -459,6 +460,9 @@ local function canonical()
   local function walk(v, key, space)
     if type(v) == "number" and ID_KEYS[key] then
       return number(space, v)
+    elseif key == "to" and type(v) == "string" and v:match("^%d+%.") then
+      local node, param = v:match("^(%d+)%.(.+)$")
+      return number(space, tonumber(node)) .. "." .. param
     elseif type(v) ~= "table" then
       return tostring(v)
     end

@@ -11,6 +11,7 @@ chain 2 "Bass"
 strip #25 gain=-4dB
   synth #26 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
 @"Rhythm" -> #25.gain
+"Volume" -> #25.gain
 === parts/Keys/devices.chain
 chain 2 "Keys"
 strip #30 gain=-8dB pan=0.3
@@ -28,3 +29,4 @@ strip #35 gain=-10dB pan=-0.4
 === parts/Rhythm/devices.chain
 chain 2 "Rhythm"
 vca #40 gain=-3dB
+"Volume" -> #40.gain

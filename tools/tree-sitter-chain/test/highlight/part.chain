@@ -46,3 +46,24 @@ checks
 --^ constant
 --          ^ number
 --                ^ operator
+send #s1 level=-9dB pre=on
+-- <- keyword
+--   ^ label
+--             ^ number
+io midi-out #mo port="synth" channel=2
+-- <- keyword
+--  ^ type
+--           ^ label
+--              ^ property
+--                   ^ string
+#1.out -> @"Drums#s1.gain"
+-- <- label
+-- ^ property
+--     ^ operator
+--        ^ string.special
+#s1 -> @"Reverb"
+-- <- label
+--     ^ string.special
+#1 -> @"Master"
+-- <- label
+--    ^ string.special

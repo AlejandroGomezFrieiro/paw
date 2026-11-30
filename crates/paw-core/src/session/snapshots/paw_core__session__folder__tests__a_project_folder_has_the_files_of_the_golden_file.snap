@@ -36,38 +36,13 @@ master #0
 {
   "composer": "paw"
 }
-== parts/Lead/automation/volume.json (237 bytes)
-{
-  "enabled": true,
-  "id": 31,
-  "points": [
-    [
-      8.0,
-      -18.0
-    ],
-    [
-      12.0,
-      -6.0
-    ],
-    [
-      20.0,
-      -6.0
-    ],
-    [
-      24.0,
-      -14.0
-    ]
-  ],
-  "target": {
-    "kind": "volume"
-  }
-}
-== parts/Lead/devices.chain (106 bytes)
+== parts/Lead/devices.chain (127 bytes)
 chain 2 "Lead"
 strip #28 gain=-6dB pan=0.25
   synth #29 cutoff=2400 wave=2
 send #s1 level=-9dB
 #28 -> #s1
+"Volume" -> #28.gain
 == parts/Lead/lanes/Notes/lane.json (94 bytes)
 {
   "active": 43,
@@ -119,7 +94,32 @@ send #s1 level=-9dB
   "id": 43,
   "name": "1"
 }
-== parts/Lead/part.json (146 bytes)
+== parts/Lead/lanes/Volume/lane.json (304 bytes)
+{
+  "enabled": true,
+  "id": 31,
+  "kind": "curve",
+  "name": "Volume",
+  "points": [
+    {
+      "beat": 8.0,
+      "value": -18.0
+    },
+    {
+      "beat": 12.0,
+      "value": -6.0
+    },
+    {
+      "beat": 20.0,
+      "value": -6.0
+    },
+    {
+      "beat": 24.0,
+      "value": -14.0
+    }
+  ]
+}
+== parts/Lead/part.json (130 bytes)
 {
   "clip_lanes": [
     "Notes"
@@ -127,7 +127,7 @@ send #s1 level=-9dB
   "color": null,
   "id": 28,
   "lanes": [
-    "automation/volume.json"
+    "Volume"
   ],
   "meta": {},
   "name": "Lead"

@@ -36,6 +36,8 @@ local limit = require("paw.limit")
 local events = require("paw.events")
 local folds = require("paw.folds")
 local kernel = require("paw.events.kernel")
+local lane_derive = require("paw.lane_derive")
+local producers = require("paw.producers")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -381,6 +383,7 @@ local function new_ctx(buf: Buf, width: integer, height: integer, from?: Ctx): C
   )
   if from then
     ctx.class, ctx.subject, ctx.part, ctx.lane = from.class, from.subject, from.part, from.lane
+    ctx.clip_lane = from.clip_lane
     ctx.selected, ctx.focused, ctx.g = from.selected, from.focused, from.g
     ctx.root = from.root
   else
@@ -678,6 +681,44 @@ function M.draw(row: Row): {Hit}
     }
   end
   return out
+end
+
+--- The head of the row of a derived lane: the head that the lane names in
+--- `meta.head`, else the `head` of the producer that feeds it, else
+--- `script`.
+function M.of_lane(part: integer, lane: types.ClipLane): Head
+  local meta = lane.meta as {string: string}
+  local wire = lane_derive.wire(part, lane.id)
+  local spec = wire and producers.get(wire.producer)
+  for _, try in ipairs({meta and meta.head or false, spec and spec.head or false, "script"} as {string}) do
+    local head = try and not M.out[try] and M.heads:get(try)
+    if head then
+      return head
+    end
+  end
+  return M.heads:get("script")
+end
+
+--- Draw the head of the row of the derived lane `lane` of part `part` in
+--- `w` columns of `buf` from `x`, on line `y`. A head that fails draws
+--- nothing, and paw says so once.
+function M.draw_lane(
+  buf: Buf, x: integer, y: integer, w: integer, part: types.Part, lane: types.ClipLane, selected: boolean
+)
+  local hb = buf:sub(x, y, w, 1)
+  local ctx = new_ctx(hb, w, 1)
+  ctx.class = M.class_of(w)
+  ctx.subject = M.subject(part.id)
+  ctx.part, ctx.clip_lane = part, lane
+  ctx.selected = selected
+  ctx.focused = paw.ui.focused == "arrange"
+  ctx.g = paw.draw.g
+  local head = M.of_lane(part.id, lane)
+  local err = run(head, ctx)
+  if err then
+    M.out[head.name] = err
+    paw.notify(string.format("the head %s failed: %s", head.name, err), "error")
+  end
 end
 
 -- Keys and K ------------------------------------------------------------------------------

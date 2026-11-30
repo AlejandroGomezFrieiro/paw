@@ -3,10 +3,10 @@ id: TASK-316.2
 title: >-
   RD-2: producer nodes and store wires, paw.render of a wire or a take,
   re-derive, detach, stale marks and the script head
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T09:37:00Z'
-updated_date: '2026-11-30T16:56:00Z'
+updated_date: '2026-11-30T17:29:00Z'
 labels:
   - agent:builder
   - render
@@ -56,4 +56,6 @@ Second step of TASK-316 (RD). Design: architecture/decisions/0025, 0028, 0034 (l
 2026-11-30: builder started.
 
 2026-11-30: reported; ACs 1 to 7 met by its evidence, ADR 0091 proposed. In review.
+
+On main in merge e512b0ddfec9 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

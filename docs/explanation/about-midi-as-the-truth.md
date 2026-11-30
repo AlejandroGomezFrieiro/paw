@@ -10,7 +10,10 @@ The rule is changing to a wider one: lanes are the truth. The data that
 you write is the truth, and paw keeps the result of each step that makes
 new data from it, so a project opens and plays without the extension or
 program that made the result. Today a part holds clips, automation lanes
-and state lanes, and the notes of its MIDI clips are what plays. A kind of
+and state lanes, and the notes of its MIDI clips are what plays. An
+automation lane is a curve lane: it keeps its points, and a wire in the
+part graph takes them to a parameter of a node, such as the fader of the
+part or the level of a send. A kind of
 clip from an extension already follows the wider rule: the project saves
 what the kind makes, so its clips play without the extension. The page
 tells how paw works today, and it changes when a part can hold lanes of

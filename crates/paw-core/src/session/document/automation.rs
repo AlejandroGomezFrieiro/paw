@@ -14,7 +14,8 @@ use serde::Serialize;
 
 use super::Document;
 use super::values::patch;
-use crate::model::{Id, Lane, LaneState, Segment, Shape, Target};
+use super::graph::WireEnd;
+use crate::model::{Id, Lane, LaneBase, LaneState, Part, Segment, SendParam, Shape, Target};
 
 /// The lowest and highest value of a plugin's parameter (device, key),
 /// or none when the plugin is not there to say.
@@ -26,6 +27,10 @@ pub(crate) type ParamRange<'a> = &'a dyn Fn(Id, &str) -> Option<(f64, f64)>;
 pub(crate) struct LaneView<'a> {
     id: Id,
     part: Id,
+    /// The name of the lane, one name in its part.
+    name: &'a str,
+    /// `curve`, or `state` for a lane of states.
+    kind: LaneBase,
     /// A lane that is off keeps its points but does not move its target.
     enabled: bool,
     point_count: usize,
@@ -33,14 +38,20 @@ pub(crate) struct LaneView<'a> {
     min: f64,
     /// The highest value of the target.
     max: f64,
-    target: LaneTarget,
+    /// What the lane moves; nil for a lane whose wire names nothing.
+    target: Option<LaneTarget>,
+    /// The end of the wire of the lane: `{ node = id, param = key }`, or
+    /// `{ node = id, port = "state" }` for a state lane.
+    to: Option<WireEnd>,
     /// The device of a parameter or state lane.
     device: Option<Id>,
-    /// The key of the parameter of a parameter lane.
-    param: Option<&'a str>,
+    /// The key of the parameter of a parameter lane, or `level` or `mute`
+    /// of a send lane.
+    param: Option<String>,
     /// The names of the states of a state lane.
     states: Option<Vec<&'a str>>,
-    /// The macro of a macro lane, by its id in the part's chain.
+    /// The macro of a macro lane, by its id in the part's chain, or the
+    /// send node of a send lane.
     node: Option<Id>,
 }
 
@@ -53,33 +64,34 @@ enum LaneTarget {
     Param,
     State,
     Macro,
+    Send,
 }
 
 impl<'a> LaneView<'a> {
-    fn of(l: &'a Lane, part: Id, param_range: ParamRange) -> Self {
-        let (min, max) = target_range(&l.target, l.states.len(), param_range);
-        let (target, device, param, states) = match &l.target {
-            Target::Volume => (LaneTarget::Volume, None, None, None),
-            Target::Pan => (LaneTarget::Pan, None, None, None),
-            Target::Param { device, param } => (LaneTarget::Param, Some(*device), Some(param.as_str()), None),
-            Target::State { device } => {
-                let states = l.states.iter().map(|s| s.name.as_str()).collect();
-                (LaneTarget::State, Some(*device), None, Some(states))
-            }
-            Target::Macro { .. } => (LaneTarget::Macro, None, None, None),
-        };
-        let node = match l.target {
-            Target::Macro { node } => Some(node),
-            _ => None,
+    fn of(l: &'a Lane, part: &Part, param_range: ParamRange) -> Self {
+        let target = part.lane_target(l.id);
+        let (min, max) = target_range(target.as_ref(), l.base, l.states.len(), param_range);
+        let states = (l.base == LaneBase::State).then(|| l.states.iter().map(|s| s.name.as_str()).collect());
+        let (kind, device, node, param) = match &target {
+            None => (None, None, None, None),
+            Some(Target::Volume) => (Some(LaneTarget::Volume), None, None, None),
+            Some(Target::Pan) => (Some(LaneTarget::Pan), None, None, None),
+            Some(Target::Param { device, param }) => (Some(LaneTarget::Param), Some(*device), None, Some(param.clone())),
+            Some(Target::State { device }) => (Some(LaneTarget::State), Some(*device), None, None),
+            Some(Target::Macro { node }) => (Some(LaneTarget::Macro), None, Some(*node), None),
+            Some(Target::Send { node, param }) => (Some(LaneTarget::Send), None, Some(node.get()), Some(param.key().to_owned())),
         };
         LaneView {
             id: l.id,
-            part,
+            part: part.id(),
+            name: &l.name,
+            kind: l.base,
             enabled: l.enabled,
             point_count: l.points.len(),
             min,
             max,
-            target,
+            target: kind,
+            to: part.lane_end(l.id).map(WireEnd::of),
             device,
             param,
             states,
@@ -100,12 +112,9 @@ patch! {
 impl Document {
     /// A lane as a table, without its points.
     pub(crate) fn lane_view<'a>(&'a self, id: Id, param_range: ParamRange) -> Result<LaneView<'a>> {
-        let (part, _) = self
-            .project
-            .find_lane(id)
-            .with_context(|| format!("no lane {id}"))?;
-        let lane = self.project.lane(id).with_context(|| format!("no lane {id}"))?;
-        Ok(LaneView::of(lane, part, param_range))
+        let (part, index) = self.project.find_lane(id).with_context(|| format!("no lane {id}"))?;
+        let part = self.project.part(part).with_context(|| format!("no lane {id}"))?;
+        Ok(LaneView::of(&part.lanes[index], part, param_range))
     }
 
     /// The automation lanes of a part, without their points.
@@ -114,13 +123,13 @@ impl Document {
             .project
             .part(part)
             .with_context(|| format!("no part {part}"))?;
-        Ok(t.lanes.iter().map(|l| LaneView::of(l, part, param_range)).collect())
+        Ok(t.lanes.iter().map(|l| LaneView::of(l, t, param_range)).collect())
     }
 
     pub(crate) fn lane_remove(&mut self, id: Id) -> Result<()> {
         self.edit(|p| {
-            let (part, index) = p.find_lane(id).with_context(|| format!("no lane {id}"))?;
-            p.part_in(part)?.lanes.remove(index);
+            let (part, _) = p.find_lane(id).with_context(|| format!("no lane {id}"))?;
+            p.part_in(part)?.retain_lanes(|lane, _| lane.id != id);
             Ok(())
         })
     }
@@ -155,18 +164,14 @@ impl Document {
         add: bool,
         param_range: ParamRange,
     ) -> Result<()> {
-        let lane = self
-            .project
-            .lane(id)
-            .with_context(|| format!("no lane {id}"))?
-            .clone();
-        let states = lane.states.len();
-        let mut points = clean_points(&lane.target, states, new, param_range)?;
+        let (lane, target) = self.lane_and_target(id)?;
+        let limits = Limits::of(target.as_ref(), &lane, param_range);
+        let mut points = limits.clean(new)?;
         if add {
-            let mut all = lane.points.clone();
+            let mut all = lane.points;
             all.retain(|p| !points.iter().any(|n| n.0 == p.0));
             all.append(&mut points);
-            points = clean_points(&lane.target, states, all, param_range)?;
+            points = limits.clean(all)?;
         }
         self.edit(|p| {
             let lane = p.lane_in(id)?;
@@ -217,10 +222,18 @@ impl Document {
         Ok(paw_types::automation::value_at(&lane.played(), beat))
     }
 
+    /// Lane `id`, and what its wire moves.
+    pub(crate) fn lane_and_target(&self, id: Id) -> Result<(Lane, Option<Target>)> {
+        let (part, index) = self.project.find_lane(id).with_context(|| format!("no lane {id}"))?;
+        let part = self.project.part(part).with_context(|| format!("no lane {id}"))?;
+        let lane = &part.lanes[index];
+        Ok(((**lane).clone(), part.lane_target(id)))
+    }
+
     /// The states of a state lane, whole.
     pub(crate) fn lane_states(&self, id: Id) -> Result<Vec<Arc<LaneState>>> {
         let lane = self.project.lane(id).with_context(|| format!("no lane {id}"))?;
-        if !matches!(lane.target, Target::State { .. }) {
+        if lane.base != LaneBase::State {
             bail!("lane {id} is not a state lane");
         }
         Ok(lane.states.clone())
@@ -242,8 +255,7 @@ impl Document {
         let points = if states.is_empty() {
             Vec::new()
         } else {
-            // A state lane's range is its states: it has no plugin parameter.
-            clean_points(&lane.target, states.len(), lane.points.clone(), &|_, _| None)?
+            Limits::states(states.len()).clean(lane.points.clone())?
         };
         self.edit(|p| {
             let lane = p.lane_in(id)?;
@@ -276,43 +288,59 @@ impl Document {
 
 /// The lowest and highest value a target takes: for a state lane with
 /// `states` states, the first and the last. `param_range` gives a
-/// plugin parameter's.
-fn target_range(target: &Target, states: usize, param_range: ParamRange) -> (f64, f64) {
+/// plugin parameter's. A lane whose wire names nothing takes any value.
+fn target_range(target: Option<&Target>, base: LaneBase, states: usize, param_range: ParamRange) -> (f64, f64) {
     match target {
-        Target::Volume => (-120.0, 24.0),
-        Target::Pan => (-1.0, 1.0),
-        Target::Param { device, param } => param_range(*device, param).unwrap_or((f64::MIN, f64::MAX)),
-        Target::State { .. } => (0.0, states.saturating_sub(1) as f64),
-        Target::Macro { .. } => (0.0, 1.0),
+        _ if base == LaneBase::State => (0.0, states.saturating_sub(1) as f64),
+        Some(Target::Volume | Target::Send { param: SendParam::Level, .. }) => (-120.0, 24.0),
+        Some(Target::Pan) => (-1.0, 1.0),
+        Some(Target::Param { device, param }) => param_range(*device, param).unwrap_or((f64::MIN, f64::MAX)),
+        Some(Target::Macro { .. } | Target::Send { param: SendParam::Mute, .. }) => (0.0, 1.0),
+        Some(Target::State { .. }) | None => (f64::MIN, f64::MAX),
     }
 }
 
-/// Points made valid for a target: finite, at beat 0 or later, within the
-/// target's range, and sorted by beat (points sharing a beat keep their
-/// order). A state lane's points name a state of its `states` by number.
-pub(crate) fn clean_points(
-    target: &Target,
-    states: usize,
-    points: Vec<(f64, f64)>,
-    param_range: ParamRange,
-) -> Result<Vec<(f64, f64)>> {
-    let (min, max) = target_range(target, states, param_range);
-    let whole = matches!(target, Target::State { .. });
-    if whole && states == 0 && !points.is_empty() {
-        bail!("the state lane has no states yet: add one first");
+/// What the points of one lane may be: the range of its target, and for
+/// a state lane the number of its states.
+pub(crate) struct Limits {
+    range: (f64, f64),
+    /// The number of states of a state lane; `None` for a curve lane.
+    states: Option<usize>,
+}
+
+impl Limits {
+    pub(crate) fn of(target: Option<&Target>, lane: &Lane, param_range: ParamRange) -> Self {
+        let states = (lane.base == LaneBase::State).then_some(lane.states.len());
+        Self { range: target_range(target, lane.base, lane.states.len(), param_range), states }
     }
-    let mut points = points
-        .into_iter()
-        .map(|(beat, value)| {
-            if !beat.is_finite() || !value.is_finite() {
-                bail!("automation points need a finite beat and value");
-            }
-            let value = if whole { value.round() } else { value };
-            Ok((beat.max(0.0), value.clamp(min, max)))
-        })
-        .collect::<Result<Vec<_>>>()?;
-    points.sort_by(|a, b| a.0.total_cmp(&b.0));
-    Ok(points)
+
+    /// The limits of a lane of `count` states.
+    pub(crate) fn states(count: usize) -> Self {
+        Self { range: target_range(None, LaneBase::State, count, &|_, _| None), states: Some(count) }
+    }
+
+    /// Points made valid: finite, at beat 0 or later, within the range,
+    /// and sorted by beat (points sharing a beat keep their order). A
+    /// state lane's points name a state by number.
+    pub(crate) fn clean(&self, points: Vec<(f64, f64)>) -> Result<Vec<(f64, f64)>> {
+        let (min, max) = self.range;
+        if self.states == Some(0) && !points.is_empty() {
+            bail!("the state lane has no states yet: add one first");
+        }
+        let whole = self.states.is_some();
+        let mut points = points
+            .into_iter()
+            .map(|(beat, value)| {
+                if !beat.is_finite() || !value.is_finite() {
+                    bail!("automation points need a finite beat and value");
+                }
+                let value = if whole { value.round() } else { value };
+                Ok((beat.max(0.0), value.clamp(min, max)))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        points.sort_by(|a, b| a.0.total_cmp(&b.0));
+        Ok(points)
+    }
 }
 
 /// A state for a state lane, checked: a name, a state that is base64,
@@ -360,16 +388,11 @@ mod tests {
     fn a_lane_keeps_its_points_within_the_range_of_its_parameter() {
         let mut doc = Document::default();
         let part = doc.part_add(PartOpts::default()).unwrap();
-        let lane = Lane {
-            id: doc.new_id(),
-            target: Target::Param { device: 9, param: "cutoff".into() },
-            enabled: true,
-            points: Vec::new(),
-            shapes: Vec::new(),
-            states: Vec::new(),
-        };
-        let id = lane.id;
-        doc.project.part_mut(part).unwrap().lanes.push(Arc::new(lane));
+        let id = doc.new_id();
+        let filter: crate::model::DeviceInst = serde_json::from_value(serde_json::json!({ "id": 9, "kind": "filter", "bypass": false, "params": {} })).unwrap();
+        let t = doc.project.part_mut(part).unwrap();
+        t.devices_mut().unwrap().push(Arc::new(filter));
+        t.add_lane(Lane::new(id, LaneBase::Curve), &Target::Param { device: 9, param: "cutoff".into() });
         let cutoff = |device: Id, param: &str| (device == 9 && param == "cutoff").then_some((0.0, 1.0));
         doc.lane_set_points(id, vec![(1.0, -5.0), (0.0, 5.0)], false, &cutoff).unwrap();
         assert_eq!(doc.lane_points(id).unwrap(), [(0.0, 1.0), (1.0, 0.0)], "sorted by beat, held to 0 to 1");
