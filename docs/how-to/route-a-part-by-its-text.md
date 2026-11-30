@@ -55,5 +55,10 @@ the device is off: `compressor #13 key=@"Kick" bypass=on`. Change `key`
 to make the device listen to another part, or delete it to make the
 device listen to no part.
 
+A device with more than one output pair, such as the drum kit, keeps
+where each further pair plays: `drums #14 out2=@"Kick" out3=@"Snare"`.
+Change the part after `out2` to play that pair elsewhere, or delete the
+field to play the pair on the device's own part again.
+
 Type `:e!` to throw your changes away and read the part graph again. Type
 `-` to go back up to the parts.

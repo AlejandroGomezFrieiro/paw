@@ -23,7 +23,7 @@ local record M
   end
 
   --- An end of a wire: a `WireEnd`, a path of the chain language
-  --- (`@"Bass"`, `@"Bass#s1"`, `@"Bass#12.key"`), or the name of a part.
+  --- (`@"Bass"`, `@"Bass#s1"`, `@"Bass#12.key"`, `@"Kit#12.out2"`), or the name of a part.
   type End = types.WireEnd | string
 
   --- A part: its id, its object or its name.
@@ -293,6 +293,10 @@ end
 
 local PORTS: {string: boolean} = {gain = true, key = true, pre = true, notes = true, midi = true}
 
+local function is_port(word: string): boolean
+  return PORTS[word] or word:match("^out%d+$") ~= nil
+end
+
 --- The `WireEnd` of an end, or nil and why.
 function M.end_of(given: M.End): types.WireEnd, string
   if not (given is string) then
@@ -308,8 +312,8 @@ function M.end_of(given: M.End): types.WireEnd, string
     return {node = M.head(part)}
   end
   local port: string
-  local base, word = path:match("^(.*)%.(%a+)$")
-  if base and PORTS[word] then
+  local base, word = path:match("^(.*)%.(%a+%d*)$")
+  if base and is_port(word) then
     path, port = base, word
   end
   local name, where = path:match("^(.*)#([%w]+)$")
@@ -377,7 +381,16 @@ end
 
 --- The message of a new wire from `from` to `to`.
 local function joined(from: types.WireEnd, to: types.WireEnd, before: integer): string
-  if to.device then
+  if from.device then
+    local holder = device_part(from.device)
+    return string.format(
+      "%s: %s %s plays into %s",
+      holder and part_name(holder, "name") or "?",
+      device_name(from.device),
+      from.port,
+      owner_name(to.node)
+    )
+  elseif to.device then
     local holder = device_part(to.device)
     return string.format(
       "%s: %s listens to %s", holder and part_name(holder, "name") or "?", device_name(to.device), owner_name(from.node)
@@ -437,7 +450,9 @@ function M.connect(from: M.End, to: M.End, opts?: M.ConnectOptions): boolean, st
   if not added then
     return false,
       string.format(
-        "%s plays into %s already", node_name(a.node), b.device and device_name(b.device) or node_name(b.node)
+        "%s plays into %s already",
+        a.device and string.format("%s %s", device_name(a.device), a.port) or node_name(a.node),
+        b.device and device_name(b.device) or node_name(b.node)
       )
   end
   local message = joined(a, b, before)
@@ -474,7 +489,7 @@ function M.disconnect(from: M.End, to: M.End): boolean, string
       )
   end
   local word = a.node and M.send_word(a.node)
-  local source = a.node and owner_name(a.node)
+  local source = a.node and owner_name(a.node) or "?"
   local target = b.device and device_name(b.device) or b.node and node_name(b.node) or "?"
   local holder = b.device and device_part(b.device)
   api.undo_label(nil)
@@ -483,10 +498,16 @@ function M.disconnect(from: M.End, to: M.End): boolean, string
     return false, clean(removed as string)
   end
   if not removed then
-    return false, string.format("no wire from %s to %s", a.node and node_name(a.node) or "?", target)
+    local origin = a.device and string.format("%s %s", device_name(a.device), a.port) or a.node and node_name(a.node)
+    return false, string.format("no wire from %s to %s", origin or "?", target)
   end
   local message: string
-  if b.device then
+  if a.device then
+    local owner = device_part(a.device)
+    message = string.format(
+      "%s: %s %s plays into no part", owner and part_name(owner, "name") or "?", device_name(a.device), a.port
+    )
+  elseif b.device then
     message = string.format("%s: %s listens to no part", holder and part_name(holder, "name") or "?", target)
   elseif b.param == "gain" then
     message = string.format("%s: %s no longer moves its gain", owner_name(b.node), source)
