@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 use super::document::Adjusting;
 use super::{FILE_VERSION, Session};
 use crate::history::{self, History, StateId};
-use crate::model::{Clip, ClipContent, CustomContent, DeviceInst, Id, Lane, Note, Notes, Project, Target, Part};
+use crate::model::{Clip, ClipContent, CustomContent, DeviceInst, Id, Lane, Note, Notes, Project, Part};
 
 /// Readable lines in a diff, at most.
 const DIFF_ITEMS: usize = 200;
@@ -607,14 +607,7 @@ impl Member for Lane {
     }
 
     fn label(&self) -> String {
-        let target = match &self.target {
-            Target::Volume => "volume",
-            Target::Pan => "pan",
-            Target::Param { param, .. } => param,
-            Target::State { .. } => "state",
-            Target::Macro { .. } => "macro",
-        };
-        format!("{target} automation")
+        format!("{} automation", self.name.to_lowercase())
     }
 
     /// A lane's line names no fields, and a lane that only moved to another
@@ -625,7 +618,7 @@ impl Member for Lane {
                 || prev.shapes != self.shapes
                 || prev.states != self.states
                 || prev.enabled != self.enabled
-                || prev.target != self.target);
+                || prev.name != self.name);
         differs.then(Vec::new)
     }
 }
@@ -909,6 +902,7 @@ fn diff_notes(was: &Notes, now: &Notes) -> Count {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{LaneBase, Target};
 
     #[test]
     fn names_survive_a_file_name() {
@@ -972,15 +966,8 @@ mod tests {
         eq.id = 6;
         eq.kind = "eq".into();
         part.devices_mut().unwrap().push(Arc::new(eq));
-        let lane = |id: Id, target: Target| Lane {
-            id,
-            target,
-            enabled: true,
-            points: vec![(0.0, 0.0)],
-            shapes: Vec::new(),
-            states: Vec::new(),
-        };
-        part.lanes.push(Arc::new(lane(5, Target::Volume)));
+        let lane = |id: Id| Lane { points: vec![(0.0, 0.0)], ..Lane::new(id, LaneBase::Curve) };
+        part.add_lane(lane(5), &Target::Volume);
         a.parts.push(Arc::new(part));
         let empty = diff(&a, &a);
         assert_eq!(empty["same"], json!(true));
@@ -988,7 +975,7 @@ mod tests {
         let mut b = a.clone();
         b.tempo = 100.0;
         let mut added = Part::new(4);
-        added.lanes.push(Arc::new(lane(8, Target::Pan)));
+        added.add_lane(lane(8), &Target::Pan);
         b.parts.push(Arc::new(added));
         {
             let t = Arc::make_mut(&mut b.parts[0]);

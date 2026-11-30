@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 use super::Document;
 use super::routing::LineError;
 use super::values::{Given, NoTable, patch, whole};
-use crate::model::{Id, Part, Project};
+use crate::model::{Id, Lane, Part, Project, Target};
 
 impl Document {
     pub(crate) fn device_remove(&mut self, id: Id) -> Result<()> {
@@ -26,7 +26,7 @@ impl Document {
                 .with_context(|| format!("no device {id}"))?;
             let t = p.part_in(part)?;
             t.devices_mut()?.remove(index);
-            t.lanes.retain(|l| l.target.device() != Some(id));
+            t.drop_lanes_of(id);
             Ok(())
         })
     }
@@ -64,14 +64,18 @@ impl Document {
                 std::sync::Arc::make_mut(chain).root.take(id.into());
             }
             // A device's lanes live on the part it is on, so they go with it.
-            let (lanes, keep) = std::mem::take(&mut source.lanes)
-                .into_iter()
-                .partition(|l| l.target.device() == Some(id) && from != part);
-            source.lanes = keep;
+            let lanes: Vec<(Lane, Target)> = if from == part {
+                Vec::new()
+            } else {
+                source.targeted_lanes().filter(|(_, target)| target.device() == Some(id)).map(|(lane, target)| ((**lane).clone(), target)).collect()
+            };
+            source.drop_lanes_of(id);
             let t = p.part_in(part)?;
             let at = index.min(t.devices().len());
             t.devices_mut()?.insert(at, device);
-            t.lanes.extend::<Vec<_>>(lanes);
+            for (lane, target) in lanes {
+                t.add_lane(lane, &target);
+            }
             Ok(())
         })
     }

@@ -56,7 +56,7 @@ mod project_graph;
 mod routing;
 mod undo_tree;
 pub(super) mod values;
-pub(super) use automation::{check_lane_state, clean_points};
+pub(super) use automation::{Limits, check_lane_state};
 pub(crate) use automation::{LanePatch, LaneView};
 pub(crate) use clip_lanes::ClipLanePatch;
 pub(crate) use devices::{DeviceFields, DevicePatch};

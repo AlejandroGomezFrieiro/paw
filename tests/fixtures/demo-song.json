@@ -1768,29 +1768,19 @@
         "lanes": [
           {
             "id": 31,
-            "target": {
-              "kind": "volume"
-            },
+            "name": "Volume",
+            "kind": "curve",
             "enabled": true,
             "points": [
-              [
-                8.0,
-                -18.0
-              ],
-              [
-                12.0,
-                -6.0
-              ],
-              [
-                20.0,
-                -6.0
-              ],
-              [
-                24.0,
-                -14.0
-              ]
+              { "beat": 8.0, "value": -18.0 },
+              { "beat": 12.0, "value": -6.0 },
+              { "beat": 20.0, "value": -6.0 },
+              { "beat": 24.0, "value": -14.0 }
             ]
           }
+        ],
+        "lane_wires": [
+          { "lane": 31, "to": "28.gain" }
         ],
         "color": null,
         "meta": {},

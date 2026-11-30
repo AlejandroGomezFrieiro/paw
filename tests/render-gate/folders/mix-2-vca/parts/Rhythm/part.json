@@ -2,8 +2,14 @@
   "armed": false,
   "color": null,
   "id": 40,
+  "lane_wires": [
+    {
+      "lane": 41,
+      "to": "40.gain"
+    }
+  ],
   "lanes": [
-    "automation/volume.json"
+    "Volume"
   ],
   "meta": {
     "vca": true

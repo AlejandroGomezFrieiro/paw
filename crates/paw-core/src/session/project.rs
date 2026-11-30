@@ -311,12 +311,15 @@ impl Session {
         let mut found = Vec::new();
         for (at, d) in part.devices().iter().enumerate() {
             let Some(live) = self.live.get(&d.id) else { continue };
-            let lanes = part.lanes.iter().filter_map(|l| match &l.target {
-                Target::Param { device, param } if *device == d.id => Some(param),
-                _ => None,
-            });
+            let lanes: Vec<String> = part
+                .targeted_lanes()
+                .filter_map(|(_, target)| match target {
+                    Target::Param { device, param } if device == d.id => Some(param),
+                    _ => None,
+                })
+                .collect();
             let mut ids = d.param_ids.clone();
-            for key in d.params.keys().chain(lanes) {
+            for key in d.params.keys().chain(&lanes) {
                 let Some(p) = live.params.iter().find(|p| &p.key == key) else { continue };
                 if !p.id.is_empty() && p.id != p.key {
                     ids.insert(key.clone(), p.id.clone());

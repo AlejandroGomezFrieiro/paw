@@ -274,6 +274,13 @@ pub struct SendRt {
     /// Taken after the devices but before the fader, pan and mute.
     pub pre: bool,
     pub delay: Delay,
+    /// The name of the send for the lanes of its part
+    /// ([`AutoTarget::Send`](crate::AutoTarget::Send)); 0 for a send that
+    /// no lane names.
+    pub tag: u64,
+    /// The gain of the last block, from which the next block moves:
+    /// NaN before the first block.
+    pub applied: f32,
 }
 
 impl SendRt {
@@ -283,7 +290,21 @@ impl SendRt {
             gain,
             pre: false,
             delay: Delay::default(),
+            tag: 0,
+            applied: f32::NAN,
         }
+    }
+
+    /// The gain of the send for this block, from the lanes of its part,
+    /// and the gain of the block before, from which it moves.
+    pub(crate) fn gains(&mut self, lanes: &[crate::AutoLane]) -> (f32, f32) {
+        if self.tag == 0 {
+            return (self.gain, self.gain);
+        }
+        let now = crate::automation::send_gain(lanes, self.tag, self.gain);
+        let from = if self.applied.is_nan() { now } else { self.applied };
+        self.applied = now;
+        (from, now)
     }
 }
 

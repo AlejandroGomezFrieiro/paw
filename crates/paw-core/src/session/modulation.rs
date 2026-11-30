@@ -100,7 +100,7 @@ impl Session {
         let base = set.unwrap_or(f64::from(info.default));
         let tempo = self.doc.project.tempo_map().clone();
         let target = Target::Param { device: device.get(), param: key.to_string() };
-        let lane = part.lanes.iter().find(|l| l.target == target).cloned();
+        let lane = part.curve_for(&target).cloned();
         if lane.as_ref().is_some_and(|l| !l.enabled) {
             bail!("the lane of `{param}` is off: turn it on or remove it, then bake");
         }
@@ -134,21 +134,17 @@ impl Session {
                 chain = edit::link(&chain, source, device, key.clone(), None)?;
             }
             *t.chain_mut()? = Some(Arc::new(chain));
-            match t.lanes.iter_mut().find(|l| l.target == target) {
-                Some(lane) => {
-                    let lane = Arc::make_mut(lane);
+            match t.lane_place(&target) {
+                Some(at) => {
+                    let lane = Arc::make_mut(&mut t.lanes[at]);
                     let (points, shapes) = rewrite(lane, from, to, baked);
                     lane.points = points;
                     lane.shapes = shapes;
                 }
-                None => t.lanes.push(Arc::new(Lane {
-                    id: new_id,
-                    target,
-                    enabled: true,
-                    points: baked,
-                    shapes: Vec::new(),
-                    states: Vec::new(),
-                })),
+                None => t.add_lane(
+                    Lane { points: baked, ..Lane::new(new_id, target.base()) },
+                    &target,
+                ),
             }
             Ok(())
         })
@@ -194,12 +190,9 @@ mod tests {
 
     fn lane(points: &[(f64, f64)], shape: Shape) -> Lane {
         Lane {
-            id: 1,
-            target: Target::Volume,
-            enabled: true,
             points: points.to_vec(),
             shapes: vec![Segment { beat: points[0].0, shape, tension: 0.0 }],
-            states: Vec::new(),
+            ..Lane::new(1, crate::model::LaneBase::Curve)
         }
     }
 

@@ -3,10 +3,10 @@ id: TASK-315
 title: >-
   Curve lanes: automation is a lane of kind curve that feeds a node parameter
   (CV)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T16:56:00Z'
+updated_date: '2026-11-30T17:08:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -55,4 +55,6 @@ This ticket has a title and a description only. The product owner adds the accep
 2026-11-30: a builder takes it on branch task-315-curve-lanes. The curve editor redesign (shapes, modifiers, a text form) is not in scope; the point record must allow those fields later.
 
 2026-11-30: reported; ACs met by its evidence, ADR 0090 proposed. In review. Merges before RD-2 (5 shared files).
+
+On main in merge a09f2f290ec2 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T17:00:00Z'
+updated_date: '2026-11-30T17:02:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -62,4 +62,6 @@ This ticket has a title and a description only. The product owner adds the accep
 2026-11-30: decisions of part 13 final (as recommended), ADR 0089 accepted. Build started.
 
 2026-11-30: build reported (ACs 2 to 8 with evidence). In review.
+
+2026-11-30: review: fix first (stale layout after a rename or a new lane; \c docs; import undo and missing file). Sent back; then the lane wires of CV after its merge.
 <!-- SECTION:NOTES:END -->
