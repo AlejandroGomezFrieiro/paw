@@ -19,7 +19,10 @@ A time round counts if it got to at least half of the loop.
 You can also record audio again over a clip, with or without the loop.
 Put the cursor where the clip starts and press `R`. The new recording
 becomes the take that plays, and the clip keeps the old recording as
-another take.
+another take. Only a recording on the lane of the clip becomes its take.
+When the part has two armed audio lanes, each lane records its own take,
+as [Clip lanes as rows](../reference/arrange-view.md#clip-lanes-as-rows)
+describes.
 
 ## Comp in the terminal
 

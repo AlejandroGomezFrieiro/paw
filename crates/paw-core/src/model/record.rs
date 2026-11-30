@@ -15,6 +15,7 @@ use paw_types::kinds::{KindId, PartFamily};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::arm::OldArm;
 use super::graph::{Body, Inserts, Node, PartGraph, Strip, Vca, vca_wire};
 use super::ids::NodeId;
 use super::{AutoMode, Chain, ClipLane, Clips, DeviceInst, Id, InputChannels, Lane, MidiInput, MidiOutput, NestId, Part, Send, is_default};
@@ -31,6 +32,9 @@ pub(crate) struct PartRecord {
     pub(crate) pan: f64,
     pub(crate) mute: bool,
     pub(crate) solo: bool,
+    /// Read from old files only: the arm of the part moves to a lane
+    /// ([`OldArm`]).
+    #[serde(default, skip_serializing)]
     pub(crate) armed: bool,
     /// The part this one feeds, or `None` for the master part.
     pub(crate) output: Option<Id>,
@@ -57,16 +61,14 @@ pub(crate) struct PartRecord {
     pub(crate) color: Option<String>,
     #[serde(default)]
     pub(crate) meta: Map<String, Value>,
-    /// Audio input channels, counting from 1: `"1"` for a mono input, `"1/2"`
-    /// for a stereo pair, `None` for none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Read from old files only, as `armed` is.
+    #[serde(default, skip_serializing)]
     pub(crate) input: Option<InputChannels>,
-    /// Hear the input even when the part is not armed.
-    #[serde(default)]
+    /// Read from old files only, as `armed` is.
+    #[serde(default, skip_serializing)]
     pub(crate) monitor: bool,
-    /// Which MIDI input the part plays and records when it is armed and
-    /// has no audio input; `None` for every port and channel.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Read from old files only, as `armed` is.
+    #[serde(default, skip_serializing)]
     pub(crate) midi_input: Option<MidiInput>,
     /// The MIDI output port the part sends what it plays to (its clips'
     /// notes and controllers, and MIDI input passing through), and on which
@@ -174,16 +176,12 @@ impl From<PartRecord> for Part {
         let mut part = Part {
             id,
             name,
-            armed,
             graph: Arc::new(graph),
             clips,
             clip_lanes,
             lanes,
             color,
             meta,
-            input,
-            monitor,
-            midi_input,
             height,
             cues,
             source,
@@ -196,6 +194,7 @@ impl From<PartRecord> for Part {
         };
         part.hold_routes(output, &sends);
         part.set_midi_output(midi_output);
+        OldArm { armed, monitor, input, midi_input }.put(&mut part, id);
         part
     }
 }
@@ -211,16 +210,12 @@ impl From<Part> for PartRecord {
         let Part {
             id,
             name,
-            armed,
             graph: _,
             mut meta,
             clips,
             clip_lanes,
             lanes,
             color,
-            input,
-            monitor,
-            midi_input,
             height,
             cues,
             source,
@@ -239,7 +234,7 @@ impl From<Part> for PartRecord {
             pan,
             mute,
             solo,
-            armed,
+            armed: false,
             output,
             sends,
             devices,
@@ -249,9 +244,9 @@ impl From<Part> for PartRecord {
             lanes,
             color,
             meta,
-            input,
-            monitor,
-            midi_input,
+            input: None,
+            monitor: false,
+            midi_input: None,
             midi_output,
             height,
             automation,

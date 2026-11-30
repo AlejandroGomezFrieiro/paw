@@ -35,6 +35,7 @@ pub(crate) fn definitions() -> Map<String, Value> {
     generator.subschema_for::<TransportPatch>();
     generator.subschema_for::<LaneView<'static>>();
     generator.subschema_for::<LanePatch>();
+    generator.subschema_for::<crate::session::ClipLanePatch>();
     generator.subschema_for::<DeviceView<'static>>();
     generator.subschema_for::<DevicePatch>();
     // The data of a MIDI clip.

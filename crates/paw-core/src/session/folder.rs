@@ -2883,6 +2883,55 @@ mod tests {
     }
 
     #[test]
+    fn a_lane_keeps_its_mute_and_its_arm_when_the_project_is_saved_and_opened() {
+        use crate::model::arm::{Arm, LaneInput};
+        use crate::model::MidiInput;
+        use crate::session::project_files::MemoryFiles;
+        let mut p = project(1, 1);
+        let mut next_id = p.max_id() + 1;
+        p.fit_lanes(None, &mut next_id);
+        let part = Arc::make_mut(&mut p.parts[0]);
+        let lane = Arc::make_mut(&mut part.clip_lanes[0]);
+        lane.mute = true;
+        lane.arm = Arm {
+            armed: true,
+            monitor: true,
+            input: Some(LaneInput::Midi(MidiInput { port: Some("Keys".into()), channel: Some(2) })),
+        };
+        let saved = lane.clone();
+        let dir = scratch("lane-arm");
+        let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
+        let memory = layout.files.into_iter().map(|(k, v)| (k, Arc::from(v.as_slice()))).collect();
+        let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).expect("the project opens");
+        let lane = &read.project.parts[0].clip_lanes[0];
+        assert_eq!((lane.mute, &lane.arm), (true, &saved.arm), "the mute and the arm of the lane");
+        assert!(read.problems.is_empty(), "{:?}", read.problems);
+    }
+
+    #[test]
+    fn a_lane_that_holds_an_arm_it_cannot_have_opens_with_the_arm_at_rest_and_a_problem() {
+        use crate::model::arm::{Arm, LaneInput};
+        use crate::session::project_files::MemoryFiles;
+        let mut p = project(1, 1);
+        let mut next_id = p.max_id() + 1;
+        p.fit_lanes(None, &mut next_id);
+        let part = Arc::make_mut(&mut p.parts[0]);
+        let name = part.name.clone();
+        let lane = Arc::make_mut(&mut part.clip_lanes[0]);
+        lane.arm = Arm { armed: true, input: Some(LaneInput::Audio("1".parse().unwrap())), ..Arm::default() };
+        let dir = scratch("bad-arm");
+        let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
+        let memory = layout.files.into_iter().map(|(k, v)| (k, Arc::from(v.as_slice()))).collect();
+        let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).expect("the project opens");
+        let lane = &read.project.parts[0].clip_lanes[0];
+        assert!(lane.arm.is_rest(), "the arm is at rest: {:?}", lane.arm);
+        assert_eq!(read.problems, [format!(
+            "{name}/{0}: lane {0} records MIDI: give it a port and a channel: its arm is left out",
+            lane.name
+        )]);
+    }
+
+    #[test]
     fn an_open_tells_of_a_lyric_with_no_note_in_a_clip_file() {
         use crate::session::project_files::MemoryFiles;
         let dir = scratch("stray-lyric");
