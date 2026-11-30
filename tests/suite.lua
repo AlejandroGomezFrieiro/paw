@@ -689,11 +689,29 @@ local function start()
   paw.keymap.feed("<Esc><Esc>")
 end
 
+local function highest_id(value)
+  local top = 0
+  if type(value) ~= "table" then return top end
+  if type(value.id) == "number" then top = value.id end
+  for _, inner in pairs(value) do
+    top = math.max(top, highest_id(inner))
+  end
+  return top
+end
+
 --- Give the master part of the open project the id `id`, as a project file
---- can: for a test that no code names the master by the id 0.
+--- can: for a test that no code names the master by the id 0. With no `id`
+--- it takes an id above each id of the project, so the result does not
+--- depend on the ids that earlier tests used. An `id` that the project
+--- uses already is an error. Gives the id.
 local function move_master(id)
   api.undo_checkpoint()
   local project = api.undo_project()
+  local top = highest_id(project)
+  if id and id <= top and id ~= project.master.id then
+    error("move_master: the project uses the id " .. id .. " already", 2)
+  end
+  id = id or top + 1
   project.master.id = id
   api.project_replace(project)
   paw.flush()

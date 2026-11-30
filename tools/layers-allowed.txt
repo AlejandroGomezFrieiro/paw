@@ -130,9 +130,10 @@ paw.ui paw.remote 1
 paw.ui paw.scene 1
 paw.ui paw.views.cmdline 1
 paw.util paw.draw 1
-paw.views.arrange paw.frontend 3
+paw.views.arrange paw.frontend 2
 paw.views.arrange_mouse paw.frontend 3
 paw.views.arrange_part paw.frontend 1
+paw.views.arrange_takes paw.frontend 1
 paw.views.curve paw.frontend 2
 paw.views.inspector paw.frontend 3
 paw.views.effect_windows paw.frontend 1
