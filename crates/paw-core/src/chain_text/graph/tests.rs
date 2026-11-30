@@ -339,3 +339,36 @@ fn a_store_wire_makes_its_lane_of_clips_above_the_curve_lanes_and_refuses_a_curv
     );
     assert_eq!(names(&session), ["Notes", "Voicing", "Volume"], "the lanes as they were");
 }
+
+#[test]
+fn a_further_output_pair_is_a_field_of_its_device_and_deleting_the_field_gives_the_pair_back_in_one_undo_step() {
+    let Mix { mut session, bass, .. } = mix();
+    let reverb = session.doc.project.parts.iter().find(|t| t.name == "Reverb").expect("Reverb").id();
+    let kit = session.device_add(bass, "drums", Default::default()).expect("a kit");
+    session.doc.device_patch(kit, serde_json::from_value(json!({ "outputs": { "2": reverb } })).expect("a patch")).expect("a pair into Reverb");
+    session.flush();
+    session.checkpoint();
+    let text = session.part_graph_text(bass).expect("a text");
+    let line = format!("  drums #{kit} out2=@\"Reverb\"\n");
+    assert!(text.contains(&line), "the line of the kit in\n{text}");
+    let schema = crate::chain_schema::with_device_fields(session.chain_schema());
+    let context = session.part_graph_context(bass).expect("a context");
+    let found: Vec<String> = chain_syntax::lint_text(&text, &schema, Some(&context)).diagnostics.iter().map(|d| d.message.clone()).collect();
+    assert_eq!(found, Vec::<String>::new(), "the diagnostics of {text}");
+
+    let plain = edited(&text, &[(" out2=@\"Reverb\"", "")]);
+    let applied = session.part_graph_apply(bass, &plain, false).expect("an apply");
+    assert_eq!(applied.message, format!("Bass: #{kit} out2 plays into no part"));
+    assert!(session.doc.project.device(kit).expect("the kit").outputs.is_empty(), "the pair plays on the kit's own part again");
+    assert!(session.undo(), "an undo step");
+    assert_eq!(session.doc.project.device(kit).expect("the kit").outputs.get(&2), Some(&reverb), "one undo gives the route back");
+
+    let drums = session.doc.project.parts.iter().find(|t| t.name == "Drums").expect("Drums").id();
+    let moved = edited(&text, &[("out2=@\"Reverb\"", "out3=@\"Drums\"")]);
+    let applied = session.part_graph_apply(bass, &moved, false).expect("an apply");
+    assert_eq!(applied.message, format!("Bass: #{kit} out3 plays into Drums; #{kit} out2 plays into no part"));
+    assert_eq!(session.doc.project.device(kit).expect("the kit").outputs.get(&3), Some(&drums), "pair 3 plays into Drums");
+    let own = edited(&text, &[("out2=@\"Reverb\"", "out2=@\"Bass\"")]);
+    let applied = session.part_graph_apply(bass, &own, false).expect("an apply");
+    assert!(applied.refused && applied.message.contains("own part"), "{}", applied.message);
+}

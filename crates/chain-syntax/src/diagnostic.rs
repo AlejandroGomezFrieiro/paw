@@ -99,6 +99,8 @@ pub enum Code {
     Cycle,
     /// A port that the kind of the node does not have.
     UnknownPort,
+    /// A kind that the language had and has no more (the split `outs`). The message names the form to use.
+    RemovedKind,
     /// A lane or a stream outside the text that the context of the host
     /// does not have, or no context: its type is not checked.
     UnknownOutside,
@@ -129,7 +131,7 @@ pub enum Code {
 
 impl Code {
     /// Each code, in the order of the reference page.
-    pub const ALL: [Code; 38] = [
+    pub const ALL: [Code; 39] = [
         Self::MissingHeader,
         Self::Version,
         Self::Tab,
@@ -157,6 +159,7 @@ impl Code {
         Self::TwoStores,
         Self::Cycle,
         Self::UnknownPort,
+        Self::RemovedKind,
         Self::UnknownOutside,
         Self::OneBranch,
         Self::EmptyContainer,
@@ -200,6 +203,7 @@ impl Code {
             Self::TwoStores => "E216",
             Self::Cycle => "E217",
             Self::UnknownPort => "E218",
+            Self::RemovedKind => "E219",
             Self::UnknownOutside => "W302",
             Self::OneBranch => "L001",
             Self::EmptyContainer => "L002",

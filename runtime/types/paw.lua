@@ -1743,7 +1743,7 @@ function paw.chain.key_text(d) end
 function paw.chain.keys(h) end
 
 --- The names of the kinds of split: `chain`, `layer`, `band`, `ms`, `lr`,
---- `key`, `vel`, `select`, `outs`, and the kinds that extensions defined.
+--- `key`, `vel`, `select`, and the kinds that extensions defined.
 function paw.chain.kinds() end
 
 --- Link the macro or the modulator `macro` to the parameter `param` of

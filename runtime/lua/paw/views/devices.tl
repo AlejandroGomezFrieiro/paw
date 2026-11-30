@@ -123,7 +123,7 @@ local view: Devices = {
 }
 
 local BUILTIN_KINDS: {string: boolean} = {}
-for _, word in ipairs({"chain", "layer", "band", "ms", "lr", "key", "vel", "select", "outs"}) do
+for _, word in ipairs({"chain", "layer", "band", "ms", "lr", "key", "vel", "select"}) do
   BUILTIN_KINDS[word] = true
 end
 
@@ -340,7 +340,7 @@ end
 local function split_warning(kind: string, known: {string: boolean}): string, string
   if not known[kind] then
     return "absent", "no loaded extension defines the kind " .. kind
-  elseif kind == "outs" or not BUILTIN_KINDS[kind] then
+  elseif not BUILTIN_KINDS[kind] then
     return "not played", "the engine does not play " .. kind .. " splits yet"
   end
 end

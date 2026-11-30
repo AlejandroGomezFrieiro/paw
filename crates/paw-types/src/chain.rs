@@ -217,7 +217,7 @@ pub enum ChainError {
     #[error("the root of a chain is a chain split with one branch")]
     Root,
     #[error(
-        "no kind of split is called `{0}`: say chain, layer, band, ms, lr, key, vel, select, outs or a kind of an extension"
+        "no kind of split is called `{0}`: say chain, layer, band, ms, lr, key, vel, select or a kind of an extension"
     )]
     UnknownKind(String),
     #[error("split {node} is of the kind `{kind}`, which no loaded extension defines: load the extension that defines it")]
@@ -603,6 +603,16 @@ impl<L: SplitLink> Chain<L> {
         self.root.devices()
     }
 
+    /// Replace each split of kind `kind`, at any depth, by the nodes of its
+    /// first branch in series, and drop the taps that listened to it. Gives
+    /// the ids of the splits that went. The root is not replaced.
+    pub fn dissolve_kind(&mut self, kind: &str) -> Vec<NodeId> {
+        let mut gone = Vec::new();
+        dissolve_in(&mut self.root, kind, &mut gone);
+        self.taps.retain(|tap| tap.from.is_none_or(|from| !gone.contains(&from)));
+        gone
+    }
+
     /// True when the chain holds the node, branch, macro or modulator `id`.
     pub fn holds(&self, id: NodeId) -> bool {
         !self.root.path_to(id).is_empty()
@@ -837,4 +847,31 @@ impl Order {
         walk(root, &mut 0, &mut span);
         Self { span }
     }
+}
+
+fn dissolve_in<L>(split: &mut Split<L>, kind: &str, gone: &mut Vec<NodeId>) {
+    for branch in &mut split.branches {
+        branch.nodes = dissolved(std::mem::take(&mut branch.nodes), kind, gone);
+    }
+}
+
+/// `nodes` with each split of kind `kind` replaced by its first branch.
+fn dissolved<L>(nodes: Vec<Node<L>>, kind: &str, gone: &mut Vec<NodeId>) -> Vec<Node<L>> {
+    let mut out = Vec::with_capacity(nodes.len());
+    for node in nodes {
+        match node {
+            Node::Split(mut inner) if inner.kind.as_str() == kind => {
+                gone.push(inner.id);
+                if let Some(first) = inner.branches.first_mut() {
+                    out.extend(dissolved(std::mem::take(&mut first.nodes), kind, gone));
+                }
+            }
+            Node::Split(mut inner) => {
+                dissolve_in(&mut inner, kind, gone);
+                out.push(Node::Split(inner));
+            }
+            device @ Node::Device(_) => out.push(device),
+        }
+    }
+    out
 }

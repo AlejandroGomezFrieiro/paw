@@ -253,22 +253,10 @@ impl BuiltinSplit {
         first_values: select_values,
         check: check_select,
     };
-    /// The output pairs of the device before the split, one for each branch.
-    pub const OUTS: &'static Self = &Self {
-        word: "outs",
-        text: "outs",
-        title: "Outputs of the device before",
-        spec: KindSpec { min: 1, max: MAX_BRANCHES, first: 2 },
-        sound: None,
-        fields: Fields::Plain,
-        first_values: no_values,
-        check: no_check,
-    };
-
     /// The table: each built-in kind, in the order that the schema and the
     /// help list them.
-    pub const ALL: [&'static Self; 9] =
-        [Self::CHAIN, Self::LAYER, Self::BAND, Self::MS, Self::LR, Self::KEY, Self::VEL, Self::SELECT, Self::OUTS];
+    pub const ALL: [&'static Self; 8] =
+        [Self::CHAIN, Self::LAYER, Self::BAND, Self::MS, Self::LR, Self::KEY, Self::VEL, Self::SELECT];
 
     pub fn word(&self) -> &'static str {
         self.word

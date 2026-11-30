@@ -31,6 +31,9 @@ impl std::fmt::Display for OwnerRef {
     }
 }
 
+/// The kind of split that paw no longer has.
+const OUTS_KIND: &str = "outs";
+
 impl Project {
     /// The part that `owner` names.
     pub(crate) fn owner(&self, owner: OwnerRef) -> Option<&Part> {
@@ -54,6 +57,33 @@ impl Project {
     /// Each owner that has a chain, with the chain.
     pub(crate) fn chains(&self) -> impl Iterator<Item = (OwnerRef, &Arc<Chain>)> {
         self.all_parts().filter_map(|t| t.chain().map(|c| (OwnerRef::Part(t.id.into()), c)))
+    }
+
+    /// Replace each `outs` split that a file gives by its first branch in
+    /// series: the kind is gone, and a device plays its further output
+    /// pairs into parts with `out2=@"<part>"`. Gives a line for each, for
+    /// the problems of the reading: a file with such a split opens.
+    pub(crate) fn drop_outs_splits(&mut self) -> Vec<String> {
+        let mut problems = Vec::new();
+        for t in self.parts.iter_mut().chain(std::iter::once(&mut self.master)) {
+            let Some(chain) = t.chain() else { continue };
+            let mut has = false;
+            chain.root.each_split(&mut |split| has |= split.kind.as_str() == OUTS_KIND);
+            if !has {
+                continue;
+            }
+            let part = Arc::make_mut(t);
+            let name = part.name.clone();
+            let Some(chain) = part.chain_in_place_mut() else { continue };
+            for id in Arc::make_mut(chain).dissolve_kind(OUTS_KIND) {
+                problems.push(format!(
+                    "{}: the split #{id} of the kind `outs` is gone: its first branch stays in series, and a device plays a further output pair into a part with `out2=@\"<part>\"`",
+                    name
+                ));
+            }
+            part.fit_chain();
+        }
+        problems
     }
 
     /// Make each chain name its owner's devices again, and put the devices

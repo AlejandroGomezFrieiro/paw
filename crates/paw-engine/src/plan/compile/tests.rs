@@ -131,7 +131,6 @@ fn a_band_split_takes_its_crossovers_or_spreads_them_when_they_do_not_fit() {
 fn a_split_that_the_engine_does_not_play_plays_its_first_branch_in_series_and_says_why() {
     for (kind, why) in [
         ("drums.transient", "no loaded extension defines its kind `drums.transient`"),
-        ("outs", "the engine does not play the kind `outs` yet"),
     ] {
         let chain = root(json!([{ "device": 1 }, { "split": { "id": 52, "kind": kind, "branches": [
             { "id": 53, "gain": -6.0, "nodes": [{ "device": 2 }] },

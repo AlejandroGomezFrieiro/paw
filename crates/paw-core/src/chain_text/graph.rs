@@ -179,6 +179,9 @@ impl Printer<'_> {
             node.fields.push(field("key", Value::Reference(Reference::Outside(self.paths.path(NodeId::new(source))))));
         }
         node.fields.extend(device.sidechain_pre.then(|| field("key_pre", switch(true))));
+        for (pair, part) in &device.outputs {
+            node.fields.push(field(&format!("out{pair}"), Value::Reference(Reference::Outside(self.paths.path(NodeId::new(*part))))));
+        }
     }
 
     /// The lanes that play into the head: each lane whose stream the head
@@ -569,13 +572,19 @@ fn each_node(body: &mut Body, f: &mut dyn FnMut(&mut TextNode)) {
 /// `DEVICE_FIELDS` names them.
 const DEVICE_FIELDS: [&str; 4] = ["bypass", "offline", "key", "key_pre"];
 
+/// The number of a further output pair that the field `key` names, as in
+/// `out2`.
+fn pair_of(key: &str) -> Option<u32> {
+    key.strip_prefix("out").and_then(|n| n.parse().ok()).filter(|pair| *pair >= 2)
+}
+
 /// Take the fields of `DEVICE_FIELDS` out of each device line of
 /// `inserts`, and give them with the device and the line.
 fn take_device_fields(inserts: &mut Body, paths: &PartPaths, project: &Project) -> (Vec<DeviceFields>, Vec<LineError>) {
     let (mut asked, mut errors) = (Vec::new(), Vec::new());
     each_node(inserts, &mut |node| {
         let line = node.trivia.span.line;
-        let (taken, kept): (Vec<Field>, Vec<Field>) = std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()));
+        let (taken, kept): (Vec<Field>, Vec<Field>) = std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()) || pair_of(&field.key).is_some());
         node.fields = kept;
         let Some(device) = node.id.as_deref().and_then(|id| id.parse::<u64>().ok()) else {
             if let Some(field) = taken.first() {
@@ -586,7 +595,7 @@ fn take_device_fields(inserts: &mut Body, paths: &PartPaths, project: &Project) 
         if project.device(device).is_none() {
             return;
         }
-        let mut fields = DeviceFields { device, line, bypass: false, offline: false, key: None, key_pre: false };
+        let mut fields = DeviceFields { device, line, bypass: false, offline: false, key: None, key_pre: false, outputs: Default::default() };
         for field in taken {
             let on = matches!(&field.value, Value::Text(word) if word == "on");
             match (field.key.as_str(), &field.value) {
@@ -598,7 +607,14 @@ fn take_device_fields(inserts: &mut Body, paths: &PartPaths, project: &Project) 
                     Ok(_) => errors.push(LineError { line, message: format!("@\"{path}\" is not the head of a part: a device listens to a part") }),
                     Err(error) => errors.push(LineError { line, message: error.to_string() }),
                 },
-                _ => errors.push(LineError { line, message: "the text of a part graph keeps a key from another part only, as `key=@\"Kick\"`".into() }),
+                (key, Value::Reference(Reference::Outside(path))) if pair_of(key).is_some() => match paths.node(path) {
+                    Ok((node, None)) if project.part(node.get()).is_some_and(|t| t.graph.head == Some(node)) => {
+                        fields.outputs.extend(pair_of(key).map(|pair| (pair, node.get())));
+                    }
+                    Ok(_) => errors.push(LineError { line, message: format!("@\"{path}\" is not the head of a part: a pair plays into a part") }),
+                    Err(error) => errors.push(LineError { line, message: error.to_string() }),
+                },
+                _ => errors.push(LineError { line, message: "the text of a part graph keeps a key from another part, as `key=@\"Kick\"`, and a further output pair, as `out2=@\"Kick\"`".into() }),
             }
         }
         asked.push(fields);

@@ -91,6 +91,8 @@ impl<'de> Deserialize<'de> for Project {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let mut project = Project::deserialize(deserializer)?;
         project.route_problems = project.settle_routes();
+        let outs = project.drop_outs_splits();
+        project.route_problems.extend(outs);
         let broken = project.keep_the_mix_rules();
         project.route_problems.extend(broken);
         let arms = project.rest_bad_arms();

@@ -17,6 +17,6 @@ and then select the part. Or type `:device.output 2 Kick`.
 
 To remove a route, type `:device.output 2 none`.
 
-In the graphical window, use the Outs row on the card of the device.
+In the graphical window, use the Outs row on the card of the device. In the text of the part graph, a further pair is the field `out2=@"Kick"` of the device line, as [the how-to for the text](route-a-part-by-its-text.md) tells.
 
 The built-in `drums` device also has a pair for each family of drums.

@@ -210,6 +210,8 @@ pub(crate) struct DeviceFields {
     /// The part that the device listens to.
     pub key: Option<Id>,
     pub key_pre: bool,
+    /// The part that each further output pair plays into.
+    pub outputs: BTreeMap<u32, Id>,
 }
 
 impl Document {
@@ -247,7 +249,8 @@ fn set_fields(p: &mut Project, part: Id, asked: &[DeviceFields]) -> Result<Vec<S
             _ => None,
         };
         let now = now.ok_or_else(|| at(anyhow::anyhow!("the part has no device #{id}")))?;
-        let same = (now.sidechain, now.bypass, now.offline, now.sidechain_pre) == (fields.key, fields.bypass, fields.offline, fields.key_pre);
+        let same = (now.sidechain, now.bypass, now.offline, now.sidechain_pre) == (fields.key, fields.bypass, fields.offline, fields.key_pre)
+            && now.outputs == fields.outputs;
         if same {
             continue;
         }
@@ -261,6 +264,15 @@ fn set_fields(p: &mut Project, part: Id, asked: &[DeviceFields]) -> Result<Vec<S
                 None => changes.push(format!("#{id} listens to no part")),
             }
         }
+        for (pair, to) in &fields.outputs {
+            if now.outputs.get(pair) != Some(to) {
+                check_output(p, part, *pair, *to).map_err(at)?;
+                changes.push(format!("#{id} out{pair} plays into {}", name(p, *to)));
+            }
+        }
+        for pair in now.outputs.keys().filter(|pair| !fields.outputs.contains_key(pair)) {
+            changes.push(format!("#{id} out{pair} plays into no part"));
+        }
         let switches = [("bypass", now.bypass, fields.bypass), ("offline", now.offline, fields.offline), ("key_pre", now.sidechain_pre, fields.key_pre)];
         for (word, before, after) in switches {
             if before != after {
@@ -272,6 +284,7 @@ fn set_fields(p: &mut Project, part: Id, asked: &[DeviceFields]) -> Result<Vec<S
         device.bypass = fields.bypass;
         device.offline = fields.offline;
         device.sidechain_pre = fields.key_pre;
+        device.outputs.clone_from(&fields.outputs);
     }
     Ok(changes)
 }

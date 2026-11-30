@@ -396,7 +396,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.chain.get(h)`: The chain of the owner `h`, or nil when it has none: then its devices play in series, in the order of the owner's list.
 - `paw.chain.key_text(d)`: What a device listens to as text: a tap (`@in`, `@3 EQ`), or the name of a part, with `pre` when the device takes it before the fader. Nil when the device listens to nothing.
 - `paw.chain.keys(h)`: Each device of the chain of `h` that listens to a key, in the order of the devices of the owner.
-- `paw.chain.kinds()`: The names of the kinds of split: `chain`, `layer`, `band`, `ms`, `lr`, `key`, `vel`, `select`, `outs`, and the kinds that extensions defined.
+- `paw.chain.kinds()`: The names of the kinds of split: `chain`, `layer`, `band`, `ms`, `lr`, `key`, `vel`, `select`, and the kinds that extensions defined.
 - `paw.chain.link(h, macro, device, param, depth)`: Link the macro or the modulator `macro` to the parameter `param` of `device` in its split, with `depth` from -1 to 1; a nil depth removes the link. One undo step.
 - `paw.chain.link_rack(h, split, name)`: Make the split `split` the first instance of a new linked rack named `name`: a change of the rack in one instance reaches the others.
 - `paw.chain.meters(h)`: The meters of the chain of `h`, as the engine measured them last: `latency`, the latency of the chain in ms; `peaks`, the peak of each device, split and branch by its id (linear, falling as a meter of a part falls); `time`, the nanoseconds that each device ran since the engine started.
