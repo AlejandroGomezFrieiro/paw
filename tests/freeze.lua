@@ -102,3 +102,78 @@ test("a project that opens with a stale freeze bakes nothing, and an edit bakes 
   T.settle()
   eq(#freezes(), 0, "nothing bakes again by itself after an edit")
 end)
+
+local function said(text)
+  for _, m in ipairs(paw.ui.messages) do
+    if m.text == text then return true end
+  end
+  return false
+end
+
+local function freeze_lanes(id)
+  local n = 0
+  for _, l in ipairs(api.part_get(id).clip_lanes) do
+    if l.name == "Freeze" then n = n + 1 end
+  end
+  return n
+end
+
+test(
+  "an edit while a freeze bakes is not hidden: the file that arrives is not swapped in, and the freeze bakes again",
+  function()
+    start()
+    local t = synth("Keys")
+    paw.cursor.set_part(t)
+    keys(":freeze<CR>")
+    t:clips()[1]:set_notes({ { pitch = 67, start = 0, length = 1 } })
+    paw.flush()
+    T.until_(function() return paw.freeze.state(t) == "frozen" end, "the file of the edit to play")
+    eq(said("Keys changed while it baked: freezing again"), true, "said")
+    eq(paw.api.freeze_state(t.id).changed, {}, "the file that plays has the edit")
+  end
+)
+
+test("a second :freeze of a part that bakes is the same bake, and gives one clip", function()
+  start()
+  local t = synth("Keys")
+  paw.cursor.set_part(t)
+  keys(":freeze<CR>:freeze<CR>")
+  eq(#freezes(), 1, "one bake")
+  T.until_(function() return paw.freeze.state(t) == "frozen" end, "the file to play")
+  T.settle()
+  eq(#t:clips(), 2, "one clip of the file")
+end)
+
+test("a part removed while its freeze bakes drops the freeze with no message", function()
+  start()
+  local t = synth("Keys")
+  paw.cursor.set_part(t)
+  keys(":freeze<CR>")
+  local count = #paw.ui.messages
+  api.part_remove(t.id)
+  paw.flush()
+  T.settle()
+  eq(#paw.ui.messages, count, "nothing is said")
+  eq(#freezes(), 0, "nothing bakes")
+end)
+
+test("another project opened while a freeze bakes gets nothing of it", function()
+  start()
+  local other = T.scratch .. "/other-project"
+  os.execute("rm -rf '" .. other .. "' && mkdir -p '" .. other .. "'")
+  synth("Keys")
+  paw.cmd("write", { other .. "/song" })
+  paw.project.new()
+  local t = synth("Keys")
+  paw.cursor.set_part(t)
+  keys(":freeze<CR>")
+  paw.open(other .. "/song")
+  T.settle()
+  local keys_part = api.part_list()[1]
+  eq(#api.part_get(keys_part).clips, 1, "no clip of the file")
+  eq(freeze_lanes(keys_part), 0, "no lane Freeze")
+  eq(#freezes(), 0, "nothing bakes")
+  local media = io.popen("ls '" .. other .. "/song/media' 2>/dev/null"):read("*a")
+  eq(media, "", "no file in its media folder")
+  eq(said("frozen: Keys · its devices rest; `:unfreeze` plays them again"), false, "nothing is frozen")
+end)

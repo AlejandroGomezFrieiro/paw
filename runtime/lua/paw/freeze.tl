@@ -78,6 +78,7 @@ local TAIL = 2
 --- The freezes that bake, by the key of their bake: what each freezes.
 local record Baking
   job: producers.Job
+  ask: types.RenderBake
   name: string
   part: integer
   block: integer
@@ -173,24 +174,32 @@ producers.define(
 
 --- Play the file of the bake `key` in place of what it rendered, as one
 --- undo step, and say so.
+local bake: function(ask: types.RenderBake, name: string, opts?: Options): string
+
 local function apply(key: string, b: Baking)
   api.undo_checkpoint()
-  local ok, name = pcall(api.freeze_apply, key) as (boolean, string)
+  local ok, state = pcall(api.freeze_apply, key) as (boolean, string)
   if not ok then
-    paw.notify("could not freeze " .. b.name .. ": " .. tostring(name), "error")
+    paw.notify("could not freeze " .. b.name .. ": " .. tostring(state), "error")
+    return
+  elseif state == "gone" then
+    return
+  elseif state == "changed" then
+    paw.notify(b.name .. " changed while it baked: freezing again")
+    bake(b.ask, b.name)
     return
   end
-  api.undo_label("freeze " .. name)
+  api.undo_label("freeze " .. b.name)
   api.undo_checkpoint()
-  local what = b.block and "the block of " .. name or name
+  local what = b.block and "the block of " .. b.name or b.name
   paw.notify(string.format("frozen: %s · its devices rest; `:unfreeze` plays them again", what))
 end
 
 --- Start the bake of a freeze of `ask` (`paw.freeze_block.ask`, or a
 --- part), named `name`. With `opts.wait`, the bake ends and is applied
 --- before this returns, and the file is returned.
-local function bake(ask: types.RenderBake, name: string, opts?: Options): string
-  local b: Baking = {name = name, part = ask.part, block = ask.block, waiting = opts and opts.wait}
+bake = function(ask: types.RenderBake, name: string, opts?: Options): string
+  local b: Baking = {name = name, ask = ask, part = ask.part, block = ask.block, waiting = opts and opts.wait}
   b.job = producers.bake(
     "freeze",
     {params = ask as types.Meta, inputs = {}},
@@ -214,9 +223,11 @@ local function bake(ask: types.RenderBake, name: string, opts?: Options): string
   if not made_ok then
     error(made, 0)
   end
-  local name_ok, err = pcall(api.freeze_apply, b.job.key) as (boolean, string)
-  if not name_ok then
-    error(err, 0)
+  local apply_ok, state = pcall(api.freeze_apply, b.job.key) as (boolean, string)
+  if not apply_ok then
+    error(state, 0)
+  elseif state == "changed" then
+    return bake(ask, name, opts)
   end
   return made
 end
@@ -347,6 +358,7 @@ local function edited(event: Edited, removed: boolean, clip: boolean)
   ask(event.part)
 end
 
+events.on(kernel.project_loaded, function() baking = {} end)
 events.on(kernel.clip_added, function(e: kernel.Item) edited(e as Edited, false, true) end)
 events.on(kernel.clip_changed, function(e: kernel.Item) edited(e as Edited, false, true) end)
 events.on(kernel.clip_removed, function(e: kernel.Item) edited(e as Edited, true, true) end)

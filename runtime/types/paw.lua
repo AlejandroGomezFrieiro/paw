@@ -13111,7 +13111,9 @@ function paw.api.flush() end
 
 --- Play the file of the bake with key `key` in place of what it
 --- rendered: a clip on the lane `Freeze` of the part, as one edit.
---- Returns the name of what is frozen.
+--- Returns "frozen"; "changed" when what it renders changed while it
+--- baked, and nothing is swapped; "gone" when the part or block is
+--- gone.
 ---@param key string
 function paw.api.freeze_apply(key) end
 

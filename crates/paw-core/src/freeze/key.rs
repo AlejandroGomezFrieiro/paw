@@ -66,8 +66,10 @@ impl Stamps {
             clips_of(part, &mut clips);
             devices_of(part, version, &mut devices);
             automation.update(&json_without(serde_json::to_value(&part.lanes).ok(), &[]));
-            let routes = (part.volume(), part.pan(), part.is_muted(), snapshot.output(part.id()));
-            mix.update(&serde_json::to_vec(&routes).unwrap_or_default());
+            if !matches!(scope, Scope::Part(id) if *id == part.id()) {
+                let routes = (part.volume(), part.pan(), part.is_muted(), snapshot.output(part.id()));
+                mix.update(&serde_json::to_vec(&routes).unwrap_or_default());
+            }
         }
         if let Scope::Block { path, .. } = scope {
             places_of(project, path, &mut clips);
@@ -275,10 +277,10 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_state_or_an_audio_edit_makes_its_group_stale_and_a_name_does_not() {
+    fn a_saved_state_or_an_audio_edit_makes_its_group_stale_and_a_name_or_its_fader_does_not() {
         let song = song();
         type Case = (&'static str, fn(&mut Part), &'static [&'static str]);
-        let cases: [Case; 3] = [
+        let cases: [Case; 4] = [
             ("a saved state", |t| Arc::make_mut(&mut t.devices_mut().expect("devices")[0]).state = Some("b64".into()), &["devices"]),
             (
                 "an audio edit",
@@ -291,6 +293,7 @@ mod tests {
                 &["clips"],
             ),
             ("a name", |t| Arc::make_mut(t.clips.get_mut(0).expect("a clip")).name = "other".into(), &[]),
+            ("its own fader, which comes after the freeze", |t| t.set_volume(-12.0), &[]),
         ];
         for (what, change, want) in cases {
             assert_eq!(changed((&song, "1"), (&edit(&song, change), "1")), want, "{what}");

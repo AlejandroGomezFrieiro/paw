@@ -111,6 +111,31 @@ struct Asked {
     params: Map<String, Value>,
     /// The file of the freeze in the media folder, once it is made.
     file: Option<PathBuf>,
+    /// The key of what the render plays, to find an edit while it bakes.
+    stamps: Stamps,
+}
+
+/// What became of a freeze whose file arrived.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Applied {
+    /// Its clip plays in place of what it rendered.
+    Frozen,
+    /// What it renders changed while it baked: a new bake is asked for, and
+    /// nothing is swapped.
+    Changed,
+    /// The part or block is gone: the freeze is dropped.
+    Gone,
+}
+
+impl Applied {
+    /// The word of the state, as `paw.api.freeze_apply` gives it.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::Frozen => "frozen",
+            Self::Changed => "changed",
+            Self::Gone => "gone",
+        }
+    }
 }
 
 /// Where the render of a freeze writes its file.
@@ -292,6 +317,7 @@ impl Session {
         asked.params.insert("tail".into(), json!(tail));
         asked.name = format!("{}-{}.wav", asked.name, &key.to_string()[..16]);
         asked.project = project;
+        asked.stamps = stamps;
         let bake = RenderBake {
             what: format!("freezing {}", asked.name),
             key,
@@ -333,6 +359,7 @@ impl Session {
             name: format!("{}-frozen", file_word(&t.name)),
             params,
             file: None,
+            stamps: Stamps::default(),
         })
     }
 
@@ -375,6 +402,7 @@ impl Session {
             name: file_word(&name),
             params,
             file: None,
+            stamps: Stamps::default(),
         })
     }
 
@@ -395,7 +423,7 @@ impl Session {
             if let Some(file) = self.freezes.asked.get(&key).and_then(|a| a.file.clone()) {
                 return Ok(file);
             }
-            if let Some(why) = self.freezes.failed.get(&key) {
+            if let Some(why) = self.freezes.failed.remove(&key) {
                 bail!("{why}");
             }
             if !self.freezes.asked.contains_key(&key) {
@@ -521,18 +549,39 @@ impl Session {
     /// Put the clip of the freeze of `key` in place of what it renders, as
     /// one edit: on the lane `Freeze` of the part, which is made when the
     /// part has none. A freeze of the same part or block before is
-    /// replaced. Gives the name of what is frozen.
+    /// replaced. When what it renders changed while it baked, nothing is
+    /// swapped and the caller asks for the freeze again: the swap must not
+    /// hide the edit. A part or block that is gone drops the freeze.
     ///
     /// # Errors
     ///
-    /// A key with no file yet, or a part or block that is gone.
-    pub(crate) fn freeze_apply(&mut self, key: &str) -> Result<String> {
+    /// A key with no file yet.
+    pub(crate) fn freeze_apply(&mut self, key: &str) -> Result<Applied> {
         let key: Digest = key.parse()?;
         let asked = self.freezes.asked.remove(&key).context("no freeze is made with that key")?;
         let file = asked.file.context("the file of the freeze is not made yet")?;
+        match self.freeze_stamps(asked.replaces, asked.part, &asked.opts.through, asked.opts.tail) {
+            Err(_) => return Ok(Applied::Gone),
+            Ok(now) if now != asked.stamps => return Ok(Applied::Changed),
+            Ok(_) => {}
+        }
         let source = SourceHash::from(blake3::Hash::from_bytes(key.0));
         let made = freeze::provenance(asked.replaces, asked.params, source);
-        self.doc.freeze_put(asked.part, asked.replaces, file, (asked.start, asked.length), made)
+        self.doc.freeze_put(asked.part, asked.replaces, file, (asked.start, asked.length), made)?;
+        Ok(Applied::Frozen)
+    }
+
+    /// Another project is open: the freezes of the one before stop, and
+    /// none of their files goes into the new project.
+    pub(super) fn freezes_forget(&mut self) {
+        let freezes = &mut self.freezes;
+        freezes.asked.clear();
+        freezes.failed.clear();
+        let starts: Vec<Start> = freezes.waiting.drain(..).chain(freezes.starts.1.try_iter()).collect();
+        for start in starts {
+            start.task.end(Err(anyhow!("another project is open")));
+        }
+        self.render_bake_cancel();
     }
 
     /// Take away the freeze of part `part`, or of block `block` of it: the

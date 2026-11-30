@@ -334,6 +334,16 @@ events.on(
   end
 )
 
+events.on(
+  kernel.project_loaded,
+  function()
+    for _, b in pairs(baking) do
+      b.job.done, b.job.error = true, "cancelled"
+    end
+    baking = {}
+  end
+)
+
 --- The jobs that wait or run, in order.
 function M.jobs(): {M.Job}
   local out: {M.Job} = {}

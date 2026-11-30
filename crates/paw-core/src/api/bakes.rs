@@ -59,9 +59,13 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         }
         // Play the file of the bake with key `key` in place of what it
         // rendered: a clip on the lane `Freeze` of the part, as one edit.
-        // Returns the name of what is frozen.
+        // Returns "frozen"; "changed" when what it renders changed while it
+        // baked, and nothing is swapped; "gone" when the part or block is
+        // gone.
         // @return string
-        fn freeze_apply(_, sh, key => String) { sh.session.borrow_mut().freeze_apply(&key).lua() }
+        fn freeze_apply(_, sh, key => String) {
+            Ok(sh.session.borrow_mut().freeze_apply(&key).lua()?.word())
+        }
         // Take away the freeze of part `part`, or of block `block`: it plays
         // live again, as one edit. Returns the name of what was frozen.
         // @return string

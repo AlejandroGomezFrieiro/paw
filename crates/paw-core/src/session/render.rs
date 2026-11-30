@@ -851,6 +851,14 @@ impl Session {
 
     /// Ask the running render to stop. It leaves no file behind. Returns
     /// whether there was one.
+    /// Stop the render of a bake, if one runs: a render that the user
+    /// asked for goes on.
+    pub(super) fn render_bake_cancel(&mut self) {
+        if let Some(job) = self.render_job.as_ref().filter(|job| job.bake.is_some()) {
+            job.progress.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
     pub(crate) fn render_cancel(&mut self) -> bool {
         match &self.render_job {
             Some(job) => {
