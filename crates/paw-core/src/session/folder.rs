@@ -43,7 +43,7 @@
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 
 use crate::events::{KernelEvent as E, Saved};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -2268,6 +2268,8 @@ impl super::Session {
         let mut used = self.used_ids();
         let mut problems = Vec::new();
         let mut value = read_outside_part(&DiskFiles, &self.home, &folder, None, &mut used, &mut problems)?;
+        let mut links = Vec::new();
+        take_links_of_part(&mut value, &mut links);
         let root = part_root(&folder);
         let mut files = Vec::new();
         for key in ["clips", "cues"] {
@@ -2286,6 +2288,7 @@ impl super::Session {
         left_out(&unique, &read, &mut problems);
         let decoded: HashMap<PathBuf, Result<clipfile::Clip>> = unique.iter().cloned().zip(read).collect();
         let by_id: HashMap<u64, PathBuf> = files.into_iter().collect();
+        let mut empty = HashSet::new();
         for clip in part.clips.iter_mut().chain(part.cues.iter_mut()) {
             let Some(path) = by_id.get(&clip.id) else {
                 continue;
@@ -2298,11 +2301,21 @@ impl super::Session {
                         *controls = read.controls.clone();
                     }
                 }
-                Some(Err(e)) => problems.push(format!("{e:#}: the clip stays empty until it is there")),
+                Some(Err(e)) => {
+                    problems.push(format!("{e:#}: the clip stays empty until it is there"));
+                    empty.insert(clip.id);
+                }
                 None => {}
             }
             clip.source = Some(path.clone());
         }
+        links.retain(|(clip, name)| {
+            let found = !empty.contains(clip);
+            if !found {
+                problems.push(format!("the notes of the link {name} are not there: clip {clip} leaves the link"));
+            }
+            found
+        });
         let racks = if part.linked_racks().is_empty() {
             Default::default()
         } else {
@@ -2312,6 +2325,7 @@ impl super::Session {
         let at = index.map_or(usize::MAX, |i| i.saturating_sub(1)).min(candidate.parts.len());
         let id = part.id();
         candidate.parts.insert(at, Arc::new(part));
+        problems.extend(candidate.link_imported(&links));
         problems.extend(candidate.settle_routes());
         candidate.bring_racks(id, &racks)?;
         self.doc.edit(|p| {
@@ -2748,10 +2762,10 @@ mod tests {
         song
     }
 
+    /// Two parts of the demo song: a synth with two linked clips, a lane of
+    /// automation and a send, and the effect part that the send feeds.
     #[test]
     fn a_project_folder_has_the_files_of_the_golden_file() {
-        // Two parts of the demo song: a synth with two linked clips, a lane
-        // of automation and a send, and the effect part that the send feeds.
         let mut song = linked_song();
         song.meta.insert("composer".into(), json!("paw"));
         let transport = serde_json::to_value(crate::session::Transport::default()).unwrap();
@@ -3293,6 +3307,53 @@ mod tests {
         for d in [other, dir] {
             let _ = std::fs::remove_dir_all(&d);
         }
+    }
+
+    /// The song `linked_song()` saved in a new folder: its part Lead has
+    /// the clips of the link `melody`.
+    fn linked_song_folder() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let files = layout(&linked_song(), &json!({}), None, dir.path(), &Home::default()).unwrap();
+        commit(dir.path(), &files, None, &crate::session::OwnWrites::default()).unwrap();
+        dir
+    }
+
+    /// The name of the link of each clip of the part `id`, by start.
+    fn links_of(project: &Project, id: u64) -> Vec<Option<String>> {
+        let part = project.part(id).expect("the part");
+        let mut clips: Vec<&Clip> = part.clips.iter().map(|c| &**c).collect();
+        clips.sort_by(|a, b| a.start.total_cmp(&b.start));
+        clips.iter().map(|c| project.link_name(c).map(str::to_owned)).collect()
+    }
+
+    #[test]
+    fn a_part_folder_with_linked_clips_comes_in_linked_and_a_second_import_joins_the_link() {
+        let song = linked_song_folder();
+        let mut session = a_session();
+        let first = session.part_import_folder(&song.path().join("parts/Lead"), None).unwrap();
+        let second = session.part_import_folder(&song.path().join("parts/Lead"), None).unwrap();
+        assert!(session.doc.warnings.iter().all(|w| !w.contains("link")), "{:?}", session.doc.warnings);
+        let project = &session.doc.project;
+        project.validate().expect("a valid project");
+        let melody = vec![Some("melody".to_owned()); 2];
+        assert_eq!((links_of(project, first), links_of(project, second)), (melody.clone(), melody));
+        let of = project.part(first).unwrap().clips[0].link.as_ref().unwrap().of;
+        assert_eq!(project.link_count(of), 4, "one definition for the clips of both parts");
+        let transposed = project.part(second).unwrap().clips.iter().filter(|c| !c.stack.is_empty()).count();
+        assert_eq!(transposed, 1, "the second instance keeps its stack");
+    }
+
+    #[test]
+    fn a_part_folder_whose_link_has_no_notes_file_comes_in_with_plain_clips_and_says_so() {
+        let song = linked_song_folder();
+        std::fs::remove_file(song.path().join("linked/notes/melody.midi2")).unwrap();
+        let mut session = a_session();
+        let id = session.part_import_folder(&song.path().join("parts/Lead"), None).unwrap();
+        let project = &session.doc.project;
+        project.validate().expect("a valid project");
+        assert_eq!(links_of(project, id), [None, None]);
+        let left = session.doc.warnings.iter().filter(|w| w.ends_with("leaves the link")).count();
+        assert_eq!(left, 2, "{:?}", session.doc.warnings);
     }
 
     /// A session whose song has Bus (1) and Lead (2), with the part T2 of

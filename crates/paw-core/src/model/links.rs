@@ -125,6 +125,11 @@ impl Links {
     /// notes of its first instance that the edit changed (the first on the
     /// first part), and each instance then holds the notes of its
     /// definition. A definition with no instance left goes.
+    ///
+    /// A definition is unchanged when the project still holds the same
+    /// `Arc` as before the edit. So an edit that replaces each definition
+    /// with a new `Arc`, also of equal notes, makes each definition
+    /// changed, and no instance gives its notes to it.
     pub(crate) fn settle(&self, project: &mut Project) {
         if project.linked_notes.is_empty() && self.0.is_empty() {
             return;
@@ -215,14 +220,49 @@ impl Project {
             .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
             .collect();
         let stem = if safe.is_empty() { "link".to_string() } else { safe };
-        let taken: HashSet<String> = self.linked_notes.iter().map(|def| def.name.to_lowercase()).collect();
-        let mut name = stem.clone();
-        let mut n = 2;
-        while taken.contains(&name.to_lowercase()) {
-            name = format!("{stem}-{n}");
-            n += 1;
+        free_name(&stem, &self.def_names())
+    }
+
+    /// The names of the definitions, in lower case.
+    fn def_names(&self) -> HashSet<String> {
+        self.linked_notes.iter().map(|def| def.name.to_lowercase()).collect()
+    }
+
+    /// Link the clips of a part that comes from another project by the
+    /// names of their links (clip id, link name), as
+    /// [`Project::link_by_names`] does. A name that a definition of this
+    /// project has joins that definition when the clip holds its notes, and
+    /// else becomes a new name (`riff-2`), so that the clips keep their own
+    /// notes.
+    pub(crate) fn link_imported(&mut self, names: &[(Id, String)]) -> Vec<String> {
+        let mut taken = self.def_names();
+        taken.extend(names.iter().map(|(_, name)| name.to_lowercase()));
+        let mut given: HashMap<&str, Given> = HashMap::new();
+        let mut renamed = Vec::new();
+        let mut joined = Vec::new();
+        for (clip, name) in names {
+            let Some(found) = self.clip(*clip) else { continue };
+            let here = self.linked_notes.iter().find(|def| def.name.to_lowercase() == name.to_lowercase());
+            let decision = given.entry(name).or_insert_with(|| match here {
+                None => Given::Name(name.clone()),
+                Some(def) if def.equals(found) => Given::Join(def.id),
+                Some(_) => {
+                    let fresh = free_name(name, &taken);
+                    taken.insert(fresh.to_lowercase());
+                    Given::Name(fresh)
+                }
+            });
+            match decision {
+                Given::Join(of) => joined.push((*clip, *of)),
+                Given::Name(name) => renamed.push((*clip, name.clone())),
+            }
         }
-        name
+        for (clip, of) in joined {
+            if let Some(clip) = self.clip_mut(clip) {
+                clip.link = Some(Linked::new(of));
+            }
+        }
+        self.link_by_names(&renamed)
     }
 
     /// Link the clips that a project folder names by the names of their
@@ -293,6 +333,26 @@ impl Project {
         }
         Ok(())
     }
+}
+
+/// What a link name of a part from another project becomes here.
+enum Given {
+    /// The definition of this project of the same name and notes.
+    Join(DefId<NotesDef>),
+    /// The name of a new definition.
+    Name(String),
+}
+
+/// `stem`, or `stem-2`, `stem-3`, ... : the first that is not in `taken`
+/// (names in lower case).
+fn free_name(stem: &str, taken: &HashSet<String>) -> String {
+    let mut name = stem.to_string();
+    let mut n = 2;
+    while taken.contains(&name.to_lowercase()) {
+        name = format!("{stem}-{n}");
+        n += 1;
+    }
+    name
 }
 
 /// Letters, digits, `-` and `_`, and at least one of them.
@@ -374,6 +434,23 @@ mod tests {
         let problems = p.link_by_names(&[(2, "riff".into()), (4, "riff".into())]);
         assert_eq!(problems, ["clip riff had other notes than the link riff: it plays those of the link"]);
         assert_eq!(pitches(&p, 4), [60]);
+    }
+
+    /// A clip from another project that names `riff` joins the definition
+    /// `riff` when it holds its notes, and else keeps its notes in a link
+    /// of a new name.
+    #[test]
+    fn a_link_name_from_another_project_joins_the_definition_of_the_same_notes_or_takes_a_new_name() {
+        for (pitch, link, plays) in [(60, "riff", 60), (67, "riff-2", 67)] {
+            let mut p = project();
+            set_pitch(&mut p, 4, pitch);
+            let problems = p.link_imported(&[(4, "riff".into())]);
+            assert!(problems.is_empty(), "{problems:?}");
+            let clip = p.clip(4).expect("the clip");
+            assert_eq!(p.link_name(clip), Some(link), "the link of a clip of pitch {pitch}");
+            assert_eq!(pitches(&p, 4), [plays], "the clip of pitch {pitch} keeps its notes");
+            p.validate().expect("a valid project");
+        }
     }
 
     /// A clip that names a definition that the project does not have, a

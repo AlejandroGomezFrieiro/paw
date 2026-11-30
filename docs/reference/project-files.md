@@ -93,9 +93,16 @@ song/
   entry. Without its `link`, a clip is a plain MIDI clip with the notes of
   that file. When the clips of one link name files with different notes,
   each clip plays the notes of the first clip of the link, and the open
-  says which clips changed. A folder of an older paw keeps the notes of a
-  link in `linked/riff.midi2`. paw reads it, and the next save moves the
-  file to `linked/notes/riff.midi2`. See
+  says which clips changed. The folder keeps no number for a link, only
+  its name, and each open gives the links of the project new numbers. A
+  part folder that you import from another project brings its links by
+  name. A link of the same name and the same notes in your project takes
+  the clips in, and a link of the same name with other notes gives the
+  new clips a link of a new name, such as `riff-2`. A clip whose link file
+  is missing comes in as a plain clip, and the import says so. A folder
+  of an older paw keeps the notes of a link in `linked/riff.midi2`. paw
+  reads it, and the next save moves the file to
+  `linked/notes/riff.midi2`. See
   [Linked clips](arrange-view.md#linked-clips).
 - `devices.chain` holds the part graph of the part as a text of the
   chain language. The first line names the part. The line of the head

@@ -96,14 +96,37 @@ test("a folder of before with linked/riff.midi2 opens linked, and :w moves the n
   keys(":w " .. dir .. "<CR>")
   local take = dir .. "/parts/T/lanes/Notes/takes/1/take.json"
   T.write_file(take, (T.read_file(take):gsub("linked/notes/riff%.midi2", "linked/riff.midi2")))
+  local old = T.read_file(dir .. "/linked/notes/riff.midi2")
   assert(os.rename(dir .. "/linked/notes/riff.midi2", dir .. "/linked/riff.midi2"))
   api.project_load(dir)
   paw.flush()
   local t = paw.part(api.part_list()[1])
   eq(layout(t), "riff@0:riff riff@4:riff", "both clips linked after the open")
   keys(":w<CR>")
-  eq(T.read_file(dir .. "/linked/notes/riff.midi2"):sub(1, 8), "SMF2CLIP", "the notes in linked/notes/")
+  eq(T.read_file(dir .. "/linked/notes/riff.midi2") == old, true, "the old file moved to linked/notes/ as it was")
   eq(io.open(dir .. "/linked/riff.midi2") == nil, true, "no file at the old place")
+end)
+
+--- The samples of a 16-bit render, as a string.
+local function samples(info)
+  local data = T.read_file(info.path)
+  return data:sub(data:find("data", 1, true) + 8)
+end
+
+test(":import of a part folder with linked clips brings them linked, and they play as in their song", function()
+  song()
+  keys("<Space>cl")
+  local dir = T.scratch .. "/import-link-song"
+  keys(":w " .. dir .. "<CR>")
+  local played = samples(T.render({ bits = 16, tail = 0.1 }))
+  T.fresh()
+  keys(":import " .. dir .. "/parts/T<CR>")
+  local t = paw.part(api.part_list()[1])
+  eq(layout(t), "riff@0:riff riff@4:riff", "both clips linked after the import")
+  eq(samples(T.render({ bits = 16, tail = 0.1 })) == played, true, "the part plays as in its song")
+  local first, second = api.clip_list(t.id)[1].id, api.clip_list(t.id)[2].id
+  api.clip_note_add(first, { pitch = 72, start = 2, length = 1 })
+  eq(note_count(second), 5, "an edit of one changes the other")
 end)
 
 test("<Space>cu makes the clip a plain copy: a later edit of it leaves the other clip alone", function()
