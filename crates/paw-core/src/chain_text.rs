@@ -3,10 +3,12 @@
 //! lint with paw's schema, the print of the chain with its `rev`, and the
 //! apply of a text as one undo step.
 //!
-//! The text is version 1 of the language, the inserts of the owner's strip.
-//! The print writes each device, split, branch, macro and modulator with
-//! its id. Keys from a part or from a node, a bypass and the state of a
-//! plugin are not in the text: an apply keeps them as they are.
+//! The text of a chain is version 1 of the language, the inserts of the
+//! owner's strip. The print writes each device, split, branch, macro and
+//! modulator with its id. Keys from a part or from a node, a bypass and the
+//! state of a plugin are not in the text: an apply keeps them as they are.
+//! The lint also reads a text of version 2, the part graph of a part (see
+//! [`graph`]), and a fresh apply takes the inserts of its head.
 
 pub(crate) mod apply;
 mod graph;
@@ -16,7 +18,7 @@ pub(crate) mod producers;
 mod values;
 
 use anyhow::{Context as _, Result, bail};
-use chain_syntax::{Document, Schema, Severity, Value};
+use chain_syntax::{Document, Schema, Severity, VERSION_1, Value};
 use paw_engine::Registry;
 use serde::Serialize;
 
@@ -100,6 +102,9 @@ pub(crate) struct ChainApplied {
 /// an error.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub(crate) struct ChainLinted {
+    /// The version of the language that the header of the text gives: 1
+    /// for the inserts of a strip, 2 for a part graph.
+    pub version: u32,
     pub diagnostics: Vec<ChainDiagnostic>,
     pub nodes: Vec<ChainLintNode>,
     /// The lines of the `checks` block, for `paw chain test`. Empty when
@@ -151,6 +156,16 @@ pub(crate) struct ChainLintNode {
     pub allow: Vec<String>,
 }
 
+/// How `paw.api.chain_lint` lints a text.
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+pub(crate) struct ChainLintOptions {
+    /// The part whose part graph a text of version 2 is: the lint then
+    /// checks each lane and each end in another part. With no part, such
+    /// an end gets the warning W302.
+    #[serde(default)]
+    pub part: Option<crate::model::Id>,
+}
+
 /// How `paw.api.chain_apply` applies a text.
 #[derive(Clone, Copy, Debug, Default, serde::Deserialize, schemars::JsonSchema)]
 pub(crate) struct ChainApplyOptions {
@@ -162,7 +177,8 @@ pub(crate) struct ChainApplyOptions {
     pub force: bool,
     /// Make each node of the text new, in place of the chain now: for a
     /// text of another project, such as a template. Its `#id`s only name
-    /// the nodes for its links.
+    /// the nodes for its links. A text of version 2 gives the inserts of
+    /// its head, with the `bypass` and `offline` of each device.
     #[serde(default)]
     pub fresh: bool,
 }
@@ -279,22 +295,35 @@ impl Session {
         Ok(chain_syntax::print(&self.chain_document(owner, &self.chain_schema())?))
     }
 
-    /// Check and lint `text` with paw's schema: see [`ChainLinted`].
-    pub(crate) fn chain_lint(&self, text: &str) -> ChainLinted {
-        let parsed = chain_syntax::lint_text(text, &self.chain_schema(), None);
+    /// paw's schema for `text`: a text of version 2 also takes the fields
+    /// of a device that are not parameters (`bypass`, `key`).
+    fn schema_of_text(&self, text: &str) -> Schema {
+        let schema = self.chain_schema();
+        if chain_syntax::parse(text).document.header.version == VERSION_1 {
+            schema
+        } else {
+            crate::chain_schema::with_device_fields(schema)
+        }
+    }
+
+    /// Check and lint `text` with paw's schema, and for a part graph with
+    /// the context of `options.part`: see [`ChainLinted`].
+    pub(crate) fn chain_lint(&self, text: &str, options: ChainLintOptions) -> Result<ChainLinted> {
+        let context = options.part.map(|part| self.part_graph_context(part)).transpose()?;
+        let parsed = chain_syntax::lint_text(text, &self.schema_of_text(text), context.as_ref());
         let (nodes, checks) = if parsed.has_errors() {
             (Vec::new(), Vec::new())
         } else {
             (lint_nodes(&parsed.document), checks(&parsed.document))
         };
-        ChainLinted { diagnostics: diagnostics(text, &parsed.diagnostics), nodes, checks }
+        Ok(ChainLinted { version: parsed.document.header.version, diagnostics: diagnostics(text, &parsed.diagnostics), nodes, checks })
     }
 
     /// Apply `text` to the chain of `owner` as one undo step: see
     /// [`ChainApplied`].
     pub(crate) fn chain_apply(&mut self, owner: OwnerRef, text: &str, options: ChainApplyOptions) -> Result<ChainApplied> {
         let schema = self.chain_schema();
-        let parsed = chain_syntax::lint_text(text, &schema, None);
+        let parsed = chain_syntax::lint_text(text, &self.schema_of_text(text), None);
         let now = self.chain_document(owner, &schema)?;
         let rev_now = rev_of(&now).unwrap_or_default();
         let mut report = ChainApplied {
@@ -320,6 +349,14 @@ impl Session {
             report.message = format!("the chain changed after rev {rev} was read (it is {rev_now} now): read it again, or apply with force");
             return Ok(report);
         }
+        let (document, switches) = match parsed.document.header.version {
+            VERSION_1 => (parsed.document, Vec::new()),
+            _ if options.fresh => graph::head_inserts(&parsed.document, &schema),
+            _ => {
+                report.message = "a text of version 2 is the part graph of a part: apply it with paw.api.part_graph_apply; nothing changed".into();
+                return Ok(report);
+            }
+        };
         let part = self.doc.project.owner(owner).with_context(|| format!("no {owner}"))?;
         let devices = part.devices().to_vec();
         let kinds = self.doc.split_kinds().clone();
@@ -327,7 +364,9 @@ impl Session {
         let plugin_name = |kind: &str| plugin_name(registry, kind);
         let make = |now: &Chain, new_id: &mut dyn FnMut() -> NodeId| {
             let inputs = apply::Inputs { now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: options.fresh };
-            apply::plan(&parsed.document, &inputs, new_id)
+            let mut plan = apply::plan(&document, &inputs, new_id)?;
+            graph::switch_added(&mut plan.added, &switches);
+            Ok(plan)
         };
         let plan = match self.doc.chain_plan(owner, &make) {
             Ok(plan) => plan,

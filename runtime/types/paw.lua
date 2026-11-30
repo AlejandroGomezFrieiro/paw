@@ -12390,10 +12390,14 @@ function paw.api.chain_kinds_unload(by) end
 ---@param depth number?
 function paw.api.chain_link(owner, source, device, param, depth) end
 
---- Check and lint a text with paw's schema: its diagnostics, and its
---- nodes for the lints of extensions (none when it has an error).
+--- Check and lint a text with paw's schema: its version, its
+--- diagnostics, and its nodes for the lints of extensions (none when
+--- it has an error). A text of version 2 is a part graph: with
+--- `opts.part`, the lint checks its lanes and the ends in other parts
+--- against that part.
 ---@param text string
-function paw.api.chain_lint(text) end
+---@param opts any
+function paw.api.chain_lint(text, opts) end
 
 --- Add a macro to a split, or (nil) to the root of the chain, as one
 --- undo step. Gives its id.

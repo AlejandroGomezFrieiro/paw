@@ -57,3 +57,38 @@ device listen to no part.
 
 Type `:e!` to throw your changes away and read the part graph again. Type
 `-` to go back up to the parts.
+
+## Route a part from the command line
+
+You can do the same edit without the interface, for example in a script
+or from another program. paw opens the project, applies the text and
+saves the project.
+
+1. Print the part graph of the part to a file:
+
+   ```sh
+   paw chain print song Bass > bass.chain
+   ```
+
+2. Edit `bass.chain` in any editor, as in the steps above.
+3. Check the text against the project. paw prints each error with its
+   line and its code, for example
+   `bass.chain:7:1: error E210: no part or lane "Drumz"`:
+
+   ```sh
+   paw chain check bass.chain --project song --part Bass
+   ```
+
+4. See what would change, then apply the text. paw saves the project,
+   and the `devices.chain` file of the part has the new text:
+
+   ```sh
+   paw chain apply song Bass bass.chain --dry-run
+   paw chain apply song Bass bass.chain
+   ```
+
+If the text has an error, `paw chain apply` changes nothing on disk. If
+the text has a `checks` block, `paw chain test bass.chain --project song
+--part Bass` renders a test signal through the devices of the strip and
+says whether each check passes. The
+[programs and their options](../reference/programs.md) give each option.

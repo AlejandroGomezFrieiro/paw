@@ -719,6 +719,13 @@ struct Tool {
     dry_run: bool,
 }
 
+impl args::ChainFile {
+    /// The verb `verb` on this file, in the part of a project if it names one.
+    fn tool(self, verb: &'static str) -> (Tool, args::ChainKernel) {
+        (Tool { verb, file: Some(self.file), project: self.project, part: self.part, ..Tool::default() }, self.kernel)
+    }
+}
+
 /// The start of a verb of `paw chain` that needs the kernel: the options
 /// of the kernel, and the request that `paw.chain_cli` reads.
 fn chain_tool(command: ChainCommand) -> Result<Start> {
@@ -736,9 +743,9 @@ fn chain_tool(command: ChainCommand) -> Result<Start> {
         ChainCommand::Print(c) => {
             (Tool { verb: "print", project: Some(c.project), part: Some(c.part), ..Tool::default() }, c.kernel)
         }
-        ChainCommand::Check(c) => (Tool { verb: "check", file: Some(c.file), ..Tool::default() }, c.kernel),
-        ChainCommand::Lint(c) => (Tool { verb: "lint", file: Some(c.file), ..Tool::default() }, c.kernel),
-        ChainCommand::Test(c) => (Tool { verb: "test", file: Some(c.file), ..Tool::default() }, c.kernel),
+        ChainCommand::Check(c) => c.tool("check"),
+        ChainCommand::Lint(c) => c.tool("lint"),
+        ChainCommand::Test(c) => c.tool("test"),
         ChainCommand::Fmt(c) => (Tool { verb: "fmt", file: Some(c.file), check: c.check, ..Tool::default() }, c.kernel),
         ChainCommand::Apply(c) => {
             let tool = Tool {

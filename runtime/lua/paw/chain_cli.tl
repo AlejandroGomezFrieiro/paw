@@ -14,7 +14,9 @@ local record Cli
     text: string
     --- The name of the file for the diagnostics, `-` for the input.
     file: string
-    --- The part of `print` and `apply`: its name or its number from 1.
+    --- The part of `print` and `apply`, or the part whose part graph
+    --- `check`, `lint` and `test` read the text as: its name or its number
+    --- from 1.
     part: string
     json: boolean
     check: boolean
@@ -81,9 +83,22 @@ local function not_hint(d: types.ChainDiagnostic): boolean
   return d.severity ~= "hint"
 end
 
+--- The part that the request names, nil when it names none, or nil and
+--- the message when the project has no such part.
+local function part_of(request: Cli.Request): integer, string
+  if not request.part then
+    return nil, nil
+  end
+  return find_part(request.part)
+end
+
 local function check(request: Cli.Request): string, integer
+  local part, err = part_of(request)
+  if err then
+    return err .. "\n", 1
+  end
   local errors: {types.ChainDiagnostic} = {}
-  for _, d in ipairs(api.chain_lint(request.text).diagnostics) do
+  for _, d in ipairs(lint.run(request.text, part)) do
     if is_error(d) then
       errors[#errors + 1] = d
     end
@@ -92,7 +107,11 @@ local function check(request: Cli.Request): string, integer
 end
 
 local function run_lint(request: Cli.Request): string, integer
-  return report(request, lint.run(request.text), not_hint)
+  local part, err = part_of(request)
+  if err then
+    return err .. "\n", 1
+  end
+  return report(request, lint.run(request.text, part), not_hint)
 end
 
 local function fmt(request: Cli.Request): string, integer
@@ -117,11 +136,31 @@ local function print_chain(request: Cli.Request): string, integer
   if not part then
     return err .. "\n", 1
   end
-  local text = api.chain_text({part = part})
+  local text = api.part_graph_text(part)
   if request.json then
     return json({part = part, text = text}) .. "\n", 0
   end
   return text, 0
+end
+
+--- What `apply` did, for both versions of the text.
+local record Applied
+  applied: boolean
+  refused: boolean
+  diagnostics: {types.ChainDiagnostic}
+  message: string
+end
+
+--- Apply the text to the part: a part graph (version 2) to the part graph
+--- of the part, the inserts of a strip (version 1) to its chain. Gives
+--- what the apply did, and the same as JSON.
+local function apply_text(part: integer, request: Cli.Request): Applied, string
+  if api.chain_lint(request.text).version == 1 then
+    local applied = api.chain_apply({part = part}, request.text, {dry_run = request.dry_run, force = request.force})
+    return applied as Applied, api.json_encode(applied)
+  end
+  local applied = api.part_graph_apply(part, request.text, {dry_run = request.dry_run})
+  return applied as Applied, api.json_encode(applied)
 end
 
 local function apply(request: Cli.Request): string, integer
@@ -129,13 +168,13 @@ local function apply(request: Cli.Request): string, integer
   if not part then
     return err .. "\n", 1
   end
-  local applied = api.chain_apply({part = part}, request.text, {dry_run = request.dry_run, force = request.force})
+  local applied, encoded = apply_text(part, request)
   if applied.applied then
     api.project_save()
   end
   local code = applied.refused and 1 or 0
   if request.json then
-    return api.json_encode(applied) .. "\n", code
+    return encoded .. "\n", code
   end
   local out = {}
   for _, d in ipairs(applied.diagnostics) do
@@ -146,7 +185,11 @@ local function apply(request: Cli.Request): string, integer
 end
 
 local function test(request: Cli.Request): string, integer
-  local tested = chain_test.run(request.text)
+  local part, err = part_of(request)
+  if err then
+    return err .. "\n", 1
+  end
+  local tested = chain_test.run(request.text, part)
   local code = tested.passed and 0 or 1
   if request.json then
     return api.json_encode(tested) .. "\n", code
