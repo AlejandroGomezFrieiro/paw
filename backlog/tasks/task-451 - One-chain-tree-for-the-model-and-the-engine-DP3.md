@@ -1,10 +1,10 @@
 ---
 id: TASK-451
 title: One chain tree for the model and the engine (DP3)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T17:52:00Z'
-updated_date: '2026-11-30T09:49:00Z'
+updated_date: '2026-11-30T10:42:00Z'
 labels:
   - agent:builder
   - devices
@@ -49,4 +49,6 @@ Deepening review candidate 3. Deepening review 2026-11-29: https://claude.ai/art
 2026-11-30 report: the chain tree, ids and the kind table move to paw-types; the engine compiles the shared tree (plan::compile); plan::Tree, the sync Walk and sync/modulation.rs go; the sync sends no plan when the Program is equal. Render gate identical; full suite passed. ADR 0079 proposed. The branch also edits two rust-skills rules: they stay out of the merge (agents do not edit skills); the diff is kept for the owner. An opus review runs.
 
 2026-11-30 review: merge, no hard findings (every kind, latency, taps, modulation and Program equality checked against the deleted code). Merged without the branch's two rust-skills edits (kept for the owner) and without one plain comment. Soft points in TASK-469. Full merge checks and the queued flake check run.
+
+On main in merge b7578441531 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
