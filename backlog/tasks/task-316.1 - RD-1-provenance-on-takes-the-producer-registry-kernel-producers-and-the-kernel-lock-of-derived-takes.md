@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T09:37:00Z'
-updated_date: '2026-11-30T11:01:00Z'
+updated_date: '2026-11-30T11:42:00Z'
 labels:
   - agent:builder
   - render
@@ -57,4 +57,6 @@ First step of TASK-316 (RD). Design: architecture/decisions/0025 (render with pr
 2026-11-30 review: send back. A link spread could write into a derived take after the kernel check (an edit of a linked sibling). Soft: step(0) could hang a kernel turn; messages named commands that RD-2 builds; paw.takes.recipe renamed provenance; a dead field. Decisions: the 256-bit source hash is accepted; messages name only commands that exist. A builder fixes it on the same branch.
 
 2026-11-30 review: send back. A link spread could write into a derived take after the kernel check (an edit of a linked sibling). Soft: step(0) could hang a kernel turn; messages named commands that RD-2 builds; paw.takes.recipe renamed provenance; a dead field. Decisions: the 256-bit source hash is accepted; messages name only commands that exist. A builder fixes it on the same branch.
+
+2026-11-30 send-back done: the lock check runs after the link spread (test with link, derive, edit the sibling); a step counts at least 1; messages name only commands that exist (:lane.render exists, kept); paw.takes.recipe is paw.takes.provenance; kinds_list gives the tier. Full suite passed. Merges after TASK-467.
 <!-- SECTION:NOTES:END -->
