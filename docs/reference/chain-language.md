@@ -120,10 +120,13 @@ end         = id , [ "." , port ] | lane | outside ;
 port        = key ;
 lane        = quoted ;
 outside     = "@" , quoted ;
-node        = kind , [ id ] , [ name ] , { field } ;
-branch      = "|" , [ branch-name ] , [ id ] , { field } ;
+node        = kind , [ id ] , [ name ] , [ linked ] , { field } , [ keeps ] ;
+linked      = "link" , definition ;
+definition  = word | quoted ;
+keeps       = "keeps" , key , { "," , key } ;
+branch      = "|" , [ branch-name ] , [ id ] , { field } , [ keeps ] ;
 mods        = "mods" ;
-modulator   = kind , [ id ] , [ name ] , { field } , [ "->" , link , { "," , link } ] ;
+modulator   = kind , [ id ] , [ name ] , { field } , [ keeps ] , [ "->" , link , { "," , link } ] ;
 link        = target , value ;
 checks      = "checks" ;
 check       = value , { value } , compare , value , [ "+-" , value ] ;
@@ -331,7 +334,7 @@ compressor #2
 
 ### `node`
 
-A node is a device or a split. It starts with its kind, then its id, its name and its fields. The schema of the host says which kinds are splits.
+A node is a device or a split. It starts with its kind, then its id, its name and its fields. A linked split has `link` and the name of its definition before its fields, and a line in a linked split can end with `keeps`. The schema of the host says which kinds are splits.
 
 ```chain
 chain 1
@@ -344,6 +347,48 @@ A node with no id is new. A host gives it an id when it applies the text. A fiel
 chain 1
 compressor
 ```
+
+### `linked`
+
+A split can be an instance of a definition, which the host keeps, such as a rack that several parts share. `link` and the name of the definition come after the name of the split. The lines under the split are the instance as it is now. When the definition changes, the host makes each of its instances again from it. A linked split goes only in a text of version 2, and it can't hold another linked split. `link` and `keeps` are words with no `=` after them, so a parameter called `link` or `keeps` is still a field.
+
+```chain
+chain 2
+strip #1 "Bass"
+  rack #2 "Glue" link "Glue" mix=80% keeps mix
+    saturation #3 drive=4dB curve=tape keeps drive
+    compressor #4 ratio=3
+```
+
+In paw, the definition is the rack template of that name in the project, `templates/rack/Glue.chain`, and the project keeps its rack even when the template file is gone. paw writes `link` on each linked rack of a part graph. If you delete `link` and its name, the apply unlinks the rack, and it keeps its devices. A text can keep a link but it can't make one, so a `link` on a rack that isn't linked to that definition is an error. Use `:rack.link` to link a rack (see [Racks](device-panel.md#racks)).
+
+### `definition`
+
+The name of a definition is a word or a quoted text, so `link Glue` and `link "Glue"` are the same. The printer always quotes the name. The text doesn't say which layer of the host holds the definition. A tool finds it as the host finds it, in the nearest layer first.
+
+```chain
+chain 2
+strip #1
+  rack #2 link "Bus glue"
+    compressor #3
+```
+
+### `keeps`
+
+`keeps` comes at the end of the fields of a line in a linked split, before the links of a modulator. It names the values of the line that the instance keeps when its definition changes. Each key is a key that the line can have: a parameter of a device, a field of a split or of a branch, or a parameter of a modulator. Commas separate the keys. `keeps` outside a linked split is error E219.
+
+```chain
+chain 2
+strip #1
+  layer #2 link "Wide" mix=60% keeps mix
+    | Left #3 pan=-1 keeps pan
+      delay #4 feedback=45% keeps feedback
+    | Right #5 pan=1
+    mods
+      macro #6 "width" value=30% keeps value -> #3.gain -3dB
+```
+
+In paw, a split keeps the values of its kind together, such as the crossovers of a band split, so `keeps` with one of them keeps them all. A value that differs from the definition stays at the next change of the definition, even when `keeps` doesn't name it. Use `:rack.reset` to give an instance each value of its definition again.
 
 ### `branch`
 
@@ -623,12 +668,12 @@ A diagnostic gives the line and the column of the problem, its code, and a messa
 | `E108` | Error | A quoted text with no closing quote, or a bad escape. |
 | `E109` | Error | A line at a place where its kind of line cannot go. |
 | `E201` | Error | A kind that the schema does not have. |
-| `E202` | Error | A parameter that the kind does not have. |
+| `E202` | Error | A parameter that the kind does not have, as a field or after `keeps`. |
 | `E203` | Error | A value of the wrong type for its parameter. |
 | `E204` | Error | A number with the wrong unit for its parameter. |
 | `E205` | Error | A number out of the range of its parameter. |
 | `E206` | Error | Two items with one id, or the id `in`. |
-| `E207` | Error | One parameter twice on one line. |
+| `E207` | Error | One parameter twice on one line, or one key twice after `keeps`. |
 | `E208` | Error | A split with a number of branches that its kind does not take. |
 | `E209` | Error | A device with nodes under it. Only a split holds nodes. |
 | `E210` | Error | A reference to no node, to the node itself, or to a later node. A wire whose end names no node line, or names an insert of a strip with no parameter or input after it, or leaves an insert. |
@@ -640,6 +685,7 @@ A diagnostic gives the line and the column of the problem, its code, and a messa
 | `E216` | Error | Two store wires into one lane. |
 | `E217` | Error | Wires that make a cycle. |
 | `E218` | Error | A port or a parameter that the kind of the node does not have, such as `#3.side` when node 3 has no output `side`. |
+| `E219` | Error | A `link` on a line that is not a split or that is in a linked split, a `keeps` on a line in no linked split, or either one in a text of version 1. |
 | `W302` | Warning | A lane or an outside end that the context does not have, or a text with no context. Its type is not checked. |
 
 ## Lints

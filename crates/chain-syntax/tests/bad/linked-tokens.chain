@@ -1,0 +1,6 @@
+chain 2 keeps gain
+strip #1 keeps gain
+  rack #2 link
+    compressor #3 keeps
+    eq #4 keeps hp lp
+  rack #5 link=on "Glue"

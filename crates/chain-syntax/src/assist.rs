@@ -276,6 +276,24 @@ pub fn definition(text: &str, offset: usize) -> Option<Span> {
     lines.defined(id).map(|token| token.span)
 }
 
+/// The name of the definition that a `link` clause names, when `offset`
+/// is on the word `link` or on the name after it: a host finds the
+/// definition by its name (see [`tree::Definition`]). None at any other
+/// place.
+pub fn linked_definition(text: &str, offset: usize) -> Option<String> {
+    let lines = Lines::new(text);
+    let line = lines.lex(lines.index_of(offset)?);
+    let at = token_at(&line, offset)?;
+    let is_link = |index: usize| matches!(&line.tokens[index].tok, Tok::Word(word) if word == crate::parse::LINK);
+    let link = if is_link(at) { at } else { at.checked_sub(1).filter(|&before| is_link(before))? };
+    let before = link.checked_sub(1).map(|index| &line.tokens[index].tok)?;
+    let after = line.tokens.get(link + 2).map(|token| &token.tok);
+    match line.tokens.get(link + 1).map(|token| &token.tok) {
+        Some(Tok::Word(name) | Tok::Quoted(name)) if before != &Tok::Equals && after != Some(&Tok::Equals) => Some(name.clone()),
+        _ => None,
+    }
+}
+
 /// The lines of a text, each with the byte where it starts.
 struct Lines<'t> {
     text: &'t str,
