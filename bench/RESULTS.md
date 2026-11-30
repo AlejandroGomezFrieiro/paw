@@ -9,6 +9,30 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-11-30: the keys of the graph view on 200 parts
+
+`bench/graph.lua 200 25`, run through `tests/tools/run.sh --clean
+--no-plugins -l bench/graph.lua 200 25`, with the dev build (no release
+build). The song has 200 parts in 25 groups, a bus with a send from every
+fourth part, a VCA over every tenth part and 25 side-chains. The graph view
+is alone in a screen of 120 by 40, with the cursor on part 100. A turn is
+the keys, the sync, the undo step and one frame. Processor time of the
+kernel thread over 25 runs, in ms, with the load average 11 to 21:
+
+| Keys | Budget | Median | Smallest | Largest |
+| --- | --- | --- | --- | --- |
+| `<Space>mg` twice (close and open) | 120 | 24.4 | 20.1 | 50.5 |
+| `j` | 15 | 12.3 | 11.2 | 29.7 |
+| `l` | 15 | 3.8 | 3.5 | 4.4 |
+| `+` then `-` | 120 | 13.0 | 10.5 | 28.5 |
+| `\w`, `G`, `Enter`, then `u` | 240 | 41.6 | 33.8 | 79.9 |
+| `za` twice | 120 | 27.3 | 24.1 | 63.3 |
+
+A first run gave medians within 20 % of these (37.5 for the wire, 31.7 for the fold). A motion or a change of a
+value lays out nothing: the view keeps its layout while the revision of
+the project graph, the filter, the folds and the width stay the same. A
+new wire, an undo and a fold lay out the graph again.
+
 ## 2026-11-30: a clip with dense CC in the piano roll
 
 `bench/roll.lua 2000 9`, run through `tests/tools/run.sh --clean
