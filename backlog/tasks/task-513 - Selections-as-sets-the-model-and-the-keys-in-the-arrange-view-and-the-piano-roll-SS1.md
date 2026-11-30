@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T20:21:00Z'
-updated_date: '2026-11-30T20:30:00Z'
+updated_date: '2026-11-30T21:54:00Z'
 labels:
   - agent:builder
   - ux
@@ -50,4 +50,6 @@ Bundle SS1 of the selection design backlog/docs/designs/selection-sets.md (ADR 0
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: builder started, based on the PR8 branch (it lands soon); merge main once PR8 is on main.
+
+2026-11-30: ACs 1-4 built; the pointer, the scene and the screens split off as TASK-522. In review.
 <!-- SECTION:NOTES:END -->
