@@ -4555,10 +4555,55 @@ function paw.fx.toggle_favourite(kind) end
 ---@param kind any
 function paw.fx.user_presets(kind) end
 
+--- Join two ends with a wire, as one undo step, and give true and the
+--- message. A refusal gives false and the message, and changes nothing.
+--- `{ send = true }` adds a send node and its wire, with `level` and
+--- `pre`.
+---@param from any
+---@param to any
+---@param opts any
+function paw.graph.connect(from, to, opts) end
+
+--- The part that owns device `id`, or nil.
+---@param id any
+function paw.graph.device_part(id) end
+
+--- Remove a wire, as one undo step, and give true and the message. A send
+--- wire removes its send node. The default output has no wire: it gives
+--- false and says how to choose another part.
+---@param from any
+---@param to any
+function paw.graph.disconnect(from, to) end
+
+--- The `WireEnd` of an end, or nil and why.
+---@param given any
+function paw.graph.end_of(given) end
+
+--- The text of the part graph of a part, with the fields of its devices
+--- that its file keeps. With `path`, also write the text into that file.
+---@param owner any
+---@param path any
+function paw.graph.export(owner, path) end
+
 --- The id of the head node of a part, or nil for a folder or a part that
 --- is not there.
 ---@param part any
 function paw.graph.head(part) end
+
+--- Apply a text to the part graph of a part, as `:w` does in its buffer:
+--- one undo step that says what changed. With `{ file = true }`, `source`
+--- is the path of a file, and an error names the file and the line:
+--- `bass.chain:7: no part or lane "Drumz"; nothing changed`. A part or a
+--- file that is not there gives a refusal that says so.
+---@param owner any
+---@param source any
+---@param opts any
+function paw.graph.import(owner, source, opts) end
+
+--- The devices of a part, in the order of its chain, each with the part
+--- it listens to (`key`).
+---@param part any
+function paw.graph.inserts(part) end
 
 --- The node that the lanes of a part feed: its head when the head is a
 --- strip, a bus or the master. Nil when the lanes are silent: the part is
@@ -4566,23 +4611,58 @@ function paw.graph.head(part) end
 ---@param part any
 function paw.graph.lanes_feed(part) end
 
---- The part graph of a part, or nil for a part that is not there.
+--- The name of a part.
 ---@param part any
-function paw.graph.of(part) end
+function paw.graph.name(part) end
+
+--- A node of a part graph, as the kernel keeps it now.
+---@param id any
+function paw.graph.node(id) end
+
+--- The part graph of a part, given by its id, its object or its name, or
+--- nil for a part that is not there.
+---@param owner any
+function paw.graph.of(owner) end
+
+--- The id of a part given by its id, its object or its name, or nil and
+--- why.
+---@param owner any
+function paw.graph.part(owner) end
 
 --- The part that owns node `id`, or nil when no part has it.
 ---@param id any
 function paw.graph.part_of(id) end
+
+--- The project graph: the parts in the order of the screen, each node,
+--- each wire with its kind (`audio`, `notes`, `control` or `key`), the
+--- default outputs (`default = true`) and the part that keeps each wire
+--- (`kept_in`), and a `revision` that changes only when a node or a wire
+--- comes or goes. With `{ filter = "mix" }`, only the strips, buses,
+--- sends, VCAs and the master and the wires between them.
+---@param opts any
+function paw.graph.project(opts) end
 
 --- The role of the head of a part: "strip", "bus", "vca" or "master", or
 --- nil for a folder or a part that is not there.
 ---@param part any
 function paw.graph.role(part) end
 
+--- The word of the text for a send node of a part: `s1`, `s2`.
+---@param node any
+function paw.graph.send_word(node) end
+
 --- How many sends of other parts feed the head of a part: the wires into
 --- the head from nodes that are not the head of their own part.
 ---@param part any
 function paw.graph.sends_in(part) end
+
+--- Change a node as one undo step named `message`: its gain, pan, mute,
+--- the level of a send or whether a send takes the sound before the
+--- fader. Gives true and the message, or false and why.
+---@param node any
+---@param patch any
+---@param message any
+function paw.graph.set(node, patch, message) end
 
 --- The heads of the VCAs whose control wires go to the gain of the head of
 --- a part, in the order of the wires.
@@ -10790,12 +10870,23 @@ function paw.templates.absent_reason(e) end
 ---@param spec any
 function paw.templates.define(name, spec) end
 
+--- The definition of the linked templates `name` of `kind`: the template
+--- of that name in the project layer, or nil.
+---@param kind any
+---@param name any
+function paw.templates.definition(kind, name) end
+
 --- Delete the template `e`: a file of the user goes to the trash, and a
 --- template of the project goes in one undo step (a save moves its file
 --- to `unused/`). paw does not delete a template of paw or of
 --- an extension, or one of an absent kind.
 ---@param e any
 function paw.templates.delete(e) end
+
+--- What `K` says of the linked templates of the part `part`, a line each:
+--- the kind and the name, where the definition is, and the overrides.
+---@param part any
+function paw.templates.describe(part) end
 
 --- The text of a file of the kind `kind` that holds `data`: the kind's
 --- own form, or paw's.
@@ -10804,7 +10895,6 @@ function paw.templates.delete(e) end
 ---@param data any
 function paw.templates.encode(kind, name, data) end
 
---- The template of the file `t`, as `list` gives it.
 --- The entry of the template `t` of the store: its kind, name, layer
 --- and whether paw can make it.
 ---@param t any
@@ -10833,6 +10923,11 @@ function paw.templates.here(view) end
 ---@param at any
 function paw.templates.insert(e, at) end
 
+--- The linked instances of templates at `at` (the cursor's place when
+--- nil), of each kind that links, by kind.
+---@param at any
+function paw.templates.instances(at) end
+
 --- Save the template `e` of another layer, or a generated one, as a
 --- template of the user (or of `layer`). The bytes of a file stay as
 --- they are.
@@ -10845,12 +10940,30 @@ function paw.templates.keep(e, layer, replace) end
 --- a layer of the store has a template of. Sorted.
 function paw.templates.kind_names() end
 
+--- Make a linked instance of the template `e` at `at` (the cursor's place
+--- when nil), in one undo step. The project keeps a copy of the template
+--- as the definition, so that the song opens and plays without the
+--- template. An instance of a name that the project has a definition of
+--- follows that definition, and the message says so. The instance is
+--- made first, so a template that cannot be made leaves no file.
+---@param e any
+---@param at any
+function paw.templates.link(e, at) end
+
 --- Each template of `kind` (of every kind when nil): the files of each
 --- layer, the nearer layer first, and the templates that the kinds
 --- generate for `at` (the cursor's place when nil). By kind, then layer.
 ---@param kind any
 ---@param at any
 function paw.templates.list(kind, at) end
+
+--- Give the definition `name` of `kind` the bytes of the template of
+--- that name outside the project, in one undo step: each instance
+--- follows it and keeps its overrides. Gives that template and the count
+--- of instances.
+---@param kind any
+---@param name any
+function paw.templates.pull(kind, name) end
 
 --- The data of the template `e`, moved to the version of its kind. An
 --- error when its kind is absent, when the file cannot be read, or when a
@@ -10864,6 +10977,24 @@ function paw.templates.read(e) end
 ---@param name any
 ---@param opts any
 function paw.templates.save(kind, name, opts) end
+
+--- The template outside the project with the name of the definition
+--- `name` of `kind`: the one of the nearest layer after the project, or
+--- nil.
+---@param kind any
+---@param name any
+function paw.templates.source(kind, name) end
+
+--- Make the instance `instance` a plain copy that follows no definition,
+--- in one undo step. It keeps what it is now.
+---@param instance any
+function paw.templates.unlink(instance) end
+
+--- Make the definition of the instance `instance` what the instance is
+--- now, in one undo step: each other instance follows it and keeps its
+--- overrides. The template outside the project stays as it is.
+---@param instance any
+function paw.templates.update(instance) end
 
 --- The tempo at a beat (the start if left out).
 ---@param beat any
@@ -13071,6 +13202,14 @@ function paw.api.fs_trash(path) end
 ---@param data any
 function paw.api.fs_write(path, data) end
 
+--- The project graph: `parts` in the order of the screen, each node
+--- of each part, each wire with its `kind` (`audio`, `notes`,
+--- `control` or `key`), the default outputs with `default = true`,
+--- the part that keeps each wire (`kept_in`), the order of the
+--- slots, and a `revision` that changes only when a node or a wire
+--- comes or goes.
+function paw.api.graph_project() end
+
 --- Restyle the area `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, in
 --- `style` as `grid_text` takes it, and overwrite its characters when
 --- `fill` is given.
@@ -14095,6 +14234,16 @@ function paw.api.rack_overrides(owner, split) end
 ---@param to any
 function paw.api.rack_place(owner, rack, to) end
 
+--- Make the definition of a linked rack hold the devices of a text of
+--- version 1, as a rack template holds them, as one undo step. Each
+--- instance follows it and keeps the values that it overrides. A
+--- device in the place of a device of the same kind in the rack
+--- keeps that device's overrides. A text with an error changes
+--- nothing.
+---@param rack integer
+---@param text string
+function paw.api.rack_redefine(rack, text) end
+
 --- Give an instance each value of its definition. Gives how many
 --- overrides went.
 ---@param owner any
@@ -14109,6 +14258,12 @@ function paw.api.rack_reset(owner, split) end
 ---@param key string
 ---@param value any
 function paw.api.rack_set(rack, key, value) end
+
+--- The definition of a linked rack as a text of the chain language,
+--- version 1: its devices as the inserts of a part, with the ids of
+--- the definition.
+---@param rack integer
+function paw.api.rack_text(rack) end
 
 --- Turn an instance into a copy that follows no definition.
 ---@param owner any
