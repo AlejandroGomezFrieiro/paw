@@ -1,0 +1,17 @@
+{1:│}{2:▌}{3: }{4: far }{3: }{2:Keys}{3:  list           1000.1.00 }
+{1:│} {5:Time}      {5:Kind}    {5:Which}    {5:Value}
+{1:│}{6: }{7:1000.1.00}{6: note    C#-1     100        }
+{1:│} 1000.1.50 {8:bend   } C#-1     +100 cents
+{1:│} 1000.2.00 {8:program} bank 128 5
+{1:│} 1000.3.00 {9:note   } E4       100
+--
+0: fg=#c9ced8 bg=#101216
+1: fg=#363d4b bg=#101216
+2: fg=#101216 bg=#f5a95c bold
+3: fg=#101216 bg=#f5a95c
+4: fg=#311514 bg=#e0605a bold
+5: fg=#8a91a3 bg=#101216 bold
+6: fg=#c9ced8 bg=#262c38
+7: fg=#c9ced8 bg=#2a3a50
+8: fg=#f5a95c bg=#101216
+9: fg=#eef1f6 bg=#101216 bold

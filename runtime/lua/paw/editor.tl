@@ -20,8 +20,13 @@ local type NoteEditor = contracts.NoteEditor
 local type NoteLayer = contracts.NoteLayer
 local type Location = contracts.Location
 
+local record Commands
+  exec: function(line: string)
+end
+
 local record Paw is partial.Paw
   clip: function(id: integer): objects.Clip
+  commands: Commands
   ui: UiModule
   keymap: KeymapModule
   layout: LayoutModule
@@ -45,8 +50,11 @@ end
 --- diagnostics, the quickfix list, locators, completion) read the subject
 --- of the focused editor here (`current`, `view`), not one view. Only the
 --- placement `view` opens now: an open of a tool or program editor gives
---- a message. paw/init.lua puts `lanes` (paw/editor/lanes.tl, a higher
---- layer) on this module.
+--- a message. Two windows can show one clip, in one editor or in two:
+--- the cursor of the window with the keys moves the cursor of the others
+--- after each key (`follow`, `paw.opt.editor_follow`), and `switch` puts
+--- another editor of the clip in a window. paw/init.lua puts `lanes`
+--- (paw/editor/lanes.tl, a higher layer) on this module.
 --- The payload of `editor.opened`: the editor and the clip it opened.
 local record Opened
   editor: string
@@ -69,6 +77,7 @@ end
 M.opened = events.event("editor.opened")
 
 options.define("editors", {} as {string: string}, {type = "table"})
+options.define("editor_follow", true)
 
 M.editors = registry.new(
   "editors",
@@ -339,6 +348,13 @@ function M.define(name: string, spec: EditorSpec): Editor
     returns = spec.returns,
   }
   M.editors:put(name, entry)
+  if entry.placement == "view" then
+    paw.keymap.set(
+      "<localleader>v",
+      function() paw.commands.exec("editor") end,
+      {view = entry.view, desc = "Show the clip in another editor of its kind, in this window"}
+    )
+  end
   if entry.placement == "view" and edits(entry, "midi") and not paw.ui.locators[entry.view] then
     paw.ui.locator(entry.view, note_locator(entry.view))
   end
@@ -517,6 +533,108 @@ function M.open(clip: objects.Clip, name?: string): boolean, string
   else
     v:edit(clip)
   end
+  return true
+end
+
+--- The note editor that the window `win` shows, with the window's own
+--- state, and its entry. Nil for a window of another view.
+local function editor_in(win: LayoutModule.Node): NoteEditor, Editor
+  local e = win and editor_of_view(win.view)
+  if not (e and e.placement == "view") then
+    return nil
+  end
+  return (paw.ui.instance_of(win as contracts.Window) or paw.ui.views:get(e.view)) as NoteEditor, e
+end
+
+--- Put the cursor of `v` at `tick` and `pitch`: with its own
+--- `take_cursor` when it has one.
+local function move_to(v: NoteEditor, tick: integer, pitch: integer)
+  if v.take_cursor then
+    v:take_cursor(tick, pitch)
+  else
+    v.tick, v.pitch = tick, pitch
+  end
+end
+
+--- The cursor of an editor window when `follow` ran last: the clip,
+--- the tick and the pitch.
+local record Seen
+  clip: integer
+  tick: integer
+  pitch: integer
+end
+
+--- For each window, the cursor that it had after the last `follow`. A
+--- window whose cursor did not change since then moves no other window,
+--- so a key that does not move the cursor costs no work of the editors.
+local seen: {LayoutModule.Node: Seen} = setmetatable({}, {__mode = "k"})
+
+local function same(a: Seen, v: NoteEditor): boolean
+  return a ~= nil and a.clip == v.clip_id and a.tick == v.tick and a.pitch == v.pitch
+end
+
+local function remember(win: LayoutModule.Node, v: NoteEditor)
+  seen[win] = {clip = v.clip_id, tick = v.tick, pitch = v.pitch}
+end
+
+--- After a key: while `paw.opt.editor_follow` is on, each other window of
+--- an editor that shows the clip of the window with the keys takes its
+--- cursor, its tick of the song and its pitch. Nothing moves when the
+--- cursor of the window with the keys is where it was after the last call.
+function M.follow()
+  if not options.opt.editor_follow then
+    return
+  end
+  local cur = paw.layout.current()
+  local from = editor_in(cur)
+  local clip = from and from.clip_id
+  if not clip or same(seen[cur], from) then
+    return
+  end
+  remember(cur, from)
+  local tick, pitch = from.tick, from.pitch
+  for _, win in ipairs(paw.layout.windows()) do
+    local other = win ~= cur and editor_in(win)
+    if other and other.clip_id == clip and (other.tick ~= tick or other.pitch ~= pitch) then
+      move_to(other, tick, pitch)
+      remember(win, other)
+      api.ui_redraw()
+    end
+  end
+end
+
+--- Show the clip of the window with the keys in the editor `name`, in
+--- the same window, with the same cursor. `Ctrl-^` shows the editor
+--- before again. Gives false and the reason when it cannot: no editor in
+--- the window, no clip, or an editor that does not edit the clip.
+function M.switch(name: string): boolean, string
+  local cur = paw.layout.current()
+  local from, was = editor_in(cur)
+  local clip = from and from:clip()
+  if not clip then
+    return false, "no clip in this window to show in another editor"
+  end
+  local e = M.editors:get(name)
+  if not e then
+    return false, "no editor " .. name
+  end
+  if not edits(e, clip.kind as string) then
+    return false, string.format("%s does not edit %s clips", e.title, clip.kind as string)
+  end
+  local cannot = CANNOT[e.placement as string]
+  if cannot then
+    return false, e.title .. ": " .. cannot
+  end
+  if e.name == was.name then
+    return true
+  end
+  local tick, pitch = from.tick, from.pitch
+  paw.layout.show_in(cur, e.view, nil, tostring(clip.id))
+  local to = editor_in(cur)
+  if not (to and to.clip_id == clip.id) then
+    return false, e.title .. " does not open " .. clip.name
+  end
+  move_to(to, tick, pitch)
   return true
 end
 

@@ -327,31 +327,45 @@ function view:render(buf, ctx)
     end
   end
 
-  -- How hard each hit of the cursor's row is, as bars two rows tall.
   if lane > 0 then
-    local ly = h - lane
-    buf:fill(0, ly, w, lane, " ", "Ruler")
-    buf:text(1, ly, "velocity", "Faint")
-    if piece then buf:text(1, ly + 1, util.fit(piece.name, namew - 2), hue.fg) end
-    buf:hit(
-      namew,
-      ly,
-      math.min(cells, total - self.scroll) * CW,
-      lane,
-      { kind = "velocity", hint = "click or drag: how hard the row's hits are" }
-    )
-    for i = 0, cells - 1 do
-      local cell = self.scroll + i
-      if cell >= total then break end
-      local hit = piece and hits[piece.note] and hits[piece.note][cell]
-      local v = hit and hit.velocity
-      if v and drag and drag.values and drag.values[cell] then v = drag.values[cell] end
-      if v then
-        -- Sixteen eighths over the two rows.
-        local eighths = math.max(1, math.floor(v / 127 * 16 + 0.5))
-        local cx = namew + i * CW + 1
-        if eighths > 8 then buf:text(cx, ly, string.rep(g.eighths[eighths - 8], CW - 1), hue.fg) end
-        buf:text(cx, ly + 1, string.rep(g.eighths[math.min(8, eighths)], CW - 1), hue.fg)
+    local first = math.min(self.scroll, total)
+    local last = math.min(total, self.scroll + cells)
+    local under_place
+    for place, n in ipairs(clip:notes()) do
+      if piece and n.pitch == piece.note and grid:at(n.start) == cur then under_place = place end
+    end
+    local portion =
+      { id = clip.id, clip = clip, offset = 0, start = c.start, length = c.length, part = c.part, name = c.name }
+    paw.editor.lanes.paint(buf, {
+      placed = { { index = 1, lane = { kind = "velocity" }, top = 0, rows = lane } },
+      top = h - lane,
+      names = namew + 1,
+      focus = 0,
+      focused = false,
+      shared = {
+        clip = clip,
+        info = c,
+        portions = { portion },
+        x = function(beat) return (grid:at(beat) - self.scroll) * CW end,
+        from = grid:beat(grid:start(first)),
+        to = grid:beat(grid:start(last)),
+        width = (last - first) * CW,
+        cursor = self:beat(),
+        under_place = under_place,
+        under_portion = under_place and portion or nil,
+        hue = hue,
+        lines = {},
+        pitch = piece and piece.note or -1,
+      },
+    })
+    if drag and drag.values then
+      local strip = buf:sub(namew + 1, h - lane, w, lane)
+      for cell, v in pairs(drag.values) do
+        local i = cell - self.scroll
+        if i >= 0 and i < cells then
+          strip:fill(i * CW, 0, 1, lane, " ", "VelocityLane")
+          paw.editor.velocity.bar(strip, i * CW, lane, v / 127 * lane * 8, "Bright")
+        end
       end
     end
   end
@@ -626,7 +640,7 @@ view.gestures = {
     end)
     api.ui_redraw()
   end,
-  velocity = function(self, e)
+  lane = function(self, e)
     if e.kind ~= "down" or e.button ~= "left" then return false end
     local cell = cell_at(self, e.x)
     if not cell then return end

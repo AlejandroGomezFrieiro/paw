@@ -464,7 +464,7 @@ paw.editor.define("notelist", {
 
 An unknown field, a field of the wrong type and a field of another placement are errors, and the message names the field. An editor with the name of another one takes its place until its extension unloads. paw does not open an editor of placement tool or program yet, and `:editor` says so.
 
-A view of a note editor gives the fields and the functions of the `paw.contracts.NoteEditor` interface: `clip_id`, `pitch`, `tick`, `clip()`, `beat()`, `set(pitch, beat)` and `edit(clip)`, and `portions()` when it edits several clips at a time. With them, the Ex ranges, the diagnostics, the quickfix list, snippets, completion and the language servers work in the editor, and paw adds its locator. A key that the editor wants, such as `]d`, it maps in its view.
+A view of a note editor gives the fields and the functions of the `paw.contracts.NoteEditor` interface: `clip_id`, `pitch`, `tick`, `clip()`, `beat()`, `set(pitch, beat)` and `edit(clip)`, and `portions()` when it edits several clips at a time. `take_cursor(tick, pitch)` is optional: it puts the cursor where another window of the clip has it, and without it paw sets `tick` and `pitch`. `open_target(target)` opens a clip by its name or number, which `\v` uses. With them, the Ex ranges, the diagnostics, the quickfix list, snippets, completion and the language servers work in the editor, and paw adds its locator. A key that the editor wants, such as `]d`, it maps in its view.
 
 | Function | Gives |
 | --- | --- |
@@ -477,8 +477,21 @@ A view of a note editor gives the fields and the functions of the `paw.contracts
 | `paw.editor.focused()` | the view of the note editor with the keyboard, or nil |
 | `paw.editor.view(kind)` | the view of the note editor with the keyboard, else of the default editor |
 | `paw.editor.layer(name, order, paint)` | adds a layer to each note editor (see below) |
+| `paw.editor.switch(name)` | shows the clip of the window with the keyboard in the editor `name`, in the same window and with the same cursor. It gives false and the reason when it cannot |
+| `paw.editor.follow()` | moves the cursor of each other window of the clip of the window with the keyboard to its cursor, while `paw.opt.editor_follow` is on. paw calls it after each key |
 
 `paw.editor.opened` is the event `editor.opened`, which an editor sends when it opens a clip.
+
+Each editor of placement view gets `\v`, which opens the picker of `:editor`. From a window of an editor, the chosen editor takes the window.
+
+A note editor can reuse the parts of the piano roll, each a module:
+
+| Module | What it gives |
+| --- | --- |
+| `paw.editor.lanes` | the lanes under the notes: the kinds of lane, the set of lanes of a window, and `paint(buf, frame)`, which draws the lanes of a window |
+| `paw.editor.velocity` | the velocity lane, which the piano roll and the drum grid show |
+| `paw.editor.noteline` | the note line: the fields of the note at the cursor, and the field that has the cursor |
+| `paw.editor.takes` | the takes and the comp of a clip, and the takes lane |
 
 ## Layers of the piano roll
 
