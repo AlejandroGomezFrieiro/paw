@@ -787,6 +787,14 @@ local record types
     "st"
   end
 
+  --- What a wire carries.
+  enum WireKind
+    "audio"
+    "notes"
+    "control"
+    "key"
+  end
+
   --- What `paw.api.chain_apply` did.
   record ChainApplied
     --- True when the chain changed.
@@ -1215,7 +1223,8 @@ local record types
     --- The level of a send node in dB.
     level: number
     mute: boolean
-    --- The name of the node: the name of its part for the head.
+    --- The name of the node: the name of its part for the head, and the
+    --- word of the text for a send node with no name (`s1`).
     name: string
     pan: number
     --- The values that a producer node reads.
@@ -1713,6 +1722,34 @@ local record types
     tempo: number
   end
 
+  --- The project graph, as `paw.api.graph_project()` gives it.
+  record ProjectGraph
+    --- Each node of each part graph, in the order of `parts`.
+    nodes: {GraphNode}
+    --- The nodes that have a slot, each after the nodes that feed it.
+    order: {integer}
+    --- The parts in the order of the screen, the master of the song last.
+    parts: {integer}
+    --- Changes only when a node or a wire comes or goes, or the order of
+    --- the parts changes: a view keeps its layout while it is the same.
+    revision: integer
+    wires: {ProjectWire}
+  end
+
+  --- A wire of the project graph.
+  record ProjectWire
+    --- The default output of a head or a lane, which no part keeps.
+    default: boolean
+    from: WireEnd
+    --- The part whose file keeps the wire; nil for a default.
+    kept_in: integer
+    kind: WireKind
+    --- A store wire: the lane at its `to` end keeps the result of the
+    --- producer at its `from` end.
+    store: boolean
+    to: WireEnd
+  end
+
   --- A named time of a timeline.
   record Region
     --- Where it starts, in beats of its timeline.
@@ -1902,14 +1939,19 @@ local record types
   end
 
   --- One end of a wire: `{ node = id }`, `{ node = id, port = "pre" }`,
-  --- `{ lane = id }` or `{ node = id, param = "gain" }`.
+  --- `{ lane = id }`, `{ node = id, param = "gain" }` or `{ device = id,
+  --- port = "key" }`.
   record WireEnd
+    --- A device of the inserts of a strip: `{ device = id, port = "key" }`
+    --- is its key input, and `{ device = id, port = "out2" }` its second
+    --- output pair.
+    device: integer
     lane: integer
     node: integer
     --- A parameter of the node: `gain`.
     param: string
-    --- A port of the node: `notes`, `pre`, `midi` or `key`; nil for its
-    --- main port.
+    --- A port of the node or the device: `notes`, `pre`, `midi`, `key` or
+    --- `out2`; nil for its main port.
     port: string
   end
 

@@ -5,7 +5,6 @@
 //! parts. The changes are made on a copy of the project first, so a route
 //! that paw refuses changes nothing.
 
-use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use super::Document;
@@ -117,31 +116,10 @@ fn switch(on: bool) -> &'static str {
 /// The error of a route from `from` into `to` that makes a loop, with the
 /// parts of the loop.
 fn check_loop(p: &Project, from: Id, to: Id, line: u32) -> Result<(), LineError> {
-    if !p.would_cycle(from, to) {
-        return Ok(());
+    match p.loop_refusal(from, to) {
+        Some(message) => Err(LineError { line, message }),
+        None => Ok(()),
     }
-    let feeds = p.feeds();
-    let mut path = vec![from];
-    let mut seen = BTreeSet::new();
-    let found = find_path(&feeds, to, from, &mut path, &mut seen);
-    let names: Vec<String> = if found { path.iter().map(|id| name(p, *id)).collect() } else { vec![name(p, from), name(p, to), name(p, from)] };
-    Err(LineError { line, message: format!("the wire makes a loop {}", names.join(", ")) })
-}
-
-fn find_path(feeds: &HashMap<Id, Vec<Id>>, at: Id, goal: Id, path: &mut Vec<Id>, seen: &mut BTreeSet<Id>) -> bool {
-    path.push(at);
-    if at == goal {
-        return true;
-    }
-    if seen.insert(at) {
-        for next in feeds.get(&at).into_iter().flatten() {
-            if find_path(feeds, *next, goal, path, seen) {
-                return true;
-            }
-        }
-    }
-    path.pop();
-    false
 }
 
 /// Make the changes of `routing` to `p`, and give them in words.

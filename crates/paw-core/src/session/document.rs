@@ -54,6 +54,7 @@ pub(crate) use producers::Detached;
 mod takes;
 mod tempo;
 mod parts;
+mod project_graph;
 mod producers;
 mod routing;
 mod undo_tree;
@@ -61,7 +62,8 @@ pub(super) mod values;
 pub(super) use automation::{Limits, check_lane_state};
 pub(crate) use automation::{LanePatch, LaneView};
 pub(crate) use clip_lanes::ClipLanePatch;
-pub(crate) use devices::DevicePatch;
+pub(crate) use devices::{DeviceFields, DevicePatch};
+pub(crate) use project_graph::ProjectGraphView;
 pub(super) use clips::{check_clip_part, check_pitch, check_ratio, check_tempo, check_warp};
 pub(crate) use clips::{ClipChange, ClipKind, ClipOpts, ClipPatch, CustomSet};
 pub(crate) use graph::{NodePatch, NodeView, WireEnd};
@@ -102,6 +104,9 @@ pub(crate) struct Document {
     /// Change notifications waiting to be delivered to Lua.
     pub events: Vec<ModelEvent>,
     pub warnings: Vec<String>,
+    /// The project graph of the last `graph_project`: the next one
+    /// composes only the parts that changed (`project_graph.rs`).
+    composed: project_graph::Composed,
 }
 
 #[cfg(test)]
@@ -130,6 +135,7 @@ impl Document {
             split_kinds: crate::model::chain::SplitKinds::builtin(),
             events: Vec::new(),
             warnings: Vec::new(),
+            composed: project_graph::Composed::default(),
         }
     }
 }

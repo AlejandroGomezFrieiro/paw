@@ -1,7 +1,8 @@
 --- The mixer: a column for each head of the parts in the scope (strips and
 --- buses), a part of its own for the VCAs after a rule, and the master
---- after a heavier rule. The columns are the rows of the arrange view
---- (`paw.groups.rows`): a folded group shows only its bus, and a bracket
+--- after a heavier rule. The columns are the heads of the mix filter of
+--- the project graph (`paw.graph.project`), in the rows of the arrange
+--- view (`paw.groups.rows`): a folded group shows only its bus, and a bracket
 --- over the columns names each group. The title counts the strips, the
 --- buses and the VCAs, and `›` says that more columns are to the right.
 --- paw/views/mixer_strip.tl draws each column.
@@ -169,9 +170,28 @@ local function scale(body: Buf, block: Placed)
   end
 end
 
+--- The parts that have a column: each row of the arrange view whose part
+--- has a head in the mix filter of the project graph, and each folder.
+local function column_parts(): {integer}
+  local mix = graph.project({filter = "mix"})
+  local heads: {integer: boolean} = {}
+  for _, node in ipairs(mix.nodes) do
+    if node.role then
+      heads[node.part] = true
+    end
+  end
+  local out: {integer} = {}
+  for _, id in ipairs(paw.groups.rows()) do
+    if heads[id] or not graph.head(id) then
+      out[#out + 1] = id
+    end
+  end
+  return out
+end
+
 function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   local g = paw.draw.g
-  local list = paw.groups.rows()
+  local list = column_parts()
   local row, row_part: Row, integer
   if view.current then
     row, row_part = view.current()

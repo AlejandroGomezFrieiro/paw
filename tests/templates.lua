@@ -128,6 +128,21 @@ test("templates: a rack is the devices of a part as a chain, added after the dev
   eq(message(), "the part has no devices to save", "a rack of nothing")
 end)
 
+test("templates: the message of a rack with a split counts its devices, not its lines", function()
+  fresh()
+  user_folder()
+  local a = paw.add_part({ name = "Wide" })
+  local ids = { a:add_device("eq").id, a:add_device("compressor").id }
+  local handle = paw.chain.of({ part = a.id })
+  paw.chain.wrap(handle, ids, "layer")
+  paw.templates.save("rack", "Layered", { at = { part = a.id } })
+  local b = paw.add_part({ name = "Other" })
+  paw.cursor.set_part(b)
+  paw.ui.focus("arrange")
+  T.keys(":template.insert kind=rack Layered<CR>")
+  eq(message(), "2 devices added to “Other”", "the message")
+end)
+
 test("templates: paw's racks are in the bundled layer, and each one can be added", function()
   fresh()
   local racks = paw.templates.list("rack")
@@ -242,7 +257,11 @@ test("templates: a kind defined in Lua saves and makes its own data, and a kind 
   for _, k in ipairs(paw.kinds.list("template")) do
     kinds[#kinds + 1] = k.name .. ":" .. k.ending
   end
-  eq(table.concat(kinds, " "), "export:json part:json rack:chain test.tempo:json", "the kernel lists the kinds")
+  eq(
+    table.concat(kinds, " "),
+    "export:json lane:json part:json project:json rack:chain test.tempo:json",
+    "the kernel lists the kinds"
+  )
   paw.templates.save("test.tempo", "Slow")
   eq(paw.json.decode(T.read_file(dir .. "/test.tempo/Slow.json")).version, 1, "paw's form, with its version")
   eq(paw.templates.insert(paw.templates.find("test.tempo", "Slow")).message, "tempo 120", "made again")

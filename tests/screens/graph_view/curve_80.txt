@@ -1,0 +1,24 @@
+▌ Graph  Bass  strip #137, 3 lanes, 2 inserts, 1 send          Bass gain 0.0 dB
+ Bass › strip #137  ↯ key from @Kick  ◆ Rhythm  → @Master
+in                                                              out
+♩ Notes        ──┐
+                 └───▶ ▌Bass         strip #137   ──┬─────────▶ @Master
+@Kick          ┄┄┐       Synth              #138    │
+                 ├┄┄┄▷   Compressor ↯       #139    │
+◆ Rhythm       ┄┄┆┄┬┄▷   fader 0.0 dB    pan C      │
+                 ┆ ┆                                └─◇-9.0───▶ @Reverb
+⌇ Volume       ┄┄┆┄┘
+                 ┆
+⌇ Compressor › ┄┄┘
+
+
+
+
+
+
+
+
+
+
+ NORMAL·graph  ■ 1.1.00 │ 120 bpm 4/4                                ● untitled
+ Tab next panel · Space f: commands · ? keys                   :help graph-view

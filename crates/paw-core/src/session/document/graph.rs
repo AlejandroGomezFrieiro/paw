@@ -60,7 +60,8 @@ pub(crate) struct NodeView {
     id: Id,
     /// The part that owns the node.
     part: Id,
-    /// The name of the node: the name of its part for the head.
+    /// The name of the node: the name of its part for the head, and the
+    /// word of the text for a send node with no name (`s1`).
     name: String,
     /// `strip`, `bus`, `master` or `vca` for a head.
     role: Option<Role>,
@@ -85,9 +86,13 @@ pub(crate) struct NodeView {
 }
 
 impl NodeView {
-    fn of(part: &Part, id: NodeId) -> Option<Self> {
+    pub(super) fn of(part: &Part, id: NodeId) -> Option<Self> {
         let node = part.graph.nodes.get(&id)?;
-        let name = if part.graph.head == Some(id) { part.name.clone() } else { node.name.clone() };
+        let name = match (&node.body, crate::model::graph::made_of(id)) {
+            _ if part.graph.head == Some(id) => part.name.clone(),
+            (Body::Send(_), Some(made)) if node.name.is_empty() => crate::model::graph::made_word(made),
+            _ => node.name.clone(),
+        };
         let (gain, pan, solo) = match &node.body {
             Body::Strip(s) | Body::Bus(s) | Body::Master(s) => (Some(s.gain_db), Some(s.pan), Some(s.solo)),
             Body::Vca(vca) => (Some(vca.gain_db), None, Some(vca.solo)),
@@ -142,22 +147,28 @@ fn producer_wires(part: &Part) -> Vec<WireView> {
 }
 
 /// One end of a wire: `{ node = id }`, `{ node = id, port = "pre" }`,
-/// `{ lane = id }` or `{ node = id, param = "gain" }`.
+/// `{ lane = id }`, `{ node = id, param = "gain" }` or `{ device = id,
+/// port = "key" }`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 #[schemars(rename = "WireEnd")]
 pub(crate) struct WireEnd {
     #[serde(skip_serializing_if = "Option::is_none")]
-    node: Option<Id>,
+    pub(super) node: Option<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    lane: Option<Id>,
+    pub(super) lane: Option<Id>,
+    /// A device of the inserts of a strip: `{ device = id, port = "key" }`
+    /// is its key input, and `{ device = id, port = "out2" }` its second
+    /// output pair.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) device: Option<Id>,
     /// A parameter of the node: `gain`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    param: Option<String>,
-    /// A port of the node: `notes`, `pre`, `midi` or `key`; nil for its
-    /// main port.
+    pub(super) param: Option<String>,
+    /// A port of the node or the device: `notes`, `pre`, `midi`, `key` or
+    /// `out2`; nil for its main port.
     #[serde(skip_serializing_if = "Option::is_none")]
-    port: Option<String>,
+    pub(super) port: Option<String>,
 }
 
 impl WireEnd {
@@ -303,6 +314,29 @@ fn wire_name(p: &Project, from: NodeId, to: NodeId) -> String {
     format!("{} -> {}.gain", head_name(p, from), head_name(p, to))
 }
 
+/// The ends of a side-chain: the part of the head `from`, the device whose
+/// key input `to` is, and whether the device takes the sound of `from`
+/// before its fader (`port = "pre"`). `None` when `to` is not a device.
+fn key_wire_ends(p: &Project, from: &WireEnd, to: &WireEnd) -> Result<Option<(Id, Id, bool)>> {
+    let Some(device) = to.device else { return Ok(None) };
+    if to.port.as_deref() != Some("key") || to.node.is_some() || to.lane.is_some() || to.param.is_some() {
+        bail!("a wire into a device ends at its key input: {{ device = id, port = \"key\" }}");
+    }
+    let (Some(node), None, None, None) = (from.node, from.lane, &from.param, from.device) else {
+        bail!("a side-chain comes from the head of a part: {{ node = id }}");
+    };
+    let pre = match from.port.as_deref() {
+        None => false,
+        Some("pre") => true,
+        Some(port) => bail!("a side-chain takes the sound after the fader or before it (`pre`), not `{port}`"),
+    };
+    let source = head_owner(p, node).with_context(|| format!("{} is not the head of a part: a device listens to a part", node_name(p, NodeId::new(node))))?;
+    if p.device(device).is_none() {
+        bail!("no device {device}");
+    }
+    Ok(Some((source, device, pre)))
+}
+
 /// The heads of a control wire from a VCA: `from` must be a node, and `to`
 /// the gain of a node.
 fn vca_wire_ends(from: &WireEnd, to: &WireEnd) -> Result<(NodeId, NodeId)> {
@@ -412,6 +446,9 @@ impl Document {
     /// - the wire from a send node into a head, in place of the head that
     ///   the send fed.
     pub(crate) fn wire_add(&mut self, from: &WireEnd, to: &WireEnd) -> Result<bool> {
+        if let Some((source, device, pre)) = key_wire_ends(&self.project, from, to)? {
+            return self.device_key_set(device, Some((source, pre)));
+        }
         match Audio::of(&self.project, from, to)? {
             Some(Audio::Output { from, to }) => {
                 if self.project.output_or_root(from) == to {
@@ -456,6 +493,12 @@ impl Document {
     /// into its default output again (its group, else the master), which
     /// is no wire. A send whose wire goes goes with its send node.
     pub(crate) fn wire_remove(&mut self, from: &WireEnd, to: &WireEnd) -> Result<bool> {
+        if let Some((source, device, _)) = key_wire_ends(&self.project, from, to)? {
+            if self.project.device(device).is_none_or(|d| d.sidechain != Some(source)) {
+                return Ok(false);
+            }
+            return self.device_key_set(device, None);
+        }
         match Audio::of(&self.project, from, to) {
             Ok(Some(Audio::Output { from, to })) => {
                 let p = &self.project;

@@ -1,0 +1,18 @@
+{1:▌}{2: }{1:Devices}{2:  Bass                                         3 dev · 1 cont · 0.0 ms }
+ {3:Bass                                                                          }
+ {4:in ━▶ }{5:Synth     ▁}{4: ━▶ }{6:▣ Gl… ≡ 2 ▁}{4: ━▶ }{3:out}
+       {7:wave saw}{8:   }    {4:2 devices}
+
+
+
+
+--
+0: fg=#c9ced8 bg=#101216
+1: fg=#101216 bg=#f5a95c bold
+2: fg=#101216 bg=#f5a95c
+3: fg=#8a91a3 bg=#101216
+4: fg=#565d6d bg=#101216
+5: fg=#eef1f6 bg=#262c38 bold
+6: fg=#eef1f6 bg=#101216 bold
+7: fg=#565d6d bg=#262c38
+8: fg=#c9ced8 bg=#262c38
