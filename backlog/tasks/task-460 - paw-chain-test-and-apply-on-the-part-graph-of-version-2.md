@@ -1,10 +1,10 @@
 ---
 id: TASK-460
 title: paw chain test and apply on the part graph of version 2
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T23:18:00Z'
-updated_date: '2026-11-30T21:26:00Z'
+updated_date: '2026-11-30T22:42:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -51,4 +51,6 @@ After MX-5: paw chain test and apply read and write the part graph of version 2 
 2026-11-30: review: fix first (a throwing extension lint gives a traceback in check and test); version and split tests; doc sentence on open projects. The lock goes to TASK-519. Sent back.
 
 2026-11-30: review fixes done. Merges after PR8 and TASK-446.
+
+On main in merge 2545fe4293aa (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
