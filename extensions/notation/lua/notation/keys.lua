@@ -1406,13 +1406,9 @@ do
     api.ui_redraw()
   end, "The next letter a grace note (an acciaccatura; // an appoggiatura)")
   imap("<C-o>", function()
-    keymap.set_mode("n")
     -- A popover opened now is for entering (`notation.popover`).
     view.once_normal = true
-    keymap.after_next(function()
-      view.once_normal = nil
-      if paw.ui.focused == "notation" and keymap.mode == "n" then keymap.set_mode("i") end
-    end)
+    keymap.insert_once(function() view.once_normal = nil end)
   end, "One command of normal mode, then back to entering")
   map(
     "<C-r>",
