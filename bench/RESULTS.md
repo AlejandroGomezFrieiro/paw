@@ -9,6 +9,30 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-11-30: takes and comps in the piano roll
+
+`bench/roll.lua 10000 9`, run through `tests/tools/run.sh --clean
+--no-plugins -l bench/roll.lua 10000 9` (the dev build and the dev
+runtime of the branch of takes and comps in the roll). The clip of 10 000
+notes, with no moves, gets 4 takes: each take other than the one that
+plays keeps its 10 000 notes in the meta of the clip. Take 2 shows as
+ghosts. Load average 3 to 5.
+
+| Key | Budget ms | median ms | min | max |
+| --- | --- | --- | --- | --- |
+| `+` then `-` (one take, for comparison) | 60 | 14.7 | 13.5 | 27.1 |
+| 4 takes: `]t` then `[t` | 60 | 833.5 | 807.9 | 877.5 |
+| 4 takes: `\c` (the bar at the cursor) then `u` | 120 | 456.5 | 449.4 | 488.0 |
+
+Both are far over the budget. A split of one `]t` on the same clip, dev
+build: `paw.takes.step` 149 ms (it writes 30 000 notes into the meta), and
+each frame 110 to 160 ms. A frame reads the clip about four times
+(`clip:get()` in the roll, its lanes and its bends), and each read
+converts all the notes of the other takes in the meta to Lua, about 30 ms.
+The cost is in the place of the take data, not in the keys: the take data
+must leave the meta, or the meta must have a cache, before a clip of this
+size with takes is fast.
+
 ## 2026-11-30: the keys of a lane of one note in the piano roll
 
 `bench/roll.lua 10000 9`, run through `tests/tools/run.sh --clean
