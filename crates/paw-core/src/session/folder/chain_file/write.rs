@@ -111,6 +111,9 @@ impl Writer<'_> {
         {
             fields.push(field("automation", Value::Text(mode)));
         }
+        if !strip.channels.is_stereo() {
+            fields.push(field("channels", Value::Number(Number::plain(f64::from(strip.channels.get())))));
+        }
         if let Some(map) = &strip.attr_map
             && let Ok(json) = serde_json::to_value(map)
         {

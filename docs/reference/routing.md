@@ -131,6 +131,40 @@ playback on any number of threads.
   part `a` into part `b`, and `paw.api.node_set` sets the `level` and `pre`
   of a send node (see [the API](api.md)).
 
+## Channels and converters
+
+Each strip, bus and the master has a count of channels, from 1 to 64,
+and two is the default. The sound at its ports is of the type `audio`
+with that count as its property `channels`. An audio lane gives the
+channels of its own property, and two when it has none.
+
+| Way | Effect |
+| --- | --- |
+| `paw.api.node_set(head, { channels = 1 })` | Give a head one channel. |
+| `bus #12 channels=1` | The same in the text of the part graph, in `:graph` and in `devices.chain`. A line with no `channels` has two. |
+| `paw.api.lane_set(lane, "props", { channels = 1 })` | Give an audio lane one channel. |
+
+- When the two ends of a wire have different channels, paw puts a
+  converter on the wire. `mono` sums two channels to one, and `stereo`
+  makes two of one. `paw.graph.project()` names it in the `convert` field
+  of the wire. A part of one channel sums what plays into it to one
+  channel before its devices.
+- When no converter joins the two ends, paw refuses the wire and changes
+  nothing. The message names the property, for example
+  `Master needs audio with channels=6, and Lead gives channels=2, and paw has no converter`.
+  The keys of the graph view, `:graph.connect`, `paw.graph.connect`, the
+  text of the part graph and `:graph.import` give the same message.
+- The check covers each wire into a group, a bus, the master of the song
+  and the master of a subproject, the default output of a part too.
+- A change of the channels of a head, or of the properties of a lane, is
+  refused the same way when a wire of the part would have no converter.
+- The converters join one and two channels only. So the parts that play
+  into a master of two channels have one or two, and a node of more
+  channels plays in a subproject whose master has them. Give that master
+  its channels first, while the subproject has no part: a new part takes
+  the channels of the part that it plays into when no converter joins its
+  two channels to them.
+
 ## Side-chains
 
 A device can listen to a different part, for example a compressor on

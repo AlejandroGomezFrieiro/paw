@@ -100,6 +100,7 @@ M.kinds = registry.new(
             tier = spec.tier as string,
             version = spec.version,
             ports = spec.ports as {types.KindPort},
+            converts = spec.converts,
           },
         M.kinds:owner(name)
       )
@@ -128,6 +129,8 @@ local function check_ports(name: string, ports: {contracts.ProducerPort})
       refuse(name, field .. ".type", "is the kind of stream of the port, as midi or audio")
     elseif port.out ~= nil and type(port.out) ~= "boolean" then
       refuse(name, field .. ".out", "is true for an output")
+    elseif port.props ~= nil and type(port.props) ~= "table" then
+      refuse(name, field .. ".props", "is a table of the properties of the stream, as { channels = 1 }")
     end
   end
 end
@@ -157,6 +160,9 @@ local function check(name: string, spec: Kind)
   end
   if spec.controls ~= nil and type(spec.controls) ~= "table" then
     refuse(name, "controls", "is a table of the values that the producer reads on each note")
+  end
+  if spec.converts ~= nil and type(spec.converts) ~= "boolean" then
+    refuse(name, "converts", "is true for a converter")
   end
   if spec.head ~= nil and type(spec.head) ~= "string" then
     refuse(name, "head", "is the name of a lane head")

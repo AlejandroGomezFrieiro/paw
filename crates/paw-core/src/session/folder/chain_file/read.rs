@@ -161,6 +161,9 @@ impl Reader<'_> {
                 ("automation", Value::Text(mode), role) if role != Role::Vca => {
                     self.extra.insert("automation".into(), Json::String(mode.clone()));
                 }
+                ("channels", Value::Number(n), role) if role != Role::Vca && whole(n.value).is_some() => {
+                    self.extra.insert("channels".into(), Json::from(whole(n.value)));
+                }
                 ("chain.root", Value::Number(n), _) if whole(n.value).is_some() => root.id = whole(n.value).map(NodeId::new),
                 ("chain.branch", Value::Number(n), _) if whole(n.value).is_some() => root.branch = whole(n.value).map(NodeId::new),
                 (key, _, role) if key.ends_with(JSON) && role != Role::Vca => match field_json(field) {
