@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-23T19:52:00Z'
-updated_date: '2026-11-30T06:36:00Z'
+updated_date: '2026-11-30T06:37:00Z'
 labels:
   - agent:builder
   - ux
@@ -59,4 +59,6 @@ From TM1: the roll and the vocal editor cursors keep a tick and want (they still
 2026-11-30 fix round in: in the score of several clips h and l cross clip borders again (real-key test that fails with the old scope); tests for a meter change, swing and undo at an off-grid cursor; the drums README on gs with swing. Merged in the scratch tree; merge checks run.
 
 On main in merge 4fb7565b686 (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (4fb7565b686), merge checks passed. Criteria (from time-motions.md section 8): drums cells from the song's bars in a clip off a line; an off-grid hit shows a dot in its cell and its keys reach it; vocal editor h and l on the song's lines, w to the exact note, the offset in the status line; score h and l on the chosen value's lines from the song's bars, across clips in a multi-clip score. No pattern view exists. Known gap: the cursor does not follow a clip that moves. Follow-up TASK-466 (score marks, in the notation Rust port).
 <!-- SECTION:NOTES:END -->
