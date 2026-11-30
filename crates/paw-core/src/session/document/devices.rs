@@ -175,6 +175,27 @@ impl Document {
             Ok(true)
         })
     }
+
+    /// Make the further output pair `pair` of device `id` play into part
+    /// `to`, or into none, as one undo step. Gives whether the pair changed.
+    pub(crate) fn device_output_set(&mut self, id: Id, pair: u32, to: Option<Id>) -> Result<bool> {
+        let now = self.project.device(id).with_context(|| format!("no device {id}"))?;
+        if now.outputs.get(&pair).copied() == to {
+            return Ok(false);
+        }
+        self.edit(|p| {
+            let (part, _) = p.find_device(id).with_context(|| format!("no device {id}"))?;
+            if let Some(to) = to {
+                check_output(p, part, pair, to)?;
+            }
+            let outputs = &mut p.device_in(id)?.outputs;
+            match to {
+                Some(to) => outputs.insert(pair, to),
+                None => outputs.remove(&pair),
+            };
+            Ok(true)
+        })
+    }
 }
 
 /// The fields of a device that the text of a part graph gives besides

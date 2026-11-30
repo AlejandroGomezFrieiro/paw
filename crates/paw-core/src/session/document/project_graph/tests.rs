@@ -160,3 +160,37 @@ fn a_producer_reads_its_lane_and_its_store_wire_gives_the_derived_lane() {
     assert_eq!(stores.len(), 1, "one store wire");
     assert_eq!(stores[0]["to"]["lane"], json!(voicing), "it ends at the derived lane");
 }
+
+#[test]
+fn each_further_output_pair_of_a_device_is_a_port_that_a_wire_takes_to_a_bus() {
+    let Song { mut session, bass, reverb, drums, .. } = song();
+    let kit = session.device_add(bass, "drums", Default::default()).expect("a kit");
+    let port = |pair: u32| end(json!({ "device": kit, "port": format!("out{pair}") }));
+    for (pair, bus) in [(2, drums), (3, reverb)] {
+        assert!(session.doc.wire_add(&port(pair), &end(json!({ "node": bus }))).expect("a wire from a port"), "a new wire");
+        assert_eq!(session.doc.project.device(kit).and_then(|d| d.outputs.get(&pair).copied()), Some(bus), "pair {pair} plays into its bus");
+    }
+    let got = wires(&mut session);
+    for (pair, bus) in [(2, drums), (3, reverb)] {
+        let want = format!("device={kit},port=out{pair} -> node={bus} audio default=false kept_in={bass}");
+        assert!(got.contains(&want), "the wire {want} in\n{}", got.join("\n"));
+    }
+    assert!(!session.doc.wire_add(&port(2), &end(json!({ "node": drums }))).expect("the same wire"), "no change");
+    assert!(session.doc.wire_remove(&port(2), &end(json!({ "node": drums }))).expect("a removal"), "the wire went");
+    let outputs = session.doc.project.device(kit).map(|d| d.outputs.clone()).unwrap_or_default();
+    assert_eq!(outputs.into_iter().collect::<Vec<_>>(), [(3, reverb)], "only the second port is wired now");
+    assert!(!session.doc.wire_remove(&port(2), &end(json!({ "node": drums }))).expect("no wire"), "nothing to remove");
+}
+
+#[test]
+fn a_wire_from_a_port_that_would_make_a_loop_or_play_into_its_own_part_is_refused() {
+    let Song { mut session, bass, reverb, .. } = song();
+    let kit = session.device_add(reverb, "drums", Default::default()).expect("a kit");
+    let port = end(json!({ "device": kit, "port": "out2" }));
+    let Err(own) = session.doc.wire_add(&port, &end(json!({ "node": reverb }))) else { panic!("a pair played into its own part") };
+    assert!(format!("{own:#}").contains("own part"), "{own:#}");
+    let Err(looped) = session.doc.wire_add(&port, &end(json!({ "node": bass }))) else { panic!("a loop was added") };
+    assert!(format!("{looped:#}").contains("loop"), "{looped:#}");
+    let Err(bad) = session.doc.wire_add(&end(json!({ "device": kit, "port": "main" })), &end(json!({ "node": bass }))) else { panic!("a bad port") };
+    assert!(format!("{bad:#}").contains("further output pairs"), "{bad:#}");
+}
