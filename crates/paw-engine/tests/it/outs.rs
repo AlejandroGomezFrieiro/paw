@@ -1,6 +1,5 @@
 //! The further output pairs of a device play into the parts that the
 //! schedule gives them, each on its own pair and no other.
-#![cfg_attr(test, expect(clippy::float_cmp, reason = "constant blocks that no arithmetic changed"))]
 
 use paw_engine::{
     Delay, Device, DeviceSlot, Engine, GraphPlan, Io, Msg, OutRt, PartRt, PartSlot, ProcessCtx, SchedEntry, Schedule,
