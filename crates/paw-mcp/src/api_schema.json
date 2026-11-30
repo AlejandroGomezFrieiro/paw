@@ -927,6 +927,10 @@
         "$ref": "#/$defs/TakeId",
         "description": "The take that plays: one of `takes`."
       },
+      "arm": {
+        "$ref": "#/$defs/LaneArm",
+        "description": "How the lane records (`model/arm.rs`). It stays at rest on a lane\nwhose kind does not record."
+      },
       "id": {
         "$ref": "#/$defs/LaneId"
       },
@@ -944,6 +948,10 @@
       "modifiers": {
         "$ref": "#/$defs/Stack",
         "description": "The modifiers of the lane, after the stack of each clip. Kept, not\nplayed yet."
+      },
+      "mute": {
+        "description": "A muted lane plays nothing.",
+        "type": "boolean"
       },
       "name": {
         "type": "string"
@@ -963,6 +971,31 @@
       "takes",
       "active"
     ],
+    "type": "object"
+  },
+  "ClipLaneChanges": {
+    "additionalProperties": false,
+    "description": "What `paw.api.lane_set` changes in a clip lane.",
+    "properties": {
+      "arm": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/LaneArmChanges"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "How the lane records: the fields that are given change."
+      },
+      "mute": {
+        "description": "A muted lane plays nothing.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      }
+    },
     "type": "object"
   },
   "ClipTakes": {
@@ -1536,6 +1569,34 @@
     ],
     "type": "object"
   },
+  "HeardLanes": {
+    "description": "The clip lanes whose inputs the strip of a part plays.",
+    "properties": {
+      "audio": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/LaneId"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The audio lane whose input the strip hears."
+      },
+      "midi": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/LaneId"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The MIDI lane whose input the strip plays and records."
+      }
+    },
+    "type": "object"
+  },
   "KeyChange": {
     "additionalProperties": false,
     "description": "The key of a timeline from `beat` on, to the next key change.",
@@ -1566,7 +1627,7 @@
         ]
       },
       "family": {
-        "description": "The family: `stream`, `clip`, `part`, `meta`, `modifier` or\n`template`.",
+        "description": "The family: `stream`, `clip`, `part`, `meta`, `modifier`,\n`producer` or `template`.",
         "type": "string"
       },
       "gives": {
@@ -1600,11 +1661,22 @@
           "null"
         ]
       },
+      "tier": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ProducerTier"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "When the producers of a producer kind run."
+      },
       "title": {
         "type": "string"
       },
       "version": {
-        "description": "The version of the data of a `meta` key, of a modifier kind or of a\ntemplate kind.",
+        "description": "The version of the data of a `meta` key, of a modifier kind or of a\ntemplate kind, or of what a producer makes.",
         "format": "uint32",
         "minimum": 0,
         "type": [
@@ -1706,6 +1778,51 @@
       "max",
       "target"
     ],
+    "type": "object"
+  },
+  "LaneArm": {
+    "description": "How a lane records: whether it is armed, whether its input is heard\nwhen it is not armed, and its input.",
+    "properties": {
+      "armed": {
+        "description": "The lane records when the song records, and its input is heard.",
+        "type": "boolean"
+      },
+      "input": {
+        "description": "The input of the lane: audio channels for an audio lane (`\"1\"`,\n`\"1/2\"`), or a MIDI port and channel for a MIDI lane. With none, an\naudio lane hears nothing and a MIDI lane hears every port and channel.",
+        "x-teal": "string | MidiInput"
+      },
+      "monitor": {
+        "description": "The input is heard also when the lane is not armed.",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  },
+  "LaneArmChanges": {
+    "additionalProperties": false,
+    "description": "What `arm` of `paw.api.lane_set` changes: each field that is given.",
+    "properties": {
+      "armed": {
+        "default": null,
+        "description": "The lane records when the song records.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "input": {
+        "description": "For an audio lane, channels such as \"1\" or \"1/2\", or \"none\". For a\nMIDI lane, a port's name, a table of `port` and `channel`, or \"all\".",
+        "x-teal": "string | integer | MidiInput"
+      },
+      "monitor": {
+        "default": null,
+        "description": "The input is heard also when the lane is not armed.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      }
+    },
     "type": "object"
   },
   "LaneChanges": {
@@ -2471,6 +2588,10 @@
         "$ref": "#/$defs/PartGraph",
         "description": "The nodes of the mix that the part owns, and the wires that end\nin it."
       },
+      "heard": {
+        "$ref": "#/$defs/HeardLanes",
+        "description": "The clip lanes whose inputs the strip of the part plays: one\naudio lane and one MIDI lane at most."
+      },
       "height": {
         "format": "double",
         "type": [
@@ -2636,6 +2757,7 @@
       "meta",
       "master",
       "monitor",
+      "heard",
       "automation",
       "graph",
       "listens",
@@ -2833,6 +2955,15 @@
       "wires"
     ],
     "type": "object"
+  },
+  "ProducerTier": {
+    "description": "When a producer runs: in the engine (`live`), on the kernel thread in\nthe work steps of a turn (`kernel`), or as a bake job (`bake`).",
+    "enum": [
+      "live",
+      "kernel",
+      "bake"
+    ],
+    "type": "string"
   },
   "Project": {
     "description": "`paw.api.project_get()`.",
@@ -3212,23 +3343,16 @@
       "name": {
         "type": "string"
       },
-      "recipe": {
+      "provenance": {
         "anyOf": [
           {
-            "$ref": "#/$defs/TakeRecipe"
+            "$ref": "#/$defs/TakeProvenance"
           },
           {
             "type": "null"
           }
-        ]
-      },
-      "seed": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": [
-          "integer",
-          "null"
-        ]
+        ],
+        "description": "How a producer made the take: a derived take."
       }
     },
     "required": [
@@ -3242,22 +3366,14 @@
       "name": {
         "type": "string"
       },
-      "recipe": {
+      "provenance": {
         "anyOf": [
           {
-            "$ref": "#/$defs/TakeRecipe"
+            "$ref": "#/$defs/TakeProvenance"
           },
           {
             "type": "null"
           }
-        ]
-      },
-      "seed": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": [
-          "integer",
-          "null"
         ]
       }
     },
@@ -3266,32 +3382,78 @@
     ],
     "type": "object"
   },
+  "TakeFreshness": {
+    "description": "Whether a derived take is what its producer makes now.",
+    "oneOf": [
+      {
+        "const": "fresh",
+        "description": "The inputs have the hash that the producer read.",
+        "type": "string"
+      },
+      {
+        "const": "stale",
+        "description": "An input changed or is gone since the producer read it.",
+        "type": "string"
+      },
+      {
+        "const": "absent",
+        "description": "No producer of the kind is defined: the take keeps and plays what\nit holds (`ProducerFamily::ABSENT` is `Keep`).",
+        "type": "string"
+      }
+    ]
+  },
   "TakeId": {
     "description": "A take of a clip lane.",
     "format": "uint64",
     "minimum": 0,
     "type": "integer"
   },
-  "TakeRecipe": {
-    "description": "How a producer made a derived take: the producer, the clip whose notes\nit read (the source), and the stamp of those notes then, as\n`paw.api.clip_get` gives it. The provenance of the producers replaces it.",
+  "TakeProvenance": {
+    "additionalProperties": false,
+    "description": "How a producer made a derived take.",
     "properties": {
+      "inputs": {
+        "description": "The clips whose content the producer read, in order.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "params": {
+        "additionalProperties": true,
+        "description": "The values that the producer was given, as it reads them.",
+        "type": "object",
+        "x-teal": "Meta"
+      },
       "producer": {
+        "description": "The kind of the producer (`paw.producers.define`).",
         "type": "string"
       },
-      "source": {
+      "seed": {
         "format": "uint64",
         "minimum": 0,
-        "type": "integer"
+        "type": [
+          "integer",
+          "null"
+        ]
       },
-      "stamp": {
-        "format": "double",
-        "type": "number"
+      "source": {
+        "description": "The hash of the content of the inputs when the producer read them\n([`inputs_hash`]): `b3:` and 64 hexadecimal digits.",
+        "type": "string"
+      },
+      "version": {
+        "default": 1,
+        "description": "The version of the producer that made the take, from 1.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
       "producer",
-      "source",
-      "stamp"
+      "source"
     ],
     "type": "object"
   },

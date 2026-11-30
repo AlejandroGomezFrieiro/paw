@@ -377,7 +377,7 @@ impl Engine {
             }
             // A part that is only monitored plays what comes in, but
             // records nothing.
-            if let Some(take) = capture.as_deref_mut().filter(|_| t.armed) {
+            if let Some(take) = capture.as_deref_mut().filter(|_| t.midi_armed) {
                 take.shared.begin(self.head.beat());
                 let _ = take.midi.push(MidiCapture {
                     slot: entry.slot,
@@ -561,11 +561,11 @@ mod tests {
                 ],
                 0,
             ))),
-            Msg::SetInput {
+            Msg::SetMidiInput {
                 part: slot,
-                first: 0,
-                channels: 0,
-                monitor: true,
+                port: 0,
+                channel: 0,
+                heard: true,
                 armed: false,
             },
         ] {

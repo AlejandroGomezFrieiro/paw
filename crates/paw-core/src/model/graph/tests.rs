@@ -186,15 +186,13 @@ fn the_head_of_a_root_part_is_the_master_and_a_part_keeps_the_role_of_its_head()
 }
 
 #[test]
-fn arm_input_monitor_and_frozen_stay_on_the_part_and_change_no_graph() {
+fn arm_input_monitor_and_frozen_stay_on_the_lanes_and_change_no_graph() {
     let plain = project(vec![part(1, "Vocal")]);
-    let held = project(vec![Part {
-        armed: true,
-        monitor: true,
-        input: Some("1/2".parse().unwrap()),
-        meta: json!({ "frozen": { "file": "a.wav" } }).as_object().unwrap().clone(),
-        ..part(1, "Vocal")
-    }]);
+    let mut vocal = Part { meta: json!({ "frozen": { "file": "a.wav" } }).as_object().unwrap().clone(), ..part(1, "Vocal") };
+    let mut ids = 50..;
+    let (lane, _) = vocal.lane_for(crate::model::arm::Records::Audio, &mut || ids.next().unwrap());
+    lane.arm = crate::model::arm::Arm { armed: true, monitor: true, input: Some(crate::model::arm::LaneInput::Audio("1/2".parse().unwrap())) };
+    let held = project(vec![vocal]);
     assert_eq!(graph_of(&held, 1), graph_of(&plain, 1));
 }
 

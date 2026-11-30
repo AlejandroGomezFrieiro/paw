@@ -22,6 +22,7 @@ use paw_types::{Ctl, EventKind, NoteCtl, SigPoint, TempoMap, TempoPoint};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+pub(crate) mod arm;
 mod clips;
 pub(crate) mod comps;
 pub mod chain;
@@ -41,6 +42,7 @@ pub mod modifiers;
 pub(crate) mod nest;
 mod notes;
 mod record;
+pub(crate) mod provenance;
 pub(crate) mod takes;
 pub(crate) use record::lost_at_load;
 pub mod owner;
@@ -80,13 +82,17 @@ impl Serialize for Project {
 /// A project read from JSON moves the outputs and the sends of each part
 /// into the graphs of their targets ([`Project::settle_routes`]), drops the
 /// wires that break the rules of the mix ([`Project::keep_the_mix_rules`]),
-/// and keeps what it left out for [`Project::take_route_problems`].
+/// puts at rest the arms that their lanes cannot have
+/// ([`Project::rest_bad_arms`]), and keeps what it left out for
+/// [`Project::take_route_problems`].
 impl<'de> Deserialize<'de> for Project {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let mut project = Project::deserialize(deserializer)?;
         project.route_problems = project.settle_routes();
         let broken = project.keep_the_mix_rules();
         project.route_problems.extend(broken);
+        let arms = project.rest_bad_arms();
+        project.route_problems.extend(arms);
         Ok(project)
     }
 }
@@ -203,7 +209,6 @@ impl Default for Project {
 pub struct Part {
     id: Id,
     pub name: String,
-    pub armed: bool,
     /// The nodes of the mix that the part owns and the wires that end in
     /// it: its head with the fader, pan, mute, solo, devices, chain,
     /// automation mode and attribute map, its sends, its MIDI output, and
@@ -219,14 +224,6 @@ pub struct Part {
     pub(crate) lanes: Vec<Arc<Lane>>,
     pub color: Option<String>,
     pub meta: Map<String, Value>,
-    /// Audio input channels, counting from 1: `"1"` for a mono input, `"1/2"`
-    /// for a stereo pair, `None` for none.
-    pub input: Option<InputChannels>,
-    /// Hear the input even when the part is not armed.
-    pub monitor: bool,
-    /// Which MIDI input the part plays and records when it is armed and
-    /// has no audio input; `None` for every port and channel.
-    pub(crate) midi_input: Option<MidiInput>,
     /// How tall the part is drawn, as a share of the height all parts
     /// have at the frontend's zoom; `None` for that height.
     pub height: Option<f64>,
@@ -387,16 +384,12 @@ impl Part {
         Self {
             id,
             name: String::new(),
-            armed: false,
             graph: Arc::new(graph::PartGraph::strip_head(ids::NodeId::new(id))),
             clips: Clips::new(),
             clip_lanes: Vec::new(),
             lanes: Vec::new(),
             color: None,
             meta: Map::new(),
-            input: None,
-            monitor: false,
-            midi_input: None,
             height: None,
             cues: Clips::new(),
             source: None,
@@ -423,7 +416,7 @@ impl Part {
             ("pan", self.pan() == before.pan()),
             ("mute", self.is_muted() == before.is_muted()),
             ("solo", self.solo() == before.solo()),
-            ("armed", self.armed == before.armed),
+            ("armed", self.armed() == before.armed()),
             ("sends", sends(self) == sends(before)),
             ("devices", same_arcs(self.devices(), before.devices())),
             ("graph", self.chain() == before.chain() && self.role() == before.role() && self.graph.wires == before.graph.wires),
@@ -432,9 +425,9 @@ impl Part {
             ("lanes", same_arcs(&self.lanes, &before.lanes)),
             ("color", self.color == before.color),
             ("meta", self.meta == before.meta),
-            ("input", self.input == before.input),
-            ("monitor", self.monitor == before.monitor),
-            ("midi_input", self.midi_input == before.midi_input),
+            ("input", self.input() == before.input()),
+            ("monitor", self.monitor() == before.monitor()),
+            ("midi_input", self.midi_input() == before.midi_input()),
             ("midi_output", self.midi_output() == before.midi_output()),
             ("height", self.height == before.height),
             ("automation", self.automation() == before.automation()),

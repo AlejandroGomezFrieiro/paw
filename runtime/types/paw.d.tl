@@ -51,6 +51,7 @@ local type InsertModule = require("paw.insert")
 local type KeymapModule = require("paw.keymap")
 local type KeyruleModule = require("paw.keyrule")
 local type KindsModule = require("paw.kinds")
+local type LaneArmModule = require("paw.lane_arm")
 local type LanesModule = require("paw.lanes")
 local type LangModule = require("paw.lang")
 local type LayoutModule = require("paw.layout")
@@ -79,6 +80,7 @@ local type PartcolumnModule = require("paw.partcolumn")
 local type PickModule = require("paw.pick")
 local type PlotModule = require("paw.plot")
 local type PluginsModule = require("paw.plugins")
+local type ProducersModule = require("paw.producers")
 local type ProfileModule = require("paw.profile")
 local type QfModule = require("paw.qf")
 local type QueryModule = require("paw.query")
@@ -193,6 +195,7 @@ global record paw
    keyrule: KeyruleModule
    kinds: KindsModule
    lane: function(id: integer): ObjectsModule.Lane
+   lane_arm: LaneArmModule
    lanes: LanesModule
    lang: LangModule
    layout: LayoutModule
@@ -236,6 +239,7 @@ global record paw
    pick: PickModule
    plot: PlotModule
    plugins: PluginsModule
+   producers: ProducersModule
    profile: ProfileModule
    project: ObjectsModule.Project
    qf: QfModule

@@ -255,18 +255,19 @@ local function derived()
   local words = paw.add_part({ name = "Words" })
   local lyrics = words:add_clip({ name = "Lyrics", start = 0, length = 16, notes = take(2) })
   local pitch = paw.add_part({ name = "Pitch" })
-  local clip = pitch:add_clip({ name = "melody", start = 0, length = 16, notes = notes(MELODY[2]) })
-  api.clip_takes_set(clip.id, {
-    active = 2,
-    list = {
-      { name = "sung", content = { kind = "midi", notes = notes(MELODY[1]) } },
-      {
-        name = "s1",
-        seed = 7,
-        recipe = { producer = "diffsinger", source = lyrics.id, stamp = lyrics:get().stamp },
-      },
-    },
+  local clip = pitch:add_clip({ name = "melody", start = 0, length = 16, notes = notes(MELODY[1]) })
+  paw.producers.define("diffsinger", {
+    tier = "kernel",
+    run = function() return { notes = notes(MELODY[2]) } end,
   })
+  T.after(function() paw.producers.remove("diffsinger") end)
+  paw.takes.derive(clip, "diffsinger", nil, { from = lyrics.id, seed = 7, name = "s1" })
+  T.settle()
+  local s1 = api.clip_get(clip.id).takes.list[2]
+  api.clip_takes_set(
+    clip.id,
+    { active = 2, list = { { name = "sung", from = 1 }, { name = "s1", provenance = s1.provenance, from = 2 } } }
+  )
   paw.ui.focus("arrange")
   paw.cursor.set_part(pitch)
   paw.cursor.set_beat(0)
@@ -285,19 +286,19 @@ test("roll takes: a derived take is read-only, \\s goes to its source and :lane.
   T.keys("+")
   eq(melody(clip), "74@0.25+0.5 77@2+0.5 79@5+0.5 76@7+2 71@13+1", "+ changes no note")
   T.keys("K")
-  eq(T.hover_text():find("made from Lyrics by diffsinger, seed 7", 1, true) ~= nil, true, "K gives the recipe")
+  eq(T.hover_text():find("made from Lyrics by diffsinger, seed 7", 1, true) ~= nil, true, "K tells what made the take")
   T.keys("<Esc>\\s")
   eq(roll:clip().id, lyrics.id, "\\s opens the source")
   paw.roll_clips.open({ clip.id })
   T.keys(":lane.render<CR>")
   eq(paw.takes.count(clip), 3, "a third take")
-  eq(paw.takes.recipe(clip), nil, "which is a source take")
-  eq(paw.takes.recipe(clip, 2).producer, "diffsinger", "the derived take stays")
+  eq(paw.takes.provenance(clip), nil, "which is a source take")
+  eq(paw.takes.provenance(clip, 2).producer, "diffsinger", "the derived take stays")
   roll:set(79, 5)
   T.keys("+")
   eq(melody(clip), "74@0.25+0.5 77@2+0.5 80@5+0.5 76@7+2 71@13+1", "the source take is edited")
   T.keys("uu")
-  eq(paw.takes.recipe(clip).producer, "diffsinger", "two u undo the edit and the render")
+  eq(paw.takes.provenance(clip).producer, "diffsinger", "two u undo the edit and the render")
 end)
 
 test("roll takes: the operators and the lanes refuse an edit of a derived take with the message", function()

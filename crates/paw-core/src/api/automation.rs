@@ -24,12 +24,20 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn lane_remove(_, sh, id => Id) { sh.session.borrow_mut().doc.lane_remove(id).lua() }
         // Change a lane: a table of the entries to change, as `lane_get`
         // gives them, or one `key` and its value. Only the key form clears
-        // an entry (`nil`).
+        // an entry (`nil`). A clip lane (one of `clip_lanes` of `part_get`)
+        // takes `mute` and `arm`, a table of `armed`, `monitor` and `input`:
+        // channels such as "1/2" for an audio lane, a port for a MIDI lane.
         // @type function(id: integer, patch: types.LaneChanges)
+        // @type function(id: integer, patch: types.ClipLaneChanges)
         // @type function(id: integer, key: string, value: nil)
         fn lane_set(lua, sh, (id, key, value) => (Id, LuaValue, LuaValue)) {
+            let mut session = sh.session.borrow_mut();
+            if session.doc.is_clip_lane(id) {
+                let patch: crate::session::ClipLanePatch = patch(lua, key, value)?;
+                return session.doc.clip_lane_set(id, patch).lua();
+            }
             let patch: crate::session::LanePatch = patch(lua, key, value)?;
-            sh.session.borrow_mut().lane_patch(id, patch).lua()
+            session.lane_patch(id, patch).lua()
         }
         // @return {types.LanePoint}
         fn lane_points(lua, sh, id => Id) { to_lua(lua, &sh.session.borrow().doc.lane_points(id).lua()?) }

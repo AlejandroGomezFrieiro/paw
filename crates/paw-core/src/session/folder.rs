@@ -1541,6 +1541,7 @@ fn take_clip_file(
     dir: &Path,
     problems: &mut Vec<String>,
 ) -> Result<()> {
+    drop_old_recipes(clip, problems);
     let id = clip.get("id").and_then(Value::as_u64).unwrap_or(0);
     let Some(content) = clip.get_mut("content") else {
         return Ok(());
@@ -1565,6 +1566,22 @@ fn take_clip_file(
     *content = json!({ "kind": "midi", "notes": [] });
     read_take_files(fs, home, clip, dir, problems);
     Ok(())
+}
+
+/// Take the recipe and the seed that an older paw kept on a take of a
+/// clip's entry out of it, with a line in `problems`: a recipe has no hash
+/// of its source, so the take is a source take now.
+fn drop_old_recipes(clip: &mut Value, problems: &mut Vec<String>) {
+    let name = clip.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let Some(list) = clip.pointer_mut("/takes/list").and_then(Value::as_array_mut) else { return };
+    for (i, take) in list.iter_mut().enumerate() {
+        let Some(take) = take.as_object_mut() else { continue };
+        take.remove("seed");
+        if take.remove("recipe").is_some() {
+            let label = take.get("name").and_then(Value::as_str).map_or_else(|| (i + 1).to_string(), str::to_owned);
+            problems.push(crate::model::takes::old_recipe(&name, &label));
+        }
+    }
 }
 
 /// Put the notes of each MIDI take of a clip's entry back into it, from the
@@ -2914,6 +2931,56 @@ mod tests {
     }
 
     #[test]
+    fn a_derived_take_keeps_its_provenance_and_stays_fresh_after_a_save_and_an_open() {
+        use crate::model::provenance::{Freshness, Provenance, inputs_hash};
+        let mut p = project(2, 1);
+        let source = p.parts[0].clips[0].id;
+        let made = Provenance {
+            producer: "voice.sing".parse().unwrap(),
+            version: 2.try_into().unwrap(),
+            params: json!({ "style": "soft" }).as_object().unwrap().clone(),
+            inputs: vec![source],
+            source: inputs_hash(&p, &[source]).unwrap(),
+            seed: Some(7),
+        };
+        let clip = Arc::make_mut(&mut Arc::make_mut(&mut p.parts[1]).clips[0]);
+        clip.new_take("sung", "s1");
+        Arc::make_mut(clip.takes.as_mut().unwrap()).list[1].provenance = Some(made.clone());
+        let (read, _) = kinds_round_trip(&p);
+        let takes = read.parts[1].clips[0].takes.as_deref().expect("the clip has its takes");
+        assert_eq!(takes.list[1].provenance.as_ref(), Some(&made), "the same record");
+        assert_eq!(made.freshness(&read, true), Freshness::Fresh, "the same notes after the open");
+    }
+
+    #[test]
+    fn an_open_leaves_out_the_recipe_of_an_older_paw_and_says_so() {
+        use crate::session::project_files::MemoryFiles;
+        let mut p = project(1, 1);
+        Arc::make_mut(&mut Arc::make_mut(&mut p.parts[0]).clips[0]).new_take("sung", "s1");
+        let dir = scratch("old-recipe");
+        let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
+        let memory = layout
+            .files
+            .into_iter()
+            .map(|(k, v)| {
+                if k.extension().is_none_or(|e| e != "json") {
+                    return (k, Arc::from(v.as_slice()));
+                }
+                let text = String::from_utf8_lossy(&v).replace(
+                    "\"name\": \"s1\"",
+                    "\"name\": \"s1\", \"seed\": 7, \"recipe\": { \"producer\": \"sing\", \"source\": 1, \"stamp\": 2 }",
+                );
+                (k, Arc::from(text.as_bytes()))
+            })
+            .collect();
+        let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).expect("the project opens");
+        let takes = read.project.parts[0].clips[0].takes.as_deref().expect("the takes stay");
+        assert!(takes.list[1].provenance.is_none(), "a source take");
+        assert_eq!(read.problems.len(), 1, "{:?}", read.problems);
+        assert!(read.problems[0].contains("take s1 keeps the recipe of an older paw"), "{}", read.problems[0]);
+    }
+
+    #[test]
     fn a_missing_take_file_leaves_out_that_take_and_the_project_opens() {
         use crate::session::project_files::MemoryFiles;
         let mut p = project(1, 1);
@@ -2931,6 +2998,55 @@ mod tests {
         assert!(read.project.parts[0].clips[0].takes.is_none(), "one take left is a clip with no takes");
         assert_eq!(read.problems.len(), 1, "{:?}", read.problems);
         assert!(read.problems[0].contains("take 1 is left out"), "{}", read.problems[0]);
+    }
+
+    #[test]
+    fn a_lane_keeps_its_mute_and_its_arm_when_the_project_is_saved_and_opened() {
+        use crate::model::arm::{Arm, LaneInput};
+        use crate::model::MidiInput;
+        use crate::session::project_files::MemoryFiles;
+        let mut p = project(1, 1);
+        let mut next_id = p.max_id() + 1;
+        p.fit_lanes(None, &mut next_id);
+        let part = Arc::make_mut(&mut p.parts[0]);
+        let lane = Arc::make_mut(&mut part.clip_lanes[0]);
+        lane.mute = true;
+        lane.arm = Arm {
+            armed: true,
+            monitor: true,
+            input: Some(LaneInput::Midi(MidiInput { port: Some("Keys".into()), channel: Some(2) })),
+        };
+        let saved = lane.clone();
+        let dir = scratch("lane-arm");
+        let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
+        let memory = layout.files.into_iter().map(|(k, v)| (k, Arc::from(v.as_slice()))).collect();
+        let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).expect("the project opens");
+        let lane = &read.project.parts[0].clip_lanes[0];
+        assert_eq!((lane.mute, &lane.arm), (true, &saved.arm), "the mute and the arm of the lane");
+        assert!(read.problems.is_empty(), "{:?}", read.problems);
+    }
+
+    #[test]
+    fn a_lane_that_holds_an_arm_it_cannot_have_opens_with_the_arm_at_rest_and_a_problem() {
+        use crate::model::arm::{Arm, LaneInput};
+        use crate::session::project_files::MemoryFiles;
+        let mut p = project(1, 1);
+        let mut next_id = p.max_id() + 1;
+        p.fit_lanes(None, &mut next_id);
+        let part = Arc::make_mut(&mut p.parts[0]);
+        let name = part.name.clone();
+        let lane = Arc::make_mut(&mut part.clip_lanes[0]);
+        lane.arm = Arm { armed: true, input: Some(LaneInput::Audio("1".parse().unwrap())), ..Arm::default() };
+        let dir = scratch("bad-arm");
+        let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
+        let memory = layout.files.into_iter().map(|(k, v)| (k, Arc::from(v.as_slice()))).collect();
+        let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).expect("the project opens");
+        let lane = &read.project.parts[0].clip_lanes[0];
+        assert!(lane.arm.is_rest(), "the arm is at rest: {:?}", lane.arm);
+        assert_eq!(read.problems, [format!(
+            "{name}/{0}: lane {0} records MIDI: give it a port and a channel: its arm is left out",
+            lane.name
+        )]);
     }
 
     #[test]

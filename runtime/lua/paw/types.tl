@@ -640,6 +640,7 @@ local record types
     version: integer
     main: string
     ending: string
+    tier: string
   end
 
   -- The records below come from paw.api.api_schema (tools/apidoc.lua): change the Rust types.
@@ -720,6 +721,14 @@ local record types
     "source"
   end
 
+  --- When a producer runs: in the engine (`live`), on the kernel thread in
+  --- the work steps of a turn (`kernel`), or as a bake job (`bake`).
+  enum ProducerTier
+    "live"
+    "kernel"
+    "bake"
+  end
+
   --- The role of a head node: what its part is for in the mix.
   enum Role
     "master"
@@ -733,6 +742,13 @@ local record types
     "auto"
     "tonal"
     "percussive"
+  end
+
+  --- Whether a derived take is what its producer makes now.
+  enum TakeFreshness
+    "fresh"
+    "stale"
+    "absent"
   end
 
   --- What an audio clip keeps when the tempo changes. Either way it keeps its
@@ -992,6 +1008,9 @@ local record types
   record ClipLane
     --- The take that plays: one of `takes`.
     active: integer
+    --- How the lane records (`model/arm.rs`). It stays at rest on a lane
+    --- whose kind does not record.
+    arm: LaneArm
     id: integer
     --- The one kind of clip that the lane holds: `midi`, `audio`, `nest`,
     --- or a kind that an extension defines.
@@ -1001,9 +1020,19 @@ local record types
     --- The modifiers of the lane, after the stack of each clip. Kept, not
     --- played yet.
     modifiers: {Modifier}
+    --- A muted lane plays nothing.
+    mute: boolean
     name: string
     --- The versions of the lane's content, in order. Never empty.
     takes: {Take}
+  end
+
+  --- What `paw.api.lane_set` changes in a clip lane.
+  record ClipLaneChanges
+    --- How the lane records: the fields that are given change.
+    arm: LaneArmChanges
+    --- A muted lane plays nothing.
+    mute: boolean
   end
 
   --- The takes of a clip as `paw.api.clip_get` gives them: the take that
@@ -1136,6 +1165,14 @@ local record types
     to: WireEnd
   end
 
+  --- The clip lanes whose inputs the strip of a part plays.
+  record HeardLanes
+    --- The audio lane whose input the strip hears.
+    audio: integer
+    --- The MIDI lane whose input the strip plays and records.
+    midi: integer
+  end
+
   --- The key of a timeline from `beat` on, to the next key change.
   record KeyChange
     beat: number
@@ -1148,8 +1185,8 @@ local record types
   record KindInfo
     --- The ending of the files of a template kind: `json`, `chain`.
     ending: string
-    --- The family: `stream`, `clip`, `part`, `meta`, `modifier` or
-    --- `template`.
+    --- The family: `stream`, `clip`, `part`, `meta`, `modifier`,
+    --- `producer` or `template`.
     family: string
     --- The stream that the clips of a clip kind give to their lane.
     gives: string
@@ -1161,9 +1198,11 @@ local record types
     --- The words of each field of the data of the kind (of a stream kind:
     --- of each property). Nil when the kind gave none.
     schema: {string: ParamSchema}
+    --- When the producers of a producer kind run.
+    tier: ProducerTier
     title: string
     --- The version of the data of a `meta` key, of a modifier kind or of a
-    --- template kind.
+    --- template kind, or of what a producer makes.
     version: integer
     --- A tool may write the data of the kind: the kind gave a schema.
     writable: boolean
@@ -1189,6 +1228,30 @@ local record types
     --- The names of the states of a state lane.
     states: {string}
     target: LaneTarget
+  end
+
+  --- How a lane records: whether it is armed, whether its input is heard
+  --- when it is not armed, and its input.
+  record LaneArm
+    --- The lane records when the song records, and its input is heard.
+    armed: boolean
+    --- The input of the lane: audio channels for an audio lane (`"1"`,
+    --- `"1/2"`), or a MIDI port and channel for a MIDI lane. With none, an
+    --- audio lane hears nothing and a MIDI lane hears every port and channel.
+    input: string | MidiInput
+    --- The input is heard also when the lane is not armed.
+    monitor: boolean
+  end
+
+  --- What `arm` of `paw.api.lane_set` changes: each field that is given.
+  record LaneArmChanges
+    --- The lane records when the song records.
+    armed: boolean
+    --- For an audio lane, channels such as "1" or "1/2", or "none". For a
+    --- MIDI lane, a port's name, a table of `port` and `channel`, or "all".
+    input: string | integer | MidiInput
+    --- The input is heard also when the lane is not armed.
+    monitor: boolean
   end
 
   --- What `paw.api.lane_set` changes in a lane.
@@ -1396,6 +1459,9 @@ local record types
     --- The nodes of the mix that the part owns, and the wires that end
     --- in it.
     graph: PartGraph
+    --- The clip lanes whose inputs the strip of the part plays: one
+    --- audio lane and one MIDI lane at most.
+    heard: HeardLanes
     height: number
     id: integer
     index: integer
@@ -1589,24 +1655,30 @@ local record types
     content: TakeContent
     from: integer
     name: string
-    recipe: TakeRecipe
-    seed: integer
+    --- How a producer made the take: a derived take.
+    provenance: TakeProvenance
   end
 
   --- A take as `paw.api.clip_get` gives it: no content.
   record TakeEntry
     name: string
-    recipe: TakeRecipe
-    seed: integer
+    provenance: TakeProvenance
   end
 
-  --- How a producer made a derived take: the producer, the clip whose notes
-  --- it read (the source), and the stamp of those notes then, as
-  --- `paw.api.clip_get` gives it. The provenance of the producers replaces it.
-  record TakeRecipe
+  --- How a producer made a derived take.
+  record TakeProvenance
+    --- The clips whose content the producer read, in order.
+    inputs: {integer}
+    --- The values that the producer was given, as it reads them.
+    params: Meta
+    --- The kind of the producer (`paw.producers.define`).
     producer: string
-    source: integer
-    stamp: number
+    seed: integer
+    --- The hash of the content of the inputs when the producer read them
+    --- ([`inputs_hash`]): `b3:` and 64 hexadecimal digits.
+    source: string
+    --- The version of the producer that made the take, from 1.
+    version: integer
   end
 
   --- The takes of a clip as `paw.api.clip_takes_set` takes them and

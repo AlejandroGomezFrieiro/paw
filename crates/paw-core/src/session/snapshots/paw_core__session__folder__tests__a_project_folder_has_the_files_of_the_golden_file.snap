@@ -25,13 +25,11 @@ expression: "crate::golden::folder_text(dir.path())"
 == master/devices.chain (27 bytes)
 chain 2 "Master"
 master #0
-== master/part.json (103 bytes)
+== master/part.json (65 bytes)
 {
-  "armed": false,
   "color": null,
   "id": 0,
   "meta": {},
-  "monitor": false,
   "name": "Master"
 }
 == meta.json (24 bytes)
@@ -121,9 +119,8 @@ send #s1 level=-9dB
   "id": 43,
   "name": "1"
 }
-== parts/Lead/part.json (184 bytes)
+== parts/Lead/part.json (146 bytes)
 {
-  "armed": false,
   "clip_lanes": [
     "Notes"
   ],
@@ -133,7 +130,6 @@ send #s1 level=-9dB
     "automation/volume.json"
   ],
   "meta": {},
-  "monitor": false,
   "name": "Lead"
 }
 == parts/Reverb/devices.chain (99 bytes)
@@ -141,13 +137,11 @@ chain 2 "Reverb"
 strip #32
   delay #33 feedback=0.6000000238418579 mix=1 time=90
 @"Lead#s1" -> #32
-== parts/Reverb/part.json (104 bytes)
+== parts/Reverb/part.json (66 bytes)
 {
-  "armed": false,
   "color": null,
   "id": 32,
   "meta": {},
-  "monitor": false,
   "name": "Reverb"
 }
 == project.toml (247 bytes)

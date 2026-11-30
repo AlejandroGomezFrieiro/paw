@@ -45,9 +45,11 @@
 -- key that the kernel's owner rule gives it, `paw.api.control_owners`) stay
 -- in its piece and play as far as it does.
 --
--- A derived take is one that a producer made: its entry has a `recipe`
--- (`{ producer, source, stamp }`) and a `seed`. The piano roll shows it and
--- does not edit it; `M.render` makes a source take of it.
+-- A derived take is one that a producer made (`M.derive`): its entry has a
+-- `provenance` (the producer, its version and params, the clips that it
+-- read, the hash of their content then, and the seed). The kernel refuses
+-- each edit of its content; `M.render` makes a source take of it. Whether
+-- it is fresh, stale or absent is computed (`M.freshness`), never saved.
 --
 -- Where they are kept: in the kernel (`Clip::takes`, `crates/paw-core/src/model/takes.rs`).
 -- `paw.api.clip_get` gives the names of the takes and which plays
@@ -69,15 +71,16 @@ local type LanesModule = require("paw.lanes")
 local objects = require("paw.objects")
 local type CursorModule = require("paw.cursor")
 local type EditModule = require("paw.edit")
+local producers = require("paw.producers")
 
---- How a producer made a derived take: the producer, the id of the clip
---- whose notes it read (the source), and the `stamp` of those notes then.
---- A derived take is kept, not edited: `:lane.render` makes a source take
---- of it.
-local type Recipe = types.TakeRecipe
+--- How a producer made a derived take: the producer, its version and
+--- params, the clips that it read (`inputs`), the hash of their content
+--- then (`source`), and the seed. A derived take is kept, not edited:
+--- `:lane.render` makes a source take of it.
+local type Provenance = types.TakeProvenance
 
---- A take of a clip as `paw.api.clip_get` gives it: its name, and its seed
---- and recipe when a producer made it.
+--- A take of a clip as `paw.api.clip_get` gives it: its name, and its
+--- provenance when a producer made it.
 local type Take = types.TakeEntry
 
 --- The takes of a clip as `paw.api.clip_get` gives them: which plays, and
@@ -146,7 +149,15 @@ local type Result = command.Result
 
 local record M
   type Take = Take
-  type Recipe = Recipe
+  type Provenance = Provenance
+  --- What `M.derive` takes besides the clip, the producer and the params:
+  --- `from`, the clip or the clips that the producer reads, `seed`, and
+  --- `name`, the name of the new take.
+  record DeriveOptions
+    from: integer | {integer}
+    seed: integer
+    name: string
+  end
   type Takes = Takes
   type Content = Content
   --- Keys as the user types them, for the messages: the keymap sets it
@@ -272,29 +283,42 @@ function M.shift(id: integer, by: number)
   end
 end
 
---- The recipe of take `index` of a clip (by default the take that plays):
---- how a producer made it. Nil for a source take, and for a clip that has
---- no other takes.
-function M.recipe(clip: ClipRef, index?: integer): Recipe
+--- The provenance of take `index` of a clip (by default the take that
+--- plays): how a producer made it, as the kernel keeps it. Nil for a
+--- source take, and for a clip that has no other takes.
+function M.provenance(clip: ClipRef, index?: integer): Provenance
   local takes = M.of(clip)
   local entry = takes and takes.list[index or takes.active]
-  return entry and entry.recipe or nil
+  return entry and entry.provenance or nil
 end
 
---- True if the source of a recipe changed since the producer read it, or
---- is not there.
-function M.stale(recipe: Recipe): boolean
-  local ok, source = pcall(api.clip_get, recipe.source) as (boolean, types.Clip)
-  return not ok or source.stamp ~= recipe.stamp
+--- Whether take `index` of a clip (by default the take that plays) is what
+--- its producer makes now: "fresh", "stale" when a clip that it read
+--- changed or is gone, or "absent" when its producer is not defined. Nil
+--- for a source take, and for a clip that has no other takes.
+function M.freshness(clip: ClipRef, index?: integer): types.TakeFreshness
+  local c = clip_of(clip)
+  local takes = M.of(c)
+  local at = takes and (index or takes.active)
+  if not (at and takes.list[at] and takes.list[at].provenance) then
+    return nil
+  end
+  return api.clip_take_freshness(c.id, at)
+end
+
+--- True when take `index` of a clip (by default the take that plays) is a
+--- derived take whose inputs changed since its producer read them.
+function M.stale(clip: ClipRef, index?: integer): boolean
+  return M.freshness(clip, index) == "stale"
 end
 
 --- Make a source take of the derived take that a clip plays: a copy of it
---- with no recipe, which plays and can be edited. The derived take stays.
+--- with no provenance, which plays and can be edited. The derived take stays.
 --- One undo step. Returns the number of the new take.
 function M.render(id: integer): integer
   local takes = M.of(id)
   local entry = takes and takes.list[takes.active]
-  if not (entry and entry.recipe) then
+  if not (entry and entry.provenance) then
     error("the clip plays a source take: only a derived take is rendered", 0)
   end
   return M.new(id, (entry.name or ("take " .. takes.active)) .. " render")
@@ -325,6 +349,61 @@ function M.content(clip: ClipRef, index: integer): Content
     content.notes, content.controls = content.notes or {}, content.controls or {}
   end
   return content
+end
+
+--- Make a derived take of clip `clip` with the producer `producer` (of
+--- tier kernel), from the clips of `opts.from` and the values `params`.
+--- The job starts in the next turn and runs in the steps of the turns
+--- (`paw.producers`). When it ends, the clip gets the new take, which
+--- plays, as one undo step. Gives the job.
+function M.derive(clip: ClipRef, producer: string, params?: types.Meta, opts?: M.DeriveOptions): producers.Job
+  local c = clip_of(clip)
+  local spec = producers.get(producer)
+  if not spec then
+    error(string.format("no producer `%s` is defined", tostring(producer)), 2)
+  end
+  opts = opts or {}
+  local from = opts.from
+  local inputs: {integer} = {}
+  if from is integer then
+    inputs[1] = from
+  elseif from then
+    inputs = from
+  end
+  local contents: {types.TakeContent} = {}
+  for i, id in ipairs(inputs) do
+    contents[i] = M.content(id, nil)
+  end
+  local made: Provenance = {
+    producer = producer,
+    version = spec.version,
+    params = params,
+    inputs = inputs,
+    source = api.clips_hash(inputs),
+    seed = opts.seed,
+  }
+  local run: contracts.ProducerRun = {inputs = contents, input = contents[1], params = params or {}, seed = opts.seed}
+  return producers.start(
+    producer,
+    run,
+    function(output: types.TakeContent)
+      local now = api.clip_get(c.id)
+      local takes = M.of(now)
+      local list: {types.TakeData} = {}
+      if takes then
+        for i, entry in ipairs(takes.list) do
+          list[i] = {name = entry.name, provenance = entry.provenance, from = i}
+        end
+      else
+        list[1] = {name = now.name, from = 1}
+      end
+      output.kind = output.kind or now.kind
+      list[#list + 1] = {
+        name = opts.name or string.format("%s %d", producer, #list + 1), provenance = made, content = output
+      }
+      api.clip_takes_set(c.id, {active = #list, list = list})
+    end
+  )
 end
 
 --- Each take as a separate clip, on new parts below the part of the clip,
@@ -852,7 +931,7 @@ local function add_sounds(c: types.Clip, sounds: {types.TakeData}, playing: inte
   local list: {types.TakeData} = {}
   if takes then
     for i, entry in ipairs(takes.list) do
-      list[i] = {name = entry.name, seed = entry.seed, recipe = entry.recipe, from = i}
+      list[i] = {name = entry.name, provenance = entry.provenance, from = i}
     end
   else
     list[1] = {name = c.name, from = 1}
@@ -869,7 +948,7 @@ local function add_sounds(c: types.Clip, sounds: {types.TakeData}, playing: inte
 end
 
 --- Make a new audio recording, clip `id`, the newest take of the audio
---- clips under it on its part, instead of a clip on top of them. paw cuts
+--- clips under it on its lane, instead of a clip on top of them. paw cuts
 --- those clips where the recording starts and ends. Each piece gets all the
 --- takes of the recording, lined up, and plays the take that the recording
 --- plays. What the piece played before stays as a take. The part of the
@@ -881,11 +960,19 @@ function M.record_over(id: integer): integer
     return 0
   end
   local part, from, to = r.part, r.start, r.start + r.length
+  local function lane_id(take: integer): integer
+    local lane = take and paw.lanes.lane_of_take(part, take)
+    return lane and lane.id
+  end
+  local lane = lane_id(r.take)
+  local function on_lane(c: types.Clip): boolean
+    return not lane or lane_id(c.take) == lane
+  end
   local function under(): {integer: boolean}, boolean
     local set: {integer: boolean} = {}
     local any = false
     for _, c in ipairs(api.clip_list(part, from, to)) do
-      if c.id ~= id and c.kind == "audio" and c.start < to - EPS and c.start + c.length > from + EPS then
+      if c.id ~= id and c.kind == "audio" and on_lane(c) and c.start < to - EPS and c.start + c.length > from + EPS then
         set[c.id], any = true, true
       end
     end
@@ -910,7 +997,7 @@ function M.record_over(id: integer): integer
   paw.edit.arrange.clear(part, to, to, set)
   local covered: {{number}} = {}
   for _, c in ipairs(api.clip_list(part, from, to)) do
-    if c.id ~= id and c.kind == "audio" and c.start >= from - EPS and c.start + c.length <= to + EPS then
+    if c.id ~= id and c.kind == "audio" and on_lane(c) and c.start >= from - EPS and c.start + c.length <= to + EPS then
       local by = paw.stretch.file_seconds(r, c.start - from)
       local lined: {types.TakeData} = {}
       for i, sound in ipairs(sounds) do
@@ -1132,7 +1219,8 @@ function M.describe(clip: types.Clip, row?: integer): {string}
   if k ~= takes.active then
     lines[#lines + 1] = string.format("take lane %d: %s, which does not play here", k, name(k))
   end
-  local seed = takes.list[k].seed
+  local made = takes.list[k].provenance
+  local seed = made and made.seed
   lines[#lines + 1] = seed and string.format("seed %d", seed) or "no seed: a recorded take"
   local pieces: {types.Clip} = {}
   for _, c in ipairs(api.clip_list(clip.part)) do

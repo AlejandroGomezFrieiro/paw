@@ -35,6 +35,7 @@ pub(crate) fn definitions() -> Map<String, Value> {
     generator.subschema_for::<TransportPatch>();
     generator.subschema_for::<LaneView<'static>>();
     generator.subschema_for::<LanePatch>();
+    generator.subschema_for::<crate::session::ClipLanePatch>();
     generator.subschema_for::<DeviceView<'static>>();
     generator.subschema_for::<DevicePatch>();
     // The data of a MIDI clip.
@@ -42,6 +43,7 @@ pub(crate) fn definitions() -> Map<String, Value> {
     generator.subschema_for::<Control>();
     // The takes of a clip, with what each holds.
     generator.subschema_for::<crate::session::TakesData>();
+    generator.subschema_for::<crate::model::provenance::Freshness>();
     // A kind of a family, as `kinds_list` gives it.
     generator.subschema_for::<KindInfo>();
     // The words of a parameter of a Lua device (`dsp.lua`) and of a kind

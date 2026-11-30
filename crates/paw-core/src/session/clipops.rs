@@ -305,7 +305,7 @@ impl Session {
         t.set_pan(0.0);
         t.set_mute(false);
         t.set_solo(false);
-        t.input = None;
+        t.rest_arms(true);
         Ok(project)
     }
 }

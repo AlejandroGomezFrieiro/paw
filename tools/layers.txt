@@ -98,6 +98,7 @@ paw.takes
 paw.stretch
 paw.routes
 paw.kinds
+paw.producers
 paw.meta
 paw.store
 paw.clip_kinds
@@ -127,6 +128,7 @@ paw.freeze_block
 paw.freeze
 paw.bounce
 paw.audio
+paw.lane_arm
 paw.media
 paw.audition
 paw.undofile

@@ -1,0 +1,1575 @@
+========================================
+Example: A whole part
+========================================
+
+chain 2 "Violin I" rev=a41c07
+-- the notes play the synth, and the room mic has its own strip
+strip #1 "Violin I" gain=-3dB
+  synth #2 voices=4
+  eq #3 hp=120Hz
+  compressor #4 ratio=3 key=@"Drums/Kick"
+strip #5 "Room"
+bus #6 "Section"
+send #7 "To hall" level=-12dB
+producer midi-keys #9 smooth=20ms
+producer pitch #11
+"Notes" -> #1
+"Room" -> #5
+"Volume" -> #1.gain
+#1 -> #6
+#5 -> #6
+#1 -> #7
+#7 -> @"Strings/Bus"
+#6 -> @"Strings/Bus"
+"Notes" -> #9.notes
+#9 => "Keys"
+"Room" -> #11
+#11 => @"Strings/Violin I/Notes"
+checks
+  latency <= 6ms
+
+----------------------------------------
+
+(source_file
+  (header
+    (version)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (word)))
+  (comment)
+  (graph_node
+    (role)
+    (id)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (reference
+        (outside))))
+  (graph_node
+    (role)
+    (id)
+    (name
+      (quoted)))
+  (graph_node
+    (role)
+    (id)
+    (name
+      (quoted)))
+  (graph_node
+    (role)
+    (id)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (number)))
+  (graph_node
+    (role)
+    (kind)
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (graph_node
+    (role)
+    (kind)
+    (id))
+  (wire
+    (end
+      (lane
+        (quoted)))
+    (arrow)
+    (end
+      (id)))
+  (wire
+    (end
+      (lane
+        (quoted)))
+    (arrow)
+    (end
+      (id)))
+  (wire
+    (end
+      (lane
+        (quoted)))
+    (arrow)
+    (end
+      (id)
+      (port
+        (word))))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (id)))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (id)))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (id)))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (outside)))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (outside)))
+  (wire
+    (end
+      (lane
+        (quoted)))
+    (arrow)
+    (end
+      (id)
+      (port
+        (word))))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (lane
+        (quoted))))
+  (wire
+    (end
+      (lane
+        (quoted)))
+    (arrow)
+    (end
+      (id)))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (outside)))
+  (checks)
+  (check
+    (word)
+    (compare)
+    (number)))
+
+========================================
+Example: A whole chain of inserts
+========================================
+
+chain 1 "Gtr bus"
+-- the bus of the four guitars
+eq #2 hp=90Hz lp=9kHz
+band #8 "Tame" xover=150Hz,2.5kHz
+  | Low #81
+    compressor #5 ratio=4 threshold=-20dB key=@in
+  | High #82 gain=-1dB
+    saturation #6 drive=12dB curve=tube -- a little grit
+layer #9 "Crush"
+  | Dry
+  | Crush gain=-12dB
+    compressor #10 ratio=20 attack=0.1ms key=@2
+rack #20 "Glue"
+  saturation #21 drive=2dB curve=tape
+  mods
+    macro #31 "glue" value=40% -> #21.drive +6dB
+mods
+  lfo #30 sync=1/4 -> #81.gain -3dB, #9.mix +10%
+checks
+  latency <= 6ms
+
+----------------------------------------
+
+(source_file
+  (header
+    (version)
+    (name
+      (quoted)))
+  (comment)
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (number)
+      (number)))
+  (branch
+    (branch_name
+      (word))
+    (id))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (reference
+        (node_reference))))
+  (branch
+    (branch_name
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (word)))
+  (comment)
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted)))
+  (branch
+    (branch_name
+      (word)))
+  (branch
+    (branch_name
+      (word))
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (reference
+        (node_reference))))
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (word)))
+  (mods)
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (number))
+    (modulation
+      (link
+        (target
+          (id)
+          (key
+            (word)))
+        (number))))
+  (mods)
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (note))
+    (modulation
+      (link
+        (target
+          (id)
+          (key
+            (word)))
+        (number))
+      (link
+        (target
+          (id)
+          (key
+            (word)))
+        (number))))
+  (checks)
+  (check
+    (word)
+    (compare)
+    (number)))
+
+========================================
+Example: `chain` 1
+========================================
+
+chain 2
+strip #1
+  eq #2 hp=80Hz
+  compressor #3 threshold=-24dB
+"Room" -> #1
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (graph_node
+    (role)
+    (id))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (wire
+    (end
+      (lane
+        (quoted)))
+    (arrow)
+    (end
+      (id))))
+
+========================================
+Example: `chain` 2
+========================================
+
+chain 1
+eq #2 hp=80Hz
+compressor #3 threshold=-24dB
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))))
+
+========================================
+Example: `graph-node`
+========================================
+
+chain 2
+strip #1 "Lead" gain=-6dB pan=-0.2
+bus #2 "Drums"
+producer midi-keys #3 smooth=20ms
+io audio-in #4 "Mic" channel=2
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (graph_node
+    (role)
+    (id)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (number)))
+  (graph_node
+    (role)
+    (id)
+    (name
+      (quoted)))
+  (graph_node
+    (role)
+    (kind)
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (graph_node
+    (role)
+    (kind)
+    (id)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (number))))
+
+========================================
+Example: `role`
+========================================
+
+chain 2
+master #1 gain=-1dB
+  limiter #2 ceiling=-1dB
+send #3 "To hall" level=-12dB pre=on
+vca #4 "Strings"
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (graph_node
+    (role)
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (graph_node
+    (role)
+    (id)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (word)))
+  (graph_node
+    (role)
+    (id)
+    (name
+      (quoted))))
+
+========================================
+Example: `wire`
+========================================
+
+chain 2
+strip #1
+bus #2
+"Room" -> #1
+#1 -> #2
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (graph_node
+    (role)
+    (id))
+  (graph_node
+    (role)
+    (id))
+  (wire
+    (end
+      (lane
+        (quoted)))
+    (arrow)
+    (end
+      (id)))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (id))))
+
+========================================
+Example: `arrow`
+========================================
+
+chain 2
+producer render #1
+strip #2
+#2 -> #1
+#1 => "Print"
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (graph_node
+    (role)
+    (kind)
+    (id))
+  (graph_node
+    (role)
+    (id))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (id)))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (lane
+        (quoted)))))
+
+========================================
+Example: `end`
+========================================
+
+chain 2
+producer midi-keys #1
+strip #2
+vca #3
+"Notes" -> #1.notes
+#1 => "Keys"
+#3 -> #2.gain
+#2 -> @"Strings/Bus"
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (graph_node
+    (role)
+    (kind)
+    (id))
+  (graph_node
+    (role)
+    (id))
+  (graph_node
+    (role)
+    (id))
+  (wire
+    (end
+      (lane
+        (quoted)))
+    (arrow)
+    (end
+      (id)
+      (port
+        (word))))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (lane
+        (quoted))))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (id)
+      (port
+        (word))))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (outside))))
+
+========================================
+Example: `port`
+========================================
+
+chain 2
+producer avatar #1
+"Keys" -> #1.keys
+"Chords" -> #1.notes
+#1.video => "Avatar"
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (graph_node
+    (role)
+    (kind)
+    (id))
+  (wire
+    (end
+      (lane
+        (quoted)))
+    (arrow)
+    (end
+      (id)
+      (port
+        (word))))
+  (wire
+    (end
+      (lane
+        (quoted)))
+    (arrow)
+    (end
+      (id)
+      (port
+        (word))))
+  (wire
+    (end
+      (id)
+      (port
+        (word)))
+    (arrow)
+    (end
+      (lane
+        (quoted)))))
+
+========================================
+Example: `lane`
+========================================
+
+chain 2
+strip #1
+"Notes" -> #1
+"Volume" -> #1.gain
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (graph_node
+    (role)
+    (id))
+  (wire
+    (end
+      (lane
+        (quoted)))
+    (arrow)
+    (end
+      (id)))
+  (wire
+    (end
+      (lane
+        (quoted)))
+    (arrow)
+    (end
+      (id)
+      (port
+        (word)))))
+
+========================================
+Example: `outside`
+========================================
+
+chain 2
+strip #1
+  compressor #2 key=@"Drums/Kick"
+#1 -> @"Strings/Bus"
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (graph_node
+    (role)
+    (id))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (reference
+        (outside))))
+  (wire
+    (end
+      (id))
+    (arrow)
+    (end
+      (outside))))
+
+========================================
+Example: `header`
+========================================
+
+chain 1 "Lead vocal" rev="8f3a1c"
+eq #1
+
+----------------------------------------
+
+(source_file
+  (header
+    (version)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (quoted)))
+  (node
+    (kind
+      (word))
+    (id)))
+
+========================================
+Example: `line`
+========================================
+
+chain 1
+-- the cleanup
+eq #1 hp=80Hz -- below the voice
+
+compressor #2
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (comment)
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (comment)
+  (node
+    (kind
+      (word))
+    (id)))
+
+========================================
+Example: `node` 1
+========================================
+
+chain 1
+compressor #4 "Glue" threshold=-30dB attack=30ms
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (number))))
+
+========================================
+Example: `node` 2
+========================================
+
+chain 1
+compressor
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))))
+
+========================================
+Example: `branch`
+========================================
+
+chain 1
+layer #1 "Parallel"
+  | Dry
+  | Crush #12 gain=-9dB
+    compressor #2 ratio=20
+    saturation #3 drive=18dB
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted)))
+  (branch
+    (branch_name
+      (word)))
+  (branch
+    (branch_name
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))))
+
+========================================
+Example: `mods`
+========================================
+
+chain 1
+rack #1 "Glue"
+  compressor #2
+  mods
+    macro #3 value=50% -> #2.threshold -12dB
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted)))
+  (node
+    (kind
+      (word))
+    (id))
+  (mods)
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (modulation
+      (link
+        (target
+          (id)
+          (key
+            (word)))
+        (number)))))
+
+========================================
+Example: `modulator`
+========================================
+
+chain 1
+saturation #1
+mods
+  lfo #2 "wobble" rate=0.5Hz shape=triangle -> #1.drive +3dB
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id))
+  (mods)
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (word))
+    (modulation
+      (link
+        (target
+          (id)
+          (key
+            (word)))
+        (number)))))
+
+========================================
+Example: `link`
+========================================
+
+chain 1
+compressor #1
+saturation #2
+mods
+  macro #3 "push" -> #1.threshold -6dB, #2.drive +20%
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id))
+  (node
+    (kind
+      (word))
+    (id))
+  (mods)
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted))
+    (modulation
+      (link
+        (target
+          (id)
+          (key
+            (word)))
+        (number))
+      (link
+        (target
+          (id)
+          (key
+            (word)))
+        (number)))))
+
+========================================
+Example: `checks`
+========================================
+
+chain 1
+limiter #1 ceiling=-1dB
+checks
+  peak <= -1dB
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (checks)
+  (check
+    (word)
+    (compare)
+    (number)))
+
+========================================
+Example: `check`
+========================================
+
+chain 1
+eq #1
+checks
+  latency <= 6ms
+  gain pink -20dB = 0dB +- 1dB
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id))
+  (checks)
+  (check
+    (word)
+    (compare)
+    (number))
+  (check
+    (word)
+    (word)
+    (number)
+    (compare)
+    (number)
+    (number)))
+
+========================================
+Example: `field`
+========================================
+
+chain 1
+band #1 xover=120Hz,2kHz
+  | Low
+  | Mid
+  | High
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)
+      (number)))
+  (branch
+    (branch_name
+      (word)))
+  (branch
+    (branch_name
+      (word)))
+  (branch
+    (branch_name
+      (word))))
+
+========================================
+Example: `kind`
+========================================
+
+chain 1
+"clap:com.example.big comp" #1
+clap:com.example.sat #2 drive=9dB
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (quoted))
+    (id))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))))
+
+========================================
+Example: `key`
+========================================
+
+chain 1
+clap:com.example.amp #1 "Input gain"=6dB b1.freq=120Hz
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (number))))
+
+========================================
+Example: `name`
+========================================
+
+chain 1
+saturation #1 "Fizz \"top\""
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted))))
+
+========================================
+Example: `branch-name`
+========================================
+
+chain 1
+layer #1
+  | Close
+  | "Far room"
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id))
+  (branch
+    (branch_name
+      (word)))
+  (branch
+    (branch_name
+      (quoted))))
+
+========================================
+Example: `id`
+========================================
+
+chain 1
+eq #pre-1
+compressor #2b
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id))
+  (node
+    (kind
+      (word))
+    (id)))
+
+========================================
+Example: `target`
+========================================
+
+chain 1
+layer #1
+  | Wet #11
+    saturation #12
+mods
+  macro #2 -> #11.gain -6dB, #12.drive +3dB
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id))
+  (branch
+    (branch_name
+      (word))
+    (id))
+  (node
+    (kind
+      (word))
+    (id))
+  (mods)
+  (node
+    (kind
+      (word))
+    (id)
+    (modulation
+      (link
+        (target
+          (id)
+          (key
+            (word)))
+        (number))
+      (link
+        (target
+          (id)
+          (key
+            (word)))
+        (number)))))
+
+========================================
+Example: `value`
+========================================
+
+chain 1
+delay #1 time=1/8. feedback=40% pingpong=on
+saturation #2 curve=tube
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (note))
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (word)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (word))))
+
+========================================
+Example: `number`
+========================================
+
+chain 1
+compressor #1 threshold=-18.5dB ratio=4 attack=0.3ms
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (number))))
+
+========================================
+Example: `unit`
+========================================
+
+chain 1
+eq #1 hp=40Hz lp=12.5kHz
+delay #2 feedback=25%
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number))))
+
+========================================
+Example: `note`
+========================================
+
+chain 1
+delay #1 time=3/16
+mods
+  lfo #2 sync=1/8t
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (note)))
+  (mods)
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (note))))
+
+========================================
+Example: `reference`
+========================================
+
+chain 1
+eq #1
+saturation #2
+gate #3 key=@in
+compressor #4 key=@1
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id))
+  (node
+    (kind
+      (word))
+    (id))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (reference
+        (node_reference))))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (reference
+        (node_reference)))))
+
+========================================
+Example: `compare`
+========================================
+
+chain 1
+limiter #1
+checks
+  peak < 0dB
+  latency >= 0ms
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id))
+  (checks)
+  (check
+    (word)
+    (compare)
+    (number))
+  (check
+    (word)
+    (compare)
+    (number)))
+
+========================================
+Example: `word`
+========================================
+
+chain 1
+saturation #1 curve=tape
+clap:org.example.amp-2 #2
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (word)))
+  (node
+    (kind
+      (word))
+    (id)))
+
+========================================
+Example: `quoted`
+========================================
+
+chain 1
+compressor #1 "Vocal \"glue\"" key="Lead vox"
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id)
+    (name
+      (quoted))
+    (field
+      (field_key)
+      (quoted))))
+
+========================================
+Example: `comment`
+========================================
+
+-- a comment can come before the header
+chain 1
+eq #1 -- at the end of a line
+
+----------------------------------------
+
+(source_file
+  (comment)
+  (header
+    (version))
+  (node
+    (kind
+      (word))
+    (id))
+  (comment))
+
+========================================
+Example: Lints
+========================================
+
+chain 1 -- allow L006
+limiter #1 ceiling=-2dB
+compressor #2 ratio=4 -- allow L004
+
+----------------------------------------
+
+(source_file
+  (header
+    (version))
+  (comment)
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (node
+    (kind
+      (word))
+    (id)
+    (field
+      (field_key)
+      (number)))
+  (comment))
