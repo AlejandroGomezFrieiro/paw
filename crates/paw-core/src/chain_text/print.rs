@@ -12,22 +12,13 @@ use serde_json::{Map, Value as Json};
 
 use super::values::{of_json, of_number, switch};
 use crate::model::DeviceInst;
-use crate::model::chain::{Branch, BuiltinSplit, Link, Node, Split};
-
-/// The word of the language for the kind of a split: paw's `chain` (one
-/// branch in series) is `rack` in the text, as a document starts with
-/// `chain`.
-pub(super) const RACK: &str = "rack";
-
-pub(super) fn split_word(split: &Split) -> &str {
-    if split.kind == BuiltinSplit::CHAIN.kind() { RACK } else { split.kind.as_str() }
-}
+use crate::model::chain::{Branch, BuiltinSplit, Link, Node, Split, SplitKinds};
 
 /// The text of the chain of devices `root` (or of `devices` in series
 /// when the owner has no chain), as a document with the header name
 /// `name`. Its header has no `rev` yet.
-pub(super) fn document(name: &str, root: Option<&Split>, devices: &[Arc<DeviceInst>], schema: &Schema) -> Document {
-    let printer = Printer { devices, schema };
+pub(crate) fn document(name: &str, root: Option<&Split>, devices: &[Arc<DeviceInst>], schema: &Schema, kinds: &SplitKinds) -> Document {
+    let printer = Printer { devices, schema, kinds };
     let root = match root {
         Some(root) => printer.body_of(root, true),
         None => Body {
@@ -51,6 +42,7 @@ pub(super) fn field(key: &str, value: Value) -> Field {
 struct Printer<'a> {
     devices: &'a [Arc<DeviceInst>],
     schema: &'a Schema,
+    kinds: &'a SplitKinds,
 }
 
 impl Printer<'_> {
@@ -79,7 +71,7 @@ impl Printer<'_> {
     }
 
     fn split(&self, split: &Split) -> TextNode {
-        let word = split_word(split);
+        let word = self.kinds.text_of(&split.kind);
         let params = self.schema.split(word).map_or(&[][..], |kind| kind.params.as_slice());
         let mut fields = vec![
             field("mix", Value::Number(Number::with(split.mix.0 * 100.0, chain_syntax::Dimension::Percent))),
