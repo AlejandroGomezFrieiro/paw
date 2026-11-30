@@ -1,37 +1,55 @@
-//! Frozen parts: a part rendered to a sound file, which the engine plays in
-//! place of the part's clips and devices, so that they cost nothing while it
-//! is frozen.
+//! Frozen parts and blocks: a render with replace (ADR 0025). A freeze
+//! renders what a part or a block of a subproject plays to a sound file,
+//! and puts the file in a clip of a lane of base audio, `Freeze`. The take
+//! of that clip keeps, as `rendered`, the provenance of the render: the
+//! producer `freeze`, what it replaces, the devices that it holds and the
+//! key of what it was made from ([`key`]). While that clip plays, it
+//! replaces what was rendered, so the devices rest:
 //!
-//! A part is frozen when its meta holds `frozen.file` (the runtime's
-//! `paw.freeze` writes it, so freezing is saved and undone with the part).
-//! The file is what comes out of the part before its fader: its clips, its
-//! devices, and every part whose sound reaches it through outputs (the
-//! members of a group). The fader, pan, mute and sends stay live. While it is
-//! frozen, its devices are held (bypassed in the engine, not in the model)
-//! and the parts that feed it are held and silent, as the file holds them.
+//! - A part freeze replaces the part: the engine plays the file from the
+//!   start of the song in place of the clips and devices of the part, and
+//!   of every part whose sound reaches it through outputs (the members of
+//!   a group). The fader, pan, mute and sends stay live. The devices of
+//!   the part are held (bypassed in the engine, not in the model) and the
+//!   parts that feed it are held and silent, as the file holds them.
+//! - A block freeze replaces one block (a nest clip) of the part: the clip
+//!   of the file plays into the row at the place of the block, and the
+//!   block places nothing of its subproject (`sync/nests.rs`). The devices
+//!   of the subproject rest when no live block plays it. A block inside a
+//!   subproject is rendered where the blocks of its [`block_path`] place
+//!   it in the song ([`block_alone`]).
+//!
+//! A muted `Freeze` lane, or a removed freeze clip, plays the part live
+//! again. The bake of the file runs through the bake scheduler
+//! (`session/freezing.rs`); the project keeps only the clip.
 //!
 //! The session can hold further parts the same way without touching the
 //! project ([`Mapper::held_files`](crate::sync::Mapper)): what narrowing to a
 //! group does to the rest of the song, when asked to.
-//!
-//! A block of a subproject (a nest clip) is frozen the same way: its meta
-//! holds `frozen.file`, the sound that the block plays into its row, and
-//! `frozen.length`, the beats of that file. The engine plays the file as an
-//! audio clip of the row in place of the block ([`block_sound`]), and the
-//! subproject's devices rest when no live block plays it
-//! (`sync/nests.rs`). A block inside a subproject is rendered where the
-//! blocks of its [`block_path`] place it in the song ([`block_alone`]).
+
+pub(crate) mod key;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
-use serde_json::{Map, Value};
 
-use crate::model::nest::Timing;
 use crate::model::graph::{Role, Routes};
-use crate::model::{Clip, ClipContent, Id, NestId, NestPlay, Project, Timebase, Part};
+use crate::model::nest::Timing;
+use crate::model::provenance::Provenance;
+use crate::media::SourceHash;
+use crate::model::takes::{ClipTake, ClipTakes};
+use crate::model::{Clip, ClipContent, Id, NestId, NestPlay, Part, Project, Timebase};
+use paw_types::kinds::Version;
+
+/// The kind of the producer of a freeze (`paw.producers`).
+pub(crate) const PRODUCER: &str = "freeze";
+
+/// The name that a new lane of the clips of the freezes of a part asks
+/// for. The lane is found by the provenance of its clips, not by its name:
+/// the part can have a lane of that name already.
+pub(crate) const LANE: &str = "Freeze";
 
 /// What the engine plays of a part.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,88 +62,98 @@ pub(crate) enum Played {
     Held,
 }
 
-/// The sound file of a freeze that `meta` keeps (`frozen.file`).
-fn meta_file(meta: &Map<String, Value>) -> Option<PathBuf> {
-    meta.get("frozen")
-        .and_then(|f| f.get("file"))
-        .and_then(Value::as_str)
-        .filter(|f| !f.is_empty())
-        .map(PathBuf::from)
+/// What the clip of a freeze replaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Replaces {
+    /// The part that holds the clip.
+    Part,
+    /// The block (a nest clip) of that part with this id.
+    Block(Id),
 }
 
-/// Point the freeze that `meta` keeps at the file that `f` gives for it.
-/// Returns whether it changed.
-fn map_meta_file(
-    meta: &mut Map<String, Value>,
-    f: &mut impl FnMut(&std::path::Path) -> Option<PathBuf>,
-) -> bool {
-    let Some(new) = meta_file(meta).and_then(|file| f(&file)) else {
-        return false;
-    };
-    if let Some(Value::Object(frozen)) = meta.get_mut("frozen") {
-        frozen.insert(
-            "file".into(),
-            Value::String(new.to_string_lossy().into_owned()),
-        );
-        return true;
+impl Replaces {
+    /// What a freeze with the provenance `made` replaces: a block when its
+    /// params say `scope = "block"` and its one input is the block.
+    fn of(made: &Provenance) -> Self {
+        match (made.params.get("scope").and_then(serde_json::Value::as_str), made.inputs.first()) {
+            (Some("block"), Some(&block)) => Self::Block(block),
+            _ => Self::Part,
+        }
     }
-    false
 }
 
-/// The sound file a part is frozen to, from its meta.
+/// The provenance of the freeze that `clip` plays: the `rendered` record
+/// of its playing take, when the producer `freeze` made it.
+pub(crate) fn freeze_of(clip: &Clip) -> Option<&Provenance> {
+    let takes = clip.takes.as_deref()?;
+    let made = takes.list.get(takes.active)?.rendered.as_ref()?;
+    (made.producer.as_str() == PRODUCER).then_some(made)
+}
+
+/// What `clip` replaces, when it is the clip of a freeze.
+pub(crate) fn replaces(clip: &Clip) -> Option<Replaces> {
+    freeze_of(clip).map(Replaces::of)
+}
+
+/// The clips of freezes of `part` that play, with what each replaces.
+fn playing_freezes(part: &Part) -> impl Iterator<Item = (&Arc<Clip>, Replaces)> {
+    part.clips.iter().filter_map(|c| replaces(c).map(|r| (c, r))).filter(|(c, _)| part.plays(c))
+}
+
+/// The playing take of the lane of `part` that holds the clips of its
+/// freezes: the lane of a clip that the producer `freeze` made.
+pub(crate) fn freeze_take(part: &Part) -> Option<crate::model::TakeId> {
+    part.clips.iter().filter(|c| freeze_of(c).is_some()).find_map(|c| c.take)
+}
+
+/// The sound file that a part is frozen to: the file of a clip of a part
+/// freeze that plays.
 pub(crate) fn frozen_file(part: &Part) -> Option<PathBuf> {
-    meta_file(&part.meta)
-}
-
-/// Point a frozen part at another file (saving relative to the project,
-/// relinking a moved one). Returns whether it changed.
-pub(crate) fn map_frozen_file(
-    part: &mut Part,
-    f: &mut impl FnMut(&std::path::Path) -> Option<PathBuf>,
-) -> bool {
-    map_meta_file(&mut part.meta, f)
-}
-
-/// The sound file a block of a subproject is frozen to, from its meta.
-/// None for every other clip.
-pub(crate) fn block_file(clip: &Clip) -> Option<PathBuf> {
-    match clip.content {
-        ClipContent::Nest { .. } => meta_file(&clip.meta),
+    playing_freezes(part).find_map(|(c, replaces)| match (&c.content, replaces) {
+        (ClipContent::Audio { file, .. }, Replaces::Part) => Some(file.clone()),
         _ => None,
+    })
+}
+
+/// The blocks of `part` that a clip of a block freeze replaces now.
+pub(crate) fn replaced_blocks(part: &Part) -> impl Iterator<Item = Id> + '_ {
+    playing_freezes(part).filter_map(|(_, replaces)| match replaces {
+        Replaces::Block(block) => Some(block),
+        Replaces::Part => None,
+    })
+}
+
+/// The provenance of a freeze that replaces `replaces`, with `params`
+/// (the devices it holds, its tail, its key) and the input key of its bake
+/// as `source`.
+pub(crate) fn provenance(replaces: Replaces, mut params: serde_json::Map<String, serde_json::Value>, source: SourceHash) -> Provenance {
+    let (scope, inputs) = match replaces {
+        Replaces::Part => ("part", Vec::new()),
+        Replaces::Block(block) => ("block", vec![block]),
+    };
+    params.insert("scope".into(), scope.into());
+    Provenance {
+        producer: PRODUCER.parse().expect("the name of the producer is a kind id"),
+        version: Version::default(),
+        params,
+        inputs,
+        source,
+        seed: None,
     }
 }
 
-/// Point a frozen block at another file, as [`map_frozen_file`] does for a
-/// part. Returns whether it changed.
-pub(crate) fn map_block_file(
-    clip: &mut Clip,
-    f: &mut impl FnMut(&std::path::Path) -> Option<PathBuf>,
-) -> bool {
-    matches!(clip.content, ClipContent::Nest { .. }) && map_meta_file(&mut clip.meta, f)
-}
-
-/// What the engine plays in place of a frozen block: an audio clip of its
-/// file at the block's start, as long as the file (`frozen.length` beats,
-/// the tail included), on the block's beat. None for a clip that is not a
-/// frozen block.
-pub(crate) fn block_sound(clip: &Clip) -> Option<Clip> {
-    let file = block_file(clip)?;
-    let length = clip
-        .meta
-        .get("frozen")
-        .and_then(|f| f.get("length"))
-        .and_then(Value::as_f64)
-        .filter(|l| *l > 0.0)
-        .unwrap_or(clip.length);
-    Some(Clip {
-        name: clip.name.clone(),
-        start: clip.start,
+/// The clip of a freeze: `file` from `start`, `length` beats long, on its
+/// beats, with one take that keeps `made` as `rendered`.
+pub(crate) fn freeze_clip(id: Id, file: PathBuf, start: f64, length: f64, made: Provenance) -> Clip {
+    let take = ClipTake { name: PRODUCER.into(), provenance: None, rendered: Some(made), content: None };
+    Clip {
+        name: LANE.to_lowercase(),
+        start,
         length,
-        muted: clip.muted,
         timebase: Some(Timebase::Beats),
-        take: clip.take,
-        ..Clip::new(clip.id, ClipContent::Audio { file, offset: 0.0, gain: 0.0, edits: Vec::new() })
-    })
+        takes: Some(Arc::new(ClipTakes { active: 0, origin: None, list: vec![take] })),
+        ..Clip::new(id, ClipContent::Audio { file, offset: 0.0, gain: 0.0, edits: Vec::new() })
+    }
 }
 
 /// The parts whose outputs lead, one after another, into `id`.
@@ -148,6 +176,29 @@ fn feeders(project: &Project, id: Id) -> HashSet<Id> {
         }
     }
     out
+}
+
+/// How each part and block that is not live plays, as `K` and the views
+/// say it: a part `frozen` or `held`, a block `frozen`.
+#[derive(Debug, Default)]
+pub(crate) struct States {
+    pub parts: HashMap<Id, &'static str>,
+    pub blocks: HashSet<Id>,
+}
+
+impl States {
+    pub(crate) fn of(project: &Project) -> Self {
+        let parts = played(project, &HashMap::new())
+            .into_iter()
+            .filter_map(|(id, played)| match played {
+                Played::Frozen(_) => Some((id, "frozen")),
+                Played::Held => Some((id, "held")),
+                Played::Live => None,
+            })
+            .collect();
+        let blocks = project.all_parts().flat_map(|t| replaced_blocks(t)).collect();
+        Self { parts, blocks }
+    }
 }
 
 /// What the engine plays of every part that is not live: frozen in the
@@ -190,7 +241,7 @@ pub(crate) fn alone(project: &mut Project, id: Id) -> Result<()> {
         bail!("no part {id} to freeze");
     }
     parts_alone(project, &[id], Fader::Out)?;
-    project.part_mut(id).expect("checked above").meta.remove("frozen");
+    project.part_mut(id).expect("checked above").clips.retain(|c| replaces(c) != Some(Replaces::Part));
     Ok(())
 }
 
@@ -402,11 +453,9 @@ pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Re
         part.set_pan(0.0);
         part.set_mute(false);
         part.leave_vcas();
-        part.meta.remove("frozen");
         for c in part.clips.iter_mut() {
             let c = Arc::make_mut(c);
             c.muted = false;
-            c.meta.remove("frozen");
             // A block above `clip` plays all of its subproject, whose other
             // parts are silent: as a stem in pass mode, it would play
             // through its row, which has no devices now.
@@ -420,18 +469,40 @@ pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Re
     Ok(())
 }
 
+/// Put a clip of a freeze of `file` at `place` (start and length in beats)
+/// that replaces `replaces` on the lane `Freeze` of `part`, which is made
+/// when the part has none: a project as a freeze leaves it, for a test.
+#[cfg(test)]
+pub(crate) fn freeze_on(part: &mut Part, id: Id, file: &std::path::Path, replaces: Replaces, place: (f64, f64)) {
+    let take = match freeze_take(part) {
+        Some(take) => take,
+        None => {
+            let mut lane = crate::model::ClipLane::new(
+                crate::model::LaneId::new(id + 1000),
+                crate::model::TakeId::new(id + 2000),
+                "audio".parse().expect("a kind"),
+            );
+            lane.name = LANE.into();
+            let take = lane.active;
+            part.add_clip_lane(lane);
+            take
+        }
+    };
+    let made = provenance(replaces, serde_json::Map::new(), SourceHash::from_bytes([7; 32]));
+    let clip = freeze_clip(id, file.into(), place.0, place.1, made);
+    part.clips.push(Arc::new(Clip { take: Some(take), ..clip }));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     /// Violins and cellos in Strings, which is frozen; drums apart.
     fn song() -> Project {
         let mut p = Project::default();
         let mut strings = Part::new(1);
-        strings
-            .meta
-            .insert("frozen".into(), json!({ "file": "/m/strings.wav" }));
+        freeze_on(&mut strings, 90, "/m/strings.wav".as_ref(), Replaces::Part, (0.0, 8.0));
         strings.set_volume(-6.0);
         let mut violins = Part::new(2);
         violins.hold_routes(Some(1), &[]);
@@ -507,10 +578,9 @@ mod tests {
         let mut row = Part::new(1);
         row.set_volume(-6.0);
         row.hold_routes(Some(4), &[]);
-        for c in [clip(100, block.clone()), clip(101, block.clone()), clip(102, midi.clone())] {
-            let mut c = (*c).clone();
-            c.meta.insert("frozen".into(), json!({ "file": "/m/block.wav" }));
-            row.clips.push(Arc::new(c));
+        row.clips.extend([clip(100, block.clone()), clip(101, block.clone()), clip(102, midi.clone())]);
+        for (id, block) in [(106, 100), (107, 101)] {
+            freeze_on(&mut row, id, "/m/block.wav".as_ref(), Replaces::Block(block), (0.0, 8.0));
         }
         let mut drums = Part::new(4);
         drums.clips.push(clip(103, midi));
@@ -527,11 +597,13 @@ mod tests {
     #[test]
     fn a_block_freeze_renders_the_block_alone_before_its_row() {
         let mut p = blocks();
+        let replaced: Vec<Id> = replaced_blocks(p.part(1).unwrap()).collect();
+        assert_eq!(replaced, [100, 101], "the clips of the freezes replace their blocks");
         block_alone(&mut p, 100, &[]).unwrap();
         let row = p.part(1).unwrap();
         let ids: Vec<Id> = row.clips.iter().map(|c| c.id).collect();
         assert_eq!(ids, vec![100], "the row keeps the block alone");
-        assert!(block_file(row.clips.iter().next().unwrap()).is_none(), "the block plays live");
+        assert_eq!(replaced_blocks(row).count(), 0, "the block plays live");
         assert_eq!((row.volume(), p.output(1)), (0.0, None), "before the row's fader");
         let drums = p.part(4).unwrap();
         let ids: Vec<Id> = drums.clips.iter().map(|c| c.id).collect();
@@ -552,7 +624,7 @@ mod tests {
         let row = p.part(1).unwrap();
         let ids: Vec<Id> = row.clips.iter().map(|c| c.id).collect();
         assert_eq!(ids, vec![101], "the song's row keeps the block of the path alone");
-        assert!(block_file(row.clips.iter().next().unwrap()).is_none(), "which plays live");
+        assert_eq!(replaced_blocks(row).count(), 0, "which plays live");
         assert_eq!((row.volume(), p.output(1)), (0.0, None), "and passes the sound on");
         let drums = p.part(4).unwrap();
         let ids: Vec<Id> = drums.clips.iter().map(|c| c.id).collect();

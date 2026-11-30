@@ -92,6 +92,8 @@ mod undo;
 mod watch;
 pub(crate) use watch::Lost;
 mod write;
+mod freezing;
+pub(crate) use freezing::{FreezeState, RenderAsk, RenderBaked};
 
 const FILE_VERSION: u32 = 1;
 /// More points than any screen has columns.
@@ -418,6 +420,8 @@ pub(crate) struct Session {
     pub(crate) dirs: Dirs,
     /// The render running on a thread of its own: session/render.rs.
     render_job: Option<render::Job>,
+    /// The bakes of freezes: session/freezing.rs.
+    freezes: freezing::Freezes,
     /// The state each state lane last gave its device from the main
     /// thread: see `session/statelanes.rs`.
     state_given: statelanes::Given,
@@ -513,6 +517,7 @@ impl Session {
             home: folder::Home::default(),
             dirs: Dirs::default(),
             render_job: None,
+            freezes: Default::default(),
             state_given: Default::default(),
             loads: Default::default(),
             readbacks: Default::default(),

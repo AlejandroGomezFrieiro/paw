@@ -136,7 +136,6 @@ end
 local CORE: {{string, string}} = {
   {"group_link", "the faders of the group are linked (paw.groups)"},
   {"takes", "the takes of a part or a clip (paw.takes)"},
-  {"frozen", "the frozen audio of a part (paw.freeze)"},
   {"channel", "the MIDI channel of a note (paw.midifile)"},
   {"articulation", "the articulations of a note (paw.query)"},
   {"comment", "a comment on a note (paw.query)"},

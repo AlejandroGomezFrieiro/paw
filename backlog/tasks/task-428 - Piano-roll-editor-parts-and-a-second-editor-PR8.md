@@ -4,7 +4,7 @@ title: Piano roll editor parts and a second editor (PR8)
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-30T19:21:00Z'
+updated_date: '2026-11-30T20:09:00Z'
 labels:
   - agent:builder
   - ux
@@ -48,4 +48,6 @@ Bundle PR8 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: builder started (slot of TASK-502). PR7 (TASK-427) and TASK-450 wait: same piano roll files.
+
+2026-11-30: reported; ADR 0096 proposed. Decided: E replaces the roll in its window; a click follows on the next key; the selection shared between editor windows goes to the TASK-500 design. In review.
 <!-- SECTION:NOTES:END -->

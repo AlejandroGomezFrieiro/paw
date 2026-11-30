@@ -2,7 +2,7 @@
 
 <!-- tags: freezing frozen freeze -->
 
-A frozen part plays a rendered file instead of its clips and devices. The devices rest, so a heavy instrument costs nothing while it is frozen. A block of a subproject can be frozen too. The modules are `paw.freeze` and `paw.freeze_block`, and the steps are in [How to freeze a heavy part](../how-to/freeze-a-heavy-part.md).
+A frozen part plays a rendered file instead of its clips and devices. The devices rest, so a heavy instrument costs nothing while it is frozen. A block of a subproject can be frozen too. The file is a clip on a lane of the part named `Freeze`, so the freeze is a render with replace: the part keeps its clips and devices, and the clip of the file plays in place of them. The modules are `paw.freeze` and `paw.freeze_block`, and the steps are in [How to freeze a heavy part](../how-to/freeze-a-heavy-part.md).
 
 ## Commands
 
@@ -12,22 +12,25 @@ A frozen part plays a rendered file instead of its clips and devices. The device
 | `:freeze Strings` | Freeze a part or a group by name. |
 | `:t2,t4freeze` | Freeze a range of parts. |
 | `:freeze tail=4` | Render 4 seconds after the end (default: 2). |
-| `:unfreeze` | Play the clips and devices again. On a part inside a frozen group, unfreeze the group. |
+| `:unfreeze` | Play the clips and devices again. On a part inside a frozen group, unfreeze the group. On a part whose freeze still renders, stop that render. |
 | `<Space>tf`, `<Space>tF` | `:freeze` and `:unfreeze` of the part at the cursor, or of the selected parts in visual mode. |
 
 ## Rules
 
+- `:freeze` renders in the background and returns at once. The part plays live while the file renders, and you can keep working. When the file is ready, the part plays it. `:freeze` says `freezing Keys: it plays live until the file is ready`, and the swap says `frozen: Keys`. `:bakes` lists a render that runs.
+- The swap is one undo step, named `freeze Keys`. `u` plays the part live again, and `:unfreeze` does the same as a new step.
 - The freeze is taken before the fader. The fader, pan, mute and sends stay live, so you can continue to mix a frozen part. To render the fader too, use `:bounce` (see [Bounce](export.md#bounce)).
 - The parts inside a frozen group are held, which means they are silent with their devices at rest, because the file of the group holds their sound. A send from one of them to a part outside the group is not heard while the group is frozen.
 - The arrange view marks the header of a frozen part `F`, and each held part `f`.
-- The `meta` of the part keeps the freeze (`frozen = { file, key }`), so a freeze is one undo step, and the project saves it. The `key` records what the file was made from.
+- The clip of the file is on a lane of the part named `Freeze`, or `Freeze 2` when the part has a lane named `Freeze` already. paw finds the lane by its clip, not by its name. The take of the clip records how it was made: the producer `freeze`, the devices that it holds, the instrument, and the key of what the file was made from. The project saves it like any clip. Mute the lane, and the part plays live again without an undo.
 - `K` on a frozen part says if the file is up to date, or stale with the reason, for example `frozen, stale: Drums changed since: devices`. On a part inside a frozen group, it says `held in Strings, which is frozen` and the same state.
 - The reason names each piece that changed since the freeze. The pieces are `clips`, `devices`, `automation`, `mix` (the fader, pan, mute and output of a part inside a frozen group) and `tempo`. The fader, pan and mute of the frozen part itself are not a part, because they stay live.
-- An undo that puts a part back as it was makes the file up to date again. The key does not hold the saved state of a plugin, only its parameters, so a change inside the window of a plugin that moves no parameter does not make the file stale.
-- The file goes to the `media` folder of the project, and the project names it relative to itself, in the same way as recordings.
+- An undo that puts a part back as it was makes the file up to date again. The key holds the parameters and the saved state of each plugin and the version of the plugin, so a change inside the window of a plugin, or an update of the plugin, makes the file stale. It also holds the edits of each audio clip.
+- The file goes to the `media` folder of the project, and the project names it relative to itself, in the same way as recordings. paw also keeps a copy in its bake cache under the key, so a freeze of the same content again, after an undo for example, is ready at once.
+- Nothing renders a freeze again by itself. A project that opens plays the files that it has, also stale ones, and starts no render.
 - A freeze does not change the clips, notes and devices. If you edit them on a frozen part, paw asks one time if it must unfreeze the part. paw keeps the edit in both cases, and you hear it when the part is not frozen.
 - A render of the song plays the frozen file, and it sounds as before the freeze. The suite compares them sample by sample.
-- A change of tempo does not render the file again, so `K` says the file is stale. To render it again, unfreeze and freeze.
+- A change of tempo does not render the file again, so `K` says the file is stale. `:freeze` on a stale part renders it again. On a part that is up to date, it says so and renders nothing.
 - The vocal freeze of `extensions/utau` is a different function, because it waits for the voice synthesis.
 
 ## Frozen blocks of subprojects
@@ -39,8 +42,8 @@ A frozen part plays a rendered file instead of its clips and devices. The device
 - A block inside another subproject can be frozen too. The file is rendered where a block of the song places it, in the time of that place. With the window inside the subproject, the place is the one of the blocks that the window went in through. Otherwise it is the first block of each subproject on the way. The other places of the subproject play the same file.
 - While a frozen block makes its subproject rest, the subprojects inside it rest too, unless a live block plays them somewhere else. When you unfreeze the block, they play again.
 - A stem block with devices or a fader of its own on its part freezes to a file of its own, so each stem row has one file. A stem block whose part has no devices, no lanes, and its fader and pan at the middle plays its notes through the devices of its row, so the sound is made on the row and not in the subproject. `:freeze` refuses such a block with a message that names the row, for example `freeze Pad instead`. Freeze the row as a part.
-- The file goes to `media/baked` in the project, and its name comes from the key of what it was made from. Two blocks that play the same part of a subproject at places with the same tempo have the same key, so they share one file.
-- The `meta` of the block keeps the freeze (`frozen = { file, key, length, tail, path }`), so a freeze is one undo step, and the project saves it. `length` is the beats of the file, with the tail, in the beats of the place that holds the block. `path` lists the blocks that the file was rendered through, from the song down to the block.
+- The file goes to the `media` folder of the project, and its name comes from the key of what it was made from. Two blocks that play the same part of a subproject at places with the same tempo have the same key, so they share one file.
+- The clip of the file is on the lane `Freeze` of the row, at the place of the block, and as long as the file with its tail. Its take records the block that it replaces and the blocks that the file was rendered through, from the song down to the block. The freeze is one undo step, and the project saves it.
 - The key has the same pieces as the key of a frozen part. The `clips` piece also holds where the block starts in the subproject and how long it is. The `tempo` piece holds the tempo and meter from the start of the block to the end of its tail, and the own tempo of each subproject on its path that has one.
 - `K` on a frozen block says `frozen, up to date`, or `frozen, stale` with the parts that changed. The status line names each subproject with a stale frozen block, for example `stale: Ballad`. `:freeze` on a stale block renders it again.
 - An edit inside the subproject does not ask to unfreeze the block. You hear the edit after `:unfreeze`, or after `:freeze` renders the block again.
@@ -49,15 +52,17 @@ A frozen part plays a rendered file instead of its clips and devices. The device
 
 | Function | Result |
 | --- | --- |
-| `paw.freeze.freeze(part, { tail = 2 })` | Freeze a part or a group. |
+| `paw.freeze.freeze(part, { tail = 2 })` | Freeze a part or a group in the background. With `wait = true`, wait for the file and give it, for a script. |
 | `paw.freeze.unfreeze(part)` | Unfreeze it. |
+| `paw.freeze.cancel(part)` | Stop the render of a freeze of the part. True when one ran. |
 | `paw.freeze.state(part)` | `"frozen"`, `"held"` or nil. |
 | `paw.freeze.describe(part)` | What `K` says of the freeze: `"frozen, up to date"`, `"frozen, stale: Drums changed since: devices"`, or nil for a part that plays live. |
 | the `freeze` option of a render | `paw.render(path, { freeze = id })` renders what a freeze of `id` renders. |
-| `paw.freeze_block.freeze(clip, { tail = 2, through = { block } })` | Freeze the block with the clip id `clip`, or render a stale one again. For a block inside a subproject, `through` gives the blocks that place it in the song. Returns the file. |
-| `paw.freeze_block.unfreeze(clip)` | Unfreeze it. |
-| `paw.freeze_block.frozen(clip)` | `{ file, key, length, tail, path }`, or nil for a block that plays live. |
+| `paw.freeze.freeze_block(clip, { tail = 2, through = { block } })` | Freeze the block with the clip id `clip`, or render a stale one again. For a block inside a subproject, `through` gives the blocks that place it in the song. `wait` is as for a part. |
+| `paw.freeze.unfreeze_block(clip)` | Unfreeze it. |
+| `paw.freeze_block.frozen(clip)` | True while the block plays a file. |
+| `paw.api.freeze_state(part, block)` | `{ file, path, key, now, changed }` of the freeze of a part or a block: the file, the key that it was made from, the key of now, and the pieces that differ. |
 | `paw.freeze_block.describe(clip)` | What `K` says of the freeze: `"frozen, up to date"`, `"frozen, stale: Ballad changed since: clips"`, or nil. |
 | the `block` option of a render | `paw.render(path, { block = clip })` renders what a freeze of the block renders. With `through = { block }`, a block inside a subproject is rendered through those blocks. |
 
-The core part is `crates/paw-core/src/freeze.rs`.
+The core parts are `crates/paw-core/src/freeze.rs`, the key in `crates/paw-core/src/freeze/key.rs`, and the bake in `crates/paw-core/src/session/freezing.rs`. The producer `freeze` is of tier bake (see `paw.producers`).

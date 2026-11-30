@@ -117,6 +117,9 @@ pub(crate) enum Made {
     Entry(Entry),
     /// A sound file decoded, at the rate it plays at, with its overview.
     Decoded(crate::sync::Decoded),
+    /// A file written where the bake was told to, when no cache can keep
+    /// it.
+    File(std::path::PathBuf),
 }
 
 /// Makes one thing. Runs off the kernel thread; never touches the model.
@@ -244,7 +247,7 @@ impl Ready {
     pub(crate) fn sound(&self) -> Option<&Arc<AudioData>> {
         match &self.made {
             Made::Sound(data) => Some(data),
-            Made::Entry(_) | Made::Decoded(_) => None,
+            Made::Entry(_) | Made::Decoded(_) | Made::File(_) => None,
         }
     }
 
@@ -252,7 +255,7 @@ impl Ready {
     pub(crate) fn entry(&self) -> Option<&Entry> {
         match &self.made {
             Made::Entry(entry) => Some(entry),
-            Made::Sound(_) | Made::Decoded(_) => None,
+            Made::Sound(_) | Made::Decoded(_) | Made::File(_) => None,
         }
     }
 
@@ -325,6 +328,23 @@ pub(crate) struct Busy {
     pub held: usize,
     /// Of the running ones together, 0 to 1.
     pub fraction: f64,
+}
+
+impl std::ops::Add for Busy {
+    type Output = Self;
+
+    /// The bakes of two schedulers together: the fraction of the running
+    /// ones is the mean over all of them.
+    fn add(self, other: Self) -> Self {
+        let running = self.running + other.running;
+        let sum = self.fraction * self.running as f64 + other.fraction * other.running as f64;
+        Self {
+            running,
+            waiting: self.waiting + other.waiting,
+            held: self.held + other.held,
+            fraction: if running == 0 { 0.0 } else { sum / running as f64 },
+        }
+    }
 }
 
 /// One bake as the scheduler holds it, for a list of the bakes.
