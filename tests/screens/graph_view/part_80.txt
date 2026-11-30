@@ -1,9 +1,9 @@
-▌ Graph  Bass  strip #16, 1 lane, 2 inserts, 1 send            Bass gain 0.0 dB
- Bass › strip #16  ↯ key from @Kick  ◆ Rhythm  → @Master
+▌ Graph  Bass  strip #NNNN, 1 lane, 2 inserts, 1 send          Bass gain 0.0 dB
+ Bass › strip #NNNN  ↯ key from @Kick  ◆ Rhythm  → @Master
 in                                                       out
-♩ Notes   ────▶ ▌Bass         strip #16    ──┬─────────▶ @Master
-                  Synth               #17    │
-@Kick     ┄┄┄┄▷   Compressor ↯        #18    │
+♩ Notes   ────▶ ▌Bass         strip #NNNN  ──┬─────────▶ @Master
+                  Synth             #NNNN    │
+@Kick     ┄┄┄┄▷   Compressor ↯      #NNNN    │
             ┌┄▷   fader 0.0 dB    pan C      │
 ◆ Rhythm  ┄┄┘                                └─◇-9.0───▶ @Reverb
 
