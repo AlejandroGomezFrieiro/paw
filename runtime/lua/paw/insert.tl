@@ -820,6 +820,7 @@ for d = 0, 9 do
 end
 imap("<CR>", function() M.open() end, "Open what was inserted last; with nothing, enter notes here")
 imap("<BS>", function() M.back() end, "Take back what was inserted last")
+imap("<C-o>", function() keymap().insert_once() end, "One command of normal mode, then insert again")
 imap("K", function() paw.notify(M.describe()) end, "Say what each key inserts")
 imap("<Left>", function() commands.run("cursor.left") end, "Left one grid step")
 imap("<Right>", function() commands.run("cursor.right") end, "Right one grid step")

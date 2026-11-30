@@ -24,6 +24,7 @@ The other keys of insert mode are in the table below.
 | `Backspace` | Removes the item that you inserted last. The cursor returns to its start. |
 | `K` | Tells what each key inserts. |
 | The arrow keys | Move the cursor one grid step, or one part. |
+| `Ctrl-o` | Does one command of normal mode, then goes on with the same insert. `Esc` before the command cancels it. See [One command from insert mode](grammar.md#one-command-from-insert-mode). |
 | `Esc` | Stops insert mode. |
 
 - The cursor moves to the end of the item that you inserted, so `mmm` inserts three clips one after the other. After a mark or a point, it moves one grid step.

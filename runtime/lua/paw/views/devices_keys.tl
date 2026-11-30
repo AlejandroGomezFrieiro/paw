@@ -2260,12 +2260,11 @@ imap("<Tab>", function() pick_at(caret_place(), true) end, "Choose a device at t
 imap(
   "<C-o>",
   function()
-    paw.keymap.set_mode("n")
-    paw.keymap.after_next(
-      function()
-        if paw.ui.focused == "devices" and paw.keymap.mode == "n" then
+    paw.keymap.insert_once(
+      function(resumed: boolean)
+        if resumed then
           local place = view:node()
-          start_insert(place and caret_of(place) or {at = #view:items_of(nil)})
+          view.wire_caret = place and caret_of(place) or {at = #view:items_of(nil)}
         end
       end
     )

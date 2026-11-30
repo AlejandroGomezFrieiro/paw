@@ -235,7 +235,7 @@ The edge of the pencil is the start or the end of its note, and the cursor is on
 | `Backspace`, `Ctrl-w` | Take back the last kept note, to draw it again. |
 | `Ctrl-u` | Takes back all that this insert drew. |
 | `I` | Starts or stops [step input](#step-input). The pen stays as it is. |
-| `Ctrl-o` | Writes the notes, does one command of normal mode (for example `w`, to the next note), and draws again. |
+| `Ctrl-o` | Does one command of normal mode (for example `w`, to the next note), and draws again. The notes are written when insert mode stops, and one `u` takes back the whole insert. |
 | `Esc` | Writes the notes and returns to normal mode. |
 
 At `Esc`, paw tells what it did: `wrote 3 notes, changed 1 note`.
