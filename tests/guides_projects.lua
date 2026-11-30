@@ -244,6 +244,36 @@ T.last("guide: make and use part templates", function()
   keys("<localleader>Tu")
   eq(#paw.templates.instances({ part = bass.id }), 0, "\\Tu makes the rack of the part its own")
 
+  start()
+  local gtr = paw.add_part({ name = "Guitar" })
+  gtr:add_device("eq")
+  paw.add_part({ name = "Kick" })
+  paw.add_part({ name = "Vocal" })
+  paw.flush()
+  paw.cursor.set_part(gtr)
+  keys(":e devices<CR>")
+  paw.ui.focus("devices")
+  keys("ametal guitar<CR>")
+  eq(paw.ui.focused, "rack.keys", "a window shows the keys")
+  keys("<CR>")
+  eq(
+    paw.ui.message.text,
+    "rack “Metal guitar bus” added to “Guitar”: 14 devices; keys Kick ▸ Kick, Vocal ▸ Vocal",
+    "a adds the rack with its keys"
+  )
+  keys("<localleader>Rs<C-u>Guitar bus<CR>")
+  eq(paw.ui.message.text:find("rack template “Guitar bus” saved", 1, true) ~= nil, true, "\\Rs saves the rack")
+  keys(":chain.copy Vocal<CR>")
+  eq(
+    paw.ui.message.text:find(
+      "rack “Guitar” added to “Vocal”: 15 devices; keys Kick ▸ Kick, Vocal empty",
+      1,
+      true
+    ) ~= nil,
+    true,
+    ":chain.copy leaves empty the key of the part itself: " .. paw.ui.message.text
+  )
+
   keys(":template.save kind=project Band<CR>")
   keys(":new<CR>")
   keys(":template.insert kind=project Band<CR>")

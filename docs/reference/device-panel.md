@@ -90,7 +90,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `Enter` | Goes to the inspector of the node inserted last. |
 | `K` | Says what each insert key adds. |
 
-`a` adds one device after the node from the picker. `o` and `O` add a branch below or above the node and start insert mode in it. Out of a split, they first put the node in a layer.
+`a` adds one device after the node from the picker. The picker of `a` also lists the rack templates and the presets of the built-in devices, as [Racks](#racks) tells. `o` and `O` add a branch below or above the node and start insert mode in it. Out of a split, they first put the node in a layer.
 
 `paw.opt.graph_insertkeys` gives the insert keys that work, in their order. `paw.insert.add(key, {view = "devices", device = "chorus"})` adds a key, and `split = "band"` in place of `device` adds a split. See [Insert mode](insert-mode.md).
 
@@ -132,6 +132,44 @@ paw measures loudness only where you need it, because it costs work while the so
 | `:mod.bake [from to]` | Writes the links of the device into the automation lanes of their parameters, from beat `from` to beat `to` (the loop if not given), and removes the links, as one undo step. The links of one parameter add up, the sum adds to what its lane plays (or to the value of the parameter when it has no lane), and the result stays in the range of the parameter, as while the song plays. So the lane sounds as the links did. Outside the stretch, the lane plays as it did. A lane that is off is refused, and so are a follower and a MIDI source, which move with what plays and have no lane to write. |
 
 Under the graph, the row `~ mods` names each macro and modulator of the chain with its value, as in `~ mods  Drive 50 % · lfo 1/4`. A folded split says how many modulators it holds, as in `~2 mods`.
+
+### Racks
+
+A rack template is a rack that you saved under a name, as a file of the [chain language](chain-language.md). It keeps the devices with their settings, and the macros and modulators of the rack with what they move. The keys of racks are under `\R`, and each change is one undo step with a message. [Templates](templates.md) tells where the files are and which file wins when two have the same name.
+
+| Keys | Command | Effect |
+| --- | --- | --- |
+| `\Rs` | `:rack.save [layer=project] [name]` | Saves the rack at the cursor as a rack template, or the whole chain when the cursor is in no rack. With no name, it asks for one, and starts from the name of the rack. `layer=project` saves it into the project. `:rack.save!` replaces a template of the same name. |
+| `\Ri` | `:rack.load [name]` | Adds a copy of a rack template after the node, as a rack with the name of the template, and with its macros, which move the new devices. When a macro moves a node that the template does not have, paw leaves that link out, and the message names it, for example `Glue: 1 macro link not kept: #21 is not in the rack`. With no name, you choose from a list with a preview. |
+| `\Rl` | `:rack.link [name]` | Adds a linked rack of a template after the node. Each linked rack of that name in the song follows one definition. See [Linked templates](templates.md#linked-templates). |
+| `\Rp` | `:rack.update` | On a linked rack, takes its template again, and each linked rack of it follows. On a copy, puts the devices of the template of the same name in the rack again. |
+| `\Rr` | `:rack.reset` | Gives the linked rack at the cursor each value of its definition, so it has no overrides. |
+| `\Ru` | `:rack.unlink` | Makes the linked rack at the cursor a plain copy. |
+| | `:chain.copy <part>` | Adds a copy of the rack at the cursor, or of the whole chain, to the end of the chain of another part. |
+| | `:chain.link <part>` | Makes the rack at the cursor a linked rack, when it is not one, and adds a linked rack of it to the end of the chain of another part. A rack needs a name that no other linked rack of the song has. |
+
+In the picker of `a`, a rack template shows `▣` and a preset shows its device. `Enter` adds a copy of the rack or the device with the preset, and `Ctrl-l` adds the rack linked. The preview of a rack gives what it adds, its macros, the keys that it fills, the latency that its checks allow, and its devices. The CPU of a rack shows in the title of the view once the song plays.
+
+A key is a part that a device listens to, as a side-chain. A rack template names a key in a comment at the end of the line of the device, as in `compressor ratio=4 -- key Kick`. When you add the rack, paw fills each key with the part of that name, or with the one part whose name holds it, and a window shows each guess:
+
+| Keys | Effect |
+| --- | --- |
+| `Enter` | Adds the rack with the parts shown. |
+| `Tab`, `Shift-Tab` | Go to the next key or the key before. |
+| `Ctrl-n`, `Ctrl-p` | Give the key the next part or the part before. After the last part, the key is empty. |
+| `Esc` | Adds the rack with every key empty. |
+
+The message names each key and its part. A device whose key is empty listens to nothing, and a diagnostic on it says which key to set, for example `Compressor listens to nothing: set the key Vox (gS)`. `gS` on the device sets it.
+
+paw has five racks for heavy music, each with a checks block that `paw chain test` passes, and each made only of built-in devices:
+
+| Rack | What it holds |
+| --- | --- |
+| `Parallel crush` | A dry branch and a branch with hard compression, a band of 200 Hz to 5 kHz and tube saturation, 12 dB lower, for drums or a bass. |
+| `Metal guitar bus` | A high and low cut, a band split that tames the lows (with a key `Kick`), the low middle and the fizz, a parallel crush, more width on the sides, and a rack `Glue` with a key `Vocal` that lowers the middle of the guitars while the vocal sings. |
+| `Drum bus smash` | A parallel crush, a slow glue compressor, fast limits on the lows and the highs, a tilt and a meter. |
+| `Scream vocal` | A high-pass, a de-esser, two compressors in series, presence, a parallel branch of hard clip distortion, and a soft de-esser. |
+| `Bass split` | A clean sub below 100 Hz, a driven middle band, quieter highs, and two compressors over all of it. |
 
 ### Modulators
 

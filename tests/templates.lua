@@ -120,7 +120,7 @@ test("templates: a rack is the devices of a part as a chain, added after the dev
   T.keys(":template.insert kind=rack Vocal rack<CR>")
   eq(kinds_of(b), "limiter gain delay", "the rack goes after what the part has")
   eq(b:devices()[2].params.gain, -3, "with its settings")
-  eq(message(), "2 devices added to “Other”", "the message")
+  eq(message(), "rack “Vocal rack” added to “Other”: 2 devices", "the message")
   T.keys("u")
   eq(kinds_of(b), "limiter", "one u takes it back")
   paw.cursor.set_part(paw.add_part({ name = "Empty" }))
@@ -140,7 +140,7 @@ test("templates: the message of a rack with a split counts its devices, not its 
   paw.cursor.set_part(b)
   paw.ui.focus("arrange")
   T.keys(":template.insert kind=rack Layered<CR>")
-  eq(message(), "2 devices added to “Other”", "the message")
+  eq(message(), "rack “Layered” added to “Other”: 2 devices", "the message")
 end)
 
 test("templates: paw's racks are in the bundled layer, and each one can be added", function()
@@ -150,7 +150,11 @@ test("templates: paw's racks are in the bundled layer, and each one can be added
   for i, e in ipairs(racks) do
     names[i] = e.name .. "@" .. e.origin
   end
-  eq(table.concat(names, " "), "drum-bus@paw master-safety@paw vocal@paw", "the racks of paw")
+  eq(
+    table.concat(names, " "),
+    "Bass split@paw Drum bus smash@paw Metal guitar bus@paw Parallel crush@paw Scream vocal@paw drum-bus@paw master-safety@paw vocal@paw",
+    "the racks of paw"
+  )
   local part = paw.add_part({ name = "Vox" })
   paw.cursor.set_part(part)
   paw.templates.insert(paw.templates.find("rack", "vocal"))
@@ -349,7 +353,7 @@ test("templates: a song made from a template opens and plays without the templat
 end)
 
 test(
-  "templates: a part whose chain links a rack comes back with its devices and no link to a rack the song lacks",
+  "templates: a part whose chain links a rack comes back with its devices in their rack, and no link to a rack the song lacks",
   function()
     fresh()
     user_folder()
@@ -364,6 +368,7 @@ test(
     local made = paw.part(paw.templates.insert(paw.templates.find("part", "Amped"), {}).part)
     eq(kinds_of(made), "synth gain", "the devices come back, the one in the rack too, in their order")
     eq(#paw.chain.racks(), 0, "the song has no rack")
-    eq(paw.chain.get(paw.chain.of({ part = made.id })), nil, "and the part has no chain that links one")
+    local rack = paw.chain.get(paw.chain.of({ part = made.id })).root.branches[1].nodes[2].split
+    eq(rack.name .. " " .. tostring(rack.linked), "Glue nil", "the rack keeps its place and name, and links nothing")
   end
 )

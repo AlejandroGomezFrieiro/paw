@@ -50,6 +50,25 @@ each part that has it.
 A value that you change on one part stays on that part when the rack
 changes. To make the rack of one part its own again, press `\Tu`.
 
+## Add a rack in the devices view
+
+In the devices view, a rack goes after the cursor, and it keeps a name
+that you can find again. [Racks](../reference/device-panel.md#racks)
+lists each key.
+
+1. Put the cursor on the device that the rack goes after.
+2. Press `a`, type a part of the name of a rack, for example
+   `metal guitar`, and read the preview. It says what the rack adds and
+   which parts it listens to.
+3. Press `Enter` for a copy, or `Ctrl-l` for a linked rack.
+4. If the rack listens to other parts, a window shows the part that paw
+   chose for each key. Press `Enter` to keep them, or `Ctrl-n` to choose
+   another part.
+
+To save a rack of the devices view, put the cursor in it and press
+`\Rs`. To put the same rack on another part, type `:chain.copy Bass`,
+or `:chain.link Bass` to link the two.
+
 ## Start a song from a template
 
 1. In a song that you want to start from again, type
