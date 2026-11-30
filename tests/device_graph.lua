@@ -200,6 +200,22 @@ test(
   end
 )
 
+test("folding and opening the chain changes the height of the graph window", function()
+  T.start()
+  open(guitar_bus())
+  local function height()
+    for _, rect in ipairs(paw.ui.arrange(120, 60)) do
+      if rect.name == "devices" then return rect.h end
+    end
+  end
+  local folded = height()
+  keys("zR")
+  local open_height = height()
+  eq(open_height > folded, true, "zR opens the splits and the window grows: " .. folded .. " to " .. open_height)
+  keys("zM")
+  eq(height(), folded, "zM folds them and the window has the folded height again")
+end)
+
 test("in a narrow window the devices view is an outline, one row for each node", function()
   T.start()
   paw.cursor.set_part(vocal())

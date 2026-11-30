@@ -179,6 +179,7 @@ test("a fader key draws one column of the mixer again, and u puts the fader back
   keys("<Space>wm")
   T.screen(120, 40)
   local mixer = paw.ui.views:get("mixer")
+  T.screen(120, 40)
   local before = mixer.draws()
   keys("+")
   T.screen(120, 40)
