@@ -4,12 +4,13 @@ title: Editor subject by clip kind, and every view on window instances (B7)
 status: To Do
 assignee: []
 created_date: '2026-11-22T23:12:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-30T13:10:00Z'
 labels:
   - agent:builder
 milestone: m-10
 dependencies:
   - TASK-304
+  - TASK-476
 references:
   - architecture/decisions/0018-parts-and-typed-lanes.md
   - architecture/decisions/0022-modifier-stack-ux.md
@@ -58,4 +59,6 @@ No other bundle that edits layout.tl or the piano roll in its batch. Read first:
 Board review 2026-11-23: still open. The spike (TASK-130) is on main (427c65d7): the piano roll uses window_instances. notation still calls paw.layout.window_keep (extensions/notation/init.lua:45). notation moves to Rust later (m-11): change only its window state, not its code. Size: M.
 
 Lane heads (HD, TASK-323): the head key scope uses the key_scope of the editor subject; privatepath covers paw/heads/ (design: backlog/docs/designs/lane-heads.md)
+
+2026-11-30: wait for TASK-476 (editors in three places: paw view, tool view, outside program), so that paw.editor.define gets its placement field in the first version.
 <!-- SECTION:NOTES:END -->
