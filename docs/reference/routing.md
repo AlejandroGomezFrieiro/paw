@@ -120,6 +120,11 @@ playback on any number of threads.
 - A send before the fader takes the sound after the devices of the part,
   and before its fader and pan, so the send keeps its level when the fader
   moves. A mute of the part also silences the send.
+- In the part graph, a send is a send node of its part, and a part that
+  plays into a part other than its group or the master has a wire into the
+  head of that part. `paw.api.wire_add({ node = a }, { node = b })` plays
+  part `a` into part `b`, and `paw.api.node_set` sets the `level` and `pre`
+  of a send node (see [the API](api.md)).
 
 ## Side-chains
 

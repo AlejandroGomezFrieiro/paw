@@ -69,12 +69,18 @@ impl Item {
 }
 
 /// A part that changed, and the names of its fields that changed, as
-/// `part_get` names them (`{ "mute" }`, `{ "clips" }`).
+/// `part_get` names them (`{ "mute" }`, `{ "clips" }`). The output and the
+/// sends of a part change with the graph of the part they go to, and each
+/// part changes then.
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct PartChange {
     pub id: Id,
     /// @type {string}
     pub fields: Vec<&'static str>,
+    /// The nodes of its part graph that changed, came or went (`node_get`).
+    /// @type {integer}
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub nodes: Vec<Id>,
 }
 
 /// The part whose queue of clips to launch changed.

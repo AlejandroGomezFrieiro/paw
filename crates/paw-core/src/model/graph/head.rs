@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 
-use super::{Body, End, Inserts, Node, Role, Strip, Vca, gain_param, vca_wire};
+use super::{Body, End, Inserts, Node, Role, Strip, Vca, gain_param, moved_node, routes::ROOT_END, vca_wire};
 use crate::attr_map::AttrMap;
 use crate::model::ids::NodeId;
 use crate::model::{AutoMode, Chain, DeviceInst, Id, Part};
@@ -41,23 +41,27 @@ impl Part {
         self.follow_id(was);
     }
 
-    /// Give the head the id of the part again, after the id of the part
-    /// changed from `was`.
+    /// Give the head and the made nodes of the part (its sends and its
+    /// MIDI output) the id of the part again, after the id of the part
+    /// changed from `was`, with the ends of the wires of the part graph.
     pub(in crate::model) fn follow_id(&mut self, was: Id) {
-        let old = NodeId::new(was);
-        if self.id == was || self.graph.head != Some(old) {
+        let now = self.id;
+        let moves = |node: NodeId| moved_node(node, was, now);
+        if now == was || !self.graph.nodes.keys().any(|id| moves(*id) != *id) {
             return;
         }
         let graph = Arc::make_mut(&mut self.graph);
-        let Some(mut node) = graph.nodes.remove(&old) else { return };
-        let id = NodeId::new(self.id);
-        node.id = id;
-        graph.nodes.insert(id, node);
-        graph.head = Some(id);
+        graph.nodes = std::mem::take(&mut graph.nodes)
+            .into_values()
+            .map(|mut node| {
+                node.id = moves(node.id);
+                (node.id, node)
+            })
+            .collect();
+        graph.head = graph.head.map(moves);
         for end in graph.wires.iter_mut().flat_map(|w| [&mut w.from.end, &mut w.to.end]) {
-            match end {
-                End::Node(node) | End::Param(node, _) if *node == old => *node = id,
-                _ => {}
+            if let End::Node(node) | End::Param(node, _) = end {
+                *node = moves(*node);
             }
         }
     }
@@ -142,13 +146,25 @@ impl Part {
         vcas
     }
 
-    /// The control wires from VCAs to the head, to change: the ends at the
-    /// VCAs name the heads of other parts.
-    pub(crate) fn vca_ends_mut(&mut self) -> impl Iterator<Item = &mut NodeId> + '_ {
-        let has = self.vcas().next().is_some();
-        let wires = if has { Arc::make_mut(&mut self.graph).wires.as_mut_slice() } else { &mut [] };
-        wires.iter_mut().filter_map(|wire| match (&mut wire.from.end, &wire.to.end) {
-            (End::Node(vca), End::Param(_, key)) if *key == gain_param() => Some(vca),
+    /// The ends of the wires of the part graph at nodes of other parts, to
+    /// change: the VCAs, outputs and sends that feed the part.
+    pub(crate) fn outside_ends_mut(&mut self) -> impl Iterator<Item = &mut NodeId> + '_ {
+        let has = self.outside_ends().next().is_some();
+        let graph = if has { Some(Arc::make_mut(&mut self.graph)) } else { None };
+        graph.into_iter().flat_map(|graph| {
+            let nodes = &graph.nodes;
+            graph.wires.iter_mut().flat_map(|w| [&mut w.from.end, &mut w.to.end]).filter_map(move |end| match end {
+                End::Node(node) | End::Param(node, _) if !nodes.contains_key(node) && *node != ROOT_END => Some(node),
+                _ => None,
+            })
+        })
+    }
+
+    /// The ends of the wires of the part graph at nodes of other parts.
+    pub(crate) fn outside_ends(&self) -> impl Iterator<Item = NodeId> + '_ {
+        let nodes = &self.graph.nodes;
+        self.graph.wires.iter().flat_map(|w| [&w.from.end, &w.to.end]).filter_map(move |end| match end {
+            End::Node(node) | End::Param(node, _) if !nodes.contains_key(node) && *node != ROOT_END => Some(*node),
             _ => None,
         })
     }

@@ -41,10 +41,14 @@ local record kernel
    end
 
    --- A part that changed, and the names of its fields that changed, as
-   --- `part_get` names them (`{ "mute" }`, `{ "clips" }`).
+   --- `part_get` names them (`{ "mute" }`, `{ "clips" }`). The output and the
+   --- sends of a part change with the graph of the part they go to, and each
+   --- part changes then.
    record PartChange is Payload
       id: integer
       fields: {string}
+      --- The nodes of its part graph that changed, came or went (`node_get`).
+      nodes: {integer}
    end
 
    --- The part whose queue of clips to launch changed.

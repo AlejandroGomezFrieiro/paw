@@ -7,54 +7,30 @@
 //!   part has children, or no lanes and a send that feeds it.
 //! - The fader, pan, solo, mute, devices, chain, automation mode and
 //!   attribute map go to the head.
-//! - An output that equals the default ([`default_feed`]) is no wire.
-//!   Another output is a wire from the head into the head of its target.
-//! - A send is a send node that the head feeds, and a wire from the send
-//!   node into the head of its target.
+//! - The outputs, the sends and the MIDI output are the stored nodes and
+//!   wires of the part graphs (`graph/routes.rs`), in the order of today:
+//!   the wires into a head in the order of the parts that they come from.
 //! - A side-chain is a wire from the head of its source into the `key` of
 //!   the device. A further output pair of a device is a wire from the
 //!   device into the head of its target.
 //! - The control wires from a VCA to the gain of the head are the stored
 //!   wires of the part.
-//! - The MIDI output is an `io` node that the head feeds.
 //!
 //! Arm, input and monitor stay on the part until lanes hold them, and
 //! `meta.frozen` stays where it is. Today's routing drops a target that
 //! does not exist, a side-chain from the master or from the part itself,
 //! and a further output of the master: the converter writes no wire for
 //! them.
-//!
-//! The send and MIDI output nodes are not stored yet: the converter names
-//! each one from the id of its part ([`made_id`]), at the top of the space
-//! of ids, so that the same part gives the same ids.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::{
-    Arrow, Body, End, Inserts, Io, IoKind, Node, PartGraph, Port, PortRef, Role, SendNode, Strip, Vca, Wire,
-    default_feed, gain_param, vca_wire,
+    Arrow, Body, End, Inserts, Node, PartGraph, Port, PortRef, Role, Routes, Strip, Vca, Wire, gain_param, owner_of,
+    vca_wire,
 };
 use crate::model::ids::NodeId;
 use crate::model::{DeviceInst, Id, MASTER_ID, Part, Project};
-
-/// The ids of the nodes that the converter makes: the top bit, then the id
-/// of the part, then the place of the node in the part.
-const MADE: u64 = 1 << 63;
-/// The bits of the place of a node in its part.
-const PLACE_BITS: u32 = 12;
-/// The place of the MIDI output.
-const MIDI_OUT_PLACE: u64 = (1 << PLACE_BITS) - 1;
-
-/// The id of the node at `place` of part `part`.
-fn made_id(part: Id, place: u64) -> NodeId {
-    NodeId::new(MADE | (part << PLACE_BITS) | place)
-}
-
-/// The id of the node of send `index` of part `part`.
-fn send_id(part: Id, index: usize) -> NodeId {
-    made_id(part, index as u64 + 1)
-}
 
 /// What the converter knows of the whole project: the role of each head,
 /// and the wires that end in each part because of the fields of another.
@@ -63,18 +39,24 @@ pub(crate) struct Today<'p> {
     parts: HashMap<Id, &'p Part>,
     roles: HashMap<Id, Role>,
     incoming: HashMap<Id, Vec<Wire>>,
+    /// The place of each part in the order of the parts.
+    order: HashMap<Id, usize>,
+    routes: Routes,
 }
 
 impl<'p> Today<'p> {
     pub(crate) fn of(project: &'p Project) -> Self {
         let parts: HashMap<Id, &Part> = project.all_parts().map(|t| (t.id, &**t)).collect();
+        let routes = Routes::of(project);
         let with_children: HashSet<Id> = project.parts.iter().filter_map(|t| t.parent).collect();
-        let fed_by_sends: HashSet<Id> = project.parts.iter().flat_map(|t| t.sends.iter().map(|s| s.target)).collect();
+        let fed_by_sends: HashSet<Id> =
+            project.parts.iter().flat_map(|t| routes.sends(t).into_iter().map(|s| s.target)).collect();
         let roles = parts
             .values()
             .map(|t| (t.id, role_of(project, t, with_children.contains(&t.id), fed_by_sends.contains(&t.id))))
             .collect();
-        let mut today = Self { project, parts, roles, incoming: HashMap::new() };
+        let order = project.all_parts().enumerate().map(|(place, t)| (t.id, place)).collect();
+        let mut today = Self { project, parts, roles, incoming: HashMap::new(), order, routes };
         today.incoming = today.incoming_wires();
         today
     }
@@ -92,6 +74,7 @@ impl<'p> Today<'p> {
             self.keys(part, &mut graph);
         }
         self.vcas(part, head, &mut graph);
+        graph.wires.extend(self.feeds(part, head));
         graph.wires.extend(self.incoming.get(&part.id).into_iter().flatten().cloned());
         graph
     }
@@ -105,48 +88,32 @@ impl<'p> Today<'p> {
         self.parts.get(&id).map_or(NodeId::new(id), |part| head_of(part))
     }
 
-    /// The root part of the place of `part`: the master of its nest, or of
-    /// the song.
-    fn root_of(&self, part: &Part) -> Id {
-        part.nest.and_then(|n| self.project.nest(n)).map_or(MASTER_ID, |nest| nest.master)
+    /// The stored outputs and sends of the other parts into the head of
+    /// `part`, in the order of the parts that they come from, and of the
+    /// sends of each.
+    fn feeds(&self, part: &Part, head: NodeId) -> Vec<Wire> {
+        let mut feeds: Vec<(usize, u64, Wire)> = part
+            .graph
+            .wires
+            .iter()
+            .filter_map(|wire| match (&wire.from, &wire.to) {
+                (PortRef { end: End::Node(from), port: None }, PortRef { end: End::Node(to), port: None })
+                    if *to == head && *from != head =>
+                {
+                    let place = self.order.get(&owner_of(*from)).copied().unwrap_or(usize::MAX);
+                    Some((place, from.get(), wire.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        feeds.sort_by_key(|(place, node, _)| (*place, *node));
+        feeds.into_iter().map(|(_, _, wire)| wire).collect()
     }
 
-    /// Whether `part` is the master of a nest or of the song.
-    fn is_root(&self, part: &Part) -> bool {
-        self.roles.get(&part.id) == Some(&Role::Master)
-    }
-
-    /// The part that the head of `part` feeds when no wire leaves it.
-    fn default_of(&self, part: &Part) -> Id {
-        default_feed(
-            part.id,
-            self.parts.len(),
-            |id| self.parts.get(&id).and_then(|t| t.parent).filter(|p| self.exists(*p)),
-            |id| self.roles.get(&id).is_some_and(|r| r.takes_children()),
-            self.root_of(part),
-        )
-    }
-
-    /// The wires that the output, the sends and the further outputs of
-    /// each part put into the part of their target, in the order of the
-    /// parts.
+    /// The wires that the further outputs of the devices of each part put
+    /// into the part of their target, in the order of the parts.
     fn incoming_wires(&self) -> HashMap<Id, Vec<Wire>> {
         let mut incoming: HashMap<Id, Vec<Wire>> = HashMap::new();
-        for part in self.project.all_parts() {
-            if self.is_root(part) || self.roles.get(&part.id) == Some(&Role::Vca) {
-                continue;
-            }
-            let target = part.output.filter(|id| self.exists(*id) && *id != part.id).unwrap_or(self.root_of(part));
-            if target != self.default_of(part) {
-                incoming.entry(target).or_default().push(live(node(self.head(part.id), None), node(self.head(target), None)));
-            }
-            for (index, send) in part.sends.iter().enumerate() {
-                if self.exists(send.target) && send.target != part.id {
-                    let wire = live(node(send_id(part.id, index), None), node(self.head(send.target), None));
-                    incoming.entry(send.target).or_default().push(wire);
-                }
-            }
-        }
         for part in self.project.all_parts().filter(|t| t.id != MASTER_ID) {
             for device in part.devices() {
                 for (&pair, &target) in &device.outputs {
@@ -169,31 +136,23 @@ impl<'p> Today<'p> {
         }
     }
 
+    /// Each send node of the part, named after its target, and the wire
+    /// from the head into it.
     fn sends(&self, part: &Part, head: NodeId, graph: &mut PartGraph) {
-        for (index, send) in part.sends.iter().enumerate() {
-            let id = send_id(part.id, index);
-            let target = self.parts.get(&send.target).map_or("?", |t| t.name.as_str());
-            graph.nodes.insert(
-                id,
-                Node {
-                    id,
-                    name: format!("To {target}"),
-                    mute: false,
-                    body: Body::Send(SendNode { level_db: send.level, pre: send.pre }),
-                },
-            );
+        for (id, send) in part.send_nodes() {
+            let target = self.routes.send_target(id).and_then(|t| self.parts.get(&t)).map_or("?", |t| t.name.as_str());
+            graph.nodes.insert(id, Node { id, name: format!("To {target}"), mute: false, body: Body::Send(*send) });
             graph.wires.push(live(node(head, None), node(id, None)));
         }
     }
 
+    /// The MIDI output node of the part, and the wire into it.
     fn midi_output(&self, part: &Part, head: NodeId, graph: &mut PartGraph) {
-        let Some(output) = &part.midi_output else { return };
-        let id = made_id(part.id, MIDI_OUT_PLACE);
-        graph.nodes.insert(
-            id,
-            Node { id, name: output.port.clone(), mute: false, body: Body::Io(Io { kind: IoKind::MidiOut(output.clone()) }) },
-        );
-        graph.wires.push(live(node(head, Some(Port::Midi)), node(id, Some(Port::Notes))));
+        let Some(node_id) = part.graph.nodes.values().find(|n| matches!(n.body, Body::Io(_))).map(|n| n.id) else {
+            return;
+        };
+        graph.nodes.insert(node_id, part.graph.nodes[&node_id].clone());
+        graph.wires.push(live(node(head, Some(Port::Midi)), node(node_id, Some(Port::Notes))));
     }
 
     /// The side-chain of each device of the part, from the head of its
@@ -295,7 +254,8 @@ pub(crate) fn graphs<'p, 'w>(
     let read_the_same = |old: &Part, new: &Part| {
         old.parent == new.parent && old.name == new.name && old.nest == new.nest
     };
-    let same_context = before.is_some_and(|b| b.roles == today.roles)
+    let order: Vec<Id> = project.all_parts().map(|t| t.id).collect();
+    let same_context = before.is_some_and(|b| b.roles == today.roles && b.order == order)
         && project.all_parts().all(|part| was(part.id).is_some_and(|(old, _)| Arc::ptr_eq(old, part) || read_the_same(old, part)));
     let graphs = project
         .all_parts()
@@ -313,7 +273,7 @@ pub(crate) fn graphs<'p, 'w>(
         })
         .collect();
     let Today { roles, incoming, .. } = today;
-    (graphs, Context { roles, incoming })
+    (graphs, Context { roles, incoming, order })
 }
 
 /// The graph of each part, beside the part.
@@ -325,4 +285,5 @@ pub(crate) type Graphs<'p> = Vec<(&'p Arc<Part>, Arc<PartGraph>)>;
 pub(crate) struct Context {
     roles: HashMap<Id, Role>,
     incoming: HashMap<Id, Vec<Wire>>,
+    order: Vec<Id>,
 }

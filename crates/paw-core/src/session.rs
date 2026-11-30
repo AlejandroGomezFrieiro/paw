@@ -173,9 +173,13 @@ struct ProjectFile {
 /// the form and the key order `project_save` writes (two writers that agree
 /// make small diffs) and cannot be a file that does not load.
 pub(crate) fn project_file_text(value: Value) -> Result<String> {
-    let file: ProjectFile = serde_json::from_value(value).context("not a project file")?;
+    let mut file: ProjectFile = serde_json::from_value(value).context("not a project file")?;
     if file.version > FILE_VERSION {
         bail!("the file is of a newer version");
+    }
+    let problems = file.project.take_route_problems();
+    if !problems.is_empty() {
+        bail!("{}", problems.join("; "));
     }
     file.project.validate()?;
     Ok(serde_json::to_string_pretty(&file)?)

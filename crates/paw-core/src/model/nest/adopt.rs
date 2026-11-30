@@ -128,14 +128,10 @@ impl Project {
             let t = Arc::make_mut(t);
             if t.nest.is_none() {
                 t.nest = Some(id);
-                // In a nest, no output is its master.
-                t.output = t.output.filter(|o| *o != master);
             }
         }
         let mut mix: Part = (*sub.master).clone();
         mix.nest = Some(id);
-        mix.output = None;
-        mix.sends.clear();
         self.parts.extend(sub.parts);
         self.parts.push(Arc::new(mix));
         self.racks.extend(std::mem::take(&mut sub.racks));
@@ -253,12 +249,13 @@ mod tests {
         let mut p = Project::default();
         let mut keys = Part::new(1);
         keys.name = "Keys".into();
-        keys.sends.push(Send { target: 2, level: -6.0, pre: false });
+        keys.hold_routes(None, &[Send { target: 2, level: -6.0, pre: false }]);
         keys.clips.push(nest_clip(3, 10, 0.0, json!("master")));
         let mut verb = Part::new(2);
         verb.name = "Verb".into();
         p.parts.push(Arc::new(keys));
         p.parts.push(Arc::new(verb));
+        p.settle_routes();
         add_nest(&mut p, 10, "Fill", Vec::new());
         p.tempo = 90.0;
         (p.sig_num, p.sig_den) = (3, 4);
@@ -353,7 +350,7 @@ mod tests {
         assert_eq!(nest.meter, NestMeter::Own { changes: vec![SigChange { beat: 0.0, num: 3, den: 4 }] });
         assert!(matches!(&nest.tempo, NestTempo::Follow { kept } if kept[0].bpm == 90.0));
         let keys = p.part(52).expect("Keys is the folder's 1");
-        assert_eq!((keys.nest, keys.sends[0].target), (Some(NestId(50)), 53), "its send follows Verb");
+        assert_eq!((keys.nest, p.sends(52)[0].target), (Some(NestId(50)), 53), "its send follows Verb");
         let fill = p.nest(NestId(61)).expect("Fill is the folder's 10");
         assert_eq!(fill.source.as_deref(), Some(folder.as_path()), "the nest inside came with it");
         assert_eq!(p.references(), BTreeMap::from([(NestId(50), BTreeSet::from([NestId(50), NestId(61)]))]));

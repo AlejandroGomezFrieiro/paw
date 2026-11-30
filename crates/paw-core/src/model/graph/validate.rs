@@ -4,11 +4,10 @@
 
 use std::collections::HashMap;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 
-use super::today::Today;
 use super::{Body, End, PartGraph, PortRef, Role, Wire};
-use crate::model::{Id, Part, Project};
+use crate::model::{Id, Project};
 use crate::model::ids::NodeId;
 
 /// A part graph with the id and the name of its part.
@@ -117,13 +116,58 @@ impl Project {
     }
 
     /// The wires of the part graphs of the project that touch a node of a
-    /// part in `parts` obey the rules of [`validate`]. An empty `parts`
-    /// checks each wire.
+    /// part in `parts` obey the rules of [`validate`], and no further
+    /// output of a device plays into a VCA. An empty `parts` checks each
+    /// wire.
     pub(crate) fn validate_mix(&self, parts: &[Id]) -> Result<()> {
-        let today = Today::of(self);
-        let graphs: Vec<(PartGraph, &Part)> = self.all_parts().map(|t| (today.graph(t), &**t)).collect();
         let owned: Vec<Owned<'_>> =
-            graphs.iter().map(|(graph, t)| Owned { graph, part: t.id(), name: t.name.as_str() }).collect();
-        validate(&owned, |part| parts.is_empty() || parts.contains(&part))
+            self.all_parts().map(|t| Owned { graph: &t.graph, part: t.id(), name: t.name.as_str() }).collect();
+        let touched = |part: Id| parts.is_empty() || parts.contains(&part);
+        validate(&owned, touched)?;
+        for t in self.all_parts() {
+            for to in t.devices().iter().flat_map(|d| d.outputs.values()) {
+                if touched(t.id()) || touched(*to) {
+                    self.check_feed(t.id(), *to)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Part `from` may play into part `to`: `to` is not a VCA.
+    pub(crate) fn check_feed(&self, from: Id, to: Id) -> Result<()> {
+        let Some(target) = self.part(to) else { return Ok(()) };
+        if target.role() == Some(Role::Vca) {
+            let name = self.part(from).map_or("?", |t| t.name.as_str());
+            bail!("{name} -> {}: {} is a VCA, and a VCA takes no sound", target.name, target.name);
+        }
+        Ok(())
+    }
+
+    /// The head of part `id` may take the role `role` with the wires that
+    /// it has: a VCA takes no sound and sends none, and a head that stops
+    /// being a VCA leaves no control wire behind.
+    pub(crate) fn check_role(&self, id: Id, role: Role) -> Result<()> {
+        let part = self.part(id).with_context(|| format!("no part {id}"))?;
+        let head = part.graph.head.with_context(|| format!("{} has no head", part.name))?;
+        let name = |id: Id| self.part(id).map_or_else(|| format!("#{id}"), |t| t.name.clone());
+        if role == Role::Vca {
+            let routes = super::Routes::of(self);
+            if let Some(from) = part.graph.wires.iter().find_map(|w| super::routes::feed_of(w, head)) {
+                bail!("{} -> {}: {} is a VCA, and a VCA takes no sound", name(super::owner_of(from)), part.name, part.name);
+            }
+            if let Some(from) = self.all_parts().find(|t| t.id() != id && self.output_with(&routes, t.id()) == Some(id)) {
+                bail!("{} -> {}: {} is a VCA, and a VCA takes no sound", from.name, part.name, part.name);
+            }
+            if let Some(from) = self.all_parts().find(|t| t.devices().iter().any(|d| d.outputs.values().any(|o| *o == id))) {
+                bail!("{} -> {}: {} is a VCA, and a VCA takes no sound", from.name, part.name, part.name);
+            }
+            if !routes.sends(part).is_empty() || routes.output_wire(id).is_some() {
+                bail!("{} plays into other parts, and a VCA plays no sound: remove its output and sends first", part.name);
+            }
+        } else if let Some(member) = self.all_parts().find(|t| t.vcas().any(|v| v == head.get())) {
+            bail!("{} -> {}.gain: {} is not a VCA, and only a VCA controls a gain", part.name, member.name, part.name);
+        }
+        Ok(())
     }
 }

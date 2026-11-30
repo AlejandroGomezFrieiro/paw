@@ -66,8 +66,8 @@ view! {
         mute: bool,
         solo: bool,
         armed: bool,
-        output: Option<Id>,
-        sends: &'a [Send],
+        output: Lazy<(&'a Project, Id), Option<Id>>,
+        sends: Lazy<(&'a Project, Id), Vec<Send>>,
         devices: DeviceIds<'a>,
         clips: ClipIds<'a>,
         /// The rows of the part that hold its clips, one clip kind each,
@@ -171,8 +171,8 @@ impl<'a> PartView<'a> {
             mute: t.is_muted(),
             solo: t.solo(),
             armed: t.armed,
-            output: t.output,
-            sends: &t.sends,
+            output: Lazy::new((p, t.id()), |(p, id)| p.output(*id)),
+            sends: Lazy::new((p, t.id()), |(p, id)| p.sends(*id)),
             devices: DeviceIds(t.devices()),
             clips: ClipIds(&t.clips),
             clip_lanes: &t.clip_lanes,
@@ -183,7 +183,7 @@ impl<'a> PartView<'a> {
             input: t.input,
             monitor: t.monitor,
             midi_input: t.midi_input.as_ref(),
-            midi_output: t.midi_output.as_ref(),
+            midi_output: t.midi_output(),
             height: t.height,
             automation: t.automation(),
             attr_map: t.attr_map(),
@@ -238,11 +238,14 @@ impl Document {
             part.name = opts.name.unwrap_or_else(|| format!("Part {}", count + 1));
             part.set_volume(volume);
             part.set_pan(pan);
-            part.output = opts.output.filter(|o| *o != MASTER_ID);
             part.color = opts.color;
             let index = opts.index.map_or(usize::MAX, |i| i.saturating_sub(1));
             let at = p.place_position(opts.nest, index);
             p.parts.insert(at, Arc::new(part));
+            if let Some(output) = opts.output.filter(|o| *o != MASTER_ID) {
+                p.check_feed(id, output)?;
+                p.set_output(id, Some(output));
+            }
             Ok(id)
         })
     }
@@ -261,17 +264,16 @@ impl Document {
                 .position(|t| t.id() == id)
                 .with_context(|| format!("no part {id}"))?;
             p.parts.remove(index);
-            // Anything that was routed into the removed part falls back to
-            // the master, and the members of a removed group stand at the
-            // top level.
+            // Anything that was routed into the removed part plays into its
+            // default output, the sends into it go, and the members of a
+            // removed group stand at the top level.
+            p.forget_wires_of(id);
             for part in &mut p.parts {
-                if part.output == Some(id) || part.parent == Some(id) || part.sends.iter().any(|s| s.target == id) {
-                    let part = Arc::make_mut(part);
-                    part.output = part.output.filter(|o| *o != id);
-                    part.parent = part.parent.filter(|g| *g != id);
-                    part.sends.retain(|s| s.target != id);
+                if part.parent == Some(id) {
+                    Arc::make_mut(part).parent = None;
                 }
             }
+            p.tidy_outputs();
             // Devices that listened to it listen to their own input again,
             // and output pairs that played into it are no longer heard.
             let routed = |d: &DeviceInst| {
@@ -325,7 +327,7 @@ impl Document {
     /// session to write as automation while the song plays.
     pub(crate) fn part_set(&mut self, id: Id, change: PartChange) -> Result<Option<ControlMove>> {
         let part = self.project.part(id).with_context(|| format!("no part {id}"))?;
-        if change.holds(part) {
+        if change.holds(&self.project, part) {
             return Ok(None);
         }
         let control = match change {
@@ -458,7 +460,7 @@ impl PartChange {
     /// change nothing, and makes no undo step. A value that does not read
     /// is never held: setting it gives its error.
     #[expect(clippy::float_cmp, reason = "an unchanged value makes no undo step")]
-    fn holds(&self, t: &Part) -> bool {
+    fn holds(&self, p: &Project, t: &Part) -> bool {
         match self {
             Self::Armed(on) => t.armed == *on,
             Self::Automation(mode) => t.automation() == *mode,
@@ -470,41 +472,45 @@ impl PartChange {
             Self::Monitor(on) => t.monitor == *on,
             Self::Mute(on) => t.is_muted() == *on,
             Self::Name(name) => t.name == *name,
-            Self::Output(output) => t.output == *output,
+            Self::Output(output) => p.output(t.id()) == output.filter(|o| *o != MASTER_ID),
             Self::Pan(pan) => t.pan() == *pan,
-            Self::Sends(sends) => t.sends == *sends,
+            Self::Sends(sends) => p.sends(t.id()) == *sends,
             Self::Solo(on) => t.solo() == *on,
             Self::Volume(volume) => t.volume() == *volume,
             Self::Input(given) => input_of(given.clone()).is_ok_and(|input| t.input == input),
             Self::MidiInput(given) => midi_input_of(given.clone()).is_ok_and(|midi| t.midi_input == midi),
-            Self::MidiOutput(given) => midi_output_of(given.clone()).is_ok_and(|midi| t.midi_output == midi),
+            Self::MidiOutput(given) => midi_output_of(given.clone()).is_ok_and(|midi| t.midi_output() == midi.as_ref()),
             Self::AttrMap(given) => attr_map_of(given.clone()).is_ok_and(|map| t.attr_map() == map.as_ref()),
         }
     }
 
-    /// Make the change to part `id`, which is in `p`.
+    /// Make the change to part `id`, which is in `p`. Routing looks at
+    /// the other parts before it changes this one.
     fn set(self, p: &mut Project, id: Id) -> Result<()> {
-        // Routing looks at the other parts before it changes this one.
-        let change = match self {
-            Self::Output(output) => Self::Output(checked_output(p, id, output)?),
-            Self::Sends(sends) => Self::Sends(checked_sends(p, id, sends)?),
-            Self::Parent(parent) => Self::Parent(checked_parent(p, id, parent)?),
-            own => own,
-        };
-        if matches!(change, Self::Output(_) | Self::Sends(_) | Self::Parent(_)) {
-            let mut trial = p.clone();
-            change.clone().apply(&mut trial, id)?;
-            trial.validate_mix(&[id])?;
+        match self {
+            Self::Output(output) => {
+                let output = checked_output(p, id, output)?;
+                p.set_output(id, output);
+            }
+            Self::Sends(sends) => {
+                let sends = checked_sends(p, id, sends)?;
+                p.set_sends(id, &sends);
+            }
+            Self::Parent(parent) => {
+                let parent = checked_parent(p, id, parent)?;
+                p.part_in(id)?.parent = parent;
+                p.tidy_output(id);
+            }
+            own => own.apply(p, id)?,
         }
-        change.apply(p, id)
+        Ok(())
     }
 
-    /// Make the change, which the routing checks passed, to part `id`.
+    /// Make the change to part `id`, a change of the part alone.
     fn apply(self, p: &mut Project, id: Id) -> Result<()> {
         let t = p.part_in(id)?;
         match self {
-            Self::Output(output) => t.output = output,
-            Self::Sends(sends) => t.sends = sends,
+            Self::Output(_) | Self::Sends(_) | Self::Parent(_) => unreachable!("`set` makes the changes of the routing"),
             Self::Name(name) => t.name = name,
             Self::Volume(volume) => t.set_volume(finite("volume", volume)?.clamp(-120.0, 24.0)),
             Self::Pan(pan) => {
@@ -518,7 +524,6 @@ impl PartChange {
             Self::Color(color) => t.color = color,
             Self::Meta(meta) => t.meta = meta,
             Self::Kind(kind) => t.kind = kind,
-            Self::Parent(parent) => t.parent = parent,
             Self::Automation(mode) => {
                 t.strip_field("automation mode")?;
                 t.set_automation(mode);
@@ -532,7 +537,7 @@ impl PartChange {
             }
             Self::Input(given) => t.input = check_input(id, input_of(given)?)?,
             Self::MidiInput(given) => t.midi_input = check_input(id, midi_input_of(given)?)?,
-            Self::MidiOutput(given) => t.midi_output = midi_output_of(given)?,
+            Self::MidiOutput(given) => t.set_midi_output(midi_output_of(given)?),
             Self::AttrMap(given) => {
                 t.strip_field("attribute map")?;
                 t.set_attr_map(attr_map_of(given)?);
@@ -566,10 +571,16 @@ fn checked_output(p: &Project, id: Id, output: Option<Id>) -> Result<Option<Id>>
     if id == MASTER_ID {
         bail!("the master part has no output");
     }
+    let part = p.part(id).with_context(|| format!("no part {id}"))?;
+    let target = output.unwrap_or_else(|| p.root_of(id));
+    if part.role() == Some(crate::model::graph::Role::Vca) && target != p.default_output(id) {
+        bail!("{} is a VCA, and a VCA plays no sound: it has no output", part.name);
+    }
     if let Some(to) = output {
         if p.part(to).is_none() {
             bail!("no part {to} to output to");
         }
+        p.check_feed(id, to)?;
         if p.would_cycle(id, to) {
             bail!("routing part {id} into part {to} would make a loop");
         }
@@ -612,10 +623,14 @@ fn checked_sends(p: &Project, id: Id, mut sends: Vec<Send>) -> Result<Vec<Send>>
     for send in &mut sends {
         send.level = send.level.clamp(-120.0, 24.0);
     }
+    if !sends.is_empty() && p.part(id).and_then(|t| t.role()) == Some(crate::model::graph::Role::Vca) {
+        bail!("part {id} is a VCA, and a VCA plays no sound: it has no sends");
+    }
     for send in &sends {
         if id == MASTER_ID || p.part(send.target).is_none() {
             bail!("cannot send from part {id} to part {}", send.target);
         }
+        p.check_feed(id, send.target)?;
         if p.would_cycle(id, send.target) {
             bail!("sending part {id} to part {} would make a loop", send.target);
         }

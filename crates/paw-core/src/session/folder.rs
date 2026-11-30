@@ -253,6 +253,9 @@ fn clip_entry(clip: &Clip, file: Option<&Path>) -> Result<Value> {
     Ok(value)
 }
 
+/// The output and the sends of a part, as its `part.json` names them.
+type PartRoutes = (Option<crate::model::Id>, Vec<crate::model::Send>);
+
 struct Writer<'a> {
     layout: Layout,
     /// The file that holds each set of clip bytes already written: repeats
@@ -260,6 +263,8 @@ struct Writer<'a> {
     written: HashMap<Vec<u8>, PathBuf>,
     dir: &'a Path,
     home: &'a Home,
+    /// The output and the sends of each part (`Project::routes_of_parts`).
+    routes: &'a HashMap<crate::model::Id, PartRoutes>,
 }
 
 impl Writer<'_> {
@@ -269,6 +274,8 @@ impl Writer<'_> {
             .insert(part.id(), folder.to_path_buf());
         let mut taken = BTreeSet::new();
         let mut entry = part.clone();
+        let (output, sends) = self.routes.get(&part.id()).cloned().unwrap_or_default();
+        entry.hold_routes(output, &sends);
         entry.retain_devices(|_| false);
         entry.clips = Default::default();
         entry.clip_lanes = Vec::new();
@@ -689,6 +696,8 @@ pub(crate) struct PartCache {
 struct CachedPart {
     /// Keeps the part, so that no other part gets its address.
     _part: Arc<Part>,
+    /// The output and sends that its `part.json` names.
+    routes: PartRoutes,
     files: Vec<(PathBuf, Vec<u8>)>,
 }
 
@@ -697,14 +706,22 @@ impl PartCache {
     /// cache when the last layout had the very same part there.
     fn part(&mut self, w: &mut Writer<'_>, part: &Arc<Part>, folder: &Path) -> Result<()> {
         let key = (Arc::as_ptr(part) as usize, folder.to_path_buf());
-        let entry = match self.now.remove(&key).or_else(|| self.before.remove(&key)) {
+        let routes = w.routes.get(&part.id()).cloned().unwrap_or_default();
+        let kept = self.now.remove(&key).or_else(|| self.before.remove(&key)).filter(|entry| entry.routes == routes);
+        let entry = match kept {
             Some(entry) => entry,
             None => {
                 // Alone: no file is shared with another part, so the files
                 // stay right whatever the other parts become.
-                let mut alone = Writer { layout: Layout::default(), written: HashMap::new(), dir: w.dir, home: w.home };
+                let mut alone = Writer {
+                    layout: Layout::default(),
+                    written: HashMap::new(),
+                    dir: w.dir,
+                    home: w.home,
+                    routes: w.routes,
+                };
                 alone.part(part, folder)?;
-                CachedPart { _part: Arc::clone(part), files: alone.layout.files.into_iter().collect() }
+                CachedPart { _part: Arc::clone(part), routes, files: alone.layout.files.into_iter().collect() }
             }
         };
         for (path, bytes) in &entry.files {
@@ -743,11 +760,13 @@ fn lay_out(
 ) -> Result<Layout> {
     let cached = cache.is_some();
     let project = &*project.with_lanes_fitted();
+    let routes = project.routes_of_parts();
     let mut w = Writer {
         layout: Layout::default(),
         written: HashMap::new(),
         dir,
         home,
+        routes: &routes,
     };
     let order = w.parts(project.song_parts(), Path::new(""), cache.as_deref_mut())?;
     match cache {
@@ -1538,6 +1557,7 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
         part.check_lanes().with_context(|| format!("reading {}", dir.display()))?;
     }
     old_meta::convert(&mut project);
+    problems.extend(project.take_route_problems());
     problems.extend(project.drop_broken_vca_wires());
     bring_outside_racks(fs, &mut project, &mut problems);
     nests::adopt_references(fs, home, dir, &mut project, references, &mut problems, depth)?;
@@ -2102,6 +2122,7 @@ impl super::Session {
         let at = index.map_or(usize::MAX, |i| i.saturating_sub(1)).min(candidate.parts.len());
         let id = part.id();
         candidate.parts.insert(at, Arc::new(part));
+        problems.extend(candidate.settle_routes());
         candidate.bring_racks(id, &racks)?;
         self.doc.edit(|p| {
             *p = candidate;
@@ -3005,8 +3026,7 @@ mod tests {
         let (mut session, other, t2) = a_song_with_t2_from_outside("stable-other");
         assert_ne!(t2, 2, "T2 takes a new id");
         let route = |p: &mut Project| {
-            let lead = p.part_mut(2).context("Lead")?;
-            lead.sends.push(crate::model::Send { target: t2, level: -6.0, pre: false });
+            p.set_sends(2, &[crate::model::Send { target: t2, level: -6.0, pre: false }]);
             Ok(())
         };
         session.doc.edit(route).unwrap();
@@ -3030,8 +3050,7 @@ mod tests {
         back.validate().expect("the song opens again");
         let part = back.part(t2).expect("T2 has its id");
         assert_eq!((part.name.as_str(), part.source.is_some()), ("T2", true));
-        let lead = back.part(2).expect("Lead");
-        assert_eq!(lead.sends[0].target, t2, "the send names T2");
+        assert_eq!(back.sends(2)[0].target, t2, "the send names T2");
         assert_eq!(layout(&back, &json!({}), None, &dir, &Home::default()).unwrap().files, grown.files);
         assert!(session.doc.undo(), "the growth is one step");
         let undone = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
@@ -3050,8 +3069,7 @@ mod tests {
             let bus = p.part_mut(1).context("Bus")?;
             let gain = json!({ "id": 999, "kind": "gain", "bypass": false, "params": { "gain": -2.0 } });
             bus.devices_mut().unwrap().push(Arc::new(serde_json::from_value(gain)?));
-            let lead = p.part_mut(2).context("Lead")?;
-            lead.sends.push(crate::model::Send { target: 1000, level: -6.0, pre: false });
+            p.set_sends(2, &[crate::model::Send { target: 1000, level: -6.0, pre: false }]);
             Ok(())
         };
         session.doc.edit(arrange).unwrap();
@@ -3069,7 +3087,7 @@ mod tests {
         let back = read.project;
         back.validate().expect("the song opens again");
         assert_eq!(back.part(1000).map(|t| (t.name.as_str(), t.source.is_some())), Some(("T2", true)), "T2 keeps its id");
-        assert_eq!(back.part(2).unwrap().sends[0].target, 1000, "the send names T2");
+        assert_eq!(back.sends(2)[0].target, 1000, "the send names T2");
         let lead_device = back.part(2).unwrap().devices()[0].id;
         assert!(![999, 1000].contains(&lead_device), "the device of the chain file takes a free id, not {lead_device}");
         assert_eq!(layout(&back, &json!({}), None, &dir, &Home::default()).unwrap().files, files.files);

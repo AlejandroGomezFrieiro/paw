@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use crate::model::nest::placed_lane;
 use crate::model::graph::Role;
-use crate::model::{ClipContent, Lane, NestId, NestPlay, Target};
+use crate::model::{ClipContent, Lane, NestId, NestPlay, Send, Target};
 
 /// What [`Session::nest_promote`] did, for the Lua side and its message.
 #[derive(Debug, Serialize)]
@@ -122,8 +122,11 @@ impl Session {
         let nest = p.nest(b.nest).context("no subproject")?.clone();
         let row = p.part(b.row).context("no row")?.clone();
         let master = p.part(nest.master).context("no master")?.clone();
+        let routes = p.routes_of_parts();
+        let (row_output, row_sends) = routes.get(&b.row).cloned().unwrap_or_default();
         // The group part: the row's place, name and mix, and the master's devices first.
         let mut group = (*row).clone();
+        group.clear_routes();
         group.set_id(group_id);
         group.name = nest.name.clone();
         group.clips = Default::default();
@@ -162,11 +165,12 @@ impl Session {
         group.lanes = lanes;
         // The subproject's parts, now the place's, their clips in the song's time.
         let mut members = Vec::new();
+        let mut into_group = Vec::new();
         for t in p.nest_parts(b.nest).filter(|t| t.id() != nest.master) {
             let mut moved = (**t).clone();
             moved.nest = row.nest;
-            if moved.output.is_none_or(|o| o == nest.master) {
-                moved.output = Some(group_id);
+            if routes.get(&t.id()).is_none_or(|r| r.0.is_none()) {
+                into_group.push(t.id());
             }
             if moved.parent.is_none() {
                 moved.parent = Some(group_id);
@@ -202,6 +206,11 @@ impl Session {
                 list.extend(members.iter().cloned());
             }
             p.parts = list;
+            for member in into_group {
+                p.set_output(member, Some(group_id));
+            }
+            p.set_output(group_id, row_output);
+            p.set_sends(group_id, &row_sends);
             if b.keep_row {
                 // The row keeps its other blocks, and what plays into it.
                 if let Some(row) = p.part_mut(b.row) {
@@ -211,15 +220,16 @@ impl Session {
                 return Ok(());
             }
             // What played into the row now plays into the group.
-            for t in p.parts.iter_mut() {
-                if t.output == Some(b.row) || t.sends.iter().any(|s| s.target == b.row) {
-                    let t = Arc::make_mut(t);
-                    if t.output == Some(b.row) {
-                        t.output = Some(group_id);
-                    }
-                    for s in t.sends.iter_mut().filter(|s| s.target == b.row) {
-                        s.target = group_id;
-                    }
+            for (id, (output, sends)) in &routes {
+                if *output == Some(b.row) {
+                    p.set_output(*id, Some(group_id));
+                }
+                if sends.iter().any(|s| s.target == b.row) {
+                    let sends: Vec<Send> = sends
+                        .iter()
+                        .map(|s| Send { target: if s.target == b.row { group_id } else { s.target }, ..s.clone() })
+                        .collect();
+                    p.set_sends(*id, &sends);
                 }
             }
             p.nests.remove(&b.nest);

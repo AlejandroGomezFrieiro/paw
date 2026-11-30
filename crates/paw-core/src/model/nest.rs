@@ -605,11 +605,12 @@ fn check_boundary(p: &Project) -> Result<()> {
     if p.nests.is_empty() {
         return Ok(());
     }
+    let routes = super::graph::Routes::of(p);
     for t in p.all_parts() {
-        if let Some(to) = t.output {
+        if let Some(to) = routes.output_wire(t.id) {
             p.check_route(t.id, to, Route::Output)?;
         }
-        for s in &t.sends {
+        for s in routes.sends(t) {
             p.check_route(t.id, s.target, Route::Send)?;
         }
         for d in t.devices() {
@@ -749,8 +750,7 @@ pub(crate) mod tests {
         p.parts.push(Arc::new(reverb));
         add_nest(&mut p, 10, "Bridge", Vec::new());
         p.validate().expect("the nest stays inside");
-        let keys = p.part_mut(12).expect("Keys");
-        keys.sends.push(Send { target: 3, level: 0.0, pre: false });
+        p.set_sends(12, &[Send { target: 3, level: 0.0, pre: false }]);
         assert_eq!(
             refused(&p),
             "part 12 (Keys) of the subproject Bridge cannot send to part 3 (Reverb) of the song: \

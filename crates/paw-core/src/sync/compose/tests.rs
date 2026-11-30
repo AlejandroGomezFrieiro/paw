@@ -95,9 +95,9 @@ fn big_song() -> Project {
         parts.push(part(group, "Group").with_role(Role::Bus));
         for m in 0..8u64 {
             let id = group * 10 + m;
-            let mut member = with(part(id, "Member").with_volume(-3.0), |p| { p.parent = Some(group); p.output = Some(group); });
+            let mut member = with(part(id, "Member").with_volume(-3.0), |p| p.parent = Some(group));
             if m == 0 {
-                member.sends.push(Send { target: 3000 + g % 10, level: -9.0, pre: g % 2 == 0 });
+                member.hold_routes(None, &[Send { target: 3000 + g % 10, level: -9.0, pre: g % 2 == 0 }]);
             }
             if m == 1 {
                 member = member.with_vcas(&[4000 + g % 10]);
@@ -113,6 +113,7 @@ fn big_song() -> Project {
 fn project(parts: Vec<Part>) -> Project {
     let mut project = Project::default();
     project.parts.extend(parts.into_iter().map(Arc::new));
+    assert_eq!(project.settle_routes(), Vec::<String>::new(), "each route has its target");
     project
 }
 
@@ -130,9 +131,9 @@ fn on_200_parts_compose_reads_only_the_parts_that_changed() {
     let fader = compose(&song, Some(&same));
     assert_eq!(fader.stats(), ComposeStats { parts: 1, order: false, mix: true }, "a fader");
 
-    song.part_mut(10_002).unwrap().output = Some(3005);
+    song.set_output(10_002, Some(3005));
     let output = compose(&song, Some(&fader));
-    assert_eq!(output.stats(), ComposeStats { parts: 2, order: true, mix: true }, "an output: the part and its target");
+    assert_eq!(output.stats(), ComposeStats { parts: 1, order: true, mix: true }, "an output: its target, which holds the wire");
     assert_eq!(output, compose(&song, None), "and the same graph as one composed from nothing");
 }
 
@@ -151,8 +152,9 @@ fn a_nest_feeds_the_part_that_places_it_and_a_stem_its_own_row_as_today() {
     p.parts.push(Arc::new(stems));
     let mut lost = part(20, "Lost");
     lost.nest = Some(NestId(10));
-    lost.output = Some(1);
+    lost.hold_routes(Some(1), &[]);
     p.parts.push(Arc::new(lost));
+    p.settle_routes();
     let graph = compose(&p, None);
     let output_of = |part: Id| {
         graph.edges().iter().find_map(|e| match e {
@@ -257,9 +259,9 @@ fn a_song_with_a_group_a_vca_a_return_a_key_and_a_solo_composes_the_graph_of_the
     };
     let p = project(vec![
         part(1, "Drums").with_volume(-2.0).with_role(Role::Bus),
-        with(part(2, "Kit").with_devices(vec![device(10, &|d| { d.outputs.insert(2, 3); })]), |p| { p.parent = Some(1); p.output = Some(1); }),
-        with(part(3, "Toms").with_vcas(&[9]), |p| { p.parent = Some(1); p.output = Some(1); }),
-        with(part(4, "Bass").with_volume(-1.0).with_vcas(&[9]), |p| p.sends = vec![Send { target: 5, level: -12.0, pre: true }]),
+        with(part(2, "Kit").with_devices(vec![device(10, &|d| { d.outputs.insert(2, 3); })]), |p| p.parent = Some(1)),
+        with(part(3, "Toms").with_vcas(&[9]), |p| p.parent = Some(1)),
+        with(part(4, "Bass").with_volume(-1.0).with_vcas(&[9]), |p| p.hold_routes(None, &[Send { target: 5, level: -12.0, pre: true }])),
         part(5, "Reverb"),
         part(6, "Pad").with_devices(vec![device(20, &|d| d.sidechain = Some(2))]).with_solo(true).with_automation(AutoMode::Touch),
         part(9, "Low").with_volume(-6.0).with_mute(false).with_role(Role::Vca),

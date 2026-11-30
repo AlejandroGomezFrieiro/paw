@@ -15,10 +15,11 @@
 //!
 //! Each [`Part`](super::Part) keeps its part graph: its head, with the
 //! role of the head (strip, bus or VCA), the fader, pan, mute, solo,
-//! inserts, automation mode and attribute map, and the control wires from
-//! the VCAs to the gain of the head. The master role, the outputs, the
-//! sends and the MIDI output are not stored yet: [`today`] gives them from
-//! the fields of the parts, beside the stored head and wires.
+//! inserts, automation mode and attribute map, its send nodes and its MIDI
+//! output, and the wires that end in it: the control wires from the VCAs
+//! to the gain of the head, and the outputs and sends of other parts into
+//! the head (`graph/routes.rs`). The master role, the wires of the lanes
+//! and the side-chains are not stored yet: [`today`] adds them.
 //! `sync/compose.rs` composes the project graph from the part graphs that
 //! [`today`] gives. `graph/validate.rs` holds the rules of the wires.
 
@@ -30,10 +31,13 @@ use super::{AutoMode, Chain, DeviceInst, Id, MidiOutput};
 use crate::attr_map::AttrMap;
 
 mod head;
+mod routes;
 #[cfg(test)]
 mod tests;
 pub(crate) mod today;
 mod validate;
+
+pub(crate) use routes::{Routes, moved_node, owner_of};
 
 /// The nodes of the mix that one part owns, and the wires that end in it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -57,6 +61,15 @@ impl PartGraph {
     /// a new part.
     pub(crate) fn strip_head(id: NodeId) -> Self {
         Self::with_head(Node { id, name: String::new(), mute: false, body: Body::Strip(Strip::default()) })
+    }
+
+    /// Whether `end` is a node of the graph, a parameter of one, or a
+    /// lane.
+    pub(crate) fn owns(&self, end: &PortRef) -> bool {
+        match &end.end {
+            End::Node(id) | End::Param(id, _) => self.nodes.contains_key(id),
+            End::Lane(_) => true,
+        }
     }
 
     /// The head node, when the part has one.

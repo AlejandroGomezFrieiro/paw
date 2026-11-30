@@ -95,6 +95,7 @@ pub(super) fn soloed_parts(project: &Project) -> HashSet<Id> {
 /// sound, found in one pass over the outputs.
 pub(super) fn solo_paths(project: &Project, soloed: &HashSet<Id>) -> HashSet<Id> {
     let by_id: HashMap<Id, &Part> = project.parts.iter().map(|t| (t.id(), &**t)).collect();
+    let routes = project.routes_of_parts();
     let mut sounding = HashSet::new();
     // Soloed parts, and every part their sound passes through.
     let mut ahead: Vec<Id> = project.parts.iter().map(|t| t.id()).filter(|id| soloed.contains(id)).collect();
@@ -102,8 +103,8 @@ pub(super) fn solo_paths(project: &Project, soloed: &HashSet<Id>) -> HashSet<Id>
         if !sounding.insert(id) {
             continue;
         }
-        if let Some(t) = by_id.get(&id) {
-            ahead.extend(t.output.iter().chain(t.sends.iter().map(|s| &s.target)).filter(|id| by_id.contains_key(id)));
+        if let Some((output, sends)) = routes.get(&id).filter(|_| by_id.contains_key(&id)) {
+            ahead.extend(output.iter().chain(sends.iter().map(|s| &s.target)).filter(|id| by_id.contains_key(id)));
         }
     }
     // Parts whose output reaches a soloed part. `feeds` remembers the
@@ -112,7 +113,7 @@ pub(super) fn solo_paths(project: &Project, soloed: &HashSet<Id>) -> HashSet<Id>
     for t in &project.parts {
         let mut path: Vec<&Part> = Vec::new();
         let mut beyond = false;
-        let mut at = t.output;
+        let mut at = routes[&t.id()].0;
         while let Some(&next) = at.and_then(|id| by_id.get(&id)) {
             if let Some(&known) = feeds.get(&next.id()) {
                 beyond = known || soloed.contains(&next.id());
@@ -122,7 +123,7 @@ pub(super) fn solo_paths(project: &Project, soloed: &HashSet<Id>) -> HashSet<Id>
                 break;
             }
             path.push(next);
-            at = next.output;
+            at = routes[&next.id()].0;
         }
         for n in path.iter().rev() {
             feeds.insert(n.id(), beyond);
@@ -183,8 +184,8 @@ pub(super) fn routing_of(project: &Project, placed: &crate::sync::nests::Placed)
             outs: outs_of(t),
             part: t.id(),
             output: output_of(project, t, placed, &exists),
-            sends: t
-                .sends
+            sends: project
+                .sends(t.id())
                 .iter()
                 .filter(|s| exists(s.target) && s.target != t.id())
                 .map(|s| SendRoute { target: s.target, gain: db_to_gain(s.level), pre: s.pre })
@@ -198,7 +199,7 @@ pub(super) fn routing_of(project: &Project, placed: &crate::sync::nests::Placed)
 /// into the part that holds the nest's clip: its return row. A nest's
 /// part that a clip plays alone (a stem) plays into that clip's row.
 fn output_of(project: &Project, t: &Part, placed: &crate::sync::nests::Placed, exists: &dyn Fn(Id) -> bool) -> Id {
-    let own = t.output.filter(|id| exists(*id) && *id != t.id());
+    let own = project.output(t.id()).filter(|id| exists(*id) && *id != t.id());
     if let Some(&row) = placed.stems.get(&t.id()).filter(|row| exists(**row)) {
         return row;
     }

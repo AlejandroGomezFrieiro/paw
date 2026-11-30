@@ -2,7 +2,7 @@
 //! timeline, its automation lanes, and the fader lanes that its VCAs give
 //! it.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use paw_engine::launch::Slots;
@@ -54,6 +54,7 @@ impl Domain for Parts {
             }
         }
         let (shown, old_shown) = (turn.shown, turn.old_shown);
+        let mut rerouted = new.rerouted_since(turn.old);
         for part in new.all_parts() {
             let plays = played.remove(&part.id());
             // A nest part plays a copy of its clips for each place of its
@@ -65,7 +66,7 @@ impl Domain for Parts {
                 (None, None) => false,
                 _ => true,
             };
-            let Some(look) = look(turn, part, plays.clone().unwrap_or(Played::Live), moved) else {
+            let Some(look) = look(turn, part, plays.clone().unwrap_or(Played::Live), moved, &mut rerouted) else {
                 continue;
             };
             turn.told.looked.insert(part.id());
@@ -94,6 +95,9 @@ impl Domain for Parts {
             };
             // A nest part's lanes play at the places of its nest, as its clips do.
             lanes(turn, now.map_or(part, |t| &**t), prev, &look, same_chain);
+        }
+        for (id, fields) in rerouted {
+            turn.emit(E::PartChanged(PartChange { id, fields: fields.into_iter().collect(), nodes: Vec::new() }));
         }
         self.vca_lanes(turn);
         for part in turn.graph.removed().iter().copied().chain(turn.unslotted_parts().collect::<Vec<_>>()) {
@@ -135,7 +139,13 @@ impl Parts {
 
 /// Whether a part needs looking at, its slot and its events. `None` for a
 /// part that did not change, or that has no slot.
-fn look<'p>(turn: &mut Turn<'p, '_, '_>, part: &'p Arc<Part>, plays: Played, moved: bool) -> Option<Look<'p>> {
+fn look<'p>(
+    turn: &mut Turn<'p, '_, '_>,
+    part: &'p Arc<Part>,
+    plays: Played,
+    moved: bool,
+    rerouted: &mut BTreeMap<Id, BTreeSet<&'static str>>,
+) -> Option<Look<'p>> {
     let prev = turn.old_parts.get(&part.id()).copied();
     let fresh = turn.told.fresh.contains(&part.id());
     let retimed_notes = turn.told.retimed && part.attr_map().is_some_and(|m| m.has_delay());
@@ -145,9 +155,18 @@ fn look<'p>(turn: &mut Turn<'p, '_, '_>, part: &'p Arc<Part>, plays: Played, mov
         return None;
     }
     match prev {
-        None => turn.emit(E::PartAdded(PartId { id: part.id() })),
+        None => {
+            rerouted.remove(&part.id());
+            turn.emit(E::PartAdded(PartId { id: part.id() }));
+        }
         Some(p) if !Arc::ptr_eq(p, part) => {
-            turn.emit(E::PartChanged(PartChange { id: part.id(), fields: part.changed_fields(p) }));
+            let mut fields = part.changed_fields(p);
+            for field in rerouted.remove(&part.id()).unwrap_or_default() {
+                if !fields.contains(&field) {
+                    fields.push(field);
+                }
+            }
+            turn.emit(E::PartChanged(PartChange { id: part.id(), fields, nodes: part.changed_nodes(p) }));
         }
         Some(_) => {}
     }

@@ -96,16 +96,17 @@ fn project_of(plans: &[PartPlan], master: (i8, usize, bool)) -> Project {
             if plan.group {
                 part = part.with_role(Role::Bus);
             }
-            part.output = match &plan.output {
+            let output = match &plan.output {
                 Output::Default => None,
                 Output::Parent => part.parent,
                 Output::Other(i) => pick(i, later(rank)).map(id),
             };
-            part.sends = plan
+            let sends: Vec<Send> = plan
                 .sends
                 .iter()
                 .filter_map(|(i, level, pre)| Some(Send { target: id(pick(i, later(rank))?), level: f64::from(*level), pre: *pre }))
                 .collect();
+            part.hold_routes(output, &sends);
             for device in &plan.devices {
                 let mut d: DeviceInst =
                     serde_json::from_value(json!({ "id": next_device, "kind": "compressor", "bypass": false, "params": {} }))
@@ -137,6 +138,7 @@ fn project_of(plans: &[PartPlan], master: (i8, usize, bool)) -> Project {
     master_part.set_volume(f64::from(master.0));
     master_part.set_pan(PANS[master.1]);
     master_part.set_mute(master.2);
+    project.settle_routes();
     project
 }
 
@@ -207,9 +209,27 @@ fn id_at(project: &Project, index: &Index) -> Option<Id> {
 
 /// Give the head of `part` the role `role`, or back the role of a strip
 /// when it has it. A change that the model refuses changes nothing.
-fn toggle(part: &mut Part, role: Role) {
-    let to = if part.role() == Some(role) { Role::Strip } else { role };
-    let _refused = part.set_role(to);
+fn toggle(project: &mut Project, index: &Index, role: Role) {
+    let Some(id) = id_at(project, index) else { return };
+    let to = if project.part(id).and_then(|t| t.role()) == Some(role) { Role::Strip } else { role };
+    if project.check_role(id, to).is_ok()
+        && let Some(part) = project.part_mut(id)
+    {
+        let _refused = part.set_role(to);
+    }
+}
+
+/// Whether the part at place `index` is a VCA, which plays no sound.
+fn is_vca(project: &Project, index: &Index) -> bool {
+    id_at(project, index).and_then(|id| project.part(id)?.role()) == Some(Role::Vca)
+}
+
+/// Change the sends of the part at place `index` by `change`.
+fn sends_at(project: &mut Project, index: &Index, change: impl FnOnce(&mut Vec<Send>)) {
+    let Some(id) = id_at(project, index) else { return };
+    let mut sends = project.sends(id);
+    change(&mut sends);
+    project.set_sends(id, &sends);
 }
 
 /// Apply `edit` to `project`, as an edit of the session does: each part
@@ -222,14 +242,16 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
         Edit::Solo(p) => at(project, p).into_iter().for_each(|t| t.set_solo(!t.solo())),
         Edit::Output(p, to) => {
             let to = to.as_ref().and_then(|i| id_at(project, i));
-            at(project, p).into_iter().for_each(|t| t.output = to.filter(|to| *to != t.id()));
+            if let Some(id) = id_at(project, p).filter(|_| !is_vca(project, p)) {
+                project.set_output(id, to.filter(|to| *to != id && project.check_feed(id, *to).is_ok()));
+            }
         }
         Edit::Parent(p, to) => {
             let to = to.as_ref().and_then(|i| id_at(project, i));
             at(project, p).into_iter().for_each(|t| t.parent = to.filter(|to| *to != t.id()));
         }
-        Edit::Group(p) => at(project, p).into_iter().for_each(|t| toggle(t, Role::Bus)),
-        Edit::Vca(p) => at(project, p).into_iter().for_each(|t| toggle(t, Role::Vca)),
+        Edit::Group(p) => toggle(project, p, Role::Bus),
+        Edit::Vca(p) => toggle(project, p, Role::Vca),
         Edit::Member(p, v) => {
             let Some(vca) = id_at(project, v) else { return };
             if let Some(t) = at(project, p)
@@ -240,16 +262,15 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
         }
         Edit::AddSend(p, to, level, pre) => {
             let Some(target) = id_at(project, to) else { return };
-            at(project, p).into_iter().filter(|t| t.id() != target).for_each(|t| {
-                t.sends.push(Send { target, level: f64::from(*level), pre: *pre });
-            });
+            if id_at(project, p) == Some(target) || is_vca(project, p) || is_vca(project, to) {
+                return;
+            }
+            sends_at(project, p, |sends| sends.push(Send { target, level: f64::from(*level), pre: *pre }));
         }
-        Edit::SendLevel(p, level) => {
-            at(project, p).into_iter().flat_map(|t| t.sends.first_mut()).for_each(|s| s.level = f64::from(*level));
-        }
-        Edit::SendPre(p) => at(project, p).into_iter().flat_map(|t| t.sends.first_mut()).for_each(|s| s.pre = !s.pre),
-        Edit::RemoveSend(p) => at(project, p).into_iter().for_each(|t| {
-            t.sends.pop();
+        Edit::SendLevel(p, level) => sends_at(project, p, |sends| sends.iter_mut().take(1).for_each(|s| s.level = f64::from(*level))),
+        Edit::SendPre(p) => sends_at(project, p, |sends| sends.iter_mut().take(1).for_each(|s| s.pre = !s.pre)),
+        Edit::RemoveSend(p) => sends_at(project, p, |sends| {
+            sends.pop();
         }),
         Edit::Sidechain(p, source) => {
             let source = source.as_ref().and_then(|(i, pre)| Some((id_at(project, i)?, *pre)));
@@ -282,7 +303,8 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
         Edit::RemovePart(p) => {
             if !project.parts.is_empty() {
                 let place = p.index(project.parts.len());
-                project.parts.remove(place);
+                let gone = project.parts.remove(place);
+                project.forget_wires_of(gone.id());
             }
         }
         Edit::MovePart(p, to) => {

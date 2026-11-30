@@ -13027,15 +13027,17 @@ function paw.api.nest_tempo_signature(clip, beat) end
 function paw.api.nest_unique(clip) end
 
 --- A node of the mix: the head of a part, with its `role` (`strip`,
---- `bus`, `vca` or `master`), `mute`, `gain` in dB, `pan` and `solo`.
+--- `bus`, `vca` or `master`), `mute`, `gain` in dB, `pan` and `solo`,
+--- or a send node of a part, with its `level` in dB and `pre`.
 --- `part_get(id).graph` gives the nodes and wires of a part.
 ---@param id integer
 function paw.api.node_get(id) end
 
 --- Change a node, as one undo step: a table of `role`, `mute`,
---- `solo`, `gain` and `pan`. `{ role = "bus" }` makes the head of a
---- part a bus, and `{ role = "vca" }` a VCA. A part with devices does
---- not become a VCA.
+--- `solo`, `gain` and `pan` for a head, or of `level` and `pre` for a
+--- send node. `{ role = "bus" }` makes the head of a part a bus, and
+--- `{ role = "vca" }` a VCA. A part with devices does not become a
+--- VCA.
 ---@param id integer
 ---@param patch any
 function paw.api.node_set(id, patch) end
@@ -14046,16 +14048,20 @@ function paw.api.warnings() end
 ---@param program string
 function paw.api.which(program) end
 
---- Add a wire, as one undo step: the control wire from a VCA to the
---- gain of a head, `wire_add({ node = vca }, { node = head, param =
---- "gain" })`. The part of the head keeps it. Returns whether the
---- wire is new. A VCA under a VCA is refused.
+--- Add a wire, as one undo step. Returns whether the wire is new.
+--- `wire_add({ node = a }, { node = b })` sends the head `a` to the
+--- head `b` in place of its output. `wire_add({ node = send }, { node
+--- = b })` makes the send node `send` feed `b`. `wire_add({ node =
+--- vca }, { node = head, param = "gain" })` puts a head under a VCA. A
+--- wire into a VCA, a loop, and a VCA under a VCA are refused. The
+--- part of the `to` end keeps the wire.
 ---@param from any
 ---@param to any
 function paw.api.wire_add(from, to) end
 
 --- Remove a wire that `wire_add` gives, as one undo step. Returns
---- whether there was such a wire.
+--- whether there was such a wire. A head plays into its group again,
+--- or else the master, and a send goes with its send node.
 ---@param from any
 ---@param to any
 function paw.api.wire_remove(from, to) end

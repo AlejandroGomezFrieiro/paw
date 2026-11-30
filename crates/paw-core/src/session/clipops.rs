@@ -294,16 +294,17 @@ impl Session {
         if part == MASTER_ID {
             bail!("clips on the master part cannot be glued");
         }
+        Arc::make_mut(&mut project.master).clear_routes();
         let t = Arc::make_mut(&mut project.parts[0]);
         t.clips.retain(|c| chosen.contains(&c.id));
         t.retain_devices(|_| false);
         t.lanes.clear();
-        t.sends.clear();
+        t.clear_routes();
+        t.parent = None;
         t.set_volume(0.0);
         t.set_pan(0.0);
         t.set_mute(false);
         t.set_solo(false);
-        t.output = None;
         t.input = None;
         Ok(project)
     }

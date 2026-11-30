@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 use super::Document;
 use super::values::{de, de_list, de_meta, holds};
 use crate::words::from_word;
-use crate::model::graph::Inserts;
+use crate::model::graph::{Inserts, moved_node, owner_of};
 use crate::model::{
     Clip, ClipContent, DeviceInst, Id, Lane, Markings, Nest, NestId, NestMeter, NestPlay, NestTempo, Target, Part,
 };
@@ -319,9 +319,9 @@ impl Document {
         let mut copy = t.clone();
         copy.set_id(map(t.id()));
         copy.nest = Some(nest);
-        copy.output = t.output.map(map);
-        for s in copy.sends.iter_mut() {
-            s.target = map(s.target);
+        for node in copy.outside_ends_mut() {
+            let owner = owner_of(*node);
+            *node = moved_node(*node, owner, map(owner));
         }
         let (devices, lanes) = self.copy_devices_and_lanes(t, ids);
         let chain = t.chain().map(|g| Arc::new(self.copy_chain(g, t.devices(), &devices)));
