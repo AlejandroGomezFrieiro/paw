@@ -6,11 +6,14 @@ use std::collections::HashMap;
 
 use anyhow::{Context, Result, bail};
 
-use super::{Body, End, PartGraph, PortRef, Role, Wire};
+use super::Role;
+#[cfg(test)]
+use super::{Body, End, PartGraph, PortRef, Wire};
 use crate::model::{Id, Project};
 use crate::model::ids::NodeId;
 
 /// A part graph with the id and the name of its part.
+#[cfg(test)]
 pub(crate) struct Owned<'g> {
     pub graph: &'g PartGraph,
     pub part: Id,
@@ -20,10 +23,12 @@ pub(crate) struct Owned<'g> {
 /// The nodes of a set of part graphs by id, with the part that owns each
 /// one and the name that a message gives it: the name of its part for a
 /// head.
+#[cfg(test)]
 struct Names<'g> {
     nodes: HashMap<NodeId, (&'g Body, Id, String)>,
 }
 
+#[cfg(test)]
 impl<'g> Names<'g> {
     fn of(graphs: &[Owned<'g>]) -> Self {
         let mut nodes = HashMap::new();
@@ -70,6 +75,7 @@ impl<'g> Names<'g> {
 
 /// The first wire of `graphs` that breaks a rule and touches a node of a
 /// part that `touched` takes, as an error that names it.
+#[cfg(test)]
 pub(crate) fn validate(graphs: &[Owned<'_>], touched: impl Fn(Id) -> bool) -> Result<()> {
     let names = Names::of(graphs);
     let touches = |wire: &Wire| [&wire.from, &wire.to].into_iter().any(|end| names.owner(end).is_some_and(&touched));
@@ -119,6 +125,7 @@ impl Project {
     /// part in `parts` obey the rules of [`validate`], and no further
     /// output of a device plays into a VCA. An empty `parts` checks each
     /// wire.
+    #[cfg(test)]
     pub(crate) fn validate_mix(&self, parts: &[Id]) -> Result<()> {
         let owned: Vec<Owned<'_>> =
             self.all_parts().map(|t| Owned { graph: &t.graph, part: t.id(), name: t.name.as_str() }).collect();
