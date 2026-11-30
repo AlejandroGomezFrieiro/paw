@@ -24,7 +24,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Value, json};
 
-use super::chain::{Split, Zone};
+use super::chain::{Branch, Node, Split, Zone};
 use super::ids::{DefId, DeviceId, NodeId, ParamKey};
 use super::linked::{Defs, Keyed, Linkable, Linked};
 use super::owner::OwnerRef;
@@ -119,6 +119,14 @@ pub enum ValueKey {
 }
 
 impl ValueKey {
+    /// The node of the definition whose value it is.
+    fn node(&self) -> NodeId {
+        match self {
+            Self::Field { node, .. } => *node,
+            Self::Bypass { device } | Self::Param { device, .. } => (*device).into(),
+        }
+    }
+
     /// The form that the file holds.
     fn file_form(&self) -> String {
         match self {
@@ -384,6 +392,7 @@ impl RackDef {
         // The ids: the instance's for the parts it had, new ones for the rest.
         let used: HashSet<NodeId> = split.ids().into_iter().collect();
         instance.overrides.ids.retain(|def, _| used.contains(def));
+        instance.overrides.values.0.retain(|key| used.contains(&key.node()));
         for def in &used {
             instance.overrides.ids.entry(*def).or_insert_with(&mut *new_id);
         }
@@ -700,6 +709,100 @@ impl Project {
     pub fn rack_overrides(&self, owner: OwnerRef, split: NodeId) -> Result<Vec<ValueKey>> {
         let (instance, _) = self.linked(owner, split)?;
         Ok(instance.overrides.values.0.into_iter().collect())
+    }
+
+    /// Make the definition `rack` hold what `body` holds (the nodes of its
+    /// first branch, its macros, modulators and links) and `devices`, and
+    /// spread the change to each instance. The rack keeps its own fields.
+    /// A node of `body` in the place of a node of the same kind keeps the
+    /// definition's id of that node, so each instance keeps what it
+    /// overrides of it.
+    pub(crate) fn rack_redefine(
+        &mut self,
+        rack: DefId<RackDef>,
+        body: Split,
+        devices: Vec<DeviceInst>,
+        new_id: &mut dyn FnMut() -> NodeId,
+    ) -> Result<()> {
+        let old = self.rack(rack).with_context(|| format!("no rack definition {rack}"))?.clone();
+        let [frame] = old.split.branches.as_slice() else {
+            bail!("the rack {} has {} branches: a text fills a rack of one branch", old.name, old.split.branches.len());
+        };
+        let Split { branches, macros, modulators, links, .. } = body;
+        let nodes = branches.into_iter().next().map(|branch| branch.nodes).unwrap_or_default();
+        let mut split = Split {
+            branches: vec![Branch { nodes, ..frame.clone() }],
+            macros,
+            modulators,
+            links,
+            ..old.split.clone()
+        };
+        let mut same = SameIds {
+            old_kinds: old.devices.iter().map(|d| (DeviceId::from(d.id), d.kind.as_str())).collect(),
+            new_kinds: devices.iter().map(|d| (DeviceId::from(d.id), d.kind.as_str())).collect(),
+            ids: HashMap::new(),
+        };
+        same.split(&old.split, &split);
+        let ids = same.ids;
+        split.map_ids(&mut |id| ids.get(&id).copied().unwrap_or(id));
+        let devices = devices
+            .into_iter()
+            .map(|d| Arc::new(DeviceInst { id: ids.get(&NodeId::from(d.id)).map_or(d.id, |id| id.get()), ..d }))
+            .collect();
+        self.racks.replace(RackDef { split, devices, ..(*old).clone() });
+        self.rack_spread(rack, &old, None, new_id)
+    }
+}
+
+/// The ids of a new form of a rack that stand for nodes of its old form:
+/// each new id, and the old id that it takes.
+struct SameIds<'a> {
+    old_kinds: HashMap<DeviceId, &'a str>,
+    new_kinds: HashMap<DeviceId, &'a str>,
+    ids: HashMap<NodeId, NodeId>,
+}
+
+impl SameIds<'_> {
+    /// Match `new` to `old`: their macros and modulators by their order,
+    /// their branches by their order, and the nodes of each branch in
+    /// order, each to the next node of the same kind.
+    fn split(&mut self, old: &Split, new: &Split) {
+        self.ids.insert(new.id, old.id);
+        for (o, n) in old.macros.iter().zip(&new.macros) {
+            self.ids.insert(n.id, o.id);
+        }
+        for (o, n) in old.modulators.iter().zip(&new.modulators).filter(|(o, n)| o.kind == n.kind) {
+            self.ids.insert(n.id, o.id);
+        }
+        for (o, n) in old.branches.iter().zip(&new.branches) {
+            self.ids.insert(n.id, o.id);
+            self.nodes(&o.nodes, &n.nodes);
+        }
+    }
+
+    fn nodes(&mut self, old: &[Node], new: &[Node]) {
+        let mut from = 0;
+        for node in new {
+            let Some(at) = old[from..].iter().position(|o| self.alike(o, node)) else { continue };
+            from += at + 1;
+            match (&old[from - 1], node) {
+                (Node::Device(o), Node::Device(n)) => {
+                    self.ids.insert((*n).into(), (*o).into());
+                }
+                (Node::Split(o), Node::Split(n)) => self.split(o, n),
+                _ => {}
+            }
+        }
+    }
+
+    fn alike(&self, old: &Node, new: &Node) -> bool {
+        match (old, new) {
+            (Node::Device(o), Node::Device(n)) => {
+                self.old_kinds.get(o).is_some_and(|kind| self.new_kinds.get(n) == Some(kind))
+            }
+            (Node::Split(o), Node::Split(n)) => o.kind == n.kind,
+            _ => false,
+        }
     }
 }
 

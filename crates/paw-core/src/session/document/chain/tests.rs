@@ -230,6 +230,40 @@ fn a_change_of_a_linked_rack_reaches_each_instance_and_an_override_stays() {
 }
 
 #[test]
+fn a_new_text_of_a_linked_rack_keeps_the_overrides_of_each_device_in_its_place() {
+    let mut doc = document();
+    let first = wrap(&mut doc, 1, &[11, 12], "chain").unwrap();
+    let rack = doc.rack_define(part(1), first, "Glue").unwrap();
+    let second = doc.rack_place(part(2), rack, &Place { before: Some(n(21)), ..Place::default() }).unwrap();
+    let copies: Vec<Id> = chain(&doc, 2).root.split(second).unwrap().devices().into_iter().map(DeviceId::get).collect();
+    doc.edit(|p| {
+        p.device_mut(copies[1]).unwrap().params.insert("pan".into(), 0.5);
+        Ok(())
+    })
+    .unwrap();
+
+    // The text puts a delay first and sets the gain of both gains.
+    let kinds = doc.split_kinds().clone();
+    let plan = |new_id: &mut dyn FnMut() -> NodeId| {
+        let added: Vec<DeviceInst> = ["delay", "gain", "gain"]
+            .into_iter()
+            .map(|kind| DeviceInst { kind: kind.into(), params: [("gain".to_owned(), -6.0)].into(), ..device(new_id().get()) })
+            .collect();
+        let mut root = Split::new(kinds.new_split_kind("chain", 1)?.0, Map::new(), 1, new_id);
+        root.branches[0].nodes = added.iter().map(|d| Node::Device(d.id.into())).collect();
+        Ok(crate::chain_text::Plan { chain: Chain { root, taps: Vec::new() }, added, params: Vec::new(), changes: Vec::new() })
+    };
+    doc.rack_redefine(rack, &plan).unwrap();
+
+    let now: Vec<Id> = chain(&doc, 2).root.split(second).unwrap().devices().into_iter().map(DeviceId::get).collect();
+    assert_eq!(now.len(), 3, "the instance has the new device");
+    assert_eq!(now[1..], copies[..], "and keeps its own devices in their places");
+    assert_eq!(param(&doc, copies[0], "gain"), -6.0, "a value of the text reaches it");
+    assert_eq!(param(&doc, copies[1], "pan"), 0.5, "and its override stays");
+    assert_eq!(chain(&doc, 1).root.split(first).unwrap().devices()[1..], [DeviceId::from(11), DeviceId::from(12)]);
+}
+
+#[test]
 fn a_linked_rack_cannot_go_inside_another() {
     let mut doc = document();
     let first = wrap(&mut doc, 1, &[11], "chain").unwrap();
