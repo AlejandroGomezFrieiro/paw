@@ -98,6 +98,23 @@ local record types
     note: integer
   end
 
+  --- What `clip_control_changes` gives: the changes of the moves of a
+  --- clip since the read of `token`. In the list of that read, the
+  --- `removed` moves from the place `from` are now the moves `added`,
+  --- which the notes `owners` own (0 for none). `places` and `ids` give
+  --- the new owner of each other move whose owner changed, by its place
+  --- in the new list. With `full`, `added` is every move.
+  record ControlChanges
+    token: integer
+    full: boolean
+    from: integer
+    removed: integer
+    added: {Control}
+    owners: {integer}
+    places: {integer}
+    ids: {integer}
+  end
+
   enum MidiEventType
     "note_on"
     "note_off"
