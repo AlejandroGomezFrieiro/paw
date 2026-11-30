@@ -42,10 +42,7 @@ impl<'g> Names<'g> {
     }
 
     fn owner(&self, end: &PortRef) -> Option<Id> {
-        match &end.end {
-            End::Node(id) | End::Param(id, _) => self.nodes.get(id).map(|(_, part, _)| *part),
-            End::Lane(_) => None,
-        }
+        self.nodes.get(&end.end.node()).map(|(_, part, _)| *part)
     }
 
     fn body(&self, id: NodeId) -> Option<&Body> {
@@ -58,7 +55,6 @@ impl<'g> Names<'g> {
 
     fn end(&self, end: &PortRef) -> String {
         match &end.end {
-            End::Lane(lane) => format!("lane {}", lane.get()),
             End::Node(id) => self.name(*id),
             End::Param(id, key) => format!("{}.{key}", self.name(*id)),
         }
@@ -97,10 +93,56 @@ pub(crate) fn validate(graphs: &[Owned<'_>], touched: impl Fn(Id) -> bool) -> Re
 }
 
 impl Project {
+    /// Make the part graphs that a file gives obey the rules of the mix,
+    /// as a file edited by hand or by an older paw can break them: remove
+    /// each control wire from a node that is not the head of a VCA, each
+    /// control wire into a VCA, each output or send into a VCA, and each
+    /// further output of a device into a VCA. Gives a line for each, for
+    /// the problems of the reading: a file that breaks a rule opens.
+    pub(crate) fn keep_the_mix_rules(&mut self) -> Vec<String> {
+        let mut problems = self.drop_broken_vca_wires();
+        let vcas: Vec<Id> = self.all_parts().filter(|t| t.role() == Some(Role::Vca)).map(|t| t.id()).collect();
+        for vca in &vcas {
+            let Some(part) = self.part_mut(*vca) else { continue };
+            let Some(head) = part.graph.head else { continue };
+            let under: Vec<Id> = part.vcas().collect();
+            for over in under {
+                part.remove_vca(NodeId::new(over));
+                problems.push(format!("{} is a VCA, and a VCA cannot be put under a VCA: #{over} is left out", part.name));
+            }
+            let fed: Vec<NodeId> = part.graph.wires.iter().filter_map(|w| super::routes::feed_of(w, head)).collect();
+            if !fed.is_empty() {
+                let name = part.name.clone();
+                std::sync::Arc::make_mut(&mut part.graph).wires.retain(|w| super::routes::feed_of(w, head).is_none());
+                for from in fed {
+                    let source = self.part(super::owner_of(from)).map_or_else(|| format!("#{}", from.get()), |t| t.name.clone());
+                    problems.push(format!("{source} -> {name}: {name} is a VCA, and a VCA takes no sound: it is left out"));
+                }
+            }
+        }
+        self.drop_dangling_sends();
+        let into_vca: Vec<(Id, Id, u32, Id)> = self
+            .all_parts()
+            .flat_map(|t| {
+                t.devices().iter().flat_map(move |d| d.outputs.iter().map(move |(pair, to)| (t.id(), d.id, *pair, *to)))
+            })
+            .filter(|(_, _, _, to)| vcas.contains(to))
+            .collect();
+        for (part, device, pair, to) in into_vca {
+            let target = self.part(to).map_or_else(String::new, |t| t.name.clone());
+            if let Some(d) = self.device_mut(device) {
+                d.outputs.remove(&pair);
+            }
+            let name = self.part(part).map_or_else(String::new, |t| t.name.clone());
+            problems.push(format!("{name}: output pair {pair} of device {device} plays into {target}, a VCA, which takes no sound: it is left out"));
+        }
+        problems
+    }
+
     /// Remove each control wire from a node that is not the head of a VCA,
     /// as an old file can name a VCA that is gone. Gives a line for each,
     /// for the problems of the reading.
-    pub(crate) fn drop_broken_vca_wires(&mut self) -> Vec<String> {
+    fn drop_broken_vca_wires(&mut self) -> Vec<String> {
         let vcas: HashMap<NodeId, &str> = self
             .all_parts()
             .filter(|t| t.role() == Some(Role::Vca))

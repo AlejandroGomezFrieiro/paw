@@ -13,7 +13,7 @@ use super::compose::ProjectGraph;
 use super::domains::Domains;
 use crate::freeze::Played;
 use crate::model::ids::NodeId;
-use crate::model::{Clip, Id, MASTER_ID};
+use crate::model::{Clip, Id};
 
 /// A clip off the timeline as compiled for the engine.
 pub(super) struct CueEvents {
@@ -261,7 +261,7 @@ impl Ledger {
     fn new() -> Self {
         Self {
             slots: HashMap::new(),
-            parts: HashMap::from([(MASTER_ID, PartSlot::MASTER)]),
+            parts: HashMap::new(),
             devices: HashMap::new(),
             free_parts: Vec::new(),
             free_devices: Vec::new(),

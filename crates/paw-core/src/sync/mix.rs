@@ -12,7 +12,7 @@ use super::compose;
 use super::domains::{Domain, Turn};
 use crate::freeze::Played;
 use crate::model::ids::NodeId;
-use crate::model::{Id, MASTER_ID};
+use crate::model::Id;
 
 /// A slot's fader as last sent ([`paw_engine::Msg::SetMix`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,7 +65,7 @@ impl Domain for Mix {
         }
         let heard = audible.as_ref().map(|ids| graph.audible(&ids.iter().filter_map(|id| graph.slot_head(*id)).collect()));
         let held_nodes: HashSet<NodeId> = held.iter().filter_map(|id| graph.slot_head(*id)).collect();
-        let song_master = graph.slot_head(MASTER_ID);
+        let song_master = graph.master_head();
         let quiet = |node: NodeId| {
             Some(node) != song_master && (heard.as_ref().is_some_and(|a| !a.contains(&node)) || held_nodes.contains(&node))
         };

@@ -22,9 +22,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use super::nests::Placed;
-use crate::model::graph::{Arrow, Body, End, PartGraph, Port, Wire, default_feed, gain_param, today};
+use crate::model::graph::{Arrow, Body, End, Inserts, PartGraph, Port, PortRef, Wire, default_feed, gain_param};
 use crate::model::ids::NodeId;
-use crate::model::{Id, MASTER_ID, NestId, Part, Project};
+use crate::model::{DeviceInst, Id, NestId, Part, Project};
 
 #[cfg(test)]
 mod props;
@@ -42,9 +42,6 @@ pub(crate) struct ProjectGraph {
     screen: Arc<[Id]>,
     placements: Placements,
     index: Arc<Index>,
-    /// What the converter read of the whole project, so that the next
-    /// compose converts again only the parts that it changes.
-    context: Arc<today::Context>,
     edges: Arc<[Edge]>,
     /// The nodes that have a slot, each after the nodes that feed it, the
     /// master of the song last.
@@ -221,6 +218,7 @@ impl Read {
                 Body::Strip(strip) | Body::Bus(strip) | Body::Master(strip) => {
                     faders.push((node.id, fader(strip.gain_db, strip.pan, strip.solo)));
                     shape.devices.extend(strip.inserts.devices.iter().map(|d| (NodeId::new(d.id), node.id)));
+                    shape.wires.extend(device_wires(part.id(), &strip.inserts, matches!(node.body, Body::Master(_))));
                 }
                 Body::Vca(vca) => faders.push((node.id, fader(vca.gain_db, 0.0, vca.solo))),
                 Body::Send(send) => {
@@ -235,6 +233,30 @@ impl Read {
         }
         Self { shape, sends, faders }
     }
+}
+
+/// The wires that the devices of `inserts`, in part `part`, give by their
+/// fields: the side-chain of each device from the head of its source, and
+/// each further output pair into the head of its target. A device that a
+/// tap of the chain feeds hears the tap, and a master plays no further
+/// output. A side-chain or an output to the part itself gives no wire.
+fn device_wires(part: Id, inserts: &Inserts, master: bool) -> Vec<Wire> {
+    let tapped = |device: &DeviceInst| inserts.chain.as_ref().is_some_and(|c| c.tap_of(device.id.into()).is_some());
+    let end = |id: u64, port| PortRef { end: End::Node(NodeId::new(id)), port };
+    let live = |from, to| Wire { from, to, arrow: Arrow::Live };
+    let mut wires = Vec::new();
+    for device in &inserts.devices {
+        if let Some(source) = device.sidechain.filter(|s| *s != part && !tapped(device)) {
+            wires.push(live(end(source, device.sidechain_pre.then_some(Port::Pre)), end(device.id, Some(Port::Key))));
+        }
+        if master {
+            continue;
+        }
+        for (&pair, &target) in device.outputs.iter().filter(|(pair, target)| **pair >= 2 && **target != part) {
+            wires.push(live(end(device.id, Some(Port::Pair(pair))), end(target, None)));
+        }
+    }
+    wires
 }
 
 impl PartialEq for ProjectGraph {
@@ -317,6 +339,16 @@ impl ProjectGraph {
         &self.screen
     }
 
+    /// The master part of the song: the last part of the screen.
+    pub(crate) fn master(&self) -> Id {
+        song_master(&self.screen)
+    }
+
+    /// The head of the master of the song.
+    pub(crate) fn master_head(&self) -> Option<NodeId> {
+        self.slot_head(self.master())
+    }
+
     /// With the nodes of `soloed` heard alone, the nodes that still sound
     /// (the rule of a solo in place).
     pub(crate) fn audible(&self, soloed: &HashSet<NodeId>) -> HashSet<NodeId> {
@@ -327,9 +359,7 @@ impl ProjectGraph {
 /// Compose the project graph of `project`, and keep what did not change
 /// since `was`.
 pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectGraph {
-    let (graphs, context) =
-        today::graphs(project, |id| was.and_then(|w| w.pieces.get(&id)).map(|p| (&p.part, &p.graph)), was.map(|w| &*w.context));
-    let screen: Arc<[Id]> = graphs.iter().map(|(part, _)| part.id()).collect();
+    let screen: Arc<[Id]> = project.all_parts().map(|part| part.id()).collect();
     let placements = Placements::of(project);
     let mut stats = ComposeStats::default();
     let mut shape_changed = was.is_none_or(|w| w.screen != screen || w.placements != placements);
@@ -337,19 +367,20 @@ pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectG
     let mut faders_changed = false;
     let mut pieces = BTreeMap::new();
     let mut changed = Vec::new();
-    for (part, graph) in graphs {
+    for part in project.all_parts() {
+        let graph = &part.graph;
         let old = was.and_then(|w| w.pieces.get(&part.id()));
         let piece = match old {
-            Some(old) if Arc::ptr_eq(&old.part, part) && Arc::ptr_eq(&old.graph, &graph) => old.clone(),
+            Some(old) if Arc::ptr_eq(&old.part, part) && Arc::ptr_eq(&old.graph, graph) => old.clone(),
             _ => {
                 stats.parts += 1;
                 changed.push(part.id());
-                let read = Read::of(part, &graph);
+                let read = Read::of(part, graph);
                 let before = old.map(|o| &*o.read);
                 shape_changed |= before.is_none_or(|b| b.shape != read.shape);
                 sends_changed |= before.is_none_or(|b| b.sends != read.sends);
                 faders_changed |= before.is_none_or(|b| b.faders != read.faders);
-                Piece { part: part.clone(), graph, read: Arc::new(read) }
+                Piece { part: part.clone(), graph: graph.clone(), read: Arc::new(read) }
             }
         };
         pieces.insert(part.id(), piece);
@@ -362,7 +393,7 @@ pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectG
     let resolved = match was {
         Some(w) if !shape_changed && !sends_changed && !faders_changed => (w.edges.clone(), w.order.clone(), w.mix.clone()),
         _ => {
-            let resolver = Resolver { pieces: &pieces, placements: &placements, index: &index };
+            let resolver = Resolver { pieces: &pieces, placements: &placements, index: &index, master: song_master(&screen) };
             let (edges, order) = match was {
                 Some(w) if !shape_changed && !sends_changed => (w.edges.clone(), w.order.clone()),
                 Some(w) if !shape_changed => (resolver.edges(), w.order.clone()),
@@ -384,7 +415,13 @@ pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectG
         }
     };
     let (edges, order, mix) = resolved;
-    ProjectGraph { pieces, screen, placements, index, context: Arc::new(context), edges, order, mix, changed, removed, stats }
+    ProjectGraph { pieces, screen, placements, index, edges, order, mix, changed, removed, stats }
+}
+
+/// The master part of the song: the last part of `screen`, the parts of
+/// a project in their order.
+fn song_master(screen: &[Id]) -> Id {
+    *screen.last().expect("a project has its master part")
 }
 
 /// The indexes over all pieces that depend only on their shapes, kept
@@ -422,8 +459,7 @@ impl Index {
                 *at += 1;
             }
             if let Some((_, Role::Master)) = shape.head {
-                let nest = if *id == MASTER_ID { None } else { shape.nest };
-                index.masters.entry(nest).or_insert(*id);
+                index.masters.entry(shape.nest).or_insert(*id);
             }
         }
         index.vcas = index.vcas_of(pieces);
@@ -484,6 +520,8 @@ struct Resolver<'g> {
     pieces: &'g BTreeMap<Id, Piece>,
     placements: &'g Placements,
     index: &'g Index,
+    /// The master part of the song.
+    master: Id,
 }
 
 impl<'g> Resolver<'g> {
@@ -500,7 +538,7 @@ impl<'g> Resolver<'g> {
     /// The root part of the place of `part`: the master of its nest, or of
     /// the song.
     fn root_of(&self, part: &Piece) -> Id {
-        part.read.shape.nest.and_then(|n| self.index.masters.get(&Some(n)).copied()).unwrap_or(MASTER_ID)
+        part.read.shape.nest.and_then(|n| self.index.masters.get(&Some(n)).copied()).unwrap_or(self.master)
     }
 
     /// Where the node `node` of `piece` goes: the row of the stem that the
@@ -521,7 +559,7 @@ impl<'g> Resolver<'g> {
         let parent_of = |id: Id| self.piece(id).and_then(|p| p.read.shape.parent).filter(|p| self.pieces.contains_key(p));
         let takes_children = |id: Id| self.piece(id).and_then(|p| p.read.shape.head).is_some_and(|(_, r)| r.takes_children());
         let target = default_feed(piece.part.id(), self.pieces.len(), parent_of, takes_children, self.root_of(piece));
-        self.slot_head(target).or_else(|| self.slot_head(MASTER_ID))
+        self.slot_head(target).or_else(|| self.slot_head(self.master))
     }
 
     /// The edges of every node that has a slot, in the order of their
@@ -547,7 +585,9 @@ impl<'g> Resolver<'g> {
                     (None, None) if self.index.has_slot(from) && self.index.has_slot(to) && from != to => {
                         outputs.entry(from).or_insert(to);
                     }
-                    (None | Some(Port::Pre), Some(Port::Key)) if self.index.has_slot(from) => {
+                    (None | Some(Port::Pre), Some(Port::Key))
+                        if self.index.has_slot(from) && self.index.role(from) != Some(Role::Master) =>
+                    {
                         if let Some(&(strip, place)) = self.index.devices.get(&to) {
                             let pre = wire.from.port.is_some();
                             keys.push(((self.index.place(strip), place), Edge::Key { from, device: to, to: strip, pre }));
@@ -563,7 +603,7 @@ impl<'g> Resolver<'g> {
             }
         }
         let mut edges = Vec::new();
-        for piece in self.pieces.values().filter(|p| p.part.id() != MASTER_ID) {
+        for piece in self.pieces.values().filter(|p| p.part.id() != self.master) {
             for (node, role) in piece.read.shape.nodes.iter().filter(|(_, role)| role.has_slot()) {
                 let to = self.output_of(piece, *role, outputs.get(node).copied());
                 edges.push(Edge::Output { from: *node, to });
@@ -590,7 +630,7 @@ impl<'g> Resolver<'g> {
             .index
             .roles
             .iter()
-            .filter(|(_, (part, role))| role.has_slot() && *part != MASTER_ID)
+            .filter(|(_, (part, role))| role.has_slot() && *part != self.master)
             .map(|(node, _)| *node)
             .collect();
         sources.sort_by_key(|node| self.index.place(*node));
@@ -605,7 +645,7 @@ impl<'g> Resolver<'g> {
         for node in &sources {
             visit(*node, &feeders, &mut seen, &mut order);
         }
-        order.extend(self.slot_head(MASTER_ID));
+        order.extend(self.slot_head(self.master));
         order.into()
     }
 
@@ -616,7 +656,7 @@ impl<'g> Resolver<'g> {
             self.pieces.values().flat_map(|p| p.read.faders.iter().copied()).collect();
         let vcas = &self.index.vcas;
         let in_vcas = |node: NodeId| vcas.get(&node).into_iter().flatten().filter_map(|v| faders.get(v));
-        let song_master = self.slot_head(MASTER_ID);
+        let song_master = self.slot_head(self.master);
         let slots: Vec<NodeId> = self.index.roles.iter().filter(|(_, (_, r))| r.has_slot()).map(|(n, _)| *n).collect();
         let soloed: HashSet<NodeId> = slots
             .iter()

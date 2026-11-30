@@ -123,7 +123,7 @@ test("undo and redo step through edits", function()
   eq(paw.redo(), false, "nothing left to redo")
 end)
 
-test("a new output tells both parts, and a fader names the node that changed", function()
+test("part.changed names the graph of the target and the output of the source, and a fader names its node", function()
   fresh()
   local bass, room = paw.add_part({ name = "Bass" }), paw.add_part({ name = "Room" })
   paw.flush()
@@ -163,6 +163,24 @@ test("a new output tells both parts, and a fader names the node that changed", f
   api.part_set(bass.id, "parent", drums.id)
   paw.flush()
   eq(seen, { string.format("%d:parent,output:", bass.id) }, "a new group is a new output")
+end)
+
+test("a part of a subproject, which the engine does not play, is told when its output moves", function()
+  fresh()
+  local nest = api.nest_add({ name = "Verse" })
+  local piano = api.part_add({ name = "Piano", nest = nest })
+  local strings = api.part_add({ name = "Strings", nest = nest })
+  api.part_set(piano, "output", strings)
+  paw.flush()
+  local seen = {}
+  local handle = paw.on(
+    "part.changed",
+    function(payload) seen[#seen + 1] = string.format("%d:%s", payload.id, table.concat(payload.fields, ",")) end
+  )
+  T.after(function() paw.off(handle) end)
+  api.part_remove(strings)
+  paw.flush()
+  eq(seen, { string.format("%d:output", piano) }, "the target goes, and the source plays into the subproject's master")
 end)
 
 test("events report what changed", function()

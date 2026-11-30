@@ -12,7 +12,7 @@ use paw_engine::{Delay, DeviceSlot, KeyRt, MAX_DELAY, Msg, OutRt, PartSlot, Sche
 use super::compose::{Edge, ProjectGraph};
 use super::domains::{Domain, Turn};
 use crate::model::ids::NodeId;
-use crate::model::{DeviceInst, Id, MASTER_ID};
+use crate::model::{DeviceInst, Id};
 
 /// The domain of the schedule.
 #[derive(Default)]
@@ -115,7 +115,7 @@ impl Plan<'_> {
     /// the same place has arrived.
     pub(super) fn build(&self) -> paw_engine::Schedule {
         let graph = self.graph;
-        let master = graph.slot_head(MASTER_ID);
+        let master = graph.master_head();
         let sources: Vec<NodeId> = graph.order().iter().copied().filter(|n| Some(*n) != master).collect();
         // What feeds each node: the source, and how many frames earlier
         // than its output the place it arrives at is (a side-chain arrives
@@ -165,7 +165,7 @@ impl Plan<'_> {
         if let Some(m) = master {
             arrives.insert(m, master_arrive);
         }
-        let master_latency = (self.latency)(MASTER_ID);
+        let master_latency = (self.latency)(graph.master());
         // What a connection into `target` waits: until the latest one gets there.
         let wait = |from: NodeId, target: Option<NodeId>, early: u32| -> Delay {
             let arrive = target.and_then(|t| arrives.get(&t).copied()).unwrap_or(0);

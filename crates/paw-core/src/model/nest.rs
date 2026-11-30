@@ -33,7 +33,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use super::sections::Sections;
-use super::{Clip, ClipContent, Control, Id, Lane, MASTER_ID, Markings, Note, Notes, Project, SigChange, TempoChange, Part};
+use super::{Clip, ClipContent, Control, Id, Lane, Markings, Note, Notes, Project, SigChange, TempoChange, Part};
 
 mod adopt;
 mod standalone;
@@ -505,7 +505,7 @@ pub(crate) fn check_nest(p: &Project, id: NestId, nest: &Nest) -> Result<()> {
         }
     }
     let master = p.part(nest.master);
-    if nest.master == MASTER_ID || master.is_none_or(|t| t.nest != Some(id)) {
+    if nest.master == p.master.id || master.is_none_or(|t| t.nest != Some(id)) {
         bail!("{name} has no master part of its own (part {})", nest.master);
     }
     nest.markings.check(&name)?;
@@ -701,6 +701,7 @@ pub(crate) mod tests {
                 sections: Sections::default(),
             }),
         );
+        p.mark_roots();
     }
 
     /// A song with one part (id 1) that places nest `first` with its mix.

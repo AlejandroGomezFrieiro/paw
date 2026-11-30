@@ -136,7 +136,7 @@ fn the_first_sync_gives_a_slot_to_each_strip_bus_and_master_and_none_to_a_vca() 
     let rig = Rig::new();
     assert_eq!(rig.project.parts.len(), 200);
     assert_eq!(rig.map.ledger.parts.len(), 191, "190 parts and the master: the 10 VCAs have no slot");
-    assert_eq!(rig.map.part_slot(crate::model::MASTER_ID), Some(paw_engine::PartSlot::MASTER));
+    assert_eq!(rig.map.part_slot(rig.project.master.id()), Some(paw_engine::PartSlot::MASTER));
 }
 
 #[test]
@@ -183,18 +183,18 @@ fn a_new_output_and_a_new_send_send_one_schedule() {
 }
 
 #[test]
-fn an_output_that_moves_from_one_bus_to_another_reads_three_parts() {
+fn a_part_that_joins_another_group_reads_only_itself() {
     let mut rig = Rig::new();
     let into = |to: u64| move |p: &mut Project| {
         part(p, 10_004).parent = Some(to);
         p.set_output(10_004, Some(to));
     };
     let w = rig.edit(into(10_003));
-    assert_eq!(w.stats.parts, 2, "the strip, and the strip that it makes a bus");
+    assert_eq!(w.stats.parts, 1, "the strip: the strip that it plays into keeps its graph");
     let w = rig.edit(into(10_005));
-    assert_eq!((w.stats.parts, w.stats.order, w.others), (3, true, BTreeMap::from([("schedule", 1)])), "the strip and the two buses");
+    assert_eq!((w.stats.parts, w.stats.order, w.others), (1, true, BTreeMap::from([("schedule", 1)])), "the strip, in a new order");
     let w = rig.edit(into(1001));
-    assert_eq!(w.stats.parts, 2, "into a bus that has other parts: the strip, and the bus that it leaves");
+    assert_eq!(w.stats.parts, 1, "into a bus that has other parts");
 }
 
 #[test]

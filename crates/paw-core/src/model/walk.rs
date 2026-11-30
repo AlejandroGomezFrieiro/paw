@@ -338,7 +338,7 @@ pub(crate) mod tests {
     use crate::model::lanes::Take;
     use crate::model::linked::Linked;
     use crate::model::nest::tests::add_nest;
-    use crate::model::{Clip, ClipLane, DeviceInst, Lane, MASTER_ID, NestId, Send};
+    use crate::model::{Clip, ClipLane, DeviceInst, Lane, NestId, Send};
 
     fn device(id: Id, sidechain: Id, outputs: Value) -> Arc<DeviceInst> {
         Arc::new(
@@ -499,6 +499,7 @@ pub(crate) mod tests {
     #[test]
     fn a_shift_moves_each_id_and_each_reference_by_the_same_amount() {
         let mut p = project_with_every_id();
+        let master_id = p.master.id;
         let walk = |p: &Project| {
             let mut out = Vec::new();
             p.ids(&mut |field, id| out.push((field, id)));
@@ -509,10 +510,10 @@ pub(crate) mod tests {
             walked
                 .iter()
                 .filter(|(f, _)| !f.own)
-                .map(|&(f, id)| (f.kind == IdKind::Part && id == MASTER_ID) || owns.contains(&(f.kind, id)))
+                .map(|&(f, id)| (f.kind == IdKind::Part && id == master_id) || owns.contains(&(f.kind, id)))
                 .collect()
         };
-        let master = |f: IdField, id: u64| f.kind == IdKind::Part && id == MASTER_ID;
+        let master = |f: IdField, id: u64| f.kind == IdKind::Part && id == master_id;
         let before = walk(&p);
         p.ids_mut(&mut |field, id| {
             if !master(field, *id) {

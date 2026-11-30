@@ -588,7 +588,7 @@ impl Session {
     /// part that is gone can be let go too.
     pub(crate) fn hold(&mut self, part: Id, file: Option<PathBuf>) -> Result<()> {
         match file {
-            Some(_) if part == MASTER_ID || self.doc.project.part(part).is_none() => {
+            Some(_) if part == self.doc.project.master.id() || self.doc.project.part(part).is_none() => {
                 bail!("no part {part} to hold");
             }
             Some(file) => self.engine.mirror.map.held_files.insert(part, file),

@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 
 use super::Document;
 use super::values::{Given, NoTable, patch, whole};
-use crate::model::{Id, MASTER_ID, Part, Project};
+use crate::model::{Id, Part, Project};
 
 impl Document {
     pub(crate) fn device_remove(&mut self, id: Id) -> Result<()> {
@@ -164,7 +164,7 @@ fn check_sidechain(p: &Project, part: Id, source: Id) -> Result<()> {
     if p.part(source).is_none() {
         bail!("no part {source} to take a side-chain from");
     }
-    if source == MASTER_ID {
+    if source == p.master.id() {
         bail!("the master part feeds nothing, so it cannot be a side-chain");
     }
     if source == part {
@@ -244,7 +244,7 @@ fn check_output(p: &Project, part: Id, pair: u32, to: Id) -> Result<()> {
     if !(2..=MAX_PAIRS as u32).contains(&pair) {
         bail!("output pair {pair} is not one that can be routed: from 2 to {MAX_PAIRS}");
     }
-    if part == MASTER_ID {
+    if part == p.master.id() {
         bail!("the master feeds nothing, so its devices' outputs cannot be routed");
     }
     if p.part(to).is_none() {
@@ -253,7 +253,7 @@ fn check_output(p: &Project, part: Id, pair: u32, to: Id) -> Result<()> {
     if to == part {
         bail!("output pair {pair} cannot play into the device's own part");
     }
-    if to != MASTER_ID && p.would_cycle(part, to) {
+    if to != p.master.id() && p.would_cycle(part, to) {
         bail!("output pair {pair} into part {to} would make a loop");
     }
     p.check_route(part, to, crate::model::Route::Pair)

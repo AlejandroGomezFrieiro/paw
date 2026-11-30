@@ -60,9 +60,8 @@ impl Part {
             .collect();
         graph.head = graph.head.map(moves);
         for end in graph.wires.iter_mut().flat_map(|w| [&mut w.from.end, &mut w.to.end]) {
-            if let End::Node(node) | End::Param(node, _) = end {
-                *node = moves(*node);
-            }
+            let (End::Node(node) | End::Param(node, _)) = end;
+            *node = moves(*node);
         }
     }
 
@@ -106,6 +105,32 @@ impl Part {
             Role::Master => unreachable!("refused above"),
         };
         Ok(true)
+    }
+
+    /// The master part of a new song: the root part, named "Master", with
+    /// the first id.
+    pub(crate) fn root_master() -> Part {
+        let mut master = Part { name: "Master".into(), ..Part::new(0) };
+        master.make_root(true);
+        master
+    }
+
+    /// Give the head the master when the part is the root part of its
+    /// place, and a strip in place of a master when it is not. A strip or a
+    /// bus keeps its fields as the master. Gives whether the head changed.
+    pub(crate) fn make_root(&mut self, root: bool) -> bool {
+        let is_master = self.role() == Some(Role::Master);
+        if self.graph.head.is_none() || root == is_master {
+            return false;
+        }
+        let (gain_db, solo) = (self.volume(), self.solo());
+        let Some(node) = self.head_mut() else { return false };
+        let strip = match std::mem::replace(&mut node.body, Body::Strip(Strip::default())) {
+            Body::Strip(strip) | Body::Bus(strip) | Body::Master(strip) => strip,
+            Body::Vca(_) | Body::Send(_) | Body::Io(_) => Strip { gain_db, solo, ..Strip::default() },
+        };
+        node.body = if root { Body::Master(strip) } else { Body::Strip(strip) };
+        true
     }
 
     /// The VCAs whose control wires go to the gain of the head, by the

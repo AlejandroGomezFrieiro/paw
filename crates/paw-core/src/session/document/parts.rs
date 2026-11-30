@@ -14,7 +14,7 @@ use super::values::{Given, Lazy, NoTable, finite, patch, view};
 use crate::attr_map::AttrMap;
 use crate::model::kinds::{KindId, PartFamily};
 use crate::model::{
-    AutoMode, ClipLane, Clips, DeviceInst, Id, InputChannels, MASTER_ID, MidiInput, MidiOutput, NestId, OutForm, Part,
+    AutoMode, ClipLane, Clips, DeviceInst, Id, InputChannels, MidiInput, MidiOutput, NestId, OutForm, Part,
     Project, Send, Target,
 };
 
@@ -179,7 +179,7 @@ impl<'a> PartView<'a> {
             color: t.color.as_deref(),
             meta: &t.meta,
             index: Lazy::new((p, t.id()), |(p, id)| p.parts.iter().position(|x| x.id() == *id).map(|i| i + 1)),
-            master: t.id() == MASTER_ID,
+            master: t.id() == p.master.id(),
             input: t.input,
             monitor: t.monitor,
             midi_input: t.midi_input.as_ref(),
@@ -218,7 +218,7 @@ impl Document {
             {
                 bail!("no subproject {nest} to add a part to");
             }
-            if let Some(output) = opts.output.filter(|o| *o != MASTER_ID) {
+            if let Some(output) = opts.output.filter(|o| *o != p.master.id()) {
                 let Some(to) = p.part(output) else {
                     bail!("no part {output} to output to");
                 };
@@ -242,7 +242,7 @@ impl Document {
             let index = opts.index.map_or(usize::MAX, |i| i.saturating_sub(1));
             let at = p.place_position(opts.nest, index);
             p.parts.insert(at, Arc::new(part));
-            if let Some(output) = opts.output.filter(|o| *o != MASTER_ID) {
+            if let Some(output) = opts.output.filter(|o| *o != p.master.id()) {
                 p.check_feed(id, output)?;
                 p.set_output(id, Some(output));
             }
@@ -252,7 +252,7 @@ impl Document {
 
     pub(crate) fn part_remove(&mut self, id: Id) -> Result<()> {
         self.edit(|p| {
-            if id == MASTER_ID {
+            if id == p.master.id() {
                 bail!("the master part cannot be removed");
             }
             if let Some(nest) = p.nests.values().find(|n| n.master == id) {
@@ -472,7 +472,7 @@ impl PartChange {
             Self::Monitor(on) => t.monitor == *on,
             Self::Mute(on) => t.is_muted() == *on,
             Self::Name(name) => t.name == *name,
-            Self::Output(output) => p.output(t.id()) == output.filter(|o| *o != MASTER_ID),
+            Self::Output(output) => p.output(t.id()) == output.filter(|o| *o != p.master.id()),
             Self::Pan(pan) => t.pan() == *pan,
             Self::Sends(sends) => p.sends(t.id()) == *sends,
             Self::Solo(on) => t.solo() == *on,
@@ -508,6 +508,7 @@ impl PartChange {
 
     /// Make the change to part `id`, a change of the part alone.
     fn apply(self, p: &mut Project, id: Id) -> Result<()> {
+        let master = id == p.master.id();
         let t = p.part_in(id)?;
         match self {
             Self::Output(_) | Self::Sends(_) | Self::Parent(_) => unreachable!("`set` makes the changes of the routing"),
@@ -519,8 +520,8 @@ impl PartChange {
             }
             Self::Mute(on) => t.set_mute(on),
             Self::Solo(on) => t.set_solo(on),
-            Self::Armed(on) => t.armed = check_records(id, on)?,
-            Self::Monitor(on) => t.monitor = check_records(id, on)?,
+            Self::Armed(on) => t.armed = check_records(master, on)?,
+            Self::Monitor(on) => t.monitor = check_records(master, on)?,
             Self::Color(color) => t.color = color,
             Self::Meta(meta) => t.meta = meta,
             Self::Kind(kind) => t.kind = kind,
@@ -535,8 +536,8 @@ impl PartChange {
                     .filter(|h| h.is_finite() && (h - 1.0).abs() > 1e-9)
                     .map(|h| h.clamp(0.25, 8.0));
             }
-            Self::Input(given) => t.input = check_input(id, input_of(given)?)?,
-            Self::MidiInput(given) => t.midi_input = check_input(id, midi_input_of(given)?)?,
+            Self::Input(given) => t.input = check_input(master, input_of(given)?)?,
+            Self::MidiInput(given) => t.midi_input = check_input(master, midi_input_of(given)?)?,
             Self::MidiOutput(given) => t.set_midi_output(midi_output_of(given)?),
             Self::AttrMap(given) => {
                 t.strip_field("attribute map")?;
@@ -547,18 +548,19 @@ impl PartChange {
     }
 }
 
-/// `on` for a switch of recording (`armed`, `monitor`): the master part
-/// records nothing.
-fn check_records(id: Id, on: bool) -> Result<bool> {
-    if on && id == MASTER_ID {
+/// `on` for a switch of recording (`armed`, `monitor`) of a part, the
+/// master part when `master`: the master part records nothing.
+fn check_records(master: bool, on: bool) -> Result<bool> {
+    if on && master {
         bail!("the master part records nothing: arm a part");
     }
     Ok(on)
 }
 
-/// An input for part `id`: the master part has none.
-fn check_input<T>(id: Id, input: Option<T>) -> Result<Option<T>> {
-    if id == MASTER_ID {
+/// An input for a part, the master part when `master`: the master part
+/// has none.
+fn check_input<T>(master: bool, input: Option<T>) -> Result<Option<T>> {
+    if master {
         bail!("the master part has no input");
     }
     Ok(input)
@@ -567,8 +569,8 @@ fn check_input<T>(id: Id, input: Option<T>) -> Result<Option<T>> {
 
 /// Where part `id` may output to: `None` is the master.
 fn checked_output(p: &Project, id: Id, output: Option<Id>) -> Result<Option<Id>> {
-    let output = output.filter(|o| *o != MASTER_ID);
-    if id == MASTER_ID {
+    let output = output.filter(|o| *o != p.master.id());
+    if id == p.master.id() {
         bail!("the master part has no output");
     }
     let part = p.part(id).with_context(|| format!("no part {id}"))?;
@@ -593,7 +595,7 @@ fn checked_output(p: &Project, id: Id, output: Option<Id>) -> Result<Option<Id>>
 /// the part itself nor a part inside it. Groups nest to any depth.
 fn checked_parent(p: &Project, id: Id, parent: Option<Id>) -> Result<Option<Id>> {
     let Some(group) = parent else { return Ok(None) };
-    if id == MASTER_ID || group == MASTER_ID {
+    if id == p.master.id() || group == p.master.id() {
         bail!("the master part is in no group and holds none");
     }
     let part = p.part(id).with_context(|| format!("no part {id}"))?;
@@ -627,7 +629,7 @@ fn checked_sends(p: &Project, id: Id, mut sends: Vec<Send>) -> Result<Vec<Send>>
         bail!("part {id} is a VCA, and a VCA plays no sound: it has no sends");
     }
     for send in &sends {
-        if id == MASTER_ID || p.part(send.target).is_none() {
+        if id == p.master.id() || p.part(send.target).is_none() {
             bail!("cannot send from part {id} to part {}", send.target);
         }
         p.check_feed(id, send.target)?;

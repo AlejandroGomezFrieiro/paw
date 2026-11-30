@@ -45,7 +45,7 @@ use super::tags::{self, Cover, Tags};
 use super::statelanes::{self, Settle, Stop};
 use super::{Dither, RenderOpts, Session, block_json, check_sample_rate, settle_plugins};
 use crate::freeze::Fader;
-use crate::model::{Id, MASTER_ID, Project};
+use crate::model::{Id, Project};
 use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
 
 /// Seconds a render goes on after its end at most: ten minutes is more
@@ -969,7 +969,6 @@ fn with_left_out(mut info: Value, left_out: Vec<String>) -> Value {
 /// automation, so that what reaches it is what is written.
 fn bypass_master(project: &mut Project) {
     let master = Arc::make_mut(&mut project.master);
-    debug_assert_eq!(master.id(), MASTER_ID);
     master.retain_devices(|_| false);
     master.lanes.clear();
     master.set_volume(0.0);

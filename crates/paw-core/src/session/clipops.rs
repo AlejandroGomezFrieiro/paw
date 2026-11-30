@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use super::files_watch::OwnFile;
 use super::{RenderOpts, Session};
 use crate::edits::AudioEdit;
-use crate::model::{Clip, ClipContent, Id, MASTER_ID};
+use crate::model::{Clip, ClipContent, Id};
 
 /// The refusal of a work on audio clips for clip `id`, which plays no audio
 /// of its own to change.
@@ -291,7 +291,7 @@ impl Session {
         self.capture_states();
         let mut project = self.doc.project.clone();
         project.parts.retain(|t| t.id() == part);
-        if part == MASTER_ID {
+        if part == project.master.id() {
             bail!("clips on the master part cannot be glued");
         }
         Arc::make_mut(&mut project.master).clear_routes();

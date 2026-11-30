@@ -9,7 +9,7 @@ use paw_engine::db_to_gain;
 
 use super::tests::Entry;
 use crate::model::graph::Role;
-use crate::model::{Id, MASTER_ID, Part, Project};
+use crate::model::{Id, Part, Project};
 
 /// Whether a part is a VCA: a fader, mute and solo that belong to other
 /// parts and carry no audio of their own. The runtime marks it in its meta.
@@ -150,7 +150,7 @@ pub(super) fn routing_of(project: &Project, placed: &crate::sync::nests::Placed)
             if let Some(source) = d
                 .sidechain
                 .filter(|_| t.chain().and_then(|c| c.tap_of(d.id.into())).is_none())
-                .filter(|s| exists(*s) && *s != t.id() && *s != MASTER_ID)
+                .filter(|s| exists(*s) && *s != t.id() && *s != project.master.id())
             {
                 keys.entry(source).or_default().push(Key {
                     part: t.id(),
@@ -166,7 +166,7 @@ pub(super) fn routing_of(project: &Project, placed: &crate::sync::nests::Placed)
         let mut outs = Vec::new();
         for d in t.devices() {
             for (&pair, &target) in &d.outputs {
-                if t.id() != MASTER_ID && pair >= 2 && exists(target) && target != t.id() {
+                if t.id() != project.master.id() && pair >= 2 && exists(target) && target != t.id() {
                     outs.push(Out {
                         device: d.id,
                         pair: pair as usize - 2,
@@ -208,15 +208,15 @@ fn output_of(project: &Project, t: &Part, placed: &crate::sync::nests::Placed, e
             placed.hosts.get(&n).copied().filter(|h| exists(*h)).unwrap_or(NOWHERE)
         }
         Some((_, nest)) => own.unwrap_or(nest.master),
-        None => own.unwrap_or(MASTER_ID),
+        None => own.unwrap_or(project.master.id()),
     }
 }
 
 /// The entries of the schedule of `routing`, by ids, in the order that
 /// runs each part after everything that feeds it. The master and the
 /// parts that `skip` names have none.
-pub(super) fn entries(routing: &Routing, skip: &dyn Fn(Id) -> bool) -> Vec<Entry> {
-    let sources: Vec<&Route> = routing.iter().filter(|r| r.part != MASTER_ID).collect();
+pub(super) fn entries(routing: &Routing, skip: &dyn Fn(Id) -> bool, master: Id) -> Vec<Entry> {
+    let sources: Vec<&Route> = routing.iter().filter(|r| r.part != master).collect();
     let mut feeders: HashMap<Id, Vec<usize>> = HashMap::new();
     for (index, route) in sources.iter().enumerate() {
         feeders.entry(route.output).or_default().push(index);
@@ -261,7 +261,7 @@ pub(super) fn faders(project: &Project) -> HashMap<Id, (f32, f64, bool, bool)> {
         .all_parts()
         .filter(|part| !is_vca(part))
         .map(|part| {
-            let quiet = part.id() != MASTER_ID && !soloed.is_empty() && !sounding.contains(&part.id());
+            let quiet = part.id() != project.master.id() && !soloed.is_empty() && !sounding.contains(&part.id());
             let vcas = vcas_of(part, project);
             let gain = db_to_gain(part.volume() + vcas.iter().map(|v| v.volume()).sum::<f64>());
             (part.id(), (gain, part.pan(), part.is_muted() || vcas.iter().any(|v| v.is_muted()), quiet))

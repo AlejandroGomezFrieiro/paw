@@ -1558,7 +1558,6 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
     }
     old_meta::convert(&mut project);
     problems.extend(project.take_route_problems());
-    problems.extend(project.drop_broken_vca_wires());
     bring_outside_racks(fs, &mut project, &mut problems);
     nests::adopt_references(fs, home, dir, &mut project, references, &mut problems, depth)?;
     problems.extend(project.take_double_letters());
@@ -3201,7 +3200,7 @@ mod tests {
     }
 
     #[test]
-    fn a_vca_that_is_gone_and_the_strip_fields_of_a_vca_are_left_out_at_load_and_said() {
+    fn a_wire_that_breaks_the_rules_of_the_mix_and_the_strip_fields_of_a_vca_are_left_out_at_load_and_said() {
         let dir = corpus_dir("mix-2-vca");
         let mut files = corpus_files(&dir);
         let mut edit = |part: &str, change: &dyn Fn(&mut Value)| {
@@ -3215,14 +3214,20 @@ mod tests {
         edit("Rhythm", &|v| {
             v["pan"] = json!(0.5);
             v["automation"] = json!("touch");
+            v["meta"]["vcas"] = json!([35]);
         });
+        edit("Lead", &|v| v["meta"]["vca"] = json!(true));
+        edit("Keys", &|v| v["output"] = json!(40));
         let read = read_from(&MemoryFiles::new(&dir, files), &Home::default(), &dir).unwrap();
         assert_eq!(
             read.problems,
             [
+                "Lead is a VCA, and a VCA has no pan, devices: they are left out",
                 "Rhythm is a VCA, and a VCA has no pan, automation mode: they are left out",
                 "Kick is under #99, which is not a VCA: it is left out",
                 "Bass is under #20, which is not a VCA: it is left out",
+                "Rhythm is a VCA, and a VCA cannot be put under a VCA: #35 is left out",
+                "Keys -> Rhythm: Rhythm is a VCA, and a VCA takes no sound: it is left out",
             ]
         );
         let part = |name: &str| read.project.all_parts().find(|t| t.name == name).unwrap();

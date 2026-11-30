@@ -14,7 +14,7 @@ use anyhow::{Result, bail};
 use paw_engine::{Engine, EngineHandle, Msg, PartSlot};
 
 use super::{RenderOpts, Session};
-use crate::model::{Id, MASTER_ID};
+use crate::model::Id;
 use crate::sync::{LiveDevices, Mirror, SyncTarget};
 
 pub(crate) struct Offline {
@@ -39,7 +39,7 @@ impl Session {
     pub(crate) fn offline(&mut self, opts: &RenderOpts, solo: Option<Id>) -> Result<Offline> {
         self.capture_states();
         let mut project = self.doc.project.clone();
-        if let Some(id) = solo.filter(|id| *id != MASTER_ID) {
+        if let Some(id) = solo.filter(|id| *id != self.doc.project.master.id()) {
             if project.part(id).is_none() {
                 bail!("no part with id {id}");
             }

@@ -28,7 +28,7 @@ fn composed(graph: &ProjectGraph) -> Vec<Entry> {
         .order()
         .iter()
         .filter_map(|node| {
-            let id = part(*node).filter(|id| *id != MASTER_ID)?;
+            let id = part(*node).filter(|id| *id != graph.master())?;
             let mut entry = Entry { part: id, output: None, sends: Vec::new(), keys: Vec::new(), outs: Vec::new() };
             for edge in graph.edges().iter().filter(|e| e.from() == *node) {
                 match edge {
@@ -53,8 +53,8 @@ fn composed(graph: &ProjectGraph) -> Vec<Entry> {
 pub(super) fn agrees(project: &Project, graph: &ProjectGraph) -> Result<(), String> {
     let skip = |id: Id| project.part(id).is_some_and(|t| reference::is_vca(t));
     let placed = crate::sync::nests::Placed::of(project);
-    let old = reference::entries(&reference::routing_of(project, &placed), &skip);
-    let parts = project.all_parts().filter(|t| !skip(t.id()) && t.id() != MASTER_ID).count();
+    let old = reference::entries(&reference::routing_of(project, &placed), &skip, project.master.id());
+    let parts = project.all_parts().filter(|t| !skip(t.id()) && t.id() != project.master.id()).count();
     if old.len() != parts {
         return Err(format!("today's schedule has {} entries for {parts} parts", old.len()));
     }
@@ -180,7 +180,7 @@ fn a_wire_that_a_lane_keeps_plays_nothing() {
     let mut pieces = graph.pieces.clone();
     pieces.insert(2, piece);
     let index = Index::of(&pieces, &graph.screen);
-    let resolver = Resolver { pieces: &pieces, placements: &graph.placements, index: &index };
+    let resolver = Resolver { pieces: &pieces, placements: &graph.placements, index: &index, master: graph.master() };
     let bass = graph.head_of(1).unwrap();
     let to_master = Edge::Output { from: bass, to: graph.head_of(0) };
     assert!(resolver.edges().contains(&to_master), "Bass still plays into the master: {:?}", resolver.edges());
@@ -197,11 +197,13 @@ fn a_side_chain_and_a_further_output_are_edges_of_the_strips_of_their_devices() 
     let p = project(vec![
         part(1, "Bass").with_devices(vec![device(10, &|d| d.sidechain = Some(2))]),
         part(2, "Kit").with_devices(vec![device(20, &|d| { d.outputs.insert(2, 3); })]),
-        part(3, "Toms"),
+        part(3, "Toms").with_devices(vec![device(30, &|d| d.sidechain = Some(0)), device(31, &|d| d.sidechain = Some(3))]),
     ]);
     let graph = compose(&p, None);
     let head = |id: Id| graph.head_of(id).unwrap();
     let edges = graph.edges();
+    let keyed = |device: Id| edges.iter().any(|e| matches!(e, Edge::Key { device: d, .. } if d.get() == device));
+    assert!(!keyed(30) && !keyed(31), "a key from the master or from the part itself is no edge: {edges:?}");
     assert!(edges.contains(&Edge::Key { from: head(2), device: NodeId::new(10), to: head(1), pre: false }), "{edges:?}");
     assert!(edges.contains(&Edge::Out { from: head(2), device: NodeId::new(20), pair: 2, to: head(3) }), "{edges:?}");
     assert_eq!(agrees(&p, &graph), Ok(()));

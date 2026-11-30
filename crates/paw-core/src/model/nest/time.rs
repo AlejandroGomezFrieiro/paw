@@ -264,7 +264,7 @@ pub(crate) fn timed_lane(lane: &Lane, places: &[(Timing, f64, f64)]) -> Lane {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{MASTER_ID, TempoChange};
+    use crate::model::TempoChange;
     use serde_json::json;
 
     fn nest(tempo: NestTempo) -> Nest {
@@ -274,7 +274,7 @@ mod tests {
             length: 16.0,
             tempo,
             meter: NestMeter::Follow,
-            master: MASTER_ID + 2,
+            master: 2,
             kind: None,
             markings: Default::default(),
             meta: Default::default(),

@@ -15,7 +15,7 @@ use super::Document;
 use super::values::{Change as _, check_controls, check_fade, finite, patch, sorted};
 use crate::model::kinds::{ClipFamily, KindId, Version};
 use crate::model::{
-    Clip, ClipContent, Control, CustomContent, Id, KindData, LaneId, TakeId, MASTER_ID, MediaRef, NestPlay, Note, Notes,
+    Clip, ClipContent, Control, CustomContent, Id, KindData, LaneId, TakeId, MediaRef, NestPlay, Note, Notes,
     Project, Signal, Stack, Sound, StretchMode, Timebase, Timeline, WarpMarker, check_clip_beat, check_notes,
 };
 
@@ -151,7 +151,7 @@ impl Document {
         source: Option<PathBuf>,
         sound_seconds: impl FnOnce(&Path) -> Result<f64>,
     ) -> Result<Id> {
-        check_clip_part(part)?;
+        check_clip_part(&self.project, part)?;
         let kind = opts.kind.take().unwrap_or(if opts.nest.is_some() {
             ClipKind::Nest
         } else if opts.file.is_some() {
@@ -502,7 +502,7 @@ impl Document {
         copy.id = self.new_id();
         let copy_id = copy.id;
         self.edit(|p| {
-            check_clip_part(part)?;
+            check_clip_part(p, part)?;
             let t = p
                 .part_mut(part)
                 .with_context(|| format!("no part {part}"))?;
@@ -512,9 +512,9 @@ impl Document {
     }
 }
 
-/// The master part has no clips.
-pub(crate) fn check_clip_part(part: Id) -> Result<()> {
-    if part == MASTER_ID {
+/// The master part of `p` has no clips.
+pub(crate) fn check_clip_part(p: &Project, part: Id) -> Result<()> {
+    if part == p.master.id() {
         bail!("the master part has no clips: put them on a part");
     }
     Ok(())
@@ -731,7 +731,7 @@ impl ClipChange {
 /// Move clip `id`, on the timeline, to the end of part `to`.
 fn move_clip(p: &mut Project, id: Id, to: Id) -> Result<()> {
     let (from, index) = p.find_clip(id).with_context(|| format!("no clip {id}"))?;
-    check_clip_part(to)?;
+    check_clip_part(p, to)?;
     if p.part(to).is_none() {
         bail!("no part {to}");
     }
@@ -752,7 +752,7 @@ fn move_cue(p: &mut Project, id: Id, to: Id) -> Result<bool> {
     let Some((from, index)) = p.find_cue_clip(id) else {
         return Ok(false);
     };
-    check_clip_part(to)?;
+    check_clip_part(p, to)?;
     if p.part(to).is_none() {
         bail!("no part {to}");
     }
