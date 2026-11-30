@@ -727,6 +727,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.edit
 
 - `paw.edit.move_places(notes, moves, whole)`: Where each move of `moves` goes when its notes are cut into pieces, in beats of the notes: the start of the note that owns it when the notes stay `whole` past a cut (the kernel's rule, `paw.api.control_owners`), so a note that plays across the edge of a comp keeps its own bend and pressure; else, and for a move of the channel, its own start.
+- `paw.edit.refuses_pieces(value)`: True, with a warning, when `value` is a register of pieces: a paste at the cursor does not put pieces yet. `p` in visual mode on as many members puts them.
 
 ## Module paw.editor
 
@@ -2502,6 +2503,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.selection.get(win)`: The open selection of `win` (the window with the keys when nil), or nil outside visual mode. While `with` runs a function, the set that it names.
 - `paw.selection.go(member)`: Put the cursor on `member`: on its thing, or at the start of its range.
 - `paw.selection.growing()`: The shape of the range that grows, or nil.
+- `paw.selection.guarded(sel)`: A copy of `sel` that gives an error on a read of a field of a region, for an operator without `each`.
 - `paw.selection.ids(sel)`: Clip ids, or note ids by clip, that a set of objects names: nil for a set of ranges.
 - `paw.selection.keep_primary()`: `,`: keep only the primary member.
 - `paw.selection.kind(name, spec)`: Declare a kind of object that a selection can hold: `spec.view` the view whose sets hold it, `spec.noun` and `spec.plural` its words, `spec.at()` the thing under the cursor, `spec.regions(refs)` where each thing is (nil for one that is gone), `spec.name(ref)` its name in a message, and `spec.go(ref)` puts the cursor on it.

@@ -274,6 +274,34 @@ local function placed(kind: string, refs: {ObjectRef}): {Member}
   return out
 end
 
+--- The members that `placed` gave last, for its kind, its refs, the
+--- focused view and the count of changes of the project: a key that
+--- changes nothing places the things of a set at most once, with its
+--- paint.
+local record Placed
+  key: string
+  members: {Member}
+end
+local last_placed: Placed
+
+local project_field = api.project_get as function(key: string): integer
+
+local function placed_once(kind: string, refs: {ObjectRef}): {Member}
+  local parts: {string} = {kind, tostring(focused()), tostring(project_field("edits"))}
+  for _, ref in ipairs(refs) do
+    parts[#parts + 1] = ref.owner .. ":" .. ref.id
+  end
+  local key = table.concat(parts, " ")
+  if not (last_placed and last_placed.key == key) then
+    last_placed = {key = key, members = placed(kind, refs)}
+  end
+  local out: {Member} = {}
+  for i, m in ipairs(last_placed.members) do
+    out[i] = m
+  end
+  return out
+end
+
 local function refs_of(members: {Member}): {ObjectRef}
   local out: {ObjectRef} = {}
   for i, m in ipairs(members) do
@@ -288,7 +316,7 @@ local function build(open: Open, cursor_row?: number, cursor_col?: number): Sele
   local members: {Member}
   local primary: Member = open.primary
   if open.family == "objects" then
-    members = placed(open.kind, refs_of(open.members))
+    members = placed_once(open.kind, refs_of(open.members))
     for _, m in ipairs(members) do
       if primary and same_ref(m.ref, primary.ref) then
         primary = m
@@ -822,6 +850,30 @@ function M.each(sel: Selection, fn: function(region: Region, member: Member))
     local m = sel.members[i]
     fn(m.region, m)
   end
+end
+
+--- The fields of a region that a set does not have: an operator that
+--- reads one on a set was written for a region.
+local REGION_FIELDS: {string: boolean} = {
+  r0 = true, r1 = true, c0 = true, c1 = true, clips = true, notes = true, nodes = true, visual = true, object = true
+}
+
+local GUARD: metatable<Selection> = {
+  __index = function(_: Selection, key: string): Selection
+    if REGION_FIELDS[key] then
+      error("operator got a selection: pass each = true or read sel.members (it read `" .. key .. "`)", 2)
+    end
+    return nil
+  end,
+}
+
+--- A copy of `sel` that gives an error on a read of a field of a region,
+--- for an operator without `each`.
+function M.guarded(sel: Selection): Selection
+  local out: Selection = {
+    view = sel.view, family = sel.family, kind = sel.kind, members = sel.members, primary = sel.primary
+  }
+  return setmetatable(out, GUARD)
 end
 
 --- An operator that acts on each member of a selection, from the last to

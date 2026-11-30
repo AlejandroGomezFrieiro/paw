@@ -69,7 +69,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `render.done`, `render.failed`, `render.cancelled` | `{ path, ... }` | a render in the background stopped |
 | `key.pre` | `{ key, mode, view }` | a key, before the keymap gets it. A handler can refuse: then the key does nothing more |
 | `escape` | `{ cancelled }` | `Esc` in normal mode had nothing to cancel in the view. A handler that ends something, such as a recording, sets `cancelled` to true, and paw then shows no hint about how to leave the view |
-| `selection.changed` | `{ window, view, family, count, selection }` | the selection of a window changed. `family` is `ranges` (visual mode with `v`, `V` or `Ctrl-v`) or `objects` (things such as clips or notes), `count` is the number of members, and `selection` is the set, with its members. When the selection closes, `count` is 0 and there is no `selection` |
+| `selection.changed` | `{ window, view, family, count, selection }` | the selection of a window changed. `family` is `ranges` (visual mode with `v`, `V` or `Ctrl-v`) or `objects` (things such as clips or notes), `count` is the number of members, and `selection` is the set, with its members. When the selection closes, `count` is 0 and there is no `selection`. A handler written for the payload before, `{ view, kind, region, clips, notes }`, must read `selection.members` now |
 | `command.pre`, `command.post` | `{ name, command, args }` | before and after a command |
 | `view.focused` | `{ view, old }` | another view gets the keys |
 | `view.opened`, `view.closed` | `{ name }` | a view came on the screen, or went off the screen |

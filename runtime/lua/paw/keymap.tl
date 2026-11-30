@@ -1396,11 +1396,14 @@ end
 
 --- Run the operator of `map` on `sel`: once with the set, or with `each`
 --- once for each member, from the last to the first. All of it is one undo
---- step.
+--- step. An error at member N stops the operator there: the members after
+--- N in that order (N+1 to the last) stay changed, in the same undo step.
+--- An operator without `each` that reads a field of the old region on the
+--- set (`r0`, `c0`, `clips`...) gets an error that says so.
 local function apply_operator(map: Map, sel: contracts.Selection, ctx: Context)
   ctx.selection = sel
   if not map.each then
-    return map.operator(sel, ctx)
+    return map.operator(selection.guarded(sel), ctx)
   end
   local fn = map.operator as function(region: Region, ctx?: Context)
   selection.each(sel, function(r: Region, member: contracts.Member) ctx.member = member; fn(r, ctx) end)
@@ -1408,10 +1411,8 @@ end
 
 --- The selection that a text object names: its things, or its region.
 local function object_selection(reg: Region, refs: {contracts.ObjectRef}): contracts.Selection
-  if refs and #refs > 0 then
-    return selection.objects(refs[1].kind, refs)
-  end
-  return reg and selection.ranges({reg})
+  local things = refs and #refs > 0 and selection.objects(refs[1].kind, refs)
+  return things or (reg and selection.ranges({reg}))
 end
 
 -- A motion or a text object for the operator that was waiting for one.

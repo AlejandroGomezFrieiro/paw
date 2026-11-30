@@ -123,9 +123,26 @@ local record A
 end
 local record R
 end
+--- One member of a yank of a selection of several ranges: what it held
+--- (`value`), and where it was from the first member, in rows (`row`) and
+--- beats (`beat`).
+local record Piece
+  value: Yanked
+  row: number
+  beat: number
+end
+
+--- A register of a selection of several ranges: one piece for each member,
+--- in the order of the members. `kind` is "pieces".
+local record Pieces is registers.Register
+  pieces: {Piece}
+end
+
 local record M
   type Region = Region
   type Yanked = Yanked
+  type Piece = Piece
+  type Pieces = Pieces
   type YankedNote = YankedNote
   type Portion = Portion
   type Target = Target
@@ -134,6 +151,25 @@ local record M
   move_places: function(notes: {types.Note}, moves: {types.Control}, whole: boolean): {number}
 end
 M.arrange, M.roll = A, R
+
+--- True, with a warning, when `value` is a register of pieces: a paste at
+--- the cursor does not put pieces yet. `p` in visual mode on as many
+--- members puts them.
+function M.refuses_pieces(value: registers.Register): boolean
+  if not (value and value.kind == "pieces") then
+    return false
+  end
+  local n = #(value as Pieces).pieces
+  paw.notify(
+    string.format(
+      "the register holds %d pieces of a selection: `p` in visual mode on %d members puts them (a paste at the cursor comes with SS3)",
+      n,
+      n
+    ),
+    "warn"
+  )
+  return true
+end
 
 -- Arrange ---------------------------------------------------------------------
 
@@ -454,6 +490,9 @@ function A.paste(value: Yanked, before?: boolean, count?: integer)
   local cursor = paw.cursor
   if not value then
     return paw.notify("nothing to paste yet", "warn")
+  end
+  if M.refuses_pieces(value) then
+    return
   end
   if value.kind == "parts" then
     -- On the master, the parts go after the last one.

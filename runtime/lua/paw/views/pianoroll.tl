@@ -2276,7 +2276,7 @@ local last_paste: LastPaste
 --- at the cursor.
 function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
   local clip = self:clip()
-  if not clip then
+  if not clip or paw.edit.refuses_pieces(value) then
     return
   end
   local at = self:beat()

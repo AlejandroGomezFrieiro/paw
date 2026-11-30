@@ -20,6 +20,65 @@ local function on_set(sel, ctx, only_of, fn)
     fn(region, ctx)
   end)
 end
+--- The place of `member` among the members of `sel`, from 1.
+local function index_of(sel, member)
+  for i, m in ipairs(sel.members) do
+    if m == member then return i end
+  end
+  return 1
+end
+--- The number of pieces that the selection `sel` fills a register with: one
+--- for a set of things (one value over their span), else one per range.
+local function piece_count(sel) return sel.family == "objects" and 1 or #sel.members end
+--- Run `take(region, ctx, only)` on the selection as `on_set` does, and put
+--- one value in the register: what `take` gave, or with several ranges a
+--- register of pieces, each member's value with its offset from the first
+--- member. Gives the value. `yank` as for `paw.keymap.setreg`.
+local function to_register(sel, ctx, only_of, take, yank)
+  if piece_count(sel) == 1 then
+    local value
+    on_set(sel, ctx, only_of, function(region, c, only) value = take(region, c, only) end)
+    keymap.setreg(value, ctx.register, yank)
+    return value
+  end
+  local first = sel.members[1].region
+  local pieces = {}
+  on_set(
+    sel,
+    ctx,
+    only_of,
+    function(region, c)
+      pieces[index_of(sel, c.member)] =
+        { value = take(region, c), row = region.r0 - first.r0, beat = region.c0 - first.c0 }
+    end
+  )
+  local value = { kind = "pieces", pieces = pieces }
+  keymap.setreg(value, ctx.register, yank)
+  return value
+end
+--- `p` in visual mode on the selection `sel`: `put(region, ctx, only, value)`
+--- replaces each member with the register, or with a register of pieces as
+--- many as the members, member N with piece N. What was replaced goes to
+--- the unnamed register, as pieces when there are several.
+local function replace_each(sel, ctx, only_of, put)
+  local value = keymap.getreg(ctx.register)
+  if not value then return paw.notify("nothing to paste yet", "warn") end
+  local n = piece_count(sel)
+  local pieces = value.kind == "pieces" and value.pieces or nil
+  if pieces and #pieces ~= n then
+    return paw.notify(string.format("the register has %d pieces and the selection %d", #pieces, n), "warn")
+  end
+  local replaced = to_register(
+    sel,
+    { register = nil, mode = ctx.mode, count = ctx.count, selection = sel },
+    only_of,
+    function(region, c, only)
+      local piece = pieces and pieces[index_of(sel, c.member)].value or value
+      return put(region, c, only, piece, n > 1)
+    end
+  )
+  return replaced
+end
 --- True when the operator acts on the primary member of its selection now.
 local function on_primary(ctx)
   local sel = ctx.selection
@@ -555,36 +614,53 @@ local function aop(lhs, fn, desc, opts)
     return on_set(sel, ctx, selection.ids, fn)
   end, util.merge({ view = "arrange", desc = desc }, opts or {}))
 end
-aop("d", function(region, ctx, only)
-  keymap.setreg(edit.arrange.delete(region, only), ctx.register)
+--- An operator of the arrange view that fills the register once for the
+--- whole selection: `take(region, ctx, only)` gives the value of a member.
+local function aop_register(lhs, take, desc, yank)
+  keymap.operator(lhs, function(sel, ctx)
+    local n = #paw.groups.rows()
+    if cursor.on_master() or (n > 0 and selection.span(sel).r0 > n) then
+      return paw.notify("the master part has no clips and stays: move to a part with `k`", "warn")
+    end
+    return to_register(sel, ctx, selection.ids, take, yank)
+  end, { view = "arrange", desc = desc })
+end
+aop_register("d", function(region, _, only)
+  local value = edit.arrange.delete(region, only)
   if region.kind == "line" and not only then settle(region.r0) end
+  return value
 end, "Delete")
-aop("y", function(region, ctx, only)
-  local value = edit.arrange.yank(region, only)
-  keymap.setreg(value, ctx.register, true)
-  if value.kind == "parts" then
+keymap.operator("y", function(sel, ctx)
+  local value = to_register(
+    sel,
+    ctx,
+    selection.ids,
+    function(region, _, only) return edit.arrange.yank(region, only) end,
+    true
+  )
+  if value.kind == "pieces" then
+    paw.notify("yanked " .. selection.count_words(sel))
+  elseif value.kind == "parts" then
     paw.notify(#value.parts == 1 and "yanked part " .. value.parts[1].name or "yanked " .. #value.parts .. " parts")
   else
     paw.notify("yanked " .. util.amount(value.length, "beat"))
   end
-end, "Yank")
-aop("c", function(region, ctx, only)
-  -- Empty the stretch and start a fresh clip there, open for typing notes:
-  -- each member is emptied, and the clip starts at the primary one.
+end, { view = "arrange", desc = "Yank" })
+aop_register("c", function(region, ctx, only)
   local c0, c1 = edit.arrange.span(region)
   if c1 - c0 < 1e-9 then
     c0, c1 = cursor.beat, cursor.beat + paw.opt.clip_length
   end
   local removed = edit.arrange.delete(util.merge(region, { kind = "char", c0 = c0, c1 = c1 }), only)
-  keymap.setreg(removed, ctx.register)
-  if not on_primary(ctx) then return end
+  if not on_primary(ctx) then return removed end
   local part = need_part()
-  if not part then return end
+  if not part then return removed end
   cursor.set_beat(c0)
   -- The new clip takes the name of the one it replaces.
   local first = removed.rows[1] and removed.rows[1][1]
   roll:edit(part:add_clip({ start = c0, length = c1 - c0, name = first and first.name or nil }))
   keymap.set_mode("i")
+  return removed
 end, "Change: empty it and enter notes")
 --- Move a region's clips by grid steps, each keeping its offset from the
 --- grid, and the cursor with them so that `.` finds them again.
@@ -681,15 +757,31 @@ local function ax(lhs, fn, desc, role)
     role = role,
   })
 end
-ax("x", function(region, ctx, only) keymap.setreg(edit.arrange.delete(region, only), ctx.register) end, "Delete")
-ax("p", function(region, ctx, only)
-  local value = keymap.getreg(ctx.register)
-  if not value then return paw.notify("nothing to paste yet", "warn") end
-  local replaced = edit.arrange.delete(region, only)
-  if region.kind == "line" and not only then settle(region.r0) end
-  edit.arrange.paste(value, true, ctx.count)
-  keymap.setreg(replaced)
-end, "Replace with the register")
+map("x", nil, {
+  view = "arrange",
+  mode = "x",
+  desc = "Delete",
+  operator = function(sel, ctx)
+    to_register(sel, ctx, selection.ids, function(region, _, only) return edit.arrange.delete(region, only) end)
+  end,
+})
+map("p", nil, {
+  view = "arrange",
+  mode = "x",
+  desc = "Replace with the register",
+  operator = function(sel, ctx)
+    replace_each(sel, ctx, selection.ids, function(region, c, only, value, several)
+      local replaced = edit.arrange.delete(region, only)
+      if region.kind == "line" and not only then settle(region.r0) end
+      if several then
+        cursor.set_part(paw.groups.rows()[math.floor(region.r0)])
+        cursor.set_beat(region.c0)
+      end
+      edit.arrange.paste(value, true, c.count)
+      return replaced
+    end)
+  end,
+})
 ax("J", function(region, _, only)
   for _, id in ipairs(edit.arrange.parts(region)) do
     local c0, c1 = edit.arrange.span(region)
@@ -1062,21 +1154,36 @@ local function pop(lhs, fn, desc)
     on_set(sel, ctx, selection.notes, function(region, c, only) fn(editing(), region, c, only) end)
   end, { view = "pianoroll", desc = desc })
 end
-pop(
-  "d",
-  function(clip, region, ctx, only) keymap.setreg(edit.roll.delete(clip, region, only), ctx.register) end,
-  "Delete"
-)
-pop("y", function(clip, region, ctx, only)
-  local value = edit.roll.yank(clip, region, only)
-  keymap.setreg(value, ctx.register, true)
+--- An operator of the piano roll that fills the register once for the
+--- whole selection: `take(clip, region, ctx, only)` gives the value of a
+--- member.
+local function pop_register(lhs, take, desc, mode)
+  local function operator(sel, ctx)
+    if not roll:clip() then return end
+    return to_register(sel, ctx, selection.notes, function(region, c, only) return take(editing(), region, c, only) end)
+  end
+  if mode then return map(lhs, nil, { view = "pianoroll", mode = mode, desc = desc, operator = operator }) end
+  keymap.operator(lhs, operator, { view = "pianoroll", desc = desc })
+end
+pop_register("d", function(clip, region, _, only) return edit.roll.delete(clip, region, only) end, "Delete")
+keymap.operator("y", function(sel, ctx)
+  if not roll:clip() then return end
+  local value = to_register(
+    sel,
+    ctx,
+    selection.notes,
+    function(region, _, only) return edit.roll.yank(editing(), region, only) end,
+    true
+  )
+  if value.kind == "pieces" then return paw.notify("yanked " .. selection.count_words(sel)) end
   paw.notify(#value.notes == 1 and "yanked 1 note" or "yanked " .. #value.notes .. " notes")
-end, "Yank")
-pop("c", function(clip, region, ctx, only)
-  keymap.setreg(edit.roll.delete(clip, region, only), ctx.register)
-  if not on_primary(ctx) then return end
+end, { view = "pianoroll", desc = "Yank" })
+pop_register("c", function(clip, region, ctx, only)
+  local removed = edit.roll.delete(clip, region, only)
+  if not on_primary(ctx) then return removed end
   if region.kind ~= "line" then roll:set(nil, region.c0) end
   keymap.set_mode("i")
+  return removed
 end, "Change: delete and enter notes")
 --- `>` `<`: the notes of a region move `steps` grid steps, and keep their
 --- offsets from the grid (paw/motion.tl, rule 6). The first note goes to
@@ -1417,18 +1524,21 @@ local function px(lhs, fn, desc, role)
     end,
   })
 end
-px(
-  "x",
-  function(clip, region, ctx, only) keymap.setreg(edit.roll.delete(clip, region, only), ctx.register) end,
-  "Delete"
-)
-px("p", function(clip, region, ctx, only)
-  local value = keymap.getreg(ctx.register)
-  if not value then return end
-  local replaced = edit.roll.delete(clip, region, only)
-  roll:paste(value, true, ctx.count)
-  keymap.setreg(replaced)
-end, "Replace with the register")
+pop_register("x", function(clip, region, _, only) return edit.roll.delete(clip, region, only) end, "Delete", "x")
+map("p", nil, {
+  view = "pianoroll",
+  mode = "x",
+  desc = "Replace with the register",
+  operator = function(sel, ctx)
+    if not roll:clip() then return end
+    replace_each(sel, ctx, selection.notes, function(region, c, only, value, several)
+      local replaced = edit.roll.delete(editing(), region, only)
+      if several then roll:set(nil, region.c0) end
+      roll:paste(value, true, c.count)
+      return replaced
+    end)
+  end,
+})
 px("<C-a>", function(clip, region, ctx, only)
   local by = ctx.count or 1
   edit.roll.each(clip, region, function(n) n.pitch = math.min(127, n.pitch + by) end, only)

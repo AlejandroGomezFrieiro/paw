@@ -3179,6 +3179,12 @@ function paw.draw.waveform(peaks, rows, halves) end
 ---@param whole any
 function paw.edit.move_places(notes, moves, whole) end
 
+--- True, with a warning, when `value` is a register of pieces: a paste at
+--- the cursor does not put pieces yet. `p` in visual mode on as many
+--- members puts them.
+---@param value any
+function paw.edit.refuses_pieces(value) end
+
 --- The clips that a note editor edits, the active one first.
 ---@param v any
 function paw.editor.clips(v) end
@@ -10299,6 +10305,11 @@ function paw.selection.go(member) end
 
 --- The shape of the range that grows, or nil.
 function paw.selection.growing() end
+
+--- A copy of `sel` that gives an error on a read of a field of a region,
+--- for an operator without `each`.
+---@param sel any
+function paw.selection.guarded(sel) end
 
 --- Clip ids, or note ids by clip, that a set of objects names: nil for a
 --- set of ranges.
