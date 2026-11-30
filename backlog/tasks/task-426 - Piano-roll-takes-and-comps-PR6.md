@@ -4,7 +4,7 @@ title: Piano roll takes and comps (PR6)
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T23:49:00Z'
+updated_date: '2026-11-30T00:37:00Z'
 labels:
   - agent:builder
   - ux
@@ -51,4 +51,6 @@ Bundle PR6 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 2026-11-30: ready (takes TASK-314 and the lane host TASK-423 are on main). Starts after TASK-424 merges: both change the piano-roll files.
 
 2026-11-30: a builder builds it on branch task-426-roll-takes, after PR4 merged.
+
+2026-11-30 report: all six criteria met with tests (11 in the takes tests, the three golden screens). Bench far over budget on 10 000 notes with 4 takes (dev build): ]t [t 834 ms (60), \c u 457 ms (120); cause given: take data in clip.meta makes each clip read convert all takes. ADR 0074 proposed. An opus review runs; a key over the 100 ms rule should not merge.
 <!-- SECTION:NOTES:END -->
