@@ -3,10 +3,10 @@ id: TASK-298
 title: >-
   Templates in the core: one Template trait for every kind of object, and the
   templates extension moves into paw
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T13:39:00Z'
-updated_date: '2026-11-30T13:33:00Z'
+updated_date: '2026-11-30T13:53:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -71,4 +71,6 @@ PO 2026-11-23 (plan V2 bundles): Bundle B8 (architecture-plan.md V2.15). The cri
 2026-11-30 cut 1 report: template family, four-layer store, kinds part, rack, export; :template commands; keys \Ti \Ts \Tr (\Tl and \Tf removed); extensions/templates removed; ADR 0085 proposed. AC5, AC6 and the kinds project, lane, stack go to TASK-298.1. Opus review of cut 1 runs; a builder takes the MX-6 fix.
 
 2026-11-30 review: merge as cut 1 (no hard findings); soft points go to TASK-298.1. Merge checks run.
+
+On main in merge d29a550a305a (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
