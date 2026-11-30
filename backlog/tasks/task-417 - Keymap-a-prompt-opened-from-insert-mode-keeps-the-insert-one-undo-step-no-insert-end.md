@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-29T09:03:00Z'
-updated_date: '2026-11-30T13:29:00Z'
+updated_date: '2026-11-30T13:58:00Z'
 labels:
   - agent:builder
   - ux
@@ -46,4 +46,6 @@ Found by TASK-283: opening the command line from insert mode changes the mode to
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a builder takes it on branch task-417-prompt-keeps-insert.
+
+2026-11-30 report: mode.changed has an insert field (begin, end, hold, resume); nine handlers moved to it; the rack prompt uses the line editor; Esc in the prompt cancels only the prompt. Full suite 200. ADR 0088 proposed. Orchestrator decision: a prompt with no mode option also returns to insert. Opus review runs.
 <!-- SECTION:NOTES:END -->
