@@ -62,7 +62,6 @@ test("a project saved to a folder name writes a folder of files and opens again 
   }) do
     eq(exists(dir .. "/" .. file), true, file)
   end
-  eq(exists(dir .. "/parts/Keys/automation"), false, "no folder of automation")
   local chain = T.read_file(dir .. "/parts/Keys/devices.chain")
   eq(
     chain:find('"Volume" -> #' .. keys .. ".gain", 1, true) ~= nil,

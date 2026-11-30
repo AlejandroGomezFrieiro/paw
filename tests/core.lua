@@ -136,6 +136,11 @@ test("a lane moves the level and the mute of a send, and the sound follows", fun
   near(level(), 0, 0.001, "the lane of the mute silences the send")
   paw.undo()
   near(level(), 0.5, 0.002, "one undo takes the lane of the mute away")
+  local copy = source:duplicate()
+  local copied = api.lane_list(copy.id)[1]
+  eq({ copied.target, copied.param }, { "send", "level" }, "a copy of the part keeps the send lane")
+  eq(api.node_get(copied.node).part, copy.id, "on the send of the copy")
+  copy:remove()
   api.lane_remove(lane)
   near(level(), 0.25, 0.002, "with no lane, the send plays at its own level again")
 end)

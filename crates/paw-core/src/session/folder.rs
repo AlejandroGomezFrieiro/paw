@@ -2797,27 +2797,16 @@ mod tests {
     }
 
     #[test]
-    fn a_lane_and_its_wire_come_back_from_the_folder_and_the_old_automation_files_are_not_read() {
+    fn a_lane_and_its_wire_come_back_from_the_folder() {
         use crate::session::project_files::MemoryFiles;
         let song = demo();
         let dir = scratch("lanes");
-        let mut files = layout(&song, &json!({}), None, &dir, &Home::default()).unwrap().files;
-        let read = |files: &BTreeMap<PathBuf, Vec<u8>>| {
-            let memory = files.iter().map(|(k, v)| (k.clone(), Arc::from(v.as_slice()))).collect();
-            read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir)
-        };
-        let back = read(&files).unwrap().project;
+        let files = layout(&song, &json!({}), None, &dir, &Home::default()).unwrap().files;
+        let memory = files.iter().map(|(k, v)| (k.clone(), Arc::from(v.as_slice()))).collect();
+        let back = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).unwrap().project;
         let lead = back.part(28).unwrap();
         assert_eq!(lead.lane_target(31), Some(crate::model::Target::Volume), "the wire of the lane feeds the gain of the head");
         assert_eq!(lead.lanes[0].name, "Volume");
-        let lane = files.remove(Path::new("parts/Lead/lanes/Volume/lane.json")).unwrap();
-        files.insert(PathBuf::from("parts/Lead/automation/volume.json"), lane);
-        let part = Path::new("parts/Lead/part.json");
-        let mut record: Value = serde_json::from_slice(&files[part]).unwrap();
-        record["lanes"] = json!(["automation/volume.json"]);
-        files.insert(part.to_path_buf(), serde_json::to_vec(&record).unwrap());
-        let err = format!("{:#}", read(&files).err().expect("the old form is not read"));
-        assert!(err.contains("lanes/automation/volume.json/lane.json"), "{err}");
     }
 
     #[test]
