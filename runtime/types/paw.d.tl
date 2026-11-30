@@ -80,6 +80,7 @@ local type PartcolumnModule = require("paw.partcolumn")
 local type PickModule = require("paw.pick")
 local type PlotModule = require("paw.plot")
 local type PluginsModule = require("paw.plugins")
+local type ProducersModule = require("paw.producers")
 local type ProfileModule = require("paw.profile")
 local type QfModule = require("paw.qf")
 local type QueryModule = require("paw.query")
@@ -236,6 +237,7 @@ global record paw
    pick: PickModule
    plot: PlotModule
    plugins: PluginsModule
+   producers: ProducersModule
    profile: ProfileModule
    project: ObjectsModule.Project
    qf: QfModule

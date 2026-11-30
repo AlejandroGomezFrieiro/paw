@@ -116,6 +116,11 @@ impl<D: Linkable> Defs<D> {
         self.0.extend(other.0);
     }
 
+    /// Keep only the definitions that `keep` takes.
+    pub fn retain(&mut self, keep: impl Fn(&D) -> bool) {
+        self.0.retain(|def| keep(def));
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = &Arc<D>> {
         self.0.iter()
     }

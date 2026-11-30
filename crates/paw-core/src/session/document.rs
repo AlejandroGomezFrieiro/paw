@@ -26,6 +26,7 @@ use crate::events::{ClipCopied, KernelEvent as E, NestCopied, PartCopied};
 use crate::history::{History, StateId};
 use crate::model::ids::DefId;
 use crate::model::racks::RackDef;
+use crate::model::provenance;
 use crate::model::{Clip, ClipContent, DeviceInst, Id, Links, Project, Part};
 use crate::sync::ModelEvent;
 
@@ -154,30 +155,38 @@ impl Document {
     /// The edit, then what follows each edit that did not fail: its new
     /// notes named (with `name`), then the clips of each link it changed
     /// given the changed notes, so that they share the same named notes.
+    ///
+    /// An edit that changes the content of a derived take that a clip
+    /// plays, itself or through a link, is refused from any caller, and
+    /// the project is as before it (`model/provenance.rs`, ADR 0074).
     fn edit_then<R>(&mut self, f: impl FnOnce(&mut Project) -> Result<R>, name: bool) -> Result<R> {
         let links = Links::before(&self.project);
-        let result = f(&mut self.project);
-        if result.is_ok() {
-            self.project.fit_lanes(Some((&self.fitted.0, &self.fitted.1)), &mut self.next_id);
-            self.fitted = (self.project.parts.clone(), self.project.master.clone());
-            if name {
-                // A note is named as it is made, so that it can be addressed at once.
-                self.project.name_notes_since(&self.named.0, &self.named.1);
-            }
-            links.spread(&mut self.project);
-            // A chain follows its owner's devices (`model/owner.rs`).
-            self.project.fit_chains();
-            self.project.mark_roots();
-            if name {
-                self.named = (self.project.parts.clone(), self.project.master.clone());
-            }
-            self.undo.history.edited();
-            self.dirty = true;
-            self.undo.touched = true;
-            self.undo.edits += 1;
-            self.undo.sweep.edits += 1;
+        let before = self.project.clone();
+        let value = f(&mut self.project)?;
+        self.project.fit_lanes(Some((&self.fitted.0, &self.fitted.1)), &mut self.next_id);
+        let fitted = (self.project.parts.clone(), self.project.master.clone());
+        if name {
+            // A note is named as it is made, so that it can be addressed at once.
+            self.project.name_notes_since(&self.named.0, &self.named.1);
         }
-        result
+        links.settle(&mut self.project);
+        if let Err(refused) = provenance::refuse_kept_edits(&before, &self.project) {
+            self.project = before;
+            return Err(refused);
+        }
+        self.fitted = fitted;
+        // A chain follows its owner's devices (`model/owner.rs`).
+        self.project.fit_chains();
+        self.project.mark_roots();
+        if name {
+            self.named = (self.project.parts.clone(), self.project.master.clone());
+        }
+        self.undo.history.edited();
+        self.dirty = true;
+        self.undo.touched = true;
+        self.undo.edits += 1;
+        self.undo.sweep.edits += 1;
+        Ok(value)
     }
 
     /// Note that the edit just made moved a control: `key` names it.

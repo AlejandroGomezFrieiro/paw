@@ -1620,7 +1620,7 @@
     "description": "One kind as `paw.api.kinds_list` gives it.",
     "properties": {
       "family": {
-        "description": "The family: `stream`, `clip`, `part`, `meta` or `modifier`.",
+        "description": "The family: `stream`, `clip`, `part`, `meta`, `modifier` or\n`producer`.",
         "type": "string"
       },
       "gives": {
@@ -1654,11 +1654,22 @@
           "null"
         ]
       },
+      "tier": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ProducerTier"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "When the producers of a producer kind run."
+      },
       "title": {
         "type": "string"
       },
       "version": {
-        "description": "The version of the data of a `meta` key or of a modifier kind.",
+        "description": "The version of the data of a `meta` key or of a modifier kind, or\nof what a producer makes.",
         "format": "uint32",
         "minimum": 0,
         "type": [
@@ -2938,6 +2949,15 @@
     ],
     "type": "object"
   },
+  "ProducerTier": {
+    "description": "When a producer runs: in the engine (`live`), on the kernel thread in\nthe work steps of a turn (`kernel`), or as a bake job (`bake`).",
+    "enum": [
+      "live",
+      "kernel",
+      "bake"
+    ],
+    "type": "string"
+  },
   "Project": {
     "description": "`paw.api.project_get()`.",
     "properties": {
@@ -3316,23 +3336,16 @@
       "name": {
         "type": "string"
       },
-      "recipe": {
+      "provenance": {
         "anyOf": [
           {
-            "$ref": "#/$defs/TakeRecipe"
+            "$ref": "#/$defs/TakeProvenance"
           },
           {
             "type": "null"
           }
-        ]
-      },
-      "seed": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": [
-          "integer",
-          "null"
-        ]
+        ],
+        "description": "How a producer made the take: a derived take."
       }
     },
     "required": [
@@ -3346,22 +3359,14 @@
       "name": {
         "type": "string"
       },
-      "recipe": {
+      "provenance": {
         "anyOf": [
           {
-            "$ref": "#/$defs/TakeRecipe"
+            "$ref": "#/$defs/TakeProvenance"
           },
           {
             "type": "null"
           }
-        ]
-      },
-      "seed": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": [
-          "integer",
-          "null"
         ]
       }
     },
@@ -3370,32 +3375,78 @@
     ],
     "type": "object"
   },
+  "TakeFreshness": {
+    "description": "Whether a derived take is what its producer makes now.",
+    "oneOf": [
+      {
+        "const": "fresh",
+        "description": "The inputs have the hash that the producer read.",
+        "type": "string"
+      },
+      {
+        "const": "stale",
+        "description": "An input changed or is gone since the producer read it.",
+        "type": "string"
+      },
+      {
+        "const": "absent",
+        "description": "No producer of the kind is defined: the take keeps and plays what\nit holds (`ProducerFamily::ABSENT` is `Keep`).",
+        "type": "string"
+      }
+    ]
+  },
   "TakeId": {
     "description": "A take of a clip lane.",
     "format": "uint64",
     "minimum": 0,
     "type": "integer"
   },
-  "TakeRecipe": {
-    "description": "How a producer made a derived take: the producer, the clip whose notes\nit read (the source), and the stamp of those notes then, as\n`paw.api.clip_get` gives it. The provenance of the producers replaces it.",
+  "TakeProvenance": {
+    "additionalProperties": false,
+    "description": "How a producer made a derived take.",
     "properties": {
+      "inputs": {
+        "description": "The clips whose content the producer read, in order.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "params": {
+        "additionalProperties": true,
+        "description": "The values that the producer was given, as it reads them.",
+        "type": "object",
+        "x-teal": "Meta"
+      },
       "producer": {
+        "description": "The kind of the producer (`paw.producers.define`).",
         "type": "string"
       },
-      "source": {
+      "seed": {
         "format": "uint64",
         "minimum": 0,
-        "type": "integer"
+        "type": [
+          "integer",
+          "null"
+        ]
       },
-      "stamp": {
-        "format": "double",
-        "type": "number"
+      "source": {
+        "description": "The hash of the content of the inputs when the producer read them\n([`inputs_hash`]): `b3:` and 64 hexadecimal digits.",
+        "type": "string"
+      },
+      "version": {
+        "default": 1,
+        "description": "The version of the producer that made the take, from 1.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
       "producer",
-      "source",
-      "stamp"
+      "source"
     ],
     "type": "object"
   },

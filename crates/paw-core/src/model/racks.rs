@@ -463,7 +463,7 @@ impl Project {
         let mut sub = Project { racks: linked_in(from, [&part]), ..Project::default() };
         sub.parts.push(Arc::new(part));
         sub.ids_mut(&mut |field, id| {
-            if !matches!(field.kind, IdKind::Part | IdKind::Nest | IdKind::Clip) {
+            if !matches!(field.kind, IdKind::Part | IdKind::Nest | IdKind::Clip | IdKind::Notes) {
                 *id += base;
             }
         });

@@ -132,7 +132,7 @@ paw.edit = require("paw.edit")
 paw.lang = require("paw.lang")
 -- Entries by key with the extension that put each one (paw/registry.tl).
 paw.registry = require("paw.registry")
--- The kinds of each family: stream, clip, part, meta and modifier (paw/kinds.tl), and
+-- The kinds of each family: stream, clip, part, meta, modifier and producer (paw/kinds.tl), and
 -- the declared keys of `meta` (paw/meta.tl).
 paw.kinds = require("paw.kinds")
 paw.meta = require("paw.meta")
@@ -167,6 +167,8 @@ paw.modifier_kinds = require("paw.modifier_kinds")
 paw.fx = require("paw.fx")
 paw.routes = require("paw.routes")
 paw.controls = require("paw.controls")
+-- Kinds of producer and the jobs of tier kernel (paw/producers.tl).
+paw.producers = require("paw.producers")
 paw.takes = require("paw.takes")
 paw.lane_arm = require("paw.lane_arm")
 paw.stretch = require("paw.stretch")

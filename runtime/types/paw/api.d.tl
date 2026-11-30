@@ -93,6 +93,7 @@ local record api
    clip_set_notes: function(id: integer, notes: {types.Note})
    clip_source_length: function(id: integer): number
    clip_take: function(id: integer, index: integer): types.TakeData
+   clip_take_freshness: function(id: integer, index: integer): types.TakeFreshness
    clip_take_new: function(id: integer, first: string, name: string): integer
    clip_take_remove: function(id: integer, index: integer)
    clip_take_select: function(id: integer, index: integer)
@@ -107,6 +108,7 @@ local record api
    clip_warp_add: function(id: integer, beat: number): integer
    clip_warp_move: function(id: integer, index: integer, beat: number): integer
    clip_warp_remove: function(id: integer, index: integer)
+   clips_hash: function(ids: {integer}): string
    clock: function(): string
    control_owners: function(notes: {types.Note}, controls: {types.Control}): {integer}
    crc32: function(data: string): integer

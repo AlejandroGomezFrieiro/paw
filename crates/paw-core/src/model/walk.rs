@@ -1,8 +1,8 @@
 //! One walk of every id of a part and of every reference to one.
 //!
 //! The ids of parts, devices, chain nodes, automation lanes, clips, clip
-//! lanes, takes, nests and rack definitions are in the project's one
-//! space of ids. Each piece of code that counts, checks, moves or renews
+//! lanes, takes, nests, rack definitions and definitions of linked notes
+//! are in the project's one space of ids. Each piece of code that counts, checks, moves or renews
 //! ids walks them here, so a new id field is one change of [`walk_part!`]
 //! or [`walk_device!`]. The two exceptions are `ids_in` and `renumber` in
 //! `session/folder.rs`, which work on the text of a `part.json` before
@@ -14,7 +14,7 @@ use std::sync::Arc;
 use super::graph::{moved_node, owner_of};
 
 use super::linked::Defs;
-use super::{Chain, ClipContent, Id, NestPlay, Part, Project, RackDef, Target};
+use super::{Chain, ClipContent, Id, NestPlay, NotesDef, Part, Project, RackDef, Target};
 
 /// The kind of thing that an id names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -32,6 +32,8 @@ pub(crate) enum IdKind {
     Nest,
     /// A definition of a linked rack.
     Rack,
+    /// A definition of linked notes.
+    Notes,
 }
 
 /// One id field: the kind it names, and whether the thing that holds the
@@ -133,6 +135,9 @@ macro_rules! walk_part {
             if let Some(take) = c.take.$opt() {
                 f(to(IdKind::Take), take.$raw());
             }
+            if let Some(link) = c.link.$opt() {
+                f(to(IdKind::Notes), link.of.$raw());
+            }
             if let ClipContent::Nest { nest, play, .. } = $r!(c.content) {
                 f(to(IdKind::Nest), $r!(nest.0));
                 if let NestPlay::Part(part) = play {
@@ -224,6 +229,14 @@ fn racks_mut(racks: &mut Defs<RackDef>, f: &mut impl FnMut(IdField, &mut Id)) {
     }
 }
 
+fn notes_mut(defs: &mut Defs<NotesDef>, f: &mut impl FnMut(IdField, &mut Id)) {
+    for def in std::mem::take(defs).iter() {
+        let mut def = (**def).clone();
+        f(own(IdKind::Notes), def.id.raw_mut());
+        defs.push(def);
+    }
+}
+
 fn racks_ref(racks: &Defs<RackDef>, f: &mut impl FnMut(IdField, &Id)) {
     for rack in racks.iter() {
         f(own(IdKind::Rack), rack.id.raw());
@@ -297,6 +310,9 @@ impl Project {
             }
         }
         racks_ref(&self.racks, &mut |field, id: &Id| f(field, *id));
+        for def in self.linked_notes.iter() {
+            f(own(IdKind::Notes), *def.id.raw());
+        }
     }
 
     /// Give `f` each id field of the project, as [`Project::ids`] does,
@@ -321,6 +337,7 @@ impl Project {
             })
             .collect();
         racks_mut(&mut self.racks, f);
+        notes_mut(&mut self.linked_notes, f);
     }
 
     /// Every own id of the project: of parts, devices, automation lanes,
@@ -406,7 +423,11 @@ pub(crate) mod tests {
         lane.takes.push(Take { id: TakeId::new(132), name: "2".into() });
         part.clip_lanes.push(Arc::new(lane));
         let notes = ClipContent::Midi { notes: Default::default(), controls: Vec::new() };
-        part.clips.push(Arc::new(Clip { take: Some(TakeId::new(131)), ..Clip::new(140, notes.clone()) }));
+        part.clips.push(Arc::new(Clip {
+            take: Some(TakeId::new(131)),
+            link: Some(Linked::new(DefId::new(170))),
+            ..Clip::new(140, notes.clone())
+        }));
         part.cues.push(Arc::new(Clip { take: Some(TakeId::new(132)), ..Clip::new(141, notes) }));
         let nest = ClipContent::Nest { nest: NestId(103), offset: 0.0, play: NestPlay::Part(150) };
         part.clips.push(Arc::new(Clip::new(142, nest)));
@@ -414,7 +435,8 @@ pub(crate) mod tests {
     }
 
     /// A project with the part of [`part_with_every_id`], its nest 103
-    /// (master 104, a part 105) and a rack definition 160.
+    /// (master 104, a part 105), a rack definition 160 and a definition of
+    /// linked notes 170.
     fn project_with_every_id() -> Project {
         let mut p = Project::default();
         p.parts.push(Arc::new(part_with_every_id()));
@@ -425,6 +447,7 @@ pub(crate) mod tests {
             NodeId::new(node)
         });
         p.racks.push(RackDef { id: DefId::new(160), name: "Rack".into(), split, devices: vec![device(163, 105, json!({ "1": 104 }))] });
+        p.linked_notes.push(NotesDef { id: DefId::new(170), name: "riff".into(), notes: Default::default(), controls: Vec::new() });
         p
     }
 
@@ -484,7 +507,10 @@ pub(crate) mod tests {
                 outer.insert((field.kind, id));
             }
         });
-        assert_eq!(outer, BTreeSet::from([(IdKind::Nest, 103), (IdKind::Rack, 160), (IdKind::Device, 163)]));
+        assert_eq!(
+            outer,
+            BTreeSet::from([(IdKind::Nest, 103), (IdKind::Rack, 160), (IdKind::Device, 163), (IdKind::Notes, 170)])
+        );
     }
 
     #[test]

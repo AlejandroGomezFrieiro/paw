@@ -225,7 +225,7 @@ The clips of a link share their notes and their controller moves, so an edit of 
 - The arrange view shows `≡` after the name of a linked clip (`=` with `paw.opt.ascii`), as in `riff ≡`.
 - A MIDI clip with controller moves shows a small curve on its name row, after its name. The curve is the controller that moves most often, one eighth block for each column, and it starts at its first move. So a linked copy shows the same curve as the clip that it shares the moves with.
 - `K` on a linked clip says the link and its number of clips, for example `linked: riff, 3 clips`.
-- The notes of a link are in one file of the project folder, `linked/riff.midi2`. See [Project files](project-files.md#the-project-folder).
+- The notes of a link are in one file of the project folder, `linked/notes/riff.midi2`. See [Project files](project-files.md#the-project-folder).
 
 ### Modifiers of a clip
 

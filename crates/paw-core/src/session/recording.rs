@@ -717,8 +717,7 @@ impl Session {
                 .enumerate()
                 .map(|(i, (_, offset))| ClipTake {
                     name: format!("{name}.{}", i + 1),
-                    seed: None,
-                    recipe: None,
+                    provenance: None,
                     content: (i + 1 < kept.len()).then(|| ClipContent::Audio {
                         file: path.to_path_buf(),
                         offset: *offset,
@@ -917,13 +916,12 @@ fn note_takes(name: &str, earlier: Vec<(Vec<Note>, Vec<Control>)>) -> Option<Cli
             kept.assign(sorted(notes));
             ClipTake {
                 name: format!("{name}.{}", i + 1),
-                seed: None,
-                recipe: None,
+                provenance: None,
                 content: Some(ClipContent::Midi { notes: kept, controls }),
             }
         })
         .collect();
-    list.push(ClipTake { name: format!("{name}.{}", list.len() + 1), seed: None, recipe: None, content: None });
+    list.push(ClipTake { name: format!("{name}.{}", list.len() + 1), provenance: None, content: None });
     Some(ClipTakes { active: list.len() - 1, origin: None, list })
 }
 
