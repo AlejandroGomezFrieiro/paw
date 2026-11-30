@@ -43,9 +43,11 @@ local function line(file: string, d: types.ChainDiagnostic): string
   return ("%s:%d:%d: %s %s: %s"):format(file, d.line, d.column, d.severity as string, d.code, d.message)
 end
 
---- What `--json` prints for `check`, `lint`, `fmt` and `print`.
+--- What `--json` prints for `check`, `lint`, `fmt` and `print`, and for
+--- a verb that stops with an error.
 local record Output
   file: string
+  error: string
   diagnostics: {types.ChainDiagnostic}
   formatted: boolean
   text: string
@@ -54,6 +56,15 @@ end
 
 local function json(value: Output): string
   return api.json_encode(value)
+end
+
+--- The output of a verb that stops with the error `message`, such as a
+--- lint of an extension that fails: one line, not a traceback.
+local function stopped(request: Cli.Request, message: string): string, integer
+  if request.json then
+    return json({file = request.file, error = message}) .. "\n", 1
+  end
+  return ("%s: error: %s\n"):format(request.file, message), 1
 end
 
 local function report(
@@ -97,8 +108,12 @@ local function check(request: Cli.Request): string, integer
   if err then
     return err .. "\n", 1
   end
+  local ok, found = pcall(lint.run, request.text, part) as (boolean, {types.ChainDiagnostic})
+  if not ok then
+    return stopped(request, tostring(found))
+  end
   local errors: {types.ChainDiagnostic} = {}
-  for _, d in ipairs(lint.run(request.text, part)) do
+  for _, d in ipairs(found) do
     if is_error(d) then
       errors[#errors + 1] = d
     end
@@ -111,7 +126,11 @@ local function run_lint(request: Cli.Request): string, integer
   if err then
     return err .. "\n", 1
   end
-  return report(request, lint.run(request.text, part), not_hint)
+  local ok, found = pcall(lint.run, request.text, part) as (boolean, {types.ChainDiagnostic})
+  if not ok then
+    return stopped(request, tostring(found))
+  end
+  return report(request, found, not_hint)
 end
 
 local function fmt(request: Cli.Request): string, integer
@@ -189,7 +208,10 @@ local function test(request: Cli.Request): string, integer
   if err then
     return err .. "\n", 1
   end
-  local tested = chain_test.run(request.text, part)
+  local ok, tested = pcall(chain_test.run, request.text, part) as (boolean, chain_test.Tested)
+  if not ok then
+    return stopped(request, tostring(tested))
+  end
   local code = tested.passed and 0 or 1
   if request.json then
     return api.json_encode(tested) .. "\n", code

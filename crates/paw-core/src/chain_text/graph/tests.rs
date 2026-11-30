@@ -365,3 +365,26 @@ fn a_fresh_chain_apply_of_a_part_graph_takes_the_inserts_of_its_head_and_a_plain
         .collect();
     assert_eq!(devices, [("gain".to_owned(), true, false, None), ("eq".to_owned(), false, true, None)], "the inserts with their switches and no key");
 }
+
+#[test]
+fn a_fresh_chain_apply_of_a_part_graph_gives_the_switches_to_the_devices_inside_the_branches_of_a_split() {
+    let Mix { mut session, .. } = mix();
+    let reverb = session.doc.project.parts.iter().find(|t| t.name == "Reverb").expect("Reverb").id();
+    let owner = OwnerRef::Part(PartId::new(reverb));
+    let text = "chain 2 \"Amp\"\nstrip #9\n  gain\n  layer\n    | Dry\n      eq bypass=on\n    | Wet\n      gain offline=on\n      eq\n  compressor bypass=on\n#9 -> @\"Master\"\n";
+    let options = crate::chain_text::ChainApplyOptions { fresh: true, ..Default::default() };
+    let applied = session.chain_apply(owner, text, options).expect("an apply");
+    assert!(applied.applied, "{applied:?}");
+    let devices: Vec<(String, bool, bool)> = session
+        .doc
+        .project
+        .part(reverb)
+        .expect("Reverb")
+        .devices()
+        .iter()
+        .map(|device| (device.kind.clone(), device.bypass, device.offline))
+        .collect();
+    let want = [("gain", false, false), ("eq", true, false), ("gain", false, true), ("eq", false, false), ("compressor", true, false)];
+    let want: Vec<(String, bool, bool)> = want.iter().map(|(kind, bypass, offline)| ((*kind).to_owned(), *bypass, *offline)).collect();
+    assert_eq!(devices, want, "each device of the text with its switches, in the order of the text");
+}

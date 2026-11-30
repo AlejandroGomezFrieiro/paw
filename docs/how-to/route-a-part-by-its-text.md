@@ -64,6 +64,10 @@ You can do the same edit without the interface, for example in a script
 or from another program. paw opens the project, applies the text and
 saves the project.
 
+Close the project in paw first. `paw chain apply` doesn't know about a
+paw that has the project open, so a save in either one can write over
+the change of the other.
+
 1. Print the part graph of the part to a file:
 
    ```sh

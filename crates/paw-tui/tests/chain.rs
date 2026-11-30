@@ -19,15 +19,22 @@ fn write(dir: &Path, name: &str, text: impl AsRef<[u8]>) {
     std::fs::write(dir.join(name), text).expect("a file of the test");
 }
 
+/// Run `paw chain <args> --no-plugins` in `dir`: the exit code, what it
+/// printed and what it printed to the standard error.
+fn run(dir: &Path, args: &[&str]) -> (i32, String, String) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_paw"));
+    sealed::seal(&mut command, dir).current_dir(dir).arg("chain").args(args).arg("--no-plugins");
+    let output = command.output().expect("paw runs");
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    let code = output.status.code().unwrap_or_else(|| panic!("paw chain {args:?} ends with a signal: {stderr}"));
+    (code, String::from_utf8_lossy(&output.stdout).into_owned(), stderr)
+}
+
 /// Run `paw chain <args> --clean --no-plugins` in `dir`: the exit code and
 /// what it printed.
 fn chain(dir: &Path, args: &[&str]) -> (i32, String) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_paw"));
-    sealed::seal(&mut command, dir).current_dir(dir).arg("chain").args(args).args(["--clean", "--no-plugins"]);
-    let output = command.output().expect("paw runs");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let code = output.status.code().unwrap_or_else(|| panic!("paw chain {args:?} ends with a signal: {stderr}"));
-    (code, String::from_utf8_lossy(&output.stdout).into_owned())
+    let (code, stdout, _) = run(dir, &[args, &["--clean"]].concat());
+    (code, stdout)
 }
 
 #[test]
@@ -189,5 +196,50 @@ fn test_renders_a_test_signal_through_the_chain_and_says_each_check() {
     assert!(lines[2].starts_with("half.chain:6: pass peak <= -1dB"), "{out}");
     assert!(lines[3].starts_with("half.chain:7: FAIL gain pink -20dB = 0dB +- 0.5dB"), "{out}");
     assert_eq!(lines[4], "1 of 4 checks fail");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_lint_of_an_extension_that_fails_stops_check_and_lint_with_one_line_and_no_traceback() {
+    let dir = scratch("broken-lint");
+    std::fs::create_dir_all(dir.join("config")).expect("a config folder");
+    write(&dir.join("config"), "init.lua", "paw.chain.lint.add('X009', function() error('the lint is broken', 0) end)\n");
+    write(&dir, "good.chain", "chain 1\ncompressor ratio=3\n");
+    for verb in ["check", "lint"] {
+        let (code, stdout, stderr) = run(&dir, &[verb, "good.chain", "--config", "config"]);
+        assert_eq!((code, stdout.as_str()), (1, "good.chain: error: the lint X009 failed: the lint is broken\n"), "{verb}: {stderr}");
+        assert!(!stderr.contains("traceback"), "{verb} prints no traceback: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_text_with_no_header_or_an_unknown_version_is_an_error_with_its_line_and_code_and_apply_refuses_it() {
+    let dir = scratch("headers");
+    song(&dir);
+    write(&dir, "none.chain", "compressor ratio=3\n");
+    write(&dir, "three.chain", "chain 3\ncompressor ratio=3\n");
+    let before = files(&dir.join("song"));
+    for file in ["none.chain", "three.chain"] {
+        let (code, out) = chain(&dir, &["check", file]);
+        assert_eq!(code, 1, "{file}: {out}");
+        assert!(out.starts_with(&format!("{file}:1:")) && out.contains(": error E"), "{file}: the line and the code: {out}");
+        let (code, out) = chain(&dir, &["apply", "song", "Vox", file]);
+        assert_eq!(code, 1, "{file}: the apply is refused: {out}");
+        assert!(out.starts_with(&format!("{file}:1:")), "{file}: {out}");
+    }
+    assert_eq!(files(&dir.join("song")), before, "a refused apply changes nothing on disk");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_text_of_version_1_with_a_part_is_checked_and_tested_as_the_inserts_of_a_strip() {
+    let dir = scratch("version-1-part");
+    song(&dir);
+    write(&dir, "half.chain", "chain 1\ngain gain=-6dB\nchecks\n  gain pink -20dB = -6dB +- 0.5dB\n");
+    assert_eq!(chain(&dir, &["check", "half.chain", "--project", "song", "--part", "Vox"]), (0, String::new()), "no route to check");
+    let (code, out) = chain(&dir, &["test", "half.chain", "--project", "song", "--part", "Vox"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.starts_with("half.chain:4: pass gain pink -20dB = -6dB +- 0.5dB"), "{out}");
     let _ = std::fs::remove_dir_all(&dir);
 }
