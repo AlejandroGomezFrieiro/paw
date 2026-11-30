@@ -39,4 +39,6 @@ VHS wrote no tui-parts-score.png when the scene tui-parts.sh runs (nix run .#gif
 2026-11-30 report: fixed on branch task-461-gif-rig-and-export-plan (461: the rig shows a stills-only scene before its first shot, tui-parts-score.png remade; 457: the plan cuts the file path from its start, golden test with a 100-character folder). Orchestrator read the diff; merged in the scratch tree, merge checks run.
 
 On main in merge b852d52a72 (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (b852d52a72) with TASK-457; merge checks passed.
 <!-- SECTION:NOTES:END -->
