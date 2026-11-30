@@ -4,6 +4,7 @@
 -- control follows the pointer as it moves; moves of one control close
 -- together are one undo step.
 local api = paw.api
+local songmaster = require("paw.songmaster")
 local util = paw.util
 local mouse = paw.mouse
 local menus = require("paw.mouse_menus")
@@ -68,14 +69,14 @@ local function strip_gesture(_, e)
     )
   end
   if e.kind ~= "down" then return end
-  if id ~= 0 then paw.cursor.set_part(id) end
+  if not songmaster.is(id) then paw.cursor.set_part(id) end
   if e.button == "left" and h.kind == "peak" then
     paw.draw.clear_peak(id)
     return api.ui_redraw()
   end
   if e.button == "left" and h.kind == "output" then return paw.commands.exec("part.output") end
   if e.button == "right" then
-    if id == 0 then return end
+    if songmaster.is(id) then return end
     return mouse.grab(e, {
       up = function(u)
         if not u.moved then paw.ui.menu(menus.part(id), screen(e)) end

@@ -15,6 +15,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local util = require("paw.util")
 local layout = require("paw.views.devices_layout")
 local events = require("paw.events")
@@ -135,7 +136,7 @@ end
 --- The pinned part of the window, if it is still in the project.
 local function pinned(self: Devices): integer
   local id = self.pin
-  if id and id ~= 0 and pcall(api.part_get, id) then
+  if id and not songmaster.is(id) and pcall(api.part_get, id) then
     return id
   end
 end
@@ -247,7 +248,7 @@ end
 function view.part_named(target: string | integer): integer
   local id = math.tointeger(tonumber(target) or tonumber(tostring(target):match("^paw://part/(%d+)")))
   if id then
-    return (id ~= 0 and pcall(api.part_get, id)) and id or nil
+    return (not songmaster.is(id) and pcall(api.part_get, id)) and id or nil
   end
   for _, other in ipairs(api.part_list()) do
     if api.part_get(other).name == target then

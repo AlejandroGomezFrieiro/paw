@@ -60,7 +60,7 @@ rules.clip = {
           message = string.format("%d more clipped passages after these", #groups - rule.max + (r.clip_runs - #r.runs)),
           beat = g.beat,
           seconds = g.seconds,
-          part = ctx.range.part or 0,
+          part = ctx.range.part or paw.master.id,
         })
         break
       end
@@ -82,7 +82,7 @@ rules.clip = {
           ),
         beat = g.beat,
         seconds = g.seconds,
-        part = ctx.range.part or 0,
+        part = ctx.range.part or paw.master.id,
       })
     end
   end,
@@ -217,7 +217,7 @@ rules.part_over = {
   check = function(ctx, add)
     local master_clips = ctx.result.clip_runs > 0
     for _, t in ipairs(ctx.result.parts or {}) do
-      if t.id ~= 0 and t.over_at then
+      if t.id ~= paw.master.id and t.over_at then
         local beat = ctx.beat(t.over_at)
         add({
           severity = master_clips and "warn" or "info",
@@ -279,7 +279,7 @@ rules.phase = {
           fix = "look for a part with one side's polarity flipped, a widener, or a doubled sound a few ms apart",
           beat = beat,
           seconds = from,
-          part = ctx.range.part or 0,
+          part = ctx.range.part or paw.master.id,
         })
       end
       first, low = nil, 1
@@ -310,7 +310,7 @@ rules.mono = {
         message = string.format("the %s cancels completely in mono (correlation %.2f)", ctx.range.label, r.correlation),
         fix = "one side is the other with its polarity flipped: find the part and undo the flip",
         beat = ctx.range.start,
-        part = ctx.range.part or 0,
+        part = ctx.range.part or paw.master.id,
       })
     elseif r.mono_loss > rule.limit then
       add({
@@ -324,7 +324,7 @@ rules.mono = {
         ),
         fix = "check wideners and polarity, and keep the low end centred",
         beat = ctx.range.start,
-        part = ctx.range.part or 0,
+        part = ctx.range.part or paw.master.id,
       })
     end
   end,
@@ -355,7 +355,7 @@ rules.dc = {
         fix = "it wastes headroom and clicks at edits; high-pass the offending source (a DC filter, or EQ at 20 Hz)",
         beat = beat or (ctx.kind ~= "file" and ctx.range.start or nil),
         seconds = from,
-        part = ctx.range.part or 0,
+        part = ctx.range.part or paw.master.id,
       })
     end
     for ch, side in ipairs({ "left", "right" }) do
@@ -444,7 +444,7 @@ rules.infrasonic = {
           ),
           fix = "it costs headroom and moves woofers; high-pass the bass, kick and pads around 25-30 Hz",
           beat = ctx.range.start,
-          part = ctx.range.part or 0,
+          part = ctx.range.part or paw.master.id,
         })
       end
     end
@@ -548,7 +548,7 @@ rules.no_sound = {
     end
     if any_solo then return end
     for _, peak in ipairs(ctx.result.parts or {}) do
-      if peak.id ~= 0 and peak.peak <= rule.floor then
+      if peak.id ~= paw.master.id and peak.peak <= rule.floor then
         local ok, t = pcall(api.part_get, peak.id)
         local playing = 0
         for _, c in ipairs(ok and api.clip_list(peak.id) or {}) do

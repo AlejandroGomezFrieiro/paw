@@ -1,6 +1,7 @@
 -- The default commands and keys: transport. Loaded by paw/defaults.lua;
 -- like it, it uses nothing but the public `paw` module.
 local api = paw.api
+local songmaster = require("paw.songmaster")
 local util = paw.util
 local command = paw.command
 local cursor, transport = paw.cursor, paw.transport
@@ -277,7 +278,7 @@ end, {
 local function send_follow()
   if paw.seats.current ~= 0 then return end
   local id = paw.opt.midi_follows_selection and cursor.part_id() or nil
-  api.engine_follow(id ~= 0 and id or nil)
+  api.engine_follow(id ~= songmaster.id() and id or nil)
 end
 paw.on("cursor.changed", send_follow)
 paw.on("project.loaded", send_follow)

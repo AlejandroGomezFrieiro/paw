@@ -155,7 +155,7 @@ paw.ui.locator(
         part = ok and c.part or nil
       end
       -- The master has no row: the cursor keeps its part.
-      if part and part ~= 0 then
+      if part and not songmaster.is(part) then
         paw.cursor.set_part(part)
       end
       if at then

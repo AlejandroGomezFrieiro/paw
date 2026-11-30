@@ -4,6 +4,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local options = require("paw.options")
 local seats = require("paw.seats")
 local util = require("paw.util")
@@ -621,7 +622,7 @@ function M.state(known: integer): State
   local ids = same and same.ids
   if not ids then
     ids = paw.groups.rows()
-    ids[#ids + 1] = 0 -- the master part goes last
+    ids[#ids + 1] = songmaster.id()
   end
   -- Both sides of every part's meter, one after the other.
   local levels: {number} = {}
@@ -632,7 +633,7 @@ function M.state(known: integer): State
   local inputs: {number} = {}
   local device_levels = paw.audio.levels()
   for i, id in ipairs(ids) do
-    inputs[i] = id ~= 0 and paw.audio.level({input = part_text(id, "input")}, device_levels) or 0
+    inputs[i] = not songmaster.is(id) and paw.audio.level({input = part_text(id, "input")}, device_levels) or 0
   end
   local num, den = paw.tempo.signature_at(t.position)
   local out: State = {
@@ -765,20 +766,20 @@ function M.state(known: integer): State
       color = paw.draw.part_colour(part, i),
       chain = table.concat(chain, " › "),
       -- Its kind, in a few words ("Vocal part · Kitane"), or nil.
-      kind = id ~= 0 and paw.part_kinds.describe(id) or nil,
+      kind = not part.master and paw.part_kinds.describe(id) or nil,
       output = to and to.name or nil,
       -- Its sends, for the mixer's strip: `{ name, level }` in dB each.
       sends = M.send_list(part),
       -- Groups: how many groups the part is inside, whether it is one,
       -- whether it is folded, and how many parts it holds.
-      depth = id ~= 0 and paw.groups.depth(id) or 0,
-      group = id ~= 0 and paw.groups.is_group(id) or false,
-      folded = id ~= 0 and paw.groups.folded(id) or false,
-      members = id ~= 0 and #paw.groups.members(id) or 0,
+      depth = not part.master and paw.groups.depth(id) or 0,
+      group = not part.master and paw.groups.is_group(id) or false,
+      folded = not part.master and paw.groups.folded(id) or false,
+      members = not part.master and #paw.groups.members(id) or 0,
       -- VCAs: whether it is one, and the names of the parts under it, or
       -- of the VCAs a part is under, in a few words.
-      vca = id ~= 0 and paw.vca.is_vca(id) or false,
-      vcas = id ~= 0 and M.vca_words(id) or "",
+      vca = not part.master and paw.vca.is_vca(id) or false,
+      vcas = not part.master and M.vca_words(id) or "",
       -- How tall it is drawn, as a share of the zoom's height.
       height = part.height or 1,
       -- "read", "touch", "latch", "write" or "off".
@@ -786,10 +787,10 @@ function M.state(known: integer): State
       -- The lanes shown as rows of their own under the part, by id.
       lane_rows = {},
       -- How many take lanes it shows under its clips, above those rows.
-      take_rows = id ~= 0 and paw.takes.lane_count(id) or 0,
+      take_rows = not part.master and paw.takes.lane_count(id) or 0,
     }
     out.parts[i] = row
-    for j, lane in ipairs(id ~= 0 and paw.lanes.shown(id) or {}) do
+    for j, lane in ipairs(not part.master and paw.lanes.shown(id) or {}) do
       row.lane_rows[j] = lane.id
     end
     -- Points are in the target's own units; `min` and `max` give its range,

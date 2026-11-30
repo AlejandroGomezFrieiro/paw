@@ -1,6 +1,7 @@
 -- The default commands and keys: parts. Loaded by paw/defaults.lua;
 -- like it, it uses nothing but the public `paw` module.
 local api = paw.api
+local songmaster = require("paw.songmaster")
 local util = paw.util
 local command = paw.command
 local cursor = paw.cursor
@@ -160,7 +161,7 @@ end, {
 --- A part by some of its name, or the master for "master".
 local function part_named(name)
   if not name or name == "" then return nil end
-  if name:lower() == "master" then return 0 end
+  if name:lower() == "master" then return songmaster.id() end
   local found
   for _, id in ipairs(api.part_list()) do
     local known = api.part_get(id, "name")
@@ -284,7 +285,9 @@ command("send", function(ctx)
     return pick_target(ids[1], "Send " .. (#ids == 1 and first or #ids .. " parts") .. " to", false, add)
   end
   local target = part_named(tostring(name))
-  if not target or target == 0 then return paw.notify("no part `" .. tostring(name) .. "` to send to", "warn") end
+  if not target or songmaster.is(target) then
+    return paw.notify("no part `" .. tostring(name) .. "` to send to", "warn")
+  end
   add(target)
 end, {
   desc = "Send the part's sound (or the selected parts') to another as well, at `send_level` dB unless told: `send Reverb -9`, `send Reverb -9 pre=1`; again with a level, set the send's level; alone, choose from a list",
@@ -408,7 +411,7 @@ end
 command("fold.toggle", function()
   if cursor.take() and paw.takes.fold_at_cursor() then return end
   local id = cursor.part_id()
-  if id and id ~= 0 and not paw.groups.is_group(id) and paw.nest.toggle(id) then return end
+  if id and not songmaster.is(id) and not paw.groups.is_group(id) and paw.nest.toggle(id) then return end
   if not paw.folds.at() and paw.takes.fold_at_cursor() then return end
   local f, why = paw.folds.toggle()
   if not f then return paw.notify(why, "warn") end

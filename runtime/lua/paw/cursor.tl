@@ -21,8 +21,8 @@ local type SeatsModule = require("paw.seats")
 local type types = require("paw.types")
 
 --- Where the cursor is: the payload of `cursor.changed`, and what it keeps
---- over a reload. `part` is the id of the master on the master; `lane` is the automation
---- lane row it is on, and `take` the take lane row, if any.
+--- over a reload. `lane` is the automation lane row it is on, and `take` the
+--- take lane row, if any.
 local record Place
   part: integer
   beat: number

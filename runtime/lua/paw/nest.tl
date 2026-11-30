@@ -1457,7 +1457,7 @@ local function block_at_cursor(): types.Clip
     end
   end
   local id = paw.cursor.part_id()
-  local n = id and id ~= 0 and returned(id)
+  local n = id and not songmaster.is(id) and returned(id)
   return n and block_on(id, n) or nil
 end
 

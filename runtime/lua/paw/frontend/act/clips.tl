@@ -4,6 +4,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local events = require("paw.events")
 local seats = require("paw.seats")
 local util = require("paw.util")
@@ -171,7 +172,7 @@ end
 function A.select(part: integer, beat?: number)
   pointing = true
   to_arrange()
-  if part ~= 0 then
+  if not songmaster.is(part) then
     paw.cursor.set_part(part)
   end
   if beat then
@@ -324,7 +325,7 @@ end
 function A.move_clip(id: integer, start: number, part?: integer, copy?: boolean): integer
   local clip = paw.clip(id)
   start = snap(start)
-  part = part and part ~= 0 and part or clip:get().part
+  part = part and not songmaster.is(part) and part or clip:get().part
   if copy then
     local made = paw.restore_clip(snapshot_at(clip, start), part)
     return made.id

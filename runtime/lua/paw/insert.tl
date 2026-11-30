@@ -522,7 +522,7 @@ end
 
 builtin.mark = function(ctx: Context): Item, string
   local name = named(ctx.name or "Mark %d", #paw.marks.list() + 1)
-  local m = paw.marks.set(ctx.beat, {name = name, part = ctx.part ~= 0 and ctx.part or nil})
+  local m = paw.marks.set(ctx.beat, {name = name, part = not songmaster.is(ctx.part) and ctx.part or nil})
   return {
     what = "mark",
     id = m.id,
@@ -549,7 +549,7 @@ builtin.automation = function(ctx: Context): Item, string
   local lane: objects.Lane
   if ctx.lane then
     lane = objects.lane(ctx.lane)
-  elseif ctx.part and ctx.part ~= 0 then
+  elseif ctx.part and not songmaster.is(ctx.part) then
     lane = objects.part(ctx.part):automate("volume")
   else
     return nil, "no part here: an automation point goes on a part or a lane"
@@ -629,9 +629,9 @@ press = function(key: string)
   local made_n, last = 0, nil as Item
   for i = 1, count do
     local part = cursor.part_id()
-    local kind = part and part ~= 0 and (paw.part_kinds as PartKinds).of(part) or nil
+    local kind = part and not songmaster.is(part) and (paw.part_kinds as PartKinds).of(part) or nil
     local spec = for_part(base, kind or "part")
-    if spec.parts and part ~= 0 and not has(spec.parts, kind or "part") then
+    if spec.parts and not songmaster.is(part) and not has(spec.parts, kind or "part") then
       local where = table.concat(spec.parts, " or ")
       return paw.notify(
         string.format(

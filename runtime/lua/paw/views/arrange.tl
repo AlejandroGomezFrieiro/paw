@@ -450,7 +450,7 @@ function view:layout(w: integer, h: integer): Layout
     places = places,
     time = time,
     parts = parts,
-    master = {kind = "master", id = 0, y = h - master_rows, h = master_rows},
+    master = {kind = "master", id = songmaster.id(), y = h - master_rows, h = master_rows},
     bands = bands,
     band_y = band_y,
   }
@@ -2104,7 +2104,7 @@ local function draw_time_folds(F: Frame)
           F.lanes:text(x0 + 1, row.y, label, "TimeFold")
         end
       end
-      if cursor.beat >= s.from - 1e-9 and cursor.beat < s.to - 1e-9 and F.cursor_part ~= 0 then
+      if cursor.beat >= s.from - 1e-9 and cursor.beat < s.to - 1e-9 and not songmaster.is(F.cursor_part) then
         for _, row in ipairs(L.rows) do
           if row.kind == "part" and row.id == F.cursor_part then
             F.lanes:fill(x0, row.y, s.cells, 1, nil, paw.keymap.mode == "x" and "CursorVisual" or "Cursor")
@@ -2530,7 +2530,7 @@ view.grid = {
     local id = list[math.floor(util.clamp(row, 1, #list))]
     -- The row after the last part is the master's.
     if row > #list and paw.cursor.master_reachable() then
-      id = 0
+      id = songmaster.id()
     end
     -- Staying on the same part keeps the cursor on the lane row it is on.
     if #list > 0 and id ~= paw.cursor.part_id() then

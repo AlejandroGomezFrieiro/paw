@@ -189,7 +189,7 @@ function M.context(result, range)
     return ""
   end
   function ctx.part_name(id)
-    if id == 0 then return "the master" end
+    if id == paw.master.id then return "the master" end
     local ok, part = pcall(api.part_get, id)
     return ok and part.name ~= "" and part.name or ("part " .. tostring(id))
   end
@@ -328,7 +328,7 @@ end
 --- Row of a finding's part in the arrange view, or nil for the master and
 --- findings about the whole mix.
 local function row_of(f)
-  if not f.part or f.part == 0 then return nil end
+  if not f.part or f.part == paw.master.id then return nil end
   for i, id in ipairs(api.part_list()) do
     if id == f.part then return i end
   end
@@ -336,7 +336,7 @@ end
 
 --- Put the cursor on a finding and show its message.
 function M.jump(f)
-  if f.part and f.part ~= 0 and pcall(api.part_get, f.part) then paw.cursor.set_part(f.part) end
+  if f.part and f.part ~= paw.master.id and pcall(api.part_get, f.part) then paw.cursor.set_part(f.part) end
   if f.beat then paw.cursor.set_beat(math.max(0, f.beat)) end
   M.current = f
   paw.notify(
@@ -396,7 +396,7 @@ function M.items()
   local items = {}
   for _, f in ipairs(M.findings) do
     local where = ctx and ctx.where(f.beat, f.seconds) or ""
-    local part = f.part and f.part ~= 0 and ctx and ctx.part_name(f.part) or ""
+    local part = f.part and f.part ~= paw.master.id and ctx and ctx.part_name(f.part) or ""
     local text = string.format(
       "%-5s  %-9s %-10s %s",
       f.severity,

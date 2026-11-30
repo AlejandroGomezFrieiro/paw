@@ -223,7 +223,7 @@ view.grid = {
     local list = paw.groups.rows()
     local id = list[util.clamp(row, 1, math.max(1, #list))]
     -- The strip after the last part is the master's.
-    if row > #list and paw.cursor.master_reachable() then id = 0 end
+    if row > #list and paw.cursor.master_reachable() then id = songmaster.id() end
     local _, before = view.grid.get()
     if id and id ~= paw.cursor.part_id() then paw.cursor.set_part(id) end
     -- Going to another strip keeps the kind of row (the fader stays the
