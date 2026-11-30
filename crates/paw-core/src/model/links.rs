@@ -108,6 +108,11 @@ fn def_of(clip: &Clip) -> Option<DefId<NotesDef>> {
     clip.link.as_ref().map(|link| link.of)
 }
 
+/// The definitions that the clips of `parts` are instances of.
+fn linked_by<'a>(parts: impl IntoIterator<Item = &'a Part>) -> HashSet<DefId<NotesDef>> {
+    parts.into_iter().flat_map(clips_of).filter_map(|c| def_of(c)).collect()
+}
+
 /// The definitions of linked notes before an edit.
 pub(crate) struct Links(Defs<NotesDef>);
 
@@ -143,8 +148,7 @@ impl Links {
             project.linked_notes.replace(def);
         }
         project.resolve_links();
-        let used: HashSet<DefId<NotesDef>> =
-            project.all_parts().flat_map(|part| clips_of(part)).filter_map(|c| def_of(c)).collect();
+        let used = linked_by(project.all_parts().map(|part| &**part));
         if project.linked_notes.iter().any(|def| !used.contains(&def.id)) {
             project.linked_notes.retain(|def| used.contains(&def.id));
         }
@@ -188,8 +192,7 @@ impl Project {
 
     /// The definitions that the clips of `parts` are instances of.
     pub(crate) fn notes_linked_by<'a>(&self, parts: impl IntoIterator<Item = &'a Part>) -> Defs<NotesDef> {
-        let used: HashSet<DefId<NotesDef>> =
-            parts.into_iter().flat_map(clips_of).filter_map(|c| def_of(c)).collect();
+        let used = linked_by(parts);
         let mut out = Defs::default();
         for def in self.linked_notes.iter().filter(|def| used.contains(&def.id)) {
             out.push((**def).clone());
