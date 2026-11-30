@@ -4,7 +4,7 @@ title: 'MX-3: the part graph is the truth'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-30T00:22:00Z'
+updated_date: '2026-11-30T01:54:00Z'
 labels:
   - agent:builder
   - mix
@@ -68,4 +68,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30: the small round is in: load drops a control wire from a non-VCA with a problems line; load names what a VCA loses, and pan, automation mode and attributes are refused on a VCA with a message (mixer keys and :automation show it); paw.graph and paw.vca keep reads per event stamp; each corpus folder saves back byte for byte. Partial 2 merged in the scratch tree with a subject that keeps the ticket open; merge checks run. Left: a2, a3, c, d.
 
 2026-11-30: partial 2 merged (3fc5c7bb63) with a fix in the merge (the paw-mcp reference did not list api/graph.rs; the builder had not run nextest on paw-mcp). ADR 0073 accepted. A third builder takes a2 (outputs, sends, MIDI output as wires), a3 (MASTER_ID out, compose reads part.graph), c (devices.chain and the converter), d (delete the compose oracles, docs) on branch task-312.3-mx3c-graph-is-truth.
+
+2026-11-30 partial 3 (step a2): Part has no output, sends or midi_output fields; a send is a send node, an output and a send's wire are stored in the target part's graph, a MIDI output is an io node; routes move to their targets at load, dropped routes are reported; files keep the same form; wire_add/remove and node_set/get take routes and send level/pre; part.changed has nodes; routing edits check graphs with no project copy. Render gate identical, full suite passed. ADR 0075 proposed. Left: a3 (MASTER_ID), c (devices.chain), d (delete compose oracles), docs, AC 6 (:bus.new, :group.sum); lane_set moves to MX-4. An opus review runs.
 <!-- SECTION:NOTES:END -->
