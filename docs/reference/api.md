@@ -2571,18 +2571,26 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.templates.absent_reason(e)`: Why the template `e` cannot be made, saved over or deleted: its kind is absent. Nil when it is ready.
 - `paw.templates.define(name, spec)`: Define the kind of template `name` with `spec` (see `contracts.TemplateKind`). An extension names its kinds `<extension>.<word>`, so that paw can say which extension a template of an absent kind needs. Gives the spec as completed.
+- `paw.templates.definition(kind, name)`: The definition of the linked templates `name` of `kind`: the template of that name in the project layer, or nil.
 - `paw.templates.delete(e)`: Delete the template `e`: a file of the user goes to the trash, and a template of the project goes in one undo step (a save moves its file to `unused/`). paw does not delete a template of paw or of an extension, or one of an absent kind.
+- `paw.templates.describe(part)`: What `K` says of the linked templates of the part `part`, a line each: the kind and the name, where the definition is, and the overrides.
 - `paw.templates.encode(kind, name, data)`: The text of a file of the kind `kind` that holds `data`: the kind's own form, or paw's.
-- `paw.templates.entry(t)`: The template of the file `t`, as `list` gives it. The entry of the template `t` of the store: its kind, name, layer and whether paw can make it.
+- `paw.templates.entry(t)`: The entry of the template `t` of the store: its kind, name, layer and whether paw can make it.
 - `paw.templates.file_name(name)`: The name that a template is kept under: `name` with each character that a file name cannot hold made `_`. An error when nothing is left.
 - `paw.templates.find(kind, name, at)`: The template named `name` that wins: of `kind` (of any kind when nil), in the nearest layer. When no name is the same, a part of a name is enough if one template alone has it. Nil when none.
 - `paw.templates.here(view)`: The place of the cursor: its part, and the place of that part.
 - `paw.templates.insert(e, at)`: Make the template `e` at `at` (the cursor's place when nil), in one undo step. Gives what the kind made.
+- `paw.templates.instances(at)`: The linked instances of templates at `at` (the cursor's place when nil), of each kind that links, by kind.
 - `paw.templates.keep(e, layer, replace)`: Save the template `e` of another layer, or a generated one, as a template of the user (or of `layer`). The bytes of a file stay as they are.
 - `paw.templates.kind_names()`: The names of the kinds: each kind that is defined, and each kind that a layer of the store has a template of. Sorted.
+- `paw.templates.link(e, at)`: Make a linked instance of the template `e` at `at` (the cursor's place when nil), in one undo step. The project keeps a copy of the template as the definition, so that the song opens and plays without the template. An instance of a name that the project has a definition of follows that definition.
 - `paw.templates.list(kind, at)`: Each template of `kind` (of every kind when nil): the files of each layer, the nearer layer first, and the templates that the kinds generate for `at` (the cursor's place when nil). By kind, then layer.
+- `paw.templates.pull(kind, name)`: Give the definition `name` of `kind` the bytes of the template of that name outside the project, in one undo step: each instance follows it and keeps its overrides. Gives that template and the count of instances.
 - `paw.templates.read(e)`: The data of the template `e`, moved to the version of its kind. An error when its kind is absent, when the file cannot be read, or when a newer paw or extension wrote it.
 - `paw.templates.save(kind, name, opts)`: Save the thing at `opts.at` (the cursor's) as the template `name` of `kind`. Gives the template and the name that it is kept under.
+- `paw.templates.source(kind, name)`: The template outside the project with the name of the definition `name` of `kind`: the one of the nearest layer after the project, or nil.
+- `paw.templates.unlink(instance)`: Make the instance `instance` a plain copy that follows no definition, in one undo step. It keeps what it is now.
+- `paw.templates.update(instance)`: Make the definition of the instance `instance` what the instance is now, in one undo step: each other instance follows it and keeps its overrides. The template outside the project stays as it is.
 
 ## Module paw.tempo
 
@@ -3232,8 +3240,10 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.rack_list()`: The definitions of the linked racks of the project.
 - `paw.api.rack_overrides(owner, split)`: The keys of the values that an instance overrides, as `rack_set` takes them (`"#<id>.gain"`, with the ids of the definition).
 - `paw.api.rack_place(owner, rack, to)`: Put a new instance of a linked rack in a chain, at a place as `chain_move` takes it. Gives the instance's id.
+- `paw.api.rack_redefine(rack, text)`: Make the definition of a linked rack hold the devices of a text of version 1, as a rack template holds them, as one undo step. Each instance follows it and keeps the values that it overrides. A device in the place of a device of the same kind in the rack keeps that device's overrides. A text with an error changes nothing.
 - `paw.api.rack_reset(owner, split)`: Give an instance each value of its definition. Gives how many overrides went.
 - `paw.api.rack_set(rack, key, value)`: Change a value of a definition, by its key (`"#<id>.gain"` for a split, branch or macro, `"#<id>.<param>"` for a parameter of a device, with an id of the definition), in each instance that does not override it.
+- `paw.api.rack_text(rack)`: The definition of a linked rack as a text of the chain language, version 1: its devices as the inserts of a part, with the ids of the definition.
 - `paw.api.rack_unlink(owner, split)`: Turn an instance into a copy that follows no definition.
 - `paw.api.read_dir(path)`
 - `paw.api.real_ms()`: The time on the wall in milliseconds since paw started, for a budget of work or a deadline for another process. It moves also in a test. For a delay or a throttle, use `now`.

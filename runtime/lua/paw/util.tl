@@ -111,7 +111,7 @@ end
 --- other way of `expand_path`.
 function M.tilde(path: string): string
   local home = os.getenv("HOME")
-  if home and path:sub(1, #home + 1) == home .. "/" then
+  if home and home ~= "" and home ~= "/" and path:sub(1, #home + 1) == home .. "/" then
     return "~" .. path:sub(#home + 1)
   end
   return path

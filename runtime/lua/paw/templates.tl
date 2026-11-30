@@ -141,7 +141,7 @@ end
 
 --- The place of the cursor: its part, and the place of that part.
 function M.here(view?: string): contracts.TemplateAt
-  return {part = cursor.part_id(), index = cursor.index(), view = view}
+  return {part = cursor.part_id(), index = cursor.index(), view = view, lane = cursor.lane_id()}
 end
 
 --- The name that a template is kept under: `name` with each character
@@ -173,7 +173,6 @@ local function entry_of(t: store.Template): Entry
   }
 end
 
---- The template of the file `t`, as `list` gives it.
 --- The entry of the template `t` of the store: its kind, name, layer
 --- and whether paw can make it.
 function M.entry(t: store.Template): Entry
@@ -441,6 +440,127 @@ function M.insert(e: Entry, at?: contracts.TemplateAt): contracts.TemplateMade
     error(string.format("a %s template is not made in place: its own command uses it", spec.title), 0)
   end
   return spec.make(M.read(e), at or M.here())
+end
+
+--- The kind `kind`, when it makes linked instances; else an error.
+local function linking(kind: string): Kind
+  local spec = M.kinds:get(kind)
+  if not spec or not spec.link then
+    error(string.format("a %s template is inserted as a copy: it has no linked form", spec and spec.title or kind), 0)
+  end
+  return spec
+end
+
+--- The definition of the linked templates `name` of `kind`: the template
+--- of that name in the project layer, or nil.
+function M.definition(kind: string, name: string): Entry
+  local t = in_layer(kind, name, "project")
+  return t and entry_of(t)
+end
+
+--- The template outside the project with the name of the definition
+--- `name` of `kind`: the one of the nearest layer after the project, or
+--- nil.
+function M.source(kind: string, name: string): Entry
+  local spec = M.kinds:get(kind)
+  local t = store.find(kind, name, spec and spec.ending or nil, "project")
+  return t and entry_of(t)
+end
+
+--- Make a linked instance of the template `e` at `at` (the cursor's place
+--- when nil), in one undo step. The project keeps a copy of the template
+--- as the definition, so that the song opens and plays without the
+--- template. An instance of a name that the project has a definition of
+--- follows that definition.
+function M.link(e: Entry, at?: contracts.TemplateAt): contracts.TemplateMade
+  ready_kind(e)
+  local spec = linking(e.kind)
+  local name = M.file_name(e.name)
+  local def = M.definition(e.kind, name)
+  if not def then
+    M.keep(e, "project")
+    def = M.definition(e.kind, name)
+  end
+  return spec.link.make(M.read(def), at or M.here(), name)
+end
+
+--- The linked instances of templates at `at` (the cursor's place when
+--- nil), of each kind that links, by kind.
+function M.instances(at?: contracts.TemplateAt): {contracts.TemplateInstance}
+  at = at or M.here()
+  local names: {string} = {}
+  for name, spec in pairs(M.kinds:entries()) do
+    if spec.link then
+      names[#names + 1] = name
+    end
+  end
+  table.sort(names)
+  local out: {contracts.TemplateInstance} = {}
+  for _, name in ipairs(names) do
+    for _, instance in ipairs(M.kinds:get(name).link.at(at)) do
+      instance.kind = name
+      out[#out + 1] = instance
+    end
+  end
+  return out
+end
+
+--- Make the definition of the instance `instance` what the instance is
+--- now, in one undo step: each other instance follows it and keeps its
+--- overrides. The template outside the project stays as it is.
+function M.update(instance: contracts.TemplateInstance)
+  local spec = linking(instance.kind)
+  write(instance.kind, instance.name, spec.link.push(instance), "project", true)
+end
+
+--- Give the definition `name` of `kind` the bytes of the template of
+--- that name outside the project, in one undo step: each instance
+--- follows it and keeps its overrides. Gives that template and the count
+--- of instances.
+function M.pull(kind: string, name: string): Entry, integer
+  local spec = linking(kind)
+  local def = M.definition(kind, name)
+  if not def then
+    error(string.format("the project has no linked %s template %s", spec.title, name), 0)
+  end
+  local from = M.source(kind, name)
+  if not from then
+    error(
+      string.format("the %s template %s is only in the project: there is no other one to take", spec.title, name), 0
+    )
+  end
+  ready_kind(from)
+  local text, err = store.read(from.template)
+  if not text then
+    error(string.format("the template %s cannot be read: %s", name, tostring(err)), 0)
+  end
+  store.write(kind, def.template.file, text, "project")
+  return from, spec.link.pull(name, M.read(M.definition(kind, name)))
+end
+
+--- Make the instance `instance` a plain copy that follows no definition,
+--- in one undo step. It keeps what it is now.
+function M.unlink(instance: contracts.TemplateInstance)
+  linking(instance.kind).link.unlink(instance)
+end
+
+--- What `K` says of the linked templates of the part `part`, a line each:
+--- the kind and the name, where the definition is, and the overrides.
+function M.describe(part: integer): {string}
+  local lines: {string} = {}
+  for _, instance in ipairs(M.instances({part = part})) do
+    local from = M.source(instance.kind, instance.name)
+    local overrides = #instance.overrides == 0 and "no overrides"
+      or ("overrides " .. table.concat(instance.overrides, ", "))
+    lines[#lines + 1] = string.format(
+      "linked  %s template “%s”: the definition is in the project%s; %s",
+      M.kinds:get(instance.kind).title,
+      instance.name,
+      from and (", from " .. from.origin) or "",
+      overrides
+    )
+  end
+  return lines
 end
 
 --- Delete the template `e`: a file of the user goes to the trash, and a

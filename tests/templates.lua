@@ -242,7 +242,11 @@ test("templates: a kind defined in Lua saves and makes its own data, and a kind 
   for _, k in ipairs(paw.kinds.list("template")) do
     kinds[#kinds + 1] = k.name .. ":" .. k.ending
   end
-  eq(table.concat(kinds, " "), "export:json part:json rack:chain test.tempo:json", "the kernel lists the kinds")
+  eq(
+    table.concat(kinds, " "),
+    "export:json lane:json part:json project:json rack:chain test.tempo:json",
+    "the kernel lists the kinds"
+  )
   paw.templates.save("test.tempo", "Slow")
   eq(paw.json.decode(T.read_file(dir .. "/test.tempo/Slow.json")).version, 1, "paw's form, with its version")
   eq(paw.templates.insert(paw.templates.find("test.tempo", "Slow")).message, "tempo 120", "made again")
