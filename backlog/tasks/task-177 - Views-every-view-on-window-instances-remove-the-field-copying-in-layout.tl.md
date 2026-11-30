@@ -1,10 +1,10 @@
 ---
 id: TASK-177
 title: Editor subject by clip kind, and every view on window instances (B7)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-22T23:12:00Z'
-updated_date: '2026-11-30T13:31:00Z'
+updated_date: '2026-11-30T14:28:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -64,4 +64,6 @@ Lane heads (HD, TASK-323): the head key scope uses the key_scope of the editor s
 2026-11-30: wait for TASK-476 (editors in three places: paw view, tool view, outside program), so that paw.editor.define gets its placement field in the first version.
 
 2026-11-30: ADR 0087 accepted by the owner (editors in three places); criteria 1 and 8 follow it. Design: backlog/docs/designs/editors-in-three-places.md.
+
+2026-11-30: a builder takes it on branch task-177-editor-registry (registry and fields by ADR 0087; tool and program placements give a message until TASK-477/478).
 <!-- SECTION:NOTES:END -->
