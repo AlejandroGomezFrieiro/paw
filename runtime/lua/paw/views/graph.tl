@@ -111,6 +111,11 @@ local record Graph is contracts.View
   --- True when the view zoomed the window to take the whole area.
   zoomed: boolean
   model: Model
+  --- The graph and the scope of the last shape text, and the text: a
+  --- turn reads the graph once.
+  shape_of: types.ProjectGraph
+  shape_scope: integer
+  shape_text: string
   build: function(self: Graph, width: integer): Model
   item: function(self: Graph): Item
   line: function(self: Graph): Line
@@ -550,8 +555,11 @@ function view:build(w: integer): Model
   if scope and not graph.head(scope) then
     self.scope, scope = nil, nil
   end
+  if self.shape_of ~= pg or self.shape_scope ~= scope then
+    self.shape_of, self.shape_scope, self.shape_text = pg, scope, shape(pg, scope)
+  end
   local key = string.format(
-    "%s %s %s %s %d %s", tostring(scope), self.filter, tostring(self.control), folds_key(pg.parts), w, shape(pg, scope)
+    "%s %s %s %s %d %s", tostring(scope), self.filter, tostring(self.control), folds_key(pg.parts), w, self.shape_text
   )
   if self.model and self.model.key == key then
     return self.model

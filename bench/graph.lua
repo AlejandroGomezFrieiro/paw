@@ -8,6 +8,8 @@
 --- the user makes it: the key, the sync, the undo step and one frame.
 --- Prints one JSON line for each key, with the median, the smallest and
 --- the largest processor time of the kernel thread over `reps` runs.
+--- The last rows are in the part graph of the middle part, with its text
+--- pane.
 local paw = require("paw")
 local api = paw.api
 local B = dofile(debug.getinfo(1, "S").source:sub(2):match("(.*)/") .. "/lib.lua")
@@ -84,4 +86,7 @@ measure("l", { "l" }, 15)
 measure("+ then -", { "+", "-" }, 120)
 measure("\\w, G, Enter, then u (a wire and its undo)", { "\\w", "G", "<CR>", "u" }, 240)
 measure("za twice (fold and open a group)", { "za", "za" }, 120)
+turn(":graph P" .. math.floor(count / 2) .. "<CR>")
+measure("j in the part graph", { "j" }, 15)
+measure("+ then - in the part graph", { "+", "-" }, 120)
 os.exit(0)

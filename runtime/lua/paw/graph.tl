@@ -82,6 +82,7 @@ end
 
 local kept_project: types.ProjectGraph
 local kept_project_stamp = -1
+local kept_mix: types.ProjectGraph
 
 --- The parts that have the name `name`, in the order of the project.
 local function named(name: string): {integer}
@@ -223,10 +224,13 @@ end
 function M.project(opts?: M.ProjectOptions): types.ProjectGraph
   local now = events.stamp()
   if now ~= kept_project_stamp or not kept_project then
-    kept_project, kept_project_stamp = api.graph_project(), now
+    kept_project, kept_project_stamp, kept_mix = api.graph_project(), now, nil
   end
   if not opts or opts.filter ~= "mix" then
     return kept_project
+  end
+  if kept_mix then
+    return kept_mix
   end
   local nodes: {types.GraphNode} = {}
   for _, node in ipairs(kept_project.nodes) do
@@ -240,13 +244,14 @@ function M.project(opts?: M.ProjectOptions): types.ProjectGraph
       wires[#wires + 1] = wire
     end
   end
-  return {
+  kept_mix = {
     revision = kept_project.revision,
     parts = kept_project.parts,
     order = kept_project.order,
     nodes = nodes,
     wires = wires,
   }
+  return kept_mix
 end
 
 local MADE = 2 ^ 52
