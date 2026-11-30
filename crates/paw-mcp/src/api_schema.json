@@ -927,6 +927,10 @@
         "$ref": "#/$defs/TakeId",
         "description": "The take that plays: one of `takes`."
       },
+      "arm": {
+        "$ref": "#/$defs/LaneArm",
+        "description": "How the lane records (`model/arm.rs`). It stays at rest on a lane\nwhose kind does not record."
+      },
       "id": {
         "$ref": "#/$defs/LaneId"
       },
@@ -944,6 +948,10 @@
       "modifiers": {
         "$ref": "#/$defs/Stack",
         "description": "The modifiers of the lane, after the stack of each clip. Kept, not\nplayed yet."
+      },
+      "mute": {
+        "description": "A muted lane plays nothing.",
+        "type": "boolean"
       },
       "name": {
         "type": "string"
@@ -963,6 +971,31 @@
       "takes",
       "active"
     ],
+    "type": "object"
+  },
+  "ClipLaneChanges": {
+    "additionalProperties": false,
+    "description": "What `paw.api.lane_set` changes in a clip lane.",
+    "properties": {
+      "arm": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/LaneArmChanges"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "How the lane records: the fields that are given change."
+      },
+      "mute": {
+        "description": "A muted lane plays nothing.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      }
+    },
     "type": "object"
   },
   "ClipTakes": {
@@ -1536,6 +1569,34 @@
     ],
     "type": "object"
   },
+  "HeardLanes": {
+    "description": "The clip lanes whose inputs the strip of a part plays.",
+    "properties": {
+      "audio": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/LaneId"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The audio lane whose input the strip hears."
+      },
+      "midi": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/LaneId"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The MIDI lane whose input the strip plays and records."
+      }
+    },
+    "type": "object"
+  },
   "KeyChange": {
     "additionalProperties": false,
     "description": "The key of a timeline from `beat` on, to the next key change.",
@@ -1710,6 +1771,51 @@
       "max",
       "target"
     ],
+    "type": "object"
+  },
+  "LaneArm": {
+    "description": "How a lane records: whether it is armed, whether its input is heard\nwhen it is not armed, and its input.",
+    "properties": {
+      "armed": {
+        "description": "The lane records when the song records, and its input is heard.",
+        "type": "boolean"
+      },
+      "input": {
+        "description": "The input of the lane: audio channels for an audio lane (`\"1\"`,\n`\"1/2\"`), or a MIDI port and channel for a MIDI lane. With none, an\naudio lane hears nothing and a MIDI lane hears every port and channel.",
+        "x-teal": "string | MidiInput"
+      },
+      "monitor": {
+        "description": "The input is heard also when the lane is not armed.",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  },
+  "LaneArmChanges": {
+    "additionalProperties": false,
+    "description": "What `arm` of `paw.api.lane_set` changes: each field that is given.",
+    "properties": {
+      "armed": {
+        "default": null,
+        "description": "The lane records when the song records.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "input": {
+        "description": "For an audio lane, channels such as \"1\" or \"1/2\", or \"none\". For a\nMIDI lane, a port's name, a table of `port` and `channel`, or \"all\".",
+        "x-teal": "string | integer | MidiInput"
+      },
+      "monitor": {
+        "default": null,
+        "description": "The input is heard also when the lane is not armed.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      }
+    },
     "type": "object"
   },
   "LaneChanges": {
@@ -2475,6 +2581,10 @@
         "$ref": "#/$defs/PartGraph",
         "description": "The nodes of the mix that the part owns, and the wires that end\nin it."
       },
+      "heard": {
+        "$ref": "#/$defs/HeardLanes",
+        "description": "The clip lanes whose inputs the strip of the part plays: one\naudio lane and one MIDI lane at most."
+      },
       "height": {
         "format": "double",
         "type": [
@@ -2640,6 +2750,7 @@
       "meta",
       "master",
       "monitor",
+      "heard",
       "automation",
       "graph",
       "listens",
