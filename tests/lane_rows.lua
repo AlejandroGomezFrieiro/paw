@@ -332,3 +332,16 @@ test("s on a lane of a part that was soloed keeps the solo of the part when it i
   eq(lanes(part), "Notes: Audio:I1", "and the other lane is unmuted")
   eq(said(), "unsoloed Bass/Notes: unmuted Audio, and Bass stays soloed", "the message says so")
 end)
+
+test("a project put in place with an audio input on a MIDI lane rests that arm and says so", function()
+  T.start()
+  local messages = #paw.ui.messages
+  local part = add_lane(T.tone("Keys", 4).name, "midi", "Keys 2", { armed = true, input = "1" })
+  eq(lanes(part), "Notes: Keys 2:", "the arm of the second MIDI lane is at rest")
+  eq(part:get().heard.audio, nil, "the strip hears no audio")
+  local warned = false
+  for i = messages + 1, #paw.ui.messages do
+    warned = warned or paw.ui.messages[i].text:find("Keys/Keys 2: lane Keys 2 records MIDI", 1, true) ~= nil
+  end
+  eq(warned, true, "a message names the lane whose arm is left out")
+end)
