@@ -4,7 +4,7 @@ title: 'MX-3: the part graph is the truth'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-30T02:49:00Z'
+updated_date: '2026-11-30T03:32:00Z'
 labels:
   - agent:builder
   - mix
@@ -82,4 +82,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30 partial 3 merged (f782bd55de) with the clippy fix in the merge; nix flake check passed on main. ADR 0075 accepted, 0073 superseded in part. Left: a3 (MASTER_ID, compose reads part.graph, graph/today.rs goes), c (devices.chain and the converter), d (delete the compose oracles, widen the generator), the docs (project-files.md, about-groups-and-vcas.md, lua-objects.md), AC 6 (:bus.new, :group.sum, real-key tests), whether load checks the mix rules, and the four soft points of the last review.
 
 2026-11-30: a fourth builder takes the soft points, a3, c, d, the docs and AC 6 on branch task-312.3-mx3d-graph-is-truth.
+
+2026-11-30 partial 4: the four soft points; step a3 (MASTER_ID and graph/today.rs gone; compose reads only part.graph; root parts have a stored Master head; End::Lane gone); load drops each wire that breaks the mix rules with a problems line and opens the file (ADR 0076 proposed); compose/reference.rs and the comparison property deleted, the incremental property widened; :bus.new with a real-key test; :send finds the master by role. Render gate identical. Left: step c (devices.chain), :group.sum (needs folders: a new ticket), AC 6 key tests, docs. An opus review runs.
 <!-- SECTION:NOTES:END -->
