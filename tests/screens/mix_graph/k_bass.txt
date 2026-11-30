@@ -9,7 +9,7 @@
     █in ─────── 0.0 │╭─ Clip  bass line ────────────╮█       ▏       ▏       ▏
  5  ▌ Vocal    MSRI ││   1.1.00 to 5.1.00, 16 beats │▏       ▏       ▏       ▏
     ▌in ─────── 0.0 ││   16 notes, lane Notes       │▏       ▏       ▏       ▏
- 6  ▌ Pad    F MSRI ││                              │
+ 6 ▸▌ Pad    F MSRI ││                              │
     ▌in ─────── 0.0 ││ Part  Bass                   │▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀
  7  ▌ Reverb     MS ││   strip   +0.0 dB, pan C     │▏       ▏       ▏       ▏
     ▌bus ←2 ─── 0.0 ││   feeds   Master             │▏       ▏       ▏       ▏

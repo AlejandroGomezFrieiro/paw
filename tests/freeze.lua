@@ -1,0 +1,95 @@
+local T = ...
+local test, eq, keys = T.test, T.eq, T.keys
+local api = paw.api
+
+local function start()
+  T.start()
+  paw.ui.focus("arrange")
+end
+
+local function synth(name)
+  local t = paw.add_part({ name = name })
+  t:add_device("synth", { attack = 0.001, release = 0.05 })
+  t:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 2 } } })
+  paw.flush()
+  api.undo_checkpoint()
+  return t
+end
+
+local function freezes()
+  local out = {}
+  for _, row in ipairs(api.bakes_list()) do
+    if row.what:find("^freezing ") then out[#out + 1] = row end
+  end
+  return out
+end
+
+local function label()
+  local current = api.undo_current()
+  for _, state in ipairs(api.undo_tree().states) do
+    if state.id == current then return state.label end
+  end
+end
+
+test(":freeze returns at once, the part plays live while it bakes, and the swap is one step that u undoes", function()
+  start()
+  local t = synth("Keys")
+  paw.cursor.set_part(t)
+  keys(":freeze<CR>")
+  eq(paw.freeze.state(t), nil, "the key did not wait: the part plays live")
+  eq(#freezes(), 1, "the freeze is a bake of its own")
+  eq(paw.freeze.describe(t), "freezing: it plays live until the file is ready", "K says it bakes")
+  T.until_(function() return paw.freeze.state(t) == "frozen" end, "the file to play")
+  eq(label(), "freeze Keys", "the swap is one undo step")
+  eq(#t:clips(), 2, "the file is a clip of its own, on the lane Freeze")
+  keys("u")
+  eq(paw.freeze.state(t), nil, "u plays the part live again")
+  eq(#t:clips(), 1, "u takes the clip of the file away")
+end)
+
+test(":unfreeze while the freeze bakes cancels it", function()
+  start()
+  local t = synth("Pad")
+  paw.cursor.set_part(t)
+  keys(":freeze<CR>:unfreeze<CR>")
+  eq(paw.ui.messages[#paw.ui.messages].text, "the freeze of Pad is cancelled", "said")
+  T.settle()
+  eq(paw.freeze.state(t), nil, "nothing is frozen")
+end)
+
+test("a freeze of the same content again is kept in the bake cache under the key of its job", function()
+  start()
+  local t = synth("Lead")
+  paw.freeze.freeze(t, { wait = true })
+  api.undo_checkpoint()
+  paw.freeze.unfreeze(t)
+  api.undo_checkpoint()
+  local made = api.bake_render({ part = t.id })
+  eq(made.kept, true, "the same job finds its file kept")
+  api.bake_render_cancel(made.key)
+  T.settle()
+end)
+
+test("a project that opens with a stale freeze bakes nothing, and an edit bakes nothing either", function()
+  start()
+  local t = synth("Bass")
+  paw.freeze.freeze(t, { wait = true })
+  api.undo_checkpoint()
+  t:clips()[2]:set_notes({ { pitch = 64, start = 0, length = 1 } })
+  paw.flush()
+  api.undo_checkpoint()
+  local dir = T.scratch .. "/stale-freeze"
+  os.execute("rm -rf '" .. dir .. "' && mkdir -p '" .. dir .. "'")
+  paw.cmd("write", { dir .. "/song" })
+  paw.project.new()
+  paw.open(dir .. "/song")
+  T.settle()
+  local bass = api.part_list()[1]
+  eq(paw.freeze.state(bass), "frozen", "it opens frozen")
+  eq(paw.freeze.describe(bass), "frozen, stale: Bass changed since: clips", "K says it is stale")
+  eq(#freezes(), 0, "no freeze bakes at open")
+  api.part_set(bass, { volume = -3 })
+  paw.flush()
+  T.settle()
+  eq(#freezes(), 0, "nothing bakes again by itself after an edit")
+end)

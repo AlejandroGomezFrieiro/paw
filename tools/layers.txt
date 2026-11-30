@@ -125,7 +125,6 @@ paw.chords
 paw.curves
 paw.nest
 paw.render
-paw.bake_state
 paw.freeze_block
 paw.freeze
 paw.bounce

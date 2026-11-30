@@ -56,5 +56,9 @@ pub(crate) fn definitions() -> Map<String, Value> {
     generator.subschema_for::<crate::chain_text::ChainApplyOptions>();
     generator.subschema_for::<crate::chain_text::GraphApplied>();
     generator.subschema_for::<crate::chain_text::GraphApplyOptions>();
+    // A bake of a render, and the state of a freeze.
+    generator.subschema_for::<crate::session::RenderAsk>();
+    generator.subschema_for::<crate::session::RenderBaked>();
+    generator.subschema_for::<crate::session::FreezeState>();
     generator.take_definitions(true)
 }

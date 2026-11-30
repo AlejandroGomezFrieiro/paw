@@ -9,7 +9,7 @@
     ▌in ─────── 0.0 │
  5  ▌ Vocal    MSRI │
     ▌in ─────── 0.0 │
- 6  ▌ Pad    F MSRI │
+ 6 ▸▌ Pad    F MSRI │
     ▌in ─────── 0.0 │
  7  ▌ Reverb     MS │
     ▌bus ←2 ─── 0.0 │

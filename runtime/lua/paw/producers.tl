@@ -1,5 +1,8 @@
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local api = require("paw.api")
+local events = require("paw.events")
+local kernel = require("paw.events.kernel")
 local registry = require("paw.registry")
 local kinds = require("paw.kinds")
 
@@ -39,6 +42,13 @@ local type Run = contracts.ProducerRun
 --- that is done, from 0 to 1, and the head of a derived lane shows it.
 --- Opening a project starts no job: only a derive or a render does.
 ---
+--- A producer of tier bake gives, from its `job`, the render that its
+--- bake makes (`paw.api.bake_render`): `{ part = id }` or
+--- `{ block = id, through = { ... } }`, with `tail`. `M.bake` asks the
+--- kernel for it. It runs as a job of the bake scheduler, in the
+--- background, and its file is kept in the bake cache under the key of
+--- the job: the same job asked again gives the kept file.
+---
 --- `ports` gives the inputs and outputs. paw keeps them for the chain
 --- language, and the first output gives the kind of a lane that a store
 --- wire makes. `head` names the head of the rows of the lanes that the
@@ -55,6 +65,8 @@ local record M
     progress: number
     done: boolean
     error: string
+    --- The key of the bake of a job of tier bake.
+    key: string
   end
 
   --- The milliseconds of work that the jobs of one turn share.
@@ -274,11 +286,67 @@ function M.start(
   return job
 end
 
+--- A bake that runs: its job, and what to do with its file.
+local record Baking
+  job: M.Job
+  done: function(file: string, err: string)
+end
+
+local baking: {string: Baking} = {}
+
+--- Start a job of the producer `name` of tier bake on `run`: the bake of
+--- the render that its `job` gives. `done` gets the file, or nil and the
+--- reason, when the bake ends. The same render asked again while it bakes
+--- is one bake, and `done` is called for the last ask.
+function M.bake(name: string, run: Run, done: function(file: string, err: string)): M.Job
+  local spec = M.get(name)
+  if not spec then
+    error(string.format("no producer `%s` is defined", name), 2)
+  elseif spec.tier ~= "bake" then
+    error(string.format("the producer `%s` is of tier %s: a bake runs only tier bake", name, spec.tier), 2)
+  end
+  local ask = spec.job(run) as types.RenderBake
+  local made = api.bake_render(ask)
+  local job: M.Job = {kind = name, steps = 0, turns = 0, progress = 0, done = false, key = made.key}
+  baking[made.key] = {job = job, done = done}
+  return job
+end
+
+--- Stop the bake of `job`: `done` is not called.
+function M.cancel(job: M.Job)
+  if job.key and baking[job.key] then
+    baking[job.key] = nil
+    api.bake_render_cancel(job.key)
+  end
+  job.done, job.error = true, "cancelled"
+end
+
+events.on(
+  kernel.bake_rendered,
+  function(event: kernel.BakeRendered)
+    local b = baking[event.key]
+    if not b then
+      return
+    end
+    baking[event.key] = nil
+    b.job.done, b.job.progress, b.job.error = true, 1, event.error
+    b.done(event.file, event.error)
+  end
+)
+
 --- The jobs that wait or run, in order.
 function M.jobs(): {M.Job}
   local out: {M.Job} = {}
   for i, r in ipairs(queue) do
     out[i] = r.job
+  end
+  local keys: {string} = {}
+  for key in pairs(baking) do
+    keys[#keys + 1] = key
+  end
+  table.sort(keys)
+  for _, key in ipairs(keys) do
+    out[#out + 1] = baking[key].job
   end
   return out
 end

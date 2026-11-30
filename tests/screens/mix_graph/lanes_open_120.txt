@@ -16,7 +16,7 @@
  5  ▌ Vocal         M S R I │
     ▌in ─────────────── 0.0 │
     ▌   C                   │
- 6  ▌ Pad         F M S R I │
+ 6 ▸▌ Pad         F M S R I │
     ▌in ─────────────── 0.0 │
     ▌   C   Synth           │
  7  ▌ Reverb            M S │

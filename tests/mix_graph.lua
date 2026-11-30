@@ -63,7 +63,7 @@ local function song(bridge)
     paw.cursor.set_part(p.vocal)
     keys("9|:nest.new Bridge 4<CR>zw")
   end
-  paw.freeze.freeze(p.pad)
+  paw.freeze.freeze(p.pad, { wait = true })
   api.undo_checkpoint()
   T.settle()
   paw.cursor.set_part(p.kick)

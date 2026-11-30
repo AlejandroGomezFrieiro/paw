@@ -44,6 +44,8 @@ use super::files_watch::{OwnFile, OwnWrites};
 use super::tags::{self, Cover, Tags};
 use super::statelanes::{self, Settle, Stop};
 use super::{Dither, RenderOpts, Session, block_json, check_sample_rate, settle_plugins};
+use super::freezing::Target;
+use crate::bake::scheduler::{Made, Task};
 use crate::freeze::Fader;
 use crate::model::{Id, Project};
 use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
@@ -141,7 +143,7 @@ impl RenderOpts {
 /// Turn a copy of the project into what a render hears: a frozen part
 /// alone, a frozen block alone, or the parts of `opts.parts` (all of them
 /// when it is empty) at the point of the signal that `opts.tap` names.
-fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> Result<()> {
+pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> Result<()> {
     let alone = [opts.freeze.is_some(), opts.block.is_some(), !opts.parts.is_empty()];
     if alone.iter().filter(|a| **a).count() > 1 {
         bail!("a render is of a frozen part, of a frozen block or of a list of parts: one of them");
@@ -406,6 +408,10 @@ pub(crate) struct Job {
     /// The stop being given, while the plugin gets ready.
     settling: Option<(Id, Settle)>,
     settle: Duration,
+    /// The bake that the render makes, for a freeze: it hears the progress
+    /// and the end, and its cancel stops the render. No `render.*` event
+    /// tells of such a render.
+    bake: Option<(Task, Target)>,
 }
 
 /// Says that a render's thread did its work, however it ends: the flag
@@ -649,8 +655,18 @@ impl Session {
             unchanged,
             settling: None,
             settle,
+            bake: None,
         });
         Ok(())
+    }
+
+    /// The running render makes the file of a bake into `target`: the bake
+    /// ends with it.
+    pub(super) fn render_bake(&mut self, task: Task, target: Target) {
+        match &mut self.render_job {
+            Some(job) => job.bake = Some((task, target)),
+            None => task.end(Err(anyhow!("the render did not start"))),
+        }
     }
 
     /// The format, quality and bit depth of a render, after the checks
@@ -875,6 +891,15 @@ impl Session {
         };
         let asked = serve_stops(job);
         let finished = job.thread.is_none() || job.ended.load(std::sync::atomic::Ordering::Acquire);
+        if let Some((task, _)) = &job.bake {
+            task.progress(job.progress.get());
+            if task.cancelled() {
+                job.progress.cancel.store(true, Ordering::Relaxed);
+            }
+        }
+        if !finished && job.bake.is_some() {
+            return asked;
+        }
         if !finished {
             let fraction = job.progress.get();
             // At most ten times a second of schedule time.
@@ -895,6 +920,15 @@ impl Session {
         };
         let mut left_out = std::mem::take(&mut job.unchanged);
         left_out.extend(self.render_left_out(job.live.take()));
+        if let Some((task, target)) = job.bake.take() {
+            self.doc.warnings.extend(left_out);
+            let made = result.and_then(|_| match target {
+                Target::Entry(writer) => Ok(Made::Entry(writer.commit()?)),
+                Target::File(path) => Ok(Made::File(path)),
+            });
+            task.end(made);
+            return true;
+        }
         let event = match result {
             Ok(info) => E::RenderDone(with_left_out(info, left_out)),
             Err(_) if job.progress.cancelled() => {

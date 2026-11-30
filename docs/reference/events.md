@@ -61,7 +61,8 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `midi.lost`, `midi.returned` | `{ port, parts }` | a MIDI port disappeared, or is available again |
 | `audio.lost`, `audio.restored` | `{ device, ... }` | the audio device disappeared, or is available again |
 | `engine.started` | engine info | the audio engine started or started again |
-| `bake.progress` | `{ running, waiting, held, fraction }` | paw makes sound for clips (stretches) in the background: at most 4 times each second, and one time when all are done. `held` counts the bakes that wait for the first edit after a project opens |
+| `bake.progress` | `{ running, waiting, held, fraction }` | paw makes sound for clips (stretches) or freezes in the background: at most 4 times each second, and one time when all are done. `held` counts the bakes that wait for the first edit after a project opens |
+| `bake.rendered` | `{ key, file, error }` | the render of a freeze ended in the background: `file` is the sound file in the media folder, or `error` says why it failed. `key` is the key that `paw.api.bake_render` gave |
 | `media.missing` | `{ files, found }` | the sound files of a project are not at their paths |
 | `proc.output` | `{ id }` | a helper process wrote output (see [Timers, programs and other modules](lua-other.md#helper-programs)) |
 | `render.progress` | `{ path, fraction, ... }` | a render in the background moved forward |

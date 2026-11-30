@@ -16,6 +16,9 @@ local record api
    audio_watch: function(opts?: types.AudioWatchOptions)
    automation_hold: function(part: integer, target: string, device?: integer, param?: string, on: boolean)
    bake_key: function(job: types.BakeJob): string
+   bake_render: function(ask: types.RenderBake): types.RenderBaked
+   bake_render_cancel: function(key: string): boolean
+   bake_render_wait: function(key: string): string
    bakes_list: function(): {types.Bake}
    bakes_retry: function(): integer
    bakes_run: function(): integer
@@ -156,6 +159,11 @@ local record api
    events_deliver: function(func: function())
    events_take: function(): {kernel_events.KernelEvent}
    flush: function()
+   freeze_apply: function(key: string): string
+   freeze_played: function(id: integer): string
+   freeze_remove: function(part?: integer, block?: integer): string
+   freeze_stale: function(): {string}
+   freeze_state: function(part?: integer, block?: integer): types.FreezeState
    fs_copy: function(from: string, to: string)
    fs_create: function(path: string)
    fs_exists: function(path: string): boolean
