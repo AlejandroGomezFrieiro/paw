@@ -16,7 +16,7 @@ ordinal: 786000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Follow-ups of TASK-317 (ADR 0098). (a) A type check of lane-to-producer wires, and of extension converters of tier bake on wires. (b) kinds_list("producer") lists mono and stereo. (c) The graph view marks a node with x before Enter when a wire has a gap of type (one check per node). (d) The default output of a part into a group with another count of channels is checked.
+Follow-ups of TASK-317 (ADR 0098). (a) A type check of lane-to-producer wires, and of extension converters of tier bake on wires. (b) kinds_list("producer") lists mono and stereo. (c) The graph view marks a node with x before Enter when a wire has a gap of type (one check per node).
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Definition of Done
