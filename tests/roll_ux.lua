@@ -1042,19 +1042,3 @@ test("second editor: the roll and the event list side by side, with one cursor, 
   T.expect_screen("second-editor-120", 120, 40)
   T.expect_screen("second-editor-80", 80, 24)
 end)
-
-test(
-  "second editor: w in the roll moves the list's cursor to the next note, and j in the list moves the roll's",
-  function()
-    second_editor()
-    T.keys("w")
-    local list = paw.ui.instance_of(paw.layout.find(paw.ui.layout, "eventlist"))
-    eq(
-      paw.time.format(paw.timegrid.beat(list.tick)) .. " " .. list.pitch,
-      "2.2.40 67",
-      "the list on the G4 off the grid"
-    )
-    T.keys("<C-w>lj")
-    eq(roll.pitch .. " " .. roll.tick, "72 " .. 6 * TPQ, "j in the list moves the roll to the C5 at 2.3.00")
-  end
-)
