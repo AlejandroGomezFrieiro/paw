@@ -72,6 +72,10 @@ they played.
   a wire from the VCA to the gain of its own head (`paw.api.wire_add`).
   paw saves, copies and undoes it as any other part, and it has no devices
   and plays nothing.
+- A project file can break these rules when a person or an older version
+  of paw wrote it, for example with an output into a VCA or a VCA under a
+  VCA. paw opens the project without the wire that breaks a rule, and the
+  open names each wire that it left out.
 - `paw.groups.rows()`, the arrange view and the graphical window put the
   VCAs after the other parts.
 - In the terminal mixer, VCAs have strips after the parts, with the names
