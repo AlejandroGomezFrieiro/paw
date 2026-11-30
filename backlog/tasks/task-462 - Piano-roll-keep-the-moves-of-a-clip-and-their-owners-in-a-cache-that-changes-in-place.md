@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-29T23:49:00Z'
-updated_date: '2026-11-30T09:44:00Z'
+updated_date: '2026-11-30T09:45:00Z'
 labels:
   - perf
   - agent:builder
@@ -44,4 +44,6 @@ Follow-up of TASK-423 and TASK-424. After each edit of notes or moves, the next 
 2026-11-30 review: merge, no hard findings (two readers or an evicted copy give a full read, never a wrong diff). Soft points in TASK-467. Merged in the scratch tree; merge checks run.
 
 On main in merge 5c0b11655fb (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (5c0b11655fb); merge checks passed except the known Rust flake. ADR 0080 accepted; 08-concepts and ADR 0072 updated. Follow-up TASK-467.
 <!-- SECTION:NOTES:END -->
