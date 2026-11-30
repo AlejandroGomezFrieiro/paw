@@ -294,9 +294,27 @@ impl Session {
         }
     }
 
+    /// Say which armed MIDI lane records nothing: each one of a part but
+    /// the one that the part plays (ADR 0081).
+    fn warn_silent_midi_lanes(&mut self) {
+        for part in &self.doc.project.parts {
+            let Some(heard) = part.heard_midi() else { continue };
+            for lane in part.silent_midi_lanes() {
+                self.doc.warnings.push(format!(
+                    "{} records nothing: {} records MIDI into {}, one lane at a time",
+                    lane.label(part),
+                    part.name,
+                    heard.label(part)
+                ));
+            }
+        }
+    }
+
     /// Start capturing every armed lane: audio from each audio lane with
     /// an input, notes into the armed MIDI lane of each part. An armed
-    /// audio lane with no input records nothing, and a warning says so.
+    /// audio lane with no input records nothing, and so does each armed
+    /// MIDI lane of a part but the one that the part plays; a warning says
+    /// so.
     pub(super) fn start_take(&mut self) {
         if self.rec.take.is_some() {
             return;
@@ -318,6 +336,7 @@ impl Session {
             .iter()
             .filter_map(|t| t.heard_midi().filter(|l| l.arm.armed).map(|l| (t.id(), l.id)))
             .collect();
+        self.warn_silent_midi_lanes();
         let armed_audio = self.doc.project.parts.iter().flat_map(|t| {
             t.recording_lanes().filter(|l| l.arm.armed && l.records() == Some(Records::Audio)).map(move |l| (t, l))
         });

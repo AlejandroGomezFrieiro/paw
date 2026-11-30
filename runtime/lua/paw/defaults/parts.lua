@@ -640,7 +640,7 @@ command("part.input", function(ctx)
   if lane then return paw.lane_arm.set_input(part.id, lane, tostring(spec)) end
   if spec == nil then return input_picker(part) end
   part.input = tostring(spec)
-  paw.notify(part.name .. " ← " .. (paw.audio.label(part:get()) or "no audio input"))
+  paw.notify(paw.audio.owner(part, "audio") .. " ← " .. (paw.audio.label(part:get()) or "no audio input"))
 end, {
   desc = "Choose the part's input from a list; or set it: `part.input 1/2`, `part.input 3`, `part.input none`",
   complete = function()
@@ -674,7 +674,7 @@ command("part.midi", function(ctx)
     value.midi_channel = ch and ch >= 1 and ch <= 16 and math.floor(ch) or false
   end
   paw.audio.choose(part, value)
-  paw.notify(part.name .. " ← " .. (paw.audio.label(part:get()) or "MIDI from every port"))
+  paw.notify(paw.audio.owner(part, "midi") .. " ← " .. (paw.audio.label(part:get()) or "MIDI from every port"))
 end, {
   desc = "Take MIDI from one port and channel, or all: `part.midi Keystation ch=1`, `part.midi all`",
   complete = function()

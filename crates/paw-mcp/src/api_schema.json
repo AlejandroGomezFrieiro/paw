@@ -1569,6 +1569,34 @@
     ],
     "type": "object"
   },
+  "HeardLanes": {
+    "description": "The clip lanes whose inputs the strip of a part plays.",
+    "properties": {
+      "audio": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/LaneId"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The audio lane whose input the strip hears."
+      },
+      "midi": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/LaneId"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The MIDI lane whose input the strip plays and records."
+      }
+    },
+    "type": "object"
+  },
   "KeyChange": {
     "additionalProperties": false,
     "description": "The key of a timeline from `beat` on, to the next key change.",
@@ -2542,6 +2570,10 @@
         "$ref": "#/$defs/PartGraph",
         "description": "The nodes of the mix that the part owns, and the wires that end\nin it."
       },
+      "heard": {
+        "$ref": "#/$defs/HeardLanes",
+        "description": "The clip lanes whose inputs the strip of the part plays: one\naudio lane and one MIDI lane at most."
+      },
       "height": {
         "format": "double",
         "type": [
@@ -2707,6 +2739,7 @@
       "meta",
       "master",
       "monitor",
+      "heard",
       "automation",
       "graph",
       "listens",

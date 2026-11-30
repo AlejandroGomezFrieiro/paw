@@ -186,7 +186,9 @@ In a selection (`v`) on a lane row, `x` and `d` remove the points in it.
 
 A part keeps its clips on clip lanes, for example a MIDI lane named Notes and an audio lane named Audio. When a part has two or more clip lanes, `<Space>aa` also shows them as rows under the part, one row for each lane, before its automation lanes. The header of a clip lane row gives the name of the lane and its flags. `M` shows that the lane is muted, `R` that it is armed, and `I` and the input give where it records from (`I1/2` for inputs 1 and 2).
 
-Each lane of an audio or MIDI clip records. An armed lane records a take of its own when you press `R`, so two armed lanes of one part record two takes at the same beat. An armed audio lane with no input records nothing, and paw says which lane has no input. You hear the input of an armed or monitored lane through the part.
+Each lane of an audio or MIDI clip records. An armed audio lane records a take of its own when you press `R`, so two armed audio lanes of one part record two takes at the same beat. An armed audio lane with no input records nothing, and paw says which lane has no input.
+
+A part plays the input of one audio lane and one MIDI lane at a time. It plays the first armed or monitored audio lane with an input, and the first armed MIDI lane. The other armed audio lanes still record, but you don't hear their inputs. The other armed MIDI lanes record nothing. When you arm such a lane, and when you press `R`, the message names the lane that the part plays.
 
 | Keys | On a clip lane row |
 | --- | --- |

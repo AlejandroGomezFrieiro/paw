@@ -42,6 +42,7 @@ end
 local text_of = api.part_get as function(integer, string): string
 local lanes_field = api.part_get as function(integer, string): {types.ClipLane}
 local flag_of = api.part_get as function(integer, string): boolean
+local heard_of = api.part_get as function(integer, string): types.HeardLanes
 
 local function name_of(part: integer): string
   return text_of(part, "name")
@@ -99,6 +100,23 @@ function M.mute(part: integer, id: integer)
   paw.notify((on and "muted " or "unmuted ") .. M.label(part, lane))
 end
 
+--- What a message adds about lane `lane` of `part` when the strip of the
+--- part does not play its input: a strip plays one audio lane and one
+--- MIDI lane (`part_get(id, "heard")`). An audio lane still records, and
+--- a MIDI lane records nothing. Empty when the strip plays the lane.
+function M.unheard(part: integer, lane: types.ClipLane): string
+  local heard = heard_of(part, "heard") or {} as types.HeardLanes
+  local by = lane.kind == "audio" and heard.audio or heard.midi
+  if not by or by == lane.id then
+    return ""
+  end
+  local other = M.label(part, lane_of(part, by))
+  if lane.kind == "audio" then
+    return ": it records, and " .. name_of(part) .. " plays the input of " .. other .. ", one lane at a time"
+  end
+  return ": it records nothing, " .. name_of(part) .. " records MIDI into " .. other .. ", one lane at a time"
+end
+
 --- Arm lane `id` of `part`, or disarm it.
 function M.arm(part: integer, id: integer)
   local lane = lane_of(part, id)
@@ -108,7 +126,7 @@ function M.arm(part: integer, id: integer)
   local on = not (lane.arm and lane.arm.armed)
   api.lane_set(id, {arm = {armed = on}} as types.ClipLaneChanges)
   if on then
-    paw.notify("armed " .. M.label(part, lane) .. " (" .. input_words(lane) .. ")")
+    paw.notify("armed " .. M.label(part, lane) .. " (" .. input_words(lane) .. ")" .. M.unheard(part, lane))
   else
     paw.notify("disarmed " .. M.label(part, lane))
   end
@@ -162,15 +180,27 @@ local function soloed(part: integer, id: integer, lanes: {types.ClipLane}): bool
   return true
 end
 
+--- The parts that were soloed before the solo of one of their lanes: the
+--- reverse keeps their solo.
+local soloed_before: {integer: boolean} = {}
+
 --- Solo lane `id` of `part`: solo the strip that it feeds and mute the
---- other lanes into it, in one undo step. On a soloed lane, the reverse.
---- The message names the lanes that it muted or unmuted.
+--- other lanes into it, in one undo step. On a soloed lane, the reverse:
+--- it unmutes the other lanes, and takes the solo off the part when the
+--- part was not soloed before. The message names the lanes that it muted
+--- or unmuted.
 function M.solo(part: integer, id: integer)
   local lanes = lanes_of(part)
   local lane = lane_of(part, id)
   local back = soloed(part, id, lanes)
   local changed: {string} = {}
-  api.part_set(part, {solo = not back})
+  local keep = back and soloed_before[part] == true
+  if back then
+    soloed_before[part] = nil
+  else
+    soloed_before[part] = flag_of(part, "solo")
+  end
+  api.part_set(part, {solo = keep or not back})
   for _, other in ipairs(lanes) do
     local mute = not back and other.id ~= id
     if (other.mute == true) ~= mute then
@@ -182,7 +212,8 @@ function M.solo(part: integer, id: integer)
   end
   local what = back and "unsoloed " or "soloed "
   local others = #changed > 0 and ((back and ": unmuted " or ": muted ") .. table.concat(changed, ", ")) or ""
-  paw.notify(what .. M.label(part, lane) .. others)
+  local kept = keep and (", and " .. name_of(part) .. " stays soloed") or ""
+  paw.notify(what .. M.label(part, lane) .. others .. kept)
 end
 
 --- The inputs that lane `lane` can take, with the one it has checked.

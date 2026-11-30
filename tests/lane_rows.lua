@@ -162,26 +162,55 @@ local function record_a_moment()
   return recorded
 end
 
---- A part named Duo with two armed audio lanes, on input 1 and input 2:
---- the project with the second lane put in its place.
+--- The largest id in a table of the project, at any depth.
+local function max_id(t)
+  local most = 0
+  for k, v in pairs(t) do
+    if k == "id" and type(v) == "number" then
+      most = math.max(most, v)
+    elseif type(v) == "table" then
+      most = math.max(most, max_id(v))
+    end
+  end
+  return most
+end
+
+--- Give part `name` one more clip lane: a copy of its first lane of
+--- `kind`, named `lane_name`, with new ids and the arm `arm`. The project
+--- with the new lane is put in place, and the part is given.
+local function add_lane(name, kind, lane_name, arm)
+  api.undo_checkpoint()
+  local project = api.undo_project()
+  for _, p in ipairs(project.parts) do
+    if p.name == name then
+      for _, lane in ipairs(p.clip_lanes) do
+        if lane.kind == kind then
+          local copy = api.json_decode(api.json_encode(lane))
+          local id = max_id(project) + 1
+          copy.id, copy.name, copy.active = id, lane_name, id + 1
+          copy.takes = { { id = id + 1, name = "1" } }
+          copy.arm = arm
+          p.clip_lanes[#p.clip_lanes + 1] = copy
+          break
+        end
+      end
+    end
+  end
+  api.project_replace(project)
+  paw.flush()
+  api.undo_checkpoint()
+  return paw.part(name)
+end
+
+--- A part named Duo with two armed audio lanes, Audio on input 1 and
+--- Room on input 2, and the cursor on its row.
 local function duo()
   T.start()
   paw.ui.focus("arrange")
   local part = paw.add_part({ name = "Duo" })
   part.input = "1"
   part.armed = true
-  api.undo_checkpoint()
-  local project = api.undo_project()
-  local lanes = project.parts[1].clip_lanes
-  local second = api.json_decode(api.json_encode(lanes[1]))
-  second.id, second.name, second.active = 90001, "Room", 90002
-  second.takes = { { id = 90002, name = "1" } }
-  second.arm.input = "2"
-  lanes[2] = second
-  api.project_replace(project)
-  paw.flush()
-  api.undo_checkpoint()
-  part = paw.part("Duo")
+  part = add_lane("Duo", "audio", "Room", { armed = true, input = "2" })
   paw.cursor.set_part(part)
   return part
 end
@@ -224,4 +253,82 @@ test("an armed audio lane with no input records nothing and says so", function()
     warned = warned or paw.ui.messages[i].text == "Duo/Room has no input: I picks one"
   end
   eq(warned, true, "the message names the lane without an input")
+end)
+
+test("r on a second audio lane says that the part plays the input of the first", function()
+  local part = duo()
+  local room = paw.lanes.clip_lanes(part.id)[2]
+  api.lane_set(room.id, { arm = { armed = false } })
+  api.undo_checkpoint()
+  keys("<leader>aa")
+  T.after(function() paw.lanes.open(part, false) end)
+  keys("jjr")
+  eq(lanes(part), "Audio:R I1 Room:R I2", "both lanes are armed")
+  eq(
+    said(),
+    "armed Duo/Room (input 2): it records, and Duo plays the input of Duo/Audio, one lane at a time",
+    "the message names the lane that the part plays"
+  )
+end)
+
+test("a second armed MIDI lane says that it records nothing, at r and at R", function()
+  T.start()
+  paw.ui.focus("arrange")
+  local part = add_lane(T.tone("Keys", 4).name, "midi", "Keys 2")
+  paw.cursor.set_part(part)
+  keys("<leader>aa")
+  T.after(function() paw.lanes.open(part, false) end)
+  keys("jr")
+  eq(said(), "armed Keys/Notes (MIDI from every port)", "the first MIDI lane")
+  keys("jr")
+  eq(
+    said(),
+    "armed Keys/Keys 2 (MIDI from every port): it records nothing, Keys records MIDI into Keys/Notes, one lane at a time",
+    "the second MIDI lane"
+  )
+  local messages = #paw.ui.messages
+  record_a_moment()
+  local warned = false
+  for i = messages + 1, #paw.ui.messages do
+    warned = warned
+      or paw.ui.messages[i].text
+        == "Keys/Keys 2 records nothing: Keys records MIDI into Keys/Notes, one lane at a time"
+  end
+  eq(warned, true, "R says which armed lane records nothing")
+end)
+
+test("a recording over a clip becomes its take only on the lane of the clip", function()
+  local part = duo()
+  local audio = paw.lanes.clip_lanes(part.id)[1]
+  api.clip_add(part.id, { file = "tests/fixtures/shape.wav", start = 0, lane = audio.id })
+  api.undo_checkpoint()
+  record_a_moment()
+  eq(clips_by_lane(part), "Audio@0 Audio@0.5 Room@0", "the Room recording stays a clip of its own")
+  local takes = 0
+  for _, clip in ipairs(api.clip_list(part.id)) do
+    if clip.takes then takes = #clip.takes.list end
+  end
+  eq(takes, 2, "the clip on Audio gets the recording on Audio as its take")
+end)
+
+test("I on a part row with two audio lanes names the lane that takes the input", function()
+  local part = duo()
+  api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
+  T.after(function() api.engine_restart({}) end)
+  keys("I")
+  keys("· 2<CR>")
+  eq(said():match("^Duo/Audio ← ") ~= nil, true, "the message names the lane: " .. said())
+  eq(lanes(part), "Audio:R I2 Room:R I2", "the first audio lane takes it")
+end)
+
+test("s on a lane of a part that was soloed keeps the solo of the part when it is undone with s", function()
+  local part = bass()
+  part.solo = true
+  api.undo_checkpoint()
+  keys("js")
+  eq(lanes(part), "Notes: Audio:M I1", "the other lane is muted")
+  keys("s")
+  eq(part.solo, true, "the part stays soloed")
+  eq(lanes(part), "Notes: Audio:I1", "and the other lane is unmuted")
+  eq(said(), "unsoloed Bass/Notes: unmuted Audio, and Bass stays soloed", "the message says so")
 end)

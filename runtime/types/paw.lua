@@ -1186,6 +1186,13 @@ paw.audio.levels = paw.api.input_levels
 ---@param cpu any
 function paw.audio.load(cpu) end
 
+--- Who takes an input of a part, for a message: the part's name, or
+--- `Part/Lane` when the part has two or more lanes of that kind (`kind`
+--- is "audio" or "midi"), as the input goes to the first of them.
+---@param part any
+---@param kind any
+function paw.audio.owner(part, kind) end
+
 --- A picker of the inputs of a part (`I` on a part): monitoring first,
 --- then each choice of `M.choices`. With `groups` (`{ "midi", "channel" }`),
 --- only those choices: the MIDI input, as step input opens it.
@@ -5675,11 +5682,21 @@ function paw.lane_arm.records(lane) end
 function paw.lane_arm.set_input(part, id, input) end
 
 --- Solo lane `id` of `part`: solo the strip that it feeds and mute the
---- other lanes into it, in one undo step. On a soloed lane, the reverse.
---- The message names the lanes that it muted or unmuted.
+--- other lanes into it, in one undo step. On a soloed lane, the reverse:
+--- it unmutes the other lanes, and takes the solo off the part when the
+--- part was not soloed before. The message names the lanes that it muted
+--- or unmuted.
 ---@param part any
 ---@param id any
 function paw.lane_arm.solo(part, id) end
+
+--- What a message adds about lane `lane` of `part` when the strip of the
+--- part does not play its input: a strip plays one audio lane and one
+--- MIDI lane (`part_get(id, "heard")`). An audio lane still records, and
+--- a MIDI lane records nothing. Empty when the strip plays the lane.
+---@param part any
+---@param lane any
+function paw.lane_arm.unheard(part, lane) end
 
 --- True if a part shows rows under it: its automation lanes or its take
 --- lanes.

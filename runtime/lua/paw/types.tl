@@ -1147,6 +1147,14 @@ local record types
     to: WireEnd
   end
 
+  --- The clip lanes whose inputs the strip of a part plays.
+  record HeardLanes
+    --- The audio lane whose input the strip hears.
+    audio: integer
+    --- The MIDI lane whose input the strip plays and records.
+    midi: integer
+  end
+
   --- The key of a timeline from `beat` on, to the next key change.
   record KeyChange
     beat: number
@@ -1427,6 +1435,9 @@ local record types
     --- The nodes of the mix that the part owns, and the wires that end
     --- in it.
     graph: PartGraph
+    --- The clip lanes whose inputs the strip of the part plays: one
+    --- audio lane and one MIDI lane at most.
+    heard: HeardLanes
     height: number
     id: integer
     index: integer

@@ -314,6 +314,8 @@ impl Project {
     /// nest or a rack definition. Of two changed parts with one lane id,
     /// the later one gets new ids. It collects only the lane and take ids
     /// of the changed parts, and reads the other ids without keeping them.
+    /// The converter of old parts (`OldArm::put`) gives a lane that it
+    /// makes the id of its part as the lane and take id, which this renews.
     fn renew_shared_lanes(&mut self, changes: &[(usize, Change)], next_id: &mut Id) -> bool {
         let count = self.parts.len();
         let changed: Vec<usize> = changes.iter().filter(|(_, c)| c.lanes).map(|(i, _)| *i).collect();

@@ -15,7 +15,7 @@ use crate::attr_map::AttrMap;
 use crate::model::arm::{Arm, LaneInput, Records};
 use crate::model::kinds::{KindId, PartFamily};
 use crate::model::{
-    AutoMode, ClipLane, Clips, DeviceInst, Id, InputChannels, MidiInput, MidiOutput, NestId, OutForm, Part,
+    AutoMode, ClipLane, Clips, DeviceInst, Id, InputChannels, LaneId, MidiInput, MidiOutput, NestId, OutForm, Part,
     Project, Send, Target,
 };
 
@@ -83,6 +83,9 @@ view! {
         input: Option<InputChannels>,
         monitor: bool,
         midi_input: Option<&'a MidiInput>,
+        /// The clip lanes whose inputs the strip of the part plays: one
+        /// audio lane and one MIDI lane at most.
+        heard: HeardLanes,
         midi_output: Option<&'a MidiOutput>,
         height: Option<f64>,
         automation: AutoMode,
@@ -112,6 +115,15 @@ view! {
         /// The group that the part is in; nil at the top level.
         parent: Option<Id>,
     }
+}
+
+/// The clip lanes whose inputs the strip of a part plays.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct HeardLanes {
+    /// The audio lane whose input the strip hears.
+    audio: Option<LaneId>,
+    /// The MIDI lane whose input the strip plays and records.
+    midi: Option<LaneId>,
 }
 
 /// The ids of a part's devices, written as a list with no copy.
@@ -184,6 +196,7 @@ impl<'a> PartView<'a> {
             input: t.input(),
             monitor: t.monitor(),
             midi_input: t.midi_input(),
+            heard: HeardLanes { audio: t.heard_audio_lane().map(|l| l.id), midi: t.heard_midi().map(|l| l.id) },
             midi_output: t.midi_output(),
             height: t.height,
             automation: t.automation(),

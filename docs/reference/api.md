@@ -264,6 +264,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.audio.level(t, levels)`: The level of the sound at the audio input of a part, 0 to 1. The part does not have to be armed or monitored. 0 for a part without an audio input.
 - `paw.audio.levels`: the same as `paw.api.input_levels`.
 - `paw.audio.load(cpu)`: How busy the engine is, 0 to 1, as the status line and all frontends show it. It is the load of its blocks, averaged over about one second, in steps of 2.5%. It changes only when the average leaves the step that shows. The load of one block changes all the time, more on a busy computer. If paw showed each change, the terminal would draw it again, and each window would draw a frame for it. `cpu` is the load that the caller read (`api.engine_get().cpu`), if the caller has it.
+- `paw.audio.owner(part, kind)`: Who takes an input of a part, for a message: the part's name, or `Part/Lane` when the part has two or more lanes of that kind (`kind` is "audio" or "midi"), as the input goes to the first of them.
 - `paw.audio.pick(part, groups)`: A picker of the inputs of a part (`I` on a part): monitoring first, then each choice of `M.choices`. With `groups` (`{ "midi", "channel" }`), only those choices: the MIDI input, as step input opens it.
 - `paw.audio.short(name)`: The name of a device, made short enough for a part header. The name of the maker goes when a model number follows it, and a number at the end also goes.
 
@@ -1341,7 +1342,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.lane_arm.mute(part, id)`: Mute lane `id` of `part`, or unmute it.
 - `paw.lane_arm.records(lane)`: Whether a lane records: an audio lane or a MIDI lane.
 - `paw.lane_arm.set_input(part, id, input)`: Set the input of lane `id` of `part`: channels such as "1/2" or "none" for an audio lane, a port or "all" for a MIDI lane.
-- `paw.lane_arm.solo(part, id)`: Solo lane `id` of `part`: solo the strip that it feeds and mute the other lanes into it, in one undo step. On a soloed lane, the reverse. The message names the lanes that it muted or unmuted.
+- `paw.lane_arm.solo(part, id)`: Solo lane `id` of `part`: solo the strip that it feeds and mute the other lanes into it, in one undo step. On a soloed lane, the reverse: it unmutes the other lanes, and takes the solo off the part when the part was not soloed before. The message names the lanes that it muted or unmuted.
+- `paw.lane_arm.unheard(part, lane)`: What a message adds about lane `lane` of `part` when the strip of the part does not play its input: a strip plays one audio lane and one MIDI lane (`part_get(id, "heard")`). An audio lane still records, and a MIDI lane records nothing. Empty when the strip plays the lane.
 
 ## Module paw.lanes
 

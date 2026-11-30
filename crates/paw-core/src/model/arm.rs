@@ -131,6 +131,40 @@ impl ClipLane {
     }
 }
 
+impl super::Project {
+    /// Put at rest each arm that its lane cannot have
+    /// ([`ClipLane::check_arm`]), and each arm of the master, which records
+    /// nothing. Gives a sentence for each, for the problems of a load.
+    pub(crate) fn rest_bad_arms(&mut self) -> Vec<String> {
+        let master = self.master.id;
+        let mut problems = Vec::new();
+        for part in self.parts.iter_mut().chain(std::iter::once(&mut self.master)) {
+            let on_master = part.id == master;
+            let why = |lane: &ClipLane| {
+                if lane.arm.is_rest() {
+                    None
+                } else if on_master {
+                    Some("the master part records nothing".to_string())
+                } else {
+                    lane.check_arm(&lane.arm).err().map(|e| format!("{e:#}"))
+                }
+            };
+            if part.clip_lanes.iter().all(|l| why(l).is_none()) {
+                continue;
+            }
+            let part = Arc::make_mut(part);
+            let name = part.name.clone();
+            for lane in &mut part.clip_lanes {
+                if let Some(why) = why(lane) {
+                    problems.push(format!("{name}/{}: {why}: its arm is left out", lane.name));
+                    Arc::make_mut(lane).arm = Arm::default();
+                }
+            }
+        }
+        problems
+    }
+}
+
 impl Part {
     /// The lanes of the part that record, in order.
     pub(crate) fn recording_lanes(&self) -> impl Iterator<Item = &ClipLane> + '_ {
@@ -164,10 +198,26 @@ impl Part {
 
     /// The audio lane whose input the strip of the part hears: the first
     /// one with an input that is armed or monitored, else the first one
-    /// with an input. Its channels and its arm.
+    /// with an input. A strip hears one audio lane (ADR 0081).
+    pub(crate) fn heard_audio_lane(&self) -> Option<&ClipLane> {
+        let with_input = || {
+            self.recording_lanes().filter(|l| l.records() == Some(Records::Audio) && l.audio_input().is_some())
+        };
+        with_input().find(|l| l.arm.heard()).or_else(|| with_input().next())
+    }
+
+    /// The channels and the arm of [`heard_audio_lane`](Self::heard_audio_lane).
     pub(crate) fn heard_audio(&self) -> Option<(InputChannels, &Arm)> {
-        let with_input = || self.recording_lanes().filter_map(|l| l.audio_input().map(|i| (i, &l.arm)));
-        with_input().find(|(_, arm)| arm.heard()).or_else(|| with_input().next())
+        self.heard_audio_lane().and_then(|l| l.audio_input().map(|i| (i, &l.arm)))
+    }
+
+    /// The armed MIDI lanes of the part that record nothing: each one but
+    /// [`heard_midi`](Self::heard_midi), because a strip plays one MIDI
+    /// lane (ADR 0081).
+    pub(crate) fn silent_midi_lanes(&self) -> impl Iterator<Item = &ClipLane> + '_ {
+        let heard = self.heard_midi().map(|l| l.id);
+        self.recording_lanes()
+            .filter(move |l| l.records() == Some(Records::Midi) && l.arm.armed && Some(l.id) != heard)
     }
 
     /// The MIDI lane whose input the strip of the part plays: the first
@@ -383,6 +433,49 @@ mod tests {
             .map(|l| format!("{} {}", l.name, serde_json::to_string(&l.arm).unwrap()))
             .collect();
         assert_eq!(arms, ["Notes {}", r#"Audio {"armed":true,"input":"2"}"#]);
+    }
+
+    #[test]
+    fn a_project_put_in_place_rests_the_arms_that_its_lanes_cannot_have_and_says_so() {
+        let clip = json!([{ "id": 5, "name": "c", "start": 0.0, "length": 4.0, "muted": false,
+            "content": { "kind": "midi", "notes": [] } }]);
+        let mut project = read(json!({}), clip);
+        let part = Arc::make_mut(&mut project.parts[0]);
+        Arc::make_mut(&mut part.clip_lanes[0]).arm =
+            Arm { armed: true, input: Some(LaneInput::Audio("1".parse().unwrap())), ..Arm::default() };
+        let mut nest = ClipLane::new(LaneId::new(20), TakeId::new(21), "nest".parse().unwrap());
+        nest.arm.armed = true;
+        part.clip_lanes.push(Arc::new(nest));
+        let mut again: Project = serde_json::from_value(serde_json::to_value(&project).unwrap()).unwrap();
+        let arms: Vec<bool> = again.part(1).unwrap().clip_lanes.iter().map(|l| l.arm.is_rest()).collect();
+        assert_eq!(arms, [true, true], "both arms at rest");
+        assert_eq!(again.take_route_problems(), [
+            "Vocal/Notes: lane Notes records MIDI: give it a port and a channel: its arm is left out",
+            "Vocal/Subprojects: lane Subprojects holds nest clips, which do not record: its arm is left out",
+        ]);
+    }
+
+    #[test]
+    fn the_strip_hears_no_audio_from_a_midi_lane_with_channels() {
+        let mut part = Part::new(1);
+        let mut ids = 10..;
+        let (midi, _) = part.lane_for(Records::Midi, &mut || ids.next().unwrap());
+        midi.arm = Arm { armed: true, input: Some(LaneInput::Audio("1".parse().unwrap())), ..Arm::default() };
+        assert_eq!(part.heard_audio(), None);
+    }
+
+    #[test]
+    fn a_part_plays_its_first_armed_midi_lane_and_the_other_armed_midi_lanes_are_silent() {
+        let mut part = Part::new(1);
+        let mut ids = 10..;
+        part.lane_for(Records::Midi, &mut || ids.next().unwrap());
+        let mut second = ClipLane::new(LaneId::new(30), TakeId::new(31), Records::Midi.kind());
+        second.name = "Keys 2".into();
+        part.clip_lanes.push(Arc::new(second));
+        part.arm_all(true, &mut || unreachable!("both lanes are there"));
+        assert_eq!(part.heard_midi().map(|l| l.name.as_str()), Some("Notes"));
+        let silent: Vec<&str> = part.silent_midi_lanes().map(|l| l.name.as_str()).collect();
+        assert_eq!(silent, ["Keys 2"]);
     }
 
     #[test]

@@ -81,13 +81,17 @@ impl Serialize for Project {
 /// A project read from JSON moves the outputs and the sends of each part
 /// into the graphs of their targets ([`Project::settle_routes`]), drops the
 /// wires that break the rules of the mix ([`Project::keep_the_mix_rules`]),
-/// and keeps what it left out for [`Project::take_route_problems`].
+/// puts at rest the arms that their lanes cannot have
+/// ([`Project::rest_bad_arms`]), and keeps what it left out for
+/// [`Project::take_route_problems`].
 impl<'de> Deserialize<'de> for Project {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let mut project = Project::deserialize(deserializer)?;
         project.route_problems = project.settle_routes();
         let broken = project.keep_the_mix_rules();
         project.route_problems.extend(broken);
+        let arms = project.rest_bad_arms();
+        project.route_problems.extend(arms);
         Ok(project)
     }
 }
