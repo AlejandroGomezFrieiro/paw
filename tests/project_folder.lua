@@ -64,7 +64,11 @@ test("a project saved to a folder name writes a folder of files and opens again 
   end
   eq(exists(dir .. "/parts/Keys/automation"), false, "no folder of automation")
   local chain = T.read_file(dir .. "/parts/Keys/devices.chain")
-  eq(chain:find('"Volume" -> #' .. keys .. ".gain", 1, true) ~= nil, true, "the wire of the volume lane feeds the gain of the head")
+  eq(
+    chain:find('"Volume" -> #' .. keys .. ".gain", 1, true) ~= nil,
+    true,
+    "the wire of the volume lane feeds the gain of the head"
+  )
   eq(T.read_file(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"):sub(1, 8), "SMF2CLIP", "a MIDI 2.0 clip file")
   eq(T.read_file(dir .. "/.gitattributes"), "*.midi2 diff=paw-midi2\n", ".gitattributes")
   eq(T.read_file(dir .. "/project.toml"):match("tempo = ([%d.]+)"), "96.0", "the tempo is in project.toml")

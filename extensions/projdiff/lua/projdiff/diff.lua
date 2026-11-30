@@ -344,9 +344,7 @@ end
 
 -- Lanes (automation) ---------------------------------------------------------
 
-local function lane_label(l)
-  return string.format("lane %d: %s", l.id, tostring(l.name))
-end
+local function lane_label(l) return string.format("lane %d: %s", l.id, tostring(l.name)) end
 
 local function point_text(p) return "beat " .. num(p.beat) .. " = " .. num(p.value) end
 
