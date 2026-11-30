@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T09:49:00Z'
-updated_date: '2026-11-30T10:43:00Z'
+updated_date: '2026-11-30T11:09:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -37,4 +37,6 @@ Follow-up of TASK-451. The text field of a BuiltinSplit row is read only by the 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a worker takes it on branch task-469-chain-kind-words.
+
+2026-11-30 report: the chain text and the folder read the word from the kind's row (text_of, word_of_text); the one-row test prints and parses a kind whose text differs from its word; compile.rs uses narrow. Render gate identical. Read by me; merge checks run.
 <!-- SECTION:NOTES:END -->
