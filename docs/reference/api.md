@@ -1069,7 +1069,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.graph.end_of(given)`: The `WireEnd` of an end, or nil and why.
 - `paw.graph.export(owner, path)`: The text of the part graph of a part, with the fields of its devices that its file keeps. With `path`, also write the text into that file.
 - `paw.graph.head(part)`: The id of the head node of a part, or nil for a folder or a part that is not there.
-- `paw.graph.import(owner, source, opts)`: Apply a text to the part graph of a part, as `:w` does in its buffer: one undo step that says what changed. With `{ file = true }`, `source` is the path of a file, and an error names the file and the line: `bass.chain:7: no part or lane "Drumz"; nothing changed`.
+- `paw.graph.import(owner, source, opts)`: Apply a text to the part graph of a part, as `:w` does in its buffer: one undo step that says what changed. With `{ file = true }`, `source` is the path of a file, and an error names the file and the line: `bass.chain:7: no part or lane "Drumz"; nothing changed`. A part or a file that is not there gives a refusal that says so.
 - `paw.graph.inserts(part)`: The devices of a part, in the order of its chain, each with the part it listens to (`key`).
 - `paw.graph.lanes_feed(part)`: The node that the lanes of a part feed: its head when the head is a strip, a bus or the master. Nil when the lanes are silent: the part is a folder, a VCA or not there.
 - `paw.graph.name(part)`: The name of a part.

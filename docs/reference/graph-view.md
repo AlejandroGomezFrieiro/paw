@@ -72,7 +72,7 @@ Each change is one undo step, and the message line says what it did.
 | `\s` | Start a send from the node, the same way. `Enter` adds the send. |
 | `\k` | Start a side-chain from the node. `Enter` on a part makes its first device listen to the node. |
 | `\a` | Show all nodes, with the lanes, or only the mix. |
-| `\c` | Show the control wires of the VCAs as lines, or only `◆`. |
+| `\c` | Show the control wires of the VCAs as lines, or only `◆`. In the project graph, the VCA then shows as a node, and its lines go in the left margin to the parts of the first column. |
 | `\t` | Show or hide the text pane of the part graph. |
 | `\m` | Close the view and show the mixer on the column of the node. |
 
@@ -87,7 +87,7 @@ Bass, when Bass sends to Reverb, says
 | `:graph.connect {from} {to}` | Join two ends with a wire. An end is the name of a part or a path of the chain language: `@"Bass"`, `@"Bass#s1"` for a send, `@"Bass#12.key"` for the key input of device 12. |
 | `:graph.disconnect {from} {to}` | Remove a wire: `:graph.disconnect @"Bass#s1" Reverb`. |
 | `:graph.export [part] [file]` | Write the text of the part graph into a file, with the side-chain, bypass and offline state of each device. With no file, show it in a buffer. |
-| `:graph.import [part] {file}` | Apply the text of a file to the part graph, as `:w` does in its buffer. An error names the file and the line. |
+| `:graph.import [part] {file}` | Apply the text of a file to the part graph, as `:w` does in its buffer, as one undo step. An error names the file and the line, and a file that is not there changes nothing. |
 | `:graph.toggle` | Show the project graph, or close it, as `<Space>mg` does. |
 
 ## The Lua API

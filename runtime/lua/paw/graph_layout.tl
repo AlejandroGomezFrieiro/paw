@@ -479,6 +479,7 @@ function M.lay(nodes: {Node}, wires: {Wire}, opts?: M.Options): Laid
   end
   laid.width = x
   local grid: Grid = {}
+  local margin_ends: {M.Label} = {}
   local function rail(group: string): integer
     local span = spans[group]
     return rail_x[span[3] - 1] + 2 * ((lane_of[group] or 1) - 1)
@@ -488,18 +489,15 @@ function M.lay(nodes: {Node}, wires: {Wire}, opts?: M.Options): Laid
     local path: {{integer}} = {}
     laid.paths[index] = path
     if a and b and margin_wire[wire] then
+      local mx = math.max(0, wire.kind == "control" and margin - 4 or margin - 2)
       local y1, y2 = a.row, b.row + (wire.port or 0)
       local top, bottom = math.min(y1, y2), math.max(y1, y2)
       for y = top + 1, bottom - 1 do
-        put(grid, margin - 2, y, "key", UP + DOWN, wire)
-        path[#path + 1] = {margin - 2, y}
+        put(grid, mx, y, wire.kind, UP + DOWN, wire)
+        path[#path + 1] = {mx, y}
       end
-      laid.labels[#laid.labels + 1] = {
-        x = margin - 2, row = top, text = top == y1 and "╭┄" or "╭▶", wire = index
-      }
-      laid.labels[#laid.labels + 1] = {
-        x = margin - 2, row = bottom, text = bottom == y2 and "╰▶" or "╰┄", wire = index
-      }
+      margin_ends[#margin_ends + 1] = {x = mx, row = top, text = top == y1 and "╭┄" or "╭▶", wire = index}
+      margin_ends[#margin_ends + 1] = {x = mx, row = bottom, text = bottom == y2 and "╰▶" or "╰┄", wire = index}
     elseif a and b and b.col > a.col then
       local group = group_of(wire)
       local y = entry[wire]
@@ -525,6 +523,19 @@ function M.lay(nodes: {Node}, wires: {Wire}, opts?: M.Options): Laid
         x = into, row = target, text = wire.kind == "audio" and "▶" or "▷", wire = index
       }
     end
+  end
+  for _, label in ipairs(margin_ends) do
+    local above = grid[label.row - 1] and grid[label.row - 1][label.x]
+    local below = grid[label.row + 1] and grid[label.row + 1][label.x]
+    local text = label.text
+    if above and below then
+      text = "├" .. text:sub(4)
+    elseif above and text:sub(1, 3) == "╭" then
+      text = "├" .. text:sub(4)
+    elseif below and text:sub(1, 3) == "╰" then
+      text = "├" .. text:sub(4)
+    end
+    laid.labels[#laid.labels + 1] = {x = label.x, row = label.row, text = text, wire = label.wire}
   end
   local height = 0
   for _, node in pairs(placed) do

@@ -121,3 +121,27 @@ test("paw.graph.project with the filter mix leaves out the lanes, and gives the 
   end
   eq(found and { found.default, found.to.node }, { true, paw.graph.head(paw.master.id) }, "Vocal into the master")
 end)
+
+test("paw.graph.import is one undo step, and a file that is not there is a refusal", function()
+  local p = song()
+  local file = T.scratch .. "/bass2.chain"
+  paw.graph.export(p.bass, file)
+  T.write_file(file, T.read_file(file):gsub("level=%-9dB", "level=-6dB"))
+  local applied = paw.graph.import("Bass", file, { file = true })
+  eq(applied.applied, true, applied.message)
+  eq(api.part_get(p.bass.id).sends[1].level, -6, "the new level")
+  T.keys("u")
+  eq(api.part_get(p.bass.id).sends[1].level, -9, "u gives the level back")
+  local missing = paw.graph.import("Bass", T.scratch .. "/none.chain", { file = true })
+  eq(
+    { missing.refused, missing.message },
+    { true, "cannot read " .. T.scratch .. "/none.chain: no such file; nothing changed" },
+    "the refusal"
+  )
+  T.keys(":graph.import Bass " .. T.scratch .. "/none.chain<CR>")
+  eq(
+    paw.ui.messages[#paw.ui.messages].text,
+    "cannot read " .. T.scratch .. "/none.chain: no such file; nothing changed",
+    "the message of the command"
+  )
+end)

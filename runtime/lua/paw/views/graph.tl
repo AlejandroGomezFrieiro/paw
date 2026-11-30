@@ -75,8 +75,6 @@ local record Model
   vcas: {Item}
   --- The VCAs that move each node's gain, by node.
   moved_by: {integer: {string}}
-  --- The text of the part graph, for the pane.
-  text: {string}
 end
 
 --- The wire mode: what the new wire is and where it starts.
@@ -301,7 +299,7 @@ local function project_model(self: Graph, pg: types.ProjectGraph): Model, {layou
   m.key = string.format("project %d %s %s %s", pg.revision, self.filter, tostring(self.control), folds_key(pg.parts))
   local nodes: {layout.Node} = {}
   for id, item in pairs(items) do
-    if item.kind == "head" or item.kind == "other" then
+    if item.kind == "head" or item.kind == "other" or (item.kind == "vca" and self.control) then
       nodes[#nodes + 1] = {id = id, width = 0, height = 1, rank = rank[item.part] or 0, sink = item.part == master}
     end
   end
@@ -474,7 +472,7 @@ end
 
 --- The width of the card of an item.
 local function width_for(item: Item, w: integer, part_scope: boolean): integer
-  if item.kind == "head" or item.kind == "other" then
+  if item.kind == "head" or item.kind == "other" or item.kind == "vca" then
     if part_scope then
       return w < 100 and 26 or 30
     end
@@ -483,17 +481,49 @@ local function width_for(item: Item, w: integer, part_scope: boolean): integer
   return math.min(14, math.max(8, width_of(item.name) + 1))
 end
 
---- The model of the window, kept while its key is the same: a change of
---- a value lays out nothing.
+--- The text of an end of a wire, for the key of the kept model.
+local function end_text(e: types.WireEnd): string
+  return string.format(
+    "%s.%s.%s.%s.%s", tostring(e.node), tostring(e.lane), tostring(e.device), e.port or "", e.param or ""
+  )
+end
+
+--- What the model copies from the graph: each node with its name and
+--- role, each wire, and in a part graph its lanes and inserts by name. A
+--- rename, a new lane or another project changes it; a value does not.
+local function shape(pg: types.ProjectGraph, scope: integer): string
+  local out: {string} = {}
+  for _, node in ipairs(pg.nodes) do
+    out[#out + 1] = string.format(
+      "%s:%s:%s:%s", tostring(node.id), node.name, tostring(node.role), node.level and "s" or ""
+    )
+  end
+  for _, wire in ipairs(pg.wires) do
+    out[#out + 1] = end_text(wire.from) .. ">" .. end_text(wire.to) .. ":" .. wire.kind .. tostring(wire.default)
+  end
+  if scope then
+    for _, lane in ipairs(paw.lanes.clip_lanes(scope)) do
+      out[#out + 1] = string.format("lane %s %s", tostring(lane.id), tostring(lane.name))
+    end
+    for _, insert in ipairs(graph.inserts(scope)) do
+      out[#out + 1] = string.format(
+        "insert %s %s %s %s", tostring(insert.id), insert.name, tostring(insert.key), tostring(insert.bypass)
+      )
+    end
+  end
+  return table.concat(out, "|")
+end
+
+--- The model of the window, kept while what it copies from the graph is
+--- the same (`shape`): a change of a value lays out nothing.
 function view:build(w: integer): Model
   local pg = graph.project({filter = self.scope and "all" or self.filter})
   local scope = self.scope
   if scope and not graph.head(scope) then
     self.scope, scope = nil, nil
   end
-  local parts_key = folds_key(pg.parts) .. "|" .. table.concat(pg.parts, ",")
   local key = string.format(
-    "%s %d %s %s %s %d", tostring(scope), pg.revision, self.filter, tostring(self.control), parts_key, w
+    "%s %s %s %s %d %s", tostring(scope), self.filter, tostring(self.control), folds_key(pg.parts), w, shape(pg, scope)
   )
   if self.model and self.model.key == key then
     return self.model
@@ -535,12 +565,8 @@ function view:build(w: integer): Model
     end
   end
   for _, vca in ipairs(m.vcas) do
-    m.stops[#m.stops + 1] = vca.id
-  end
-  m.text = {}
-  if scope then
-    for line in (graph.export(scope) .. "\n"):gmatch("([^\n]*)\n") do
-      m.text[#m.text + 1] = line
+    if not m.laid.nodes[vca.id] then
+      m.stops[#m.stops + 1] = vca.id
     end
   end
   m.key = key
@@ -950,7 +976,11 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
     if line and line.send then
       wanted = graph.send_word(line.send)
     end
-    for i, text in ipairs(m.text) do
+    local lines: {string} = {}
+    for text in (graph.export(self.scope) .. "\n"):gmatch("([^\n]*)\n") do
+      lines[#lines + 1] = text
+    end
+    for i, text in ipairs(lines) do
       if i + 1 >= h then
         break
       end

@@ -4574,7 +4574,8 @@ function paw.graph.head(part) end
 --- Apply a text to the part graph of a part, as `:w` does in its buffer:
 --- one undo step that says what changed. With `{ file = true }`, `source`
 --- is the path of a file, and an error names the file and the line:
---- `bass.chain:7: no part or lane "Drumz"; nothing changed`.
+--- `bass.chain:7: no part or lane "Drumz"; nothing changed`. A part or a
+--- file that is not there gives a refusal that says so.
 ---@param owner any
 ---@param source any
 ---@param opts any

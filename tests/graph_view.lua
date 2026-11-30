@@ -173,3 +173,35 @@ test("the view reads the project through paw.graph only, not the kernel API", fu
     eq(text:find('require%("paw%.api"%)') == nil and text:find("api%.") == nil, true, file .. " uses no paw.api")
   end
 end)
+
+test("\\c draws the control wires of the VCA in the margin, and \\c again hides them", function()
+  song()
+  keys("<Space>mg")
+  keys("<localleader>c")
+  T.expect_screen("control_80", 80, 24, { rows = { 1, 16 }, styles = false })
+  keys("<localleader>c")
+  eq(paw.ui.views:get("graph").control, false, "the lines are hidden again")
+end)
+
+test("a rename, a new lane and another project show in the graph at once", function()
+  local p = song()
+  keys(":graph Bass<CR>")
+  T.screen(80, 24)
+  keys(":part.rename Bass2<CR>")
+  eq(T.screen(80, 24):find("▌Bass2", 1, true) ~= nil, true, "the card has the new name")
+  local before = #paw.lanes.clip_lanes(p.bass.id)
+  api.clip_add(p.bass.id, { file = "tests/fixtures/shape.wav", start = 8, name = "di" })
+  local lanes = #paw.lanes.clip_lanes(p.bass.id)
+  eq(lanes, before + 1, "the audio clip made a lane")
+  local shown = 0
+  for _, item in pairs(paw.ui.views:get("graph"):build(80).items) do
+    shown = shown + (item.kind == "lane" and 1 or 0)
+  end
+  eq(shown, lanes, "each lane of the part shows")
+  keys("zw")
+  T.fresh()
+  local other = paw.add_part({ name = "Solo" })
+  keys("<Space>mg")
+  eq(paw.ui.views:get("graph"):item().name, "Solo", "the graph of the new project")
+  eq(other.id ~= nil, true, "a part")
+end)

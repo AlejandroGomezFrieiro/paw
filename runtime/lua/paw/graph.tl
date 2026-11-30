@@ -512,21 +512,24 @@ end
 --- Apply a text to the part graph of a part, as `:w` does in its buffer:
 --- one undo step that says what changed. With `{ file = true }`, `source`
 --- is the path of a file, and an error names the file and the line:
---- `bass.chain:7: no part or lane "Drumz"; nothing changed`.
+--- `bass.chain:7: no part or lane "Drumz"; nothing changed`. A part or a
+--- file that is not there gives a refusal that says so.
 function M.import(owner: M.Owner, source: string, opts?: M.ImportOptions): types.GraphApplied
   local part, why = M.part(owner)
   if not part then
-    error(why, 2)
+    return {applied = false, refused = true, changes = {}, diagnostics = {}, message = why .. "; nothing changed"}
   end
   local text = source
   if opts and opts.file then
     local file = io.open(source, "r")
     if not file then
-      error("cannot read " .. source, 2)
+      local message = string.format("cannot read %s: no such file; nothing changed", source)
+      return {applied = false, refused = true, changes = {}, diagnostics = {}, message = message}
     end
     text = file:read("*a")
     file:close()
   end
+  api.undo_label(nil)
   local applied = api.part_graph_apply(part, text, {dry_run = opts and opts.dry_run or nil})
   if applied.refused and opts and opts.file then
     applied.message = applied.message:gsub("^line (%d+):", source:match("[^/]*$") .. ":%1:")
