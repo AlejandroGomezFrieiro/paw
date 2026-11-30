@@ -1,9 +1,10 @@
 ---
 id: TASK-465
 title: Lua and extensions find the song master by its role, not by id 0
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T04:07:00Z'
+updated_date: '2026-11-30T05:51:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -29,3 +30,9 @@ Follow-up of TASK-312.3 (MX-3, ADR 0076). The kernel keeps the song master at id
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: a worker takes it on branch task-465-master-by-role.
+<!-- SECTION:NOTES:END -->
