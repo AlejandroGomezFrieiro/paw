@@ -3,9 +3,10 @@ id: TASK-443
 title: >-
   Takes: lane heads show the take, the take keys join only different takes, and
   the take GIFs are made again
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-11-30T09:25:00Z'
 labels:
   - agent:worker
   - takes
@@ -42,3 +43,9 @@ Follow-ups of the takes keys and screens. The lane head shows the take and the p
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: a worker takes it on branch task-443-take-heads-and-gifs.
+<!-- SECTION:NOTES:END -->
