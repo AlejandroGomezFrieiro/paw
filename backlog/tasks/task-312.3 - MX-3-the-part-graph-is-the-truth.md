@@ -1,10 +1,10 @@
 ---
 id: TASK-312.3
 title: 'MX-3: the part graph is the truth'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-30T08:10:00Z'
+updated_date: '2026-11-30T08:35:00Z'
 labels:
   - agent:builder
   - mix
@@ -100,4 +100,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30 fix round of step c in: an empty split saves with branches=0; a partial save of an old folder writes every part's devices.chain (real :w and :wa test on a corpus copy); the soft points with tests; ADR 0077 supersedes the opens-silent bullet of 0054. Merges after the takes branch, which touches the same folder code.
 
 2026-11-30: merged in the scratch tree on top of the takes change (one conflict in the folder reader: both the problems argument and the links kept); full merge checks, then the queued flake check.
+
+On main in merge b3fd5c00178 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
