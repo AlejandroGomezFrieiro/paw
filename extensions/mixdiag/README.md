@@ -145,7 +145,9 @@ The measurement is in Rust, in the crate `crates/paw-measure`, which the
 MCP server uses too. The kernel's part is in `crates/paw-core/src/measure/`,
 and scripts call it as `paw.api.measure*` (see below). A private engine renders the
 project, as `paw.render` does, but into memory, on a worker thread, and paw
-measures the audio during the render.
+measures the audio during the render. A sound file to measure is decoded on
+that thread too, so a file that paw cannot read gives its error in
+`measure_poll`, not in `measure_start`.
 
 | Measurement | Method | Standard |
 | --- | --- | --- |

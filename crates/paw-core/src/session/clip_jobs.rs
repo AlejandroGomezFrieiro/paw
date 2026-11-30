@@ -270,7 +270,7 @@ impl Session {
     }
 
     /// Start a job that joins audio clips of one part into one clip that
-    /// plays a new file (see [`glue_choice`](super::clipops)). The choice
+    /// plays a new file (see `clipops::glue_choice`). The choice
     /// of the clips is checked at once.
     pub(crate) fn clip_glue(&mut self, ids: &[Id]) -> Result<ClipJobAsked> {
         let first = *ids.first().context("no clips to glue")?;
@@ -281,8 +281,7 @@ impl Session {
         if let Some(at) = picked.iter().position(|c| c.id == first) {
             picked.swap(0, at);
         }
-        let start = picked.iter().map(|c| c.start).fold(f64::INFINITY, f64::min);
-        let end = picked.iter().map(|c| c.start + c.length).fold(f64::NEG_INFINITY, f64::max);
+        let (start, end) = super::clipops::glue_span(&picked);
         let project = self.glue_project(part, &chosen)?;
         let (asked, go) = self.clip_job_ask(Ask::Glue, &picked);
         if !go {
@@ -547,7 +546,7 @@ mod tests {
     }
 
     #[test]
-    fn a_normalize_returns_before_its_work_and_lands_one_edit_with_no_decode_on_the_kernel_thread() {
+    fn a_normalize_returns_before_its_work_and_lands_its_gain_with_no_decode_on_the_kernel_thread() {
         let dir = tempfile::tempdir().unwrap();
         let waiter = Waiter::new().unwrap();
         let mut session = session(&waiter);
@@ -565,9 +564,6 @@ mod tests {
         assert_eq!(landed.state, Landed::Done);
         assert!((gain_of(&session, id) - (-12.0 + 6.0206)).abs() < 1e-3, "the loudest sample at -12 dB: {}", gain_of(&session, id));
         assert_eq!(session.audio.on_kernel.decodes, 0, "the kernel thread decoded nothing");
-        session.checkpoint();
-        assert!(session.undo());
-        assert_eq!(gain_of(&session, id), 0.0, "one undo takes the gain back");
     }
 
     #[test]

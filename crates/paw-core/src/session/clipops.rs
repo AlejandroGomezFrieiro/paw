@@ -169,8 +169,7 @@ impl Session {
     /// end of the last, with the name of the first. Gives its id.
     pub(super) fn glue_land(&mut self, part: Id, clips: &[Arc<Clip>], file: &std::path::Path) -> Result<Id> {
         let first = clips.first().context("no clips to glue")?;
-        let start = clips.iter().map(|c| c.start).fold(f64::INFINITY, f64::min);
-        let end = clips.iter().map(|c| c.start + c.length).fold(f64::NEG_INFINITY, f64::max);
+        let (start, end) = glue_span(clips);
         let chosen: Vec<Id> = clips.iter().map(|c| c.id).collect();
         let audio = ClipContent::Audio { file: file.to_path_buf(), offset: 0.0, gain: 0.0, edits: Vec::new() };
         let glued = Arc::new(Clip {
@@ -220,6 +219,14 @@ impl Session {
         t.rest_arms(true);
         Ok(project)
     }
+}
+
+/// Where a glue of `clips` starts and ends, in beats: from the start of the
+/// first to the end of the last.
+pub(super) fn glue_span(clips: &[Arc<Clip>]) -> (f64, f64) {
+    let start = clips.iter().map(|c| c.start).fold(f64::INFINITY, f64::min);
+    let end = clips.iter().map(|c| c.start + c.length).fold(f64::NEG_INFINITY, f64::max);
+    (start, end)
 }
 
 /// The clips to glue: the ones given, or with one clip, the run of audio

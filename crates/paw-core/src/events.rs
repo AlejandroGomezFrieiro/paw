@@ -261,6 +261,7 @@ pub(crate) struct BakeRendered {
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct ClipJobEnded {
     pub job: u64,
+    /// @type types.ClipJobKind
     pub kind: crate::session::ClipJobKind,
 }
 

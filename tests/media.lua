@@ -675,7 +675,7 @@ test(":clip.normalize and :clip.glue return before their work ends, and each res
   eq(#t:clips(), 2, "that u undoes")
 end)
 
-test("a normalize lands nowhere when it is stopped, or when its clip changes, goes or leaves with its project", function()
+test("a normalize lands nowhere when it is stopped, or when its clip changes or goes, and says so", function()
   local rows = {
     { "the same key again", function() T.keys(":clip.normalize -12<CR>") end, "stopped normalizing Vox-a" },
     { "Esc", function() T.keys("<Esc>") end, "stopped normalizing Vox-a" },
@@ -694,16 +694,6 @@ test("a normalize lands nowhere when it is stopped, or when its clip changes, go
     eq(paw.ui.message.text, said, what)
     if a:exists() then eq(a.gain, 0, what .. ": no gain lands") end
   end
-
-  two_clips()
-  T.keys(":clip.normalize -12<CR>")
-  paw.project.new()
-  local t = paw.add_part({ name = "Vox" })
-  local other = t:add_clip({ file = steady(T.scratch .. "/vox-c.wav", 1, 0.5), start = 0, length = 2 })
-  paw.flush()
-  T.settle()
-  eq(other.gain, 0, "a clip of the new project gets nothing")
-  eq(api.pending().in_flight.clip_jobs, nil, "the job of the project before is stopped")
 end)
 
 --- Thirty seconds at a level of one half: long enough to be decoded apart

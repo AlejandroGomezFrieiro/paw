@@ -489,23 +489,29 @@ events.on(
     end
     paw.notify(landed_message(job, landed), landed.state == "done" and "info" or "warn")
     if job.done then
-      job.done(landed)
+      job.done(landed, nil)
     end
   end
 )
 
+--- The payload of `escape` (paw/keymap.tl): a listener that stopped
+--- something sets `cancelled`.
+local record Escaped
+  cancelled: boolean
+end
+
 -- `Esc` stops the jobs on audio clips that run.
-local escape: events.Event<events.Payload> = events.event("escape")
+local escape: events.Event<Escaped> = events.event("escape")
 events.on(
   escape,
-  function(e: events.Payload)
+  function(e: Escaped)
     local jobs: {integer} = {}
     for job in pairs(running) do
       jobs[#jobs + 1] = job
     end
     for _, job in ipairs(jobs) do
       if M.stop(job) then
-        (e as {string: boolean}).cancelled = true
+        e.cancelled = true
       end
     end
   end

@@ -2174,6 +2174,12 @@ local record types
     stopped: integer
   end
 
+  --- What a job on audio clips does.
+  enum ClipJobKind
+    "normalize"
+    "glue"
+  end
+
   --- Where the result of a job on audio clips landed: "done" in the
   --- project, or nowhere, as its clips "changed" or are "gone".
   enum ClipJobLanded
@@ -2187,7 +2193,7 @@ local record types
   --- many clips it joined.
   record ClipJobApplied
     state: ClipJobLanded
-    kind: string
+    kind: ClipJobKind
     gain: number
     id: integer
     file: string

@@ -7291,9 +7291,12 @@ function paw.media.gain_part(clip, from, to, db) end
 --- Join audio clips of one part into one clip that plays a new file: the
 --- clips of the list, by id or as clips. A list of one clip joins it and
 --- each audio clip that touches or overlaps it. Lua can also give one clip
---- without a list. Returns { id, file, glued }.
+--- without a list. The render runs in the background: the new clip lands
+--- as one undo step when it ends, and `done` (if given) gets
+--- `{ state, id, file, glued }`. Returns the number of the job.
 ---@param clips any
-function paw.media.glue(clips) end
+---@param done any
+function paw.media.glue(clips, done) end
 
 --- Every file the project plays: `{ path, missing, inside, on_disk, hash,
 --- size }`. `hash` (`b3:` and 64 hexadecimal digits, the BLAKE3 hash of the
@@ -7303,11 +7306,14 @@ function paw.media.list() end
 --- Files the project's clips play that are not there, once each.
 function paw.media.missing() end
 
---- Bring the loudest sample an audio clip plays to `level` dB (0) by its gain.
---- Returns the new gain.
+--- Bring the loudest sample an audio clip plays to `level` dB (0) by its
+--- gain. The work runs in the background: the new gain lands as one undo
+--- step when it ends, and `done` (if given) gets `{ state, gain }`. The same
+--- call again while it runs stops it. Returns the number of the job.
 ---@param clip any
 ---@param level any
-function paw.media.normalize(clip, level) end
+---@param done any
+function paw.media.normalize(clip, level, done) end
 
 --- Samples drawn over an audio clip's (a pencil fix), from `at` seconds of
 --- what it plays, in one channel (0 or 1) or both, in its edit list.
@@ -7339,6 +7345,11 @@ function paw.media.reverse(clip) end
 --- Returns `{ found, missing }`.
 ---@param dir any
 function paw.media.search(dir) end
+
+--- Stop the job `job` of `M.normalize` or `M.glue`: nothing lands. Returns
+--- true when it ran.
+---@param job any
+function paw.media.stop(job) end
 
 paw.messages.failure = paw.failure
 
@@ -12711,8 +12722,19 @@ function paw.api.clip_edits_clear(id) end
 ---@param id integer
 function paw.api.clip_get(id) end
 
+--- Start a job that glues audio clips of one part into one clip that plays a
+--- new file, as `clip_normalize` starts a normalize.
 ---@param ids integer[]
 function paw.api.clip_glue(ids) end
+
+--- Land the result of a clip job that ended, as one edit: `state` is "done",
+--- or "changed" or "gone" when its clips are not as they were.
+---@param job integer
+function paw.api.clip_job_apply(job) end
+
+--- Stop a clip job: its result lands nowhere. Returns whether it ran.
+---@param job integer
+function paw.api.clip_job_cancel(job) end
 
 --- Put a linked copy of a MIDI clip right after it, and return the
 --- id of the copy. The clips of a link share their notes and
@@ -12731,6 +12753,9 @@ function paw.api.clip_link(id) end
 ---@param to number?
 function paw.api.clip_list(part, from, to) end
 
+--- Start a job that brings the loudest sample of an audio clip to `level`
+--- dB (0) by its gain. It returns at once; `clip.job` says when the work
+--- ended, and `clip_job_apply` lands it.
 ---@param id integer
 ---@param level number?
 function paw.api.clip_normalize(id, level) end
