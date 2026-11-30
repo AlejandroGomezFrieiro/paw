@@ -651,30 +651,33 @@ local function two_clips()
   return t, a
 end
 
-test(":clip.normalize and :clip.glue return before their work ends, and each result is one undo step with its message", function()
-  local t, a = two_clips()
-  T.keys(":clip.normalize -12<CR>")
-  eq(paw.ui.message.text, "normalizing " .. a.name .. "…", "the key says what runs")
-  eq(api.pending().in_flight.clip_jobs, 1, "the key did not wait: the work is in flight")
-  eq(a.gain, 0, "and nothing changed yet")
-  T.settle()
-  eq(paw.ui.message.text, a.name .. ": clip gain -6.0 dB", "the result says what it did")
-  eq(undo_label(), "normalize " .. a.name, "as one undo step")
-  T.keys("u")
-  eq(a.gain, 0, "that u undoes")
+test(
+  ":clip.normalize and :clip.glue return before their work ends, and each result is one undo step with its message",
+  function()
+    local t, a = two_clips()
+    T.keys(":clip.normalize -12<CR>")
+    eq(paw.ui.message.text, "normalizing " .. a.name .. "…", "the key says what runs")
+    eq(api.pending().in_flight.clip_jobs, 1, "the key did not wait: the work is in flight")
+    eq(a.gain, 0, "and nothing changed yet")
+    T.settle()
+    eq(paw.ui.message.text, a.name .. ": clip gain -6.0 dB", "the result says what it did")
+    eq(undo_label(), "normalize " .. a.name, "as one undo step")
+    T.keys("u")
+    eq(a.gain, 0, "that u undoes")
 
-  local name = a.name
-  T.keys(":clip.glue<CR>")
-  eq(paw.ui.message.text, "gluing " .. name .. "…", "a glue says what runs")
-  eq(api.pending().in_flight.clip_jobs, 1, "and does not wait for its render")
-  eq(#t:clips(), 2, "the clips stay until it ends")
-  T.settle()
-  eq(#t:clips(), 1, "one clip in place of the two")
-  eq(paw.ui.message.text:match("^glued 2 clips into "), "glued 2 clips into ", "said")
-  eq(undo_label(), "glue " .. name, "one undo step")
-  T.keys("u")
-  eq(#t:clips(), 2, "that u undoes")
-end)
+    local name = a.name
+    T.keys(":clip.glue<CR>")
+    eq(paw.ui.message.text, "gluing " .. name .. "…", "a glue says what runs")
+    eq(api.pending().in_flight.clip_jobs, 1, "and does not wait for its render")
+    eq(#t:clips(), 2, "the clips stay until it ends")
+    T.settle()
+    eq(#t:clips(), 1, "one clip in place of the two")
+    eq(paw.ui.message.text:match("^glued 2 clips into "), "glued 2 clips into ", "said")
+    eq(undo_label(), "glue " .. name, "one undo step")
+    T.keys("u")
+    eq(#t:clips(), 2, "that u undoes")
+  end
+)
 
 test("a normalize lands nowhere when it is stopped, or when its clip changes or goes, and says so", function()
   local rows = {
