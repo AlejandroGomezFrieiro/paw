@@ -7,13 +7,13 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-30T15:29:00Z'
-updated_date: '2026-11-30T16:03:00Z'
+updated_date: '2026-11-30T20:21:00Z'
 labels:
   - agent:builder
   - ux
 milestone: m-19
 dependencies:
-  - TASK-500
+  - TASK-513
 priority: high
 ordinal: 751000
 ---
@@ -42,4 +42,6 @@ Part 2, 3 and 7 (controller lane) of the design. Design: backlog/docs/designs/cu
 2026-11-30: builder started (CE1).
 
 2026-11-30: stopped at the start; the owner keeps the focus on m-10, m-15, m-16 and m-17.
+
+2026-11-30: depends on SS1 (ADR 0097). In the curve editor, m adds or removes a point in visual mode (vm on a point); in normal mode m stays the mark key. CE1 builds the kind point with paw.selection.kind.
 <!-- SECTION:NOTES:END -->

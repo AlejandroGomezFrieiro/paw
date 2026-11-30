@@ -33,7 +33,6 @@ use super::Session;
 use super::files_watch::{OwnFile, OwnWrites};
 use super::folder::PROJECT_FILE;
 use crate::clock::Agenda;
-use crate::freeze;
 use crate::media::hash::Hashing;
 use crate::media::{Changed, MediaRecord, MediaTable, SourceHash, Sources};
 use crate::model::{Clip, ClipContent, Part, Project, Sound};
@@ -116,10 +115,9 @@ fn map_custom_files(clip: &mut Clip, f: &mut impl FnMut(&Path) -> Option<PathBuf
     }
 }
 
-/// Change the file of every audio clip, of every other take of one, and of
-/// every frozen part and block (see `crate::freeze`), for which `f` gives
-/// a new one.
-/// Returns how many clips and parts changed.
+/// Change the file of every audio clip, and of every other take of one,
+/// for which `f` gives a new one.
+/// Returns how many clips changed.
 pub(super) fn map_files(
     project: &mut Project,
     mut f: impl FnMut(&Path) -> Option<PathBuf>,
@@ -130,10 +128,6 @@ pub(super) fn map_files(
         .iter_mut()
         .chain(std::iter::once(&mut project.master))
     {
-        if freeze::frozen_file(part).is_some_and(|file| f(&file).is_some()) {
-            freeze::map_frozen_file(Arc::make_mut(part), &mut f);
-            changed += 1;
-        }
         let new: Vec<(Option<PathBuf>, bool)> = part
             .clips
             .iter()
@@ -143,8 +137,7 @@ pub(super) fn map_files(
                     _ => None,
                 };
                 let others = take_files(c).any(|file| f(&file).is_some())
-                    || custom_files(c).iter().any(|(file, _)| f(file).is_some())
-                    || freeze::block_file(c).is_some_and(|file| f(&file).is_some());
+                    || custom_files(c).iter().any(|(file, _)| f(file).is_some());
                 (own, others)
             })
             .collect();
@@ -160,7 +153,6 @@ pub(super) fn map_files(
             if others {
                 map_take_files(clip, &mut f);
                 map_custom_files(clip, &mut f);
-                freeze::map_block_file(clip, &mut f);
             }
             if let Some(path) = path
                 && let ClipContent::Audio { file, .. } = &mut clip.content
@@ -174,8 +166,7 @@ pub(super) fn map_files(
 }
 
 /// Every file the project's clips use, once each: the takes that are not
-/// playing included, the media and the audio sound of custom clips, and the
-/// files frozen parts and blocks play.
+/// playing included, and the media and the audio sound of custom clips.
 pub(crate) fn files(project: &Project) -> BTreeSet<PathBuf> {
     project.all_parts().flat_map(|part| part_files(part)).collect()
 }
@@ -193,9 +184,7 @@ pub(crate) fn part_files(part: &Part) -> impl Iterator<Item = PathBuf> + '_ {
             own.into_iter()
                 .chain(take_files(c))
                 .chain(custom_files(c).into_iter().map(|(file, _)| file))
-                .chain(freeze::block_file(c))
         })
-        .chain(freeze::frozen_file(part))
 }
 
 /// The files of custom clips that a kind makes from other files: it makes
@@ -645,11 +634,7 @@ impl Session {
             self.audio.forget(path);
         }
         let plays_one = |clip: &Arc<Clip>| {
-            let sound = match clip.playable() {
-                Some(ClipContent::Audio { file, .. }) => Some(file.clone()),
-                _ => None,
-            };
-            sound.into_iter().chain(freeze::block_file(clip)).any(|file| files.contains(&file))
+            matches!(clip.playable(), Some(ClipContent::Audio { file, .. }) if files.contains(file))
         };
         self.engine.mirror.forget(|synced| super::editing::build_again(synced, plays_one));
         self.engine.mirror.map.replay_files(files);

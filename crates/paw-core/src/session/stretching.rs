@@ -124,7 +124,7 @@ fn rank(status: Status) -> u8 {
     }
 }
 
-fn state_name(status: Status) -> &'static str {
+pub(super) fn state_name(status: Status) -> &'static str {
     match status {
         Status::Running => "running",
         Status::Waiting => "waiting",
@@ -501,7 +501,7 @@ impl Session {
     /// Send `bake.progress` when it changed: at most 4 times a second of
     /// schedule time, and at once when the bakes start or all end.
     fn report_bakes(&mut self) {
-        let busy = self.audio.renders.summary();
+        let busy = self.audio.renders.summary() + self.freezes.summary();
         let idle = |b: &Busy| b.running + b.waiting == 0;
         let upkeep = &mut self.audio.upkeep;
         let due = match &upkeep.reported {
@@ -520,6 +520,7 @@ impl Session {
     /// that no action of the user waits for ([`Gate::Closed`]).
     pub(super) fn close_bakes(&mut self) {
         self.audio.renders.set_gate(Gate::Closed);
+        self.freezes.set_gate(Gate::Closed);
         self.audio.upkeep.closed_at = Some(self.doc.changes());
         self.audio.upkeep.opening = true;
         self.audio.upkeep.opening_from = None;
@@ -610,13 +611,14 @@ impl Session {
     /// Let every bake start (`:bakes run`), as the first edit does. Gives
     /// how many the gate held.
     pub(crate) fn bakes_run(&mut self) -> usize {
-        let held = self.audio.renders.summary().held;
+        let held = self.audio.renders.summary().held + self.freezes.summary().held;
         self.open_bakes();
         held
     }
 
     pub(super) fn open_bakes(&mut self) {
         self.audio.renders.set_gate(Gate::Open);
+        self.freezes.set_gate(Gate::Open);
         self.audio.upkeep.closed_at = None;
         self.audio.upkeep.opening = false;
         self.audio.upkeep.opening_from = None;
@@ -637,8 +639,8 @@ impl Session {
         rows.sort_by(|a, b| {
             rank(a.status).cmp(&rank(b.status)).then(b.priority.cmp(&a.priority)).then(a.what.cmp(b.what))
         });
-        rows.into_iter()
-            .map(|row| BakeRow {
+        let freezes = self.freezes.rows();
+        freezes.chain(rows.into_iter().map(|row| BakeRow {
                 what: row.what.to_owned(),
                 state: state_name(row.status),
                 why: row.priority.why(),
@@ -647,7 +649,7 @@ impl Session {
                 key: row.key.job().map(|job| job.input_key().to_string()),
                 kept: row.kept,
                 stale: row.status != Status::Ready && self.audio.upkeep.stale.contains(row.key),
-            })
+            }))
             .collect()
     }
 
@@ -1046,12 +1048,11 @@ fn merge(n: usize, pieces: &[Piece], found: &[[f32; 3]]) -> Vec<[f32; 3]> {
     out
 }
 
-/// The sound file that `clip` plays: its own, or that of the frozen block
-/// that it is.
+/// The sound file that `clip` plays.
 fn sound_file(clip: &Clip) -> Option<std::path::PathBuf> {
     match clip.playable() {
         Some(ClipContent::Audio { file, .. }) => Some(file.clone()),
-        _ => crate::freeze::block_file(clip),
+        _ => None,
     }
 }
 

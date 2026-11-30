@@ -141,6 +141,9 @@ pub(crate) enum Operation {
     Edit(StretchParams),
     /// The waveform overview of a sound.
     Peaks(PeaksParams),
+    /// A render of a part or a block of a subproject as a freeze plays it
+    /// (`freeze.rs`).
+    Render(RenderParams),
 }
 
 /// The parameters of a stretch or of an edit list. The floats are kept as
@@ -163,6 +166,20 @@ pub(crate) struct StretchParams {
 pub(crate) struct PeaksParams {
     /// The frames of each point of the overview.
     pub block: u32,
+}
+
+/// The parameters of a render of a freeze. The stamps of its key say what
+/// it plays (`freeze::key`): its sources are in them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RenderParams {
+    /// `part` or `block`.
+    pub scope: String,
+    pub key: crate::freeze::key::Stamps,
+    /// The seconds after the end, as their bits.
+    pub tail: u64,
+    /// The beats from the start to the end, as their bits.
+    pub beats: u64,
 }
 
 /// Everything a bake needs, and nothing else: the key is the hash of this.

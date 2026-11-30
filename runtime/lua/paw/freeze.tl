@@ -1,0 +1,519 @@
+local api = require("paw.api")
+local command = require("paw.command")
+local events = require("paw.events")
+local kernel = require("paw.events.kernel")
+local producers = require("paw.producers")
+local songmaster = require("paw.songmaster")
+local freeze_block = require("paw.freeze_block")
+local type contracts = require("paw.contracts")
+local type partial = require("paw.partial")
+local type types = require("paw.types")
+local type objects = require("paw.objects")
+local type CursorModule = require("paw.cursor")
+local type ScopeModule = require("paw.scope")
+
+--- What `M.freeze` takes: `tail`, the seconds rendered after the end (2);
+--- `through`, for a block inside a subproject, the blocks that place it in
+--- the song; `wait`, to wait for the file, for a script.
+local record Options
+  tail: number
+  through: {integer}
+  wait: boolean
+  background: boolean
+end
+
+--- What `M.render_opts` gives: the options of `paw.render` for a render
+--- of a part as its freeze plays it.
+local record RenderOpts
+  freeze: integer
+  start: number
+  tail: number
+  bits: integer
+  master: boolean
+  background: boolean
+end
+
+--- `paw.ui`, as far as this module calls it.
+local record Ui
+  input: function(opts: {string: string}, on_answer: function(answer: string))
+end
+
+local record Paw is partial.Paw
+  ui: Ui
+  cursor: CursorModule
+  scope: ScopeModule
+end
+local paw = (_G as {string: Paw}).paw
+
+--- `paw.freeze`: a part, a group or a block of a subproject rendered in
+--- place to a sound file, which then plays in place of it, so that its
+--- devices rest. A freeze is a render with replace: the file is a clip on
+--- the lane `Freeze` of the part, whose take keeps the provenance of the
+--- render (the producer `freeze`, the devices that it holds and the key of
+--- what it was made from). While that clip plays, the kernel plays the
+--- file in place of the clips and devices of the part and of every part
+--- that sounds through it, and holds those devices. The fader, pan, mute
+--- and sends stay live. The clips, notes and devices are not touched.
+---
+--- The render runs in the background as a bake of the producer `freeze`
+--- (tier bake): the part plays live until the file is ready, then plays
+--- the file. The swap is one undo step: `u` plays the part live again.
+--- The bake cache keeps the file under the key of its job, so a freeze of
+--- the same content again ends at once. A project that opens bakes no
+--- freeze: a stale freeze plays what it holds until `:freeze`.
+---
+---   paw.freeze.freeze(strings)     -- render it, and play the file
+---   paw.freeze.unfreeze(strings)   -- play the clips and devices again
+---   paw.freeze.state(violins)      -- "frozen", "held" (inside a frozen group) or nil
+---
+--- Editing what a frozen part plays asks whether to unfreeze it: the edit
+--- is not heard until it is.
+local record M
+  type Options = Options
+end
+
+--- The tail of a freeze when none is given, in seconds.
+local TAIL = 2
+
+--- The freezes that bake, by the key of their bake: what each freezes.
+local record Baking
+  job: producers.Job
+  ask: types.RenderBake
+  name: string
+  part: integer
+  block: integer
+  waiting: boolean
+end
+local baking: {string: Baking} = {}
+
+local function id_of(part: integer | objects.Part): integer
+  if part is objects.Part then
+    return part.id
+  end
+  return part as integer
+end
+
+local part_name = api.part_get as function(id: integer, key: string): string
+local part_output = api.part_get as function(id: integer, key: string): integer
+
+--- "frozen", "held" (its sound is in a frozen part it feeds), or nil.
+function M.state(part: integer | objects.Part): string
+  return api.freeze_played(id_of(part))
+end
+
+--- True while part `part` plays its file.
+function M.frozen(part: integer | objects.Part): boolean
+  return M.state(part) == "frozen" or nil
+end
+
+--- The frozen part that a part sounds through, if any: the one whose file
+--- holds its sound.
+function M.holder(part: integer | objects.Part): integer
+  local ok, out = pcall(part_output, id_of(part), "output") as (boolean, integer)
+  local at, steps = ok and out, 0
+  while at and at ~= 0 and steps < 64 do
+    if M.frozen(at) then
+      return at
+    end
+    local found, next_out = pcall(part_output, at, "output") as (boolean, integer)
+    at, steps = found and next_out or nil, steps + 1
+  end
+  return nil
+end
+
+--- The freeze that bakes for part `part` or block `block`, or nil.
+local function bake_of(part: integer, block: integer): Baking
+  for _, b in pairs(baking) do
+    if (part and b.part == part) or (block and b.block == block) then
+      return b
+    end
+  end
+  return nil
+end
+
+--- What `K` says of a frozen part, or of a part held in one: "frozen, up
+--- to date", "frozen, stale: Drums changed since: devices", "held in
+--- Drums, which is frozen, up to date". "freezing" while its freeze
+--- bakes. Nil for a part that plays live.
+function M.describe(part: integer | objects.Part): string
+  local id = id_of(part)
+  local holder = M.holder(id)
+  local frozen = holder or (M.frozen(id) and id)
+  if not frozen then
+    return bake_of(id, nil) and "freezing: it plays live until the file is ready" or nil
+  end
+  local name = part_name(frozen, "name")
+  local state = api.freeze_state(frozen, nil)
+  local words = state and freeze_block.words(name, state)
+  local text = holder and string.format("held in %s, which is frozen", name) or "frozen"
+  return words and text .. ", " .. words or text
+end
+
+--- The render options of a freeze: the whole song from its start, the
+--- part alone before its fader, as 32-bit float. So the file plays
+--- what the part did.
+function M.render_opts(part: integer, opts?: Options): RenderOpts
+  return {
+    freeze = part,
+    start = 0,
+    tail = opts and opts.tail or TAIL,
+    bits = 32,
+    master = false,
+    background = opts and opts.background,
+  }
+end
+
+producers.define(
+  "freeze",
+  {
+    tier = "bake",
+    title = "freeze",
+    job = function(run: contracts.ProducerRun): types.Meta return run.params end,
+  } as contracts.ProducerKind
+)
+
+--- Play the file of the bake `key` in place of what it rendered, as one
+--- undo step, and say so.
+local bake: function(ask: types.RenderBake, name: string, opts?: Options): string
+
+local function apply(key: string, b: Baking)
+  api.undo_checkpoint()
+  local ok, state = pcall(api.freeze_apply, key) as (boolean, string)
+  if not ok then
+    paw.notify("could not freeze " .. b.name .. ": " .. tostring(state), "error")
+    return
+  elseif state == "gone" then
+    return
+  elseif state == "changed" then
+    paw.notify(b.name .. " changed while it baked: freezing again")
+    bake(b.ask, b.name)
+    return
+  end
+  api.undo_label("freeze " .. b.name)
+  api.undo_checkpoint()
+  local what = b.block and "the block of " .. b.name or b.name
+  paw.notify(string.format("frozen: %s · its devices rest; `:unfreeze` plays them again", what))
+end
+
+--- Start the bake of a freeze of `ask` (`paw.freeze_block.ask`, or a
+--- part), named `name`. With `opts.wait`, the bake ends and is applied
+--- before this returns, and the file is returned.
+bake = function(ask: types.RenderBake, name: string, opts?: Options): string
+  local b: Baking = {name = name, ask = ask, part = ask.part, block = ask.block, waiting = opts and opts.wait}
+  b.job = producers.bake(
+    "freeze",
+    {params = ask as types.Meta, inputs = {}},
+    function(_: string, err: string)
+      baking[b.job.key] = nil
+      if b.waiting then
+        return
+      elseif err then
+        paw.notify("could not freeze " .. name .. ": " .. err, "error")
+      else
+        apply(b.job.key, b)
+      end
+    end
+  )
+  baking[b.job.key] = b
+  if not b.waiting then
+    return nil
+  end
+  local made_ok, made = pcall(api.bake_render_wait, b.job.key) as (boolean, string)
+  baking[b.job.key] = nil
+  if not made_ok then
+    error(made, 0)
+  end
+  local apply_ok, state = pcall(api.freeze_apply, b.job.key) as (boolean, string)
+  if not apply_ok then
+    error(state, 0)
+  elseif state == "changed" then
+    return bake(ask, name, opts)
+  end
+  return made
+end
+
+--- Freeze a part or a group: render it in the background, and play the
+--- file from then on, as one undo step. `opts.tail` is the seconds
+--- rendered after the song's end (2). A part frozen before is made
+--- current. With `opts.wait`, the render ends first and the file is
+--- returned.
+function M.freeze(part: integer | objects.Part, opts?: Options): string
+  local id = id_of(part)
+  if songmaster.is(id) then
+    error("the master part cannot be frozen", 0)
+  end
+  local name = part_name(id, "name")
+  local holder = M.holder(id)
+  if holder then
+    error(
+      string.format("%s sounds through %s, which is frozen: unfreeze that first", name, part_name(holder, "name")), 0
+    )
+  end
+  return bake({part = id, tail = opts and opts.tail}, name, opts)
+end
+
+--- Freeze block `clip` of a subproject, as `M.freeze` does a part. A block
+--- inside a subproject is rendered at the place in the song of
+--- `opts.through`, else of the first blocks that place it.
+function M.freeze_block(clip: integer, opts?: Options): string
+  local ask = freeze_block.ask(clip, {tail = opts and opts.tail, through = opts and opts.through})
+  return bake(ask, freeze_block.name(clip), opts)
+end
+
+--- Stop the freeze of part `part` or block `block` that bakes. True when
+--- one baked.
+function M.cancel(part: integer, block: integer): boolean
+  local b = bake_of(part, block)
+  if not b then
+    return false
+  end
+  baking[b.job.key] = nil
+  producers.cancel(b.job)
+  return true
+end
+
+--- Play a frozen part's clips and devices again, as one undo step. The
+--- file stays where it is, as undo can bring the freeze back.
+function M.unfreeze(part: integer | objects.Part)
+  local id = id_of(part)
+  if not M.frozen(id) then
+    error(part_name(id, "name") .. " is not frozen", 0)
+  end
+  api.freeze_remove(id, nil)
+end
+
+--- Play the subproject of block `clip` live again.
+function M.unfreeze_block(clip: integer)
+  if not freeze_block.frozen(clip) then
+    error("this block is not frozen", 0)
+  end
+  api.freeze_remove(nil, clip)
+end
+
+--- Frozen parts already asked about since they were frozen: one question
+--- each, not one per note.
+local asked: {integer: boolean} = {}
+
+local function ask(part: integer)
+  local frozen = M.frozen(part) and part or M.holder(part)
+  if not frozen or asked[frozen] then
+    return
+  end
+  asked[frozen] = true
+  local name = part_name(frozen, "name")
+  paw.ui.input(
+    {prompt = name .. " is frozen: unfreeze it to hear this edit? (y/n) "},
+    function(answer: string)
+      if tostring(answer):lower():match("^y") then
+        M.unfreeze(frozen)
+        api.undo_checkpoint()
+        paw.notify(name .. " is unfrozen")
+      else
+        paw.notify(name .. " stays frozen: the edit is heard once it is unfrozen (`:unfreeze`)")
+      end
+    end
+  )
+end
+
+--- True when part `part` is gone: a clip or device removed with its part.
+local function gone(part: integer): boolean
+  for _, id in ipairs(api.part_list({all = true})) do
+    if id == part then
+      return false
+    end
+  end
+  return true
+end
+
+local record Edited
+  id: integer
+  part: integer
+  restored: boolean
+end
+
+--- True when clip `id` of frozen part `part` is the clip of its file: the
+--- freeze put it there, and it is not an edit of what the file plays.
+local function file_clip(id: integer, part: integer): boolean
+  local ok, c = pcall(api.clip_get, id) as (boolean, types.Clip)
+  if not ok or c.kind ~= "audio" then
+    return false
+  end
+  local state = api.freeze_state(part, nil)
+  return state ~= nil and state.file == c.file
+end
+
+local function edited(event: Edited, removed: boolean, clip: boolean)
+  if event.restored or not event.part then
+    return
+  end
+  if removed and gone(event.part) then
+    return
+  end
+  if not M.state(event.part) then
+    return
+  end
+  if clip and not removed and M.frozen(event.part) and file_clip(event.id, event.part) then
+    return
+  end
+  ask(event.part)
+end
+
+events.on(kernel.project_loaded, function() baking = {} end)
+events.on(kernel.clip_added, function(e: kernel.Item) edited(e as Edited, false, true) end)
+events.on(kernel.clip_changed, function(e: kernel.Item) edited(e as Edited, false, true) end)
+events.on(kernel.clip_removed, function(e: kernel.Item) edited(e as Edited, true, true) end)
+events.on(kernel.device_added, function(e: kernel.Item) edited(e as Edited, false, false) end)
+events.on(kernel.device_changed, function(e: kernel.Item) edited(e as Edited, false, false) end)
+events.on(kernel.device_removed, function(e: kernel.Item) edited(e as Edited, true, false) end)
+events.on(
+  kernel.part_changed,
+  function(e: kernel.PartChange)
+    if e.id and not M.frozen(e.id) then
+      asked[e.id] = nil
+    end
+  end
+)
+
+--- The parts a freeze command is about: a range of parts, those named,
+--- or the cursor's part.
+local function chosen(ctx: contracts.CommandContext): {integer}
+  if ctx.range and ctx.range.parts then
+    return ctx.range.parts
+  end
+  local name = ctx.args[1]
+  if name and name ~= true then
+    local wanted = tostring(name):lower()
+    for _, id in ipairs(paw.scope.parts()) do
+      if part_name(id, "name"):lower() == wanted then
+        return {id}
+      end
+    end
+    for _, id in ipairs(paw.scope.parts()) do
+      if part_name(id, "name"):lower():find(wanted, 1, true) then
+        return {id}
+      end
+    end
+    error("no part `" .. tostring(name) .. "`", 0)
+  end
+  local id = paw.cursor.part_id()
+  if not id then
+    error("no part selected", 0)
+  end
+  return {id}
+end
+
+local function part_names(): {string}
+  local out: {string} = {}
+  for _, id in ipairs(paw.scope.parts()) do
+    out[#out + 1] = part_name(id, "name")
+  end
+  return out
+end
+
+--- The block of a subproject under the cursor, when a freeze command names
+--- no part: the clip's id, or nil.
+local function chosen_block(ctx: contracts.CommandContext): integer
+  local name = ctx.args[1]
+  if ctx.range or (name and name ~= true) then
+    return nil
+  end
+  local clip = paw.cursor.clip()
+  local c = clip and clip:get()
+  return c and c.kind == "nest" and c.id or nil
+end
+
+--- The blocks that the window went into subprojects through, outer first:
+--- where a block inside a subproject is rendered.
+local function way_in(): {integer}
+  local out: {integer} = {}
+  local s = paw.scope.current()
+  while s do
+    if s.kind == "nest" and s.clip then
+      table.insert(out, 1, s.clip)
+    end
+    s = s.parent
+  end
+  return out
+end
+
+--- True when the freeze of part `part` or block `block` plays and is up
+--- to date.
+local function current(part: integer, block: integer): boolean
+  local state = api.freeze_state(part, block)
+  return state ~= nil and state.key ~= nil and #state.changed == 0
+end
+
+local function tail_of(ctx: contracts.CommandContext): number
+  return tonumber(ctx.args.tail)
+end
+
+command(
+  "freeze",
+  function(ctx: contracts.CommandContext)
+    local block = chosen_block(ctx)
+    if block then
+      local name = freeze_block.name(block)
+      if freeze_block.frozen(block) and current(nil, block) then
+        return paw.notify(string.format("%s is frozen and up to date", name))
+      end
+      M.freeze_block(block, {tail = tail_of(ctx), through = way_in()})
+      return paw.notify(string.format("freezing the block of %s: it plays live until the file is ready", name))
+    end
+    local done: {string} = {}
+    local fresh: {string} = {}
+    for _, id in ipairs(chosen(ctx)) do
+      if M.frozen(id) and current(id, nil) then
+        fresh[#fresh + 1] = part_name(id, "name")
+      else
+        M.freeze(id, {tail = tail_of(ctx)})
+        done[#done + 1] = part_name(id, "name")
+      end
+    end
+    if #done == 0 then
+      return paw.notify(table.concat(fresh, ", ") .. " is frozen and up to date")
+    end
+    paw.notify(string.format("freezing %s: it plays live until the file is ready", table.concat(done, ", ")))
+  end,
+  {
+    desc = "Render the part or group in place, or the block of a subproject at the cursor, in the background, and play that, its devices at rest: `freeze`, `freeze Strings`, `:t2,t4freeze`, `freeze tail=4`",
+    range = true,
+    complete = part_names,
+  }
+)
+
+command(
+  "unfreeze",
+  function(ctx: contracts.CommandContext)
+    local block = chosen_block(ctx)
+    if block then
+      local name = freeze_block.name(block)
+      if M.cancel(nil, block) then
+        return paw.notify("the freeze of the block of " .. name .. " is cancelled")
+      end
+      M.unfreeze_block(block)
+      return paw.notify("unfrozen: the block of " .. name)
+    end
+    local done: {string} = {}
+    local cancelled: {string} = {}
+    for _, id in ipairs(chosen(ctx)) do
+      if M.cancel(id, nil) then
+        cancelled[#cancelled + 1] = part_name(id, "name")
+      else
+        local which = M.frozen(id) and id or M.holder(id) or id
+        M.unfreeze(which)
+        done[#done + 1] = part_name(which, "name")
+      end
+    end
+    if #done == 0 then
+      return paw.notify("the freeze of " .. table.concat(cancelled, ", ") .. " is cancelled")
+    end
+    paw.notify("unfrozen: " .. table.concat(done, ", "))
+  end,
+  {
+    desc = "Play a frozen part's clips and devices again, or the subproject of a frozen block at the cursor; stop a freeze that bakes: `unfreeze`, `unfreeze Strings`",
+    range = true,
+    complete = part_names,
+  }
+)
+
+return M

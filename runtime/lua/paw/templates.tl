@@ -551,8 +551,7 @@ function M.instances(at?: contracts.TemplateAt): {contracts.TemplateInstance}
   return out
 end
 
---- Make the definition of the instance `instance` what the instance is
---- now, in one undo step: each other instance follows it and keeps its
+--- Copy the instance `instance` into its definition, in one undo step: each other instance follows it and keeps its
 --- overrides. The template outside the project stays as it is.
 function M.update(instance: contracts.TemplateInstance)
   local spec = linking(instance.kind)
@@ -585,8 +584,8 @@ function M.pull(kind: string, name: string): Entry, integer
   return from, count
 end
 
---- Make the instance `instance` a plain copy that follows no definition,
---- in one undo step. It keeps what it is now.
+--- Cut the link of the instance `instance`, in one undo step: it becomes
+--- a plain copy that follows no definition. It keeps what it is now.
 function M.unlink(instance: contracts.TemplateInstance)
   linking(instance.kind).link.unlink(instance)
 end

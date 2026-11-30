@@ -4,13 +4,14 @@ title: 'Key layer: each action declares how it joins dot repeat and undo'
 status: To Do
 assignee: []
 created_date: '2026-11-24T11:10:00Z'
-updated_date: '2026-11-30T09:46:00Z'
+updated_date: '2026-11-30T20:21:00Z'
 labels:
   - agent:builder
   - ux
   - keys
 milestone: m-18
-dependencies: []
+dependencies:
+  - TASK-513
 priority: medium
 ordinal: 581000
 ---
@@ -42,4 +43,6 @@ Idea from modalkit (2026-11-24): its ApplicationAction gives each action a Seque
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
+
+2026-11-30: AC#1 (DP7, one owner of the visual region) is built in SS1 (ADR 0097).
 <!-- SECTION:NOTES:END -->

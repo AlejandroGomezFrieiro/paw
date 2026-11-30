@@ -300,10 +300,9 @@ fn a_part_that_plays_a_file_is_sent_again_once_the_file_is_replayed() {
     let mut project = project(0);
     let frozen = project.part_mut(1).unwrap();
     frozen.clips = Vec::new().into();
-    frozen.meta.insert("frozen".into(), json!({ "file": file }));
     let mut held = frozen.clone();
     held.set_id(2);
-    held.meta.clear();
+    crate::freeze::freeze_on(frozen, 90, &file, crate::freeze::Replaces::Part, (0.0, 4.0));
     project.parts.push(Arc::new(held));
     let registry = Registry::with_builtins();
     let sources = crate::media::Sources::default();
@@ -921,9 +920,9 @@ fn a_muted_block_is_silent_and_a_tail_rings_past_the_end() {
 fn a_frozen_block_plays_its_file_and_its_subproject_rests() {
     let (dir, file) = tone_wav("frozen-block");
     let mut frozen = with_nest(vec![row(&[32.0], 4.0, false)], 4.0, &phrase(), instrument(false));
-    let block = frozen.parts.iter_mut().find(|t| t.id() == 1).unwrap();
-    let block = Arc::make_mut(Arc::make_mut(block).clips.get_mut(0).unwrap());
-    block.meta.insert("frozen".into(), json!({ "file": file, "length": 4.0 }));
+    let row = Arc::make_mut(frozen.parts.iter_mut().find(|t| t.id() == 1).unwrap());
+    let block = row.clips[0].id;
+    crate::freeze::freeze_on(row, 90, &file, crate::freeze::Replaces::Block(block), (32.0, 4.0));
     let audio = json!({ "id": 100, "name": "", "start": 32.0, "length": 4.0, "muted": false,
         "timebase": "beats", "content": { "kind": "audio", "file": file, "offset": 0.0, "gain": 0.0 } });
     let file_alone: Project = serde_json::from_value(json!({
@@ -950,11 +949,9 @@ fn a_subproject_inside_a_frozen_block_rests_and_plays_again_when_unfrozen() {
     let verse = json!({ "id": 105, "name": "", "start": 0.0, "length": 4.0, "muted": false,
         "content": { "kind": "nest", "nest": 20, "play": "master" } });
     let project = |frozen: bool| -> Project {
-        let mut song = row(&[32.0], 4.0, false);
-        if frozen {
-            song["clips"][0]["meta"] = json!({ "frozen": { "file": file, "length": 4.0 } });
-        }
-        serde_json::from_value(json!({
+        let song = row(&[32.0], 4.0, false);
+        let block = song["clips"][0]["id"].as_u64().expect("an id");
+        let mut project: Project = serde_json::from_value(json!({
             "name": "t", "tempo": 120.0, "sig_num": 4, "sig_den": 4,
             "master": part_json(0, "Master", None, json!([]), json!([])),
             "parts": [
@@ -967,7 +964,12 @@ fn a_subproject_inside_a_frozen_block_rests_and_plays_again_when_unfrozen() {
             "nests": [{ "id": 10, "name": "Ballad", "length": 4.0, "master": 11 },
                 { "id": 20, "name": "Verse", "length": 4.0, "master": 21 }],
         }))
-        .unwrap()
+        .unwrap();
+        if frozen {
+            let row = project.part_mut(1).expect("the row");
+            crate::freeze::freeze_on(row, 90, &file, crate::freeze::Replaces::Block(block), (32.0, 4.0));
+        }
+        project
     };
     let (frozen, live) = (project(true), project(false));
     let (map, _) = compiles(&[&frozen]);

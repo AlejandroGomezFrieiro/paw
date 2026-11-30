@@ -574,7 +574,7 @@ test("<Space>tf freezes the part at the cursor and <Space>tF unfreezes it, one u
   local s = song()
   paw.cursor.set_part(s.bass)
   keys("<Space>tf")
-  eq(paw.freeze.frozen(s.bass.id) ~= nil, true, "<Space>tf freezes")
+  T.until_(function() return paw.freeze.frozen(s.bass.id) end, "<Space>tf to freeze")
   keys("<Space>tF")
   eq(paw.freeze.frozen(s.bass.id), nil, "<Space>tF unfreezes")
   keys("u")

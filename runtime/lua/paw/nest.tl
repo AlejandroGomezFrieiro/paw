@@ -1017,7 +1017,7 @@ function M.describe(c: types.Clip): {string}
       bars,
       bars == 1 and "" or "s",
       (n.tempo and n.tempo.mode == "own") and "own tempo" or "follows the tempo",
-      (c.meta and c.meta.frozen) and "frozen" or "live",
+      api.freeze_played(c.id) == "frozen" and "frozen" or "live",
       stem_of(c) and (" · the stem " .. name_of(stem_of(c))) or ""
     ),
     string.format(

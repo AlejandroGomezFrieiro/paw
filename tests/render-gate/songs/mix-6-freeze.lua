@@ -11,5 +11,5 @@ local group = paw.groups.make({ pad, strings }, "Keys")
 group:add_device("compressor", { threshold = -18, ratio = 3 })
 mix.drum_part({ name = "Drums", volume = -4 })
 paw.flush()
-paw.freeze.freeze(group, { tail = 0 })
+paw.freeze.freeze(group, { tail = 0, wait = true })
 group.volume = -3
