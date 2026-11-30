@@ -256,6 +256,22 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn clip_take_freshness(lua, sh, (id, index) => (Id, usize)) {
             to_lua(lua, &sh.session.borrow().doc.clip_take_freshness(id, index).lua()?)
         }
+        // Make a source take of the derived take that a clip plays: a copy
+        // named `name`, which plays and can be edited, and which keeps the
+        // provenance of the derived take as `rendered`. The derived take
+        // stays. One undo step. Gives the number of the new take.
+        // @return integer
+        fn clip_take_render(_, sh, (id, name) => (Id, String)) {
+            sh.session.borrow_mut().doc.clip_take_render(id, &name).lua()
+        }
+        // Cut the provenance of take `index` of a clip (from 1): a derived
+        // take becomes a source take that you can edit, and a rendered take
+        // forgets what it was rendered from. No producer makes it again. One
+        // undo step. Gives the kind of the producer that made it.
+        // @return string
+        fn clip_take_detach(_, sh, (id, index) => (Id, usize)) {
+            sh.session.borrow_mut().doc.clip_take_detach(id, index).lua()
+        }
         // The hash of the content of the clips `ids` now, in order, as the
         // provenance of a derived take keeps it in `source`.
         // @return string

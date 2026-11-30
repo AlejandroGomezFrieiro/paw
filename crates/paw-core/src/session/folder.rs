@@ -61,7 +61,7 @@ use crate::model::sections::{RelPath, SECTION_ROOTS, Sections};
 use crate::model::linked::Defs;
 use crate::model::{Chain, Clip, ClipContent, Control, KindData, Notes, NotesDef, Project, Part};
 
-mod chain_file;
+pub(crate) mod chain_file;
 #[cfg(test)]
 mod markings;
 mod nests;
@@ -226,8 +226,9 @@ fn clip_entry(clip: &Clip, file: Option<&Path>) -> Result<Value> {
 
 /// The keys of a part record that `devices.chain` holds, which
 /// `part.json` leaves out.
-const MIX_KEYS: [&str; 13] = [
+const MIX_KEYS: [&str; 14] = [
     "volume", "pan", "mute", "solo", "output", "sends", "devices", "graph", "midi_output", "automation", "attr_map", "unresolved",
+    "producers",
     chain_file::LANE_WIRES,
 ];
 

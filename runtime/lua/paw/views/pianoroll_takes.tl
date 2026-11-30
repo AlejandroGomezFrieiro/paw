@@ -517,22 +517,6 @@ map(
   {view = "pianoroll", desc = "Open the source of the derived take that the clip plays"}
 )
 
-paw.command(
-  "lane.render",
-  function(): paw.commands.Result
-    local clip = paw.ui.focused == "pianoroll" and view:clip() or paw.cursor.clip()
-    if not clip then
-      return paw.notify("no clip under the cursor", "warn")
-    end
-    if not paw.takes.provenance(clip.id) then
-      return paw.notify("the clip plays a source take: only a derived take is rendered", "warn")
-    end
-    local n = paw.takes.render(clip.id)
-    paw.notify(string.format("take %d of %d: a source take, made from the derived take, which you can edit", n, n))
-  end,
-  {desc = "Make a source take of the derived take that the clip plays: a copy that plays and can be edited"}
-)
-
 events.on(
   editor.opened,
   function(opened: editor.Opened)

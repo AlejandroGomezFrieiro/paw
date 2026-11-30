@@ -120,10 +120,10 @@ pub(crate) enum Tier {
     Bake,
 }
 
-/// A producer kind as the kernel keeps it: its title, its tier and the
-/// version of what it makes. The kernel reads whether a kind is defined,
-/// for the freshness of a derived take, and lists its tier; Lua keeps the
-/// functions.
+/// A producer kind as the kernel keeps it: its title, its tier, the
+/// version of what it makes and its ports. The kernel reads whether a kind
+/// is defined, for the freshness of a derived take, lists its tier, and
+/// gives its ports to the chain schema; Lua keeps the functions.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ProducerSpec {
@@ -132,6 +132,52 @@ pub(crate) struct ProducerSpec {
     tier: Tier,
     #[serde(default)]
     version: Version,
+    #[serde(default)]
+    ports: Vec<ProducerPort>,
+}
+
+/// A port of a producer kind, as `paw.producers.define` gives it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ProducerPort {
+    port: String,
+    #[serde(rename = "type")]
+    stream: String,
+    #[serde(default)]
+    out: bool,
+}
+
+impl ProducerSpec {
+    /// The kind of the chain schema that the producer `name` is. The first
+    /// input and the first output of each stream are main ports. A spec
+    /// with no ports reads notes and makes notes.
+    fn schema_kind(&self, name: &str) -> chain_syntax::Kind {
+        let mut ports: Vec<chain_syntax::Port> = Vec::new();
+        let given = if self.ports.is_empty() {
+            vec![
+                ProducerPort { port: "in".into(), stream: "midi".into(), out: false },
+                ProducerPort { port: "out".into(), stream: "midi".into(), out: true },
+            ]
+        } else {
+            self.ports.clone()
+        };
+        for port in given {
+            let main = !ports.iter().any(|p| p.out == port.out && p.stream == port.stream);
+            ports.push(chain_syntax::Port { port: port.port, stream: port.stream, props: Default::default(), main, out: port.out });
+        }
+        let tier = match self.tier {
+            Tier::Live => chain_syntax::Tier::Live,
+            Tier::Kernel => chain_syntax::Tier::Kernel,
+            Tier::Bake => chain_syntax::Tier::Bake,
+        };
+        chain_syntax::Kind { kind: name.to_owned(), name: self.title.clone(), open_params: true, ports: Some(ports), tier, ..chain_syntax::Kind::default() }
+    }
+
+    /// The stream of the main output of the producer: what the lane of its
+    /// store wire holds.
+    pub(crate) fn output_stream(&self) -> &str {
+        self.ports.iter().find(|p| p.out).map_or("midi", |p| p.stream.as_str())
+    }
 }
 
 /// The families that the kernel mirrors, by the name that Lua gives.
@@ -434,6 +480,16 @@ impl KindBook {
     /// Whether a producer of the kind `kind` is defined.
     pub(crate) fn has_producer(&self, kind: &KindId<ProducerFamily>) -> bool {
         self.producers.get(kind).is_some()
+    }
+
+    /// The producer kind `kind`, if one is defined.
+    pub(crate) fn producer(&self, kind: &KindId<ProducerFamily>) -> Option<&ProducerSpec> {
+        self.producers.get(kind)
+    }
+
+    /// The producer kinds, as the chain schema lists them.
+    pub(crate) fn schema_producers(&self) -> Vec<chain_syntax::Kind> {
+        self.producers.iter().map(|(name, spec)| spec.schema_kind(name.as_str())).collect()
     }
 
     /// The stream kinds, as the chain schema lists them.

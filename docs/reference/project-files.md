@@ -123,7 +123,11 @@ song/
   indented, in the order that they play, each with its kind, its id, the
   name of a plugin and its parameters. A send is a line such as
   `send #s1 level=-9dB pre=on`, and the MIDI output is a line
-  `io midi-out #midi`. The wires come last.
+  `io midi-out #midi`. A producer is a line such as
+  `producer drop2 #p1 spread=2 seed=7`, with the wires
+  `"Notes" -> #p1` from each lane that it reads and the store wire
+  `#p1 => "Voicing"` into the lane that keeps its result (see
+  [Derived lanes](takes.md#derived-lanes)). The wires come last.
 
   ```chain
   chain 2 "Bass"

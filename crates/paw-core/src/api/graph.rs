@@ -68,6 +68,14 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let (from, to): (WireEnd, WireEnd) = (options(lua, from)?, options(lua, to)?);
             sh.session.borrow_mut().doc.wire_remove(&from, &to).lua()
         }
+        // Cut the provenance of a clip lane, as one undo step: the store
+        // wire that feeds it goes, so no producer makes its takes again,
+        // and each take of its clips that a producer or a render made
+        // becomes a source take. A lane with no provenance is refused.
+        // @return types.LaneDetached
+        fn lane_detach(lua, sh, lane => Id) {
+            to_lua(lua, &sh.session.borrow_mut().doc.lane_detach(lane).lua()?)
+        }
     }
     Ok(())
 }

@@ -252,7 +252,7 @@ local function derived_reason(c: types.Clip): string
     return nil
   end
   return string.format(
-    "%s is a derived take: it is kept, not edited. :lane.render makes a source take of it",
+    "%s is a derived take: it is kept, not edited. :lane.render makes a source take of it, :lane.detach cuts its provenance",
     entry.name or ("take " .. tostring(takes.active))
   )
 end

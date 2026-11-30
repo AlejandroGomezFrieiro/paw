@@ -185,3 +185,67 @@ fn a_side_chain_in_the_text_that_makes_a_loop_is_refused_with_the_names_of_the_p
     );
     assert_eq!(session.part_graph_text(bass).expect("a text"), text, "nothing changed");
 }
+
+/// Bass of [`mix`] with a MIDI clip on its first lane, `Notes`, and the producer
+/// kind `drop2`, which reads notes and makes notes.
+fn with_notes() -> (Mix, Id) {
+    let mut mix = mix();
+    let spec = json!({ "title": "Drop 2", "tier": "bake" });
+    mix.session.doc.kinds.put("producer", "drop2", Some(spec), Some("paw.producers".into())).expect("a producer kind");
+    let clip = mix.session.clip_add(mix.bass, crate::session::ClipOpts { length: Some(4.0), ..Default::default() }).expect("a clip");
+    mix.session.flush();
+    mix.session.checkpoint();
+    (mix, clip)
+}
+
+#[test]
+fn a_producer_and_its_store_wire_apply_as_one_undo_step_and_print_back_as_written() {
+    let (Mix { mut session, bass, .. }, _) = with_notes();
+    let text = session.part_graph_text(bass).expect("a text");
+    let wanted = format!("{text}producer drop2 #p1 spread=2 seed=7\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n");
+    let applied = session.part_graph_apply(bass, &wanted, false).expect("an apply");
+    assert_eq!(applied.message, "Bass: producer #p1 drop2; new lane Voicing, which #p1 drop2 feeds", "{applied:?}");
+    let lanes: Vec<String> = session.doc.project.part(bass).expect("Bass").clip_lanes.iter().map(|l| l.name.clone()).collect();
+    assert_eq!(lanes, ["Notes", "Voicing"], "the store wire made the lane");
+    let printed = session.part_graph_text(bass).expect("a text");
+    assert!(printed.contains("producer drop2 #p1 spread=2 seed=7\n"), "{printed}");
+    assert!(printed.contains("\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), "{printed}");
+    let again = session.part_graph_apply(bass, &printed, false).expect("an apply");
+    assert_eq!(again.message, "Bass: no change");
+    session.checkpoint();
+    assert!(session.undo(), "an undo step");
+    let t = session.doc.project.part(bass).expect("Bass");
+    assert_eq!((t.graph.producers().count(), t.clip_lanes.len()), (0, 1), "one undo takes the producer and its lane away");
+}
+
+#[test]
+fn a_producer_that_paw_refuses_changes_nothing_and_says_why() {
+    let (Mix { mut session, bass, .. }, _) = with_notes();
+    let text = session.part_graph_text(bass).expect("a text");
+    let cases = [
+        ("producer drop2 #p1\n\"Chords\" -> #p1\n", "drop2 reads \"Chords\", which is not a lane of Bass"),
+        ("producer drop2 #p1\n#p1 -> \"Voicing\"\n", "a wire into a lane is `=>`"),
+        ("producer drop2 #p1\n#p1 => \"A\"\n#p1 => \"B\"\n", "keeps its result in one lane"),
+        ("producer drop2 #x\n", "a producer of a part graph is `#p1`"),
+    ];
+    for (more, want) in cases {
+        let applied = session.part_graph_apply(bass, &format!("{text}{more}"), false).expect("an apply");
+        assert!(applied.refused && applied.message.contains(want), "{more}: {applied:?}");
+        assert_eq!(session.doc.project.part(bass).expect("Bass").graph.producers().count(), 0, "nothing changed");
+    }
+}
+
+#[test]
+fn a_detach_cuts_the_store_wire_and_a_lane_with_no_provenance_says_so() {
+    let (Mix { mut session, bass, .. }, _) = with_notes();
+    let text = session.part_graph_text(bass).expect("a text");
+    session.part_graph_apply(bass, &format!("{text}producer drop2 #p1\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), false).expect("an apply");
+    let lanes: Vec<Id> = session.doc.project.part(bass).expect("Bass").clip_lanes.iter().map(|l| l.id.get()).collect();
+    let error = session.doc.lane_detach(lanes[0]).expect_err("Notes has no provenance");
+    assert_eq!(error.to_string(), "the lane Notes has no provenance: no producer feeds it, and no take of its clips was derived or rendered");
+    let detached = session.doc.lane_detach(lanes[1]).expect("a detach");
+    assert_eq!(detached, crate::session::Detached { producer: Some("#p1 drop2".into()), takes: 0 });
+    let t = session.doc.project.part(bass).expect("Bass");
+    let (_, producer) = t.graph.producers().next().expect("the producer stays");
+    assert_eq!((producer.store.is_none(), t.clip_lanes.len()), (true, 2), "the lane stays, with no store wire");
+}

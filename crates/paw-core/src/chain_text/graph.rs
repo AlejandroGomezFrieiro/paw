@@ -17,10 +17,11 @@ use serde::Serialize;
 
 use super::print::{self, field};
 use super::values::switch;
+use super::producers::{self as producer_text, Producers};
 use super::{ChainDiagnostic, ChainSeverity, apply, diagnostics};
 use crate::model::chain::SplitKinds;
 use crate::model::graph::{
-    End as ModelEnd, Made, Node, PartPaths, Port, PortRef, Role, SendNode, Wire, made_of, made_word, owner_of,
+    End as ModelEnd, Made, Node, PartPaths, Port, PortRef, ProducerRecord, Role, SendNode, Wire, made_of, made_word, owner_of,
 };
 use crate::model::ids::{NodeId, PartId};
 use crate::model::owner::OwnerRef;
@@ -120,8 +121,13 @@ impl Printer<'_> {
         }
         graph.extend(self.part.send_nodes().map(|(id, send)| Item::Node(send_node(id, send))));
         graph.extend(self.part.midi_output().map(|out| Item::Node(midi_node(out))));
+        let producers: Vec<_> = self.part.graph.producers().collect();
+        graph.extend(producers.iter().filter_map(|(id, producer)| producer_text::node_line(*id, producer)).map(Item::Node));
         if let Some(head) = self.part.graph.head {
             graph.extend(self.lane_wires(head));
+        }
+        for (id, producer) in &producers {
+            graph.extend(producer_text::wire_lines(self.part, *id, producer).into_iter().map(Item::Wire));
         }
         let own = self.part.graph.wires.iter().filter(|wire| self.knows(wire));
         let mut own: Vec<&Wire> = own.collect();
@@ -326,12 +332,15 @@ struct Reader<'a> {
     fed: Vec<usize>,
     /// Whether the text has the wire from the head into the MIDI output.
     midi_fed: bool,
+    producers: Producers,
 }
 
-/// What a text gives: the routes of the part and the inserts of its head.
+/// What a text gives: the routes of the part, the inserts of its head and
+/// its producers.
 struct Asked {
     routing: Routing,
     inserts: Option<Body>,
+    producers: Vec<ProducerRecord>,
 }
 
 impl Reader<'_> {
@@ -382,9 +391,14 @@ impl Reader<'_> {
                 TextRole::Io if node.kind.as_deref() == Some("midi-out") && id == "midi" => {
                     routing.midi_output = Lined { value: Some(midi_fields(&node.fields)), line };
                 }
+                TextRole::Producer => {
+                    if let Err((line, message)) = self.producers.node(node) {
+                        self.error(line, message);
+                    }
+                }
                 _ => self.error(
                     line,
-                    format!("a part graph holds the head `#{head_id}`, its sends `#s1`... and its MIDI output `#midi`, not `#{id}`"),
+                    format!("a part graph holds the head `#{head_id}`, its sends `#s1`..., its MIDI output `#midi` and its producers `#p1`..., not `#{id}`"),
                 ),
             }
         }
@@ -393,7 +407,11 @@ impl Reader<'_> {
         }
         sends.sort_by_key(|(index, ..)| *index);
         for wire in document.wires() {
-            self.wire(wire, &head_id, &mut routing, &mut sends);
+            match self.producers.wire(wire) {
+                Ok(true) => {}
+                Ok(false) => self.wire(wire, &head_id, &mut routing, &mut sends),
+                Err((line, message)) => self.error(line, message),
+            }
         }
         let head_line = routing.head.line.max(1);
         let silent: Vec<String> = self.lanes.iter().filter(|(_, seen)| !seen).map(|(lane, _)| lane.clone()).collect();
@@ -421,7 +439,7 @@ impl Reader<'_> {
             }
             routing.sends.push(Lined { value: send, line });
         }
-        Asked { routing, inserts }
+        Asked { routing, inserts, producers: std::mem::take(&mut self.producers).finish() }
     }
 
     fn head_fields(&mut self, node: &GraphNode) -> HeadFields {
@@ -657,6 +675,23 @@ impl Session {
         Ok(self.graph_printer(id, &schema)?.context())
     }
 
+    /// Add to `changes` what an apply of `records` changes in the producers
+    /// of part `id`, or to `errors` why paw refuses them. True when they
+    /// change.
+    fn plan_producers(&self, id: Id, records: &[ProducerRecord], changes: &mut Vec<String>, errors: &mut Vec<LineError>) -> bool {
+        match self.doc.producers_plan(id, records) {
+            Ok(more) => {
+                let change = !more.is_empty();
+                changes.extend(more);
+                change
+            }
+            Err(error) => {
+                errors.push(LineError { line: 1, message: format!("{error:#}") });
+                false
+            }
+        }
+    }
+
     /// Apply `text` to the part graph of part `id` as one undo step: see
     /// [`GraphApplied`]. With `dry_run`, say what would change and change
     /// nothing.
@@ -677,7 +712,8 @@ impl Session {
         let part = project.part(id).with_context(|| format!("no part {id}"))?;
         let paths = PartPaths::of_place(project, id);
         let lanes = self.graph_printer(id, &schema)?.wired_lanes().into_iter().map(|lane| (lane, false)).collect();
-        let mut reader = Reader { project, part, paths: &paths, errors: Vec::new(), lanes, fed: Vec::new(), midi_fed: false };
+        let mut reader =
+            Reader { project, part, paths: &paths, errors: Vec::new(), lanes, fed: Vec::new(), midi_fed: false, producers: Producers::default() };
         let mut asked = reader.read(&parsed.document);
         let mut errors = reader.errors;
         let (device_fields, field_errors) = match asked.inserts.as_mut() {
@@ -722,6 +758,7 @@ impl Session {
                 Err(error) => errors.push(error),
             }
         }
+        let producers_change = errors.is_empty() && self.plan_producers(id, &asked.producers, &mut changes, &mut errors);
         if !errors.is_empty() {
             report.diagnostics.extend(errors.into_iter().map(|error| line_diagnostic(error.line, error.message)));
             report.diagnostics.sort_by_key(|d| (d.line, d.column));
@@ -743,11 +780,13 @@ impl Session {
             return Ok(refused_by(report, error));
         }
         let head_line = asked.routing.head.line;
-        let inserts_applied = match inserts_change {
-            true => self.doc.chain_apply_plan(owner, &make).map_err(|error| LineError { line: head_line, message: format!("{error:#}") }),
-            false => Ok(()),
-        };
-        if let Err(error) = inserts_applied.and_then(|()| self.doc.device_fields_apply(id, &device_fields)) {
+        let at_head = |error: anyhow::Error| LineError { line: head_line, message: format!("{error:#}") };
+        let mut failed = inserts_change.then(|| self.doc.chain_apply_plan(owner, &make).err().map(at_head)).flatten();
+        failed = failed.or_else(|| self.doc.device_fields_apply(id, &device_fields).err());
+        if failed.is_none() && producers_change {
+            failed = self.doc.producers_apply(id, asked.producers).err().map(at_head);
+        }
+        if let Some(error) = failed {
             self.doc.edit(|p| {
                 *p = before;
                 Ok(())

@@ -1496,6 +1496,9 @@ local record contracts
     subject: HeadSubject
     part: types.Part
     lane: types.Lane
+    --- The clip lane of a lane row (a derived lane), nil on the row of a
+    --- part.
+    clip_lane: types.ClipLane
     selected: boolean
     focused: boolean
     g: Glyphs
@@ -2154,13 +2157,15 @@ local record contracts
   --- params and the seed of the derive, and `step`, which says that the
   --- job did `ms` milliseconds of work (1 when not given). The jobs of one
   --- turn share a budget of 50 of them: a job that is over it waits for
-  --- the next turn there.
+  --- the next turn there. `progress` says the share of the job that is
+  --- done, from 0 to 1, for the head of a derived lane.
   record ProducerRun
     inputs: {types.TakeContent}
     input: types.TakeContent
     params: types.Meta
     seed: integer
     step: function(self: ProducerRun, ms?: number)
+    progress: function(self: ProducerRun, share: number)
   end
 
   --- A kind of producer (`paw.producers.define`): what makes a derived

@@ -14,6 +14,7 @@ use serde_json::{Map, Value as Json, json};
 
 use super::write::{DEVICE_FIELDS, FILE_FIELD, NO_BRANCHES, OUT_FIELD, PARAM};
 use super::{JSON, field_json};
+use crate::chain_text::producers::Producers;
 use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Macro, Modulator, Node as ChainNode, Split, Tap, Zone};
 use crate::model::graph::{Local, Made, PartPaths, default_feed, local_word, made_of, owner_of};
 use crate::model::ids::{DeviceId, NodeId, ParamKey};
@@ -75,6 +76,7 @@ pub(crate) fn read(text: &str, file: &Path) -> Result<Read> {
         devices: Vec::new(),
         lane_wires: Vec::new(),
         links: Links::default(),
+        producers: Producers::default(),
         problems: Vec::new(),
     };
     reader.document(&document);
@@ -88,6 +90,10 @@ pub(crate) fn read(text: &str, file: &Path) -> Result<Read> {
         fields.insert(LANE_WIRES.into(), Json::Array(reader.lane_wires));
     }
     fields.extend(reader.extra);
+    let producers = reader.producers.finish();
+    if !producers.is_empty() {
+        fields.insert("producers".into(), serde_json::to_value(producers)?);
+    }
     Ok(Read { fields, role: reader.role, links: reader.links, problems: reader.problems })
 }
 
@@ -106,6 +112,7 @@ struct Reader<'a> {
     /// its id.
     lane_wires: Vec<Json>,
     links: Links,
+    producers: Producers,
     problems: Vec<String>,
 }
 
@@ -123,6 +130,11 @@ impl Reader<'_> {
                 Role::Strip | Role::Bus | Role::Master | Role::Vca if self.head.is_none() => self.head(node),
                 Role::Send => self.send(node),
                 Role::Io if node.kind.as_deref() == Some("midi-out") => self.midi_out(node),
+                Role::Producer => {
+                    if let Err((line, message)) = self.producers.node(node) {
+                        self.problem(line, &message);
+                    }
+                }
                 _ => self.problem(node.trivia.span.line, &format!("a second head or a node of the role `{}`", node.role.as_str())),
             }
         }
@@ -205,6 +217,11 @@ impl Reader<'_> {
     }
 
     fn wire(&mut self, wire: &TextWire, line: u32) {
+        match self.producers.wire(wire) {
+            Ok(true) => return,
+            Ok(false) => {}
+            Err((line, message)) => return self.problem(line, &message),
+        }
         let head = self.head.clone().unwrap_or_default();
         let text = || wire_line(wire);
         match (&wire.from, &wire.to) {
