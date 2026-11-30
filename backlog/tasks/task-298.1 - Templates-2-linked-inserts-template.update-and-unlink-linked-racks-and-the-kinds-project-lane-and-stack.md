@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T13:29:00Z'
-updated_date: '2026-11-30T16:57:00Z'
+updated_date: '2026-11-30T17:45:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -52,4 +52,6 @@ Cut 2 of TASK-298 (templates in the core). Cut 1 built the template family, the 
 2026-11-30, from the review of cut 1 (fold in): delete only by exact name, or ask first (find matches a part of a name, so :template.delete Bas trashes Bass); a save to the user folder that clashes with a project template of the same name cannot replace it; one u for a group insert (test); AC7 test plays or renders, not only opens; the old group/ and fx/ user folders show as (no kind): tell the user in the docs; a rack inserted in another project keeps key=@ side-chain lines and the instrument line (check the message); templates.tl M.entry has two doc comments; template_keys.tl shown copies util.tilde.
 
 2026-11-30: ACs written from TASK-298 AC2, AC5 and AC6 and the cut 1 report; builder started.
+
+2026-11-30: reported; ACs 1 to 7 with evidence, ADR 0092 proposed. Decided: update writes an instance into the definition, pull fetches the outer template; update never writes the user's template. In review.
 <!-- SECTION:NOTES:END -->
