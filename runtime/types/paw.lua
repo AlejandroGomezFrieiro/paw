@@ -1886,12 +1886,23 @@ function paw.chain.wrap(h, nodes, kind, opts) end
 ---@param check any
 function paw.chain.lint.add(code, check) end
 
+--- The errors of the routes of the part graph `linted` of `text`, as an
+--- apply to `part` gives them: none for a text of version 1, with no
+--- part, or with an error of the text.
+---@param text any
+---@param linted any
+---@param part any
+function paw.chain.lint.routes(text, linted, part) end
+
 --- The diagnostics of `text`: those of the parser, the check and the lints
 --- of the kernel, then those of the lints of the extensions, in the order
 --- of the text. A lint of an extension does not run on a text with an
 --- error, and `-- allow` turns its code off as it does a code of the kernel.
+--- With `part`, a part graph (version 2) is checked against that part: its
+--- lanes, its ends in other parts and its routes.
 ---@param text any
-function paw.chain.lint.run(text) end
+---@param part any
+function paw.chain.lint.run(text, part) end
 
 --- The chords to offer at the pencil, in this order: the diatonic triads
 --- and sevenths of `key`, then the common qualities on the pitch `near`.

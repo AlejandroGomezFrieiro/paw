@@ -422,7 +422,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.chain.lint
 
 - `paw.chain.lint.add(code, check)`: Add the lint `check` with the code `code`, such as `X001`. A code of a letter E, W or L and three digits belongs to the language.
-- `paw.chain.lint.run(text)`: The diagnostics of `text`: those of the parser, the check and the lints of the kernel, then those of the lints of the extensions, in the order of the text. A lint of an extension does not run on a text with an error, and `-- allow` turns its code off as it does a code of the kernel.
+- `paw.chain.lint.routes(text, linted, part)`: The errors of the routes of the part graph `linted` of `text`, as an apply to `part` gives them: none for a text of version 1, with no part, or with an error of the text.
+- `paw.chain.lint.run(text, part)`: The diagnostics of `text`: those of the parser, the check and the lints of the kernel, then those of the lints of the extensions, in the order of the text. A lint of an extension does not run on a text with an error, and `-- allow` turns its code off as it does a code of the kernel. With `part`, a part graph (version 2) is checked against that part: its lanes, its ends in other parts and its routes.
 
 ## Module paw.chords
 

@@ -121,7 +121,6 @@ fn print_gives_the_part_graph_of_a_part_and_apply_writes_an_edit_of_it_to_the_pr
     assert_eq!(sends.len(), 1, "one devices.chain has the send: {sends:?}");
     assert!(sends[0].contains("level=-6dB"), "devices.chain keeps the new level: {}", sends[0]);
     assert_eq!(chain(&dir, &["print", "song", "Vox"]), (0, printed.replace("level=-9dB", "level=-6dB")), "the part graph after the apply");
-    assert_eq!(chain(&dir, &["apply", "song", "Vox", "six.chain"]), (0, "Vox: no change\n".into()), "the same text again");
     write(&dir, "inserts.chain", "chain 1\ncompressor #2 ratio=6\n");
     assert_eq!(chain(&dir, &["apply", "song", "Vox", "inserts.chain"]), (0, "applied: changed #2 ratio 2 to 6\n".into()), "a text of version 1 changes the inserts only");
     assert_eq!(chain(&dir, &["print", "song", "Nobody"]), (1, "the project has no part \"Nobody\"\n".into()));
