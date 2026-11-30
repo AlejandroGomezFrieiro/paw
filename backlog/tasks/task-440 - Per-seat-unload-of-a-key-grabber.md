@@ -4,7 +4,7 @@ title: Per-seat unload of a key grabber
 status: In Progress
 assignee: []
 created_date: '2026-11-29T15:41:00Z'
-updated_date: '2026-11-30T08:37:00Z'
+updated_date: '2026-11-30T08:48:00Z'
 labels:
   - agent:worker
   - api
@@ -37,4 +37,6 @@ Follow-up of TASK-132. paw.ui.grab_keys and release_keys act on paw.ui.grabber o
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a worker takes it on branch task-440-grabber-per-seat.
+
+2026-11-30 report: one grabber entry for each seat (keys@<seat>); the registry's changed callback runs in the owning seat, so an unload on seat A clears seat B too; release_keys acts on the current seat (new generic registry method unload_at); a closing seat clears its entries. Test with two seats in tests/extensions_api.lua. Orchestrator read the diff; merged in the scratch tree; merge checks run.
 <!-- SECTION:NOTES:END -->
