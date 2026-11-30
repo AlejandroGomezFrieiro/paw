@@ -1,9 +1,10 @@
 ---
 id: TASK-312.6
 title: 'MX-6: the mixer and the heads show the graph'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T14:08:00Z'
+updated_date: '2026-11-30T12:21:00Z'
 labels:
   - agent:builder
   - mix
@@ -45,3 +46,9 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: a builder takes it on branch task-312.6-mx6-mixer-graph, based on the MX-4 branch (reviewed, merging).
+<!-- SECTION:NOTES:END -->
