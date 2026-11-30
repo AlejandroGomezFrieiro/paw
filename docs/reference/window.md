@@ -432,14 +432,14 @@ Under the devices of the selected part, in the device panel:
 
 ## Templates
 
-With the templates extension:
-
 | Menu | Entry | Effect |
 | --- | --- | --- |
 | A part's menu | Save as a template… | Saves the part. On a group, saves the whole group. |
-| A part's menu | Save its devices as a chain… | Saves the chain of devices. |
-| `Part`, and the timeline menu | From a template… | Makes a part from a template. |
-| A part's menu | Add devices from a template… | Puts a saved chain on the part. |
+| A part's menu | Save its devices as a rack… | Saves the devices of the part as a rack. |
+| `Part`, and the timeline menu | From a template… | Makes a copy of a template. |
+| A part's menu | Add a rack from a template… | Puts a saved rack on the end of the devices of the part. |
+
+See [Templates](templates.md).
 
 ## Record
 

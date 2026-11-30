@@ -53,13 +53,13 @@ The rule is for normal mode, visual mode and the motions after an operator. In i
 | Leader | Meaning |
 | --- | --- |
 | The leader | `<leader>` in a mapping. It is `paw.opt.leader`, the space bar by default (`" "`). It starts the keys that mean the same in every view: `<Space>mm` the mixer, `<Space>dd` the device panel. `<Space><Space>` plays and stops at once: no other key starts with it. `<Space>.` adjusts the last change. |
-| The local leader | `<localleader>` in a mapping. It is `paw.opt.localleader`, a backslash by default, as in Vim. It starts the keys of one view, for example the notation popovers (`\d` dynamics, `\t` tempo) and the fades of a clip in the arrange view (`\fi`, `\fo`). |
+| The local leader | `<localleader>` in a mapping. It is `paw.opt.localleader`, a backslash by default, as in Vim. It starts the keys of one view, for example the notation popovers (`\d` dynamics, `\t` tempo) and the fades of a clip and the templates in the arrange view (`\fi`, `\fo`, `\Ti`). |
 
 A key of one view must not use a key of the global leader, or the leader alone. One exception is that a view can play in its own way on the keys that play (`role = "play"`), as the vocal editor plays from its cursor. `:lua =paw.keyrule.broken()` lists the keys that do not obey. The key hints show both leaders as you type them.
 
 When you set `paw.opt.leader` in `init.lua` or with `:set`, every key on the leader moves to the new leader, also the keys that paw mapped before. With `paw.opt.leader = ","`, the mixer is `,mm` and `,<Space>` plays.
 
-The keys of an extension for one view are on the local leader. In the arrange view, `\S` is sections, `\T` templates, `\t` patterns, `\k` drums, `\V` vocal parts, `\i` virtual inputs and `\n` notation. The keys of an extension after the leader work from every view (`<Space>ma`, `<Space>pu`, `<Space>vs`), and `:lua =paw.keyrule.broken()` lists a key of an extension for one view that is on the leader.
+The keys of an extension for one view are on the local leader. In the arrange view, `\S` is sections, `\t` patterns, `\k` drums, `\V` vocal parts, `\i` virtual inputs and `\n` notation. The keys of an extension after the leader work from every view (`<Space>ma`, `<Space>pu`, `<Space>vs`), and `:lua =paw.keyrule.broken()` lists a key of an extension for one view that is on the leader.
 
 After the leader, the first key is a domain, so `<Space>f` finds, `<Space>m` is the mix, and `<Space>t` the parts. The second key is what to do or what to find, and [The leader keys](keys.md#the-leader-keys) lists the domains. An extension puts its keys in the domain of what they do, so mixdiag uses `<Space>m` and undotree uses `<Space>p` (project).
 

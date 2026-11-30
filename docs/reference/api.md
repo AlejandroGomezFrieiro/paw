@@ -1322,7 +1322,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.kinds.builtin(family, name)`: True when `name` is a kind of `family` that the core defines.
 - `paw.kinds.core(family, name)`: Mark the kind `name` of `family` as the core's, before the core defines it: the kernel then names the core as its owner (`paw.meta`).
-- `paw.kinds.define(family, name, spec)`: Define the kind `name` of `family` (`stream`, `clip`, `part` or `meta`) with `spec`. `name` is a lowercase word, or words joined by dots. Defining a kind again replaces it, and an extension's kind goes when the extension unloads. Gives the spec as the family completed it.
+- `paw.kinds.define(family, name, spec)`: Define the kind `name` of `family` (`stream`, `clip`, `part`, `meta`, `modifier` or `template`) with `spec`. `name` is a lowercase word, or words joined by dots. Defining a kind again replaces it, and an extension's kind goes when the extension unloads. Gives the spec as the family completed it.
 - `paw.kinds.family(name, family)`: Give `family` to `paw.kinds`: `define` then reaches it.
 - `paw.kinds.get(family, name)`: The kind `name` of `family` as defined, or nil.
 - `paw.kinds.list(family)`: The kinds of `family` (of every family when nil) as the kernel keeps them, sorted by family and name, each with its owner and the schema of its data.
@@ -2510,7 +2510,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.templates.absent_reason(e)`: Why the template `e` cannot be made, saved over or deleted: its kind is absent. Nil when it is ready.
 - `paw.templates.define(name, spec)`: Define the kind of template `name` with `spec` (see `contracts.TemplateKind`). An extension names its kinds `<extension>.<word>`, so that paw can say which extension a template of an absent kind needs. Gives the spec as completed.
-- `paw.templates.delete(e)`: Delete the template `e`: a file of the user, or a template of the project (one undo step). paw does not delete a template of paw or of an extension, or one of an absent kind.
+- `paw.templates.delete(e)`: Delete the template `e`: a file of the user goes to the trash, and a template of the project goes in one undo step (a save moves its file to `unused/`). paw does not delete a template of paw or of an extension, or one of an absent kind.
 - `paw.templates.encode(kind, name, data)`: The text of a file of the kind `kind` that holds `data`: the kind's own form, or paw's.
 - `paw.templates.entry(t)`
 - `paw.templates.file_name(name)`: The name that a template is kept under: `name` with each character that a file name cannot hold made `_`. An error when nothing is left.

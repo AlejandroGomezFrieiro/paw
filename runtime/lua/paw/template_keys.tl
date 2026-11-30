@@ -2,7 +2,9 @@
 --- `:template` lists them, `:template.save`, `:template.insert`,
 --- `:template.keep` and `:template.delete` act on one, and `\T` gives the
 --- keys in the arrange view.
+local api = require("paw.api")
 local command = require("paw.command")
+local cursor = require("paw.cursor")
 local keymap = require("paw.keymap")
 local messages = require("paw.messages")
 local objects = require("paw.objects")
@@ -144,9 +146,14 @@ local function choose(items: {Entry}, empty: string, done: function(e: Entry))
 end
 
 local function insert(e: Entry)
+  api.undo_label(nil)
+  api.undo_label(":template.insert " .. e.name)
   local ok, made = pcall(templates.insert, e, templates.here(view())) as (boolean, contracts.TemplateMade)
   if not ok then
     return notify(clean(tostring(made)), "error")
+  end
+  if made.part then
+    cursor.set_part(made.part)
   end
   notify(made.message)
 end

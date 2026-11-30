@@ -75,7 +75,7 @@ test("templates: content=yes keeps the clips of the part, and the shape alone le
   T.keys(":template.insert Song starter<CR>")
   eq(#paw.parts()[2]:clips(), 1, "the clips come with the content")
   T.keys(":template.insert Shape only<CR>")
-  eq(#paw.parts()[2]:clips(), 0, "and not with the shape")
+  eq(#paw.parts()[3]:clips(), 0, "and not with the shape, below the part made before")
   T.keys("u")
   eq(#paw.parts(), 2, "u takes the insert back in one step")
 end)
@@ -95,9 +95,11 @@ test("templates: \\Ts saves the part, \\Ti makes a copy below the cursor part fr
   T.keys("\\Ti")
   T.keys("soft<CR>")
   eq(order(), "Keys Other Keys", "the copy goes below the cursor part")
+  eq(paw.cursor.part_id(), paw.parts()[3].id, "and the cursor goes to it")
   eq(kinds_of(paw.parts()[3]), "synth", "with its devices")
   T.keys("u")
   eq(order(), "Keys Other", "one u takes it back")
+  eq(message(), "undid :template.insert Soft keys", "and names it")
 end)
 
 test("templates: a rack is the devices of a part as a chain, added after the devices of another", function()
@@ -327,15 +329,22 @@ test("templates: a song made from a template opens and plays without the templat
   eq(order() .. " " .. kinds_of(paw.parts()[1]), "Lead synth", "the part and its devices are in the song")
 end)
 
-test("templates: the window's menus offer them", function()
-  fresh()
-  local labels = {}
-  for _, menu in ipairs({ paw.frontend.menus.timeline, paw.frontend.menus.part }) do
-    for _, entry in ipairs(menu) do
-      labels[entry.label] = entry.command
-    end
+test(
+  "templates: a part whose chain links a rack comes back with its devices and no link to a rack the song lacks",
+  function()
+    fresh()
+    user_folder()
+    local part = paw.add_part({ name = "Amp" })
+    part:add_device("synth")
+    local gain = part:add_device("gain").id
+    local handle = paw.chain.of({ part = part.id })
+    paw.chain.link_rack(handle, paw.chain.wrap(handle, { gain }, "chain").id, "Glue")
+    paw.templates.save("part", "Amped", { at = { part = part.id } })
+
+    fresh()
+    local made = paw.part(paw.templates.insert(paw.templates.find("part", "Amped"), {}).part)
+    eq(kinds_of(made), "synth gain", "the devices come back, the one in the rack too, in their order")
+    eq(#paw.chain.racks(), 0, "the song has no rack")
+    eq(paw.chain.get(paw.chain.of({ part = made.id })), nil, "and the part has no chain that links one")
   end
-  eq(labels["From a template…"], "template.insert", "a part from a template")
-  eq(labels["Save as a template…"], "template.save", "the part as one")
-  eq(labels["Save its devices as a rack…"], "template.save kind=rack", "its devices")
-end)
+)

@@ -5579,8 +5579,8 @@ function paw.kinds.builtin(family, name) end
 ---@param name any
 function paw.kinds.core(family, name) end
 
---- Define the kind `name` of `family` (`stream`, `clip`, `part` or
---- `meta`) with `spec`. `name` is a lowercase word, or words joined by
+--- Define the kind `name` of `family` (`stream`, `clip`, `part`, `meta`,
+--- `modifier` or `template`) with `spec`. `name` is a lowercase word, or words joined by
 --- dots. Defining a kind again replaces it, and an extension's kind goes
 --- when the extension unloads. Gives the spec as the family completed it.
 ---@param family any
@@ -10361,8 +10361,9 @@ function paw.templates.absent_reason(e) end
 ---@param spec any
 function paw.templates.define(name, spec) end
 
---- Delete the template `e`: a file of the user, or a template of the
---- project (one undo step). paw does not delete a template of paw or of
+--- Delete the template `e`: a file of the user goes to the trash, and a
+--- template of the project goes in one undo step (a save moves its file
+--- to `unused/`). paw does not delete a template of paw or of
 --- an extension, or one of an absent kind.
 ---@param e any
 function paw.templates.delete(e) end

@@ -121,7 +121,7 @@ mouse.
 ![Clips copied, trimmed and zoomed with the mouse](docs/images/gui-arrange.gif)
 
 <details>
-<summary>More: operators and substitutions, lists as text, find, files, large projects, record, help, configuration</summary>
+<summary>More: operators and substitutions, lists as text, find, files, large projects, record, templates, help, configuration</summary>
 
 ![The demo song plays. 3>ic moves the melody, . moves it again and u undoes it. :%s/e5/g5/g changes it, with a preview while it is typed, and u undoes it](docs/images/tui-arrange.gif)
 
@@ -134,6 +134,8 @@ mouse.
 ![The song has two groups. The views narrow to the rhythm section, and the other parts play from files. Then the view narrows to a region, and the other group is frozen into a file and then thawed](docs/images/tui-narrow.gif)
 
 ![Loop recording into takes (a script plays the notes), and a comp of one take](docs/images/tui-takes.gif)
+
+![The keys part is saved as a template with its devices and levels. Then a copy of it is made below the last part from a list where typing some of its name is enough, and the device panel shows the devices that came with it](docs/images/tui-templates.gif)
 
 ![The keys of a view, the leader's list, K on a clip, and :help](docs/images/tui-help.gif)
 
