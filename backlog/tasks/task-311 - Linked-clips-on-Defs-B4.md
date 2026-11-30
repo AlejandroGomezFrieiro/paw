@@ -4,7 +4,7 @@ title: Linked clips on Defs (B4)
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T09:45:00Z'
+updated_date: '2026-11-30T10:51:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -52,4 +52,6 @@ This ticket has a title and a description only. The product owner adds the accep
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a builder takes it on branch task-311-linked-clips-on-defs (AC 5 met: TASK-420 and TASK-75.2 are Done).
+
+2026-11-30: the first builder stopped by accident after two commits; a new builder finishes it on the same branch.
 <!-- SECTION:NOTES:END -->

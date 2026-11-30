@@ -15,6 +15,7 @@ local kernel = require("paw.events.kernel")
 local derived = require("paw.derived")
 local axis = require("paw.axis")
 local part_draw = require("paw.views.arrange_part")
+local take_lanes = require("paw.views.arrange_takes")
 local heads = require("paw.heads")
 local head_pieces = require("paw.heads.pieces")
 require("paw.heads.default")
@@ -94,14 +95,8 @@ local record Geometry is contracts.ArrangeGeometry
   ruler: RulerModule.Composition
 end
 
---- A take lane dragged across with the pointer: from column `x0` to `x1`
---- of the view.
-local record Comp
-  id: integer
-  take: integer
-  x0: number
-  x1: number
-end
+--- A take lane dragged across with the pointer (paw/views/arrange_takes.tl).
+local type Comp = take_lanes.Dragged
 
 --- The take being made on the armed parts: from `start` to the
 --- playhead `at`, no further than `to` when it is punched in.
@@ -115,7 +110,7 @@ end
 local type GridLine = DrawModule.GridLine
 
 --- The stretch `{ from, to }` of columns that a thing takes.
-local type Span = {integer, integer}
+local type Span = take_lanes.Span
 
 local type Layer = function(view: contracts.ArrangeView, layer: contracts.ArrangeLayer)
 
@@ -180,7 +175,6 @@ local record Arrange is contracts.ArrangeView
     self: Arrange, column: Buf, L: Layout, cursor_part: integer, cursor_lane: integer, cursor_take: integer
   )
   draw_tempo_row: function(self: Arrange, headers: Buf, timeline: Buf, y: integer, lines: {GridLine})
-  draw_take_row: function(self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine}): {Span}, {Span}
   current_axis: function(self: Arrange): Axis
 end
 
@@ -848,6 +842,20 @@ local function shown_pieces(
   return shown, spans
 end
 
+--- What the take lanes cut their clips with: the pieces that the part's
+--- row shows, with the columns each takes, in `width` columns.
+local function take_pieces(ax: Axis, width: integer): function(clips: {types.Clip}): {take_lanes.Piece}
+  return function(clips: {types.Clip}): {take_lanes.Piece}
+    local scope_from, scope_to = paw.scope.span()
+    local shown, spans = shown_pieces(ax, clips, width, #ax.spans > 0, scope_from, scope_to, nil)
+    local out: {take_lanes.Piece} = {}
+    for i, s in ipairs(shown) do
+      out[i] = {clip = s.clip, k = s.k, v = s.v, from = s.from, to = s.to, x0 = spans[i][1], x1 = spans[i][2]}
+    end
+    return out
+  end
+end
+
 --- The key a part's row is kept by, or nil when it may not be kept: a
 --- row with an audio clip, the cursor's clip, or clips that share a
 --- column (the layers are painted after the row is kept, each in its
@@ -1325,91 +1333,6 @@ function view:describe(): contracts.Description
     end
   end
   return #lines > 0 and lines or nil
-end
-
---- One take lane: take `row.take` of every clip of the part that has that
---- many, over the clip's own stretch of time, lit where it is the one that
---- plays and faint where it is not: its name on the first row, and its
---- waveform or its notes on the rows under it. To look at: comping here
---- is `:take 2` over a selection, or a drag across the lane, with the
---- mouse in the terminal or the window. Returns the columns its names take,
---- for the playhead to keep their letters, and the columns its clips take,
---- for the playhead to keep what their bodies show.
-function view:draw_take_row(headers: Buf, timeline: Buf, row: Row, lines: {GridLine}): {Span}, {Span}
-  local y, k, h = row.y, row.take, row.h
-  local ax = self.axis
-  local hw, tw = headers.width, timeline.width
-  local part = api.part_get(row.id)
-  local hue = draw.part_hue(part, row.index)
-  local colour = draw.part_colour(part, row.index)
-  local names, covered: {Span}, {Span} = {}, {}
-  headers:fill(0, y, hw, h, " ", "PartHeader")
-  for line = y, y + h - 1 do
-    headers:text(0, line, "▏", hue.fg)
-  end
-  headers:text(2, y, util.fit("↳ take " .. k, math.max(1, hw - 3)), "PartInfo")
-  local ground: roles.BeatsProps = {
-    from = ax.left,
-    per = ax.zoom,
-    style = "TakeLane",
-    tone = "take",
-    lines = grid_marks(lines),
-    beats = shows_beats(ax) or nil,
-  }
-  self.plane:mark("beats", ax.left, y, ax:beats(tw), h, ground)
-  -- The clips that have this take, in pieces cut at the time folds and
-  -- the scope's edges, as the part's row draws them.
-  local clips: {types.Clip} = {}
-  for _, clip in ipairs(api.clip_list(row.id, ax.scroll - ax:beats(1), ax:beat_of(tw) + ax:beats(1))) do
-    local takes = paw.takes.of(clip)
-    if takes and takes.list[k] then
-      clips[#clips + 1] = clip
-    end
-  end
-  local scope_from, scope_to = paw.scope.span()
-  local shown, spans = shown_pieces(ax, clips, tw, #ax.spans > 0, scope_from, scope_to, nil)
-  for i, s in ipairs(shown) do
-    local clip = s.clip
-    local takes = paw.takes.of(clip)
-    local entry = takes.list[k]
-    local x0, x1 = spans[i][1], spans[i][2]
-    local on = takes.active == k
-    local label = (on and (draw.g.play .. " ") or "") .. (entry.name or ("take " .. k))
-    local cut_in, cut_out = part_draw.cuts(clip, s.from, s.to)
-    -- A clip of its own, with the take's notes or waveform in its body.
-    local row_of = paw.frontend.take_rows(clip)
-    local props: roles.ClipProps = {
-      key = "take:" .. clip.id .. ":" .. k .. (s.k > 1 and (":" .. s.k) or ""),
-      id = clip.id,
-      take = k,
-      active = on or nil,
-      name = entry.name,
-      label = label,
-      color = colour,
-      midi = clip.kind ~= "audio",
-      length = clip.length,
-      per = ax.zoom,
-      phase = ax:phase_at(s.v),
-      cut_in = cut_in,
-      cut_out = cut_out,
-      content = row_of and row_of[k] and row_of[k].key,
-      title_style = on and hue.title or "TakeLaneName",
-      body_style = on and hue.body or "TakeLane",
-    }
-    part_draw.take_body(props, clip, k, props.content, colour, on, ax)
-    self.plane:mark("clip", s.v, y, clip.length, h, props)
-    local at = x1 - x0 > 2 and 1 or 0
-    names[#names + 1] = {x0 + at, math.min(x1, x0 + at + api.str_width(label))}
-    covered[#covered + 1] = {x0, x1}
-  end
-  -- The stretch being dragged over.
-  local comp = self.comp
-  if comp and comp.id == row.id and comp.take == k then
-    local x0 = math.floor(math.min(comp.x0, comp.x1)) - hw
-    local x1 = math.floor(math.max(comp.x0, comp.x1)) - hw
-    timeline:fill(math.max(0, x0), y, math.max(0, x1 - math.max(0, x0) + 1), h, nil, "Visual")
-  end
-  return names, covered
 end
 
 -- The fewest columns for the descriptions beside the keys of the welcome
@@ -1968,7 +1891,24 @@ local function draw_rows(self: Arrange, F: Frame)
       self:draw_lane_row(F.headers, F.lanes, row, F.lines)
     end
     if row.kind == "take" then
-      F.names_of[row], F.covered[row] = self:draw_take_row(F.headers, F.lanes, row, F.lines)
+      F.names_of[row], F.covered[row] = take_lanes.draw(
+        {
+          headers = F.headers,
+          timeline = F.lanes,
+          plane = self.plane,
+          axis = self.axis,
+          id = row.id,
+          index = row.index,
+          take = row.take,
+          y = row.y,
+          h = row.h,
+          lines = grid_marks(F.lines),
+          beats = shows_beats(self.axis),
+          pieces = take_pieces(self.axis, F.lanes.width),
+          dragged = self.comp,
+          cursor_beat = row.id == F.cursor_part and paw.cursor.beat or nil,
+        }
+      )
       if row.id == F.cursor_part and row.take == F.cursor_take then
         take_row_cursor(self, F, row)
       end
