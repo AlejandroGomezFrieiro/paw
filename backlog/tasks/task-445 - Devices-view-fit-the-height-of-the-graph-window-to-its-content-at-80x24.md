@@ -4,7 +4,7 @@ title: 'Devices view: fit the height of the graph window to its content at 80x24
 status: In Progress
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-30T21:01:00Z'
+updated_date: '2026-11-30T21:28:00Z'
 labels:
   - agent:builder
   - ux
@@ -47,4 +47,6 @@ At 80x24 the graph window is taller than its content and hides rows of the chain
 2026-11-30: done; a view can give fit_rows(width) and a vertical stack gives it no more rows. Decided: the inspector keeps min 8 rows. Merges with the full suite (layout rule for all views).
 
 2026-11-30: merge stopped: the full suite fails device_graph_keys (zf/zW) and mix_graph (two mixer screens). Sent back.
+
+2026-11-30: fixed: the rule was right; goldens re-blessed (mixer gains rows); a fold test added. Merge queue.
 <!-- SECTION:NOTES:END -->
