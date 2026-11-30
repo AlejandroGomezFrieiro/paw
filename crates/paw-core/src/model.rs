@@ -1105,6 +1105,12 @@ pub(crate) fn repeats(from: f64, period: f64, length: f64) -> impl Iterator<Item
 /// 120 000 clockstamps, and its ticks are far from an overflow.
 pub(crate) const MAX_BEATS: f64 = 1e6;
 
+/// The id of the master part of the song. The kernel finds the master by
+/// `Project::master` and by the role of its head, but the runtime and some
+/// extensions still name it by this id, so a file that gives the song
+/// master another id is refused.
+pub(crate) const SONG_MASTER_ID: Id = 0;
+
 /// Whether `beat` is a time that a clip holds: a number within
 /// [`MAX_BEATS`] of the clip's start, either way. NaN is in no range.
 fn in_clip_range(beat: f64) -> bool {
@@ -1927,6 +1933,9 @@ impl Project {
     /// The master is the master, and no two things have one id.
     fn check_master_and_ids(&self) -> anyhow::Result<()> {
         use anyhow::bail;
+        if self.master.id != SONG_MASTER_ID {
+            bail!("the master part must have id {SONG_MASTER_ID}, not {}", self.master.id);
+        }
         if graph::Routes::of(self).output_wire(self.master.id).is_some() || self.master.send_nodes().next().is_some() {
             bail!("the master part must have no output or sends");
         }

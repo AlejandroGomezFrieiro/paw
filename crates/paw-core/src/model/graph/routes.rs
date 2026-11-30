@@ -246,16 +246,26 @@ impl Project {
 
     /// Give the head of each root part the master, and a strip to a part
     /// with a master that is no longer a root part: after a file is read,
-    /// or after an edit that makes or moves a nest.
-    pub(crate) fn mark_roots(&mut self) {
+    /// or after an edit that makes or moves a nest. The master of the song
+    /// and of each subproject is always a master. Gives a line for each
+    /// root part whose head was a bus or a VCA, for the problems of the
+    /// reading: that role is left out.
+    pub(crate) fn mark_roots(&mut self) -> Vec<String> {
         let roots: BTreeSet<Id> = std::iter::once(self.master.id).chain(self.nests.values().map(|nest| nest.master)).collect();
         let parts = self.parts.iter_mut().chain(std::iter::once(&mut self.master));
+        let mut problems = Vec::new();
         for part in parts {
             let root = roots.contains(&part.id());
-            if (part.role() == Some(Role::Master)) != root && part.graph.head.is_some() {
+            let role = part.role();
+            if (role == Some(Role::Master)) != root && part.graph.head.is_some() {
+                if root && let Some(was @ (Role::Bus | Role::Vca)) = role {
+                    let was = if was == Role::Bus { "bus" } else { "VCA" };
+                    problems.push(format!("{} is a master, and a master is not a {was}: it is a master now", part.name));
+                }
                 Arc::make_mut(part).make_root(root);
             }
         }
+        problems
     }
 
     /// The part that the head of part `id` feeds when no wire leaves it.
@@ -304,8 +314,9 @@ impl Project {
 
     /// Whether a route can differ from `before`: a part or the master of a
     /// nest came or went, or a part graph (with its role), a parent or a
-    /// nest of a part changed. A note edit or a fader move changes none of
-    /// them.
+    /// nest of a part changed. A note edit changes none of them. A fader
+    /// move changes the graph of its part, so the parts are then compared
+    /// in full.
     fn can_reroute_since(&self, before: &Project) -> bool {
         let same_part = |now: &Arc<Part>, was: &Arc<Part>| {
             Arc::ptr_eq(now, was)
@@ -435,7 +446,7 @@ impl Project {
     /// are left out, and such an output is the default output. Each root
     /// part gets the master first ([`Project::mark_roots`]).
     pub(crate) fn settle_routes(&mut self) -> Vec<String> {
-        self.mark_roots();
+        let marked = self.mark_roots();
         let mut moving: Vec<(Id, Wire)> = Vec::new();
         let parts = self.parts.iter_mut().chain(std::iter::once(&mut self.master));
         for part in parts {
@@ -449,7 +460,7 @@ impl Project {
             graph.wires = keep;
             moving.extend(away.into_iter().map(|w| (from, w)));
         }
-        let mut problems = Vec::new();
+        let mut problems = marked;
         for (from, wire) in moving {
             let (End::Node(source), End::Node(to)) = (&wire.from.end, &wire.to.end) else { continue };
             let is_output = !is_made(*source);

@@ -110,7 +110,7 @@ impl Part {
     /// The master part of a new song: the root part, named "Master", with
     /// the first id.
     pub(crate) fn root_master() -> Part {
-        let mut master = Part { name: "Master".into(), ..Part::new(0) };
+        let mut master = Part { name: "Master".into(), ..Part::new(crate::model::SONG_MASTER_ID) };
         master.make_root(true);
         master
     }

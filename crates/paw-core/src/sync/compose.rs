@@ -200,7 +200,7 @@ struct Fader {
 }
 
 impl Read {
-    fn of(part: &Part, graph: &PartGraph) -> Self {
+    fn of(part: &Part, graph: &PartGraph, song_master: bool) -> Self {
         let mut shape = Shape {
             parent: part.parent,
             nest: part.nest,
@@ -218,7 +218,7 @@ impl Read {
                 Body::Strip(strip) | Body::Bus(strip) | Body::Master(strip) => {
                     faders.push((node.id, fader(strip.gain_db, strip.pan, strip.solo)));
                     shape.devices.extend(strip.inserts.devices.iter().map(|d| (NodeId::new(d.id), node.id)));
-                    shape.wires.extend(device_wires(part.id(), &strip.inserts, matches!(node.body, Body::Master(_))));
+                    shape.wires.extend(device_wires(part.id(), &strip.inserts, song_master));
                 }
                 Body::Vca(vca) => faders.push((node.id, fader(vca.gain_db, 0.0, vca.solo))),
                 Body::Send(send) => {
@@ -238,9 +238,9 @@ impl Read {
 /// The wires that the devices of `inserts`, in part `part`, give by their
 /// fields: the side-chain of each device from the head of its source, and
 /// each further output pair into the head of its target. A device that a
-/// tap of the chain feeds hears the tap, and a master plays no further
-/// output. A side-chain or an output to the part itself gives no wire.
-fn device_wires(part: Id, inserts: &Inserts, master: bool) -> Vec<Wire> {
+/// tap of the chain feeds hears the tap, and the song master plays no
+/// further output. The master of a subproject plays them as any part. A side-chain or an output to the part itself gives no wire.
+fn device_wires(part: Id, inserts: &Inserts, song_master: bool) -> Vec<Wire> {
     let tapped = |device: &DeviceInst| inserts.chain.as_ref().is_some_and(|c| c.tap_of(device.id.into()).is_some());
     let end = |id: u64, port| PortRef { end: End::Node(NodeId::new(id)), port };
     let live = |from, to| Wire { from, to, arrow: Arrow::Live };
@@ -249,7 +249,7 @@ fn device_wires(part: Id, inserts: &Inserts, master: bool) -> Vec<Wire> {
         if let Some(source) = device.sidechain.filter(|s| *s != part && !tapped(device)) {
             wires.push(live(end(source, device.sidechain_pre.then_some(Port::Pre)), end(device.id, Some(Port::Key))));
         }
-        if master {
+        if song_master {
             continue;
         }
         for (&pair, &target) in device.outputs.iter().filter(|(pair, target)| **pair >= 2 && **target != part) {
@@ -375,7 +375,7 @@ pub(crate) fn compose(project: &Project, was: Option<&ProjectGraph>) -> ProjectG
             _ => {
                 stats.parts += 1;
                 changed.push(part.id());
-                let read = Read::of(part, graph);
+                let read = Read::of(part, graph, part.id() == project.master.id());
                 let before = old.map(|o| &*o.read);
                 shape_changed |= before.is_none_or(|b| b.shape != read.shape);
                 sends_changed |= before.is_none_or(|b| b.sends != read.sends);
@@ -478,6 +478,11 @@ impl Index {
 
     fn role(&self, node: NodeId) -> Option<Role> {
         self.roles.get(&node).map(|(_, role)| *role)
+    }
+
+    /// The part that owns node `node`, when it has a slot or is a VCA.
+    fn owner(&self, node: NodeId) -> Option<Id> {
+        self.roles.get(&node).map(|(part, _)| *part)
     }
 
     fn has_slot(&self, node: NodeId) -> bool {
@@ -586,7 +591,7 @@ impl<'g> Resolver<'g> {
                         outputs.entry(from).or_insert(to);
                     }
                     (None | Some(Port::Pre), Some(Port::Key))
-                        if self.index.has_slot(from) && self.index.role(from) != Some(Role::Master) =>
+                        if self.index.has_slot(from) && self.index.owner(from) != Some(self.master) =>
                     {
                         if let Some(&(strip, place)) = self.index.devices.get(&to) {
                             let pre = wire.from.port.is_some();

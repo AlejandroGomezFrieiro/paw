@@ -100,7 +100,7 @@ fn a_wire_that_a_lane_keeps_plays_nothing() {
     let mut pad = (*piece.graph).clone();
     let head = |id: Id| PortRef { end: End::Node(graph.head_of(id).unwrap()), port: None };
     pad.wires.push(Wire { from: head(1), to: head(2), arrow: Arrow::Store });
-    piece.read = Arc::new(Read::of(&piece.part, &pad));
+    piece.read = Arc::new(Read::of(&piece.part, &pad, false));
     let mut pieces = graph.pieces.clone();
     pieces.insert(2, piece);
     let index = Index::of(&pieces, &graph.screen);
@@ -130,6 +130,35 @@ fn a_side_chain_and_a_further_output_are_edges_of_the_strips_of_their_devices() 
     assert!(!keyed(30) && !keyed(31), "a key from the master or from the part itself is no edge: {edges:?}");
     assert!(edges.contains(&Edge::Key { from: head(2), device: NodeId::new(10), to: head(1), pre: false }), "{edges:?}");
     assert!(edges.contains(&Edge::Out { from: head(2), device: NodeId::new(20), pair: 2, to: head(3) }), "{edges:?}");
+}
+
+#[test]
+fn the_master_of_a_subproject_keys_a_device_of_the_song_and_plays_a_further_output() {
+    let device = |id: Id, change: &dyn Fn(&mut DeviceInst)| {
+        let mut d: DeviceInst =
+            serde_json::from_value(json!({ "id": id, "kind": "compressor", "bypass": false, "params": {} })).unwrap();
+        change(&mut d);
+        Arc::new(d)
+    };
+    let mut p = project(vec![
+        part(1, "Bass").with_devices(vec![device(30, &|d| d.sidechain = Some(11))]),
+        part(2, "Drums"),
+        part(3, "Reverb"),
+    ]);
+    add_nest(&mut p, 10, "Drums", Vec::new());
+    let drums = p.parts.iter().position(|t| t.id() == 2).unwrap();
+    Arc::make_mut(&mut p.parts[drums]).clips.push(nest_clip(5, 10, 0.0, json!("master")));
+    let nest_master = p.parts.iter().position(|t| t.id() == 11).unwrap();
+    let master = (*p.parts[nest_master]).clone().with_devices(vec![device(40, &|d| { d.outputs.insert(3, 3); })]);
+    p.parts[nest_master] = Arc::new(master);
+    p.mark_roots();
+    assert_eq!(p.part(11).and_then(|t| t.role()), Some(Role::Master), "the master of the subproject has a master head");
+    let graph = compose(&p, None);
+    let head = |id: Id| graph.head_of(id).unwrap();
+    let edges = graph.edges();
+    assert!(edges.contains(&Edge::Key { from: head(11), device: NodeId::new(30), to: head(1), pre: false }), "{edges:?}");
+    assert!(edges.contains(&Edge::Out { from: head(11), device: NodeId::new(40), pair: 3, to: head(3) }), "{edges:?}");
+    insta::assert_snapshot!(graph_text(&graph));
 }
 
 /// The composed graph as text, one line for each node of the order, edge

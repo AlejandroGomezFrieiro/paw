@@ -226,3 +226,18 @@ fn a_further_output_of_a_device_into_a_vca_is_left_out_with_a_line() {
     assert_eq!(outputs.into_iter().collect::<Vec<_>>(), [(3, 3)], "the output into a strip stays");
     assert!(p.validate_mix(&[]).is_ok());
 }
+
+#[test]
+fn the_master_of_a_subproject_that_a_file_gives_a_bus_is_a_master_with_a_line() {
+    let mut p = project(vec![part(1, "Bass")]);
+    crate::model::nest::tests::add_nest(&mut p, 10, "Drums", Vec::new());
+    let at = p.parts.iter().position(|t| t.id() == 11).unwrap();
+    p.parts[at] = Arc::new({
+        let mut t = (*p.parts[at]).clone();
+        t.make_root(false);
+        t.with_role(Role::Bus)
+    });
+    let problems = p.settle_routes();
+    assert_eq!(problems, ["Master is a master, and a master is not a bus: it is a master now"]);
+    assert_eq!(p.part(11).and_then(|t| t.role()), Some(Role::Master));
+}
