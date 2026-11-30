@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T09:37:00Z'
-updated_date: '2026-11-30T09:40:00Z'
+updated_date: '2026-11-30T10:51:00Z'
 labels:
   - agent:builder
   - render
@@ -51,4 +51,6 @@ First step of TASK-316 (RD). Design: architecture/decisions/0025 (render with pr
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a builder takes it on branch task-316.1-rd1-provenance.
+
+2026-11-30 report: provenance on ClipTake, freshness computed, paw.producers with kernel-tier jobs on a step budget, the kernel lock in edit_then; ADR 0082 proposed. The agent stopped (by accident) before its full suite ended: the suite runs at the merge. Opus review runs.
 <!-- SECTION:NOTES:END -->
