@@ -21,16 +21,28 @@ paw has two methods, both written for paw in Rust
   around the onset takes up that part of the stretch. The attack then
   lands on its sample, complete, with no echo before it.
 
-  A window of 46 ms can't keep apart two tones closer than about 70 Hz,
+  A window of 46 ms can't keep apart two tones closer than about 130 Hz,
   and in a chord below middle C most tones are closer than that. So under
   about 500 Hz, `tonal` uses a second window of about 170 ms, which keeps
-  apart tones 40 Hz apart, and above 500 Hz it keeps the short window. A
-  minor triad at 220 Hz then keeps each of its tones when you stretch it.
-  The long window follows fast changes less well, so a vibrato under
-  500 Hz can come out up to a third deeper or a quarter shallower than it
-  was. The long window would also hear an attack before its time, so for
-  about a quarter of a second around each onset `tonal` uses only the
-  short window, and the attack still lands on its sample.
+  apart tones about 32 Hz apart, and above 500 Hz it keeps the short
+  window. A minor triad at 220 Hz then keeps each of its tones when you
+  stretch it. The long window follows fast changes less well, so a
+  vibrato under 500 Hz can come out up to a third deeper or a quarter
+  shallower than it was. The long window would also hear an attack before
+  its time, so for about a quarter of a second around each onset `tonal`
+  uses only the short window, and the attack still lands on its sample.
+
+  Before it stretches a file, `tonal` looks for held tones that are closer
+  than its windows keep apart. If it finds tones above 500 Hz that are
+  closer than about 130 Hz, it uses the long window up to about 1 kHz,
+  or up to about 2 kHz when the tones are higher. If it finds tones below
+  that limit that are closer than about 32 Hz, it doubles the long window
+  to about 340 ms, which keeps apart tones 16 Hz apart. A file with no such tones
+  stretches as it did before. `tonal` doesn't count two tones less than a
+  semitone apart, because a vibrato makes such peaks from one tone, and a
+  longer window would blur the vibrato. The harmonics of one note don't
+  change the windows either, even when they're close, as in a bass note:
+  they move together through the stretch as one note.
 - `percussive` overlaps pieces of the file at their own speed (WSOLA). It
   puts each piece where it best continues the last piece, and it plays each
   onset one time, complete, at its position. It is good for drums and

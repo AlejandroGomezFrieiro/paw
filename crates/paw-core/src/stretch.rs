@@ -74,18 +74,47 @@
 //!   apart at half the length, and it blurs a vibrato at all heights.
 //! - A long frame of 4096. The tones of the triad are then 3.5 bins apart,
 //!   and leak -22 dB between them.
-//! - A length chosen by the sound, region by region (Liuni, Röbel and
-//!   others 2013, "Automatic adaptation of the time-frequency resolution
-//!   for sound analysis and re-synthesis"), or a constant-Q transform
-//!   (Schörkhuber, Klapuri and Sontacchi 2013, "Audio pitch shifting using
-//!   the constant-Q transform"): much more code, for what two lengths do on
-//!   these sounds.
+//! - A length chosen region by region (Liuni, Röbel and others 2013,
+//!   "Automatic adaptation of the time-frequency resolution for sound
+//!   analysis and re-synthesis"), or a constant-Q transform (Schörkhuber,
+//!   Klapuri and Sontacchi 2013, "Audio pitch shifting using the constant-Q
+//!   transform"): much more code, for what two lengths chosen once for the
+//!   whole sound do on these sounds.
+//!
+//! The two lengths and the crossover are chosen once for each sound, from
+//! the tones that it holds ([`Layout`]). An analysis finds the held tones
+//! of the sound and the closest two of them. Two tones need about 5.5 bins
+//! between them. By default, the long frame is 8192 with the crossover at
+//! 400 to 600 Hz, so it keeps apart tones 32 Hz apart, and the short frame
+//! tones 128 Hz apart. Closer tones over the crossover move it up, by
+//! octaves, to at most 1.6 to 2.4 kHz. Closer tones under it make the long
+//! frame 16384, which keeps apart tones 16 Hz apart. A sound with no such
+//! tones keeps the default, sample for sample.
+//!
+//! The analysis reads frames of 16384, and a frame that long also shows a
+//! vibrato as tones: the swing of each harmonic has a peak at each end,
+//! close to the ends of the swing of the next harmonic. A longer frame or
+//! a higher crossover would blur that vibrato. So two tones count only
+//! when all of these are true:
+//!
+//! - They are at least a semitone apart. Of peaks closer than that, only
+//!   the loudest counts.
+//! - The shortest frame that parts them shows both at once. The ends of the
+//!   swings of two harmonics never sound at once, because the harmonics
+//!   swing together.
+//! - Two frames of the analysis in a row show them so.
+//!
+//! Two harmonics in a row of one note do not count either (see
+//! [`one_series`]): the harmonics of a bass note are closer than the short
+//! frame keeps apart, but a higher crossover would only blur its slides
+//! and its vibrato.
 //!
 //! The cost of the long frame: it does about four times the work of the
-//! short one, and it follows a fast change less well, so a vibrato of 5 Hz
-//! under the crossover comes out up to a third deeper or a quarter
-//! shallower. Tones closer than about 40 Hz under the crossover, or about
-//! 150 Hz over it, still blur.
+//! short one at 8192 and eight times at 16384, and it follows a fast change
+//! less well, so a vibrato of 5 Hz under the crossover comes out up to a
+//! third deeper or a quarter shallower. Tones closer than about 16 Hz under
+//! the crossover, or about 128 Hz over 2 kHz, still blur, and so do tones
+//! less than a semitone apart.
 //!
 //! The long frame reaches 85 ms either side, past the hold of an onset,
 //! which is half a short frame. A long frame centred before the hold is
@@ -97,7 +126,8 @@
 //! follow those of the short frame meanwhile, so the two frames add up in
 //! phase, and the low band is divided by the sum of its windows, which do
 //! not add up to 1 while the share moves (see [`Bands`]). Close tones blur
-//! for about a quarter of a second either side of each onset.
+//! for about a quarter of a second either side of each onset, and for
+//! about half a second with a long frame of 16384.
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
@@ -696,15 +726,16 @@ fn vocoder(
     out: &mut Out,
     cancel: &AtomicBool,
 ) -> Result<()> {
+    let mono = mid(input);
     let short = frame_size(rate, SHORT_FRAME);
-    let long = frame_size(rate, LONG_FRAME);
+    let layout = Layout::of(&mono, rate, cancel)?;
+    let long = layout.long;
     let hop = short / 8;
     let mut planner = RealFftPlanner::<f32>::new();
     let mut resolutions = [
-        Resolution::new(&mut planner, short, hop, rate, formants),
-        Resolution::new(&mut planner, long, hop, rate, formants),
+        Resolution::new(&mut planner, short, hop, rate, layout.crossover, formants),
+        Resolution::new(&mut planner, long, hop, rate, layout.crossover, formants),
     ];
-    let mono = mid(input);
     let onsets = onsets(&mono, rate);
     let mut next_onset = 0;
     let holds = Holds::new(map, &onsets, (short / 2 + 1) as f64, length as f64);
@@ -768,17 +799,337 @@ const SHORT_FRAME: f64 = 0.046;
 /// 8192 frames at 44.1 and 48 kHz.
 const LONG_FRAME: f64 = 0.17;
 
-/// Where the long frame of the vocoder gives way to the short one, in Hz:
-/// below the first only the long frame sounds, above the second only the
-/// short one. The long frame reaches up to where the tones of a chord in a
-/// low or middle register are closer than the short frame can tell apart.
+/// The longest that the long frame of the vocoder gets for a sound with
+/// close tones, in seconds: about 340 ms, 16384 frames at 44.1 and 48 kHz.
+const LONGEST_FRAME: f64 = 0.34;
+
+/// How many bins of a frame apart two tones must be for the vocoder to keep
+/// them apart. Closer tones come out with more than -40 dB of their power
+/// between them at half or twice the length: measured on two sines, near
+/// 200 Hz in the long frame and near 1 kHz in the short one.
+const CLOSE_BINS: f64 = 5.5;
+
+/// Tones closer than this many bins of the longest frame stay as they are:
+/// no frame of the vocoder keeps them apart, and the analysis, which reads
+/// frames of that length, does not find them reliably.
+const UNRESOLVED_BINS: f64 = 4.0;
+
+/// How far apart two peaks must be to count as two tones, as a ratio of
+/// their frequencies: a little under a semitone. A vibrato spreads one tone
+/// into peaks closer than that, and so does a note with two tones a little
+/// out of tune, which the vocoder turns as one tone. Of such peaks only the
+/// loudest counts (see [`tone_peaks`]).
+const SEPARATE_TONES: f64 = 1.055;
+
+/// How far [`CROSSOVER`] moves up for close tones over it, as factors: at
+/// most to 1.6 to 2.4 kHz. Higher, the long frame would blur the fast
+/// changes of most of what is heard.
+const CROSSOVER_STEPS: [f64; 3] = [1.0, 2.0, 4.0];
+
+/// The long frame of the vocoder and the crossover, chosen for one sound.
+/// The default is [`LONG_FRAME`] and [`CROSSOVER`]. A sound with close tones
+/// that the default blurs gets a higher crossover, a longer long frame, or
+/// both (see [`Layout::for_pairs`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Layout {
+    /// The length of the long frame, in frames.
+    long: usize,
+    /// Where the long frame gives way to the short one, in Hz.
+    crossover: (f64, f64),
+}
+
+impl Layout {
+    /// The layout for `mono` at `rate`, from its neighboring tones (see
+    /// [`neighboring_tones`]).
+    ///
+    /// # Errors
+    ///
+    /// The transform of the analysis fails, or `cancel` is set.
+    fn of(mono: &[f32], rate: u32, cancel: &AtomicBool) -> Result<Self> {
+        Ok(Self::for_pairs(&neighboring_tones(mono, rate, cancel)?, rate))
+    }
+
+    /// The layout that keeps apart each pair of tones in `pairs` (lower and
+    /// upper, in Hz) that some layout keeps apart:
+    ///
+    /// 1. The crossover moves up by [`CROSSOVER_STEPS`] until the long frame
+    ///    takes each pair that the short frame cannot keep apart.
+    /// 2. The long frame doubles, up to [`LONGEST_FRAME`], until it keeps
+    ///    apart each pair that it takes.
+    ///
+    /// The long frame takes a pair when the upper tone is under the middle
+    /// of the crossover. A pair over the middle of the highest crossover, or
+    /// closer than [`UNRESOLVED_BINS`], changes nothing. With no pair to
+    /// keep apart, the layout is the default.
+    fn for_pairs(pairs: &[(f64, f64)], rate: u32) -> Self {
+        let hz = f64::from(rate);
+        let short = frame_size(rate, SHORT_FRAME);
+        let longest = frame_size(rate, LONGEST_FRAME);
+        let apart = |n: usize, (lower, upper): (f64, f64)| upper - lower >= CLOSE_BINS * hz / n as f64;
+        let resolved: Vec<(f64, f64)> = pairs
+            .iter()
+            .copied()
+            .filter(|(lower, upper)| upper - lower >= UNRESOLVED_BINS * hz / longest as f64)
+            .collect();
+        let middle = (CROSSOVER.0 + CROSSOVER.1) / 2.0;
+        let taken = |step: f64, upper: f64| upper <= middle * step;
+        let highest = CROSSOVER_STEPS[CROSSOVER_STEPS.len() - 1];
+        let step = CROSSOVER_STEPS
+            .into_iter()
+            .find(|&step| {
+                resolved
+                    .iter()
+                    .filter(|&&pair| !apart(short, pair) && taken(highest, pair.1))
+                    .all(|&(_, upper)| taken(step, upper))
+            })
+            .unwrap_or(highest);
+        let mut long = frame_size(rate, LONG_FRAME);
+        while long < longest
+            && resolved
+                .iter()
+                .any(|&pair| taken(step, pair.1) && !apart(long, pair))
+        {
+            long *= 2;
+        }
+        Self {
+            long,
+            crossover: (CROSSOVER.0 * step, CROSSOVER.1 * step),
+        }
+    }
+}
+
+/// Each two neighboring tones of `mono` at `rate`, as (lower, upper) in
+/// Hz, in frames of [`LONGEST_FRAME`], half a frame apart. A tone is a peak
+/// of the frame (see [`tone_peaks`]) that the frame before has too, within
+/// one bin, so that a held tone counts and noise and attacks do not. Two
+/// tones count when they are not two harmonics of one note (see
+/// [`one_series`]), and when they sound at once (see [`Glance`]) in this
+/// frame and in the frame before.
+///
+/// # Errors
+///
+/// A transform fails, or `cancel` is set.
+fn neighboring_tones(mono: &[f32], rate: u32, cancel: &AtomicBool) -> Result<Vec<(f64, f64)>> {
+    let n = frame_size(rate, LONGEST_FRAME);
+    let bin = f64::from(rate) / n as f64;
+    let mut planner = RealFftPlanner::<f32>::new();
+    let mut frame = Glance::new(&mut planner, n);
+    let mut glances: Vec<Glance> = std::iter::successors(Some(n / 2), |m| Some(m / 2))
+        .take_while(|&m| m >= 256)
+        .map(|m| Glance::new(&mut planner, m))
+        .collect();
+    let (mut peaks, mut last_peaks) = (Vec::new(), Vec::new());
+    let (mut at_once, mut last_at_once) = (Vec::new(), Vec::new());
+    let mut pairs = Vec::new();
+    let mut from = 0;
+    while from < mono.len() {
+        if cancel.load(Ordering::Relaxed) {
+            bail!("cancelled");
+        }
+        frame.read(mono, from as i64)?;
+        tone_peaks(&frame.power, &mut peaks);
+        let tones: Vec<f64> = peaks
+            .iter()
+            .filter(|p| last_peaks.iter().any(|q: &f64| (*p - q).abs() <= 1.0))
+            .map(|p| p * bin)
+            .collect();
+        let centre = (from + n / 2) as i64;
+        for pair in tones.windows(2) {
+            let (lower, upper) = (pair[0], pair[1]);
+            if one_series(&tones, lower, upper) {
+                continue;
+            }
+            let shortest = glances
+                .iter_mut()
+                .rfind(|g| upper - lower >= UNRESOLVED_BINS * f64::from(rate) / g.n as f64);
+            let seen = match shortest {
+                Some(glance) => glance.sound_at_once(mono, centre, rate, lower, upper)?,
+                None => true,
+            };
+            if seen {
+                at_once.push((lower, upper));
+            }
+        }
+        let near = |a: f64, b: f64| (a - b).abs() <= bin;
+        pairs.extend(
+            at_once
+                .iter()
+                .filter(|&&(l, u)| last_at_once.iter().any(|&(m, v)| near(l, m) && near(u, v))),
+        );
+        std::mem::swap(&mut peaks, &mut last_peaks);
+        std::mem::swap(&mut at_once, &mut last_at_once);
+        at_once.clear();
+        from += n / 2;
+    }
+    Ok(pairs)
+}
+
+/// How far from a harmonic of a series a tone can be and still count as
+/// that harmonic, as a share of the spacing of the series.
+const SERIES_TOLERANCE: f64 = 0.1;
+
+/// The highest harmonic of a series that must sound for the series to
+/// count as one note.
+const SERIES_LOW_HARMONIC: f64 = 4.0;
+
+/// Whether `lower` and `upper` Hz are two harmonics in a row of one note
+/// whose other harmonics sound in `tones`: `lower` is a multiple of the
+/// spacing of the two, and a tone other than these two is one of the
+/// first [`SERIES_LOW_HARMONIC`] harmonics of that spacing. The harmonics
+/// of a low note are closer than the short frame keeps apart, but they
+/// keep their phase relation through the stretch as one note, so they do
+/// not change the layout. Two notes a step apart are not one series:
+/// their spacing has no harmonic that sounds under them.
+fn one_series(tones: &[f64], lower: f64, upper: f64) -> bool {
+    let spacing = upper - lower;
+    let on_series = |f: f64| {
+        let harmonic = (f / spacing).round();
+        harmonic >= 1.0 && (f - harmonic * spacing).abs() <= SERIES_TOLERANCE * spacing
+    };
+    on_series(lower)
+        && tones.iter().any(|&f| {
+            f < lower && (f / spacing).round() <= SERIES_LOW_HARMONIC && on_series(f)
+        })
+}
+
+/// The power spectrum of one frame of `n` of a sound, read through a Hann
+/// window: the frames of the analysis, and the shorter frames that check
+/// whether two tones of a long frame sound at once (see "Close tones" in
+/// the module's description).
+struct Glance {
+    n: usize,
+    window: Vec<f32>,
+    fft: Arc<dyn realfft::RealToComplex<f32>>,
+    frame: Vec<f32>,
+    spectrum: Vec<Complex<f32>>,
+    power: Vec<f64>,
+    /// The input frame where the frame in `power` starts.
+    start: Option<i64>,
+}
+
+impl Glance {
+    fn new(planner: &mut RealFftPlanner<f32>, n: usize) -> Self {
+        let fft = planner.plan_fft_forward(n);
+        Self {
+            n,
+            window: hann(n),
+            frame: vec![0.0; n],
+            spectrum: fft.make_output_vec(),
+            power: vec![0.0; n / 2 + 1],
+            start: None,
+            fft,
+        }
+    }
+
+    /// Reads the frame of `mono` from input frame `start` into `power`.
+    fn read(&mut self, mono: &[f32], start: i64) -> Result<()> {
+        read(mono, start, &mut self.frame);
+        for (x, w) in self.frame.iter_mut().zip(&self.window) {
+            *x *= w;
+        }
+        self.fft
+            .process(&mut self.frame, &mut self.spectrum)
+            .map_err(|e| anyhow::anyhow!("finding the tones to stretch: {e}"))?;
+        for (p, c) in self.power.iter_mut().zip(&self.spectrum) {
+            *p = f64::from(c.norm_sqr());
+        }
+        self.start = Some(start);
+        Ok(())
+    }
+
+    /// Whether the frame centred at input frame `centre` has a peak within a
+    /// bin of `lower` Hz and one within a bin of `upper` Hz.
+    fn sound_at_once(&mut self, mono: &[f32], centre: i64, rate: u32, lower: f64, upper: f64) -> Result<bool> {
+        let start = centre - (self.n / 2) as i64;
+        if self.start != Some(start) {
+            self.read(mono, start)?;
+        }
+        let bins = self.n as f64 / f64::from(rate);
+        Ok(self.has_peak_near(lower * bins) && self.has_peak_near(upper * bins))
+    }
+
+    /// Whether the loudest bin within a bin of `at` is at least as loud as
+    /// the two bins on each side, as the peaks of [`tone_peaks`] are: a
+    /// sidelobe of a tone further away is not.
+    fn has_peak_near(&self, at: f64) -> bool {
+        let last = self.power.len() - 1;
+        let k = (at.round() as usize).clamp(1, last - 1);
+        let loudest = (k - 1..=k + 1)
+            .max_by(|a, b| self.power[*a].total_cmp(&self.power[*b]))
+            .unwrap_or(k);
+        let around = loudest.saturating_sub(2)..=(loudest + 2).min(last);
+        around.into_iter().all(|j| self.power[loudest] >= self.power[j])
+    }
+}
+
+/// How loud a tone must be, as a share of the power of the loudest bin of
+/// its frame: 40 dB under it.
+const TONE_FLOOR: f64 = 1e-4;
+
+/// How far a tone stands over the geometric mean of the power of the bins
+/// around it, as a ratio of power: 20 dB. The loudest bin of white noise in
+/// a frame of 8192 bins stands about 12 dB over that mean.
+const TONE_PROMINENCE: f64 = 100.0;
+
+/// The bins on each side of a peak that [`TONE_PROMINENCE`] is measured on.
+const TONE_SURROUND: usize = 32;
+
+/// Puts into `peaks` the peaks of `power` that stand out as tones, in order,
+/// as fractional bins: each at least as loud as the two bins on each side,
+/// over [`TONE_FLOOR`] and [`TONE_PROMINENCE`], with no louder peak less
+/// than [`SEPARATE_TONES`] from it. A peak's place between bins is the top
+/// of the parabola through the logarithms of it and its two neighbors.
+fn tone_peaks(power: &[f64], peaks: &mut Vec<f64>) {
+    peaks.clear();
+    let loudest = power.iter().copied().fold(0.0, f64::max);
+    if loudest <= 0.0 {
+        return;
+    }
+    let tiny = loudest * 1e-12;
+    let log: Vec<f64> = power.iter().map(|p| (p + tiny).ln()).collect();
+    let mut sums = Vec::with_capacity(log.len() + 1);
+    sums.push(0.0);
+    for l in &log {
+        sums.push(sums[sums.len() - 1] + l);
+    }
+    let floor = loudest * TONE_FLOOR;
+    let prominence = TONE_PROMINENCE.ln();
+    let mut candidates = Vec::new();
+    for k in 2..power.len().saturating_sub(2) {
+        let p = power[k];
+        if p < floor || (k - 2..=k + 2).any(|j| power[j] > p) {
+            continue;
+        }
+        let (from, to) = (k.saturating_sub(TONE_SURROUND), (k + TONE_SURROUND + 1).min(log.len()));
+        let around = (sums[to] - sums[from]) / (to - from) as f64;
+        if log[k] - around < prominence {
+            continue;
+        }
+        let (a, b, c) = (log[k - 1], log[k], log[k + 1]);
+        let curve = a - 2.0 * b + c;
+        let offset = if curve < 0.0 { 0.5 * (a - c) / curve } else { 0.0 };
+        candidates.push((k as f64 + offset, p));
+    }
+    let louder_near = |&(at, p): &(f64, f64)| {
+        candidates
+            .iter()
+            .any(|&(other, q)| q > p && at.max(other) / at.min(other) < SEPARATE_TONES)
+    };
+    peaks.extend(candidates.iter().filter(|c| !louder_near(c)).map(|&(at, _)| at));
+}
+
+/// Where the long frame of the vocoder gives way to the short one, in Hz,
+/// unless the sound has close tones over it (see [`Layout`]): below the
+/// first only the long frame sounds, above the second only the short one.
+/// The long frame reaches up to where the tones of a chord in a low or
+/// middle register are closer than the short frame can tell apart.
 const CROSSOVER: (f64, f64) = (400.0, 600.0);
 
 /// The share of the long frame at `frequency` Hz, from 1 under the
-/// crossover to 0 over it along a raised cosine, so that the shares of the
-/// two frames always add up to 1.
-fn long_share(frequency: f64) -> f32 {
-    let (from, to) = CROSSOVER;
+/// `crossover` to 0 over it along a raised cosine, so that the shares of
+/// the two frames always add up to 1.
+fn long_share(frequency: f64, crossover: (f64, f64)) -> f32 {
+    let (from, to) = crossover;
     let t = ((frequency - from) / (to - from)).clamp(0.0, 1.0);
     (0.5 + 0.5 * (std::f64::consts::PI * t).cos()) as f32
 }
@@ -862,6 +1213,7 @@ impl Resolution {
         n: usize,
         hop: usize,
         rate: u32,
+        crossover: (f64, f64),
         formants: Option<f64>,
     ) -> Self {
         let bins = n / 2 + 1;
@@ -884,7 +1236,7 @@ impl Resolution {
             peaks: Vec::with_capacity(bins / 2),
             loudest: 0.0,
             share: (0..bins)
-                .map(|k| long_share(k as f64 * rate as f64 / n as f64))
+                .map(|k| long_share(k as f64 * rate as f64 / n as f64, crossover))
                 .collect(),
             scale: 1.0 / (overlap * n as f32),
             envelope: formants.map(|shift| Envelope::new(planner, n, rate, shift)),
@@ -1516,6 +1868,119 @@ mod tests {
             let off = off_the_partials(&out.channels[0], &tones);
             assert!(off < -40.0, "x{ratio}: {off:.1} dB off the tones");
         }
+    }
+
+    /// Two tones closer than the default frames keep apart: 20 Hz under the
+    /// crossover is 3.4 bins of the default long frame, and 70 Hz over it
+    /// is 3 bins of the short frame. Each comes out as one peak with the
+    /// default frames, and the analysis gives the sound a longer long frame
+    /// or a higher crossover.
+    #[test]
+    fn close_tones_that_the_default_frames_blur_keep_apart() {
+        let cases = [
+            ([200.0, 220.0], Layout { long: 16384, crossover: (400.0, 600.0) }),
+            ([1000.0, 1070.0], Layout { long: 8192, crossover: (1600.0, 2400.0) }),
+        ];
+        for (tones, layout) in cases {
+            let src = chord(&tones, 4.0);
+            assert_eq!(Layout::of(&src, RATE, &AtomicBool::new(false)).unwrap(), layout, "{tones:?}");
+            let data = sound(src.clone(), src.clone());
+            for ratio in [0.5, 2.0] {
+                let out = stretched(&data, &Params::even(ratio, 0.0, Mode::Tonal)).unwrap();
+                let off = off_the_partials(&out.channels[0], &tones);
+                assert!(off < -40.0, "{tones:?} x{ratio}: {off:.1} dB off the tones");
+                let level = 20.0 * (rms(&out.channels[0]) / rms(&src)).log10();
+                assert!(level.abs() < 0.5, "{tones:?} x{ratio}: level {level:+.2} dB");
+            }
+        }
+    }
+
+    /// A sine of `base` Hz and its `harmonics` with a vibrato of `rate` Hz
+    /// and `depth` of its frequency, for four seconds.
+    fn tone_with_vibrato(base: f64, harmonics: usize, rate: f64, depth: f64) -> Vec<f32> {
+        let mut phase = 0.0f64;
+        (0..RATE as usize * 4)
+            .map(|i| {
+                let t = i as f64 / f64::from(RATE);
+                phase += TAU * base * (1.0 + depth * (TAU * rate * t).sin()) / f64::from(RATE);
+                let tone: f64 = (1..=harmonics).map(|h| (h as f64 * phase).sin() / h as f64).sum();
+                (0.3 * tone) as f32
+            })
+            .collect()
+    }
+
+    /// A tone that slides from `from` to `to` Hz over four seconds, along
+    /// the octave, with its `harmonics`.
+    fn bass_slide(from: f64, to: f64, harmonics: usize) -> Vec<f32> {
+        let mut phase = 0.0f64;
+        let frames = RATE as usize * 4;
+        (0..frames)
+            .map(|i| {
+                let t = i as f64 / frames as f64;
+                phase += TAU * from * (to / from).powf(t) / f64::from(RATE);
+                let tone: f64 = (1..=harmonics).map(|h| (h as f64 * phase).sin() / h as f64).sum();
+                (0.3 * tone) as f32
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_analysis_stops_when_the_render_is_cancelled() {
+        let src = chord(&[200.0, 220.0], 4.0);
+        assert!(Layout::of(&src, RATE, &AtomicBool::new(true)).is_err());
+    }
+
+    /// The default layout is the vocoder as it was before the analysis, so
+    /// a sound that gets it comes out sample for sample as before: tones a
+    /// few bins apart, harmonics, vibratos (whose peaks are less than a
+    /// semitone apart, and whose outer peaks are closer to those of the next
+    /// harmonic than the short frame keeps apart), the harmonics of one bass
+    /// note, which are closer than the short frame keeps apart, noise and
+    /// clicks.
+    #[test]
+    fn sound_with_no_close_tones_keeps_the_default_layout() {
+        let default = Layout { long: 8192, crossover: (400.0, 600.0) };
+        let mut seed = 7u32;
+        let noise: Vec<f32> = (0..RATE as usize * 3)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                ((seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5) * 0.5
+            })
+            .collect();
+        let sounds = [
+            ("a minor triad", chord(&[220.0, 261.63, 329.63], 4.0)),
+            ("two tones 45 Hz apart", chord(&[200.0, 245.0], 4.0)),
+            ("a tone with 8 harmonics", tone_with_vibrato(220.0, 8, 0.0, 0.0)),
+            ("a vibrato of 2 %", tone_with_vibrato(880.0, 1, 5.0, 0.02)),
+            ("a vibrato of 4 % with harmonics", tone_with_vibrato(220.0, 8, 7.0, 0.04)),
+            ("a vibrato of 3 % on a low note with harmonics", tone_with_vibrato(147.0, 12, 5.5, 0.03)),
+            ("a bass note at 55 Hz with 36 harmonics", tone_with_vibrato(55.0, 36, 0.0, 0.0)),
+            ("a bass note at 100 Hz with a vibrato", tone_with_vibrato(100.0, 20, 5.0, 0.02)),
+            ("a bass that slides from 55 to 82 Hz", bass_slide(55.0, 82.0, 24)),
+            ("noise", noise),
+            ("clicks", clicks(8).0),
+        ];
+        for (name, src) in sounds {
+            assert_eq!(Layout::of(&src, RATE, &AtomicBool::new(false)).unwrap(), default, "{name}");
+        }
+    }
+
+    /// Which pairs of tones change the layout, by the rules of
+    /// [`Layout::for_pairs`].
+    #[test]
+    fn the_layout_keeps_apart_the_close_tones_that_a_layout_can() {
+        let default = Layout { long: 8192, crossover: (400.0, 600.0) };
+        let check = |name: &str, pairs: &[(f64, f64)], layout: Layout| {
+            assert_eq!(Layout::for_pairs(pairs, RATE), layout, "{name}");
+        };
+        check("no tones", &[], default);
+        check("41 Hz under the crossover", &[(220.0, 261.0)], default);
+        check("20 Hz under the crossover", &[(200.0, 220.0)], Layout { long: 16384, ..default });
+        check("80 Hz at 600 Hz", &[(520.0, 600.0)], Layout { long: 8192, crossover: (800.0, 1200.0) });
+        check("70 Hz at 1070 Hz", &[(1000.0, 1070.0)], Layout { long: 8192, crossover: (1600.0, 2400.0) });
+        check("both", &[(1000.0, 1070.0), (200.0, 220.0)], Layout { long: 16384, crossover: (1600.0, 2400.0) });
+        check("over the highest crossover", &[(3000.0, 3100.0)], default);
+        check("closer than the longest frame keeps apart", &[(100.0, 110.0)], default);
     }
 
     /// Half the width of the swing of the frequency of the middle of `s`,
