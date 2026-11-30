@@ -266,9 +266,7 @@ return function(T)
       "T.expect_screen: rows and cols are inside the screen"
     )
     local got = golden_text(api.ui_frame_snapshot(width, height), region, opts.styles ~= false)
-    if opts.mask_ids then
-      got = got:gsub("#(%d+)", function(digits) return "#" .. ("N"):rep(#digits) end)
-    end
+    if opts.mask_ids then got = got:gsub("#(%d+)", function(digits) return "#" .. ("N"):rep(#digits) end) end
     local want = read(path)
     if want == got then return end
     if bless then
