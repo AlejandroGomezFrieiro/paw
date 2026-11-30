@@ -1,10 +1,10 @@
 ---
 id: TASK-464
 title: 'Mix: :group.sum, a group that only sums (a folder, a part with no head)'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T04:07:00Z'
-updated_date: '2026-11-30T09:39:00Z'
+updated_date: '2026-11-30T21:02:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -44,4 +44,6 @@ Follow-up of TASK-312.3 (MX-3). :group.sum makes a group whose parts play straig
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30 PO: depends on MX-3 only. It can start in the MX-6 window; it is not on the critical path.
+
+2026-11-30: builder started (slot of TY).
 <!-- SECTION:NOTES:END -->
