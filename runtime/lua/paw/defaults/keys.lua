@@ -252,7 +252,7 @@ local function settle(row)
 end
 
 -- Parts can be driven from the arrange view and the mixer alike. The
--- mixer's motions, values and operators are in paw/mixer_rows.lua: its
+-- mixer's motions, values and operators are in paw/mixer_rows.tl: its
 -- strips are a grid of rows.
 for _, name in ipairs({ "arrange", "mixer" }) do
   local function vmap(lhs, rhs, desc, opts) map(lhs, rhs, util.merge({ view = name, desc = desc }, opts)) end
@@ -288,7 +288,7 @@ keymap.classic("]", false, { view = "arrange" })
 keymap.classic("[", false, { view = "arrange" })
 keymap.classic("<C-a>", "clip.transpose by=1", { view = "arrange", desc = "Transpose the clip up a semitone" })
 keymap.classic("<C-x>", "clip.transpose by=-1", { view = "arrange", desc = "Transpose the clip down a semitone" })
-paw.mixer_rows = require("paw.mixer_rows")
+require("paw.mixer_rows")
 
 -- Arrange: motions.
 amap("l", "cursor.right", "Right one grid step", motion)

@@ -4444,6 +4444,12 @@ function paw.fx.user_presets(kind) end
 ---@param part any
 function paw.graph.head(part) end
 
+--- The node that the lanes of a part feed: its head when the head is a
+--- strip, a bus or the master. Nil when the lanes are silent: the part is
+--- a folder, a VCA or not there.
+---@param part any
+function paw.graph.lanes_feed(part) end
+
 --- The part graph of a part, or nil for a part that is not there.
 ---@param part any
 function paw.graph.of(part) end
@@ -4456,6 +4462,11 @@ function paw.graph.part_of(id) end
 --- nil for a folder or a part that is not there.
 ---@param part any
 function paw.graph.role(part) end
+
+--- How many sends of other parts feed the head of a part: the wires into
+--- the head from nodes that are not the head of their own part.
+---@param part any
+function paw.graph.sends_in(part) end
 
 --- The heads of the VCAs whose control wires go to the gain of the head of
 --- a part, in the order of the wires.
@@ -5712,10 +5723,21 @@ function paw.lanes.any_open() end
 ---@param part any
 function paw.lanes.clip_lanes(part) end
 
+--- What `K` says of a clip lane of a part, a line each: what it feeds,
+--- or that it is silent, then its mute, its arm and its input.
+---@param part any
+---@param lane any
+function paw.lanes.describe(part, lane) end
+
 --- Change the lane's points with `fn(points)`, which edits the list in place.
 ---@param lane_id any
 ---@param fn any
 function paw.lanes.edit(lane_id, fn) end
+
+--- The node that the lanes of a part feed, or nil when they feed no
+--- strip and are silent (paw/graph.tl).
+---@param part any
+function paw.lanes.feeds(part) end
 
 --- The flags of a clip lane row: `M` when it is muted, `R` when it is
 --- armed, `I` and its input when it has one.
@@ -5766,6 +5788,10 @@ function paw.lanes.param_of(lane) end
 ---@param beat any
 ---@param reach any
 function paw.lanes.point_at(lane_id, beat, reach) end
+
+--- True when a clip lane records: its kind is MIDI or audio.
+---@param lane any
+function paw.lanes.records(lane) end
 
 --- The lanes shown under a part: none when they are closed.
 ---@param part any

@@ -328,6 +328,11 @@ local unicode: Glyphs = {
   nest_close = "┄",
   places = "×",
   overview = "━",
+  send_in = "←",
+  notes = "♩",
+  wave = "∿",
+  silent = "∅",
+  more = "›",
   eighths = {"▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"},
 }
 local ascii: Glyphs = {
@@ -402,6 +407,11 @@ local ascii: Glyphs = {
   nest_close = ".",
   places = "x",
   overview = "=",
+  send_in = "<",
+  notes = "n",
+  wave = "~",
+  silent = "0",
+  more = ">",
   eighths = {".", ".", "-", "-", "=", "=", "#", "#"},
 }
 
