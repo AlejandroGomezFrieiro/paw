@@ -625,7 +625,11 @@ test(":keys reaches the master chain, and :device.sidechain @ gives it a key fro
   T.keys(":device.sidechain @" .. first.id .. "<CR>")
   eq(paw.routes.sidechain_text(api.device_get(comp.id)), "@" .. first.id .. " EQ", "the master compressor takes a tap")
   T.keys(":keys<CR>")
-  eq(paw.ui.float and paw.ui.float.title, "Keys of " .. api.part_get(paw.master.id).name, ":keys opens a page of the master")
+  eq(
+    paw.ui.float and paw.ui.float.title,
+    "Keys of " .. api.part_get(paw.master.id).name,
+    ":keys opens a page of the master"
+  )
   local text = T.screen()
   eq(text:find("Compressor%s+← @" .. first.id .. " EQ%s+the chain") ~= nil, true, "the tap of the master:\n" .. text)
   close_floats()
