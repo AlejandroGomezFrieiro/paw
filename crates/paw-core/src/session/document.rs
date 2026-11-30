@@ -24,7 +24,6 @@ use serde_json::Value;
 use crate::clock::ScheduleTime;
 use crate::events::{ClipCopied, KernelEvent as E, NestCopied, PartCopied};
 use crate::history::{History, StateId};
-use crate::model::chain::SplitRegistry as _;
 use crate::model::ids::DefId;
 use crate::model::racks::RackDef;
 use crate::model::provenance;

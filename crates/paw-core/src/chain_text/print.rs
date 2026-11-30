@@ -20,7 +20,7 @@ use crate::model::chain::{Branch, BuiltinSplit, Link, Node, Split};
 pub(super) const RACK: &str = "rack";
 
 pub(super) fn split_word(split: &Split) -> &str {
-    if split.kind == BuiltinSplit::Chain.kind() { RACK } else { split.kind.as_str() }
+    if split.kind == BuiltinSplit::CHAIN.kind() { RACK } else { split.kind.as_str() }
 }
 
 /// The text of the chain of devices `root` (or of `devices` in series
@@ -103,7 +103,7 @@ impl Printer<'_> {
             branch.name.is_empty() && branch.gain == 0.0 && branch.pan == 0.0 && !branch.mute && !branch.solo && branch.zone.is_none()
         };
         let content = match split.branches.as_slice() {
-            [branch] if root || (split.kind == BuiltinSplit::Chain.kind() && plain(branch)) => {
+            [branch] if root || (split.kind == BuiltinSplit::CHAIN.kind() && plain(branch)) => {
                 Content::Nodes(branch.nodes.iter().filter_map(|node| self.node(node)).collect())
             }
             branches => Content::Branches(branches.iter().map(|branch| self.branch(branch)).collect()),

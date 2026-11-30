@@ -3,9 +3,10 @@ id: TASK-469
 title: >-
   Chain kinds: the chain text and the folder read the word of a kind from its
   row
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T09:49:00Z'
+updated_date: '2026-11-30T10:43:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -31,3 +32,9 @@ Follow-up of TASK-451. The text field of a BuiltinSplit row is read only by the 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: a worker takes it on branch task-469-chain-kind-words.
+<!-- SECTION:NOTES:END -->

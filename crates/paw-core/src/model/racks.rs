@@ -416,7 +416,7 @@ impl Part {
     /// The definitions that the chain of the part links, each once.
     pub(crate) fn linked_racks(&self) -> Vec<DefId<RackDef>> {
         let mut out = Vec::new();
-        for (_, of) in self.chain().iter().flat_map(|chain| chain.root.linked_racks()) {
+        for (_, of) in self.chain().iter().flat_map(|chain| chain.root.linked().into_iter().map(|(split, link)| (split, link.of))) {
             if !out.contains(&of) {
                 out.push(of);
             }
@@ -594,7 +594,7 @@ impl Project {
     ) -> Result<()> {
         let mut instances = Vec::new();
         for (owner, chain) in self.chains() {
-            for (split, of) in chain.root.linked_racks() {
+            for (split, of) in chain.root.linked().into_iter().map(|(split, link)| (split, link.of)) {
                 if of == rack && Some(split) != skip {
                     instances.push((owner, split));
                 }

@@ -117,7 +117,7 @@ fn put(chain: &mut Chain, node: Node, place: Place) -> Result<(), ChainError> {
 
 /// A band split gets the crossovers of its count of bands.
 fn fit_crossovers(split: &mut Split) {
-    if split.kind == BuiltinSplit::Band.kind() {
+    if split.kind == BuiltinSplit::BAND.kind() {
         let count = split.branches.len();
         split.values.insert("xover".into(), json!(super::default_crossovers(count)));
     }
@@ -247,7 +247,7 @@ pub fn set(chain: &Chain, id: NodeId, change: Change) -> Result<Chain, ChainErro
         if let Some(s) = chain.root.split_mut(id) {
             match change {
                 Change::Name(name) => s.name = name,
-                Change::Mix(mix) => s.mix = super::Factor(mix),
+                Change::Mix(mix) => s.mix = paw_types::serde_util::Factor(mix),
                 Change::Gain(gain) => s.gain = gain,
                 Change::Kind(kind, values) => {
                     s.kind = kind;

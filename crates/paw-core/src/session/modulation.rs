@@ -4,7 +4,7 @@
 //! the links add up and are clamped once, as the engine does, so the lane
 //! sounds as the links did while the song played.
 
-use paw_engine::plan::modulation::{Source, lfo_phase, lfo_value, random_at};
+use paw_engine::plan::modulation::{Source, lfo_phase, lfo_value, narrow, random_at, source_of};
 
 use super::*;
 use crate::model::chain::edit;
@@ -76,10 +76,10 @@ impl Session {
                 continue;
             };
             let rule = match home.macros.iter().find(|m| m.id == source) {
-                Some(m) => Source::Macro { value: crate::sync::narrow(m.value) },
+                Some(m) => Source::Macro { value: narrow(m.value) },
                 None => {
                     let m = home.modulators.iter().find(|m| m.id == source).context("no macro or modulator")?;
-                    match crate::sync::source_of(m) {
+                    match source_of(m) {
                         Some(Source::Follower { .. } | Source::Midi(_)) => {
                             bail!("a {} moves with what plays: it has no lane to write", m.kind)
                         }

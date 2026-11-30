@@ -1,6 +1,7 @@
 //! What the saved types share for serde: the test that leaves a field out
 //! of a file when it has its default value, and the newtypes whose
-//! `Default` is not the default of the number in them.
+//! `Default` is not the default of the number in them. The test and
+//! [`Factor`] are of `paw-types`, which the chain shares with the engine.
 //!
 //! A field that is left out when it is default reads back as its default:
 //! the field has `#[serde(default, skip_serializing_if = "is_default")]`.
@@ -10,22 +11,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Whether `value` is the default of its type: the files leave it out.
-pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
-    *value == T::default()
-}
-
-/// A factor that is 1 by default: the stretch of a clip, the mix of a
-/// split. The files write it as a plain number.
-#[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct Factor(pub f64);
-
-impl Default for Factor {
-    fn default() -> Self {
-        Factor(1.0)
-    }
-}
+pub(crate) use paw_types::serde_util::is_default;
+pub use paw_types::serde_util::Factor;
 
 /// The velocity of a note, 1 to 127, and 100 by default. The files write
 /// it as a plain number. The check of a project (`check_notes`) refuses a

@@ -4,20 +4,25 @@
 //! ([`ump`]) and their MIDI 1.0 forms ([`midi_form`]), the tempo map
 //! ([`tempo`]), where a launch lands ([`quantize`]), the values of
 //! automation and state lanes ([`automation`]), decibels ([`gain`]) and the
-//! names of pitches ([`pitch`]), and the families of kinds with their
-//! registry ([`kinds`]), and the type of a stream ([`stream`]).
+//! names of pitches ([`pitch`]), the families of kinds with their
+//! registry ([`kinds`]), the type of a stream ([`stream`]), and the chain
+//! of devices with its ids and its table of kinds of split ([`chain`],
+//! [`ids`]).
 //!
 //! The crate has no audio, no threads and no calls to the operating system,
 //! so that it builds for `wasm32-unknown-unknown`. `paw-engine` plays these
 //! values; `paw-core`'s model keeps them.
 
 pub mod automation;
+pub mod chain;
 pub mod event;
 pub mod gain;
+pub mod ids;
 pub mod kinds;
 pub mod midi_form;
 pub mod pitch;
 pub mod quantize;
+pub mod serde_util;
 pub mod stream;
 pub mod tempo;
 pub mod ump;
