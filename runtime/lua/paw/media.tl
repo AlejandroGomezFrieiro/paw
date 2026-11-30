@@ -500,7 +500,6 @@ local record Escaped
   cancelled: boolean
 end
 
--- `Esc` stops the jobs on audio clips that run.
 local escape: events.Event<Escaped> = events.event("escape")
 events.on(
   escape,
