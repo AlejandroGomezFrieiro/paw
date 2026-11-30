@@ -91,8 +91,7 @@ fn mode_word(mode: AutoMode) -> String {
 /// The stream that each clip lane of `part` keeps: the name of the lane
 /// and its stream. A lane whose kind gives no stream is left out.
 fn lane_streams(session: &Session, part: &Part) -> Vec<(String, String)> {
-    part.clip_lanes
-        .iter()
+    part.clip_lanes()
         .filter_map(|lane| {
             let stream = session.doc.kinds.gives(&lane.kind).map(str::to_owned).or_else(|| {
                 let kind = lane.kind.as_str();

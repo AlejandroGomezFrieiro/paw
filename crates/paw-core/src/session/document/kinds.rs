@@ -21,6 +21,7 @@ use crate::model::kinds::{
     ClipFamily, Family, KindId, Kinds, MetaFamily, Owner, PartFamily, ProducerFamily, StreamFamily, TemplateFamily, Version,
 };
 use crate::model::modifiers::{BuiltinKind, ExternKind, ModImpl, ModKind, ModKinds, ModRegistry, builtin_kinds};
+use crate::model::LaneBase;
 
 /// The schema of the data of a kind: the words of each field, as the
 /// parameters of a Lua device have them (`ParamSchema`).
@@ -365,6 +366,9 @@ impl KindBook {
                 mirror(&mut self.streams, name, given.map(|given| (given.into_spec(name), owner)))
             }
             FamilyName::Clip => {
+                if LaneBase::is_word(name) {
+                    bail!("`{name}` is a kind of lane that moves a value: a clip kind takes another name");
+                }
                 let given = spec.map(|spec| read::<ClipSpec>(family, name, spec)).transpose()?;
                 if let Some(spec) = &given
                     && self.streams.get(&spec.gives).is_none()

@@ -283,7 +283,7 @@ fn stem_of(play: NestPlay) -> Option<Id> {
 /// Whether a nest part has no sound of its own, so that a clip that plays
 /// it alone places its clips on the row of that clip (the pass mode).
 pub(crate) fn passes(t: &Part) -> bool {
-    t.devices().is_empty() && t.volume() == 0.0 && t.pan() == 0.0 && t.lanes.is_empty() && !t.is_muted()
+    t.devices().is_empty() && t.volume() == 0.0 && t.pan() == 0.0 && t.curve_lanes().next().is_none() && !t.is_muted()
 }
 
 /// Clips that a part plays: those of `part` at each of `places`, or, with
@@ -401,15 +401,12 @@ fn build(t: &Arc<Part>, sources: Vec<Source>, was: Option<&Expanded>) -> Expande
     clips.extend(list);
     // A nest part's lanes play where its clips do, at each place of its
     // nest; a song part's are its own.
-    let lanes = match (&sources[0].places, t.nest) {
-        (Some(own), Some(_)) => {
-            let places: Vec<(Timing, f64, f64)> = own.iter().map(|i| (i.timing.clone(), i.from, i.to)).collect();
-            t.lanes.iter().map(|l| Arc::new(timed_lane(l, &places))).collect()
-        }
-        _ => t.lanes.clone(),
-    };
     let mut part = (**t).clone();
-    (part.clips, part.cues, part.lanes) = (clips, Clips::new(), lanes);
+    if let (Some(own), Some(_)) = (&sources[0].places, t.nest) {
+        let places: Vec<(Timing, f64, f64)> = own.iter().map(|i| (i.timing.clone(), i.from, i.to)).collect();
+        part.map_curve_lanes(|l| timed_lane(l, &places));
+    }
+    (part.clips, part.cues) = (clips, Clips::new());
     let part = Arc::new(part);
     Expanded { sources, part, copies }
 }

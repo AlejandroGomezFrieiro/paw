@@ -9,7 +9,7 @@ use paw_types::kinds::{ClipFamily, KindId};
 
 use super::Document;
 use crate::model::graph::{LaneName, ProducerRecord, made_word, producer_place, Made};
-use crate::model::{ClipLane, Id, LaneId, Part, TakeId};
+use crate::model::{ClipLane, Id, LaneId, Part, PartLane, TakeId};
 
 /// What `paw.api.lane_detach` cut.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
@@ -57,7 +57,7 @@ impl Document {
         if now == records {
             return Ok(Vec::new());
         }
-        let has = |name: &LaneName| t.clip_lanes.iter().any(|lane| lane.name == name.lane);
+        let has = |name: &LaneName| t.clip_lanes().any(|lane| lane.name == name.lane);
         let mut changes = Vec::new();
         for record in records {
             if let Some(missing) = record.reads.iter().find(|name| !has(name)) {
@@ -96,7 +96,7 @@ impl Document {
         let mut new_lanes: Vec<(String, KindId<ClipFamily>)> = Vec::new();
         for record in &records {
             if let Some(store) = &record.store
-                && !t.clip_lanes.iter().any(|lane| lane.name == store.lane)
+                && !t.clip_lanes().any(|lane| lane.name == store.lane)
                 && !new_lanes.iter().any(|(name, _)| *name == store.lane)
             {
                 new_lanes.push((store.lane.clone(), self.lane_kind_for(record)?));
@@ -112,7 +112,7 @@ impl Document {
             .collect();
         self.edit(|p| {
             let t = p.part_in(part)?;
-            t.clip_lanes.extend(lanes.into_iter().map(Arc::new));
+            t.lanes.extend(lanes.into_iter().map(PartLane::from));
             let missing = t.set_producers(records);
             if let Some(name) = missing.first() {
                 bail!("no lane \"{name}\" in {}", t.name);

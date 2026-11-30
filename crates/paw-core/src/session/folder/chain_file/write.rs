@@ -176,7 +176,7 @@ impl Writer<'_> {
     /// The line of the wire of a curve or state lane: the name of the lane,
     /// then the node of the part and its parameter, or `state`.
     fn lane_wire(&self, wire: &LaneWire) -> Option<TextWire> {
-        let lane = self.part.lanes.iter().find(|lane| lane.id == wire.lane)?;
+        let lane = self.part.curve_lane(wire.lane)?;
         let (word, key) = end_text(&wire.to).split_once('.').map(|(w, k)| (w.to_owned(), k.to_owned()))?;
         let to = TextEnd::Node { id: word, port: Some(key) };
         Some(TextWire { from: TextEnd::Lane(lane.name.clone()), arrow: chain_syntax::Arrow::Live, to, trivia: Default::default() })

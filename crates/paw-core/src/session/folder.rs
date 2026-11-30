@@ -59,7 +59,7 @@ use super::files_watch::OwnWrites;
 use crate::clipfile;
 use crate::model::sections::{RelPath, SECTION_ROOTS, Sections};
 use crate::model::linked::Defs;
-use crate::model::{Chain, Clip, ClipContent, Control, KindData, Notes, NotesDef, Project, Part};
+use crate::model::{Chain, Clip, ClipContent, ClipLane, Control, KindData, LaneBase, Notes, NotesDef, PartLane, Project, Part};
 
 pub(crate) mod chain_file;
 #[cfg(test)]
@@ -257,11 +257,10 @@ impl Writer<'_> {
         let mut entry = part.clone();
         entry.retain_devices(|_| false);
         entry.clips = Default::default();
-        entry.clip_lanes = Vec::new();
         entry.lanes = Vec::new();
         entry.cues = Default::default();
         let mut value = serde_json::to_value(&entry)?;
-        let (clip_lanes, written) = self.clip_lanes(part, folder)?;
+        let (lanes, written) = self.lanes(part, folder)?;
         let order: Vec<crate::model::Id> = part.clips.iter().map(|c| c.id).collect();
         let mut cues = Vec::new();
         let cue_files = folder.join("clips");
@@ -278,17 +277,8 @@ impl Writer<'_> {
                 self.layout.files.insert(folder.join(name), bytes);
             }
         }
-        let mut lane_names: BTreeSet<String> = clip_lanes.iter().cloned().collect();
-        let mut lanes = Vec::new();
-        for lane in &part.lanes {
-            let name = unique(&mut lane_names, &file_name(&lane.name), "");
-            self.layout
-                .files
-                .insert(folder.join("lanes").join(&name).join("lane.json"), pretty(&serde_json::to_value(&**lane)?));
-            lanes.push(json!(name));
-        }
         let map = value.as_object_mut().context("a part")?;
-        for key in MIX_KEYS.iter().chain(&["clips", "clip_lanes", "lanes", "cues"]) {
+        for key in MIX_KEYS.iter().chain(&["clips", "lanes", "cues"]) {
             map.remove(*key);
         }
         if let Some(Value::Object(meta)) = map.get_mut("meta") {
@@ -296,17 +286,14 @@ impl Writer<'_> {
                 meta.remove(key);
             }
         }
-        if !clip_lanes.is_empty() {
-            map.insert("clip_lanes".into(), json!(clip_lanes));
+        if !lanes.is_empty() {
+            map.insert("lanes".into(), json!(lanes));
         }
         if written != order {
             map.insert(CLIP_ORDER.into(), json!(order));
         }
         if !cues.is_empty() {
             map.insert("cues".into(), Value::Array(cues));
-        }
-        if !lanes.is_empty() {
-            map.insert("lanes".into(), Value::Array(lanes));
         }
         // The folder a part is in says which nest it belongs to.
         for key in ["source", "chain_source", "nest"] {
@@ -419,37 +406,22 @@ impl Writer<'_> {
 
 impl Writer<'_> {
     /// Write each lane of `part` in `<folder>/lanes/<lane>/`: its
-    /// `lane.json`, and a folder `takes/<take>/` for each take, with its
-    /// `take.json` (the take and its clips) and its clips' files. Gives the
-    /// names of the lanes' folders, in order, and the ids of the clips in
-    /// the order written. Refuses a clip that is on no take of a lane of
-    /// the part: no clip is left out of the folder.
-    fn clip_lanes(&mut self, part: &Part, folder: &Path) -> Result<(Vec<String>, Vec<crate::model::Id>)> {
+    /// `lane.json`, and for a clip lane a folder `takes/<take>/` for each
+    /// take, with its `take.json` (the take and its clips) and its clips'
+    /// files. Gives the names of the lanes' folders, in order, and the ids
+    /// of the clips in the order written. Refuses a clip that is on no take
+    /// of a lane of the part: no clip is left out of the folder.
+    fn lanes(&mut self, part: &Part, folder: &Path) -> Result<(Vec<String>, Vec<crate::model::Id>)> {
         let mut written = Vec::new();
         let mut lane_names = BTreeSet::new();
         let mut order = Vec::new();
-        for lane in &part.clip_lanes {
-            let lane_name = unique(&mut lane_names, &file_name(&lane.name), "");
+        for lane in &part.lanes {
+            let lane_name = unique(&mut lane_names, &file_name(lane.name()), "");
             let lane_dir = folder.join("lanes").join(&lane_name);
-            let mut take_names = BTreeSet::new();
-            let mut takes = Vec::new();
-            for take in &lane.takes {
-                let take_name = unique(&mut take_names, &file_name(&take.name), "");
-                let take_dir = lane_dir.join("takes").join(&take_name);
-                let mut taken = BTreeSet::new();
-                let mut clips = Vec::new();
-                for clip in part.clips.iter().filter(|c| c.take == Some(take.id)) {
-                    written.push(clip.id);
-                    let mut entry = self.clip(clip, &take_dir, &mut taken)?;
-                    entry.as_object_mut().map(|e| e.remove("take"));
-                    clips.push(entry);
-                }
-                let value = json!({ "id": take.id, "name": take.name, "clips": clips });
-                self.layout.files.insert(take_dir.join("take.json"), pretty(&value));
-                takes.push(take_name);
-            }
-            let mut value = serde_json::to_value(&**lane)?;
-            value["takes"] = json!(takes);
+            let value = match lane {
+                PartLane::Clips(lane) => self.clip_lane(part, lane, &lane_dir, &mut written)?,
+                PartLane::Curve(lane) => serde_json::to_value(&**lane)?,
+            };
             self.layout.files.insert(lane_dir.join("lane.json"), pretty(&value));
             order.push(lane_name);
         }
@@ -461,6 +433,32 @@ impl Writer<'_> {
             }
         }
         Ok((order, written))
+    }
+
+    /// Write the folder `takes/<take>/` of each take of clip lane `lane`
+    /// in `lane_dir`, and add the ids of its clips to `written`. Gives the
+    /// `lane.json` of the lane.
+    fn clip_lane(&mut self, part: &Part, lane: &ClipLane, lane_dir: &Path, written: &mut Vec<crate::model::Id>) -> Result<Value> {
+        let mut take_names = BTreeSet::new();
+        let mut takes = Vec::new();
+        for take in &lane.takes {
+            let take_name = unique(&mut take_names, &file_name(&take.name), "");
+            let take_dir = lane_dir.join("takes").join(&take_name);
+            let mut taken = BTreeSet::new();
+            let mut clips = Vec::new();
+            for clip in part.clips.iter().filter(|c| c.take == Some(take.id)) {
+                written.push(clip.id);
+                let mut entry = self.clip(clip, &take_dir, &mut taken)?;
+                entry.as_object_mut().map(|e| e.remove("take"));
+                clips.push(entry);
+            }
+            let value = json!({ "id": take.id, "name": take.name, "clips": clips });
+            self.layout.files.insert(take_dir.join("take.json"), pretty(&value));
+            takes.push(take_name);
+        }
+        let mut value = serde_json::to_value(lane)?;
+        value["takes"] = json!(takes);
+        Ok(value)
     }
 
     /// An instance of a definition of linked notes: its entry names the
@@ -1146,15 +1144,14 @@ fn read_part(
         }
         links
     });
-    let mut lanes = Vec::new();
-    if let Some(Value::Array(list)) = part.get("lanes") {
-        for name in list {
-            let Some(name) = name.as_str() else { continue };
-            lanes.push(read_json(fs, &base.join("lanes").join(name).join("lane.json"))?);
-        }
+    if part.get(OLD_CLIP_LANES).is_some() {
+        bail!(
+            "{}: `{OLD_CLIP_LANES}` is the list of lanes of an older paw, which this paw does not read: it reads one list, `lanes`",
+            base.join("part.json").display()
+        );
     }
+    let (lanes, mut clips) = read_lanes(fs, &base, &part)?;
     name_lane_wires(&mut part, &lanes, &base, problems);
-    let (clip_lanes, mut clips) = read_clip_lanes(fs, &base, &part)?;
     let map = part.as_object_mut().context("a part")?;
     if let Some(Value::Array(own)) = map.remove("clips") {
         clips.splice(0..0, own);
@@ -1164,7 +1161,6 @@ fn read_part(
         clips.sort_by_cached_key(|clip| clip.get("id").and_then(Value::as_u64).and_then(|id| places.get(&id).copied()).unwrap_or(order.len()));
     }
     map.insert("clips".into(), Value::Array(clips));
-    map.insert("clip_lanes".into(), Value::Array(clip_lanes));
     map.insert("devices".into(), Value::Array(chain));
     map.insert("lanes".into(), Value::Array(lanes));
     if let Some(file) = chain_source {
@@ -1240,18 +1236,26 @@ fn is_clip_data(rel: &Path) -> bool {
             && rel.file_name().is_some_and(|n| n != "take.json"))
 }
 
+/// The key of `part.json` that held the names of the clip lanes before
+/// the lanes of every kind were one list, `lanes`.
+const OLD_CLIP_LANES: &str = "clip_lanes";
+
 /// The lanes that `part.json` names, read from `<base>/lanes/<lane>/`,
-/// each with its takes in place of their folders' names, and the clips of
-/// every take, each with its take.
-fn read_clip_lanes(fs: &dyn ProjectFiles, base: &Path, part: &Value) -> Result<(Vec<Value>, Vec<Value>)> {
+/// each clip lane with its takes in place of their folders' names, and the
+/// clips of every take, each with its take.
+fn read_lanes(fs: &dyn ProjectFiles, base: &Path, part: &Value) -> Result<(Vec<Value>, Vec<Value>)> {
     let names = |value: &Value, key: &str| -> Vec<String> {
         value.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(|n| n.as_str().map(str::to_string)).collect()
     };
     let mut lanes = Vec::new();
     let mut clips = Vec::new();
-    for lane_name in names(part, "clip_lanes") {
+    for lane_name in names(part, "lanes") {
         let lane_dir = base.join("lanes").join(&lane_name);
         let mut lane = read_json(fs, &lane_dir.join("lane.json"))?;
+        if is_curve_lane(&lane) {
+            lanes.push(lane);
+            continue;
+        }
         let mut takes = Vec::new();
         for take_name in names(&lane, "takes") {
             let mut take = read_json(fs, &lane_dir.join("takes").join(&take_name).join("take.json"))?;
@@ -1355,10 +1359,14 @@ fn ids_in(part: &Value, used: &mut BTreeSet<u64>) {
     {
         used.extend(chain.root.ids().into_iter().map(|id| id.get()));
     }
-    for lane in part.get("clip_lanes").and_then(Value::as_array).into_iter().flatten() {
-        used.extend(id(lane));
+    for lane in part.get("lanes").and_then(Value::as_array).into_iter().flatten() {
         used.extend(lane.get("takes").and_then(Value::as_array).into_iter().flatten().filter_map(id));
     }
+}
+
+/// Whether `lane`, a lane of a part record, is a curve or state lane.
+fn is_curve_lane(lane: &Value) -> bool {
+    lane.get("kind").and_then(Value::as_str).is_some_and(LaneBase::is_word)
 }
 
 /// Give a new id to each thing of a part from outside (its devices alone
@@ -1422,7 +1430,7 @@ fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
     if let Some(Value::Array(list)) = part.get_mut("lanes")
         && !devices_only
     {
-        for lane in list {
+        for lane in list.iter_mut().filter(|lane| is_curve_lane(lane)) {
             lanes.extend(fresh(lane, used));
         }
     }
@@ -1444,7 +1452,7 @@ fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
         return;
     }
     let mut takes = HashMap::new();
-    for lane in part.get_mut("clip_lanes").and_then(Value::as_array_mut).into_iter().flatten() {
+    for lane in part.get_mut("lanes").and_then(Value::as_array_mut).into_iter().flatten().filter(|lane| !is_curve_lane(lane)) {
         fresh(lane, used);
         for take in lane.get_mut("takes").and_then(Value::as_array_mut).into_iter().flatten() {
             takes.extend(fresh(take, used));
@@ -2807,7 +2815,7 @@ mod tests {
         let back = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).unwrap().project;
         let lead = back.part(28).unwrap();
         assert_eq!(lead.lane_target(31), Some(crate::model::Target::Volume), "the wire of the lane feeds the gain of the head");
-        assert_eq!(lead.lanes[0].name, "Volume");
+        assert_eq!(lead.lanes[0].name(), "Volume");
     }
 
     #[test]
@@ -3024,7 +3032,7 @@ mod tests {
         let mut next_id = p.max_id() + 1;
         p.fit_lanes(None, &mut next_id);
         let part = Arc::make_mut(&mut p.parts[0]);
-        let lane = Arc::make_mut(&mut part.clip_lanes[0]);
+        let lane = Arc::make_mut(part.clip_lanes_mut().next().expect("a lane"));
         lane.mute = true;
         lane.arm = Arm {
             armed: true,
@@ -3036,7 +3044,7 @@ mod tests {
         let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
         let memory = layout.files.into_iter().map(|(k, v)| (k, Arc::from(v.as_slice()))).collect();
         let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).expect("the project opens");
-        let lane = &read.project.parts[0].clip_lanes[0];
+        let lane = read.project.parts[0].clip_lanes().next().expect("a lane");
         assert_eq!((lane.mute, &lane.arm), (true, &saved.arm), "the mute and the arm of the lane");
         assert!(read.problems.is_empty(), "{:?}", read.problems);
     }
@@ -3050,13 +3058,13 @@ mod tests {
         p.fit_lanes(None, &mut next_id);
         let part = Arc::make_mut(&mut p.parts[0]);
         let name = part.name.clone();
-        let lane = Arc::make_mut(&mut part.clip_lanes[0]);
+        let lane = Arc::make_mut(part.clip_lanes_mut().next().expect("a lane"));
         lane.arm = Arm { armed: true, input: Some(LaneInput::Audio("1".parse().unwrap())), ..Arm::default() };
         let dir = scratch("bad-arm");
         let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
         let memory = layout.files.into_iter().map(|(k, v)| (k, Arc::from(v.as_slice()))).collect();
         let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).expect("the project opens");
-        let lane = &read.project.parts[0].clip_lanes[0];
+        let lane = read.project.parts[0].clip_lanes().next().expect("a lane");
         assert!(lane.arm.is_rest(), "the arm is at rest: {:?}", lane.arm);
         assert_eq!(read.problems, [format!(
             "{name}/{0}: lane {0} records MIDI: give it a port and a channel: its arm is left out",
@@ -3215,7 +3223,7 @@ mod tests {
         assert_eq!(clip_names(&old.project), ["riff", "verse", "riff 2"]);
         let saved = layout(&old.project, &old.transport, None, dir, &Home::default()).unwrap();
         let part_json: Value = serde_json::from_slice(&saved.files[Path::new("parts/Keys/part.json")]).unwrap();
-        assert_eq!((part_json.get("clips"), &part_json["clip_lanes"]), (None, &json!(["Notes", "lyrics"])));
+        assert_eq!((part_json.get("clips"), &part_json["lanes"]), (None, &json!(["Notes", "lyrics"])));
         assert!(saved.files.contains_key(Path::new("parts/Keys/lanes/Notes/takes/1/riff.midi2")));
         let files = saved.files.into_iter().map(|(k, v)| (k, Arc::from(v))).collect();
         let again = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).unwrap();
@@ -3231,7 +3239,7 @@ mod tests {
             "id": 5, "name": "Notes", "kind": "midi", "takes": [{ "id": 6, "name": "1" }], "active": 7,
         }))
         .unwrap();
-        part.clip_lanes = vec![Arc::new(lane)];
+        part.lanes = vec![lane.into()];
         let err = layout(&p, &json!({}), None, &scratch("lost"), &Home::default()).err().expect("refused");
         assert_eq!(err.to_string(), "cannot save clip riff 2 of Keys: no lane of the part has its take 7");
     }

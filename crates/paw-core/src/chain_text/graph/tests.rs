@@ -162,7 +162,7 @@ fn a_producer_and_its_store_wire_apply_as_one_undo_step_and_print_back_as_writte
     let wanted = format!("{text}producer drop2 #p1 spread=2 seed=7\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n");
     let applied = session.part_graph_apply(bass, &wanted, false).expect("an apply");
     assert_eq!(applied.message, "Bass: producer #p1 drop2; new lane Voicing, which #p1 drop2 feeds", "{applied:?}");
-    let lanes: Vec<String> = session.doc.project.part(bass).expect("Bass").clip_lanes.iter().map(|l| l.name.clone()).collect();
+    let lanes: Vec<String> = session.doc.project.part(bass).expect("Bass").clip_lanes().map(|l| l.name.clone()).collect();
     assert_eq!(lanes, ["Notes", "Voicing"], "the store wire made the lane");
     let printed = session.part_graph_text(bass).expect("a text");
     assert!(printed.contains("producer drop2 #p1 spread=2 seed=7\n"), "{printed}");
@@ -172,7 +172,7 @@ fn a_producer_and_its_store_wire_apply_as_one_undo_step_and_print_back_as_writte
     session.checkpoint();
     assert!(session.undo(), "an undo step");
     let t = session.doc.project.part(bass).expect("Bass");
-    assert_eq!((t.graph.producers().count(), t.clip_lanes.len()), (0, 1), "one undo takes the producer and its lane away");
+    assert_eq!((t.graph.producers().count(), t.clip_lanes().count()), (0, 1), "one undo takes the producer and its lane away");
 }
 
 #[test]
@@ -197,12 +197,12 @@ fn a_detach_cuts_the_store_wire_and_a_lane_with_no_provenance_says_so() {
     let (Mix { mut session, bass, .. }, _) = with_notes();
     let text = session.part_graph_text(bass).expect("a text");
     session.part_graph_apply(bass, &format!("{text}producer drop2 #p1\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), false).expect("an apply");
-    let lanes: Vec<Id> = session.doc.project.part(bass).expect("Bass").clip_lanes.iter().map(|l| l.id.get()).collect();
+    let lanes: Vec<Id> = session.doc.project.part(bass).expect("Bass").clip_lanes().map(|l| l.id.get()).collect();
     let error = session.doc.lane_detach(lanes[0]).expect_err("Notes has no provenance");
     assert_eq!(error.to_string(), "the lane Notes has no provenance: no producer feeds it, and no take of its clips was derived or rendered");
     let detached = session.doc.lane_detach(lanes[1]).expect("a detach");
     assert_eq!(detached, crate::session::Detached { producer: Some("#p1 drop2".into()), takes: 0 });
     let t = session.doc.project.part(bass).expect("Bass");
     let (_, producer) = t.graph.producers().next().expect("the producer stays");
-    assert_eq!((producer.store.is_none(), t.clip_lanes.len()), (true, 2), "the lane stays, with no store wire");
+    assert_eq!((producer.store.is_none(), t.clip_lanes().count()), (true, 2), "the lane stays, with no store wire");
 }

@@ -374,7 +374,7 @@ mod tests {
         p.adopt(lib, NestId(50), "Bridge", Path::new("/lib/bridge"));
         p.validate().expect("a valid song");
         let keys = p.all_parts().find(|t| t.name == "Keys").expect("Keys");
-        let lane = &keys.clip_lanes[0];
+        let lane = keys.clip_lanes().next().expect("a lane");
         assert!(lane.id.get() > 71, "the lane takes an id after the song's: {}", lane.id);
         assert_eq!(keys.clips[0].take, Some(lane.active), "its clip is on its take");
     }

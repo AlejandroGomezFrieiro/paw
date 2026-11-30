@@ -184,7 +184,7 @@ impl Session {
                 .iter()
                 .filter_map(|c| crate::model::nest::placed_clip(c, b.zero, b.from, b.to, c.id).map(Arc::new))
                 .collect();
-            moved.lanes = t.lanes.iter().map(|l| Arc::new(placed_lane(l, &place))).collect();
+            moved.map_curve_lanes(|l| placed_lane(l, &place));
             members.push(Arc::new(moved));
         }
         let parts: Vec<Id> = members.iter().map(|t| t.id()).collect();

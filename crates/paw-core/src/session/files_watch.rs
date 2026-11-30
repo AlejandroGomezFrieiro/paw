@@ -530,8 +530,8 @@ fn keep_same(old: &Project, new: &mut Project) {
                 *c = Arc::clone(o);
             }
         }
-        for l in &mut t.lanes {
-            if let Some(o) = was.lanes.iter().find(|o| o.id == l.id)
+        for l in t.curve_lanes_mut() {
+            if let Some(o) = was.curve_lanes().find(|o| o.id == l.id)
                 && same(&**o, &**l)
             {
                 *l = Arc::clone(o);

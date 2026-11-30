@@ -30,6 +30,22 @@ pub(crate) enum LaneBase {
     State,
 }
 
+impl LaneBase {
+    /// The word of the base kind in the files: `curve` or `state`.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            LaneBase::Curve => "curve",
+            LaneBase::State => "state",
+        }
+    }
+
+    /// Whether `kind`, the kind of a lane in the files, is a base kind. No
+    /// clip kind takes these names.
+    pub(crate) fn is_word(kind: &str) -> bool {
+        [LaneBase::Curve, LaneBase::State].iter().any(|base| base.word() == kind)
+    }
+}
+
 /// A lane of base kind curve or state.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Lane {
@@ -393,7 +409,7 @@ impl Part {
 
     /// Each lane of the part that has a target, with its target.
     pub(crate) fn targeted_lanes(&self) -> impl Iterator<Item = (&Arc<Lane>, Target)> + '_ {
-        self.lanes.iter().filter_map(|lane| Some((lane, self.lane_target(lane.id)?)))
+        self.curve_lanes().filter_map(|lane| Some((lane, self.lane_target(lane.id)?)))
     }
 
     /// The lane of the part that moves `target`.
@@ -401,10 +417,6 @@ impl Part {
         self.targeted_lanes().find(|(_, t)| t == target).map(|(lane, _)| lane)
     }
 
-    /// The place in `lanes` of the lane that moves `target`.
-    pub(crate) fn lane_place(&self, target: &Target) -> Option<usize> {
-        self.lanes.iter().position(|lane| self.lane_target(lane.id).as_ref() == Some(target))
-    }
 
     /// Add `lane` with a wire to `target`. A lane with no name takes the
     /// name of its target, and a name that another lane of the part has
@@ -418,14 +430,14 @@ impl Part {
         if let Some(to) = target.end(self) {
             Arc::make_mut(&mut self.graph).lane_wires.push(LaneWire { lane: lane.id, to });
         }
-        self.lanes.push(Arc::new(lane));
+        self.lanes.push(lane.into());
     }
 
     /// `name`, or `name` with a number, so that no other lane of the part
     /// than `own` has it: neither a curve lane nor a clip lane.
     pub(crate) fn free_lane_name(&self, name: &str, own: Option<Id>) -> String {
         let taken = |candidate: &str| {
-            self.lanes.iter().any(|l| Some(l.id) != own && l.name == candidate) || self.clip_lanes.iter().any(|l| l.name == candidate)
+            self.lanes.iter().any(|l| Some(l.id()) != own && l.name() == candidate)
         };
         crate::names::free(taken, name, "", crate::names::Scheme::Space)
     }
@@ -438,11 +450,11 @@ impl Part {
     /// Keep only the lanes that `keep` takes, given each lane and the end
     /// of its wire, and drop the wires of the others.
     pub(crate) fn retain_lanes(&mut self, mut keep: impl FnMut(&Lane, Option<&PortRef>) -> bool) {
-        let gone: Vec<Id> = self.lanes.iter().filter(|l| !keep(l, self.lane_end(l.id))).map(|l| l.id).collect();
+        let gone: Vec<Id> = self.curve_lanes().filter(|l| !keep(l, self.lane_end(l.id))).map(|l| l.id).collect();
         if gone.is_empty() {
             return;
         }
-        self.lanes.retain(|l| !gone.contains(&l.id));
+        self.lanes.retain(|l| l.as_curve().is_none_or(|l| !gone.contains(&l.id)));
         Arc::make_mut(&mut self.graph).lane_wires.retain(|w| !gone.contains(&w.lane));
     }
 
@@ -499,7 +511,7 @@ mod tests {
         part.add_lane(Lane::new(1, LaneBase::Curve), &Target::Volume);
         let wire = &part.graph.lane_wires[0];
         assert_eq!((wire.lane, end_text(&wire.to)), (1, "28.gain".to_owned()));
-        assert_eq!((part.lanes[0].name.as_str(), part.lane_target(1)), ("Volume", Some(Target::Volume)));
+        assert_eq!((part.lanes[0].name(), part.lane_target(1)), ("Volume", Some(Target::Volume)));
     }
 
     #[test]

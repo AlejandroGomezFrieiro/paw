@@ -149,12 +149,12 @@ impl super::Project {
                     lane.check_arm(&lane.arm).err().map(|e| format!("{e:#}"))
                 }
             };
-            if part.clip_lanes.iter().all(|l| why(l).is_none()) {
+            if part.clip_lanes().all(|l| why(l).is_none()) {
                 continue;
             }
             let part = Arc::make_mut(part);
             let name = part.name.clone();
-            for lane in &mut part.clip_lanes {
+            for lane in part.clip_lanes_mut() {
                 if let Some(why) = why(lane) {
                     problems.push(format!("{name}/{}: {why}: its arm is left out", lane.name));
                     Arc::make_mut(lane).arm = Arm::default();
@@ -168,7 +168,7 @@ impl super::Project {
 impl Part {
     /// The lanes of the part that record, in order.
     pub(crate) fn recording_lanes(&self) -> impl Iterator<Item = &ClipLane> + '_ {
-        self.clip_lanes.iter().map(|l| &**l).filter(|l| l.records().is_some())
+        self.clip_lanes().map(|l| &**l).filter(|l| l.records().is_some())
     }
 
     /// The first lane that records `records`.
@@ -234,10 +234,10 @@ impl Part {
         let made = self.first_lane(records).is_none();
         if made {
             let lane = ClipLane::new(LaneId::new(next_id()), TakeId::new(next_id()), records.kind());
-            self.clip_lanes.push(Arc::new(lane));
+            self.lanes.push(lane.into());
         }
         let kind = records.kind();
-        let lane = self.clip_lanes.iter_mut().find(|l| l.kind == kind).expect("the lane is there or was made");
+        let lane = self.clip_lanes_mut().find(|l| l.kind == kind).expect("the lane is there or was made");
         (Arc::make_mut(lane), made)
     }
 
@@ -259,7 +259,7 @@ impl Part {
         lane.arm.armed = armed;
         lane.arm.monitor = monitor;
         let midi = Records::Midi.kind();
-        for lane in &mut self.clip_lanes {
+        for lane in self.clip_lanes_mut() {
             let unused = lane.takes.iter().all(|take| !used.contains(&take.id));
             if lane.kind == midi && lane.arm.input.is_none() && unused {
                 let lane = Arc::make_mut(lane);
@@ -286,7 +286,7 @@ impl Part {
     /// Put the arm of each lane of the part at rest: not armed, not
     /// heard, and with no input when `inputs` is true.
     pub(crate) fn rest_arms(&mut self, inputs: bool) {
-        for lane in &mut self.clip_lanes {
+        for lane in self.clip_lanes_mut() {
             let input = if inputs { None } else { lane.arm.input.clone() };
             let arm = Arm { input, ..Arm::default() };
             if arm != lane.arm {
@@ -302,7 +302,7 @@ impl Part {
         } else {
             None
         };
-        for lane in &mut self.clip_lanes {
+        for lane in self.clip_lanes_mut() {
             if lane.records().is_some() {
                 let mut arm = lane.arm.clone();
                 set(&mut arm, on);
@@ -382,8 +382,7 @@ mod tests {
     /// Each lane of part 1 as `name kind arm`, with the input as JSON.
     fn lanes(project: &Project) -> Vec<String> {
         let part = project.part(1).unwrap();
-        part.clip_lanes
-            .iter()
+        part.clip_lanes()
             .map(|l| format!("{} {} {}", l.name, l.kind.as_str(), serde_json::to_string(&l.arm).unwrap()))
             .collect()
     }
@@ -392,7 +391,7 @@ mod tests {
     fn an_old_armed_part_with_an_input_arms_a_new_audio_lane_with_that_input() {
         let project = read(json!({ "armed": true, "input": "1/2", "monitor": true }), json!([]));
         assert_eq!(lanes(&project), [r#"Audio audio {"armed":true,"monitor":true,"input":"1/2"}"#]);
-        let lane = &project.part(1).unwrap().clip_lanes[0];
+        let lane = project.part(1).unwrap().clip_lanes().next().expect("a lane");
         assert_ne!(lane.id.get(), 1, "the new lane has an id of its own");
     }
 
@@ -428,8 +427,7 @@ mod tests {
         part.arm_all(true, &mut || ids.next().unwrap());
         part.set_audio_input(Some("2".parse().unwrap()), &mut || ids.next().unwrap());
         let arms: Vec<String> = part
-            .clip_lanes
-            .iter()
+            .clip_lanes()
             .map(|l| format!("{} {}", l.name, serde_json::to_string(&l.arm).unwrap()))
             .collect();
         assert_eq!(arms, ["Notes {}", r#"Audio {"armed":true,"input":"2"}"#]);
@@ -441,13 +439,13 @@ mod tests {
             "content": { "kind": "midi", "notes": [] } }]);
         let mut project = read(json!({}), clip);
         let part = Arc::make_mut(&mut project.parts[0]);
-        Arc::make_mut(&mut part.clip_lanes[0]).arm =
+        Arc::make_mut(part.clip_lanes_mut().next().expect("a lane")).arm =
             Arm { armed: true, input: Some(LaneInput::Audio("1".parse().unwrap())), ..Arm::default() };
         let mut nest = ClipLane::new(LaneId::new(20), TakeId::new(21), "nest".parse().unwrap());
         nest.arm.armed = true;
-        part.clip_lanes.push(Arc::new(nest));
+        part.lanes.push(nest.into());
         let mut again: Project = serde_json::from_value(serde_json::to_value(&project).unwrap()).unwrap();
-        let arms: Vec<bool> = again.part(1).unwrap().clip_lanes.iter().map(|l| l.arm.is_rest()).collect();
+        let arms: Vec<bool> = again.part(1).unwrap().clip_lanes().map(|l| l.arm.is_rest()).collect();
         assert_eq!(arms, [true, true], "both arms at rest");
         assert_eq!(again.take_route_problems(), [
             "Vocal/Notes: lane Notes records MIDI: give it a port and a channel: its arm is left out",
@@ -471,7 +469,7 @@ mod tests {
         part.lane_for(Records::Midi, &mut || ids.next().unwrap());
         let mut second = ClipLane::new(LaneId::new(30), TakeId::new(31), Records::Midi.kind());
         second.name = "Keys 2".into();
-        part.clip_lanes.push(Arc::new(second));
+        part.lanes.push(second.into());
         part.arm_all(true, &mut || unreachable!("both lanes are there"));
         assert_eq!(part.heard_midi().map(|l| l.name.as_str()), Some("Notes"));
         let silent: Vec<&str> = part.silent_midi_lanes().map(|l| l.name.as_str()).collect();

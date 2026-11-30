@@ -15,7 +15,7 @@ use super::graph::{Body, End, moved_node, owner_of};
 use super::ids::NodeId;
 
 use super::linked::Defs;
-use super::{Chain, ClipContent, Id, NestPlay, NotesDef, Part, Project, RackDef};
+use super::{Chain, ClipContent, Id, NestPlay, NotesDef, Part, PartLane, Project, RackDef};
 
 /// The kind of thing that an id names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -115,10 +115,12 @@ macro_rules! walk_part {
         }
         $chain(t.$chainf(), f);
         for l in t.lanes.$iter() {
+            let PartLane::Curve(l) = l else { continue };
             let l = $arc!(l);
             f(own(IdKind::Lane), $r!(l.id));
         }
-        for l in t.clip_lanes.$iter() {
+        for l in t.lanes.$iter() {
+            let PartLane::Clips(l) = l else { continue };
             let l = $arc!(l);
             f(own(IdKind::ClipLane), l.id.$raw());
             f(to(IdKind::Take), l.active.$raw());
@@ -470,7 +472,7 @@ pub(crate) mod tests {
         }
         let mut lane = ClipLane::new(LaneId::new(130), TakeId::new(131), "midi".parse().expect("a kind"));
         lane.takes.push(Take { id: TakeId::new(132), name: "2".into() });
-        part.clip_lanes.push(Arc::new(lane));
+        part.lanes.push(lane.into());
         let notes = ClipContent::Midi { notes: Default::default(), controls: Vec::new() };
         part.clips.push(Arc::new(Clip {
             take: Some(TakeId::new(131)),
@@ -621,7 +623,7 @@ pub(crate) mod tests {
             next += 1;
             next
         });
-        let lane = &part.clip_lanes[0];
+        let lane = part.clip_lanes().next().expect("a lane");
         let takes: Vec<u64> = lane.takes.iter().map(|t| t.id.get()).collect();
         assert_eq!((lane.id.get(), takes, lane.active.get()), (501, vec![502, 503], 502));
         let takes: Vec<Option<u64>> = part.clips.iter().chain(&part.cues).map(|c| c.take.map(TakeId::get)).collect();
