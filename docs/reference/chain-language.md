@@ -231,7 +231,7 @@ strip #2
 
 ### `end`
 
-An end is a node of the text, with a port or a parameter after a `.`, a lane of the part, or an outside end.
+An end is a node of the text, with a port or a parameter after a `.`, a lane of the part, or an outside end. The end where a wire arrives can also be an insert of a strip, with one of its parameters or inputs after the `.`: a lane moves a parameter of a device so (`"Cutoff" -> #5.cutoff`).
 
 ```chain
 chain 2
@@ -629,7 +629,7 @@ A diagnostic gives the line and the column of the problem, its code, and a messa
 | `E207` | Error | One parameter twice on one line. |
 | `E208` | Error | A split with a number of branches that its kind does not take. |
 | `E209` | Error | A device with nodes under it. Only a split holds nodes. |
-| `E210` | Error | A reference to no node, to the node itself, or to a later node. A wire whose end names no node line, or names an insert of a strip. |
+| `E210` | Error | A reference to no node, to the node itself, or to a later node. A wire whose end names no node line, or names an insert of a strip with no parameter or input after it, or leaves an insert. |
 | `E211` | Error | A link to no node of its container, or to a parameter that the node does not have or that is not a number. |
 | `E212` | Error | A list with the wrong count of values, or out of order. |
 | `E213` | Error | A stream of the wrong type: at a wire, at a source, or between two inserts in series. The message names the stream or the property that is missing, such as a singer that needs MIDI with lyrics. A wire between two types that a converter of the schema joins is not an error. |

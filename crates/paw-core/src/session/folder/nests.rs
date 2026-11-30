@@ -467,17 +467,17 @@ mod tests {
         save(&ballad(), &lib);
         let sub = read(&Home::default(), &lib).expect("the folder").project;
         let keys = sub.part(12).expect("Keys");
-        let (lane, take) = (keys.clip_lanes[0].id, keys.clip_lanes[0].active);
+        let (lane, take) = (keys.clip_lanes().next().expect("a lane").id, keys.clip_lanes().next().expect("a lane").active);
         let mut p = song(100);
         p.fit_lanes(None, &mut lane.get());
-        assert_eq!((p.parts[0].clip_lanes[0].id, p.parts[0].clip_lanes[0].active), (lane, take), "the same ids");
+        assert_eq!((p.parts[0].clip_lanes().next().expect("a lane").id, p.parts[0].clip_lanes().next().expect("a lane").active), (lane, take), "the same ids");
         p.adopt(sub, NestId(100), "Lib", &lib);
         p.validate().expect("a valid song");
         save(&p, &dir);
         let back = read(&Home::default(), &dir).expect("the song opens");
         back.project.validate().expect("valid when read back");
         let keys = back.project.part(113).expect("Keys from the folder");
-        assert_eq!(keys.clips[0].take, Some(keys.clip_lanes[0].active));
+        assert_eq!(keys.clips[0].take, Some(keys.clip_lanes().next().expect("a lane").active));
         for d in [lib, dir] {
             let _ = std::fs::remove_dir_all(&d);
         }

@@ -1,10 +1,10 @@
 {
   "armed": false,
-  "clip_lanes": [
-    "Subprojects"
-  ],
   "color": null,
   "id": 143,
+  "lanes": [
+    "Subprojects"
+  ],
   "meta": {
     "nest_stem": 125
   },

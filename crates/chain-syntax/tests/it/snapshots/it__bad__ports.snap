@@ -19,11 +19,16 @@ expression: "annotate(&text, &parsed.diagnostics)"
  13 | -- E210: a wire joins node lines, not the inserts of a strip
  14 | #2 -> #4
     | ^ 14:1: error E210: `#2` is an insert of a strip: a wire joins the node lines of the top level
- 15 | -- E210: no node line has the id
- 16 | #9 -> #4
-    | ^ 16:1: error E210: no node line has the id `#9`
- 17 | -- fine: a node of another part that the context has
- 18 | #4 -> @"Strings/Bus"
- 19 | -- W302: a path that the context does not have
- 20 | #4 -> @"Brass/Bus"
-    | ^ 20:1: warning W302: the context of the host has no @"Brass/Bus": its type is not checked
+ 15 | -- fine: a lane feeds a parameter of an insert
+ 16 | "Volume" -> #2.threshold
+ 17 | -- E218: an insert has no input or parameter `wet`
+ 18 | "Volume" -> #2.wet
+    | ^ 18:1: error E218: `#2` (`compressor`) has no input or parameter `wet`: its inputs are in
+ 19 | -- E210: no node line has the id
+ 20 | #9 -> #4
+    | ^ 20:1: error E210: no node line has the id `#9`
+ 21 | -- fine: a node of another part that the context has
+ 22 | #4 -> @"Strings/Bus"
+ 23 | -- W302: a path that the context does not have
+ 24 | #4 -> @"Brass/Bus"
+    | ^ 24:1: warning W302: the context of the host has no @"Brass/Bus": its type is not checked

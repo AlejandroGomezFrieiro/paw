@@ -425,11 +425,11 @@ pub(super) fn share_with(new: &mut Project, old: &Project) {
             let t = Arc::make_mut(part);
             fn share<'a, T: Serialize + Clone + 'a>(
                 list: impl IntoIterator<Item = &'a mut Arc<T>>,
-                prev: impl IntoIterator<Item = &'a Arc<T>> + Copy,
+                prev: impl IntoIterator<Item = &'a Arc<T>> + Clone,
                 id: impl Fn(&T) -> Id,
             ) {
                 for item in list {
-                    if let Some(p) = prev.into_iter().find(|p| id(p) == id(item))
+                    if let Some(p) = prev.clone().into_iter().find(|p| id(p) == id(item))
                         && same(p.as_ref(), item.as_ref())
                     {
                         *item = p.clone();
@@ -438,7 +438,7 @@ pub(super) fn share_with(new: &mut Project, old: &Project) {
             }
             share(t.devices_in_place_mut(), prev.devices(), |d| d.id);
             share(&mut t.clips, &prev.clips, |c| c.id);
-            share(&mut t.lanes, &prev.lanes, |l| l.id);
+            share(t.curve_lanes_mut(), prev.curve_lanes(), |l| l.id);
         }
         if same(part.as_ref(), prev.as_ref()) {
             *part = (*prev).clone();
@@ -850,7 +850,7 @@ pub(super) fn diff(a: &Project, b: &Project) -> Value {
     d.parts(a, b);
     d.members(&index(a, |t| t.devices(), |x| x.id), &index(b, |t| t.devices(), |x| x.id));
     d.members(&index(a, |t| &t.clips, |x| x.id), &index(b, |t| &t.clips, |x| x.id));
-    d.members(&index(a, |t| &t.lanes, |x| x.id), &index(b, |t| &t.lanes, |x| x.id));
+    d.members(&index(a, |t| t.curve_lanes(), |x| x.id), &index(b, |t| t.curve_lanes(), |x| x.id));
     d.finish()
 }
 
@@ -982,7 +982,7 @@ mod tests {
             t.name = "Low".into();
             t.set_volume(-6.0);
             t.devices_mut().unwrap().remove(1);
-            Arc::make_mut(&mut t.lanes[0]).points.push((4.0, -6.0));
+            Arc::make_mut(t.curve_lanes_mut().next().expect("a lane")).points.push((4.0, -6.0));
             Arc::make_mut(&mut t.devices_mut().unwrap()[0])
                 .params
                 .insert("cutoff".into(), 500.0);

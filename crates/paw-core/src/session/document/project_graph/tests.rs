@@ -144,7 +144,8 @@ fn a_producer_reads_its_lane_and_its_store_wire_gives_the_derived_lane() {
     let applied = session.part_graph_apply(reverb, &format!("{text}producer drop2 #p1\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), false).expect("an apply");
     assert!(applied.applied, "{applied:?}");
     let part = session.doc.project.part(reverb).expect("Reverb");
-    let (notes, voicing) = (part.clip_lanes[0].id.get(), part.clip_lanes[1].id.get());
+    let mut clip_lanes = part.clip_lanes().map(|lane| lane.id.get()).collect::<Vec<_>>().into_iter();
+    let (notes, voicing) = (clip_lanes.next().expect("Notes"), clip_lanes.next().expect("Voicing"));
     let (producer, _) = part.graph.producers().next().expect("a producer");
     let producer = producer.get();
     let got = wires(&mut session);

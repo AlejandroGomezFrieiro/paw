@@ -284,7 +284,7 @@ fn a_producer_and_its_lane_wires_are_saved_in_devices_chain_and_read_back_as_the
     for (id, name) in [(40, "Notes"), (42, "Voicing")] {
         let mut lane = ClipLane::new(LaneId::new(id), TakeId::new(id + 1), "midi".parse().expect("a kind"));
         lane.name = name.into();
-        lead.clip_lanes.push(Arc::new(lane));
+        lead.lanes.push(lane.into());
     }
     let lane = |name: &str| LaneName { lane: name.into(), port: None };
     let record = ProducerRecord {

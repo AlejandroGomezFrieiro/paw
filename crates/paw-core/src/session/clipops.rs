@@ -298,7 +298,7 @@ impl Session {
         let t = Arc::make_mut(&mut project.parts[0]);
         t.clips.retain(|c| chosen.contains(&c.id));
         t.retain_devices(|_| false);
-        t.lanes.clear();
+        t.clear_curve_lanes();
         t.clear_routes();
         t.parent = None;
         t.set_volume(0.0);

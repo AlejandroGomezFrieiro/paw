@@ -1,8 +1,5 @@
 {
   "armed": false,
-  "clip_lanes": [
-    "Notes"
-  ],
   "color": null,
   "id": 25,
   "lane_wires": [
@@ -12,6 +9,7 @@
     }
   ],
   "lanes": [
+    "Notes",
     "Volume"
   ],
   "meta": {

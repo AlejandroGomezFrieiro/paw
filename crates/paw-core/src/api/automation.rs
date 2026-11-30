@@ -24,7 +24,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn lane_remove(_, sh, id => Id) { sh.session.borrow_mut().doc.lane_remove(id).lua() }
         // Change a lane: a table of the entries to change, as `lane_get`
         // gives them, or one `key` and its value. Only the key form clears
-        // an entry (`nil`). A clip lane (one of `clip_lanes` of `part_get`)
+        // an entry (`nil`). A clip lane (one of `lanes` of `part_get` with `takes`)
         // takes `mute` and `arm`, a table of `armed`, `monitor` and `input`:
         // channels such as "1/2" for an audio lane, a port for a MIDI lane.
         // @type function(id: integer, patch: types.LaneChanges)
