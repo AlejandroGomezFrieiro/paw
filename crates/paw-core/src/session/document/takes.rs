@@ -248,10 +248,9 @@ mod tests {
         .unwrap()
     }
 
-    /// Clip 3 (the words, C D E) on part 1, and clip 5 on part 2: its take
-    /// "sung" (G) and its take "s1" (A B), which the producer `sing` made
-    /// from clip 3 and which plays. The producer is defined.
-    fn derived() -> Document {
+    /// Clip 3 (the words, C D E) on part 1, and clip 5 (G) on part 2. The
+    /// producer `sing` is defined.
+    fn words_and_melody() -> Document {
         let mut project = Project::default();
         for (part, c) in [(1, clip(WORDS, &[60, 62, 64])), (2, clip(MELODY, &[67]))] {
             let mut p = Part::new(part);
@@ -260,6 +259,12 @@ mod tests {
         }
         let mut doc = Document { project, ..Document::default() };
         doc.kinds.put("producer", "sing", Some(json!({ "tier": "kernel" })), None).unwrap();
+        doc
+    }
+
+    /// Give clip 5 its take "sung" (G) and its take "s1" (A B), which the
+    /// producer `sing` made from clip 3 and which plays.
+    fn derive(doc: &mut Document) {
         let made = Provenance {
             producer: "sing".parse().unwrap(),
             version: Default::default(),
@@ -280,6 +285,11 @@ mod tests {
             }),
         )
         .unwrap();
+    }
+
+    fn derived() -> Document {
+        let mut doc = words_and_melody();
+        derive(&mut doc);
         doc
     }
 
@@ -326,16 +336,28 @@ mod tests {
                 d.clip_takes_set(MELODY, Some(data))
             }),
         ];
-        for (what, edit) in edits {
-            let mut doc = derived();
+        let refused = |what: &str, doc: &mut Document, edit: &dyn Fn(&mut Document) -> Result<()>| {
             let changes = doc.changes();
-            let Err(error) = edit(&mut doc) else { panic!("{what}: the edit was not refused") };
-            let text = error.to_string();
-            assert!(text.contains(":lane.render") && text.contains(":lane.detach"), "{what}: {text}");
-            assert!(text.starts_with("clip clip 5 plays the derived take s1, which the producer sing made"), "{what}: {text}");
-            assert_eq!(pitches(&doc, MELODY), [69, 71], "{what}: the notes stay");
+            let Err(error) = edit(doc) else { panic!("{what}: the edit was not refused") };
+            assert_eq!(
+                error.to_string(),
+                "clip clip 5 plays the derived take s1, which the producer sing made: a derived take is kept, not edited. \
+                 Edit the clips that the producer read and derive it again, or :lane.render makes a source take of it",
+                "{what}"
+            );
+            assert_eq!(pitches(doc, MELODY), [69, 71], "{what}: the notes stay");
             assert_eq!(doc.changes(), changes, "{what}: no edit is counted");
+        };
+        for (what, edit) in edits {
+            refused(what, &mut derived(), &edit);
         }
+
+        let mut doc = words_and_melody();
+        let sibling = doc.clip_link(MELODY).unwrap();
+        derive(&mut doc);
+        assert_eq!(pitches(&doc, sibling), [69, 71], "the link gives the derived notes to the linked clip");
+        refused("clip_set_notes of a linked clip", &mut doc, &|d| d.clip_set_notes(sibling, vec![note(40)], false));
+        assert_eq!(pitches(&doc, sibling), [69, 71], "the linked clip keeps its notes");
     }
 
     #[test]
@@ -369,11 +391,14 @@ mod tests {
     }
 
     #[test]
-    fn a_producer_kind_with_no_tier_or_an_unknown_tier_is_refused() {
+    fn a_producer_kind_with_no_tier_or_an_unknown_tier_is_refused_and_the_listing_gives_its_tier() {
         let mut doc = Document::default();
         for (spec, why) in [(json!({}), "missing field `tier`"), (json!({ "tier": "soon" }), "unknown variant `soon`")] {
             let error = doc.kinds.put("producer", "sing", Some(spec), None).unwrap_err();
             assert!(format!("{error:#}").contains(why), "{error:#}");
         }
+        doc.kinds.put("producer", "sing", Some(json!({ "tier": "bake" })), None).unwrap();
+        let listed = serde_json::to_value(doc.kinds.list(Some("producer")).unwrap()).unwrap();
+        assert_eq!(listed[0]["tier"], "bake", "the listing gives the tier");
     }
 }

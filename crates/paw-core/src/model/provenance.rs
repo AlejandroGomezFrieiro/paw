@@ -138,7 +138,7 @@ pub(crate) fn refusal(clip: &Clip, take: &str, made: &Provenance) -> anyhow::Err
     let clip = if clip.name.is_empty() { format!("clip {}", clip.id) } else { format!("clip {}", clip.name) };
     anyhow::anyhow!(
         "{clip} plays the derived take {take}, which the producer {} made: a derived take is kept, not edited. \
-         :lane.render makes a source take of it, and :lane.detach cuts its link to the producer",
+         Edit the clips that the producer read and derive it again, or :lane.render makes a source take of it",
         made.producer
     )
 }

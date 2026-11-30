@@ -472,7 +472,7 @@ local function to_source()
   if not c then
     return
   end
-  local made = paw.takes.recipe(c)
+  local made = paw.takes.provenance(c)
   if not made then
     return paw.notify(
       "the clip plays a source take: "
@@ -524,7 +524,7 @@ paw.command(
     if not clip then
       return paw.notify("no clip under the cursor", "warn")
     end
-    if not paw.takes.recipe(clip.id) then
+    if not paw.takes.provenance(clip.id) then
       return paw.notify("the clip plays a source take: only a derived take is rendered", "warn")
     end
     local n = paw.takes.render(clip.id)
@@ -553,7 +553,7 @@ local normal_line = keybar.lines.pianoroll and keybar.lines.pianoroll.n
 local function normal_keys(): {KeybarModule.Entry}
   local first = view:clip() and paw.roll_clips.portions()[1]
   if first and first.locked then
-    return {{"<localleader>s", "source"}, {"]t", "takes"}, {":lane.render", "source take"}, {"K", "recipe and seed"}}
+    return {{"<localleader>s", "source"}, {"]t", "takes"}, {":lane.render", "source take"}, {"K", "what made it"}}
   end
   if view:clip() and (view.ghost_take or #M.pieces() > 1) then
     return {{"]t", "take"}, {"<localleader>t", "ghost take"}, {"<localleader>c", "comp"}, {"K", "names the take"}}

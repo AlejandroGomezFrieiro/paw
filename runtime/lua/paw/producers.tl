@@ -30,7 +30,8 @@ local type Run = contracts.ProducerRun
 ---
 --- A job of tier kernel runs on the kernel thread, in a coroutine. Each
 --- `run:step(ms)` says that it did `ms` milliseconds of work (1 when not
---- given), and the jobs of one turn share a budget of `M.BUDGET` of them.
+--- given, and at least 1), and the jobs of one turn share a budget of
+--- `M.BUDGET` of them.
 --- A job that is over the budget waits for the next turn: the kernel
 --- thread never waits for it, and the keys of the user come in between.
 --- The steps count the work, not the clock, so a job spreads over the same
@@ -237,7 +238,7 @@ function M.start(name: string, run: Run, done: function(output: types.TakeConten
     if type(cost) ~= "number" or cost < 0 then
       error("run:step(ms) takes the milliseconds of work as a number from 0", 2)
     end
-    coroutine.yield(cost)
+    coroutine.yield(math.max(cost, 1))
   end
   local job: M.Job = {kind = name, steps = 0, turns = 0, done = false}
   local co = coroutine.create(function(): types.TakeContent return spec.run(run) end)

@@ -96,7 +96,8 @@ pub(crate) struct DataSpec {
 
 /// When a producer runs: in the engine (`live`), on the kernel thread in
 /// the work steps of a turn (`kernel`), or as a bake job (`bake`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ProducerTier")]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Tier {
     Live,
@@ -105,14 +106,14 @@ pub(crate) enum Tier {
 }
 
 /// A producer kind as the kernel keeps it: its title, its tier and the
-/// version of what it makes. The kernel reads only whether a kind is
-/// defined, for the freshness of a derived take; Lua keeps the functions.
+/// version of what it makes. The kernel reads whether a kind is defined,
+/// for the freshness of a derived take, and lists its tier; Lua keeps the
+/// functions.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ProducerSpec {
     #[serde(default)]
     title: String,
-    #[expect(dead_code, reason = "the producer nodes of the graph read the tier")]
     tier: Tier,
     #[serde(default)]
     version: Version,
@@ -195,6 +196,9 @@ pub(crate) struct KindInfo {
     /// The value of a modifier kind that `+ -` change.
     #[serde(skip_serializing_if = "Option::is_none")]
     main: Option<String>,
+    /// When the producers of a producer kind run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tier: Option<Tier>,
 }
 
 /// The kinds of each family that the kernel mirrors, each with its entry
@@ -262,6 +266,7 @@ fn info_of<F: Family, S>(
             writable: schema.is_some(),
             schema,
             main: None,
+            tier: None,
         }
     })
     .collect()
@@ -355,9 +360,15 @@ impl KindBook {
                 FamilyName::Meta => out.extend(info_of(&self.metas, |spec| {
                     (spec.title.clone(), data_schema(spec.schema.as_ref()), None, Some(spec.version.get()))
                 })),
-                FamilyName::Producer => out.extend(info_of(&self.producers, |spec| {
-                    (spec.title.clone(), None, None, Some(spec.version.get()))
-                })),
+                FamilyName::Producer => {
+                    let infos = info_of(&self.producers, |spec| (spec.title.clone(), None, None, Some(spec.version.get())));
+                    out.extend(
+                        infos
+                            .into_iter()
+                            .zip(self.producers.iter())
+                            .map(|(info, (_, spec))| KindInfo { tier: Some(spec.tier), ..info }),
+                    );
+                }
                 FamilyName::Modifier => {
                     let infos = info_of(&self.modifiers, |kind| match kind {
                         ModImpl::Builtin(which) => (which.title().to_owned(), builtin_schema(*which), None, Some(1)),

@@ -101,7 +101,7 @@ test("a derive makes a derived take that plays, keeps its provenance in the kern
   local lyrics, melody = words_and_voice()
   derive(melody, lyrics)
   eq(pitches(melody), "72 74", "the derived take plays")
-  local made = paw.takes.recipe(melody)
+  local made = paw.takes.provenance(melody)
   eq(
     { made.producer, made.version, made.seed, made.inputs, made.params.style },
     { "test.sing", 1, 7, { lyrics.id }, "soft" },
@@ -142,14 +142,14 @@ test("a derived take whose producer is not defined keeps what it holds and is ab
   eq(paw.takes.freshness(melody), "fresh", "fresh again when the producer is back")
 end)
 
-test("the kernel refuses an edit of a derived take through paw.api and names :lane.render and :lane.detach", function()
+test("the kernel refuses an edit of a derived take through paw.api and says what to do instead", function()
   define_sing()
   local lyrics, melody = words_and_voice()
   derive(melody, lyrics)
   local refusal = "plays the derived take s1, which the producer test.sing made: a derived take is kept, not edited"
   T.fails(function() api.clip_set_notes(melody.id, { { pitch = 40, start = 0, length = 1 } }) end, refusal, "set notes")
-  T.fails(function() api.clip_note_add(melody.id, { pitch = 40, start = 0, length = 1 }) end, ":lane%.render", "add")
-  T.fails(function() api.clip_note_remove(melody.id, 1) end, ":lane%.detach", "remove")
+  T.fails(function() api.clip_note_add(melody.id, { pitch = 40, start = 0, length = 1 }) end, "derive it again", "add")
+  T.fails(function() api.clip_note_remove(melody.id, 1) end, ":lane%.render makes a source take", "remove")
   eq(pitches(melody), "72 74", "the take keeps its notes")
   api.clip_set(melody.id, { start = 2 })
   eq(api.clip_get(melody.id).start, 2, "a move is no edit of the take")
@@ -212,3 +212,24 @@ test(
     eq(paw.takes.count(melody), 3, "each job made a take")
   end
 )
+
+test("a step that says no work still counts one, so a job of such steps does not hold a turn", function()
+  paw.producers.define("test.idle", {
+    tier = "kernel",
+    run = function(run)
+      for _ = 1, 60 do
+        run:step(0)
+      end
+      return { notes = { { pitch = 50, start = 0, length = 1 } } }
+    end,
+  })
+  T.after(function() paw.producers.remove("test.idle") end)
+  local _, melody = words_and_voice()
+  local job = paw.takes.derive(melody, "test.idle")
+  local seen = {}
+  for turn = 1, 2 do
+    api.step()
+    seen[turn] = string.format("%d:%s", job.steps, tostring(job.done))
+  end
+  eq(seen, { "50:false", "60:true" }, "the steps of each turn")
+end)

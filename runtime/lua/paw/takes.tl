@@ -286,7 +286,7 @@ end
 --- The provenance of take `index` of a clip (by default the take that
 --- plays): how a producer made it, as the kernel keeps it. Nil for a
 --- source take, and for a clip that has no other takes.
-function M.recipe(clip: ClipRef, index?: integer): Provenance
+function M.provenance(clip: ClipRef, index?: integer): Provenance
   local takes = M.of(clip)
   local entry = takes and takes.list[index or takes.active]
   return entry and entry.provenance or nil

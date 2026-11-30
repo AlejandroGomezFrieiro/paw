@@ -10313,7 +10313,7 @@ function paw.takes.peaks(clip, index, n, from, to) end
 --- source take, and for a clip that has no other takes.
 ---@param clip any
 ---@param index any
-function paw.takes.recipe(clip, index) end
+function paw.takes.provenance(clip, index) end
 
 --- Make a new audio recording, clip `id`, the newest take of the audio
 --- clips under it on its part, instead of a clip on top of them. paw cuts

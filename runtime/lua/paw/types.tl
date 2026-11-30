@@ -719,6 +719,14 @@ local record types
     "source"
   end
 
+  --- When a producer runs: in the engine (`live`), on the kernel thread in
+  --- the work steps of a turn (`kernel`), or as a bake job (`bake`).
+  enum ProducerTier
+    "live"
+    "kernel"
+    "bake"
+  end
+
   --- The role of a head node: what its part is for in the mix.
   enum Role
     "master"
@@ -1165,6 +1173,8 @@ local record types
     --- The words of each field of the data of the kind (of a stream kind:
     --- of each property). Nil when the kind gave none.
     schema: {string: ParamSchema}
+    --- When the producers of a producer kind run.
+    tier: ProducerTier
     title: string
     --- The version of the data of a `meta` key or of a modifier kind, or
     --- of what a producer makes.

@@ -1593,6 +1593,17 @@
           "null"
         ]
       },
+      "tier": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ProducerTier"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "When the producers of a producer kind run."
+      },
       "title": {
         "type": "string"
       },
@@ -2826,6 +2837,15 @@
       "wires"
     ],
     "type": "object"
+  },
+  "ProducerTier": {
+    "description": "When a producer runs: in the engine (`live`), on the kernel thread in\nthe work steps of a turn (`kernel`), or as a bake job (`bake`).",
+    "enum": [
+      "live",
+      "kernel",
+      "bake"
+    ],
+    "type": "string"
   },
   "Project": {
     "description": "`paw.api.project_get()`.",
