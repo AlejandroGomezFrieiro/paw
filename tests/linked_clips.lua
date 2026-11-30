@@ -89,6 +89,23 @@ test(":w writes the notes of a link to one file in linked/notes/, and the link h
   eq(note_count(second), 5, "an edit of one still changes the other")
 end)
 
+test("a folder of before with linked/riff.midi2 opens linked, and :w moves the notes to linked/notes/", function()
+  song()
+  keys("<Space>cl")
+  local dir = T.scratch .. "/old-link-song"
+  keys(":w " .. dir .. "<CR>")
+  local take = dir .. "/parts/T/lanes/Notes/takes/1/take.json"
+  T.write_file(take, (T.read_file(take):gsub("linked/notes/riff%.midi2", "linked/riff.midi2")))
+  assert(os.rename(dir .. "/linked/notes/riff.midi2", dir .. "/linked/riff.midi2"))
+  api.project_load(dir)
+  paw.flush()
+  local t = paw.part(api.part_list()[1])
+  eq(layout(t), "riff@0:riff riff@4:riff", "both clips linked after the open")
+  keys(":w<CR>")
+  eq(T.read_file(dir .. "/linked/notes/riff.midi2"):sub(1, 8), "SMF2CLIP", "the notes in linked/notes/")
+  eq(io.open(dir .. "/linked/riff.midi2") == nil, true, "no file at the old place")
+end)
+
 test("<Space>cu makes the clip a plain copy: a later edit of it leaves the other clip alone", function()
   local t, riff = song()
   keys("<Space>cl")

@@ -94,8 +94,8 @@ song/
   that file. When the clips of one link name files with different notes,
   each clip plays the notes of the first clip of the link, and the open
   says which clips changed. A folder of an older paw keeps the notes of a
-  link in `linked/riff.midi2`. paw reads it, and the next save writes
-  `linked/notes/riff.midi2` and moves the old file to `unused/`. See
+  link in `linked/riff.midi2`. paw reads it, and the next save moves the
+  file to `linked/notes/riff.midi2`. See
   [Linked clips](arrange-view.md#linked-clips).
 - `devices.chain` holds the part graph of the part as a text of the
   chain language. The first line names the part. The line of the head
