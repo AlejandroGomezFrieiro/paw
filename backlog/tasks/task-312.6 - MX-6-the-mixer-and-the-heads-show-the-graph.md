@@ -4,7 +4,7 @@ title: 'MX-6: the mixer and the heads show the graph'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:08:00Z'
-updated_date: '2026-11-30T13:28:00Z'
+updated_date: '2026-11-30T13:29:00Z'
 labels:
   - agent:builder
   - mix
@@ -55,4 +55,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30 report: all 7 ACs; mixer columns are the arrange rows (groups, folds, VCAs, the count in the title); heads show the chips of their kind, za opens lanes; K tells the routing with no meta keys; mixer views in Teal; the mix docs, lesson and GIF changed. ADR 0086 proposed. The full suite did not run again after its last 3 fixes: it runs at the merge. Opus review runs.
 
 2026-11-30 review: send back. A VCA column keeps its old member names after an assign, a rename or an undo from another view (the cache key lacks them). Soft: :set ascii leaves stale glyphs; the first K hides the VCA line; a za case in keys.md; two doc comments. Screens otherwise match the design. Queued for the next free builder slot.
+
+2026-11-30: a builder takes the fix (brief MX6-FIX.md).
 <!-- SECTION:NOTES:END -->
