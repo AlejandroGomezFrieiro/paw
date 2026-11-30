@@ -701,10 +701,9 @@ fn two_terminals_attached_have_a_seat_each_in_one_project() {
 
 #[test]
 fn while_the_song_plays_terminals_are_sent_only_what_moves() {
-    // The clock moves only when the test waits, so each step of the song is
-    // one frame, whatever the load of the machine.
-    // At 120 beats a minute, 130 frames of 60 a second take the song from
-    // its start into the first beat of bar 2.
+    /// The frames of 60 a second that take the song at 120 beats a minute
+    /// from its start into the first beat of bar 2. The clock moves only
+    /// when the test waits, so each step is one frame at any load.
     const STEPS: u64 = 130;
     let instance = start_with("live", None, &["--clock", "manual", "--audio", "step"]);
     let mut a = instance.tcp().unwrap();
@@ -719,11 +718,8 @@ fn while_the_song_plays_terminals_are_sent_only_what_moves() {
     let frames = |c: &mut Connection| c.call("eval", json!(["return paw.api.ui_frames()"])).unwrap();
     let count = |v: &Value, k: &str| v[k].as_u64().unwrap();
     a.call("cmd", json!(["transport.play"])).unwrap();
-    // What the start of the song and the new clip ask for is drawn first.
     a.call("eval", json!(["paw.api.wait(100)"])).unwrap();
     let before = frames(&mut a);
-    // The playhead and the position in the status line move on both, one
-    // frame of the screen at a time, for more than a second of the song.
     for _ in 0..STEPS {
         a.call("eval", json!(["paw.api.wait(1000 / paw.opt.fps)"])).unwrap();
     }
