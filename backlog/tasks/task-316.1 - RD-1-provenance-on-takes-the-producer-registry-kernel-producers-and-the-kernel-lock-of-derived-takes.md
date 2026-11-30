@@ -3,10 +3,10 @@ id: TASK-316.1
 title: >-
   RD-1: provenance on takes, the producer registry, kernel producers and the
   kernel lock of derived takes
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T09:37:00Z'
-updated_date: '2026-11-30T09:37:00Z'
+updated_date: '2026-11-30T09:40:00Z'
 labels:
   - agent:builder
   - render
@@ -46,3 +46,9 @@ First step of TASK-316 (RD). Design: architecture/decisions/0025 (render with pr
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: a builder takes it on branch task-316.1-rd1-provenance.
+<!-- SECTION:NOTES:END -->
