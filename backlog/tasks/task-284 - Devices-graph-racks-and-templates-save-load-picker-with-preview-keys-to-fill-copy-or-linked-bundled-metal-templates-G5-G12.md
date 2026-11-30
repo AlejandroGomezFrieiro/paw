@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-30T13:29:00Z'
+updated_date: '2026-11-30T17:45:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -60,4 +60,6 @@ PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): G5. A rack is a templ
 2026-11-30 PO: now depends on TASK-298 (B8, the Template trait in the core): its criterion 6 says this ticket builds on it, and the plan (V2.13) says racks wait for B8 and MX. TASK-298 waits on TASK-311 (B4), which is ready. The ticket is still true after today's merges: MX-3 is on main, DP3 (TASK-451) is in flight.
 
 2026-11-30: templates come in two cuts; racks need the linked racks of the second cut (TASK-298.1).
+
+2026-11-30: builds on paw.templates.link and paw.api.rack_redefine (ADR 0092, TASK-298.1).
 <!-- SECTION:NOTES:END -->
