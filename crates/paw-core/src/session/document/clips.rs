@@ -843,7 +843,7 @@ mod tests {
         let notes = doc.clip_add(part, ClipOpts::default(), None, |_| unreachable!()).unwrap();
         let audio = ClipOpts { file: Some("/sounds/take.wav".into()), ..ClipOpts::default() };
         let sound = doc.clip_add(part, audio, None, |_| Ok(4.0)).unwrap();
-        let lanes = doc.project.part(part).unwrap().clip_lanes.clone();
+        let lanes: Vec<_> = doc.project.part(part).unwrap().clip_lanes().cloned().collect();
         let kinds: Vec<&str> = lanes.iter().map(|l| l.kind.as_str()).collect();
         assert_eq!(kinds, ["midi", "audio"]);
         assert_eq!(doc.project.clip(notes).unwrap().take, Some(lanes[0].active));

@@ -10,7 +10,7 @@ use crate::check::{Checker, Reach};
 use crate::context::OutsideEnd;
 use crate::diagnostic::{Code, Span, did_you_mean};
 use crate::schema::{Kind, Param, ParamValue, Port, PropValue, Props, Tier};
-use crate::tree::{Arrow, Document, End, GraphNode, Role, Wire};
+use crate::tree::{Arrow, Document, End, GraphNode, Node, Role, Wire};
 
 /// The type of a stream at a port or a lane: its kind and the values of
 /// its properties.
@@ -40,10 +40,10 @@ impl<'s> Checker<'s> {
         for node in document.graph_nodes() {
             self.graph_node(node, &nodes);
         }
-        let inserts: HashSet<&str> = document
+        let inserts: HashMap<&str, &Node> = document
             .graph_nodes()
             .flat_map(|node| node.inserts.nodes())
-            .filter_map(|node| node.id.as_deref())
+            .filter_map(|node| Some((node.id.as_deref()?, node)))
             .collect();
         let mut stores: HashMap<&End, Span> = HashMap::new();
         for wire in document.wires() {
@@ -114,7 +114,7 @@ impl<'s> Checker<'s> {
         &mut self,
         wire: &'s Wire,
         nodes: &HashMap<&'s str, &'s GraphNode>,
-        inserts: &HashSet<&str>,
+        inserts: &HashMap<&str, &Node>,
     ) {
         let span = wire.trivia.span;
         let from = self.side(&wire.from, true, nodes, inserts, span);
@@ -195,13 +195,18 @@ impl<'s> Checker<'s> {
         end: &End,
         out: bool,
         nodes: &HashMap<&'s str, &'s GraphNode>,
-        inserts: &HashSet<&str>,
+        inserts: &HashMap<&str, &Node>,
         span: Span,
     ) -> Option<Side<'s>> {
         match end {
             End::Node { id, port } => {
+                if let (false, Some(port), Some(insert), None) =
+                    (out, port, inserts.get(id.as_str()), nodes.get(id.as_str()))
+                {
+                    return self.insert_side(insert, port, span);
+                }
                 let Some(node) = nodes.get(id.as_str()) else {
-                    let message = if inserts.contains(id.as_str()) {
+                    let message = if inserts.contains_key(id.as_str()) {
                         format!(
                             "`#{id}` is an insert of a strip: a wire joins the node lines of the top level"
                         )
@@ -269,6 +274,41 @@ impl<'s> Checker<'s> {
                 }
             }
         }
+    }
+
+    /// The end of a wire that arrives at `port` of an insert of a strip:
+    /// a parameter of the insert, or one of its inputs. A lane feeds an
+    /// insert so.
+    fn insert_side(&mut self, insert: &Node, port: &str, span: Span) -> Option<Side<'s>> {
+        let Some(kind) = self.schema.insert(&insert.kind) else {
+            return Some(Side::Unknown);
+        };
+        if let Some(param) = kind.params.iter().find(|param| param.key == port) {
+            return Some(Side::Param {
+                param,
+                tier: kind.tier,
+            });
+        }
+        let inputs = self.schema.ports(kind).iter().filter(|candidate| !candidate.out);
+        let inputs: Vec<&'s Port> = inputs.collect();
+        if let Some(found) = inputs.iter().find(|candidate| candidate.port == port) {
+            return Some(Side::Types {
+                types: vec![Type::of(found)],
+                tier: kind.tier,
+            });
+        }
+        if kind.open_params {
+            return Some(Side::Unknown);
+        }
+        let id = insert.id.as_deref().unwrap_or_default();
+        let names: Vec<&str> = inputs.iter().map(|input| input.port.as_str()).collect();
+        let message = format!(
+            "`#{id}` (`{}`) has no input or parameter `{port}`: its inputs are {}",
+            kind.kind,
+            names.join(", ")
+        );
+        self.error(Code::UnknownPort, span, message);
+        None
     }
 
     /// The end of a wire at a node line of `kind`: a port by its name, a

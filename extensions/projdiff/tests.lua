@@ -111,8 +111,12 @@ test(
     lead.clips[1].content.notes[2].pitch = 65
     table.remove(lead.clips[1].content.notes, 3)
     table.insert(lead.clips[1].content.notes, { id = 9, pitch = 72, start = 3, length = 1, velocity = 100 })
-    lead.lanes[1].points[2].value = -6
-    table.insert(lead.lanes[1].points, { beat = 4, value = -9 })
+    local volume
+    for _, lane in ipairs(lead.lanes) do
+      volume = volume or (lane.points and lane)
+    end
+    volume.points[2].value = -6
+    table.insert(volume.points, { beat = 4, value = -9 })
     for i, t in ipairs(now.project.parts) do
       if t == bass then
         table.remove(now.project.parts, i)
@@ -355,8 +359,8 @@ test(
     local lane, take, clip = unused_part_id(), unused_part_id(), unused_part_id()
     local function add(doc, kind, name, content)
       local bass = part(doc, "Bass")
-      bass.clip_lanes = bass.clip_lanes or list()
-      table.insert(bass.clip_lanes, clip_lane(lane, take, kind, name))
+      bass.lanes = bass.lanes or list()
+      table.insert(bass.lanes, clip_lane(lane, take, kind, name))
       table.insert(bass.clips, clip_on(clip, take, content))
     end
     add(ours, "midi", "Notes", MIDI)
@@ -365,7 +369,7 @@ test(
     eq(#conflicts, 0, "no conflict")
     local bass = part(merged, "Bass")
     local lanes = {}
-    for _, l in ipairs(bass.clip_lanes) do
+    for _, l in ipairs(bass.lanes) do
       if l.id == lane or l.kind == "audio" then lanes[l.kind] = l end
     end
     eq(lanes.midi.id, lane, "ours keeps its lane id")
@@ -376,7 +380,7 @@ test(
     end
     eq({ on.midi, on.audio }, { take, lanes.audio.active }, "each clip on the take of its lane")
     reopen(merged)
-    eq(#paw.part("Bass"):get().clip_lanes, #(part(base, "Bass").clip_lanes or {}) + 2, "the merged project opens")
+    eq(#paw.part("Bass"):get().lanes, #(part(base, "Bass").lanes or {}) + 2, "the merged project opens")
   end
 )
 
@@ -396,7 +400,7 @@ test("projdiff: a part that each side added with the same lane and take ids gets
       sends = list(),
       devices = list(),
       meta = {},
-      clip_lanes = { clip_lane(lane, take, "midi", "Notes") },
+      lanes = { clip_lane(lane, take, "midi", "Notes") },
       clips = { clip_on(clip, take, MIDI) },
     })
   end
@@ -405,9 +409,9 @@ test("projdiff: a part that each side added with the same lane and take ids gets
   local merged, conflicts = projdiff.merge.files(base, ours, theirs)
   eq(#conflicts, 0, "no conflict")
   local mine, other = part(merged, "Ours"), part(merged, "Theirs")
-  eq(mine.clip_lanes[1].id, lane, "ours keeps its ids")
-  eq(other.clip_lanes[1].id ~= lane and other.clip_lanes[1].active ~= take, true, "theirs has new ones")
-  eq(other.clips[1].take, other.clip_lanes[1].active, "its clip on its own take")
+  eq(mine.lanes[1].id, lane, "ours keeps its ids")
+  eq(other.lanes[1].id ~= lane and other.lanes[1].active ~= take, true, "theirs has new ones")
+  eq(other.clips[1].take, other.lanes[1].active, "its clip on its own take")
   reopen(merged)
   eq(#paw.parts(), 5, "the merged project opens")
 end)

@@ -12,6 +12,10 @@ send #4
 #1 -> #4.wet
 -- E210: a wire joins node lines, not the inserts of a strip
 #2 -> #4
+-- fine: a lane feeds a parameter of an insert
+"Volume" -> #2.threshold
+-- E218: an insert has no input or parameter `wet`
+"Volume" -> #2.wet
 -- E210: no node line has the id
 #9 -> #4
 -- fine: a node of another part that the context has

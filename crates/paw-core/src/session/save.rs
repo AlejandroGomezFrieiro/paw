@@ -87,7 +87,7 @@ fn inside(t: &Part, from: f64, to: f64) -> bool {
     let within = |b: f64| b >= from - EPS && b <= to + EPS;
     t.cues.is_empty()
         && t.clips.iter().all(|c| within(c.start) && within(c.start + c.length))
-        && t.lanes.iter().all(|l| l.points.iter().all(|p| within(p.0)))
+        && t.curve_lanes().all(|l| l.points.iter().all(|p| within(p.0)))
 }
 
 fn is_vca(t: &Part) -> bool {
@@ -423,7 +423,7 @@ impl Session {
                     .iter()
                     .filter_map(|c| placed_clip(c, -from, 0.0, to - from, c.id).map(Arc::new))
                     .collect();
-                inner.lanes = t.lanes.iter().map(|l| Arc::new(shifted_lane(l, from))).collect();
+                inner.map_curve_lanes(|l| shifted_lane(l, from));
             } else {
                 let mut kept = Vec::new();
                 let mut moved = Vec::new();

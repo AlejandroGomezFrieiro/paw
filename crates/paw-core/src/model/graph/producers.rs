@@ -72,7 +72,7 @@ impl Part {
     /// that no lane has is left out: each such name is in the list that
     /// this gives back.
     pub(crate) fn set_producers(&mut self, records: Vec<ProducerRecord>) -> Vec<String> {
-        let lanes: BTreeMap<&str, LaneId> = self.clip_lanes.iter().rev().map(|lane| (lane.name.as_str(), lane.id)).collect();
+        let lanes: BTreeMap<&str, LaneId> = self.clip_lanes().rev().map(|lane| (lane.name.as_str(), lane.id)).collect();
         let mut missing = Vec::new();
         let mut find = |name: LaneName| match lanes.get(name.lane.as_str()) {
             Some(&lane) => Some(LaneEnd { lane, port: name.port }),

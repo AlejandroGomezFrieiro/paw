@@ -40,7 +40,7 @@ end
 
 --- `part_get(id, key)`: one field of a part, without its clips.
 local text_of = api.part_get as function(integer, string): string
-local lanes_field = api.part_get as function(integer, string): {types.ClipLane}
+local lanes_field = api.part_get as function(integer, string): {types.PartLane}
 local flag_of = api.part_get as function(integer, string): boolean
 local heard_of = api.part_get as function(integer, string): types.HeardLanes
 local meta_of = api.part_get as function(integer, string): types.Meta
@@ -50,7 +50,13 @@ local function name_of(part: integer): string
 end
 
 local function lanes_of(part: integer): {types.ClipLane}
-  return lanes_field(part, "clip_lanes") or {}
+  local out: {types.ClipLane} = {}
+  for _, lane in ipairs(lanes_field(part, "lanes") or {}) do
+    if lane.takes then
+      out[#out + 1] = lane as types.ClipLane
+    end
+  end
+  return out
 end
 
 local function lane_of(part: integer, id: integer): types.ClipLane

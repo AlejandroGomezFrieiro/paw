@@ -35,7 +35,7 @@ pub(super) fn build_automation(
     if let Some(points) = &vca {
         set.lanes.push(AutoLane::new(AutoTarget::Volume, points.clone()));
     }
-    for lane in &part.lanes {
+    for lane in part.curve_lanes() {
         map.state_main.remove(&lane.id);
     }
     for (lane, target) in part.targeted_lanes().filter(|(l, _)| on && is_active(l)) {

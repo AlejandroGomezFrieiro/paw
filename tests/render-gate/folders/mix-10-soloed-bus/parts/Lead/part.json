@@ -1,10 +1,10 @@
 {
   "armed": false,
-  "clip_lanes": [
-    "Notes"
-  ],
   "color": null,
   "id": 210,
+  "lanes": [
+    "Notes"
+  ],
   "meta": {},
   "monitor": false,
   "mute": false,

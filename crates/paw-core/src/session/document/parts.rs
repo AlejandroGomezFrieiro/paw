@@ -16,7 +16,7 @@ use crate::model::arm::{Arm, LaneInput, Records};
 use crate::model::kinds::{KindId, PartFamily};
 use crate::model::{
     AutoMode, ClipLane, Clips, DeviceInst, Id, InputChannels, LaneId, MidiInput, MidiOutput, NestId, OutForm, Part,
-    Project, Send, Target,
+    PartLane, Project, Send, Target,
 };
 
 /// What `paw.api.part_add` takes for a new part.
@@ -71,9 +71,9 @@ view! {
         sends: Lazy<(&'a Project, Id), Vec<Send>>,
         devices: DeviceIds<'a>,
         clips: ClipIds<'a>,
-        /// The rows of the part that hold its clips, one clip kind each,
-        /// with their takes.
-        clip_lanes: &'a [Arc<ClipLane>],
+        /// The lanes of the part, of every kind, in order: each clip lane
+        /// with its takes, and each curve and state lane without its points.
+        lanes: LaneEntries<'a>,
         color: Option<&'a str>,
         #[schemars(extend("x-teal" = "Meta"))]
         meta: &'a Map<String, Value>,
@@ -124,6 +124,86 @@ struct HeardLanes {
     audio: Option<LaneId>,
     /// The MIDI lane whose input the strip plays and records.
     midi: Option<LaneId>,
+}
+
+/// The lanes of a part as `part_get` gives them, written with no copy.
+struct LaneEntries<'a>(&'a [PartLane]);
+
+impl serde::Serialize for LaneEntries<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.0.iter().map(LaneEntry::of))
+    }
+}
+
+impl schemars::JsonSchema for LaneEntries<'_> {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "LaneEntries".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        Vec::<LaneEntry<'_>>::json_schema(generator)
+    }
+}
+
+/// One lane of a part as `part_get` gives it: a clip lane whole, or a
+/// curve or state lane without its points, which `paw.api.lane_get` and
+/// `paw.api.lane_points` give.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+enum LaneEntry<'a> {
+    Clips(&'a ClipLane),
+    Curve { id: Id, name: &'a str, kind: &'static str, enabled: bool },
+}
+
+impl<'a> LaneEntry<'a> {
+    fn of(lane: &'a PartLane) -> Self {
+        match lane {
+            PartLane::Clips(lane) => Self::Clips(lane),
+            PartLane::Curve(lane) => Self::Curve { id: lane.id, name: &lane.name, kind: lane.base.word(), enabled: lane.enabled },
+        }
+    }
+}
+
+/// The schema of a lane of `part_get` is the schema of a clip lane with
+/// `enabled` added and no field required, so that one Teal record,
+/// `PartLane`, holds both kinds. It keeps the definition `ClipLane` too:
+/// the record of the clip lanes that `paw.lanes.clip_lanes` gives.
+impl schemars::JsonSchema for LaneEntry<'_> {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "PartLane".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        generator.subschema_for::<ClipLane>();
+        let mut schema = ClipLane::json_schema(generator);
+        schema.insert(
+            "description".into(),
+            "A lane of a part as `paw.api.part_get` gives it: a clip lane with its takes (it has `takes`), or a curve or\nstate lane without its points (it has `enabled`), which `paw.api.lane_get` gives whole.".into(),
+        );
+        schema.remove("required");
+        if let Some(Value::Object(properties)) = schema.get_mut("properties") {
+            properties.insert(
+                "kind".into(),
+                serde_json::json!({
+                    "type": "string",
+                    "x-teal": "string",
+                    "description": "`curve` or `state` for a lane that moves a value, else the clip kind of a clip lane:\n`midi`, `audio`, `nest`, or a kind that an extension defines.",
+                }),
+            );
+            properties.insert(
+                "enabled".into(),
+                serde_json::json!({
+                    "type": "boolean",
+                    "description": "A curve or state lane that is off keeps its points but does not move its target.",
+                }),
+            );
+        }
+        schema
+    }
 }
 
 /// The ids of a part's devices, written as a list with no copy.
@@ -188,7 +268,7 @@ impl<'a> PartView<'a> {
             sends: Lazy::new((p, t.id()), |(p, id)| p.sends(*id)),
             devices: DeviceIds(t.devices()),
             clips: ClipIds(&t.clips),
-            clip_lanes: &t.clip_lanes,
+            lanes: LaneEntries(&t.lanes),
             color: t.color.as_deref(),
             meta: &t.meta,
             index: Lazy::new((p, t.id()), |(p, id)| p.parts.iter().position(|x| x.id() == *id).map(|i| i + 1)),

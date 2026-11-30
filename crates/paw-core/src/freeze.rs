@@ -397,7 +397,7 @@ pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Re
         };
         // Before the row: its devices, fader, lanes and sends stay live.
         part.retain_devices(|_| false);
-        part.lanes.clear();
+        part.clear_curve_lanes();
         part.set_volume(0.0);
         part.set_pan(0.0);
         part.set_mute(false);

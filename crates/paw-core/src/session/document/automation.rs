@@ -112,9 +112,9 @@ patch! {
 impl Document {
     /// A lane as a table, without its points.
     pub(crate) fn lane_view<'a>(&'a self, id: Id, param_range: ParamRange) -> Result<LaneView<'a>> {
-        let (part, index) = self.project.find_lane(id).with_context(|| format!("no lane {id}"))?;
-        let part = self.project.part(part).with_context(|| format!("no lane {id}"))?;
-        Ok(LaneView::of(&part.lanes[index], part, param_range))
+        let part = self.project.find_lane(id).and_then(|part| self.project.part(part)).with_context(|| format!("no lane {id}"))?;
+        let lane = part.curve_lane(id).with_context(|| format!("no lane {id}"))?;
+        Ok(LaneView::of(lane, part, param_range))
     }
 
     /// The automation lanes of a part, without their points.
@@ -123,12 +123,12 @@ impl Document {
             .project
             .part(part)
             .with_context(|| format!("no part {part}"))?;
-        Ok(t.lanes.iter().map(|l| LaneView::of(l, t, param_range)).collect())
+        Ok(t.curve_lanes().map(|l| LaneView::of(l, t, param_range)).collect())
     }
 
     pub(crate) fn lane_remove(&mut self, id: Id) -> Result<()> {
         self.edit(|p| {
-            let (part, _) = p.find_lane(id).with_context(|| format!("no lane {id}"))?;
+            let part = p.find_lane(id).with_context(|| format!("no lane {id}"))?;
             p.part_in(part)?.retain_lanes(|lane, _| lane.id != id);
             Ok(())
         })
@@ -224,9 +224,8 @@ impl Document {
 
     /// Lane `id`, and what its wire moves.
     pub(crate) fn lane_and_target(&self, id: Id) -> Result<(Lane, Option<Target>)> {
-        let (part, index) = self.project.find_lane(id).with_context(|| format!("no lane {id}"))?;
-        let part = self.project.part(part).with_context(|| format!("no lane {id}"))?;
-        let lane = &part.lanes[index];
+        let part = self.project.find_lane(id).and_then(|part| self.project.part(part)).with_context(|| format!("no lane {id}"))?;
+        let lane = part.curve_lane(id).with_context(|| format!("no lane {id}"))?;
         Ok(((**lane).clone(), part.lane_target(id)))
     }
 
