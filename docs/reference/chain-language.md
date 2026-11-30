@@ -396,7 +396,7 @@ mods
 
 ### `checks`
 
-`checks` holds claims about the sound of the chain, which a host can measure. It goes at the top level, after the chain. paw measures them with `paw chain test` (see [the programs and their options](programs.md#the-checks-that-paw-measures)).
+`checks` holds claims about the sound of the chain, which a host can measure. It goes at the top level, after the chain. paw measures them with `paw chain test` (see [the programs and their options](programs.md#the-checks-that-paw-measures)). In a text of version 2, paw measures the inserts of the strip, bus or master of the part.
 
 ```chain
 chain 1
@@ -588,7 +588,7 @@ compressor #1 "Vocal \"glue\"" key="Lead vox"
 
 A comment starts with `--` and goes to the end of the line. The formatter keeps each comment at its place.
 
-In a rack template of paw, a comment `-- key Name` at the end of a device line names a key to fill: the part that the device listens to, which paw chooses when it adds the rack (see [Racks](device-panel.md#racks)).
+In a rack template of paw, a comment `-- key Name` at the end of a device line names a key to fill: the part that the device listens to, which paw chooses when it adds the rack (see [Racks](device-panel.md#racks)). The text of a part keeps no such comment. It has the field `key` on the line of the device, as `key=@"Kick"` for a part, `key=@in` for the input of the chain and `key=@3` for a node.
 
 ```chain
 -- a comment can come before the header

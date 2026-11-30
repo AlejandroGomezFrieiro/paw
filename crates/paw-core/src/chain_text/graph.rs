@@ -22,11 +22,12 @@ use super::lane_strips::{self as strip_text, LaneStrips};
 use super::lane_wires::{self, Asked as LaneAsked};
 use super::{ChainDiagnostic, ChainSeverity, apply, diagnostics};
 use crate::model::chain::SplitKinds;
+use crate::model::chain::edit::KeyFrom;
 use crate::model::graph::{
     End as ModelEnd, LaneStripRecord, Made, Node, PartPaths, Port, PortRef, ProducerRecord, Role, SendNode, Wire, made_of, made_word,
     owner_of,
 };
-use crate::model::ids::{NodeId, PartId};
+use crate::model::ids::{DeviceId, NodeId, PartId};
 use crate::model::owner::OwnerRef;
 use crate::model::{AutoMode, Id, MidiOutput, OutForm, Part, Project, Send};
 use crate::session::{DeviceFields, HeadFields, LineError, Lined, Routing, Session};
@@ -182,6 +183,11 @@ impl Printer<'_> {
         node.fields.extend(device.offline.then(|| field("offline", switch(true))));
         if let Some(source) = device.sidechain {
             node.fields.push(field("key", Value::Reference(Reference::Outside(self.paths.path(NodeId::new(source))))));
+        }
+        let tap = self.part.chain().and_then(|chain| chain.tap_of(DeviceId::new(device.id)));
+        if let Some(tap) = tap {
+            let reference = tap.from.map_or(Reference::Input, |from| Reference::Node(from.get().to_string()));
+            node.fields.push(field("key", Value::Reference(reference)));
         }
         node.fields.extend(device.sidechain_pre.then(|| field("key_pre", switch(true))));
     }
@@ -624,24 +630,71 @@ fn take_device_fields(inserts: &mut Body, paths: &PartPaths, project: &Project) 
         if project.device(device).is_none() {
             return;
         }
-        let mut fields = DeviceFields { device, line, bypass: false, offline: false, key: None, key_pre: false };
+        let mut fields = DeviceFields { device, line, bypass: false, offline: false, key: None, tap: None, key_pre: false };
         for field in taken {
             let on = matches!(&field.value, Value::Text(word) if word == "on");
             match (field.key.as_str(), &field.value) {
                 ("bypass", _) => fields.bypass = on,
                 ("offline", _) => fields.offline = on,
                 ("key_pre", _) => fields.key_pre = on,
+                ("key", _) if fields.key.is_some() || fields.tap.is_some() => {
+                    errors.push(LineError { line, message: "a device listens to one key: give `key` once".into() });
+                }
+                ("key", Value::Reference(Reference::Input)) => fields.tap = Some(KeyFrom::Input),
+                ("key", Value::Reference(Reference::Node(from))) => match from.parse::<u64>() {
+                    Ok(from) => fields.tap = Some(KeyFrom::Node(NodeId::new(from))),
+                    Err(_) => errors.push(LineError { line, message: format!("`@{from}` is not a node of the chain") }),
+                },
                 ("key", Value::Reference(Reference::Outside(path))) => match paths.node(path) {
                     Ok((node, None)) if project.part(node.get()).is_some_and(|t| t.graph.head == Some(node)) => fields.key = Some(node.get()),
                     Ok(_) => errors.push(LineError { line, message: format!("@\"{path}\" is not the head of a part: a device listens to a part") }),
                     Err(error) => errors.push(LineError { line, message: error.to_string() }),
                 },
-                _ => errors.push(LineError { line, message: "the text of a part graph keeps a key from another part only, as `key=@\"Kick\"`".into() }),
+                _ => errors.push(LineError { line, message: "the text of a part graph keeps a key from a part, as `key=@\"Kick\"`, or from the chain, as `key=@in` or `key=@3`".into() }),
             }
         }
         asked.push(fields);
     });
     (asked, errors)
+}
+
+/// The switches of a device that the text of a part graph gives besides
+/// its parameters, and that a fresh apply keeps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct DeviceSwitches {
+    bypass: bool,
+    offline: bool,
+}
+
+/// The inserts of the head of the part graph `document` as a text of
+/// version 1, for a fresh apply to another part, and the switches of each
+/// device in the order of the text. The fields of `DEVICE_FIELDS` leave
+/// the lines: a key from another part is not kept. A text with no strip,
+/// bus or master gives no inserts.
+pub(crate) fn head_inserts(document: &Document, schema: &Schema) -> (Document, Vec<DeviceSwitches>) {
+    let head = document.graph_nodes().find(|node| matches!(node.role, TextRole::Strip | TextRole::Bus | TextRole::Master));
+    let mut root = head.map(|node| node.inserts.clone()).unwrap_or_default();
+    let mut switches = Vec::new();
+    each_node(&mut root, &mut |node| {
+        let (taken, kept): (Vec<Field>, Vec<Field>) =
+            std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()));
+        node.fields = kept;
+        if schema.split(&node.kind).is_none() {
+            let on = |key: &str| taken.iter().any(|field| field.key == key && matches!(&field.value, Value::Text(word) if word == "on"));
+            switches.push(DeviceSwitches { bypass: on("bypass"), offline: on("offline") });
+        }
+    });
+    let header = Header { version: VERSION_1, name: document.header.name.clone(), ..Header::default() };
+    (Document { header, root, checks: document.checks.clone(), ..Document::default() }, switches)
+}
+
+/// Give each device of `added` the switches of its line, in the order of
+/// the text: a fresh apply adds each device of the text in that order.
+pub(crate) fn switch_added(added: &mut [crate::model::DeviceInst], switches: &[DeviceSwitches]) {
+    for (device, switch) in added.iter_mut().zip(switches) {
+        device.bypass = switch.bypass;
+        device.offline = switch.offline;
+    }
 }
 
 fn send_fields(fields: &[Field]) -> (f64, bool) {

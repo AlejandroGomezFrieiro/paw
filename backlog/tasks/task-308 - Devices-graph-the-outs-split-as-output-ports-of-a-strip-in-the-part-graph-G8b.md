@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:01:00Z'
-updated_date: '2026-11-30T21:01:00Z'
+updated_date: '2026-11-30T21:43:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -54,4 +54,6 @@ Size: S.
 blocked-by-plan: starts after MX (architecture-plan.md V2.14).
 
 2026-11-30: worker started (MX is done).
+
+2026-11-30: ports and wires from device pairs work and are tested. Decided: the port stays on the device; the outs split kind is removed (refused with the out2= form), the schema lists out2 and up; short ADR. Sent back.
 <!-- SECTION:NOTES:END -->

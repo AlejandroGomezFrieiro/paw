@@ -518,3 +518,21 @@ fn a_tap_to_a_device_with_no_buffer_for_a_key_changes_nothing() {
     let got = render(scale_and_listen(), tap, 1024, music);
     assert!(got.iter().all(|f| *f == [0.0, 0.0]), "the listener hears no key");
 }
+
+#[test]
+fn a_tap_waits_for_the_latency_of_the_devices_it_skips_so_the_key_meets_the_signal() {
+    let rack = || -> Vec<Box<dyn Device>> { vec![Late::new(64), Box::new(Listen)] };
+    let slots = Slots { latency: vec![(0, 64)] };
+    let cases = [
+        ("the input to a device after a late one", None, 1064),
+        ("the node before the listener, which is as late as the signal", Some(0), 1064),
+    ];
+    for (name, from, want) in cases {
+        let mut rig = Rig::new(rack());
+        send(&mut rig.handle, Msg::SetKey { device: DeviceSlot(1), key: Some(paw_engine::key_buf()) });
+        rig.set(plan_of(chain(vec![device(0), device(1)], json!([{ "device": 1, "from": from }])), &slots));
+        let out = rig.run(2048, impulse);
+        let heard: Vec<usize> = (0..out.len()).filter(|&i| out[i][0].abs() > 1e-6).collect();
+        assert_eq!(heard, [want], "{name}: the frame of the key");
+    }
+}

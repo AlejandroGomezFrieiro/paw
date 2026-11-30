@@ -615,6 +615,26 @@ test(":device.sidechain @ takes a key from a node of the chain, and :keys lists 
   close_floats()
 end)
 
+test(":keys reaches the master chain, and :device.sidechain @ gives it a key from a node", function()
+  T.start()
+  local first = paw.master:add_device("eq")
+  local comp = paw.master:add_device("compressor")
+  paw.cursor.set_part(paw.master)
+  paw.ui.focus("inspector")
+  select_device(comp.id)
+  T.keys(":device.sidechain @" .. first.id .. "<CR>")
+  eq(paw.routes.sidechain_text(api.device_get(comp.id)), "@" .. first.id .. " EQ", "the master compressor takes a tap")
+  T.keys(":keys<CR>")
+  eq(
+    paw.ui.float and paw.ui.float.title,
+    "Keys of " .. api.part_get(paw.master.id).name,
+    ":keys opens a page of the master"
+  )
+  local text = T.screen()
+  eq(text:find("Compressor%s+← @" .. first.id .. " EQ%s+the chain") ~= nil, true, "the tap of the master:\n" .. text)
+  close_floats()
+end)
+
 test(":keys says how to choose a key when no device listens to one, and gS lists the taps", function()
   T.start()
   local bus = paw.add_part({ name = "Bus" })

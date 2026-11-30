@@ -172,6 +172,36 @@ fn the_text_keeps_the_side_chain_bypass_and_offline_of_a_device_and_an_apply_of_
 }
 
 #[test]
+fn a_key_from_the_chain_in_the_text_is_a_tap_and_the_text_gives_it_back_and_refuses_a_later_node() {
+    let Mix { mut session, bass, .. } = mix();
+    let eq = session.doc.project.part(bass).expect("Bass").devices()[0].id;
+    let compressor = session.device_add(bass, "compressor", Default::default()).expect("a compressor");
+    let text = session.part_graph_text(bass).expect("a text");
+    let tapped = |from: &str| edited(&text, &[(&format!("compressor #{compressor}"), &format!("compressor #{compressor} key={from}"))]);
+    let tap = |session: &Session| session.doc.project.part(bass).expect("Bass").chain().and_then(|c| c.tap_of(DeviceId::new(compressor)).cloned());
+
+    let applied = session.part_graph_apply(bass, &tapped(&format!("@{eq}")), false).expect("an apply");
+    assert_eq!(applied.message, format!("Bass: #{compressor} takes its key from @{eq}"));
+    assert_eq!(tap(&session).map(|t| t.from), Some(Some(NodeId::new(eq))), "the tap of the EQ");
+    assert!(session.part_graph_text(bass).expect("a text").contains(&format!("compressor #{compressor} key=@{eq}")), "the text gives it back");
+
+    let applied = session.part_graph_apply(bass, &tapped("@in"), false).expect("an apply");
+    assert_eq!(applied.message, format!("Bass: #{compressor} takes its key from @in"));
+    assert_eq!(tap(&session).map(|t| t.from), Some(None), "the tap of the input");
+
+    let later = session.part_graph_apply(bass, &tapped(&format!("@{compressor}")), false).expect("an apply");
+    assert!(later.refused, "a node cannot listen to itself: {}", later.message);
+    assert_eq!(tap(&session).map(|t| t.from), Some(None), "the refusal changes nothing");
+
+    let both = session.part_graph_apply(bass, &edited(&tapped("@in"), &[(" key=@in", " key=@in key=@\"Drums\"")]), false).expect("an apply");
+    assert!(both.refused, "one key only: {}", both.message);
+
+    let applied = session.part_graph_apply(bass, &text, false).expect("an apply");
+    assert_eq!(applied.message, format!("Bass: #{compressor} takes its key from no node"));
+    assert_eq!(tap(&session), None, "no key field, no tap");
+}
+
+#[test]
 fn a_side_chain_in_the_text_that_makes_a_loop_is_refused_with_the_names_of_the_parts() {
     let Mix { mut session, bass, .. } = mix();
     let compressor = session.device_add(bass, "compressor", Default::default()).expect("a compressor");
@@ -400,4 +430,53 @@ fn an_apply_refuses_a_lane_strip_that_plays_into_another_part_or_that_a_missing_
         assert!(applied.refused, "{asked}");
         assert!(applied.message.contains(error), "{}\n{asked}", applied.message);
     }
+}
+
+#[test]
+fn a_fresh_chain_apply_of_a_part_graph_takes_the_inserts_of_its_head_and_a_plain_one_is_refused() {
+    let Mix { mut session, .. } = mix();
+    let reverb = session.doc.project.parts.iter().find(|t| t.name == "Reverb").expect("Reverb").id();
+    let owner = OwnerRef::Part(PartId::new(reverb));
+    let text = "chain 2 \"Amp\"\nstrip #9\n  gain gain=-6dB bypass=on key=@\"Drums\"\n  eq offline=on\n#9 -> @\"Master\"\n";
+
+    let plain = session.chain_apply(owner, text, crate::chain_text::ChainApplyOptions::default()).expect("an apply");
+    assert!(plain.refused && !plain.applied, "{plain:?}");
+    assert_eq!(plain.message, "a text of version 2 is the part graph of a part: apply it with paw.api.part_graph_apply; nothing changed");
+
+    let options = crate::chain_text::ChainApplyOptions { fresh: true, ..Default::default() };
+    let fresh = session.chain_apply(owner, text, options).expect("an apply");
+    assert!(fresh.applied, "{fresh:?}");
+    let devices: Vec<(String, bool, bool, Option<u64>)> = session
+        .doc
+        .project
+        .part(reverb)
+        .expect("Reverb")
+        .devices()
+        .iter()
+        .map(|device| (device.kind.clone(), device.bypass, device.offline, device.sidechain))
+        .collect();
+    assert_eq!(devices, [("gain".to_owned(), true, false, None), ("eq".to_owned(), false, true, None)], "the inserts with their switches and no key");
+}
+
+#[test]
+fn a_fresh_chain_apply_of_a_part_graph_gives_the_switches_to_the_devices_inside_the_branches_of_a_split() {
+    let Mix { mut session, .. } = mix();
+    let reverb = session.doc.project.parts.iter().find(|t| t.name == "Reverb").expect("Reverb").id();
+    let owner = OwnerRef::Part(PartId::new(reverb));
+    let text = "chain 2 \"Amp\"\nstrip #9\n  gain\n  layer\n    | Dry\n      eq bypass=on\n    | Wet\n      gain offline=on\n      eq\n  compressor bypass=on\n#9 -> @\"Master\"\n";
+    let options = crate::chain_text::ChainApplyOptions { fresh: true, ..Default::default() };
+    let applied = session.chain_apply(owner, text, options).expect("an apply");
+    assert!(applied.applied, "{applied:?}");
+    let devices: Vec<(String, bool, bool)> = session
+        .doc
+        .project
+        .part(reverb)
+        .expect("Reverb")
+        .devices()
+        .iter()
+        .map(|device| (device.kind.clone(), device.bypass, device.offline))
+        .collect();
+    let want = [("gain", false, false), ("eq", true, false), ("gain", false, true), ("eq", false, false), ("compressor", true, false)];
+    let want: Vec<(String, bool, bool)> = want.iter().map(|(kind, bypass, offline)| ((*kind).to_owned(), *bypass, *offline)).collect();
+    assert_eq!(devices, want, "each device of the text with its switches, in the order of the text");
 }
