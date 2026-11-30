@@ -15,8 +15,10 @@
 //!    leaves audible.
 //!
 //! The sync plans the slots, the mix and the schedule of the engine from
-//! the graph. The property tests prove that the composed edges, order and
-//! gains agree with the routing of today (`compose/tests.rs`).
+//! the graph. The golden snapshots of the corpus songs give the composed
+//! graph of each (`compose/tests.rs`), and a property test proves that a
+//! compose that keeps the pieces of `was` gives the graph of a compose
+//! from nothing (`compose/props.rs`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -30,8 +32,6 @@ use crate::model::{DeviceInst, Id, NestId, Part, Project};
 mod props;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod reference;
 
 /// The project graph: the piece of each part, the edges between the
 /// nodes that have a slot, their order, and the mix.

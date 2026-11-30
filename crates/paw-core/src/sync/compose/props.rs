@@ -1,6 +1,7 @@
-//! Property tests of compose: on random projects it agrees with today's
-//! routing, schedule and faders, and a compose that keeps the pieces of
-//! `was` gives the graph that a compose from nothing gives.
+//! Property tests of compose: on random projects and random edits, a
+//! compose that keeps the pieces of `was` gives the graph that a compose
+//! from nothing gives. The golden snapshots of the corpus songs give what
+//! the graph is (`compose/tests.rs`).
 #![expect(clippy::struct_excessive_bools, reason = "debt: pay down")]
 
 use std::sync::Arc;
@@ -10,14 +11,13 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 use serde_json::json;
 
-use super::tests::agrees;
 use super::*;
 use crate::model::graph::Role;
-use crate::model::{DeviceInst, Send};
+use crate::model::nest::tests::{add_nest, nest_clip};
+use crate::model::{DeviceInst, MidiOutput, Send};
 use crate::props::config;
 
-/// Pans that an `f32` holds exactly, so that the pan that today's sync
-/// sends compares with the model's.
+/// Pans that an `f32` holds exactly.
 const PANS: [f64; 5] = [0.0, -1.0, -0.25, 0.5, 1.0];
 
 /// Where a part plays.
@@ -52,7 +52,7 @@ struct PartPlan {
 }
 
 fn device_plan() -> impl Strategy<Value = DevicePlan> {
-    (proptest::option::weighted(0.4, (any::<Index>(), any::<bool>())), vec((2u32..=4, any::<Index>()), 0..2))
+    (proptest::option::weighted(0.4, (any::<Index>(), any::<bool>())), vec((2u32..=8, any::<Index>()), 0..2))
         .prop_map(|(sidechain, outs)| DevicePlan { sidechain, outs })
 }
 
@@ -169,6 +169,11 @@ enum Edit {
     RemovePart(Index),
     MovePart(Index, Index),
     MasterVolume(i8),
+    MasterSolo,
+    MidiOutput(Index),
+    /// A new nest, placed on the part at the index (its master or one of
+    /// its parts, by the flag) or on no part.
+    AddNest(Option<(Index, bool)>),
 }
 
 fn edit() -> impl Strategy<Value = Edit> {
@@ -188,11 +193,14 @@ fn edit() -> impl Strategy<Value = Edit> {
         index().prop_map(Edit::SendPre),
         index().prop_map(Edit::RemoveSend),
         (index(), proptest::option::of((index(), any::<bool>()))).prop_map(|(p, s)| Edit::Sidechain(p, s)),
-        (index(), 2u32..=4, proptest::option::of(index())).prop_map(|(p, pair, t)| Edit::DeviceOut(p, pair, t)),
+        (index(), 2u32..=8, proptest::option::of(index())).prop_map(|(p, pair, t)| Edit::DeviceOut(p, pair, t)),
         Just(Edit::AddPart),
         index().prop_map(Edit::RemovePart),
         (index(), index()).prop_map(|(p, to)| Edit::MovePart(p, to)),
         (-12i8..=6).prop_map(Edit::MasterVolume),
+        Just(Edit::MasterSolo),
+        index().prop_map(Edit::MidiOutput),
+        proptest::option::of((index(), any::<bool>())).prop_map(Edit::AddNest),
     ]
 }
 
@@ -315,6 +323,24 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
             }
         }
         Edit::MasterVolume(v) => Arc::make_mut(&mut project.master).set_volume(f64::from(*v)),
+        Edit::MasterSolo => {
+            let master = Arc::make_mut(&mut project.master);
+            master.set_solo(!master.solo());
+        }
+        Edit::MidiOutput(p) => at(project, p).into_iter().for_each(|t| {
+            let out = MidiOutput { port: "Synth".into(), channel: Some(1), form: Default::default(), members: None };
+            t.set_midi_output(t.midi_output().is_none().then_some(out));
+        }),
+        Edit::AddNest(placed) => {
+            let nest = *next_id;
+            *next_id += 4;
+            add_nest(project, nest, "Nest", Vec::new());
+            let Some((p, stem)) = placed else { return };
+            let play = if *stem { json!({ "part": nest + 2 }) } else { json!("master") };
+            if let Some(t) = at(project, p).filter(|t| t.role() != Some(Role::Vca) && t.nest.is_none()) {
+                t.clips.push(nest_clip(nest + 3, nest, 0.0, play));
+            }
+        }
     }
 }
 
@@ -331,15 +357,6 @@ fn device_of(part: &mut Part, id: Id) -> Option<&mut DeviceInst> {
 
 proptest! {
     #![proptest_config(config())]
-
-    #[test]
-    fn the_composed_edges_order_and_gains_agree_with_todays_routing_schedule_and_mix(project in project()) {
-        prop_assert!(project.validate().is_ok(), "{:?}", project.validate());
-        let graph = compose(&project, None);
-        if let Err(difference) = agrees(&project, &graph) {
-            return Err(TestCaseError::fail(difference));
-        }
-    }
 
     #[test]
     fn a_compose_that_keeps_the_pieces_of_was_gives_the_graph_of_a_compose_from_nothing(
