@@ -201,6 +201,9 @@ local function under_cursor(full)
   for _, line in ipairs(head_kind.describe(part.id)) do
     lines[#lines + 1] = "  " .. line
   end
+  for _, line in ipairs(paw.templates.describe(part.id)) do
+    lines[#lines + 1] = "  " .. line
+  end
   if t.input then lines[#lines + 1] = "  input   " .. t.input end
   for i, device in ipairs(part:devices()) do
     local d = device:get()

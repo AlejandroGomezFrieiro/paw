@@ -15,6 +15,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local draw = require("paw.draw")
 local songmaster = require("paw.songmaster")
 local util = require("paw.util")
 local layout = require("paw.views.devices_layout")
@@ -431,6 +432,7 @@ local function tree_of(part: types.Part): Tree
       branches = {},
       warn = warn,
       devices = 0,
+      badges = s.linked and draw.g.link or nil,
     }
     place.why = why
     place.node, place.chain_split = node, s
@@ -468,7 +470,11 @@ local function tree_of(part: types.Part): Tree
       node.summary = table.concat(gains, " · ")
     end
     local mix = (s.mix or 1) < 1 and string.format(" · mix %d %%", math.floor(s.mix * 100 + 0.5)) or ""
-    node.head = s.kind .. ((s.name and s.name ~= "") and (" " .. s.name) or "") .. values_text(s) .. mix
+    node.head = s.kind
+      .. ((s.name and s.name ~= "") and (" " .. s.name) or "")
+      .. (s.linked and (" " .. draw.g.link) or "")
+      .. values_text(s)
+      .. mix
     return node
   end
 

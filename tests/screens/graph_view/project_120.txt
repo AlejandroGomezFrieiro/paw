@@ -1,0 +1,40 @@
+▌ Graph  project  5 strips, 2 buses, 1 VCA                                                             Bass gain 0.0 dB
+ Bass › strip #3  ↯ key from Kick  ◆ Rhythm  → Master
+  strips                                         buses                                 master
+╭┄▌Kick               ◆    0.0 dB ───────────┐
+┆                                            ├─▶ ▌Drums          bus      0.0 dB ──┐
+┆ ▌Snare              ◆    0.0 dB ───────────┘                                     │
+┆                                                                                  │
+╰▶▌Bass     2 dev     ◆    0.0 dB ──┬──────────────────────────────────────────────┤
+                                    └─◇-9.0──┐                                     │
+  ▌Vocal                   0.0 dB ──┬────────│─────────────────────────────────────┼─▶ ▌Master                  0.0 dB
+                                    └─◇-12.0─┴─▶ ▌Reverb         bus      0.0 dB ──┤
+  ▌Pad                     0.0 dB ─────────────────────────────────────────────────┘
+
+VCAs ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+◆ Rhythm   vca    0.0   moves Kick, Snare, Bass
+
+─ audio   ┄ key   ◇ send   ◆ VCA   ▶ port   a default wire is dim
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ NORMAL·graph  ■ 1.1.00 │ 0:00.0 │ 120 bpm 4/4 │ grid 1/4                          ● untitled │ step 48k 512 │ cpu ▁ 0%
+ Tab next panel · Space f: commands · ? keys                                                           :help graph-view

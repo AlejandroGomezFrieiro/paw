@@ -189,7 +189,8 @@ A device can also take its key from a node of its own chain, which is called a t
   reason. A loop happens when the key is the part of the device, the master,
   or a part that the part of the device plays into, sends to or keys,
   directly or through other parts. paw also refuses outputs and sends that
-  make a loop.
+  make a loop. The message names the parts of the loop, for example
+  `a side-chain from Reverb into Bass makes a loop: Bass, Reverb, Bass`.
 - When you remove the key part, the side-chain goes (undo brings it
   back). A copy of a part keeps it. A part restored after its key is gone
   (or where it makes a loop) loses it, with a message. Templates do not

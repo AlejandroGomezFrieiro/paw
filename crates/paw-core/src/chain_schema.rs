@@ -55,6 +55,35 @@ pub(crate) fn schema<'a>(
     schema
 }
 
+/// `schema` with the fields of a device that the text of a part graph
+/// gives besides its parameters: `bypass`, `offline`, `key` (the part that
+/// it listens to) and `key_pre` (ADR 0089).
+pub(crate) fn with_device_fields(mut schema: Schema) -> Schema {
+    let switch = |key: &str, name: &str| Param {
+        key: key.into(),
+        name: name.into(),
+        label: String::new(),
+        description: String::new(),
+        value: ParamValue::Switch { default: Some(false) },
+    };
+    let key = Param {
+        key: "key".into(),
+        name: "Side-chain".into(),
+        label: String::new(),
+        description: String::new(),
+        value: ParamValue::Source { stream: Some("audio".into()), main: false },
+    };
+    let fields = [switch("bypass", "Bypass"), switch("offline", "Offline"), key, switch("key_pre", "Side-chain before the fader")];
+    for kind in schema.devices.iter_mut().filter(|kind| !kind.open_params) {
+        for field in &fields {
+            if !kind.params.iter().any(|param| param.key == field.key) {
+                kind.params.push(field.clone());
+            }
+        }
+    }
+    schema
+}
+
 fn device(info: &DeviceInfo) -> Kind {
     Kind {
         kind: info.kind.clone(),

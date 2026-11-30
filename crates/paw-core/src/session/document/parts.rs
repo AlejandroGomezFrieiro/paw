@@ -715,8 +715,8 @@ fn checked_output(p: &Project, id: Id, output: Option<Id>) -> Result<Option<Id>>
             bail!("no part {to} to output to");
         }
         p.check_feed(id, to)?;
-        if p.would_cycle(id, to) {
-            bail!("routing part {id} into part {to} would make a loop");
+        if let Some(refusal) = p.loop_refusal(id, to) {
+            bail!("{refusal}");
         }
         p.check_route(id, to, crate::model::Route::Output)?;
     }
@@ -765,8 +765,8 @@ fn checked_sends(p: &Project, id: Id, mut sends: Vec<Send>) -> Result<Vec<Send>>
             bail!("cannot send from part {id} to part {}", send.target);
         }
         p.check_feed(id, send.target)?;
-        if p.would_cycle(id, send.target) {
-            bail!("sending part {id} to part {} would make a loop", send.target);
+        if let Some(refusal) = p.loop_refusal(id, send.target) {
+            bail!("a send from {refusal}");
         }
         p.check_route(id, send.target, crate::model::Route::Send)?;
     }

@@ -15,12 +15,14 @@ pub(crate) mod print;
 pub(crate) mod producers;
 mod values;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use chain_syntax::{Document, Schema, Severity, Value};
+use paw_engine::Registry;
 use serde::Serialize;
 
-use crate::model::chain::Chain;
-use crate::model::ids::NodeId;
+use crate::model::chain::{Chain, Split};
+use crate::model::ids::{DefId, NodeId};
+use crate::model::racks::RackDef;
 use crate::model::owner::OwnerRef;
 use crate::session::Session;
 pub(crate) use apply::Plan;
@@ -208,6 +210,12 @@ pub(crate) fn diagnostics(text: &str, found: &[chain_syntax::Diagnostic]) -> Vec
         .collect()
 }
 
+/// The name of the plugin of the kind of device `kind`, which a text keeps
+/// for when the plugin is not installed. None for a device of paw.
+fn plugin_name(registry: &Registry, kind: &str) -> Option<String> {
+    registry.get(kind).map(|factory| factory.info()).filter(|info| info.format != paw_engine::DeviceFormat::Builtin).map(|info| info.name.clone())
+}
+
 /// The `rev` of a document: the first digits of the hash of its text with
 /// no `rev` and no comments.
 fn rev(document: &Document) -> String {
@@ -225,6 +233,36 @@ fn rev_of(document: &Document) -> Option<String> {
 impl Session {
     pub(crate) fn chain_schema(&self) -> Schema {
         crate::chain_schema::of(self)
+    }
+
+    /// The definition of the linked rack `rack` as a text of version 1:
+    /// its devices as the inserts of a part, with the ids of the definition.
+    pub(crate) fn rack_text(&self, rack: DefId<RackDef>) -> Result<String> {
+        let def = self.doc.project.rack(rack).with_context(|| format!("no rack definition {rack}"))?;
+        let document = print::document(&def.name, Some(&def.split), &def.devices, &self.chain_schema(), self.doc.split_kinds());
+        Ok(chain_syntax::print(&document))
+    }
+
+    /// Make the definition of the linked rack `rack` the text `text` (of
+    /// version 1, as a rack template holds it), as one undo step: each
+    /// instance follows it and keeps its overrides. A text with an error
+    /// changes nothing.
+    pub(crate) fn rack_redefine(&mut self, rack: DefId<RackDef>, text: &str) -> Result<()> {
+        let schema = self.chain_schema();
+        let parsed = chain_syntax::lint_text(text, &schema, None);
+        if let Some(error) = parsed.diagnostics.iter().find(|diagnostic| diagnostic.is_error()) {
+            bail!("line {}: {}", error.span.line, error.message);
+        }
+        let kinds = self.doc.split_kinds().clone();
+        let registry = &self.registry;
+        let plugin_name = |kind: &str| plugin_name(registry, kind);
+        let plan = |new_id: &mut dyn FnMut() -> NodeId| {
+            let (kind, values) = kinds.new_split_kind("chain", 1)?;
+            let now = Chain { root: Split::new(kind, values, 1, new_id), taps: Vec::new() };
+            let inputs = apply::Inputs { now: &now, devices: &[], schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: true };
+            apply::plan(&parsed.document, &inputs, new_id)
+        };
+        self.doc.rack_redefine(rack, &plan)
     }
 
     /// The chain of `owner` as a document, with the `rev` in its header.
@@ -286,9 +324,7 @@ impl Session {
         let devices = part.devices().to_vec();
         let kinds = self.doc.split_kinds().clone();
         let registry = &self.registry;
-        let plugin_name = |kind: &str| {
-            registry.get(kind).map(|factory| factory.info()).filter(|info| info.format != paw_engine::DeviceFormat::Builtin).map(|info| info.name.clone())
-        };
+        let plugin_name = |kind: &str| plugin_name(registry, kind);
         let make = |now: &Chain, new_id: &mut dyn FnMut() -> NodeId| {
             let inputs = apply::Inputs { now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: options.fresh };
             apply::plan(&parsed.document, &inputs, new_id)

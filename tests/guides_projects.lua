@@ -226,4 +226,26 @@ T.last("guide: make and use part templates", function()
   eq(#paw.parts()[1]:devices(), 2, "a rack goes onto the devices of the cursor part")
   keys(":template<CR>")
   eq(paw.ui.message.text:find("part     Lead vocal", 1, true) ~= nil, true, ":template lists them")
+
+  local bass = paw.add_part({ name = "Bass" })
+  paw.cursor.set_part(paw.parts()[1])
+  keys("<localleader>Tlvocal rack<CR>")
+  paw.cursor.set_part(bass)
+  keys("<localleader>Tlvocal rack<CR>")
+  eq(
+    paw.ui.message.text:find("2 instances", 1, true) ~= nil,
+    true,
+    "\\Tl says how many linked racks: " .. paw.ui.message.text
+  )
+  local compressor = bass:devices()[2]
+  compressor:set("ratio", 8)
+  keys(":template.update<CR>")
+  eq(paw.parts()[1]:devices()[4].params.ratio, 8, ":template.update reaches the other part")
+  keys("<localleader>Tu")
+  eq(#paw.templates.instances({ part = bass.id }), 0, "\\Tu makes the rack of the part its own")
+
+  keys(":template.save kind=project Band<CR>")
+  keys(":new<CR>")
+  keys(":template.insert kind=project Band<CR>")
+  eq(#paw.parts(), 3, "a project template makes the parts of the song again")
 end)

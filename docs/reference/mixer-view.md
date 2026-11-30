@@ -7,7 +7,7 @@ The mixer shows a column for each part, and `<Space>mm` opens it. A column is th
 ## What the view shows
 
 - The title counts the heads: `6 strips, 2 buses, 1 VCA`. At the right it names the part and the row under the cursor, and the row's value: `Kick volume 0.0`.
-- The columns come in the order of the rows of the arrange view. A group is a bus over its parts, and a bracket over the columns names it (`╭─Drums────╮`). A folded group shows only its bus, with `▸` before the name, and `h` and `l` go past its parts. `za` on the column of the bus folds the group or opens it, as in the arrange view.
+- The columns are the heads of the mix in the [graph view](graph-view.md): the strips, buses, VCAs and the master. They come in the order of the rows of the arrange view. A group is a bus over its parts, and a bracket over the columns names it (`╭─Drums────╮`). A folded group shows only its bus, with `▸` before the name, and `h` and `l` go past its parts. `za` on the column of the bus folds the group or opens it, as in the arrange view.
 - A row under the name says what the column is and what it holds: `bus` on a bus, `⧉` on the row of a subproject, then the number of devices, `↗1` for a send to one part, `←2` for a bus that two sends feed, and `F` for a frozen part: `bus 1 ←2`.
 - `›` after the last column says that more columns are to the right. The columns move with the cursor.
 - A strip has a name plate, meters with the peak held, a fader with 0 dB marked, the pan and the chips. If there is room, it also shows its first devices and sends.
@@ -44,6 +44,7 @@ The mixer shows a column for each part, and `<Space>mm` opens it. A column is th
 | `V`, then `-` | Lowers every selected fader. `.` does it again. |
 | `grv` `grp` | Type the volume and the pan of the strip. |
 | `grC` | Chooses the color of the part. |
+| `\g` | Shows the [graph view](graph-view.md) of the routes of the song. |
 
 ## The session view
 

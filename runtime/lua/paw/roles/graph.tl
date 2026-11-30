@@ -6,6 +6,10 @@
 -- terminal shows it. A window that does not know a role paints these cells,
 -- so the window shows the same graph with no view of its own.
 --
+-- The graph view (paw/views/graph.tl) marks a `graph-node` (a card), a
+-- `graph-port` (where a wire goes into a card) and a `graph-wire` (a cell
+-- of a wire, or the label of a send) with the same props.
+--
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local type contracts = require("paw.contracts")
 
@@ -23,6 +27,16 @@ local record GraphProps is contracts.MarkProps
   selected: boolean
   chosen: boolean
   id: integer
+  --- A `graph-wire`: what it carries and whether it is a default wire.
+  kind: string
+  default: boolean
+  --- A `graph-node`: its role and gain; a `graph-port`: its node and port.
+  role: string
+  gain: number
+  node: integer
+  port: integer
+  side: string
+  bind: string
 end
 
 local PROPS: {string: string} = {
@@ -33,6 +47,14 @@ local PROPS: {string: string} = {
   selected = "boolean: the cursor of the graph is on it",
   chosen = "boolean: the selection of visual mode holds it",
   id = "number: the node, branch or split",
+  kind = "string: what a wire of the graph view carries: audio, key or control",
+  default = "boolean: a default wire, which no part keeps",
+  role = "string: the role of a head: strip, bus, master or vca",
+  gain = "number: the gain of a node in dB",
+  node = "number: the node of a port",
+  port = "number: the row of the card that a port is on",
+  side = "string: in or out",
+  bind = "string: the live value of the node, meter:<id>",
 }
 
 --- Write the rows of a mark of the graph, on the color of the cursor when
@@ -49,6 +71,6 @@ local function cells(buf: contracts.Buf, p: GraphProps)
   end
 end
 
-for _, name in ipairs({"node", "wire", "lane", "split"}) do
+for _, name in ipairs({"node", "wire", "lane", "split", "graph-node", "graph-port", "graph-wire"}) do
   paw.roles.define(name, {props = PROPS, cells = cells} as contracts.Role<GraphProps>)
 end

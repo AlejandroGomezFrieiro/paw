@@ -464,6 +464,20 @@ impl Document {
         self.rack_edit(|p, _| p.rack_unlink(owner, split))
     }
 
+    /// Make the definition `rack` what the plan that `plan` makes holds
+    /// (the plan of a text on an empty chain), as one edit: each instance
+    /// follows, and keeps its overrides.
+    pub(crate) fn rack_redefine(
+        &mut self,
+        rack: DefId<RackDef>,
+        plan: &dyn Fn(&mut dyn FnMut() -> NodeId) -> Result<crate::chain_text::Plan>,
+    ) -> Result<()> {
+        self.rack_edit(|p, new_id| {
+            let made = plan(new_id)?;
+            p.rack_redefine(rack, made.chain.root, made.added, new_id)
+        })
+    }
+
     /// Change a value of the definition `rack` (`#<id>.<field>`), in each
     /// instance that does not override it.
     pub(crate) fn rack_set(&mut self, rack: DefId<RackDef>, key: &str, value: Value) -> Result<()> {

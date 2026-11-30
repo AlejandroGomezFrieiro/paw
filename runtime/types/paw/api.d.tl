@@ -168,6 +168,7 @@ local record api
    fs_tmpname: function(): string
    fs_trash: function(path: string): string
    fs_write: function(path: string, data: string)
+   graph_project: function(): types.ProjectGraph
    grid_fill: function(x: number, y: number, w: number, h: number, fill?: string, style: integer | string | types.CellStyle, cx: number, cy: number, cw: number, ch: number)
    grid_image: function(key: string, x: number, y: number, w: number, h: number, cx: number, cy: number, cw: number, ch: number): boolean
    grid_keep: function(key: string, x: number, y: number, w: number, h: number, cx: number, cy: number, cw: number, ch: number)
@@ -350,8 +351,10 @@ local record api
    rack_list: function(): {types.RackDef}
    rack_overrides: function(owner: types.ChainOwner, split: integer): {string}
    rack_place: function(owner: types.ChainOwner, rack: integer, to: types.ChainPlace): integer
+   rack_redefine: function(rack: integer, text: string)
    rack_reset: function(owner: types.ChainOwner, split: integer): integer
    rack_set: function(rack: integer, key: string, value: number | boolean | types.Meta)
+   rack_text: function(rack: integer): string
    rack_unlink: function(owner: types.ChainOwner, split: integer)
    read_dir: function(path: string): {types.DirEntry}
    real_ms: function(): number

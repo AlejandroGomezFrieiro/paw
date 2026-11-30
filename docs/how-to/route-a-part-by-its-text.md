@@ -50,5 +50,10 @@ and a wire from the strip into a send must stay. To make a lane silent,
 mute it or move its clips to another part in the arrange view. To remove
 a send, delete the line of the send and its wires.
 
+A device line keeps the part that the device listens to, and whether
+the device is off: `compressor #13 key=@"Kick" bypass=on`. Change `key`
+to make the device listen to another part, or delete it to make the
+device listen to no part.
+
 Type `:e!` to throw your changes away and read the part graph again. Type
 `-` to go back up to the parts.

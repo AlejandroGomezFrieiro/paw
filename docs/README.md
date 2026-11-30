@@ -117,6 +117,7 @@ groups below link the main ones.
 - [How to freeze a heavy part](how-to/freeze-a-heavy-part.md)
 - [How to duck a part under the kick](how-to/duck-a-part-under-the-kick.md)
 - [How to route a part by its text](how-to/route-a-part-by-its-text.md): its output, sends and VCA as a text of the chain language
+- [How to route a part in the graph view](how-to/route-a-part-in-the-graph-view.md): wires, sends and side-chains with the keys of the graph view
 - [How to derive a lane and render it](how-to/derive-a-lane-and-render-it.md): a producer makes a lane from another lane, again after an edit, and its result becomes notes that you can edit
 - [How to write automation with the faders](how-to/write-automation-with-the-faders.md)
 
@@ -196,6 +197,7 @@ groups below link the main ones.
 - [Several clips in the piano roll](reference/roll-clips.md): context notes, edit many clips, `paw.roll_clips`, layers
 - [The device panel](reference/device-panel.md): its keys
 - [The mixer](reference/mixer-view.md): its strips and keys
+- [The graph view](reference/graph-view.md): the routes of the song as a graph, its keys and commands, `paw.graph`
 - [The curve editor](reference/curve-editor.md): lanes, parameters, controllers and the tempo map as curves
 - [Windows, buffers and tabs](reference/windows.md): splits, tabs, layouts, scopes of windows
 - [Lists edited as text](reference/lists-edited-as-text.md): `paw://parts`, `paw://sends`, devices, marks
@@ -250,7 +252,7 @@ groups below link the main ones.
 
 - [Project files](reference/project-files.md): the project folder, `:w` and `:wa`, MIDI clip files, safety copies, `:recover`
 - [Export](reference/export.md): `:export`, sound files, MIDI files, project folders, tags, stems, bounce
-- [Templates](reference/templates.md): parts, groups and racks saved under a name, `:template`, the layers of the store, `paw.templates.define`
+- [Templates](reference/templates.md): parts, groups, racks, songs and lanes saved under a name, linked racks, `:template`, the layers of the store, `paw.templates.define`
 - [Files that paw keeps](reference/state-files.md): configuration, state, cache, recent projects
 - [The programs and their options](reference/programs.md): `paw`, `paw-gui`, `paw-mcp`, environment variables
 - [Scripts and `paw ctl`](reference/ctl.md): `paw -l`, `paw ctl`, `paw attach`, `paw doctor`

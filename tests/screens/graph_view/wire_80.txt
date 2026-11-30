@@ -1,0 +1,3 @@
+▌ Graph  project  5 strips, 2 buses, 1 VCA                     Bass gain 0.0 dB
+ wire  Bass s1 → Reverb
+  strips                            buses                    master
