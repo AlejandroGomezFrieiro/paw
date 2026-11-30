@@ -1,10 +1,10 @@
 ---
 id: TASK-461
 title: 'GIF rig: the tui-parts scene writes no tui-parts-score.png'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T23:37:00Z'
-updated_date: '2026-11-30T05:50:00Z'
+updated_date: '2026-11-30T05:57:00Z'
 labels:
   - bug
   - agent:worker
@@ -37,4 +37,6 @@ VHS wrote no tui-parts-score.png when the scene tui-parts.sh runs (nix run .#gif
 2026-11-30: a worker fixes TASK-461 and TASK-457 on branch task-461-gif-rig-and-export-plan.
 
 2026-11-30 report: fixed on branch task-461-gif-rig-and-export-plan (461: the rig shows a stills-only scene before its first shot, tui-parts-score.png remade; 457: the plan cuts the file path from its start, golden test with a 100-character folder). Orchestrator read the diff; merged in the scratch tree, merge checks run.
+
+On main in merge b852d52a72 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
