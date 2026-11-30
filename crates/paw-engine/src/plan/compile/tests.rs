@@ -128,20 +128,17 @@ fn a_band_split_takes_its_crossovers_or_spreads_them_when_they_do_not_fit() {
 }
 
 #[test]
-fn a_split_that_the_engine_does_not_play_plays_its_first_branch_in_series_and_says_why() {
-    for (kind, why) in [
-        ("drums.transient", "no loaded extension defines its kind `drums.transient`"),
-    ] {
-        let chain = root(json!([{ "device": 1 }, { "split": { "id": 52, "kind": kind, "branches": [
-            { "id": 53, "gain": -6.0, "nodes": [{ "device": 2 }] },
-            { "id": 54, "nodes": [{ "device": 3 }] },
-        ] } }]));
-        let compiled = compiled(&chain, &Rack::default());
-        assert_eq!(runs(&compiled.program.ops), [('r', 1), ('r', 2)], "only the first branch of `{kind}`");
-        assert_eq!(compiled.program.gains, [], "in series, at unity");
-        let said: Vec<String> = compiled.unplayed.iter().map(ToString::to_string).collect();
-        assert_eq!(said, [format!("split 52 plays its first branch: {why}")]);
-    }
+fn a_split_of_a_kind_that_no_extension_defines_plays_its_first_branch_in_series_and_says_why() {
+    let kind = "drums.transient";
+    let chain = root(json!([{ "device": 1 }, { "split": { "id": 52, "kind": kind, "branches": [
+        { "id": 53, "gain": -6.0, "nodes": [{ "device": 2 }] },
+        { "id": 54, "nodes": [{ "device": 3 }] },
+    ] } }]));
+    let compiled = compiled(&chain, &Rack::default());
+    assert_eq!(runs(&compiled.program.ops), [('r', 1), ('r', 2)], "only the first branch of `{kind}`");
+    assert_eq!(compiled.program.gains, [], "in series, at unity");
+    let said: Vec<String> = compiled.unplayed.iter().map(ToString::to_string).collect();
+    assert_eq!(said, ["split 52 plays its first branch: no loaded extension defines its kind `drums.transient`"]);
 }
 
 #[test]
