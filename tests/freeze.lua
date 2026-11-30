@@ -45,6 +45,15 @@ test(":freeze returns at once, the part plays live while it bakes, and the swap 
   keys("u")
   eq(paw.freeze.state(t), nil, "u plays the part live again")
   eq(#t:clips(), 1, "u takes the clip of the file away")
+  keys("<C-r>")
+  eq(paw.freeze.state(t), "frozen", "<C-r> plays the file again")
+  local lane
+  for _, l in ipairs(api.part_get(t.id).clip_lanes) do
+    if l.name == "Freeze" then lane = l.id end
+  end
+  api.lane_set(lane, { mute = true })
+  paw.flush()
+  eq(paw.freeze.state(t), nil, "a muted lane Freeze plays the part live")
 end)
 
 test(":unfreeze while the freeze bakes cancels it", function()
