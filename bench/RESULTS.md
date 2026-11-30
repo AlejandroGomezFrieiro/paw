@@ -29,6 +29,25 @@ average 31 to 43 before, 17 to 24 after.
 Each row is two keys, so one `]t` is about half of its row. The rows
 after the change are all under the budget.
 
+A second run after the fixes of the review, at load average 25 to 30,
+also with 40 000 notes, and with the snapshot of the clip that a yank or
+a move keeps (`Clip:snapshot`, all the notes of the clip and of each take
+read into Lua):
+
+| Key | Budget ms | 10 000 median | min | max | 40 000 median | min | max |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `+` then `-` (one take, for comparison) | 60 | 41.2 | 25.0 | 55.3 | 138.9 | 124.7 | 172.2 |
+| 4 takes: `]t` then `[t` in the piano roll | 60 | 69.3 | 61.5 | 113.7 | 59.1 | 50.9 | 80.6 |
+| 4 takes: `\c` then `u` | 120 | 154.0 | 141.8 | 218.5 | 194.4 | 158.1 | 245.7 |
+| 4 takes: `]t` then `[t` in the arrange view | 60 | 20.2 | 14.8 | 52.1 | 12.3 | 9.2 | 67.5 |
+| 4 takes: the snapshot of the clip (a yank) | 60 | 51.5 | 48.4 | 85.5 | 54.6 | 53.9 | 96.9 |
+
+The load doubled the times of the first run (`+` then `-` 41 ms against
+20.5). A take step does not grow with the notes. `\c` then `u` grows
+slowly with the notes, as the cut reads the notes of the clip. The
+snapshot reads the takes only of a clip with takes, once for each yank
+or move.
+
 ## 2026-11-30: takes and comps in the piano roll
 
 `bench/roll.lua 10000 9`, run through `tests/tools/run.sh --clean
