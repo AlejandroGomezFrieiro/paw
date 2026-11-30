@@ -84,7 +84,7 @@ song/
 - An automation lane is a lane of the kind `curve`, or `state` for a
   lane of states. Its `lane.json` holds its id, its name, its kind, its
   points as `{ "beat": 8.0, "value": -18.0 }` and the shapes of its
-  stretches. No kind of clip can have the name `curve` or `state`.
+  stretches. It has no `"takes"`, which tells it from a lane of clips.
   paw names a new automation lane after what it moves: `Volume`, `Pan`,
   the device and the parameter as in `synth wave`, or `Send 1 level`.
   What the lane moves is a wire in `devices.chain`, from the name of the

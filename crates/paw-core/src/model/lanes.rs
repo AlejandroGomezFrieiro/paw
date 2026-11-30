@@ -28,13 +28,13 @@ use serde_json::{Map, Value};
 use super::arm::Arm;
 use super::kinds::{ClipFamily, KindId};
 use super::serde_util::is_default;
-use super::curves::LaneBase;
 use super::{ById, Clip, Id, IdField, IdKind, Lane, LaneId, Part, Project, Stack, TakeId};
 
 /// A lane of a part, of any kind: a clip lane, or a curve or state lane.
 /// The part keeps its lanes in one list, in order (`Part::lanes`). The
-/// files keep each lane with its `kind`: `curve` or `state` for a lane
-/// that moves a value, else the clip kind of a clip lane.
+/// files keep each lane with its `kind`: the clip kind of a clip lane, or
+/// `curve` or `state`. A clip lane has `takes`, and a curve or state lane
+/// has none ([`PartLane::is_clip_record`]).
 #[derive(Clone, Debug)]
 pub(crate) enum PartLane {
     Clips(Arc<ClipLane>),
@@ -105,12 +105,19 @@ impl<'de> Deserialize<'de> for PartLane {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         use serde::de::Error as _;
         let value = Value::deserialize(deserializer)?;
-        let moves_a_value = value.get("kind").and_then(Value::as_str).is_some_and(LaneBase::is_word);
-        if moves_a_value {
-            serde_json::from_value(value).map(|lane: Lane| Self::from(lane)).map_err(D::Error::custom)
-        } else {
+        if Self::is_clip_record(&value) {
             serde_json::from_value(value).map(|lane: ClipLane| Self::from(lane)).map_err(D::Error::custom)
+        } else {
+            serde_json::from_value(value).map(|lane: Lane| Self::from(lane)).map_err(D::Error::custom)
         }
+    }
+}
+
+impl PartLane {
+    /// Whether `record`, a lane as the files keep it, is a clip lane: it
+    /// has `takes`.
+    pub(crate) fn is_clip_record(record: &Value) -> bool {
+        record.get("takes").is_some()
     }
 }
 
@@ -715,5 +722,39 @@ mod tests {
         assert_eq!(takes(&fitted.parts[0]), [Some(4)]);
         let again = serde_json::to_value(&*fitted.with_lanes_fitted()).unwrap();
         assert_eq!(again, serde_json::to_value(&fitted).unwrap(), "a fitted project stays as it is");
+    }
+
+    #[test]
+    fn a_part_keeps_its_lanes_of_every_kind_in_one_list_that_its_record_keeps_in_order() {
+        let mut p = project_with(vec![midi(2)]);
+        let mut next_id = 10;
+        p.fit_lanes(None, &mut next_id);
+        let part = Arc::make_mut(&mut p.parts[0]);
+        part.add_lane(Lane::new(20, crate::model::LaneBase::Curve), &crate::model::Target::Volume);
+        let record = serde_json::to_value(&*part).unwrap();
+        let kinds: Vec<(&str, &str)> = record["lanes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|lane| (lane["name"].as_str().unwrap(), lane["kind"].as_str().unwrap()))
+            .collect();
+        assert_eq!(kinds, [("Notes", "midi"), ("Volume", "curve")]);
+        assert!(record.get("clip_lanes").is_none(), "no second list");
+        let back: Part = serde_json::from_value(record.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&back).unwrap(), record, "the record reads back the same");
+        let (clips, curves) = (back.clip_lanes().count(), back.curve_lanes().count());
+        assert_eq!((clips, curves), (1, 1), "a lane of each kind");
+    }
+
+    #[test]
+    fn a_part_record_with_clip_lanes_of_an_older_paw_is_refused() {
+        let p = project_with(Vec::new());
+        let mut record = serde_json::to_value(&*p.parts[0]).unwrap();
+        record["clip_lanes"] = json!([]);
+        let err = serde_json::from_value::<Part>(record).expect_err("refused");
+        assert_eq!(
+            err.to_string(),
+            "part 1 (Bass) has `clip_lanes`, the list of lanes of an older paw, which this paw does not read: it reads one list, `lanes`"
+        );
     }
 }

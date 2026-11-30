@@ -38,12 +38,6 @@ impl LaneBase {
             LaneBase::State => "state",
         }
     }
-
-    /// Whether `kind`, the kind of a lane in the files, is a base kind. No
-    /// clip kind takes these names.
-    pub(crate) fn is_word(kind: &str) -> bool {
-        [LaneBase::Curve, LaneBase::State].iter().any(|base| base.word() == kind)
-    }
 }
 
 /// A lane of base kind curve or state.

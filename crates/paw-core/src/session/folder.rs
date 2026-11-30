@@ -59,7 +59,7 @@ use super::files_watch::OwnWrites;
 use crate::clipfile;
 use crate::model::sections::{RelPath, SECTION_ROOTS, Sections};
 use crate::model::linked::Defs;
-use crate::model::{Chain, Clip, ClipContent, ClipLane, Control, KindData, LaneBase, Notes, NotesDef, PartLane, Project, Part};
+use crate::model::{Chain, Clip, ClipContent, ClipLane, Control, KindData, Notes, NotesDef, PartLane, Project, Part};
 
 pub(crate) mod chain_file;
 #[cfg(test)]
@@ -1366,7 +1366,7 @@ fn ids_in(part: &Value, used: &mut BTreeSet<u64>) {
 
 /// Whether `lane`, a lane of a part record, is a curve or state lane.
 fn is_curve_lane(lane: &Value) -> bool {
-    lane.get("kind").and_then(Value::as_str).is_some_and(LaneBase::is_word)
+    !PartLane::is_clip_record(lane)
 }
 
 /// Give a new id to each thing of a part from outside (its devices alone
@@ -3228,6 +3228,23 @@ mod tests {
         let files = saved.files.into_iter().map(|(k, v)| (k, Arc::from(v))).collect();
         let again = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).unwrap();
         assert_eq!(canonical(&again.project), canonical(&old.project), "the same clips, notes and order");
+    }
+
+    #[test]
+    fn a_part_json_that_lists_its_lanes_of_clips_as_clip_lanes_is_refused_with_its_file() {
+        let dir = Path::new("/scratch/clip-lanes");
+        let mut files = layout(&interleaved(), &json!({}), None, dir, &Home::default()).unwrap().files;
+        let part_json = files.get_mut(Path::new("parts/Keys/part.json")).expect("part.json");
+        let mut value: Value = serde_json::from_slice(part_json).unwrap();
+        let lanes = value.as_object_mut().and_then(|map| map.remove("lanes")).expect("the lanes");
+        value["clip_lanes"] = lanes;
+        *part_json = serde_json::to_vec(&value).unwrap();
+        let files = files.into_iter().map(|(path, bytes)| (path, Arc::from(bytes))).collect();
+        let err = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).map(|_| ()).expect_err("refused");
+        assert_eq!(
+            format!("{err:#}"),
+            "reading the part parts/Keys: /scratch/clip-lanes/parts/Keys/part.json: `clip_lanes` is the list of lanes of an older paw, which this paw does not read: it reads one list, `lanes`"
+        );
     }
 
     #[test]

@@ -2701,13 +2701,6 @@
           "null"
         ]
       },
-      "clip_lanes": {
-        "description": "The rows of the part that hold its clips, one clip kind each,\nwith their takes.",
-        "items": {
-          "$ref": "#/$defs/ClipLane"
-        },
-        "type": "array"
-      },
       "clips": {
         "items": {
           "format": "uint64",
@@ -2770,6 +2763,13 @@
           "string",
           "null"
         ]
+      },
+      "lanes": {
+        "description": "The lanes of the part, of every kind, in order: each clip lane\nwith its takes, and each curve and state lane without its points.",
+        "items": {
+          "$ref": "#/$defs/PartLane"
+        },
+        "type": "array"
       },
       "listens": {
         "description": "The parts that devices on this one listen to as side-chains.",
@@ -2899,7 +2899,7 @@
       "sends",
       "devices",
       "clips",
-      "clip_lanes",
+      "lanes",
       "meta",
       "master",
       "monitor",
@@ -3108,6 +3108,56 @@
       "wires",
       "unresolved"
     ],
+    "type": "object"
+  },
+  "PartLane": {
+    "description": "A lane of a part as `paw.api.part_get` gives it: a clip lane with its takes (it has `takes`), or a curve or\nstate lane without its points (it has `enabled`), which `paw.api.lane_get` gives whole.",
+    "properties": {
+      "active": {
+        "$ref": "#/$defs/TakeId",
+        "description": "The take that plays: one of `takes`."
+      },
+      "arm": {
+        "$ref": "#/$defs/LaneArm",
+        "description": "How the lane records (`model/arm.rs`). It stays at rest on a lane\nwhose kind does not record."
+      },
+      "enabled": {
+        "description": "A curve or state lane that is off keeps its points but does not move its target.",
+        "type": "boolean"
+      },
+      "id": {
+        "$ref": "#/$defs/LaneId"
+      },
+      "kind": {
+        "description": "`curve` or `state` for a lane that moves a value, else the clip kind of a clip lane:\n`midi`, `audio`, `nest`, or a kind that an extension defines.",
+        "type": "string",
+        "x-teal": "string"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "description": "Free-form data for extensions.",
+        "type": "object",
+        "x-teal": "Meta"
+      },
+      "modifiers": {
+        "$ref": "#/$defs/Stack",
+        "description": "The modifiers of the lane, after the stack of each clip. Kept, not\nplayed yet."
+      },
+      "mute": {
+        "description": "A muted lane plays nothing.",
+        "type": "boolean"
+      },
+      "name": {
+        "type": "string"
+      },
+      "takes": {
+        "description": "The versions of the lane's content, in order. Never empty.",
+        "items": {
+          "$ref": "#/$defs/Take"
+        },
+        "type": "array"
+      }
+    },
     "type": "object"
   },
   "ProducerTier": {

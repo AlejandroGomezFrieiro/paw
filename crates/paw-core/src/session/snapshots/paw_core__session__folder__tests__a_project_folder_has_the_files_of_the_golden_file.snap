@@ -119,15 +119,13 @@ send #s1 level=-9dB
     }
   ]
 }
-== parts/Lead/part.json (130 bytes)
+== parts/Lead/part.json (108 bytes)
 {
-  "clip_lanes": [
-    "Notes"
-  ],
   "color": null,
   "id": 28,
   "lanes": [
-    "Volume"
+    "Volume",
+    "Notes"
   ],
   "meta": {},
   "name": "Lead"
