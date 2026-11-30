@@ -140,7 +140,7 @@ test("racks: a rack keeps its macros: \\Rs saves them, and a load links them to 
   local text = T.read_file(dir .. "/rack/Glue.chain")
   eq(
     (text:gsub("#%d+", "#n")),
-    'chain 1 "Glue"\nsaturation #n\ngain\nmods\n  macro "Drive" -> #n.drive +50%\n',
+    'chain 1 "Glue"\nsaturation #n\ngain\nmods\n  macro "Drive" -> #n.drive +18dB\n',
     "the template keeps the macro and the id of its target only:\n" .. text
   )
 
@@ -151,20 +151,20 @@ test("racks: a rack keeps its macros: \\Rs saves them, and a load links them to 
   local sat = api.part_get(other.id).devices[2]
   eq(api.device_get(sat).kind, "saturation", "the new saturation")
   local chain = api.chain_text({ part = other.id })
-  eq(chain:find("-> #" .. sat .. ".drive +50%", 1, true) ~= nil, true, "the macro moves the new saturation:\n" .. chain)
+  eq(chain:find("-> #" .. sat .. ".drive +18dB", 1, true) ~= nil, true, "the macro moves the new saturation:\n" .. chain)
   keys("u")
   eq(shape(other), "eq", "one u takes the rack and its macro back")
 
   keys(":rack.link Glue<CR>")
   sat = api.part_get(other.id).devices[2]
   chain = api.chain_text({ part = other.id })
-  eq(chain:find("-> #" .. sat .. ".drive +50%", 1, true) ~= nil, true, "a linked rack has the macro too:\n" .. chain)
+  eq(chain:find("-> #" .. sat .. ".drive +18dB", 1, true) ~= nil, true, "a linked rack has the macro too:\n" .. chain)
 end)
 
 test("racks: a macro link whose target is not in the rack goes, and the message says so", function()
   T.start()
   local dir = user_folder()
-  user_rack(dir, "Lost", 'gain #4\nmods\n  macro "Level" -> #4.gain -6%, #7.gain +3%\n')
+  user_rack(dir, "Lost", 'gain #4\nmods\n  macro "Level" -> #4.gain -6dB, #7.gain +3dB\n')
   local t = part_with("Keys", { "eq" })
   open(t)
   keys(":rack.load Lost<CR>")
@@ -175,7 +175,7 @@ test("racks: a macro link whose target is not in the rack goes, and the message 
   )
   local gain = api.part_get(t.id).devices[2]
   local chain = api.chain_text({ part = t.id })
-  eq(chain:find("-> #" .. gain .. ".gain -6%", 1, true) ~= nil, true, "the link that maps stays:\n" .. chain)
+  eq(chain:find("-> #" .. gain .. ".gain -6dB", 1, true) ~= nil, true, "the link that maps stays:\n" .. chain)
 end)
 
 test("racks: \\Rs keeps the key of a device as a comment, not as a field", function()
