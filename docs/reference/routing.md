@@ -112,6 +112,7 @@ playback on any number of threads.
 | `:send Reverb -9`, `<Space>ts` | Send the sound of the part to a different part, at -9 dB. `<Space>ts`: a list. |
 | `:send Reverb pre=1` | A send before the fader. |
 | `:send.remove Reverb` | Remove the send. |
+| `:bus.new Hall` | Add a part named Hall below the cursor, with a bus head and no lanes, for sends to play into. |
 
 - A send with no level is at `paw.opt.send_level` (-12 dB).
 - `:send Reverb -6` on a part that already sends to Reverb sets the level
