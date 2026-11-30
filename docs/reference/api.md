@@ -2634,8 +2634,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.templates.save(kind, name, opts)`: Save the thing at `opts.at` (the cursor's) as the template `name` of `kind`. Gives the template and the name that it is kept under.
 - `paw.templates.share(kind, name, from, to)`: Share the thing at `from` (`from.node`) with the place `to`, in one undo step: when it follows no definition, it becomes the first instance of a new definition `name` of `kind`; then a linked instance of its definition goes at `to`. This is the one path that links a thing of the song, as `link` is for a template.
 - `paw.templates.source(kind, name)`: The template outside the project with the name of the definition `name` of `kind`: the one of the nearest layer after the project, or nil.
-- `paw.templates.unlink(instance)`: Make the instance `instance` a plain copy that follows no definition, in one undo step. It keeps what it is now.
-- `paw.templates.update(instance)`: Make the definition of the instance `instance` what the instance is now, in one undo step: each other instance follows it and keeps its overrides. The template outside the project stays as it is.
+- `paw.templates.unlink(instance)`: Cut the link of the instance `instance`, in one undo step: it becomes a plain copy that follows no definition. It keeps what it is now.
+- `paw.templates.update(instance)`: Copy the instance `instance` into its definition, in one undo step: each other instance follows it and keeps its overrides. The template outside the project stays as it is.
 
 ## Module paw.tempo
 

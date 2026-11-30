@@ -10972,13 +10972,12 @@ function paw.templates.share(kind, name, from, to) end
 ---@param name any
 function paw.templates.source(kind, name) end
 
---- Make the instance `instance` a plain copy that follows no definition,
---- in one undo step. It keeps what it is now.
+--- Cut the link of the instance `instance`, in one undo step: it becomes
+--- a plain copy that follows no definition. It keeps what it is now.
 ---@param instance any
 function paw.templates.unlink(instance) end
 
---- Make the definition of the instance `instance` what the instance is
---- now, in one undo step: each other instance follows it and keeps its
+--- Copy the instance `instance` into its definition, in one undo step: each other instance follows it and keeps its
 --- overrides. The template outside the project stays as it is.
 ---@param instance any
 function paw.templates.update(instance) end
