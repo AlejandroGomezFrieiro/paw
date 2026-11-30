@@ -40,7 +40,9 @@ paw has two methods, both written for paw in Rust
   to about 340 ms, which keeps apart tones 16 Hz apart. A file with no such tones
   stretches as it did before. `tonal` doesn't count two tones less than a
   semitone apart, because a vibrato makes such peaks from one tone, and a
-  longer window would blur the vibrato.
+  longer window would blur the vibrato. The harmonics of one note don't
+  change the windows either, even when they're close, as in a bass note:
+  they move together through the stretch as one note.
 - `percussive` overlaps pieces of the file at their own speed (WSOLA). It
   puts each piece where it best continues the last piece, and it plays each
   onset one time, complete, at its position. It is good for drums and

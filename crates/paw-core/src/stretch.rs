@@ -104,6 +104,11 @@
 //!   swing together.
 //! - Two frames of the analysis in a row show them so.
 //!
+//! Two harmonics in a row of one note do not count either (see
+//! [`one_series`]): the harmonics of a bass note are closer than the short
+//! frame keeps apart, but a higher crossover would only blur its slides
+//! and its vibrato.
+//!
 //! The cost of the long frame: it does about four times the work of the
 //! short one at 8192 and eight times at 16384, and it follows a fast change
 //! less well, so a vibrato of 5 Hz under the crossover comes out up to a
@@ -723,7 +728,7 @@ fn vocoder(
 ) -> Result<()> {
     let mono = mid(input);
     let short = frame_size(rate, SHORT_FRAME);
-    let layout = Layout::of(&mono, rate)?;
+    let layout = Layout::of(&mono, rate, cancel)?;
     let long = layout.long;
     let hop = short / 8;
     let mut planner = RealFftPlanner::<f32>::new();
@@ -839,9 +844,9 @@ impl Layout {
     ///
     /// # Errors
     ///
-    /// The transform of the analysis fails.
-    fn of(mono: &[f32], rate: u32) -> Result<Self> {
-        Ok(Self::for_pairs(&neighboring_tones(mono, rate)?, rate))
+    /// The transform of the analysis fails, or `cancel` is set.
+    fn of(mono: &[f32], rate: u32, cancel: &AtomicBool) -> Result<Self> {
+        Ok(Self::for_pairs(&neighboring_tones(mono, rate, cancel)?, rate))
     }
 
     /// The layout that keeps apart each pair of tones in `pairs` (lower and
@@ -854,8 +859,8 @@ impl Layout {
     ///
     /// The long frame takes a pair when the upper tone is under the middle
     /// of the crossover. A pair over the middle of the highest crossover, or
-    /// closer than [`UNRESOLVED_BINS`], changes nothing. With no pair to keep apart, the layout is the
-    /// default.
+    /// closer than [`UNRESOLVED_BINS`], changes nothing. With no pair to
+    /// keep apart, the layout is the default.
     fn for_pairs(pairs: &[(f64, f64)], rate: u32) -> Self {
         let hz = f64::from(rate);
         let short = frame_size(rate, SHORT_FRAME);
@@ -897,13 +902,14 @@ impl Layout {
 /// Hz, in frames of [`LONGEST_FRAME`], half a frame apart. A tone is a peak
 /// of the frame (see [`tone_peaks`]) that the frame before has too, within
 /// one bin, so that a held tone counts and noise and attacks do not. Two
-/// tones count when they sound at once (see [`Glance`]) in this frame and
-/// in the frame before.
+/// tones count when they are not two harmonics of one note (see
+/// [`one_series`]), and when they sound at once (see [`Glance`]) in this
+/// frame and in the frame before.
 ///
 /// # Errors
 ///
-/// A transform fails.
-fn neighboring_tones(mono: &[f32], rate: u32) -> Result<Vec<(f64, f64)>> {
+/// A transform fails, or `cancel` is set.
+fn neighboring_tones(mono: &[f32], rate: u32, cancel: &AtomicBool) -> Result<Vec<(f64, f64)>> {
     let n = frame_size(rate, LONGEST_FRAME);
     let bin = f64::from(rate) / n as f64;
     let mut planner = RealFftPlanner::<f32>::new();
@@ -917,6 +923,9 @@ fn neighboring_tones(mono: &[f32], rate: u32) -> Result<Vec<(f64, f64)>> {
     let mut pairs = Vec::new();
     let mut from = 0;
     while from < mono.len() {
+        if cancel.load(Ordering::Relaxed) {
+            bail!("cancelled");
+        }
         frame.read(mono, from as i64)?;
         tone_peaks(&frame.power, &mut peaks);
         let tones: Vec<f64> = peaks
@@ -927,6 +936,9 @@ fn neighboring_tones(mono: &[f32], rate: u32) -> Result<Vec<(f64, f64)>> {
         let centre = (from + n / 2) as i64;
         for pair in tones.windows(2) {
             let (lower, upper) = (pair[0], pair[1]);
+            if one_series(&tones, lower, upper) {
+                continue;
+            }
             let shortest = glances
                 .iter_mut()
                 .rfind(|g| upper - lower >= UNRESOLVED_BINS * f64::from(rate) / g.n as f64);
@@ -950,6 +962,34 @@ fn neighboring_tones(mono: &[f32], rate: u32) -> Result<Vec<(f64, f64)>> {
         from += n / 2;
     }
     Ok(pairs)
+}
+
+/// How far from a harmonic of a series a tone can be and still count as
+/// that harmonic, as a share of the spacing of the series.
+const SERIES_TOLERANCE: f64 = 0.1;
+
+/// The highest harmonic of a series that must sound for the series to
+/// count as one note.
+const SERIES_LOW_HARMONIC: f64 = 4.0;
+
+/// Whether `lower` and `upper` Hz are two harmonics in a row of one note
+/// whose other harmonics sound in `tones`: `lower` is a multiple of the
+/// spacing of the two, and a tone other than these two is one of the
+/// first [`SERIES_LOW_HARMONIC`] harmonics of that spacing. The harmonics
+/// of a low note are closer than the short frame keeps apart, but they
+/// keep their phase relation through the stretch as one note, so they do
+/// not change the layout. Two notes a step apart are not one series:
+/// their spacing has no harmonic that sounds under them.
+fn one_series(tones: &[f64], lower: f64, upper: f64) -> bool {
+    let spacing = upper - lower;
+    let on_series = |f: f64| {
+        let harmonic = (f / spacing).round();
+        harmonic >= 1.0 && (f - harmonic * spacing).abs() <= SERIES_TOLERANCE * spacing
+    };
+    on_series(lower)
+        && tones.iter().any(|&f| {
+            f < lower && (f / spacing).round() <= SERIES_LOW_HARMONIC && on_series(f)
+        })
 }
 
 /// The power spectrum of one frame of `n` of a sound, read through a Hann
@@ -1843,7 +1883,7 @@ mod tests {
         ];
         for (tones, layout) in cases {
             let src = chord(&tones, 4.0);
-            assert_eq!(Layout::of(&src, RATE).unwrap(), layout, "{tones:?}");
+            assert_eq!(Layout::of(&src, RATE, &AtomicBool::new(false)).unwrap(), layout, "{tones:?}");
             let data = sound(src.clone(), src.clone());
             for ratio in [0.5, 2.0] {
                 let out = stretched(&data, &Params::even(ratio, 0.0, Mode::Tonal)).unwrap();
@@ -1869,11 +1909,34 @@ mod tests {
             .collect()
     }
 
+    /// A tone that slides from `from` to `to` Hz over four seconds, along
+    /// the octave, with its `harmonics`.
+    fn bass_slide(from: f64, to: f64, harmonics: usize) -> Vec<f32> {
+        let mut phase = 0.0f64;
+        let frames = RATE as usize * 4;
+        (0..frames)
+            .map(|i| {
+                let t = i as f64 / frames as f64;
+                phase += TAU * from * (to / from).powf(t) / f64::from(RATE);
+                let tone: f64 = (1..=harmonics).map(|h| (h as f64 * phase).sin() / h as f64).sum();
+                (0.3 * tone) as f32
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_analysis_stops_when_the_render_is_cancelled() {
+        let src = chord(&[200.0, 220.0], 4.0);
+        assert!(Layout::of(&src, RATE, &AtomicBool::new(true)).is_err());
+    }
+
     /// The default layout is the vocoder as it was before the analysis, so
     /// a sound that gets it comes out sample for sample as before: tones a
     /// few bins apart, harmonics, vibratos (whose peaks are less than a
     /// semitone apart, and whose outer peaks are closer to those of the next
-    /// harmonic than the short frame keeps apart), noise and clicks.
+    /// harmonic than the short frame keeps apart), the harmonics of one bass
+    /// note, which are closer than the short frame keeps apart, noise and
+    /// clicks.
     #[test]
     fn sound_with_no_close_tones_keeps_the_default_layout() {
         let default = Layout { long: 8192, crossover: (400.0, 600.0) };
@@ -1891,11 +1954,14 @@ mod tests {
             ("a vibrato of 2 %", tone_with_vibrato(880.0, 1, 5.0, 0.02)),
             ("a vibrato of 4 % with harmonics", tone_with_vibrato(220.0, 8, 7.0, 0.04)),
             ("a vibrato of 3 % on a low note with harmonics", tone_with_vibrato(147.0, 12, 5.5, 0.03)),
+            ("a bass note at 55 Hz with 36 harmonics", tone_with_vibrato(55.0, 36, 0.0, 0.0)),
+            ("a bass note at 100 Hz with a vibrato", tone_with_vibrato(100.0, 20, 5.0, 0.02)),
+            ("a bass that slides from 55 to 82 Hz", bass_slide(55.0, 82.0, 24)),
             ("noise", noise),
             ("clicks", clicks(8).0),
         ];
         for (name, src) in sounds {
-            assert_eq!(Layout::of(&src, RATE).unwrap(), default, "{name}");
+            assert_eq!(Layout::of(&src, RATE, &AtomicBool::new(false)).unwrap(), default, "{name}");
         }
     }
 
