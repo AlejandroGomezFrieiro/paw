@@ -2157,6 +2157,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.roll_clips.ids()`: The ids of the editable clips, the active one first, then the others in the order they were added. In a narrowed window, only the clips that its scope shows (the active one always).
 - `paw.roll_clips.locked_reason(id)`: Why the roll does not edit clip `id` (a derived take plays), or nil.
 - `paw.roll_clips.note_at(pitch, beat, portions)`: The note of an editable clip on `pitch` that sounds at roll beat `beat`, the active clip first. Returns the note (in the beats of the roll), its place and its part.
+- `paw.roll_clips.note_in(pitch, beat, portions)`: The note of an editable clip on `pitch` that sounds at roll beat `beat`, the active clip first. Returns the note in the beats of its own clip, its place and its part.
 - `paw.roll_clips.notes(range, portions)`: The notes of the editable clips in the roll's beats, in the order they start (lower pitches first in a chord), each with `clip` (its clip's id), `place` (its place among that clip's notes, for `edit_notes`) and `offset`. With one clip they are that clip's notes in its own order. `range` is as for `Clip:notes`, its beats the roll's.
 - `paw.roll_clips.offset(id)`: Where a clip's beats are in the roll: add this to them.
 - `paw.roll_clips.only()`: Edit the active clip alone. This is what paw does when you open a clip.
@@ -2185,7 +2186,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.roll_draw.back()`: Take back the last note kept: it is the one being drawn again.
 - `paw.roll_draw.back_all()`: Take back all that this insert drew (`Ctrl-u`): the pencil is where it began.
 - `paw.roll_draw.bend(dir)`: Bend the notes being drawn by `dir` steps of `bend_step` semitones (times the count): their own pitch bend rises (or falls) to that at their end, from half of each.
-- `paw.roll_draw.bend_of(controls, note, owner_of)`: The bend of a note of a clip in the clip's beats, or nil: `semis` at its end and where its ramp starts, as a fraction of its length. The piano roll shows it on the note, `K` says it.
+- `paw.roll_draw.bend_of(moves, note)`: The bend of a note of a clip in the clip's beats, or nil: `semis` at its end and where its ramp starts, as a fraction of its length. The piano roll shows it on the note, `K` says it.
 - `paw.roll_draw.chord(pitches, name)`: Make the notes being drawn these pitches, the first under the cursor: a chord at the same start and as long.
 - `paw.roll_draw.click_step()`: The Step button of the window: step input on or off, from normal mode too.
 - `paw.roll_draw.controls_of(clip)`: Per-note bends of a clip, read once for each frame that shows it. On a part's handle (`Clip:shifted`), each key is at the pitch that the note on it plays, as the part's notes are.
@@ -2208,6 +2209,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.roll_draw.length_key(char)`: Start typing a length (`=`), or add to it: each key that makes one sets the notes being drawn that long at once.
 - `paw.roll_draw.list()`: The keys that extensions added to the pencil, by `order`, then by key.
 - `paw.roll_draw.mark(kind)`: Put a mark of the song at the pencil's start (`m` then its kind): `k` a key change, `t` a tempo, `s` a time signature from the bar, `'` a marker. Each asks its value, and is in the insert's undo step.
+- `paw.roll_draw.moves_of(clip, info)`: The moves of a clip with their owners, for `bend_of`: kept and changed in place with the clip (`paw.clip_moves`).
 - `paw.roll_draw.name(letter)`: Set the pitch by its name (`r` then a letter): the nearest of that name, the chord with it. `#` and `b` next make it sharp or flat.
 - `paw.roll_draw.next(how)`: Keep the notes and go on. "legato" starts the next note at the end, "rest" a step (the note length, or count steps) after it; a note of the clip that starts there is taken up. "chord" draws another note at the same start and as long (`chord`'s count stacks).
 - `paw.roll_draw.nudge(steps)`: Move the notes being drawn `steps` grid steps later, or earlier: `>` `<`. They keep their distance from the grid.

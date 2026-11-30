@@ -3,6 +3,7 @@ local util = require("paw.util")
 local music = require("paw.music")
 local lanes = require("paw.editor.lanes")
 local note_data = require("paw.note_data")
+local clip_moves = require("paw.clip_moves")
 local strip = require("paw.views.pianoroll_strip")
 local roll_draw = require("paw.roll_draw")
 local type types = require("paw.types")
@@ -283,7 +284,7 @@ local function draw_note_line(ctx: Context): string
       x = x + api.str_width(shown) + 1
     end
   end
-  local bend = note_data.bend_text(strip.all_controls(portion.clip), note, roll_draw.owners_of(portion.clip))
+  local bend = note_data.bend_text(clip_moves.own_bends(roll_draw.moves_of(portion.clip), note))
   if bend and x < ctx.width then
     ctx.buf:text(x, 0, util.fit("· pitch bend " .. bend, ctx.width - x), "Faint")
   end

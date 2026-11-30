@@ -4,7 +4,7 @@ title: 'Chain language: a tree-sitter grammar for colors'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T23:18:00Z'
-updated_date: '2026-11-30T11:40:00Z'
+updated_date: '2026-11-30T11:53:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -43,4 +43,8 @@ Criterion 7 of TASK-287: a tree-sitter grammar of the chain language for colors 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a worker takes it on branch task-459-chain-tree-sitter.
+
+2026-11-30 report: grammar in tools/tree-sitter-chain (39 corpus tests, one per chain block of chain-language.md; 36 highlight assertions; parser generated in the check, not committed); tree-sitter and nodejs in the dev shell; check tree-sitter-chain builds; README with Neovim steps tried in headless Neovim. Merges after TASK-467 and RD-1, with a flake check. MX-5 syntax: TASK-471.
+
+2026-11-30: in merge checks with RD-1, then a flake check.
 <!-- SECTION:NOTES:END -->
