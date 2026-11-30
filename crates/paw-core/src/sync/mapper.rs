@@ -158,6 +158,11 @@ impl Mapper {
         self.ledger.parts.get(&part).copied()
     }
 
+    /// The slot of node `node`: a head, a lane strip, a bus or a master.
+    pub(crate) fn node_slot(&self, node: NodeId) -> Option<PartSlot> {
+        self.ledger.slots.get(&node).copied()
+    }
+
     /// The slot of the head of each part that has one.
     pub(crate) fn part_slots(&self) -> &HashMap<Id, PartSlot> {
         &self.ledger.parts

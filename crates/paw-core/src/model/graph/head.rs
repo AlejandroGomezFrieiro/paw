@@ -59,6 +59,9 @@ impl Part {
             })
             .collect();
         graph.head = graph.head.map(moves);
+        for strip in graph.lane_feeds.values_mut() {
+            *strip = moves(*strip);
+        }
         let lane_ends = graph.lane_wires.iter_mut().map(|w| &mut w.to.end);
         for end in graph.wires.iter_mut().flat_map(|w| [&mut w.from.end, &mut w.to.end]).chain(lane_ends) {
             let (End::Node(node) | End::Param(node, _)) = end;

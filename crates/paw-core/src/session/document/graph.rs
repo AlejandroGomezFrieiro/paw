@@ -7,6 +7,8 @@
 //! send node into the head that it feeds. A send node comes with the
 //! `sends` of `part_set`, and `node_set` changes its level and `pre`.
 
+use std::sync::Arc;
+
 use anyhow::{Context, Result, anyhow, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -44,6 +46,7 @@ impl GraphView {
                 .wires
                 .iter()
                 .map(WireView::of)
+                .chain(lane_strip_wires(part))
                 .chain(producer_wires(part))
                 .chain(part.graph.lane_wires.iter().map(WireView::of_lane))
                 .collect(),
@@ -90,6 +93,7 @@ impl NodeView {
         let node = part.graph.nodes.get(&id)?;
         let name = match (&node.body, crate::model::graph::made_of(id)) {
             _ if part.graph.head == Some(id) => part.name.clone(),
+            (_, Some(crate::model::graph::Made::LaneStrip(_))) => part.lane_strip_name(id),
             (Body::Send(_), Some(made)) if node.name.is_empty() => crate::model::graph::made_word(made),
             _ => node.name.clone(),
         };
@@ -131,6 +135,16 @@ impl WireView {
     fn of_lane(wire: &LaneWire) -> Self {
         Self { from: WireEnd::lane(wire.lane), to: WireEnd::of(&wire.to), store: false }
     }
+}
+
+/// The wire from each clip lane of `part` with a strip of its own into
+/// that strip.
+fn lane_strip_wires(part: &Part) -> impl Iterator<Item = WireView> + '_ {
+    part.graph.lane_feeds.iter().map(|(lane, strip)| WireView {
+        from: WireEnd::lane(lane.get()),
+        to: WireEnd { node: Some(strip.get()), ..WireEnd::default() },
+        store: false,
+    })
 }
 
 /// The wires of the producers of `part`: from each lane that a producer
@@ -279,6 +293,7 @@ fn node_name(p: &Project, node: NodeId) -> String {
     let owner = owner_of(node);
     match p.part(owner) {
         Some(t) if t.graph.head == Some(node) => t.name.clone(),
+        Some(t) if t.lane_strips().any(|strip| strip.id == node) => format!("{}/{}", t.name, t.lane_strip_name(node)),
         Some(t) => match t.send_nodes().position(|(id, _)| id == node) {
             Some(index) => format!("{}.send {}", t.name, index + 1),
             None => format!("#{}", node.get()),
@@ -418,6 +433,7 @@ impl Document {
         match body {
             Some(Body::Io(_)) => bail!("{name} is a MIDI output: its port and channel change with `midi_output` of part_set"),
             Some(Body::Send(_)) => {}
+            Some(Body::Strip(_)) => return self.lane_strip_set(owner, node, patch),
             _ => bail!("no node {id}"),
         }
         if let Some(field) = patch.head_fields().first() {
@@ -434,6 +450,44 @@ impl Document {
             })
             .collect();
         self.part_set(owner, PartChange::Sends(sends)).map(|_| ())
+    }
+
+    /// Change the lane strip `node` of part `owner` by `patch`: its mute,
+    /// solo, gain and pan. A patch that changes nothing makes no step.
+    fn lane_strip_set(&mut self, owner: Id, node: NodeId, patch: &NodePatch) -> Result<()> {
+        let name = node_name(&self.project, node);
+        if patch.role.is_some() || patch.level.is_some() || patch.pre.is_some() {
+            bail!("{name} is a lane strip: it takes gain, pan, mute and solo");
+        }
+        let gain = patch.gain.map(|g| finite("gain", g).map(|g| g.clamp(-120.0, 24.0))).transpose()?;
+        let pan = patch.pan.map(|p| finite("pan", p).map(|p| p.clamp(-1.0, 1.0))).transpose()?;
+        let now = self.project.part(owner).and_then(|t| t.graph.nodes.get(&node)).context("no node")?;
+        let strip = now.body.strip().context("no strip")?;
+        let same = patch.mute.is_none_or(|m| now.mute == m)
+            && patch.solo.is_none_or(|s| strip.solo == s)
+            && gain.is_none_or(|g| strip.gain_db.to_bits() == g.to_bits())
+            && pan.is_none_or(|p| strip.pan.to_bits() == p.to_bits());
+        if same {
+            return Ok(());
+        }
+        self.edit(|p| {
+            let t = p.part_in(owner)?;
+            let node = Arc::make_mut(&mut t.graph).nodes.get_mut(&node).context("the lane strip went")?;
+            if let Some(mute) = patch.mute {
+                node.mute = mute;
+            }
+            let strip = node.body.strip_mut().context("no strip")?;
+            if let Some(solo) = patch.solo {
+                strip.solo = solo;
+            }
+            if let Some(gain) = gain {
+                strip.gain_db = gain;
+            }
+            if let Some(pan) = pan {
+                strip.pan = pan;
+            }
+            Ok(())
+        })
     }
 
     /// Add the wire from `from` to `to`, as one undo step, and give whether

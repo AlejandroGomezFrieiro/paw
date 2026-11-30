@@ -308,3 +308,27 @@ fn a_producer_and_its_lane_wires_are_saved_in_devices_chain_and_read_back_as_the
     assert_eq!(read.project.part(2).expect("Lead").producer_records(), [record]);
     same_files(&saved(&read.project, dir), &files, "the song");
 }
+
+#[test]
+fn a_lane_strip_and_its_lane_wire_are_saved_in_devices_chain_and_read_back_as_they_were() {
+    use crate::model::graph::LaneStripRecord;
+    use crate::model::{ClipLane, LaneId, TakeId};
+    let dir = Path::new("/song");
+    let mut duo = part(2, "Duo");
+    for (id, name) in [(40, "Gtr"), (42, "Room")] {
+        let mut lane = ClipLane::new(LaneId::new(id), TakeId::new(id + 1), "audio".parse().expect("a kind"));
+        lane.name = name.into();
+        duo.lanes.push(lane.into());
+    }
+    let record = LaneStripRecord { place: 0, lanes: vec!["Room".into()], gain: -3.0, pan: 0.0, mute: true, solo: false };
+    assert_eq!(duo.set_lane_strips(vec![record.clone()]), Vec::<String>::new(), "the lane is found");
+    let mut project = Project::default();
+    project.parts.push(Arc::new(duo));
+    let files = saved(&project, dir);
+    let text = String::from_utf8_lossy(&files[Path::new("parts/Duo/devices.chain")]).into_owned();
+    assert!(text.contains("strip #l1 gain=-3dB mute=on\n") && text.contains("\"Room\" -> #l1\n"), "{text}");
+    let read = read_from(&MemoryFiles::new(dir, files.clone()), &Home::default(), dir).expect("the song reads");
+    assert_eq!(read.problems, Vec::<String>::new());
+    assert_eq!(read.project.part(2).expect("Duo").lane_strip_records(), [record]);
+    same_files(&saved(&read.project, dir), &files, "the song");
+}

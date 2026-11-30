@@ -20,6 +20,7 @@ use paw_engine::{AudioData, AudioRegion, ClipSet, MidiEv, Piece, PieceEdit, db_t
 use super::SyncCtx;
 use super::mapper::{CueEvents, Ledger};
 use super::stacks::Results;
+use crate::model::ids::NodeId;
 use crate::model::{Clip, ClipContent, Control, Id, Note, Notes, Part, comps, repeats};
 
 /// What a piece of a MIDI clip's events is compiled from, and all that
@@ -506,17 +507,21 @@ fn mapped(part: &Part) -> bool {
     part.attr_map().is_some_and(|m| m.plan().is_ok())
 }
 
-/// Everything a part plays. A MIDI clip that is the very same as at the
-/// last sync reuses its events; the part's events are those of its clips in
-/// order, sorted again (stably, so the result is what sorting all the notes at
-/// once gives, and nearly free when the clips follow each other in time).
+/// Everything a strip of a part plays: its head (`strip` is `None`), or
+/// one of its lane strips. A MIDI clip that is the very same as at the
+/// last sync reuses its events; the strip's events are those of its clips
+/// in order, sorted again (stably, so the result is what sorting all the
+/// notes at once gives, and nearly free when the clips follow each other
+/// in time).
 pub(super) fn build_clips(
     part: &Part,
+    strip: Option<NodeId>,
     tempo: &paw_types::TempoMap,
     map: &mut Ledger,
     ctx: &mut SyncCtx,
 ) -> ClipSet {
-    let cached = map.pieces.remove(&part.id()).unwrap_or_default();
+    let key = strip.map_or(part.id(), NodeId::get);
+    let cached = map.pieces.remove(&key).unwrap_or_default();
     let reach = comps::reach(&part.clips);
     let reach_of = |clip: &Clip| reach.get(&clip.id).map_or(clip.length, |end| end - clip.start);
     let mut kept = Pieces {
@@ -531,7 +536,7 @@ pub(super) fn build_clips(
         let mut pieces = Vec::new();
         for clip in part.clips.iter() {
             let before = cached.clips.get(&clip.id).filter(|sent| sent.compiled);
-            let sent = if part.plays(clip) {
+            let sent = if part.plays_in(clip, strip) {
                 let to_send = ToSend { clip, order: 0, reach: reach_of(clip) };
                 send_pieces(to_send, before, tempo, &mut map.compiled, ctx, &mut pieces)
             } else {
@@ -545,7 +550,7 @@ pub(super) fn build_clips(
         }
         set.finish();
         downgrade(part, &mut set, tempo);
-        map.pieces.insert(part.id(), kept);
+        map.pieces.insert(key, kept);
         drop(cached);
         map.compiled.sweep();
         return set;
@@ -554,7 +559,7 @@ pub(super) fn build_clips(
     for (i, clip) in part.clips.iter().enumerate() {
         let order = (i as u64 + 1) * ORDER_GAP;
         let before = cached.clips.get(&clip.id).filter(|sent| sent.compiled);
-        let sent = if part.plays(clip) {
+        let sent = if part.plays_in(clip, strip) {
             let to_send = ToSend { clip, order, reach: reach_of(clip) };
             send_pieces(to_send, before, tempo, &mut map.compiled, ctx, &mut pieces)
         } else {
@@ -565,7 +570,7 @@ pub(super) fn build_clips(
     kept.len = pieces.len();
     kept.room = 2 * pieces.len() + 64;
     let set = ClipSet::default().with_pieces(pieces, kept.room);
-    map.pieces.insert(part.id(), kept);
+    map.pieces.insert(key, kept);
     drop(cached);
     map.compiled.sweep();
     set
@@ -624,7 +629,7 @@ pub(super) fn edit_pieces(
     for (k, clip) in part.clips.range(new).enumerate() {
         let order = low + (k as u64 + 1) * step;
         let before = gone.get(&clip.id).filter(|sent| sent.compiled);
-        sent.push(if part.plays(clip) {
+        sent.push(if part.plays_in(clip, None) {
             let to_send = ToSend { clip, order, reach: clip.length };
             send_pieces(to_send, before, tempo, &mut map.compiled, ctx, &mut edit.add)
         } else {

@@ -422,7 +422,10 @@ impl Part {
             ("devices", same_arcs(self.devices(), before.devices())),
             ("graph", self.chain() == before.chain() && self.role() == before.role() && self.graph.wires == before.graph.wires),
             ("clips", self.clips.same(&before.clips)),
-            ("lanes", self.same_lanes(before) && self.graph.lane_wires == before.graph.lane_wires),
+            (
+                "lanes",
+                self.same_lanes(before) && self.graph.lane_wires == before.graph.lane_wires && self.graph.lane_feeds == before.graph.lane_feeds,
+            ),
             ("color", self.color == before.color),
             ("meta", self.meta == before.meta),
             ("input", self.input() == before.input()),

@@ -18,11 +18,13 @@ use serde::Serialize;
 use super::print::{self, field};
 use super::values::switch;
 use super::producers::{self as producer_text, Producers};
+use super::lane_strips::{self as strip_text, LaneStrips};
 use super::lane_wires::{self, Asked as LaneAsked};
 use super::{ChainDiagnostic, ChainSeverity, apply, diagnostics};
 use crate::model::chain::SplitKinds;
 use crate::model::graph::{
-    End as ModelEnd, Made, Node, PartPaths, Port, PortRef, ProducerRecord, Role, SendNode, Wire, made_of, made_word, owner_of,
+    End as ModelEnd, LaneStripRecord, Made, Node, PartPaths, Port, PortRef, ProducerRecord, Role, SendNode, Wire, made_of, made_word,
+    owner_of,
 };
 use crate::model::ids::{NodeId, PartId};
 use crate::model::owner::OwnerRef;
@@ -119,12 +121,15 @@ impl Printer<'_> {
         if let Some(head) = self.part.head() {
             graph.push(Item::Node(self.head(head)));
         }
+        graph.extend(self.part.lane_strips().filter_map(strip_text::node_line).map(Item::Node));
         graph.extend(self.part.send_nodes().map(|(id, send)| Item::Node(send_node(id, send))));
         graph.extend(self.part.midi_output().map(|out| Item::Node(midi_node(out))));
         let producers: Vec<_> = self.part.graph.producers().collect();
         graph.extend(producers.iter().filter_map(|(id, producer)| producer_text::node_line(*id, producer)).map(Item::Node));
         if let Some(head) = self.part.graph.head {
             graph.extend(self.lane_wires(head));
+            graph.extend(strip_text::wire_lines(self.part).into_iter().map(Item::Wire));
+            graph.extend(strip_text::output_lines(self.part, &local(head)).into_iter().map(Item::Wire));
         }
         graph.extend(lane_wires::lines(self.part).into_iter().map(Item::Wire));
         for (id, producer) in &producers {
@@ -182,12 +187,13 @@ impl Printer<'_> {
     }
 
     /// The lanes that play into the head: each lane whose stream the head
-    /// takes.
+    /// takes, and that has no strip of its own.
     fn wired_lanes(&self) -> Vec<String> {
         let role = self.part.role().map(text_role);
         let kind = role.and_then(|role| self.schema.graph_kind(role, None));
         let takes = |stream: &str| kind.is_some_and(|kind| self.schema.ports(kind).iter().any(|port| !port.out && port.main && port.stream == stream));
-        self.lanes.iter().filter(|(_, stream)| takes(stream)).map(|(name, _)| name.clone()).collect()
+        let own_strip = |name: &str| self.part.clip_lanes().any(|lane| lane.name == name && self.part.lane_strip(lane.id).is_some());
+        self.lanes.iter().filter(|(name, stream)| takes(stream) && !own_strip(name)).map(|(name, _)| name.clone()).collect()
     }
 
     /// A wire from each lane into the head, when the head takes the stream
@@ -340,6 +346,7 @@ struct Reader<'a> {
     /// Whether the text has the wire from the head into the MIDI output.
     midi_fed: bool,
     producers: Producers,
+    strips: LaneStrips,
 }
 
 /// What a text gives: the routes of the part, the inserts of its head and
@@ -348,6 +355,7 @@ struct Asked {
     routing: Routing,
     inserts: Option<Body>,
     producers: Vec<ProducerRecord>,
+    strips: Vec<LaneStripRecord>,
 }
 
 impl Reader<'_> {
@@ -375,6 +383,14 @@ impl Reader<'_> {
         for node in document.graph_nodes() {
             let line = node.trivia.span.line;
             let id = node.id.as_deref().unwrap_or_default();
+            match self.strips.node(node) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err((line, message)) => {
+                    self.error(line, message);
+                    continue;
+                }
+            }
             match node.role {
                 TextRole::Strip | TextRole::Bus | TextRole::Master | TextRole::Vca if id == head_id && !head_seen => {
                     head_seen = true;
@@ -414,12 +430,26 @@ impl Reader<'_> {
         }
         sends.sort_by_key(|(index, ..)| *index);
         for wire in document.wires() {
-            match self.producers.wire(wire) {
-                Ok(true) => {}
+            let read = self.producers.wire(wire).and_then(|done| if done { Ok(true) } else { self.strips.wire(wire, Some(&head_id)) });
+            match read {
+                Ok(true) => {
+                    if let End::Lane(name) = &wire.from {
+                        for (lane, seen) in &mut self.lanes {
+                            *seen |= lane == name;
+                        }
+                    }
+                }
                 Ok(false) => self.wire(wire, &head_id, &mut routing, &mut sends),
                 Err((line, message)) => self.error(line, message),
             }
         }
+        let strips = match std::mem::take(&mut self.strips).finish() {
+            Ok(strips) => strips,
+            Err((line, message)) => {
+                self.error(line, message);
+                Vec::new()
+            }
+        };
         let head_line = routing.head.line.max(1);
         let silent: Vec<String> = self.lanes.iter().filter(|(_, seen)| !seen).map(|(lane, _)| lane.clone()).collect();
         for lane in silent {
@@ -446,7 +476,7 @@ impl Reader<'_> {
             }
             routing.sends.push(Lined { value: send, line });
         }
-        Asked { routing, inserts, producers: std::mem::take(&mut self.producers).finish() }
+        Asked { routing, inserts, producers: std::mem::take(&mut self.producers).finish(), strips }
     }
 
     fn head_fields(&mut self, node: &GraphNode) -> HeadFields {
@@ -727,7 +757,17 @@ impl Session {
         let paths = PartPaths::of_place(project, id);
         let lanes = self.graph_printer(id, &schema)?.wired_lanes().into_iter().map(|lane| (lane, false)).collect();
         let mut reader =
-            Reader { project, part, paths: &paths, errors: Vec::new(), lanes, fed: Vec::new(), midi_fed: false, producers: Producers::default() };
+            Reader {
+            project,
+            part,
+            paths: &paths,
+            errors: Vec::new(),
+            lanes,
+            fed: Vec::new(),
+            midi_fed: false,
+            producers: Producers::default(),
+            strips: LaneStrips::default(),
+        };
         let mut asked = reader.read(&parsed.document);
         let mut errors = reader.errors;
         let (device_fields, field_errors) = match asked.inserts.as_mut() {
@@ -773,6 +813,16 @@ impl Session {
             }
         }
         let producers_change = errors.is_empty() && self.plan_producers(id, &asked.producers, &mut changes, &mut errors);
+        let mut strips_change = false;
+        if errors.is_empty() {
+            match self.doc.lane_strips_plan(id, &asked.strips) {
+                Ok(words) => {
+                    strips_change = !words.is_empty();
+                    changes.extend(words);
+                }
+                Err(error) => errors.push(LineError { line: 1, message: format!("{error:#}") }),
+            }
+        }
         if !errors.is_empty() {
             report.diagnostics.extend(errors.into_iter().map(|error| line_diagnostic(error.line, error.message)));
             report.diagnostics.sort_by_key(|d| (d.line, d.column));
@@ -799,6 +849,9 @@ impl Session {
         failed = failed.or_else(|| self.doc.device_fields_apply(id, &device_fields).err());
         if failed.is_none() && producers_change {
             failed = self.doc.producers_apply(id, asked.producers).err().map(at_head);
+        }
+        if failed.is_none() && strips_change {
+            failed = self.doc.lane_strips_apply(id, asked.strips).err().map(at_head);
         }
         if let Some(error) = failed {
             self.doc.edit(|p| {

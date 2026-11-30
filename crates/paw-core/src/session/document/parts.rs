@@ -86,6 +86,9 @@ view! {
         /// The clip lanes whose inputs the strip of the part plays: one
         /// audio lane and one MIDI lane at most.
         heard: HeardLanes,
+        /// Each clip lane with a strip of its own (`:lane.strip`), and the
+        /// id of the node of that strip, in the order of the lanes.
+        lane_strips: Vec<LaneStripView>,
         midi_output: Option<&'a MidiOutput>,
         height: Option<f64>,
         automation: AutoMode,
@@ -124,6 +127,19 @@ struct HeardLanes {
     audio: Option<LaneId>,
     /// The MIDI lane whose input the strip plays and records.
     midi: Option<LaneId>,
+}
+
+/// A clip lane with a strip of its own, and the node of the strip.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct LaneStripView {
+    lane: LaneId,
+    strip: Id,
+}
+
+impl LaneStripView {
+    fn of(part: &Part) -> Vec<Self> {
+        part.clip_lanes().filter_map(|lane| Some(Self { lane: lane.id, strip: part.lane_strip(lane.id)?.get() })).collect()
+    }
 }
 
 /// The lanes of a part as `part_get` gives them, written with no copy.
@@ -277,6 +293,7 @@ impl<'a> PartView<'a> {
             monitor: t.monitor(),
             midi_input: t.midi_input(),
             heard: HeardLanes { audio: t.heard_audio_lane().map(|l| l.id), midi: t.heard_midi().map(|l| l.id) },
+            lane_strips: LaneStripView::of(t),
             midi_output: t.midi_output(),
             height: t.height,
             automation: t.automation(),

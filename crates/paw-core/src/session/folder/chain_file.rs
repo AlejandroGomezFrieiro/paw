@@ -37,7 +37,7 @@ use serde_json::Value as Json;
 use crate::model::graph::{PartPaths, Wire, owner_of};
 use crate::model::{Id, Part, Project};
 
-pub(super) use read::{LANE_WIRES, Links, Read, read, settle};
+pub(super) use read::{LANE_STRIPS, LANE_WIRES, Links, Read, read, settle};
 pub(super) use write::{DeviceFiles, write};
 
 /// The name of the file in a part folder.

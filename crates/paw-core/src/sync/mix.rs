@@ -42,8 +42,9 @@ struct Seen {
 impl Domain for Mix {
     fn reconcile(&mut self, turn: &mut Turn<'_, '_, '_>) {
         let graph = turn.graph;
-        let mut stale = !turn.told.fresh.is_empty() || !turn.told.unslotted.is_empty();
-        for (_, node, _) in &turn.told.unslotted {
+        let told = &turn.told;
+        let mut stale = !told.fresh.is_empty() || !told.unslotted.is_empty() || !told.fresh_strips.is_empty() || !told.unslotted_strips.is_empty();
+        for node in told.unslotted.iter().map(|(_, node, _)| node).chain(told.unslotted_strips.iter().map(|(node, _)| node)) {
             self.sent.remove(node);
         }
         for part in std::mem::take(&mut turn.map.remix) {

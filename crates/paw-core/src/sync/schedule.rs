@@ -42,7 +42,7 @@ impl Domain for Schedule {
             .is_some_and(|(edges, order)| Arc::ptr_eq(edges, graph.edges()) && Arc::ptr_eq(order, graph.order()));
         let told = &turn.told;
         let routed = || graph.edges().iter().any(|e| matches!(e, Edge::Key { .. } | Edge::Out { .. }));
-        let slots_moved = !told.fresh.is_empty() || !told.unslotted.is_empty();
+        let slots_moved = !told.fresh.is_empty() || !told.unslotted.is_empty() || !told.fresh_strips.is_empty() || !told.unslotted_strips.is_empty();
         let stale = !same_graph || slots_moved || told.moved.latency || (told.device_slots && routed());
         if !stale {
             return;
@@ -87,9 +87,11 @@ pub(super) struct Plan<'a> {
 }
 
 impl Plan<'_> {
-    /// The latency of the chain of the part of `node`.
+    /// The latency of the chain of the part of `node`, when `node` is the
+    /// head that runs the chain: a lane strip has no inserts.
     fn node_latency(&self, node: NodeId) -> u32 {
-        self.graph.part_of(node).map_or(0, |part| (self.latency)(part))
+        let part = self.graph.part_of(node).filter(|part| self.graph.head_of(*part) == Some(node));
+        part.map_or(0, |part| (self.latency)(part))
     }
 
     /// Frames of latency of the devices of the strip `strip` before the

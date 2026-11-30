@@ -226,10 +226,11 @@ fn clip_entry(clip: &Clip, file: Option<&Path>) -> Result<Value> {
 
 /// The keys of a part record that `devices.chain` holds, which
 /// `part.json` leaves out.
-const MIX_KEYS: [&str; 14] = [
+const MIX_KEYS: [&str; 15] = [
     "volume", "pan", "mute", "solo", "output", "sends", "devices", "graph", "midi_output", "automation", "attr_map", "unresolved",
     "producers",
     chain_file::LANE_WIRES,
+    chain_file::LANE_STRIPS,
 ];
 
 /// The keys of the meta of a part record that `devices.chain` holds.

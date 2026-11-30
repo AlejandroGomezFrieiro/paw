@@ -227,7 +227,9 @@ fn devices(turn: &mut Turn<'_, '_, '_>, part: &Part, look: &Look) -> bool {
 fn clips(turn: &mut Turn<'_, '_, '_>, part: &Part, prev: Option<&Part>, look: &Look) {
     let same_takes = prev.is_some_and(|p| p.playing_takes().eq(part.playing_takes()));
     let same_clips =
-        !look.retimed_notes && same_takes && prev.is_some_and(|p| p.attr_map() == part.attr_map() && p.clips.same(&part.clips));
+        !look.retimed_notes
+            && same_takes
+            && prev.is_some_and(|p| p.attr_map() == part.attr_map() && p.clips.same(&part.clips) && p.graph.lane_feeds == part.graph.lane_feeds);
     if !same_clips {
         turn.told.items.clips = true;
     }
@@ -238,7 +240,12 @@ fn clips(turn: &mut Turn<'_, '_, '_>, part: &Part, prev: Option<&Part>, look: &L
     // A few clips changed: the engine is sent only theirs.
     let edit = match (&look.plays, prev) {
         (Played::Live, Some(p))
-            if same_takes && !look.replayed && !look.retimed_notes && !look.restacked && p.attr_map() == part.attr_map() =>
+            if same_takes
+                && !look.replayed
+                && !look.retimed_notes
+                && !look.restacked
+                && p.attr_map() == part.attr_map()
+                && p.graph.lane_feeds == part.graph.lane_feeds =>
         {
             edit_pieces(p, part, tempo, turn.map, turn.ctx)
         }
@@ -248,7 +255,7 @@ fn clips(turn: &mut Turn<'_, '_, '_>, part: &Part, prev: Option<&Part>, look: &L
         Some(edit) => Msg::EditClips { part: look.slot, edit: Box::new(edit) },
         None => {
             let clips = match &look.plays {
-                Played::Live => build_clips(part, tempo, turn.map, turn.ctx),
+                Played::Live => build_clips(part, None, tempo, turn.map, turn.ctx),
                 Played::Frozen(file) => {
                     turn.map.pieces.remove(&part.id());
                     frozen_clips(file, tempo, turn.ctx)

@@ -9,6 +9,8 @@ use serde::Deserialize;
 use super::Document;
 use super::values::{Given, patch};
 use crate::model::arm::{Arm, LaneInput, Records};
+use crate::model::graph::{LaneStripRecord, Role};
+use crate::model::ids::NodeId;
 use crate::model::{ClipLane, Id, LaneId, MidiInput, Project};
 
 /// What `arm` of `paw.api.lane_set` changes: each field that is given.
@@ -34,6 +36,9 @@ patch! {
         "mute" mute: bool => Mute value,
         /// How the lane records: the fields that are given change.
         "arm" arm: ArmPatch => Arm value,
+        /// The lane plays into a strip of its own, not into the strip of
+        /// its part. Only an audio lane takes one.
+        "strip" strip: bool => Strip value,
     }
 }
 
@@ -81,6 +86,35 @@ impl Project {
     pub(crate) fn find_clip_lane(&self, id: LaneId) -> Option<(Id, &ClipLane)> {
         self.all_parts().find_map(|part| part.clip_lane(id).map(|lane| (part.id(), lane)))
     }
+
+    /// Refuse a strip of its own for `lane` of part `part`: only an audio
+    /// lane of a part whose head is a strip or a bus takes one, and the
+    /// master takes none.
+    pub(crate) fn check_lane_strip(&self, part: Id, lane: &ClipLane) -> Result<()> {
+        let t = self.part(part).with_context(|| format!("no part {part}"))?;
+        let label = lane.label(t);
+        if part == self.master.id() || self.is_root(part) {
+            bail!("{label} is a lane of a master: a master plays its lanes itself");
+        }
+        if lane.records() != Some(Records::Audio) {
+            bail!("{label} holds {} clips: only an audio lane takes a strip of its own, which has no instrument", lane.kind.as_str());
+        }
+        if !matches!(t.role(), Some(Role::Strip | Role::Bus)) {
+            let role = t.head().map_or("folder", |node| node.body.role());
+            bail!("{label} is a lane of a {role}: a lane strip plays into a strip or a bus");
+        }
+        Ok(())
+    }
+
+    /// Remove each wire of the project that leaves node `node`: a node
+    /// that went.
+    pub(crate) fn drop_wires_from(&mut self, node: NodeId) {
+        for part in self.parts.iter_mut().chain(std::iter::once(&mut self.master)) {
+            if part.graph.wires.iter().any(|wire| wire.from.end.node() == node) {
+                Arc::make_mut(&mut Arc::make_mut(part).graph).wires.retain(|wire| wire.from.end.node() != node);
+            }
+        }
+    }
 }
 
 impl Document {
@@ -96,22 +130,96 @@ impl Document {
         let lane_id = LaneId::new(id);
         let (part, lane) = self.project.find_clip_lane(lane_id).with_context(|| format!("no lane {id}"))?;
         let mut new = lane.clone();
+        let mut strip = None;
         for change in patch.changes()? {
             match change {
                 ClipLaneChange::Mute(on) => new.mute = on,
                 ClipLaneChange::Arm(arm) => new.arm = arm.applied(&new)?,
+                ClipLaneChange::Strip(on) => strip = Some(on),
             }
         }
         if new.arm.heard() && part == self.project.master.id() {
             bail!("the master part records nothing: arm a part");
         }
-        if new == *lane {
+        let has_strip = self.project.part(part).and_then(|t| t.lane_strip(lane_id)).is_some();
+        let strip = strip.filter(|on| *on != has_strip);
+        if strip == Some(true) {
+            self.project.check_lane_strip(part, lane)?;
+        }
+        if new == *lane && strip.is_none() {
             return Ok(());
         }
         self.edit(|p| {
             let t = p.part_in(part)?;
             let slot = t.clip_lanes_mut().find(|l| l.id == lane_id).context("the lane went")?;
             *slot = Arc::new(new);
+            match strip {
+                Some(true) => {
+                    t.give_lane_strip(lane_id);
+                }
+                Some(false) => {
+                    if let Some(gone) = t.take_lane_strip(lane_id) {
+                        p.drop_wires_from(gone);
+                    }
+                }
+                None => {}
+            }
+            Ok(())
+        })
+    }
+}
+
+impl Document {
+    /// What an apply of `records`, the lane strips that a text gives, would
+    /// change in part `id`, in words: empty when nothing changes.
+    ///
+    /// # Errors
+    ///
+    /// A record that names a lane that the part does not have, or a lane
+    /// that takes no strip of its own ([`Project::check_lane_strip`]).
+    pub(crate) fn lane_strips_plan(&self, id: Id, records: &[LaneStripRecord]) -> Result<Vec<String>> {
+        let part = self.project.part(id).with_context(|| format!("no part {id}"))?;
+        for name in records.iter().flat_map(|record| &record.lanes) {
+            let lane = part.clip_lanes().find(|lane| &lane.name == name).with_context(|| format!("{} has no lane \"{name}\"", part.name))?;
+            self.project.check_lane_strip(id, lane)?;
+        }
+        let now = part.lane_strip_records();
+        let mut words = Vec::new();
+        let lanes_of = |list: &[LaneStripRecord]| list.iter().flat_map(|record| record.lanes.clone()).collect::<Vec<_>>();
+        let (before, after) = (lanes_of(&now), lanes_of(records));
+        words.extend(after.iter().filter(|lane| !before.contains(lane)).map(|lane| format!("{lane}: a strip of its own")));
+        words.extend(before.iter().filter(|lane| !after.contains(lane)).map(|lane| format!("{lane}: into the head")));
+        for record in records {
+            let Some(was) = now.iter().find(|was| was.place == record.place) else { continue };
+            let name = record.lanes.join(", ");
+            if was.gain.to_bits() != record.gain.to_bits() {
+                words.push(format!("{name} strip: gain {} dB to {} dB", was.gain, record.gain));
+            }
+            if was.pan.to_bits() != record.pan.to_bits() {
+                words.push(format!("{name} strip: pan {} to {}", was.pan, record.pan));
+            }
+            if was.mute != record.mute {
+                words.push(format!("{name} strip: {}", if record.mute { "muted" } else { "unmuted" }));
+            }
+            if was.solo != record.solo {
+                words.push(format!("{name} strip: {}", if record.solo { "soloed" } else { "unsoloed" }));
+            }
+        }
+        Ok(words)
+    }
+
+    /// Put `records` in place of the lane strips of part `id`, as one edit:
+    /// see [`Document::lane_strips_plan`]. A lane strip that goes takes
+    /// with it each wire that leaves it.
+    pub(crate) fn lane_strips_apply(&mut self, id: Id, records: Vec<LaneStripRecord>) -> Result<()> {
+        self.edit(|p| {
+            let t = p.part_in(id)?;
+            let before: Vec<NodeId> = t.lane_strips().map(|node| node.id).collect();
+            t.set_lane_strips(records);
+            let gone: Vec<NodeId> = before.into_iter().filter(|node| !t.graph.nodes.contains_key(node)).collect();
+            for node in gone {
+                p.drop_wires_from(node);
+            }
             Ok(())
         })
     }

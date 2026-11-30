@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 
 use super::arm::OldArm;
 use super::curves::{end_of_text, end_text};
-use super::graph::{Body, Inserts, LaneWire, Node, PartGraph, ProducerRecord, Strip, Vca, vca_wire};
+use super::graph::{Body, Inserts, LaneStripRecord, LaneWire, Node, PartGraph, ProducerRecord, Strip, Vca, vca_wire};
 use super::ids::NodeId;
 use serde::de::IgnoredAny;
 
@@ -75,6 +75,9 @@ pub(crate) struct PartRecord {
     /// The producer nodes of the part graph, with their lanes by name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) producers: Vec<ProducerRecord>,
+    /// The lane strips of the part graph, with their lanes by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) lane_strips: Vec<LaneStripRecord>,
     /// Read from old files only, as `armed` is.
     #[serde(default, skip_serializing)]
     pub(crate) input: Option<InputChannels>,
@@ -174,6 +177,7 @@ impl TryFrom<PartRecord> for Part {
             meta,
             unresolved,
             producers,
+            lane_strips,
             input,
             monitor,
             midi_input,
@@ -234,6 +238,7 @@ impl TryFrom<PartRecord> for Part {
         part.hold_routes(output, &sends);
         part.set_midi_output(midi_output);
         part.set_producers(producers);
+        part.set_lane_strips(lane_strips);
         OldArm { armed, monitor, input, midi_input }.put(&mut part, id);
         Ok(part)
     }
@@ -249,6 +254,7 @@ impl From<Part> for PartRecord {
         let (output, sends) = part.held_routes();
         let unresolved = part.graph.unresolved.clone();
         let producers = part.producer_records();
+        let lane_strips = part.lane_strip_records();
         let lane_wires = part.graph.lane_wires.iter().map(|w| LaneWireRecord { lane: w.lane, to: end_text(&w.to) }).collect();
         let Part {
             id,
@@ -289,6 +295,7 @@ impl From<Part> for PartRecord {
             meta,
             unresolved,
             producers,
+            lane_strips,
             input: None,
             monitor: false,
             midi_input: None,

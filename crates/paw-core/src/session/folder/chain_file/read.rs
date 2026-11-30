@@ -14,6 +14,7 @@ use serde_json::{Map, Value as Json, json};
 
 use super::write::{DEVICE_FIELDS, FILE_FIELD, NO_BRANCHES, OUT_FIELD, PARAM};
 use super::{JSON, field_json};
+use crate::chain_text::lane_strips::LaneStrips;
 use crate::chain_text::producers::Producers;
 use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Macro, Modulator, Node as ChainNode, Split, Tap, Zone};
 use crate::model::graph::{Local, Made, PartPaths, default_feed, local_word, made_of, owner_of};
@@ -77,6 +78,7 @@ pub(crate) fn read(text: &str, file: &Path) -> Result<Read> {
         lane_wires: Vec::new(),
         links: Links::default(),
         producers: Producers::default(),
+        strips: LaneStrips::default(),
         problems: Vec::new(),
     };
     reader.document(&document);
@@ -93,6 +95,13 @@ pub(crate) fn read(text: &str, file: &Path) -> Result<Read> {
     let producers = reader.producers.finish();
     if !producers.is_empty() {
         fields.insert("producers".into(), serde_json::to_value(producers)?);
+    }
+    match reader.strips.finish() {
+        Ok(strips) if strips.is_empty() => {}
+        Ok(strips) => {
+            fields.insert(LANE_STRIPS.into(), serde_json::to_value(strips)?);
+        }
+        Err((line, message)) => reader.problems.push(format!("{}:{line}: {message}: the lane strips are left out", file.display())),
     }
     Ok(Read { fields, role: reader.role, links: reader.links, problems: reader.problems })
 }
@@ -113,11 +122,14 @@ struct Reader<'a> {
     lane_wires: Vec<Json>,
     links: Links,
     producers: Producers,
+    strips: LaneStrips,
     problems: Vec<String>,
 }
 
 /// The key of the part record that holds the wires of the lanes.
 pub(crate) const LANE_WIRES: &str = "lane_wires";
+/// The key of the part record that holds the lane strips.
+pub(crate) const LANE_STRIPS: &str = "lane_strips";
 
 impl Reader<'_> {
     fn problem(&mut self, line: u32, what: &str) {
@@ -126,6 +138,14 @@ impl Reader<'_> {
 
     fn document(&mut self, document: &Document) {
         for node in document.graph_nodes() {
+            match self.strips.node(node) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err((line, message)) => {
+                    self.problem(line, &message);
+                    continue;
+                }
+            }
             match node.role {
                 Role::Strip | Role::Bus | Role::Master | Role::Vca if self.head.is_none() => self.head(node),
                 Role::Send => self.send(node),
@@ -217,7 +237,7 @@ impl Reader<'_> {
     }
 
     fn wire(&mut self, wire: &TextWire, line: u32) {
-        match self.producers.wire(wire) {
+        match self.producers.wire(wire).and_then(|done| if done { Ok(true) } else { self.strips.wire(wire, None) }) {
             Ok(true) => return,
             Ok(false) => {}
             Err((line, message)) => return self.problem(line, &message),

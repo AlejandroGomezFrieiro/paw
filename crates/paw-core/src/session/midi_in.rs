@@ -435,10 +435,12 @@ impl Session {
         self.live(part, EventKind::NoteOff { key, ch: 0 })
     }
 
-    /// Post-fader peak level of a part as linear `(left, right)`.
+    /// Post-fader peak level of a part, or of a lane strip by its node id,
+    /// as linear `(left, right)`.
     pub(crate) fn meter(&self, part: Id) -> (f32, f32) {
-        self.engine.mirror.map
-            .part_slot(part)
+        let map = &self.engine.mirror.map;
+        map.part_slot(part)
+            .or_else(|| map.node_slot(crate::model::ids::NodeId::new(part)))
             .map(|slot| self.engine.handle.shared.meter(slot))
             .unwrap_or((0.0, 0.0))
     }
