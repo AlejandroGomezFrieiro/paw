@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T15:48:00Z'
+updated_date: '2026-11-30T17:00:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -60,4 +60,6 @@ This ticket has a title and a description only. The product owner adds the accep
 2026-11-30: AC1 design reported (backlog/docs/designs/graph-view.md, ADR 0089 proposed). Waits for the owner's answers to the 9 questions of part 13 before the build.
 
 2026-11-30: decisions of part 13 final (as recommended), ADR 0089 accepted. Build started.
+
+2026-11-30: build reported (ACs 2 to 8 with evidence). In review.
 <!-- SECTION:NOTES:END -->
