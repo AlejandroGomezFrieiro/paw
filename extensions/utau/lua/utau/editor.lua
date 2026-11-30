@@ -5,6 +5,7 @@
 local api = paw.api
 local util = paw.util
 local music = paw.music
+local timegrid, motion = paw.timegrid, paw.motion
 local utau = require("utau")
 local notes = require("utau.notes")
 local lyrics = require("utau.lyrics")
@@ -54,7 +55,7 @@ local STATE_STYLE = {
 local view = {
   clip_id = nil,
   pitch = 60, -- cursor row
-  beat = 0, -- cursor column, in beats from the start of the clip
+  tick = 0, -- cursor column, a tick of the song in the span of the clip
   top = nil, -- pitch of the first row
   scroll = 0, -- beat at the left edge
   entry = nil, -- text being typed: { kind, index, chars, commit }
@@ -179,7 +180,8 @@ function view:change_targets(fn)
     fn(n)
     changed[#changed + 1] = { was = was, now = key_of(n) }
     if i == under then
-      self.pitch, self.beat = n.pitch, n.start
+      self.pitch = n.pitch
+      self:set_beat(n.start)
     end
   end
   local sel = {}
@@ -216,7 +218,7 @@ function view:edit(clip_id)
   if self.clip_id ~= clip_id then
     self.sel, self.ph = {}, nil
   end
-  self.clip_id, self.beat, self.scroll, self.top = clip_id, 0, 0, nil
+  self.clip_id, self.tick, self.scroll, self.top = clip_id, timegrid.tick(clip.start), 0, nil
   local first = notes.list(clip_id)[1]
   self.pitch = first and first.pitch or 60
   paw.ui.edit("utau")
@@ -225,38 +227,78 @@ end
 --- The note under the cursor and its index.
 function view:note()
   if not self.clip_id then return end
-  return notes.at(self.clip_id, self.pitch, self.beat)
+  return notes.at(self.clip_id, self.pitch, self:beat())
+end
+
+--- The tick of the song where the clip starts.
+function view:origin()
+  local clip = self:clip()
+  return clip and timegrid.tick(clip.start) or 0
+end
+
+--- The cursor as a beat of the clip.
+function view:beat() return timegrid.beat(self.tick - self:origin()) end
+
+--- Put the cursor on tick `at` of the song, in the span of the clip. The
+--- end of the clip is in the span, so that a selection can reach it.
+function view:set_tick(at)
+  local clip = self:clip()
+  if not clip then return end
+  local origin = self:origin()
+  at = timegrid.checked(at, "utau.set_tick")
+  self.tick = math.floor(util.clamp(at, origin, origin + timegrid.tick(clip.length)))
+  api.ui_redraw()
+end
+
+--- Put the cursor on a beat of the clip.
+function view:set_beat(beat) self:set_tick(self:origin() + timegrid.tick(beat)) end
+
+--- The grid of the editor's time: the note grid of the song
+--- (`paw.opt.note_grid`), with its meter and its swing. Its lines start
+--- again at each bar of the song, also in a clip that starts between two.
+function view:time_grid() return timegrid.window({ note = true, bare = true }) end
+
+--- A grid motion (`h`, `l`): `count` lines of the song's grid later (`dir`
+--- 1) or earlier (-1). From off the grid, the first step goes to the line
+--- next to the cursor.
+function view:move_time(dir, count)
+  if self:clip() then self:set_tick(motion.grid(dir, count or 1, self.tick, self:time_grid())) end
 end
 
 --- Move the cursor onto the note at `index` of the clip.
 function view:go_to(index)
   local note = notes.list(self.clip_id)[index]
   if not note then return false end
-  self.pitch, self.beat = note.pitch, note.start
-  api.ui_redraw()
+  self.pitch = note.pitch
+  self:set_beat(note.start)
   return true
 end
 
+--- Move the cursor `dbeat` beats later (earlier when negative) and
+--- `dpitch` semitones up, in the span of the clip.
 function view:move(dbeat, dpitch)
-  local clip = self:clip()
-  if not clip then return end
-  -- One step past the last is allowed, so that a selection can reach the end.
-  self.beat = util.clamp(self.beat + dbeat, 0, clip.length)
+  if not self:clip() then return end
   self.pitch = util.clamp(self.pitch + dpitch, 0, 127)
-  api.ui_redraw()
+  self:set_tick(self.tick + timegrid.tick(dbeat))
 end
 
 -- What modal editing works on, as in the piano roll: rows are pitches.
 view.grid = {
   down = -1,
-  get = function() return view.pitch, view.beat end,
+  get = function() return view.pitch, view:beat() end,
   set = function(row, col)
-    local clip = view:clip()
-    if not clip then return end
-    view.pitch, view.beat = util.clamp(row, 0, 127), util.clamp(col, 0, clip.length)
-    api.ui_redraw()
+    if not view:clip() then return end
+    view.pitch = util.clamp(row, 0, 127)
+    view:set_beat(col)
   end,
-  step = function() return paw.timegrid.step("note") end,
+  step = function() return timegrid.step("note") end,
+  cell = function(col)
+    local origin = view:origin()
+    local _, to = motion.cell(origin + timegrid.tick(col), view:time_grid())
+    return timegrid.beat(to - origin)
+  end,
+  offset = function() return motion.offset(view.tick, view:time_grid()) end,
+  label = function() return timegrid.label("note") end,
   -- Notes by what they sing: `/ka` finds the next note with "ka" in its lyric.
   search = function(text)
     local wanted, hits = text:lower(), {}
@@ -277,9 +319,8 @@ function view:step_note(dir)
   if index then return self:go_to(index + dir) end
   for i = dir > 0 and 1 or #list, dir > 0 and #list or 1, dir do
     local n = list[i]
-    if (dir > 0 and n.start > self.beat + 1e-9) or (dir < 0 and n.start < self.beat - 1e-9) then
-      return self:go_to(i)
-    end
+    local beat = self:beat()
+    if (dir > 0 and n.start > beat + 1e-9) or (dir < 0 and n.start < beat - 1e-9) then return self:go_to(i) end
   end
 end
 
@@ -296,7 +337,7 @@ function view:toggle_note()
     api.clip_add_notes(clip.id, {
       {
         pitch = self.pitch,
-        start = self.beat,
+        start = self:beat(),
         length = paw.timegrid.step("note") * 2,
         velocity = paw.opt.velocity,
       },
@@ -469,7 +510,7 @@ function view:raise_curve(amount, abbr)
   local clip, device = self:clip(), self:device()
   if not clip or not device then return end
   abbr = abbr or self.curve
-  local at = clip.start + self.beat
+  local at = timegrid.beat(self.tick)
   local value = notes.bend(clip.part, device, abbr, at, amount, paw.timegrid.step("note"))
   local info = self:curve_info(abbr)
   paw.notify(
@@ -630,8 +671,7 @@ end
 
 --- Where play starts from this view: the cursor, as a beat of the song.
 function view:play_beat()
-  local clip = self:clip()
-  if clip then return clip.start + self.beat end
+  if self:clip() then return timegrid.beat(self.tick) end
 end
 
 --- Play (as `play_from` says: from the cursor, or the playhead), or stop.
@@ -657,6 +697,17 @@ end
 --- axis of the core (paw/axis.tl), as the arrange view and the roll place it.
 local function x_of(self, beat, zoom) return paw.axis.new(self.scroll, zoom):x_of(beat) end
 
+--- The columns of the cursor: on a line of the grid, its cell up to the
+--- next line; off the grid (`off`), the one column that holds it.
+function view:cursor_cells(zoom, off)
+  local ax = paw.axis.new(self.scroll, zoom)
+  local beat = self:beat()
+  if off then return ax:x_of(beat), 1 end
+  local _, to = motion.cell(self.tick, self:time_grid())
+  local x0, x1 = ax:range(beat, timegrid.beat(to - self:origin()))
+  return x0, math.max(1, x1 - x0)
+end
+
 function view:render(buf, ctx)
   local w, h = buf.width, buf.height
   buf:fill(0, 0, w, h, " ", "Normal")
@@ -674,6 +725,8 @@ function view:render(buf, ctx)
   local rows, tw = math.max(1, h - 4 - curve_rows), w - KEYS
   local span = paw.axis.new(self.scroll, zoom):beats(tw)
   local list = notes.list(clip.id)
+  local origin = self:origin()
+  self.tick = math.floor(util.clamp(self.tick, origin, origin + timegrid.tick(clip.length)))
 
   -- Keep the cursor on screen, or while playing the playhead.
   if not self.top then self.top = self.pitch + math.floor(rows / 2) end
@@ -683,8 +736,9 @@ function view:render(buf, ctx)
   if api.transport_get().playing then
     self.scroll = view.follow(self.scroll, span, clip)
   else
-    if self.beat < self.scroll then self.scroll = math.floor(self.beat) end
-    if self.beat >= self.scroll + span - grid then self.scroll = math.ceil(self.beat - span + 1) end
+    local beat = self:beat()
+    if beat < self.scroll then self.scroll = math.floor(beat) end
+    if beat >= self.scroll + span - grid then self.scroll = math.ceil(beat - span + 1) end
   end
   self.scroll = math.max(0, self.scroll)
   self.geometry = { rows = rows, zoom = zoom }
@@ -714,7 +768,7 @@ function view:render(buf, ctx)
     name = part.name,
     focused = ctx.focused,
     context = singer .. "  " .. state .. detail,
-    right = string.format("%s %s", music.name(self.pitch), paw.time.format(clip.start + self.beat)),
+    right = string.format("%s %s", music.name(self.pitch), paw.time.format(timegrid.beat(self.tick))),
   })
 
   -- Ruler, coloured by the state of the phrase under each column.
@@ -837,15 +891,10 @@ function view:render(buf, ctx)
     end
   end
 
-  if not under and not self.entry then
-    roll:fill(
-      x_of(self, self.beat, zoom),
-      self.top - self.pitch,
-      math.max(1, x_of(self, self.beat + grid, zoom) - x_of(self, self.beat, zoom)),
-      1,
-      nil,
-      "RollCursor"
-    )
+  local off = motion.off(self.tick, self:time_grid())
+  if (off or not under) and not self.entry then
+    local cx, cw = self:cursor_cells(zoom, off)
+    roll:fill(cx, self.top - self.pitch, cw, 1, nil, off and "CursorOff" or "RollCursor")
   end
   -- The selection of visual mode: a stretch of time, a block, or whole pitches.
   local selection = ctx.focused and paw.keymap.selection()
@@ -903,11 +952,11 @@ function view:render(buf, ctx)
       if drawn then
         -- Over the picture, a line on the cell's left edge rather than a
         -- block, so that moving it changes no pixels where blocks are painted in.
-        area:fill(x_of(self, self.beat, zoom), 0, 1, curve_rows, paw.draw.g.playhead, { fg = c.normal })
+        area:fill(x_of(self, self:beat(), zoom), 0, 1, curve_rows, paw.draw.g.playhead, { fg = c.normal })
       else
-        area:fill(x_of(self, self.beat, zoom), 0, 1, curve_rows, nil, "RollCursor")
+        area:fill(x_of(self, self:beat(), zoom), 0, 1, curve_rows, nil, "RollCursor")
       end
-      local here = value(clip.start + self.beat)
+      local here = value(timegrid.beat(self.tick))
       buf:text(0, cy, util.fit(info.key, KEYS), "UtauCurveName")
       buf:text(0, cy + 1, util.fit(string.format("%g", math.floor(here * 10 + 0.5) / 10), KEYS), "UtauCurveName")
     end
@@ -970,7 +1019,7 @@ function view:render(buf, ctx)
       info = " "
     end
     if device then
-      local pitd = notes.curve_at(clip.part, device, "pitd", clip.start + self.beat)
+      local pitd = notes.curve_at(clip.part, device, "pitd", timegrid.beat(self.tick))
       if math.abs(pitd) >= 0.5 then info = info .. string.format("  pitch %+dc", math.floor(pitd + 0.5)) end
     end
   end
@@ -984,10 +1033,15 @@ function view:on_mouse(event)
   if event.kind == "scroll_up" then self.top = math.min(127, self.top + 2) end
   if event.kind == "scroll_down" then self.top = math.max(g.rows - 1, self.top - 2) end
   if event.kind == "down" and event.y >= 2 and event.y < 2 + g.rows and event.x >= KEYS then
-    local grid = paw.timegrid.step("note")
     self.pitch = self.top - (event.y - 2)
-    local at = paw.axis.new(self.scroll, g.zoom):beat_of(event.x - KEYS)
-    self.beat = math.max(0, math.floor(at / grid + 1e-6) * grid)
+    local clip = self:clip()
+    local from, to = paw.axis.new(self.scroll, g.zoom):cell_span(event.x - KEYS)
+    local origin = self:origin()
+    if paw.opt.snap then
+      self:set_tick(motion.press(clip.start + from, clip.start + to, self:time_grid()))
+    else
+      self:set_tick(origin + timegrid.tick(from))
+    end
     if event.button == "right" then self:edit_lyric() end
   end
   self.pitch = util.clamp(self.pitch, self.top - g.rows + 1, self.top)
@@ -1033,7 +1087,7 @@ end
 --- The line holding the note being sung, or under the editor's cursor.
 function sheet:current(lines, list, clip)
   local t = api.transport_get()
-  local beat = t.playing and t.position - clip.start or view.beat
+  local beat = t.playing and t.position - clip.start or view:beat()
   local current
   for i, n in ipairs(list) do
     if n.start <= beat + 1e-9 then current = i end

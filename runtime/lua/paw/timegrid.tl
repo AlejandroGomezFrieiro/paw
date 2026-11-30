@@ -120,6 +120,9 @@ local record WindowOptions
   setting: number | string
   --- No folds and no scope: only the setting, the meter and the swing.
   bare: boolean
+  --- A scope in place of the window's: a cell view gives the span of its
+  --- clip, so that the start and the end of the clip are lines.
+  scope: Span
   --- Columns per beat in place of the option's, for the setting "auto".
   zoom: number
 end
@@ -582,7 +585,8 @@ end
 --- The grid of the window with the keys: its setting (`paw.opt.grid`, or
 --- `paw.opt.note_grid` with `opts.note`), the meter of its time, the swing
 --- (`paw.opt.swing`), its closed folds and its scope (not with
---- `opts.bare`), and the tempo map for a grid of frames or seconds.
+--- `opts.bare`; `opts.scope` in place of the scope), and the tempo map
+--- for a grid of frames or seconds.
 function M.window(opts?: WindowOptions): Grid
   opts = opts or {}
   local opt = options.opt
@@ -594,7 +598,7 @@ function M.window(opts?: WindowOptions): Grid
       meter = window_meter(),
       swing = opt.swing,
       folds = not bare and window_folds() or nil,
-      scope = not bare and window_scope() or nil,
+      scope = opts.scope or (not bare and window_scope() or nil),
       zoom = opts.zoom or (opts.note and (M.note_zoom and M.note_zoom() or opt.note_zoom) or opt.zoom),
       frame_rate = M.FRAME_RATE,
       seconds = function(t: integer): number return time.to_seconds(t / TPQ) end,

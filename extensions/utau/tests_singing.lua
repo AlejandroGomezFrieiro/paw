@@ -232,7 +232,7 @@ test("the vocal editor takes operators, and notes keep their lyrics", function()
   eq(#paw.keymap.getreg().notes, 3, "a selection yanks the notes up to the cell of the cursor too")
   local second = clip:notes()[2]
   paw.keymap.feed("0/" .. second.lyric .. "<CR>")
-  eq(editor.pitch .. "@" .. editor.beat, second.pitch .. "@" .. second.start, "/ finds a note by its lyric")
+  eq(editor.pitch .. "@" .. editor:beat(), second.pitch .. "@" .. second.start, "/ finds a note by its lyric")
   paw.keymap.feed("<Esc>")
   eq(paw.ui.focused, "utau", "Escape stays in the vocal editor")
   paw.keymap.feed("<C-w>p")
@@ -460,7 +460,7 @@ test("the vocal editor's window selects several notes, and moves, stretches, cop
   win.drag(xe, ye, xf, ye)
   eq(shape_of(clip), "- あ:61@0+0.5 - い:63@1+0.5 - う:65@2+0.5 - え:65@3+1", "its right edge stretches them all")
   paw.keymap.feed("<C-c>")
-  editor.beat = 5
+  editor:set_beat(5)
   paw.keymap.feed("<C-v>")
   eq(#clip:notes(), 7, "Ctrl+C copies them and Ctrl+V pastes them at the cursor")
   eq(
@@ -476,7 +476,8 @@ test("the vocal editor's window selects several notes, and moves, stretches, cop
   paw.keymap.feed("<Esc>")
   eq(#editor:selected() .. paw.ui.focused, "0utau", "Escape forgets the selection first")
   -- Visual mode in the keys is the same selection.
-  editor.pitch, editor.beat = 61, 0
+  editor.pitch = 61
+  editor:set_beat(0)
   paw.keymap.feed("vW")
   eq(#editor:selected(), 4, "a visual selection selects the notes in it")
   win.paint()
@@ -494,7 +495,8 @@ test("the vocal editor selects a phrase, from the window and with a text object"
   win.note("double", 3.5, 70)
   eq(table.concat(editor:selected(), ","), "4,5", "a rest ends a phrase")
   paw.keymap.feed("<Esc>")
-  editor.pitch, editor.beat = 60, 0
+  editor.pitch = 60
+  editor:set_beat(0)
   paw.keymap.feed("yip")
   eq(#paw.keymap.getreg().notes, 2, "`ip` is the phrase at the cursor")
   win.close()
@@ -533,7 +535,8 @@ test("the vocal editor draws and erases expression curves under the notes", func
   eq(notes.curve_at(part.id, device, "pitd", 1.5), 0, "other curves are left alone")
   -- In the terminal: the chosen curve under the notes, raised at the cursor.
   paw.ui.focus("utau")
-  editor.curve, editor.beat, editor.pitch = "pitd", 2, 64
+  editor.curve, editor.pitch = "pitd", 64
+  editor:set_beat(2)
   paw.keymap.feed("]e]e")
   eq(editor.curve, "tenc", "]e shows the next curve")
   paw.keymap.feed("3}")
@@ -659,7 +662,8 @@ test("the vocal editor moves and replaces phonemes, in the window and with keys"
   eq(clip:notes()[2].meta, nil, "a right click puts it back")
   -- The keys: ( and ) choose a phoneme, [ and ] move it, gr types it.
   paw.ui.focus("utau")
-  editor.pitch, editor.beat, editor.ph = 62, 1, nil
+  editor.pitch, editor.ph = 62, nil
+  editor:set_beat(1)
   paw.keymap.feed("]p")
   paw.keymap.feed("]p")
   eq(editor.ph.note .. ":" .. editor.ph.k, "2:2", "]p goes on to the next phoneme")
@@ -758,7 +762,7 @@ test("the vocal editor plays notes as they are placed, follows the playhead, and
   eq(#clip:notes() .. " " .. #audition.heard, "5 2", "a note 50 ms later is heard")
   paw.keymap.feed("<leader><Space>")
   eq(paw.transport.playing, true, "Space Space plays")
-  near(paw.transport.position, clip.start + editor.beat, 1e-6, "from the cursor")
+  near(paw.transport.position, clip.start + editor:beat(), 1e-6, "from the cursor")
   paw.transport.seek(40)
   win.paint()
   eq(gui.scroll > 30, true, "the window follows the playhead")

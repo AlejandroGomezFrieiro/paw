@@ -121,7 +121,7 @@ return function(gui)
       local x0, x1 = math.min(drag.x0, drag.x1), math.max(drag.x0, drag.x1)
       area:rect(x0, 0, x1 - x0, geo.curve_h - TABS, { fill = c.error .. "33", stroke = c.error })
     end
-    local cx = x_of(view.beat)
+    local cx = x_of(view:beat())
     area:line(cx, 0, cx, geo.curve_h, { color = c.select .. "66" })
     local t = api.transport_get()
     if t.position >= S.clip.start and t.position <= S.clip.start + S.clip.length then
@@ -142,7 +142,7 @@ return function(gui)
       string.format("%g", info.min),
       { color = c.text_3, size = 9, align = "right", width = gui.KEYS - 8 }
     )
-    local here = #points > 0 and notes.value_at(points, S.clip.start + view.beat, info.default) or constant
+    local here = #points > 0 and notes.value_at(points, S.clip.start + view:beat(), info.default) or constant
     g:text(
       6,
       top + h / 2 - 8,
@@ -213,7 +213,7 @@ return function(gui)
     local S = gui.S
     if not (S and S.curve) or e.y < gui.geo.curve_y + TABS or e.x < gui.KEYS then return end
     local info, x = S.curve.info, e.x - gui.KEYS
-    view.beat = util.clamp(gui.snap(beat_at(x) - paw.timegrid.step("note") / 2), 0, clip.length)
+    view:set_beat(gui.snap(beat_at(x) - paw.timegrid.step("note") / 2))
     if e.kind == "double" then
       gui.drag = nil
       local note = notes.near(clip.id, beat_at(x))

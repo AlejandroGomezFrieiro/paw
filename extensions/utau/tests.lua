@@ -514,7 +514,8 @@ test("utau: = puts the curve back over what it covers", function()
   editor:edit(clip.id)
   paw.ui.focus("utau")
   keep_curve()
-  editor.curve, editor.beat, editor.pitch = "dyn", 1, 62
+  editor.curve, editor.pitch = "dyn", 62
+  editor:set_beat(1)
   T.keys("=in")
   paw.flush()
   eq(curves(part, { 4, 5, 7 }), "4:-50/0 5:0/100 7:5/-100", "=in under the note at the cursor, that curve only")
@@ -1237,7 +1238,8 @@ local function stepping()
   paw.cursor.set_beat(0)
   paw.cmd("clip.edit")
   local editor = require("utau.editor").editor
-  editor.beat, editor.pitch = 0, 60
+  editor.pitch = 60
+  editor:set_beat(0)
   return editor, clip
 end
 
@@ -1271,7 +1273,7 @@ stepping_test(
     eq(list[1].pitch .. "@" .. list[1].start .. "+" .. list[1].length, "60@0+0.5", "a step long: two steps of the grid")
     eq(list[2].pitch .. "@" .. list[2].start, "64@0.5", "the second after the first")
     eq(list[1].lyric, nil, "with the default lyric")
-    eq(editor.beat, 1, "the cursor is at the end of the second")
+    eq(editor:beat(), 1, "the cursor is at the end of the second")
     T.keys("<Esc>")
     T.keys("u")
     eq(#clip:notes(), 0, "u takes back every note of the insert")
@@ -1309,20 +1311,20 @@ stepping_test("utau step input: a chord enters its highest note, and paw says so
     if text:find("one note at a time", 1, true) then count = count + 1 end
   end
   eq(count, 1, "the message comes once")
-  eq(editor.beat, 1, "the cursor stepped on twice")
+  eq(editor:beat(), 1, "the cursor stepped on twice")
 end)
 
 stepping_test("utau step input: <Space> rests one step and adds nothing", function()
   local editor, clip = stepping()
   T.keys("I")
   T.keys("<Space>")
-  eq(editor.beat, 0.5, "one step on")
+  eq(editor:beat(), 0.5, "one step on")
   eq(#clip:notes(), 0, "no note")
   strike(60)
   eq(clip:notes()[1].start, 0.5, "the next note starts after the rest")
   T.keys("<BS>")
   eq(#clip:notes(), 0, "<BS> takes the last note back")
-  eq(editor.beat, 0.5, "and the cursor")
+  eq(editor:beat(), 0.5, "and the cursor")
 end)
 
 local function shown()

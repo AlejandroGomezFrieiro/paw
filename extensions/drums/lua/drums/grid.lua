@@ -21,6 +21,7 @@ local api = paw.api
 local util = paw.util
 local drums = require("drums")
 local E = require("drums.edit")
+local cells_of = require("drums.cells").of
 
 local CW = 3 -- columns a step takes: a separator, then the hit
 local LANE = 2 -- the velocity lane's rows, under the pieces
@@ -29,7 +30,7 @@ local EPS = 1e-6
 local view = {
   clip_id = nil,
   row = 1, -- cursor row, a place in `rows()`
-  beat = 0, -- cursor, in beats from the start of the clip
+  tick = 0, -- cursor, a tick of the song: the start of a cell, or the end of the clip
   step = nil, -- beats a column is; paw.opt.drums_step until changed
   first = 1, -- the row at the top of the screen
   scroll = 0, -- the cell at the left edge
@@ -39,8 +40,7 @@ local view = {
 
 --- Where play starts from this view: the cursor, as a beat of the song.
 function view:play_beat()
-  local clip = self:clip()
-  if clip then return clip.start + self.beat end
+  if self:clip() then return paw.timegrid.beat(self.tick) end
 end
 
 function view:clip()
@@ -62,6 +62,21 @@ end
 
 function view:step_size() return self.step or paw.opt.drums_step end
 
+--- The cells of the open clip on the song's grid of the step (`drums.cells`).
+function view:cells()
+  local clip = self:clip()
+  if clip then return cells_of(clip.start, clip.length, self:step_size()) end
+end
+
+--- The cursor as a beat of the clip.
+function view:beat()
+  local clip = self:clip()
+  return clip and paw.timegrid.beat(self.tick - paw.timegrid.tick(clip.start)) or 0
+end
+
+--- The place of the cell of the cursor among `cells`.
+function view:place(cells) return cells:place(self.tick) end
+
 --- The piece under the cursor: `{ note, name }`.
 function view:piece() return self:rows()[self.row] end
 
@@ -69,14 +84,15 @@ function view:piece() return self:rows()[self.row] end
 function view:edit(clip)
   if type(clip) == "number" then clip = paw.clip(clip) end
   if clip.kind ~= "midi" then return paw.notify("only MIDI clips open in the drum grid", "warn") end
-  self.clip_id, self.beat, self.scroll, self.first, self.drag = clip.id, 0, 0, 1, nil
-  self.row = 1
+  self.clip_id, self.scroll, self.first, self.drag = clip.id, 0, 1, nil
+  self.row, self.tick = 1, paw.timegrid.tick(clip.start)
   local rows = drums.rows(clip:get().part, clip)
   local first = clip:notes()[1]
   if first then
+    local cells = self:cells()
     for i, row in ipairs(rows) do
       if row.note == first.pitch then
-        self.row, self.beat = i, E.cell(first.start, self:step_size()) * self:step_size()
+        self.row, self.tick = i, cells:start(cells:at(first.start))
       end
     end
   end
@@ -105,7 +121,7 @@ paw.ui.role("step", {
 
 -- A step with a hit: a step whose dot is a bar as tall as the hit is hard
 -- (`velocity`), in the part's colour (`style`; `color` for a window), with
--- a tick after it when it is off the grid (`off`).
+-- a dot after it when it starts after the start of its cell (`off`).
 paw.ui.role("hit", {
   props = {
     velocity = "number 1..127",
@@ -124,7 +140,7 @@ paw.ui.role("hit", {
       buf:text(0, 0, g.beat, "RollBeat")
     end
     local glyph = view.glyph(p.velocity)
-    buf:text(1, 0, glyph .. (p.off and "'" or glyph), p.style)
+    buf:text(1, 0, glyph .. (p.off and g.dot or glyph), p.style)
   end,
 })
 
@@ -206,10 +222,12 @@ function view:render(buf, ctx)
   local lane = (h - head - LANE >= #rows or h >= 30) and LANE or 0
   local body = h - head - lane
   local cells = math.max(1, math.floor((w - namew) / CW))
-  local total = math.max(1, math.ceil(c.length / step - EPS))
+  local grid = self:cells()
+  local total = math.max(1, grid:count())
 
-  -- Keep the cursor on screen.
-  local cur = E.cell(self.beat, step)
+  -- Keep the cursor on screen, on a line of the grid of today.
+  local cur = self:place(grid)
+  self.tick = grid:start(cur)
   if cur < self.scroll then self.scroll = cur end
   if cur >= self.scroll + cells then self.scroll = cur - cells + 1 end
   self.scroll = math.max(0, self.scroll)
@@ -220,7 +238,7 @@ function view:render(buf, ctx)
 
   -- Title: the clip in its part's colour, the piece and place under the cursor, the step.
   local piece = rows[self.row]
-  local under = piece and E.hit(clip, piece.note, cur * step, step)
+  local under = piece and E.hit(clip, piece.note, grid:span(cur))
   local status = string.format(
     "step %s  vel %d%s  %s",
     E.step_label(step),
@@ -232,7 +250,7 @@ function view:render(buf, ctx)
     pill = { c.name, hue.pill },
     name = part.name,
     focused = ctx.focused,
-    context = string.format("%s  %s", piece and piece.name or "-", paw.time.format(c.start + self.beat)),
+    context = string.format("%s  %s", piece and piece.name or "-", paw.time.format(paw.timegrid.beat(self.tick))),
     right = status,
   })
   if tools > 0 then toolbar(buf, 1, clip, step) end
@@ -247,24 +265,21 @@ function view:render(buf, ctx)
     1,
     { kind = "ruler", hint = "click to move the playhead here" }
   )
-  local bar = paw.time.bar()
   for i = 0, cells - 1 do
     local cell = self.scroll + i
     if cell >= total then break end
-    local pos = c.start + cell * step
     local cx = namew + i * CW
-    local on_bar = math.abs(pos / bar - math.floor(pos / bar + 0.5)) < EPS
-    local on_beat = math.abs(pos - math.floor(pos + 0.5)) < EPS
-    if on_bar then
-      buf:text(cx, ry, tostring(math.floor(pos / bar + 0.5) + 1), "RulerBar")
-    elseif on_beat then
+    local line = grid:line(cell)
+    if line == "bar" then
+      buf:text(cx, ry, tostring(paw.time.bar_of(paw.timegrid.beat(grid:start(cell)))), "RulerBar")
+    elseif line == "beat" then
       buf:text(cx, ry, g.tick, "RulerTick")
     end
   end
 
   -- The rows: name, then a cell per step. A drag of the pointer shows what
   -- it is about to do before it is done.
-  local hits = E.cells(clip, step, self.scroll * step, (self.scroll + cells) * step)
+  local hits = E.hits(clip, grid, self.scroll, math.min(total, self.scroll + cells))
   local selection = ctx.focused and paw.keymap.selection()
   local drag = self.drag
   for r = 0, body - 1 do
@@ -283,12 +298,9 @@ function view:render(buf, ctx)
         buf:fill(cx, y, w - cx, 1, " ", "RollOutside")
         break
       end
-      local pos = cell * step
-      local abs = c.start + pos
-      local line = math.abs(abs / bar - math.floor(abs / bar + 0.5)) < EPS and "bar"
-        or math.abs(abs - math.floor(abs + 0.5)) < EPS and "beat"
-        or nil
-      local dark = math.floor(abs + EPS) % 2 == 1
+      local pos = grid:beat(grid:start(cell))
+      local line = grid:line(cell)
+      local dark = math.floor(grid:start(cell) / paw.timegrid.TPQ) % 2 == 1
       local hit = hits[row.note] and hits[row.note][cell]
       local velocity, off = hit and hit.velocity, hit and hit.off
       if drag and drag.row == index and drag.cells and drag.cells[cell] ~= nil then
@@ -349,7 +361,7 @@ function view:render(buf, ctx)
 
   local t = api.transport_get()
   if t.position >= c.start and t.position < c.start + c.length then
-    local i = E.cell(t.position - c.start, step) - self.scroll
+    local i = grid:at(t.position - c.start) - self.scroll
     if i >= 0 and i < cells then
       local cx = namew + i * CW
       local cap, style = paw.draw.playhead_cap()
@@ -363,71 +375,81 @@ end
 
 -- Moving --------------------------------------------------------------------
 
+--- Put the cursor on the cell at `place` of `cells`, or after the last.
+function view:set_place(place, cells)
+  cells = cells or self:cells()
+  if cells then self.tick = cells:start(util.clamp(place, 0, cells:count())) end
+end
+
+--- Put the cursor on row `row` and in the cell that holds `beat`, a beat
+--- of the clip: a cell view keeps its cursor on a line.
 function view:set(row, beat)
-  local clip = self:clip()
-  if not clip then return end
+  if not self:clip() then return end
   if row then self.row = util.clamp(row, 1, math.max(1, #self:rows())) end
-  if beat then self.beat = util.clamp(beat, 0, clip.length) end
+  if beat then
+    local cells = self:cells()
+    self:set_place(cells:at(beat), cells)
+  end
   api.ui_redraw()
 end
 
+--- `dsteps` cells later (earlier when negative) and `drows` rows down.
+--- The place after the last cell is allowed, so that a selection can reach
+--- the end of the clip.
 function view:move(dsteps, drows)
-  local clip = self:clip()
-  if not clip then return end
-  local step = self:step_size()
-  -- One step past the last is allowed, so that a selection can reach the end.
-  local to = (E.cell(self.beat, step) + dsteps) * step
-  self:set(self.row + drows, util.clamp(to, 0, clip.length))
+  local cells = self:cells()
+  if not cells then return end
+  self:set_place(self:place(cells) + dsteps, cells)
+  self:set(self.row + drows, nil)
 end
 
---- The next (`dir` 1) or previous (-1) hit on the cursor's row.
+--- The cell of the next (`dir` 1) or previous (-1) hit on the cursor's row.
 function view:to_hit(dir, count)
   local piece, clip = self:piece(), self:clip()
   if not (piece and clip) then return end
-  local starts = {}
+  local cells = self:cells()
+  local places = {}
   for _, n in ipairs(clip:notes({ low = piece.note, high = piece.note })) do
-    starts[#starts + 1] = n.start
+    places[#places + 1] = cells:at(n.start)
   end
+  local at = self:place(cells)
   for _ = 1, count or 1 do
     local found
-    if dir > 0 then
-      for _, s in ipairs(starts) do
-        if s > self.beat + EPS then
-          found = s
-          break
-        end
-      end
-    else
-      for i = #starts, 1, -1 do
-        if starts[i] < self.beat - EPS then
-          found = starts[i]
-          break
-        end
+    for i = dir > 0 and 1 or #places, dir > 0 and #places or 1, dir do
+      if (places[i] - at) * dir > 0 then
+        found = places[i]
+        break
       end
     end
-    if not found then return end
-    self:set(nil, E.cell(found, self:step_size()) * self:step_size())
+    if not found then break end
+    at = found
   end
+  self:set_place(at, cells)
+  api.ui_redraw()
 end
 
+--- To the bar line of the song `n` bars later (earlier when negative):
+--- from inside a bar, the first step back goes to its start.
 function view:to_bar(n)
-  local clip = self:clip()
-  if not clip then return end
-  local bar = paw.time.bar()
-  local at = (clip.start + self.beat) / bar
-  local to = n > 0 and math.floor(at + EPS) + n or math.ceil(at - EPS) + n
-  self:set(nil, to * bar - clip.start)
+  local cells = self:cells()
+  if not cells then return end
+  local t = self.tick
+  for _ = 1, math.abs(n) do
+    local start, after = cells.grid:bar(n > 0 and t or t - 1)
+    t = n > 0 and after or start
+  end
+  self:set_place(cells:place(util.clamp(t, cells.lo, cells.hi)), cells)
+  api.ui_redraw()
 end
 
 -- Changing ------------------------------------------------------------------
 
 --- Put a hit in at the cursor or take it out; a new hit is heard.
 function view:toggle()
-  local clip, piece = self:clip(), self:piece()
-  if not (clip and piece) then return end
-  local step = self:step_size()
-  local beat = E.cell(self.beat, step) * step
-  if E.set(clip, piece.note, beat, step, nil, paw.opt.drums_velocity) then self:hear() end
+  local cells, piece = self:cells(), self:piece()
+  if not (cells and piece) then return end
+  local beat, width = cells:span(self:place(cells))
+  if E.set(self:clip(), piece.note, beat, width, nil, paw.opt.drums_velocity) then self:hear() end
 end
 
 function view:hear(note)
@@ -437,37 +459,47 @@ end
 
 --- Harder (`by` > 0) or softer: the hit under the cursor.
 function view:velocity(by)
-  local clip, piece = self:clip(), self:piece()
-  if not (clip and piece) then return end
-  local step = self:step_size()
-  local v = E.velocity(clip, piece.note, E.cell(self.beat, step) * step, step, by)
+  local cells, piece = self:cells(), self:piece()
+  if not (cells and piece) then return end
+  local beat, width = cells:span(self:place(cells))
+  local v = E.velocity(self:clip(), piece.note, beat, width, by)
   if v then paw.notify(piece.name .. " velocity " .. v) end
 end
 
-function view:set_step(step)
-  self.step = step
-  -- The cursor stays on a step of the new grid.
-  self.beat = E.cell(self.beat, step) * step
-  paw.notify("step " .. E.step_label(step))
-  api.ui_redraw()
+--- The cell of the cursor, from its start up to its end, in beats of the
+--- clip.
+function view:cell()
+  local cells = self:cells()
+  local beat, width = cells:span(self:place(cells))
+  return beat, beat + width
 end
 
--- What modal editing works on: rows are the pieces, counted downwards.
+function view:set_step(step)
+  local beat = self:beat()
+  self.step = step
+  self:set(nil, beat)
+  paw.notify("step " .. E.step_label(step))
+end
+
+-- What modal editing works on: rows are the pieces, counted downwards. The
+-- columns are beats of the clip, and the cursor is always on a cell.
 view.grid = {
-  get = function() return view.row, view.beat end,
+  get = function() return view.row, view:beat() end,
   set = function(row, col) view:set(row, col) end,
   step = function() return view:step_size() end,
-  -- The step under the cursor is a cell: a selection takes it in, as Vim's
-  -- takes in the character under the cursor.
-  extent = function(_, col)
-    local step = view:step_size()
-    return (math.floor(col / step + 1e-9) + 1) * step
+  label = function() return E.step_label(view:step_size()) end,
+  offset = function() return 0 end,
+  -- The cell under the cursor: a selection takes it in, as Vim's takes in
+  -- the character under the cursor.
+  cell = function(col)
+    local cells = view:cells()
+    return cells and cells:beat(cells:finish(cells:at(col))) or col
   end,
   -- Pieces by name: `/snare` goes to the snare's row.
   search = function(text)
     local wanted, out = text:lower(), {}
     for i, row in ipairs(view:rows()) do
-      if row.name:lower():find(wanted, 1, true) then out[#out + 1] = { row = i, col = view.beat } end
+      if row.name:lower():find(wanted, 1, true) then out[#out + 1] = { row = i, col = view:beat() } end
     end
     return out
   end,
@@ -484,13 +516,13 @@ local function play_clip(clip)
   t.play()
 end
 
---- The step whose column is under the pointer, on the clip or nil.
+--- The place of the cell whose column is under the pointer, on the clip
+--- or nil.
 local function cell_at(self, x)
-  local g, clip = self.geometry, self:clip()
-  if not (g and clip) then return nil end
+  local g, cells = self.geometry, self:cells()
+  if not (g and cells) then return nil end
   local cell = self.scroll + math.floor((x - g.namew) / CW)
-  local total = math.max(1, math.ceil(clip.length / self:step_size() - EPS))
-  if cell >= 0 and cell < total then return cell end
+  if cell >= 0 and cell < cells:count() then return cell end
 end
 
 --- How hard a hit is for a point of the velocity lane `rect`: as hard as
@@ -500,28 +532,23 @@ local function velocity_at(rect, y) return drums.clamp_velocity((rect.y + rect.h
 --- Apply what a drag collected, as one edit: the cells of a row painted
 --- (true) or erased (false), or the velocities of the cursor's row.
 local function finish(self, drag)
-  local clip = self:clip()
+  local clip, cells = self:clip(), self:cells()
   if not (clip and drag) then return end
-  local step = self:step_size()
   if drag.cells then
     local piece = self:rows()[drag.row]
     if not piece then return end
     local add, remove, existing = {}, {}, {}
     for index, n in ipairs(clip:notes()) do
       if n.pitch == piece.note then
-        local cell = E.cell(n.start, step)
+        local cell = cells:at(n.start)
         existing[cell] = true
         if drag.cells[cell] == false then remove[#remove + 1] = index end
       end
     end
     for cell, on in pairs(drag.cells) do
-      if on and not existing[cell] and cell * step < clip.length - EPS then
-        add[#add + 1] = {
-          pitch = piece.note,
-          start = cell * step,
-          length = math.min(step, clip.length - cell * step),
-          velocity = paw.opt.drums_velocity,
-        }
+      if on and not existing[cell] and cell < cells:count() then
+        local start, width = cells:span(cell)
+        add[#add + 1] = { pitch = piece.note, start = start, length = width, velocity = paw.opt.drums_velocity }
       end
     end
     if #add > 0 or #remove > 0 then clip:edit_notes({ add = add, remove = remove }) end
@@ -530,7 +557,7 @@ local function finish(self, drag)
     if not piece then return end
     local set = {}
     for index, n in ipairs(clip:notes()) do
-      local v = n.pitch == piece.note and drag.values[E.cell(n.start, step)]
+      local v = n.pitch == piece.note and drag.values[cells:at(n.start)]
       if v and v ~= n.velocity then set[#set + 1] = { index = index, velocity = v } end
     end
     if #set > 0 then clip:edit_notes({ set = set }) end
@@ -579,8 +606,8 @@ view.gestures = {
   end,
   ruler = function(self, e)
     if e.kind ~= "down" then return false end
-    local clip, cell = self:clip(), cell_at(self, e.x)
-    if clip and cell then paw.transport.seek(clip.start + cell * self:step_size()) end
+    local cell = cell_at(self, e.x)
+    if cell then paw.transport.seek(paw.timegrid.beat(self:cells():start(cell))) end
   end,
   name = function(self, e)
     if e.kind ~= "down" then return false end
@@ -592,13 +619,14 @@ view.gestures = {
     if e.kind ~= "down" or (e.button ~= "left" and e.button ~= "right") then return false end
     local clip, piece = self:clip(), self:rows()[e.hit.row]
     if not (clip and piece) then return end
-    local step, cell = self:step_size(), e.hit.cell
-    self.row, self.beat = e.hit.row, cell * step
-    local paint = e.button == "left" and E.hit(clip, piece.note, cell * step, step) == nil
+    local cells, cell = self:cells(), e.hit.cell
+    self.row = e.hit.row
+    self:set_place(cell, cells)
+    local paint = e.button == "left" and E.hit(clip, piece.note, cells:span(cell)) == nil
     if paint then self:hear() end
     hold(self, e, { row = e.hit.row, cells = { [cell] = paint }, last = cell }, function(drag, k)
       drag.cells[k] = paint
-      self.beat = k * step
+      self:set_place(k, cells)
     end)
     api.ui_redraw()
   end,
@@ -607,7 +635,7 @@ view.gestures = {
     local cell = cell_at(self, e.x)
     if not cell then return end
     local rect = e.rect
-    self.beat = cell * self:step_size()
+    self:set_place(cell)
     hold(
       self,
       e,

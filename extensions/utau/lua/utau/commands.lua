@@ -690,11 +690,21 @@ map("<localleader>Vs", "utau.singer", { view = "arrange", desc = "Choose the voc
 local keymap, edit = paw.keymap, paw.edit
 local motion, linewise = { motion = true }, { motion = true, linewise = true }
 local function emap(lhs, rhs, desc, opts) map(lhs, rhs, paw.util.merge({ view = "utau", desc = desc }, opts)) end
-local function move(dbeat, dpitch)
-  return function(ctx)
-    local n = ctx.count or 1
-    editor:move(dbeat * n * paw.timegrid.step("note"), dpitch * n)
+local function move(dpitch)
+  return function(ctx) editor:move(0, dpitch * (ctx.count or 1)) end
+end
+local function move_time(dir)
+  return function(ctx) editor:move_time(dir, ctx.count or 1) end
+end
+--- To the bar line of the song `n` bars later (earlier when negative): from
+--- inside a bar, the first step back goes to its start.
+local function to_bar(n)
+  local grid, t = editor:time_grid(), editor.tick
+  for _ = 1, math.abs(n) do
+    local start, after = grid:bar(n > 0 and t or t - 1)
+    t = n > 0 and after or start
   end
+  editor:set_tick(t)
 end
 local function steps(dir)
   return function(ctx)
@@ -703,40 +713,32 @@ local function steps(dir)
     end
   end
 end
-emap("h", move(-1, 0), "Left one step", motion)
-emap("l", move(1, 0), "Right one step", motion)
-emap("j", move(0, -1), "Down a semitone", linewise)
-emap("k", move(0, 1), "Up a semitone", linewise)
-emap("<Left>", move(-1, 0), "Left one step", motion)
-emap("<Right>", move(1, 0), "Right one step", motion)
-emap("<Down>", move(0, -1), "Down a semitone", linewise)
-emap("<Up>", move(0, 1), "Up a semitone", linewise)
-emap("<C-d>", move(0, -12), "Down an octave", linewise)
-emap("<C-u>", move(0, 12), "Up an octave", linewise)
-paw.keymap.classic("J", move(0, -12), { view = "utau", desc = "Down an octave", motion = true, linewise = true })
-paw.keymap.classic("K", move(0, 12), { view = "utau", desc = "Up an octave", motion = true, linewise = true })
+emap("h", move_time(-1), "Left to the grid line before", motion)
+emap("l", move_time(1), "Right to the next grid line", motion)
+emap("j", move(-1), "Down a semitone", linewise)
+emap("k", move(1), "Up a semitone", linewise)
+emap("<Left>", move_time(-1), "Left to the grid line before", motion)
+emap("<Right>", move_time(1), "Right to the next grid line", motion)
+emap("<Down>", move(-1), "Down a semitone", linewise)
+emap("<Up>", move(1), "Up a semitone", linewise)
+emap("<C-d>", move(-12), "Down an octave", linewise)
+emap("<C-u>", move(12), "Up an octave", linewise)
+paw.keymap.classic("J", move(-12), { view = "utau", desc = "Down an octave", motion = true, linewise = true })
+paw.keymap.classic("K", move(12), { view = "utau", desc = "Up an octave", motion = true, linewise = true })
 emap("w", steps(1), "Next note", motion)
 emap("b", steps(-1), "Previous note", motion)
 emap("<Tab>", steps(1), "Next note", motion)
 emap("<S-Tab>", steps(-1), "Previous note", motion)
-emap("0", function() editor:move(-editor.beat, 0) end, "Start of the clip", motion)
+emap("0", function() editor:set_beat(0) end, "Start of the clip", motion)
 emap("$", function()
   local clip = editor:clip()
-  if clip then editor:move(clip.length - editor.beat, 0) end
+  if clip then editor:set_beat(clip.length) end
 end, "End of the clip", motion)
 emap("W", function(ctx)
-  local clip = editor:clip()
-  if not clip then return end
-  local bar = paw.time.bar()
-  local to = (math.floor((clip.start + editor.beat) / bar + 1e-9) + (ctx.count or 1)) * bar - clip.start
-  editor:move(to - editor.beat, 0)
+  if editor:clip() then to_bar(ctx.count or 1) end
 end, "Next bar", motion)
 emap("B", function(ctx)
-  local clip = editor:clip()
-  if not clip then return end
-  local bar = paw.time.bar()
-  local to = (math.ceil((clip.start + editor.beat) / bar - 1e-9) - (ctx.count or 1)) * bar - clip.start
-  editor:move(to - editor.beat, 0)
+  if editor:clip() then to_bar(-(ctx.count or 1)) end
 end, "Previous bar", motion)
 
 local function eobject(lhs, fn, desc) keymap.textobject(lhs, fn, { view = "utau", desc = desc }) end
@@ -760,7 +762,7 @@ for _, lhs in ipairs({ "ib", "ab" }) do
     local clip = editor:clip()
     if not clip then return end
     local bar = paw.time.bar()
-    local c0 = math.floor((clip.start + editor.beat) / bar + 1e-9) * bar - clip.start
+    local c0 = math.floor((clip.start + editor:beat()) / bar + 1e-9) * bar - clip.start
     return {
       view = "utau",
       kind = "char",
@@ -791,10 +793,17 @@ eop("y", function(clip, region, ctx)
   keymap.setreg(value, ctx.register, true)
   paw.notify(#value.notes == 1 and "yanked 1 note" or "yanked " .. #value.notes .. " notes")
 end, "Yank")
-local function shift(clip, region, by)
-  by = math.max(by * paw.timegrid.step("note"), region.kind == "line" and -math.huge or -region.c0)
-  edit.roll.each(clip, region, function(n) n.start = math.max(0, n.start + by) end)
-  if region.kind ~= "line" then editor:move(by, 0) end
+--- Move the notes of a region `steps` lines of the song's grid later
+--- (earlier when negative). Each note keeps how far it is after its line,
+--- and the cursor moves with them.
+local function shift(clip, region, steps)
+  local grid, origin = editor:time_grid(), editor:origin()
+  local function moved(beat) return paw.timegrid.beat(grid:steps(origin + paw.timegrid.tick(beat), steps) - origin) end
+  while region.kind ~= "line" and steps < 0 and moved(region.c0) < 0 do
+    steps = steps + 1
+  end
+  edit.roll.each(clip, region, function(n) n.start = math.max(0, moved(n.start)) end)
+  if region.kind ~= "line" then editor:set_tick(grid:steps(editor.tick, steps)) end
 end
 eop(">", function(clip, region, ctx) shift(clip, region, region.visual and ctx.count or 1) end, "Move notes later")
 eop(
@@ -812,7 +821,7 @@ end, "Set the playback loop to this and turn looping on")
 local function paste(before)
   return function(ctx)
     if not (editor.clip_id and editor:clip()) then return end
-    local clip, at = paw.clip(editor.clip_id), editor.beat
+    local clip, at = paw.clip(editor.clip_id), editor:beat()
     local note = not before and editor:note()
     if note then at = note.start + note.length end
     local start = at
@@ -821,7 +830,7 @@ local function paste(before)
       at = edit.roll.paste(clip, keymap.getreg(ctx.register), editor.pitch, at)
       if not at then return end
     end
-    editor:move(start - editor.beat, 0)
+    editor:set_beat(start)
   end
 end
 emap("p", paste(false), "Paste after the note")
