@@ -82,5 +82,5 @@ All three run on the main thread of the process that hosts the plugin.
 
 ## The file of an attachment
 
-- The project keeps the file of an attachment as `<n>-<kind>.<name>` in the part folder, beside the `.state` of the device, where `<name>` is the name of the attachment. `devices.json` names the file under `file_names`, and [Project files](project-files.md) has the details.
+- The project keeps the file of an attachment as `<n>-<kind>.<name>` in the part folder, beside the `.state` of the device, where `<name>` is the name of the attachment. `devices.chain` names the file in the field `file.<name>` of the device, and [Project files](project-files.md) has the details.
 - A project in one JSON file keeps it in `files`, base64 encoded.

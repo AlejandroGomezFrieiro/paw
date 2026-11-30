@@ -11,7 +11,8 @@
 //! ├── parts/<name>/
 //! │   ├── part.json          the part, its cues, the folders of its lanes and,
 //! │   │                      when they do not give it, the order of its clips
-//! │   ├── devices.json        the chain and its parameters
+//! │   ├── devices.chain       the part graph: the fader, the devices, the sends
+//! │   │                      and the wires that end in the part
 //! │   ├── <n>-<kind>.state    a plugin's state, as the plugin gives it
 //! │   ├── automation/<target>.json
 //! │   ├── lanes/<lane>/lane.json   a clip lane and the folders of its takes
@@ -57,6 +58,7 @@ use crate::clipfile;
 use crate::model::sections::{RelPath, SECTION_ROOTS, Sections};
 use crate::model::{Chain, Clip, ClipContent, Control, KindData, Notes, Project, Target, Part};
 
+mod chain_file;
 #[cfg(test)]
 mod markings;
 mod nests;
@@ -253,8 +255,13 @@ fn clip_entry(clip: &Clip, file: Option<&Path>) -> Result<Value> {
     Ok(value)
 }
 
-/// The output and the sends of a part, as its `part.json` names them.
-type PartRoutes = (Option<crate::model::Id>, Vec<crate::model::Send>);
+/// The keys of a part record that `devices.chain` holds, which
+/// `part.json` leaves out.
+const MIX_KEYS: [&str; 11] =
+    ["volume", "pan", "mute", "solo", "output", "sends", "devices", "graph", "midi_output", "automation", "attr_map"];
+
+/// The keys of the meta of a part record that `devices.chain` holds.
+const MIX_META: [&str; 3] = ["vca", "group_head", "vcas"];
 
 struct Writer<'a> {
     layout: Layout,
@@ -263,8 +270,8 @@ struct Writer<'a> {
     written: HashMap<Vec<u8>, PathBuf>,
     dir: &'a Path,
     home: &'a Home,
-    /// The output and the sends of each part (`Project::routes_of_parts`).
-    routes: &'a HashMap<crate::model::Id, PartRoutes>,
+    /// How the `devices.chain` of a part names the other parts.
+    paths: &'a chain_file::Paths,
 }
 
 impl Writer<'_> {
@@ -274,8 +281,6 @@ impl Writer<'_> {
             .insert(part.id(), folder.to_path_buf());
         let mut taken = BTreeSet::new();
         let mut entry = part.clone();
-        let (output, sends) = self.routes.get(&part.id()).cloned().unwrap_or_default();
-        entry.hold_routes(output, &sends);
         entry.retain_devices(|_| false);
         entry.clips = Default::default();
         entry.clip_lanes = Vec::new();
@@ -291,10 +296,10 @@ impl Writer<'_> {
         }
         // A chain kept in a file outside the folder: named, not written.
         let outside_chain = part.chain_source.as_ref().map(|f| self.home.outside_name(f, self.dir));
-        let mut devices = Vec::new();
+        let mut device_files = Vec::new();
         if outside_chain.is_none() {
-            let (chain, states) = chain_files(part)?;
-            devices = chain;
+            let (names, states) = chain_files(part)?;
+            device_files = names;
             for (name, bytes) in states {
                 self.layout.files.insert(folder.join(name), bytes);
             }
@@ -310,8 +315,13 @@ impl Writer<'_> {
             lanes.push(json!(rel));
         }
         let map = value.as_object_mut().context("a part")?;
-        for key in ["devices", "clips", "clip_lanes", "lanes", "cues"] {
-            map.remove(key);
+        for key in MIX_KEYS.iter().chain(&["clips", "clip_lanes", "lanes", "cues"]) {
+            map.remove(*key);
+        }
+        if let Some(Value::Object(meta)) = map.get_mut("meta") {
+            for key in MIX_META {
+                meta.remove(key);
+            }
         }
         if !clip_lanes.is_empty() {
             map.insert("clip_lanes".into(), json!(clip_lanes));
@@ -335,11 +345,8 @@ impl Writer<'_> {
         self.layout
             .files
             .insert(folder.join("part.json"), pretty(&value));
-        if outside_chain.is_none() {
-            self.layout
-                .files
-                .insert(folder.join("devices.json"), pretty(&Value::Array(devices)));
-        }
+        let text = chain_file::write(part, self.paths, &device_files, outside_chain.is_none());
+        self.layout.files.insert(folder.join(chain_file::FILE), text.into_bytes());
         Ok(())
     }
 
@@ -485,39 +492,48 @@ impl Writer<'_> {
 /// The `.state` files of a chain's plugins: each file's name and bytes.
 type StateFiles = Vec<(String, Vec<u8>)>;
 
-/// A part's chain as a `devices.json` holds it, and the `.state` file of
-/// each plugin's state that it names, by name.
-fn chain_files(part: &Part) -> Result<(Vec<Value>, StateFiles)> {
+/// A device as a chain file outside the project (a `devices.json`) holds
+/// it: its state and its files by the names of their files.
+fn device_json(device: &crate::model::DeviceInst, names: chain_file::DeviceFiles) -> Result<Value> {
+    let mut d = serde_json::to_value(device)?;
+    let map = d.as_object_mut().context("a device")?;
+    map.remove("state");
+    map.remove("files");
+    if let Some(state) = names.state {
+        map.insert("state_file".into(), json!(state));
+    }
+    if !names.files.is_empty() {
+        map.insert("file_names".into(), json!(names.files));
+    }
+    Ok(d)
+}
+
+/// The names of the files beside `devices.chain` that each device of a
+/// part keeps, in the order of the devices, and the bytes of each file.
+fn chain_files(part: &Part) -> Result<(Vec<chain_file::DeviceFiles>, StateFiles)> {
     let mut devices = Vec::new();
     let mut files = Vec::new();
     let mut states = BTreeSet::new();
     for (i, device) in part.devices().iter().enumerate() {
-        let mut d = serde_json::to_value(&**device)?;
+        let mut names = chain_file::DeviceFiles::default();
         if let Some(state) = device.state.as_deref() {
             let bytes = BASE64
                 .decode(state)
                 .with_context(|| format!("the state of device {}", device.id))?;
             let name = unique(&mut states, &file_name(&format!("{}-{}", i + 1, device.kind)), ".state");
-            d.as_object_mut().map(|o| o.remove("state"));
-            d["state_file"] = json!(name);
+            names.state = Some(name.clone());
             files.push((name, bytes));
         }
-        // The files the device keeps beside its state, each named after it.
-        let mut names = serde_json::Map::new();
         for (key, text) in &device.files {
             let bytes = BASE64
                 .decode(text)
                 .with_context(|| format!("the {key} file of device {}", device.id))?;
             let stem = file_name(&format!("{}-{}", i + 1, device.kind));
             let name = unique(&mut states, &stem, &format!(".{}", file_name(key)));
-            names.insert(key.clone(), json!(name));
+            names.files.insert(key.clone(), name.clone());
             files.push((name, bytes));
         }
-        if !names.is_empty() {
-            d.as_object_mut().map(|o| o.remove("files"));
-            d["file_names"] = Value::Object(names);
-        }
-        devices.push(d);
+        devices.push(names);
     }
     Ok((devices, files))
 }
@@ -696,8 +712,8 @@ pub(crate) struct PartCache {
 struct CachedPart {
     /// Keeps the part, so that no other part gets its address.
     _part: Arc<Part>,
-    /// The output and sends that its `part.json` names.
-    routes: PartRoutes,
+    /// The stamp of the paths that its `devices.chain` names other parts by.
+    paths: u64,
     files: Vec<(PathBuf, Vec<u8>)>,
 }
 
@@ -706,8 +722,8 @@ impl PartCache {
     /// cache when the last layout had the very same part there.
     fn part(&mut self, w: &mut Writer<'_>, part: &Arc<Part>, folder: &Path) -> Result<()> {
         let key = (Arc::as_ptr(part) as usize, folder.to_path_buf());
-        let routes = w.routes.get(&part.id()).cloned().unwrap_or_default();
-        let kept = self.now.remove(&key).or_else(|| self.before.remove(&key)).filter(|entry| entry.routes == routes);
+        let paths = w.paths.stamp();
+        let kept = self.now.remove(&key).or_else(|| self.before.remove(&key)).filter(|entry| entry.paths == paths);
         let entry = match kept {
             Some(entry) => entry,
             None => {
@@ -718,10 +734,10 @@ impl PartCache {
                     written: HashMap::new(),
                     dir: w.dir,
                     home: w.home,
-                    routes: w.routes,
+                    paths: w.paths,
                 };
                 alone.part(part, folder)?;
-                CachedPart { _part: Arc::clone(part), routes, files: alone.layout.files.into_iter().collect() }
+                CachedPart { _part: Arc::clone(part), paths, files: alone.layout.files.into_iter().collect() }
             }
         };
         for (path, bytes) in &entry.files {
@@ -760,13 +776,13 @@ fn lay_out(
 ) -> Result<Layout> {
     let cached = cache.is_some();
     let project = &*project.with_lanes_fitted();
-    let routes = project.routes_of_parts();
+    let paths = chain_file::Paths::of(project);
     let mut w = Writer {
         layout: Layout::default(),
         written: HashMap::new(),
         dir,
         home,
-        routes: &routes,
+        paths: &paths,
     };
     let order = w.parts(project.song_parts(), Path::new(""), cache.as_deref_mut())?;
     match cache {
@@ -1094,24 +1110,45 @@ fn read_part(
     dir: &Path,
     folder: &Path,
     problems: &mut Vec<String>,
-) -> Result<Value> {
+) -> Result<(Value, Option<chain_file::Links>)> {
     let base = dir.join(folder);
     let mut part = read_json(fs, &base.join("part.json"))?;
+    let graph = read_graph(fs, &base.join(chain_file::FILE))?;
     // A chain kept in a file outside the folder: the part refers to it.
     let chain_file = part
         .as_object_mut()
         .and_then(|t| t.remove("devices_file"))
         .and_then(|v| v.as_str().map(|s| home.resolve(Path::new(s), &base)));
-    let (chain, chain_source) = match chain_file {
-        Some(file) => match read_chain(fs, home, &file, problems) {
+    let (chain, chain_source) = match (chain_file, &graph) {
+        (Some(file), _) => match read_chain(fs, home, &file, problems) {
             Ok(chain) => (chain, Some(file)),
             Err(e) => {
                 problems.push(format!("{e:#}: the part has no devices until it is there"));
                 (Vec::new(), Some(file))
             }
         },
-        None => (read_chain(fs, home, &base.join("devices.json"), problems)?, None),
+        (None, Some(graph)) => {
+            let mut devices = graph.fields.get("devices").and_then(Value::as_array).cloned().unwrap_or_default();
+            for device in &mut devices {
+                load_device_files(fs, home, &base, device, problems);
+            }
+            (devices, None)
+        }
+        (None, None) => (read_chain(fs, home, &base.join("devices.json"), problems)?, None),
     };
+    let links = graph.map(|graph| {
+        let chain_file::Read { mut fields, role, links, problems: lines } = graph;
+        problems.extend(lines);
+        fields.remove("devices");
+        if let Some(map) = part.as_object_mut() {
+            map.extend(fields);
+            if let Some(role) = role {
+                let meta = map.entry("meta").or_insert_with(|| json!({}));
+                meta[role] = json!(true);
+            }
+        }
+        links
+    });
     let mut lanes = Vec::new();
     if let Some(Value::Array(list)) = part.get("lanes") {
         for name in list {
@@ -1135,7 +1172,24 @@ fn read_part(
     if let Some(file) = chain_source {
         map.insert("chain_source".into(), json!(file));
     }
-    Ok(part)
+    Ok((part, links))
+}
+
+/// The records of the parts of a folder, the record of its master, and the
+/// links of each record read from a `devices.chain`, by its place (the
+/// master is after the parts).
+type ReadParts = (Vec<Value>, Value, Vec<(usize, chain_file::Links)>);
+
+/// The part graph of a part folder from its `devices.chain`, or `None` for
+/// a folder that has no such file: a folder of before, whose `part.json`
+/// and `devices.json` hold the mix.
+fn read_graph(fs: &dyn ProjectFiles, file: &Path) -> Result<Option<chain_file::Read>> {
+    if !fs.exists(file) {
+        return Ok(None);
+    }
+    let bytes = fs.read(file).with_context(|| format!("reading {}", file.display()))?;
+    let text = std::str::from_utf8(&bytes).with_context(|| format!("reading {}", file.display()))?;
+    chain_file::read(text, file).map(Some)
 }
 
 /// Whether `rel` is a file of a clip's own in a part folder: in its
@@ -1199,36 +1253,38 @@ pub(crate) fn read_chain(
     };
     let mut chain = Vec::new();
     for mut d in devices {
-        if let Some(name) = d
-            .get("state_file")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-        {
-            let path = home.resolve(Path::new(&name), &base);
-            match fs.read(&path) {
-                Ok(bytes) => d["state"] = json!(BASE64.encode(bytes)),
-                Err(e) => problems.push(format!("{}: {e}", path.display())),
-            }
-            d.as_object_mut().map(|o| o.remove("state_file"));
-        }
-        if let Some(names) = d.get("file_names").and_then(Value::as_object).cloned() {
-            let mut files = serde_json::Map::new();
-            for (key, name) in names {
-                let Some(name) = name.as_str() else { continue };
-                let path = home.resolve(Path::new(name), &base);
-                match fs.read(&path) {
-                    Ok(bytes) => {
-                        files.insert(key, json!(BASE64.encode(bytes)));
-                    }
-                    Err(e) => problems.push(format!("{}: {e}", path.display())),
-                }
-            }
-            d["files"] = Value::Object(files);
-            d.as_object_mut().map(|o| o.remove("file_names"));
-        }
+        load_device_files(fs, home, &base, &mut d, problems);
         chain.push(d);
     }
     Ok(chain)
+}
+
+/// Give the device `d` the state and the files beside it that it names
+/// (`state_file`, `file_names`), read from `base`.
+fn load_device_files(fs: &dyn ProjectFiles, home: &Home, base: &Path, d: &mut Value, problems: &mut Vec<String>) {
+    if let Some(name) = d.get("state_file").and_then(Value::as_str).map(str::to_string) {
+        let path = home.resolve(Path::new(&name), base);
+        match fs.read(&path) {
+            Ok(bytes) => d["state"] = json!(BASE64.encode(bytes)),
+            Err(e) => problems.push(format!("{}: {e}", path.display())),
+        }
+        d.as_object_mut().map(|o| o.remove("state_file"));
+    }
+    if let Some(names) = d.get("file_names").and_then(Value::as_object).cloned() {
+        let mut files = serde_json::Map::new();
+        for (key, name) in names {
+            let Some(name) = name.as_str() else { continue };
+            let path = home.resolve(Path::new(name), base);
+            match fs.read(&path) {
+                Ok(bytes) => {
+                    files.insert(key, json!(BASE64.encode(bytes)));
+                }
+                Err(e) => problems.push(format!("{}: {e}", path.display())),
+            }
+        }
+        d["files"] = Value::Object(files);
+        d.as_object_mut().map(|o| o.remove("file_names"));
+    }
 }
 
 /// The folder that the clip files of a part folder outside the project are
@@ -1378,7 +1434,7 @@ pub(crate) fn read_outside_part(
     used: &mut BTreeSet<u64>,
     problems: &mut Vec<String>,
 ) -> Result<Value> {
-    let mut part = read_part(fs, home, Path::new(""), folder, problems)
+    let (mut part, _) = read_part(fs, home, Path::new(""), folder, problems)
         .with_context(|| format!("reading the part {}", folder.display()))?;
     let map = part.as_object_mut().with_context(|| format!("{}: a part is a table", folder.display()))?;
     if id.is_some() {
@@ -1527,7 +1583,9 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
     let mut entries: Vec<PartEntry> = order.iter().map(|name| PartEntry::of(name, Path::new(""), None)).collect();
     let mut references = Vec::new();
     let mut nests = nests::read_heads(fs, dir, &nest_names, &mut entries, &mut references, &mut problems)?;
-    let (mut parts, master) = read_all_parts(fs, home, dir, &entries, &mut files, &mut problems)?;
+    let (mut parts, mut master, links) = read_all_parts(fs, home, dir, &entries, &mut files, &mut problems)?;
+    let mut records: Vec<&mut Value> = parts.iter_mut().chain(std::iter::once(&mut master)).collect();
+    chain_file::settle(&mut records, links, &mut problems);
     problems.extend(parts.iter().filter_map(crate::model::lost_at_load));
     nests::tag_parts(&mut nests.heads, &entries, &mut parts)?;
     let map = head
@@ -1697,8 +1755,9 @@ fn read_all_parts(
     entries: &[PartEntry],
     files: &mut Vec<(u64, PathBuf)>,
     problems: &mut Vec<String>,
-) -> Result<(Vec<Value>, Value)> {
+) -> Result<ReadParts> {
     let mut parts = Vec::new();
+    let mut links = Vec::new();
     let fix = |mut part: Value, files: &mut Vec<(u64, PathBuf)>, root: &Path| -> Result<Value> {
         for key in ["clips", "cues"] {
             if let Some(Value::Array(clips)) = part.get_mut(key) {
@@ -1719,13 +1778,16 @@ fn read_all_parts(
             read_parts.push(None);
             continue;
         }
-        let part = read_part(fs, home, dir, &entry.folder, problems)
+        let (part, own) = read_part(fs, home, dir, &entry.folder, problems)
             .with_context(|| format!("reading the part {}", entry.folder.display()))?;
         ids_in(&part, &mut used);
+        links.extend(own.map(|own| (read_parts.len(), own)));
         read_parts.push(Some(part));
     }
     let mut master = if fs.exists(&dir.join("master/part.json")) {
-        read_part(fs, home, dir, Path::new("master"), problems)?
+        let (master, own) = read_part(fs, home, dir, Path::new("master"), problems)?;
+        links.extend(own.map(|own| (entries.len(), own)));
+        master
     } else {
         serde_json::to_value(&*Project::default().master)?
     };
@@ -1757,7 +1819,7 @@ fn read_all_parts(
         parts.push(fix(part, files, &part_root(&folder))?);
     }
     let master = fix(master, files, dir)?;
-    Ok((parts, master))
+    Ok((parts, master, links))
 }
 
 /// Give the clips of the project their notes from the clips' files, each
@@ -1945,7 +2007,7 @@ impl super::Session {
                 {
                     match rel.file_name().and_then(|n| n.to_str()) {
                         Some("part.json") => "part",
-                        Some("devices.json") => "devices",
+                        Some("devices.json" | chain_file::FILE) => "devices",
                         Some("lane.json") => "lane",
                         Some("take.json") => "take",
                         _ => "automation",
@@ -2174,7 +2236,8 @@ impl super::Session {
         let mut t = self.doc.project.part(part).with_context(|| format!("no part {part}"))?.clone();
         self.keep_param_ids(&mut t);
         let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
-        let (devices, states) = chain_files(&t)?;
+        let (names, states) = chain_files(&t)?;
+        let devices = t.devices().iter().zip(names).map(|(d, names)| device_json(d, names)).collect::<Result<Vec<_>>>()?;
         let mut written = Vec::new();
         for (name, bytes) in states {
             let path = dir.join(name);
@@ -2806,8 +2869,9 @@ mod tests {
 
     /// A project with splits of several kinds, a macro and its link, taps
     /// and a linked rack with overrides, in the files that paw wrote before
-    /// the chain had typed ids: read and written again, each file keeps
-    /// its bytes.
+    /// the chain had typed ids and before `devices.chain`: read and written
+    /// again, the project file and the racks keep their bytes, and the
+    /// files of `devices.chain` read back give the same files.
     #[test]
     fn the_files_of_a_chain_and_a_linked_rack_keep_their_bytes() {
         use crate::session::project_files::MemoryFiles;
@@ -2831,11 +2895,19 @@ mod tests {
         let read = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).unwrap();
         assert!(read.problems.is_empty(), "{:?}", read.problems);
         let layout = layout(&read.project, &read.transport, None, dir, &Home::default()).unwrap();
-        for (path, bytes) in given {
+        for (path, bytes) in &given[..2] {
             let written = layout.files.get(Path::new(path)).map(|b| String::from_utf8_lossy(b));
             assert_eq!(written.as_deref(), Some(&*String::from_utf8_lossy(bytes)), "{path}");
         }
-        assert_eq!(layout.files.len(), given.len(), "no other file");
+        let names: Vec<String> = layout.files.keys().map(|p| p.display().to_string()).collect();
+        let mut want = given.map(|(path, _)| path.replace("devices.json", "devices.chain"));
+        want.sort();
+        assert_eq!(names, want, "the same files");
+        let files = layout.files.iter().map(|(path, bytes)| (path.clone(), Arc::from(&bytes[..]))).collect();
+        let back = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).unwrap();
+        assert!(back.problems.is_empty(), "{:?}", back.problems);
+        let again = super::layout(&back.project, &back.transport, None, dir, &Home::default()).unwrap();
+        assert_eq!(again.files, layout.files, "devices.chain read back gives the same files");
     }
 
     /// Two parts whose chains hold the instances of a linked rack.
@@ -3234,28 +3306,5 @@ mod tests {
         assert_eq!(part("Kick").vcas().count(), 0, "the wire from a node that is gone is left out");
         assert_eq!(part("Keys").vcas().collect::<Vec<_>>(), [40], "the other wires stay");
         assert!(read.project.validate_mix(&[]).is_ok(), "and every edit of the routing can be made");
-    }
-
-    #[test]
-    fn each_song_of_the_corpus_is_saved_as_the_bytes_it_was_read_from() {
-        let root = corpus_dir("");
-        let mut songs: Vec<String> =
-            std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-        songs.sort();
-        assert_eq!(songs.len(), 11, "the songs of the corpus");
-        for song in &songs {
-            let dir = corpus_dir(song);
-            let files = corpus_files(&dir);
-            let read = read_from(&MemoryFiles::new(&dir, files.clone()), &Home::default(), &dir).unwrap();
-            assert!(read.problems.is_empty(), "{song}: {:?}", read.problems);
-            let layout = layout(&read.project, &read.transport, read.screen.as_ref(), &dir, &Home::default()).unwrap();
-            let parts = files.keys().filter(|p| p.ends_with("part.json")).count();
-            let saved = layout.files.iter().filter(|(p, _)| p.ends_with("part.json")).count();
-            assert_eq!(saved, parts, "{song}: each part is saved");
-            for (path, bytes) in layout.files {
-                let was = files.get(&path).unwrap_or_else(|| panic!("{song}: {} is new", path.display()));
-                assert_eq!(String::from_utf8_lossy(&bytes), String::from_utf8_lossy(was), "{song}: {}", path.display());
-            }
-        }
     }
 }

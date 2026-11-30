@@ -53,7 +53,7 @@ test("a project saved to a folder name writes a folder of files and opens again 
     "project.toml",
     ".gitattributes",
     "parts/Keys/part.json",
-    "parts/Keys/devices.json",
+    "parts/Keys/devices.chain",
     "parts/Keys/lanes/Notes/takes/1/riff.midi2",
     "parts/Bass/lanes/Notes/takes/1/line.midi2",
     "parts/Keys/automation/volume.json",
@@ -187,7 +187,7 @@ test("a project folder opens from its project.toml and from the command line nam
   eq(api.project_get().path, dir .. "/project.toml", "its path")
 end)
 
-test("a plugin's state is a file of its own beside devices.json", function()
+test("a plugin's state is a file of its own beside devices.chain", function()
   fresh()
   local t = api.part_add({ name = "Lead" })
   local d = api.device_add(t, "synth")
@@ -196,7 +196,11 @@ test("a plugin's state is a file of its own beside devices.json", function()
   local dir = folder("state")
   paw.project.save(dir)
   eq(T.read_file(dir .. "/parts/Lead/1-synth.state"), "hello", "the state's bytes")
-  eq(T.read_file(dir .. "/parts/Lead/devices.json"):find("state_file", 1, true) ~= nil, true, "named in devices.json")
+  eq(
+    T.read_file(dir .. "/parts/Lead/devices.chain"):find('state="1-synth.state"', 1, true) ~= nil,
+    true,
+    "named in devices.chain"
+  )
   api.project_new()
   api.project_load(dir)
   local again = folder("state-again")
@@ -223,8 +227,8 @@ test(
       files[f.path] = f.modified
     end
     eq(files["parts/Keys/lanes/Notes/takes/1/riff.midi2"], true, "the clip differs from the disk")
-    eq(files["parts/Bass/part.json"], true, "the bass part too")
-    eq(files["parts/Keys/devices.json"], false, "the chain does not")
+    eq(files["parts/Bass/devices.chain"], true, "the bass part too")
+    eq(files["parts/Keys/devices.chain"], false, "the chain does not")
     T.keys("<Esc>:w<CR>")
     eq(paw.ui.message.text, "wrote riff.midi2", "only the clip's file (its part.json and project.toml did not change)")
     files = {}
@@ -232,7 +236,7 @@ test(
       files[f.path] = f.modified
     end
     eq(files["parts/Keys/lanes/Notes/takes/1/riff.midi2"], false, "written")
-    eq(files["parts/Bass/part.json"], true, "the bass part is still to write")
+    eq(files["parts/Bass/devices.chain"], true, "the bass part is still to write")
     eq(api.project_get().modified, true, "the project still has a change that is not saved")
     T.keys(":wa<CR>")
     eq(api.project_get().modified, false, "all saved")
@@ -244,13 +248,13 @@ test(
     for _, f in ipairs(api.project_files()) do
       files[f.path] = f.modified
     end
-    eq(files["parts/Bass/part.json"], true, "undone: differs from the disk")
+    eq(files["parts/Bass/devices.chain"], true, "undone: differs from the disk")
     api.redo()
     files = {}
     for _, f in ipairs(api.project_files()) do
       files[f.path] = f.modified
     end
-    eq(files["parts/Bass/part.json"], false, "redone: as on the disk")
+    eq(files["parts/Bass/devices.chain"], false, "redone: as on the disk")
     local _ = keys
   end
 )
@@ -400,6 +404,10 @@ test("MIDI 1.0 notes and controllers go into a clip file and back with no loss",
 end)
 
 --- Write `text` to `path` as an editor does: beside it, then renamed over it.
+--- The text of the `devices.chain` of a part with the fader of its head
+--- at `db`.
+local function with_gain(text, db) return (text:gsub("\n(strip #%d+)[^\n]*", "\n%1 gain=" .. db .. "dB", 1)) end
+
 local function save_outside(path, text)
   T.write_file(path .. ".swp", text)
   os.rename(path .. ".swp", path)
@@ -417,11 +425,11 @@ test("a file changed outside paw is asked about at the next key, read again as o
   paw.project.save(dir)
   advance(400)
   eq(#api.project_changed_files(), 0, "paw's own save is not a change from outside")
-  local path = dir .. "/parts/Bass/part.json"
+  local path = dir .. "/parts/Bass/devices.chain"
   local text = T.read_file(path)
-  save_outside(path, (text:gsub('"volume": [%-%d.]+', '"volume": -12.0')))
+  save_outside(path, with_gain(text, -12))
   wait_for_change()
-  eq(api.project_changed_files()[1], "parts/Bass/part.json", "the change is seen")
+  eq(api.project_changed_files()[1], "parts/Bass/devices.chain", "the change is seen")
   T.keys("j")
   eq(
     require("paw.views.cmdline").state().prompt:match("^1 file changed outside paw") ~= nil,
@@ -442,9 +450,9 @@ test("on_external_change keep says so once and the next save writes over the fil
   paw.project.save(dir)
   paw.opt.on_external_change = "keep"
   T.after(function() paw.opt.on_external_change = "ask" end)
-  local path = dir .. "/parts/Bass/part.json"
+  local path = dir .. "/parts/Bass/devices.chain"
   local text = T.read_file(path)
-  save_outside(path, (text:gsub('"volume": [%-%d.]+', '"volume": -12.0')))
+  save_outside(path, with_gain(text, -12))
   wait_for_change()
   T.keys("j")
   eq(
@@ -461,9 +469,9 @@ test("coming back to paw (the terminal's or the window's focus) asks at once abo
   local _, bass = song()
   local dir = folder("focus")
   paw.project.save(dir)
-  local path = dir .. "/parts/Bass/part.json"
+  local path = dir .. "/parts/Bass/devices.chain"
   paw._kernel.focus(false)
-  save_outside(path, (T.read_file(path):gsub('"volume": [%-%d.]+', '"volume": -12.0')))
+  save_outside(path, with_gain(T.read_file(path), -12))
   wait_for_change()
   eq(paw.external.asking(), false, "nothing asked while paw does not have the focus")
   paw._kernel.focus(true)
@@ -475,7 +483,7 @@ test("coming back to paw (the terminal's or the window's focus) asks at once abo
   T.keys("y")
   eq(api.part_get(bass).volume, -12, "the first key answers")
   -- The window says the same through its action.
-  save_outside(path, (T.read_file(path):gsub('"volume": [%-%d.]+', '"volume": -6.0')))
+  save_outside(path, with_gain(T.read_file(path), -6))
   wait_for_change()
   paw.frontend.act.focus(true)
   T.keys("y")
@@ -562,8 +570,8 @@ test("a file changed outside paw while a take records is asked about once, after
   T.keys("5|")
   T.keys("R")
   T.until_(function() return paw.transport.recording and paw.transport.playing end, "the recording")
-  local path = dir .. "/parts/Keys/part.json"
-  save_outside(path, (T.read_file(path):gsub('"volume": [%-%d.]+', '"volume": -12.0')))
+  local path = dir .. "/parts/Keys/devices.chain"
+  save_outside(path, with_gain(T.read_file(path), -12))
   T.until_beat(paw.transport.position + 4)
   T.keys("j")
   eq(prompt(), "", "nothing asked while the take records")
@@ -829,6 +837,8 @@ local function library()
   api.undo_checkpoint()
   local dir = folder("library")
   paw.project.save(dir)
+  os.execute("mkdir -p '" .. dir .. "/chains/lead'")
+  api.chain_write(lead, dir .. "/chains/lead/devices.json")
   return dir
 end
 
@@ -922,7 +932,7 @@ test(
     local dir = folder("with-chain")
     paw.project.save(dir)
     paw.cursor.set_part(paw.part(keys))
-    local chain = lib .. "/parts/Lead/devices.json"
+    local chain = lib .. "/chains/lead/devices.json"
     T.keys(":import " .. chain .. "<CR>")
     eq(
       paw.ui.message.text,
@@ -934,7 +944,7 @@ test(
     T.keys(":wa<CR>")
     local entry = T.read_file(dir .. "/parts/Keys/part.json")
     eq(entry:find('"devices_file": "' .. chain .. '"', 1, true) ~= nil, true, "part.json names the chain file")
-    eq(exists(dir .. "/unused/parts/Keys/devices.json"), true, "and the project's devices.json is not used any more")
+    eq(T.read_file(dir .. "/parts/Keys/devices.chain"):find("synth", 1, true), nil, "and devices.chain holds no device")
     T.keys(":e! " .. dir .. "<CR>")
     local t = paw.part("Keys")
     eq(t:get().chain_source .. " " .. #t:devices(), chain .. " 2", "opened again, from the file")
@@ -943,7 +953,11 @@ test(
     paw.flush()
     eq(paw.ui.message.text, "the devices of Keys are now this project's own copy (was " .. chain .. ")", "said")
     T.keys(":wa<CR>")
-    eq(exists(dir .. "/parts/Keys/devices.json"), true, "the chain is written into the project")
+    eq(
+      T.read_file(dir .. "/parts/Keys/devices.chain"):find("\n  synth #", 1, true) ~= nil,
+      true,
+      "the chain is written into the project"
+    )
     -- :collect: a part from outside.
     T.keys(":import " .. lib .. "/parts/Lead<CR>")
     T.keys(":collect<CR>")
@@ -959,7 +973,7 @@ test(
 
 test("a chain file opens alone, on a part of its own, and :w writes it back", function()
   local lib = library()
-  local chain = lib .. "/parts/Lead/devices.json"
+  local chain = lib .. "/chains/lead/devices.json"
   fresh()
   T.keys(":e " .. chain .. "<CR>")
   eq(

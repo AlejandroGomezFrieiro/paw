@@ -1,0 +1,28 @@
+---
+source: crates/paw-core/src/session/folder/chain_file/tests.rs
+assertion_line: 148
+expression: chain_texts(&new)
+---
+=== master/devices.chain
+chain 2 "Master"
+master #0
+=== parts/Band/devices.chain
+chain 2 "Band"
+bus #18 pan=-0.2
+  delay #19 feedback=0.30000001192092896 mix=0.20000000298023224 time=375
+=== parts/Bass/devices.chain
+chain 2 "Bass"
+strip #11 gain=-3dB
+  synth #12 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+=== parts/Drums/devices.chain
+chain 2 "Drums"
+bus #16 gain=-2dB
+  compressor #17 ratio=4 threshold=-18
+=== parts/Kick/devices.chain
+chain 2 "Kick"
+strip #1
+  drums #2
+=== parts/Snare/devices.chain
+chain 2 "Snare"
+strip #6 gain=-6dB
+  synth #7 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806

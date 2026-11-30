@@ -33,11 +33,11 @@ paw.ext.load("/path/to/paw/extensions/chainlsp")
 | `paw.opt.chainlsp_cmd` | `""` | the server and its arguments. If the option is empty, paw uses `$CHAIN_LSP`, and if that is not set either, `chain-lsp` on the `PATH`. |
 | `paw.opt.chainlsp_autostart` | `true` | starts the server when the extension loads, if paw finds it |
 
-- The chain files are the files that end in `.chain` in the folder of the project and in its folders, three levels deep. paw leaves out the folders whose names start with a dot.
+- The chain files are the files that end in `.chain` in the folder of the project and in its folders, three levels deep. paw leaves out the folders whose names start with a dot, and the `devices.chain` of each part folder.
 - paw gives the server its schema of the language when the server starts, with the plugins and the Lua devices that it has then. `paw chain schema` prints the same schema.
 - `:diagnostics` lists the diagnostics of the chain files with those of the other servers, and each one starts with its line and column in the file. [Language servers and diagnostics](../../docs/reference/language-servers.md) describes the list.
 
 ## What it does not do yet
 
 - paw has no buffer for a chain file, so you edit the files in another editor, and paw shows no completion or hover for them.
-- paw keeps the devices of a part in the project, not in a chain file, so the server does not check them. A later version of paw moves them into `devices.chain`, and then the server checks them too.
+- paw saves the devices and the routing of each part in the `devices.chain` of its part folder, but the server does not check those files. paw writes them with the numbers that the devices keep and with fields that only paw knows, and the schema of the language gives units and ranges. A later version of paw gives the devices of a part a buffer, and then the server checks them too.

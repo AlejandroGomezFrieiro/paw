@@ -1,0 +1,33 @@
+---
+source: crates/paw-core/src/session/folder/chain_file/tests.rs
+assertion_line: 154
+expression: chain_texts(&new)
+---
+=== master/devices.chain
+chain 2 "Master"
+master #0
+=== nests/Bridge/master/devices.chain
+chain 2 "Master"
+master #225
+=== nests/Bridge/parts/Echo/devices.chain
+chain 2 "Echo"
+strip #226 gain=-3dB
+  delay #227 feedback=0.30000001192092896 mix=1 time=250
+@"Pad#s1" -> #226
+=== nests/Bridge/parts/Pad/devices.chain
+chain 2 "Pad"
+strip #228 gain=-9dB
+  synth #229 attack=0.004999999888241291 release=0.05000000074505806
+send #s1 level=-6dB
+#228 -> #s1
+=== parts/Bridge/devices.chain
+chain 2 "Bridge"
+strip #222
+  eq #223
+@"Lead#s1" -> #222
+=== parts/Lead/devices.chain
+chain 2 "Lead"
+strip #217 gain=-6dB
+  synth #218 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+send #s1 level=-9dB
+#217 -> #s1

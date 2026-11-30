@@ -18,8 +18,8 @@ apart.
 paw keeps a project as a folder. The settings that you can edit by hand,
 e.g., the tempo, the meter and the order of the parts, are in
 `project.toml`. Each part has a folder of its own with the name of the
-part. In the folder, `part.json` holds the part, `devices.json` holds
-the chain, and each lane of the part has a folder in `lanes/`. A lane
+part. In the folder, `part.json` holds the part, `devices.chain` holds
+its fader, its devices and the wires that end in it, and each lane of the part has a folder in `lanes/`. A lane
 holds clips of one kind in takes, and each take has a folder with a
 `take.json` for its clips and a file of its own for each clip.
 

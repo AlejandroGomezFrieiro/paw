@@ -79,7 +79,7 @@ test("a split kind of an extension goes when it unloads, and a split of it stays
   local split = paw.chain.wrap(h, { d[2] }, "splitkind.transient").id
   local song = T.scratch .. "/chain-kinds/song"
   keys(":w " .. song .. "<CR>")
-  local file = song .. "/parts/" .. t.name .. "/part.json"
+  local file = song .. "/parts/" .. t.name .. "/devices.chain"
   local before = T.read_file(file)
   eq(before:find("splitkind.transient", 1, true) ~= nil, true, "the file holds the split")
   keys(":ext.unload splitkind<CR>")

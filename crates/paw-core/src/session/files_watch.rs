@@ -473,10 +473,11 @@ pub(super) struct Polled {
 }
 
 /// Whether `path` is of a kind of file that paw writes into a project:
-/// the project file, the files of parts and clips, and plugin states.
+/// the project file, the files of parts and clips, the part graph of each
+/// part (`devices.chain`), and plugin states.
 fn is_written_kind(path: &Path) -> bool {
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), "json" | "toml" | "midi2" | "state")
+    matches!(ext.as_str(), "json" | "toml" | "midi2" | "state") || path.file_name().is_some_and(|n| n == "devices.chain")
 }
 
 /// Every folder under `root`, but `unused` and hidden ones.

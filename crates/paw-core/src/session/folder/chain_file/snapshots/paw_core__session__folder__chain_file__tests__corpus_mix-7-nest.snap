@@ -1,0 +1,35 @@
+---
+source: crates/paw-core/src/session/folder/chain_file/tests.rs
+assertion_line: 154
+expression: chain_texts(&new)
+---
+=== master/devices.chain
+chain 2 "Master"
+master #0
+=== nests/Bridge/master/devices.chain
+chain 2 "Master"
+master #126
+=== nests/Bridge/parts/Part-1/devices.chain
+chain 2 "Part 1"
+strip #127 gain=-6dB
+  synth #128 attack=0.004999999888241291 release=0.05000000074505806
+=== nests/Bridge/parts/Part-2/devices.chain
+chain 2 "Part 2"
+strip #132 gain=-12dB
+  synth #133 attack=0.004999999888241291 release=0.05000000074505806
+=== parts/Bridge/devices.chain
+chain 2 "Bridge"
+strip #123
+=== parts/Bridge-stems/devices.chain
+chain 2 "Bridge stems"
+bus #124
+=== parts/Drums/devices.chain
+chain 2 "Drums"
+strip #118 gain=-6dB
+  drums #119
+=== parts/Part-1/devices.chain
+chain 2 "Part 1"
+strip #143
+=== parts/Part-2/devices.chain
+chain 2 "Part 2"
+strip #147

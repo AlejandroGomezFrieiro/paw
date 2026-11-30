@@ -76,6 +76,26 @@ pub(crate) fn is_made(node: NodeId) -> bool {
     node.get() & MADE != 0
 }
 
+/// What a node that a part makes is for, by its place: send `index`, or
+/// the MIDI output. `None` for a node that no part makes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Made {
+    Send(usize),
+    MidiOut,
+}
+
+/// What the made node `node` is for ([`Made`]).
+pub(crate) fn made_of(node: NodeId) -> Option<Made> {
+    if !is_made(node) || node == ROOT_END {
+        return None;
+    }
+    match node.get() & MIDI_OUT_PLACE {
+        MIDI_OUT_PLACE => Some(Made::MidiOut),
+        0 => None,
+        place => usize::try_from(place - 1).ok().map(Made::Send),
+    }
+}
+
 fn node(id: NodeId, port: Option<Port>) -> PortRef {
     PortRef { end: End::Node(id), port }
 }

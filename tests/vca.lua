@@ -341,3 +341,42 @@ test("part.group with no name asks for one", function()
   paw.keymap.feed("<C-u>Pair<CR>")
   eq(paw.groups.is_group(paw.part("Pair")), true, "and the answer names the group")
 end)
+
+test("Space tg, tv, ts and to each change the routing of the part in one step that u takes back", function()
+  local function routing(kick)
+    local part = kick:get()
+    return {
+      group = paw.groups.of(kick),
+      vcas = #paw.vca.of(kick),
+      sends = #part.sends,
+      output = part.output,
+    }
+  end
+  local cases = {
+    { "<Space>tg<C-u>Drums<CR>", "group", "Drums", "Space tg puts the part in a new group" },
+    { "<Space>tv<C-u>Rhythm<CR>", "vcas", 1, "Space tv puts a new VCA over the part" },
+    { "<Space>tsHall<CR>", "sends", 1, "Space ts sends the part to Hall" },
+    { "<Space>toHall<CR>", "output", "Hall", "Space to plays the part into Hall" },
+  }
+  for _, case in ipairs(cases) do
+    local keys, field, want, what = case[1], case[2], case[3], case[4]
+    T.start()
+    local kick = paw.add_part({ name = "Kick" })
+    local hall = paw.add_part({ name = "Hall" })
+    paw.ui.focus("arrange")
+    paw.cursor.set_part(kick)
+    paw.api.undo_checkpoint()
+    local before = routing(kick)
+    T.keys(keys)
+    local got = routing(kick)[field]
+    if type(want) == "string" then
+      local target = paw.part(want)
+      eq(target and got == target.id, true, what)
+    else
+      eq(got, want, what)
+    end
+    T.keys("u")
+    eq(routing(kick), before, what .. ", and u takes it back")
+    eq(paw.part(hall.id) ~= nil, true, "Hall stays")
+  end
+end)

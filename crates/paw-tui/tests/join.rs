@@ -129,11 +129,11 @@ fn a_second_paw_on_an_open_project_joins_it_as_a_seat_and_acts_on_changes_when_i
     wait_for(&mut c, "the part typed in the second terminal", "return #paw.parts()", |v| *v == json!(2));
 
     // A change to a file of the project, made outside paw.
-    let file = song.join("parts/Bass/part.json");
+    let file = song.join("parts/Bass/devices.chain");
     let text = std::fs::read_to_string(&file).unwrap();
-    let at = text.find("\"volume\": ").unwrap() + "\"volume\": ".len();
-    let end = at + text[at..].find([',', '\n']).unwrap();
-    std::fs::write(dir.join("part.swp"), format!("{}-12.0{}", &text[..at], &text[end..])).unwrap();
+    let at = text.find("strip #").unwrap();
+    let end = at + text[at..].find('\n').unwrap();
+    std::fs::write(dir.join("part.swp"), format!("{} gain=-12dB{}", &text[..end], &text[end..])).unwrap();
     std::fs::rename(dir.join("part.swp"), &file).unwrap();
     wait_for(&mut c, "the change seen", "return #paw.api.project_changed_files()", |v| *v == json!(1));
     let read = "return paw.part('Bass').volume == -12";

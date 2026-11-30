@@ -49,6 +49,8 @@ T.test("chainlsp: :chainlsp says which server runs and which chain files of the 
   local screen = T.screen()
   eq(screen:find("/opt/chain-lsp --log", 1, true) ~= nil, true, "the server")
   eq(screen:find("racks/glue.chain", 1, true) ~= nil, true, "the file of the project")
+  eq(paw.api.fs_exists(chainlsp.folder() .. "/master/devices.chain"), true, "the master has its part graph")
+  eq(screen:find("devices.chain", 1, true), nil, "but the server does not check the file of a part")
 end)
 
 T.test("chainlsp: chain-lsp checks the chain files of the project, and :chainlsp check reads them again", function()

@@ -192,9 +192,9 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
     paw.project.save(project)
     local found
     for _, entry in ipairs(api.read_dir(project .. "/parts")) do
-      local file = project .. "/parts/" .. entry.name .. "/devices.json"
+      local file = project .. "/parts/" .. entry.name .. "/devices.chain"
       local saved = entry.is_dir and io.open(file) and T.read_file(file)
-      if saved and saved:find('"in_level": "' .. gain.id .. '"', 1, true) then found = true end
+      if saved and saved:find('\\"in_level\\":\\"' .. gain.id .. '\\"', 1, true) then found = true end
     end
     eq(found, true, "the copied chain is saved in the project with the ids")
   end)

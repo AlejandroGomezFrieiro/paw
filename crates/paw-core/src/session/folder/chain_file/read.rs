@@ -1,0 +1,608 @@
+//! A `devices.chain` read back: the fields of the mix of the part, as the
+//! part record of the project has them, and the paths to other parts that
+//! [`settle`] turns into ids once each part of the project is read.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+
+use anyhow::{Result, bail};
+use chain_syntax::{Body, Branch as TextBranch, Content, Document, End as TextEnd, GraphNode, Mods, Node as TextNode, Reference, Role, Value};
+use serde_json::{Map, Value as Json, json};
+
+use super::write::{DEVICE_FIELDS, FILE_FIELD, OUT_FIELD, PARAM};
+use super::{JSON, Paths, field_json, local_word, Local};
+use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Macro, Modulator, Node as ChainNode, Split, Tap, Zone};
+use crate::model::graph::{Made, default_feed, made_of, owner_of};
+use crate::model::ids::{DeviceId, NodeId, ParamKey};
+use crate::model::serde_util::Factor;
+use crate::model::Id;
+
+/// What a `devices.chain` gives.
+pub(crate) struct Read {
+    /// The keys of the mix of the part record: `volume`, `pan`, `mute`,
+    /// `solo`, `devices`, and the others that the head has.
+    pub fields: Map<String, Json>,
+    /// The meta keys of the role of the head: `vca` or `group_head`.
+    pub role: Option<&'static str>,
+    pub links: Links,
+    pub problems: Vec<String>,
+}
+
+/// The ends in other parts that a file names, by path.
+#[derive(Debug, Default)]
+pub(crate) struct Links {
+    /// The send nodes of the part: the index of each, its level and `pre`.
+    sends: Vec<(usize, f64, bool)>,
+    /// The nodes that feed the head: heads of other parts and their sends.
+    feeds: Vec<String>,
+    /// The parts from outside that the head (`None`) or a send (its
+    /// index) of this part feeds.
+    outgoing: Vec<(Option<usize>, String)>,
+    /// The VCAs that control the gain of the head.
+    controls: Vec<String>,
+    /// The part of the side-chain of a device, by the place of the device.
+    keys: Vec<(usize, String)>,
+    /// The part of a further output pair of a device: the place of the
+    /// device, the pair and the path.
+    outs: Vec<(usize, u32, String)>,
+}
+
+/// Read the text of `file`.
+///
+/// # Errors
+///
+/// The first error of the text, with its line.
+pub(crate) fn read(text: &str, file: &Path) -> Result<Read> {
+    let parsed = chain_syntax::parse(text);
+    if let Some(error) = parsed.diagnostics.iter().find(|d| d.is_error()) {
+        bail!("{}:{}: {}", file.display(), error.span.line, error.message);
+    }
+    let document = parsed.document.to_version_2();
+    let mut reader = Reader {
+        file,
+        head: None,
+        role: None,
+        gain: 0.0,
+        pan: 0.0,
+        mute: false,
+        solo: false,
+        extra: Map::new(),
+        devices: Vec::new(),
+        links: Links::default(),
+        problems: Vec::new(),
+    };
+    reader.document(&document);
+    let mut fields = Map::new();
+    fields.insert("volume".into(), json!(reader.gain));
+    fields.insert("pan".into(), json!(reader.pan));
+    fields.insert("mute".into(), json!(reader.mute));
+    fields.insert("solo".into(), json!(reader.solo));
+    fields.insert("devices".into(), Json::Array(reader.devices));
+    fields.extend(reader.extra);
+    Ok(Read { fields, role: reader.role, links: reader.links, problems: reader.problems })
+}
+
+struct Reader<'a> {
+    file: &'a Path,
+    head: Option<String>,
+    role: Option<&'static str>,
+    gain: f64,
+    pan: f64,
+    mute: bool,
+    solo: bool,
+    extra: Map<String, Json>,
+    devices: Vec<Json>,
+    links: Links,
+    problems: Vec<String>,
+}
+
+impl Reader<'_> {
+    fn problem(&mut self, line: u32, what: &str) {
+        self.problems.push(format!("{}:{line}: {what}: it is left out", self.file.display()));
+    }
+
+    fn document(&mut self, document: &Document) {
+        for node in document.graph_nodes() {
+            match node.role {
+                Role::Strip | Role::Bus | Role::Master | Role::Vca if self.head.is_none() => self.head(node),
+                Role::Send => self.send(node),
+                Role::Io if node.kind.as_deref() == Some("midi-out") => self.midi_out(node),
+                _ => self.problem(node.trivia.span.line, &format!("a second head or a node of the role `{}`", node.role.as_str())),
+            }
+        }
+        for wire in document.wires() {
+            self.wire(&wire.from, &wire.to, wire.trivia.span.line);
+        }
+    }
+
+    fn head(&mut self, node: &GraphNode) {
+        self.head = Some(node.id.clone().unwrap_or_default());
+        self.role = match node.role {
+            Role::Vca => Some("vca"),
+            Role::Bus => Some("group_head"),
+            _ => None,
+        };
+        let line = node.trivia.span.line;
+        let mut root = Root::default();
+        for field in &node.fields {
+            match (field.key.as_str(), &field.value, node.role) {
+                ("gain", Value::Number(n), _) => self.gain = n.value,
+                ("mute", Value::Text(on), _) => self.mute = on == "on",
+                ("solo", Value::Text(on), _) => self.solo = on == "on",
+                ("pan", Value::Number(n), role) if role != Role::Vca => self.pan = n.value,
+                ("automation", Value::Text(mode), role) if role != Role::Vca => {
+                    self.extra.insert("automation".into(), Json::String(mode.clone()));
+                }
+                ("chain.root", Value::Number(n), _) => root.id = Some(NodeId::new(id_of(n.value))),
+                ("chain.branch", Value::Number(n), _) => root.branch = Some(NodeId::new(id_of(n.value))),
+                (key, _, role) if key.ends_with(JSON) && role != Role::Vca => match field_json(field) {
+                    Some((key, json)) if key == "chain.root" => root.skeleton = serde_json::from_value(json).ok(),
+                    Some((key, json)) if key == "chain" => {
+                        self.extra.insert("graph".into(), json);
+                    }
+                    Some((key, json)) if key == "attr_map" => {
+                        self.extra.insert("attr_map".into(), json);
+                    }
+                    _ => self.problem(line, &format!("the field `{}`", field.key)),
+                },
+                _ => self.problem(line, &format!("the field `{}` of a {}", field.key, node.role.as_str())),
+            }
+        }
+        if node.role != Role::Vca {
+            self.inserts(&node.inserts, root, line);
+        } else if !node.inserts.is_empty() {
+            self.problem(line, "a VCA has no devices, and the devices under it");
+        }
+    }
+
+    fn send(&mut self, node: &GraphNode) {
+        let line = node.trivia.span.line;
+        let Some(Local::Made(Made::Send(index))) = node.id.as_deref().and_then(local_word) else {
+            self.problem(line, "a send with an id other than `#s1`, `#s2` and so on");
+            return;
+        };
+        let (mut level, mut pre) = (0.0, false);
+        for field in &node.fields {
+            match (field.key.as_str(), &field.value) {
+                ("level", Value::Number(n)) => level = n.value,
+                ("pre", Value::Text(on)) => pre = on == "on",
+                _ => self.problem(line, &format!("the field `{}` of a send", field.key)),
+            }
+        }
+        self.links.sends.push((index, level, pre));
+    }
+
+    fn midi_out(&mut self, node: &GraphNode) {
+        let mut out = Map::new();
+        for field in &node.fields {
+            match (field.key.as_str(), &field.value) {
+                ("port" | "form", Value::Text(text)) => {
+                    out.insert(field.key.clone(), Json::String(text.clone()));
+                }
+                ("channel" | "members", Value::Number(n)) => {
+                    out.insert(field.key.clone(), json!(id_of(n.value)));
+                }
+                _ => self.problem(node.trivia.span.line, &format!("the field `{}` of a MIDI output", field.key)),
+            }
+        }
+        self.extra.insert("midi_output".into(), Json::Object(out));
+    }
+
+    fn wire(&mut self, from: &TextEnd, to: &TextEnd, line: u32) {
+        let head = self.head.clone().unwrap_or_default();
+        match (from, to) {
+            (TextEnd::Outside(path), TextEnd::Node { id, port: None }) if *id == head => self.links.feeds.push(path.clone()),
+            (TextEnd::Outside(path), TextEnd::Node { id, port: Some(port) }) if *id == head && port == "gain" => {
+                self.links.controls.push(path.clone());
+            }
+            (TextEnd::Node { id, port: None }, TextEnd::Outside(path)) if *id == head => self.links.outgoing.push((None, path.clone())),
+            (TextEnd::Node { id, port: None }, TextEnd::Outside(path)) if send_index(id).is_some() => {
+                self.links.outgoing.push((send_index(id), path.clone()));
+            }
+            (TextEnd::Node { id, port: None }, TextEnd::Node { id: send, port: None })
+                if *id == head && matches!(local_word(send), Some(Local::Made(Made::Send(_)))) => {}
+            (TextEnd::Node { id, port: Some(port) }, TextEnd::Node { id: out, .. })
+                if *id == head && port == "midi" && matches!(local_word(out), Some(Local::Made(Made::MidiOut))) => {}
+            _ => self.problem(line, "a wire that paw does not keep yet"),
+        }
+    }
+
+    fn inserts(&mut self, body: &Body, root: Root, line: u32) {
+        let mut chain = Chains { taps: Vec::new() };
+        let Some(mut split) = root.split() else {
+            let has_more = body.mods.is_some() || body.nodes().len() != self.flat_devices(body);
+            if has_more {
+                self.problem(line, "the splits and the modulators of a chain whose head has no `chain.root`");
+            }
+            for node in body.nodes().into_iter().filter(|n| n.body.is_empty()) {
+                self.device(node, &mut chain);
+            }
+            if !chain.taps.is_empty() {
+                self.problem(line, "the keys from a chain whose head has no `chain.root`");
+            }
+            return;
+        };
+        let nodes = match &body.content {
+            Content::Nodes(nodes) => nodes.iter().filter_map(|n| self.node(n, &mut chain)).collect(),
+            Content::Branches(_) => {
+                self.problem(line, "branches at the top of the inserts");
+                Vec::new()
+            }
+        };
+        if let Some(branch) = split.branches.first_mut() {
+            branch.nodes = nodes;
+        }
+        self.mods(&mut split, body.mods.as_ref());
+        let chain = Chain { root: split, taps: chain.taps };
+        match serde_json::to_value(&chain) {
+            Ok(json) => {
+                self.extra.insert("graph".into(), json);
+            }
+            Err(e) => self.problem(line, &format!("the chain ({e})")),
+        }
+    }
+
+    fn flat_devices(&self, body: &Body) -> usize {
+        body.nodes().iter().filter(|n| n.body.is_empty()).count()
+    }
+
+    fn node(&mut self, node: &TextNode, chain: &mut Chains) -> Option<ChainNode> {
+        if node.body.is_empty() {
+            return self.device(node, chain).map(ChainNode::Device);
+        }
+        self.split(node, chain).map(|split| ChainNode::Split(Box::new(split)))
+    }
+
+    fn device(&mut self, node: &TextNode, chain: &mut Chains) -> Option<DeviceId> {
+        let line = node.trivia.span.line;
+        let Some(id) = node.id.as_deref().and_then(|id| id.parse::<u64>().ok()) else {
+            self.problem(line, &format!("the device `{}` with no number as its id", node.kind));
+            return None;
+        };
+        let place = self.devices.len();
+        let mut device = Map::new();
+        device.insert("id".into(), json!(id));
+        device.insert("kind".into(), Json::String(node.kind.clone()));
+        device.insert("bypass".into(), Json::Bool(false));
+        let mut params = BTreeMap::new();
+        let mut file_names = Map::new();
+        device.insert("meta".into(), json!({}));
+        if let Some(name) = &node.name {
+            device.insert("name".into(), Json::String(name.clone()));
+        }
+        for field in &node.fields {
+            let key = field.key.as_str();
+            match (key, &field.value) {
+                ("bypass" | "offline" | "key_pre", Value::Text(on)) => {
+                    let key = if key == "key_pre" { "sidechain_pre" } else { key };
+                    device.insert(key.into(), Json::Bool(on == "on"));
+                }
+                ("key", Value::Reference(Reference::Input)) => chain.taps.push(Tap { device: DeviceId::new(id), from: None }),
+                ("key", Value::Reference(Reference::Node(from))) => match from.parse::<u64>() {
+                    Ok(from) => chain.taps.push(Tap { device: DeviceId::new(id), from: Some(NodeId::new(from)) }),
+                    Err(_) => self.problem(line, &format!("the key from `@{from}`, which is not a number")),
+                },
+                ("key", Value::Reference(Reference::Outside(path))) => self.links.keys.push((place, path.clone())),
+                ("state", Value::Text(name)) => {
+                    device.insert("state_file".into(), Json::String(name.clone()));
+                }
+                ("loaded", Value::Number(n)) => {
+                    device.insert("loaded".into(), json!(id_of(n.value)));
+                }
+                (_, Value::Text(name)) if key.starts_with(FILE_FIELD) => {
+                    file_names.insert(key[FILE_FIELD.len()..].to_owned(), Json::String(name.clone()));
+                }
+                (_, Value::Reference(Reference::Outside(path))) if out_pair(key).is_some() => {
+                    self.links.outs.push((place, out_pair(key).unwrap_or_default(), path.clone()));
+                }
+                ("meta.json" | "param_ids.json", _) => match field_json(field) {
+                    Some((key, json)) => {
+                        device.insert(key, json);
+                    }
+                    None => self.problem(line, &format!("the field `{key}`, which is not JSON")),
+                },
+                (_, Value::Number(n)) if !is_device_field(key) => {
+                    params.insert(key.strip_prefix(PARAM).unwrap_or(key).to_owned(), n.value);
+                }
+                _ => self.problem(line, &format!("the field `{key}` of the device #{id}")),
+            }
+        }
+        device.insert("params".into(), json!(params));
+        if !file_names.is_empty() {
+            device.insert("file_names".into(), Json::Object(file_names));
+        }
+        self.devices.push(Json::Object(device));
+        Some(DeviceId::new(id))
+    }
+
+    fn split(&mut self, node: &TextNode, chain: &mut Chains) -> Option<Split> {
+        let line = node.trivia.span.line;
+        let Some(id) = node.id.as_deref().and_then(|id| id.parse::<u64>().ok()) else {
+            self.problem(line, &format!("the split `{}` with no number as its id", node.kind));
+            return None;
+        };
+        let word = if node.kind == "rack" { BuiltinSplit::Chain.word() } else { node.kind.as_str() };
+        let Ok(kind) = word.parse() else {
+            self.problem(line, &format!("the split of the kind `{}`", node.kind));
+            return None;
+        };
+        let mut split = Split {
+            id: NodeId::new(id),
+            kind,
+            values: Map::new(),
+            name: node.name.clone().unwrap_or_default(),
+            mix: Factor::default(),
+            gain: 0.0,
+            branches: Vec::new(),
+            macros: Vec::new(),
+            modulators: Vec::new(),
+            links: Vec::new(),
+            linked: None,
+        };
+        for field in &node.fields {
+            match (field.key.as_str(), &field.value) {
+                ("mix", Value::Number(n)) => split.mix = Factor(n.value),
+                ("gain", Value::Number(n)) => split.gain = n.value,
+                ("linked.json", _) => split.linked = field_json(field).and_then(|(_, json)| serde_json::from_value(json).ok()),
+                _ => match field_json(field) {
+                    Some((key, json)) => {
+                        split.values.insert(key, json);
+                    }
+                    None => self.problem(line, &format!("the field `{}` of the split #{id}", field.key)),
+                },
+            }
+        }
+        match &node.body.content {
+            Content::Branches(branches) => {
+                split.branches = branches.iter().filter_map(|b| self.branch(b, chain)).collect();
+            }
+            Content::Nodes(nodes) if nodes.is_empty() => {}
+            Content::Nodes(_) => self.problem(line, &format!("the nodes of the split #{id} outside a `|` branch")),
+        }
+        self.mods(&mut split, node.body.mods.as_ref());
+        Some(split)
+    }
+
+    fn branch(&mut self, branch: &TextBranch, chain: &mut Chains) -> Option<Branch> {
+        let line = branch.trivia.span.line;
+        let Some(id) = branch.id.as_deref().and_then(|id| id.parse::<u64>().ok()) else {
+            self.problem(line, "a branch with no number as its id");
+            return None;
+        };
+        let mut out = Branch::new(NodeId::new(id));
+        out.name = branch.name.clone().unwrap_or_default();
+        for field in &branch.fields {
+            match (field.key.as_str(), &field.value) {
+                ("gain", Value::Number(n)) => out.gain = n.value,
+                ("pan", Value::Number(n)) => out.pan = n.value,
+                ("mute", Value::Text(on)) => out.mute = on == "on",
+                ("solo", Value::Text(on)) => out.solo = on == "on",
+                ("zone", Value::Text(zone)) => out.zone = zone_of(zone),
+                _ => self.problem(line, &format!("the field `{}` of a branch", field.key)),
+            }
+        }
+        out.nodes = branch.nodes.iter().filter_map(|n| self.node(n, chain)).collect();
+        Some(out)
+    }
+
+    fn mods(&mut self, split: &mut Split, mods: Option<&Mods>) {
+        for modulator in mods.into_iter().flat_map(|m| &m.modulators) {
+            let line = modulator.trivia.span.line;
+            let Some(id) = modulator.id.as_deref().and_then(|id| id.parse::<u64>().ok()).map(NodeId::new) else {
+                self.problem(line, &format!("the modulator `{}` with no number as its id", modulator.kind));
+                continue;
+            };
+            for link in &modulator.links {
+                let (Ok(device), Value::Number(depth)) = (link.target.parse::<u64>(), &link.depth) else {
+                    self.problem(line, &format!("the link to `#{}.{}`", link.target, link.key));
+                    continue;
+                };
+                split.links.push(Link { source: id, device: DeviceId::new(device), param: ParamKey::from(link.key.as_str()), depth: depth.value });
+            }
+            let name = modulator.name.clone().unwrap_or_default();
+            if modulator.kind == "macro" {
+                let value = modulator.fields.iter().find(|f| f.key == "value").and_then(|f| match &f.value {
+                    Value::Number(n) => Some(n.value),
+                    _ => None,
+                });
+                split.macros.push(Macro { id, name, value: value.unwrap_or(0.0) });
+                continue;
+            }
+            let Ok(kind) = modulator.kind.parse() else {
+                self.problem(line, &format!("the modulator of the kind `{}`", modulator.kind));
+                continue;
+            };
+            let values = modulator.fields.iter().filter_map(field_json).collect();
+            split.modulators.push(Modulator { id, kind, name, values });
+        }
+    }
+}
+
+/// The taps that the device lines of one chain give.
+struct Chains {
+    taps: Vec<Tap>,
+}
+
+/// The root of a chain, as the fields of the head give it.
+#[derive(Default)]
+struct Root {
+    id: Option<NodeId>,
+    branch: Option<NodeId>,
+    skeleton: Option<Split>,
+}
+
+impl Root {
+    fn split(self) -> Option<Split> {
+        if let Some(split) = self.skeleton {
+            return Some(split);
+        }
+        let (id, branch) = (self.id?, self.branch?);
+        Some(Split {
+            id,
+            kind: BuiltinSplit::Chain.kind(),
+            values: Map::new(),
+            name: String::new(),
+            mix: Factor::default(),
+            gain: 0.0,
+            branches: vec![Branch::new(branch)],
+            macros: Vec::new(),
+            modulators: Vec::new(),
+            links: Vec::new(),
+            linked: None,
+        })
+    }
+}
+
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "an id or a count of the text")]
+fn id_of(value: f64) -> u64 {
+    value as u64
+}
+
+fn is_device_field(key: &str) -> bool {
+    DEVICE_FIELDS.contains(&key) || key.ends_with(JSON) || key.starts_with(FILE_FIELD) || out_pair(key).is_some()
+}
+
+fn send_index(id: &str) -> Option<usize> {
+    match local_word(id) {
+        Some(Local::Made(Made::Send(index))) => Some(index),
+        _ => None,
+    }
+}
+
+fn out_pair(key: &str) -> Option<u32> {
+    key.strip_prefix(OUT_FIELD).and_then(|pair| pair.parse().ok())
+}
+
+fn zone_of(text: &str) -> Option<Zone> {
+    let (low, high) = text.split_once('-')?;
+    Some(Zone { low: low.parse().ok()?, high: high.parse().ok()? })
+}
+
+/// Give the part records `records` the ids that the paths of their files
+/// name: the outputs and sends of the parts that feed each head, the VCAs
+/// of each head, and the side-chains and further outputs of the devices.
+/// `links` gives the links of each record that was read from a
+/// `devices.chain`, by the place of the record. A path that names no part
+/// gives a line in `problems`, and its end is left out.
+pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, problems: &mut Vec<String>) {
+    let ids: Vec<Option<Id>> = records.iter().map(|r| r.get("id").and_then(Json::as_u64)).collect();
+    let name_of = |at: usize, records: &[&mut Json]| records[at].get("name").and_then(Json::as_str).unwrap_or_default().to_owned();
+    let paths = Paths::from_names(records.iter().zip(&ids).filter_map(|(r, id)| Some(((*id)?, r.get("name")?.as_str()?.to_owned()))));
+    let place: HashMap<Id, usize> = ids.iter().enumerate().filter_map(|(at, id)| Some(((*id)?, at))).collect();
+    let mut outputs: HashMap<Id, Id> = HashMap::new();
+    let mut sends: HashMap<(Id, usize), Id> = HashMap::new();
+    for (at, links) in &links {
+        let Some(target) = ids[*at] else { continue };
+        let name = name_of(*at, records);
+        let mut lost = |path: &str, what: &str| problems.push(format!("{name}: {what} from @\"{path}\" names no part of the project: it is left out"));
+        for path in &links.feeds {
+            let Some((node, None)) = paths.node(path) else {
+                lost(path, "a wire");
+                continue;
+            };
+            let owner = owner_of(node);
+            match made_of(node) {
+                Some(Made::Send(index)) => {
+                    sends.insert((owner, index), target);
+                }
+                None if node.get() == owner && place.contains_key(&owner) => {
+                    outputs.insert(owner, target);
+                }
+                _ => lost(path, "a wire"),
+            }
+        }
+        for (send, path) in &links.outgoing {
+            match paths.node(path) {
+                Some((node, None)) if place.contains_key(&node.get()) => match send {
+                    Some(index) => {
+                        sends.insert((target, *index), node.get());
+                    }
+                    None => {
+                        outputs.insert(target, node.get());
+                    }
+                },
+                _ => lost(path, "a wire"),
+            }
+        }
+        let mut vcas = Vec::new();
+        for path in &links.controls {
+            match paths.node(path) {
+                Some((node, None)) if place.contains_key(&node.get()) => vcas.push(node.get()),
+                _ => lost(path, "a VCA"),
+            }
+        }
+        let part_of = |path: &str| paths.node(path).map(|(node, _)| owner_of(node)).filter(|id| place.contains_key(id));
+        let mut keys = Vec::new();
+        for (device, path) in &links.keys {
+            match part_of(path) {
+                Some(part) => keys.push((*device, part)),
+                None => lost(path, "a key"),
+            }
+        }
+        let mut outs = Vec::new();
+        for (device, pair, path) in &links.outs {
+            match part_of(path) {
+                Some(part) => outs.push((*device, *pair, part)),
+                None => lost(path, "an output pair"),
+            }
+        }
+        put_links(records[*at], &vcas, &keys, &outs);
+    }
+    for (at, links) in &links {
+        let Some(id) = ids[*at] else { continue };
+        let name = name_of(*at, records);
+        let mut own = links.sends.clone();
+        own.sort_by_key(|(index, ..)| *index);
+        let mut list = Vec::new();
+        for (index, level, pre) in own {
+            match sends.get(&(id, index)) {
+                Some(target) => {
+                    let mut send = json!({ "target": target, "level": level });
+                    if pre {
+                        send["pre"] = json!(true);
+                    }
+                    list.push(send);
+                }
+                None => problems.push(format!("{name}: the send #s{} goes to no part: it is left out", index + 1)),
+            }
+        }
+        let output = outputs.get(&id).copied().or_else(|| default_output(records, &place, id));
+        let record = &mut *records[*at];
+        record["sends"] = Json::Array(list);
+        record["output"] = output.map_or(Json::Null, |to| json!(to));
+    }
+}
+
+/// Give the part record `record` the VCAs `vcas` over its head, and its
+/// devices the parts of their side-chains `keys` and of their further
+/// output pairs `outs`, each by the place of the device.
+fn put_links(record: &mut Json, vcas: &[Id], keys: &[(usize, Id)], outs: &[(usize, u32, Id)]) {
+    if !vcas.is_empty() {
+        let meta = record.as_object_mut().map(|r| r.entry("meta").or_insert_with(|| json!({})));
+        if let Some(Json::Object(meta)) = meta {
+            meta.insert("vcas".into(), json!(vcas));
+        }
+    }
+    if let Some(Json::Array(devices)) = record.get_mut("devices") {
+        for (device, part) in keys {
+            if let Some(device) = devices.get_mut(*device) {
+                device["sidechain"] = json!(part);
+            }
+        }
+        for (device, pair, part) in outs {
+            if let Some(device) = devices.get_mut(*device) {
+                device["outputs"][pair.to_string()] = json!(part);
+            }
+        }
+    }
+}
+
+/// The part that the head of part `id` feeds with no wire, as the records
+/// give it ([`default_feed`]): `None` for the root part of its place.
+fn default_output(records: &[&mut Json], place: &HashMap<Id, usize>, id: Id) -> Option<Id> {
+    let record = |part: Id| place.get(&part).map(|at| &*records[*at]);
+    let parent_of = |part: Id| record(part).and_then(|r| r.get("parent")).and_then(Json::as_u64);
+    let is_vca = |part: Id| record(part).and_then(|r| r.pointer("/meta/vca")).and_then(Json::as_bool) == Some(true);
+    let root = Id::MAX;
+    Some(default_feed(id, records.len(), parent_of, |part| !is_vca(part), root)).filter(|to| *to != root)
+}

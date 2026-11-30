@@ -1,0 +1,53 @@
+---
+source: crates/paw-core/src/session/folder/chain_file/tests.rs
+assertion_line: 154
+expression: chain_texts(&new)
+---
+=== master/devices.chain
+chain 2 "Master"
+master #0
+=== parts/Bass/devices.chain
+chain 2 "Bass"
+strip #162 gain=-3dB
+  synth #163 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+@"Harmony" -> #162.gain
+=== parts/Drums/devices.chain
+chain 2 "Drums"
+bus #161
+=== parts/Echo/devices.chain
+chain 2 "Echo"
+strip #179 mute=on
+  delay #180 feedback=0.30000001192092896 mix=1 time=250
+@"Keys#s1" -> #179
+@"Lead#s1" -> #179
+=== parts/Harmony/devices.chain
+chain 2 "Harmony"
+vca #181 solo=on
+=== parts/Keys/devices.chain
+chain 2 "Keys"
+strip #167 gain=-8dB
+  synth #168 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+send #s1 level=-9dB
+#167 -> #s1
+@"Harmony" -> #167.gain
+=== parts/Kick/devices.chain
+chain 2 "Kick"
+strip #151
+  drums #152
+=== parts/Lead/devices.chain
+chain 2 "Lead"
+strip #172 gain=-9dB
+  synth #173 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+send #s1 level=-9dB
+#172 -> #s1
+=== parts/Reverb/devices.chain
+chain 2 "Reverb"
+strip #177
+  reverb #178
+@"Snare#s1" -> #177
+=== parts/Snare/devices.chain
+chain 2 "Snare"
+strip #156 gain=-6dB solo=on
+  synth #157 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+send #s1 level=-6dB
+#156 -> #s1

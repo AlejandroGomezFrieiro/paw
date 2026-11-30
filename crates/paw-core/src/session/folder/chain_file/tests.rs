@@ -1,0 +1,194 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+
+use crate::model::graph::Role;
+use crate::model::{AutoMode, DeviceInst, MidiOutput, Part, Project, Send};
+use crate::session::folder::{Home, layout, read_from};
+use crate::session::project_files::MemoryFiles;
+
+fn part(id: u64, name: &str) -> Part {
+    let mut part = Part::new(id);
+    part.name = name.into();
+    part
+}
+
+fn device(json: Value) -> Arc<DeviceInst> {
+    Arc::new(serde_json::from_value(json).expect("a device"))
+}
+
+/// The files that `project` saves, by path.
+fn saved(project: &Project, dir: &Path) -> BTreeMap<PathBuf, Arc<[u8]>> {
+    let layout = layout(project, &json!({}), None, dir, &Home::default()).expect("the project is laid out");
+    layout.files.into_iter().map(|(path, bytes)| (path, Arc::from(bytes))).collect()
+}
+
+/// The `devices.chain` of each part in `files`, each after its path.
+fn chain_texts(files: &BTreeMap<PathBuf, Arc<[u8]>>) -> String {
+    files
+        .iter()
+        .filter(|(path, _)| path.ends_with(super::FILE))
+        .map(|(path, bytes)| format!("=== {}\n{}", path.display(), String::from_utf8_lossy(bytes)))
+        .collect()
+}
+
+/// A song with each field that a `devices.chain` keeps.
+fn song() -> Project {
+    let synth = device(json!({
+        "id": 20, "kind": "clap:com.example.Synth", "name": "Example Synth", "bypass": true, "offline": true,
+        "params": { "cutoff": 0.25, "bypass": 1.0, "out2": 3.0 }, "meta": { "colour": "red" },
+        "state": "AAEC", "files": { "ara": "AwQ=" }, "loaded": 2, "param_ids": { "cutoff": "7" },
+        "outputs": { "2": 4 }
+    }));
+    let compressor = device(json!({
+        "id": 21, "kind": "compressor", "bypass": false, "params": { "ratio": 4.0 }, "sidechain": 3, "sidechain_pre": true
+    }));
+    let gate = device(json!({ "id": 22, "kind": "gate", "bypass": false, "params": {} }));
+    let chain = serde_json::from_value(json!({
+        "root": {
+            "id": 30, "kind": "chain",
+            "branches": [{ "id": 31, "nodes": [
+                { "device": 20 },
+                { "split": {
+                    "id": 32, "kind": "band", "name": "Bands", "mix": 0.5, "gain": -1.5,
+                    "values": { "xover": [120.0, 2000.0], "flag": "on", "count": 3, "whole": 2.0 },
+                    "branches": [
+                        { "id": 33, "name": "Low", "gain": -3.0, "pan": 0.25, "mute": true, "solo": true, "zone": { "low": 36, "high": 48 }, "nodes": [{ "device": 21 }] },
+                        { "id": 34, "nodes": [{ "device": 22 }] }
+                    ],
+                    "macros": [{ "id": 35, "name": "Drive", "value": 0.4 }],
+                    "links": [{ "source": 35, "device": 22, "param": "threshold", "depth": -0.5 }]
+                } }
+            ] }],
+            "modulators": [{ "id": 36, "kind": "lfo", "values": { "sync": "1/4", "shape": "sine" } }],
+            "links": [{ "source": 36, "device": 20, "param": "cutoff", "depth": 0.2 }]
+        },
+        "taps": [{ "device": 22, "from": 20 }]
+    }))
+    .expect("a chain");
+    let mut lead = part(2, "Lead")
+        .with_volume(-2.5)
+        .with_pan(-0.5)
+        .with_mute(true)
+        .with_solo(true)
+        .with_automation(AutoMode::Touch)
+        .with_devices(vec![synth, compressor, gate])
+        .with_chain(Some(Arc::new(chain)))
+        .with_vcas(&[6]);
+    lead.set_midi_output(Some(MidiOutput { port: "Out 1".into(), channel: Some(3), form: crate::model::OutForm::Mpe, members: Some(7) }));
+    lead.hold_routes(Some(5), &[Send { target: 3, level: -9.0, pre: true }, Send { target: 4, level: 0.0, pre: false }]);
+    let mut project = Project::default();
+    project.parts.extend(
+        [
+            lead,
+            part(3, "Kick"),
+            part(4, "Hall").with_role(Role::Bus),
+            part(5, "Drums").with_role(Role::Bus),
+            part(6, "Rhythm").with_role(Role::Vca).with_volume(-4.0),
+            part(7, "Kick"),
+        ]
+        .into_iter()
+        .map(Arc::new),
+    );
+    assert_eq!(project.settle_routes(), Vec::<String>::new(), "each route has its target");
+    project
+}
+
+#[test]
+fn a_part_graph_with_each_field_is_saved_as_the_text_of_the_snapshot_and_read_back_as_it_was() {
+    let dir = Path::new("/song");
+    let files = saved(&song(), dir);
+    assert!(!files.keys().any(|path| path.ends_with("devices.json")), "no devices.json");
+    insta::assert_snapshot!(chain_texts(&files));
+    let read = read_from(&MemoryFiles::new(dir, files.clone()), &Home::default(), dir).expect("the song reads");
+    assert_eq!(read.problems, Vec::<String>::new());
+    same_files(&saved(&read.project, dir), &files, "the song");
+}
+
+/// Each file of `got` is the file of `want` at its path, and no file is
+/// more or less.
+fn same_files(got: &BTreeMap<PathBuf, Arc<[u8]>>, want: &BTreeMap<PathBuf, Arc<[u8]>>, what: &str) {
+    for (path, bytes) in want {
+        let text = got.get(path).map(|b| String::from_utf8_lossy(b).into_owned());
+        assert_eq!(text, Some(String::from_utf8_lossy(bytes).into_owned()), "{what}: {}", path.display());
+    }
+    assert_eq!(got.keys().collect::<Vec<_>>(), want.keys().collect::<Vec<_>>(), "{what}: the same files");
+}
+
+fn corpus_dir(song: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/render-gate/folders").join(song).canonicalize().expect("the corpus")
+}
+
+/// The files of the folder `dir` of the corpus, by path.
+fn corpus_files(dir: &Path) -> BTreeMap<PathBuf, Arc<[u8]>> {
+    let mut files = BTreeMap::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(at) = folders.pop() {
+        for entry in std::fs::read_dir(&at).expect("a folder of the corpus") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let rel = path.strip_prefix(dir).expect("a file in the folder").to_path_buf();
+                files.insert(rel, Arc::from(std::fs::read(&path).expect("a file of the corpus")));
+            }
+        }
+    }
+    files
+}
+
+#[test]
+fn each_song_of_the_corpus_is_converted_to_the_files_of_its_snapshot_and_saved_again_as_the_same_bytes() {
+    let mut songs: Vec<String> =
+        std::fs::read_dir(corpus_dir("")).expect("the corpus").map(|e| e.expect("a song").file_name().to_string_lossy().into_owned()).collect();
+    songs.sort();
+    assert_eq!(songs.len(), 11, "the songs of the corpus");
+    let mix_keys = ["volume", "pan", "mute", "solo", "output", "sends", "graph", "devices"];
+    for song in &songs {
+        let dir = corpus_dir(song);
+        let old = read_from(&MemoryFiles::new(&dir, corpus_files(&dir)), &Home::default(), &dir).expect("the old folder reads");
+        assert_eq!(old.problems, Vec::<String>::new(), "{song}");
+        let new = saved(&old.project, &dir);
+        insta::assert_snapshot!(format!("corpus_{song}"), chain_texts(&new));
+        for (path, bytes) in new.iter().filter(|(path, _)| path.ends_with("part.json")) {
+            let part: Value = serde_json::from_slice(bytes).expect("a part");
+            let left: Vec<&str> = mix_keys.iter().copied().filter(|key| part.get(key).is_some()).collect();
+            assert_eq!(left, Vec::<&str>::new(), "{song}: {} keeps no key of the mix", path.display());
+        }
+        let read = read_from(&MemoryFiles::new(&dir, new.clone()), &Home::default(), &dir).expect("the new folder reads");
+        assert_eq!(read.problems, Vec::<String>::new(), "{song}");
+        assert_eq!(read.project.validate_mix(&[]).map_err(|e| e.to_string()), Ok(()), "{song}: the mix obeys its rules");
+        same_files(&saved(&read.project, &dir), &new, song);
+    }
+}
+
+#[test]
+fn a_devices_chain_with_an_error_is_refused_with_its_line() {
+    let dir = Path::new("/song");
+    let mut files = saved(&song(), dir);
+    files.insert(PathBuf::from("parts/Hall/devices.chain"), Arc::from(&b"chain 2 \"Hall\"\nbus #4 gain=\n"[..]));
+    let Err(error) = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir) else { panic!("the song read") };
+    assert!(format!("{error:#}").contains("/song/parts/Hall/devices.chain:2:"), "{error:#}");
+}
+
+#[test]
+fn a_path_that_names_no_part_or_two_is_left_out_and_said() {
+    let dir = Path::new("/song");
+    let mut files = saved(&song(), dir);
+    let text = "chain 2 \"Hall\"\nbus #4\n@\"Nobody\" -> #4\n@\"Kick\" -> #4\nsend #s1 level=-3dB\n";
+    files.insert(PathBuf::from("parts/Hall/devices.chain"), Arc::from(text.as_bytes()));
+    let read = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).expect("the song reads");
+    assert_eq!(
+        read.problems,
+        [
+            "Hall: a wire from @\"Nobody\" names no part of the project: it is left out",
+            "Hall: a wire from @\"Kick\" names no part of the project: it is left out",
+            "Lead: the send #s2 goes to no part: it is left out",
+            "Hall: the send #s1 goes to no part: it is left out",
+        ]
+    );
+    let lead = read.project.part(2).expect("Lead");
+    assert_eq!(read.project.routes_of_parts()[&lead.id()].1.len(), 1, "the send of Lead into Kick stays");
+}
