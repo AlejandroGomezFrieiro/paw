@@ -2815,7 +2815,7 @@ mod tests {
         let back = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).unwrap().project;
         let lead = back.part(28).unwrap();
         assert_eq!(lead.lane_target(31), Some(crate::model::Target::Volume), "the wire of the lane feeds the gain of the head");
-        assert_eq!(lead.lanes[0].name(), "Volume");
+        assert_eq!(lead.lanes.iter().map(|lane| lane.name()).collect::<Vec<_>>(), ["Notes", "Volume"], "the lanes in their order");
     }
 
     #[test]

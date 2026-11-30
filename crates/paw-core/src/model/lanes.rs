@@ -247,6 +247,14 @@ impl Part {
         }
     }
 
+    /// Put a new clip lane after the last clip lane of the part, or first
+    /// when it has none: the lanes of clips keep their place above the
+    /// curve and state lanes when one is made again.
+    pub(crate) fn add_clip_lane(&mut self, lane: ClipLane) {
+        let at = self.lanes.iter().rposition(|lane| lane.as_clips().is_some()).map_or(0, |last| last + 1);
+        self.lanes.insert(at, lane.into());
+    }
+
     /// Remove each curve and state lane, and keep the clip lanes.
     pub(crate) fn clear_curve_lanes(&mut self) {
         self.lanes.retain(|lane| lane.as_clips().is_some());
@@ -314,7 +322,7 @@ impl Part {
                 None => {
                     let lane = ClipLane::new(LaneId::new(fresh(next_id)), TakeId::new(fresh(next_id)), kind);
                     let take = lane.active;
-                    self.lanes.push(lane.into());
+                    self.add_clip_lane(lane);
                     take
                 }
             };
@@ -727,18 +735,18 @@ mod tests {
     #[test]
     fn a_part_keeps_its_lanes_of_every_kind_in_one_list_that_its_record_keeps_in_order() {
         let mut p = project_with(vec![midi(2)]);
-        let mut next_id = 10;
+        Arc::make_mut(&mut p.parts[0]).add_lane(Lane::new(20, crate::model::LaneBase::Curve), &crate::model::Target::Volume);
+        let mut next_id = 30;
         p.fit_lanes(None, &mut next_id);
-        let part = Arc::make_mut(&mut p.parts[0]);
-        part.add_lane(Lane::new(20, crate::model::LaneBase::Curve), &crate::model::Target::Volume);
-        let record = serde_json::to_value(&*part).unwrap();
+        let part = &p.parts[0];
+        let record = serde_json::to_value(&**part).unwrap();
         let kinds: Vec<(&str, &str)> = record["lanes"]
             .as_array()
             .unwrap()
             .iter()
             .map(|lane| (lane["name"].as_str().unwrap(), lane["kind"].as_str().unwrap()))
             .collect();
-        assert_eq!(kinds, [("Notes", "midi"), ("Volume", "curve")]);
+        assert_eq!(kinds, [("Notes", "midi"), ("Volume", "curve")], "a new lane of clips goes above the curve lanes");
         assert!(record.get("clip_lanes").is_none(), "no second list");
         let back: Part = serde_json::from_value(record.clone()).unwrap();
         assert_eq!(serde_json::to_value(&back).unwrap(), record, "the record reads back the same");

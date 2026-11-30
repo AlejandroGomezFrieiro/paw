@@ -234,7 +234,7 @@ impl Part {
         let made = self.first_lane(records).is_none();
         if made {
             let lane = ClipLane::new(LaneId::new(next_id()), TakeId::new(next_id()), records.kind());
-            self.lanes.push(lane.into());
+            self.add_clip_lane(lane);
         }
         let kind = records.kind();
         let lane = self.clip_lanes_mut().find(|l| l.kind == kind).expect("the lane is there or was made");

@@ -124,8 +124,8 @@ send #s1 level=-9dB
   "color": null,
   "id": 28,
   "lanes": [
-    "Volume",
-    "Notes"
+    "Notes",
+    "Volume"
   ],
   "meta": {},
   "name": "Lead"
