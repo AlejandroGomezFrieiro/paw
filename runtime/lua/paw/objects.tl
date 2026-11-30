@@ -1314,9 +1314,11 @@ local edits_now = api.project_get as function(key: string): integer
 
 events.on(kernel_events.project_loaded, function() clip_reads = {clips = {}} end)
 
---- Clip `id` as plain data (`paw.api.clip_get`), read once while the
---- project does not change: a clip with takes keeps the notes of each take,
---- and a read converts all of them. The table is shared: do not change it.
+--- Clip `id` as plain data (`paw.api.clip_get`). A MIDI clip is read once
+--- while the project does not change: a clip with takes keeps the notes of
+--- each take, and a read converts all of them. An audio clip is read each
+--- time, because the kernel changes its state (`stretching`) with no edit.
+--- The table is shared: do not change it.
 function M.read_clip(id: integer): types.Clip
   local edits = edits_now("edits")
   if clip_reads.edits ~= edits then
@@ -1325,7 +1327,9 @@ function M.read_clip(id: integer): types.Clip
   local c = clip_reads.clips[id]
   if not c then
     c = api.clip_get(id)
-    clip_reads.clips[id] = c
+    if c.kind == "midi" then
+      clip_reads.clips[id] = c
+    end
   end
   return c
 end
