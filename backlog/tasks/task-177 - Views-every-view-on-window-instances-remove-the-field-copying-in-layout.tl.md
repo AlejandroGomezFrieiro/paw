@@ -1,10 +1,10 @@
 ---
 id: TASK-177
 title: Editor subject by clip kind, and every view on window instances (B7)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-22T23:12:00Z'
-updated_date: '2026-11-30T15:39:00Z'
+updated_date: '2026-11-30T15:47:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -68,4 +68,6 @@ Lane heads (HD, TASK-323): the head key scope uses the key_scope of the editor s
 2026-11-30: a builder takes it on branch task-177-editor-registry (registry and fields by ADR 0087; tool and program placements give a message until TASK-477/478).
 
 2026-11-30: reported; built, suite 205/205, checks pass. In review.
+
+On main in merge adee49e43bfc (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

@@ -4,10 +4,10 @@ title: >-
   Curve editor CE1: the picture and the selection (points, rings, band, value
   lines in the strip; a set of points, m, text objects, zf zF zn, K; the
   controller lane in the roll)
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-30T15:29:00Z'
-updated_date: '2026-11-30T15:39:00Z'
+updated_date: '2026-11-30T15:44:00Z'
 labels:
   - agent:builder
   - ux
@@ -39,4 +39,6 @@ Part 2, 3 and 7 (controller lane) of the design. Design: backlog/docs/designs/cu
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: builder started (CE1).
+
+2026-11-30: stopped at the start; the owner keeps the focus on m-10, m-15, m-16 and m-17.
 <!-- SECTION:NOTES:END -->
