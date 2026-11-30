@@ -1799,6 +1799,10 @@
         "minimum": 0,
         "type": "integer"
       },
+      "kind": {
+        "$ref": "#/$defs/LaneBase",
+        "description": "`curve`, or `state` for a lane of states."
+      },
       "max": {
         "description": "The highest value of the target.",
         "format": "double",
@@ -1809,8 +1813,12 @@
         "format": "double",
         "type": "number"
       },
+      "name": {
+        "description": "The name of the lane, one name in its part.",
+        "type": "string"
+      },
       "node": {
-        "description": "The macro of a macro lane, by its id in the part's chain.",
+        "description": "The macro of a macro lane, by its id in the part's chain, or the\nsend node of a send lane.",
         "format": "uint64",
         "minimum": 0,
         "type": [
@@ -1819,7 +1827,7 @@
         ]
       },
       "param": {
-        "description": "The key of the parameter of a parameter lane.",
+        "description": "The key of the parameter of a parameter lane, or `level` or `mute`\nof a send lane.",
         "type": [
           "string",
           "null"
@@ -1846,17 +1854,37 @@
         ]
       },
       "target": {
-        "$ref": "#/$defs/LaneTarget"
+        "anyOf": [
+          {
+            "$ref": "#/$defs/LaneTarget"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "What the lane moves; nil for a lane whose wire names nothing."
+      },
+      "to": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/WireEnd"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The end of the wire of the lane: `{ node = id, param = key }`, or\n`{ node = id, port = \"state\" }` for a state lane."
       }
     },
     "required": [
       "id",
       "part",
+      "name",
+      "kind",
       "enabled",
       "point_count",
       "min",
-      "max",
-      "target"
+      "max"
     ],
     "type": "object"
   },
@@ -1904,6 +1932,21 @@
       }
     },
     "type": "object"
+  },
+  "LaneBase": {
+    "description": "The base kind of the stream of a lane that moves a value.",
+    "oneOf": [
+      {
+        "const": "curve",
+        "description": "Values joined by lines, for a parameter of a node.",
+        "type": "string"
+      },
+      {
+        "const": "state",
+        "description": "Indexes of the states of the lane, each held to the next point,\nfor the state port of a device.",
+        "type": "string"
+      }
+    ]
   },
   "LaneChanges": {
     "additionalProperties": false,
@@ -1954,7 +1997,8 @@
       "pan",
       "param",
       "state",
-      "macro"
+      "macro",
+      "send"
     ],
     "type": "string"
   },
@@ -3052,7 +3096,7 @@
         "type": "array"
       },
       "wires": {
-        "description": "Each wire that ends in the part.",
+        "description": "Each wire that ends in the part, then the wire of each curve and\nstate lane: `{ from = { lane = id }, to = { node = id, param = key } }`.",
         "items": {
           "$ref": "#/$defs/GraphWire"
         },
