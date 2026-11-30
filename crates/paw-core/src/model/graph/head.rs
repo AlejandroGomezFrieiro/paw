@@ -80,8 +80,8 @@ impl Part {
     /// # Errors
     ///
     /// When the part has no head, when `role` is the master, which only a
-    /// root part has, and when a VCA would get devices or a control wire
-    /// from a VCA.
+    /// root part has, and when a VCA would get devices, lane strips or a
+    /// control wire from a VCA.
     pub(crate) fn set_role(&mut self, role: Role) -> Result<bool> {
         let was = self.role().with_context(|| format!("{} has no head to give a role", self.name))?;
         if was == role {
@@ -92,6 +92,9 @@ impl Part {
         }
         if role == Role::Vca && !self.devices().is_empty() {
             bail!("{} has devices, and a VCA has none: remove them first", self.name);
+        }
+        if role == Role::Vca && self.lane_strips().next().is_some() {
+            bail!("{} has lane strips, and a VCA plays no lanes: `:lane.strip off` takes them away", self.name);
         }
         if role == Role::Vca && self.vcas().next().is_some() {
             bail!("{} is in a VCA, and a VCA cannot be put under a VCA", self.name);

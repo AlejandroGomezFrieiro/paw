@@ -1,6 +1,7 @@
 --- @internal
 --- The mixer as a grid, so that the grammar works on it as it does on the
---- timeline: `h` `l` go from column to column and `j` `k` along a strip's
+--- timeline: `h` `l` go from column to column (a part, or the strip of
+--- one of its lanes after it) and `j` `k` along a strip's
 --- rows, top to bottom as they are drawn: its devices (inserts), its sends,
 --- the fader, the pan, then the switches of its kind (mute, solo, arm and
 --- the input monitor on a strip that records). `+` `-` (and `Ctrl-a`

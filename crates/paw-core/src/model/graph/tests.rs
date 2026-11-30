@@ -46,7 +46,7 @@ fn the_marks_of_today_in_the_meta_of_a_part_are_the_role_and_the_vca_wires_of_it
 }
 
 #[test]
-fn a_part_with_devices_or_under_a_vca_does_not_become_a_vca() {
+fn a_part_with_devices_lane_strips_or_under_a_vca_does_not_become_a_vca() {
     let Err(error) = part(1, "Bass").with_devices(vec![Arc::new(device(10))]).set_role(Role::Vca) else {
         panic!("a part with devices became a VCA")
     };
@@ -55,6 +55,10 @@ fn a_part_with_devices_or_under_a_vca_does_not_become_a_vca() {
     assert_eq!(error.to_string(), "Kick is in a VCA, and a VCA cannot be put under a VCA");
     let Err(error) = part(3, "Rhythm").with_role(Role::Vca).add_vca(NodeId::new(1)) else { panic!("a VCA went under a VCA") };
     assert_eq!(error.to_string(), "Rhythm is a VCA, and a VCA cannot be put under a VCA");
+    let mut duo = part(4, "Duo");
+    duo.give_lane_strip(crate::model::LaneId::new(9)).expect("a place");
+    let Err(error) = duo.set_role(Role::Vca) else { panic!("a part with a lane strip became a VCA") };
+    assert_eq!(error.to_string(), "Duo has lane strips, and a VCA plays no lanes: `:lane.strip off` takes them away");
 }
 
 #[test]
