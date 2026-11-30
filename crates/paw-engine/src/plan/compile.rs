@@ -317,14 +317,13 @@ impl Splitter {
 /// The crossovers of a band split of `bands` bands in Hz: its value
 /// `xover`, or ones spread over the range of music when it has none that
 /// fit.
-#[expect(clippy::cast_possible_truncation, reason = "the engine plays its values as f32")]
 fn crossovers<L>(split: &Split<L>, bands: usize) -> Vec<f32> {
     let given: Option<Vec<f64>> = split.values.get("xover").and_then(|v| serde_json::from_value(v.clone()).ok());
     given
         .filter(|x| x.len() + 1 == bands)
         .unwrap_or_else(|| paw_types::chain::default_crossovers(bands))
         .into_iter()
-        .map(|f| f as f32)
+        .map(narrow)
         .collect()
 }
 
@@ -339,9 +338,8 @@ struct Levels {
 }
 
 impl Levels {
-    #[expect(clippy::cast_possible_truncation, reason = "the engine plays its values as f32")]
     fn of<L>(branch: &Branch<L>) -> Self {
-        Self { gain: db_to_gain(branch.gain), pan: branch.pan as f32, mute: branch.mute, solo: branch.solo }
+        Self { gain: db_to_gain(branch.gain), pan: narrow(branch.pan), mute: branch.mute, solo: branch.solo }
     }
 
     /// The gain of each channel: equal-power pan, unity in the middle.
@@ -473,8 +471,7 @@ impl<'a> Compiler<'a> {
         };
         let [first, ..] = branches else { return };
         let splitter = Splitter::of(sound, split, branches.len());
-        #[expect(clippy::cast_possible_truncation, reason = "the engine plays its values as f32")]
-        let mix = split.mix.0 as f32;
+        let mix = narrow(split.mix.0);
         let gain = db_to_gain(split.gain);
         if splitter == Splitter::Layer && mix == 1.0 && gain == 1.0 && branches.len() == 1 && Levels::of(first).is_unity() {
             self.plain(split, first, buf, events);

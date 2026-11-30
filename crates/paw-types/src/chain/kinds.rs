@@ -282,6 +282,17 @@ impl BuiltinSplit {
     pub fn spec(&self) -> KindSpec {
         self.spec
     }
+
+    /// The word of the language for `kind`: the `text` of its row in the
+    /// table, or the kind's own name when no row has it.
+    pub fn text_of(kind: &SplitKind) -> &str {
+        Self::ALL.into_iter().find(|row| row.word == kind.as_str()).map_or(kind.as_str(), |row| row.text)
+    }
+
+    /// The `word` of the row of the table whose `text` is `text`.
+    pub fn word_of_text(text: &str) -> Option<&'static str> {
+        Self::ALL.into_iter().find(|row| row.text == text).map(|row| row.word)
+    }
 }
 
 fn no_values(_: usize) -> Map<String, Value> {
@@ -442,6 +453,23 @@ impl Kinds<SplitFamily, SplitImpl> {
             SplitImpl::Builtin(builtin) => (builtin.check)(&split.values, count),
             SplitImpl::Declared(_) => Ok(()),
         }
+    }
+
+    /// The word of the language for `kind`: the `text` of its row when
+    /// the kind is a built-in one, else its own name.
+    pub fn text_of<'a>(&self, kind: &'a SplitKind) -> &'a str {
+        match self.get(kind) {
+            Some(SplitImpl::Builtin(row)) => row.text,
+            _ => kind.as_str(),
+        }
+    }
+
+    /// The `word` of the built-in kind whose `text` is `text`.
+    pub fn word_of_text(&self, text: &str) -> Option<&'static str> {
+        self.iter().find_map(|(_, found)| match found {
+            SplitImpl::Builtin(row) if row.text == text => Some(row.word),
+            _ => None,
+        })
     }
 
     /// What the engine plays for a split of `kind`, or why it plays only
