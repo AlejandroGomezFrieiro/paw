@@ -5868,7 +5868,8 @@ function paw.lanes.lane_of_take(part, take) end
 --- they are open.
 function paw.lanes.lines() end
 
---- What a lane is called: Volume, Pan, or its device and parameter.
+--- What a lane is called: Volume, Pan, its device and parameter, or the
+--- name of a send lane.
 ---@param lane any
 function paw.lanes.name(lane) end
 
