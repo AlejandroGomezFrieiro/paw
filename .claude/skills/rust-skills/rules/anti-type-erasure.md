@@ -133,7 +133,7 @@ impl Shape {
 
 ## Pattern: A Walk, Not a Visitor
 
-A Visitor trait with one method for each node type gives double dispatch in languages that have no `match`. In Rust, a tree whose node types are a closed set is an enum, and one function with a `match` walks it. When a walk keeps state (warnings, ids, the path), put the state in a small struct with a method for each kind of node, such as the `Walk` of `crates/paw-core/src/sync/chains.rs`. Use a Visitor trait only when outside code must add walks over a type that it cannot change, as serde does.
+A Visitor trait with one method for each node type gives double dispatch in languages that have no `match`. In Rust, a tree whose node types are a closed set is an enum, and one function with a `match` walks it. When a walk keeps state (warnings, ids, the path), put the state in a small struct with a method for each kind of node, such as the `Compiler` of `crates/paw-engine/src/plan/compile.rs`. Use a Visitor trait only when outside code must add walks over a type that it cannot change, as serde does.
 
 ## See Also
 
