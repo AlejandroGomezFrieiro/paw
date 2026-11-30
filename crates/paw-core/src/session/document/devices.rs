@@ -16,6 +16,9 @@ use serde_json::{Map, Value};
 use super::Document;
 use super::routing::LineError;
 use super::values::{Given, NoTable, patch, whole};
+use crate::model::chain::edit::KeyFrom;
+use crate::model::ids::DeviceId;
+use crate::model::owner::OwnerRef;
 use crate::model::{Id, Lane, Part, Project, Target};
 
 impl Document {
@@ -209,21 +212,58 @@ pub(crate) struct DeviceFields {
     pub offline: bool,
     /// The part that the device listens to.
     pub key: Option<Id>,
+    /// The node of the chain of the part that the device listens to. It
+    /// and `key` are never both set.
+    pub tap: Option<KeyFrom>,
     pub key_pre: bool,
     /// The part that each further output pair plays into.
     pub outputs: BTreeMap<u32, Id>,
+}
+
+/// Where the chain of `part` gives device `id` its key, if it does.
+fn tap_of(p: &Project, part: Id, id: Id) -> Option<KeyFrom> {
+    let tap = p.part(part)?.chain()?.tap_of(DeviceId::new(id))?;
+    Some(tap.from.map_or(KeyFrom::Input, KeyFrom::Node))
+}
+
+fn tap_words(from: Option<KeyFrom>) -> String {
+    match from {
+        None => "no node".into(),
+        Some(KeyFrom::Input) => "@in".into(),
+        Some(KeyFrom::Node(node)) => format!("@{node}"),
+    }
 }
 
 impl Document {
     /// The changes, in words, that `asked` makes to the devices of part
     /// `part`. The project does not change.
     pub(crate) fn device_fields_plan(&self, part: Id, asked: &[DeviceFields]) -> Result<Vec<String>, LineError> {
+        for fields in asked {
+            self.tap_plan(part, fields)?;
+        }
         set_fields(&mut self.project.clone(), part, asked)
+    }
+
+    /// Check that device `fields.device` may take the tap of `fields`,
+    /// when it is not the tap that it has now. The project does not change.
+    fn tap_plan(&self, part: Id, fields: &DeviceFields) -> Result<(), LineError> {
+        if tap_of(&self.project, part, fields.device) == fields.tap {
+            return Ok(());
+        }
+        self.tap_check(OwnerRef::Part(part.into()), DeviceId::new(fields.device), fields.tap)
+            .map_err(|error| LineError { line: fields.line, message: format!("{error:#}") })
     }
 
     /// Make the changes of `asked` to the devices of part `part`, as one
     /// edit. A change that paw refuses changes nothing.
     pub(crate) fn device_fields_apply(&mut self, part: Id, asked: &[DeviceFields]) -> Result<(), LineError> {
+        for fields in asked {
+            if tap_of(&self.project, part, fields.device) != fields.tap {
+                let owner = OwnerRef::Part(part.into());
+                self.chain_tap(owner, DeviceId::new(fields.device), fields.tap)
+                    .map_err(|error| LineError { line: fields.line, message: format!("{error:#}") })?;
+            }
+        }
         let mut refused = None;
         let done = self.edit(|p| {
             set_fields(p, part, asked).map(drop).map_err(|error| {
@@ -249,12 +289,16 @@ fn set_fields(p: &mut Project, part: Id, asked: &[DeviceFields]) -> Result<Vec<S
             _ => None,
         };
         let now = now.ok_or_else(|| at(anyhow::anyhow!("the part has no device #{id}")))?;
+        let tap = tap_of(p, part, id);
         let same = (now.sidechain, now.bypass, now.offline, now.sidechain_pre) == (fields.key, fields.bypass, fields.offline, fields.key_pre)
             && now.outputs == fields.outputs;
-        if same {
+        if same && tap == fields.tap {
             continue;
         }
-        if now.sidechain != fields.key {
+        if tap != fields.tap {
+            changes.push(format!("#{id} takes its key from {}", tap_words(fields.tap)));
+        }
+        if now.sidechain != fields.key && !(fields.key.is_none() && fields.tap.is_some()) {
             match fields.key {
                 Some(source) => {
                     check_sidechain(p, part, source).map_err(at)?;

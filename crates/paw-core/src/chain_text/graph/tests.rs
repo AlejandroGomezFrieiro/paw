@@ -172,6 +172,36 @@ fn the_text_keeps_the_side_chain_bypass_and_offline_of_a_device_and_an_apply_of_
 }
 
 #[test]
+fn a_key_from_the_chain_in_the_text_is_a_tap_and_the_text_gives_it_back_and_refuses_a_later_node() {
+    let Mix { mut session, bass, .. } = mix();
+    let eq = session.doc.project.part(bass).expect("Bass").devices()[0].id;
+    let compressor = session.device_add(bass, "compressor", Default::default()).expect("a compressor");
+    let text = session.part_graph_text(bass).expect("a text");
+    let tapped = |from: &str| edited(&text, &[(&format!("compressor #{compressor}"), &format!("compressor #{compressor} key={from}"))]);
+    let tap = |session: &Session| session.doc.project.part(bass).expect("Bass").chain().and_then(|c| c.tap_of(DeviceId::new(compressor)).cloned());
+
+    let applied = session.part_graph_apply(bass, &tapped(&format!("@{eq}")), false).expect("an apply");
+    assert_eq!(applied.message, format!("Bass: #{compressor} takes its key from @{eq}"));
+    assert_eq!(tap(&session).map(|t| t.from), Some(Some(NodeId::new(eq))), "the tap of the EQ");
+    assert!(session.part_graph_text(bass).expect("a text").contains(&format!("compressor #{compressor} key=@{eq}")), "the text gives it back");
+
+    let applied = session.part_graph_apply(bass, &tapped("@in"), false).expect("an apply");
+    assert_eq!(applied.message, format!("Bass: #{compressor} takes its key from @in"));
+    assert_eq!(tap(&session).map(|t| t.from), Some(None), "the tap of the input");
+
+    let later = session.part_graph_apply(bass, &tapped(&format!("@{compressor}")), false).expect("an apply");
+    assert!(later.refused, "a node cannot listen to itself: {}", later.message);
+    assert_eq!(tap(&session).map(|t| t.from), Some(None), "the refusal changes nothing");
+
+    let both = session.part_graph_apply(bass, &edited(&tapped("@in"), &[(" key=@in", " key=@in key=@\"Drums\"")]), false).expect("an apply");
+    assert!(both.refused, "one key only: {}", both.message);
+
+    let applied = session.part_graph_apply(bass, &text, false).expect("an apply");
+    assert_eq!(applied.message, format!("Bass: #{compressor} takes its key from no node"));
+    assert_eq!(tap(&session), None, "no key field, no tap");
+}
+
+#[test]
 fn a_side_chain_in_the_text_that_makes_a_loop_is_refused_with_the_names_of_the_parts() {
     let Mix { mut session, bass, .. } = mix();
     let compressor = session.device_add(bass, "compressor", Default::default()).expect("a compressor");

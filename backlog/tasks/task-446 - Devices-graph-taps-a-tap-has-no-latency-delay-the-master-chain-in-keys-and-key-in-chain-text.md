@@ -3,10 +3,10 @@ id: TASK-446
 title: >-
   Devices graph taps: a tap has no latency delay, the master chain in :keys, and
   key=@ in chain text
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-30T21:02:00Z'
+updated_date: '2026-11-30T22:10:00Z'
 labels:
   - agent:builder
   - keys
@@ -54,4 +54,6 @@ Decision 2026-11-29: keep the limit in limits.md (a tap has no latency delay) un
 2026-11-30: done (taps delayed by the latency they skip; :keys of master tested; key=@ in the part text). In review.
 
 2026-11-30: review: merge (soft items in m-18). Merges after PR8.
+
+On main in merge 646dacf003fd (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
