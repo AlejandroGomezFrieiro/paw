@@ -97,7 +97,7 @@ fn part_reads(part: &Part) -> PartReads {
     let folder = part
         .source
         .iter()
-        .flat_map(|dir| [dir.join("part.json"), dir.join("devices.json")]);
+        .flat_map(|dir| [dir.join("part.json"), dir.join("devices.json"), dir.join("devices.chain")]);
     let clips = part.clips.iter().chain(&part.cues);
     let written = folder
         .chain(part.chain_source.clone())

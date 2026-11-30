@@ -1,7 +1,7 @@
 # About groups and VCAs
 
-paw builds the structure of a large mix from usual parts with data in
-their `meta`, and it adds no new kinds of objects for it. A mix of many
+paw builds the structure of a large mix from usual parts, and it adds no
+new kinds of objects for it. A mix of many
 parts needs structure, e.g., a bus for the drums, one fader for all the
 strings, and a way to work on one part alone. The page explains why paw
 does it with usual parts. For the commands, see
@@ -10,8 +10,8 @@ parts](../reference/freezing.md).
 
 ## A group is a part
 
-A group is a part that other parts play into, with a mark in its
-`meta`. A group therefore has a fader, a mute and devices like any part,
+A group is a part that other parts play into, and the first node of its
+part graph has the role of a bus. A group therefore has a fader, a mute and devices like any part,
 and save, copy, undo and the views need nothing new for groups. The views
 only fold the members into the group and indent them below it. Each
 member names its group in its field `parent`. A group can be in another
@@ -30,14 +30,24 @@ parts and not one of them. See [Folds](../reference/narrowing.md#folds).
 
 A group sums the sound of its members, but sometimes you want to control
 the level of parts that play to different places. A VCA does that. A VCA
-is also a usual part with a mark, but it has no devices and plays
-nothing.
+is also a usual part, whose first node has the role of a VCA, but it has
+no devices and plays nothing.
 
 The engine does not know about VCAs. When paw syncs the project to the
 engine, it adds the fader and the lanes of each VCA into the gain and the
 lane of each member, in dB. The audio thread then plays one lane for each
 member, sample by sample, so a VCA costs nothing on the audio thread and a
 render sounds the same as playback.
+
+## Where the routing is saved
+
+Each part saves the wires that end in it, in the `devices.chain` of its
+folder. The output of another part into a group, a send into a return and
+the VCA over a part are lines in the file of the part that they go into,
+so a change of the routing of one part changes one or two small files.
+A part with no output of its own plays into its group, or into the
+master, and its file holds no wire for that. See
+[Project files](../reference/project-files.md#the-project-folder).
 
 ## Linked faders
 

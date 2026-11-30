@@ -4,22 +4,17 @@ expression: "crate::golden::folder_text(dir.path())"
 ---
 == .gitattributes (23 bytes)
 *.midi2 diff=paw-midi2
-== master/devices.json (3 bytes)
-[]
-== master/part.json (201 bytes)
+== master/devices.chain (27 bytes)
+chain 2 "Master"
+master #0
+== master/part.json (103 bytes)
 {
   "armed": false,
   "color": null,
   "id": 0,
   "meta": {},
   "monitor": false,
-  "mute": false,
-  "name": "Master",
-  "output": null,
-  "pan": 0.0,
-  "sends": [],
-  "solo": false,
-  "volume": 0.0
+  "name": "Master"
 }
 == meta.json (24 bytes)
 {
@@ -51,19 +46,12 @@ expression: "crate::golden::folder_text(dir.path())"
     "kind": "volume"
   }
 }
-== parts/Lead/devices.json (148 bytes)
-[
-  {
-    "bypass": false,
-    "id": 29,
-    "kind": "synth",
-    "meta": {},
-    "params": {
-      "cutoff": 2400.0,
-      "wave": 2.0
-    }
-  }
-]
+== parts/Lead/devices.chain (106 bytes)
+chain 2 "Lead"
+strip #28 gain=-6dB pan=0.25
+  synth #29 cutoff=2400 wave=2
+send #s1 level=-9dB
+#28 -> #s1
 == parts/Lead/lanes/Notes/lane.json (94 bytes)
 {
   "active": 35,
@@ -111,7 +99,7 @@ expression: "crate::golden::folder_text(dir.path())"
   "id": 35,
   "name": "1"
 }
-== parts/Lead/part.json (339 bytes)
+== parts/Lead/part.json (184 bytes)
 {
   "armed": false,
   "clip_lanes": [
@@ -124,47 +112,21 @@ expression: "crate::golden::folder_text(dir.path())"
   ],
   "meta": {},
   "monitor": false,
-  "mute": false,
-  "name": "Lead",
-  "output": null,
-  "pan": 0.25,
-  "sends": [
-    {
-      "level": -9.0,
-      "target": 32
-    }
-  ],
-  "solo": false,
-  "volume": -6.0
+  "name": "Lead"
 }
-== parts/Reverb/devices.json (181 bytes)
-[
-  {
-    "bypass": false,
-    "id": 33,
-    "kind": "delay",
-    "meta": {},
-    "params": {
-      "feedback": 0.6000000238418579,
-      "mix": 1.0,
-      "time": 90.0
-    }
-  }
-]
-== parts/Reverb/part.json (202 bytes)
+== parts/Reverb/devices.chain (99 bytes)
+chain 2 "Reverb"
+strip #32
+  delay #33 feedback=0.6000000238418579 mix=1 time=90
+@"Lead#s1" -> #32
+== parts/Reverb/part.json (104 bytes)
 {
   "armed": false,
   "color": null,
   "id": 32,
   "meta": {},
   "monitor": false,
-  "mute": false,
-  "name": "Reverb",
-  "output": null,
-  "pan": 0.0,
-  "sends": [],
-  "solo": false,
-  "volume": 0.0
+  "name": "Reverb"
 }
 == project.toml (247 bytes)
 name = "untitled"

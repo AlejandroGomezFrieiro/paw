@@ -1,0 +1,46 @@
+---
+source: crates/paw-core/src/session/folder/chain_file/tests.rs
+assertion_line: 104
+expression: chain_texts(&files)
+---
+=== master/devices.chain
+chain 2 "Master"
+master #0
+=== parts/Drums/devices.chain
+chain 2 "Drums"
+bus #5
+@"Lead" -> #5
+=== parts/Hall/devices.chain
+chain 2 "Hall"
+bus #4
+@"Lead#s2" -> #4
+=== parts/Kick/devices.chain
+chain 2 "Kick"
+strip #3
+@"Lead#s1" -> #3
+=== parts/Kick-2/devices.chain
+chain 2 "Kick"
+strip #7
+=== parts/Lead/devices.chain
+chain 2 "Lead"
+strip #2 gain=-2.5dB mute=on pan=-0.5 solo=on automation=touch chain.root=30 chain.branch=31
+  clap:com.example.Synth #20 "Example Synth" param.bypass=1 cutoff=0.25 param.out2=3 bypass=on offline=on out2=@"Hall" state="1-clap-com.example.Synth.state" file.ara="1-clap-com.example.Synth.ara" loaded=2 meta.json="{\"colour\":\"red\"}" param_ids.json="{\"cutoff\":\"7\"}"
+  band #32 "Bands" mix=0.5 gain=-1.5dB count=3 flag.json="\"on\"" whole.json="2.0" xover=120,2000
+    | Low #33 gain=-3dB pan=0.25 mute=on solo=on zone="36-48"
+      compressor #21 ratio=4 key=@"Kick#3" key_pre=on
+    | #34
+      gate #22 key=@20
+    mods
+      macro #35 "Drive" value=0.4 -> #22.threshold -0.5
+  mods
+    lfo #36 shape=sine sync="1/4" -> #20.cutoff +0.2
+send #s1 level=-9dB pre=on
+send #s2
+io midi-out #midi port="Out 1" channel=3 form=mpe members=7
+#2 -> #s1
+#2 -> #s2
+#2.midi -> #midi.notes
+@"Rhythm" -> #2.gain
+=== parts/Rhythm/devices.chain
+chain 2 "Rhythm"
+vca #6 gain=-4dB

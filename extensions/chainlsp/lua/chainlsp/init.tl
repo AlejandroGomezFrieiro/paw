@@ -4,10 +4,9 @@
 --
 -- The server (crates/chain-lsp) is generic and knows nothing of paw. paw
 -- gives it the text of each file and its own schema (`paw.api.chain_schema`),
--- and shows its diagnostics in `:diagnostics`. paw edits no chain file yet:
--- the devices of a part become a chain file later,
--- and its buffer `paw://part/<n>/devices` then gets this
--- server too.
+-- and shows its diagnostics in `:diagnostics`. paw saves the part graph of
+-- a part as its `devices.chain`, but the server does not check that file
+-- until its buffer `paw://part/<n>/devices` exists.
 --
 -- Written in Teal (paw/lang.tl): paw compiles it as it loads.
 local standard = require("paw.lsp.standard")
@@ -105,7 +104,9 @@ end
 
 --- The `.chain` files of the project folder and of its folders, up to
 --- `M.DEPTH` deep, by their path in the folder, sorted. A hidden folder is
---- left out.
+--- left out, and so is the `devices.chain` of a part folder: paw writes it
+--- with the numbers of the model and the fields of the host, which the
+--- schema does not know.
 function M.files(): {string}
   local folder = M.folder()
   local out: {string} = {}
@@ -116,7 +117,9 @@ function M.files(): {string}
         if depth < M.DEPTH and not entry.name:match("^%.") then
           walk(dir .. "/" .. entry.name, relative .. "/", depth + 1)
         end
-      elseif entry.name:match("%.chain$") then
+      elseif
+        entry.name:match("%.chain$") and not (entry.name == "devices.chain" and api.fs_exists(dir .. "/part.json"))
+      then
         out[#out + 1] = relative
       end
     end

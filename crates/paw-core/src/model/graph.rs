@@ -38,7 +38,7 @@ mod routes;
 mod tests;
 mod validate;
 
-pub(crate) use routes::{Routes, moved_node, owner_of};
+pub(crate) use routes::{Made, Routes, made_of, midi_out_id, moved_node, owner_of, send_id};
 
 /// The nodes of the mix that one part owns, and the wires that end in it.
 #[derive(Clone, Debug, Default, PartialEq)]

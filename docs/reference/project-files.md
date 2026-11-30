@@ -20,8 +20,8 @@ song/
 ├── master/                 the master part, as a part folder
 ├── parts/
 │   └── Keys/               one folder for each part, with the name of the part
-│       ├── part.json      the part, its chain and the order of its lanes
-│       ├── devices.json    the chain and its parameters
+│       ├── part.json       the part and the order of its lanes
+│       ├── devices.chain   the part graph: the fader, the devices, the sends and the wires into the part
 │       ├── 1-synth.state   the state of a plugin, as the plugin gives it
 │       ├── 2-clap-….ara    a file of an attachment, beside the state (the ARA archive)
 │       ├── automation/volume.json
@@ -93,11 +93,54 @@ song/
   a clip is a plain MIDI clip with the notes of that file. paw refuses a
   project whose linked clips have different notes. See
   [Linked clips](arrange-view.md#linked-clips).
-- A part whose devices have a shape, with splits and branches, has that
-  chain as `"graph"` in `part.json`. The chain names each device of
-  `devices.json` by its id. A part with no `graph` plays its devices one
-  after the other, in the order of `devices.json`. For now paw also plays
-  the devices of a chain one after the other, in the order of the chain.
+- `devices.chain` holds the part graph of the part as a text of the
+  chain language. The first line names the part. The line of the head
+  node gives its role (`strip`, `bus`, `master` or `vca`), its id, and
+  its fader, pan, mute, solo and automation mode. The devices follow,
+  indented, in the order that they play, each with its kind, its id, the
+  name of a plugin and its parameters. A send is a line such as
+  `send #s1 level=-9dB pre=on`, and the MIDI output is a line
+  `io midi-out #midi`. The wires come last.
+
+  ```chain
+  chain 2 "Bass"
+  strip #11 gain=-2dB
+    synth #74 cutoff=1800
+    compressor #84 ratio=8 key=@"Kit" state="2-compressor.state"
+  send #s1 level=-9dB
+  #11 -> #s1
+  @"Rhythm" -> #11.gain
+  ```
+
+- The file of a part keeps each wire that ends in the part: the output
+  of another part into it (`@"Drums" -> #16`), a send of another part
+  into it (`@"Lead#s1" -> #16`) and the VCA over it
+  (`@"Rhythm" -> #11.gain`). `@"Name"` names the head of the part with
+  that name. When two parts have one name, the name has the id after it,
+  as in `@"Kick#3"`. A part with no wire into another part plays into
+  its group, or into the master.
+- A device line keeps the fields of the device: `bypass=on`,
+  `offline=on`, the part of its side-chain as `key=@"Kit"` and
+  `key_pre=on`, a node of its own chain as `key=@7`, a further output
+  pair as `out2=@"Hats"`, the file of its state as `state="…"`, and a file
+  of an attachment as `file.<name>="…"`. A parameter with the name of
+  one of these fields is written `param.<name>`. Each number is the
+  value that the device keeps, without the unit of the parameter. A
+  value that has no plain form in the language, for example the meta
+  data of a device, is a JSON text in a field whose name ends in
+  `.json`.
+- A part whose devices have a shape, with splits and branches, has
+  that shape in `devices.chain`, with `|` before each branch. For now
+  paw plays the devices of a chain one after the other, in the order of
+  the chain.
+- paw refuses to open a project whose `devices.chain` has an error, and
+  the message gives the file and the line. A wire or a field that paw
+  does not know, and a name of a part that is not in the project, are
+  left out with a message.
+- A project that paw saved before `devices.chain` existed keeps its
+  mix in `part.json` and `devices.json`. paw opens it as it was, and the
+  next save writes `devices.chain` and moves `devices.json` to
+  `unused/`.
 - A split of a kind that an extension defined keeps its kind, its values
   and its branches when that extension is not loaded, and paw saves the
   split as it read it.
@@ -342,7 +385,8 @@ folder, with the same rules:
   rack as a copy and a message.
 - A chain file (a `devices.json`, with the `.state` files beside it)
   gives the devices of a part that refers to the file. `part.json`
-  names the file as `devices_file`, and a save writes no `devices.json`.
+  names the file as `devices_file`, and the devices of the part are not
+  in its `devices.chain`.
 - The first edit of the part, or of the chain, makes it the project's
   own, and paw says so once: "the part Lead is now this
   project's own copy (was ~/library/parts/Lead)". A part takes its

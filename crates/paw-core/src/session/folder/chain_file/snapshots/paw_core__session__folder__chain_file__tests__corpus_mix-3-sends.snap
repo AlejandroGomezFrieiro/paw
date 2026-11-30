@@ -1,0 +1,44 @@
+---
+source: crates/paw-core/src/session/folder/chain_file/tests.rs
+assertion_line: 154
+expression: chain_texts(&new)
+---
+=== master/devices.chain
+chain 2 "Master"
+master #0
+=== parts/Echo/devices.chain
+chain 2 "Echo"
+strip #62 gain=-6dB
+  delay #63 feedback=0.4000000059604645 mix=1 time=250
+@"Lead#s2" -> #62
+=== parts/Keyboards/devices.chain
+chain 2 "Keyboards"
+bus #58
+  eq #59
+@"Lead#s3" -> #58
+=== parts/Keys/devices.chain
+chain 2 "Keys"
+strip #48 gain=-9dB
+  synth #49 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+send #s1 level=-15dB pre=on
+#48 -> #s1
+=== parts/Lead/devices.chain
+chain 2 "Lead"
+strip #43 gain=-8dB
+  synth #44 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+send #s1 level=-9dB
+send #s2 level=-12dB pre=on
+send #s3 level=-18dB
+#43 -> #s1
+#43 -> #s2
+#43 -> #s3
+=== parts/Pad/devices.chain
+chain 2 "Pad"
+strip #53 gain=-12dB
+  synth #54 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+=== parts/Reverb/devices.chain
+chain 2 "Reverb"
+strip #60 gain=-4dB
+  reverb #61
+@"Lead#s1" -> #60
+@"Keys#s1" -> #60
