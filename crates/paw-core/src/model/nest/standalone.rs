@@ -17,7 +17,8 @@ use serde_json::{Map, Value};
 
 use super::time::song_tempos_from;
 use super::{Nest, NestId, NestMeter, NestTempo, placed_clip, placed_lane};
-use crate::model::{ClipContent, Id, MASTER_ID, Project, Part};
+use crate::model::graph::Routes;
+use crate::model::{ClipContent, Id, MASTER_ID, Project, Part, Send};
 
 /// Two beats closer than this are one.
 const EPS: f64 = 1e-9;
@@ -152,19 +153,22 @@ impl Project {
     pub(crate) fn nest_standalone(&self, id: NestId) -> Result<Standalone> {
         let nest = self.nest(id).with_context(|| format!("no subproject {id}"))?;
         let from_master = |to: Id| if to == nest.master { MASTER_ID } else { to };
+        let routes = Routes::of(self);
         let parts: Vec<Part> = self
             .nest_parts(id)
             .filter(|t| t.id != nest.master)
             .map(|t| {
-                let mut t = (**t).clone();
-                t.nest = None;
-                t.output = t.output.map(from_master).filter(|o| *o != MASTER_ID);
-                t.sends.iter_mut().for_each(|s| s.target = from_master(s.target));
-                t
+                let mut copy = (**t).clone();
+                copy.nest = None;
+                let mut sends = routes.sends(t);
+                sends.iter_mut().for_each(|s| s.target = from_master(s.target));
+                copy.hold_routes(self.output_with(&routes, t.id), &sends);
+                copy
             })
             .collect();
         let mut master = (**self.part(nest.master).context("its master part is gone")?).clone();
-        master.id = MASTER_ID;
+        master.hold_routes(None, &[]);
+        master.set_id(MASTER_ID);
         master.nest = None;
         let map = map_over(&self.played_map(nest), 0.0, nest.length);
         let mut project = self.made_of(&nest.name, master, parts, map);
@@ -172,8 +176,9 @@ impl Project {
         project.sections = nest.sections.clone();
         project.markings = nest.markings.clone();
         project.key = key_of(&mut project.meta).or_else(|| self.key.clone());
+        let changes = project.settle_routes();
         project.validate()?;
-        Ok(Standalone { project, changes: Vec::new() })
+        Ok(Standalone { project, changes })
     }
 
     /// The parts `parts` (of one place) from beat `from` to `to` of that
@@ -195,7 +200,9 @@ impl Project {
         let name_of = |id: Id| self.part(id).map_or_else(|| id.to_string(), |t| t.name.clone());
         let mut changes = Vec::new();
         let mut copies = Vec::new();
+        let routes = Routes::of(self);
         for id in parts {
+            let routed = (self.output_with(&routes, *id), routes.sends(self.part(*id).context("no part")?));
             let mut t = (**self.part(*id).context("no part")?).clone();
             t.nest = None;
             t.clips = t
@@ -207,7 +214,7 @@ impl Project {
             // A copy cut to the time is the project's own, not a part
             // folder outside that it refers to.
             t.origin = t.source.take().or(t.origin);
-            changes.extend(cut_routes(&mut t, &ids, master_of_place, &name_of));
+            changes.extend(cut_routes(&mut t, routed, &ids, master_of_place, &name_of));
             copies.push(t);
         }
         let mut master = Part::new(MASTER_ID);
@@ -226,6 +233,7 @@ impl Project {
         if place.is_some() {
             project.key = key_of(&mut project.meta).or_else(|| self.key.clone());
         }
+        changes.extend(project.settle_routes());
         project.validate()?;
         Ok(Standalone { project, changes })
     }
@@ -277,20 +285,27 @@ impl Project {
 /// go. A group that is not in `ids` is no longer its group. A route to
 /// `master`, the master of its place, goes to the project's master.
 /// Returns what changed, in words.
-fn cut_routes(t: &mut Part, ids: &HashSet<Id>, master: Id, name_of: &dyn Fn(Id) -> String) -> Vec<String> {
+fn cut_routes(
+    t: &mut Part,
+    (output, mut sends): (Option<Id>, Vec<Send>),
+    ids: &HashSet<Id>,
+    master: Id,
+    name_of: &dyn Fn(Id) -> String,
+) -> Vec<String> {
     let to_master = |id: Id| if id == master { MASTER_ID } else { id };
-    t.output = t.output.map(to_master).filter(|o| *o != MASTER_ID);
-    t.sends.iter_mut().for_each(|s| s.target = to_master(s.target));
+    let mut output = output.map(to_master).filter(|o| *o != MASTER_ID);
+    sends.iter_mut().for_each(|s| s.target = to_master(s.target));
     let outside = |id: Id| id != MASTER_ID && !ids.contains(&id);
     let mut changes = Vec::new();
-    if let Some(to) = t.output.filter(|o| outside(*o)) {
+    if let Some(to) = output.filter(|o| outside(*o)) {
         changes.push(format!("{} played into {}: it plays into the master", t.name, name_of(to)));
-        t.output = None;
+        output = None;
     }
-    for s in t.sends.iter().filter(|s| outside(s.target)) {
+    for s in sends.iter().filter(|s| outside(s.target)) {
         changes.push(format!("the send of {} to {} is left out", t.name, name_of(s.target)));
     }
-    t.sends.retain(|s| !outside(s.target));
+    sends.retain(|s| !outside(s.target));
+    t.hold_routes(output, &sends);
     let part_name = t.name.clone();
     for d in t.devices_in_place_mut() {
         let listens = d.sidechain.filter(|s| outside(*s));
@@ -361,10 +376,11 @@ mod tests {
         let mut bass = Part::new(1);
         bass.name = "Bass".into();
         bass.clips.push(Arc::new(riff));
-        bass.sends.push(Send { target: 2, level: -6.0, pre: false });
+        bass.hold_routes(None, &[Send { target: 2, level: -6.0, pre: false }]);
         let mut verb = Part::new(2);
         verb.name = "Verb".into();
         let mut p = Project { parts: vec![Arc::new(bass), Arc::new(verb)], ..Project::default() };
+        p.settle_routes();
         p.markings.marks = vec![Mark { seconds: Some(2.5), ..Mark::new(1, 5.0) }, Mark::new(2, 9.0)];
         p.markings.key_changes = vec![KeyChange { beat: 6.0, key: "D minor".into() }];
 
@@ -372,13 +388,13 @@ mod tests {
 
         assert_eq!(names(&made.project), ["Bass"]);
         let bass = &made.project.parts[0];
-        assert!(bass.sends.is_empty(), "the send to Verb is cut");
+        assert!(made.project.sends(bass.id()).is_empty(), "the send to Verb is cut");
         assert_eq!(made.changes, ["the send of Bass to Verb is left out"]);
         let clip = &bass.clips[0];
         assert_eq!((clip.start, clip.length), (0.0, 4.0), "the clip from the view's start");
         let ClipContent::Midi { notes, .. } = &clip.content else { panic!("a MIDI clip") };
         assert_eq!(notes.iter().map(|n| n.start).collect::<Vec<_>>(), [1.0], "the note at beat 5, now at 1");
-        assert_eq!(p.parts[0].sends.len(), 1, "the song keeps its send");
+        assert_eq!(p.sends(1).len(), 1, "the song keeps its send");
         let marks = &made.project.markings.marks;
         assert_eq!(marks.iter().map(|m| (m.id, m.beat, m.seconds)).collect::<Vec<_>>(), [(1, 1.0, Some(0.5))], "the mark in the time, 2 seconds earlier");
         assert_eq!(made.project.markings.key_changes, [KeyChange { beat: 2.0, key: "D minor".into() }]);

@@ -104,10 +104,10 @@ fn group_of(t: &Part) -> Option<Id> {
 
 /// Whether part `f` plays into part `id`: its output, a send, a device's
 /// output pair, or as a member of the group `id`.
-fn feeds(f: &Part, id: Id) -> bool {
-    f.output == Some(id)
+fn feeds(f: &Part, (output, sends): &(Option<Id>, Vec<Send>), id: Id) -> bool {
+    *output == Some(id)
         || group_of(f) == Some(id)
-        || f.sends.iter().any(|s| s.target == id)
+        || sends.iter().any(|s| s.target == id)
         || f.devices().iter().any(|d| d.outputs.values().any(|o| *o == id))
 }
 
@@ -117,6 +117,7 @@ fn feeds(f: &Part, id: Id) -> bool {
 /// members outside the time, a bus that the rest of the song sends to)
 /// stays, so that no route of the song changes.
 fn whole_parts(p: &Project, selected: &[Arc<Part>], from: f64, to: f64) -> HashSet<Id> {
+    let routes = p.routes_of_parts();
     let mut whole: HashSet<Id> = selected.iter().filter(|t| inside(t, from, to)).map(|t| t.id()).collect();
     // Remove each part that a part outside the set plays into, until
     // none is left: a removal can make another part lose its place.
@@ -124,7 +125,7 @@ fn whole_parts(p: &Project, selected: &[Arc<Part>], from: f64, to: f64) -> HashS
         let fed: Vec<Id> = whole
             .iter()
             .copied()
-            .filter(|&id| p.all_parts().any(|f| f.id() != id && !whole.contains(&f.id()) && feeds(f, id)))
+            .filter(|&id| p.all_parts().any(|f| f.id() != id && !whole.contains(&f.id()) && feeds(f, &routes[&f.id()], id)))
             .collect();
         if fed.is_empty() {
             return whole;
@@ -331,6 +332,8 @@ impl Session {
         }
         let fresh_id = self.doc.new_id();
         let p = &self.doc.project;
+        let routes = p.routes_of_parts();
+        let output_of = |id: Id| routes.get(&id).and_then(|r| r.0);
         let moved: HashSet<Id> = order.iter().filter(|t| whole.contains(&t.id())).map(|t| t.id()).collect();
         // A side-chain or an output pair across the new boundary is refused.
         for t in p.all_parts() {
@@ -366,6 +369,7 @@ impl Session {
         // The return row, and the buses that no longer get the time.
         let mut changes = Vec::new();
         let mut buses = Vec::new();
+        let (mut row_output, mut row_sends) = head.and_then(|h| routes.get(&h)).cloned().unwrap_or_default();
         let mut row = match head.and_then(|h| p.part(h)) {
             Some(g) => {
                 let mut row = (**g).clone();
@@ -381,19 +385,19 @@ impl Session {
                 // master, and the buses that the time no longer goes through.
                 let outs: BTreeSet<Option<Id>> = order
                     .iter()
-                    .filter(|t| t.output.is_none_or(|o| !taken.contains(&o)))
-                    .map(|t| t.output)
+                    .filter(|t| output_of(t.id()).is_none_or(|o| !taken.contains(&o)))
+                    .map(|t| output_of(t.id()))
                     .collect();
                 if outs.len() == 1 {
-                    row.output = outs.into_iter().next().flatten();
-                    if let Some(g) = row.output.and_then(|o| p.part(o)).filter(|g| is_group(g)) {
+                    row_output = outs.into_iter().next().flatten();
+                    if let Some(g) = row_output.and_then(|o| p.part(o)).filter(|g| is_group(g)) {
                         row.parent = Some(g.id());
                     }
                 } else {
                     buses.extend(outs.into_iter().flatten());
                     let of_part: Map<String, Value> = order
                         .iter()
-                        .filter_map(|t| t.output.filter(|o| buses.contains(o)).map(|o| (ids[&t.id()].to_string(), json!(o))))
+                        .filter_map(|t| output_of(t.id()).filter(|o| buses.contains(o)).map(|o| (ids[&t.id()].to_string(), json!(o))))
                         .collect();
                     row.meta.insert("nest_buses".into(), Value::Object(of_part));
                 }
@@ -405,10 +409,12 @@ impl Session {
         let mut made = vec![Arc::new(master)];
         let mut stay: Vec<(Id, Clips)> = Vec::new();
         let mut vcas: Vec<Id> = row.vcas().collect();
+        let mut inner_routes: Vec<(Id, Option<Id>, Vec<Send>)> = Vec::new();
         let order_ids: Vec<Id> = order.iter().map(|t| t.id()).collect();
         for song_id in order_ids {
             let t = self.doc.project.part(song_id).context("no part")?.clone();
             let mut inner = (*t).clone();
+            inner.clear_routes();
             inner.set_id(ids[&song_id]);
             inner.nest = Some(nest.id);
             if whole.contains(&song_id) {
@@ -473,16 +479,16 @@ impl Session {
             let p = &self.doc.project;
             let name_of = |id: Id| p.part(id).map_or_else(|| id.to_string(), |t| t.name.clone());
             // Where it plays: inside, or into the master.
-            inner.output = t.output.and_then(|o| ids.get(&o).copied());
+            let inner_output = output_of(song_id).and_then(|o| ids.get(&o).copied());
             // Its sends to parts that stay out become the return row's.
             let mut sends = Vec::new();
-            for s in &t.sends {
+            for s in routes.get(&song_id).map_or(&[][..], |r| r.1.as_slice()) {
                 match ids.get(&s.target) {
                     Some(&target) => sends.push(Send { target, ..s.clone() }),
                     None if s.target == row_id => {}
                     None => {
-                        if !row.sends.iter().any(|r| r.target == s.target) {
-                            row.sends.push(s.clone());
+                        if !row_sends.iter().any(|r| r.target == s.target) {
+                            row_sends.push(s.clone());
                         }
                         changes.push(format!(
                             "the send {} → {} ({:+} dB) is now {}'s",
@@ -494,7 +500,7 @@ impl Session {
                     }
                 }
             }
-            inner.sends = sends;
+            inner_routes.push((inner.id(), inner_output, sends));
             for d in inner.devices_in_place_mut() {
                 if d.sidechain.is_some() || !d.outputs.is_empty() {
                     let d = Arc::make_mut(d);
@@ -557,6 +563,12 @@ impl Session {
         list.extend(made);
         p.parts = list;
         p.nests.insert(id, Arc::new(nest));
+        for (part, output, sends) in inner_routes {
+            p.set_output(part, output);
+            p.set_sends(part, &sends);
+        }
+        p.set_output(row_id, row_output);
+        p.set_sends(row_id, &row_sends);
         self.doc.fit_candidate(&mut p);
         p.validate()?;
         self.doc.edit(|project| {

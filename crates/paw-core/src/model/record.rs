@@ -1,6 +1,12 @@
 //! A part as the files keep it today: the fields of the mix are fields of
 //! the part. [`Part`] keeps them in its part graph, and converts from and
 //! to this record when serde reads or writes it.
+//!
+//! The output and the sends of a part are wires in the part graphs of
+//! their targets. A part read from its record holds them in its own part
+//! graph until `Project::settle_routes` moves them, and a part writes to
+//! its record the ones that it holds: the writers of a project make each
+//! part hold its own first (`Part::hold_routes`).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -152,6 +158,10 @@ impl From<PartRecord> for Part {
         } = record;
         let mut meta = meta;
         let marks = Marks::take(&mut meta);
+        let parent = parent.or_else(|| meta.get("group").and_then(serde_json::Value::as_u64));
+        if meta.get("group").is_some_and(serde_json::Value::is_u64) {
+            meta.remove("group");
+        }
         let strip = Strip { gain_db: volume, pan, solo, inserts: Inserts { devices, chain }, attr_map, automation };
         let body = match marks.role {
             MarkedRole::Vca => Body::Vca(Vca { gain_db: volume, solo }),
@@ -161,12 +171,10 @@ impl From<PartRecord> for Part {
         let head = NodeId::new(id);
         let mut graph = PartGraph::with_head(Node { id: head, name: String::new(), mute, body });
         graph.wires = marks.vcas.into_iter().map(|vca| vca_wire(NodeId::new(vca), head)).collect();
-        Part {
+        let mut part = Part {
             id,
             name,
             armed,
-            output,
-            sends,
             graph: Arc::new(graph),
             clips,
             clip_lanes,
@@ -176,7 +184,6 @@ impl From<PartRecord> for Part {
             input,
             monitor,
             midi_input,
-            midi_output,
             height,
             cues,
             source,
@@ -186,7 +193,10 @@ impl From<PartRecord> for Part {
             nest,
             kind,
             parent,
-        }
+        };
+        part.hold_routes(output, &sends);
+        part.set_midi_output(midi_output);
+        part
     }
 }
 
@@ -196,12 +206,12 @@ impl From<Part> for PartRecord {
         let (automation, attr_map) = (part.automation(), part.attr_map().cloned());
         let Inserts { devices, chain } = part.inserts().cloned().unwrap_or_default();
         let marks = Marks::of(&part);
+        let midi_output = part.midi_output().cloned();
+        let (output, sends) = part.held_routes();
         let Part {
             id,
             name,
             armed,
-            output,
-            sends,
             graph: _,
             mut meta,
             clips,
@@ -211,7 +221,6 @@ impl From<Part> for PartRecord {
             input,
             monitor,
             midi_input,
-            midi_output,
             height,
             cues,
             source,

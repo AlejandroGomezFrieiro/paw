@@ -24,12 +24,15 @@ impl Session {
     /// and the undo history stay. For a tool that changes the whole project
     /// at once, such as a merge (extensions/projdiff).
     pub(crate) fn project_replace(&mut self, project: Value) -> Result<()> {
-        let project: Project = serde_json::from_value(project).context("not a project")?;
+        let mut project: Project = serde_json::from_value(project).context("not a project")?;
+        let problems = project.take_route_problems();
         let project = self.in_place(project).context("the project cannot be opened")?;
         self.doc.edit(|p| {
             *p = project;
             Ok(())
-        })
+        })?;
+        self.doc.warnings.extend(problems);
+        Ok(())
     }
 
 
@@ -206,7 +209,8 @@ impl Session {
             bail!("{} was saved by a newer version", path.display());
         }
         folder::old_meta::convert(&mut file.project);
-        let doubled = file.project.take_double_letters();
+        let mut doubled = file.project.take_route_problems();
+        doubled.extend(file.project.take_double_letters());
         file.project
             .validate()
             .with_context(|| format!("{} cannot be loaded", path.display()))?;
@@ -265,7 +269,8 @@ impl Session {
             bail!("{} was saved by a newer version", path.display());
         }
         folder::old_meta::convert(&mut file.project);
-        let doubled = file.project.take_double_letters();
+        let mut doubled = file.project.take_route_problems();
+        doubled.extend(file.project.take_double_letters());
         file.project
             .validate()
             .with_context(|| format!("{} cannot be recovered", path.display()))?;

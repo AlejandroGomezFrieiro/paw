@@ -30,7 +30,7 @@ use anyhow::{Result, bail};
 use serde_json::{Map, Value};
 
 use crate::model::nest::Timing;
-use crate::model::graph::Role;
+use crate::model::graph::{Role, Routes};
 use crate::model::{Clip, ClipContent, Id, MASTER_ID, NestId, NestPlay, Project, Target, Timebase, Part};
 
 /// What the engine plays of a part.
@@ -130,10 +130,11 @@ pub(crate) fn block_sound(clip: &Clip) -> Option<Clip> {
 
 /// The parts whose outputs lead, one after another, into `id`.
 fn feeders(project: &Project, id: Id) -> HashSet<Id> {
-    let output: HashMap<Id, Option<Id>> = project.parts.iter().map(|t| (t.id(), t.output)).collect();
+    let routes = Routes::of(project);
+    let output: HashMap<Id, Option<Id>> = project.parts.iter().map(|t| (t.id(), project.output_with(&routes, t.id()))).collect();
     let mut out = HashSet::new();
     for t in &project.parts {
-        let mut at = t.output;
+        let mut at = output.get(&t.id()).copied().flatten();
         // Routing has no loops (the model refuses them); the bound is a guard.
         for _ in 0..64 {
             match at {
@@ -238,10 +239,10 @@ pub(crate) fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader) -> Re
         }
     }
     for id in outer {
-        let part = project.part_mut(id).expect("checked above");
         // Not through its groups, and not into the returns of its sends.
-        part.output = None;
-        part.sends.clear();
+        project.set_output(id, None);
+        project.set_sends(id, &[]);
+        let part = project.part_mut(id).expect("checked above");
         if fader == Fader::Out {
             part.set_volume(0.0);
             part.set_pan(0.0);
@@ -390,17 +391,17 @@ pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Re
         t.set_mute(t.is_muted() || mute);
     }
     for id in passing {
+        project.set_output(id, None);
+        project.set_sends(id, &[]);
         let Some(part) = project.part_mut(id) else {
             continue;
         };
         // Before the row: its devices, fader, lanes and sends stay live.
         part.retain_devices(|_| false);
         part.lanes.clear();
-        part.sends.clear();
         part.set_volume(0.0);
         part.set_pan(0.0);
         part.set_mute(false);
-        part.output = None;
         part.leave_vcas();
         part.meta.remove("frozen");
         for c in part.clips.iter_mut() {
@@ -434,14 +435,15 @@ mod tests {
             .insert("frozen".into(), json!({ "file": "/m/strings.wav" }));
         strings.set_volume(-6.0);
         let mut violins = Part::new(2);
-        violins.output = Some(1);
+        violins.hold_routes(Some(1), &[]);
         let mut cellos = Part::new(3);
-        cellos.output = Some(1);
+        cellos.hold_routes(Some(1), &[]);
         let drums = Part::new(4);
         p.parts = [strings, violins, cellos, drums]
             .into_iter()
             .map(Arc::new)
             .collect();
+        p.settle_routes();
         p
     }
 
@@ -467,7 +469,7 @@ mod tests {
         let mut p = song();
         alone(&mut p, 1).unwrap();
         let t = p.part(1).unwrap();
-        assert_eq!((t.volume(), t.is_muted(), t.output), (0.0, false, None));
+        assert_eq!((t.volume(), t.is_muted(), p.output(1)), (0.0, false, None));
         assert!(frozen_file(t).is_none(), "the part itself plays live");
         assert!(
             !p.part(2).unwrap().is_muted() && !p.part(3).unwrap().is_muted(),
@@ -484,12 +486,12 @@ mod tests {
         parts_alone(&mut p, &[2, 1], Fader::In).unwrap();
         let violins = p.part(2).unwrap();
         assert_eq!(
-            (violins.output, violins.volume()),
+            (p.output(2), violins.volume()),
             (Some(1), -3.0),
             "the violins still go into the strings, with their fader"
         );
         let strings = p.part(1).unwrap();
-        assert_eq!((strings.output, strings.volume()), (None, -6.0), "after the fader");
+        assert_eq!((p.output(1), strings.volume()), (None, -6.0), "after the fader");
     }
 
     fn clip(id: Id, content: Value) -> Arc<Clip> {
@@ -504,7 +506,7 @@ mod tests {
         let midi = json!({ "kind": "midi", "notes": [] });
         let mut row = Part::new(1);
         row.set_volume(-6.0);
-        row.output = Some(4);
+        row.hold_routes(Some(4), &[]);
         for c in [clip(100, block.clone()), clip(101, block.clone()), clip(102, midi.clone())] {
             let mut c = (*c).clone();
             c.meta.insert("frozen".into(), json!({ "file": "/m/block.wav" }));
@@ -518,6 +520,7 @@ mod tests {
         keys.clips.push(clip(105, json!({ "kind": "nest", "nest": 20, "play": "master" })));
         let mut p = Project::default();
         p.parts = [row, drums, keys].into_iter().map(Arc::new).collect();
+        p.settle_routes();
         p
     }
 
@@ -529,7 +532,7 @@ mod tests {
         let ids: Vec<Id> = row.clips.iter().map(|c| c.id).collect();
         assert_eq!(ids, vec![100], "the row keeps the block alone");
         assert!(block_file(row.clips.iter().next().unwrap()).is_none(), "the block plays live");
-        assert_eq!((row.volume(), row.output), (0.0, None), "before the row's fader");
+        assert_eq!((row.volume(), p.output(1)), (0.0, None), "before the row's fader");
         let drums = p.part(4).unwrap();
         let ids: Vec<Id> = drums.clips.iter().map(|c| c.id).collect();
         assert_eq!((drums.is_muted(), ids), (true, vec![103]), "the rest is silent, its blocks gone");
@@ -550,7 +553,7 @@ mod tests {
         let ids: Vec<Id> = row.clips.iter().map(|c| c.id).collect();
         assert_eq!(ids, vec![101], "the song's row keeps the block of the path alone");
         assert!(block_file(row.clips.iter().next().unwrap()).is_none(), "which plays live");
-        assert_eq!((row.volume(), row.output), (0.0, None), "and passes the sound on");
+        assert_eq!((row.volume(), p.output(1)), (0.0, None), "and passes the sound on");
         let drums = p.part(4).unwrap();
         let ids: Vec<Id> = drums.clips.iter().map(|c| c.id).collect();
         assert_eq!((drums.is_muted(), ids), (true, vec![103]), "the rest of the song is silent, its blocks gone");

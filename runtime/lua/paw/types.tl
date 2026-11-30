@@ -1072,12 +1072,16 @@ local record types
   record GraphNode
     gain: number
     id: integer
+    --- The level of a send node in dB.
+    level: number
     mute: boolean
     --- The name of the node: the name of its part for the head.
     name: string
     pan: number
     --- The part that owns the node.
     part: integer
+    --- Whether a send node takes the sound before the fader.
+    pre: boolean
     --- `strip`, `bus`, `master` or `vca` for a head.
     role: Role
     solo: boolean
@@ -1222,9 +1226,13 @@ local record types
   record NodeChanges
     --- The fader in dB, from -120 to 24.
     gain: number
+    --- The level of a send node in dB, from -120 to 24.
+    level: number
     mute: boolean
     --- From -1 (left) to 1 (right).
     pan: number
+    --- Whether a send node takes the sound before the fader.
+    pre: boolean
     --- The role of a head: `strip`, `bus` or `vca`. A strip and a bus keep
     --- their devices; a part with devices does not become a VCA.
     role: Role

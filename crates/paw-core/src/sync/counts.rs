@@ -25,9 +25,9 @@ fn song() -> Project {
         parts.push(Part::new(bus).with_role(Role::Bus));
         for m in 0..8u64 {
             let mut strip = Part::new(bus * 10 + m);
-            (strip.parent, strip.output) = (Some(bus), Some(bus));
+            strip.parent = Some(bus);
             match m {
-                0 => strip.sends.push(Send { target: 3000 + g % 10, level: -9.0, pre: false }),
+                0 => strip.hold_routes(None, &[Send { target: 3000 + g % 10, level: -9.0, pre: false }]),
                 1 => strip = strip.with_vcas(&[4000 + g % 10]),
                 2 => strip.clips.push(Arc::new(serde_json::from_value(json!({
                     "id": 50_000 + g, "name": "", "start": 0.0, "length": 4.0, "muted": false,
@@ -42,6 +42,7 @@ fn song() -> Project {
     parts.extend((0..10).map(|r| Part::new(3000 + r)));
     parts.extend((0..10).map(|v| Part::new(4000 + v).with_role(Role::Vca)));
     project.parts.extend(parts.into_iter().map(Arc::new));
+    project.settle_routes();
     project
 }
 
@@ -175,9 +176,9 @@ fn a_solo_sends_the_mix_of_each_slot_whose_audibility_changed() {
 #[test]
 fn a_new_output_and_a_new_send_send_one_schedule() {
     let mut rig = Rig::new();
-    let w = rig.edit(|p| part(p, 10_004).output = Some(1001));
+    let w = rig.edit(|p| p.set_output(10_004, Some(1001)));
     assert_eq!((w.stats.order, w.mix, w.others), (true, 0, BTreeMap::from([("schedule", 1)])));
-    let w = rig.edit(|p| part(p, 10_005).sends.push(Send { target: 3001, level: -6.0, pre: false }));
+    let w = rig.edit(|p| p.set_sends(10_005, &[Send { target: 3001, level: -6.0, pre: false }]));
     assert_eq!((w.stats.parts, w.stats.order, w.mix, w.others), (2, true, 0, BTreeMap::from([("schedule", 1)])), "the strip and the return");
 }
 
@@ -185,9 +186,8 @@ fn a_new_output_and_a_new_send_send_one_schedule() {
 fn an_output_that_moves_from_one_bus_to_another_reads_three_parts() {
     let mut rig = Rig::new();
     let into = |to: u64| move |p: &mut Project| {
-        let strip = part(p, 10_004);
-        strip.output = Some(to);
-        strip.parent = Some(to);
+        part(p, 10_004).parent = Some(to);
+        p.set_output(10_004, Some(to));
     };
     let w = rig.edit(into(10_003));
     assert_eq!(w.stats.parts, 2, "the strip, and the strip that it makes a bus");

@@ -70,7 +70,14 @@ fn a_copy_with_a_new_id_has_a_head_of_its_own() {
 fn project(parts: Vec<Part>) -> Project {
     let mut project = Project::default();
     project.parts.extend(parts.into_iter().map(Arc::new));
+    assert_eq!(project.settle_routes(), Vec::<String>::new(), "each route has its target");
     project
+}
+
+/// `part` with the output and the sends of a file.
+fn routed(mut part: Part, output: Option<Id>, sends: &[Send]) -> Part {
+    part.hold_routes(output, sends);
+    part
 }
 
 fn device(id: Id) -> DeviceInst {
@@ -127,9 +134,9 @@ fn the_devices_chain_automation_mode_and_attribute_map_go_to_the_inserts_of_the_
 #[test]
 fn an_output_to_the_default_is_no_wire_and_another_output_is_a_wire_in_its_target() {
     let drums = part(1, "Drums").with_role(Role::Bus);
-    let kick = Part { parent: Some(1), output: Some(1), ..part(2, "Kick") };
-    let snare = Part { parent: Some(1), output: None, ..part(3, "Snare") };
-    let bass = Part { output: Some(1), ..part(4, "Bass") };
+    let kick = routed(Part { parent: Some(1), ..part(2, "Kick") }, Some(1), &[]);
+    let snare = routed(Part { parent: Some(1), ..part(3, "Snare") }, None, &[]);
+    let bass = routed(part(4, "Bass"), Some(1), &[]);
     let p = project(vec![drums, kick, snare, bass]);
     let to_drums = graph_of(&p, 1).wires;
     assert_eq!(
@@ -147,7 +154,7 @@ fn an_output_to_the_default_is_no_wire_and_another_output_is_a_wire_in_its_targe
 
 #[test]
 fn a_send_is_a_send_node_that_the_head_feeds_and_a_wire_in_its_target() {
-    let bass = Part { sends: vec![Send { target: 2, level: -9.0, pre: true }], ..part(1, "Bass") };
+    let bass = routed(part(1, "Bass"), None, &[Send { target: 2, level: -9.0, pre: true }]);
     let p = project(vec![bass, part(2, "Reverb")]);
     let bass = graph_of(&p, 1);
     let (&send, node) = bass.nodes.iter().find(|(_, n)| matches!(n.body, Body::Send(_))).unwrap();
@@ -181,7 +188,9 @@ fn a_side_chain_is_a_wire_into_the_key_of_the_device_and_a_further_output_a_wire
 #[test]
 fn a_midi_output_is_an_io_node_that_the_head_feeds() {
     let out = MidiOutput { port: "Synth".into(), channel: Some(2), form: Default::default(), members: None };
-    let p = project(vec![Part { midi_output: Some(out.clone()), ..part(1, "Lead") }]);
+    let mut lead = part(1, "Lead");
+    lead.set_midi_output(Some(out.clone()));
+    let p = project(vec![lead]);
     let lead = graph_of(&p, 1);
     let (&io, node) = lead.nodes.iter().find(|(_, n)| matches!(n.body, Body::Io(_))).unwrap();
     assert_eq!(node.body, Body::Io(Io { kind: IoKind::MidiOut(out) }));
@@ -209,7 +218,7 @@ fn the_head_is_the_master_for_a_root_a_vca_for_a_vca_and_a_bus_for_a_group_or_a_
         part(3, "Keys"),
         Part { parent: Some(3), ..part(4, "Piano") },
         part(5, "Reverb"),
-        Part { sends: vec![Send { target: 5, level: 0.0, pre: false }], ..part(6, "Vocal") },
+        routed(part(6, "Vocal"), None, &[Send { target: 5, level: 0.0, pre: false }]),
     ]);
     let roles: Vec<&str> = [0, 1, 2, 3, 5, 6]
         .iter()

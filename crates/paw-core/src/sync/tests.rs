@@ -976,7 +976,7 @@ fn the_return_row_mixes_the_subproject() {
     sent.parts.push(Arc::new(verb));
     assert!(played_from(&sent, 31.5) == full, "a song reverb with no send changes nothing");
     let send = crate::model::Send { target: 3, level: 0.0, pre: false };
-    Arc::make_mut(sent.parts.iter_mut().find(|t| t.id() == 1).unwrap()).sends.push(send);
+    sent.set_sends(1, &[send]);
     let wet = played_from(&sent, 31.5);
     assert!(wet != full, "the send reaches the song's reverb");
 }

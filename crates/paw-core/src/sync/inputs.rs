@@ -112,7 +112,7 @@ fn reconcile(sent: &mut Sent, part: &Part, slot: PartSlot, follows: Option<Id>, 
         sent.midi_in = midi;
         send(Msg::SetMidiInput { part: slot, port: midi.port, channel: midi.channel });
     }
-    let out = part.midi_output.as_ref().map_or(MidiOutSent::default(), |m| MidiOutSent {
+    let out = part.midi_output().map_or(MidiOutSent::default(), |m| MidiOutSent {
         port: paw_engine::midi::port_key(&m.port),
         channel: m.channel.unwrap_or(0),
         form: m.engine_form(),

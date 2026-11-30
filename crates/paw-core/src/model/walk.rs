@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::ids::NodeId;
+use super::graph::{moved_node, owner_of};
 
 use super::linked::Defs;
 use super::{Chain, ClipContent, Id, NestPlay, Part, Project, RackDef, Target};
@@ -93,20 +93,14 @@ macro_rules! walk_device {
 /// The walk of [`Part::ids_mut`] and [`Part::ids`], written once: `$r`
 /// borrows a field, `$arc` opens an `Arc`, `$iter`, `$opt`, `$values` and
 /// `$raw` are the methods of the mode, and `$meta` and `$chain` walk the
-/// VCAs of the part's data and its chain.
+/// wires of the part graph and its chain.
 macro_rules! walk_part {
     ($t:expr, $f:expr, $r:ident, $arc:ident, $iter:ident, $opt:ident, $values:ident, $raw:ident, $meta:path, $chain:path, $devices:ident, $chainf:ident) => {{
         let t = $t;
         let f = $f;
         f(own(IdKind::Part), $r!(t.id));
-        if let Some(o) = t.output.$opt() {
-            f(to(IdKind::Part), o);
-        }
         if let Some(n) = t.nest.$opt() {
             f(to(IdKind::Nest), $r!(n.0));
-        }
-        for s in t.sends.$iter() {
-            f(to(IdKind::Part), $r!(s.target));
         }
         if let Some(p) = t.parent.$opt() {
             f(to(IdKind::Part), p);
@@ -149,17 +143,20 @@ macro_rules! walk_part {
     }};
 }
 
-fn vcas_mut(part: &mut Part, f: &mut impl FnMut(IdField, &mut Id)) {
-    for vca in part.vca_ends_mut() {
-        let mut id = vca.get();
+/// The ends of the wires of the part graph at the heads, sends and
+/// outputs of other parts, each as the part that owns it.
+fn wires_mut(part: &mut Part, f: &mut impl FnMut(IdField, &mut Id)) {
+    for node in part.outside_ends_mut() {
+        let was = owner_of(*node);
+        let mut id = was;
         f(to(IdKind::Part), &mut id);
-        *vca = NodeId::new(id);
+        *node = moved_node(*node, was, id);
     }
 }
 
-fn vcas_ref(part: &Part, f: &mut impl FnMut(IdField, &Id)) {
-    for vca in part.vcas() {
-        f(to(IdKind::Part), &vca);
+fn wires_ref(part: &Part, f: &mut impl FnMut(IdField, &Id)) {
+    for node in part.outside_ends() {
+        f(to(IdKind::Part), &owner_of(node));
     }
 }
 
@@ -234,7 +231,7 @@ impl Part {
     /// own.
     pub(crate) fn ids_mut(&mut self, f: &mut impl FnMut(IdField, &mut Id)) {
         let was = self.id;
-        walk_part!(&mut *self, f, by_mut, arc_mut, iter_mut, as_mut, values_mut, raw_mut, vcas_mut, chain_mut, devices_in_place_mut, chain_in_place_mut);
+        walk_part!(&mut *self, f, by_mut, arc_mut, iter_mut, as_mut, values_mut, raw_mut, wires_mut, chain_mut, devices_in_place_mut, chain_in_place_mut);
         self.follow_id(was);
     }
 
@@ -242,7 +239,7 @@ impl Part {
     /// to read.
     pub(crate) fn ids(&self, f: &mut impl FnMut(IdField, Id)) {
         let f = &mut |field, id: &Id| f(field, *id);
-        walk_part!(self, f, by_ref, arc_ref, iter, as_ref, values, raw, vcas_ref, chain_ref, devices, chain);
+        walk_part!(self, f, by_ref, arc_ref, iter, as_ref, values, raw, wires_ref, chain_ref, devices, chain);
     }
 
     /// Give each own id of a kind that `renew` takes a new id from
@@ -359,9 +356,11 @@ pub(crate) mod tests {
     /// cue on takes, and a nest clip.
     pub(crate) fn part_with_every_id() -> Part {
         let mut part = Part::new(100);
-        (part.output, part.parent, part.nest) = (Some(101), Some(102), Some(NestId(103)));
-        part.sends.push(Send { target: 104, level: 0.0, pre: false });
-        part.sends.push(Send { target: 106, level: 0.0, pre: false });
+        (part.parent, part.nest) = (Some(102), Some(NestId(103)));
+        part.hold_routes(
+            Some(101),
+            &[Send { target: 104, level: 0.0, pre: false }, Send { target: 106, level: 0.0, pre: false }],
+        );
         let mut part = part.with_vcas(&[105, 107]);
         part.devices_mut().unwrap().push(device(110, 111, json!({ "1": 112, "2": 108 })));
         part.devices_mut().unwrap().push(device(115, 111, json!({})));

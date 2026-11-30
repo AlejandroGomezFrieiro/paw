@@ -1427,6 +1427,14 @@
         "minimum": 0,
         "type": "integer"
       },
+      "level": {
+        "description": "The level of a send node in dB.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
       "mute": {
         "type": "boolean"
       },
@@ -1446,6 +1454,13 @@
         "format": "uint64",
         "minimum": 0,
         "type": "integer"
+      },
+      "pre": {
+        "description": "Whether a send node takes the sound before the fader.",
+        "type": [
+          "boolean",
+          "null"
+        ]
       },
       "role": {
         "anyOf": [
@@ -1951,6 +1966,15 @@
           "null"
         ]
       },
+      "level": {
+        "default": null,
+        "description": "The level of a send node in dB, from -120 to 24.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
       "mute": {
         "default": null,
         "type": [
@@ -1964,6 +1988,14 @@
         "format": "double",
         "type": [
           "number",
+          "null"
+        ]
+      },
+      "pre": {
+        "default": null,
+        "description": "Whether a send node takes the sound before the fader.",
+        "type": [
+          "boolean",
           "null"
         ]
       },

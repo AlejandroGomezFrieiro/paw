@@ -70,7 +70,35 @@ pub(crate) type Id = u64;
 /// The master part's id in every project.
 pub(crate) const MASTER_ID: Id = 0;
 
+/// A project as JSON keeps each part with its output and sends, as the
+/// files of today do ([`Project::with_routes_held`]).
+impl Serialize for Project {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Project::serialize(&self.with_routes_held(), serializer)
+    }
+}
+
+/// A project read from JSON moves the outputs and the sends of each part
+/// into the graphs of their targets ([`Project::settle_routes`]), and keeps
+/// what it left out for [`Project::take_route_problems`].
+impl<'de> Deserialize<'de> for Project {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut project = Project::deserialize(deserializer)?;
+        project.route_problems = project.settle_routes();
+        Ok(project)
+    }
+}
+
+impl Project {
+    /// What the read of the project left out of the outputs and the sends of
+    /// its parts, each as a sentence.
+    pub(crate) fn take_route_problems(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.route_problems)
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct Project {
     pub name: String,
     /// Beats (quarter notes) per minute at the start of the song.
@@ -121,6 +149,9 @@ pub struct Project {
     /// Where clips were last found: see [`Project::find_clip`].
     #[serde(skip)]
     places: Places,
+    /// What [`Project::settle_routes`] left out when the project was read.
+    #[serde(skip)]
+    route_problems: Vec<String>,
 }
 
 /// Where each clip was last seen, by id: its part and its place there.
@@ -159,6 +190,7 @@ impl Default for Project {
             sections: sections::Sections::default(),
             racks: linked::Defs::default(),
             places: Places::default(),
+            route_problems: Vec::new(),
         }
     }
 }
@@ -169,12 +201,10 @@ pub struct Part {
     id: Id,
     pub name: String,
     pub armed: bool,
-    /// The part this one feeds, or `None` for the master part.
-    pub output: Option<Id>,
-    pub(crate) sends: Vec<Send>,
-    /// The nodes of the mix that the part owns: its head strip with the
-    /// fader, pan, mute, solo, devices, chain, automation mode and
-    /// attribute map (`model/graph.rs`).
+    /// The nodes of the mix that the part owns and the wires that end in
+    /// it: its head with the fader, pan, mute, solo, devices, chain,
+    /// automation mode and attribute map, its sends, its MIDI output, and
+    /// the outputs and sends of other parts into it (`model/graph.rs`).
     pub(crate) graph: Arc<graph::PartGraph>,
     /// The clips of every take of every lane in `clip_lanes`; each names
     /// its take (`Clip::take`).
@@ -194,10 +224,6 @@ pub struct Part {
     /// Which MIDI input the part plays and records when it is armed and
     /// has no audio input; `None` for every port and channel.
     pub(crate) midi_input: Option<MidiInput>,
-    /// The MIDI output port the part sends what it plays to (its clips'
-    /// notes and controllers, and MIDI input passing through), and on which
-    /// channel; `None` for none.
-    pub(crate) midi_output: Option<MidiOutput>,
     /// How tall the part is drawn, as a share of the height all parts
     /// have at the frontend's zoom; `None` for that height.
     pub height: Option<f64>,
@@ -359,8 +385,6 @@ impl Part {
             id,
             name: String::new(),
             armed: false,
-            output: None,
-            sends: Vec::new(),
             graph: Arc::new(graph::PartGraph::strip_head(ids::NodeId::new(id))),
             clips: Clips::new(),
             clip_lanes: Vec::new(),
@@ -370,7 +394,6 @@ impl Part {
             input: None,
             monitor: false,
             midi_input: None,
-            midi_output: None,
             height: None,
             cues: Clips::new(),
             source: None,
@@ -390,15 +413,15 @@ impl Part {
         fn same_arcs<T>(a: &[Arc<T>], b: &[Arc<T>]) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Arc::ptr_eq(x, y))
         }
-        let checks: [(&'static str, bool); 30] = [
+        let sends = |t: &Part| t.send_nodes().map(|(id, send)| (id, *send)).collect::<Vec<_>>();
+        let checks: [(&'static str, bool); 29] = [
             ("name", self.name == before.name),
             ("volume", self.volume() == before.volume()),
             ("pan", self.pan() == before.pan()),
             ("mute", self.is_muted() == before.is_muted()),
             ("solo", self.solo() == before.solo()),
             ("armed", self.armed == before.armed),
-            ("output", self.output == before.output),
-            ("sends", self.sends == before.sends),
+            ("sends", sends(self) == sends(before)),
             ("devices", same_arcs(self.devices(), before.devices())),
             ("graph", self.chain() == before.chain() && self.role() == before.role() && self.graph.wires == before.graph.wires),
             ("clips", self.clips.same(&before.clips)),
@@ -409,7 +432,7 @@ impl Part {
             ("input", self.input == before.input),
             ("monitor", self.monitor == before.monitor),
             ("midi_input", self.midi_input == before.midi_input),
-            ("midi_output", self.midi_output == before.midi_output),
+            ("midi_output", self.midi_output() == before.midi_output()),
             ("height", self.height == before.height),
             ("automation", self.automation() == before.automation()),
             ("cues", self.cues.same(&before.cues)),
@@ -423,6 +446,14 @@ impl Part {
             ("parent", self.parent == before.parent),
         ];
         checks.into_iter().filter(|(_, same)| !same).map(|(name, _)| name).collect()
+    }
+
+    /// The ids of the nodes of the part graph that differ from `before`,
+    /// the same part in an earlier state: changed, added or removed.
+    pub(crate) fn changed_nodes(&self, before: &Part) -> Vec<Id> {
+        let (now, was) = (&self.graph.nodes, &before.graph.nodes);
+        let changed = now.iter().filter(|(id, node)| was.get(id) != Some(node)).map(|(id, _)| id.get());
+        changed.chain(was.keys().filter(|id| !now.contains_key(id)).map(|id| id.get())).collect()
     }
 }
 
@@ -1624,6 +1655,7 @@ impl Project {
     pub(crate) fn would_cycle(&self, from: Id, to: Id) -> bool {
         let parts: std::collections::HashMap<Id, &Part> =
             self.parts.iter().map(|t| (t.id, &**t)).collect();
+        let feeds = self.feeds();
         let mut seen = std::collections::HashSet::new();
         let mut stack = vec![to];
         while let Some(id) = stack.pop() {
@@ -1634,8 +1666,7 @@ impl Project {
                 continue;
             }
             if let Some(t) = parts.get(&id) {
-                stack.extend(t.output);
-                stack.extend(t.sends.iter().map(|s| s.target));
+                stack.extend(feeds.get(&id).into_iter().flatten());
                 stack.extend(t.devices().iter().flat_map(|d| d.outputs.values()));
             }
             // A part feeds the parts of the devices that listen to it.
@@ -1841,8 +1872,9 @@ impl Project {
         self.check_master_and_ids()?;
         let parts: std::collections::HashMap<Id, &Part> =
             self.all_parts().map(|t| (t.id, &**t)).collect();
+        let routes = graph::Routes::of(self);
         for t in self.all_parts() {
-            check_part(t, &parts)?;
+            check_part(t, &parts, &routes)?;
             t.check_lanes()?;
         }
         self.check_routing_loops(&parts)?;
@@ -1898,8 +1930,8 @@ impl Project {
     fn check_master_and_ids(&self) -> anyhow::Result<()> {
         use anyhow::bail;
         if self.master.id != MASTER_ID
-            || self.master.output.is_some()
-            || !self.master.sends.is_empty()
+            || graph::Routes::of(self).output_wire(MASTER_ID).is_some()
+            || self.master.send_nodes().next().is_some()
         {
             bail!("the master part must have id {MASTER_ID} and no output or sends");
         }
@@ -1929,6 +1961,7 @@ impl Project {
         parts: &std::collections::HashMap<Id, &Part>,
     ) -> anyhow::Result<()> {
         use anyhow::bail;
+        let feeds = self.feeds();
         let mut state: std::collections::HashMap<Id, u8> = std::collections::HashMap::new();
         for start in &self.parts {
             if state.contains_key(&start.id) {
@@ -1938,12 +1971,7 @@ impl Project {
             state.insert(start.id, 1);
             while let Some(&mut (id, ref mut next)) = stack.last_mut() {
                 let t = parts[&id];
-                let targets: Vec<Id> = t
-                    .output
-                    .iter()
-                    .copied()
-                    .chain(t.sends.iter().map(|s| s.target))
-                    .collect();
+                let targets = feeds.get(&id).map_or(&[][..], Vec::as_slice);
                 match targets.get(*next) {
                     Some(&to) => {
                         *next += 1;
@@ -1975,15 +2003,18 @@ fn check_range(what: &str, v: f64, lo: f64, hi: f64) -> anyhow::Result<()> {
 }
 
 /// One part: its levels, routing, devices, clips and lanes.
-fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>) -> anyhow::Result<()> {
+fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>, routes: &graph::Routes) -> anyhow::Result<()> {
     use anyhow::bail;
     let name = format!("part {} ({})", t.id, t.name);
     check_range(&format!("the volume of {name}"), t.volume(), -120.0, 24.0)?;
     check_range(&format!("the pan of {name}"), t.pan(), -1.0, 1.0)?;
-    for target in t.output.iter().chain(t.sends.iter().map(|s| &s.target)) {
-        if *target == t.id || *target == MASTER_ID || !parts.contains_key(target) {
-            bail!("{name} is routed to part {target}, which it cannot be");
-        }
+    let sends = routes.sends(t);
+    let output = routes.output_wire(t.id).filter(|o| *o == t.id || !parts.contains_key(o));
+    if let Some(target) = output.iter().chain(sends.iter().map(|s| &s.target).filter(|s| **s == MASTER_ID || **s == t.id)).next() {
+        bail!("{name} is routed to part {target}, which it cannot be");
+    }
+    if let Some(wire) = t.graph.wires.iter().find(|w| !t.graph.owns(&w.to)) {
+        bail!("{name} keeps a wire that ends in another part: {wire:?}");
     }
     if let Some(group) = t.parent.filter(|g| !parts.contains_key(g)) {
         bail!("{name} is in the group {group}, which the project does not have");
@@ -1994,7 +2025,7 @@ fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>) -> anyhow:
             bail!("device {} of {name} is routed to part {other}, which the project does not have", d.id);
         }
     }
-    for s in &t.sends {
+    for s in &sends {
         check_range(&format!("a send level of {name}"), s.level, -120.0, 24.0)?;
     }
     for d in t.devices() {
@@ -2186,8 +2217,13 @@ mod tests {
     #[test]
     fn a_route_group_or_side_chain_to_a_part_the_project_does_not_have_is_refused() {
         type BreakIt = fn(&mut Part);
-        let cases: [(&str, BreakIt); 4] = [
-            ("part 1 (Keys) is routed to part 9, which it cannot be", |t| t.sends.push(Send { target: 9, level: 0.0, pre: false })),
+        type BreakProject = fn(&mut Project);
+        let mut project: Project = serde_json::from_str(OLD).unwrap();
+        let send_to_itself: BreakProject = |p| p.set_sends(1, &[Send { target: 1, level: 0.0, pre: false }]);
+        send_to_itself(&mut project);
+        let error = project.validate().expect_err("a send to itself");
+        assert_eq!(error.to_string(), "part 1 (Keys) is routed to part 1, which it cannot be");
+        let cases: [(&str, BreakIt); 3] = [
             ("part 1 (Keys) is in the group 9, which the project does not have", |t| t.parent = Some(9)),
             ("device 5 of part 1 (Keys) is routed to part 9, which the project does not have", |t| {
                 let mut device = gain(5);

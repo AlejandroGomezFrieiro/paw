@@ -1,10 +1,11 @@
 //! The part graph through `paw.api`: the view of the graph of a part, the
 //! nodes, and the wires (ADR 0055).
 //!
-//! The heads of the parts are nodes with the roles of the mix. The control
-//! wires from a VCA to the gain of a head are the wires that a script can
-//! add and remove. The outputs and the sends stay fields of the parts until
-//! they are wires of the stored graph.
+//! The heads of the parts are nodes with the roles of the mix. A script
+//! changes three kinds of wire: the control wire from a VCA to the gain of
+//! a head, the output of a head into another head, and the wire from a
+//! send node into the head that it feeds. A send node comes with the
+//! `sends` of `part_set`, and `node_set` changes its level and `pre`.
 
 use anyhow::{Context, Result, anyhow, bail};
 use schemars::JsonSchema;
@@ -12,9 +13,10 @@ use serde::{Deserialize, Serialize};
 
 use super::Document;
 use super::values::finite;
-use crate::model::graph::{Body, End, Port, PortRef, Role, Wire, gain_param};
+use super::parts::PartChange;
+use crate::model::graph::{Body, End, Port, PortRef, Role, Routes, Wire, gain_param, owner_of};
 use crate::model::ids::NodeId;
-use crate::model::{Id, Part, Project};
+use crate::model::{Id, Part, Project, Send};
 
 /// The part graph of a part, as `paw.api.part_get(id).graph` gives it.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -53,6 +55,10 @@ pub(crate) struct NodeView {
     gain: Option<f64>,
     pan: Option<f64>,
     solo: Option<bool>,
+    /// The level of a send node in dB.
+    level: Option<f64>,
+    /// Whether a send node takes the sound before the fader.
+    pre: Option<bool>,
 }
 
 impl NodeView {
@@ -64,7 +70,12 @@ impl NodeView {
             Body::Vca(vca) => (Some(vca.gain_db), None, Some(vca.solo)),
             Body::Send(_) | Body::Io(_) => (None, None, None),
         };
-        Some(Self { id: id.get(), part: part.id(), name, role: Role::of(&node.body), mute: node.mute, gain, pan, solo })
+        let (level, pre) = match &node.body {
+            Body::Send(send) => (Some(send.level_db), Some(send.pre)),
+            _ => (None, None),
+        };
+        let role = Role::of(&node.body);
+        Some(Self { id: id.get(), part: part.id(), name, role, mute: node.mute, gain, pan, solo, level, pre })
     }
 }
 
@@ -132,6 +143,84 @@ pub(crate) struct NodePatch {
     gain: Option<f64>,
     /// From -1 (left) to 1 (right).
     pan: Option<f64>,
+    /// The level of a send node in dB, from -120 to 24.
+    level: Option<f64>,
+    /// Whether a send node takes the sound before the fader.
+    pre: Option<bool>,
+}
+
+impl NodePatch {
+    /// The names of the fields of the patch that only a head takes.
+    fn head_fields(&self) -> Vec<&'static str> {
+        let fields = [
+            ("role", self.role.is_some()),
+            ("mute", self.mute.is_some()),
+            ("solo", self.solo.is_some()),
+            ("gain", self.gain.is_some()),
+            ("pan", self.pan.is_some()),
+        ];
+        fields.into_iter().filter(|(_, given)| *given).map(|(name, _)| name).collect()
+    }
+}
+
+/// What the wire `from` -> `to` of a script is, when it is not a control
+/// wire from a VCA.
+enum Audio {
+    /// The output of the head of part `from` into the head of part `to`.
+    Output { from: Id, to: Id },
+    /// The wire from the send node `node` of part `from` into the head of
+    /// part `to`.
+    Send { from: Id, node: NodeId, to: Id },
+}
+
+impl Audio {
+    /// The wire between two nodes with no port and no parameter: from a head
+    /// or a send node into a head.
+    fn of(p: &Project, from: &WireEnd, to: &WireEnd) -> Result<Option<Self>> {
+        let (Some(source), None, None, None) = (from.node, from.lane, &from.param, &from.port) else { return Ok(None) };
+        let (Some(target), None, None, None) = (to.node, to.lane, &to.param, &to.port) else { return Ok(None) };
+        let target_part = head_owner(p, target).with_context(|| format!("{}: no head {target}", audio_name(p, source, target)))?;
+        if let Ok(part) = head_owner(p, source) {
+            return Ok(Some(Self::Output { from: part, to: target_part }));
+        }
+        let node = NodeId::new(source);
+        let owner = owner_of(node);
+        match p.part(owner).and_then(|t| t.graph.nodes.get(&node)).map(|n| &n.body) {
+            Some(Body::Send(_)) => Ok(Some(Self::Send { from: owner, node, to: target_part })),
+            Some(_) => bail!("{}: a wire into a head comes from a head or a send node", audio_name(p, source, target)),
+            None => bail!("{}: no node {source}", audio_name(p, source, target)),
+        }
+    }
+}
+
+/// A wire between two nodes, as a message names it.
+fn audio_name(p: &Project, from: Id, to: Id) -> String {
+    format!("{} -> {}", node_name(p, NodeId::new(from)), node_name(p, NodeId::new(to)))
+}
+
+/// A node as a message names it: the name of its part for a head, and
+/// `Part.send 2` for a send node.
+fn node_name(p: &Project, node: NodeId) -> String {
+    let owner = owner_of(node);
+    match p.part(owner) {
+        Some(t) if t.graph.head == Some(node) => t.name.clone(),
+        Some(t) => match t.send_nodes().position(|(id, _)| id == node) {
+            Some(index) => format!("{}.send {}", t.name, index + 1),
+            None => format!("#{}", node.get()),
+        },
+        None => format!("#{}", node.get()),
+    }
+}
+
+/// The sends of part `part`, each with its send node.
+fn sends_with_nodes(p: &Project, part: Id) -> Vec<(NodeId, Send)> {
+    let routes = Routes::of(p);
+    let Some(t) = p.part(part) else { return Vec::new() };
+    t.send_nodes()
+        .filter_map(|(node, send)| {
+            Some((node, Send { target: routes.send_target(node)?, level: send.level_db, pre: send.pre }))
+        })
+        .collect()
 }
 
 /// The part whose head is `node`.
@@ -157,7 +246,9 @@ fn vca_wire_ends(from: &WireEnd, to: &WireEnd) -> Result<(NodeId, NodeId)> {
         bail!("a wire to the gain of a head starts at a VCA: give its end as {{ node = id }}");
     };
     let (Some(member), None, Some(param), None) = (to.node, to.lane, &to.param, &to.port) else {
-        bail!("paw takes only the wire from a VCA to the gain of a head: give its end as {{ node = id, param = \"gain\" }}");
+        bail!(
+            "paw takes a wire into a head, {{ node = id }}, or from a VCA to the gain of a head, {{ node = id, param = \"gain\" }}"
+        );
     };
     if *param != gain_param().to_string() {
         bail!("a VCA controls the gain of a head, not its {param}");
@@ -171,10 +262,14 @@ impl Document {
         self.project.all_parts().find_map(|t| NodeView::of(t, NodeId::new(id))).with_context(|| format!("no node {id}"))
     }
 
-    /// Change the head `id` by `patch`, as one undo step. A patch that
-    /// changes nothing makes no step.
+    /// Change the node `id` by `patch`, as one undo step: a head, or the
+    /// level and `pre` of a send node. A patch that changes nothing makes no
+    /// step.
     pub(crate) fn node_set(&mut self, id: Id, patch: NodePatch) -> Result<()> {
-        let part = head_owner(&self.project, id)?;
+        let Ok(part) = head_owner(&self.project, id) else { return self.other_node_set(id, &patch) };
+        if patch.level.is_some() || patch.pre.is_some() {
+            bail!("{} is a head: a head has no level or pre, a send node has", node_name(&self.project, NodeId::new(id)));
+        }
         let gain = patch.gain.map(|g| finite("gain", g).map(|g| g.clamp(-120.0, 24.0))).transpose()?;
         let pan = patch.pan.map(|p| finite("pan", p).map(|p| p.clamp(-1.0, 1.0))).transpose()?;
         let t = self.project.part(part).context("no part")?;
@@ -190,9 +285,7 @@ impl Document {
             return Ok(());
         }
         if let Some(role) = patch.role {
-            let mut trial = self.project.clone();
-            trial.part_mut(part).context("no part")?.set_role(role)?;
-            trial.validate_mix(&[part])?;
+            self.project.check_role(part, role)?;
         }
         self.edit(|p| {
             let t = p.part_mut(part).context("no part")?;
@@ -215,10 +308,65 @@ impl Document {
         })
     }
 
-    /// Add the wire from `from` to `to`, as one undo step: the control
-    /// wire from a VCA to the gain of a head, kept in the part of the head.
-    /// Gives whether the wire is new.
+    /// Change the send node or the MIDI output node `id` by `patch`.
+    fn other_node_set(&mut self, id: Id, patch: &NodePatch) -> Result<()> {
+        let node = NodeId::new(id);
+        let owner = owner_of(node);
+        let body = self.project.part(owner).and_then(|t| t.graph.nodes.get(&node)).map(|n| &n.body);
+        let name = node_name(&self.project, node);
+        match body {
+            Some(Body::Io(_)) => bail!("{name} is a MIDI output: its port and channel change with `midi_output` of part_set"),
+            Some(Body::Send(_)) => {}
+            _ => bail!("no node {id}"),
+        }
+        if let Some(field) = patch.head_fields().first() {
+            bail!("{name} is a send node: it takes level and pre, not {field}");
+        }
+        let level = patch.level.map(|l| finite("level", l).map(|l| l.clamp(-120.0, 24.0))).transpose()?;
+        let sends: Vec<Send> = sends_with_nodes(&self.project, owner)
+            .into_iter()
+            .map(|(at, send)| {
+                if at != node {
+                    return send;
+                }
+                Send { level: level.unwrap_or(send.level), pre: patch.pre.unwrap_or(send.pre), ..send }
+            })
+            .collect();
+        self.part_set(owner, PartChange::Sends(sends)).map(|_| ())
+    }
+
+    /// Add the wire from `from` to `to`, as one undo step, and give whether
+    /// the wire is new:
+    ///
+    /// - the control wire from a VCA to the gain of a head, kept in the
+    ///   part of the head;
+    /// - the output of a head into another head, in place of the output
+    ///   that it had;
+    /// - the wire from a send node into a head, in place of the head that
+    ///   the send fed.
     pub(crate) fn wire_add(&mut self, from: &WireEnd, to: &WireEnd) -> Result<bool> {
+        match Audio::of(&self.project, from, to)? {
+            Some(Audio::Output { from, to }) => {
+                if self.project.output(from) == Some(to) {
+                    return Ok(false);
+                }
+                self.part_set(from, PartChange::Output(Some(to)))?;
+                Ok(true)
+            }
+            Some(Audio::Send { from, node, to }) => {
+                let sends = sends_with_nodes(&self.project, from);
+                if sends.iter().any(|(at, send)| *at == node && send.target == to) {
+                    return Ok(false);
+                }
+                let sends = sends.into_iter().map(|(at, send)| if at == node { Send { target: to, ..send } } else { send }).collect();
+                self.part_set(from, PartChange::Sends(sends))?;
+                Ok(true)
+            }
+            None => self.vca_wire_add(from, to),
+        }
+    }
+
+    fn vca_wire_add(&mut self, from: &WireEnd, to: &WireEnd) -> Result<bool> {
         let (vca, member) = vca_wire_ends(from, to)?;
         let p = &self.project;
         let name = wire_name(p, vca, member);
@@ -237,8 +385,36 @@ impl Document {
     }
 
     /// Remove the wire from `from` to `to`, as one undo step. Gives
-    /// whether there was such a wire.
+    /// whether there was such a wire. A head whose output wire goes plays
+    /// into its default output again (its group, else the master), which
+    /// is no wire. A send whose wire goes goes with its send node.
     pub(crate) fn wire_remove(&mut self, from: &WireEnd, to: &WireEnd) -> Result<bool> {
+        match Audio::of(&self.project, from, to) {
+            Ok(Some(Audio::Output { from, to })) => {
+                let p = &self.project;
+                let default = p.default_output(from);
+                if p.output(from) != Some(to) || default == to {
+                    return Ok(false);
+                }
+                let back = (!p.is_root(default)).then_some(default);
+                self.part_set(from, PartChange::Output(back))?;
+                Ok(true)
+            }
+            Ok(Some(Audio::Send { from, node, to })) => {
+                let sends = sends_with_nodes(&self.project, from);
+                if !sends.iter().any(|(at, send)| *at == node && send.target == to) {
+                    return Ok(false);
+                }
+                let sends = sends.into_iter().filter(|(at, _)| *at != node).map(|(_, send)| send).collect();
+                self.part_set(from, PartChange::Sends(sends))?;
+                Ok(true)
+            }
+            Ok(None) => self.vca_wire_remove(from, to),
+            Err(_) => Ok(false),
+        }
+    }
+
+    fn vca_wire_remove(&mut self, from: &WireEnd, to: &WireEnd) -> Result<bool> {
         let (vca, member) = vca_wire_ends(from, to)?;
         let Ok(part) = head_owner(&self.project, member.get()) else { return Ok(false) };
         if !self.project.part(part).is_some_and(|t| t.vcas().any(|v| v == vca.get())) {
@@ -302,9 +478,11 @@ mod tests {
         assert_eq!(error(&mut doc, end(bass, None), end(kick, Some("gain"))), "Bass -> Kick.gain: Bass is not a VCA");
         assert_eq!(error(&mut doc, end(kick, None), end(vca, Some("gain"))), "Kick -> Drums.gain: Kick is not a VCA");
         assert_eq!(error(&mut doc, end(vca, None), end(kick, Some("pan"))), "a VCA controls the gain of a head, not its pan");
+        assert_eq!(error(&mut doc, end(vca, None), end(kick, None)), "Drums is a VCA, and a VCA plays no sound: it has no output");
+        let lane = WireEnd { lane: Some(kick), ..WireEnd::default() };
         assert_eq!(
-            error(&mut doc, end(vca, None), end(kick, None)),
-            "paw takes only the wire from a VCA to the gain of a head: give its end as { node = id, param = \"gain\" }"
+            error(&mut doc, end(vca, None), lane),
+            "paw takes a wire into a head, { node = id }, or from a VCA to the gain of a head, { node = id, param = \"gain\" }"
         );
         assert_eq!(doc.project.part(kick).unwrap().vcas().count(), 0, "no wire is added");
     }
@@ -335,7 +513,7 @@ mod tests {
             doc.part_set(kick, PartChange::Output(Some(to))).map(|_| ()).unwrap_err().to_string()
         };
         assert_eq!(output(&mut doc, vca), "Kick -> Drums: Drums is a VCA, and a VCA takes no sound");
-        assert_eq!(doc.project.part(kick).unwrap().output, None, "the output stays");
+        assert_eq!(doc.project.output(kick), None, "the output stays");
         doc.part_set(kick, PartChange::Output(Some(room))).unwrap();
         let error = doc.node_set(room, NodePatch { role: Some(Role::Vca), ..NodePatch::default() }).unwrap_err();
         assert_eq!(error.to_string(), "Kick -> Room: Room is a VCA, and a VCA takes no sound");
@@ -354,6 +532,58 @@ mod tests {
         );
         let pan = NodePatch { pan: Some(0.5), ..NodePatch::default() };
         assert_eq!(doc.node_set(vca, pan).unwrap_err().to_string(), "Drums is a VCA, and a VCA has no pan");
+        assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "nothing changed");
+    }
+
+    #[test]
+    fn an_output_wire_replaces_the_output_and_its_removal_gives_back_the_group() {
+        let (mut doc, ids) = doc_of(&[("Drums", Some(Role::Bus)), ("Kick", None), ("Room", None)]);
+        let (drums, kick, room) = (ids[0], ids[1], ids[2]);
+        doc.part_set(kick, PartChange::Parent(Some(drums))).unwrap();
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        assert_eq!(doc.project.output(kick), Some(drums), "a member plays into its group");
+        assert!(doc.wire_add(&end(kick, None), &end(room, None)).unwrap(), "the wire is new");
+        assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "one undo step");
+        assert_eq!(doc.project.output(kick), Some(room));
+        assert!(!doc.wire_add(&end(kick, None), &end(room, None)).unwrap(), "a second add finds the wire");
+        assert!(!doc.wire_remove(&end(kick, None), &end(drums, None)).unwrap(), "the group is no wire");
+        assert!(doc.wire_remove(&end(kick, None), &end(room, None)).unwrap(), "there was a wire");
+        assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "one undo step");
+        assert_eq!(doc.project.output(kick), Some(drums), "the member plays into its group again");
+        assert!(doc.undo());
+        assert_eq!(doc.project.output(kick), Some(room), "the undo gives the wire back");
+    }
+
+    #[test]
+    fn a_send_node_takes_a_level_pre_and_a_new_head_and_goes_with_its_wire() {
+        let (mut doc, ids) = doc_of(&[("Bass", None), ("Room", None), ("Hall", None)]);
+        let (bass, room, hall) = (ids[0], ids[1], ids[2]);
+        doc.part_set(bass, PartChange::Sends(vec![Send { target: room, level: -6.0, pre: false }])).unwrap();
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        let send = doc.project.part(bass).unwrap().send_nodes().map(|(id, _)| id.get()).next().unwrap();
+        let level = NodePatch { level: Some(-12.0), pre: Some(true), ..NodePatch::default() };
+        doc.node_set(send, level).unwrap();
+        assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "one undo step");
+        let view = doc.node_view(send).unwrap();
+        assert_eq!((view.part, view.level, view.pre), (bass, Some(-12.0), Some(true)));
+        assert!(doc.wire_add(&end(send, None), &end(hall, None)).unwrap(), "the send feeds Hall");
+        assert_eq!(doc.project.sends(bass), [Send { target: hall, level: -12.0, pre: true }]);
+        assert!(doc.wire_remove(&end(send, None), &end(hall, None)).unwrap(), "there was a wire");
+        assert!(doc.project.sends(bass).is_empty(), "the send goes with its wire");
+        assert!(doc.node_view(send).is_err(), "and so does its node");
+    }
+
+    #[test]
+    fn a_send_node_refuses_the_fields_of_a_head_and_a_head_those_of_a_send_by_name() {
+        let (mut doc, ids) = doc_of(&[("Bass", None), ("Room", None)]);
+        let (bass, room) = (ids[0], ids[1]);
+        doc.part_set(bass, PartChange::Sends(vec![Send { target: room, level: 0.0, pre: false }])).unwrap();
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        let send = doc.project.part(bass).unwrap().send_nodes().map(|(id, _)| id.get()).next().unwrap();
+        let gain = NodePatch { gain: Some(-3.0), ..NodePatch::default() };
+        assert_eq!(doc.node_set(send, gain).unwrap_err().to_string(), "Bass.send 1 is a send node: it takes level and pre, not gain");
+        let level = NodePatch { level: Some(-3.0), ..NodePatch::default() };
+        assert_eq!(doc.node_set(bass, level).unwrap_err().to_string(), "Bass is a head: a head has no level or pre, a send node has");
         assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "nothing changed");
     }
 }

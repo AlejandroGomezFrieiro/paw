@@ -123,6 +123,31 @@ test("undo and redo step through edits", function()
   eq(paw.redo(), false, "nothing left to redo")
 end)
 
+test("a new output tells both parts, and a fader names the node that changed", function()
+  fresh()
+  local bass, room = paw.add_part({ name = "Bass" }), paw.add_part({ name = "Room" })
+  paw.flush()
+  local seen = {}
+  local handle = paw.on(
+    "part.changed",
+    function(payload)
+      seen[#seen + 1] =
+        string.format("%d:%s:%s", payload.id, table.concat(payload.fields, ","), table.concat(payload.nodes or {}, ","))
+    end
+  )
+  T.after(function() paw.off(handle) end)
+  bass.output = room.id
+  paw.flush()
+  table.sort(seen)
+  local want = { string.format("%d:graph:", room.id), string.format("%d:output:", bass.id) }
+  table.sort(want)
+  eq(seen, want, "the part of the wire and the part whose output it is")
+  seen = {}
+  bass.volume = -3
+  paw.flush()
+  eq(seen, { string.format("%d:volume:%d", bass.id, bass.id) }, "the head is the node of the fader")
+end)
+
 test("events report what changed", function()
   fresh()
   local seen = {}
@@ -397,9 +422,17 @@ test("a damaged project file is refused whole", function()
     n = n + 1
     if n == 2 then return '"output": ' .. id end
   end)
-  load(looped, "routed", "a part routed into itself")
   local dup = good:gsub('"id": ' .. t:clips()[1].id, '"id": ' .. id, 1)
   load(dup, "twice", "two things with one id")
+  api.warnings()
+  write_file(scratch .. "/looped.json", looped)
+  paw.project.load(scratch .. "/looped.json")
+  eq(
+    api.warnings(),
+    { "kept: its output goes to part " .. id .. ", which it cannot: it is left out" },
+    "a part routed into itself opens, and the warning says what went"
+  )
+  eq(paw.parts()[1].output, nil, "the part plays into the master")
 end)
 
 test("levels are kept within range, so that nothing turns into infinity", function()

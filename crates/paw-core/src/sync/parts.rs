@@ -147,7 +147,10 @@ fn look<'p>(turn: &mut Turn<'p, '_, '_>, part: &'p Arc<Part>, plays: Played, mov
     match prev {
         None => turn.emit(E::PartAdded(PartId { id: part.id() })),
         Some(p) if !Arc::ptr_eq(p, part) => {
-            turn.emit(E::PartChanged(PartChange { id: part.id(), fields: part.changed_fields(p) }));
+            turn.emit(E::PartChanged(PartChange { id: part.id(), fields: part.changed_fields(p), nodes: part.changed_nodes(p) }));
+            for (id, fields) in part.changed_feeds(p).into_iter().filter(|(id, _)| turn.graph.part(*id).is_some()) {
+                turn.emit(E::PartChanged(PartChange { id, fields: fields.into_iter().collect(), nodes: Vec::new() }));
+            }
         }
         Some(_) => {}
     }
