@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T09:37:00Z'
-updated_date: '2026-11-30T19:13:00Z'
+updated_date: '2026-11-30T19:40:00Z'
 labels:
   - agent:builder
   - render
@@ -54,4 +54,6 @@ Third step of TASK-316 (RD). Freeze keeps meta.frozen today (crates/paw-core/src
 2026-11-30: reported; ADR 0095 proposed; TASK-214 scope in it. In review; merges after TASK-502 (rebase on lanes).
 
 2026-11-30: review: fix first (project replaced while baking lands the freeze in the wrong project; an edit while baking was hidden). Decided: a stale arrival bakes again with the current key and says so; the part-scope key drops the mix stamp. Sent back.
+
+2026-11-30: race fixes reported with tests (project replaced, edit, part removed, second freeze); the part's own fader is out of the key. Sent back once more: find the Freeze lane by its take's provenance, not its name. Merges after G5.
 <!-- SECTION:NOTES:END -->
