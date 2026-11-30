@@ -18,15 +18,17 @@
 //! inserts, automation mode and attribute map, its send nodes and its MIDI
 //! output, and the wires that end in it: the control wires from the VCAs
 //! to the gain of the head, and the outputs and sends of other parts into
-//! the head (`graph/routes.rs`). The master role, the wires of the lanes
-//! and the side-chains are not stored yet: [`today`] adds them.
-//! `sync/compose.rs` composes the project graph from the part graphs that
-//! [`today`] gives. `graph/validate.rs` holds the rules of the wires.
+//! the head (`graph/routes.rs`). The head of a root part is the master
+//! ([`Project::mark_roots`](super::Project::mark_roots)). A side-chain and
+//! a further output of a device are fields of the device in the inserts,
+//! and a lane feeds the head of its part with no wire, until lanes hold
+//! their arm and mute. `sync/compose.rs` composes the project graph from
+//! the part graphs. `graph/validate.rs` holds the rules of the wires.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::ids::{LaneId, NodeId, ParamKey};
+use super::ids::{NodeId, ParamKey};
 use super::{AutoMode, Chain, DeviceInst, Id, MidiOutput};
 use crate::attr_map::AttrMap;
 
@@ -34,7 +36,6 @@ mod head;
 mod routes;
 #[cfg(test)]
 mod tests;
-pub(crate) mod today;
 mod validate;
 
 pub(crate) use routes::{Routes, moved_node, owner_of};
@@ -63,13 +64,9 @@ impl PartGraph {
         Self::with_head(Node { id, name: String::new(), mute: false, body: Body::Strip(Strip::default()) })
     }
 
-    /// Whether `end` is a node of the graph, a parameter of one, or a
-    /// lane.
+    /// Whether `end` is a node of the graph or a parameter of one.
     pub(crate) fn owns(&self, end: &PortRef) -> bool {
-        match &end.end {
-            End::Node(id) | End::Param(id, _) => self.nodes.contains_key(id),
-            End::Lane(_) => true,
-        }
+        self.nodes.contains_key(&end.end.node())
     }
 
     /// The head node, when the part has one.
@@ -234,12 +231,19 @@ pub(crate) struct PortRef {
 /// What a wire ends at.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum End {
-    /// A lane of the part: the content of its active take.
-    Lane(LaneId),
     /// A node of a part graph, or a device of the inserts of a strip.
     Node(NodeId),
     /// A parameter of a node: the gain of a strip that a VCA controls.
     Param(NodeId, ParamKey),
+}
+
+impl End {
+    /// The node of the end, or the node whose parameter it is.
+    pub(crate) fn node(&self) -> NodeId {
+        match self {
+            End::Node(id) | End::Param(id, _) => *id,
+        }
+    }
 }
 
 /// A named port of a node or a device.

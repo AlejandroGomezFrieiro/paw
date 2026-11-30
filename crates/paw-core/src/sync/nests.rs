@@ -123,7 +123,7 @@ impl Placed {
             to: f64::INFINITY,
             timing: Timing::Shift(0.0),
             only: None,
-            row: crate::model::MASTER_ID,
+            row: project.master.id(),
         };
         let mut stack: Vec<(Option<NestId>, Instance, usize)> = vec![(None, song, 0)];
         // The nests that a frozen block places, with the one part of each

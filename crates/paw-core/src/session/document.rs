@@ -27,7 +27,7 @@ use crate::history::{History, StateId};
 use crate::model::chain::SplitRegistry as _;
 use crate::model::ids::DefId;
 use crate::model::racks::RackDef;
-use crate::model::{Clip, ClipContent, DeviceInst, Id, Links, MASTER_ID, Project, Part};
+use crate::model::{Clip, ClipContent, DeviceInst, Id, Links, Project, Part};
 use crate::sync::ModelEvent;
 
 // The model's part of each area: what reads or changes only the project.
@@ -109,13 +109,14 @@ impl Document {
     /// (seconds since 1970).
     pub(crate) fn new(wall: f64) -> Self {
         let project = Project::default();
+        let next_id = project.master.id() + 1;
         Self {
             named: (project.parts.clone(), project.master.clone()),
             fitted: (project.parts.clone(), project.master.clone()),
             undo: Undo::new(&project, wall),
             project,
             dirty: false,
-            next_id: MASTER_ID + 1,
+            next_id,
             kinds: KindBook::default(),
             split_kinds: crate::model::chain::SplitKinds::builtin(),
             events: Vec::new(),
@@ -163,6 +164,7 @@ impl Document {
             links.spread(&mut self.project);
             // A chain follows its owner's devices (`model/owner.rs`).
             self.project.fit_chains();
+            self.project.mark_roots();
             if name {
                 self.named = (self.project.parts.clone(), self.project.master.clone());
             }
@@ -195,6 +197,7 @@ impl Document {
     /// Put each clip of the project on a lane of its kind, after a project
     /// comes in whole: from a file, or as another project.
     pub(crate) fn fit_all_lanes(&mut self) {
+        self.project.mark_roots();
         self.project.fit_lanes(None, &mut self.next_id);
         self.fitted = (self.project.parts.clone(), self.project.master.clone());
     }
@@ -204,6 +207,7 @@ impl Document {
     /// place: moved clips go on lanes of their new parts, and copied parts
     /// get lanes of their own.
     pub(crate) fn fit_candidate(&mut self, candidate: &mut Project) {
+        candidate.mark_roots();
         candidate.fit_lanes(Some((&self.project.parts, &self.project.master)), &mut self.next_id);
     }
 
@@ -522,7 +526,7 @@ impl Document {
         let mut before: HashMap<Id, &Arc<Clip>> = HashMap::new();
         let mut changed: Vec<(&Arc<Part>, Option<&Arc<Part>>)> = Vec::new();
         for part in old.all_parts() {
-            let now = if part.id() == MASTER_ID { Some(&new.master) } else { after.find(part.id()) };
+            let now = if part.id() == new.master.id() { Some(&new.master) } else { after.find(part.id()) };
             if now.is_some_and(|n| Arc::ptr_eq(n, part)) {
                 continue;
             }

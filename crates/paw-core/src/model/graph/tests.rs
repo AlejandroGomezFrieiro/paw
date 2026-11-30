@@ -1,12 +1,10 @@
-use std::str::FromStr;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use super::today::Today;
 use super::*;
 use crate::model::walk::IdKind;
-use crate::model::{AutoMode, ClipLane, DeviceInst, MidiOutput, Part, Project, Send};
+use crate::model::{AutoMode, DeviceInst, MidiOutput, Part, Project, Send};
 
 fn part(id: Id, name: &str) -> Part {
     Part { name: name.into(), ..Part::new(id) }
@@ -86,8 +84,7 @@ fn device(id: Id) -> DeviceInst {
 
 /// The part graph of part `id` of `project`.
 fn graph_of(project: &Project, id: Id) -> PartGraph {
-    let part = project.all_parts().find(|t| t.id == id).unwrap();
-    Today::of(project).graph(part)
+    PartGraph::clone(&project.all_parts().find(|t| t.id == id).unwrap().graph)
 }
 
 fn head(project: &Project, id: Id) -> Node {
@@ -113,7 +110,7 @@ fn wire(from: PortRef, to: PortRef) -> Wire {
 fn the_fader_pan_solo_and_mute_of_a_part_go_to_its_head_strip() {
     let p = project(vec![part(1, "Bass").with_volume(-6.0).with_pan(0.5).with_solo(true).with_mute(true)]);
     let node = head(&p, 1);
-    assert_eq!((node.name.as_str(), node.mute), ("Bass", true));
+    assert!(node.mute, "the head is muted");
     let Body::Strip(strip) = &node.body else { panic!("a strip: {:?}", node.body) };
     assert_eq!((strip.gain_db, strip.pan, strip.solo), (-6.0, 0.5, true));
 }
@@ -164,28 +161,6 @@ fn a_send_is_a_send_node_that_the_head_feeds_and_a_wire_in_its_target() {
 }
 
 #[test]
-fn a_side_chain_is_a_wire_into_the_key_of_the_device_and_a_further_output_a_wire_into_its_target() {
-    let mut comp = device(10);
-    comp.sidechain = Some(2);
-    comp.sidechain_pre = true;
-    let mut kit = device(20);
-    kit.outputs.insert(2, 3);
-    let p = project(vec![
-        part(1, "Bass").with_devices(vec![Arc::new(comp)]),
-        part(2, "Kit").with_devices(vec![Arc::new(kit)]),
-        part(3, "Toms"),
-    ]);
-    assert_eq!(
-        graph_of(&p, 1).wires,
-        vec![wire(node_end(NodeId::new(2), Some(Port::Pre)), node_end(NodeId::new(10), Some(Port::Key)))]
-    );
-    assert_eq!(
-        graph_of(&p, 3).wires,
-        vec![wire(node_end(NodeId::new(20), Some(Port::Pair(2))), node_end(NodeId::new(3), None))]
-    );
-}
-
-#[test]
 fn a_midi_output_is_an_io_node_that_the_head_feeds() {
     let out = MidiOutput { port: "Synth".into(), channel: Some(2), form: Default::default(), members: None };
     let mut lead = part(1, "Lead");
@@ -198,50 +173,16 @@ fn a_midi_output_is_an_io_node_that_the_head_feeds() {
 }
 
 #[test]
-fn a_clip_lane_feeds_the_head_and_a_midi_lane_feeds_its_notes() {
-    let lane = |id: u64, kind: &str| {
-        Arc::new(ClipLane::new(LaneId::new(id), crate::model::TakeId::new(id + 1), FromStr::from_str(kind).unwrap()))
-    };
-    let p = project(vec![Part { clip_lanes: vec![lane(5, "midi"), lane(7, "audio")], ..part(1, "Bass") }]);
-    let from = |id: u64| PortRef { end: End::Lane(LaneId::new(id)), port: None };
-    assert_eq!(
-        graph_of(&p, 1).wires,
-        vec![wire(from(5), node_end(NodeId::new(1), Some(Port::Notes))), wire(from(7), node_end(NodeId::new(1), None))]
-    );
-}
-
-#[test]
-fn the_head_is_the_master_for_a_root_a_vca_for_a_vca_and_a_bus_for_a_group_or_a_return() {
+fn the_head_of_a_root_part_is_the_master_and_a_part_keeps_the_role_of_its_head() {
     let p = project(vec![
         part(1, "Rhythm").with_volume(-3.0).with_solo(true).with_role(Role::Vca),
         part(2, "Drums").with_role(Role::Bus),
         part(3, "Keys"),
         Part { parent: Some(3), ..part(4, "Piano") },
-        part(5, "Reverb"),
-        routed(part(6, "Vocal"), None, &[Send { target: 5, level: 0.0, pre: false }]),
     ]);
-    let roles: Vec<&str> = [0, 1, 2, 3, 5, 6]
-        .iter()
-        .map(|id| match head(&p, *id).body {
-            Body::Master(_) => "master",
-            Body::Vca(_) => "vca",
-            Body::Bus(_) => "bus",
-            Body::Strip(_) => "strip",
-            Body::Send(_) | Body::Io(_) => "other",
-        })
-        .collect();
-    assert_eq!(roles, ["master", "vca", "bus", "bus", "bus", "strip"], "master, vca, group, parent, return, strip");
+    let roles: Vec<&str> = [0, 1, 2, 3].iter().map(|id| head(&p, *id).body.role()).collect();
+    assert_eq!(roles, ["master", "VCA", "bus", "strip"], "master, vca, bus, a strip with a child");
     assert_eq!(head(&p, 1).body, Body::Vca(Vca { gain_db: -3.0, solo: true }));
-}
-
-#[test]
-fn each_vca_of_a_part_is_a_control_wire_to_the_gain_of_its_head() {
-    let p = project(vec![
-        part(1, "Rhythm").with_role(Role::Vca),
-        part(2, "Kick").with_vcas(&[1, 9]),
-    ]);
-    let to = PortRef { end: End::Param(NodeId::new(2), gain_param()), port: None };
-    assert_eq!(graph_of(&p, 2).wires, vec![wire(node_end(NodeId::new(1), None), to)], "a VCA that is gone is no wire");
 }
 
 #[test]
@@ -265,4 +206,38 @@ fn the_nearest_ancestor_with_a_strip_or_a_bus_is_the_default_feed() {
     assert_eq!(default_feed(4, 4, parent_of, |id| id == 3, 0), 3);
     assert_eq!(default_feed(4, 4, parent_of, |_| false, 0), 0, "no group: the root");
     assert_eq!(default_feed(1, 4, parent_of, |_| true, 0), 0, "no parent: the root");
+}
+
+#[test]
+fn a_further_output_of_a_device_into_a_vca_is_left_out_with_a_line() {
+    let mut kit = device(20);
+    kit.outputs.insert(2, 2);
+    kit.outputs.insert(3, 3);
+    let mut p = project(vec![
+        part(1, "Kit").with_devices(vec![Arc::new(kit)]),
+        part(2, "Rhythm").with_role(Role::Vca),
+        part(3, "Toms"),
+    ]);
+    assert_eq!(
+        p.keep_the_mix_rules(),
+        ["Kit: output pair 2 of device 20 plays into Rhythm, a VCA, which takes no sound: it is left out"]
+    );
+    let outputs = p.part(1).unwrap().devices()[0].outputs.clone();
+    assert_eq!(outputs.into_iter().collect::<Vec<_>>(), [(3, 3)], "the output into a strip stays");
+    assert!(p.validate_mix(&[]).is_ok());
+}
+
+#[test]
+fn the_master_of_a_subproject_that_a_file_gives_a_bus_is_a_master_with_a_line() {
+    let mut p = project(vec![part(1, "Bass")]);
+    crate::model::nest::tests::add_nest(&mut p, 10, "Drums", Vec::new());
+    let at = p.parts.iter().position(|t| t.id() == 11).unwrap();
+    p.parts[at] = Arc::new({
+        let mut t = (*p.parts[at]).clone();
+        t.make_root(false);
+        t.with_role(Role::Bus)
+    });
+    let problems = p.settle_routes();
+    assert_eq!(problems, ["Master is a master, and a master is not a bus: it is a master now"]);
+    assert_eq!(p.part(11).and_then(|t| t.role()), Some(Role::Master));
 }

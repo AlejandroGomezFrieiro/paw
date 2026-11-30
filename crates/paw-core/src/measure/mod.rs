@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::api::{LuaResult, Shared, from_lua, guarded, to_lua};
-use crate::model::{Id, MASTER_ID};
+use crate::model::Id;
 use crate::session::RenderOpts;
 use crate::sync::LiveDevices;
 
@@ -198,7 +198,8 @@ fn start(shared: &Shared, opts: MeasureOpts) -> Result<Job> {
         bits: 32,
         ..RenderOpts::default()
     };
-    let solo = opts.part.filter(|id| *id != MASTER_ID);
+    let master = shared.session.borrow().doc.project.master.id();
+    let solo = opts.part.filter(|id| *id != master);
     let offline = shared.session.borrow_mut().offline(&render, solo)?;
     let crate::session::offline::Offline {
         mut engine,

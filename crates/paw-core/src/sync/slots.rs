@@ -7,7 +7,6 @@ use std::collections::HashSet;
 use paw_engine::{Msg, PartRt, PartSlot};
 
 use super::domains::{Domain, Turn};
-use crate::model::MASTER_ID;
 use crate::model::ids::NodeId;
 
 /// The domain of the slots. The slots themselves are in the
@@ -46,7 +45,7 @@ impl Domain for Slots {
             if turn.map.slots.contains_key(&node) {
                 continue;
             }
-            let slot = if part == MASTER_ID {
+            let slot = if part == graph.master() {
                 PartSlot::MASTER
             } else {
                 let Some(slot) = turn.map.alloc_part() else {

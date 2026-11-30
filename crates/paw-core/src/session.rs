@@ -28,7 +28,7 @@ use serde_json::{Map, Value, json};
 
 use crate::history::{self, History};
 use crate::model::{
-    Clip, ClipContent, Control, DeviceInst, Id, Lane, LaneState, MASTER_ID, NestPlay, Note, NoteAttr, Project,
+    Clip, ClipContent, Control, DeviceInst, Id, Lane, LaneState, NestPlay, Note, NoteAttr, Project,
     StretchMode, Target, Timebase, Part,
 };
 use crate::sync::{AudioCache, Follow, LiveDevices, Mirror, ModelEvent, SyncCtx, SyncTarget, World};

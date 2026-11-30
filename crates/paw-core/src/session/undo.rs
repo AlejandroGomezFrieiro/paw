@@ -666,7 +666,7 @@ fn notes_line(n: &Count) -> Option<String> {
 }
 
 fn part_name(t: &Part) -> String {
-    if t.id() == crate::model::MASTER_ID {
+    if t.nest.is_none() && t.role() == Some(crate::model::graph::Role::Master) {
         "the master part".into()
     } else {
         format!(

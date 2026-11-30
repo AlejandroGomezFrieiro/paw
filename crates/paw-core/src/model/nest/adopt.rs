@@ -25,7 +25,7 @@ use serde_json::json;
 use super::{Nest, NestId, NestMeter, NestPlay, NestTempo};
 use crate::model::linked::Defs;
 use crate::model::racks::RackDef;
-use crate::model::{Clip, ClipContent, Id, MASTER_ID, Project, SigChange, TempoChange, Part};
+use crate::model::{Clip, ClipContent, Id, Project, SigChange, TempoChange, Part};
 
 /// The length of a nest from a project that plays nothing: 8 bars of its
 /// meter.
@@ -90,7 +90,7 @@ impl Project {
         }
         sub.ids_mut(&mut |_, id| *id += base);
         rename_links(&mut sub, self, id);
-        let master = base + MASTER_ID;
+        let master = sub.master.id;
         let nest = Nest {
             id,
             name: name.to_string(),

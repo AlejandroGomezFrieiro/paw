@@ -1,80 +1,11 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use paw_engine::db_to_gain;
 use serde_json::json;
 
 use super::*;
 use crate::model::graph::{Arrow, End, PortRef, Role, Wire};
 use crate::model::nest::tests::{add_nest, nest_clip, song};
 use crate::model::{AutoMode, DeviceInst, Send};
-use super::reference;
-
-/// One entry of a schedule, by the ids of the parts and devices.
-#[derive(Debug, PartialEq)]
-pub(super) struct Entry {
-    pub part: Id,
-    pub output: Option<Id>,
-    pub sends: Vec<(Id, f32, bool)>,
-    pub keys: Vec<(Id, Id, bool)>,
-    pub outs: Vec<(Id, usize, Id)>,
-}
-
-/// The entries of the schedule that the composed graph gives, by ids: one
-/// for each node of the order, with its edges, but the master's.
-fn composed(graph: &ProjectGraph) -> Vec<Entry> {
-    let part = |node: NodeId| graph.part_of(node);
-    graph
-        .order()
-        .iter()
-        .filter_map(|node| {
-            let id = part(*node).filter(|id| *id != MASTER_ID)?;
-            let mut entry = Entry { part: id, output: None, sends: Vec::new(), keys: Vec::new(), outs: Vec::new() };
-            for edge in graph.edges().iter().filter(|e| e.from() == *node) {
-                match edge {
-                    Edge::Output { to, .. } => entry.output = to.and_then(part),
-                    Edge::Send { to, level_db, pre, .. } => entry.sends.extend(part(*to).map(|to| (to, db_to_gain(*level_db), *pre))),
-                    Edge::Key { device, to, pre, .. } => entry.keys.extend(part(*to).map(|to| (device.get(), to, *pre))),
-                    Edge::Out { device, pair, to, .. } => {
-                        if let (Some(to), Ok(pair)) = (part(*to), usize::try_from(pair - 2)) {
-                            entry.outs.push((device.get(), pair, to));
-                        }
-                    }
-                }
-            }
-            Some(entry)
-        })
-        .collect()
-}
-
-/// Whether the composed graph of `project` gives the edges, the order and
-/// the faders that the routing of today's model gives: `Err` names the
-/// first difference.
-pub(super) fn agrees(project: &Project, graph: &ProjectGraph) -> Result<(), String> {
-    let skip = |id: Id| project.part(id).is_some_and(|t| reference::is_vca(t));
-    let placed = crate::sync::nests::Placed::of(project);
-    let old = reference::entries(&reference::routing_of(project, &placed), &skip);
-    let parts = project.all_parts().filter(|t| !skip(t.id()) && t.id() != MASTER_ID).count();
-    if old.len() != parts {
-        return Err(format!("today's schedule has {} entries for {parts} parts", old.len()));
-    }
-    let new = composed(graph);
-    if old != new {
-        return Err(format!("the schedules differ:\ntoday    {old:?}\ncomposed {new:?}"));
-    }
-    let old_mix: BTreeMap<Id, (f32, f64, bool, bool)> = reference::faders(project).into_iter().collect();
-    let mut new_mix = BTreeMap::new();
-    for part in project.all_parts().filter(|t| !skip(t.id())) {
-        let mix = graph.head_of(part.id()).and_then(|head| graph.mix().get(&head));
-        if let Some(m) = mix {
-            new_mix.insert(part.id(), (db_to_gain(m.gain_db), m.pan, m.mute, m.quiet));
-        }
-    }
-    if old_mix != new_mix {
-        return Err(format!("the faders differ:\ntoday    {old_mix:?}\ncomposed {new_mix:?}"));
-    }
-    Ok(())
-}
 
 fn part(id: Id, name: &str) -> Part {
     with(Part::new(id), |p| p.name = name.into())
@@ -138,13 +69,7 @@ fn on_200_parts_compose_reads_only_the_parts_that_changed() {
 }
 
 #[test]
-fn the_composed_graph_of_a_song_with_groups_returns_and_vcas_agrees_with_todays_sync() {
-    let song = big_song();
-    assert_eq!(agrees(&song, &compose(&song, None)), Ok(()));
-}
-
-#[test]
-fn a_nest_feeds_the_part_that_places_it_and_a_stem_its_own_row_as_today() {
+fn a_nest_feeds_the_part_that_places_it_and_a_stem_its_own_row() {
     let mut p = song(10);
     add_nest(&mut p, 10, "Ballad", Vec::new());
     let mut stems = part(2, "Stems");
@@ -165,7 +90,6 @@ fn a_nest_feeds_the_part_that_places_it_and_a_stem_its_own_row_as_today() {
     assert_eq!(output_of(11), Some(Some(1)), "the master of the nest plays into the row of its clip");
     assert_eq!(output_of(12), Some(Some(2)), "the stem plays into the row of its stem clip");
     assert_eq!(output_of(20), Some(Some(1)), "a nest part may play into a part of the song");
-    assert_eq!(agrees(&p, &graph), Ok(()));
 }
 
 #[test]
@@ -176,11 +100,11 @@ fn a_wire_that_a_lane_keeps_plays_nothing() {
     let mut pad = (*piece.graph).clone();
     let head = |id: Id| PortRef { end: End::Node(graph.head_of(id).unwrap()), port: None };
     pad.wires.push(Wire { from: head(1), to: head(2), arrow: Arrow::Store });
-    piece.read = Arc::new(Read::of(&piece.part, &pad));
+    piece.read = Arc::new(Read::of(&piece.part, &pad, false));
     let mut pieces = graph.pieces.clone();
     pieces.insert(2, piece);
     let index = Index::of(&pieces, &graph.screen);
-    let resolver = Resolver { pieces: &pieces, placements: &graph.placements, index: &index };
+    let resolver = Resolver { pieces: &pieces, placements: &graph.placements, index: &index, master: graph.master() };
     let bass = graph.head_of(1).unwrap();
     let to_master = Edge::Output { from: bass, to: graph.head_of(0) };
     assert!(resolver.edges().contains(&to_master), "Bass still plays into the master: {:?}", resolver.edges());
@@ -197,14 +121,44 @@ fn a_side_chain_and_a_further_output_are_edges_of_the_strips_of_their_devices() 
     let p = project(vec![
         part(1, "Bass").with_devices(vec![device(10, &|d| d.sidechain = Some(2))]),
         part(2, "Kit").with_devices(vec![device(20, &|d| { d.outputs.insert(2, 3); })]),
-        part(3, "Toms"),
+        part(3, "Toms").with_devices(vec![device(30, &|d| d.sidechain = Some(0)), device(31, &|d| d.sidechain = Some(3))]),
     ]);
     let graph = compose(&p, None);
     let head = |id: Id| graph.head_of(id).unwrap();
     let edges = graph.edges();
+    let keyed = |device: Id| edges.iter().any(|e| matches!(e, Edge::Key { device: d, .. } if d.get() == device));
+    assert!(!keyed(30) && !keyed(31), "a key from the master or from the part itself is no edge: {edges:?}");
     assert!(edges.contains(&Edge::Key { from: head(2), device: NodeId::new(10), to: head(1), pre: false }), "{edges:?}");
     assert!(edges.contains(&Edge::Out { from: head(2), device: NodeId::new(20), pair: 2, to: head(3) }), "{edges:?}");
-    assert_eq!(agrees(&p, &graph), Ok(()));
+}
+
+#[test]
+fn the_master_of_a_subproject_keys_a_device_of_the_song_and_plays_a_further_output() {
+    let device = |id: Id, change: &dyn Fn(&mut DeviceInst)| {
+        let mut d: DeviceInst =
+            serde_json::from_value(json!({ "id": id, "kind": "compressor", "bypass": false, "params": {} })).unwrap();
+        change(&mut d);
+        Arc::new(d)
+    };
+    let mut p = project(vec![
+        part(1, "Bass").with_devices(vec![device(30, &|d| d.sidechain = Some(11))]),
+        part(2, "Drums"),
+        part(3, "Reverb"),
+    ]);
+    add_nest(&mut p, 10, "Drums", Vec::new());
+    let drums = p.parts.iter().position(|t| t.id() == 2).unwrap();
+    Arc::make_mut(&mut p.parts[drums]).clips.push(nest_clip(5, 10, 0.0, json!("master")));
+    let nest_master = p.parts.iter().position(|t| t.id() == 11).unwrap();
+    let master = (*p.parts[nest_master]).clone().with_devices(vec![device(40, &|d| { d.outputs.insert(3, 3); })]);
+    p.parts[nest_master] = Arc::new(master);
+    p.mark_roots();
+    assert_eq!(p.part(11).and_then(|t| t.role()), Some(Role::Master), "the master of the subproject has a master head");
+    let graph = compose(&p, None);
+    let head = |id: Id| graph.head_of(id).unwrap();
+    let edges = graph.edges();
+    assert!(edges.contains(&Edge::Key { from: head(11), device: NodeId::new(30), to: head(1), pre: false }), "{edges:?}");
+    assert!(edges.contains(&Edge::Out { from: head(11), device: NodeId::new(40), pair: 3, to: head(3) }), "{edges:?}");
+    insta::assert_snapshot!(graph_text(&graph));
 }
 
 /// The composed graph as text, one line for each node of the order, edge
@@ -267,7 +221,6 @@ fn a_song_with_a_group_a_vca_a_return_a_key_and_a_solo_composes_the_graph_of_the
         part(9, "Low").with_volume(-6.0).with_mute(false).with_role(Role::Vca),
     ]);
     let graph = compose(&p, None);
-    assert_eq!(agrees(&p, &graph), Ok(()));
     insta::assert_snapshot!(graph_text(&graph));
 }
 
@@ -293,7 +246,6 @@ fn each_song_of_the_corpus_composes_the_graph_of_its_snapshot() {
             .unwrap_or_else(|e| panic!("{song} reads: {e:#}"));
         assert_eq!(read.project.validate_mix(&[]).map_err(|e| e.to_string()), Ok(()), "{song}: the mix obeys its rules");
         let graph = compose(&read.project, None);
-        assert_eq!(agrees(&read.project, &graph), Ok(()), "{song}: compose agrees with the routing of today");
         insta::assert_snapshot!(format!("corpus_{song}"), graph_text(&graph));
     }
 }

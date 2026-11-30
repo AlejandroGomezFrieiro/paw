@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use super::{Arrow, Body, End, Io, IoKind, Node, Port, PortRef, Role, SendNode, Wire, default_feed};
 use crate::model::ids::NodeId;
-use crate::model::{Id, MASTER_ID, MidiOutput, Part, Project, Send};
+use crate::model::{Id, MidiOutput, Part, Project, Send};
 
 /// The bit that marks the id of a node that a part makes for its sends and
 /// its MIDI output: the highest bit that a number of Lua keeps exactly, so
@@ -227,7 +227,7 @@ impl Part {
 impl Wire {
     /// Whether an end of the wire is node `id` or a parameter of it.
     pub(crate) fn touches(&self, id: NodeId) -> bool {
-        [&self.from.end, &self.to.end].into_iter().any(|end| matches!(end, End::Node(n) | End::Param(n, _) if *n == id))
+        [&self.from.end, &self.to.end].into_iter().any(|end| end.node() == id)
     }
 }
 
@@ -236,12 +236,36 @@ impl Project {
     /// of the song.
     pub(crate) fn root_of(&self, id: Id) -> Id {
         let nest = self.part(id).and_then(|t| t.nest);
-        nest.and_then(|n| self.nest(n)).map_or(MASTER_ID, |nest| nest.master)
+        nest.and_then(|n| self.nest(n)).map_or(self.master.id, |nest| nest.master)
     }
 
     /// Whether part `id` is the root part of a place.
     pub(crate) fn is_root(&self, id: Id) -> bool {
-        id == MASTER_ID || self.nests.values().any(|nest| nest.master == id)
+        id == self.master.id || self.nests.values().any(|nest| nest.master == id)
+    }
+
+    /// Give the head of each root part the master, and a strip to a part
+    /// with a master that is no longer a root part: after a file is read,
+    /// or after an edit that makes or moves a nest. The master of the song
+    /// and of each subproject is always a master. Gives a line for each
+    /// root part whose head was a bus or a VCA, for the problems of the
+    /// reading: that role is left out.
+    pub(crate) fn mark_roots(&mut self) -> Vec<String> {
+        let roots: BTreeSet<Id> = std::iter::once(self.master.id).chain(self.nests.values().map(|nest| nest.master)).collect();
+        let parts = self.parts.iter_mut().chain(std::iter::once(&mut self.master));
+        let mut problems = Vec::new();
+        for part in parts {
+            let root = roots.contains(&part.id());
+            let role = part.role();
+            if (role == Some(Role::Master)) != root && part.graph.head.is_some() {
+                if root && let Some(was @ (Role::Bus | Role::Vca)) = role {
+                    let was = if was == Role::Bus { "bus" } else { "VCA" };
+                    problems.push(format!("{} is a master, and a master is not a {was}: it is a master now", part.name));
+                }
+                Arc::make_mut(part).make_root(root);
+            }
+        }
+        problems
     }
 
     /// The part that the head of part `id` feeds when no wire leaves it.
@@ -271,6 +295,9 @@ impl Project {
     /// parent or of a role can change the output of other parts, and so can
     /// a part that goes.
     pub(crate) fn rerouted_since(&self, before: &Project) -> BTreeMap<Id, BTreeSet<&'static str>> {
+        if !self.can_reroute_since(before) {
+            return BTreeMap::new();
+        }
         let (now, was) = (self.routes_of_parts(), before.routes_of_parts());
         let mut changed: BTreeMap<Id, BTreeSet<&'static str>> = BTreeMap::new();
         for (id, (output, sends)) in &now {
@@ -283,6 +310,25 @@ impl Project {
             }
         }
         changed
+    }
+
+    /// Whether a route can differ from `before`: a part or the master of a
+    /// nest came or went, or a part graph (with its role), a parent or a
+    /// nest of a part changed. A note edit changes none of them. A fader
+    /// move changes the graph of its part, so the parts are then compared
+    /// in full.
+    fn can_reroute_since(&self, before: &Project) -> bool {
+        let same_part = |now: &Arc<Part>, was: &Arc<Part>| {
+            Arc::ptr_eq(now, was)
+                || (now.id() == was.id()
+                    && Arc::ptr_eq(&now.graph, &was.graph)
+                    && now.parent == was.parent
+                    && now.nest == was.nest)
+        };
+        let masters = |project: &Project| project.nests.values().map(|nest| nest.master).collect::<Vec<_>>();
+        self.parts.len() != before.parts.len()
+            || masters(self) != masters(before)
+            || !self.all_parts().zip(before.all_parts()).all(|(now, was)| same_part(now, was))
     }
 
     /// The part that part `id` plays into, the root part of its place
@@ -313,9 +359,15 @@ impl Project {
     /// Drop the output wire of part `id` when it equals the default, as a
     /// change of its group can make it.
     pub(crate) fn tidy_output(&mut self, id: Id) {
-        if Routes::of(self).output_wire(id) == Some(self.default_output(id)) {
+        if self.wires_the_default(&Routes::of(self), id) {
             self.set_output(id, Some(self.default_output(id)));
         }
+    }
+
+    /// Whether part `id` keeps an output wire into the part that it feeds
+    /// by default.
+    fn wires_the_default(&self, routes: &Routes, id: Id) -> bool {
+        routes.output_wire(id) == Some(self.default_output(id))
     }
 
     /// Drop each output wire that now goes where the default output goes,
@@ -326,7 +378,7 @@ impl Project {
         let tidy: Vec<Id> = self
             .all_parts()
             .map(|t| t.id())
-            .filter(|id| routes.output_wire(*id).is_some_and(|to| to == self.default_output(*id)))
+            .filter(|id| self.wires_the_default(&routes, *id))
             .collect();
         for id in tidy {
             self.set_output(id, Some(self.default_output(id)));
@@ -369,10 +421,7 @@ impl Project {
     /// with it.
     pub(crate) fn forget_wires_of(&mut self, id: Id) {
         self.remove_wires(|wire, _| {
-            [&wire.from.end, &wire.to.end].into_iter().any(|end| match end {
-                End::Node(n) | End::Param(n, _) => owner_of(*n) == id,
-                End::Lane(_) => false,
-            })
+            [&wire.from.end, &wire.to.end].into_iter().any(|end| owner_of(end.node()) == id)
         });
         self.drop_dangling_sends();
     }
@@ -394,8 +443,10 @@ impl Project {
     /// or send to the part itself or to a part that the project does not
     /// have, for each route of a root part other than its own root, and for
     /// each output or send of a VCA, for the problems of the reading: they
-    /// are left out, and such an output is the default output.
+    /// are left out, and such an output is the default output. Each root
+    /// part gets the master first ([`Project::mark_roots`]).
     pub(crate) fn settle_routes(&mut self) -> Vec<String> {
+        let marked = self.mark_roots();
         let mut moving: Vec<(Id, Wire)> = Vec::new();
         let parts = self.parts.iter_mut().chain(std::iter::once(&mut self.master));
         for part in parts {
@@ -409,7 +460,7 @@ impl Project {
             graph.wires = keep;
             moving.extend(away.into_iter().map(|w| (from, w)));
         }
-        let mut problems = Vec::new();
+        let mut problems = marked;
         for (from, wire) in moving {
             let (End::Node(source), End::Node(to)) = (&wire.from.end, &wire.to.end) else { continue };
             let is_output = !is_made(*source);

@@ -228,6 +228,16 @@ local function selected_parts()
   return id and { id } or {}
 end
 
+command("bus.new", function(ctx)
+  local name = ctx.args[1] and tostring(ctx.args[1]) or ""
+  if name == "" then return paw.notify("name the bus: `bus.new Hall`", "warn") end
+  local index = cursor.index()
+  local part = paw.add_part({ name = name, index = index and index + 1 or nil })
+  api.node_set(part.id, { role = "bus" })
+  cursor.set_part(part)
+  paw.notify(string.format("added the bus %s: `:send %s` sends to it", name, name))
+end, { desc = "Add a part with a bus head below the cursor, for sends to play into: `bus.new Hall`", raw = true })
+
 command("send", function(ctx)
   local ids = selected_parts()
   if #ids == 0 then return paw.notify("no part selected", "warn") end
@@ -242,8 +252,9 @@ command("send", function(ctx)
       for i, send in ipairs(api.part_get(id).sends) do
         if send.target == target then index = i end
       end
-      if id == target or target == 0 then
-        said[#said + 1] = name .. " cannot send to " .. (target == 0 and "the master" or "itself")
+      local into_master = api.part_get(target, "master")
+      if id == target or into_master then
+        said[#said + 1] = name .. " cannot send to " .. (into_master and "the master" or "itself")
       elseif index then
         -- The send is there: a level or `pre` given sets it; else it is as it was.
         local send = api.part_get(id).sends[index]

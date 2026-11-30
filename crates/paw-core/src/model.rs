@@ -67,8 +67,6 @@ pub(crate) use racks::RackDef;
 
 pub(crate) type Id = u64;
 
-/// The master part's id in every project.
-pub(crate) const MASTER_ID: Id = 0;
 
 /// A project as JSON keeps each part with its output and sends, as the
 /// files of today do ([`Project::with_routes_held`]).
@@ -79,12 +77,15 @@ impl Serialize for Project {
 }
 
 /// A project read from JSON moves the outputs and the sends of each part
-/// into the graphs of their targets ([`Project::settle_routes`]), and keeps
-/// what it left out for [`Project::take_route_problems`].
+/// into the graphs of their targets ([`Project::settle_routes`]), drops the
+/// wires that break the rules of the mix ([`Project::keep_the_mix_rules`]),
+/// and keeps what it left out for [`Project::take_route_problems`].
 impl<'de> Deserialize<'de> for Project {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let mut project = Project::deserialize(deserializer)?;
         project.route_problems = project.settle_routes();
+        let broken = project.keep_the_mix_rules();
+        project.route_problems.extend(broken);
         Ok(project)
     }
 }
@@ -180,10 +181,7 @@ impl Default for Project {
             key: None,
             markings: Markings::default(),
             map: Arc::new(TempoMap::default()),
-            master: Arc::new(Part {
-                name: "Master".into(),
-                ..Part::new(MASTER_ID)
-            }),
+            master: Arc::new(Part::root_master()),
             parts: Vec::new(),
             nests: BTreeMap::new(),
             meta: Map::new(),
@@ -1107,6 +1105,12 @@ pub(crate) fn repeats(from: f64, period: f64, length: f64) -> impl Iterator<Item
 /// 120 000 clockstamps, and its ticks are far from an overflow.
 pub(crate) const MAX_BEATS: f64 = 1e6;
 
+/// The id of the master part of the song. The kernel finds the master by
+/// `Project::master` and by the role of its head, but the runtime and some
+/// extensions still name it by this id, so a file that gives the song
+/// master another id is refused.
+pub(crate) const SONG_MASTER_ID: Id = 0;
+
 /// Whether `beat` is a time that a clip holds: a number within
 /// [`MAX_BEATS`] of the clip's start, either way. NaN is in no range.
 fn in_clip_range(beat: f64) -> bool {
@@ -1445,7 +1449,7 @@ impl Project {
         let mut old_parts = ById::new(before, |t: &Arc<Part>| t.id);
         let parts = self.parts.iter_mut().chain(std::iter::once(&mut self.master));
         for part in parts {
-            let old = if part.id == MASTER_ID {
+            let old = if part.id == master.id {
                 Some(master)
             } else {
                 old_parts.find(part.id)
@@ -1489,7 +1493,7 @@ impl Project {
         let mut old = ById::new(&before.parts, |t: &Arc<Part>| t.id);
         let mut bytes = 0;
         for part in project.all_parts() {
-            let was = if part.id == MASTER_ID {
+            let was = if part.id == before.master.id {
                 Some(&before.master)
             } else {
                 old.find(part.id)
@@ -1530,7 +1534,7 @@ impl Project {
     }
 
     pub(crate) fn part_mut(&mut self, id: Id) -> Option<&mut Part> {
-        let part = if id == MASTER_ID {
+        let part = if id == self.master.id {
             &mut self.master
         } else {
             self.parts.iter_mut().find(|t| t.id == id)?
@@ -1662,7 +1666,7 @@ impl Project {
             if id == from {
                 return true;
             }
-            if id == MASTER_ID || !seen.insert(id) {
+            if id == self.master.id || !seen.insert(id) {
                 continue;
             }
             if let Some(t) = parts.get(&id) {
@@ -1874,7 +1878,7 @@ impl Project {
             self.all_parts().map(|t| (t.id, &**t)).collect();
         let routes = graph::Routes::of(self);
         for t in self.all_parts() {
-            check_part(t, &parts, &routes)?;
+            check_part(t, &parts, &routes, self.master.id)?;
             t.check_lanes()?;
         }
         self.check_routing_loops(&parts)?;
@@ -1929,11 +1933,11 @@ impl Project {
     /// The master is the master, and no two things have one id.
     fn check_master_and_ids(&self) -> anyhow::Result<()> {
         use anyhow::bail;
-        if self.master.id != MASTER_ID
-            || graph::Routes::of(self).output_wire(MASTER_ID).is_some()
-            || self.master.send_nodes().next().is_some()
-        {
-            bail!("the master part must have id {MASTER_ID} and no output or sends");
+        if self.master.id != SONG_MASTER_ID {
+            bail!("the master part must have id {SONG_MASTER_ID}, not {}", self.master.id);
+        }
+        if graph::Routes::of(self).output_wire(self.master.id).is_some() || self.master.send_nodes().next().is_some() {
+            bail!("the master part must have no output or sends");
         }
         let mut ids = std::collections::HashSet::new();
         let mut twice = None;
@@ -2003,14 +2007,14 @@ fn check_range(what: &str, v: f64, lo: f64, hi: f64) -> anyhow::Result<()> {
 }
 
 /// One part: its levels, routing, devices, clips and lanes.
-fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>, routes: &graph::Routes) -> anyhow::Result<()> {
+fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>, routes: &graph::Routes, master: Id) -> anyhow::Result<()> {
     use anyhow::bail;
     let name = format!("part {} ({})", t.id, t.name);
     check_range(&format!("the volume of {name}"), t.volume(), -120.0, 24.0)?;
     check_range(&format!("the pan of {name}"), t.pan(), -1.0, 1.0)?;
     let sends = routes.sends(t);
     let output = routes.output_wire(t.id).filter(|o| *o == t.id || !parts.contains_key(o));
-    if let Some(target) = output.iter().chain(sends.iter().map(|s| &s.target).filter(|s| **s == MASTER_ID || **s == t.id)).next() {
+    if let Some(target) = output.iter().chain(sends.iter().map(|s| &s.target).filter(|s| **s == master || **s == t.id)).next() {
         bail!("{name} is routed to part {target}, which it cannot be");
     }
     if let Some(wire) = t.graph.wires.iter().find(|w| !t.graph.owns(&w.to)) {

@@ -122,7 +122,6 @@ impl WireEnd {
             Port::Pair(n) => n.to_string(),
         });
         match &end.end {
-            End::Lane(lane) => Self { lane: Some(lane.get()), port, ..Self::default() },
             End::Node(node) => Self { node: Some(node.get()), port, ..Self::default() },
             End::Param(node, key) => Self { node: Some(node.get()), param: Some(key.to_string()), port, ..Self::default() },
         }
@@ -618,7 +617,8 @@ mod tests {
     #[test]
     fn a_wire_from_a_member_into_the_master_is_added_once_and_removed() {
         let (mut doc, ids) = doc_of(&[("Drums", Some(Role::Bus)), ("Kick", None)]);
-        check_a_wire_into_the_root(&mut doc, ids[1], ids[0], crate::model::MASTER_ID);
+        let master = doc.project.master.id();
+        check_a_wire_into_the_root(&mut doc, ids[1], ids[0], master);
     }
 
     #[test]
@@ -646,7 +646,8 @@ mod tests {
         let (mut doc, ids) = doc_of(&[("Drums", Some(Role::Bus)), ("Kick", None)]);
         let (drums, kick) = (ids[0], ids[1]);
         doc.part_set(kick, PartChange::Parent(Some(drums))).unwrap();
-        doc.wire_add(&end(kick, None), &end(crate::model::MASTER_ID, None)).unwrap();
+        let master = doc.project.master.id();
+        doc.wire_add(&end(kick, None), &end(master, None)).unwrap();
         doc.part_remove(drums).unwrap();
         assert_eq!(doc.project.output(kick), None, "Kick plays into the master");
         assert!(doc.project.master.graph.wires.is_empty(), "as the default, with no wire, as a reload has it");

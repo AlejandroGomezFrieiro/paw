@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 use super::time::song_tempos_from;
 use super::{Nest, NestId, NestMeter, NestTempo, placed_clip, placed_lane};
 use crate::model::graph::Routes;
-use crate::model::{ClipContent, Id, MASTER_ID, Project, Part, Send};
+use crate::model::{ClipContent, Id, Project, Part, Send};
 
 /// Two beats closer than this are one.
 const EPS: f64 = 1e-9;
@@ -152,7 +152,7 @@ impl Project {
     /// first block plays them. The nests inside it stay nests.
     pub(crate) fn nest_standalone(&self, id: NestId) -> Result<Standalone> {
         let nest = self.nest(id).with_context(|| format!("no subproject {id}"))?;
-        let from_master = |to: Id| if to == nest.master { MASTER_ID } else { to };
+        let from_master = |to: Id| if to == nest.master { self.master.id } else { to };
         let routes = Routes::of(self);
         let parts: Vec<Part> = self
             .nest_parts(id)
@@ -168,7 +168,7 @@ impl Project {
             .collect();
         let mut master = (**self.part(nest.master).context("its master part is gone")?).clone();
         master.hold_routes(None, &[]);
-        master.set_id(MASTER_ID);
+        master.set_id(self.master.id);
         master.nest = None;
         let map = map_over(&self.played_map(nest), 0.0, nest.length);
         let mut project = self.made_of(&nest.name, master, parts, map);
@@ -196,7 +196,7 @@ impl Project {
         self.check_cuts(parts, from, to)?;
         let ids: HashSet<Id> = parts.iter().copied().collect();
         // The master of the place is the project's master.
-        let master_of_place = place.and_then(|n| self.nest(n)).map_or(MASTER_ID, |n| n.master);
+        let master_of_place = place.and_then(|n| self.nest(n)).map_or(self.master.id, |n| n.master);
         let name_of = |id: Id| self.part(id).map_or_else(|| id.to_string(), |t| t.name.clone());
         let mut changes = Vec::new();
         let mut copies = Vec::new();
@@ -214,10 +214,10 @@ impl Project {
             // A copy cut to the time is the project's own, not a part
             // folder outside that it refers to.
             t.origin = t.source.take().or(t.origin);
-            changes.extend(cut_routes(&mut t, routed, &ids, master_of_place, &name_of));
+            changes.extend(cut_routes(&mut t, routed, &ids, (master_of_place, self.master.id), &name_of));
             copies.push(t);
         }
-        let mut master = Part::new(MASTER_ID);
+        let mut master = Part::new(self.master.id);
         master.name = "Master".into();
         let length = to - from;
         let map = map_over(&self.place_map(place), from, length);
@@ -246,7 +246,7 @@ impl Project {
         let mut place = None;
         for (i, id) in parts.iter().enumerate() {
             let t = self.part(*id).with_context(|| format!("no part {id}"))?;
-            if *id == MASTER_ID || t.nest.and_then(|n| self.nest(n)).is_some_and(|n| n.master == *id) {
+            if self.is_root(*id) {
                 bail!("{} is a master part: take a view without it", t.name);
             }
             if i > 0 && t.nest != place {
@@ -283,19 +283,20 @@ impl Project {
 /// Cut the routes of a part copy `t` to parts not in `ids`: its output
 /// goes to the master, and its sends, side-chains and output pairs there
 /// go. A group that is not in `ids` is no longer its group. A route to
-/// `master`, the master of its place, goes to the project's master.
+/// the first of `masters`, the master of its place, goes to the second,
+/// the project's master.
 /// Returns what changed, in words.
 fn cut_routes(
     t: &mut Part,
     (output, mut sends): (Option<Id>, Vec<Send>),
     ids: &HashSet<Id>,
-    master: Id,
+    (master, song): (Id, Id),
     name_of: &dyn Fn(Id) -> String,
 ) -> Vec<String> {
-    let to_master = |id: Id| if id == master { MASTER_ID } else { id };
-    let mut output = output.map(to_master).filter(|o| *o != MASTER_ID);
+    let to_master = |id: Id| if id == master { song } else { id };
+    let mut output = output.map(to_master).filter(|o| *o != song);
     sends.iter_mut().for_each(|s| s.target = to_master(s.target));
-    let outside = |id: Id| id != MASTER_ID && !ids.contains(&id);
+    let outside = |id: Id| id != song && !ids.contains(&id);
     let mut changes = Vec::new();
     if let Some(to) = output.filter(|o| outside(*o)) {
         changes.push(format!("{} played into {}: it plays into the master", t.name, name_of(to)));
@@ -358,7 +359,7 @@ mod tests {
 
         assert_eq!(made.name, "Bridge");
         assert_eq!((made.tempo, made.tempo_changes.len()), (90.0, 0), "the song's tempo over the block");
-        assert_eq!(made.master.id, MASTER_ID);
+        assert_eq!(made.master.id, p.master.id, "the master takes the id of the song's master");
         assert_eq!(names(&made), ["Keys", "Keys", "Master"], "its Keys, then Fill's parts");
         assert_eq!(made.parts[0].nest, None, "its parts are the song's");
         assert_eq!(made.nests.keys().copied().collect::<Vec<_>>(), [NestId(20)], "Fill stays a subproject");

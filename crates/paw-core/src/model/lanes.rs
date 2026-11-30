@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::kinds::{ClipFamily, KindId};
-use super::{ById, Clip, Id, IdField, IdKind, LaneId, MASTER_ID, Part, Project, Stack, TakeId};
+use super::{ById, Clip, Id, IdField, IdKind, LaneId, Part, Project, Stack, TakeId};
 
 /// A row of a part that holds clips of one kind, in takes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -270,7 +270,7 @@ impl Project {
         let mut changes = Vec::new();
         for (index, part) in self.parts.iter().chain(std::iter::once(&self.master)).enumerate() {
             let old = match before {
-                Some((_, master)) if part.id == MASTER_ID => Some(master),
+                Some((_, master)) if part.id == master.id => Some(master),
                 Some(_) => old_parts.find(part.id),
                 None => None,
             };

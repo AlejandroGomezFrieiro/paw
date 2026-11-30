@@ -1,0 +1,34 @@
+---
+source: crates/paw-core/src/sync/compose/tests.rs
+assertion_line: 161
+expression: graph_text(&graph)
+---
+order
+  Keys
+  Master
+  Bass
+  Drums
+  Reverb
+  Master
+edges
+  Bass -> Master
+  Drums -> Master
+  Reverb -> Master
+  Keys -> Master
+  Master -> Drums
+  Master -> Bass key of device 30
+  Master -> Reverb pair 3 of device 40
+faders
+  Master 0 dB pan 0
+  Bass 0 dB pan 0
+  Drums 0 dB pan 0
+  Reverb 0 dB pan 0
+  Master 0 dB pan 0
+  Keys 0 dB pan 0
+inserts
+  Master automation Read
+  Bass compressor 30 automation Read
+  Drums automation Read
+  Reverb automation Read
+  Master compressor 40 automation Read
+  Keys automation Read

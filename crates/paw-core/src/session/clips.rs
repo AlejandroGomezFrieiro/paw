@@ -50,7 +50,7 @@ impl Session {
     /// file in `opts`, and the sound file of an audio clip, are read here.
     pub(crate) fn clip_add(&mut self, part: Id, mut opts: ClipOpts) -> Result<Id> {
         // The master refuses a clip before its file is read.
-        document::check_clip_part(part)?;
+        document::check_clip_part(&self.doc.project, part)?;
         let source = Self::read_midi_source(&mut opts)?;
         // The clip keeps its sound file by the whole path.
         opts.file = opts.file.map(|file| std::path::absolute(&file).unwrap_or(file));

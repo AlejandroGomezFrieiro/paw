@@ -31,7 +31,7 @@ use serde_json::{Map, Value};
 
 use crate::model::nest::Timing;
 use crate::model::graph::{Role, Routes};
-use crate::model::{Clip, ClipContent, Id, MASTER_ID, NestId, NestPlay, Project, Target, Timebase, Part};
+use crate::model::{Clip, ClipContent, Id, NestId, NestPlay, Project, Target, Timebase, Part};
 
 /// What the engine plays of a part.
 #[derive(Clone, Debug, PartialEq)]
@@ -142,7 +142,7 @@ fn feeders(project: &Project, id: Id) -> HashSet<Id> {
                     out.insert(t.id());
                     break;
                 }
-                Some(next) if next != MASTER_ID => at = output.get(&next).copied().flatten(),
+                Some(next) if next != project.master.id() => at = output.get(&next).copied().flatten(),
                 _ => break,
             }
         }
@@ -183,7 +183,7 @@ pub(crate) fn played(project: &Project, extra: &HashMap<Id, PathBuf>) -> HashMap
 /// The part itself plays live, even when it is frozen now; parts frozen
 /// inside it play their files.
 pub(crate) fn alone(project: &mut Project, id: Id) -> Result<()> {
-    if id == MASTER_ID {
+    if id == project.master.id() {
         bail!("the master part cannot be frozen");
     }
     if project.part(id).is_none() {
@@ -210,7 +210,7 @@ pub(crate) enum Fader {
 /// `ids` (a member of a listed group) is heard once, inside that part,
 /// with its own fader.
 pub(crate) fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader) -> Result<()> {
-    if ids.contains(&MASTER_ID) {
+    if ids.contains(&project.master.id()) {
         bail!("the master is not a part to hear alone: leave it out of the parts");
     }
     if let Some(id) = ids.iter().find(|id| project.part(**id).is_none()) {
@@ -476,7 +476,8 @@ mod tests {
             "its members play"
         );
         assert!(p.part(4).unwrap().is_muted(), "the rest is silent");
-        assert!(alone(&mut p, MASTER_ID).is_err());
+        let master = p.master.id();
+        assert!(alone(&mut p, master).is_err());
     }
 
     #[test]
