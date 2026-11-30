@@ -2350,8 +2350,8 @@ function paw.cursor.over(old, new) end
 function paw.cursor.part() end
 
 --- The id of the part of the cursor, or of the first part when that part
---- does not exist now. Nil when the project has no parts. 0 when the
---- cursor is on the master part (`on_master`).
+--- does not exist now. Nil when the project has no parts. The id of
+--- the master when the cursor is on the master part (`on_master`).
 function paw.cursor.part_id() end
 
 --- 1-based row of the cursor part among the parts that are drawn: the
@@ -4166,7 +4166,7 @@ function paw.frontend.render_dialog() end
 --- Where a part's sound goes, for a frontend to show and change:
 ---   output   the name of the part it plays into ("Master" without one)
 ---   targets  the parts it could play into or send to, `{ id, name }` each;
----            the master is first, with id 0
+---            the master is first
 ---   sends    `{ target, name, level, pre }` each, levels in dB
 --- A part cannot play into itself or into a part that plays into it.
 ---@param part any

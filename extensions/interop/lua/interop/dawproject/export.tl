@@ -358,11 +358,11 @@ local function channel(t: types.Part, ctx: Ctx, role: string): Element
     "audioChannels",
     2,
     "destination",
-    t.id ~= 0 and (t.output and ctx.channel[t.output] or ctx.channel[0]) or nil,
+    not t.master and (t.output and ctx.channel[t.output] or ctx.channel[paw.master.id]) or nil,
     "solo",
-    t.id ~= 0 and t.solo or nil
+    not t.master and t.solo or nil
   )
-  local label = t.id == 0 and "Master" or t.name
+  local label = t.master and "Master" or t.name
   -- Devices, and the plugins kept from an imported file at their places.
   local entries = device_entries(t)
   if #entries > 0 then
@@ -793,7 +793,7 @@ local function structure(root: Element, list: {types.Part}, master: types.Part, 
     if t.armed or t.input or t.monitor then
       ctx.report:add("Record arm, inputs and monitoring (DAWproject has none)", t.name)
     end
-    local cues = t.id ~= 0 and #api.cue_list(t.id) or 0
+    local cues = not t.master and #api.cue_list(t.id) or 0
     if cues > 0 then
       ctx.report:count("Clips off the timeline (the clip launcher's slots)", t.name, cues)
     end
@@ -802,7 +802,7 @@ local function structure(root: Element, list: {types.Part}, master: types.Part, 
     part_el(item, el)
   end
   local mt = add(el, node("Track", "id", ctx.id(), "name", "Master", "contentType", "audio notes", "loaded", true))
-  ctx.part_el[0] = mt.attr.id as string
+  ctx.part_el[master.id] = mt.attr.id as string
   add(mt, channel(master, ctx, "master"))
 end
 
@@ -819,7 +819,7 @@ local function arrangement_lanes(arr: Element, list: {types.Part}, master: types
     end
     automation(t, tl, t.name, ctx)
   end
-  local mtl = add(lanes, node("Lanes", "id", ctx.id(), "track", ctx.part_el[0]))
+  local mtl = add(lanes, node("Lanes", "id", ctx.id(), "track", ctx.part_el[master.id]))
   automation(master, mtl, "Master", ctx)
 end
 
@@ -917,11 +917,12 @@ function M.build(opts?: interop.Options): {zip.Entry}, Report, Element
   for i, id in ipairs(api.part_list()) do
     list[i] = api.part_get(id)
   end
-  local master = api.part_get(0)
+  local master_id = paw.master.id
+  local master = api.part_get(master_id)
   for _, t in ipairs(list) do
     ctx.channel[t.id] = ctx.id()
   end
-  ctx.channel[0] = ctx.id()
+  ctx.channel[master_id] = ctx.id()
 
   local root = node("Project", "version", "1.0")
   add(root, node("Application", "name", "paw", "version", opts.version or "1.0"))

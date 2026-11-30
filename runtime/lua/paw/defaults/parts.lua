@@ -174,7 +174,7 @@ end
 local function pick_target(part, title, with_master, on_choose)
   local items = {}
   for _, target in ipairs(paw.frontend.routing(part).targets) do
-    if with_master or target.id ~= 0 then items[#items + 1] = target end
+    if with_master or target.id ~= paw.master.id then items[#items + 1] = target end
   end
   -- A send goes to a return first: a part with no instrument and no audio
   -- of its own, which is there to hold effects.

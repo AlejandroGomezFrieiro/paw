@@ -24,6 +24,7 @@
 -- `:freeze` and `:unfreeze` on a block of a subproject freeze the block
 -- instead (paw/freeze_block.tl).
 local api = paw.api
+local songmaster = require("paw.songmaster")
 local bake_state = require("paw.bake_state")
 local derived = require("paw.derived")
 local freeze_block = require("paw.freeze_block")
@@ -149,7 +150,7 @@ end
 --- step. Returns the file.
 function M.freeze(part, opts)
   part = id_of(part)
-  if part == 0 then error("the master part cannot be frozen", 0) end
+  if songmaster.is(part) then error("the master part cannot be frozen", 0) end
   local name = api.part_get(part, "name")
   if M.frozen(part) then error(name .. " is frozen already", 0) end
   local holder = M.holder(part)

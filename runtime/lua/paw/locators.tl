@@ -4,6 +4,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
@@ -43,7 +44,7 @@ local function rows(): {integer: integer}
   for i, id in ipairs(list) do
     out[id] = i
   end
-  out[inside and api.nest_get(inside.id).master or 0] = #list + 1
+  out[inside and api.nest_get(inside.id).master or songmaster.id()] = #list + 1
   return out
 end
 

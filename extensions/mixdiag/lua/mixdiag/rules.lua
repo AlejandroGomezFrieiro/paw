@@ -114,7 +114,7 @@ rules.true_peak = {
         ),
         beat = beat,
         seconds = r.true_peak_at,
-        part = 0,
+        part = paw.master.id,
         -- How far a fader should come down to fix it (the diagnostic's fix).
         lower = math.ceil((r.true_peak - ceiling) * 10) / 10,
       })
@@ -129,7 +129,7 @@ rules.true_peak = {
         fix = "a converter or lossy encoder will clip it; leave about 1 dB of headroom (a true-peak limiter, or the master down)",
         beat = beat,
         seconds = r.true_peak_at,
-        part = 0,
+        part = paw.master.id,
       })
     end
   end,
@@ -164,7 +164,7 @@ rules.loudness = {
           diff < 0 and string.format(" (true peak would then be %s dBTP)", db(r.true_peak - diff)) or ""
         ),
         beat = beat,
-        part = 0,
+        part = paw.master.id,
         lower = diff > 0 and math.floor(diff * 10 + 0.5) / 10 or nil,
       })
     elseif t.kind == "normalize" then
@@ -181,7 +181,7 @@ rules.loudness = {
           ),
           fix = "the extra loudness is not heard there; if it came from limiting, less of it keeps more dynamics at the same playback level",
           beat = beat,
-          part = 0,
+          part = paw.master.id,
         })
       elseif diff < -rule.slack then
         -- Quiet parts are raised only as far as the true-peak ceiling allows.
@@ -204,7 +204,7 @@ rules.loudness = {
               db(t.true_peak or -1)
             ),
             beat = beat,
-            part = 0,
+            part = paw.master.id,
           })
         end
       end
@@ -406,7 +406,7 @@ rules.silence = {
           or "start the export where the sound starts, or move the material earlier",
         beat = ctx.beat(0),
         seconds = 0,
-        part = 0,
+        part = paw.master.id,
       })
     end
     local content = r.seconds - (r.tail or 0)
@@ -422,7 +422,7 @@ rules.silence = {
         fix = ctx.kind == "file" and "trim the end" or "shorten the last clip, or end the export earlier",
         beat = beat,
         seconds = r.sound_end,
-        part = 0,
+        part = paw.master.id,
       })
     end
   end,

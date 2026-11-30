@@ -37,6 +37,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
@@ -397,7 +398,7 @@ function M.contains(part: PartRef, s?: Scope | integer): boolean
     scope = scope.parent
   end
   -- The song shows its own parts, not those of a subproject.
-  return id == 0 or nest_of(id) == nil
+  return songmaster.is(id) or nest_of(id) == nil
 end
 
 --- The innermost subproject of a scope's path (the current scope by
@@ -1068,7 +1069,7 @@ function M.at_cursor(): Scope
     end
   end
   local id = paw.cursor.part_id()
-  if not id or id == 0 then
+  if not id or songmaster.is(id) then
     return nil
   end
   local fold = paw.folds.row(id)

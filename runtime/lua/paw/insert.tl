@@ -37,6 +37,7 @@ local commands = require("paw.commands")
 local objects = require("paw.objects")
 local cursor = require("paw.cursor")
 local util = require("paw.util")
+local songmaster = require("paw.songmaster")
 local timegrid = require("paw.timegrid")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -457,7 +458,7 @@ local function no_clip(ctx: Context): string
   if ctx.part == nil then
     return "no part here: `o` adds one"
   end
-  if ctx.part == 0 then
+  if songmaster.is(ctx.part) then
     return "the master part has no clips: move to a part with <Up>"
   end
   local part = objects.part(ctx.part)
@@ -485,7 +486,7 @@ builtin.midi = function(ctx: Context): Item, string
 end
 
 builtin.audio = function(ctx: Context): Item, string
-  if ctx.part == nil or ctx.part == 0 then
+  if ctx.part == nil or songmaster.is(ctx.part) then
     return nil, no_clip(ctx)
   end
   local part = objects.part(ctx.part)

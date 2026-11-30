@@ -32,6 +32,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local events = require("paw.events")
 local timegrid = require("paw.timegrid")
 local type axis = require("paw.axis")
@@ -638,7 +639,7 @@ end
 --- row that stands for it.
 function M.reveal()
   local id = paw.cursor.part_id()
-  if not id or id == 0 or shown(id) then
+  if not id or songmaster.is(id) or shown(id) then
     return
   end
   for _, row in ipairs(paw.groups.rows()) do

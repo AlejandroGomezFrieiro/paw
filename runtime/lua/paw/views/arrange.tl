@@ -10,6 +10,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local kernel = require("paw.events.kernel")
 local derived = require("paw.derived")
 local axis = require("paw.axis")
@@ -1163,7 +1164,7 @@ local function counted_lines(
         line_of[row] = index[line_key(row.id, row.lane and row.lane.id, row.kind == "take" and row.take or nil)]
       end
     end
-    at = cursor_part == 0 and #lines + 1 or index[line_key(cursor_part, cursor_lane, cursor_take)]
+    at = songmaster.is(cursor_part) and #lines + 1 or index[line_key(cursor_part, cursor_lane, cursor_take)]
   else
     for _, row in ipairs(L.rows) do
       if row.kind == "part" then
@@ -2234,8 +2235,9 @@ end
 --- Beside it, its automation when it has some; else nothing.
 local function draw_master(self: Arrange, F: Frame)
   local mst, ax = F.L.master, F.ax
-  local master = api.part_get(0)
-  local on_master = F.cursor_part == 0
+  local master_id = songmaster.id()
+  local master = api.part_get(master_id)
+  local on_master = F.cursor_part == master_id
   add_hits(
     self,
     heads.draw(
@@ -2254,7 +2256,7 @@ local function draw_master(self: Arrange, F: Frame)
     local x, cw, style = cursor_cells(ax, F.cursor_beat)
     F.lanes:fill(x, mst.y, cw, 1, nil, style)
   end
-  for _, l in ipairs(api.lane_list(0)) do
+  for _, l in ipairs(api.lane_list(master_id)) do
     if l.target == "volume" and l.point_count > 0 then
       curve(
         F.lanes,
@@ -2564,7 +2566,7 @@ view.grid = {
         end
       end
     end
-    if part_name(0, "name"):lower():find(wanted, 1, true) then
+    if part_name(songmaster.id(), "name"):lower():find(wanted, 1, true) then
       hits[#hits + 1] = {row = #paw.groups.rows() + 1, col = paw.cursor.beat}
     end
     return hits

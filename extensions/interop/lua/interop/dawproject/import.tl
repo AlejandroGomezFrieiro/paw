@@ -384,7 +384,7 @@ local function import_channel(c: Element, part: integer, ctx: Ctx, label: string
   if mute and attr(mute, "value") == "true" then
     api.part_set(part, {mute = true})
   end
-  if part ~= 0 and attr(c, "solo") == "true" then
+  if part ~= paw.master.id and attr(c, "solo") == "true" then
     api.part_set(part, {solo = true})
   end
   if vol and attr(vol, "id") then
@@ -417,11 +417,11 @@ local function import_parts(parent_el: Element, parent_part: PartEntry, ctx: Ctx
       local master = c and attr(c, "role") == "master"
       if master and not ctx.merge then
         ctx.parts[key] = 0
-        import_channel(c, 0, ctx, "Master")
+        import_channel(c, paw.master.id, ctx, "Master")
       elseif master then
         -- Merged: what goes to the file's master goes to this project's.
         ctx.dropped[key] = true
-        ctx.channels[attr(c, "id") or ""] = 0
+        ctx.channels[attr(c, "id") or ""] = paw.master.id
         ctx.report:add("The master of the file (merged: the project keeps its own)", attr(e, "name") or "Master")
       else
         local id = api.part_add({name = name})
@@ -452,7 +452,7 @@ local function channel_sends(t: PartEntry, c: Element, ctx: Ctx)
     local target = ctx.channels[dest or ""]
     local enable = s:child("Enable")
     local what = t.name .. " -> " .. tostring(dest)
-    if not target or target == 0 then
+    if not target or target == paw.master.id then
       ctx.report:add("Sends to channels that are not tracks", what)
     elseif enable and attr(enable, "value") == "false" then
       ctx.report:add("Sends that are off (left out)", what)
@@ -488,7 +488,7 @@ local function routing(ctx: Ctx)
     if dest == nil and t.parent then
       dest = t.parent.id
     end
-    if dest and dest ~= 0 and dest ~= t.id then
+    if dest and dest ~= paw.master.id and dest ~= t.id then
       local ok, err = pcall(api.part_set, t.id, {output = dest}) as (boolean, string)
       if not ok then
         ctx.report:add("Routing", t.name .. ": " .. tostring(err))
@@ -1089,7 +1089,7 @@ local function walk_lanes(e: Element, ctx: Ctx, part: integer, unit: string)
   part = t or part
   unit = attr(e, "timeUnit") or unit
   if part then
-    ctx.label = part == 0 and "Master" or api.part_get(part).name
+    ctx.label = part == paw.master.id and "Master" or api.part_get(part).name
   end
   if e.name == "Lanes" then
     for _, c in ipairs(e.children) do
@@ -1100,7 +1100,7 @@ local function walk_lanes(e: Element, ctx: Ctx, part: integer, unit: string)
       ctx.report:add("Clips not on a track", "arrangement")
       return
     end
-    if part == 0 then
+    if part == paw.master.id then
       ctx.report:add("Clips on the master (left out)", "Master")
       return
     end
@@ -1110,7 +1110,7 @@ local function walk_lanes(e: Element, ctx: Ctx, part: integer, unit: string)
   elseif e.name == "Points" then
     import_points(e, ctx, unit)
   elseif e.name == "Notes" or e.name == "Audio" or e.name == "Warps" then
-    if not part or part == 0 then
+    if not part or part == paw.master.id then
       ctx.report:add("Content not on a track", e.name)
       return
     end

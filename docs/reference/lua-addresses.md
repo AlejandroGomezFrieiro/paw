@@ -9,7 +9,7 @@ Each thing in the project has an address, which is a URI made from ids.
 | URI | What |
 | --- | --- |
 | `paw://project` | the project |
-| `paw://part/12` | a part. `paw://part/0` is the master |
+| `paw://part/12` | a part. The master is the part with the id of `paw.master` |
 | `paw://part/12/device/3` | a device on the part |
 | `paw://part/12/device/3/param/cutoff` | a parameter of the device |
 | `paw://part/12/send/5` | the send of the part to part 5 |

@@ -7,6 +7,7 @@
 -- the strip's pan; `d` clears rows, `y` `p` copy them from strip to strip,
 -- `gc` mutes, and a selection over strips does any of these to them all.
 local api, util = paw.api, paw.util
+local songmaster = require("paw.songmaster")
 local keymap = paw.keymap
 local view = paw.ui.views:get("mixer")
 local M = {}
@@ -239,7 +240,9 @@ view.grid = {
     for row, id in ipairs(list) do
       if api.part_get(id, "name"):lower():find(wanted, 1, true) then hits[#hits + 1] = { row = row, col = col } end
     end
-    if api.part_get(0, "name"):lower():find(wanted, 1, true) then hits[#hits + 1] = { row = #list + 1, col = col } end
+    if api.part_get(songmaster.id(), "name"):lower():find(wanted, 1, true) then
+      hits[#hits + 1] = { row = #list + 1, col = col }
+    end
     return hits
   end,
   -- The row under the cursor is a cell: a selection takes it in.
@@ -283,7 +286,7 @@ mmap("0", "cursor.first_part", "The first strip", far)
 mmap("^", "cursor.first_part", "The first strip", far)
 mmap("$", function(ctx)
   -- The master is the last strip; a count or a selection counts parts only.
-  if not ctx.count and paw.cursor.master_reachable() then return paw.cursor.set_part(0) end
+  if not ctx.count and paw.cursor.master_reachable() then return paw.cursor.set_part(songmaster.id()) end
   paw.commands.exec("cursor.last_part", ctx)
 end, "The last strip: the master", far)
 mmap("|", function(ctx)

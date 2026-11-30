@@ -63,6 +63,7 @@ paw.axis
 [project]
 # The project and what the user edits in it: parts, clips, notes, time,
 # devices, files.
+paw.songmaster
 paw.objects
 # The words and the reversible prefix of a clip's modifier stack.
 paw.modifiers
