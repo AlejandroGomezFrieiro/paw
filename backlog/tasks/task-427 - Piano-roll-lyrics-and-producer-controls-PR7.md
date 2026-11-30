@@ -4,7 +4,7 @@ title: Piano roll lyrics and producer controls (PR7)
 status: To Do
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T11:40:00Z'
+updated_date: '2026-11-30T09:38:00Z'
 labels:
   - agent:builder
   - ux
@@ -12,7 +12,7 @@ labels:
 milestone: m-17
 dependencies:
   - TASK-424
-  - TASK-316
+  - TASK-316.1
 priority: high
 ordinal: 520000
 ---
@@ -44,3 +44,9 @@ Bundle PR7 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30 PO: the dependency is the first step of RD (TASK-316.1, the producer registry with controls and the kernel lock), not the whole bundle.
+<!-- SECTION:NOTES:END -->

@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-29T17:47:00Z'
+updated_date: '2026-11-30T09:38:00Z'
 labels:
   - agent:builder
   - keys
@@ -46,4 +46,6 @@ Follow-ups of taps and :keys (G8a). 1. A tap does not delay for latency, and doc
 
 <!-- SECTION:NOTES:BEGIN -->
 Decision 2026-11-29: keep the limit in limits.md (a tap has no latency delay) until MX-3 (312.3) lands, because the graph plan changes how latency is handled. Then decide again.
+
+2026-11-30 PO: MX-3 has landed (devices.chain holds the whole part graph, ADR 0077), so the decision of 2026-11-29 can be made now. The builder decides the tap latency against the graph plan and says it in the report. MX-4 is in flight and touches the same graph code: start after it merges.
 <!-- SECTION:NOTES:END -->

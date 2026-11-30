@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T06:36:00Z'
-updated_date: '2026-11-23T16:17:00Z'
+updated_date: '2026-11-30T09:37:00Z'
 labels:
   - freeze
   - media
@@ -63,4 +63,6 @@ Orchestrator 2026-11-23: stays in m-5 with TASK-10; the freeze works today, this
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): FZ: build only the bake job and its key. No new model field for freeze: meta.frozen stays until RD makes freeze a render with replace (ADR 0025). Depends on MD4 (the bake scheduler).
 
 PO 2026-11-23 (plan V2 bundles): Bundle FZ. Depends on MD4 (TASK-10.1), the bake scheduler. RD (TASK-316) then makes freeze a render with replace.
+
+2026-11-30 PO: the bake job of freeze and its key are criteria of TASK-316.3 (RD-3). Close this ticket when RD-3 merges. m-5 is not touched.
 <!-- SECTION:NOTES:END -->

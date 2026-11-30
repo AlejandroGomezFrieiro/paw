@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-29T17:52:00Z'
+updated_date: '2026-11-30T09:39:00Z'
 labels:
   - agent:builder
   - roll
@@ -42,3 +43,9 @@ Deepening review candidates 4 and 5. Deepening review 2026-11-29: https://claude
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30 PO: not a duplicate of TASK-462 (the moves cache of the roll, in merge). This ticket is the map of pitches to rows and the note grid of the window. Start after TASK-462 merges: both change roll_draw.tl and pianoroll.tl.
+<!-- SECTION:NOTES:END -->
