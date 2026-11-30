@@ -4,6 +4,8 @@
 //! bend in a lane of the piano roll) reads and writes only the moves of
 //! that note, so a key does not send each move of the clip to Lua and back.
 
+pub(crate) mod reads;
+
 use std::collections::HashSet;
 
 use anyhow::{Context, Result, bail};

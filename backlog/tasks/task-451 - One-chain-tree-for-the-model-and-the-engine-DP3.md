@@ -4,7 +4,7 @@ title: One chain tree for the model and the engine (DP3)
 status: In Progress
 assignee: []
 created_date: '2026-11-29T17:52:00Z'
-updated_date: '2026-11-30T08:37:00Z'
+updated_date: '2026-11-30T09:45:00Z'
 labels:
   - agent:builder
   - devices
@@ -45,4 +45,6 @@ Deepening review candidate 3. Deepening review 2026-11-29: https://claude.ai/art
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a builder takes it on branch task-451-one-chain-tree.
+
+2026-11-30 report: the chain tree, ids and the kind table move to paw-types; the engine compiles the shared tree (plan::compile); plan::Tree, the sync Walk and sync/modulation.rs go; the sync sends no plan when the Program is equal. Render gate identical; full suite passed. ADR 0079 proposed. The branch also edits two rust-skills rules: they stay out of the merge (agents do not edit skills); the diff is kept for the owner. An opus review runs.
 <!-- SECTION:NOTES:END -->

@@ -4,7 +4,7 @@ title: Piano roll ink and ghosts of modifier stacks (PR5)
 status: To Do
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-29T11:40:00Z'
+updated_date: '2026-11-30T09:39:00Z'
 labels:
   - agent:builder
   - ux
@@ -43,3 +43,9 @@ Bundle PR5 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30 PO: waits on TASK-75.4 (M4, m-10). Recommendation: move it to m-15 when M4 is scheduled; no milestone is changed now.
+<!-- SECTION:NOTES:END -->

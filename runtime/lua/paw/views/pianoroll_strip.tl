@@ -6,6 +6,7 @@ local axis = require("paw.axis")
 local menus = require("paw.mouse_menus")
 local lanes = require("paw.editor.lanes")
 local roll_draw = require("paw.roll_draw")
+local clip_moves = require("paw.clip_moves")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
 local type contracts = require("paw.contracts")
@@ -23,10 +24,7 @@ local view = paw.ui.views:get("pianoroll") as PianoRoll
 local A = paw.frontend.act
 
 --- A controller move shown in a lane, and its place among the clip's.
-local record Shown
-  c: types.Control
-  place: integer
-end
+local type Shown = clip_moves.Placed
 
 --- What `M.picture` draws: the moves shown, the places chosen, the kind of
 --- controller, the roll's scroll and zoom, the clip's length and the
@@ -68,42 +66,19 @@ end
 
 M.short_names = {[1] = "mod", [2] = "brth", [7] = "vol", [10] = "pan", [11] = "expr", [64] = "ped"}
 
---- The moves of one clip as the lanes read them, kept while the clip's
---- `control_stamp` stays the same: every move, and the moves of each lane
---- by the lane's short name.
-local record Kept
-  id: integer
-  all: {types.Control}
-  lanes: {string: {Shown}}
-end
-
-local kept: Kept = {lanes = {}}
-
---- Every move of the clip, read from the kernel once for each change.
+--- Every move of the clip, kept and changed in place with the clip.
 function M.all_controls(clip: objects.Clip, info?: types.Clip): {types.Control}
-  local all = roll_draw.all_controls(clip, info)
-  if kept.all ~= all then
-    kept = {id = clip.id, all = all, lanes = {}}
-  end
-  return kept.all
+  return roll_draw.all_controls(clip, info)
 end
 
 --- The moves of the clip that a controller lane shows, each with its place.
 function M.controls(clip: objects.Clip, lane: Lane, info?: types.Clip): {Shown}
-  local all = M.all_controls(clip, info)
-  local key = lane.kind .. (lane.number and tostring(lane.number) or "")
-  local list = kept.lanes[key]
-  if list then
-    return list
-  end
-  list = {}
-  for place, c in ipairs(all) do
-    if paw.controls.is(c, lane.kind, lane.number) then
-      list[#list + 1] = {c = c, place = place}
-    end
-  end
-  kept.lanes[key] = list
-  return list
+  local kind, number = lane.kind, lane.number
+  return clip_moves.subset(
+    clip_moves.of(clip, info),
+    kind .. (number and tostring(number) or ""),
+    function(c: types.Control): boolean return paw.controls.is(c, kind, number) end
+  )
 end
 
 --- True if the lane shows a controller that the curve editor edits.

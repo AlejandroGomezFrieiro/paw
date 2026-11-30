@@ -4,12 +4,12 @@ title: MIDI modifier stacks (design)
 status: To Do
 assignee: []
 created_date: '2026-11-22T08:09:00Z'
-updated_date: '2026-11-29T17:47:00Z'
+updated_date: '2026-11-30T09:46:00Z'
 labels:
   - nondestructive
   - midi
   - design
-milestone: m-10
+milestone: m-18
 dependencies: []
 references:
   - architecture/decisions/0014-generic-modifier.md
@@ -42,4 +42,6 @@ Blender-style non-destructive stack on each MIDI clip: transpose, quantize, huma
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-23 (plan V2 bundles): Design approved by the owner (round 5, ADR 0022). This ticket is the parent of TASK-75.1 to 75.6 (bundles M1 to M6). midi-modifier-stacks.md is replaced by architecture-plan.md where they differ; the word is render, not apply (ADR 0025).
+
+2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
 <!-- SECTION:NOTES:END -->

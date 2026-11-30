@@ -4,10 +4,10 @@ title: Codebase improvement run (untangle-codebase skill)
 status: To Do
 assignee: []
 created_date: '2026-11-23T06:04:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-30T09:46:00Z'
 labels:
   - agent:worker
-milestone: m-10
+milestone: m-18
 dependencies:
   - TASK-6
   - TASK-7
@@ -62,4 +62,6 @@ Board review 2026-11-23: last in m-10. The dependencies are the other m-10 ticke
 PO 2026-11-23 (after batch 14): dependencies on TASK-215 and TASK-218 added, so that this run is last in m-10 (owner). TASK-6 is Done.
 
 PO 2026-11-23 (after batch 16): dependencies on TASK-260 (it moved to m-10) and TASK-164 (the last ticket of m-3) added, so that this run stays last.
+
+2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
 <!-- SECTION:NOTES:END -->
