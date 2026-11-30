@@ -4,7 +4,7 @@ title: One chain tree for the model and the engine (DP3)
 status: Done
 assignee: []
 created_date: '2026-11-29T17:52:00Z'
-updated_date: '2026-11-30T10:42:00Z'
+updated_date: '2026-11-30T10:43:00Z'
 labels:
   - agent:builder
   - devices
@@ -51,4 +51,6 @@ Deepening review candidate 3. Deepening review 2026-11-29: https://claude.ai/art
 2026-11-30 review: merge, no hard findings (every kind, latency, taps, modulation and Program equality checked against the deleted code). Merged without the branch's two rust-skills edits (kept for the owner) and without one plain comment. Soft points in TASK-469. Full merge checks and the queued flake check run.
 
 On main in merge b7578441531 (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (b7578441531): merge checks passed except the known Rust flake (the mcpscore audit could not reach PyPI); flake check passed. ADR 0079 accepted; 05, 06, 08 updated. The skills lines that name Walk and SplitRegistry wait for the owner.
 <!-- SECTION:NOTES:END -->
