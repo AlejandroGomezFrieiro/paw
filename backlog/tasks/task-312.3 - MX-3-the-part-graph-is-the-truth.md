@@ -4,7 +4,7 @@ title: 'MX-3: the part graph is the truth'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-30T02:33:00Z'
+updated_date: '2026-11-30T02:49:00Z'
 labels:
   - agent:builder
   - mix
@@ -78,4 +78,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30 review of the fix round: merge, no hard findings. For the next builder: gate rerouted_since on a change of a part's graph, parent or role; one predicate for tidy_output and tidy_outputs; a test of part.changed for a part with no slot (a nest part); rename the Lua test 'a new output tells both parts'. Partial 3 merged in the scratch tree; merge checks and nix flake check run.
 
 2026-11-30: merge check and nix flake check failed on clippy: validate and validate_mix are used only by tests since the routing edits use check_feed and check_role (the builder ran clippy with --tests, which hides it). Fixed in the merge by gating them to tests. Open for the next builder: load does not check the mix rules (no validate_mix in Project::validate); decide whether it should, and what a file that breaks them does (open with problems, as for dropped routes, not a refusal). Checks run again.
+
+2026-11-30 partial 3 merged (f782bd55de) with the clippy fix in the merge; nix flake check passed on main. ADR 0075 accepted, 0073 superseded in part. Left: a3 (MASTER_ID, compose reads part.graph, graph/today.rs goes), c (devices.chain and the converter), d (delete the compose oracles, widen the generator), the docs (project-files.md, about-groups-and-vcas.md, lua-objects.md), AC 6 (:bus.new, :group.sum, real-key tests), whether load checks the mix rules, and the four soft points of the last review.
 <!-- SECTION:NOTES:END -->
