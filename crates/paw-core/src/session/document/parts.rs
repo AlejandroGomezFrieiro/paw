@@ -494,7 +494,7 @@ impl PartChange {
         if matches!(change, Self::Output(_) | Self::Sends(_) | Self::Parent(_)) {
             let mut trial = p.clone();
             change.clone().apply(&mut trial, id)?;
-            trial.validate_mix()?;
+            trial.validate_mix(&[id])?;
         }
         change.apply(p, id)
     }
@@ -507,7 +507,10 @@ impl PartChange {
             Self::Sends(sends) => t.sends = sends,
             Self::Name(name) => t.name = name,
             Self::Volume(volume) => t.set_volume(finite("volume", volume)?.clamp(-120.0, 24.0)),
-            Self::Pan(pan) => t.set_pan(finite("pan", pan)?.clamp(-1.0, 1.0)),
+            Self::Pan(pan) => {
+                t.strip_field("pan")?;
+                t.set_pan(finite("pan", pan)?.clamp(-1.0, 1.0));
+            }
             Self::Mute(on) => t.set_mute(on),
             Self::Solo(on) => t.set_solo(on),
             Self::Armed(on) => t.armed = check_records(id, on)?,
@@ -516,7 +519,10 @@ impl PartChange {
             Self::Meta(meta) => t.meta = meta,
             Self::Kind(kind) => t.kind = kind,
             Self::Parent(parent) => t.parent = parent,
-            Self::Automation(mode) => t.set_automation(mode),
+            Self::Automation(mode) => {
+                t.strip_field("automation mode")?;
+                t.set_automation(mode);
+            }
             // A share of the zoom's height, a quarter to eight times; 1 or
             // nothing is that height.
             Self::Height(height) => {
@@ -527,7 +533,10 @@ impl PartChange {
             Self::Input(given) => t.input = check_input(id, input_of(given)?)?,
             Self::MidiInput(given) => t.midi_input = check_input(id, midi_input_of(given)?)?,
             Self::MidiOutput(given) => t.midi_output = midi_output_of(given)?,
-            Self::AttrMap(given) => t.set_attr_map(attr_map_of(given)?),
+            Self::AttrMap(given) => {
+                t.strip_field("attribute map")?;
+                t.set_attr_map(attr_map_of(given)?);
+            }
         }
         Ok(())
     }

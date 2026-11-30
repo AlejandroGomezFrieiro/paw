@@ -241,6 +241,17 @@ impl Part {
     ///
     /// # Errors
     ///
+    /// Refuse a change of `field`, a field of a strip, when the head of the
+    /// part is not a strip, a bus or a master: a VCA has no pan, automation
+    /// mode or attribute map.
+    pub(crate) fn strip_field(&self, field: &str) -> Result<()> {
+        if self.strip().is_none() {
+            let role = self.head().map_or("folder", |node| node.body.role());
+            bail!("{} is a {role}, and a {role} has no {field}", self.name);
+        }
+        Ok(())
+    }
+
     /// When the head of the part is not a strip, a bus or a master: a VCA,
     /// a folder and a port have no devices.
     pub(crate) fn inserts_mut(&mut self) -> Result<&mut Inserts> {

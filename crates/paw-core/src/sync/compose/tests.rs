@@ -289,7 +289,7 @@ fn each_song_of_the_corpus_composes_the_graph_of_its_snapshot() {
         let song = folder.file_name().and_then(|n| n.to_str()).expect("a song name").to_owned();
         let read = crate::session::folder::read(&crate::session::folder::Home::default(), &folder)
             .unwrap_or_else(|e| panic!("{song} reads: {e:#}"));
-        assert_eq!(read.project.validate_mix().map_err(|e| e.to_string()), Ok(()), "{song}: the mix obeys its rules");
+        assert_eq!(read.project.validate_mix(&[]).map_err(|e| e.to_string()), Ok(()), "{song}: the mix obeys its rules");
         let graph = compose(&read.project, None);
         assert_eq!(agrees(&read.project, &graph), Ok(()), "{song}: compose agrees with the routing of today");
         insta::assert_snapshot!(format!("corpus_{song}"), graph_text(&graph));

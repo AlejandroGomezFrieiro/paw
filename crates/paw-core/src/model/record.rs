@@ -325,3 +325,28 @@ impl Marks {
         }
     }
 }
+
+/// What part `part` of a project file, as JSON, loses when paw reads it,
+/// as a line of the problems of the reading: the fields of a strip that a
+/// VCA has not. `None` for a part that loses nothing.
+pub(crate) fn lost_at_load(part: &Value) -> Option<String> {
+    if part.pointer("/meta/vca").and_then(Value::as_bool) != Some(true) {
+        return None;
+    }
+    let present = |key: &str| part.get(key).is_some_and(|v| !v.is_null());
+    let lost: Vec<&str> = [
+        ("pan", part.get("pan").and_then(Value::as_f64).is_some_and(|p| p != 0.0)),
+        ("devices", part.get("devices").and_then(Value::as_array).is_some_and(|d| !d.is_empty())),
+        ("chain", present("graph")),
+        ("automation mode", part.get("automation").and_then(Value::as_str).is_some_and(|m| m != "read")),
+        ("attribute map", present("attr_map")),
+    ]
+    .into_iter()
+    .filter_map(|(name, lost)| lost.then_some(name))
+    .collect();
+    if lost.is_empty() {
+        return None;
+    }
+    let name = part.get("name").and_then(Value::as_str).unwrap_or("a part");
+    Some(format!("{name} is a VCA, and a VCA has no {}: they are left out", lost.join(", ")))
+}

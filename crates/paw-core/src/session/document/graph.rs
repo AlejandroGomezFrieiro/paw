@@ -178,6 +178,9 @@ impl Document {
         let gain = patch.gain.map(|g| finite("gain", g).map(|g| g.clamp(-120.0, 24.0))).transpose()?;
         let pan = patch.pan.map(|p| finite("pan", p).map(|p| p.clamp(-1.0, 1.0))).transpose()?;
         let t = self.project.part(part).context("no part")?;
+        if pan.is_some() && patch.role.or(t.role()) == Some(Role::Vca) {
+            bail!("{} is a VCA, and a VCA has no pan", t.name);
+        }
         let same = patch.role.is_none_or(|r| t.role() == Some(r))
             && patch.mute.is_none_or(|m| t.is_muted() == m)
             && patch.solo.is_none_or(|s| t.solo() == s)
@@ -189,7 +192,7 @@ impl Document {
         if let Some(role) = patch.role {
             let mut trial = self.project.clone();
             trial.part_mut(part).context("no part")?.set_role(role)?;
-            trial.validate_mix()?;
+            trial.validate_mix(&[part])?;
         }
         self.edit(|p| {
             let t = p.part_mut(part).context("no part")?;
@@ -337,5 +340,20 @@ mod tests {
         let error = doc.node_set(room, NodePatch { role: Some(Role::Vca), ..NodePatch::default() }).unwrap_err();
         assert_eq!(error.to_string(), "Kick -> Room: Room is a VCA, and a VCA takes no sound");
         assert_eq!(doc.node_view(room).unwrap().role, Some(Role::Strip), "the role stays");
+    }
+
+    #[test]
+    fn a_vca_refuses_a_pan_an_automation_mode_and_an_attribute_map_by_name() {
+        let (mut doc, ids) = doc_of(&[("Drums", Some(Role::Vca))]);
+        let vca = ids[0];
+        let refused = |doc: &mut Document, change| doc.part_set(vca, change).map(|_| ()).unwrap_err().to_string();
+        assert_eq!(refused(&mut doc, PartChange::Pan(0.5)), "Drums is a VCA, and a VCA has no pan");
+        assert_eq!(
+            refused(&mut doc, PartChange::Automation(crate::model::AutoMode::Touch)),
+            "Drums is a VCA, and a VCA has no automation mode"
+        );
+        let pan = NodePatch { pan: Some(0.5), ..NodePatch::default() };
+        assert_eq!(doc.node_set(vca, pan).unwrap_err().to_string(), "Drums is a VCA, and a VCA has no pan");
+        assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "nothing changed");
     }
 }

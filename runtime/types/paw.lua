@@ -12937,7 +12937,6 @@ function paw.api.nest_tempo_signature(clip, beat) end
 ---@param clip integer
 function paw.api.nest_unique(clip) end
 
---- --- the part graph ---
 --- A node of the mix: the head of a part, with its `role` (`strip`,
 --- `bus`, `vca` or `master`), `mute`, `gain` in dB, `pan` and `solo`.
 --- `part_get(id).graph` gives the nodes and wires of a part.

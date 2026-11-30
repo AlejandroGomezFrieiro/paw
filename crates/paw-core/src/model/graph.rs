@@ -13,12 +13,14 @@
 //! device of the inserts of a strip is also a node, by the same number
 //! (`model/ids.rs`).
 //!
-//! Each [`Part`](super::Part) keeps its part graph. Until the roles and
-//! the wires move into it, the graph of a part holds one head strip with
-//! the fader, pan, mute, solo, inserts, automation mode and attribute map
-//! of the part, and [`today`] gives the role of each head and the wires
-//! from the other fields of the parts. `sync/compose.rs` composes the
-//! project graph from the part graphs that [`today`] gives.
+//! Each [`Part`](super::Part) keeps its part graph: its head, with the
+//! role of the head (strip, bus or VCA), the fader, pan, mute, solo,
+//! inserts, automation mode and attribute map, and the control wires from
+//! the VCAs to the gain of the head. The master role, the outputs, the
+//! sends and the MIDI output are not stored yet: [`today`] gives them from
+//! the fields of the parts, beside the stored head and wires.
+//! `sync/compose.rs` composes the project graph from the part graphs that
+//! [`today`] gives. `graph/validate.rs` holds the rules of the wires.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

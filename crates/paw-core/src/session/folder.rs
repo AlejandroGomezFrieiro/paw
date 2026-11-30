@@ -1509,6 +1509,7 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
     let mut references = Vec::new();
     let mut nests = nests::read_heads(fs, dir, &nest_names, &mut entries, &mut references, &mut problems)?;
     let (mut parts, master) = read_all_parts(fs, home, dir, &entries, &mut files, &mut problems)?;
+    problems.extend(parts.iter().filter_map(crate::model::lost_at_load));
     nests::tag_parts(&mut nests.heads, &entries, &mut parts)?;
     let map = head
         .as_object_mut()
@@ -1537,6 +1538,7 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
         part.check_lanes().with_context(|| format!("reading {}", dir.display()))?;
     }
     old_meta::convert(&mut project);
+    problems.extend(project.drop_broken_vca_wires());
     bring_outside_racks(fs, &mut project, &mut problems);
     nests::adopt_references(fs, home, dir, &mut project, references, &mut problems, depth)?;
     problems.extend(project.take_double_letters());
@@ -3005,7 +3007,6 @@ mod tests {
         let route = |p: &mut Project| {
             let lead = p.part_mut(2).context("Lead")?;
             lead.sends.push(crate::model::Send { target: t2, level: -6.0, pre: false });
-            lead.add_vca(crate::model::ids::NodeId::new(t2))?;
             Ok(())
         };
         session.doc.edit(route).unwrap();
@@ -3031,7 +3032,6 @@ mod tests {
         assert_eq!((part.name.as_str(), part.source.is_some()), ("T2", true));
         let lead = back.part(2).expect("Lead");
         assert_eq!(lead.sends[0].target, t2, "the send names T2");
-        assert_eq!(lead.vcas().collect::<Vec<_>>(), [t2], "the VCAs name T2");
         assert_eq!(layout(&back, &json!({}), None, &dir, &Home::default()).unwrap().files, grown.files);
         assert!(session.doc.undo(), "the growth is one step");
         let undone = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
@@ -3156,6 +3156,83 @@ mod tests {
         assert!(!part.devices().is_empty());
         for d in [other, dir] {
             let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    /// The files of the folder `dir` of the corpus of the render gate, by
+    /// path, in memory.
+    fn corpus_files(dir: &Path) -> BTreeMap<PathBuf, Arc<[u8]>> {
+        fn walk(root: &Path, at: &Path, files: &mut BTreeMap<PathBuf, Arc<[u8]>>) {
+            for entry in std::fs::read_dir(at).expect("a folder of the corpus") {
+                let path = entry.expect("an entry of the corpus").path();
+                if path.is_dir() {
+                    walk(root, &path, files);
+                } else {
+                    let rel = path.strip_prefix(root).expect("a file in the folder").to_path_buf();
+                    files.insert(rel, Arc::from(std::fs::read(&path).expect("a file of the corpus")));
+                }
+            }
+        }
+        let mut files = BTreeMap::new();
+        walk(dir, dir, &mut files);
+        files
+    }
+
+    fn corpus_dir(song: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/render-gate/folders").join(song).canonicalize().unwrap()
+    }
+
+    #[test]
+    fn a_vca_that_is_gone_and_the_strip_fields_of_a_vca_are_left_out_at_load_and_said() {
+        let dir = corpus_dir("mix-2-vca");
+        let mut files = corpus_files(&dir);
+        let mut edit = |part: &str, change: &dyn Fn(&mut Value)| {
+            let path = Path::new("parts").join(part).join("part.json");
+            let mut value: Value = serde_json::from_slice(&files[&path]).unwrap();
+            change(&mut value);
+            files.insert(path, Arc::from(serde_json::to_vec(&value).unwrap()));
+        };
+        edit("Kick", &|v| v["meta"]["vcas"] = json!([99]));
+        edit("Bass", &|v| v["meta"]["vcas"] = json!([20]));
+        edit("Rhythm", &|v| {
+            v["pan"] = json!(0.5);
+            v["automation"] = json!("touch");
+        });
+        let read = read_from(&MemoryFiles::new(&dir, files), &Home::default(), &dir).unwrap();
+        assert_eq!(
+            read.problems,
+            [
+                "Rhythm is a VCA, and a VCA has no pan, automation mode: they are left out",
+                "Kick is under #99, which is not a VCA: it is left out",
+                "Bass is under #20, which is not a VCA: it is left out",
+            ]
+        );
+        let part = |name: &str| read.project.all_parts().find(|t| t.name == name).unwrap();
+        assert_eq!(part("Kick").vcas().count(), 0, "the wire from a node that is gone is left out");
+        assert_eq!(part("Keys").vcas().collect::<Vec<_>>(), [40], "the other wires stay");
+        assert!(read.project.validate_mix(&[]).is_ok(), "and every edit of the routing can be made");
+    }
+
+    #[test]
+    fn each_song_of_the_corpus_is_saved_as_the_bytes_it_was_read_from() {
+        let root = corpus_dir("");
+        let mut songs: Vec<String> =
+            std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        songs.sort();
+        assert_eq!(songs.len(), 11, "the songs of the corpus");
+        for song in &songs {
+            let dir = corpus_dir(song);
+            let files = corpus_files(&dir);
+            let read = read_from(&MemoryFiles::new(&dir, files.clone()), &Home::default(), &dir).unwrap();
+            assert!(read.problems.is_empty(), "{song}: {:?}", read.problems);
+            let layout = layout(&read.project, &read.transport, read.screen.as_ref(), &dir, &Home::default()).unwrap();
+            let parts = files.keys().filter(|p| p.ends_with("part.json")).count();
+            let saved = layout.files.iter().filter(|(p, _)| p.ends_with("part.json")).count();
+            assert_eq!(saved, parts, "{song}: each part is saved");
+            for (path, bytes) in layout.files {
+                let was = files.get(&path).unwrap_or_else(|| panic!("{song}: {} is new", path.display()));
+                assert_eq!(String::from_utf8_lossy(&bytes), String::from_utf8_lossy(was), "{song}: {}", path.display());
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ use super::{LuaResult, Shared, options, to_lua};
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
     define! { lua, api, shared;
         // --- the part graph ---
+
         // A node of the mix: the head of a part, with its `role` (`strip`,
         // `bus`, `vca` or `master`), `mute`, `gain` in dB, `pan` and `solo`.
         // `part_get(id).graph` gives the nodes and wires of a part.

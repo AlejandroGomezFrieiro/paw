@@ -3055,7 +3055,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.nest_tempo_seconds(clip, beat)`: The `tempo_*` conversions in the own map of the subproject of block `clip`, in its beats: `nest_tempo_bbt(clip, beat)`.
 - `paw.api.nest_tempo_signature(clip, beat)`
 - `paw.api.nest_unique(clip)`: Make the block `clip` a subproject of its own, as one undo step: a copy of its subproject (parts, devices, lanes and clips) named `Ballad 2`, which the block and the stems of the same block then play. The other blocks keep the subproject. Returns the copy's id.
-- `paw.api.node_get(id)`: --- the part graph --- A node of the mix: the head of a part, with its `role` (`strip`, `bus`, `vca` or `master`), `mute`, `gain` in dB, `pan` and `solo`. `part_get(id).graph` gives the nodes and wires of a part.
+- `paw.api.node_get(id)`: A node of the mix: the head of a part, with its `role` (`strip`, `bus`, `vca` or `master`), `mute`, `gain` in dB, `pan` and `solo`. `part_get(id).graph` gives the nodes and wires of a part.
 - `paw.api.node_set(id, patch)`: Change a node, as one undo step: a table of `role`, `mute`, `solo`, `gain` and `pan`. `{ role = "bus" }` makes the head of a part a bus, and `{ role = "vca" }` a VCA. A part with devices does not become a VCA.
 - `paw.api.note_off(part, pitch)`
 - `paw.api.note_on(part, pitch, velocity, attr)`: Play a note on a part, with a MIDI 2.0 attribute if one is given.

@@ -4,6 +4,7 @@
 --- changes a node, and `paw.api.wire_add` and `paw.api.wire_remove`
 --- change the wires.
 local api = require("paw.api")
+local events = require("paw.events")
 local type types = require("paw.types")
 
 local record M
@@ -11,10 +12,30 @@ end
 
 local part_graph = api.part_get as function(integer, string): types.PartGraph
 
+--- What was read since the last change, by `paw.events.stamp()`: a
+--- frame asks for the graph of each part many times, and each read is a
+--- call into the kernel. The tables are only read.
+local kept_graph: {integer: types.PartGraph | boolean} = {}
+local kept_owner: {integer: integer | boolean} = {}
+local kept_stamp = -1
+
+local function keep_current()
+  local now = events.stamp()
+  if now ~= kept_stamp then
+    kept_graph, kept_owner, kept_stamp = {}, {}, now
+  end
+end
+
 --- The part graph of a part, or nil for a part that is not there.
 function M.of(part: integer): types.PartGraph
-  local ok, graph = pcall(part_graph, part, "graph")
-  return ok and graph or nil
+  keep_current()
+  local kept = kept_graph[part]
+  if kept == nil then
+    local ok, graph = pcall(part_graph, part, "graph")
+    kept = ok and graph or false
+    kept_graph[part] = kept
+  end
+  return kept ~= false and kept as types.PartGraph or nil
 end
 
 --- The id of the head node of a part, or nil for a folder or a part that
@@ -54,8 +75,14 @@ end
 
 --- The part that owns node `id`, or nil when no part has it.
 function M.part_of(id: integer): integer
-  local ok, node = pcall(api.node_get, id)
-  return ok and node.part or nil
+  keep_current()
+  local kept = kept_owner[id]
+  if kept == nil then
+    local ok, node = pcall(api.node_get, id)
+    kept = ok and node.part or false
+    kept_owner[id] = kept
+  end
+  return kept ~= false and kept as integer or nil
 end
 
 return M

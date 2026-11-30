@@ -62,16 +62,31 @@ function M.of(part: PartRef): {integer}
   return out
 end
 
---- The parts in a VCA, in the order of the part list.
-function M.members(vca: PartRef): {integer}
-  local vid = id_of(vca)
-  local out: {integer} = {}
-  for _, id in ipairs(api.part_list()) do
-    for _, v in ipairs(M.of(id)) do
-      if v == vid then
-        out[#out + 1] = id
+-- The members of each VCA, made once for each `paw.events.stamp()`: the
+-- mixer asks for them for each VCA strip on each draw.
+local kept_members: {integer: {integer}} = nil
+local kept_stamp = -1
+
+local function all_members(): {integer: {integer}}
+  local now = events.stamp()
+  if now ~= kept_stamp or not kept_members then
+    kept_members, kept_stamp = {}, now
+    for _, id in ipairs(api.part_list()) do
+      for _, v in ipairs(M.of(id)) do
+        local list = kept_members[v] or {}
+        list[#list + 1] = id
+        kept_members[v] = list
       end
     end
+  end
+  return kept_members
+end
+
+--- The parts in a VCA, in the order of the part list.
+function M.members(vca: PartRef): {integer}
+  local out: {integer} = {}
+  for i, id in ipairs(all_members()[id_of(vca)] or {}) do
+    out[i] = id
   end
   return out
 end
