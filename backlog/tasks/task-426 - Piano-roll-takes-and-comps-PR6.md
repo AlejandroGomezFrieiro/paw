@@ -4,7 +4,7 @@ title: Piano roll takes and comps (PR6)
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-30T00:42:00Z'
+updated_date: '2026-11-30T01:07:00Z'
 labels:
   - agent:builder
   - ux
@@ -55,4 +55,6 @@ Bundle PR6 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 2026-11-30 report: all six criteria met with tests (11 in the takes tests, the three golden screens). Bench far over budget on 10 000 notes with 4 takes (dev build): ]t [t 834 ms (60), \c u 457 ms (120); cause given: take data in clip.meta makes each clip read convert all takes. ADR 0074 proposed. An opus review runs; a key over the 100 ms rule should not merge.
 
 2026-11-30 review: send back for one hard defect: the derived-take lock does not cover the operators (dd, x, p, visual > +, lane +) when the roll shows one clip. Speed: a memo of the clip read per edit count now; under 100 ms needs the take content out of meta, which is TASK-463 (high, a contract change); the arrange ]t on main has the same cost. PR6 merges after the fix and the memo.
+
+2026-11-30 fix round in: view:clip() gives the locked handle for a derived take (a real-key test refuses dd, visual > and a lane +); one memo of each MIDI clip read per edit count, shared by Clip:get, takes.clip_of and the take message; stale in the header. Bench (dev build, load 2-3.5): roll ]t [t 593 ms (was 834), arrange ]t [t on main's path 456 ms, \c u 443 ms. Full suite passes. A short opus review checks the shared memo.
 <!-- SECTION:NOTES:END -->
