@@ -65,7 +65,7 @@ impl Stamps {
             }
             clips_of(part, &mut clips);
             devices_of(part, version, &mut devices);
-            automation.update(&json_without(serde_json::to_value(&part.lanes).ok(), &[]));
+            automation.update(&json_without(serde_json::to_value(part.curve_lanes().collect::<Vec<_>>()).ok(), &[]));
             if !matches!(scope, Scope::Part(id) if *id == part.id()) {
                 let routes = (part.volume(), part.pan(), part.is_muted(), snapshot.output(part.id()));
                 mix.update(&serde_json::to_vec(&routes).unwrap_or_default());
