@@ -5512,6 +5512,15 @@ function paw.keymap.hints() end
 ---@param keys any
 function paw.keymap.human(keys) end
 
+--- `Ctrl-o` in insert mode: run one command of normal mode, then go back
+--- to the same insert. The insert is held, so the command joins its undo
+--- step. `Esc` cancels the command and goes back. `done` runs when the
+--- command is over, and gets true when the insert goes on. If the focus
+--- moved to another view, or the command made its own insert, the insert
+--- of the key does not go on.
+---@param done any
+function paw.keymap.insert_once(done) end
+
 --- True in insert mode, and in a prompt that holds an insert.
 function paw.keymap.inserting() end
 
