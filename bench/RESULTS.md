@@ -9,6 +9,26 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-11-30: the takes of a clip in the kernel
+
+`bench/roll.lua 10000 9`, run through `tests/tools/run.sh --clean
+--no-plugins -l bench/roll.lua 10000 9`, the dev build of the worktree,
+before and after the change that keeps the takes of a clip in the kernel
+(`Clip.takes`, `model/takes.rs`) and not in the meta. The clip of 10 000
+notes has 4 takes. A take step swaps two contents in the kernel, and
+`clip_get` gives the names of the takes only. The machine was busy: load
+average 31 to 43 before, 17 to 24 after.
+
+| Key | Budget ms | before median | min | max | after median | min | max |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `+` then `-` (one take, for comparison) | 60 | 47 | 37 | 76 | 20.5 | 19.4 | 38.1 |
+| 4 takes: `]t` then `[t` in the piano roll | 60 | 656 | 646 | 683 | 27.3 | 26.0 | 45.8 |
+| 4 takes: `\c` then `u` | 120 | 592 | 481 | 699 | 65.6 | 47.6 | 95.3 |
+| 4 takes: `]t` then `[t` in the arrange view | 60 | 580 | 518 | 705 | 6.7 | 4.0 | 23.2 |
+
+Each row is two keys, so one `]t` is about half of its row. The rows
+after the change are all under the budget.
+
 ## 2026-11-30: takes and comps in the piano roll
 
 `bench/roll.lua 10000 9`, run through `tests/tools/run.sh --clean
