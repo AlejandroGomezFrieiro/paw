@@ -39,6 +39,7 @@ mod clip_lanes;
 mod clips;
 pub(crate) mod controls;
 mod devices;
+mod freezes;
 mod graph;
 mod chain;
 mod kinds;

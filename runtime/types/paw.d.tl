@@ -38,6 +38,7 @@ local type ExternalModule = require("paw.external")
 local type ExtmarksModule = require("paw.extmarks")
 local type FoldsModule = require("paw.folds")
 local type FormatsModule = require("paw.formats")
+local type FreezeModule = require("paw.freeze")
 local type FreezeBlockModule = require("paw.freeze_block")
 local type FrontendModule = require("paw.frontend")
 local type GraphModule = require("paw.graph")
@@ -174,7 +175,7 @@ global record paw
    flush: function()
    folds: FoldsModule
    formats: FormatsModule
-   freeze: Untyped
+   freeze: FreezeModule
    freeze_block: FreezeBlockModule
    frontend: FrontendModule
    fx: Untyped

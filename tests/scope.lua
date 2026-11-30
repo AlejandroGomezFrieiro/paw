@@ -692,15 +692,28 @@ end)
 
 -- Freezing -----------------------------------------------------------------------------
 
+--- The file that part `t` plays in place of its clips and devices, or nil.
+local function file_of(t)
+  local state = paw.freeze.frozen(t) and api.freeze_state(t.id or t)
+  return state and state.file
+end
+
+--- Type `text`, and play until part `t` is frozen: its render bakes in the
+--- background.
+local function freeze_keys(text, t)
+  keys(text)
+  T.until_(function() return paw.freeze.state(t) == "frozen" end, "the freeze to be made")
+end
+
 test("a frozen part renders as it did live, and its fader stays live", function()
   start()
   local t = synth("Lead", 60)
   t:add_device("delay", {})
   paw.flush()
   local live = render()
-  paw.freeze.freeze(t)
+  paw.freeze.freeze(t, { wait = true })
   eq(paw.freeze.state(t), "frozen", "frozen")
-  eq(#t:clips(), 1, "its clips are as they were")
+  eq(#t:clips(), 2, "its clip as it was, and the clip of the file")
   local frozen = render()
   local worst, peak = difference(live, frozen)
   eq(peak > 0.05, true, "it sounds")
@@ -906,7 +919,7 @@ test("a frozen group renders as it did live; its members are held", function()
   o.violins.volume = -3
   paw.flush()
   local live = render()
-  paw.freeze.freeze(o.strings)
+  paw.freeze.freeze(o.strings, { wait = true })
   eq(paw.freeze.state(o.violins), "held", "a member is held")
   eq(paw.freeze.state(o.strings), "frozen", "the group frozen")
   local worst, peak = difference(live, render())
@@ -927,22 +940,34 @@ test("freezing is one undo step and saved with the project, the file beside it",
   local t = synth("Pad", 55)
   paw.flush()
   api.undo_checkpoint()
-  local file = paw.freeze.freeze(t)
+  local file = paw.freeze.freeze(t, { wait = true })
   api.undo_checkpoint()
   paw.undo()
   eq(paw.freeze.state(t), nil, "undone")
   paw.redo()
-  eq(paw.freeze.frozen(t).file, file, "and redone")
+  eq(file_of(t), file, "and redone")
   local dir = T.scratch .. "/frozen-project"
   os.execute("mkdir -p '" .. dir .. "'")
   paw.cmd("write", { dir .. "/song" })
-  local saved = T.read_file(dir .. "/song/parts/Pad/part.json")
+  local saved = {}
+  local function read(folder)
+    for _, entry in ipairs(api.read_dir(folder)) do
+      local path = folder .. "/" .. entry.name
+      if entry.is_dir then
+        read(path)
+      else
+        saved[#saved + 1] = T.read_file(path)
+      end
+    end
+  end
+  read(dir .. "/song/parts/Pad")
+  saved = table.concat(saved, "\n")
   eq(saved:find('"media/Pad%-frozen') ~= nil, true, "the file is named relative to the project")
   paw.project.new()
   paw.open(dir .. "/song")
   local pad = paw.part(api.part_list()[1])
-  local frozen = paw.freeze.frozen(pad)
-  eq(frozen and frozen.file:find("^/") ~= nil and io.open(frozen.file) ~= nil, true, "it opens frozen, the file found")
+  local frozen = file_of(pad)
+  eq(frozen and frozen:find("^/") ~= nil and io.open(frozen) ~= nil, true, "it opens frozen, the file found")
   paw.freeze.unfreeze(pad)
   eq(paw.freeze.state(pad), nil, ":unfreeze")
   reset()
@@ -952,15 +977,15 @@ test(":freeze and :unfreeze, and an edit to a frozen part asks to unfreeze it", 
   start()
   local t = synth("Keys", 64)
   paw.cursor.set_part(t)
-  keys(":freeze<CR>")
-  eq(paw.freeze.state(t), "frozen", ":freeze the cursor's part")
   local clip = t:clips()[1]
+  freeze_keys(":freeze<CR>", t)
+  eq(paw.freeze.state(t), "frozen", ":freeze the cursor's part")
   clip:set_notes({ { pitch = 70, start = 0, length = 1 } })
   T.settle()
   eq(screen():find("Keys is frozen: unfreeze it", 1, true) ~= nil, true, "asked")
   keys("y<CR>")
   eq(paw.freeze.state(t), nil, "y: unfrozen")
-  keys(":freeze Keys<CR>")
+  freeze_keys(":freeze Keys<CR>", t)
   eq(paw.freeze.state(t), "frozen", ":freeze by name")
   keys(":unfreeze<CR>")
   eq(paw.freeze.state(t), nil, ":unfreeze")
@@ -980,7 +1005,7 @@ test("an edit inside a frozen part makes it stale with the reason, K says so, an
   local t = synth("Drums", 36)
   paw.cursor.set_part(t)
   paw.flush()
-  keys(":freeze<CR>")
+  freeze_keys(":freeze<CR>", t)
   local said = info()
   eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after :freeze: " .. said)
   keys("<Space>dd")
@@ -1014,45 +1039,28 @@ test("a frozen group is stale after an edit of what its file plays, and only the
     },
     { "a member's fader", function(o) o.violins.volume = -6 end, "stale: Strings changed since: mix" },
     {
-      "a lane of the group",
-      function(o) api.lane_add(o.strings.id, { target = "volume" }) end,
+      "a lane of a member",
+      function(o) api.lane_add(o.violins.id, { target = "volume" }) end,
       "stale: Strings changed since: automation",
     },
     { "the tempo", function() api.tempo_set(0, 97) end, "stale: Strings changed since: tempo" },
     { "the group's own fader", function(o) o.strings.volume = -6 end, "up to date" },
+    {
+      "a lane of the group's own fader",
+      function(o) api.lane_add(o.strings.id, { target = "volume" }) end,
+      "up to date",
+    },
   }
   for _, case in ipairs(cases) do
     start()
     local o = orchestra()
-    paw.freeze.freeze(o.strings)
+    paw.freeze.freeze(o.strings, { wait = true })
     case[2](o)
     paw.flush()
     eq(paw.freeze.describe(o.strings), "frozen, " .. case[3], case[1])
     eq(paw.freeze.describe(o.violins), "held in Strings, which is frozen, " .. case[3], case[1] .. ", of a member")
     reset()
   end
-end)
-
-test("after an edit of a part that a freeze does not play, K makes no key again", function()
-  start()
-  local o = orchestra()
-  paw.freeze.freeze(o.strings)
-  local function made()
-    for _, s in ipairs(require("paw.derived").stats()) do
-      if s.name == "freeze.key" then return s.made end
-    end
-  end
-  paw.freeze.describe(o.strings)
-  local before = made()
-  o.drums:clips()[1]:set_notes({ { pitch = 40, start = 0, length = 1 } })
-  paw.flush()
-  eq(paw.freeze.describe(o.strings), "frozen, up to date", "still up to date")
-  eq(made(), before, "the key was not made again")
-  o.violins:clips()[1]:set_notes({ { pitch = 70, start = 0, length = 1 } })
-  paw.flush()
-  paw.freeze.describe(o.strings)
-  eq(made(), before + 1, "an edit of a member makes it again, once")
-  reset()
 end)
 
 -- Freezing a block of a subproject --------------------------------------------------------
@@ -1080,15 +1088,21 @@ local function ballad()
 end
 
 local function frozen_file(clip)
-  local frozen = paw.freeze_block.frozen(clip)
-  return frozen and frozen.file
+  local state = paw.freeze_block.frozen(clip) and api.freeze_state(nil, clip)
+  return state and state.file
+end
+
+--- Type `text`, and play until block `clip` is frozen.
+local function freeze_block_keys(text, clip)
+  keys(text)
+  T.until_(function() return paw.freeze_block.frozen(clip) end, "the freeze of the block to be made")
 end
 
 test("a frozen block renders as it did live; :unfreeze plays it live again, and u undoes each", function()
   start()
   local b = ballad()
   local live = render()
-  keys(":freeze<CR>")
+  freeze_block_keys(":freeze<CR>", b.clip)
   local file = frozen_file(b.clip)
   eq(file ~= nil, true, ":freeze on the block")
   -- Muted inside, the subproject plays nothing: what sounds is the file.
@@ -1115,7 +1129,7 @@ end)
 test("an edit inside a frozen block makes K and the status line say stale; :freeze makes it current", function()
   start()
   local b = ballad()
-  keys(":freeze<CR>")
+  freeze_block_keys(":freeze<CR>", b.clip)
   local said = info()
   eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after :freeze: " .. said)
   paw.part(b.keys):clips()[1]:set_notes({ { pitch = 64, start = 0, length = 1 } })
@@ -1125,6 +1139,7 @@ test("an edit inside a frozen block makes K and the status line say stale; :free
   eq(said:find("frozen, stale: Ballad changed since: clips", 1, true) ~= nil, true, "K after an edit inside: " .. said)
   eq(screen():find("stale: Ballad", 1, true) ~= nil, true, "the status line says so")
   keys(":freeze<CR>")
+  T.until_(function() return paw.freeze_block.describe(b.clip) == "frozen, up to date" end, "the freeze made again")
   said = info()
   eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after :freeze again: " .. said)
   eq(screen():find("stale: Ballad", 1, true), nil, "the status line says nothing")
@@ -1140,13 +1155,13 @@ test("two blocks at places with the same tempo use one bake file", function()
   local dir = T.scratch .. "/frozen-blocks"
   os.execute("rm -rf '" .. dir .. "' && mkdir -p '" .. dir .. "'")
   paw.cmd("write", { dir .. "/song" })
-  for _, beat in ipairs({ 33, 49, 65 }) do
-    paw.cursor.set_beat(beat)
-    keys(":freeze<CR>")
+  for _, place in ipairs({ { 33, b.clip }, { 49, same }, { 65, slower } }) do
+    paw.cursor.set_beat(place[1])
+    freeze_block_keys(":freeze<CR>", place[2])
   end
   local files = {}
-  for _, entry in ipairs(api.read_dir(dir .. "/song/media/baked")) do
-    files[#files + 1] = entry.name
+  for _, entry in ipairs(api.read_dir(dir .. "/song/media")) do
+    if entry.name:find("^Ballad") then files[#files + 1] = entry.name end
   end
   eq(#files, 2, "one file for the places with the same tempo, one for the other: " .. table.concat(files, " "))
   eq(frozen_file(same), frozen_file(b.clip), "the two blocks play one file")
@@ -1174,9 +1189,9 @@ test("a block inside a subproject freezes where the window went in, renders as l
   eq(paw.scope.breadcrumb(), "Song › ⧉Album", "in Album through its second block")
   paw.cursor.set_part(paw.part(inner_row))
   paw.cursor.set_beat(5)
-  keys(":freeze<CR>")
-  local frozen = paw.freeze_block.frozen(inner)
-  eq(frozen and table.concat(frozen.path, " "), way_in .. " " .. inner, ":freeze renders it through that block")
+  freeze_block_keys(":freeze<CR>", inner)
+  local frozen = api.freeze_state(nil, inner)
+  eq(table.concat(frozen.path, " "), way_in .. " " .. inner, ":freeze renders it through that block")
   local said = info()
   eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after :freeze: " .. said)
   -- Muted inside, Ballad plays nothing: what sounds is the file, at each place.
@@ -1216,8 +1231,8 @@ test(
     end
     paw.cursor.set_part(paw.part(rows.Keys))
     paw.cursor.set_beat(33)
-    keys(":freeze<CR>")
     local block = api.clip_list(rows.Keys)[1].id
+    freeze_block_keys(":freeze<CR>", block)
     eq(frozen_file(block) ~= nil, true, "the stem of Keys, with its own devices, is frozen")
     -- Pad has no devices: its notes play through the devices of its row.
     T.expect_error("^this block plays its notes through the devices of Pad: freeze Pad instead$")

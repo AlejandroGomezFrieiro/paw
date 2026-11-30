@@ -29,8 +29,8 @@
 //! put there would (`<Space>zw` saves a view so, and the song sounds the
 //! same). Through the master, such a part still plays as an engine part.
 //!
-//! A frozen block (`crate::freeze`) places nothing of its nest: its row
-//! plays the block's file as an audio clip in its place. A nest that only
+//! A frozen block (`crate::freeze`) places nothing of its nest: the clip of
+//! its freeze, on the same row, plays the block's file. A nest that only
 //! frozen blocks place rests: the sync holds its parts, as it holds the
 //! parts inside a frozen group. So does each nest that a resting nest
 //! places, at any depth, where no live block places it.
@@ -99,6 +99,7 @@ impl Placed {
         if project.nests.is_empty() {
             return placed;
         }
+        let replaced: HashSet<Id> = project.all_parts().flat_map(|t| crate::freeze::replaced_blocks(t)).collect();
         // The clips of each place: the song's (None) or a nest's.
         let mut clips: HashMap<Option<NestId>, Vec<(&Part, &Arc<Clip>)>> = HashMap::new();
         for t in project.all_parts() {
@@ -142,8 +143,9 @@ impl Placed {
                     continue;
                 }
                 let only = stem_of(*play);
-                // A frozen block plays its file: nothing of its nest.
-                if crate::freeze::block_file(c).is_some() {
+                // The clip of the freeze of a block plays its file: the
+                // block places nothing of its nest.
+                if replaced.contains(&c.id) {
                     resting.push((*nest, only, depth + 1));
                     continue;
                 }
@@ -346,12 +348,11 @@ pub(crate) fn expand(project: &Project, placed: &Placed, mut old: ExpandedParts)
         list.extend(hosted.remove(&t.id()).unwrap_or_default());
     }
     // A song part plays otherwise than it is when it holds the clips of
-    // parts in pass mode, or a frozen block.
+    // parts in pass mode.
     for t in project.parts.iter().filter(|t| t.nest.is_none()) {
-        let more = hosted.remove(&t.id());
-        if more.is_some() || t.clips.iter().any(|c| crate::freeze::block_file(c).is_some()) {
+        if let Some(more) = hosted.remove(&t.id()) {
             let mut list = vec![Source { part: t.clone(), places: None }];
-            list.extend(more.unwrap_or_default());
+            list.extend(more);
             parts.push((t, list));
         }
     }
@@ -374,11 +375,8 @@ fn build(t: &Arc<Part>, sources: Vec<Source>, was: Option<&Expanded>) -> Expande
     let mut list: Vec<Arc<Clip>> = Vec::new();
     for source in &sources {
         let Some(places) = &source.places else {
-            // A song part's own clips; a frozen block as its sound.
-            list.extend(source.part.clips.iter().map(|c| match crate::freeze::block_sound(c) {
-                Some(sound) => Arc::new(sound),
-                None => c.clone(),
-            }));
+            // A song part's own clips.
+            list.extend(source.part.clips.iter().cloned());
             continue;
         };
         for instance in places {
@@ -421,16 +419,12 @@ fn copy_id(instance: &Instance, clip: Id) -> Id {
 
 /// A clip of a nest part placed in the song for one instance, cut at its
 /// window (see [`crate::model::nest::placed_clip`]). A block of a nest
-/// inside places its nest's clips itself; a frozen one is placed as its
-/// sound. A piece of a comp is a piece of a comp of this instance only, so
+/// inside places its nest's clips itself. A piece of a comp is a piece of a comp of this instance only, so
 /// that a note does not play on into the next block ([`crate::model::comps::reach`]).
 fn place(clip: &Clip, instance: &Instance, id: Id) -> Option<Clip> {
-    let sound = crate::freeze::block_sound(clip);
-    let clip = match (&clip.content, &sound) {
-        (_, Some(sound)) => sound,
-        (ClipContent::Nest { .. }, None) => return None,
-        _ => clip,
-    };
+    if matches!(clip.content, ClipContent::Nest { .. }) {
+        return None;
+    }
     let mut copy = instance.timing.place_clip(clip, instance.from, instance.to, id)?;
     copy.comp = clip.comp.map(|comp| copy_id(instance, comp));
     Some(copy)

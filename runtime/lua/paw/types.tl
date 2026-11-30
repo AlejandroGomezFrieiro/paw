@@ -1163,6 +1163,35 @@ local record types
     sidechain: boolean
   end
 
+  --- What a freeze was made from: a stamp of 16 hexadecimal digits for each
+  --- group.
+  record FreezeKey
+    --- The automation and state lanes.
+    automation: string
+    --- The clips that play, with their content and how they play it.
+    clips: string
+    --- The devices, with their values, saved states and plugin versions.
+    devices: string
+    --- The faders, pans, mutes and outputs of the parts that play.
+    mix: string
+    --- The tempo and the meter over what the freeze plays.
+    tempo: string
+  end
+
+  --- What `paw.api.freeze_state` gives: what a freeze was made from, what
+  --- it would be made from now, and the groups that differ, in the order of
+  --- `clips`, `devices`, `automation`, `mix` and `tempo`.
+  record FreezeState
+    changed: {string}
+    --- The file that plays in place of what was frozen.
+    file: string
+    key: FreezeKey
+    now: FreezeKey
+    --- For a block: the blocks that it was rendered through, from the song
+    --- to the block.
+    path: {integer}
+  end
+
   --- What `paw.api.part_graph_apply` did.
   record GraphApplied
     --- True when the project changed.
@@ -1759,6 +1788,29 @@ local record types
     --- Beats, above 0.
     length: number
     name: string
+  end
+
+  --- What `paw.api.bake_render` takes: a part, or a block of a subproject
+  --- with the blocks that place it in the song, and the seconds after the
+  --- end.
+  record RenderBake
+    --- The block (a clip of a subproject) to render as a freeze of it
+    --- plays it.
+    block: integer
+    --- The part to render as a freeze of it plays it.
+    part: integer
+    --- The seconds after the end (2 when not given).
+    tail: number
+    --- For a block inside a subproject: the blocks that place it in the
+    --- song, outer first.
+    through: {integer}
+  end
+
+  --- What `paw.api.bake_render` gives: the input key of the job, in hex, and
+  --- whether its result is kept in the bake cache.
+  record RenderBaked
+    kept: boolean
+    key: string
   end
 
   record Send

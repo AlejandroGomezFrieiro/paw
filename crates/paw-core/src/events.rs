@@ -244,6 +244,18 @@ pub(crate) struct BakeProgress {
     pub fraction: f64,
 }
 
+/// The bake of a render that ended (a freeze, `paw.api.bake_render`): the
+/// input key of its job, and its file in the media folder, or why it
+/// failed.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct BakeRendered {
+    pub key: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 /// A render that stopped: its file, and why when it failed.
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct RenderEnd {
@@ -389,6 +401,8 @@ pub(crate) enum KernelEvent {
     RenderCancelled(RenderEnd),
     #[serde(rename = "bake.progress")]
     BakeProgress(BakeProgress),
+    #[serde(rename = "bake.rendered")]
+    BakeRendered(BakeRendered),
     #[serde(rename = "media.missing")]
     MediaMissing(MediaMissing),
     #[serde(rename = "proc.output")]
