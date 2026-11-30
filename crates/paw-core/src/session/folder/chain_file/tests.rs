@@ -274,3 +274,37 @@ fn a_rename_writes_the_new_path_in_the_files_that_name_the_part_at_the_next_save
     Arc::make_mut(&mut project.parts[0]).name = "Low".into();
     assert!(reverb(&project, &mut cache).contains("@\"Low#s1\" -> #3\n"), "the path after the rename");
 }
+
+#[test]
+fn a_producer_and_its_lane_wires_are_saved_in_devices_chain_and_read_back_as_they_were() {
+    use crate::model::graph::{LaneName, ProducerRecord};
+    use crate::model::{ClipLane, LaneId, TakeId};
+    let dir = Path::new("/song");
+    let mut lead = part(2, "Lead");
+    for (id, name) in [(40, "Notes"), (42, "Voicing")] {
+        let mut lane = ClipLane::new(LaneId::new(id), TakeId::new(id + 1), "midi".parse().expect("a kind"));
+        lane.name = name.into();
+        lead.clip_lanes.push(Arc::new(lane));
+    }
+    let lane = |name: &str| LaneName { lane: name.into(), port: None };
+    let record = ProducerRecord {
+        place: 0,
+        kind: "drop2".parse().expect("a kind"),
+        params: json!({ "spread": 2 }).as_object().cloned().expect("an object"),
+        seed: Some(7),
+        reads: vec![lane("Notes")],
+        store: Some(lane("Voicing")),
+    };
+    assert_eq!(lead.set_producers(vec![record.clone()]), Vec::<String>::new(), "each lane is found");
+    let mut project = Project::default();
+    project.parts.push(Arc::new(lead));
+    let files = saved(&project, dir);
+    let text = String::from_utf8_lossy(&files[Path::new("parts/Lead/devices.chain")]).into_owned();
+    assert!(text.contains("producer drop2 #p1 spread=2 seed=7\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), "{text}");
+    let part_json = String::from_utf8_lossy(&files[Path::new("parts/Lead/part.json")]).into_owned();
+    assert!(!part_json.contains("drop2"), "devices.chain keeps the producer, not part.json:\n{part_json}");
+    let read = read_from(&MemoryFiles::new(dir, files.clone()), &Home::default(), dir).expect("the song reads");
+    assert_eq!(read.problems, Vec::<String>::new());
+    assert_eq!(read.project.part(2).expect("Lead").producer_records(), [record]);
+    same_files(&saved(&read.project, dir), &files, "the song");
+}

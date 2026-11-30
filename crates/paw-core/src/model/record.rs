@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::arm::OldArm;
-use super::graph::{Body, Inserts, Node, PartGraph, Strip, Vca, vca_wire};
+use super::graph::{Body, Inserts, Node, PartGraph, ProducerRecord, Strip, Vca, vca_wire};
 use super::ids::NodeId;
 use super::{AutoMode, Chain, ClipLane, Clips, DeviceInst, Id, InputChannels, Lane, MidiInput, MidiOutput, NestId, Part, Send, is_default};
 
@@ -65,6 +65,9 @@ pub(crate) struct PartRecord {
     /// project, as the file gives them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) unresolved: Vec<String>,
+    /// The producer nodes of the part graph, with their lanes by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) producers: Vec<ProducerRecord>,
     /// Read from old files only, as `armed` is.
     #[serde(default, skip_serializing)]
     pub(crate) input: Option<InputChannels>,
@@ -147,6 +150,7 @@ impl From<PartRecord> for Part {
             color,
             meta,
             unresolved,
+            producers,
             input,
             monitor,
             midi_input,
@@ -200,6 +204,7 @@ impl From<PartRecord> for Part {
         };
         part.hold_routes(output, &sends);
         part.set_midi_output(midi_output);
+        part.set_producers(producers);
         OldArm { armed, monitor, input, midi_input }.put(&mut part, id);
         part
     }
@@ -214,6 +219,7 @@ impl From<Part> for PartRecord {
         let midi_output = part.midi_output().cloned();
         let (output, sends) = part.held_routes();
         let unresolved = part.graph.unresolved.clone();
+        let producers = part.producer_records();
         let Part {
             id,
             name,
@@ -252,6 +258,7 @@ impl From<Part> for PartRecord {
             color,
             meta,
             unresolved,
+            producers,
             input: None,
             monitor: false,
             midi_input: None,

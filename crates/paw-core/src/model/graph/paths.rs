@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use super::{Made, made_of, midi_out_id, owner_of, send_id};
+use super::{Made, made_of, midi_out_id, owner_of, producer_id, send_id};
 use crate::model::ids::NodeId;
 use crate::model::{Id, Project};
 
@@ -154,6 +154,7 @@ impl PartPaths {
         Ok(match local.and_then(local_word) {
             Some(Local::Made(Made::Send(index))) => send_id(owner, index),
             Some(Local::Made(Made::MidiOut)) => midi_out_id(owner),
+            Some(Local::Made(Made::Producer(index))) => producer_id(owner, index),
             _ => NodeId::new(owner),
         })
     }
@@ -200,6 +201,7 @@ pub(crate) fn made_word(made: Made) -> String {
     match made {
         Made::Send(index) => format!("s{}", index + 1),
         Made::MidiOut => MIDI_OUT.to_owned(),
+        Made::Producer(index) => format!("p{}", index + 1),
     }
 }
 
@@ -211,6 +213,10 @@ pub(crate) fn local_word(word: &str) -> Option<Local> {
     if let Some(place) = word.strip_prefix('s') {
         let place: usize = place.parse().ok()?;
         return place.checked_sub(1).map(|index| Local::Made(Made::Send(index)));
+    }
+    if let Some(place) = word.strip_prefix('p') {
+        let place: usize = place.parse().ok()?;
+        return place.checked_sub(1).map(|index| Local::Made(Made::Producer(index)));
     }
     word.parse().ok().map(Local::Number)
 }

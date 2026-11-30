@@ -641,6 +641,15 @@ local record types
     main: string
     ending: string
     tier: string
+    --- The ports of a producer kind.
+    ports: {KindPort}
+  end
+
+  --- A port of a producer kind, as the kernel keeps it.
+  record KindPort
+    port: string
+    type: string
+    out: boolean
   end
 
   -- The records below come from paw.api.api_schema (tools/apidoc.lua): change the Rust types.
@@ -1173,18 +1182,27 @@ local record types
     --- The name of the node: the name of its part for the head.
     name: string
     pan: number
+    --- The values that a producer node reads.
+    params: Meta
     --- The part that owns the node.
     part: integer
     --- Whether a send node takes the sound before the fader.
     pre: boolean
+    --- The kind of a producer node (`paw.producers.define`).
+    producer: string
     --- `strip`, `bus`, `master` or `vca` for a head.
     role: Role
+    --- The seed of a producer node.
+    seed: integer
     solo: boolean
   end
 
   --- A wire of a part graph: from one end to another.
   record GraphWire
     from: WireEnd
+    --- A store wire: the lane at its `to` end keeps the result of the
+    --- producer at its `from` end, and is a derived lane.
+    store: boolean
     to: WireEnd
   end
 
@@ -1281,6 +1299,17 @@ local record types
   record LaneChanges
     --- A lane that is off keeps its points but does not move its target.
     enabled: boolean
+  end
+
+  --- What `paw.api.lane_detach` cut.
+  record LaneDetached
+    --- The producer whose store wire went, as `#p1 drop2`: the lane is no
+    --- longer a derived lane.
+    producer: string
+    --- How many takes of the clips of the lane lost their provenance: a
+    --- derived take became a source take, and a rendered take lost the
+    --- record of what it was rendered from.
+    takes: integer
   end
 
   --- A place in a timeline. Each field after `beat` is optional.
@@ -1683,12 +1712,18 @@ local record types
     name: string
     --- How a producer made the take: a derived take.
     provenance: TakeProvenance
+    --- The provenance of the derived take that a render made this source
+    --- take from.
+    rendered: TakeProvenance
   end
 
   --- A take as `paw.api.clip_get` gives it: no content.
   record TakeEntry
     name: string
     provenance: TakeProvenance
+    --- The provenance of the derived take that a render made this source
+    --- take from.
+    rendered: TakeProvenance
   end
 
   --- How a producer made a derived take.

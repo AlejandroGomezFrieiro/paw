@@ -90,10 +90,13 @@ take that it kept, also when the producer isn't there.
   command, a script or a linked clip, and the message says what you can
   do instead. To change the take, edit the clips that the producer read
   and derive it again, or use `:lane.render`, which makes a source take
-  from it that you can edit (see
-  [Takes and comps](piano-roll.md#takes-and-comps)). `u` takes a derive
-  away. A move of the clip, its length, a choice of another take and a
-  new take are allowed.
+  from it that you can edit, or `:lane.detach`, which cuts its provenance
+  (see [Derived lanes](#derived-lanes)). `u` takes a derive away. A move
+  of the clip, its length, a choice of another take and a new take are
+  allowed.
+- A source take that `:lane.render` made keeps the provenance of the
+  derived take as `rendered`, so you can see where its notes came from.
+  It is not stale and not fresh, because nothing derives it again.
 - A derived take is fresh, stale or absent. It's stale when a clip that
   the producer read changed or is gone, and absent when no producer of its
   kind is defined. paw works this out each time and doesn't save it, so
@@ -116,6 +119,77 @@ small steps between keys: each `run:step(ms)` counts `ms` milliseconds
 of work, and at least 1. The jobs share 50 of them in each turn of paw,
 and a longer job goes on in the next turn. The new take is one undo
 step.
+
+## Derived lanes
+
+A derived lane is a clip lane of a part that a producer feeds. The part
+graph of the part holds the producer as a node, the wires from the lanes
+that it reads, and a store wire into the lane that keeps its result
+(`:e paw://part/<name>/devices`, see
+[Project files](project-files.md)):
+
+```chain
+producer drop2 #p1 spread=2 seed=7
+"Notes" -> #p1
+#p1 => "Voicing"
+```
+
+- A producer is `#p1`, `#p2` and so on. The fields of its line are the
+  values that it reads, and `seed` is its seed.
+- A producer reads lanes of its own part, through live wires `->`, and
+  keeps its result in one lane, through a store wire `=>`.
+- `:w` applies the producers with the rest of the text as one undo step.
+  A store wire into a lane that the part doesn't have makes the lane, of
+  the kind of the first output port of the producer.
+- A run of the store wire makes a derived take for each clip of the
+  first lane that the producer reads, from that clip and the clips of
+  its other lanes that overlap it. The derived take goes on the clip of
+  the derived lane that the producer made from the same clip, or on a
+  new clip there.
+- A project opens and plays without the producer: the derived lane plays
+  what it kept, and its head shows `?`.
+
+| Command | Effect |
+| --- | --- |
+| `:lane.derive` | Run the store wire of the lane at the cursor again. Each clip gets a new derived take that plays, and the old takes stay. One undo step, when the job ends. |
+| `:lane.render` | Make a source take of the derived take at the cursor: a copy that plays and can be edited, and that keeps where it came from. On the row of a derived lane and not on a clip, it does the same for each clip of the lane. One undo step. |
+| `:lane.detach` | Remove the store wire of the lane at the cursor, so that no producer feeds it again, and make each derived or rendered take of its clips a plain source take. One undo step. A lane with no provenance is refused with a message. |
+
+The lane is the clip lane row of the cursor (`:lane.show` shows the
+rows), else the lane of the clip at the cursor, and in the piano roll
+the lane of the clip that it shows.
+
+The row of a derived lane shows the head that the lane names in
+`meta.head`, else the `head` of its producer, else the head `script`.
+The head `script` shows the name of the lane, the lanes that the producer
+reads (`← Notes`), and the piece `bake`:
+
+| Mark | Meaning |
+| --- | --- |
+| `✓` | Fresh: each clip plays what the producer makes now. |
+| `!` | Stale: a clip that the producer read changed or is gone, or nothing is derived yet. |
+| `◔40%` | A job of the producer runs, with the share that is done (`run:progress`). |
+| `?` | Absent: no producer of its kind is defined. |
+
+`K` on the row tells the same in words. Nothing derives by itself: a
+stale lane plays what it kept until you run `:lane.derive`.
+
+`paw.render` takes a thing of the project in place of a path, and makes
+source takes that keep where they came from:
+
+| Call | What it makes |
+| --- | --- |
+| `paw.render({ clip = id })` | A source take of the derived take that the clip plays. |
+| `paw.render({ clip = id, take = n })` | A source take of the derived take `n` of the clip. |
+| `paw.render({ clip = id, stack = n })` | A source take with the first `n` modifiers of the stack of the clip applied. |
+| `paw.render({ lane = id })` | A run of the store wire of the lane, then a source take of each result. |
+| `paw.render({ part = id, node = "p1" })` | A store wire from the node into a new lane named `p1 render`, then the same as a lane. |
+
+A producer of tier `live` is refused. `paw.render(path, opts)` with a
+path renders the song to a file, as before. A producer spec can name the
+head of its lanes with `head`, and gives its ports with `ports`. paw
+keeps the ports for the chain language, so a check of the text knows the
+streams of the producer.
 
 ## Take lanes
 

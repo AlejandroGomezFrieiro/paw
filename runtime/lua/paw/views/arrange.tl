@@ -17,6 +17,7 @@ local axis = require("paw.axis")
 local part_draw = require("paw.views.arrange_part")
 local take_lanes = require("paw.views.arrange_takes")
 local heads = require("paw.heads")
+local lane_derive = require("paw.lane_derive")
 local head_pieces = require("paw.heads.pieces")
 require("paw.heads.default")
 local timegrid = require("paw.timegrid")
@@ -1390,13 +1391,19 @@ local function source_chips(part: integer, lane: types.ClipLane): {contracts.Swi
 end
 
 --- The header of a clip lane row: `↳`, the mark of its kind and its name,
---- then its input when there is room, and its switches at the right.
+--- then its input when there is room, and its switches at the right. A
+--- derived lane draws its head (`paw.heads.draw_lane`) in place of the
+--- name and the input.
 local function source_head(headers: Buf, y: integer, part: integer, lane: types.ClipLane, style: string)
   local g, hw = draw.g, headers.width
   local chips = source_chips(part, lane)
   local chips_x = hw - (hw < 20 and 0 or 1) - (#chips * 2 - 1)
   for i, chip in ipairs(chips) do
     headers:mark("switch", chips_x + (i - 1) * 2, y, 1, 1, chip)
+  end
+  if lane_derive.is_derived(part, lane.id) then
+    heads.draw_lane(headers, 1, y, math.max(1, chips_x - 2), api.part_get(part), lane, style == "PartHeaderSel")
+    return
   end
   local mark = lane.kind == "audio" and g.wave or lane.kind == "midi" and g.notes or " "
   local name = "↳ " .. mark .. " " .. lane.name

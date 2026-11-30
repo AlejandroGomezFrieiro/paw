@@ -99,6 +99,8 @@ paw.stretch
 paw.routes
 paw.kinds
 paw.producers
+# Derived lanes: the store wires of producer nodes, their runs and renders.
+paw.lane_derive
 paw.meta
 paw.store
 paw.clip_kinds

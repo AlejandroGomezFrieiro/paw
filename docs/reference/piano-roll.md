@@ -190,7 +190,7 @@ The piano roll edits the takes of a clip (see [Takes](takes.md)). The title name
 | `\t` | Shows a take behind the notes as ghosts, `┄`, and the title adds `┄ take 1`. A count chooses the take, for example `1\t`, and with no count a list of the takes opens. The same take again hides the ghosts. |
 | `\c` | Plays the take of the ghosts over the selection, in visual mode, or over the bar at the cursor, in normal mode. paw cuts the clip at the ends and the message line says what plays, for example `comp: 2.1.00 to 3.1.00 from take 1`. One undo step. |
 | `\s` | On a derived take, opens the first clip that its producer read. |
-| `:lane.render` | Makes a source take from the derived take that plays: a copy that you can edit. |
+| `:lane.render` | Makes a source take from the derived take that plays: a copy that you can edit, which keeps where it came from (see [Derived lanes](takes.md#derived-lanes)). |
 
 When the clip is a piece of a comp, the piano roll edits every piece of that comp, and a row `comp` over the notes shows the take of each piece. `w`, `b` and `e` stop at the edges of the pieces, as at notes. A note that goes across an edge plays whole from the take where it starts, with its own bends and other moves of the note, as the [comp rules](takes.md#comp) say.
 

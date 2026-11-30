@@ -46,4 +46,14 @@ heads.builtin(
   }
 )
 
+-- A derived lane: its name, then the lanes that its producer reads and
+-- how fresh it is.
+heads.builtin(
+  "script",
+  {
+    title = "Derived lane",
+    render = heads.compose({{left = {"name"}, right = {"source", "bake"}}}),
+  }
+)
+
 return heads

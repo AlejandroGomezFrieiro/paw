@@ -52,6 +52,7 @@ local type KeymapModule = require("paw.keymap")
 local type KeyruleModule = require("paw.keyrule")
 local type KindsModule = require("paw.kinds")
 local type LaneArmModule = require("paw.lane_arm")
+local type LaneDeriveModule = require("paw.lane_derive")
 local type LanesModule = require("paw.lanes")
 local type LangModule = require("paw.lang")
 local type LayoutModule = require("paw.layout")
@@ -196,6 +197,7 @@ global record paw
    kinds: KindsModule
    lane: function(id: integer): ObjectsModule.Lane
    lane_arm: LaneArmModule
+   lane_derive: LaneDeriveModule
    lanes: LanesModule
    lang: LangModule
    layout: LayoutModule

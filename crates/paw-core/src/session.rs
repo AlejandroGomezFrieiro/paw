@@ -77,7 +77,7 @@ mod save;
 mod export;
 mod schedule;
 mod upkeep;
-pub(crate) use document::{Place, TakesData, WrapOpts};
+pub(crate) use document::{Detached, Place, TakesData, WrapOpts};
 mod monitor;
 mod statelanes;
 mod stretching;

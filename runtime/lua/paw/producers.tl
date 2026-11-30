@@ -35,16 +35,24 @@ local type Run = contracts.ProducerRun
 --- A job that is over the budget waits for the next turn: the kernel
 --- thread never waits for it, and the keys of the user come in between.
 --- The steps count the work, not the clock, so a job spreads over the same
---- turns on each machine. Opening a project starts no job: only a derive
---- does.
+--- turns on each machine. `run:progress(share)` says the share of the job
+--- that is done, from 0 to 1, and the head of a derived lane shows it.
+--- Opening a project starts no job: only a derive or a render does.
+---
+--- `ports` gives the inputs and outputs. paw keeps them for the chain
+--- language, and the first output gives the kind of a lane that a store
+--- wire makes. `head` names the head of the rows of the lanes that the
+--- producer feeds (`script` when not given).
 local record M
   --- A job of a producer of tier kernel: its kind, the milliseconds of
-  --- work that its steps said, the turns that it ran in, and whether it
-  --- is done, with the error that stopped it.
+  --- work that its steps said, the turns that it ran in, the share of it
+  --- that is done (0 to 1, from `run:progress`), and whether it is done,
+  --- with the error that stopped it.
   record Job
     kind: string
     steps: number
     turns: integer
+    progress: number
     done: boolean
     error: string
   end
@@ -74,7 +82,13 @@ M.kinds = registry.new(
       kinds.mirror(
         "producer",
         name,
-        spec and {title = spec.title, tier = spec.tier as string, version = spec.version},
+        spec
+          and {
+            title = spec.title,
+            tier = spec.tier as string,
+            version = spec.version,
+            ports = spec.ports as {types.KindPort},
+          },
         M.kinds:owner(name)
       )
     end,
@@ -224,7 +238,11 @@ end
 
 --- Start a job of the producer `name` of tier kernel on `run`. `done`
 --- gets the output when the job ends. The job starts in the next turn.
-function M.start(name: string, run: Run, done: function(output: types.TakeContent)): M.Job
+--- `body` runs in place of the `run` of the producer: a caller that runs
+--- the producer on many inputs in one job gives it.
+function M.start(
+  name: string, run: Run, done: function(output: types.TakeContent), body?: function(run: Run): types.TakeContent
+): M.Job
   local spec = M.get(name)
   if not spec then
     error(string.format("no producer `%s` is defined", name), 2)
@@ -240,8 +258,15 @@ function M.start(name: string, run: Run, done: function(output: types.TakeConten
     end
     coroutine.yield(math.max(cost, 1))
   end
-  local job: M.Job = {kind = name, steps = 0, turns = 0, done = false}
-  local co = coroutine.create(function(): types.TakeContent return spec.run(run) end)
+  local job: M.Job = {kind = name, steps = 0, turns = 0, progress = 0, done = false}
+  run.progress = function(_: Run, share: number)
+    if type(share) ~= "number" then
+      error("run:progress(share) takes the share of the job that is done, from 0 to 1", 2)
+    end
+    job.progress = math.min(math.max(share, 0), 1)
+  end
+  local fn = body or spec.run
+  local co = coroutine.create(function(): types.TakeContent return fn(run) end)
   queue[#queue + 1] = {job = job, co = co, done = done}
   if not timer then
     timer = paw.defer(pump, 0)

@@ -127,7 +127,7 @@ impl Part {
         let Some(node) = self.head_mut() else { return false };
         let strip = match std::mem::replace(&mut node.body, Body::Strip(Strip::default())) {
             Body::Strip(strip) | Body::Bus(strip) | Body::Master(strip) => strip,
-            Body::Vca(_) | Body::Send(_) | Body::Io(_) => Strip { gain_db, solo, ..Strip::default() },
+            Body::Vca(_) | Body::Send(_) | Body::Io(_) | Body::Producer(_) => Strip { gain_db, solo, ..Strip::default() },
         };
         node.body = if root { Body::Master(strip) } else { Body::Strip(strip) };
         true
@@ -387,6 +387,7 @@ impl Body {
             Body::Send(_) => "send",
             Body::Vca(_) => "VCA",
             Body::Io(_) => "port",
+            Body::Producer(_) => "producer",
         }
     }
 
@@ -394,7 +395,7 @@ impl Body {
     pub(crate) fn strip(&self) -> Option<&Strip> {
         match self {
             Body::Strip(s) | Body::Bus(s) | Body::Master(s) => Some(s),
-            Body::Send(_) | Body::Vca(_) | Body::Io(_) => None,
+            Body::Send(_) | Body::Vca(_) | Body::Io(_) | Body::Producer(_) => None,
         }
     }
 
@@ -402,7 +403,7 @@ impl Body {
     pub(crate) fn strip_mut(&mut self) -> Option<&mut Strip> {
         match self {
             Body::Strip(s) | Body::Bus(s) | Body::Master(s) => Some(s),
-            Body::Send(_) | Body::Vca(_) | Body::Io(_) => None,
+            Body::Send(_) | Body::Vca(_) | Body::Io(_) | Body::Producer(_) => None,
         }
     }
 }

@@ -46,6 +46,12 @@ pub struct ClipTake {
     /// edited. `None` for a take that was recorded or made by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) provenance: Option<Provenance>,
+    /// The provenance of the derived take that a render made this source
+    /// take from (ADR 0025). The take is edited as any source take; the
+    /// record says where it came from. `None` for a take that no render
+    /// made, and always `None` when `provenance` is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) rendered: Option<Provenance>,
     /// What the take plays, as the clip would hold it. `None` only for the
     /// take that plays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -59,6 +65,10 @@ pub(crate) struct TakeView<'a> {
     name: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     provenance: Option<&'a Provenance>,
+    /// The provenance of the derived take that a render made this source
+    /// take from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rendered: Option<&'a Provenance>,
 }
 
 /// The takes of a clip as `paw.api.clip_get` gives them: the take that
@@ -77,17 +87,21 @@ impl ClipTakes {
             list: self
                 .list
                 .iter()
-                .map(|t| TakeView { name: &t.name, provenance: t.provenance.as_ref() })
+                .map(|t| TakeView { name: &t.name, provenance: t.provenance.as_ref(), rendered: t.rendered.as_ref() })
                 .collect(),
         }
     }
 
-    /// Refuse takes that break the rules of the module: fewer than two, an
-    /// active take out of the list or with content, another take with no
-    /// content or with content of another kind than `kind`.
+    /// Refuse takes that break the rules of the module: fewer than two
+    /// (one is enough when it keeps a provenance), an active take out of the
+    /// list or with content, another take with no content or with content
+    /// of another kind than `kind`, a take with two provenances.
     pub(crate) fn check(&self, kind: &str) -> Result<()> {
-        if self.list.len() < 2 {
+        if self.list.len() < 2 && !self.keeps_provenance() {
             bail!("a clip with takes has two or more");
+        }
+        if self.list.iter().any(|t| t.provenance.is_some() && t.rendered.is_some()) {
+            bail!("a take is derived or rendered, not both");
         }
         if self.active >= self.list.len() {
             bail!("the clip has {} takes, not {}", self.list.len(), self.active + 1);
@@ -103,6 +117,12 @@ impl ClipTakes {
             }
         }
         Ok(())
+    }
+
+    /// Whether a take keeps a provenance: a clip whose one take a producer
+    /// or a render made keeps it as a list of one take.
+    pub(crate) fn keeps_provenance(&self) -> bool {
+        self.list.iter().any(|t| t.provenance.is_some() || t.rendered.is_some())
     }
 
     /// The takes of the piece of a clip from beat `from` to `to` of the
@@ -301,7 +321,7 @@ impl Clip {
             Arc::new(ClipTakes {
                 active: 0,
                 origin,
-                list: vec![ClipTake { name: first.to_owned(), provenance: None, content: None }],
+                list: vec![ClipTake { name: first.to_owned(), provenance: None, rendered: None, content: None }],
             })
         });
         let takes = Arc::make_mut(takes);
@@ -314,7 +334,7 @@ impl Clip {
         }
         takes.origin = origin;
         takes.list[takes.active].content = Some(current);
-        takes.list.push(ClipTake { name: name.to_owned(), provenance: None, content: None });
+        takes.list.push(ClipTake { name: name.to_owned(), provenance: None, rendered: None, content: None });
         takes.active = takes.list.len() - 1;
         takes.active
     }
@@ -336,7 +356,7 @@ impl Clip {
         if index < takes.active {
             takes.active -= 1;
         }
-        if takes.list.len() < 2 {
+        if takes.list.len() < 2 && !takes.keeps_provenance() {
             self.takes = None;
         }
         Ok(())
@@ -373,7 +393,7 @@ pub(crate) fn from_meta(clip: &mut Clip, problems: &mut Vec<String>) {
         if entry.get("recipe").is_some() {
             problems.push(old_recipe(&clip.name, &name));
         }
-        takes.push(ClipTake { name, provenance: None, content });
+        takes.push(ClipTake { name, provenance: None, rendered: None, content });
     }
     let origin = old.get("origin").and_then(serde_json::Value::as_f64).or_else(|| offset_of(&clip.content));
     clip.takes = Some(Arc::new(ClipTakes { active, origin, list: takes }));

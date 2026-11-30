@@ -38,7 +38,7 @@ impl GraphView {
         Self {
             head: part.graph.head.map(NodeId::get),
             nodes: part.graph.nodes.keys().filter_map(|id| NodeView::of(part, *id)).collect(),
-            wires: part.graph.wires.iter().map(WireView::of).collect(),
+            wires: part.graph.wires.iter().map(WireView::of).chain(producer_wires(part)).collect(),
             unresolved: part.graph.unresolved.clone(),
         }
     }
@@ -64,6 +64,16 @@ pub(crate) struct NodeView {
     level: Option<f64>,
     /// Whether a send node takes the sound before the fader.
     pre: Option<bool>,
+    /// The kind of a producer node (`paw.producers.define`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    producer: Option<String>,
+    /// The values that a producer node reads.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-teal" = "Meta"))]
+    params: Option<serde_json::Map<String, serde_json::Value>>,
+    /// The seed of a producer node.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seed: Option<u64>,
 }
 
 impl NodeView {
@@ -73,14 +83,18 @@ impl NodeView {
         let (gain, pan, solo) = match &node.body {
             Body::Strip(s) | Body::Bus(s) | Body::Master(s) => (Some(s.gain_db), Some(s.pan), Some(s.solo)),
             Body::Vca(vca) => (Some(vca.gain_db), None, Some(vca.solo)),
-            Body::Send(_) | Body::Io(_) => (None, None, None),
+            Body::Send(_) | Body::Io(_) | Body::Producer(_) => (None, None, None),
         };
         let (level, pre) = match &node.body {
             Body::Send(send) => (Some(send.level_db), Some(send.pre)),
             _ => (None, None),
         };
         let role = Role::of(&node.body);
-        Some(Self { id: id.get(), part: part.id(), name, role, mute: node.mute, gain, pan, solo, level, pre })
+        let (producer, params, seed) = match &node.body {
+            Body::Producer(p) => (Some(p.kind.to_string()), Some(p.params.clone()), p.seed),
+            _ => (None, None, None),
+        };
+        Some(Self { id: id.get(), part: part.id(), name, role, mute: node.mute, gain, pan, solo, level, pre, producer, params, seed })
     }
 }
 
@@ -90,12 +104,29 @@ impl NodeView {
 pub(crate) struct WireView {
     from: WireEnd,
     to: WireEnd,
+    /// A store wire: the lane at its `to` end keeps the result of the
+    /// producer at its `from` end, and is a derived lane.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    store: bool,
 }
 
 impl WireView {
     fn of(wire: &Wire) -> Self {
-        Self { from: WireEnd::of(&wire.from), to: WireEnd::of(&wire.to) }
+        Self { from: WireEnd::of(&wire.from), to: WireEnd::of(&wire.to), store: false }
     }
+}
+
+/// The wires of the producers of `part`: from each lane that a producer
+/// reads, and its store wire.
+fn producer_wires(part: &Part) -> Vec<WireView> {
+    let mut out = Vec::new();
+    for (id, producer) in part.graph.producers() {
+        let node = |port: &Option<String>| WireEnd { node: Some(id.get()), port: port.clone(), ..WireEnd::default() };
+        let lane = |lane: crate::model::LaneId| WireEnd { lane: Some(lane.get()), ..WireEnd::default() };
+        out.extend(producer.reads.iter().map(|end| WireView { from: lane(end.lane), to: node(&end.port), store: false }));
+        out.extend(producer.store.iter().map(|end| WireView { from: node(&end.port), to: lane(end.lane), store: true }));
+    }
+    out
 }
 
 /// One end of a wire: `{ node = id }`, `{ node = id, port = "pre" }`,

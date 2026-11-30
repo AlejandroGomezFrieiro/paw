@@ -113,7 +113,7 @@ fn json_text(key: &str, json: &Json) -> Field {
 
 /// A JSON value of a split or a modulator as a field. A value that the
 /// field cannot give back as the same JSON is a JSON text.
-fn json_field(key: &str, json: &Json) -> Field {
+pub(crate) fn json_field(key: &str, json: &Json) -> Field {
     let integer = |n: &serde_json::Number| n.is_i64() || n.is_u64();
     let fraction = |n: &serde_json::Number| n.as_f64().is_some_and(|v| v.fract() != 0.0);
     let value = match json {
@@ -132,7 +132,7 @@ fn json_field(key: &str, json: &Json) -> Field {
 }
 
 /// A field that [`json_field`] wrote, as its key and its JSON value.
-fn field_json(field: &Field) -> Option<(String, Json)> {
+pub(crate) fn field_json(field: &Field) -> Option<(String, Json)> {
     if let Some(key) = field.key.strip_suffix(JSON) {
         let Value::Text(text) = &field.value else { return None };
         return serde_json::from_str(text).ok().map(|json| (key.to_owned(), json));

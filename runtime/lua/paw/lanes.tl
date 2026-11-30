@@ -74,6 +74,8 @@ local paw = (_G as {string: Paw}).paw
 
 local record M
   type Row = Row
+  --- What `K` says more of a derived lane (paw/lane_derive.tl sets it).
+  derived_lines: function(part: integer, lane: types.ClipLane): {string}
   type LaneRef = LaneRef
   type Changed = Changed
   --- The automation modes a part can be in (`part.automation`), in the
@@ -239,6 +241,9 @@ function M.describe(part: PartRef, lane: types.ClipLane): {string}
   local input = M.input_text(lane)
   if input then
     lines[#lines + 1] = "  input   " .. input
+  end
+  for _, line in ipairs(M.derived_lines and M.derived_lines(id, lane) or {}) do
+    lines[#lines + 1] = line
   end
   return lines
 end
