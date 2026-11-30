@@ -11,7 +11,7 @@ use serde::Deserialize;
 use super::Document;
 use super::values::{Given, patch};
 use crate::model::arm::{Arm, LaneInput, Records};
-use crate::model::{ClipLane, Id, LaneId, MidiInput, Project};
+use crate::model::{ClipLane, Id, LaneId, MidiInput, Part, Project};
 
 /// What `arm` of `paw.api.lane_set` changes: each field that is given.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, schemars::JsonSchema)]
@@ -114,10 +114,7 @@ impl Document {
             let streams = self.kinds.clip_streams();
             let ty = streams.lane_type(&new).with_context(|| format!("the lane \"{}\" has no stream", new.name))?;
             self.kinds.check_stream(&ty)?;
-            let mut after = self.project.clone();
-            let slot = after.part_in(part)?.clip_lanes_mut().find(|l| l.id == lane_id).context("the lane went")?;
-            *slot = Arc::new(new.clone());
-            after.check_types_of(part, &streams)?;
+            self.project.check_types_after(part, &streams, |t| put_lane(t, &new))?;
         }
         if new.arm.heard() && part == self.project.master.id() {
             bail!("the master part records nothing: arm a part");
@@ -125,11 +122,13 @@ impl Document {
         if new == *lane {
             return Ok(());
         }
-        self.edit(|p| {
-            let t = p.part_in(part)?;
-            let slot = t.clip_lanes_mut().find(|l| l.id == lane_id).context("the lane went")?;
-            *slot = Arc::new(new);
-            Ok(())
-        })
+        self.edit(|p| put_lane(p.part_in(part)?, &new))
     }
+}
+
+/// Put `lane` in the place of the clip lane of `part` with its id.
+fn put_lane(part: &mut Part, lane: &ClipLane) -> Result<()> {
+    let slot = part.clip_lanes_mut().find(|l| l.id == lane.id).context("the lane went")?;
+    *slot = Arc::new(lane.clone());
+    Ok(())
 }

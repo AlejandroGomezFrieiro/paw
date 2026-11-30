@@ -113,4 +113,12 @@ impl Project {
         }
         Ok(())
     }
+
+    /// [`Self::check_types_of`] on a copy of the project after `change`
+    /// of part `id`, so that a refused change touches nothing.
+    pub(crate) fn check_types_after(&self, id: Id, streams: &ClipStreams, change: impl FnOnce(&mut Part) -> Result<()>) -> Result<()> {
+        let mut after = self.clone();
+        change(after.part_in(id)?)?;
+        after.check_types_of(id, streams)
+    }
 }

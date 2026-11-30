@@ -28,9 +28,7 @@ end
 --- The audio lane of `part`.
 local function audio_lane(part)
   for _, lane in ipairs(api.part_get(part.id).lanes) do
-    if lane.kind == "audio" then
-      return lane
-    end
+    if lane.kind == "audio" then return lane end
   end
 end
 
@@ -39,9 +37,7 @@ end
 local function converter(from, to)
   for _, wire in ipairs(paw.graph.project().wires) do
     local leaves = wire.from.lane == from.lane and wire.from.node == from.node
-    if leaves and wire.to.node == to.node and not wire.to.port then
-      return wire.convert or "none"
-    end
+    if leaves and wire.to.node == to.node and not wire.to.port then return wire.convert or "none" end
   end
 end
 
@@ -116,15 +112,11 @@ test("the chain schema has the property channels of audio and the converters mon
   local schema = paw.json.decode(api.chain_schema())
   local audio, converters = nil, {}
   for _, stream in ipairs(schema.streams) do
-    if stream.stream == "audio" then
-      audio = stream
-    end
+    if stream.stream == "audio" then audio = stream end
   end
   eq(audio.props[1].key, "channels", "audio has channels")
   for _, kind in ipairs(schema.producers) do
-    if kind.converts then
-      converters[#converters + 1] = kind.kind
-    end
+    if kind.converts then converters[#converters + 1] = kind.kind end
   end
   eq(converters, { "mono", "stereo" }, "the built-in converters")
   local ok, err = pcall(paw.kinds.define, "producer", "mono", { tier = "live" })

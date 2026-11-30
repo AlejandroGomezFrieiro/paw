@@ -149,7 +149,7 @@ pub(crate) struct ClipLane {
     pub arm: Arm,
     /// The properties of the stream that the lane gives, beside its base
     /// kind: `channels` of audio, `lyrics` of MIDI. A property that it
-    /// does not name has the default of its stream (ADR 0028).
+    /// does not name has the default of its stream.
     #[serde(default, skip_serializing_if = "Props::is_empty")]
     #[schemars(with = "std::collections::BTreeMap<String, serde_json::Value>", extend("x-teal" = "StreamProps"))]
     pub props: Props,

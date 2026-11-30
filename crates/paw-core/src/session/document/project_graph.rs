@@ -51,7 +51,7 @@ struct ProjectWire {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     store: bool,
     /// The converter that paw puts on the wire, because the types of its
-    /// two ends differ: `mono` or `stereo` (ADR 0028).
+    /// two ends differ: `mono` or `stereo`.
     #[serde(skip_serializing_if = "Option::is_none")]
     convert: Option<&'static str>,
 }
