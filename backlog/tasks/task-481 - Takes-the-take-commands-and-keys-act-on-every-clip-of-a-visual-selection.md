@@ -4,7 +4,7 @@ title: 'Takes: the take commands and keys act on every clip of a visual selectio
 status: In Progress
 assignee: []
 created_date: '2026-11-30T14:30:00Z'
-updated_date: '2026-11-30T14:39:00Z'
+updated_date: '2026-11-30T15:12:00Z'
 labels:
   - agent:worker
   - ux
@@ -44,4 +44,6 @@ Owner, 2026-11-30, from a real project: select several clips with takes in visua
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a worker takes it on branch task-481-takes-over-selection.
+
+2026-11-30 review: merge (no hard findings). Soft: 'played the previous take of' wording; a test of a pointer-made clips selection then :take 2; u after :take.list over a selection. Merge checks run.
 <!-- SECTION:NOTES:END -->
