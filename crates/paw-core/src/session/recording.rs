@@ -319,7 +319,7 @@ impl Session {
                 });
             match started {
                 Ok((file, writer, ring)) => {
-                    audio.push(TakeFile { part: part.id, file, writer });
+                    audio.push(TakeFile { part: part.id(), file, writer });
                     captures.push(AudioCapture { first, channels, ring });
                 }
                 Err(err) => self.doc.warnings.push(format!("cannot record {}: {err:#}", part.name)),

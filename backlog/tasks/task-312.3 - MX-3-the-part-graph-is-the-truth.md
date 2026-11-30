@@ -4,7 +4,7 @@ title: 'MX-3: the part graph is the truth'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-29T23:46:00Z'
+updated_date: '2026-11-30T00:22:00Z'
 labels:
   - agent:builder
   - mix
@@ -64,4 +64,8 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30 partial 2: the review findings of partial 1 fixed; step a1 (head roles and VCA control wires in the stored graph, made from the meta marks at load; API node_get, node_set with role, wire_add, wire_remove, part_get().graph, paw.graph; groups, vca, nest, mixer, query, snapshots, templates on it); step b (validate_mix refuses sound into a VCA and control wires from a non-VCA). Render gate identical, full suite 195/195. Behavior: a part with devices cannot become a VCA; an old VCA with pan, devices or an automation mode loses them at load. ADR 0073 proposed. Left: a2 (outputs, sends, MIDI output as wires), a3 (MASTER_ID), c (devices.chain), d (delete reference.rs and props.rs, docs). An opus review of partial 2 runs.
 
 2026-11-30 review of partial 2: merge, no hard findings. Before the merge, one small round: drop a VCA wire to a missing or non-VCA id at load with a message (it blocked every routing edit); tell the user what a VCA lost at load and refuse pan, devices, automation mode and attributes on a VCA; a stamp cache for the mixer's VCA reads; two doc fixes; a byte test of each corpus folder.
+
+2026-11-30: the small round is in: load drops a control wire from a non-VCA with a problems line; load names what a VCA loses, and pan, automation mode and attributes are refused on a VCA with a message (mixer keys and :automation show it); paw.graph and paw.vca keep reads per event stamp; each corpus folder saves back byte for byte. Partial 2 merged in the scratch tree with a subject that keeps the ticket open; merge checks run. Left: a2, a3, c, d.
+
+2026-11-30: partial 2 merged (3fc5c7bb63) with a fix in the merge (the paw-mcp reference did not list api/graph.rs; the builder had not run nextest on paw-mcp). ADR 0073 accepted. A third builder takes a2 (outputs, sends, MIDI output as wires), a3 (MASTER_ID out, compose reads part.graph), c (devices.chain and the converter), d (delete the compose oracles, docs) on branch task-312.3-mx3c-graph-is-truth.
 <!-- SECTION:NOTES:END -->

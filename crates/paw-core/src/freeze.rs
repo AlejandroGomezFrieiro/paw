@@ -30,6 +30,7 @@ use anyhow::{Result, bail};
 use serde_json::{Map, Value};
 
 use crate::model::nest::Timing;
+use crate::model::graph::Role;
 use crate::model::{Clip, ClipContent, Id, MASTER_ID, NestId, NestPlay, Project, Target, Timebase, Part};
 
 /// What the engine plays of a part.
@@ -129,7 +130,7 @@ pub(crate) fn block_sound(clip: &Clip) -> Option<Clip> {
 
 /// The parts whose outputs lead, one after another, into `id`.
 fn feeders(project: &Project, id: Id) -> HashSet<Id> {
-    let output: HashMap<Id, Option<Id>> = project.parts.iter().map(|t| (t.id, t.output)).collect();
+    let output: HashMap<Id, Option<Id>> = project.parts.iter().map(|t| (t.id(), t.output)).collect();
     let mut out = HashSet::new();
     for t in &project.parts {
         let mut at = t.output;
@@ -137,7 +138,7 @@ fn feeders(project: &Project, id: Id) -> HashSet<Id> {
         for _ in 0..64 {
             match at {
                 Some(next) if next == id => {
-                    out.insert(t.id);
+                    out.insert(t.id());
                     break;
                 }
                 Some(next) if next != MASTER_ID => at = output.get(&next).copied().flatten(),
@@ -158,8 +159,8 @@ pub(crate) fn played(project: &Project, extra: &HashMap<Id, PathBuf>) -> HashMap
         .iter()
         .filter_map(|t| {
             frozen_file(t)
-                .or_else(|| extra.get(&t.id).cloned())
-                .map(|f| (t.id, f))
+                .or_else(|| extra.get(&t.id()).cloned())
+                .map(|f| (t.id(), f))
         })
         .collect();
     if frozen.is_empty() {
@@ -226,10 +227,10 @@ pub(crate) fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader) -> Re
     for id in &outer {
         heard.extend(&fed[id]);
     }
-    let is_vca = |t: &Part| t.meta.get("vca").and_then(Value::as_bool) == Some(true);
+    let is_vca = |t: &Part| t.role() == Some(Role::Vca);
     for part in project.parts.iter_mut() {
         // A VCA carries no sound, and muting it would mute its members.
-        let mute = !heard.contains(&part.id) && !is_vca(part);
+        let mute = !heard.contains(&part.id()) && !is_vca(part);
         if part.solo() || (mute && !part.is_muted()) {
             let t = Arc::make_mut(part);
             t.set_solo(false);
@@ -248,7 +249,7 @@ pub(crate) fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader) -> Re
             part
                 .lanes
                 .retain(|l| !matches!(l.target, Target::Volume | Target::Pan));
-            part.meta.remove("vcas");
+            part.leave_vcas();
         }
     }
     Ok(())
@@ -278,7 +279,7 @@ pub(crate) fn block_path(project: &Project, clip: Id, through: &[Id]) -> Result<
             bail!("block {clip} is too deep inside subprojects");
         }
         // A block of `nest` that is not muted and plays this part.
-        let row = part.id;
+        let row = part.id();
         let plays = |c: &Clip| {
             !c.muted
                 && matches!(c.content, ClipContent::Nest { nest: n, play, .. }
@@ -336,7 +337,7 @@ pub(crate) fn path_timing(project: &Project, path: &[Id]) -> Result<Option<Timin
 /// their files.
 pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Result<()> {
     let path = block_path(project, clip, through)?;
-    let Some((row, ClipContent::Nest { play, .. })) = block_on(project, clip).map(|(t, c)| (t.id, &c.content)) else {
+    let Some((row, ClipContent::Nest { play, .. })) = block_on(project, clip).map(|(t, c)| (t.id(), &c.content)) else {
         unreachable!("block_path found the block");
     };
     // A stem in pass mode has no sound of its own: its notes play through
@@ -364,10 +365,10 @@ pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Re
     // path, and the master of each subproject on the way.
     let mut passing: HashSet<Id> = path.iter().filter_map(|id| project.find_clip(*id).map(|(t, _)| t)).collect();
     passing.extend(on_way.iter().flatten().filter_map(|n| project.nest(*n)).map(|n| n.master));
-    let is_vca = |t: &Part| t.meta.get("vca").and_then(Value::as_bool) == Some(true);
+    let is_vca = |t: &Part| t.role() == Some(Role::Vca);
     for part in project.parts.iter_mut() {
         let on = on_way.contains(&part.nest);
-        let passes = passing.contains(&part.id);
+        let passes = passing.contains(&part.id());
         // Which clips the render keeps: on a part that passes the sound
         // on, its block of the path alone; elsewhere on the way, every clip
         // but the blocks; and nowhere another block of a subproject of the
@@ -393,14 +394,14 @@ pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Re
             continue;
         };
         // Before the row: its devices, fader, lanes and sends stay live.
-        part.devices_mut().clear();
+        part.retain_devices(|_| false);
         part.lanes.clear();
         part.sends.clear();
         part.set_volume(0.0);
         part.set_pan(0.0);
         part.set_mute(false);
         part.output = None;
-        part.meta.remove("vcas");
+        part.leave_vcas();
         part.meta.remove("frozen");
         for c in part.clips.iter_mut() {
             let c = Arc::make_mut(c);

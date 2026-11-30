@@ -296,9 +296,7 @@ tb.kind("parts", {
             string.format("%s: %s", quote(f.name), f.head and "becomes a group" or "is a group no more"),
             function(st)
               local id = id_of(e, st)
-              local meta = api.part_get(id, "meta") or {}
-              meta.group_head = f.head or nil
-              api.part_set(id, "meta", meta)
+              api.node_set(paw.graph.head(id), { role = f.head and "bus" or "strip" })
             end,
           }
         end
@@ -340,9 +338,7 @@ tb.kind("parts", {
             st.made[e.row] = part.id
             if e.fields.solo then api.part_set(part.id, "solo", true) end
             if e.fields.armed then api.part_set(part.id, "armed", true) end
-            local meta = api.part_get(part.id, "meta") or {}
-            meta.group_head = e.fields.head or nil
-            api.part_set(part.id, "meta", meta)
+            api.node_set(paw.graph.head(part.id), { role = e.fields.head and "bus" or "strip" })
             api.part_set(part.id, "parent", nil)
           end
         )
@@ -360,11 +356,7 @@ tb.kind("parts", {
             for key, value in pairs({ mute = f.mute, solo = f.solo, armed = f.armed }) do
               if value then api.part_set(part.id, key, true) end
             end
-            if f.head then
-              local meta = api.part_get(part.id, "meta") or {}
-              meta.group_head = true
-              api.part_set(part.id, "meta", meta)
-            end
+            if f.head then api.node_set(paw.graph.head(part.id), { role = "bus" }) end
             for _, kind in ipairs(kinds) do
               part:add_device(kind)
             end

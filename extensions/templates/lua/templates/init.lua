@@ -62,13 +62,10 @@ end
 --- without its clips unless `clips` is set.
 local function portable(part, clips)
   local snap = part:snapshot()
-  snap.output, snap.sends, snap.parent = nil, {}, nil
+  snap.output, snap.sends, snap.parent, snap.vcas = nil, {}, nil, nil
+  if snap.role == "bus" then snap.role = nil end
   unrouted(snap.devices)
   if not clips then snap.clips = {} end
-  if snap.meta then
-    snap.meta.group_head = nil
-    if next(snap.meta) == nil then snap.meta = nil end
-  end
   return snap
 end
 
@@ -159,11 +156,7 @@ function M.load(name, opts)
   -- A group: its own part first, then its members under it, in order.
   local function unpack_node(node, index, into)
     local part = paw.restore_part(node.part, index)
-    if node.members then
-      local m = api.part_get(part.id, "meta") or {}
-      m.group_head = true
-      api.part_set(part.id, "meta", m)
-    end
+    if node.members then api.node_set(paw.graph.head(part.id), { role = "bus" }) end
     if into then paw.groups.add(part, into) end
     for _, member in ipairs(node.members or {}) do
       unpack_node(member, nil, part)

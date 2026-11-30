@@ -8,6 +8,7 @@
 -- `paw.Part`, `paw.Device`, `paw.Clip` and `paw.Lane` give the fields that
 -- an object reads from the kernel, and its methods.
 local api = require("paw.api")
+local graph = require("paw.graph")
 local type types = require("paw.types")
 local music = require("paw.music")
 local util = require("paw.util")
@@ -497,6 +498,10 @@ local record M
     kind: string
     parent: integer
     meta: types.Meta
+    --- The role of its head node, and the VCA heads whose control wires go
+    --- to the gain of its head (`paw.graph`).
+    role: types.Role
+    vcas: {integer}
     devices: {DeviceSnapshot}
     clips: {ClipSnapshot}
     lanes: {LaneSnapshot}
@@ -882,6 +887,8 @@ function Part:snapshot(): PartSnapshot
     parent = t.parent,
     -- What extensions keep with the part: a drum map, the mark of a group.
     meta = next(t.meta or {}) and t.meta or nil,
+    role = graph.role(self.id),
+    vcas = graph.vca_heads(self.id),
     devices = {},
     clips = {},
     lanes = {},
@@ -959,6 +966,15 @@ function M.restore_part(snap: PartSnapshot, index?: integer): Part
   end
   if snap.kind then
     api.part_set(part.id, {kind = snap.kind})
+  end
+  local head = graph.head(part.id)
+  if snap.role == "bus" or snap.role == "vca" then
+    api.node_set(head, {role = snap.role})
+  end
+  for _, vca in ipairs(snap.vcas or {}) do
+    if graph.part_of(vca) and graph.role(graph.part_of(vca)) == "vca" then
+      api.wire_add({node = vca}, {node = head, param = "gain"})
+    end
   end
   -- In its group again, when the project still has the group.
   if snap.parent then

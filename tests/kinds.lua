@@ -164,8 +164,8 @@ test("a key of meta names the module that keeps it, and :checkhealth lists the k
   paw.meta.define("film", { title = "The film of a part" })
   T.after(function() paw.kinds.remove("meta", "film") end)
   local part = paw.add_part({ name = "Score" })
-  part.meta = { film = "intro.mp4", stray = 1, group_head = true }
-  eq(paw.meta.owner("group_head") .. "|" .. paw.meta.owner("film"), "paw|the user's config", "the owners")
+  part.meta = { film = "intro.mp4", stray = 1, group_link = true }
+  eq(paw.meta.owner("group_link") .. "|" .. paw.meta.owner("film"), "paw|the user's config", "the owners")
   eq(paw.meta.owner("stray"), nil, "a key that no module declares")
   paw.cursor.set_part(part)
   paw.ui.focus("arrange")

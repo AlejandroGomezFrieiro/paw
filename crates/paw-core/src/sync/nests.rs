@@ -107,10 +107,10 @@ impl Placed {
                     clips.entry(t.nest).or_default().push((t, c));
                     match play {
                         NestPlay::Master => {
-                            placed.hosts.entry(*nest).or_insert(t.id);
+                            placed.hosts.entry(*nest).or_insert(t.id());
                         }
                         NestPlay::Part(stem) => {
-                            placed.stems.entry(*stem).or_insert(t.id);
+                            placed.stems.entry(*stem).or_insert(t.id());
                         }
                     }
                 }
@@ -138,7 +138,7 @@ impl Placed {
                     continue;
                 };
                 // A stem of the outer nest plays the nests of that part only.
-                if c.muted || !outer.plays(t.id) {
+                if c.muted || !outer.plays(t.id()) {
                     continue;
                 }
                 let only = stem_of(*play);
@@ -159,7 +159,7 @@ impl Placed {
                 }
                 let mut hash = FxHasher::default();
                 (outer.key, c.id).hash(&mut hash);
-                let inner = Instance { key: hash.finish(), from, to, timing, only, row: t.id };
+                let inner = Instance { key: hash.finish(), from, to, timing, only, row: t.id() };
                 placed.instances.entry(*nest).or_default().push(inner.clone());
                 stack.push((Some(*nest), inner, depth + 1));
             }
@@ -176,7 +176,7 @@ impl Placed {
                 let ClipContent::Nest { nest: inner, play, .. } = &c.content else {
                     continue;
                 };
-                if c.muted || only.is_some_and(|o| o != t.id) {
+                if c.muted || only.is_some_and(|o| o != t.id()) {
                     continue;
                 }
                 resting.push((*inner, stem_of(*play), depth + 1));
@@ -251,8 +251,8 @@ impl Domain for LocalTimes {
         }
         let mut now: HashMap<Id, Local> = HashMap::new();
         for t in &new.parts {
-            if let Some(local) = t.nest.and_then(|n| Local::of(new, n, t.id, turn.placed)) {
-                now.insert(t.id, local);
+            if let Some(local) = t.nest.and_then(|n| Local::of(new, n, t.id(), turn.placed)) {
+                now.insert(t.id(), local);
             }
         }
         for (id, local) in &now {
@@ -329,8 +329,8 @@ pub(crate) fn expand(project: &Project, placed: &Placed, mut old: ExpandedParts)
         let nest = t.nest.expect("a nest part");
         let pass = passes(t);
         let mut own = Vec::new();
-        for i in placed.instances.get(&nest).unwrap_or(&none).iter().filter(|i| i.plays(t.id)) {
-            if !(pass && i.only == Some(t.id)) {
+        for i in placed.instances.get(&nest).unwrap_or(&none).iter().filter(|i| i.plays(t.id())) {
+            if !(pass && i.only == Some(t.id())) {
                 own.push(i.clone());
                 continue;
             }
@@ -343,12 +343,12 @@ pub(crate) fn expand(project: &Project, placed: &Placed, mut old: ExpandedParts)
         parts.push((t, vec![Source { part: t.clone(), places: Some(own) }]));
     }
     for (t, list) in &mut parts {
-        list.extend(hosted.remove(&t.id).unwrap_or_default());
+        list.extend(hosted.remove(&t.id()).unwrap_or_default());
     }
     // A song part plays otherwise than it is when it holds the clips of
     // parts in pass mode, or a frozen block.
     for t in project.parts.iter().filter(|t| t.nest.is_none()) {
-        let more = hosted.remove(&t.id);
+        let more = hosted.remove(&t.id());
         if more.is_some() || t.clips.iter().any(|c| crate::freeze::block_file(c).is_some()) {
             let mut list = vec![Source { part: t.clone(), places: None }];
             list.extend(more.unwrap_or_default());
@@ -356,14 +356,14 @@ pub(crate) fn expand(project: &Project, placed: &Placed, mut old: ExpandedParts)
         }
     }
     for (t, sources) in parts {
-        let was = match old.remove(&t.id) {
+        let was = match old.remove(&t.id()) {
             Some(w) if w.sources.len() == sources.len() && w.sources.iter().zip(&sources).all(|(a, b)| a.same(b)) => {
-                out.insert(t.id, w);
+                out.insert(t.id(), w);
                 continue;
             }
             was => was,
         };
-        out.insert(t.id, build(t, sources, was.as_ref()));
+        out.insert(t.id(), build(t, sources, was.as_ref()));
     }
     out
 }
@@ -408,12 +408,9 @@ fn build(t: &Arc<Part>, sources: Vec<Source>, was: Option<&Expanded>) -> Expande
         }
         _ => t.lanes.clone(),
     };
-    let part = Arc::new(Part {
-        clips,
-        cues: Clips::new(),
-        lanes,
-        ..(**t).clone()
-    });
+    let mut part = (**t).clone();
+    (part.clips, part.cues, part.lanes) = (clips, Clips::new(), lanes);
+    let part = Arc::new(part);
     Expanded { sources, part, copies }
 }
 

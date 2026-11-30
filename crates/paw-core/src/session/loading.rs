@@ -375,7 +375,7 @@ impl Session {
                 continue;
             }
             let part = std::sync::Arc::make_mut(part);
-            for device in part.devices_mut().iter_mut() {
+            for device in part.devices_in_place_mut() {
                 if !device.offline
                     && ((opts.plugins_offline && plugin(&device.kind))
                         || opts.offline.contains(&device.id))

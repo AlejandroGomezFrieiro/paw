@@ -134,11 +134,8 @@ end
 
 --- The keys that the core keeps, each declared by the module that keeps it.
 local CORE: {{string, string}} = {
-  {"group_head", "the part is a group (paw.groups)"},
   {"group_link", "the faders of the group are linked (paw.groups)"},
   {"takes", "the takes of a part or a clip (paw.takes)"},
-  {"vca", "the faders that a VCA moves (paw.vca)"},
-  {"vcas", "the VCAs that move the fader (paw.vca)"},
   {"frozen", "the frozen audio of a part (paw.freeze)"},
   {"channel", "the MIDI channel of a note (paw.midifile)"},
   {"articulation", "the articulations of a note (paw.query)"},

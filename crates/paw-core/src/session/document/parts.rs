@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::Document;
+use super::graph::GraphView;
 use super::values::{Given, Lazy, NoTable, finite, patch, view};
 use crate::attr_map::AttrMap;
 use crate::model::kinds::{KindId, PartFamily};
@@ -86,6 +87,9 @@ view! {
         automation: AutoMode,
         #[schemars(with = "Option<Value>", extend("x-teal" = "AttrMap"))]
         attr_map: Option<&'a AttrMap>,
+        /// The nodes of the mix that the part owns, and the wires that end
+        /// in it.
+        graph: Lazy<&'a Part, GraphView>,
         /// The parts that devices on this one listen to as side-chains.
         listens: Lazy<&'a Part, BTreeSet<Id>>,
         /// The parts that further output pairs of its devices play into.
@@ -160,7 +164,7 @@ impl<'a> PartView<'a> {
     /// The view of part `t` of project `p`.
     fn of(p: &'a Project, t: &'a Part) -> Self {
         Self {
-            id: t.id,
+            id: t.id(),
             name: &t.name,
             volume: t.volume(),
             pan: t.pan(),
@@ -174,8 +178,8 @@ impl<'a> PartView<'a> {
             clip_lanes: &t.clip_lanes,
             color: t.color.as_deref(),
             meta: &t.meta,
-            index: Lazy::new((p, t.id), |(p, id)| p.parts.iter().position(|x| x.id == *id).map(|i| i + 1)),
-            master: t.id == MASTER_ID,
+            index: Lazy::new((p, t.id()), |(p, id)| p.parts.iter().position(|x| x.id() == *id).map(|i| i + 1)),
+            master: t.id() == MASTER_ID,
             input: t.input,
             monitor: t.monitor,
             midi_input: t.midi_input.as_ref(),
@@ -183,6 +187,7 @@ impl<'a> PartView<'a> {
             height: t.height,
             automation: t.automation(),
             attr_map: t.attr_map(),
+            graph: Lazy::new(t, |t| GraphView::of(t)),
             listens: Lazy::new(t, |t| t.devices().iter().filter_map(|d| d.sidechain).collect()),
             pairs_into: Lazy::new(t, |t| t.devices().iter().flat_map(|d| d.outputs.values().copied()).collect()),
             source: t.source.as_deref(),
@@ -228,7 +233,7 @@ impl Document {
             let count = p
                 .parts
                 .iter()
-                .filter(|t| t.nest == opts.nest && !masters.contains(&t.id))
+                .filter(|t| t.nest == opts.nest && !masters.contains(&t.id()))
                 .count();
             part.name = opts.name.unwrap_or_else(|| format!("Part {}", count + 1));
             part.set_volume(volume);
@@ -253,7 +258,7 @@ impl Document {
             let index = p
                 .parts
                 .iter()
-                .position(|t| t.id == id)
+                .position(|t| t.id() == id)
                 .with_context(|| format!("no part {id}"))?;
             p.parts.remove(index);
             // Anything that was routed into the removed part falls back to
@@ -274,7 +279,7 @@ impl Document {
             };
             for part in std::iter::once(&mut p.master).chain(&mut p.parts) {
                 if part.devices().iter().any(|d| routed(d)) {
-                    for device in Arc::make_mut(part).devices_mut() {
+                    for device in Arc::make_mut(part).devices_in_place_mut() {
                         if routed(device) {
                             let device = Arc::make_mut(device);
                             if device.sidechain == Some(id) {
@@ -294,9 +299,9 @@ impl Document {
     /// of both (`all`), in their order.
     pub(crate) fn part_ids(&self, opts: &PartListOpts) -> Vec<Id> {
         if opts.all {
-            return self.project.parts.iter().map(|t| t.id).collect();
+            return self.project.parts.iter().map(|t| t.id()).collect();
         }
-        self.project.place_parts(opts.nest).map(|t| t.id).collect()
+        self.project.place_parts(opts.nest).map(|t| t.id()).collect()
     }
 
     /// Move a part to `index` (from 0) among the parts of its place: the
@@ -306,7 +311,7 @@ impl Document {
             let from = p
                 .parts
                 .iter()
-                .position(|t| t.id == id)
+                .position(|t| t.id() == id)
                 .with_context(|| format!("no part {id}"))?;
             let part = p.parts.remove(from);
             let at = p.place_position(part.nest, index);
@@ -486,13 +491,26 @@ impl PartChange {
             Self::Parent(parent) => Self::Parent(checked_parent(p, id, parent)?),
             own => own,
         };
+        if matches!(change, Self::Output(_) | Self::Sends(_) | Self::Parent(_)) {
+            let mut trial = p.clone();
+            change.clone().apply(&mut trial, id)?;
+            trial.validate_mix(&[id])?;
+        }
+        change.apply(p, id)
+    }
+
+    /// Make the change, which the routing checks passed, to part `id`.
+    fn apply(self, p: &mut Project, id: Id) -> Result<()> {
         let t = p.part_in(id)?;
-        match change {
+        match self {
             Self::Output(output) => t.output = output,
             Self::Sends(sends) => t.sends = sends,
             Self::Name(name) => t.name = name,
             Self::Volume(volume) => t.set_volume(finite("volume", volume)?.clamp(-120.0, 24.0)),
-            Self::Pan(pan) => t.set_pan(finite("pan", pan)?.clamp(-1.0, 1.0)),
+            Self::Pan(pan) => {
+                t.strip_field("pan")?;
+                t.set_pan(finite("pan", pan)?.clamp(-1.0, 1.0));
+            }
             Self::Mute(on) => t.set_mute(on),
             Self::Solo(on) => t.set_solo(on),
             Self::Armed(on) => t.armed = check_records(id, on)?,
@@ -501,7 +519,10 @@ impl PartChange {
             Self::Meta(meta) => t.meta = meta,
             Self::Kind(kind) => t.kind = kind,
             Self::Parent(parent) => t.parent = parent,
-            Self::Automation(mode) => t.set_automation(mode),
+            Self::Automation(mode) => {
+                t.strip_field("automation mode")?;
+                t.set_automation(mode);
+            }
             // A share of the zoom's height, a quarter to eight times; 1 or
             // nothing is that height.
             Self::Height(height) => {
@@ -512,7 +533,10 @@ impl PartChange {
             Self::Input(given) => t.input = check_input(id, input_of(given)?)?,
             Self::MidiInput(given) => t.midi_input = check_input(id, midi_input_of(given)?)?,
             Self::MidiOutput(given) => t.midi_output = midi_output_of(given)?,
-            Self::AttrMap(given) => t.set_attr_map(attr_map_of(given)?),
+            Self::AttrMap(given) => {
+                t.strip_field("attribute map")?;
+                t.set_attr_map(attr_map_of(given)?);
+            }
         }
         Ok(())
     }

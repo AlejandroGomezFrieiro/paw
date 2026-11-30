@@ -133,7 +133,7 @@ impl Session {
             for &source in &sources {
                 chain = edit::link(&chain, source, device, key.clone(), None)?;
             }
-            *t.chain_mut() = Some(Arc::new(chain));
+            *t.chain_mut()? = Some(Arc::new(chain));
             match t.lanes.iter_mut().find(|l| l.target == target) {
                 Some(lane) => {
                     let lane = Arc::make_mut(lane);

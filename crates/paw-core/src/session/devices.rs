@@ -226,7 +226,7 @@ impl Session {
                 .index
                 .map_or(usize::MAX, |i| i.saturating_sub(1))
                 .min(t.devices().len());
-            t.devices_mut().insert(index, Arc::new(device));
+            t.devices_mut()?.insert(index, Arc::new(device));
             Ok(())
         })?;
         // Create it now: a plugin's parameters are only known once it exists,
@@ -526,7 +526,7 @@ impl Session {
         // Take it out of the engine and put it back, behind the project's back.
         let mut without = self.doc.project.clone();
         if let Some(part) = without.part_mut(part) {
-            part.devices_mut().retain(|d| d.id != id);
+            part.retain_devices(|d| d.id != id);
         }
         self.bring_engine(Some(without));
         self.doc.dirty = true;

@@ -72,26 +72,26 @@ impl Plans {
         let params = |id: Id| live.get(&id).map(|l| l.params.clone());
         let slots = chains::Slots { devices: &turn.map.devices, latency: &latency, kinds: turn.ctx.kinds, params: &params };
         let chains::Built { tree, notes, targets, tapped } = chains::tree_of(part, &slots);
-        self.mod_targets(turn, part.id, targets);
-        let was_tapped = turn.map.tapped.get(&part.id).map_or(&[][..], Vec::as_slice);
+        self.mod_targets(turn, part.id(), targets);
+        let was_tapped = turn.map.tapped.get(&part.id()).map_or(&[][..], Vec::as_slice);
         if was_tapped != tapped.as_slice() {
             turn.told.moved.taps = true;
         }
         if tapped.is_empty() {
-            turn.map.tapped.remove(&part.id);
+            turn.map.tapped.remove(&part.id());
         } else {
-            turn.map.tapped.insert(part.id, tapped);
+            turn.map.tapped.insert(part.id(), tapped);
         }
-        if !fresh && self.trees.get(&part.id) == Some(&tree) {
+        if !fresh && self.trees.get(&part.id()) == Some(&tree) {
             return;
         }
-        if turn.map.chain_latency.insert(part.id, tree.latency()) != Some(tree.latency()) {
+        if turn.map.chain_latency.insert(part.id(), tree.latency()) != Some(tree.latency()) {
             turn.told.moved.latency = true;
         }
         let plan = paw_engine::plan::compile(&tree, turn.ctx.sample_rate);
-        plan.meters().measure_loudness(turn.asked.measured.contains(&part.id));
-        self.meters.insert(part.id, plan.meters().clone());
-        self.trees.insert(part.id, tree);
+        plan.meters().measure_loudness(turn.asked.measured.contains(&part.id()));
+        self.meters.insert(part.id(), plan.meters().clone());
+        self.trees.insert(part.id(), tree);
         turn.ctx.warnings.extend(notes);
         (turn.send)(Msg::SetGraph { slot: slot.into(), plan });
     }

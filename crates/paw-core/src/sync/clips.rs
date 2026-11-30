@@ -516,7 +516,7 @@ pub(super) fn build_clips(
     map: &mut Ledger,
     ctx: &mut SyncCtx,
 ) -> ClipSet {
-    let cached = map.pieces.remove(&part.id).unwrap_or_default();
+    let cached = map.pieces.remove(&part.id()).unwrap_or_default();
     let reach = comps::reach(&part.clips);
     let reach_of = |clip: &Clip| reach.get(&clip.id).map_or(clip.length, |end| end - clip.start);
     let mut kept = Pieces {
@@ -545,7 +545,7 @@ pub(super) fn build_clips(
         }
         set.finish();
         downgrade(part, &mut set, tempo);
-        map.pieces.insert(part.id, kept);
+        map.pieces.insert(part.id(), kept);
         drop(cached);
         map.compiled.sweep();
         return set;
@@ -565,7 +565,7 @@ pub(super) fn build_clips(
     kept.len = pieces.len();
     kept.room = 2 * pieces.len() + 64;
     let set = ClipSet::default().with_pieces(pieces, kept.room);
-    map.pieces.insert(part.id, kept);
+    map.pieces.insert(part.id(), kept);
     drop(cached);
     map.compiled.sweep();
     set
@@ -583,7 +583,7 @@ pub(super) fn edit_pieces(
     map: &mut Ledger,
     ctx: &mut SyncCtx,
 ) -> Option<PieceEdit> {
-    let kept = map.pieces.get_mut(&part.id)?;
+    let kept = map.pieces.get_mut(&part.id())?;
     if kept.flat || mapped(part) || has_comp(prev) || has_comp(part) {
         return None;
     }
@@ -634,7 +634,7 @@ pub(super) fn edit_pieces(
     let len = kept.len - edit.remove.len() + edit.add.len();
     if len > kept.room {
         // Sent whole, with more room.
-        map.pieces.remove(&part.id);
+        map.pieces.remove(&part.id());
         return None;
     }
     kept.len = len;
@@ -754,7 +754,7 @@ pub(super) fn build_cues(
     ctx: &mut SyncCtx,
 ) -> Slots {
     // A clip that did not change is not compiled again.
-    let cached = map.cue_events.remove(&part.id).unwrap_or_default();
+    let cached = map.cue_events.remove(&part.id()).unwrap_or_default();
     let mut kept = HashMap::with_capacity(cached.len() + 1);
     let mut out: Vec<Option<SlotClip>> = Vec::new();
     out.resize_with(rows.len(), || None);
@@ -796,7 +796,7 @@ pub(super) fn build_cues(
         });
     }
     if !kept.is_empty() {
-        map.cue_events.insert(part.id, kept);
+        map.cue_events.insert(part.id(), kept);
     }
     Slots { rows: out }
 }

@@ -501,13 +501,13 @@ fn folders(root: &Path, out: &mut BTreeSet<PathBuf>) {
 /// engine keeps what it runs for them (a plugin keeps its state).
 fn keep_same(old: &Project, new: &mut Project) {
     let same = |a: &dyn erased::Json, b: &dyn erased::Json| a.json() == b.json();
-    let old_parts: HashMap<u64, &Arc<Part>> = old.all_parts().map(|t| (t.id, t)).collect();
+    let old_parts: HashMap<u64, &Arc<Part>> = old.all_parts().map(|t| (t.id(), t)).collect();
     for part in new
         .parts
         .iter_mut()
         .chain(std::iter::once(&mut new.master))
     {
-        let Some(was) = old_parts.get(&part.id) else {
+        let Some(was) = old_parts.get(&part.id()) else {
             continue;
         };
         if same(&***was, &**part) {
@@ -515,7 +515,7 @@ fn keep_same(old: &Project, new: &mut Project) {
             continue;
         }
         let t = Arc::make_mut(part);
-        for d in t.devices_mut() {
+        for d in t.devices_in_place_mut() {
             if let Some(o) = was.devices().iter().find(|o| o.id == d.id)
                 && same(&**o, &**d)
             {

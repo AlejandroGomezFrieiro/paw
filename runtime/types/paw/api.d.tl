@@ -263,6 +263,8 @@ local record api
    nest_tempo_seconds: function(clip: integer, beat: number): number
    nest_tempo_signature: function(clip: integer, beat: number): integer, integer
    nest_unique: function(clip: integer): integer
+   node_get: function(id: integer): types.GraphNode
+   node_set: function(id: integer, patch: types.NodeChanges)
    note_off: function(part: integer, pitch?: integer)
    note_on: function(part: integer, pitch: integer, velocity?: number, attr?: types.NoteAttr)
    notes_chords: function(starts: {number}, together: number): {{integer}}
@@ -468,6 +470,8 @@ local record api
    wait_blocks: function(blocks: integer): integer
    warnings: function(): {string}
    which: function(program: string): string
+   wire_add: function(from: types.WireEnd, to: types.WireEnd): boolean
+   wire_remove: function(from: types.WireEnd, to: types.WireEnd): boolean
    xml_decode: function(text: string, opts?: types.XmlDecodeOptions): types.XmlElement, string
    xml_encode: function(root: types.XmlElement, opts?: types.XmlEncodeOptions): string
 end

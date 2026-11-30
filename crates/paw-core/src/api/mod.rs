@@ -593,6 +593,7 @@ pub(crate) const API_VERSION: &str = "1.0.0";
 // its functions with `define!`. tools/apidoc.lua and paw-mcp's reference
 // read the comments over each `fn` of these files: keep the one-line form.
 mod project;
+mod graph;
 mod parts;
 mod devices;
 mod clips;
@@ -624,6 +625,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
 
     project::install(lua, &api, shared)?;
     parts::install(lua, &api, shared)?;
+    graph::install(lua, &api, shared)?;
     devices::install(lua, &api, shared)?;
     chain::install(lua, &api, shared)?;
     clips::install(lua, &api, shared)?;

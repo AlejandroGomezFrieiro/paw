@@ -24,6 +24,8 @@ use super::*;
 use std::collections::HashSet;
 
 use crate::model::nest::{placed_clip, placed_lane};
+use crate::model::graph::Role;
+use crate::model::ids::NodeId;
 use crate::model::{Clip, Clips, Markings, Nest, NestId, NestMeter, NestTempo, Send, Target};
 
 /// Two beats closer than this are one.
@@ -89,11 +91,11 @@ fn inside(t: &Part, from: f64, to: f64) -> bool {
 }
 
 fn is_vca(t: &Part) -> bool {
-    t.meta.get("vca").and_then(Value::as_bool) == Some(true)
+    t.role() == Some(Role::Vca)
 }
 
 fn is_group(t: &Part) -> bool {
-    t.meta.get("group_head").and_then(Value::as_bool) == Some(true)
+    t.role() == Some(Role::Bus)
 }
 
 fn group_of(t: &Part) -> Option<Id> {
@@ -115,14 +117,14 @@ fn feeds(f: &Part, id: Id) -> bool {
 /// members outside the time, a bus that the rest of the song sends to)
 /// stays, so that no route of the song changes.
 fn whole_parts(p: &Project, selected: &[Arc<Part>], from: f64, to: f64) -> HashSet<Id> {
-    let mut whole: HashSet<Id> = selected.iter().filter(|t| inside(t, from, to)).map(|t| t.id).collect();
+    let mut whole: HashSet<Id> = selected.iter().filter(|t| inside(t, from, to)).map(|t| t.id()).collect();
     // Remove each part that a part outside the set plays into, until
     // none is left: a removal can make another part lose its place.
     loop {
         let fed: Vec<Id> = whole
             .iter()
             .copied()
-            .filter(|&id| p.all_parts().any(|f| f.id != id && !whole.contains(&f.id) && feeds(f, id)))
+            .filter(|&id| p.all_parts().any(|f| f.id() != id && !whole.contains(&f.id()) && feeds(f, id)))
             .collect();
         if fed.is_empty() {
             return whole;
@@ -148,12 +150,12 @@ fn in_group(p: &Project, t: &Part, g: Id) -> bool {
 
 /// The outermost group that part `t` is inside, or `t` itself.
 fn outermost(p: &Project, t: &Part) -> Id {
-    let mut top = t.id;
+    let mut top = t.id();
     let mut at = group_of(t);
     for _ in 0..32 {
         match at.and_then(|g| p.part(g)) {
             Some(g) => {
-                top = g.id;
+                top = g.id();
                 at = group_of(g);
             }
             None => break,
@@ -219,7 +221,7 @@ impl Session {
             length: to - from,
             tempo: NestTempo::default(),
             meter: opts.meter.clone(),
-            master: master.id,
+            master: master.id(),
             kind: None,
             markings: Markings::default(),
             meta: Map::new(),
@@ -262,14 +264,14 @@ impl Session {
             }
             stay.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.id.cmp(&b.id)));
             inner.clips = moved.into_iter().collect();
-            rows.push(HostRow { row, part: inner.id });
+            rows.push(HostRow { row, part: inner.id() });
             kept.push((row, stay.into_iter().collect()));
             made.push(Arc::new(inner));
         }
         if rows.is_empty() {
             bail!("the view has no clips to save");
         }
-        let parts = made.iter().skip(1).map(|t| t.id).collect();
+        let parts = made.iter().skip(1).map(|t| t.id()).collect();
         let id = nest.id;
         let mut p = self.doc.project.clone();
         for (row, clips) in kept {
@@ -302,45 +304,45 @@ impl Session {
         let head = selected.first().filter(|g| {
             is_group(g)
                 && g.clips.is_empty()
-                && whole.contains(&g.id)
-                && selected[1..].iter().all(|t| in_group(p, t, g.id) && whole.contains(&t.id))
+                && whole.contains(&g.id())
+                && selected[1..].iter().all(|t| in_group(p, t, g.id()) && whole.contains(&t.id()))
         });
-        let head = head.map(|g| g.id);
+        let head = head.map(|g| g.id());
         // The parts that go in: whole ones, and those with clips in the
         // time. A group that stays (members outside the time) does not go
         // in: its members inside play into the subproject's master, and the
         // return row plays into the group, so its devices act once.
         let taken: HashSet<Id> = selected
             .iter()
-            .filter(|t| Some(t.id) != head)
-            .filter(|t| whole.contains(&t.id) || t.clips.iter().any(|c| overlaps(c, from, to)))
-            .map(|t| t.id)
+            .filter(|t| Some(t.id()) != head)
+            .filter(|t| whole.contains(&t.id()) || t.clips.iter().any(|c| overlaps(c, from, to)))
+            .map(|t| t.id())
             .collect();
         if taken.is_empty() {
             bail!("the view has nothing to save");
         }
-        let order: Vec<Arc<Part>> = selected.iter().filter(|t| taken.contains(&t.id)).cloned().collect();
+        let order: Vec<Arc<Part>> = selected.iter().filter(|t| taken.contains(&t.id())).cloned().collect();
         // Each part that goes in, by its id in the song: the same id when it
         // moves whole, a new one for a copy.
         let mut ids: HashMap<Id, Id> = HashMap::new();
         for t in &order {
-            let id = if whole.contains(&t.id) { t.id } else { self.doc.new_id() };
-            ids.insert(t.id, id);
+            let id = if whole.contains(&t.id()) { t.id() } else { self.doc.new_id() };
+            ids.insert(t.id(), id);
         }
         let fresh_id = self.doc.new_id();
         let p = &self.doc.project;
-        let moved: HashSet<Id> = order.iter().filter(|t| whole.contains(&t.id)).map(|t| t.id).collect();
+        let moved: HashSet<Id> = order.iter().filter(|t| whole.contains(&t.id())).map(|t| t.id()).collect();
         // A side-chain or an output pair across the new boundary is refused.
         for t in p.all_parts() {
-            let inside = taken.contains(&t.id);
+            let inside = taken.contains(&t.id());
             for d in t.devices() {
                 if let Some(s) = d.sidechain.and_then(|s| p.part(s)) {
                     // From outside into the subproject, or from a part that
                     // leaves the song to one that stays.
                     let (crosses, missing) = if inside {
-                        (!taken.contains(&s.id), &s.name)
+                        (!taken.contains(&s.id()), &s.name)
                     } else {
-                        (moved.contains(&s.id), &t.name)
+                        (moved.contains(&s.id()), &t.name)
                     };
                     if crosses {
                         bail!(
@@ -367,7 +369,7 @@ impl Session {
         let mut row = match head.and_then(|h| p.part(h)) {
             Some(g) => {
                 let mut row = (**g).clone();
-                row.meta.remove("group_head");
+                row.set_role(Role::Strip)?;
                 row.meta.remove("group_folded");
                 row
             }
@@ -385,13 +387,13 @@ impl Session {
                 if outs.len() == 1 {
                     row.output = outs.into_iter().next().flatten();
                     if let Some(g) = row.output.and_then(|o| p.part(o)).filter(|g| is_group(g)) {
-                        row.parent = Some(g.id);
+                        row.parent = Some(g.id());
                     }
                 } else {
                     buses.extend(outs.into_iter().flatten());
                     let of_part: Map<String, Value> = order
                         .iter()
-                        .filter_map(|t| t.output.filter(|o| buses.contains(o)).map(|o| (ids[&t.id].to_string(), json!(o))))
+                        .filter_map(|t| t.output.filter(|o| buses.contains(o)).map(|o| (ids[&t.id()].to_string(), json!(o))))
                         .collect();
                     row.meta.insert("nest_buses".into(), Value::Object(of_part));
                 }
@@ -399,17 +401,15 @@ impl Session {
             }
         };
         let row_group = group_of(&row).filter(|_| head.is_none());
-        let row_id = row.id;
+        let row_id = row.id();
         let mut made = vec![Arc::new(master)];
         let mut stay: Vec<(Id, Clips)> = Vec::new();
-        let mut vcas: Vec<u64> = row.meta.get("vcas").and_then(Value::as_array).map_or_else(Vec::new, |l| {
-            l.iter().filter_map(Value::as_u64).collect()
-        });
-        let order_ids: Vec<Id> = order.iter().map(|t| t.id).collect();
+        let mut vcas: Vec<Id> = row.vcas().collect();
+        let order_ids: Vec<Id> = order.iter().map(|t| t.id()).collect();
         for song_id in order_ids {
             let t = self.doc.project.part(song_id).context("no part")?.clone();
             let mut inner = (*t).clone();
-            inner.id = ids[&song_id];
+            inner.set_id(ids[&song_id]);
             inner.nest = Some(nest.id);
             if whole.contains(&song_id) {
                 inner.clips = t
@@ -442,7 +442,7 @@ impl Session {
                 inner.chain_origin = None;
                 // Copies of its devices, and of its lanes in the time.
                 let mut devices: HashMap<Id, Id> = HashMap::new();
-                *inner.devices_mut() = t
+                *inner.devices_mut()? = t
                     .devices()
                     .iter()
                     .map(|d| {
@@ -495,7 +495,7 @@ impl Session {
                 }
             }
             inner.sends = sends;
-            for d in inner.devices_mut().iter_mut() {
+            for d in inner.devices_in_place_mut() {
                 if d.sidechain.is_some() || !d.outputs.is_empty() {
                     let d = Arc::make_mut(d);
                     d.sidechain = d.sidechain.and_then(|s| ids.get(&s).copied());
@@ -504,21 +504,19 @@ impl Session {
             }
             inner.parent = group_of(&t).and_then(|g| ids.get(&g)).copied();
             // Its VCAs move the return row.
-            if let Some(list) = inner.meta.remove("vcas").as_ref().and_then(Value::as_array) {
-                for v in list.iter().filter_map(Value::as_u64) {
-                    if !vcas.contains(&v) {
-                        vcas.push(v);
-                        changes.push(format!("the VCA {} now moves {}", name_of(v), row.name));
-                    }
+            for v in inner.leave_vcas() {
+                if !vcas.contains(&v) {
+                    vcas.push(v);
+                    changes.push(format!("the VCA {} now moves {}", name_of(v), row.name));
                 }
             }
             made.push(Arc::new(inner));
         }
-        if !vcas.is_empty() {
-            row.meta.insert("vcas".into(), json!(vcas));
+        for v in vcas {
+            row.add_vca(NodeId::new(v))?;
         }
-        let parts: Vec<Id> = made.iter().skip(1).map(|t| t.id).collect();
-        let first = order.first().map(|t| t.id).context("nothing to save")?;
+        let parts: Vec<Id> = made.iter().skip(1).map(|t| t.id()).collect();
+        let first = order.first().map(|t| t.id()).context("nothing to save")?;
         let id = nest.id;
         let fresh_row = head.is_none();
         let mut p = self.doc.project.clone();
@@ -536,21 +534,21 @@ impl Session {
         let mut list: Vec<Arc<Part>> = Vec::with_capacity(p.parts.len() + made.len() + 1);
         let mut slot = None;
         for t in p.parts.iter() {
-            if t.id == first {
+            if t.id() == first {
                 slot = Some(list.len());
             }
-            if t.id == row_id {
+            if t.id() == row_id {
                 list.push(row.clone());
-            } else if !into(&t.id) {
+            } else if !into(&t.id()) {
                 list.push(t.clone());
             }
         }
         if fresh_row {
             let at = match row_group {
-                Some(g) => list.iter().rposition(|t| t.id == g || in_group(&p, t, g)).map_or(list.len(), |i| i + 1),
+                Some(g) => list.iter().rposition(|t| t.id() == g || in_group(&p, t, g)).map_or(list.len(), |i| i + 1),
                 None => {
                     let top = p.part(first).map_or(first, |t| outermost(&p, t));
-                    let above_group = if top == first { None } else { list.iter().position(|t| t.id == top) };
+                    let above_group = if top == first { None } else { list.iter().position(|t| t.id() == top) };
                     above_group.or(slot).unwrap_or(list.len())
                 }
             };

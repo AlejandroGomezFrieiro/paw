@@ -412,7 +412,7 @@ impl Session {
                     let end = clip.start + clip.length;
                     let priority = if clip.start < to && end > from {
                         Priority::Playing
-                    } else if views.iter().any(|view| view.shows(part.id, clip.start, end)) {
+                    } else if views.iter().any(|view| view.shows(part.id(), clip.start, end)) {
                         Priority::Visible
                     } else {
                         Priority::Background

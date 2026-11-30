@@ -13,12 +13,14 @@
 //! device of the inserts of a strip is also a node, by the same number
 //! (`model/ids.rs`).
 //!
-//! Each [`Part`](super::Part) keeps its part graph. Until the roles and
-//! the wires move into it, the graph of a part holds one head strip with
-//! the fader, pan, mute, solo, inserts, automation mode and attribute map
-//! of the part, and [`today`] gives the role of each head and the wires
-//! from the other fields of the parts. `sync/compose.rs` composes the
-//! project graph from the part graphs that [`today`] gives.
+//! Each [`Part`](super::Part) keeps its part graph: its head, with the
+//! role of the head (strip, bus or VCA), the fader, pan, mute, solo,
+//! inserts, automation mode and attribute map, and the control wires from
+//! the VCAs to the gain of the head. The master role, the outputs, the
+//! sends and the MIDI output are not stored yet: [`today`] gives them from
+//! the fields of the parts, beside the stored head and wires.
+//! `sync/compose.rs` composes the project graph from the part graphs that
+//! [`today`] gives. `graph/validate.rs` holds the rules of the wires.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -31,6 +33,7 @@ mod head;
 #[cfg(test)]
 mod tests;
 pub(crate) mod today;
+mod validate;
 
 /// The nodes of the mix that one part owns, and the wires that end in it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -91,6 +94,36 @@ pub(crate) enum Body {
     Vca(Vca),
     /// A port to the outside.
     Io(Io),
+}
+
+/// The role of a head node: what its part is for in the mix.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Role {
+    Master,
+    Vca,
+    Bus,
+    Strip,
+}
+
+impl Role {
+    /// The role of a head with the body `body`; `None` for a body that is
+    /// not a head.
+    pub(crate) fn of(body: &Body) -> Option<Self> {
+        match body {
+            Body::Master(_) => Some(Role::Master),
+            Body::Vca(_) => Some(Role::Vca),
+            Body::Bus(_) => Some(Role::Bus),
+            Body::Strip(_) => Some(Role::Strip),
+            Body::Send(_) | Body::Io(_) => None,
+        }
+    }
+
+    /// Whether the heads of the child parts feed a head of this role when
+    /// no wire leaves them.
+    pub(crate) fn takes_children(self) -> bool {
+        matches!(self, Role::Bus | Role::Strip)
+    }
 }
 
 /// The fields of a strip, a bus and a master.
@@ -225,6 +258,15 @@ pub(crate) enum Arrow {
 /// The parameter of a strip that a VCA controls.
 pub(crate) fn gain_param() -> ParamKey {
     ParamKey::from("gain")
+}
+
+/// The control wire from the VCA `vca` to the gain of the head `member`.
+pub(crate) fn vca_wire(vca: NodeId, member: NodeId) -> Wire {
+    Wire {
+        from: PortRef { end: End::Node(vca), port: None },
+        to: PortRef { end: End::Param(member, gain_param()), port: None },
+        arrow: Arrow::Live,
+    }
 }
 
 /// The part whose head the head of `part` feeds when no wire leaves the

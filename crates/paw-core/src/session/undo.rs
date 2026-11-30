@@ -416,9 +416,9 @@ fn same<T: Serialize>(a: &T, b: &T) -> bool {
 /// Reuse `old`'s parts, devices, clips and lanes wherever `new` has the same
 /// ones, so that the engine is only sent what really differs.
 pub(super) fn share_with(new: &mut Project, old: &Project) {
-    let parts: HashMap<Id, &Arc<Part>> = old.all_parts().map(|t| (t.id, t)).collect();
+    let parts: HashMap<Id, &Arc<Part>> = old.all_parts().map(|t| (t.id(), t)).collect();
     let share_part = |part: &mut Arc<Part>| {
-        let Some(prev) = parts.get(&part.id) else {
+        let Some(prev) = parts.get(&part.id()) else {
             return;
         };
         {
@@ -436,7 +436,7 @@ pub(super) fn share_with(new: &mut Project, old: &Project) {
                     }
                 }
             }
-            share(t.devices_mut(), prev.devices(), |d| d.id);
+            share(t.devices_in_place_mut(), prev.devices(), |d| d.id);
             share(&mut t.clips, &prev.clips, |c| c.id);
             share(&mut t.lanes, &prev.lanes, |l| l.id);
         }
@@ -524,7 +524,7 @@ impl Member for DeviceInst {
     }
 
     fn changes(&self, prev: &Self, was_on: &Part, part: &Part, _: &mut Diff) -> Option<Vec<String>> {
-        if std::ptr::eq(prev, self) && was_on.id == part.id {
+        if std::ptr::eq(prev, self) && was_on.id() == part.id() {
             return None;
         }
         let mut fields = moved(was_on, part);
@@ -562,7 +562,7 @@ impl Member for Clip {
     }
 
     fn changes(&self, prev: &Self, was_on: &Part, part: &Part, d: &mut Diff) -> Option<Vec<String>> {
-        if std::ptr::eq(prev, self) && was_on.id == part.id {
+        if std::ptr::eq(prev, self) && was_on.id() == part.id() {
             return None;
         }
         let mut fields = moved(was_on, part);
@@ -647,7 +647,7 @@ fn custom_changes(was: &CustomContent, now: &CustomContent) -> Vec<&'static str>
 
 /// "moved from part X" when a device or clip changed parts.
 fn moved(was_on: &Part, part: &Part) -> Vec<String> {
-    if was_on.id != part.id {
+    if was_on.id() != part.id() {
         vec![format!("moved from {}", part_name(was_on))]
     } else {
         Vec::new()
@@ -666,13 +666,13 @@ fn notes_line(n: &Count) -> Option<String> {
 }
 
 fn part_name(t: &Part) -> String {
-    if t.id == crate::model::MASTER_ID {
+    if t.id() == crate::model::MASTER_ID {
         "the master part".into()
     } else {
         format!(
             "part {}",
             if t.name.is_empty() {
-                t.id.to_string()
+                t.id().to_string()
             } else {
                 t.name.clone()
             }
@@ -749,7 +749,7 @@ impl Diff {
         if a.nests != b.nests {
             self.project.push("subprojects");
         }
-        let order = |p: &Project| p.parts.iter().map(|t| t.id).collect::<Vec<_>>();
+        let order = |p: &Project| p.parts.iter().map(|t| t.id()).collect::<Vec<_>>();
         if order(a) != order(b) {
             let ids_a: std::collections::HashSet<Id> = order(a).into_iter().collect();
             let ids_b: std::collections::HashSet<Id> = order(b).into_iter().collect();
@@ -768,10 +768,10 @@ impl Diff {
     /// Parts added and changed, in `b`'s order, then those removed, in
     /// `a`'s.
     fn parts(&mut self, a: &Project, b: &Project) {
-        let parts_a: HashMap<Id, &Arc<Part>> = a.all_parts().map(|t| (t.id, t)).collect();
-        let parts_b: HashMap<Id, &Arc<Part>> = b.all_parts().map(|t| (t.id, t)).collect();
+        let parts_a: HashMap<Id, &Arc<Part>> = a.all_parts().map(|t| (t.id(), t)).collect();
+        let parts_b: HashMap<Id, &Arc<Part>> = b.all_parts().map(|t| (t.id(), t)).collect();
         for part in b.all_parts() {
-            let Some(prev) = parts_a.get(&part.id) else {
+            let Some(prev) = parts_a.get(&part.id()) else {
                 self.parts.added += 1;
                 self.item(format!("+ {}", part_name(part)));
                 continue;
@@ -791,7 +791,7 @@ impl Diff {
             }
         }
         for part in a.all_parts() {
-            if !parts_b.contains_key(&part.id) {
+            if !parts_b.contains_key(&part.id()) {
                 self.parts.removed += 1;
                 self.item(format!("- {}", part_name(part)));
             }
@@ -927,7 +927,7 @@ mod tests {
         let mut a = Project::default();
         let mut part = Part::new(1);
         part.name = "Bass".into();
-        part.devices_mut().push(Arc::new(DeviceInst {
+        part.devices_mut().unwrap().push(Arc::new(DeviceInst {
             id: 2,
             kind: "synth".into(),
             bypass: false,
@@ -969,7 +969,7 @@ mod tests {
         let mut eq = (*part.devices()[0]).clone();
         eq.id = 6;
         eq.kind = "eq".into();
-        part.devices_mut().push(Arc::new(eq));
+        part.devices_mut().unwrap().push(Arc::new(eq));
         let lane = |id: Id, target: Target| Lane {
             id,
             target,
@@ -992,9 +992,9 @@ mod tests {
             let t = Arc::make_mut(&mut b.parts[0]);
             t.name = "Low".into();
             t.set_volume(-6.0);
-            t.devices_mut().remove(1);
+            t.devices_mut().unwrap().remove(1);
             Arc::make_mut(&mut t.lanes[0]).points.push((4.0, -6.0));
-            Arc::make_mut(&mut t.devices_mut()[0])
+            Arc::make_mut(&mut t.devices_mut().unwrap()[0])
                 .params
                 .insert("cutoff".into(), 500.0);
             let clip = Arc::make_mut(&mut t.clips[0]);

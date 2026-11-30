@@ -15,6 +15,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local graph = require("paw.graph")
 local options = require("paw.options")
 local command = require("paw.command")
 local events = require("paw.events")
@@ -1346,13 +1347,14 @@ function M.outputs(nest: integer, row: integer, how: string): string
     if #n.parts == 0 then
       error(n.name .. " has no parts to make stems of", 0)
     end
-    if m.group_head then
+    if paw.groups.is_group(row) then
       error(name_of(row) .. " is a group already", 0)
     end
     -- The row becomes a group: the stems play into it, and its fader,
     -- sends and devices act on their sum, as on the stereo return.
-    m.group_head, m.nest_stems = true, nest
+    m.nest_stems = nest
     set_meta(row, m)
+    api.node_set(graph.head(row), {role = "bus"})
     -- The bus each part played into in the song before `:scope.write!`
     -- took it, when they played into several: its stem plays there again.
     local buses = (m.nest_buses or {}) as {string: integer}
@@ -1407,7 +1409,8 @@ function M.outputs(nest: integer, row: integer, how: string): string
     m = meta_of(row)
     m.nest_stems = nil
     if #paw.groups.members(row) == 0 then
-      m.group_head, m.group_folded = nil, nil
+      m.group_folded = nil
+      api.node_set(graph.head(row), {role = "strip"})
     end
     set_meta(row, m)
     return string.format("%s: one row again, %s", n.name, name_of(row))

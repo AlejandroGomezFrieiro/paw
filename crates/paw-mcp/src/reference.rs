@@ -10,10 +10,11 @@ static RUNTIME: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../runtime/lua");
 /// The files of `crates/paw-core/src/api/`, in the order of the sections
 /// of the reference. A file left out of this list loses its functions from
 /// the reference: the test `every_file_of_the_api_is_read` checks it.
-const API: [(&str, &str); 19] = [
+const API: [(&str, &str); 20] = [
     ("mod.rs", include_str!("../../paw-core/src/api/mod.rs")),
     ("project.rs", include_str!("../../paw-core/src/api/project.rs")),
     ("parts.rs", include_str!("../../paw-core/src/api/parts.rs")),
+    ("graph.rs", include_str!("../../paw-core/src/api/graph.rs")),
     ("devices.rs", include_str!("../../paw-core/src/api/devices.rs")),
     ("chain.rs", include_str!("../../paw-core/src/api/chain.rs")),
     ("clips.rs", include_str!("../../paw-core/src/api/clips.rs")),

@@ -59,10 +59,10 @@ impl ReadFiles {
             return false;
         }
         let mut old: HashMap<u64, (Arc<Part>, PartReads)> =
-            std::mem::take(&mut self.parts).into_iter().map(|seen| (seen.0.id, seen)).collect();
+            std::mem::take(&mut self.parts).into_iter().map(|seen| (seen.0.id(), seen)).collect();
         let mut changed = false;
         for part in project.all_parts() {
-            let files = match old.remove(&part.id) {
+            let files = match old.remove(&part.id()) {
                 Some((was, files)) if Arc::ptr_eq(&was, part) => files,
                 Some((_, was_files)) => {
                     let files = part_reads(part);

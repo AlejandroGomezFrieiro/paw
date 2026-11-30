@@ -266,10 +266,10 @@ impl Writer<'_> {
     fn part(&mut self, part: &Part, folder: &Path) -> Result<()> {
         self.layout
             .part_folders
-            .insert(part.id, folder.to_path_buf());
+            .insert(part.id(), folder.to_path_buf());
         let mut taken = BTreeSet::new();
         let mut entry = part.clone();
-        *entry.devices_mut() = Vec::new();
+        entry.retain_devices(|_| false);
         entry.clips = Default::default();
         entry.clip_lanes = Vec::new();
         entry.lanes = Vec::new();
@@ -358,7 +358,7 @@ impl Writer<'_> {
                     }
                 }
                 let folder = self.home.outside_name(source, self.dir).to_string_lossy().into_owned();
-                order.push(PartListEntry::Outside { folder, id: part.id });
+                order.push(PartListEntry::Outside { folder, id: part.id() });
                 continue;
             }
             let name = unique(&mut folders, &file_name(&part.name), "");
@@ -710,7 +710,7 @@ impl PartCache {
         for (path, bytes) in &entry.files {
             w.layout.files.insert(path.clone(), bytes.clone());
         }
-        w.layout.part_folders.insert(part.id, folder.to_path_buf());
+        w.layout.part_folders.insert(part.id(), folder.to_path_buf());
         self.now.insert(key, entry);
         Ok(())
     }
@@ -1509,6 +1509,7 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
     let mut references = Vec::new();
     let mut nests = nests::read_heads(fs, dir, &nest_names, &mut entries, &mut references, &mut problems)?;
     let (mut parts, master) = read_all_parts(fs, home, dir, &entries, &mut files, &mut problems)?;
+    problems.extend(parts.iter().filter_map(crate::model::lost_at_load));
     nests::tag_parts(&mut nests.heads, &entries, &mut parts)?;
     let map = head
         .as_object_mut()
@@ -1537,6 +1538,7 @@ fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, dep
         part.check_lanes().with_context(|| format!("reading {}", dir.display()))?;
     }
     old_meta::convert(&mut project);
+    problems.extend(project.drop_broken_vca_wires());
     bring_outside_racks(fs, &mut project, &mut problems);
     nests::adopt_references(fs, home, dir, &mut project, references, &mut problems, depth)?;
     problems.extend(project.take_double_letters());
@@ -1622,7 +1624,7 @@ fn bring_outside_racks(fs: &dyn ProjectFiles, project: &mut Project, problems: &
     let outside: Vec<(u64, PathBuf)> = project
         .all_parts()
         .filter(|t| !t.linked_racks().is_empty())
-        .filter_map(|t| Some((t.id, t.source.clone()?)))
+        .filter_map(|t| Some((t.id(), t.source.clone()?)))
         .collect();
     for (id, folder) in outside {
         let brought = read_song_racks(fs, &part_root(&folder)).and_then(|racks| project.bring_racks(id, &racks));
@@ -2098,7 +2100,7 @@ impl super::Session {
         };
         let mut candidate = self.doc.project.clone();
         let at = index.map_or(usize::MAX, |i| i.saturating_sub(1)).min(candidate.parts.len());
-        let id = part.id;
+        let id = part.id();
         candidate.parts.insert(at, Arc::new(part));
         candidate.bring_racks(id, &racks)?;
         self.doc.edit(|p| {
@@ -2130,7 +2132,7 @@ impl super::Session {
         let count = devices.len();
         self.doc.edit(|p| {
             let t = p.part_mut(part).with_context(|| format!("no part {part}"))?;
-            *t.devices_mut() = devices;
+            *t.devices_mut()? = devices;
             // Lanes of the devices that went go with them.
             let ids: BTreeSet<u64> = t.devices().iter().map(|d| d.id).collect();
             t.lanes.retain(|l| l.target.device().is_none_or(|d| ids.contains(&d)));
@@ -2570,7 +2572,7 @@ mod tests {
     #[test]
     fn a_part_kind_a_group_tree_and_a_lyric_come_back_from_the_folder() {
         let mut p = project(4, 1);
-        let ids: Vec<u64> = p.parts.iter().map(|t| t.id).collect();
+        let ids: Vec<u64> = p.parts.iter().map(|t| t.id()).collect();
         for (i, part) in p.parts.iter_mut().enumerate().skip(1) {
             Arc::make_mut(part).parent = Some(ids[i - 1]);
         }
@@ -2589,7 +2591,7 @@ mod tests {
     #[test]
     fn an_open_moves_the_old_keys_of_meta_to_their_fields_and_a_save_writes_only_the_fields() {
         let mut old = project(2, 1);
-        let group = old.parts[0].id;
+        let group = old.parts[0].id();
         let part = Arc::make_mut(&mut old.parts[1]);
         part.meta.insert("kind".into(), json!("vocal"));
         part.meta.insert("group".into(), json!(group));
@@ -2827,7 +2829,7 @@ mod tests {
                 let mut t = Part::new(part);
                 t.name = format!("T{part}");
                 let value = json!({ "id": device, "kind": "gain", "bypass": false, "params": { "gain": -2.0 } });
-                t.devices_mut().push(Arc::new(serde_json::from_value(value).unwrap()));
+                t.devices_mut().unwrap().push(Arc::new(serde_json::from_value(value).unwrap()));
                 p.parts.push(Arc::new(t));
             }
             Ok(())
@@ -3005,7 +3007,6 @@ mod tests {
         let route = |p: &mut Project| {
             let lead = p.part_mut(2).context("Lead")?;
             lead.sends.push(crate::model::Send { target: t2, level: -6.0, pre: false });
-            lead.meta.insert("vcas".into(), json!([t2]));
             Ok(())
         };
         session.doc.edit(route).unwrap();
@@ -3031,7 +3032,6 @@ mod tests {
         assert_eq!((part.name.as_str(), part.source.is_some()), ("T2", true));
         let lead = back.part(2).expect("Lead");
         assert_eq!(lead.sends[0].target, t2, "the send names T2");
-        assert_eq!(lead.meta.get("vcas"), Some(&json!([t2])), "the VCAs name T2");
         assert_eq!(layout(&back, &json!({}), None, &dir, &Home::default()).unwrap().files, grown.files);
         assert!(session.doc.undo(), "the growth is one step");
         let undone = layout(&session.doc.project, &json!({}), None, &dir, &Home::default()).unwrap();
@@ -3046,10 +3046,10 @@ mod tests {
         let dir = scratch("chain-file-here");
         let (mut session, other, t2) = a_song_with_t2_from_outside("chain-file-other");
         let arrange = |p: &mut Project| {
-            Arc::make_mut(p.parts.iter_mut().find(|t| t.id == t2).context("T2")?).id = 1000;
+            Arc::make_mut(p.parts.iter_mut().find(|t| t.id() == t2).context("T2")?).set_id(1000);
             let bus = p.part_mut(1).context("Bus")?;
             let gain = json!({ "id": 999, "kind": "gain", "bypass": false, "params": { "gain": -2.0 } });
-            bus.devices_mut().push(Arc::new(serde_json::from_value(gain)?));
+            bus.devices_mut().unwrap().push(Arc::new(serde_json::from_value(gain)?));
             let lead = p.part_mut(2).context("Lead")?;
             lead.sends.push(crate::model::Send { target: 1000, level: -6.0, pre: false });
             Ok(())
@@ -3095,7 +3095,7 @@ mod tests {
         read.project.validate().expect("the song opens");
         assert_eq!(read.project.part(1).map(|t| t.name.as_str()), Some("Bus"), "Bus keeps its id");
         let t2 = read.project.parts.iter().find(|t| t.name == "T2").expect("T2");
-        assert_ne!(t2.id, 1, "T2 takes a new id");
+        assert_ne!(t2.id(), 1, "T2 takes a new id");
         assert!(read.problems.iter().any(|p| p.contains("parts/T2") && p.contains("takes a new id")), "{:?}", read.problems);
         for d in [other, dir] {
             let _ = std::fs::remove_dir_all(&d);
@@ -3156,6 +3156,83 @@ mod tests {
         assert!(!part.devices().is_empty());
         for d in [other, dir] {
             let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    /// The files of the folder `dir` of the corpus of the render gate, by
+    /// path, in memory.
+    fn corpus_files(dir: &Path) -> BTreeMap<PathBuf, Arc<[u8]>> {
+        fn walk(root: &Path, at: &Path, files: &mut BTreeMap<PathBuf, Arc<[u8]>>) {
+            for entry in std::fs::read_dir(at).expect("a folder of the corpus") {
+                let path = entry.expect("an entry of the corpus").path();
+                if path.is_dir() {
+                    walk(root, &path, files);
+                } else {
+                    let rel = path.strip_prefix(root).expect("a file in the folder").to_path_buf();
+                    files.insert(rel, Arc::from(std::fs::read(&path).expect("a file of the corpus")));
+                }
+            }
+        }
+        let mut files = BTreeMap::new();
+        walk(dir, dir, &mut files);
+        files
+    }
+
+    fn corpus_dir(song: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/render-gate/folders").join(song).canonicalize().unwrap()
+    }
+
+    #[test]
+    fn a_vca_that_is_gone_and_the_strip_fields_of_a_vca_are_left_out_at_load_and_said() {
+        let dir = corpus_dir("mix-2-vca");
+        let mut files = corpus_files(&dir);
+        let mut edit = |part: &str, change: &dyn Fn(&mut Value)| {
+            let path = Path::new("parts").join(part).join("part.json");
+            let mut value: Value = serde_json::from_slice(&files[&path]).unwrap();
+            change(&mut value);
+            files.insert(path, Arc::from(serde_json::to_vec(&value).unwrap()));
+        };
+        edit("Kick", &|v| v["meta"]["vcas"] = json!([99]));
+        edit("Bass", &|v| v["meta"]["vcas"] = json!([20]));
+        edit("Rhythm", &|v| {
+            v["pan"] = json!(0.5);
+            v["automation"] = json!("touch");
+        });
+        let read = read_from(&MemoryFiles::new(&dir, files), &Home::default(), &dir).unwrap();
+        assert_eq!(
+            read.problems,
+            [
+                "Rhythm is a VCA, and a VCA has no pan, automation mode: they are left out",
+                "Kick is under #99, which is not a VCA: it is left out",
+                "Bass is under #20, which is not a VCA: it is left out",
+            ]
+        );
+        let part = |name: &str| read.project.all_parts().find(|t| t.name == name).unwrap();
+        assert_eq!(part("Kick").vcas().count(), 0, "the wire from a node that is gone is left out");
+        assert_eq!(part("Keys").vcas().collect::<Vec<_>>(), [40], "the other wires stay");
+        assert!(read.project.validate_mix(&[]).is_ok(), "and every edit of the routing can be made");
+    }
+
+    #[test]
+    fn each_song_of_the_corpus_is_saved_as_the_bytes_it_was_read_from() {
+        let root = corpus_dir("");
+        let mut songs: Vec<String> =
+            std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        songs.sort();
+        assert_eq!(songs.len(), 11, "the songs of the corpus");
+        for song in &songs {
+            let dir = corpus_dir(song);
+            let files = corpus_files(&dir);
+            let read = read_from(&MemoryFiles::new(&dir, files.clone()), &Home::default(), &dir).unwrap();
+            assert!(read.problems.is_empty(), "{song}: {:?}", read.problems);
+            let layout = layout(&read.project, &read.transport, read.screen.as_ref(), &dir, &Home::default()).unwrap();
+            let parts = files.keys().filter(|p| p.ends_with("part.json")).count();
+            let saved = layout.files.iter().filter(|(p, _)| p.ends_with("part.json")).count();
+            assert_eq!(saved, parts, "{song}: each part is saved");
+            for (path, bytes) in layout.files {
+                let was = files.get(&path).unwrap_or_else(|| panic!("{song}: {} is new", path.display()));
+                assert_eq!(String::from_utf8_lossy(&bytes), String::from_utf8_lossy(was), "{song}: {}", path.display());
+            }
         }
     }
 }

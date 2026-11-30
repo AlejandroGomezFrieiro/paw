@@ -31,7 +31,8 @@ paw.render("mix.wav", { tail = 2 })
 
 `paw.device_types()` lists every kind of device, with its format and vendor.
 `part:snapshot()` and `paw.restore_part(snapshot, index)` copy a part
-with its devices, clips and automation.
+with its devices, clips and automation, the role of its head node and the
+VCAs that control it.
 
 ## Notes
 

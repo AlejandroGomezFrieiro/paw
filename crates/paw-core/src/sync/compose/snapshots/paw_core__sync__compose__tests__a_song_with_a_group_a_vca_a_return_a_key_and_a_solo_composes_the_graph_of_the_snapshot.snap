@@ -28,3 +28,11 @@ faders
   Bass -7 dB pan 0 quiet
   Reverb 0 dB pan 0 quiet
   Pad 0 dB pan 0
+inserts
+  Master automation Read
+  Drums automation Read
+  Kit compressor 10 automation Read
+  Toms automation Read
+  Bass automation Read
+  Reverb automation Read
+  Pad compressor 20 automation Touch

@@ -249,13 +249,14 @@ local function tree_of(cache: Cache): tree.Tree
   return cache.tree
 end
 
---- What this module reads of a part's `meta` (paw/groups.tl).
-local record GroupMeta
-  group_head: boolean
-end
-
-local function group_meta(t: types.Part): GroupMeta
-  return (t.meta or {}) as GroupMeta
+--- Whether a part is a group: its head node is a bus (paw/graph.tl).
+local function is_group(t: types.Part): boolean
+  for _, node in ipairs(t.graph and t.graph.nodes or {}) do
+    if node.id == t.graph.head then
+      return node.role == "bus"
+    end
+  end
+  return false
 end
 
 --- The parts of the project as a tree: the ones in no group, and each
@@ -274,7 +275,7 @@ local function part_tree(cache: Cache): Parts
   end
   for _, id in ipairs(ids) do
     local g = data[id].parent
-    if g and data[g] and group_meta(data[g]).group_head then
+    if g and data[g] and is_group(data[g]) then
       members[g] = members[g] or {}
       members[g][#members[g] + 1] = id
     else
@@ -292,7 +293,7 @@ end
 local function part_node(cache: Cache, id: integer, parent: Node): Node
   local t = part_tree(cache)
   local d = t.data[id]
-  local group = group_meta(d).group_head == true
+  local group = is_group(d)
   return {
     kind = (group and "group" or "part") as contracts.QueryKind,
     id = id,

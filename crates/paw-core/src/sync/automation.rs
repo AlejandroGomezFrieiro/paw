@@ -159,7 +159,7 @@ pub(super) fn fader_points(part: &Part) -> Option<&[(f64, f64)]> {
 /// a point wherever one of them has one: the engine plays it as any lane,
 /// sample by sample, and a render hears the same.
 pub(super) fn vca_volume_lane(part: &Part, graph: &ProjectGraph) -> Option<Vec<(f64, f64)>> {
-    let head = graph.slot_head(part.id)?;
+    let head = graph.slot_head(part.id())?;
     let vcas: Vec<&Part> =
         graph.vcas_of(head).iter().filter_map(|vca| graph.part(graph.part_of(*vca)?)).map(|p| &**p).collect();
     if vcas.is_empty() {
@@ -225,7 +225,7 @@ pub(super) fn release_targets(
     {
         match &lane.target {
             // Forget what the engine was last told, so that the mix is sent again.
-            Target::Volume | Target::Pan => map.remix.push(new.id),
+            Target::Volume | Target::Pan => map.remix.push(new.id()),
             // The engine puts each macro back at its value when the lanes
             // of the part change.
             Target::Macro { .. } => {}

@@ -347,7 +347,7 @@ command("automation", function(ctx)
   end
   local ids = ctx.args[2] == "all" and api.part_list() or { part.id }
   for _, id in ipairs(ids) do
-    api.part_set(id, "automation", mode)
+    if ctx.args[2] ~= "all" or not paw.vca.is_vca(id) then api.part_set(id, "automation", mode) end
   end
   paw.notify(
     string.format(
