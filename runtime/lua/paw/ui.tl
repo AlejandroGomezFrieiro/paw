@@ -489,9 +489,12 @@ seats.keep("ui",
 --- with no mapping, `modal` (each key goes to `on_key`), `on_mouse(self, event)`,
 --- `on_show(self)`, `on_hide(self)`, and `hide_below`, a number of rows:
 --- on a screen with fewer rows, the view's window gives its rows to the
---- others of its stack, and the view floats over them when it gets the keys. A
---- view is a buffer type with one buffer, with the name of the view or the
---- name from `bufname`.
+--- others of its stack, and the view floats over them when it gets the keys.
+--- A view can also have `fit_rows(self, width)`, the number of rows that its
+--- window needs to show all of its content: in a stack, the window then gets
+--- no more rows than that, and the other windows get the rest. A view is a
+--- buffer type with one buffer, with the name of the view or the name from
+--- `bufname`.
 ---
 --- `window_state` names the fields of the view's table that are each
 --- window's own (the cursor, the scroll, the open clip). Then any number of
@@ -764,7 +767,7 @@ end
 -- where three or more share the room; `most`, the part it takes at most
 -- there. The arrange view keeps two fifths of a column and a third of the
 -- room, as `Ctrl-w =` gives it, and the notation view takes at most half.
-local function limit_shares(children: {Node}, sizes: {integer}, total: integer, vertical: boolean)
+local function limit_shares(children: {Node}, sizes: {integer}, total: integer, vertical: boolean, width: integer)
   local flexible: {integer} = {}
   for i, child in ipairs(children) do
     if not child.size then flexible[#flexible + 1] = i end
@@ -793,6 +796,22 @@ local function limit_shares(children: {Node}, sizes: {integer}, total: integer, 
     end
   end
   if not vertical or #children < 2 then return end
+  for i, child in ipairs(children) do
+    local view = child.view and M.views:get(child.view)
+    if view and view.fit_rows then
+      local want = view:fit_rows(width)
+      local others = others_of(i, flexible)
+      if want < sizes[i] then
+        sizes[i] = sizes[i] - spread(children, sizes, others, sizes[i] - want)
+      elseif want > sizes[i] then
+        local every: {integer} = {}
+        for j in ipairs(children) do
+          if j ~= i then every[#every + 1] = j end
+        end
+        sizes[i] = sizes[i] + spread(children, sizes, every, sizes[i] - want)
+      end
+    end
+  end
   for i, child in ipairs(children) do
     local column = share(child, "column")
     local want = column and math.floor(total * column + 1e-9)
@@ -841,7 +860,7 @@ local function place(node: Node, x: integer, y: integer, w: integer, h: integer,
     end
   end
   local sizes = shares(children, total)
-  limit_shares(children, sizes, total, vertical)
+  limit_shares(children, sizes, total, vertical, w)
   local pos = 0
   for i, child in ipairs(children) do
     local size = math.max(0, math.min(sizes[i] or 0, total - pos))

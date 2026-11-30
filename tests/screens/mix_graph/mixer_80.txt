@@ -1,11 +1,11 @@
 ▌ Mixer  6 strips, 2 buses, 1 VCA                               Kick volume 0.0
      ╭─Drums─────────────────────╮                                ┃
      Drums     Kick      Snare     Bass      Vocal     Bridge  ›  ┃ Master
+     → Master  → Drums   → Drums   → Master  → Master  → Master   ┃ → out
+               vca Rhy…  vca Rhy…  vca Rhy…                       ┃
      bus       1         1         2 ↗1      ↗1        ⧉          ┃
-     ││ ━━━    ││ ━━━    ││ ━━━    ││ ━━━    ││ ━━━    ││ ━━━     ┃ ││ ━━━
+ +6  ││  │     ││  │     ││  │     ││  │     ││  │     ││  │      ┃ ││  │
+  0  ││ ━━━    ││ ━━━    ││ ━━━    ││ ━━━    ││ ━━━    ││ ━━━     ┃ ││ ━━━
      ││  │     ││  │     ││  │     ││  │     ││  │     ││  │      ┃ ││  │
-     ││  │     ││  │     ││  │     ││  │     ││  │     ││  │      ┃ ││  │
-         -inf      -inf      -inf      -inf      -inf      -inf   ┃     -inf
-          0.0 ▌     0.0       0.0       0.0       0.0       0.0   ┃      0.0
-     ───┃───   ───┃───   ───┃───   ───┃───   ───┃───   ───┃───    ┃ ───┃───
-     M S       M S R I   M S R I   M S R I   M S R I   M S        ┃ master
+ -6  ││  │     ││  │     ││  │     ││  │     ││  │     ││  │      ┃ ││  │
+-12  ││  │     ││  │     ││  │     ││  │     ││  │     ││  │      ┃ ││  │

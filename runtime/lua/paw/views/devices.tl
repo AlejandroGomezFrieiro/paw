@@ -1086,6 +1086,30 @@ local function mods_lane(self: Devices, tree: Tree): string
   return #words > 0 and ("~ mods  " .. table.concat(words, " · ")) or ""
 end
 
+--- The rows of the body (under the title bar) that a window needs to show
+--- the lane of mods.
+local LANE_MIN_ROWS = 5
+
+local function lay_out(self: Devices, tree: Tree, width: integer): layout.Laid
+  local opts: layout.Options = {
+    width = width, path = on_path(self), cursor = self:cursor_id(), open = opener(self, on_path(self))
+  }
+  local items = shown(self, tree)
+  return width >= layout.FLOW and layout.flow(items, opts) or layout.outline(items, opts)
+end
+
+local EMPTY_ROWS = 5
+
+function view:fit_rows(width: integer): integer
+  local tree = current_tree(self)
+  if not self:part() or #tree.items == 0 then
+    return EMPTY_ROWS
+  end
+  local lane = mods_lane(self, tree) ~= "" and 1 or 0
+  local rows = lay_out(self, tree, width).height + lane + 2
+  return lane == 1 and math.max(rows, LANE_MIN_ROWS + 1) or rows
+end
+
 function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
   local part = self:part()
   local tree = current_tree(self)
@@ -1131,12 +1155,11 @@ function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
       {text = right, style = "Warn"} as contracts.MarkProps
     )
   end
-  local opts: layout.Options = {width = w, path = on_path(self), cursor = cursor, open = opener(self, on_path(self))}
-  local items = shown(self, tree)
-  local laid = w >= layout.FLOW and layout.flow(items, opts) or layout.outline(items, opts)
+  local laid = lay_out(self, tree, w)
   local lane = mods_lane(self, tree)
-  local area = h - 1 - (lane ~= "" and h > 4 and 1 or 0)
-  if lane ~= "" and h > 4 then
+  local lane_shown = lane ~= "" and h >= LANE_MIN_ROWS
+  local area = h - 1 - (lane_shown and 1 or 0)
+  if lane_shown then
     inner:text(1, h - 1, util.fit(lane, math.max(1, w - 2)), "Dim")
   end
   local row = laid.rows[cursor] or 0

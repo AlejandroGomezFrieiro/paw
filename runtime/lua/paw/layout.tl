@@ -563,7 +563,7 @@ function M.default_tree(): Node
 end
 
 M.homes.devices = {side = "right", size = 40, float_below = 80}
-M.homes.inspector = {side = "bottom", of = "devices", weight = 1}
+M.homes.inspector = {side = "bottom", of = "devices", weight = 1, min = 8}
 M.homes.pianoroll = {side = "bottom", weight = 2}
 M.homes.mixer = {side = "bottom", weight = 0.5, min = 14}
 

@@ -1,0 +1,24 @@
+▌ Devices  Guitars                                     15 dev · 4 cont · 1.9 ms
+ Guitars
+                                     band Tame · 150 Hz · 2.5 kHz
+ in ━▶ EQ        ▁ ━▶ EQ        ▁ ━▶ ┳━▶ 1 Low  Compress… ▁ ━ 0.0 ━┳ ━▶ ↩
+       HP 90 · LP…    Thump 131      ┃          Low comp           ┃
+                                     ┣━▶ 2 Mid  EQ        ▁ ━ 0.0 ━┫
+                                     ┃          Mud 400            ┃
+                                     ┗━▶ 3 Fizz Compress… ▁ ━ 0.0 ━┛
+                                                De-ess
+    layer Crush
+  ↪ ┳━▶ 1 Dry   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   0.0 ━┳ ━▶ ↩
+    ┗━▶ 2 Crush Compress… ▁ ━▶ EQ        ▁ ━▶ Saturati… ▁ ━ -12.0 ━┛
+                Crush 20:1     Crush EQ       Crush sat
+    ms Width
+  ↪ ┳━▶ 1 Mid  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0.0 ━┳ ━▶ ▣ Glue 5  ▁ ━▶ out
+    ┗━▶ 2 Side EQ        ▁ ━▶ Saturati… ▁ ━ 0.0 ━┛    5 devices
+               Side HP        Side sat
+▌ Inspector  EQ
+ ▾ EQ HP 90 · LP 9k                                                  ↑ ↓ ×  on
+                                                                        +18 dB
+  🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭🬭
+  ────────────────────2─────────3──────────4───────────5─────────6────7────────
+ NORMAL·devices  ■ 1.1.00 │ 120 bpm 4/4                              ● untitled
+opened every split and rack

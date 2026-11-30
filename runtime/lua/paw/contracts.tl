@@ -735,6 +735,12 @@ local record contracts
     --- no rows, and the other windows of its stack get them. The view
     --- floats over them when it gets the keys.
     hide_below: integer
+    --- The rows that a window of the view needs at `width` columns to show
+    --- all of its content. In a stack of windows, the window takes no more
+    --- than this when it has more, and the other windows get the rows.
+    --- It takes more when it has less, as far as the `min` of the other
+    --- windows allows.
+    fit_rows: function(self: View, width: integer): integer
     --- Draws the view in cells.
     render: function(self: View, buf?: Buf, ctx?: RenderContext)
     --- A text of what `render` reads that no event announces, such as
