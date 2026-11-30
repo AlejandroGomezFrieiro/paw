@@ -187,3 +187,63 @@ test("a fader key draws one column of the mixer again, and u puts the fader back
   keys("u")
   eq(api.part_get(p.kick.id).volume, 0, "u puts it back")
 end)
+
+--- The cells of one line of the screen, each a character.
+local function cells(line)
+  local out = {}
+  for ch in line:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    out[#out + 1] = ch
+  end
+  return out
+end
+
+--- The three rows of names under the head of the column of `name` in the
+--- mixer, each cut to the width of a column, as one text.
+local function column_names(name)
+  local lines = {}
+  for line in (T.screen(120, 40) .. "\n"):gmatch("(.-)\n") do
+    lines[#lines + 1] = cells(line)
+  end
+  for y, row in ipairs(lines) do
+    local text = table.concat(row)
+    local at = text:find(" " .. name .. " ", 1, true)
+    if at then
+      local x = #cells(text:sub(1, at))
+      local names = {}
+      for r = y + 1, y + 3 do
+        local row = lines[r]
+        names[#names + 1] = table.concat(row, "", x + 1, math.min(x + 8, #row)):match("^(.-)%s*$")
+      end
+      return table.concat(names, " ")
+    end
+  end
+  error("no column " .. name)
+end
+
+test("the column of a VCA names its parts again after <leader>ta in the arrange view, a rename and u", function()
+  local p = song()
+  keys("<Space>wm")
+  eq(column_names("Rhythm"), "Kick Snare Bass", "the VCA names its three parts")
+  keys("<Space>we")
+  paw.cursor.set_part(p.pad)
+  keys("<Space>ta<CR><Space>wm")
+  eq(column_names("Rhythm"), "Kick Snare +2 more", "<leader>ta puts Pad under it")
+  keys("<Space>we")
+  paw.cursor.set_part(p.kick)
+  keys("grn<C-u>Kik<CR><Space>wm")
+  eq(column_names("Rhythm"), "Kik Snare +2 more", "a rename of Kick shows in the VCA")
+  keys("<Space>weu<Space>wm")
+  eq(column_names("Rhythm"), "Kick Snare +2 more", "u gives back the name")
+  keys("<Space>weu<Space>wm")
+  eq(column_names("Rhythm"), "Kick Snare Bass", "u takes Pad out again")
+end)
+
+test("the mixer draws its columns again with the glyphs of :set ascii", function()
+  song()
+  keys("<Space>wm")
+  eq(T.screen(120, 40):find(paw.draw.g.out .. " Master", 1, true) ~= nil, true, "the arrow of the output")
+  keys(":set ascii<CR>")
+  local rows = T.screen(120, 40)
+  eq(rows:find(paw.draw.g.out .. " Master", 1, true) ~= nil, true, "the arrow of ascii:\n" .. rows)
+  eq(rows:find("→", 1, true), nil, "no arrow of the unicode glyphs:\n" .. rows)
+end)

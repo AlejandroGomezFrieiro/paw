@@ -34,7 +34,7 @@ The mixer shows a column for each part, and `<Space>mm` opens it. A column is th
 | `Enter` | Types the value of the row. On a switch, switches it. On an insert, shows its window. |
 | `x` | Clears the row: 0 dB, the center, off. A send or an insert goes away. |
 | `gC` | Opens the curve of the fader or the pan in the [curve editor](curve-editor.md). |
-| `K` | Describes the row, then the part: its head, what feeds it, where it goes, its lanes, its sends and its VCAs. |
+| `K` | Describes the row, then the part: its head, what feeds it, where it goes, its VCAs, its lanes and its sends. |
 | `za` | On the column of a group's bus, folds the group or opens it. |
 | `M` `s` `r` `Alt-i` | Mute, solo, arm, monitor the part. |
 | `dj` | Clears the fader and the pan. |

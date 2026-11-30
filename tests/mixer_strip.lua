@@ -1,4 +1,4 @@
--- Tests of the mixer's strips (paw/views/mixer.lua): where a part plays
+-- Tests of the mixer's strips (paw/views/mixer_strip.tl): where a part plays
 -- into, four devices, the clip light and the peak a click clears, in the
 -- terminal's cells and in a window's scene; and a mixer that plays sends
 -- the window its meters as live values, never as a new scene.

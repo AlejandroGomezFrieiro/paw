@@ -15,6 +15,7 @@ local util = require("paw.util")
 local graph = require("paw.graph")
 local head_kind = require("paw.head_kind")
 local kernel = require("paw.events.kernel")
+local options = require("paw.options")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 
@@ -162,6 +163,15 @@ local function vca_words(id: integer): string
   return table.concat(names, ", ")
 end
 
+--- The names of the parts under the VCA `id`, which its column draws.
+local function member_words(id: integer): string
+  local names: {string} = {}
+  for i, member in ipairs(paw.vca.members(id)) do
+    names[i] = name_of(member)
+  end
+  return table.concat(names, ", ")
+end
+
 --- A send in a few cells: `↗Rev -9`.
 local function send_text(send: types.Send): string
   return paw.draw.g.send .. name_of(send.target):sub(1, 3) .. " " .. string.format("%g", math.floor(send.level + 0.5))
@@ -217,10 +227,16 @@ paw.on(kernel.device_changed, devices_changed)
 paw.on(kernel.device_ready, devices_changed)
 paw.on(kernel.project_loaded, devices_changed)
 
+--- The glyphs and colors of a column follow the options: the generation of
+--- the options that the kept cells read.
+local options_seen = 0
+paw.on(options.changed, function() options_seen = options_seen + 1 end)
+
 --- All that a column reads, as text: when it is the same, the kept cells
 --- are the same.
 local function key_of(c: Column, full: integer): string
   local t = c.part
+  local role = graph.role(t.id)
   local list: {string} = {
     tostring(t.id),
     tostring(c.index),
@@ -234,12 +250,14 @@ local function key_of(c: Column, full: integer): string
     t.color or "",
     string.format("%.4f %.4f", t.volume, t.pan or 0),
     tostring(t.mute) .. tostring(t.solo) .. tostring(t.armed) .. tostring(t.monitor),
-    tostring(graph.role(t.id)),
+    tostring(role),
     M.info_words(t),
     t.output and name_of(t.output) or "",
     table.concat(t.devices or {}, ","),
     tostring(devices_seen),
+    tostring(options_seen),
     vca_words(t.id),
+    role == "vca" and member_words(t.id) or "",
     macro_words(t.id) or "",
   }
   for _, send in ipairs(t.sends or {}) do

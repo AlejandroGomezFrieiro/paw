@@ -38,7 +38,7 @@ local function along(e)
   return util.clamp(at / math.max(1, e.rect.w - 1), 0, 1)
 end
 
--- Every part of a strip (paw/views/mixer.lua marks them) answers the
+-- Every part of a strip (paw/views/mixer_strip.tl marks them) answers the
 -- pointer the same in the terminal and in a window: the wheel moves the
 -- fader (with Shift, or sideways, the strips), a move says what is there, a
 -- right click opens the part's menu, a press puts the cursor on the part.

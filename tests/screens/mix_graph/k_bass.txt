@@ -13,8 +13,8 @@
     ▌in ─────── 0.0 ││ Part  Bass                   │▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀
  7  ▌ Reverb     MS ││   strip   +0.0 dB, pan C     │▏       ▏       ▏       ▏
     ▌bus ←2 ─── 0.0 ││   feeds   Master             │▏       ▏       ▏       ▏
- 8  ▌ Rhythm     MS ││   lanes   Notes, Audio       │▏       ▏       ▏       ▏
-    ▌vca 3 ──── 0.0 ││   send    Reverb at -9.0 dB  │▏       ▏       ▏       ▏
+ 8  ▌ Rhythm     MS ││   VCA     Rhythm             │▏       ▏       ▏       ▏
+    ▌vca 3 ──── 0.0 ││   lanes   Notes, Audio       │▏       ▏       ▏       ▏
         o new part  ││ K again: all of it           │
                     │╰──────────────────────────────╯
                     │

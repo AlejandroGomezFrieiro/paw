@@ -127,6 +127,7 @@ function M.describe(part: integer): {string}
       add("feeds", t.output and names({t.output}) or "Master")
     end
   end
+  add("VCA", names(paw.vca.of(part)))
   local lanes: {string} = {}
   for _, lane in ipairs(paw.lanes.clip_lanes(part)) do
     lanes[#lanes + 1] = lane.name
@@ -138,7 +139,6 @@ function M.describe(part: integer): {string}
   for _, send in ipairs(t.sends or {}) do
     add("send", string.format("%s at %+.1f dB", names({send.target}), send.level))
   end
-  add("VCA", names(paw.vca.of(part)))
   return lines
 end
 
