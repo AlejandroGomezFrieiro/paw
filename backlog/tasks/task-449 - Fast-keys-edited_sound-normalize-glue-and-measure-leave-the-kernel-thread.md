@@ -1,9 +1,10 @@
 ---
 id: TASK-449
 title: 'Fast keys: edited_sound, normalize, glue and measure leave the kernel thread'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-11-30T22:11:00Z'
 labels:
   - agent:builder
   - performance
@@ -37,3 +38,9 @@ The ticket for decode, resample and peaks moves those jobs off the kernel thread
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: builder started (slot of TASK-458).
+<!-- SECTION:NOTES:END -->

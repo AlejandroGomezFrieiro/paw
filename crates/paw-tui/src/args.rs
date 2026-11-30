@@ -65,7 +65,8 @@ pub(crate) enum ChainCommand {
     /// Print paw's schema of the chain language as JSON: each kind of
     /// device (built-in, plugins and Lua devices), split and modulator
     Schema(Box<ChainSchema>),
-    /// Print the chain of a part of a project as text, with its `rev`
+    /// Print the part graph of a part of a project as a text of version 2:
+    /// its head with the inserts, its sends and its wires
     Print(Box<ChainPrint>),
     /// Find the errors of a chain file: the parse and the check against
     /// paw's schema
@@ -76,10 +77,12 @@ pub(crate) enum ChainCommand {
     /// Print a chain file in its one layout
     Fmt(Box<ChainFmt>),
     /// Run the checks of the `checks` block of a chain file on a render of
-    /// a test signal through it, offline
+    /// a test signal through it, offline: for a part graph, through the
+    /// inserts of its head
     Test(Box<ChainFile>),
     /// Apply a chain file to a part of a project as one undo step, and
-    /// save the project
+    /// save the project: a part graph (`chain 2`) to the part graph of
+    /// the part, the inserts of a strip (`chain 1`) to its chain
     Apply(Box<ChainApply>),
 }
 
@@ -101,11 +104,19 @@ pub(crate) struct ChainKernel {
     pub json: bool,
 }
 
-/// `paw chain check|lint FILE`: a file of the chain language, `-` for the
-/// standard input.
+/// `paw chain check|lint|test FILE [--project DIR --part PART]`: a file of
+/// the chain language, `-` for the standard input.
 #[derive(Args, Debug)]
 pub(crate) struct ChainFile {
     pub file: PathBuf,
+    /// The project of `--part`
+    #[arg(long, value_name = "DIR", requires = "part")]
+    pub project: Option<PathBuf>,
+    /// Read a part graph (`chain 2`) as the part graph of this part of
+    /// `--project`, its name or its number from 1: check its lanes, its
+    /// wires to other parts and its routes
+    #[arg(long, value_name = "PART", requires = "project")]
+    pub part: Option<String>,
     #[command(flatten)]
     pub kernel: ChainKernel,
 }
@@ -141,7 +152,8 @@ pub(crate) struct ChainApply {
     /// Say what would change, and change nothing
     #[arg(long)]
     pub dry_run: bool,
-    /// Apply even when the part changed after the file was printed
+    /// Apply a file of version 1 even when its `rev` is not the chain of
+    /// the part now
     #[arg(long)]
     pub force: bool,
     #[command(flatten)]

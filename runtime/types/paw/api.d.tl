@@ -40,7 +40,7 @@ local record api
    chain_kinds: function(): {string}
    chain_kinds_unload: function(by: string): integer
    chain_link: function(owner: types.ChainOwner, source: integer, device: integer, param: string, depth?: number)
-   chain_lint: function(text: string): types.ChainLinted
+   chain_lint: function(text: string, opts?: types.ChainLintOptions): types.ChainLinted
    chain_macro_add: function(owner: types.ChainOwner, split: integer, name: string): integer
    chain_meters: function(owner: types.ChainOwner): types.ChainMeters
    chain_mod_bake: function(owner: types.ChainOwner, device: integer, param: string, from: number, to: number, source?: integer)
