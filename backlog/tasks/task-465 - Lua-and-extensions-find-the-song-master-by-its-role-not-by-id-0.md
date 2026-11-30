@@ -4,7 +4,7 @@ title: Lua and extensions find the song master by its role, not by id 0
 status: In Progress
 assignee: []
 created_date: '2026-11-30T04:07:00Z'
-updated_date: '2026-11-30T05:51:00Z'
+updated_date: '2026-11-30T06:30:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -35,4 +35,6 @@ Follow-up of TASK-312.3 (MX-3, ADR 0076). The kernel keeps the song master at id
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a worker takes it on branch task-465-master-by-role.
+
+2026-11-30 report: project_get gives master; paw.songmaster; about 32 runtime and extension sites read the master by that lookup; the kernel drops the id-0 rule (a test opens and composes a song whose master has another id); tests/master_role.lua. Wider than briefed, with a small contract change: an opus review runs.
 <!-- SECTION:NOTES:END -->

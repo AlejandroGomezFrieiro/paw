@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T19:52:00Z'
-updated_date: '2026-11-30T06:23:00Z'
+updated_date: '2026-11-30T06:30:00Z'
 labels:
   - agent:builder
   - ux
@@ -55,4 +55,6 @@ From TM1: the roll and the vocal editor cursors keep a tick and want (they still
 2026-11-30 report: the drum grid and the vocal editor keep the cursor as a song tick on paw.timegrid (off-grid marks in the cell, the offset in the status line); the score's h and l use the song's grid; no pattern view exists. Real-key tests and golden screens; full suite passed; keys 9-15 ms on a 256-bar clip. Follow-up proposed: score off-grid marks and a tick cursor (Rust port). A review runs.
 
 2026-11-30 review: send back, one hard finding: in the score of several clips, h at the start of a clip no longer goes into the clip before (the grid is scoped to one clip); no test covered it. Soft: tests for a meter change, swing and undo at an off-grid cursor; gs with song swing in drums; known gaps in the notes. tui-drums.gif needs no remake. The same builder fixes.
+
+2026-11-30 fix round in: in the score of several clips h and l cross clip borders again (real-key test that fails with the old scope); tests for a meter change, swing and undo at an off-grid cursor; the drums README on gs with swing. Merged in the scratch tree; merge checks run.
 <!-- SECTION:NOTES:END -->
