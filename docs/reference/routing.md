@@ -151,11 +151,19 @@ channels of its own property, and two when it has none.
   channel before its devices.
 - When no converter joins the two ends, paw refuses the wire and changes
   nothing. The message names the property, for example
-  `Surround needs audio with channels=6, and Lead gives channels=2, and paw has no converter`.
+  `Master needs audio with channels=6, and Lead gives channels=2, and paw has no converter`.
   The keys of the graph view, `:graph.connect`, `paw.graph.connect`, the
   text of the part graph and `:graph.import` give the same message.
+- The check covers each wire into a group, a bus, the master of the song
+  and the master of a subproject, the default output of a part too.
 - A change of the channels of a head, or of the properties of a lane, is
   refused the same way when a wire of the part would have no converter.
+- The converters join one and two channels only. So the parts that play
+  into a master of two channels have one or two, and a node of more
+  channels plays in a subproject whose master has them. Give that master
+  its channels first, while the subproject has no part: a new part takes
+  the channels of the part that it plays into when no converter joins its
+  two channels to them.
 
 ## Side-chains
 

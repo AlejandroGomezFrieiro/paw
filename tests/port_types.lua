@@ -2,7 +2,8 @@ local T = ...
 local test, eq, keys = T.test, T.eq, T.keys
 local api = paw.api
 
-local REFUSED = "Surround needs audio with channels=6, and Lead gives channels=2, and paw has no converter"
+local MASTER = "Master needs audio with channels=6, and Lead gives channels=2, and paw has no converter"
+local FILM = "Master needs audio with channels=6, and Surround gives channels=2, and paw has no converter"
 
 --- The last message paw gave.
 local function said()
@@ -10,8 +11,9 @@ local function said()
   return m and m.text or ""
 end
 
---- Lead, with an audio clip, the bus Mono of one channel and the bus
---- Surround of six.
+--- Lead, with an audio clip, and the bus Mono of one channel in the song;
+--- the subproject Film of six channels, with the bus Surround and the
+--- part Stems, which take the six channels of its master.
 local function song()
   T.start()
   local p = {}
@@ -19,11 +21,18 @@ local function song()
   p.lead:add_clip({ start = 0, file = "tests/fixtures/tone-mono-8k.wav" })
   p.mono = paw.add_part({ name = "Mono" })
   api.node_set(paw.graph.head(p.mono.id), { role = "bus", channels = 1 })
-  p.surround = paw.add_part({ name = "Surround" })
-  api.node_set(paw.graph.head(p.surround.id), { role = "bus", channels = 6 })
+  p.film = api.nest_add({ name = "Film" })
+  p.film_master = api.nest_get(p.film).master
+  api.node_set(paw.graph.head(p.film_master), { channels = 6 })
+  p.surround = api.part_add({ nest = p.film, name = "Surround" })
+  api.node_set(paw.graph.head(p.surround), { role = "bus" })
+  p.stems = api.part_add({ nest = p.film, name = "Stems" })
   api.undo_checkpoint()
   return p
 end
+
+--- The channels of the head of the part `id`.
+local function channels(id) return api.node_get(paw.graph.head(id)).channels end
 
 --- The audio lane of `part`.
 local function audio_lane(part)
@@ -54,27 +63,61 @@ test("a stereo lane into a mono bus takes the converter mono, and a mono bus int
   eq(converter({ node = paw.graph.head(p.lead.id) }, head), "none", "one channel into one channel")
 end)
 
-test("the refusal of a wire with no converter is the same for paw.graph, the keys, the text and an import", function()
+test("a part made in a subproject of six channels has six, and plays into its master and a bus of six", function()
   local p = song()
-  eq({ paw.graph.connect("Lead", "Surround") }, { false, REFUSED }, "paw.graph.connect")
+  eq({ channels(p.surround), channels(p.stems) }, { 6, 6 }, "the channels of the master of Film")
+  eq(
+    { api.wire_add({ node = paw.graph.head(p.stems) }, { node = paw.graph.head(p.surround) }) },
+    { true },
+    "Stems into Surround"
+  )
+  eq(api.part_get(p.stems).output, p.surround, "Stems plays into Surround")
+end)
+
+test(
+  "a change of channels with no converter into the master is refused the same through the API, the text and the keys",
+  function()
+    local p = song()
+    local ok, err = pcall(api.node_set, paw.graph.head(paw.master.id), { channels = 6 })
+    eq(ok, false, "six channels for the master of the song")
+    eq(tostring(err):find(MASTER, 1, true) ~= nil, true, "paw.api.node_set: " .. tostring(err))
+    local text = paw.graph.export(paw.master.id)
+    local wide = text:gsub("(master #%d+)", "%1 channels=6")
+    eq(wide ~= text, true, text)
+    local applied = paw.graph.import(paw.master.id, wide)
+    eq(applied.refused, true, "paw.graph.import of the text of the master")
+    eq(applied.message:find(MASTER, 1, true) ~= nil, true, applied.message)
+    local stereo = paw.graph.export(p.surround):gsub("channels=6", "channels=2")
+    local nested = paw.graph.import(p.surround, stereo)
+    eq(nested.message:find(FILM, 1, true) ~= nil, true, "into the master of a subproject: " .. nested.message)
+    local file = T.scratch .. "/surround.chain"
+    T.write_file(file, stereo)
+    keys(":graph.import Surround " .. file .. "<CR>")
+    eq(said():find(FILM, 1, true) ~= nil, true, ":graph.import: " .. said())
+    local refused, why = pcall(api.node_set, paw.graph.head(p.film_master), { channels = 2 })
+    eq(refused, false, "two channels for the master of Film, which takes six")
+    eq(
+      tostring(why):find("Master needs audio with channels=2, and Surround gives channels=6", 1, true) ~= nil,
+      true,
+      tostring(why)
+    )
+    eq({ channels(paw.master.id), channels(p.surround), channels(p.film_master) }, { 2, 6, 6 }, "nothing changed")
+  end
+)
+
+test("the wire mode of the graph view joins Lead to the mono bus with the converter, as one undo step", function()
+  local p = song()
   keys("<Space>mg")
   local view = paw.ui.views:get("graph")
   view:go(paw.graph.head(p.lead.id))
   keys("<localleader>w")
-  view:go(paw.graph.head(p.surround.id))
+  view:go(paw.graph.head(p.mono.id))
   keys("<CR>")
-  eq(said(), REFUSED .. "; nothing changed", "Enter in the wire mode of the graph view")
+  eq(said(), "Lead: output Master to Mono", "the message")
+  eq(converter({ node = paw.graph.head(p.lead.id) }, { node = paw.graph.head(p.mono.id) }), "mono", "the converter")
+  keys("u")
+  eq(api.part_get(p.lead.id).output, nil, "u gives the default output back")
   keys("<Esc><Space>mg")
-  local text = paw.graph.export(p.lead):gsub('@"Master"', '@"Surround"')
-  eq(text:find('@"Surround"', 1, true) ~= nil, true, text)
-  local applied = paw.graph.import(p.lead, text)
-  eq(applied.refused, true, "an import of the text")
-  eq(applied.message:find(REFUSED, 1, true) ~= nil, true, applied.message)
-  local file = T.scratch .. "/lead.chain"
-  T.write_file(file, text)
-  T.keys(":graph.import Lead " .. file .. "<CR>")
-  eq(said():find(REFUSED, 1, true) ~= nil, true, ":graph.import: " .. said())
-  eq(api.part_get(p.lead.id).output, nil, "Lead still plays into the master")
 end)
 
 test("the text of a mono bus writes its channels, and an apply of it changes nothing", function()

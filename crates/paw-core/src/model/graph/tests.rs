@@ -301,3 +301,27 @@ fn a_change_of_channels_checks_the_lanes_and_the_feeds_of_the_part() {
         "Pad needs audio with channels=2, and \"Room\" gives channels=6, and paw has no converter"
     );
 }
+
+#[test]
+fn a_feed_into_the_master_is_checked_as_any_other_and_so_is_a_change_of_the_channels_of_the_master() {
+    let streams = ClipStreams::default();
+    let mut p = project(vec![with_channels(part(2, "Surround").with_role(Role::Bus), 6), part(3, "Lead")]);
+    let master = p.master.id();
+    assert_eq!(
+        p.check_types_of(2, &streams).unwrap_err().to_string(),
+        "Master needs audio with channels=2, and Surround gives channels=6, and paw has no converter",
+        "the default output of a bus into the master"
+    );
+    assert!(p.check_all_types(&streams).is_err(), "the check of the whole project finds it");
+    p.part_in(2).unwrap().set_channels(Channels::MONO);
+    assert!(p.check_all_types(&streams).is_ok(), "one channel into the master takes the converter stereo");
+    let refused = p.check_types_after(master, &streams, |t| {
+        t.set_channels(Channels::new(6)?);
+        Ok(())
+    });
+    assert_eq!(
+        refused.unwrap_err().to_string(),
+        "Master needs audio with channels=6, and Surround gives channels=1, and paw has no converter",
+        "a master of six channels refuses what plays into it"
+    );
+}

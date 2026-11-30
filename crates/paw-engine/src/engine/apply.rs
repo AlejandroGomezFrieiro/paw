@@ -16,7 +16,6 @@ use rtrb::Producer;
 use crate::automation::Automation;
 use crate::clip::{ClipSet, PieceEdit};
 use crate::device::Device;
-use crate::devices::convert::Converter;
 use crate::host::HostPath;
 use crate::launch::{Launch, Slots};
 use crate::midi_out::MidiOut;
@@ -171,8 +170,9 @@ impl Engine {
     }
 
     fn set_mix(&mut self, slot: PartSlot, gain: f32, pan: f32, mute: bool, quiet: bool, mono: bool) {
+        let fade = ((self.sample_rate * PLAN_FADE_SECONDS) as u32).max(1);
         if let Some(part) = self.part_mut(slot) {
-            part.input = mono.then_some(Converter::Mono);
+            part.input.set(mono, fade, !part.started);
             part.gain = gain;
             part.pan = pan;
             part.mute = mute;

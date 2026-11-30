@@ -15,7 +15,7 @@ use anyhow::{Result, bail};
 use paw_types::kinds::{ClipFamily, KindId};
 use paw_types::stream::{Join, StreamType};
 
-use super::Body;
+use super::{Body, Routes};
 use crate::model::{ClipLane, Id, Part, Project};
 
 /// The stream that the clips of each kind give to their lane, as the
@@ -91,25 +91,67 @@ impl Project {
         (given.base == wanted.base).then(|| given.join(&wanted))
     }
 
+    /// The part that the head of part `id` plays into, the root of its
+    /// place included: `None` for a root, which plays into no head.
+    fn feed_of(&self, routes: &Routes, id: Id) -> Option<Id> {
+        (!self.is_root(id)).then(|| self.output_with(routes, id).unwrap_or_else(|| self.root_of(id)))
+    }
+
+    /// Give a new part `id` the channels of the part that it plays into,
+    /// when no converter joins its own channels to them: a part made in a
+    /// subproject of six channels has six.
+    pub(crate) fn take_channels_of_output(&mut self, id: Id) {
+        let to = self.output_or_root(id);
+        if let (Some(Join::Gap(_)), Some(channels)) = (self.feed_join(id, to), self.part(to).map(|t| t.channels())) {
+            if let Some(part) = self.part_mut(id) {
+                part.set_channels(channels);
+            }
+        }
+    }
+
     /// Each feed that touches part `id` joins: its lanes into its head,
-    /// the parts and sends that play into it, and its output and sends.
+    /// the parts and sends that play into it (the default output into a
+    /// group or a master included), and its own output and sends.
     pub(crate) fn check_types_of(&self, id: Id, streams: &ClipStreams) -> Result<()> {
         let Some(part) = self.part(id) else { return Ok(()) };
+        self.check_lanes(part, streams)?;
+        let routes = Routes::of(self);
+        for from in self.all_parts().filter(|t| t.id() != id) {
+            if self.feed_of(&routes, from.id()) == Some(id) || routes.sends(from).iter().any(|send| send.target == id) {
+                self.check_feed_type(from.id(), id)?;
+            }
+        }
+        self.check_feeds_from(&routes, part)
+    }
+
+    /// Each feed of the project joins: the lanes of each part into its
+    /// head, and the output and sends of each part.
+    pub(crate) fn check_all_types(&self, streams: &ClipStreams) -> Result<()> {
+        let routes = Routes::of(self);
+        for part in self.all_parts() {
+            self.check_lanes(part, streams)?;
+            self.check_feeds_from(&routes, part)?;
+        }
+        Ok(())
+    }
+
+    /// The lanes of `part` join its head.
+    fn check_lanes(&self, part: &Part, streams: &ClipStreams) -> Result<()> {
         for lane in part.clip_lanes() {
             if let Some(join) = Self::lane_join(part, lane, streams) {
                 refusal(join, &format!("\"{}\"", lane.name), &part.name)?;
             }
         }
-        for from in self.all_parts().map(|t| t.id()).filter(|from| *from != id) {
-            if self.output(from) == Some(id) || self.sends(from).iter().any(|send| send.target == id) {
-                self.check_feed_type(from, id)?;
-            }
+        Ok(())
+    }
+
+    /// The output and the sends of `part` join their targets.
+    fn check_feeds_from(&self, routes: &Routes, part: &Part) -> Result<()> {
+        if let Some(to) = self.feed_of(routes, part.id()) {
+            self.check_feed_type(part.id(), to)?;
         }
-        if let Some(to) = self.output(id) {
-            self.check_feed_type(id, to)?;
-        }
-        for send in self.sends(id) {
-            self.check_feed_type(id, send.target)?;
+        for send in routes.sends(part) {
+            self.check_feed_type(part.id(), send.target)?;
         }
         Ok(())
     }

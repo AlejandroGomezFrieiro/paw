@@ -321,7 +321,11 @@ The limits page lists what paw does not do, and the known limits of what it does
     plays its sound on two channels, and only the checks of the wires
     use its count.
   - A lane of one channel plays its clips as they are: paw does not sum
-    a stereo file in it to one channel.
+    a stereo file in it to one channel. A part of one channel sums all
+    its sound to one channel before its devices: its own clips, its
+    input as you monitor it, and what plays into it.
+  - A node of more than two channels can only play into a node of the
+    same count, because paw has no converter from or to it yet.
   - The graph view marks with `×` only the nodes that make a loop or are
     a VCA. A node with no converter for the wire says why when you press
     `Enter`.
