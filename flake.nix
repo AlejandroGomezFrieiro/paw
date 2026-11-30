@@ -76,7 +76,7 @@
       # The fuzz crate and the harness of the Lua suite are workspace
       # members: their manifests and code. Of the fuzz crate, its targets,
       # not its seeds.
-      cargoFiles = lib.fileset.unions [./Cargo.toml ./clippy.toml ./Cargo.lock ./.cargo ./crates ./runtime ./fuzz/Cargo.toml ./fuzz/fuzz_targets ./tests/harness];
+      cargoFiles = lib.fileset.unions [./Cargo.toml ./clippy.toml ./Cargo.lock ./.cargo ./crates ./runtime ./fuzz/Cargo.toml ./fuzz/fuzz_targets ./tests/harness ./tests/render-gate/folders];
       src = lib.fileset.toSource {
         root = ./.;
         fileset = cargoFiles;
@@ -595,7 +595,7 @@
       pkgs.runCommand "paw-machete" {
         src = nixpkgs.lib.fileset.toSource {
           root = ./.;
-          fileset = nixpkgs.lib.fileset.unions [./Cargo.toml ./Cargo.lock ./crates ./fuzz/Cargo.toml ./fuzz/fuzz_targets ./tests/harness];
+          fileset = nixpkgs.lib.fileset.unions [./Cargo.toml ./Cargo.lock ./crates ./fuzz/Cargo.toml ./fuzz/fuzz_targets ./tests/harness ./tests/render-gate/folders];
         };
         nativeBuildInputs = [pkgs.cargo-machete];
       } ''
