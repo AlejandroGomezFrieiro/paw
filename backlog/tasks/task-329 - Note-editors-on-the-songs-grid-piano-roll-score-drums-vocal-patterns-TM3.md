@@ -3,10 +3,10 @@ id: TASK-329
 title: >-
   Note editors on the song's grid: piano roll, score, drums, vocal, patterns
   (TM3)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T19:52:00Z'
-updated_date: '2026-11-29T11:40:00Z'
+updated_date: '2026-11-30T05:37:00Z'
 labels:
   - agent:builder
   - ux
@@ -49,4 +49,6 @@ ADR 0036 accepted 2026-11-23 with Q1-Q9 as recommended; take the criteria from b
 From TM1: the roll and the vocal editor cursors keep a tick and want (they still keep float beats).
 
 2026-11-29: the roll part of TM3 moved to TASK-421 (PR1, piano-roll.md part 6.4). This ticket keeps the score, the drum grid, the vocal editor and the pattern view.
+
+2026-11-30: a builder takes the score, the drum grid, the vocal editor and the pattern view on paw.timegrid, on branch task-329-note-editors-on-the-grid; it writes the criteria from time-motions.md section 8 first.
 <!-- SECTION:NOTES:END -->

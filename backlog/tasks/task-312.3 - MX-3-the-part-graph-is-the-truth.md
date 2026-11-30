@@ -4,7 +4,7 @@ title: 'MX-3: the part graph is the truth'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:07:00Z'
-updated_date: '2026-11-30T04:07:00Z'
+updated_date: '2026-11-30T05:37:00Z'
 labels:
   - agent:builder
   - mix
@@ -90,4 +90,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30 fix round of partial 4 in: compose drops keys and output pairs only for the song master (a test with a fixed snapshot for a subproject master key and output pair); a song master with an id other than 0 is refused again; a nest master stored as a bus or VCA loads as a master with a problems line; ADR 0076 points. Merged in the scratch tree; merge checks and nix flake check run.
 
 2026-11-30 partial 4 merged (bb4c5b97de), merge checks (only the Rust flake) and nix flake check passed. ADR 0076 accepted. Left: step c (devices.chain as the saved form and the converter of old folders, AC 4), the real-key tests of AC 6 (<Space>tg, tv, ts, to with u), the docs (project-files.md, about-groups-and-vcas.md, lua-objects.md). :group.sum is TASK-464; the id-0 readers are TASK-465.
+
+2026-11-30: a fifth builder takes step c (devices.chain as the saved form, the converter, the golden test), the AC 6 key tests and the docs, on branch task-312.3-mx3e-devices-chain.
 <!-- SECTION:NOTES:END -->
