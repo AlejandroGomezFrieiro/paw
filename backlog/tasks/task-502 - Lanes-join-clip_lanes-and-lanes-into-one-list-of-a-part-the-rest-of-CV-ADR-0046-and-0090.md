@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T16:58:00Z'
-updated_date: '2026-11-30T17:29:00Z'
+updated_date: '2026-11-30T18:35:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -38,4 +38,6 @@ CV (ADR 0090) made automation lanes of kind curve and state but kept Part.clip_l
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: builder started.
+
+2026-11-30: reported; ADR 0093 proposed. Decided: part_get stays small; moving a lane wire through the text waits (m-18). In review.
 <!-- SECTION:NOTES:END -->

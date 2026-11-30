@@ -3,10 +3,10 @@ id: TASK-284
 title: >-
   Devices graph: racks and templates (save, load, picker with preview, keys to
   fill, copy or linked, bundled metal templates) (G5, G12)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-30T17:45:00Z'
+updated_date: '2026-11-30T18:08:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -62,4 +62,6 @@ PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): G5. A rack is a templ
 2026-11-30: templates come in two cuts; racks need the linked racks of the second cut (TASK-298.1).
 
 2026-11-30: builds on paw.templates.link and paw.api.rack_redefine (ADR 0092, TASK-298.1).
+
+2026-11-30: builder started. Decided: the :rack.* commands of the devices view run through paw.templates (ADR 0092), no second path; :rack.update is the pull of the rack's template, :rack.reset clears the overrides of one instance.
 <!-- SECTION:NOTES:END -->
