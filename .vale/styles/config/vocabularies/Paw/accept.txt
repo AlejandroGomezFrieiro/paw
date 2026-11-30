@@ -305,3 +305,4 @@ Structurizr
 Kiro
 # The skills of Matt Pocock (.pi/agents/paw-reviewer.md).
 Pocock
+Kakoune
