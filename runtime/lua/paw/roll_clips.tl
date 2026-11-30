@@ -30,13 +30,24 @@ local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
-local type objects = require("paw.objects")
+local objects = require("paw.objects")
 local type DrawModule = require("paw.draw")
 local type HarmonyModule = require("paw.harmony")
 local type ScopeModule = require("paw.scope")
 local type UiModule = require("paw.ui")
 
 local EPS = 1e-9
+
+--- What this module reads of `clip.meta.takes` (paw/takes.tl, a module
+--- above this one): which take plays, and whether a producer made it.
+local record TakeEntry
+  name: string
+  recipe: {string: integer | string}
+end
+local record Takes
+  active: integer
+  list: {TakeEntry}
+end
 
 -- Which parts' notes the roll shows behind its own: "all" pitched parts,
 -- those of the active clip's "group", "none", or a list of part ids. Drum
@@ -72,6 +83,10 @@ local interface Portion
   length: number
   part: integer
   name: string
+  --- Why the roll shows the clip and does not edit it: it plays a derived
+  --- take, which is kept and not edited. Nil for a clip that the roll edits.
+  --- `clip` then refuses each change with this text (`Clip:locked`).
+  locked: string
 end
 
 --- A note of an editable clip in the roll's beats: the note, its clip's id
@@ -180,35 +195,13 @@ local function shown(): {integer: boolean}
   return set
 end
 
-local project_field = api.project_get as function(key: string): integer
-
---- The clips that `midi` read since the count of the project's edits was
---- `edits` (false for a clip that is not there). A read of a clip scans
---- all its moves, and one frame of the roll asks for each clip many times.
-local record Read
-  edits: integer
-  clips: {integer: types.Clip | boolean}
-end
-local read: Read = {clips = {}}
-
-events.on(kernel.project_loaded, function() read = {clips = {}} end)
-
 --- The clip `id` if it is a MIDI clip that is there, else nil.
 local function midi(id: integer): types.Clip
   if not id then
     return nil
   end
-  local edits = project_field("edits")
-  if read.edits ~= edits then
-    read = {edits = edits, clips = {}}
-  end
-  local c = read.clips[id]
-  if c == nil then
-    local ok, got = pcall(api.clip_get, id) as (boolean, types.Clip)
-    c = ok and got.kind == "midi" and got or false
-    read.clips[id] = c
-  end
-  return c ~= false and c as types.Clip or nil
+  local ok, c = pcall(objects.read_clip, id) as (boolean, types.Clip)
+  return ok and c.kind == "midi" and c or nil
 end
 
 --- The id of the active clip, or nil with no clip open.
@@ -275,6 +268,26 @@ function M.offset(id: integer): number
   return (a and c) and c.start - a.start or 0
 end
 
+--- Why the roll does not edit clip `c`, or nil: the take that it plays
+--- was made by a producer (its entry in `meta.takes` has a `recipe`).
+local function derived_reason(c: types.Clip): string
+  local takes = type(c.meta) == "table" and c.meta.takes as Takes
+  local entry = type(takes) == "table" and type(takes.list) == "table" and takes.list[takes.active]
+  if not (entry and entry.recipe) then
+    return nil
+  end
+  return string.format(
+    "%s is a derived take: it is kept, not edited. :lane.render makes a source take of it",
+    entry.name or ("take " .. tostring(takes.active))
+  )
+end
+
+--- Why the roll does not edit clip `id` (a derived take plays), or nil.
+function M.locked_reason(id: integer): string
+  local c = midi(id)
+  return c and derived_reason(c)
+end
+
 --- The editable clips, the active one first: `{ id, clip, offset, start,
 --- length, part, name }` each, `clip` a handle (`paw.clip`) whose pitches
 --- are those that the clip plays (`Clip:shifted`).
@@ -286,17 +299,43 @@ function M.portions(): {Portion}
   local out: {Portion} = {}
   for _, id in ipairs(M.ids()) do
     local c = midi(id)
+    local locked = derived_reason(c)
+    local handle = paw.clip(id):shifted(modifiers.shift(c.modifiers))
     out[#out + 1] = {
       id = id,
-      clip = paw.clip(id):shifted(modifiers.shift(c.modifiers)),
+      clip = locked and handle:locked(locked) or handle,
       offset = c.start - a.start,
       start = c.start,
       length = c.length,
       part = c.part,
       name = c.name,
+      locked = locked,
     }
   end
   return out
+end
+
+--- The portions of `portions` that the roll edits: not those that play a
+--- derived take.
+function M.editable_portions(portions: {Portion}): {Portion}
+  local out: {Portion} = {}
+  for _, portion in ipairs(portions) do
+    if not portion.locked then
+      out[#out + 1] = portion
+    end
+  end
+  return out
+end
+
+--- Edit the clips `ids` with the active one too, and say nothing.
+function M.add(ids: {integer})
+  local list = others()
+  for _, id in ipairs(ids) do
+    if midi(id) and not M.editable(id) then
+      list[#list + 1] = id
+    end
+  end
+  changed()
 end
 
 --- The stretch of the roll the editable clips cover: from, to. In a scope

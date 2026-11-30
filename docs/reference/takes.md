@@ -36,6 +36,8 @@ text.
 | `\c` on a take lane, `:take.comp` | Play the take of the lane over the selection, or in the piece under the cursor. |
 | `K` | On a clip with takes, tell the take that plays, its seed, and the pieces of the comp. |
 
+In the piano roll, `]t` `[t`, `\t` and `\c` change and comp the takes of the clip that it edits (see [Takes and comps](piano-roll.md#takes-and-comps)).
+
 In the graphical window, the menu of a clip has a Takes entry with the actions in the table above.
 
 ## Comp
@@ -67,6 +69,17 @@ To comp is to select the best part of each take.
   loop is `take 1`, and its takes are `take 1.1`, `take 1.2` and so on, so a
   piece that plays the second take is `take 1.2`. A name that you gave the
   clip stays.
+
+## Derived takes
+
+A derived take is a take that a program made from another clip, for
+example a sung line that a singing program made from the notes and lyrics
+of a part. Its entry in the takes of the clip keeps a recipe: the program,
+the clip that it read and the state of that clip then, and a seed. The
+project plays the take that it kept, also when the program isn't there.
+The piano roll shows a derived take and doesn't edit it, and
+`:lane.render` makes a source take from it (see
+[Takes and comps](piano-roll.md#takes-and-comps)).
 
 ## Take lanes
 
@@ -143,6 +156,9 @@ loops.
 | `paw.takes.show_lanes(part, on)` | Show or hide the take lanes. |
 | `paw.takes.lane_count(part)` | The number of lanes. |
 | `paw.takes.describe(clip, n)` | The lines that `K` shows for the takes of a clip, on lane n. |
+| `paw.takes.recipe(clip, n)` | How a program made take n (by default the take that plays): `{ producer, source, stamp }`, or nil for a source take. |
+| `paw.takes.stale(recipe)` | True if the source of a recipe changed since, or is gone. |
+| `paw.takes.render(clip)` | Make a source take of the derived take that plays, as `:lane.render` does. |
 | `paw.frontend.act.take_lanes(part)` | The gesture that shows the lanes. |
 | `paw.frontend.act.comp(part, n, from, to, free)` | The swipe gesture. |
 | `paw.frontend.act.take_click(part, n, beat)` | The click gesture. |

@@ -327,6 +327,8 @@ local record PianoRoll is contracts.View, clips.Window
   rulerrows: {string}
   --- The rows above the notes at the last draw.
   head: integer
+  --- The take that shows behind the notes as ghosts (`\t`), or nil.
+  ghost_take: integer
 
   -- What modules add.
   tools: {ToolEntry}
@@ -389,6 +391,13 @@ local record PianoRoll is contracts.View, clips.Window
   change: function(self: PianoRoll, fn: function(note: types.Note)): boolean
   --- Bring the cursor along when the pointer scrolls (paw/views/pianoroll_mouse.tl).
   follow: function(self: PianoRoll)
+  --- What the header says of the takes of the clips edited, and of the take
+  --- at the cursor (paw/views/pianoroll_takes.tl); nil when they have none.
+  takes_label: function(self: PianoRoll, c: types.Clip): string, string
+  --- The edges of the takes and of the pieces of the comp that the roll
+  --- edits, as ticks of the song in order: objects of `w` `b` `e`, as
+  --- notes are (paw/views/pianoroll_takes.tl).
+  edges: function(self: PianoRoll): {integer}
 end
 
 --- The module: the roll's types, the event it sends, and the view.
@@ -482,6 +491,7 @@ local view: PianoRoll = {
     "fit_next",
     "tools_shown",
     "rulerrows",
+    "ghost_take",
   },
   window_fresh = {"geometry"},
   window_instances = true,
@@ -517,7 +527,9 @@ events.on(kernel.project_loaded, function() seen = {} end)
 
 function view:clip(): objects.Clip
   if exists(self.clip_id) then
-    return paw.clip(self.clip_id)
+    local handle = paw.clip(self.clip_id)
+    local reason = clips.locked_reason(self.clip_id)
+    return reason and handle:locked(reason) or handle
   end
   self.clip_id = nil
 end
@@ -937,9 +949,9 @@ view.layer(
     -- A selection that names its notes (`viv`) shows on them.
     local selection = paw.ui.focused == "pianoroll" and paw.keymap.selection()
     local named = selection and selection.notes
-    for i, portion in ipairs(L.portions) do
+    for _, portion in ipairs(clips.editable_portions(L.portions)) do
       local colour = paw.draw.part_colour(api.part_get(portion.part))
-      local hue = i == 1 and L.hue or paw.draw.hue(colour)
+      local hue = portion == L.portions[1] and L.hue or paw.draw.hue(colour)
       local chosen: {integer: boolean} = {}
       for _, place in ipairs(paw.frontend.chosen_notes(portion.id)) do
         chosen[place] = true
@@ -1431,6 +1443,20 @@ local function draw_title(
     note and " v" .. note.velocity or "",
     timegrid.label("note")
   )
+  local takes, take_here: string, string
+  if self.takes_label then
+    takes, take_here = self:takes_label(c)
+  end
+  if take_here then
+    right = string.format(
+      "%s %s%s · %s · %s",
+      music.name(self.pitch),
+      paw.time.format(beat),
+      note and " v" .. note.velocity or "",
+      take_here,
+      timegrid.label("note")
+    )
+  end
   local title_row = buf:sub(0, 0, w, 1)
   local reserve = f.titled and self:title_tools(title_row, true) or 0
   if f.titled then
@@ -1442,7 +1468,8 @@ local function draw_title(
     {
       focused = ctx.focused,
       name = string.format("%s › %s", part.name, c.name)
-        .. (portions > 1 and string.format(" +%d", portions - 1) or ""),
+        .. (portions > 1 and not takes and string.format(" +%d", portions - 1) or "")
+        .. (takes and " · " .. takes or ""),
       context = roll_rows.label(win and win.pitch_folds, f.geometry.map),
       right = right ~= "" and right or nil,
       reserve = reserve,
@@ -2080,13 +2107,56 @@ local function first_after(n: integer, tick_of: function(integer): integer, at: 
   return lo
 end
 
+--- The edges of the takes and of the pieces of the comp (`self:edges()`).
+local function edges_of(self: PianoRoll): {integer}
+  return self.edges and self:edges() or {}
+end
+
+--- The first of `edges` (ticks in order) after `at` (`dir` 1) or before it
+--- (-1), or nil.
+local function edge_from(edges: {integer}, dir: integer, at: integer): integer
+  if dir > 0 then
+    for _, e in ipairs(edges) do
+      if e > at then
+        return e
+      end
+    end
+  else
+    for i = #edges, 1, -1 do
+      if edges[i] < at then
+        return edges[i]
+      end
+    end
+  end
+end
+
+local note_motion: function(self: PianoRoll, dir: integer, count?: integer)
+
 --- Go to the exact start of the next (`dir` 1) or previous (-1) note,
 --- wherever its pitch is (paw/motion.tl, rule 2). In a chord, the lowest
---- pitch going on, the highest going back.
+--- pitch going on, the highest going back. An edge of a take or of a piece
+--- of the comp is an object too: the cursor stops there on its row.
 function view:to_note(dir: integer, count?: integer)
   if not self:clip() then
     return
   end
+  local edges = edges_of(self)
+  if #edges == 0 then
+    return note_motion(self, dir, count)
+  end
+  for _ = 1, count or 1 do
+    local from, pitch = self.tick, self.pitch
+    local edge = edge_from(edges, dir, from)
+    note_motion(self, dir, 1)
+    local moved = self.tick
+    if edge and ((moved - from) * dir <= 0 or (edge - moved) * dir < 0) then
+      self.pitch = pitch
+      self:set_tick(edge)
+    end
+  end
+end
+
+note_motion = function(self: PianoRoll, dir: integer, count?: integer)
   local function search(notes: {clips.Note}): integer, integer, integer
     local at, steps = self.tick, 0
     local function start(i: integer): integer
@@ -2133,7 +2203,23 @@ function view:to_note_end(count?: integer)
     local finish = song_tick(self, n.start + n.length)
     lasts[i] = math.max(song_tick(self, n.start), motion.grid(-1, 1, finish, self:time_grid()))
   end
+  local of_note: {integer: boolean} = {}
+  for _, last in ipairs(lasts) do
+    of_note[last] = true
+  end
+  local edge_last: {integer: integer} = {}
+  for _, e in ipairs(edges_of(self)) do
+    local last = motion.grid(-1, 1, e, self:time_grid())
+    edge_last[last] = e
+    lasts[#lasts + 1] = last
+  end
   local to = motion.object(lasts, 1, count, self.tick)
+  local edge = to and not of_note[to] and edge_last[to]
+  if edge then
+    self:set_tick(to)
+    paw.keymap.reach = {at = self:beat(), to = timegrid.beat(edge - self:origin())}
+    return
+  end
   local staying = not to
   if staying then
     to = self.tick

@@ -84,7 +84,7 @@ Under the notes, the piano roll shows lanes on the same time as the notes. A lan
 | Pitch bend | `bend` | the moves of the pitch wheel, up and down from the middle |
 | Channel pressure | `pres` | the moves of the pressure |
 | Program | `prog` | each program change, with its number |
-| Takes | `takes` | the take that plays in each place of the part |
+| Takes | `take` | a row for each take of the clip: `━` where the take plays, `─` where it doesn't, `┈` for a derived take, and at the right `source` or `derived` with its seed |
 
 A new window shows the velocity lane and a lane for each controller, the pitch wheel, the pressure and the program changes that the clip has. A window of 30 rows or more shows up to four lanes, a smaller window one lane, and a window under 16 rows none. A lane is 5 rows high in a window of 30 rows or more, and 3 rows in a smaller one. The lane with the keys always shows. The name of the lane is in the key column, with `▸` on the lane that has the keys, and the value at the cursor is at the right of the first row of the lane, for example `v80` or `cc1 64`.
 
@@ -165,8 +165,7 @@ To open several clips, select them in the arrange view (`v` over them, or the po
 | `ga` | Makes the clip of the note of a different part under the cursor the active clip, in place of the old one. |
 | `gE` | Edits the clip of that note too, or stops the edit of it. |
 | `gn` `gN` | Makes the next or the previous edited clip active. |
-| `]t` `[t` | Makes the next or the previous part shown the edited part (its clip at the cursor). The notes of the old clip then show behind. |
-| `Tab` `Shift-Tab` | Go round the parts shown. With no part shown, `Tab` goes to the next view. |
+| `Tab` `Shift-Tab` | Make the next or the previous part shown the edited part (its clip at the cursor), and go round. The notes of the old clip then show behind. With no part shown, `Tab` goes to the next view. With `paw.opt.keys = "classic"`, `]t` `[t` do the same. |
 | `:roll.only` | Edits one clip again. |
 
 A click on a note behind makes its clip the active clip. In `:roll.parts`, `Enter` on a clip adds it or removes it, and `Ctrl-a` makes it active.
@@ -176,6 +175,24 @@ The motions, operators, visual mode, copy and paste act on the notes of all edit
 - A moved note stays in its own clip and stops at the edges of the clip.
 - Notes copied from several clips return into them when you paste while they are edited, and otherwise they go into the clip at the cursor.
 - Each command is one undo step, for all the clips that it changes.
+
+## Takes and comps
+
+<!-- tags: roll-takes roll-comp ghost-take -->
+
+The piano roll edits the takes of a clip (see [Takes](takes.md)). The title names the take that plays, for example `take 1 of 2`, or the take of each piece of a comp, for example `comp 2│1│2`, and the right of the title gives the take under the cursor.
+
+| Keys | Effect |
+| --- | --- |
+| `]t` `[t` | Play the next or the previous take of the clip, round. In a comp, they change the take of the piece under the cursor, and pieces side by side that then play the same take join. Each is one undo step. |
+| `\t` | Shows a take behind the notes as ghosts, `┄`, and the title adds `┄ take 1`. A count chooses the take, for example `1\t`, and with no count a list of the takes opens. The same take again hides the ghosts. |
+| `\c` | Plays the take of the ghosts over the selection, in visual mode, or over the bar at the cursor, in normal mode. paw cuts the clip at the ends and the message line says what plays, for example `comp: 2.1.00 to 3.1.00 from take 1`. One undo step. |
+| `\s` | On a derived take, opens the clip that its recipe reads. |
+| `:lane.render` | Makes a source take from the derived take that plays: a copy that you can edit. |
+
+When the clip is a piece of a comp, the piano roll edits every piece of that comp, and a row `comp` over the notes shows the take of each piece. `w`, `b` and `e` stop at the edges of the pieces, as at notes. A note that goes across an edge plays whole from the take where it starts, with its own bends and other moves of the note, as the [comp rules](takes.md#comp) say.
+
+A derived take is a take that a program made from another lane, with a recipe and a seed. Its notes show as `░`, and the title says `take s1 (derived) · read-only`. paw refuses an edit of it with a message, and `K` tells what made it, its seed, and whether its source changed since.
 
 ## Insert mode: draw notes
 

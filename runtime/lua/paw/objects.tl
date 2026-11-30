@@ -14,6 +14,7 @@ local music = require("paw.music")
 local util = require("paw.util")
 local options = require("paw.options")
 local events = require("paw.events")
+local kernel_events = require("paw.events.kernel")
 
 --- A value that this module passes on and never reads.
 local record Value
@@ -415,6 +416,9 @@ local record M
     --- On a handle from `Clip:shifted`, the semitones that the pitches it
     --- reads and takes are above the clip's stored pitches.
     shift: integer
+    --- On a handle from `Clip:locked`, why it refuses each change of the
+    --- notes and moves.
+    refusal: string
     get: function(self: Clip): types.Clip
     exists: function(self: Clip): boolean
     remove: function(self: Clip)
@@ -423,6 +427,7 @@ local record M
     note: function(self: Clip, place: integer): types.Note
     note_at: function(self: Clip, pitch: Pitch, beat: number): types.Note, integer
     shifted: function(self: Clip, semitones: integer): Clip
+    locked: function(self: Clip, reason: string): Clip
     set_note: function(self: Clip, index: integer, fields: NoteChangeInput): integer
     remove_note: function(self: Clip, index: integer)
     edit_notes: function(self: Clip, edit: NotesEditInput)
@@ -625,6 +630,7 @@ local record M
   part: function(which: number | string): Part
   device: function(id: integer): Device
   clip: function(id: integer): Clip
+  read_clip: function(id: integer): types.Clip
   lane: function(id: integer): Lane
   master: Part
   project: Project
@@ -1296,9 +1302,44 @@ local function shift_of(clip: Clip): integer
   return rawget(clip as {string: integer}, "shift") or 0
 end
 
---- Everything about the clip as plain data (`paw.api.clip_get`).
+--- The clips that `M.read_clip` read, and the count of edits of the
+--- project then. A change of the project makes the count go up, so the
+--- reads are true while it stays the same.
+local record ClipReads
+  edits: integer
+  clips: {integer: types.Clip}
+end
+local clip_reads: ClipReads = {clips = {}}
+local edits_now = api.project_get as function(key: string): integer
+
+events.on(kernel_events.project_loaded, function() clip_reads = {clips = {}} end)
+
+--- Clip `id` as plain data (`paw.api.clip_get`). A MIDI clip is read once
+--- while the project does not change: a clip with takes keeps the notes of
+--- each take, and a read converts all of them. An audio clip, and a MIDI
+--- clip with a source file, is read each time: the kernel changes their
+--- state (`stretching`, `offline`) with no edit.
+--- Callers must not change the table that it returns: it is shared.
+function M.read_clip(id: integer): types.Clip
+  local edits = edits_now("edits")
+  if clip_reads.edits ~= edits then
+    clip_reads = {edits = edits, clips = {}}
+  end
+  local c = clip_reads.clips[id]
+  if not c then
+    c = api.clip_get(id)
+    if c.kind == "midi" and not c.source then
+      clip_reads.clips[id] = c
+    end
+  end
+  return c
+end
+
+--- Everything about the clip as plain data (`paw.api.clip_get`). paw reads
+--- it once while the project doesn't change, and the table is shared, so
+--- don't change it.
 function Clip:get(): types.Clip
-  return api.clip_get(self.id)
+  return M.read_clip(self.id)
 end
 
 --- True if the clip is still in the project.
@@ -1400,7 +1441,24 @@ function Clip:shifted(semitones: integer): Clip
   if semitones == 0 then
     return self
   end
-  return setmetatable({id = self.id, shift = semitones} as Clip, getmetatable(self))
+  local refusal = rawget(self as {string: string}, "refusal")
+  return setmetatable({id = self.id, shift = semitones, refusal = refusal} as Clip, getmetatable(self))
+end
+
+--- A handle on the same clip, at the same pitches, that reads the notes
+--- and moves as this one does and refuses each change of them with
+--- `reason`. The piano roll holds a clip that plays a derived take through
+--- one: such a take is kept, not edited.
+function Clip:locked(reason: string): Clip
+  return setmetatable({id = self.id, shift = shift_of(self), refusal = reason} as Clip, getmetatable(self))
+end
+
+--- Stop a change through a handle from `Clip:locked`, with its reason.
+local function writable(clip: Clip)
+  local refusal = rawget(clip as {string: string}, "refusal")
+  if refusal then
+    error(refusal, 0)
+  end
 end
 
 -- A change of a note with its `pitch` as a stored MIDI number. A number
@@ -1431,11 +1489,13 @@ end
 --- the new place of the note, because notes stay in the order of their
 --- start. `attr = false` removes its attribute.
 function Clip:set_note(index: integer, fields: NoteChangeInput): integer
+  writable(self)
   return api.clip_note_set(self.id, index, note_change(fields, shift_of(self)))
 end
 
 --- Remove the note at a place among the clip's notes (from 1).
 function Clip:remove_note(index: integer)
+  writable(self)
   api.clip_note_remove(self.id, index)
 end
 
@@ -1443,6 +1503,7 @@ end
 --- note's place before the call:
 ---   clip:edit_notes({ set = { { index = 3, start = 1 } }, remove = { 5, 6 }, add = { note } })
 function Clip:edit_notes(edit: NotesEditInput)
+  writable(self)
   local set: {types.NoteChange} = {}
   local shift = shift_of(self)
   for i, change in ipairs(edit.set or {}) do
@@ -1463,6 +1524,7 @@ end
 
 --- Replace every note of the clip with `notes` (as `add_note` takes each).
 function Clip:set_notes(notes: {NoteInput})
+  writable(self)
   api.clip_set_notes(self.id, stored_notes(self, notes))
 end
 
@@ -1491,6 +1553,7 @@ end
 ---   clip:set_controls({ { start = 0, type = "cc", number = 64, value = 1 },
 ---                       { start = 1, type = "bend", key = "E4", value = 0.02 } })
 function Clip:set_controls(controls: {ControlInput})
+  writable(self)
   local out: {types.Control} = {}
   for i, c in ipairs(controls) do
     out[i] = c.key
@@ -1502,6 +1565,7 @@ end
 
 --- Add several notes as one edit (as `add_note` takes each).
 function Clip:add_notes(notes: {NoteInput})
+  writable(self)
   api.clip_add_notes(self.id, stored_notes(self, notes))
 end
 
@@ -1509,6 +1573,7 @@ end
 ---   clip:add_note({ pitch = "G4", start = 2, attr = paw.attr.m2("11.A") })   -- pizzicato
 --- Returns the note's place among the clip's notes.
 function Clip:add_note(note: NoteInput): integer
+  writable(self)
   return api.clip_note_add(self.id, stored_notes(self, {note})[1])
 end
 

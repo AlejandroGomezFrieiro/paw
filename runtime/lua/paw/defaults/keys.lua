@@ -1195,10 +1195,11 @@ pmap("[", function(ctx)
 end, "Softer", { role = "second-" })
 pmap("gh", function() roll:audition() end, "Hear the pitch under the cursor")
 -- The clips the roll edits (`paw.roll_clips`). The parts it shows are
--- REAPER's editable and visible: `]t` `[t` make the next or previous one
--- active (its notes the ones edited, the old ones behind), and `Tab`
--- `Shift-Tab` go round them; with no other part shown, `Tab` is the next
--- view as everywhere.
+-- REAPER's editable and visible: `Tab` `Shift-Tab` make the next or
+-- previous one active (its notes the ones edited, the old ones behind),
+-- round; with no other part shown, `Tab` is the next view as everywhere.
+-- `]t` `[t` are the takes (paw/views/pianoroll_takes.tl); the classic keys
+-- keep them on the parts.
 --- Another part becomes the one edited: a move by rows, so the cursor
 --- keeps its time, or goes back to the time it asked for (rule 3). False
 --- when the roll shows no other part.
@@ -1207,8 +1208,14 @@ local function step_part(n, wrap)
   roll:to_pitch(roll.pitch)
   return true
 end
-pmap("]t", function(ctx) step_part(ctx.count or 1) end, "The next part shown becomes the one edited")
-pmap("[t", function(ctx) step_part(-(ctx.count or 1)) end, "The part shown before becomes the one edited")
+keymap.classic("]t", function(ctx) step_part(ctx.count or 1) end, {
+  view = "pianoroll",
+  desc = "The next part shown becomes the one edited",
+})
+keymap.classic("[t", function(ctx) step_part(-(ctx.count or 1)) end, {
+  view = "pianoroll",
+  desc = "The part shown before becomes the one edited",
+})
 pmap("<Tab>", function(ctx)
   if not step_part(ctx.count or 1, true) then paw.cmd("view.next") end
 end, "The next part shown becomes the one edited, round; else the next view")

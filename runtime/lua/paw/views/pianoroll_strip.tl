@@ -381,21 +381,6 @@ local function draw_program(ctx: Context): string
   return now and "p" .. now or nil
 end
 
---- The takes lane: over the clip, the take that plays and how many takes it has.
-local function draw_takes(ctx: Context): string
-  local takes = paw.takes.of(ctx.clip.id)
-  local x0 = math.max(0, ctx.axis:x_of(0))
-  local room = math.max(1, ctx.width - x0)
-  if not takes then
-    ctx.buf:text(x0, 0, util.fit("one take", room), "Faint")
-    return nil
-  end
-  local take = takes.list[takes.active]
-  local text = string.format("take %d of %d · %s", takes.active, #takes.list, take and take.name or "")
-  ctx.buf:text(x0, 0, util.fit(text, room), ctx.hue.fg)
-  return string.format("%d/%d", takes.active, #takes.list)
-end
-
 --- The lanes of the controllers of `kind` that a clip has moves of.
 local function used_controls(clip: objects.Clip, kind: string): {Lane}
   local seen: {integer: boolean} = {}
@@ -473,14 +458,6 @@ lanes.define(
     short = function(): string return "prog" end,
     used = function(clip: objects.Clip): {Lane} return used_controls(clip, "program") end,
     draw = draw_program,
-  }
-)
-lanes.define(
-  {
-    name = "takes",
-    label = function(): string return "Takes" end,
-    short = function(): string return "takes" end,
-    draw = draw_takes,
   }
 )
 

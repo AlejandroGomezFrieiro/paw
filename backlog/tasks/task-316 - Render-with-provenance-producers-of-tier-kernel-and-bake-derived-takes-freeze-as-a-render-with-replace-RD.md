@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-29T14:08:00Z'
+updated_date: '2026-11-30T01:26:00Z'
 labels:
   - agent:builder
   - architecture
@@ -47,4 +47,6 @@ This ticket has a title and a description only. The product owner adds the accep
 
 <!-- SECTION:NOTES:BEGIN -->
 Lane heads: head on paw.producers.define; the pieces bake (states fresh/stale/progress/absent) and source; the head script (design: backlog/docs/designs/lane-heads.md)
+
+2026-11-30 from TASK-426 (ADR 0074): the roll locks a derived take only in its own clip handles; RD adds the lock in the kernel, so no edit path outside the roll can change a derived take.
 <!-- SECTION:NOTES:END -->
