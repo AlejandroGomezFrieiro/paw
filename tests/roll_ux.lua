@@ -681,6 +681,54 @@ test(
   end
 )
 
+test("roll lanes: h and l in the velocity lane go note by note, far away and past a long note too", function()
+  T.start()
+  paw.opt.note_grid, paw.opt.note_zoom = "1/16", 4
+  local part = paw.add_part({ name = "Keys" })
+  part:add_clip({
+    name = "far",
+    start = 0,
+    length = 100,
+    notes = notes({
+      { 60, 0, 1, 90 },
+      { 64, 0, 1, 90 },
+      { 67, 1, 1, 90 },
+      { 72, 50, 1, 90 },
+      { 48, 52, 40, 90 },
+      { 70, 54, 1, 90 },
+      { 60, 95, 1, 90 },
+    }),
+  })
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(0)
+  open()
+  roll:set(60, 0)
+  T.keys("<C-w>j")
+  local function here() return roll.pitch .. "@" .. roll:beat() end
+  local steps = {
+    { "l", "64@0", "the next note of the chord" },
+    { "l", "67@1", "the next note" },
+    { "l", "72@50", "a note 49 beats on" },
+    { "l", "48@52", "the long note" },
+    { "l", "70@54", "the note after the long note in order" },
+    { "l", "60@95", "a note 41 beats on" },
+    { "h", "70@54", "back" },
+    { "2h", "72@50", "two notes back" },
+    { "3h", "60@0", "three notes back, across the gap" },
+    { "h", "60@0", "no note before the first" },
+    { function() roll:set(48, 90) end, "48@90", "the cursor deep in the long note" },
+    { "l", "70@54", "the note after the long note in order" },
+  }
+  for _, step in ipairs(steps) do
+    if type(step[1]) == "function" then
+      step[1]()
+    else
+      T.keys(step[1])
+    end
+    eq(here(), step[2], step[3])
+  end
+end)
+
 test("roll lanes: a split shows the lanes of its window, and each keeps its own focus", function()
   song()
   open()

@@ -3,10 +3,10 @@ id: TASK-316
 title: >-
   Render with provenance: producers of tier kernel and bake, derived takes,
   freeze as a render with replace (RD)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T09:37:00Z'
+updated_date: '2026-11-30T09:40:00Z'
 labels:
   - agent:builder
   - architecture

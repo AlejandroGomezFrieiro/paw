@@ -222,6 +222,7 @@ impl Kernel {
             audio_watch: RefCell::default(),
             looked_on_a_tick: Cell::new(false),
             scenes: Default::default(),
+            control_reads: RefCell::default(),
             env: Env {
                 config_dir: opts.config_dir,
                 runtime_dir: opts.runtime_dir,

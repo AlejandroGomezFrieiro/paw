@@ -4,10 +4,10 @@ title: 'paw-model 3: split model.rs and make the crate paw-model; it builds for 
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:03:00Z'
-updated_date: '2026-11-29T14:08:00Z'
+updated_date: '2026-11-30T09:46:00Z'
 labels:
   - agent:builder
-milestone: m-10
+milestone: m-18
 dependencies:
   - TASK-312.3
 parent_task_id: TASK-95
@@ -58,4 +58,6 @@ Size: M to L. Split it again at the start when the move is more than one day.
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): PM3: split model.rs after A2 and MX, which move many model fields (architecture-plan.md V2.14). Unblocked by: A2 and MX.
 
 Remaining blockers of paw-model after P95: paw_engine::MAX_PAIRS in document/devices.rs; sync::ModelEvent; the engine types in attr_map and edits: ClipSet, MidiEv, Switch, AudioData, db_to_gain, midi_out::on_channel.
+
+2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
 <!-- SECTION:NOTES:END -->

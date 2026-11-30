@@ -376,3 +376,98 @@ test("roll note: with a clip of controllers only beside it, a clip keeps its ben
   T.keys("<Esc>")
   paw.roll_clips.only()
 end)
+
+--- Each move of `list` as "type key@start=value".
+local function moves_text(list)
+  local out = {}
+  for i, c in ipairs(list) do
+    out[i] = string.format("%s %s@%g=%g", c.type, tostring(c.key or c.number), c.start, c.value)
+  end
+  return table.concat(out, ", ")
+end
+
+--- The owner of each move of `list` in `owners`, 0 for none.
+local function owners_text(list, owners)
+  local out = {}
+  for i, c in ipairs(list) do
+    out[i] = owners[c] or 0
+  end
+  return table.concat(out, " ")
+end
+
+local function is_own_bend(c) return c.type == "bend" and c.key ~= nil end
+
+--- The moves that the roll keeps of `clip` are the moves and owners that a
+--- full read gives, and so is the subset of the bends of single notes.
+local function kept_matches(moves, clip, what)
+  local fresh = clip:controls()
+  eq(moves_text(moves.list), moves_text(fresh), what .. ": the moves")
+  eq(owners_text(moves.list, moves.owners), table.concat(api.clip_control_owners(clip.id), " "), what .. ": the owners")
+  local bends, want = {}, {}
+  for _, p in ipairs(require("paw.clip_moves").subset(moves, "own bends", is_own_bend)) do
+    bends[#bends + 1] = p.place .. ":" .. moves_text({ p.c })
+  end
+  for place, c in ipairs(fresh) do
+    if is_own_bend(c) then want[#want + 1] = place .. ":" .. moves_text({ c }) end
+  end
+  eq(table.concat(bends, ", "), table.concat(want, ", "), what .. ": the subset of own bends")
+end
+
+test(
+  "roll note: the moves that the roll keeps change in place with each kind of edit, undo, redo and take step",
+  function()
+    local clip = melody()
+    local clip_moves = require("paw.clip_moves")
+    clip:set_controls({
+      { start = 0, type = "cc", number = 1, value = 0.25 },
+      { start = 1, type = "bend", key = 64, value = 0 },
+      { start = 1.5, type = "bend", key = 64, value = 100 / 4800 },
+      { start = 2.5, type = "pressure", key = 67, value = 0.5 },
+      { start = 3, type = "cc", number = 1, value = 0.5 },
+      { start = 3.5, type = "bend", key = 67, value = 0.125 },
+    })
+    api.undo_checkpoint()
+    local moves = clip_moves.of(clip)
+    local list = moves.list
+    kept_matches(moves, clip, "the first read")
+    local steps = {
+      { "L+", "a move of the E4 an eighth later and a semitone up" },
+      { "u", "an undo" },
+      { "<C-r>", "a redo" },
+      { function() clip:set_note(2, { start = 1.05 }) end, "a move by the API" },
+      {
+        function() api.clip_note_add(clip.id, { pitch = 65, start = 1.25, length = 0.5, velocity = 90 }) end,
+        "a note by the API that takes a move that does not change",
+      },
+      { "=in", "a quantize" },
+      { "din", "a delete" },
+      { "P", "a paste" },
+      {
+        function()
+          paw.takes.new(clip.id)
+          clip:set_controls({ { start = 0.5, type = "cc", number = 1, value = 1 } })
+          api.undo_checkpoint()
+        end,
+        "a new take with other moves",
+      },
+      { "[t", "a take step" },
+      { "]t", "a take step back" },
+      { "gXw+", "an edit of a move in the pitch lane of the note" },
+    }
+    for _, step in ipairs(steps) do
+      local keys, what = step[1], step[2]
+      if type(keys) == "function" then
+        keys()
+      else
+        for _, n in ipairs(clip:notes()) do
+          if n.lyric == "ku" then roll:set(n.pitch, n.start) end
+        end
+        T.keys(keys)
+      end
+      T.screen(80, 24)
+      local now = clip_moves.of(clip)
+      eq(now.list == list, true, what .. ": the same list, changed in place")
+      kept_matches(now, clip, what)
+    end
+  end
+)

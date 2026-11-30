@@ -1361,7 +1361,7 @@ end
 
 --- The part the clip is on.
 function Clip:part(): Part
-  return wrap(part_mt, api.clip_get(self.id).part)
+  return wrap(part_mt, M.read_clip(self.id).part)
 end
 
 --- The notes of a MIDI clip: a list of { pitch, start, length, velocity }.

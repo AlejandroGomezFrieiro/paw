@@ -619,6 +619,23 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn clip_control_owners(lua, sh, id => Id) {
             to_lua(lua, &sh.session.borrow().doc.clip_control_owners(id).lua()?)
         }
+        // What changed in the moves of a MIDI clip and their owners since the
+        // read that gave `token`: in the list of that read, the `removed`
+        // moves from the place `from` are now the moves `added`, which the
+        // notes `owners` own (0 for none). Each other move whose owner
+        // changed has its place in `places` and its new owner in `ids`. With
+        // no token, or a token that is not the last read of the clip, `full`
+        // is true and `added` is every move. A view keeps the moves of a long
+        // clip with this and changes its list in place.
+        // @param token? integer
+        // @return types.ControlChanges
+        fn clip_control_changes(lua, sh, (id, token) => (Id, Option<u64>)) {
+            let session = sh.session.borrow();
+            let controls = session.doc.clip_controls(id).lua()?;
+            let owners = session.doc.clip_control_owners(id).lua()?;
+            let mut reads = sh.control_reads.borrow_mut();
+            to_lua(lua, &reads.read(id, token, controls, &owners))
+        }
         // The note that owns each move of a list of notes and moves that no
         // clip holds (a take that does not play), by the rule of
         // `clip_control_owners`: the place of the note in `notes`, from 1, for
