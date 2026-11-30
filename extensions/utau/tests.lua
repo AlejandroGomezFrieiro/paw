@@ -508,6 +508,32 @@ end)
 
 local UNDER = { 4, 5, 6, 7, 7.9 }
 
+test("utau: in the vocal editor h and l go to the lines of the song's grid, and w to the exact note", function()
+  T.start()
+  load()
+  local TPQ = paw.timegrid.TPQ
+  paw.opt.note_grid = 0.25
+  local _, clip = vocal("Lead", { 60, 62 }, 5.312)
+  local editor = require("utau.editor").editor
+  editor:edit(clip.id)
+  paw.ui.focus("utau")
+  local start = paw.timegrid.tick(5.312)
+  eq(editor.tick, start, "the cursor starts at the start of the clip, off the grid")
+  T.keys("l")
+  eq(editor.tick, 5.5 * TPQ, "l goes to the next line of the song")
+  T.keys("w")
+  eq(editor.tick, start + TPQ, "w goes to the start of the next note, off the grid")
+  T.settle()
+  T.expect_screen("offgrid-cursor-80", 80, 24, { rows = { 2, 12 } })
+  eq(T.screen(120, 30):find("grid 1/16 · +.06", 1, true) ~= nil, true, "the status line gives the offset")
+  T.keys("h")
+  eq(editor.tick, 6.25 * TPQ, "h goes to the line before")
+  T.keys("0")
+  eq(editor.tick, start, "0 goes to the start of the clip")
+  T.keys("3l")
+  eq(editor.tick, 6 * TPQ, "3l: three lines on")
+end)
+
 test("utau: = puts the curve back over what it covers", function()
   local part, clip = sung()
   local editor = require("utau.editor").editor

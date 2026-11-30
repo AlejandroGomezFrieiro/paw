@@ -38,6 +38,22 @@ local C4, D4, E4, G4 = 35, 36, 37, 39
 
 -- Text objects -----------------------------------------------------------------------------------
 
+test("grammar: h and l go to the lines of the chosen value from the bars of the song", function()
+  local view, clip = song()
+  clip.start = 0.5
+  view:set(C4, 0)
+  keys("l")
+  eq(view.beat, 0.5, "from the start of a clip at half a beat, l goes to the next beat of the song")
+  keys("l")
+  eq(view.beat, 1.5, "and on by a quarter")
+  view:set(nil, 1.75)
+  keys("h")
+  eq(view.beat, 1.5, "from between two lines, h goes to the line before")
+  view.value = 0.5
+  keys("3l")
+  eq(view.beat, 3, "3l: three eighths on")
+end)
+
 test("grammar: ic is the chord, in a note of it, an the note and what its ties join", function()
   local view = song("CEgde")
   eq(written(view), "q <C4 E4 G4> q D4 q E4 qr | R", "a chord, then D and E")

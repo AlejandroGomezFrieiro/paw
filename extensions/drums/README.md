@@ -111,11 +111,18 @@ tall as its velocity (`▁` to `█`), in the color of the part. Beats have
 shades in turn, and bars have marks. The title gives the piece, the place
 and the step under the cursor, and the velocity of the hit there.
 
+The steps are on the grid of the song. They start again at each bar of the
+song, also in a clip that starts between two steps, and then the first
+column of the clip is a short step. The cursor is always on a step. A hit
+that starts after the start of its step shows in that step with a dot after
+it (`▇·`), and the keys of that step reach it. `swing` and the meter of the
+song move the steps, as they move the lines of the piano roll.
+
 | Keys | Effect |
 | --- | --- |
-| `h` `l`, `j` `k` | a step, a row. Counts work |
-| `w` `b` | the next and the previous hit on the row |
-| `W` `B`, `0` `$` `^` | bars. The start and the end of the clip, the first hit of the row |
+| `h` `l`, `j` `k` | the next or the step before, a row. Counts work |
+| `w` `b` | the step of the next and the previous hit on the row |
+| `W` `B`, `0` `$` `^` | the bars of the song. The start and the end of the clip, the first hit of the row |
 | `gg` `G`, `5G` | the first and the last row, row 5 |
 | `/snare` | goes to a piece by name |
 | `Enter` | adds a hit, or removes it. You hear a new hit |
@@ -124,8 +131,8 @@ and the step under the cursor, and the velocity of the hit there.
 | `\3` | triplets, or straight again (as in the score) |
 | `&`, `3&` | repeats the bar of the cursor to the end of the clip, or three times |
 | `dd`, `x` | clears the row. Removes the hit |
-| `d` `y` `>` `<` | operators: delete, yank, move a step later or earlier |
-| `gs` | swing: moves every second step later by `drums_swing` of a step (`50gs` half a step). Hits that have swing do not move again |
+| `d` `y` `>` `<` | operators: delete, yank, move a step later or earlier. A hit keeps how far it is after the start of its step |
+| `gs` | swing: moves every second step of the song later by `drums_swing` of a step (`50gs` half a step). Hits that have swing do not move again |
 | `p` `P` | pastes after the cursor or at the cursor. A block goes on the rows under the cursor |
 | `gh` | plays the piece |
 | `gp` | moves the playhead to the cursor |
