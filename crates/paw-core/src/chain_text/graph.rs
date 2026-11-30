@@ -10,8 +10,8 @@
 
 use anyhow::{Context as _, Result};
 use chain_syntax::{
-    Arrow, Body, Context, Dimension, Document, End, Field, GraphNode, Header, Item, Lane, Number, Outside, OutsideEnd,
-    Role as TextRole, Schema, Severity, Value, VERSION, VERSION_1, Wire as TextWire,
+    Arrow, Body, Content, Context, Dimension, Document, End, Field, GraphNode, Header, Item, Lane, Node as TextNode, Number, Outside,
+    OutsideEnd, Reference, Role as TextRole, Schema, Severity, Value, VERSION, VERSION_1, Wire as TextWire,
 };
 use serde::Serialize;
 
@@ -25,7 +25,7 @@ use crate::model::graph::{
 use crate::model::ids::{NodeId, PartId};
 use crate::model::owner::OwnerRef;
 use crate::model::{AutoMode, Id, MidiOutput, OutForm, Part, Project, Send};
-use crate::session::{HeadFields, LineError, Lined, Routing, Session};
+use crate::session::{DeviceFields, HeadFields, LineError, Lined, Routing, Session};
 
 /// What `paw.api.part_graph_apply` did.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
@@ -151,11 +151,26 @@ impl Printer<'_> {
         if role != Role::Vca && part.automation() != AutoMode::default() {
             fields.push(field("automation", Value::Text(mode_word(part.automation()))));
         }
-        let inserts = match role {
+        let mut inserts = match role {
             Role::Vca => Body::default(),
             _ => print::document(&part.name, part.chain().map(|chain| &chain.root), part.devices(), self.schema, self.kinds).root,
         };
+        each_node(&mut inserts, &mut |node| self.device_fields(node));
         GraphNode { role: text_role(role), kind: None, id: Some(local(node.id)), name: None, fields, inserts, trivia: Default::default() }
+    }
+
+    /// Add to the line of a device the fields that the file of the part
+    /// keeps besides its parameters: `bypass`, `offline`, `key` and
+    /// `key_pre`.
+    fn device_fields(&self, node: &mut TextNode) {
+        let id = node.id.as_deref().and_then(|id| id.parse::<u64>().ok());
+        let Some(device) = id.and_then(|id| self.part.devices().iter().find(|device| device.id == id)) else { return };
+        node.fields.extend(device.bypass.then(|| field("bypass", switch(true))));
+        node.fields.extend(device.offline.then(|| field("offline", switch(true))));
+        if let Some(source) = device.sidechain {
+            node.fields.push(field("key", Value::Reference(Reference::Outside(self.paths.path(NodeId::new(source))))));
+        }
+        node.fields.extend(device.sidechain_pre.then(|| field("key_pre", switch(true))));
     }
 
     /// The lanes that play into the head: each lane whose stream the head
@@ -505,6 +520,59 @@ impl Reader<'_> {
     }
 }
 
+/// Call `f` on each node of `body`, and on the nodes inside each split.
+fn each_node(body: &mut Body, f: &mut dyn FnMut(&mut TextNode)) {
+    let nodes: Vec<&mut TextNode> = match &mut body.content {
+        Content::Nodes(nodes) => nodes.iter_mut().collect(),
+        Content::Branches(branches) => branches.iter_mut().flat_map(|branch| branch.nodes.iter_mut()).collect(),
+    };
+    for node in nodes {
+        f(node);
+        each_node(&mut node.body, f);
+    }
+}
+
+/// The fields of the devices of a part graph that are not parameters, as
+/// `DEVICE_FIELDS` names them.
+const DEVICE_FIELDS: [&str; 4] = ["bypass", "offline", "key", "key_pre"];
+
+/// Take the fields of `DEVICE_FIELDS` out of each device line of
+/// `inserts`, and give them with the device and the line.
+fn take_device_fields(inserts: &mut Body, paths: &PartPaths, project: &Project) -> (Vec<DeviceFields>, Vec<LineError>) {
+    let (mut asked, mut errors) = (Vec::new(), Vec::new());
+    each_node(inserts, &mut |node| {
+        let line = node.trivia.span.line;
+        let (taken, kept): (Vec<Field>, Vec<Field>) = std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()));
+        node.fields = kept;
+        let Some(device) = node.id.as_deref().and_then(|id| id.parse::<u64>().ok()) else {
+            if let Some(field) = taken.first() {
+                errors.push(LineError { line, message: format!("a new device takes `{}` after it is added: give it the field when it has its id", field.key) });
+            }
+            return;
+        };
+        if project.device(device).is_none() {
+            return;
+        }
+        let mut fields = DeviceFields { device, line, bypass: false, offline: false, key: None, key_pre: false };
+        for field in taken {
+            let on = matches!(&field.value, Value::Text(word) if word == "on");
+            match (field.key.as_str(), &field.value) {
+                ("bypass", _) => fields.bypass = on,
+                ("offline", _) => fields.offline = on,
+                ("key_pre", _) => fields.key_pre = on,
+                ("key", Value::Reference(Reference::Outside(path))) => match paths.node(path) {
+                    Ok((node, None)) if project.part(node.get()).is_some_and(|t| t.graph.head == Some(node)) => fields.key = Some(node.get()),
+                    Ok(_) => errors.push(LineError { line, message: format!("@\"{path}\" is not the head of a part: a device listens to a part") }),
+                    Err(error) => errors.push(LineError { line, message: error.to_string() }),
+                },
+                _ => errors.push(LineError { line, message: "the text of a part graph keeps a key from another part only, as `key=@\"Kick\"`".into() }),
+            }
+        }
+        asked.push(fields);
+    });
+    (asked, errors)
+}
+
 fn send_fields(fields: &[Field]) -> (f64, bool) {
     let mut out = (0.0, false);
     for field in fields {
@@ -582,7 +650,7 @@ impl Session {
             let printer = self.graph_printer(id, &schema)?;
             (printer.context(), printer.part.name.clone())
         };
-        let parsed = chain_syntax::lint_text(text, &schema, Some(&context));
+        let parsed = chain_syntax::lint_text(text, &crate::chain_schema::with_device_fields(schema.clone()), Some(&context));
         let mut report =
             GraphApplied { applied: false, refused: true, changes: Vec::new(), diagnostics: diagnostics(text, &parsed.diagnostics), message: String::new() };
         let refuse = |report: &mut GraphApplied| {
@@ -598,8 +666,13 @@ impl Session {
         let paths = PartPaths::of_place(project, id);
         let lanes = self.graph_printer(id, &schema)?.wired_lanes().into_iter().map(|lane| (lane, false)).collect();
         let mut reader = Reader { project, part, paths: &paths, errors: Vec::new(), lanes, fed: Vec::new(), midi_fed: false };
-        let asked = reader.read(&parsed.document);
+        let mut asked = reader.read(&parsed.document);
         let mut errors = reader.errors;
+        let (device_fields, field_errors) = match asked.inserts.as_mut() {
+            Some(root) => take_device_fields(root, &paths, project),
+            None => (Vec::new(), Vec::new()),
+        };
+        errors.extend(field_errors);
         let owner = OwnerRef::Part(PartId::new(id));
         let inserts = asked.inserts.map(|root| Document {
             header: Header { version: VERSION_1, name: Some(name.clone()), ..Header::default() },
@@ -625,6 +698,12 @@ impl Session {
             }
         }
         let inserts_change = !changes.is_empty();
+        if errors.is_empty() {
+            match self.doc.device_fields_plan(id, &device_fields) {
+                Ok(words) => changes.extend(words),
+                Err(error) => errors.push(error),
+            }
+        }
         if errors.is_empty() {
             match self.doc.routing_plan(id, &asked.routing) {
                 Ok(routes) => changes.extend(routes),
@@ -661,6 +740,16 @@ impl Session {
             })?;
             report.refused = true;
             report.diagnostics.push(line_diagnostic(asked.routing.head.line, format!("{error:#}")));
+            refuse(&mut report);
+            return Ok(report);
+        }
+        if let Err(error) = self.doc.device_fields_apply(id, &device_fields) {
+            self.doc.edit(|p| {
+                *p = before;
+                Ok(())
+            })?;
+            report.refused = true;
+            report.diagnostics.push(line_diagnostic(error.line, error.message));
             refuse(&mut report);
             return Ok(report);
         }

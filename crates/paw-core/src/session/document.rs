@@ -58,7 +58,7 @@ pub(super) mod values;
 pub(super) use automation::{check_lane_state, clean_points};
 pub(crate) use automation::{LanePatch, LaneView};
 pub(crate) use clip_lanes::ClipLanePatch;
-pub(crate) use devices::DevicePatch;
+pub(crate) use devices::{DeviceFields, DevicePatch};
 pub(super) use clips::{check_clip_part, check_pitch, check_ratio, check_tempo, check_warp};
 pub(crate) use clips::{ClipChange, ClipKind, ClipOpts, ClipPatch, CustomSet};
 pub(crate) use graph::{NodePatch, NodeView, WireEnd};

@@ -37,7 +37,7 @@ mod document;
 pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, Routing, WireEnd};
 #[cfg(test)]
 pub(crate) use document::{PartChange, PartOpts};
-pub(crate) use document::{Change, ClipKind, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes};
+pub(crate) use document::{Change, ClipKind, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes};
 use document::{finite, new_history, sorted};
 mod editing;
 mod modifier_jobs;

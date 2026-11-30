@@ -1651,33 +1651,56 @@ impl Project {
         self.device_mut(id).ok_or_else(|| anyhow::anyhow!("no device {id}"))
     }
 
-    /// Whether routing `from` into `to` would make audio flow in a circle.
-    /// Audio flows on from a part through its output and its sends alike.
-    pub(crate) fn would_cycle(&self, from: Id, to: Id) -> bool {
-        let parts: std::collections::HashMap<Id, &Part> =
-            self.parts.iter().map(|t| (t.id, &**t)).collect();
+    /// The parts of the circle of sound that routing `from` into `to` would
+    /// make: `to`, each part that it feeds on the way, and `from`. `None` when
+    /// the route makes no circle. A part feeds its output, its sends, the
+    /// targets of its devices' output pairs and each part with a device
+    /// that listens to it.
+    pub(crate) fn loop_path(&self, from: Id, to: Id) -> Option<Vec<Id>> {
+        let parts: std::collections::HashMap<Id, &Part> = self.parts.iter().map(|t| (t.id, &**t)).collect();
         let feeds = self.feeds();
-        let mut seen = std::collections::HashSet::new();
-        let mut stack = vec![to];
-        while let Some(id) = stack.pop() {
+        let mut before: std::collections::HashMap<Id, Id> = std::collections::HashMap::new();
+        let mut seen = std::collections::HashSet::from([to]);
+        let mut queue = std::collections::VecDeque::from([to]);
+        while let Some(id) = queue.pop_front() {
             if id == from {
-                return true;
+                let mut path = vec![from];
+                let mut at = from;
+                while let Some(&previous) = before.get(&at) {
+                    path.push(previous);
+                    at = previous;
+                }
+                path.reverse();
+                return Some(path);
             }
-            if id == self.master.id || !seen.insert(id) {
+            if id == self.master.id {
                 continue;
             }
+            let mut next: Vec<Id> = Vec::new();
             if let Some(t) = parts.get(&id) {
-                stack.extend(feeds.get(&id).into_iter().flatten());
-                stack.extend(t.devices().iter().flat_map(|d| d.outputs.values()));
+                next.extend(feeds.get(&id).into_iter().flatten());
+                next.extend(t.devices().iter().flat_map(|d| d.outputs.values()));
             }
-            // A part feeds the parts of the devices that listen to it.
-            stack.extend(
-                self.all_parts()
-                    .filter(|t| t.devices().iter().any(|d| d.sidechain == Some(id)))
-                    .map(|t| t.id),
-            );
+            next.extend(self.all_parts().filter(|t| t.devices().iter().any(|d| d.sidechain == Some(id))).map(|t| t.id));
+            for part in next {
+                if seen.insert(part) {
+                    before.insert(part, id);
+                    queue.push_back(part);
+                }
+            }
         }
-        false
+        None
+    }
+
+    /// Why paw refuses to route `from` into `to`, by the names of the
+    /// parts: `Reverb into Bass makes a loop: Bass, Reverb, Bass`. `None`
+    /// when the route makes no loop.
+    pub(crate) fn loop_refusal(&self, from: Id, to: Id) -> Option<String> {
+        let path = self.loop_path(from, to)?;
+        let name = |id: Id| self.part(id).map_or_else(|| format!("part {id}"), |t| t.name.clone());
+        let mut names: Vec<String> = path.iter().map(|id| name(*id)).collect();
+        names.push(name(to));
+        Some(format!("{} into {} makes a loop: {}", name(from), name(to), names.join(", ")))
     }
 
     /// The largest id in use.
