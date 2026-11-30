@@ -1,9 +1,10 @@
 ---
 id: TASK-463
 title: 'Takes: keep the content of takes in the kernel, out of clip.meta'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T00:42:00Z'
+updated_date: '2026-11-30T05:37:00Z'
 labels:
   - perf
   - agent:builder
@@ -31,3 +32,9 @@ Takes of a MIDI clip keep their notes in clip.meta (TASK-314, ADR 0063 notes). E
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: TASK-463 and TASK-442 are one piece of work (takes in the kernel's lane model). One builder builds both on branch task-463-takes-in-the-kernel.
+<!-- SECTION:NOTES:END -->
