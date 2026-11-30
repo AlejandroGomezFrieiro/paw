@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-30T13:58:00Z'
-updated_date: '2026-11-30T15:48:00Z'
+updated_date: '2026-11-30T15:49:00Z'
 labels:
   - agent:worker
   - ux
@@ -45,4 +45,6 @@ Found by TASK-417. Today Ctrl-o in insert mode goes to normal mode and ends the 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: worker started.
+
+2026-11-30: the worker found Ctrl-o bound in three views with the bug. Decided: one keymap function that holds the insert for all five places; Esc cancels the command and resumes the insert (ADR 0088 amendment). Worker continues.
 <!-- SECTION:NOTES:END -->
