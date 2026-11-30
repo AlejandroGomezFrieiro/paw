@@ -321,7 +321,7 @@ After the leader, the first key is a domain, and the next key is what to do in i
 | g: versions (projdiff) | `<Space>gd` what changed since the save, `<Space>gm` settle merge conflicts, `<Space>gs` keep a snapshot |
 | h: tutor | `<Space>hh` a hint, `<Space>hn` the next step, `<Space>hr` start again, `<Space>hl` the lessons, `<Space>hq` leave |
 | l: language servers | `<Space>la` fixes and actions, `<Space>ll` what they say about what is under the cursor, `<Space>li` the servers; with MIDI LSP, `<Space>lD` every problem and `<Space>lR` its rules |
-| m: mix | `<Space>mm` show or hide the mixer; with mixdiag, `<Space>ma` measure the mix, `<Space>mx` the findings, `<Space>mr` the report, and more |
+| m: mix | `<Space>mm` show or hide the mixer; `<Space>mg` show or close the [graph view](graph-view.md); with mixdiag, `<Space>ma` measure the mix, `<Space>mx` the findings, `<Space>mr` the report, and more |
 | n: notation | `<Space>nn` the clip as notation, `<Space>ns` every part as a score, `<Space>nc` the pages, `<Space>ne` `<Space>nE` export MusicXML, PDF |
 | p: project | `<Space>pr` recent projects; with undotree, `<Space>pu` the undo tree, `<Space>pc` `<Space>pC` write and list checkpoints, `<Space>pa` `<Space>pb` `<Space>pB` mark A, switch A and B, forget them, `<Space>pn` name the state, `<Space>p.` what the last step changed |
 | r: marks and regions | `<Space>rm` name the mark at the cursor, `<Space>re` edit the marks as text, `<Space>rn` make a region, `<Space>rx` remove the mark, `<Space>rX` remove the region, `<Space>rl` loop the region |

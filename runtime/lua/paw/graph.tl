@@ -42,6 +42,19 @@ local record M
     pre: boolean
   end
 
+  --- One device of a part as the graph view shows it, with the part it
+  --- listens to (`key`).
+  record Insert
+    id: integer
+    name: string
+    kind: string
+    key: integer
+    bypass: boolean
+  end
+
+  --- The part that owns device `id`, or nil.
+  device_part: function(id: integer): integer
+
   record ImportOptions
     --- Say what would change, and change nothing.
     dry_run: boolean
@@ -277,7 +290,7 @@ local PORTS: {string: boolean} = {gain = true, key = true, pre = true, notes = t
 
 --- The `WireEnd` of an end, or nil and why.
 function M.end_of(given: M.End): types.WireEnd, string
-  if not given is string then
+  if not (given is string) then
     return given as types.WireEnd
   end
   local text = given as string
@@ -340,7 +353,9 @@ end
 --- The part that the head `node` plays into now, by the project graph.
 local function output_of(node: integer): integer
   for _, wire in ipairs(M.project().wires) do
-    if wire.from.node == node and not wire.from.port and wire.to.node and not wire.to.param and wire.kind == "audio" then
+    if
+      wire.from.node == node and not wire.from.port and wire.to.node and not wire.to.param and wire.kind == "audio"
+    then
       local part = M.part_of(wire.to.node)
       if part and M.head(part) == wire.to.node then
         return part
@@ -359,7 +374,9 @@ end
 local function joined(from: types.WireEnd, to: types.WireEnd, before: integer): string
   if to.device then
     local holder = device_part(to.device)
-    return string.format("%s: %s listens to %s", holder and part_name(holder, "name") or "?", device_name(to.device), owner_name(from.node))
+    return string.format(
+      "%s: %s listens to %s", holder and part_name(holder, "name") or "?", device_name(to.device), owner_name(from.node)
+    )
   elseif to.param == "gain" then
     return string.format("%s: %s moves its gain", owner_name(to.node), owner_name(from.node))
   elseif M.send_word(from.node) then
@@ -378,6 +395,7 @@ local function add_send(from: types.WireEnd, to: types.WireEnd, opts: M.ConnectO
   local sends = api.part_get(part).sends
   local level = opts.level or 0
   sends[#sends + 1] = {target = target, level = level, pre = opts.pre or nil}
+  api.undo_label(nil)
   local ok, err = pcall(api.part_set, part, {sends = sends}) as (boolean, string)
   if not ok then
     return false, clean(err)
@@ -406,12 +424,16 @@ function M.connect(from: M.End, to: M.End, opts?: M.ConnectOptions): boolean, st
     return add_send(a, b, opts)
   end
   local before = a.node and output_of(a.node)
+  api.undo_label(nil)
   local ok, added = pcall(api.wire_add, a, b)
   if not ok then
     return false, clean(added as string)
   end
   if not added then
-    return false, string.format("%s plays into %s already", node_name(a.node), b.device and device_name(b.device) or node_name(b.node))
+    return false,
+      string.format(
+        "%s plays into %s already", node_name(a.node), b.device and device_name(b.device) or node_name(b.node)
+      )
   end
   local message = joined(a, b, before)
   api.undo_label(message)
@@ -441,14 +463,16 @@ function M.disconnect(from: M.End, to: M.End): boolean, string
     return false, why_to
   end
   if a.node and b.node and is_default(a, b) then
-    return false, string.format(
-      "%s plays into %s by default: connect it to another part to change that", node_name(a.node), node_name(b.node)
-    )
+    return false,
+      string.format(
+        "%s plays into %s by default: connect it to another part to change that", node_name(a.node), node_name(b.node)
+      )
   end
   local word = a.node and M.send_word(a.node)
   local source = a.node and owner_name(a.node)
   local target = b.device and device_name(b.device) or b.node and node_name(b.node) or "?"
   local holder = b.device and device_part(b.device)
+  api.undo_label(nil)
   local ok, removed = pcall(api.wire_remove, a, b)
   if not ok then
     return false, clean(removed as string)
@@ -510,6 +534,51 @@ function M.import(owner: M.Owner, source: string, opts?: M.ImportOptions): types
     api.undo_label(applied.message)
   end
   return applied
+end
+
+--- A node of a part graph, as the kernel keeps it now.
+function M.node(id: integer): types.GraphNode
+  local ok, node = pcall(api.node_get, id) as (boolean, types.GraphNode)
+  return ok and node or nil
+end
+
+--- The name of a part.
+function M.name(part: integer): string
+  return part_name(part, "name")
+end
+
+--- The devices of a part, in the order of its chain, each with the part
+--- it listens to (`key`).
+function M.inserts(part: integer): {M.Insert}
+  local out: {M.Insert} = {}
+  for _, id in ipairs(part_devices(part, "devices") or {}) do
+    local ok, device = pcall(api.device_get, id) as (boolean, types.Device)
+    if ok and device then
+      out[#out + 1] = {
+        id = id,
+        name = device.name ~= "" and device.name or device.kind,
+        kind = device.kind,
+        key = device.sidechain,
+        bypass = device.bypass,
+      }
+    end
+  end
+  return out
+end
+
+M.device_part = device_part
+
+--- Change a node as one undo step named `message`: its gain, pan, mute,
+--- the level of a send or whether a send takes the sound before the
+--- fader. Gives true and the message, or false and why.
+function M.set(node: integer, patch: types.NodeChanges, message: string): boolean, string
+  api.undo_label(nil)
+  local ok, err = pcall(api.node_set, node, patch) as (boolean, string)
+  if not ok then
+    return false, clean(err)
+  end
+  api.undo_label(message)
+  return true, message
 end
 
 return M

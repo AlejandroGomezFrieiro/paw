@@ -4545,6 +4545,10 @@ function paw.fx.user_presets(kind) end
 ---@param opts any
 function paw.graph.connect(from, to, opts) end
 
+--- The part that owns device `id`, or nil.
+---@param id any
+function paw.graph.device_part(id) end
+
 --- Remove a wire, as one undo step, and give true and the message. A send
 --- wire removes its send node. The default output has no wire: it gives
 --- false and says how to choose another part.
@@ -4576,11 +4580,24 @@ function paw.graph.head(part) end
 ---@param opts any
 function paw.graph.import(owner, source, opts) end
 
+--- The devices of a part, in the order of its chain, each with the part
+--- it listens to (`key`).
+---@param part any
+function paw.graph.inserts(part) end
+
 --- The node that the lanes of a part feed: its head when the head is a
 --- strip, a bus or the master. Nil when the lanes are silent: the part is
 --- a folder, a VCA or not there.
 ---@param part any
 function paw.graph.lanes_feed(part) end
+
+--- The name of a part.
+---@param part any
+function paw.graph.name(part) end
+
+--- A node of a part graph, as the kernel keeps it now.
+---@param id any
+function paw.graph.node(id) end
 
 --- The part graph of a part, given by its id, its object or its name, or
 --- nil for a part that is not there.
@@ -4618,6 +4635,14 @@ function paw.graph.send_word(node) end
 --- the head from nodes that are not the head of their own part.
 ---@param part any
 function paw.graph.sends_in(part) end
+
+--- Change a node as one undo step named `message`: its gain, pan, mute,
+--- the level of a send or whether a send takes the sound before the
+--- fader. Gives true and the message, or false and why.
+---@param node any
+---@param patch any
+---@param message any
+function paw.graph.set(node, patch, message) end
 
 --- The heads of the VCAs whose control wires go to the gain of the head of
 --- a part, in the order of the wires.

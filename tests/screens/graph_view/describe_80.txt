@@ -1,0 +1,24 @@
+▌ Graph  project  5 strips, 2 buses, 1 VCA                     Bass gain 0.0 dB
+ ╭─ Bass · strip #94 ──────────────────────────────────────────────────╮
+ │ Role     strip, the head of Bass                                    │
+╭│ Inserts  Synth, Compressor (key Kick)                               │
+┆│ Out      Master, the default: no wire kept                          │
+┆│ Send     s1 -9.0 dB after the fader, to Reverb                      │
+┆│ VCA      Rhythm, on the gain                                        │
+╰│ Keys     + - gain · [ ] pan · \w wire · \s send · zn its part graph │
+ ╰─────────────────────────────────────────────────────────────────────╯
+  ▌Vocal         0.0 ──┬────────│────────────────────────┼─▶ ▌Master        0.0
+                       └─◇-12.0─┴─▶ ▌Reverb  bus   0.0 ──┤
+  ▌Pad           0.0 ────────────────────────────────────┘
+
+VCAs ──────────────────────────────────────────────────────────────────────────
+◆ Rhythm   vca    0.0   moves Kick, Snare, Bass
+
+─ audio   ┄ key   ◇ send   ◆ VCA   ▶ port   a default wire is dim
+
+
+
+
+
+ NORMAL·graph  ■ 1.1.00 │ 120 bpm 4/4                                ● untitled
+ Tab next panel · Space f: commands · ? keys                   :help graph-view

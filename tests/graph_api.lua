@@ -10,7 +10,12 @@ local function song()
   p.kick = paw.add_part({ name = "Kick" })
   p.bass = paw.add_part({ name = "Bass" })
   p.compressor = p.bass:add_device("compressor")
-  p.bass:add_clip({ name = "line", start = 0, length = 4, notes = { { pitch = 36, start = 0, length = 1, velocity = 90 } } })
+  p.bass:add_clip({
+    name = "line",
+    start = 0,
+    length = 4,
+    notes = { { pitch = 36, start = 0, length = 1, velocity = 90 } },
+  })
   p.vocal = paw.add_part({ name = "Vocal" })
   p.reverb = paw.add_part({ name = "Reverb" })
   api.node_set(paw.graph.head(p.reverb.id), { role = "bus" })
@@ -21,9 +26,7 @@ local function song()
   return p
 end
 
-local function output(part)
-  return api.part_get(part.id).output
-end
+local function output(part) return api.part_get(part.id).output end
 
 test("paw.graph.connect joins two parts as one undo step and says what it did", function()
   local p = song()
@@ -63,7 +66,11 @@ test("each refusal of paw.graph.connect changes nothing and says why, by the nam
     { "Kick", "Drums", "Kick plays into Drums already" },
     { "Rhythm", "Vocal", "Rhythm is a VCA, and a VCA plays no sound: it has no output" },
     { "Vocal", "Rhythm", "Vocal -> Rhythm: Rhythm is a VCA, and a VCA takes no sound" },
-    { "Kick", string.format('@"Bass#%d.key"', p.compressor.id + 1000), "Bass has no node #" .. (p.compressor.id + 1000) },
+    {
+      "Kick",
+      string.format('@"Bass#%d.key"', p.compressor.id + 1000),
+      "Bass has no node #" .. (p.compressor.id + 1000),
+    },
     { "Kick", "Nobody", 'no part "Nobody"' },
   }
   for _, case in ipairs(cases) do
@@ -89,14 +96,14 @@ test("an export and an import of the part graph keep a side-chain, and an error 
   local text = paw.graph.export(p.bass, file)
   T.read_file(file)
   eq(T.read_file(file), text, "the file holds the text")
-  eq(text:find(string.format('compressor #%d key=@"Drums/Kick"', p.compressor.id), 1, true) ~= nil, true, text)
+  eq(text:find(string.format('compressor #%d key=@"Kick"', p.compressor.id), 1, true) ~= nil, true, text)
   p.compressor:set_sidechain(nil)
   local applied = paw.graph.import("Bass", file, { file = true })
   eq(applied.message, string.format("Bass: #%d listens to Kick", p.compressor.id), "the import")
   eq(api.device_get(p.compressor.id).sidechain, p.kick.id, "the side-chain is back")
   T.write_file(file, text:gsub('@"Master"', '@"Drumz"'))
   local refused = paw.graph.import("Bass", file, { file = true })
-  eq(refused.message, 'bass.chain:7: no part or lane "Drumz"; nothing changed', "the error")
+  eq(refused.message, 'bass.chain:9: no part or lane "Drumz"; nothing changed', "the error")
 end)
 
 test("paw.graph.project with the filter mix leaves out the lanes, and gives the default outputs", function()
@@ -110,9 +117,7 @@ test("paw.graph.project with the filter mix leaves out the lanes, and gives the 
   local found
   for _, wire in ipairs(mix.wires) do
     eq(wire.from.lane, nil, "no lane in the mix")
-    if wire.from.node == paw.graph.head(p.vocal.id) then
-      found = wire
-    end
+    if wire.from.node == paw.graph.head(p.vocal.id) then found = wire end
   end
   eq(found and { found.default, found.to.node }, { true, paw.graph.head(paw.master.id) }, "Vocal into the master")
 end)

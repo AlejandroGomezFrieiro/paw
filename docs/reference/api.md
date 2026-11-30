@@ -1064,12 +1064,16 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.graph
 
 - `paw.graph.connect(from, to, opts)`: Join two ends with a wire, as one undo step, and give true and the message. A refusal gives false and the message, and changes nothing. `{ send = true }` adds a send node and its wire, with `level` and `pre`.
+- `paw.graph.device_part(id)`: The part that owns device `id`, or nil.
 - `paw.graph.disconnect(from, to)`: Remove a wire, as one undo step, and give true and the message. A send wire removes its send node. The default output has no wire: it gives false and says how to choose another part.
 - `paw.graph.end_of(given)`: The `WireEnd` of an end, or nil and why.
 - `paw.graph.export(owner, path)`: The text of the part graph of a part, with the fields of its devices that its file keeps. With `path`, also write the text into that file.
 - `paw.graph.head(part)`: The id of the head node of a part, or nil for a folder or a part that is not there.
 - `paw.graph.import(owner, source, opts)`: Apply a text to the part graph of a part, as `:w` does in its buffer: one undo step that says what changed. With `{ file = true }`, `source` is the path of a file, and an error names the file and the line: `bass.chain:7: no part or lane "Drumz"; nothing changed`.
+- `paw.graph.inserts(part)`: The devices of a part, in the order of its chain, each with the part it listens to (`key`).
 - `paw.graph.lanes_feed(part)`: The node that the lanes of a part feed: its head when the head is a strip, a bus or the master. Nil when the lanes are silent: the part is a folder, a VCA or not there.
+- `paw.graph.name(part)`: The name of a part.
+- `paw.graph.node(id)`: A node of a part graph, as the kernel keeps it now.
 - `paw.graph.of(owner)`: The part graph of a part, given by its id, its object or its name, or nil for a part that is not there.
 - `paw.graph.part(owner)`: The id of a part given by its id, its object or its name, or nil and why.
 - `paw.graph.part_of(id)`: The part that owns node `id`, or nil when no part has it.
@@ -1077,6 +1081,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.graph.role(part)`: The role of the head of a part: "strip", "bus", "vca" or "master", or nil for a folder or a part that is not there.
 - `paw.graph.send_word(node)`: The word of the text for a send node of a part: `s1`, `s2`.
 - `paw.graph.sends_in(part)`: How many sends of other parts feed the head of a part: the wires into the head from nodes that are not the head of their own part.
+- `paw.graph.set(node, patch, message)`: Change a node as one undo step named `message`: its gain, pan, mute, the level of a send or whether a send takes the sound before the fader. Gives true and the message, or false and why.
 - `paw.graph.vca_heads(part)`: The heads of the VCAs whose control wires go to the gain of the head of a part, in the order of the wires.
 
 ## Module paw.grep

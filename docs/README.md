@@ -117,6 +117,7 @@ groups below link the main ones.
 - [How to freeze a heavy part](how-to/freeze-a-heavy-part.md)
 - [How to duck a part under the kick](how-to/duck-a-part-under-the-kick.md)
 - [How to route a part by its text](how-to/route-a-part-by-its-text.md): its output, sends and VCA as a text of the chain language
+- [How to route a part in the graph view](how-to/route-a-part-in-the-graph-view.md): wires, sends and side-chains with the keys of the graph view
 - [How to write automation with the faders](how-to/write-automation-with-the-faders.md)
 
 ### Render and share
@@ -195,6 +196,7 @@ groups below link the main ones.
 - [Several clips in the piano roll](reference/roll-clips.md): context notes, edit many clips, `paw.roll_clips`, layers
 - [The device panel](reference/device-panel.md): its keys
 - [The mixer](reference/mixer-view.md): its strips and keys
+- [The graph view](reference/graph-view.md): the routes of the song as a graph, its keys and commands, `paw.graph`
 - [The curve editor](reference/curve-editor.md): lanes, parameters, controllers and the tempo map as curves
 - [Windows, buffers and tabs](reference/windows.md): splits, tabs, layouts, scopes of windows
 - [Lists edited as text](reference/lists-edited-as-text.md): `paw://parts`, `paw://sends`, devices, marks
