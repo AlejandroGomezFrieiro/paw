@@ -1477,6 +1477,56 @@
     ],
     "type": "string"
   },
+  "GraphApplied": {
+    "description": "What `paw.api.part_graph_apply` did.",
+    "properties": {
+      "applied": {
+        "description": "True when the project changed.",
+        "type": "boolean"
+      },
+      "changes": {
+        "description": "Each change, in words: `send To Reverb -9 dB to -6 dB`.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "diagnostics": {
+        "description": "The diagnostics of the text, with the errors of its routes. An\nerror stops the apply.",
+        "items": {
+          "$ref": "#/$defs/ChainDiagnostic"
+        },
+        "type": "array"
+      },
+      "message": {
+        "description": "What the apply did, or why it changed nothing, in one line:\n`Bass: output Master to Drums`, `Bass: no change`.",
+        "type": "string"
+      },
+      "refused": {
+        "description": "True when paw refused the text: it has an error, or a route that\npaw cannot make. Nothing changed.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "applied",
+      "refused",
+      "changes",
+      "diagnostics",
+      "message"
+    ],
+    "type": "object"
+  },
+  "GraphApplyOptions": {
+    "description": "How `paw.api.part_graph_apply` applies a text.",
+    "properties": {
+      "dry_run": {
+        "default": false,
+        "description": "Say what would change, and change nothing.",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  },
   "GraphNode": {
     "description": "A node of a part graph, as `paw.api.node_get(id)` gives it. `gain` is\nin dB and `pan` from -1 to 1; a field that the role has not is nil.",
     "properties": {
@@ -2942,6 +2992,13 @@
         },
         "type": "array"
       },
+      "unresolved": {
+        "description": "The lines of wires of the file of the part that name no part of the\nproject: they play nothing, and the file keeps them.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "wires": {
         "description": "Each wire that ends in the part.",
         "items": {
@@ -2952,7 +3009,8 @@
     },
     "required": [
       "nodes",
-      "wires"
+      "wires",
+      "unresolved"
     ],
     "type": "object"
   },

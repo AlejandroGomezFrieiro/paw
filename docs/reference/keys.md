@@ -411,13 +411,13 @@ Stop half way through a sequence and the keys that can follow are listed.
 
 ## Edit lists as text (`:e paw://parts`)
 
-The parts, sends, the devices of a part and the marks show as lines of text (`paw://parts`, `paw://sends`, `paw://part/2/devices`, `paw://marks`). Every motion, operator, count, register, selection and `.` works on the text as in Vim, and nothing changes in the project until `:w`.
+The parts, sends and marks show as lines of text (`paw://parts`, `paw://sends`, `paw://marks`), and the part graph of a part as a text of the chain language (`paw://part/Bass/devices`, `Enter` on a part). Every motion, operator, count, register, selection and `.` works on the text as in Vim, and nothing changes in the project until `:w`.
 
 | Keys | |
 | --- | --- |
 | `cw` `cif` | change the name, change the value of the field under the cursor (`af` the whole field) |
 | `dd`, `yy` `p`, `dd` `p` | delete; copy (a part with its devices and clips); move down |
-| `o` `O` | a new line: a new part, device or mark (`Tab` types the space between fields) |
+| `o` `O` | a new line: a new part or mark (`Tab` types the space between fields) |
 | `<C-a>` `<C-x>` | add, take 1 (or the count) from the number under or after the cursor |
 | `rM` `rS` `rR` `r-` | on a part's flags: mute, solo, arm, or not |
 | `<C-v>` `I` `A` `r` | in a block: type before or after it on every line, replace it |
@@ -425,7 +425,7 @@ The parts, sends, the devices of a part and the marks show as lines of text (`pa
 | `:w` | show what will change; `y` or `<CR>` applies it as one undo step, `n` returns to the buffer |
 | `:e` | with `!` (`:e!`), throw the changes away and read again; `:w!` applies over changes made elsewhere since |
 | `:sort` | sort the lines (`!` reversed, `n` by number); over ranges of lines too: `:%s/a/b/g`, `:2,4d`, `:m 0` |
-| `<CR>` `-` | a part's devices, a device in the panel, go to a mark; back up to the parts |
+| `<CR>` `-` | the part graph of a part, go to a mark; back up to the parts |
 | `<C-w>f` | the buffer in a window of its own, in the graphical frontend (as in a curve) |
 
 

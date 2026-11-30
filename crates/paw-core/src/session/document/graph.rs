@@ -27,6 +27,10 @@ pub(crate) struct GraphView {
     nodes: Vec<NodeView>,
     /// Each wire that ends in the part.
     wires: Vec<WireView>,
+    /// The lines of wires of the file of the part that name no part of the
+    /// project: they play nothing, and the file keeps them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    unresolved: Vec<String>,
 }
 
 impl GraphView {
@@ -35,6 +39,7 @@ impl GraphView {
             head: part.graph.head.map(NodeId::get),
             nodes: part.graph.nodes.keys().filter_map(|id| NodeView::of(part, *id)).collect(),
             wires: part.graph.wires.iter().map(WireView::of).collect(),
+            unresolved: part.graph.unresolved.clone(),
         }
     }
 }

@@ -975,6 +975,10 @@ function paw.address.children(uri) end
 ---@param id any
 function paw.address.clip(id) end
 
+--- A text of an address as it was before `encode`: each `%XX` as its byte.
+---@param s any
+function paw.address.decode(s) end
+
 --- A device's address, under its part's.
 ---@param id any
 function paw.address.device(id) end
@@ -987,6 +991,11 @@ function paw.address.device(id) end
 ---@param changes any
 ---@param label any
 function paw.address.edit(changes, label) end
+
+--- A text, such as a path or a name, as a part of an address: each byte
+--- that an address cannot hold as `%XX`. A `/` stays.
+---@param s any
+function paw.address.encode(s) end
 
 --- The note of a clip with an id, and its place in the clip (from 1).
 ---@param clip any
@@ -1070,7 +1079,8 @@ function paw.address.resolve(uri) end
 --- quickfix list, `go(location, parts)` goes to an item and
 --- `where(location, parts)` names it in a few words. `edit(change, parts)`
 --- applies the change of a workspace edit to it. It must make its edits
---- through `paw.api`, so the edits join the undo step.
+--- through `paw.api`, so the edits join the undo step. A name
+--- `part/<word>` is the kind of `paw://part/<part>/<word>`.
 ---@param name any
 ---@param spec any
 function paw.address.scheme(name, spec) end
@@ -6632,6 +6642,10 @@ function paw.lsp.request(which, method, params, cb) end
 ---@param name any
 function paw.lsp.restart(name) end
 
+--- Update each server once the edits have paused for `debounce_ms`: for
+--- a change that no address names, as the text of a buffer.
+function paw.lsp.schedule() end
+
 --- Wait in a script until each server started and answered all requests,
 --- and each one-shot run is complete. Stop after `ms` (10 s by default).
 --- Returns true if all of this happened.
@@ -10874,7 +10888,8 @@ function paw.textbuf.join(ctx) end
 --- matches (`paw://` and the others). See `docs/reference/lua-views.md`. A kind with
 --- `readonly` (the message for a change) cannot change. A kind with
 --- `scratch` (the message for `:w`) is never written, and `:q` closes it
---- with its changes. `gutter = false`
+--- with its changes. A `direct` kind applies its plan at `:w` with no
+--- float to confirm it. `gutter = false`
 --- removes the line numbers. paw does not read a `static` kind again when
 --- the project changes. `paint(canvas, x, y, text, kind, width, row, buf)`
 --- draws a line in place of the usual colors.
@@ -10893,6 +10908,11 @@ function paw.textbuf.kind(name, spec) end
 ---@param target any
 function paw.textbuf.kind_of(target) end
 
+--- The lines of the text buffer of `name` as they are now, with the
+--- changes that are not written: nil when no buffer has the name.
+---@param name any
+function paw.textbuf.lines(name) end
+
 --- Show a text buffer: in this window (`opts.here`), split below (beside
 --- with `opts.vertical`), or in a graphical frontend's window of its own
 --- (`opts.window`). With `opts.at`, the cursor goes to the line of that item. Returns the window.
@@ -10900,8 +10920,8 @@ function paw.textbuf.kind_of(target) end
 ---@param opts any
 function paw.textbuf.open(name, opts) end
 
---- The plan a buffer's changes make: `{ text, run }` steps, or nil and why
---- (and the line that does not read).
+--- The plan a buffer's changes make: `{ text, run }` steps and the note
+--- of the kind, or nil and why (and the line that does not read).
 ---@param buf any
 function paw.textbuf.plan(buf) end
 
@@ -13483,6 +13503,28 @@ function paw.api.part_collect() end
 ---@param id integer
 ---@param key string?
 function paw.api.part_get(id, key) end
+
+--- Apply a text to the part graph of a part as one undo step, and say
+--- what changed. Each wire is kept in the part of its `to` end, and a
+--- wire equal to the default output is not kept. A text with an
+--- error changes nothing. `opts.dry_run` says what would change and
+--- changes nothing.
+---@param part integer
+---@param text string
+---@param opts any
+function paw.api.part_graph_apply(part, text, opts) end
+
+--- What the text of the part graph of a part can name outside the
+--- part, as the JSON of a chain context (`chain_context: 2`): the
+--- lanes of the part, and the heads and sends of the other parts.
+---@param part integer
+function paw.api.part_graph_context(part) end
+
+--- The part graph of a part as a text of the chain language (version
+--- 2): the file of the part, then the wires that leave it and its
+--- default output.
+---@param part integer
+function paw.api.part_graph_text(part) end
 
 --- Add the part of a part folder outside the project (a folder with
 --- a `part.json`) at `index` (from 1; the end when nil). The project

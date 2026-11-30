@@ -47,20 +47,31 @@ impl<'de> Deserialize<'de> for Keys {
     }
 }
 
-/// The fader of a strip, a bus and the master.
-#[derive(Default, Serialize, JsonSchema)]
+/// The fader of a strip, a bus and the master, with the range of the
+/// model, and the switches and the automation mode of the head of a part.
+#[derive(Serialize, JsonSchema)]
 #[serde(default)]
 pub(super) struct Fader {
-    #[schemars(range(min = -60, max = 12), extend("unit" = "dB"))]
+    #[schemars(range(min = -120, max = 24), extend("unit" = "dB"))]
     gain: f64,
     #[schemars(range(min = -1, max = 1))]
     pan: f64,
+    mute: bool,
+    solo: bool,
+    #[schemars(title = "Automation", extend("enum" = ["read", "touch", "latch", "write", "off"]))]
+    automation: String,
+}
+
+impl Default for Fader {
+    fn default() -> Self {
+        Self { gain: 0.0, pan: 0.0, mute: false, solo: false, automation: "read".into() }
+    }
 }
 
 #[derive(Default, Serialize, JsonSchema)]
 #[serde(default)]
 pub(super) struct SendParams {
-    #[schemars(range(min = -60, max = 12), extend("unit" = "dB"))]
+    #[schemars(range(min = -120, max = 24), extend("unit" = "dB"))]
     level: f64,
     pre: bool,
 }
@@ -68,8 +79,31 @@ pub(super) struct SendParams {
 #[derive(Default, Serialize, JsonSchema)]
 #[serde(default)]
 pub(super) struct Vca {
-    #[schemars(range(min = -60, max = 12), extend("unit" = "dB"))]
+    #[schemars(range(min = -120, max = 24), extend("unit" = "dB"))]
     gain: f64,
+    mute: bool,
+    solo: bool,
+}
+
+/// A MIDI output port: its name, its channel and the form of what it
+/// sends where the port takes no MIDI 2.0.
+#[derive(Serialize, JsonSchema)]
+#[serde(default)]
+pub(super) struct MidiOut {
+    #[schemars(title = "Port")]
+    port: String,
+    #[schemars(range(min = 1, max = 16))]
+    channel: u8,
+    #[schemars(title = "Form", extend("enum" = ["auto", "plain", "mpe", "cc14"]))]
+    form: String,
+    #[schemars(range(min = 1, max = 15))]
+    members: u8,
+}
+
+impl Default for MidiOut {
+    fn default() -> Self {
+        Self { port: String::new(), channel: 1, form: "auto".into(), members: 15 }
+    }
 }
 
 /// The parameters of each split.

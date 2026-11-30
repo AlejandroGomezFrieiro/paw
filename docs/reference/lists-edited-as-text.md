@@ -10,11 +10,12 @@ paw shows some parts of the project as plain text, in a buffer that lists the th
 | --- | --- | --- |
 | `paw://parts` | `Bass  vol -6.0  pan L10  M--  out Bus A  group  in Strings  color #ff9e64  ▸ Synth, EQ` | a part: its name, volume in dB, pan, flags (`M` muted, `S` soloed, `R` armed, `-` not), the part that it plays into (the master without `out`), `group` on a group, the group that it is in, its color, its devices |
 | `paw://sends` | `Drums  → Verb  -12.0 dB  post` | a send: the part that it comes from, the part that it goes to, its level, `pre` or `post` the fader |
-| `paw://part/2/devices` | `Comp  on  wet 80%  preset Glue` | a device of the second part (`master` for the master part): the device, `on` or `off` (bypassed), its wet share, its preset |
 | `paw://marks` | `7.1  Solo  's  part Lead  note "double the fill"` | a mark at bar 7, beat 1: its name, its letter, its part, its note, and also its `kind`, `hold` and `color`. With `to`, a region that ends at that bar, such as `9.1  Chorus  to 13.1  color #9ece6a` (see [Marks and regions](marks.md#the-marks-as-text)). |
 
 `:e paw://parts` shows a buffer in this window, `:vs paw://sends` next to
 it, and `:textbuf.open marks` below it. `<Space>re` opens `paw://marks` on the line of the mark at the cursor.
+
+The part graph of a part, `paw://part/Bass/devices`, is a text in the chain language and not a list. [Route a part by its text](../how-to/route-a-part-by-its-text.md) tells how to edit it.
 
 Two spaces separate the fields, and every field after the first starts with its word, so the fields can be in any order. A field that is missing has its default value, which is 0 dB, the center, not muted, the master, no group and no color. A name that has two spaces in it goes in quotes.
 
@@ -39,18 +40,18 @@ All keys of the text work as in Vim, and the list below names the main groups.
 | `:sort` | Sorts the lines. `!` reverses, `n` sorts by number, `i` ignores case. |
 | `:d`, `:y`, `:m 0`, `:normal` | Take ranges of lines, e.g., `:%s`, `:2,4d` and `:.,$sort`, and `:'<,'>` after `:` in a selection. |
 | `:5` | Goes to line 5. |
-| `Enter` | On a part: opens its devices (`paw://part/N/devices`). On a device: shows it in the device panel. On a mark or a region: puts the cursor there. |
-| `-` | In a list of devices: returns up to the parts. |
+| `Enter` | On a part: opens its part graph (`paw://part/Bass/devices`). On a mark or a region: puts the cursor there. |
+| `-` | In a part graph: returns up to the parts. |
 
 ## What an edit does
 
 | Edit | What `:w` does |
 | --- | --- |
 | a field changed (`cw` on a name, `Ctrl-a` on a volume, `rM` on the flags) | changes that field of that thing, and only that field |
-| `dd` | deletes the part, send, device, mark or region |
-| `yyp`, `yyP` | copies it: a part with its devices, clips and automation, a device with its state |
-| `ddp`, `:m`, `:sort` | moves it. Parts and devices go in the order of the lines. |
-| a new line (`o`) | makes a new thing: `Lead  vol -12  ▸ synth` a part with a synth, `reverb` a device, `17.1  Bridge` a mark |
+| `dd` | deletes the part, send, mark or region |
+| `yyp`, `yyP` | copies it: a part with its devices, clips and automation |
+| `ddp`, `:m`, `:sort` | moves it. Parts go in the order of the lines. |
+| a new line (`o`) | makes a new thing: `Lead  vol -12  ▸ synth` a part with a synth, `17.1  Bridge` a mark |
 
 Each line has the id of its thing, which does not show, so a renamed line is a rename and a moved line is a move, not a delete and a new thing. The gutter shows the place of the line when paw read it, with `~` on a changed line, `+` on a new line or a copy, and `!` on a line that paw cannot read, and the bottom line gives the reason for that last case. The title shows `[+]` while the buffer has changes.
 

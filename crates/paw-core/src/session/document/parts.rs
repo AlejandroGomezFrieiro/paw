@@ -529,6 +529,13 @@ impl PartChange {
         Ok(())
     }
 
+    /// Make a change that adds no lane to part `id`: a change of the
+    /// routing or of the fader.
+    pub(super) fn set_routed(self, p: &mut Project, id: Id) -> Result<()> {
+        anyhow::ensure!(!self.may_add_lane(), "a change of the arm or the inputs is not a change of the routing");
+        self.set(p, id, &mut || unreachable!("a change of the routing adds no lane"))
+    }
+
     /// Make the change to part `id`, a change of the part alone.
     fn apply(self, p: &mut Project, id: Id, ids: &mut impl FnMut() -> Id) -> Result<()> {
         let master = id == p.master.id();

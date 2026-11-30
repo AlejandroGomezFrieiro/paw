@@ -175,12 +175,16 @@ end
 M.schemes = registry.new("addresses", "address schemes")
 M.changed = events.event("address.changed")
 
-local function decode(s: string): string
+--- A text of an address as it was before `encode`: each `%XX` as its byte.
+function M.decode(s: string): string
   return (s:gsub("%%(%x%x)", function(h: string): string return string.char(tonumber(h, 16) as integer) end))
 end
-local function encode(s: string): string
+--- A text, such as a path or a name, as a part of an address: each byte
+--- that an address cannot hold as `%XX`. A `/` stays.
+function M.encode(s: string): string
   return (s:gsub("[^%w%-%._~/]", function(c: string): string return string.format("%%%02X", c:byte()) end))
 end
+local decode, encode = M.decode, M.encode
 
 --- An address in parts: `{ kind = "note", part?, device?, param?, send?,
 --- clip?, note?, lane?, mark?, region?, control?, number?, path?, segments }`, or
@@ -214,6 +218,8 @@ function M.parse(uri: string): Parts
       end
     elseif seg[3] == "send" then
       out.send, out.kind = int(seg[4]), "send"
+    elseif seg[3] and #seg == 3 and M.schemes:get("part/" .. seg[3]) then
+      out.kind = "part/" .. seg[3]
     end
   elseif head == "clip" then
     out.clip, out.kind = int(seg[2]), "clip"
@@ -576,7 +582,8 @@ end
 --- quickfix list, `go(location, parts)` goes to an item and
 --- `where(location, parts)` names it in a few words. `edit(change, parts)`
 --- applies the change of a workspace edit to it. It must make its edits
---- through `paw.api`, so the edits join the undo step.
+--- through `paw.api`, so the edits join the undo step. A name
+--- `part/<word>` is the kind of `paw://part/<part>/<word>`.
 function M.scheme(name: string, spec: Scheme)
   assert(spec is Scheme and spec.resolve, "usage: paw.address.scheme(name, { resolve = fn, ... })")
   M.schemes:put(name, spec)

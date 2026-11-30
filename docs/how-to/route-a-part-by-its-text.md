@@ -1,0 +1,54 @@
+# How to route a part by its text
+
+You can change where a part plays, its sends and the VCA over it by
+editing its part graph as text. The text is in the
+[chain language](../reference/chain-language.md), and it's the same text
+that paw saves in the `devices.chain` file of the part.
+
+1. Type `:e paw://parts`, put the cursor on the part, and press `Enter`.
+   You can also type `:e paw://part/Bass/devices` with the name of the
+   part. When two parts have the same name, use `Enter` in the list of
+   parts, and the name of the buffer has the id of the part after the
+   name.
+2. Read the text. The first lines are the file of the part: its strip
+   with its devices, its sends, and the wires that end in it. Then come
+   the wires that leave the part, and the last line is the part that it
+   plays into, for example `#1 -> @"Master"`.
+
+   ```chain
+   chain 2 "Bass"
+   strip #1
+     eq #5
+   send #s1 level=-9dB
+   #1 -> #s1
+   #s1 -> @"Reverb"
+   #1 -> @"Master"
+   ```
+
+3. Change the text with the keys of Vim. To play the part into the bus
+   Drums, change `@"Master"` to `@"Drums"`. To make the send louder,
+   change `level=-9dB` to `level=-6dB`.
+4. Type `:w`. paw applies the whole text as one undo step, and the
+   message says what changed, for example
+   `Bass: send To Reverb -9 dB to -6 dB; output Master to Drums`.
+5. If you want to go back, press `u` in any other window.
+
+A path such as `@"Reverb"` names another part. The
+[chain language](../reference/chain-language.md#how-paw-reads-a-path)
+lists each kind of path. When you rename a part, paw writes the new name
+in the text.
+
+If the text has an error, `:w` changes nothing. The message gives the
+line, for example
+`paw://part/Bass/devices:7: no part or lane "Drumz"; nothing changed`,
+and the quickfix list has each error. Type `:copen` to see the list, and
+press `Enter` on an error to go to its line. A wire that makes a loop is
+an error too.
+
+A wire from a lane into the strip, such as `"Notes" -> #1`,
+and a wire from the strip into a send must stay. To make a lane silent,
+mute it or move its clips to another part in the arrange view. To remove
+a send, delete the line of the send and its wires.
+
+Type `:e!` to throw your changes away and read the part graph again. Type
+`-` to go back up to the parts.

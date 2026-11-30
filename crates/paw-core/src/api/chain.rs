@@ -424,6 +424,40 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let applied = sh.session.borrow_mut().chain_apply(owner, &text, opts).lua()?;
             to_lua(lua, &applied)
         }
+
+        // --- the text of a part graph ---
+
+        // The part graph of a part as a text of the chain language (version
+        // 2): the file of the part, then the wires that leave it and its
+        // default output.
+        // @param part integer
+        // @return string
+        fn part_graph_text(_, sh, part => Id) {
+            sh.session.borrow().part_graph_text(part).lua()
+        }
+        // What the text of the part graph of a part can name outside the
+        // part, as the JSON of a chain context (`chain_context: 2`): the
+        // lanes of the part, and the heads and sends of the other parts.
+        // @param part integer
+        // @return string
+        fn part_graph_context(_, sh, part => Id) {
+            let context = sh.session.borrow().part_graph_context(part).lua()?;
+            Ok(context.to_json())
+        }
+        // Apply a text to the part graph of a part as one undo step, and say
+        // what changed. Each wire is kept in the part of its `to` end, and a
+        // wire equal to the default output is not kept. A text with an
+        // error changes nothing. `opts.dry_run` says what would change and
+        // changes nothing.
+        // @param part integer
+        // @param text string
+        // @param opts? types.GraphApplyOptions
+        // @return types.GraphApplied
+        fn part_graph_apply(lua, sh, (part, text, opts) => (Id, String, LuaValue)) {
+            let opts: crate::chain_text::GraphApplyOptions = options(lua, opts)?;
+            let applied = sh.session.borrow_mut().part_graph_apply(part, &text, opts.dry_run).lua()?;
+            to_lua(lua, &applied)
+        }
     }
     Ok(())
 }

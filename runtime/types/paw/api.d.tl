@@ -290,6 +290,9 @@ local record api
    part_chain_file: function(part: integer, file: string, refer?: boolean): integer
    part_collect: function(): integer, integer
    part_get: function(id: integer): types.Part
+   part_graph_apply: function(part: integer, text: string, opts?: types.GraphApplyOptions): types.GraphApplied
+   part_graph_context: function(part: integer): string
+   part_graph_text: function(part: integer): string
    part_import_folder: function(folder: string, index?: integer): integer
    part_list: function(opts?: types.PartListOptions): {integer}
    part_meter: function(id: integer): number, number
