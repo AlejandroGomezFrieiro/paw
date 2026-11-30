@@ -663,14 +663,15 @@ test(":clip.normalize and :clip.glue return before their work ends, and each res
   T.keys("u")
   eq(a.gain, 0, "that u undoes")
 
+  local name = a.name
   T.keys(":clip.glue<CR>")
-  eq(paw.ui.message.text, "gluing " .. a.name .. "…", "a glue says what runs")
+  eq(paw.ui.message.text, "gluing " .. name .. "…", "a glue says what runs")
   eq(api.pending().in_flight.clip_jobs, 1, "and does not wait for its render")
   eq(#t:clips(), 2, "the clips stay until it ends")
   T.settle()
   eq(#t:clips(), 1, "one clip in place of the two")
   eq(paw.ui.message.text:match("^glued 2 clips into "), "glued 2 clips into ", "said")
-  eq(undo_label(), "glue " .. a.name, "one undo step")
+  eq(undo_label(), "glue " .. name, "one undo step")
   T.keys("u")
   eq(#t:clips(), 2, "that u undoes")
 end)
