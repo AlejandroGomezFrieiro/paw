@@ -92,6 +92,10 @@ local record M
     owner: function(self: Registry<T>, key: string): string
     --- The entries by key, in a new table.
     entries: function(self: Registry<T>): {string: T}
+    --- Remove the entries that `owner` put at `key` only. The entry on
+    --- top changes only when it was the owner's, and then the entry below
+    --- it comes back. Gives how many went.
+    unload_at: function(self: Registry<T>, key: string, owner: string): integer
     --- The keys of the entries that `owner` put, sorted.
     owned_by: function(self: Registry<T>, owner: string): {string}
     --- The entry in a few words, as `:extensions` shows it.
@@ -267,32 +271,36 @@ function M.new<T>(kind: string, title: string, options?: M.Options<T>): M.Regist
     return out
   end
 
+  function registry.unload_at(_: M.Registry<T>, key: string, owner: string): integer
+    local top = slots[key]
+    local count = 0
+    local kept: Slot<T> = nil
+    local last: Slot<T> = nil
+    local slot = top
+    while slot do
+      if slot.owner == owner then
+        count = count + 1
+      elseif last then
+        last.below, last = slot, slot
+      else
+        kept, last = slot, slot
+      end
+      slot = slot.below
+    end
+    if last then
+      last.below = nil
+    end
+    slots[key] = kept
+    if changed and count > 0 and kept ~= top then
+      changed(key, kept and kept.value, top.value)
+    end
+    return count
+  end
+
   function registry.unload(_: M.Registry<T>, owner: string): integer
     local count = 0
     for _, key in ipairs(registry:owned_by(owner)) do
-      -- Take the owner's entries out of the stack. Only a change of the
-      -- entry on top is a change for `changed`.
-      local top = slots[key]
-      local kept: Slot<T> = nil
-      local last: Slot<T> = nil
-      local slot = top
-      while slot do
-        if slot.owner == owner then
-          count = count + 1
-        elseif last then
-          last.below, last = slot, slot
-        else
-          kept, last = slot, slot
-        end
-        slot = slot.below
-      end
-      if last then
-        last.below = nil
-      end
-      slots[key] = kept
-      if changed and kept ~= top then
-        changed(key, kept and kept.value, top.value)
-      end
+      count = count + registry:unload_at(key, owner)
     end
     return count
   end
