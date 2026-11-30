@@ -82,6 +82,24 @@ impl Upkeep for Render {
     }
 }
 
+/// The bakes of freezes, which run on the render of the session.
+struct Freezes;
+
+impl Upkeep for Freezes {
+    fn name(&self) -> &'static str {
+        "freezes"
+    }
+    fn kind(&self) -> Woken {
+        Woken::BAKES
+    }
+    fn poll(&self, session: &mut Session) -> bool {
+        session.poll_freezes()
+    }
+    fn agenda(&self, session: &Session, _: ScheduleTime) -> Agenda {
+        session.freezes_agenda()
+    }
+}
+
 /// What the engine plays from the disk: a file heard on its own, read on
 /// a thread of its own, and the song, read ahead of the playhead.
 struct Playback;
@@ -220,8 +238,8 @@ impl Upkeep for Plugins {
 }
 
 /// The parts, in the order of a turn.
-pub(crate) const UPKEEPS: [&dyn Upkeep; 9] =
-    [&Takes, &Render, &Playback, &Loads, &Hashes, &Bakes, &Devices, &Files, &Plugins];
+pub(crate) const UPKEEPS: [&dyn Upkeep; 10] =
+    [&Takes, &Render, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &Devices, &Files, &Plugins];
 
 /// The agenda of the live plugins, from whether each wants to be looked
 /// at (`Controller::wants_idle`: an open window, a call it asked for, a

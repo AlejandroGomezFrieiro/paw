@@ -335,6 +335,9 @@ The limits page lists what paw does not do, and the known limits of what it does
   - A send from a part inside a frozen group to a part outside it is not
     heard while the group is frozen.
   - paw does not render a frozen part again when the tempo changes.
+  - A freeze renders in the background, but paw makes the devices of the
+    render before the render starts. A part with many plugins that load
+    slowly can make that moment noticeable.
   - The graphical window does not draw `F` on the header of a frozen part
     yet. The terminal does, and `paw.freeze.state(id)` tells it.
 - Scopes:

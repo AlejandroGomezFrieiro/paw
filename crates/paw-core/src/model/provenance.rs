@@ -87,7 +87,7 @@ pub(crate) fn inputs_hash(project: &Project, inputs: &[Id]) -> Option<SourceHash
 
 /// Add what a content plays to `hasher`. The id of a note is left out: a
 /// load or a copy gives new ids to the same notes.
-fn hash_content(hasher: &mut blake3::Hasher, content: &ClipContent) {
+pub(crate) fn hash_content(hasher: &mut blake3::Hasher, content: &ClipContent) {
     hasher.update(content.kind().as_bytes());
     hasher.update(&[0]);
     match content {

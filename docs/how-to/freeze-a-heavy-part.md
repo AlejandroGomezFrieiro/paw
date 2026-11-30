@@ -5,8 +5,10 @@ freezing its part. The rules are in
 [Frozen parts](../reference/freezing.md).
 
 1. Move the cursor to the part, or to the header of a group.
-2. Type `:freeze`. paw renders the part and plays the file, and the
-   header shows `F`.
+2. Type `:freeze`. paw renders the part in the background, and the
+   part plays live until the file is ready. Then paw says `frozen:` and
+   the name of the part, the part plays the file, and the header shows
+   `F`. You can keep working while it renders.
 3. Continue to mix. The fader, pan, mute and sends of the part still
    work.
 4. To change the notes or the devices, type `:unfreeze`, edit, and then
@@ -19,8 +21,11 @@ changed since you froze it.
 
 If the sound has a long tail, add `tail=6` for six seconds after the end.
 
-If you change the tempo, type `:unfreeze` and then `:freeze`, because paw
-does not render the file again by itself.
+If you change the tempo, type `:freeze` again, because paw does not
+render the file again by itself.
+
+To stop a freeze that still renders, type `:unfreeze`. To play the part
+live again right after the freeze, press `u`.
 
 To freeze several parts, give a range: `:t2,t4freeze`.
 

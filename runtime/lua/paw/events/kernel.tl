@@ -186,6 +186,15 @@ local record kernel
       fraction: number
    end
 
+   --- The bake of a render that ended (a freeze, `paw.api.bake_render`): the
+   --- input key of its job, and its file in the media folder, or why it
+   --- failed.
+   record BakeRendered is Payload
+      key: string
+      file: string
+      error: string
+   end
+
    --- A render that stopped: its file, and why when it failed.
    record RenderEnd is Payload
       path: string
@@ -275,6 +284,7 @@ local record kernel
    render_failed: events.Event<RenderEnd>
    render_cancelled: events.Event<RenderEnd>
    bake_progress: events.Event<BakeProgress>
+   bake_rendered: events.Event<BakeRendered>
    media_missing: events.Event<MediaMissing>
    proc_output: events.Event<ProcOutput>
    files_changed: events.Event<FilesChanged>
@@ -324,6 +334,7 @@ kernel.render_done = events.event("render.done")
 kernel.render_failed = events.event("render.failed")
 kernel.render_cancelled = events.event("render.cancelled")
 kernel.bake_progress = events.event("bake.progress")
+kernel.bake_rendered = events.event("bake.rendered")
 kernel.media_missing = events.event("media.missing")
 kernel.proc_output = events.event("proc.output")
 kernel.files_changed = events.event("files.changed")
