@@ -1,10 +1,10 @@
 ---
 id: TASK-460
 title: paw chain test and apply on the part graph of version 2
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T23:18:00Z'
-updated_date: '2026-11-30T09:38:00Z'
+updated_date: '2026-11-30T20:22:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -43,4 +43,6 @@ After MX-5: paw chain test and apply read and write the part graph of version 2 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30 PO: the dependency was TASK-312.3, but the description says after MX-5 (the text of the part graph). It is now TASK-312.5.
+
+2026-11-30: builder started (slot of the TASK-500 design).
 <!-- SECTION:NOTES:END -->
