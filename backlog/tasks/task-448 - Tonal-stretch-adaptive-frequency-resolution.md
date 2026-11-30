@@ -4,7 +4,7 @@ title: 'Tonal stretch: adaptive frequency resolution'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-30T07:54:00Z'
+updated_date: '2026-11-30T08:10:00Z'
 labels:
   - agent:builder
   - audio
@@ -47,4 +47,6 @@ The tonal stretch uses one FFT size. Tones less than 3 bins apart blur, and the 
 2026-11-30 report: an analysis pass picks the long frame (8192 or 16384) and the crossover (400-600 Hz up to 1.6-2.4 kHz) from the held tones; vibrato does not count. Close tones 200+220 Hz and 1000+1070 Hz measure under -40 dB between them at 0.5x and 2x (fails on main); sound with no close tones is bit-identical (24 renders). The long frame costs about 1.5x. Bake version paw.stretch/4. A review runs.
 
 2026-11-30 review: merge-ready, no hard findings. Orchestrator decision on the soft point: a harmonic series of one note does not count as close tones, so sustained bass keeps today's sound (nobody has listened to the new path on bass, and no test covers a bend). One small round: that rule with bass tests, a cancel check in the analysis, a doc wrap, the stretching page.
+
+2026-11-30 round 2 in: the harmonics of one note are not close tones (bass at 55 Hz, 100 Hz with vibrato, and a slide keep the default layout; harm80 bit-identical again; only c3chord, with a real 31 Hz pair, changes); the analysis stops on cancel. Merged in the scratch tree with MX-3; full merge checks run.
 <!-- SECTION:NOTES:END -->
