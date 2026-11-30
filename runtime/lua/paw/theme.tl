@@ -242,6 +242,8 @@ local function build(): Groups
     CursorOff = {bg = c.accent, fg = c.bg},
     CursorTail = {bg = "#2a3a50"},
     Visual = {bg = "#3a3352", fg = c.bright},
+    -- The primary member of a set: brighter than the others, in bold.
+    VisualPrimary = {bg = "#5b4a8a", fg = c.bright, bold = true},
     ScopeOutside = {fg = c.faint, bg = c.bg},
     -- The end of a scope's time (`┃`), and what the ruler says after it.
     ScopeEnd = {fg = c.dim, bg = c.bg, bold = true},

@@ -57,10 +57,10 @@ end)
 paw.editor.layer("articulations", 22, function(L)
   for _, portion in ipairs(L.portions) do
     local part = portion.part
-    local chosen = {}
-    for _, place in ipairs(paw.frontend.chosen_notes(portion.id)) do
-      chosen[place] = true
-    end
+    local set = paw.ui.focused == "pianoroll" and paw.selection.get()
+    local by_clip = paw.selection.notes(set)
+    local chosen = by_clip and by_clip[portion.id] or {}
+    local first = by_clip and set.members[set.primary].ref
     local shown, places = portion.clip:notes({
       from = L.from - portion.offset,
       to = L.to - portion.offset,
@@ -78,8 +78,8 @@ paw.editor.layer("articulations", 22, function(L)
         local style
         if at_cursor then
           style = "NoteCursor"
-        elseif chosen[places[k]] then
-          style = paw.draw.part_hue(api.part_get(part)).title_cur
+        elseif chosen[note.id] then
+          style = first.owner == portion.id and first.id == note.id and "VisualPrimary" or "Visual"
         else
           style = paw.draw.note_style(paw.draw.hue(a and a.colour or art.maps.colour()), note.velocity)
           L.roll:fill(x0, row, nw, 1, " ", style)

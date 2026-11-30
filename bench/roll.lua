@@ -80,6 +80,40 @@ measure("x then u", { "x", "u" }, 60, at_middle)
 measure("v62W> (about 1 000 notes)", { "v62W>" }, 60, at_middle)
 measure(":%quantize 1/32 (every note, on the grid already)", { ":%quantize 1/32<CR>" }, 60, at_middle)
 
+--- A set of 1 000 notes in visual mode, which the pointer or `m` makes: a
+--- motion, `]m` to the next member, and a change of each member and back.
+--- `]` runs at once in the roll (louder, on each member), and `]m` takes it
+--- back: its budget is that of a pair of edits.
+--- `places` is how many times the keys and the frame of one turn place the
+--- notes of the set (`paw.selection.kind` `regions`): a count that does
+--- not change with the load of the machine.
+local note_kind = paw.selection.kinds.note
+local regions, places = note_kind.regions, 0
+note_kind.regions = function(refs)
+  places = places + 1
+  return regions(refs)
+end
+local function a_set()
+  paw.keymap.feed("<Esc><Esc>")
+  local refs = {}
+  for _, n in ipairs(roll:ordered()) do
+    if n.start >= middle and #refs < 1000 then refs[#refs + 1] = { kind = "note", id = n.id, owner = clip.id } end
+  end
+  roll:set(60, middle)
+  paw.frontend.choose("note", refs)
+  api.ui_snapshot(120, 40)
+  places = 0
+end
+local function with_places(name, keys, budget)
+  measure(name, keys, budget, a_set)
+  B.emit({ bench = "roll", key = name, notes = count, places_per_rep = places })
+end
+with_places("a set of 1 000 notes: l", { "l" }, 15)
+with_places("a set of 1 000 notes: ]m", { "]m" }, 60)
+with_places("a set of 1 000 notes: Ctrl-a then u", { "<C-a>", "u" }, 60)
+note_kind.regions = regions
+paw.keymap.feed("<Esc><Esc>")
+
 --- Eight lanes under the notes: velocity, five controllers with a move
 --- each beat, the pitch wheel and the pressure. The keys move in the
 --- velocity lane and in the last controller lane, which the curve editor

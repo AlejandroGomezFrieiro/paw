@@ -5,13 +5,11 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local songmaster = require("paw.songmaster")
-local events = require("paw.events")
 local seats = require("paw.seats")
 local util = require("paw.util")
 local commands = require("paw.commands")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type KeymapModule = require("paw.keymap")
 local type objects = require("paw.objects")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
@@ -26,37 +24,22 @@ local type Value = host.Value
 
 -- Clips chosen with the pointer -----------------------------------------------
 --
--- A click chooses a clip, Ctrl and a click adds or takes one away, Shift and
--- a click takes in the clips between it and the last one chosen, a box drawn
--- with the right button takes in what it touches. Gestures on a chosen clip
--- act on all of them. So do the keys: two or more chosen clips (or any chosen
--- with a modifier or a box) are visual mode's selection, a set of clips
--- (`paw.selection`), which every operator acts on (`d`, `x`, `y`, `>`, `gc`...) and Esc lets go
--- of; one clip chosen with a plain click is the clip under the cursor, which
--- `x` already deletes, and is let go of when the cursor leaves it.
+-- The pointer and the keys edit one set: the set of visual mode
+-- (`paw.selection`). A click on a clip makes a set of that clip, in visual
+-- mode. Ctrl and a click adds or takes one away, Shift and a click takes in
+-- the clips between the primary member and it, and a box drawn with the
+-- right button takes in what it touches. Gestures on a clip of the set act
+-- on all of its clips, and so does each operator (`d`, `x`, `y`, `>`,
+-- `gc`...). Esc ends the set.
 
---- The clips chosen with the pointer, and the one a Shift click counts from.
-local record Picked
-  set: {integer: boolean}
-  anchor: integer
-end
 --- The clips chosen before the last plain click, and when.
 local record Recent
   set: {integer: boolean}
   at: number
 end
 
-local picked: Picked = {set = {}, anchor = nil}
-local recently_chosen: Recent -- the clips chosen before the last plain click: { set, at }
--- A gesture is choosing: the cursor and mode it moves keep the choice.
-local pointing = false
+local recently_chosen: Recent
 -- Each window and terminal chooses clips of its own.
-seats.keep(
-  "frontend.picked",
-  function(): Picked return picked end,
-  function(p: Picked) picked = p end,
-  function(): Picked return {set = {}, anchor = nil} end
-)
 seats.keep(
   "frontend.recently_chosen",
   function(): Recent return recently_chosen end,
@@ -64,24 +47,23 @@ seats.keep(
   function(): Recent return nil end
 )
 
---- The ids of the chosen clips, in order: the clips of the selection of
---- clips in visual mode, else the clip of a plain click.
-function M.chosen_clips(): {integer}
+--- The ids of the clips of the set of the arrange view, in order.
+local function chosen_clips(): {integer}
   local out: {integer} = {}
-  if paw.keymap.mode == "x" then
-    local sel = selection.get()
-    for id in pairs(sel and sel.kind == "clip" and selection.ids(sel) or {}) do
-      out[#out + 1] = id
-    end
-  else
-    for id in pairs(picked.set) do
-      if pcall(api.clip_get, id) then
-        out[#out + 1] = id
-      end
-    end
+  local sel = paw.ui.focused == "arrange" and selection.get()
+  for id in pairs(sel and sel.kind == "clip" and selection.ids(sel) or {}) do
+    out[#out + 1] = id
   end
   table.sort(out)
   return out
+end
+
+--- The id of the primary member of the set of clips, or nil.
+local function primary_clip(): integer
+  local sel = paw.ui.focused == "arrange" and selection.get()
+  if sel and sel.kind == "clip" then
+    return sel.members[sel.primary].ref.id
+  end
 end
 
 --- Where each drawn part is, by id: its row from 1.
@@ -93,7 +75,8 @@ local function row_index(): {integer: integer}
   return rows
 end
 
---- The chosen clips as a selection of clips, nil with none.
+--- The clips `set` as a selection of clips with `anchor` its primary
+--- member, nil with none.
 local function clip_selection(set: {integer: boolean}, anchor?: integer): contracts.Selection
   local refs: {contracts.ObjectRef} = {}
   for id in pairs(set) do
@@ -108,17 +91,14 @@ local function clip_selection(set: {integer: boolean}, anchor?: integer): contra
   return selection.objects("clip", refs)
 end
 
---- Choose a set of clips (`{ [id] = true }`); with `visual` they become
---- the selection of visual mode, a selection of clips with `anchor` its
---- primary member.
-local function choose_clips(set: {integer: boolean}, anchor: integer, visual: boolean)
-  picked = {set = visual and {} or set, anchor = anchor or picked.anchor}
+--- Make `sel` the set of visual mode in its view, as the pointer chooses:
+--- the view gets the keys and visual mode starts. A nil `sel` ends visual
+--- mode.
+function M.choose_set(sel: contracts.Selection)
   local keymap = paw.keymap
-  pointing = true
-  local sel = visual and next(set) and clip_selection(set, anchor or picked.anchor)
   if sel then
-    if not paw.ui.float and paw.ui.focused ~= "arrange" then
-      paw.ui.focus("arrange")
+    if not paw.ui.float and sel.view and paw.ui.focused ~= sel.view then
+      paw.ui.focus(sel.view)
     end
     if keymap.mode ~= "x" then
       keymap.set_mode("x")
@@ -127,49 +107,32 @@ local function choose_clips(set: {integer: boolean}, anchor: integer, visual: bo
   elseif keymap.mode == "x" then
     keymap.set_mode("n")
   end
-  pointing = false
   M.refresh()
 end
 
---- The payload of `mode.changed` (paw/keymap.tl).
-local type ModeChanged = KeymapModule.ModeChanged
-local mode_changed = paw.keymap.mode_changed
+--- Choose the clips `set` (`{ [id] = true }`) with `anchor` the primary
+--- member.
+local function choose_clips(set: {integer: boolean}, anchor?: integer)
+  M.choose_set(next(set) and clip_selection(set, anchor) or nil)
+end
 
-events.on(
-  mode_changed,
-  function(e: ModeChanged)
-    if not pointing and e.old == "x" and next(picked.set) then
-      picked.set = {}
-      M.refresh()
-    end
-  end
-)
-local cursor_changed: events.Event<events.Payload> = events.event("cursor.changed")
-events.on(
-  cursor_changed,
-  function()
-    if pointing or paw.keymap.mode == "x" or not next(picked.set) then
-      return
-    end
-    local under = paw.cursor.clip()
-    if not (under and picked.set[under.id]) then
-      picked.set = {}
-      M.refresh()
-    end
-  end
-)
+--- Make the things `refs` of the kind `kind` (`paw.selection.kind`) the
+--- set of visual mode in their view, the last one its primary member, as
+--- the pointer chooses them. None ends visual mode. What `:select` does.
+function M.choose(kind: string, refs: {contracts.ObjectRef})
+  M.choose_set(refs and #refs > 0 and selection.objects(kind, refs) or nil)
+end
 
 --- Let go of the chosen clips.
 function A.clear_clip_selection()
-  if #M.chosen_clips() > 0 then
-    choose_clips({}, nil, false)
+  if #chosen_clips() > 0 then
+    choose_clips({})
   end
 end
 
 --- Put the cursor on a part at a beat: a click on a lane or a header. A
---- click on a lane (one with a beat) lets go of the chosen clips.
+--- click on a lane ends visual mode (`to_arrange`).
 function A.select(part: integer, beat?: number)
-  pointing = true
   to_arrange()
   if not songmaster.is(part) then
     paw.cursor.set_part(part)
@@ -177,18 +140,12 @@ function A.select(part: integer, beat?: number)
   if beat then
     paw.cursor.set_beat(press(beat))
   end
-  pointing = false
-  if beat and next(picked.set) then
-    picked.set = {}
-    M.refresh()
-  end
 end
 
 --- Put the cursor in a clip where it was clicked, on the grid but inside
 --- the clip, so that the keys act on it.
 local function cursor_into(id: integer, beat?: number)
   local c = api.clip_get(id)
-  pointing = true
   to_arrange()
   paw.cursor.set_part(c.part)
   beat = press(beat or c.start)
@@ -196,7 +153,6 @@ local function cursor_into(id: integer, beat?: number)
     beat = c.start
   end
   paw.cursor.set_beat(beat)
-  pointing = false
 end
 
 --- The clips on drawn rows `row0` to `row1` reaching into beats `from` to `to`.
@@ -214,12 +170,13 @@ local function clips_in(row0: integer, row1: integer, from: number, to: number):
 end
 
 --- A click on a clip: the cursor goes there, and `mode` says what happens
---- to the chosen clips: "only" (or nil) the clip alone, "toggle" (Ctrl) in
---- or out, "add" (Shift) the clips from the last one chosen to this one: on
+--- to the set: "only" (or nil) a set of the clip alone, "toggle" (Ctrl) in
+--- or out, "add" (Shift) the clips from the primary member to this one: on
 --- one part those that start between them, across parts those in the
---- rectangle the two span.
+--- rectangle the two span. The set is in visual mode, the clip clicked
+--- its primary member.
 function A.select_clip(id: integer, beat?: number, mode?: string)
-  local had = M.chosen_clips()
+  local had, primary = chosen_clips(), primary_clip()
   cursor_into(id, beat)
   mode = mode or "only"
   if mode == "only" then
@@ -228,7 +185,7 @@ function A.select_clip(id: integer, beat?: number, mode?: string)
     for _, other in ipairs(had) do
       recently_chosen.set[other] = true
     end
-    return choose_clips({[id] = true}, id, false)
+    return choose_clips({[id] = true}, id)
   end
   local set: {integer: boolean} = {}
   for _, other in ipairs(had) do
@@ -236,16 +193,13 @@ function A.select_clip(id: integer, beat?: number, mode?: string)
   end
   if mode == "toggle" then
     set[id] = not set[id] or nil
-    return choose_clips(set, set[id] and id or picked.anchor, true)
+    return choose_clips(set, set[id] and id or primary)
   end
-  local anchor = picked.anchor
-    and set[picked.anchor]
-    and pcall(api.clip_get, picked.anchor)
-    and api.clip_get(picked.anchor)
+  local anchor = primary and set[primary] and pcall(api.clip_get, primary) and api.clip_get(primary)
   local c = api.clip_get(id)
   if not anchor then
     set[id] = true
-    return choose_clips(set, id, true)
+    return choose_clips(set, id)
   end
   local rows = row_index()
   local from, to = math.min(anchor.start, c.start), math.max(anchor.start, c.start)
@@ -262,7 +216,7 @@ function A.select_clip(id: integer, beat?: number, mode?: string)
     end
   end
   set[id] = true
-  choose_clips(set, anchor.id, true)
+  choose_clips(set, id)
 end
 
 --- A box drawn with the right button over the timeline, from row `row0`
@@ -271,8 +225,9 @@ end
 --- those chosen already, "toggle" turns the ones it touches over.
 function A.select_clips_box(row0: integer, beat0: number, row1: integer, beat1: number, mode?: string): integer
   local set: {integer: boolean} = {}
+  local primary = primary_clip()
   if mode == "add" or mode == "toggle" then
-    for _, id in ipairs(M.chosen_clips()) do
+    for _, id in ipairs(chosen_clips()) do
       set[id] = true
     end
   end
@@ -284,18 +239,12 @@ function A.select_clips_box(row0: integer, beat0: number, row1: integer, beat1: 
       set[id] = true
     end
   end
-  choose_clips(set, touched[1] or picked.anchor, true)
+  choose_clips(set, set[primary] and primary or touched[#touched])
   local count = 0
   for _ in pairs(set) do
     count = count + 1
   end
   return count
-end
-
---- Choose a set of clips (`{ [id] = true }`), as visual mode's selection:
---- what `:select` does.
-function M.choose_clips(set: {integer: boolean})
-  choose_clips(set, nil, true)
 end
 
 --- Every clip on the timeline, chosen.
@@ -306,7 +255,7 @@ function A.select_all_clips()
       set[c.id] = true
     end
   end
-  choose_clips(set, nil, true)
+  choose_clips(set)
 end
 
 --- A clip's snapshot moved to `start`.
@@ -340,13 +289,13 @@ end
 --- The clips a gesture on clip `id` acts on: all the chosen ones if it is
 --- one of them, else that clip alone, which is then the chosen one.
 local function grabbed_clips(id: integer): {integer}
-  local ids = M.chosen_clips()
+  local ids = chosen_clips()
   for _, other in ipairs(ids) do
     if other == id then
       return ids
     end
   end
-  choose_clips({[id] = true}, id, false)
+  choose_clips({[id] = true}, id)
   return {id}
 end
 
@@ -401,7 +350,7 @@ function A.drag_clips(id: integer, dbeat: number, drows?: number, copy?: boolean
     for _, cid in ipairs(out) do
       set[cid] = true
     end
-    choose_clips(set, out[1], #out > 1)
+    choose_clips(set, out[#out])
   end
   return out
 end
@@ -647,7 +596,7 @@ function A.open_clip(id: integer)
   local before = recently_chosen and api.now() - recently_chosen.at < 1500 and recently_chosen.set
   if not (before and before[id]) then
     before = {}
-    for _, other in ipairs(M.chosen_clips()) do
+    for _, other in ipairs(chosen_clips()) do
       before[other] = true
     end
   end
@@ -688,7 +637,7 @@ end
 --- chosen if it is one of them, else it is chosen alone.
 function A.menu_target(id: integer, beat?: number)
   local among = false
-  for _, other in ipairs(M.chosen_clips()) do
+  for _, other in ipairs(chosen_clips()) do
     among = among or other == id
   end
   if among then
@@ -705,13 +654,13 @@ local splitting = false
 --- when no clip is chosen, for `clip.split` to split the clip under the
 --- cursor instead.
 function A.split_clips(): boolean
-  local ids = M.chosen_clips()
+  local ids = chosen_clips()
   if splitting or #ids == 0 then
     return false
   end
-  local beat, part, visual = paw.cursor.beat, paw.cursor.part_id(), paw.keymap.mode == "x"
+  local beat, part = paw.cursor.beat, paw.cursor.part_id()
   local set: {integer: boolean} = {}
-  splitting, pointing = true, true
+  splitting = true
   local ok, err = pcall(
     function()
       for _, id in ipairs(ids) do
@@ -731,11 +680,11 @@ function A.split_clips(): boolean
   if part then
     paw.cursor.set_part(part)
   end
-  splitting, pointing = false, false
+  splitting = false
   if not ok then
     error(err, 0)
   end
-  choose_clips(set, ids[1], visual or #ids > 1)
+  choose_clips(set, ids[#ids])
   return true
 end
 
@@ -746,7 +695,7 @@ end
 --- as it is.
 function A.glue_clips()
   local set: {integer: boolean} = {}
-  for _, id in ipairs(M.chosen_clips()) do
+  for _, id in ipairs(chosen_clips()) do
     set[id] = true
   end
   local region = selection.span(clip_selection(set))
@@ -797,10 +746,10 @@ function A.glue_clips()
     paw.notify("glue takes two or more chosen clips of one kind on a part", "warn")
   end
   local left: {integer: boolean} = {}
-  for _, id in ipairs(M.chosen_clips()) do
+  for _, id in ipairs(chosen_clips()) do
     left[id] = true
   end
-  choose_clips(left, nil, false)
+  choose_clips(left)
 end
 
 --- The clip menu's "Split at the edit cursor" and "Glue", opened on clip
@@ -817,7 +766,3 @@ function A.menu_glue(id: integer)
   grabbed_clips(id)
   A.glue_clips()
 end
-
--- What the gestures of other areas need: a gesture that moves the cursor
--- says so, and the clips chosen stay chosen.
-return {set_pointing = function(on: boolean) pointing = on end}

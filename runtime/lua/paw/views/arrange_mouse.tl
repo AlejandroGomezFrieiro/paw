@@ -396,9 +396,20 @@ end
 
 -- Clips ---------------------------------------------------------------------------
 
+--- The ids of the clips of the set of visual mode, in order.
+local function chosen_clips(): {integer}
+  local set = paw.ui.focused == "arrange" and selections.get()
+  local out: {integer} = {}
+  for id in pairs(set and set.kind == "clip" and selections.ids(set) or {}) do
+    out[#out + 1] = id
+  end
+  table.sort(out)
+  return out
+end
+
 --- The clips a gesture on clip `id` moves: the chosen ones, if it is one.
 local function grabbed(id: integer): {integer}
-  local ids = paw.frontend.chosen_clips()
+  local ids = chosen_clips()
   for _, other in ipairs(ids) do
     if other == id then
       return ids
@@ -408,7 +419,7 @@ local function grabbed(id: integer): {integer}
 end
 
 local function among_chosen(id: integer): boolean
-  local ids = paw.frontend.chosen_clips()
+  local ids = chosen_clips()
   for _, other in ipairs(ids) do
     if other == id then
       return #ids > 1

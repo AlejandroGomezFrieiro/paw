@@ -5,11 +5,12 @@
 local api = require("paw.api")
 local modifiers = require("paw.modifiers")
 local options = require("paw.options")
-local seats = require("paw.seats")
+local selection = require("paw.selection")
 local util = require("paw.util")
 local transform = require("paw.notes")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
+local type contracts = require("paw.contracts")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 local timegrid = require("paw.timegrid")
@@ -41,48 +42,31 @@ end
 -- on one acts on all of them, each note staying in its own clip. Beats a
 -- gesture gives are the roll's: from the start of the clip it names.
 
---- The notes chosen in a clip: their places, and the clip's stamp then.
-local record Chosen
-  places: {integer: boolean}
-  stamp: integer
-end
+-- The notes chosen with the pointer are the set of visual mode in the
+-- roll (`paw.selection`), as note ids by clip: the pointer and the keys
+-- edit one set. A gesture names a note by its place, and the set by ids.
 
--- The notes chosen with the pointer: places in each clip, by clip id. They
--- are kept as long as the clip's notes are what the pointer's own edits
--- left; an edit made any other way (a key, an undo) forgets them, since
--- places move. Each window and terminal chooses notes of its own.
-local chosen: {integer: Chosen} = {}
-seats.keep(
-  "frontend.chosen",
-  function(): {integer: Chosen} return chosen end,
-  function(c: {integer: Chosen}) chosen = c end,
-  function(): {integer: Chosen} return {} end
-)
-
-local function stamp_of(clip: integer): integer
-  local ok, data = pcall(api.clip_get, clip)
-  return ok and (data as types.Clip).stamp or nil
-end
-
---- Choose notes of `clip` by their places (`{ [place] = true }`), as the
---- pointer would: what `:select` does.
-function M.choose_notes(clip: integer, places: {integer: boolean})
-  chosen[clip] = next(places) and {places = places, stamp = stamp_of(clip)} or nil
-  api.ui_redraw()
-end
-
---- The places of the selected notes of `clip`, in order. None if the notes
---- of the clip changed after the selection.
-function M.chosen_notes(clip: integer): {integer}
-  local entry = chosen[clip]
-  if not entry or entry.stamp ~= stamp_of(clip) then
+--- The note ids of the set of the roll, by clip.
+local function chosen_ids(): {integer: {integer: boolean}}
+  if paw.ui.focused ~= "pianoroll" then
     return {}
   end
+  return selection.notes(selection.get()) or {}
+end
+
+--- The places of the chosen notes of `clip`, in order.
+local function chosen_places(clip: integer, ids?: {integer: boolean}): {integer}
+  ids = ids or chosen_ids()[clip]
   local out: {integer} = {}
-  for place in pairs(entry.places) do
-    out[#out + 1] = place
+  if not ids then
+    return out
   end
-  table.sort(out)
+  local notes = api.clip_notes(clip)
+  for place, n in ipairs(notes) do
+    if ids[n.id] then
+      out[#out + 1] = place
+    end
+  end
   return out
 end
 
@@ -131,8 +115,9 @@ end
 local function chosen_map(clip: integer): {integer: {integer}}, integer
   local map: {integer: {integer}} = {}
   local count = 0
+  local ids = chosen_ids()
   for _, portion in ipairs(portions_for(clip)) do
-    local places = M.chosen_notes(portion.id)
+    local places = chosen_places(portion.id, ids[portion.id])
     if #places > 0 then
       map[portion.id], count = places, count + #places
     end
@@ -140,70 +125,59 @@ local function chosen_map(clip: integer): {integer: {integer}}, integer
   return map, count
 end
 
---- Every chosen note of the clips the roll edits, as `{ clip, place }`.
-function M.chosen_refs(): {{integer}}
-  local out: {{integer}} = {}
-  local active = paw.roll_clips.active()
-  if not active then
-    return out
-  end
-  for _, portion in ipairs(portions_for(active)) do
-    for _, place in ipairs(M.chosen_notes(portion.id)) do
-      out[#out + 1] = {portion.id, place}
+--- Choose notes: `map` is clip id -> places, and replaces the set. The
+--- note at `place` of `clip`, when it is chosen, is the primary member.
+--- The set lives in the roll: it edits the clip, if it did not.
+--- A note that an edit of this turn made has its id after a flush.
+local function choose_all(map: {integer: {integer}}, clip?: integer, place?: integer)
+  local notes: {integer: {types.Note}} = {}
+  local unnamed = false
+  for id, places in pairs(map) do
+    notes[id] = api.clip_notes(id)
+    for _, at in ipairs(places) do
+      local n = notes[id][at]
+      unnamed = unnamed or (n and n.id == 0)
     end
   end
-  return out
-end
-
---- The chosen notes of `clip` (and of the clips edited with it) in words,
---- for a toolbar: `3 notes · 5.1.00 – 5.3.00`, or "" with none chosen.
-function M.chosen_text(clip: integer): string
-  local map, count = chosen_map(clip)
-  if count == 0 then
-    return ""
+  if unnamed then
+    api.flush()
+    for id in pairs(map) do
+      notes[id] = api.clip_notes(id)
+    end
   end
-  local first, last, clips = math.huge, -math.huge, 0
+  local shown = next(map)
+  local roll = piano_roll()
+  local editing = roll:clip()
+  if shown and not (editing and editing.id == shown) and not paw.roll_clips.editable(shown) then
+    roll:edit(paw.clip(shown))
+  end
+  local refs: {contracts.ObjectRef} = {}
+  local primary: contracts.ObjectRef
   for id, places in pairs(map) do
-    local c = api.clip_get(id)
-    local notes = api.clip_notes(id)
-    clips = clips + 1
-    for _, place in ipairs(places) do
-      local n = notes[place]
+    for _, at in ipairs(places) do
+      local n = notes[id][at]
       if n then
-        first, last = math.min(first, c.start + n.start), math.max(last, c.start + n.start + n.length)
+        local ref: contracts.ObjectRef = {kind = "note", id = n.id, owner = id}
+        if id == clip and at == place then
+          primary = ref
+        else
+          refs[#refs + 1] = ref
+        end
       end
     end
   end
-  if first == math.huge then
-    return ""
-  end
-  return string.format(
-    "%d note%s%s · %s – %s",
-    count,
-    count == 1 and "" or "s",
-    clips > 1 and " in " .. clips .. " clips" or "",
-    paw.time.format(first),
-    paw.time.format(last)
+  table.sort(
+    refs,
+    function(a: contracts.ObjectRef, b: contracts.ObjectRef): boolean
+      return a.owner < b.owner or (a.owner == b.owner and a.id < b.id)
+    end
   )
-end
-
---- Choose notes: `map` is clip id -> places, and replaces every choice.
-local function choose_all(map: {integer: {integer}})
-  chosen = {}
-  for clip, places in pairs(map) do
-    local set: {integer: boolean} = {}
-    for _, place in ipairs(places) do
-      set[place] = true
-    end
-    if next(set) then
-      chosen[clip] = {places = set, stamp = stamp_of(clip)}
-    end
-  end
-  api.ui_redraw()
+  refs[#refs + 1] = primary
+  M.choose("note", refs)
 end
 
 local function choose(clip: integer, places: {integer})
-  choose_all({[clip] = places})
+  choose_all({[clip] = places}, clip, places[1])
 end
 
 --- Where a note is wanted: its start and pitch.
@@ -331,7 +305,7 @@ function A.select_note(clip: integer, index: integer, mode?: string)
     out[#out + 1] = place
   end
   map[clip] = out
-  choose_all(map)
+  choose_all(map, clip, index)
 end
 
 --- Choose the notes a box touches: from `beat0, pitch0` to `beat1, pitch1`,
@@ -392,7 +366,7 @@ function A.select_all_notes(clip: integer)
 end
 
 function A.clear_note_selection()
-  if next(chosen) then
+  if next(chosen_ids()) then
     choose_all({})
   end
 end

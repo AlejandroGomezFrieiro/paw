@@ -23,7 +23,7 @@ The piano roll is the default editor of MIDI clips. `:editor pianoroll` opens th
 | `\v` | Opens a picker of the editors of MIDI clips. The editor that you choose shows the clip in this window, with the same cursor. See [Two editors of one clip](#two-editors-of-one-clip). |
 | `gC` | Gives the keys to the lane of the controller that moves last before the cursor, or adds that lane. With no controller there, it's the lane of modulation (CC 1). See [Lanes](#lanes). |
 | `gX` | Gives the keys to the pitch bend lane of the note under the cursor, and adds the lane when it isn't there. See [The data of a note](#the-data-of-a-note). |
-| `Esc` | Releases the notes chosen with the pointer. The view stays. |
+| `Esc` | In visual mode, ends the set, also the notes that the pointer chose. The view stays. |
 | `Ctrl-w p` | Returns to the window before (the arrange view). When the piano roll is the only window, it shows the arrange view again, as `Ctrl-^` does. |
 | `Ctrl-s` | Writes a snippet, e.g., the dominant of the next chord, and `Tab` and `Ctrl-n` step through its choices. See [Completion](completion.md). |
 | `z+` `z-` `z=` | Gives each key more rows, fewer rows, one row again. See [Vertical zoom](#vertical-zoom). |

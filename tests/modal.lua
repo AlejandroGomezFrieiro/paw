@@ -423,13 +423,19 @@ test("the piano roll has the same grammar for notes", function()
     T.check_keys(riff(case[1]), case[2], case[3], case[4])
   end
   local chord, chosen = { "-67 1+1", "-72 1+1" }, { "-67 1+1", "-72 1+1", "+67 1+1 *", "+72 1+1 *" }
-  T.check_keys(riff("60@0", chosen), "x", riff("60@0", chord), "x deletes the chosen notes, not the note at the cursor")
+  T.check_keys(
+    riff("60@0", chosen),
+    "x",
+    riff("67@1", chord),
+    "x deletes the chosen notes, not the note at the cursor, and the cursor goes to where they started"
+  )
   local all = {}
   for _, note in ipairs(RIFF) do
     all[#all + 1] = "-" .. note
     all[#all + 1] = "+" .. note .. " *"
   end
-  T.check_keys(riff("60@0"), "gA", riff("60@0", all), "gA chooses every note")
+  T.check_keys(riff("60@0"), "gA", riff("60@0", all) .. "\nmode x", "gA chooses every note, in visual mode")
+  keys("<Esc>")
   keys("glib")
   eq(paw.transport.loop_start .. "-" .. paw.transport.loop_end, "0-4", "gl loops the bar")
   paw.transport.loop_enabled = false

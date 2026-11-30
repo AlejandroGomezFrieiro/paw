@@ -136,8 +136,7 @@ end
 --- paw/frontend.tl, as far as this module calls it: the frontend names
 --- the types of this module, and two modules cannot name each other's types.
 local record Frontend
-  choose_notes: function(clip: integer, places: {integer: boolean})
-  choose_clips: function(set: {integer: boolean})
+  choose: function(kind: string, refs: {contracts.ObjectRef})
 end
 local record Paw is partial.Paw
   frontend: Frontend
@@ -1295,25 +1294,22 @@ function M.select(q: Query, opts?: SelectOptions): {Node}
   if opts.choose == false then
     return nodes
   end
-  local clips: {integer: boolean} = {}
-  local notes: {integer: {integer: boolean}} = {}
+  local clips: {contracts.ObjectRef} = {}
+  local notes: {contracts.ObjectRef} = {}
   local first_note: Node
   for _, node in ipairs(nodes) do
     if node.kind == "clip" then
-      clips[node.id] = true
+      clips[#clips + 1] = {kind = "clip", id = node.id, owner = node.part}
     elseif node.kind == "note" then
-      notes[node.clip] = notes[node.clip] or {}
-      notes[node.clip][node.place] = true
+      notes[#notes + 1] = {kind = "note", id = (node.data as types.Note).id, owner = node.clip}
       first_note = first_note or node
     end
   end
-  if next(notes) then
-    for clip, places in pairs(notes) do
-      paw.frontend.choose_notes(clip, places)
-    end
+  if #notes > 0 then
     paw.qf.go({location = first_note.location})
-  elseif next(clips) then
-    paw.frontend.choose_clips(clips)
+    paw.frontend.choose("note", notes)
+  elseif #clips > 0 then
+    paw.frontend.choose("clip", clips)
   end
   api.ui_redraw()
   return nodes

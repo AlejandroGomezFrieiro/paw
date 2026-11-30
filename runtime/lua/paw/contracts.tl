@@ -529,15 +529,20 @@ local record contracts
   --- the view whose sets hold it, its words (`noun`, `plural`), the thing
   --- under the cursor (`at`), where each thing is (`regions`, nil for one
   --- that is gone), its name in a message (`name`), and a function that
-  --- puts the cursor on it (`go`).
+  --- puts the cursor on it (`go`). `name` and `go` get the region of the
+  --- thing too, when the set placed it: they need not look for it again.
+  --- `stamp`, when there is one, gives a text that changes when the places
+  --- of the things can change: the set places its things again only then.
+  --- Without it, they are placed again after each edit of the project.
   interface SelectionKind
     view: string
     noun: string
     plural: string
     at: function(): ObjectRef
     regions: function(refs: {ObjectRef}): {Region}
-    name: function(ref: ObjectRef): string
-    go: function(ref: ObjectRef)
+    name: function(ref: ObjectRef, region?: Region): string
+    go: function(ref: ObjectRef, region?: Region)
+    stamp: function(): string
   end
 
   --- What a function of a key mapping gets: the count typed before it,

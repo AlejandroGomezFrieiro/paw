@@ -201,9 +201,15 @@ local x, y, w, h = roll:cells(1.5, 60, 0.5, 1)                  -- where the ter
 ```
 
 The grid of the piano roll is a plane. Its notes are `note` roles on it,
-with the props `label`, `style`, `color`, `velocity`, `selected`, `cursor`,
-`pending` and `ghost`. Beside it are the roles `keyboard`, `playhead`
+with the props `label`, `style`, `color`, `velocity`, `selected`, `member`,
+`cursor`, `pending` and `ghost`. Beside it are the roles `keyboard`, `playhead`
 (bound to `position`) and `scrollbar`.
+
+A thing in the set of visual mode has the prop `member`: `"member"`, or
+`"primary"` for the primary member. A `note` and a `clip` have it. The
+terminal draws a member in the highlight group `Visual` and the primary
+member in `VisualPrimary`. A window marks them from the prop, so a view
+that draws things of a set gives each of them the prop and the style.
 
 ## Buffer types
 

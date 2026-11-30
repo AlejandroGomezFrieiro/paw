@@ -24,6 +24,7 @@ local mouse = require("paw.mouse")
 local axis = require("paw.axis")
 local menus = require("paw.mouse_menus")
 local timegrid = require("paw.timegrid")
+local selections = require("paw.selection")
 local motion = require("paw.motion")
 local strip = require("paw.views.pianoroll_strip")
 local type lanes = require("paw.editor.lanes")
@@ -202,23 +203,27 @@ end
 --- along: every chosen note of the clips edited, if it is one of them, as
 --- `{ clip, place }` each.
 local function grabbed(owner: integer, place: integer): {{integer}}
-  local refs = paw.frontend.chosen_refs()
-  for _, ref in ipairs(refs) do
-    if ref[1] == owner and ref[2] == place then
-      return refs
+  local refs: {{integer}} = {}
+  local found = false
+  local by_clip = paw.ui.focused == "pianoroll" and selections.notes(selections.get()) or {}
+  for clip, ids in pairs(by_clip) do
+    local notes = api.clip_notes(clip)
+    for at, n in ipairs(notes) do
+      if ids[n.id] then
+        refs[#refs + 1] = {clip, at}
+        found = found or (clip == owner and at == place)
+      end
     end
   end
-  return {{owner, place}}
+  return found and refs or {{owner, place}}
 end
 
 --- True if the note at `place` of clip `owner` is chosen.
 local function among(owner: integer, place: integer): boolean
-  for _, other in ipairs(paw.frontend.chosen_notes(owner)) do
-    if other == place then
-      return true
-    end
-  end
-  return false
+  local by_clip = paw.ui.focused == "pianoroll" and selections.notes(selections.get())
+  local ids = by_clip and by_clip[owner]
+  local n = ids and api.clip_notes(owner)[place]
+  return n ~= nil and ids[n.id] == true
 end
 
 --- The drag under way, which the gesture keeps for its layer.
