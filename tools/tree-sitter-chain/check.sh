@@ -15,6 +15,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export XDG_CACHE_HOME=${XDG_CACHE_HOME:-$work/cache}
 export HOME=${HOME:-$work}
+mkdir -p "$XDG_CACHE_HOME"
 cd "$here"
 tree-sitter generate
 tree-sitter test
