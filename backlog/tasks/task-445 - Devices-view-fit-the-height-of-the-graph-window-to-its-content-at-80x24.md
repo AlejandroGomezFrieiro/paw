@@ -4,7 +4,7 @@ title: 'Devices view: fit the height of the graph window to its content at 80x24
 status: In Progress
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-11-30T20:08:00Z'
+updated_date: '2026-11-30T20:23:00Z'
 labels:
   - agent:builder
   - ux
@@ -43,4 +43,6 @@ At 80x24 the graph window is taller than its content and hides rows of the chain
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: worker started.
+
+2026-11-30: done; a view can give fit_rows(width) and a vertical stack gives it no more rows. Decided: the inspector keeps min 8 rows. Merges with the full suite (layout rule for all views).
 <!-- SECTION:NOTES:END -->
