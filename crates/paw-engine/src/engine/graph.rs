@@ -144,8 +144,9 @@ impl Work<'_> {
                     }
                     continue;
                 }
-                Op::Tap { buf, key } => {
-                    self.tap(b.one(buf), key);
+                Op::Tap { buf, key, ring } => {
+                    let ring = ring.map(|ring| &mut rings[ring as usize]);
+                    self.tap(b.one(buf), key, ring, lines);
                     continue;
                 }
                 Op::Clear { buf } => b.one(buf).into_iter().for_each(|ch| ch.fill(0.0)),
@@ -221,13 +222,17 @@ impl Work<'_> {
     }
 
     /// Copy a buffer of the plan into the side-chain of the device `key`,
-    /// when it has a buffer for one.
-    fn tap(&self, [left, right]: Pair<'_>, key: DeviceSlot) {
+    /// when it has a buffer for one, held back by `ring` so that the key
+    /// lines up with the signal that the device hears.
+    fn tap(&self, [left, right]: Pair<'_>, key: DeviceSlot, ring: Option<&mut Ring>, lines: &mut [f32]) {
         let n = left.len();
         let Some(mut dev) = self.device(key) else { return };
         if let Some([key_l, key_r]) = dev.as_mut().and_then(|d| d.key.as_deref_mut()) {
             key_l[..n].copy_from_slice(left);
             key_r[..n].copy_from_slice(right);
+            if let Some(ring) = ring {
+                delay(ring, lines, [&mut key_l[..n], &mut key_r[..n]]);
+            }
         }
     }
 

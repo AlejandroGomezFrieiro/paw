@@ -155,6 +155,7 @@ pub fn compile<L>(layout: Layout<'_, L>, devices: &dyn Devices, kinds: &SplitKin
     c.taps(None, Buf::SLOT);
     c.split(&chain.root, Buf::SLOT, Ev(0));
     c.meter(OUTPUT_TAG, Buf::SLOT);
+    c.hold_taps();
     let latency = split_latency(&chain.root, devices, kinds);
     let program = Program { mods, links, latency, ..c.program };
     Compiled { program, unplayed: c.unplayed, tapped: c.tapped, targets }
@@ -376,6 +377,14 @@ struct Compiler<'a> {
     /// The devices that listen to each node, or (`None`) to the input.
     listeners: HashMap<Option<NodeId>, Vec<DeviceId>>,
     tapped: Vec<DeviceId>,
+    /// The frames by which the signal at this place of the walk is behind
+    /// the input of the chain.
+    latency: u32,
+    /// For each device that plays, the latency of the signal it hears.
+    heard_at: HashMap<DeviceId, u32>,
+    /// The taps that are put in the program: the place of its operation,
+    /// its listener, and the latency of the signal at the tap.
+    taps_made: Vec<(usize, DeviceId, u32)>,
     unplayed: Vec<UnplayedSplit>,
 }
 
@@ -390,6 +399,9 @@ impl<'a> Compiler<'a> {
             follows: Vec::new(),
             listeners: HashMap::new(),
             tapped: Vec::new(),
+            latency: 0,
+            heard_at: HashMap::new(),
+            taps_made: Vec::new(),
             unplayed: Vec::new(),
         }
     }
@@ -430,8 +442,25 @@ impl<'a> Compiler<'a> {
     fn taps(&mut self, from: Option<NodeId>, buf: Buf) {
         for listener in self.listeners.remove(&from).unwrap_or_default() {
             if let Some(key) = self.devices.slot(listener) {
-                self.program.ops.push(Op::Tap { buf, key });
+                self.taps_made.push((self.program.ops.len(), listener, self.latency));
+                self.program.ops.push(Op::Tap { buf, key, ring: None });
                 self.tapped.push(listener);
+            }
+        }
+    }
+
+    /// Give each tap a delay line for the latency of the devices between
+    /// the tap and its listener, so that the key and the signal line up.
+    fn hold_taps(&mut self) {
+        for (place, listener, at) in std::mem::take(&mut self.taps_made) {
+            let behind = self.heard_at.get(&listener).map_or(0, |heard| heard.saturating_sub(at));
+            if behind == 0 {
+                continue;
+            }
+            self.program.rings.push(behind.min(MAX_PLAN_DELAY) as usize);
+            let held = Some(index(self.program.rings.len() - 1));
+            if let Op::Tap { ring, .. } = &mut self.program.ops[place] {
+                *ring = held;
             }
         }
     }
@@ -441,7 +470,9 @@ impl<'a> Compiler<'a> {
             match node {
                 Node::Device(id) => {
                     if let Some(device) = self.devices.slot(*id) {
+                        self.heard_at.insert(*id, self.latency);
                         self.program.ops.push(Op::Run { device, buf, events });
+                        self.latency = total([self.latency, self.devices.latency(*id)].into_iter());
                     }
                     self.taps(Some((*id).into()), buf);
                 }
@@ -495,7 +526,9 @@ impl<'a> Compiler<'a> {
         });
         let solo = branches.iter().any(|b| b.solo);
         let count = branches.len();
+        let entry = self.latency;
         for (i, branch) in branches.iter().enumerate() {
+            self.latency = entry;
             let part = self.source(&splitter, i, count, buf, branch_buf, rest);
             let branch_events = self.branch_events(&splitter, branch, count, events);
             self.series(&branch.nodes, branch_buf, branch_events);
@@ -508,6 +541,7 @@ impl<'a> Compiler<'a> {
                 self.events -= 1;
             }
         }
+        self.latency = total([entry, latency].into_iter());
         let wet_gain = self.gain([gain * mix; 2]);
         let dry_gain = self.gain([1.0 - mix; 2]);
         if let Some(dry) = dry {
