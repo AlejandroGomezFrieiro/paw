@@ -1183,7 +1183,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.heads.define(name, spec)`: Define a head. `name` is a word, the one that a kind of part names in its `head` field, and `spec` is a `Head` (paw/contracts.tl). A new head with the name of a head that's already defined hides the old one until the new one is removed. Returns the head.
 - `paw.heads.describe(part)`: The lines that `K` shows about the head of a part's row. When no extension here defines the head that the row asks for, or the head is out, the first line says so, and the head's own lines come after it.
 - `paw.heads.draw(row)`: Draw the head of a row with its frame, its kept cells or a new render, the lit switches, and what other modules mark there. Returns the places that a click reaches, in the columns and lines of the view.
+- `paw.heads.draw_lane(buf, x, y, w, part, lane, selected)`: Draw the head of the row of the derived lane `lane` of part `part` in `w` columns of `buf` from `x`, on line `y`. A head that fails draws nothing, and paw says so once.
 - `paw.heads.of(s)`: The head that a row uses, which is the first head that the row asks for that's defined and isn't out, or the default head when there's none.
+- `paw.heads.of_lane(part, lane)`: The head of the row of a derived lane: the head that the lane names in `meta.head`, else the `head` of the producer that feeds it, else `script`.
 - `paw.heads.piece(name, spec)`: Define a piece that heads draw with, such as the name or the meter (paw/heads/pieces.tl). Returns the piece.
 - `paw.heads.remove(name)`: Remove a head, so that the head it hid, if there's one, comes back.
 - `paw.heads.scope(part)`: The scope of the keys of the head of a part, or nil when the head has no keys.
@@ -1387,10 +1389,26 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.lane_arm.solo(part, id)`: Solo lane `id` of `part`: solo the strip that it feeds and mute the other lanes into it, in one undo step. On a soloed lane, the reverse: it unmutes the other lanes, and takes the solo off the part when the part was not soloed before. The message names the lanes that it muted or unmuted.
 - `paw.lane_arm.unheard(part, lane)`: What a message adds about lane `lane` of `part` when the strip of the part does not play its input: a strip plays one audio lane and one MIDI lane (`part_get(id, "heard")`). An audio lane still records, and a MIDI lane records nothing. Empty when the strip plays the lane.
 
+## Module paw.lane_derive
+
+- `paw.lane_derive.bake(part, lane)`: How fresh lane `lane` of part `part` is, and the share of the job that is done while it runs (0 to 1). Nil for a lane that is not derived.
+- `paw.lane_derive.clips(part, lane)`: The clips of part `part` on lane `lane`, in the order of their starts.
+- `paw.lane_derive.derive(part, lane, after)`: Run the store wire of lane `lane` of part `part`: the producer makes a derived take for each clip of the first lane that it reads, from that clip and the clips of its other lanes that overlap it. Each derived take goes on the clip of the lane that the producer made from the same clip before (a re-derive keeps the old takes), or on a new clip of the lane. All of it is one job, and one undo step when the job ends, with `after` when it is given. Gives the job and the number of clips.
+- `paw.lane_derive.detach(lane)`: Cut the provenance of lane `lane`: its store wire goes, and the takes of its clips become source takes. One undo step. Gives what was cut.
+- `paw.lane_derive.is_derived(part, lane)`: Whether lane `lane` of part `part` is derived: a store wire feeds it, or a clip on it plays a derived take.
+- `paw.lane_derive.name(part, lane)`: The name of lane `lane` of part `part`.
+- `paw.lane_derive.part_of(lane)`: The part that holds the clip lane `lane`, or nil.
+- `paw.lane_derive.render_clip(id)`: Make a source take of the derived take that clip `id` plays: a copy that plays and can be edited, and that keeps where it came from. The derived take stays. One undo step. Gives the number of the new take.
+- `paw.lane_derive.render_lane(part, lane)`: Render each clip of lane `lane` that plays a derived take. Gives the number of clips.
+- `paw.lane_derive.sources(part, lane)`: The names of the lanes that a derived lane reads, from its store wire or else from the provenance of its clips.
+- `paw.lane_derive.store_into(part, node, name)`: Add a store wire from the producer node `node` (`p1`) of part `part` into a new lane named `name`, through the text of the part graph. One undo step. Gives the id of the new lane.
+- `paw.lane_derive.wire(part, lane)`: The store wire that feeds lane `lane` of part `part`, or nil.
+
 ## Module paw.lanes
 
 - `paw.lanes.any_open()`: True if a part shows rows under it: its automation lanes or its take lanes.
 - `paw.lanes.clip_lanes(part)`: The clip lanes of a part, in order.
+- `paw.lanes.derived_lines(part, lane)`: What `K` says more of a derived lane: the producer that feeds it, the lanes that it reads, how fresh it is, and the commands of a derived lane.
 - `paw.lanes.describe(part, lane)`: What `K` says of a clip lane of a part, a line each: what it feeds, or that it is silent, then its mute, its arm and its input.
 - `paw.lanes.edit(lane_id, fn)`: Change the lane's points with `fn(points)`, which edits the list in place.
 - `paw.lanes.feeds(part)`: The node that the lanes of a part feed, or nil when they feed no strip and are silent (paw/graph.tl).
@@ -2022,7 +2040,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.producers.get(name)`: The producer `name` as defined, or nil.
 - `paw.producers.jobs()`: The jobs that wait or run, in order.
 - `paw.producers.remove(name)`: Take away the producer `name`: its derived takes keep and play what they hold, and show that it is absent.
-- `paw.producers.start(name, run, done)`: Start a job of the producer `name` of tier kernel on `run`. `done` gets the output when the job ends. The job starts in the next turn.
+- `paw.producers.start(name, run, done, body)`: Start a job of the producer `name` of tier kernel on `run`. `done` gets the output when the job ends. The job starts in the next turn. `body` runs in place of the `run` of the producer: a caller that runs the producer on many inputs in one job gives it.
 
 ## Module paw.qf
 
@@ -2191,6 +2209,17 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
   paw emits `render.before` first. Its handlers run before the render starts, so an extension that makes audio of its own can complete it. paw refuses a file that it cannot write before it renders. When a render fails or stops, no file has the name that you gave.
 - `paw.render.renders_dir()`: The folder that renders go to when no place is named: `renders/` in the project's folder, apart from the files of the project; the folder of a project kept in one file; nil before the first save.
+- `paw.render.source(what)`: Make source data of a thing of the project, in place of a file, and keep where it came from (`rendered` in `paw.api.clip_take`). `paw.render(what)` with a table is the same. `what` is one of these:
+
+  ```lua
+  { clip = id }               the derived take that the clip plays
+  { clip = id, take = n }     take n of the clip, a derived take
+  { clip = id, stack = n }    the first n modifiers of the stack of the clip
+  { lane = id }               the store wire that feeds a derived lane
+  { part = id, node = "p1" }  a producer node, into a new lane
+  ```
+
+  A derived take and a stack become a source take of the clip now, as one undo step. A lane and a node run their producer in a job, and give each clip that it makes a source take when the job ends, as one undo step. A producer of tier live is refused. Gives `{ clip, take }` or `{ lane, job }`, and `message`.
 - `paw.render.status()`: The render in the background: `{ path, fraction, seconds, cancelling, stage, queued }`, or nil. `stage` is "rendering", or "encoding" when ffmpeg makes a lossy file from the render. Then `fraction` tells how far the encoding is.
 - `paw.render.tags(set)`: What the project's rendered files are tagged with (`project.meta.tags`): `paw.render.tags()` gives `{ title, artist, album, track, year, genre, comment, cover }` as far as set; `paw.render.tags({ artist = "Me" })` sets those fields and keeps the others, an empty string takes one out. A relative `cover` is from the project's directory.
 
@@ -2556,6 +2585,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.takes.count(clip)`: How many takes a clip has (1 without any others), and which plays.
 - `paw.takes.derive(clip, producer, params, opts)`: Make a derived take of clip `clip` with the producer `producer` (of tier kernel), from the clips of `opts.from` and the values `params`. The job starts in the next turn and runs in the steps of the turns (`paw.producers`). When it ends, the clip gets the new take, which plays, as one undo step. Gives the job.
 - `paw.takes.describe(clip, row)`: What `K` tells of the takes of a clip, in lines: the take that plays, the take of the take lane `row` when the cursor is on one, the seed of that take, and the pieces of the comp that the clip is part of. Empty for a clip without takes.
+- `paw.takes.detach(id, index)`: Cut the provenance of take `index` of a clip (by default the take that plays): a derived take becomes a source take, and a rendered take forgets where it came from. One undo step. Returns the kind of the producer that made it.
 - `paw.takes.explode(id)`: Each take as a separate clip, on new parts below the part of the clip, one take on each part. The clip keeps the take that plays. Returns the parts.
 - `paw.takes.fold_at_cursor()`: `za` on takes: on a take lane, fold the take lanes of the part and return to the part's row. On a clip with takes, show its part's take lanes or fold them. False when the cursor is on neither.
 - `paw.takes.freshness(clip, index)`: Whether take `index` of a clip (by default the take that plays) is what its producer makes now: "fresh", "stale" when a clip that it read changed or is gone, or "absent" when its producer is not defined. Nil for a source take, and for a clip that has no other takes.
@@ -2571,7 +2601,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.takes.provenance(clip, index)`: The provenance of take `index` of a clip (by default the take that plays): how a producer made it, as the kernel keeps it. Nil for a source take, and for a clip that has no other takes.
 - `paw.takes.record_over(id)`: Make a new audio recording, clip `id`, the newest take of the audio clips under it on its lane, instead of a clip on top of them. paw cuts those clips where the recording starts and ends. Each piece gets all the takes of the recording, lined up, and plays the take that the recording plays. What the piece played before stays as a take. The part of the recording where no clip was stays a clip. Returns the number of clips that got takes.
 - `paw.takes.remove(id, index)`: Discard a take: by default the take that plays. Then the take before it plays. With one take left, the clip becomes a clip without takes again.
-- `paw.takes.render(id)`: Make a source take of the derived take that a clip plays: a copy of it with no provenance, which plays and can be edited. The derived take stays. One undo step. Returns the number of the new take.
+- `paw.takes.render(id)`: Make a source take of the derived take that a clip plays: a copy of it that plays and can be edited, and that keeps the provenance of the derived take as `rendered`. The derived take stays. One undo step. Returns the number of the new take.
 - `paw.takes.select(id, index)`: Play take `index` of a clip. One undo step. Returns the take's name.
 - `paw.takes.shift(id, by)`: Move the notes of a clip's other takes by `by` beats, as its own are moved when its start is trimmed or its content slipped.
 - `paw.takes.show_lanes(part, on)`: Show a part's take lanes, or hide them (`on` false). When they hide, a cursor on one of them moves to the row of the part.
@@ -2997,9 +3027,11 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_set_notes(id, notes)`
 - `paw.api.clip_source_length(id)`: Beats of sound left in an audio clip's file from where the clip starts in it.
 - `paw.api.clip_take(id, index)`: Take `index` of a clip (from 1): its name, its provenance when a producer made it, and what the clip would hold if it played.
+- `paw.api.clip_take_detach(id, index)`: Cut the provenance of take `index` of a clip (from 1): a derived take becomes a source take that you can edit, and a rendered take forgets what it was rendered from. No producer makes it again. One undo step. Gives the kind of the producer that made it.
 - `paw.api.clip_take_freshness(id, index)`: Whether take `index` of a clip (from 1) is what its producer makes now: "fresh", "stale" when a clip that the producer read changed or is gone, or "absent" when no producer of its kind is defined. Nil for a take that no producer made. paw computes it each time and never saves it.
 - `paw.api.clip_take_new(id, first, name)`: Keep what a clip plays as a take, named `first` when it has no takes yet, and go on in a copy of it named `name`, which plays. Gives the number of the new take.
 - `paw.api.clip_take_remove(id, index)`: Throw away take `index` of a clip. When it plays, the take before it plays. With one take left, the clip has no takes.
+- `paw.api.clip_take_render(id, name)`: Make a source take of the derived take that a clip plays: a copy named `name`, which plays and can be edited, and which keeps the provenance of the derived take as `rendered`. The derived take stays. One undo step. Gives the number of the new take.
 - `paw.api.clip_take_select(id, index)`: Play take `index` of a clip (from 1). The clip and the take swap what they hold, so a clip of many notes changes take at once.
 - `paw.api.clip_takes(id, start, stop, shift)`: The takes of a clip, each with what it holds as the clip would hold it if the take played; the take that plays holds nothing, as it is the clip's own. Nil for a clip with one take. `clip_get` gives the names without the content, which is quicker. With `start` and `stop` (beats from the start of the clip), the takes of that piece of it, as `clip_takes_piece` gives them.
 - `paw.api.clip_takes_join(id, next)`: Add the takes of clip `next` to those of clip `id`, as from the end of `id`: the takes of a join of two pieces side by side.
@@ -3096,6 +3128,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.lane_add(part, opts)`
 - `paw.api.lane_add_point(id, beat, value)`
 - `paw.api.lane_add_state(id, state)`: Add a state to a state lane, or replace the one of its name, as one undo step. Returns its index, from 0.
+- `paw.api.lane_detach(lane)`: Cut the provenance of a clip lane, as one undo step: the store wire that feeds it goes, so no producer makes its takes again, and each take of its clips that a producer or a render made becomes a source take. A lane with no provenance is refused.
 - `paw.api.lane_get(id)`
 - `paw.api.lane_list(part)`: --- automation ---
 - `paw.api.lane_points(id)`

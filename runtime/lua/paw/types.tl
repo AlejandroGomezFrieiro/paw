@@ -1715,6 +1715,9 @@ local record types
     --- The part whose file keeps the wire; nil for a default.
     kept_in: integer
     kind: WireKind
+    --- A store wire: the lane at its `to` end keeps the result of the
+    --- producer at its `from` end.
+    store: boolean
     to: WireEnd
   end
 

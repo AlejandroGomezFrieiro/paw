@@ -1564,6 +1564,15 @@
           "null"
         ]
       },
+      "params": {
+        "additionalProperties": true,
+        "description": "The values that a producer node reads.",
+        "type": [
+          "object",
+          "null"
+        ],
+        "x-teal": "Meta"
+      },
       "part": {
         "description": "The part that owns the node.",
         "format": "uint64",
@@ -1577,6 +1586,13 @@
           "null"
         ]
       },
+      "producer": {
+        "description": "The kind of a producer node (`paw.producers.define`).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "role": {
         "anyOf": [
           {
@@ -1587,6 +1603,15 @@
           }
         ],
         "description": "`strip`, `bus`, `master` or `vca` for a head."
+      },
+      "seed": {
+        "description": "The seed of a producer node.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
       },
       "solo": {
         "type": [
@@ -1609,13 +1634,18 @@
       "from": {
         "$ref": "#/$defs/WireEnd"
       },
+      "store": {
+        "description": "A store wire: the lane at its `to` end keeps the result of the\nproducer at its `from` end, and is a derived lane.",
+        "type": "boolean"
+      },
       "to": {
         "$ref": "#/$defs/WireEnd"
       }
     },
     "required": [
       "from",
-      "to"
+      "to",
+      "store"
     ],
     "type": "object"
   },
@@ -1930,6 +1960,28 @@
         ]
       }
     },
+    "type": "object"
+  },
+  "LaneDetached": {
+    "description": "What `paw.api.lane_detach` cut.",
+    "properties": {
+      "producer": {
+        "description": "The producer whose store wire went, as `#p1 drop2`: the lane is no\nlonger a derived lane.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "takes": {
+        "description": "How many takes of the clips of the lane lost their provenance: a\nderived take became a source take, and a rendered take lost the\nrecord of what it was rendered from.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "takes"
+    ],
     "type": "object"
   },
   "LaneId": {
@@ -3348,6 +3400,10 @@
       "kind": {
         "$ref": "#/$defs/WireKind"
       },
+      "store": {
+        "description": "A store wire: the lane at its `to` end keeps the result of the\nproducer at its `from` end.",
+        "type": "boolean"
+      },
       "to": {
         "$ref": "#/$defs/WireEnd"
       }
@@ -3356,7 +3412,8 @@
       "from",
       "to",
       "kind",
-      "default"
+      "default",
+      "store"
     ],
     "type": "object"
   },
@@ -3539,6 +3596,17 @@
           }
         ],
         "description": "How a producer made the take: a derived take."
+      },
+      "rendered": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TakeProvenance"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The provenance of the derived take that a render made this source\ntake from."
       }
     },
     "required": [
@@ -3561,6 +3629,17 @@
             "type": "null"
           }
         ]
+      },
+      "rendered": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TakeProvenance"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The provenance of the derived take that a render made this source\ntake from."
       }
     },
     "required": [

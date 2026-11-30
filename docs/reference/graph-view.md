@@ -13,7 +13,9 @@ windows while it shows.
   is a card with a row for each insert and a row for the fader, and the
   ends in other parts show as `@Name`. An automation lane (`⌇ Volume`)
   is a dotted line into the row of the fader or of the insert that it
-  moves. The project graph does not show automation lanes. At 120 columns and wider, a pane at
+  moves. A producer (`⚙ drop2`) sits between the lane that it reads and the
+  lane that keeps its result, and that lane plays into the head. The
+  project graph does not show automation lanes or producers. At 120 columns and wider, a pane at
   the right shows the text of the part graph, and `▸` marks the lines of
   the node under the cursor.
 

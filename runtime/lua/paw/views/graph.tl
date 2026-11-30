@@ -25,6 +25,7 @@ local enum Kind
   "outside"
   "vca"
   "other"
+  "producer"
 end
 
 --- A node as the view shows it: its kind, its part, its node in the
@@ -200,7 +201,9 @@ local function project_model(self: Graph, pg: types.ProjectGraph): Model, {layou
   local node_of: {integer: integer} = {}
   for _, node in ipairs(pg.nodes) do
     local shown = shown_as(node.part)
-    if node.role == "vca" then
+    if node.producer then
+      node_of[node.id] = nil
+    elseif node.role == "vca" then
       local vca: Item = {
         id = node.id, kind = "vca", part = node.part, node = node.id, name = node.name, role = node.role
       }
@@ -361,6 +364,10 @@ local function part_model(pg: types.ProjectGraph, part: integer): Model, {layout
   for i, lane in ipairs(lanes) do
     lane_name[lane.id] = lane.name or ("lane " .. i)
   end
+  local function lane_item(lane: integer, kind: types.WireKind): Item
+    local name = lane_name[lane] or "lane"
+    return {id = lane, kind = "lane", part = part, name = (kind == "notes" and "♩ " or "∿ ") .. name}
+  end
   local sends: {integer: SendEnds} = {}
   for _, wire in ipairs(pg.wires) do
     local from, to = wire.from.node, wire.to.node
@@ -372,7 +379,18 @@ local function part_model(pg: types.ProjectGraph, part: integer): Model, {layout
     if wire.from.device and graph.device_part(wire.from.device) == part then
       from = head
     end
-    if wire.from.lane and wire.kind == "control" then
+    if wire.store and from and own[from] and wire.to.lane then
+      node_item(wire.to.lane, lane_item(wire.to.lane, wire.kind), 1, false)
+      m.lines[#m.lines + 1] = {
+        from = from,
+        to = wire.to.lane,
+        kind = "audio",
+        default = false,
+        kept_in = wire.kept_in,
+        from_end = wire.from,
+        to_end = wire.to,
+      }
+    elseif wire.from.lane and wire.kind == "control" then
       local target = wire.to.device and graph.device_part(wire.to.device) == part and head or nil
       if wire.to.node and own[wire.to.node] then
         target = own[wire.to.node].level and head or wire.to.node
@@ -396,18 +414,7 @@ local function part_model(pg: types.ProjectGraph, part: integer): Model, {layout
         }
       end
     elseif wire.from.lane and to and own[to] then
-      local name = lane_name[wire.from.lane] or "lane"
-      node_item(
-        wire.from.lane,
-        {
-          id = wire.from.lane,
-          kind = "lane",
-          part = part,
-          name = (wire.kind == "notes" and "♩ " or "∿ ") .. name,
-        },
-        1,
-        false
-      )
+      node_item(wire.from.lane, lane_item(wire.from.lane, wire.kind), 1, false)
       m.lines[#m.lines + 1] = {
         from = wire.from.lane, to = to, kind = "audio", default = true, from_end = wire.from, to_end = wire.to
       }
@@ -468,9 +475,20 @@ local function part_model(pg: types.ProjectGraph, part: integer): Model, {layout
         songmaster.is(part)
       )
     elseif not node.level then
+      local name = node.name
+      if node.producer then
+        name = node.name ~= "" and ("⚙ " .. node.producer .. " " .. node.name) or ("⚙ " .. node.producer)
+      end
       node_item(
         node.id,
-        {id = node.id, kind = "other", part = part, node = node.id, name = node.name, role = node.role},
+        {
+          id = node.id,
+          kind = node.producer and "producer" or "other",
+          part = part,
+          node = node.id,
+          name = name,
+          role = node.role,
+        },
         1,
         false
       )
@@ -801,6 +819,9 @@ local function card(self: Graph, m: Model, item: Item, width: integer): {string}
   end
   if item.kind == "lane" or item.kind == "outside" then
     return {item.name}
+  end
+  if item.kind == "producer" then
+    return {"▌" .. item.name}
   end
   local gain = node and node.gain or 0
   if self.scope and item.kind == "head" then

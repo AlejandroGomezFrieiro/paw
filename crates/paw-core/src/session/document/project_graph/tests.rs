@@ -133,3 +133,29 @@ fn a_curve_lane_is_a_control_wire_from_the_lane_to_a_parameter_of_its_part() {
         assert!(got.contains(&want), "the wire {want} in\n{}", got.join("\n"));
     }
 }
+
+#[test]
+fn a_producer_reads_its_lane_and_its_store_wire_gives_the_derived_lane() {
+    let Song { mut session, reverb, .. } = song();
+    let spec = json!({ "title": "Drop 2", "tier": "bake" });
+    session.doc.kinds.put("producer", "drop2", Some(spec), Some("paw.producers".into())).expect("a producer kind");
+    session.clip_add(reverb, crate::session::ClipOpts { length: Some(4.0), ..Default::default() }).expect("a clip");
+    let text = session.part_graph_text(reverb).expect("a text");
+    let applied = session.part_graph_apply(reverb, &format!("{text}producer drop2 #p1\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), false).expect("an apply");
+    assert!(applied.applied, "{applied:?}");
+    let part = session.doc.project.part(reverb).expect("Reverb");
+    let (notes, voicing) = (part.clip_lanes[0].id.get(), part.clip_lanes[1].id.get());
+    let (producer, _) = part.graph.producers().next().expect("a producer");
+    let producer = producer.get();
+    let got = wires(&mut session);
+    for want in [
+        format!("lane={notes} -> node={producer} notes default=false kept_in={reverb}"),
+        format!("node={producer} -> lane={voicing} notes default=false kept_in={reverb}"),
+    ] {
+        assert!(got.contains(&want), "the wire {want} in\n{}", got.join("\n"));
+    }
+    let view = serde_json::to_value(session.doc.graph_project()).expect("JSON");
+    let stores: Vec<&Value> = view["wires"].as_array().expect("wires").iter().filter(|wire| wire.get("store").is_some()).collect();
+    assert_eq!(stores.len(), 1, "one store wire");
+    assert_eq!(stores[0]["to"]["lane"], json!(voicing), "it ends at the derived lane");
+}

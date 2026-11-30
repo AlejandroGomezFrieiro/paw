@@ -233,3 +233,46 @@ test("a curve lane shows in the part graph as a control line to its parameter, a
   )
   T.expect_screen("curve_80", 80, 24, { styles = false })
 end)
+
+test(
+  "a producer shows in the part graph between the lane it reads and the lane it keeps, and not in the project graph",
+  function()
+    local p = song()
+    paw.producers.define("test.up", {
+      tier = "kernel",
+      ports = { { port = "in", type = "midi" }, { port = "out", out = true, type = "midi" } },
+      run = function() return { notes = {} } end,
+    })
+    T.after(function() paw.producers.remove("test.up") end)
+    p.pad:add_clip({ name = "A", start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+    paw.flush()
+    local applied =
+      paw.graph.import("Pad", paw.graph.export(p.pad) .. 'producer test.up #p1\n"Notes" -> #p1\n#p1 => "Voicing"\n')
+    eq(applied.refused, false, applied.message)
+    keys("<Space>mg<localleader>a")
+    local view = paw.ui.views:get("graph")
+    for _, item in pairs(view:build(80).items) do
+      eq(item.name:find("test.up", 1, true), nil, "the project graph has no producer")
+    end
+    keys(":graph Pad<CR>")
+    local model = view:build(80)
+    local chain = {}
+    for _, line in ipairs(model.lines) do
+      chain[#chain + 1] = model.items[line.from].name .. " > " .. model.items[line.to].name
+    end
+    table.sort(chain)
+    local producer
+    for _, item in pairs(model.items) do
+      if item.name:find("test.up", 1, true) then producer = item.name end
+    end
+    eq(producer, "⚙ test.up", "the card of the producer")
+    eq(chain, {
+      "Pad > @Master",
+      "♩ Notes > Pad",
+      "♩ Notes > ⚙ test.up",
+      "♩ Voicing > Pad",
+      "⚙ test.up > ♩ Voicing",
+    }, "Notes feeds the producer, its store wire feeds Voicing, and both lanes play into Pad")
+    T.expect_screen("producer_80", 80, 24, { styles = false })
+  end
+)

@@ -13,7 +13,7 @@ use super::kinds::KindBook;
 use super::graph::{NodeView, WireEnd};
 use crate::model::graph::{Body, End, Wire};
 use crate::model::ids::NodeId;
-use crate::model::{Id, Part};
+use crate::model::{Id, LaneId, Part};
 use crate::sync::compose::{Edge, ProjectGraph, compose};
 
 /// The project graph, as `paw.api.graph_project()` gives it.
@@ -44,6 +44,10 @@ struct ProjectWire {
     /// The part whose file keeps the wire; nil for a default.
     #[serde(skip_serializing_if = "Option::is_none")]
     kept_in: Option<Id>,
+    /// A store wire: the lane at its `to` end keeps the result of the
+    /// producer at its `from` end.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    store: bool,
 }
 
 /// What a wire carries.
@@ -108,6 +112,7 @@ impl View<'_> {
         wires.extend(self.graph.edges().iter().flat_map(|edge| self.edge_wires(edge)));
         wires.extend(parts.iter().flat_map(|part| self.vca_wires(part)));
         wires.extend(parts.iter().flat_map(|part| curve_wires(part)));
+        wires.extend(parts.iter().flat_map(|part| self.producer_wires(part)));
         ProjectGraphView {
             revision,
             parts: self.graph.screen().to_vec(),
@@ -126,7 +131,7 @@ impl View<'_> {
     }
 
     fn edge_wires(&self, edge: &Edge) -> Vec<ProjectWire> {
-        let audio = |from, to, kept_in: Option<Id>| ProjectWire { from, to, kind: WireKind::Audio, default: kept_in.is_none(), kept_in };
+        let audio = |from, to, kept_in: Option<Id>| ProjectWire { from, to, kind: WireKind::Audio, default: kept_in.is_none(), kept_in, store: false };
         match *edge {
             Edge::Output { from, to: Some(to) } => vec![audio(node_end(from, None), node_end(to, None), self.kept(from, to))],
             Edge::Output { to: None, .. } => Vec::new(),
@@ -143,6 +148,7 @@ impl View<'_> {
                 kind: WireKind::Key,
                 default: false,
                 kept_in: self.graph.part_of(to),
+                store: false,
             }],
             Edge::Out { from, device, pair, to } => {
                 vec![audio(device_end(device, format!("out{pair}")), node_end(to, None), self.graph.part_of(from))]
@@ -165,9 +171,35 @@ impl View<'_> {
                     _ => return None,
                 };
                 let from = WireEnd { lane: Some(lane.id.get()), ..WireEnd::default() };
-                Some(ProjectWire { from, to: node_end(head.id, port), kind, default: true, kept_in: None })
+                Some(ProjectWire { from, to: node_end(head.id, port), kind, default: true, kept_in: None, store: false })
             })
             .collect()
+    }
+
+    /// The kind of the wires of a lane: notes for a lane of MIDI, else
+    /// sound.
+    fn lane_kind(&self, part: &Part, lane: LaneId) -> WireKind {
+        let kind = part.clip_lanes.iter().find(|l| l.id == lane).map(|l| self.kinds.gives(&l.kind).unwrap_or(l.kind.as_str()));
+        if kind == Some("midi") { WireKind::Notes } else { WireKind::Audio }
+    }
+
+    /// The wires of each producer of `part`: from each lane that it reads,
+    /// and its store wire into the lane that keeps its result.
+    fn producer_wires(&self, part: &Part) -> Vec<ProjectWire> {
+        let mut out = Vec::new();
+        for (id, producer) in part.graph.producers() {
+            let node = |port: &Option<String>| node_end(id, port.as_deref());
+            let kept_in = Some(part.id());
+            for end in &producer.reads {
+                let kind = self.lane_kind(part, end.lane);
+                out.push(ProjectWire { from: WireEnd::lane(end.lane.get()), to: node(&end.port), kind, default: false, kept_in, store: false });
+            }
+            if let Some(end) = &producer.store {
+                let kind = self.lane_kind(part, end.lane);
+                out.push(ProjectWire { from: node(&end.port), to: WireEnd::lane(end.lane.get()), kind, default: false, kept_in, store: true });
+            }
+        }
+        out
     }
 
     /// The control wires from each VCA of `part` to the gain of each member.
@@ -180,6 +212,7 @@ impl View<'_> {
                 kind: WireKind::Control,
                 default: false,
                 kept_in: self.graph.part_of(*member),
+                store: false,
             })
         })
         .collect()
@@ -195,7 +228,7 @@ fn curve_wires(part: &Part) -> impl Iterator<Item = ProjectWire> + '_ {
             to.node = None;
             to.device = Some(node);
         }
-        ProjectWire { from: WireEnd::lane(wire.lane), to, kind: WireKind::Control, default: false, kept_in: Some(part.id()) }
+        ProjectWire { from: WireEnd::lane(wire.lane), to, kind: WireKind::Control, default: false, kept_in: Some(part.id()), store: false }
     })
 }
 
