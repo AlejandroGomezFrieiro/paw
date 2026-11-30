@@ -3,9 +3,10 @@ id: TASK-462
 title: >-
   Piano roll: keep the moves of a clip and their owners in a cache that changes
   in place
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T23:49:00Z'
+updated_date: '2026-11-30T08:37:00Z'
 labels:
   - perf
   - agent:builder
@@ -32,3 +33,9 @@ Follow-up of TASK-423 and TASK-424. After each edit of notes or moves, the next 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: a builder takes it on branch task-462-roll-moves-cache.
+<!-- SECTION:NOTES:END -->
