@@ -305,8 +305,8 @@ local function draw_control(ctx: Context): string
     }
   )
   if not pictured then
-    local at = 1
-    local value: number = kind == "bend" and 0 or nil
+    local at = clip_moves.first_starting(list, (ctx.axis:cell_span(0)) - 1e-9)
+    local value: number = list[at - 1] and list[at - 1].c.value or kind == "bend" and 0 or nil
     for x = 0, ctx.width - 1 do
       local from, to = ctx.axis:cell_span(x)
       if from >= length then
@@ -358,15 +358,10 @@ end
 
 --- The lanes of the controllers of `kind` that a clip has moves of.
 local function used_controls(clip: objects.Clip, kind: string): {Lane}
-  local seen: {integer: boolean} = {}
   local out: {Lane} = {}
-  for _, c in ipairs(M.all_controls(clip)) do
-    if c.type as string == kind and c.key == nil then
-      local number = kind == "cc" and c.number or 0
-      if not seen[number] then
-        seen[number] = true
-        out[#out + 1] = {kind = kind, number = kind == "cc" and c.number or nil}
-      end
+  for _, u in ipairs(clip_moves.used(clip_moves.of(clip))) do
+    if u.type as string == kind then
+      out[#out + 1] = {kind = kind, number = kind == "cc" and u.number or nil}
     end
   end
   table.sort(out, function(a: Lane, b: Lane): boolean return (a.number or 0) < (b.number or 0) end)
