@@ -569,7 +569,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.cursor.on_master()`: True if the cursor is on the master part: the row after the last part in the arrange view, the strip after the last in the mixer.
 - `paw.cursor.over(old, new)`: Where the cursor goes when it moves from beat `old` to `new`: a beat inside a closed time fold is its start, or its end when the cursor moves on from its start, so that a motion takes a fold as one step. A closed block fold on the cursor's part is one step in the same way.
 - `paw.cursor.part()`: The part the cursor is on, as a `paw.Part`, or nil.
-- `paw.cursor.part_id()`: The id of the part of the cursor, or of the first part when that part does not exist now. Nil when the project has no parts. 0 when the cursor is on the master part (`on_master`).
+- `paw.cursor.part_id()`: The id of the part of the cursor, or of the first part when that part does not exist now. Nil when the project has no parts. The id of the master when the cursor is on the master part (`on_master`).
 - `paw.cursor.row()`: 1-based row of the cursor part among the parts that are drawn: the same as `index` until a group is folded. On the master, the row after the last part.
 - `paw.cursor.set_beat(beat)`: Put the cursor at a beat: the nearest tick, as `set_tick`.
 - `paw.cursor.set_part(part, lane, take)`: Put the cursor on a part, or with `lane` on one of its automation lane rows, or with `take` on one of its take lane rows.
@@ -979,7 +979,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   ```lua
   output   the name of the part it plays into ("Master" without one)
   targets  the parts it could play into or send to, `{ id, name }` each;
-           the master is first, with id 0
+           the master is first
   sends    `{ target, name, level, pre }` each, levels in dB
   ```
 

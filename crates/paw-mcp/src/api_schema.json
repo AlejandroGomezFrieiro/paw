@@ -2862,6 +2862,12 @@
         },
         "type": "array"
       },
+      "master": {
+        "description": "The id of the master part of the song. Find the master by this\nid: a project can give it any id.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "meta": {
         "additionalProperties": true,
         "type": "object",
@@ -2937,6 +2943,7 @@
       "marks",
       "regions",
       "key_changes",
+      "master",
       "length",
       "meta",
       "modified",
