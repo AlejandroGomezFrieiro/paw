@@ -1,5 +1,5 @@
- 1 ▾█ Drums    MSRI │▏━━━━━━━━━━━━━━━▏       ▏       ▏       ▏       ▏       ▏
-   │█in ─────── 0.0 │▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
+ 1 ▾█ Drums      MS │▏━━━━━━━━━━━━━━━▏       ▏       ▏       ▏       ▏       ▏
+   │█bus ────── 0.0 │▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
  ╭─ Export presets ───────────────────────────────────────────────────────────╮
  │ preset   from      words                                                   │
  │ bad      user      BROKEN: the template export/bad.json is not JSON: key   │

@@ -50,7 +50,7 @@ test("a clip lane row shows the name of the lane and its flags under the part", 
   keys("jM")
   api.lane_set(paw.lanes.clip_lanes(part.id)[2].id, { arm = { armed = true } })
   T.settle()
-  T.expect_screen("clip_lane_rows", 80, 20, { rows = { 1, 10 }, styles = false })
+  T.expect_screen("clip_lane_rows", 80, 20, { rows = { 1, 6 }, cols = { 1, 21 } })
 end)
 
 test("M on a lane row mutes the lane, and u unmutes it", function()

@@ -1,10 +1,10 @@
 ---
 id: TASK-312.6
 title: 'MX-6: the mixer and the heads show the graph'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T14:08:00Z'
-updated_date: '2026-11-30T13:51:00Z'
+updated_date: '2026-11-30T14:13:00Z'
 labels:
   - agent:builder
   - mix
@@ -59,4 +59,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30: a builder takes the fix (brief MX6-FIX.md).
 
 2026-11-30 fix report: the VCA column key holds the member names (real-key test: assign, rename, u); an option-change count in the key (:set ascii test); the first K names the VCA; keys.md za on takes; doc comments. Full suite 201/201. Merges after templates cut 1.
+
+On main in merge afe64941595b (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

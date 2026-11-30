@@ -2,10 +2,14 @@
 
 <!-- tags: mixer -->
 
-The mixer shows a strip for each part, and `<Space>mm` opens it. The strips form a grid, where `h` and `l` go from strip to strip and `j` and `k` go along the rows of a strip, from the top to the bottom. The rows of a strip are its devices (inserts), its sends, the fader, the pan, mute, solo, arm and the input monitor.
+The mixer shows a column for each part, and `<Space>mm` opens it. A column is the head of the part: a strip, a bus or a VCA. The columns form a grid, where `h` and `l` go from column to column and `j` and `k` go along the rows of a column, from the top to the bottom. The rows of a strip are its devices (inserts), its sends, the fader, the pan, mute, solo, arm and the input monitor. A bus has mute and solo and no arm or monitor, and a VCA has only its fader, mute and solo.
 
 ## What the view shows
 
+- The title counts the heads: `6 strips, 2 buses, 1 VCA`. At the right it names the part and the row under the cursor, and the row's value: `Kick volume 0.0`.
+- The columns come in the order of the rows of the arrange view. A group is a bus over its parts, and a bracket over the columns names it (`╭─Drums────╮`). A folded group shows only its bus, with `▸` before the name, and `h` and `l` go past its parts. `za` on the column of the bus folds the group or opens it, as in the arrange view.
+- A row under the name says what the column is and what it holds: `bus` on a bus, `⧉` on the row of a subproject, then the number of devices, `↗1` for a send to one part, `←2` for a bus that two sends feed, and `F` for a frozen part: `bus 1 ←2`.
+- `›` after the last column says that more columns are to the right. The columns move with the cursor.
 - A strip has a name plate, meters with the peak held, a fader with 0 dB marked, the pan and the chips. If there is room, it also shows its first devices and sends.
 - The row under the cursor has a mark on the left edge of the strip (a switch is lit) and a color of its own across the strip, and the title bar shows its name and value at the right.
 - The scale to the left of the first strip is the scale of the fader for every strip, from `+6` to `-48`, and the fader uses most of its travel for the top twenty decibels.
@@ -13,7 +17,7 @@ The mixer shows a strip for each part, and `<Space>mm` opens it. The strips form
 - The top row of the meters is the clip light, which goes red when a level reaches full scale and stays red until you click it (or the peak) or until the transport starts again.
 - If there is room, the row under the name of a strip gives the part that it plays into (`→ Master`, `→ Drum bus`). A click there, or `:part.output`, chooses it. Four rows name its first devices, and the last row counts the others (`+2 more`). With less room, one row counts the devices and the sends.
 - The Master strip comes last, after a heavier rule, and the cursor goes to it with `$` or `l`. Its rows are its devices, the fader and the pan, and `a` adds a device to it, e.g., a limiter.
-- VCAs have strips after the parts. The arrange view makes them (`<Space>tv` and the other keys of [the arrange view](arrange-view.md)). See [Export](export.md).
+- VCAs have a part of their own after the other columns, after a thin rule with the word `VCA` on top. A VCA column names the parts that it moves, and it has no pan. The arrange view makes VCAs (`<Space>tv` and the other keys of [the arrange view](arrange-view.md)). See [Export](export.md).
 
 ## Keys
 
@@ -26,11 +30,12 @@ The mixer shows a strip for each part, and `<Space>mm` opens it. The strips form
 | `gg` `G` | Go to the top and the bottom row. |
 | `w` `b` | Go to the next and the previous kind of row. |
 | `+` `-` | Change the row: a dB on the fader or a send, a tenth of pan, a switch on or off, an insert on or bypassed. `6 Ctrl-x` is six dB down. The fader goes from -60 to +6 dB. A level above +6 dB (typed with `grv`, up to +24 dB) goes down one dB at a time. |
-| `]` `[` | Pan the strip, from any row. |
+| `]` `[` | Pan the strip, from any row. A VCA has no pan, and paw says so. |
 | `Enter` | Types the value of the row. On a switch, switches it. On an insert, shows its window. |
 | `x` | Clears the row: 0 dB, the center, off. A send or an insert goes away. |
 | `gC` | Opens the curve of the fader or the pan in the [curve editor](curve-editor.md). |
-| `K` | Describes the row. |
+| `K` | Describes the row, then the part: its head, what feeds it, where it goes, its VCAs, its lanes and its sends. |
+| `za` | On the column of a group's bus, folds the group or opens it. |
 | `M` `s` `r` `Alt-i` | Mute, solo, arm, monitor the part. |
 | `dj` | Clears the fader and the pan. |
 | `yj`, then `p` | Copies the fader and the pan to a different strip. |

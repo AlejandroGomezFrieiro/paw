@@ -1,0 +1,3 @@
+▌ Mixer  6 strips, 2 buses, 1 VCA                              Drums volume 0.0
+     ╭─Drums─╮                                                    ┃
+     ▸Drums    Bass      Vocal     Bridge    Pad       Reverb  ›  ┃ Master
