@@ -636,6 +636,45 @@ fn take_device_fields(inserts: &mut Body, paths: &PartPaths, project: &Project) 
     (asked, errors)
 }
 
+/// The switches of a device that the text of a part graph gives besides
+/// its parameters, and that a fresh apply keeps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct DeviceSwitches {
+    bypass: bool,
+    offline: bool,
+}
+
+/// The inserts of the head of the part graph `document` as a text of
+/// version 1, for a fresh apply to another part, and the switches of each
+/// device in the order of the text. The fields of `DEVICE_FIELDS` leave
+/// the lines: a key from another part is not kept. A text with no strip,
+/// bus or master gives no inserts.
+pub(crate) fn head_inserts(document: &Document, schema: &Schema) -> (Document, Vec<DeviceSwitches>) {
+    let head = document.graph_nodes().find(|node| matches!(node.role, TextRole::Strip | TextRole::Bus | TextRole::Master));
+    let mut root = head.map(|node| node.inserts.clone()).unwrap_or_default();
+    let mut switches = Vec::new();
+    each_node(&mut root, &mut |node| {
+        let (taken, kept): (Vec<Field>, Vec<Field>) =
+            std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()));
+        node.fields = kept;
+        if schema.split(&node.kind).is_none() {
+            let on = |key: &str| taken.iter().any(|field| field.key == key && matches!(&field.value, Value::Text(word) if word == "on"));
+            switches.push(DeviceSwitches { bypass: on("bypass"), offline: on("offline") });
+        }
+    });
+    let header = Header { version: VERSION_1, name: document.header.name.clone(), ..Header::default() };
+    (Document { header, root, checks: document.checks.clone(), ..Document::default() }, switches)
+}
+
+/// Give each device of `added` the switches of its line, in the order of
+/// the text: a fresh apply adds each device of the text in that order.
+pub(crate) fn switch_added(added: &mut [crate::model::DeviceInst], switches: &[DeviceSwitches]) {
+    for (device, switch) in added.iter_mut().zip(switches) {
+        device.bypass = switch.bypass;
+        device.offline = switch.offline;
+    }
+}
+
 fn send_fields(fields: &[Field]) -> (f64, bool) {
     let mut out = (0.0, false);
     for field in fields {

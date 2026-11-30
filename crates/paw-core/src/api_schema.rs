@@ -54,6 +54,7 @@ pub(crate) fn definitions() -> Map<String, Value> {
     // The tools of the chain language: a lint, an apply.
     generator.subschema_for::<crate::chain_text::ChainLinted>();
     generator.subschema_for::<crate::chain_text::ChainApplied>();
+    generator.subschema_for::<crate::chain_text::ChainLintOptions>();
     generator.subschema_for::<crate::chain_text::ChainApplyOptions>();
     generator.subschema_for::<crate::chain_text::GraphApplied>();
     generator.subschema_for::<crate::chain_text::GraphApplyOptions>();

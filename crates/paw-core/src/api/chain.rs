@@ -406,12 +406,18 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let owner = owner_of(lua, owner)?;
             sh.session.borrow().chain_text(owner).lua()
         }
-        // Check and lint a text with paw's schema: its diagnostics, and its
-        // nodes for the lints of extensions (none when it has an error).
+        // Check and lint a text with paw's schema: its version, its
+        // diagnostics, and its nodes for the lints of extensions (none when
+        // it has an error). A text of version 2 is a part graph: with
+        // `opts.part`, the lint checks its lanes and the ends in other parts
+        // against that part.
         // @param text string
+        // @param opts? types.ChainLintOptions
         // @return types.ChainLinted
-        fn chain_lint(lua, sh, text => String) {
-            to_lua(lua, &sh.session.borrow().chain_lint(&text))
+        fn chain_lint(lua, sh, (text, opts) => (String, LuaValue)) {
+            let opts: crate::chain_text::ChainLintOptions = options(lua, opts)?;
+            let linted = sh.session.borrow().chain_lint(&text, opts).lua()?;
+            to_lua(lua, &linted)
         }
         // A text in its one layout, with the fields in the order of paw's
         // schema and no field at its default; nil and the diagnostics when
