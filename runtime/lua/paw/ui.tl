@@ -502,8 +502,9 @@ seats.keep("ui",
 --- acted last (`paw.layout.bind`): do not read it with `rawget`, `pairs`
 --- or `next`. `window_fresh` names the fields a new window starts
 --- without, such as caches. Without `window_state`, the view shows in one
---- window at a time. `open_target(self, target)` opens a thing by name in
---- the window (`:e roll://7`), and `window_target(self)` gives that name
+--- window at a time.
+---
+--- `open_target(self, target)` opens a thing by name in the window (`:e roll://7`), and `window_target(self)` gives that name
 --- back for a saved layout. `share` says what part of the room the view
 --- keeps where windows share it: `{ column, least, most }`.
 function M.view<V is contracts.View>(name: string, def: V): V
@@ -2112,8 +2113,8 @@ M.redraw = api.ui_redraw
 --
 -- What modules draw over a view (diagnostics, annotations, a suggestion),
 -- each a layer of a part of it, drawn in order; and how a view says where
--- things with an address are (paw/address.tl). The piano roll has layers
--- of its own (`paw.ui.views:get("pianoroll").layer`).
+-- things with an address are (paw/address.tl). The note editors have
+-- layers of their own (`paw.editor.layer`).
 
 M.layers = {}
 

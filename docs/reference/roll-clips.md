@@ -107,7 +107,7 @@ The piano roll draws the layers below, from back to front.
 | suggestions | 50 |
 | the selection and the cursor | |
 
-`paw.ui.views:get("pianoroll").layer(name, order, paint, marks)` adds a layer.
+`paw.editor.layer(name, order, paint)` adds a layer to each note editor. The piano roll's own `layer(name, order, paint, marks)` also takes `marks`, and its layers draw in the same order.
 
 - `paint(p)` draws the layer in the cells of the terminal. `p` has `roll`,
   `ruler`, `clip`, `parts`, `x(beat)`, `axis`, `row(pitch)`, `from`, `to`, `zoom`,

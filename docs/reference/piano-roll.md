@@ -4,6 +4,8 @@
 
 The piano roll shows the notes of a MIDI clip, with pitches as rows and time as columns. `Enter` on a clip in the arrange view opens it in the same window, and `Ctrl-^` shows the arrange view again, with its cursor and scroll as they were. With `paw.opt.roll_open = "split"`, `Enter` opens the piano roll in a window under the arrange view. A window that shows the piano roll already gets the clip in both cases.
 
+The piano roll is the default editor of MIDI clips. `:editor pianoroll` opens the clip under the cursor, or the clip of the editor with the keyboard, in the editor of that name, and `:editor` alone opens a picker of the editors of its kind, which marks the default. `paw.opt.editors` makes another editor the default of a kind, and an extension adds an editor with `paw.editor.define` (see [Editors of clips](lua-views.md#editors-of-clips)).
+
 `<Space>vp` shows or hides the piano roll, on the clip under the cursor. `Enter` on a clip of another kind keeps the arrange view and says so, for example `verse is an audio clip: no editor for kind audio`. The keys that it shares with the arrange view are in [Motions, operators and modes](grammar.md). Its text objects name the objects of the music, which are the note, the chord, the phrase, the voice and the pitch (see [Objects of the piano roll](grammar.md#objects-of-the-piano-roll)).
 
 ## Keys

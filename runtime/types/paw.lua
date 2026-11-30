@@ -3180,8 +3180,9 @@ function paw.editor.default(kind) end
 --- program editor gives `program` (`name`, `argv`, `version`, `install`,
 --- `network`). A program editor also gives `exchange` and `returns =
 --- "take"`, and a tool editor `live = 1`. An unknown field, a field of
---- the wrong type, a name that another extension took and a second
---- default of a kind are errors that name the field or the editors.
+--- the wrong type and a second default of a kind are errors that name
+--- the field or the editors. An editor of the name of another one takes
+--- its place until the extension that defined it unloads.
 ---@param name any
 ---@param spec any
 function paw.editor.define(name, spec) end
@@ -11490,8 +11491,9 @@ function paw.ui.transport() end
 --- acted last (`paw.layout.bind`): do not read it with `rawget`, `pairs`
 --- or `next`. `window_fresh` names the fields a new window starts
 --- without, such as caches. Without `window_state`, the view shows in one
---- window at a time. `open_target(self, target)` opens a thing by name in
---- the window (`:e roll://7`), and `window_target(self)` gives that name
+--- window at a time.
+--- 
+--- `open_target(self, target)` opens a thing by name in the window (`:e roll://7`), and `window_target(self)` gives that name
 --- back for a saved layout. `share` says what part of the room the view
 --- keeps where windows share it: `{ column, least, most }`.
 ---@param name any

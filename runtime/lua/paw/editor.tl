@@ -313,18 +313,15 @@ end
 --- program editor gives `program` (`name`, `argv`, `version`, `install`,
 --- `network`). A program editor also gives `exchange` and `returns =
 --- "take"`, and a tool editor `live = 1`. An unknown field, a field of
---- the wrong type, a name that another extension took and a second
---- default of a kind are errors that name the field or the editors.
+--- the wrong type and a second default of a kind are errors that name
+--- the field or the editors. An editor of the name of another one takes
+--- its place until the extension that defined it unloads.
 function M.define(name: string, spec: EditorSpec): Editor
   if type(name) ~= "string" or name == "" then
     error("usage: paw.editor.define(name, spec)", 2)
   end
   if type(spec) ~= "table" then
     error("paw.editor.define " .. name .. ": the spec must be a table", 2)
-  end
-  local here = registry.owner and registry.owner()
-  if M.editors:get(name) and M.editors:owner(name) ~= here then
-    fail(name, "the name is taken by %s", M.editors:owner(name) or "paw")
   end
   check_spec(name, spec)
   local entry: Editor = {
