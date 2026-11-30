@@ -10746,7 +10746,8 @@ function paw.timegrid.tick(beat) end
 --- The grid of the window with the keys: its setting (`paw.opt.grid`, or
 --- `paw.opt.note_grid` with `opts.note`), the meter of its time, the swing
 --- (`paw.opt.swing`), its closed folds and its scope (not with
---- `opts.bare`), and the tempo map for a grid of frames or seconds.
+--- `opts.bare`; `opts.scope` in place of the scope), and the tempo map
+--- for a grid of frames or seconds.
 ---@param opts any
 function paw.timegrid.window(opts) end
 

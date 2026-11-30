@@ -2606,7 +2606,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.timegrid.spans()`: The closed time folds of the window: the grid takes each as one cell.
 - `paw.timegrid.step(which, at)`: The step of the window's grid in beats, for code that needs a number: a number setting as it is, a note value's step, else the width of the cell at beat `at` (the start when not given). `which` is "note" for the note editors' grid.
 - `paw.timegrid.tick(beat)`: A beat as ticks: the nearest tick. The one place where a beat from the API, the kernel or the pointer becomes a tick.
-- `paw.timegrid.window(opts)`: The grid of the window with the keys: its setting (`paw.opt.grid`, or `paw.opt.note_grid` with `opts.note`), the meter of its time, the swing (`paw.opt.swing`), its closed folds and its scope (not with `opts.bare`), and the tempo map for a grid of frames or seconds.
+- `paw.timegrid.window(opts)`: The grid of the window with the keys: its setting (`paw.opt.grid`, or `paw.opt.note_grid` with `opts.note`), the meter of its time, the swing (`paw.opt.swing`), its closed folds and its scope (not with `opts.bare`; `opts.scope` in place of the scope), and the tempo map for a grid of frames or seconds.
 
 ## Module paw.ui
 
