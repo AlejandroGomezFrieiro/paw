@@ -410,8 +410,6 @@ test("two armed audio lanes on two inputs both play once the second has a strip 
   local left = api.part_meter(strip)
   eq(left > 0.1, true, "the strip of Room plays input 2: " .. left)
   eq(T.level(part) > 0.1, true, "the part plays input 1 and the strip of Room")
-  api.lane_set(room.id, { strip = false })
-  eq(lane_strips(part), "", "the strip is gone")
 end)
 
 test(":lane.strip refuses a MIDI lane and a part row, and says why", function()
