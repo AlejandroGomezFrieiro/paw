@@ -41,4 +41,6 @@ Follow-up of TASK-132. paw.ui.grab_keys and release_keys act on paw.ui.grabber o
 2026-11-30 report: one grabber entry for each seat (keys@<seat>); the registry's changed callback runs in the owning seat, so an unload on seat A clears seat B too; release_keys acts on the current seat (new generic registry method unload_at); a closing seat clears its entries. Test with two seats in tests/extensions_api.lua. Orchestrator read the diff; merged in the scratch tree; merge checks run.
 
 On main in merge 0f450b0f60f (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (0f450b0f60f); merge checks passed except the known Rust flake.
 <!-- SECTION:NOTES:END -->
