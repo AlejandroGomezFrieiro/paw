@@ -3,10 +3,10 @@ id: TASK-308
 title: >-
   Devices graph: the outs split as output ports of a strip in the part graph
   (G8b)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T16:01:00Z'
-updated_date: '2026-11-29T17:52:00Z'
+updated_date: '2026-11-30T21:01:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -52,4 +52,6 @@ Size: S.
 
 <!-- SECTION:NOTES:BEGIN -->
 blocked-by-plan: starts after MX (architecture-plan.md V2.14).
+
+2026-11-30: worker started (MX is done).
 <!-- SECTION:NOTES:END -->

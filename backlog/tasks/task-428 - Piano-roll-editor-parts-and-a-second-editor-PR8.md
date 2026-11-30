@@ -1,10 +1,10 @@
 ---
 id: TASK-428
 title: Piano roll editor parts and a second editor (PR8)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-30T20:20:00Z'
+updated_date: '2026-11-30T21:28:00Z'
 labels:
   - agent:builder
   - ux
@@ -52,4 +52,8 @@ Bundle PR8 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 2026-11-30: reported; ADR 0096 proposed. Decided: E replaces the roll in its window; a click follows on the next key; the selection shared between editor windows goes to the TASK-500 design. In review.
 
 2026-11-30: review: merge, with four fixes first (follow cost on an empty cell, cut columns at 80, undo checks). Sent back.
+
+2026-11-30: review fixes done (follow skips an unmoved cursor; columns as wide as their widest value, Length left out when narrow and shown by K; undo checks). Merges with the full suite.
+
+On main in merge b44a9c8d08c0 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

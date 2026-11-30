@@ -12,7 +12,7 @@ use chain_syntax::{
 };
 use serde_json::{Map, Value as Json};
 
-use super::values::{of_number, to_json, to_number};
+use super::values::{of_number, to_depth, to_json, to_number};
 use crate::model::DeviceInst;
 use crate::model::chain::{Branch, Chain, Link, Macro, Modulator, Node, Split, SplitKind, SplitKinds, Zone};
 use crate::model::ids::{DeviceId, NodeId, ParamKey};
@@ -309,6 +309,15 @@ impl Planner<'_, '_> {
         })
     }
 
+    /// The parameter `key` of the device `device`, from the schema of its kind.
+    fn target_param(&self, device: u64, key: &str) -> Option<&Param> {
+        let kind = match self.inputs.devices.iter().find(|inst| inst.id == device) {
+            Some(inst) => &inst.kind,
+            None => &self.added.iter().find(|inst| inst.id == device)?.kind,
+        };
+        param(&self.inputs.schema.insert(kind)?.params, key)
+    }
+
     fn mods(&mut self, mods: Option<&Mods>) -> Result<(Vec<Macro>, Vec<Modulator>, Vec<Link>)> {
         let (mut macros, mut modulators, mut links) = (Vec::new(), Vec::new(), Vec::new());
         for modulator in mods.map_or(&[][..], |mods| mods.modulators.as_slice()) {
@@ -334,11 +343,8 @@ impl Planner<'_, '_> {
                     Some(id) => *id,
                     None => id_of(Some(&link.target), line)?.context("a link names a device")?,
                 };
-                let depth = match &link.depth {
-                    Value::Number(number) if number.dimension.is_some() => number.value / 100.0,
-                    Value::Number(number) => number.value,
-                    _ => bail!("line {line}: the depth of a link is a number, such as `+20%`"),
-                };
+                let target = self.target_param(device, &link.key);
+                let depth = to_depth(target, &link.key, &link.depth).with_context(|| format!("line {line}"))?;
                 links.push(Link { source: id, device: DeviceId::new(device), param: ParamKey::from(link.key.as_str()), depth });
             }
         }

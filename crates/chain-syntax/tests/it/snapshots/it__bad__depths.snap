@@ -1,0 +1,13 @@
+---
+source: crates/chain-syntax/tests/it/bad.rs
+expression: "annotate(&text, &parsed.diagnostics)"
+---
+  1 | chain 1
+  2 | saturation #1 drive=6dB curve=tube
+  3 | compressor #2 ratio=4 attack=10ms
+  4 | mods
+  5 |   macro #3 "glue" value=40% -> #1.drive -6dB, #1.drive 20Hz, #2.ratio +3dB, #2.attack +2ms, #1.mix +10%
+    |                                               ^ 5:47: error E204: a depth on `drive` is a number in dB or in %, not `20Hz`
+    |                                                              ^ 5:62: error E204: a depth on `ratio` is a bare number or a number in %, not `3dB`
+  6 |   macro #4 "push" -> #1.drive +0.25, #2.attack 5Hz
+    |                                      ^ 6:38: error E204: a depth on `attack` is a number in ms or in %, not `5Hz`
