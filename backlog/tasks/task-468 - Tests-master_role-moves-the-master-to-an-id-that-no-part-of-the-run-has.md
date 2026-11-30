@@ -1,9 +1,10 @@
 ---
 id: TASK-468
 title: 'Tests: master_role moves the master to an id that no part of the run has'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T09:45:00Z'
+updated_date: '2026-11-30T10:01:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -30,3 +31,9 @@ Found by TASK-451. tests/master_role.lua sets MASTER = 7. In a suite run with on
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: a worker takes it on branch task-468-master-role-test-ids.
+<!-- SECTION:NOTES:END -->
