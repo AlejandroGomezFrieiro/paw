@@ -70,6 +70,54 @@ T.test("] and [ on a take lane change the take that plays, each as one undo step
   eq(pitches(lead), "0:60", "one u undoes one step")
 end)
 
+T.test("] and [ on a piece of a comp do not join it to the pieces that play the same take", function()
+  local lead = two_takes()
+  paw.takes.comp(lead.id, 1, 2, 4)
+  api.undo_checkpoint()
+  T.keys("zaj")
+  paw.cursor.set_tick(3 * TPQ)
+  T.keys("]")
+  eq(pitches(lead), "0:72 2:72 4:72", "] gives the piece the take of its neighbors, and the three pieces stay")
+  T.keys("u")
+  eq(pitches(lead), "0:72 2:60 4:72", "one u undoes the step")
+end)
+
+T.test(
+  "the head of a take lane says its take and how many pieces play it, and marks the take under the cursor",
+  function()
+    local lead = two_takes()
+    paw.takes.comp(lead.id, 1, 2, 4)
+    T.keys("za")
+    paw.cursor.set_tick(3 * TPQ)
+    T.settle()
+    local screen = T.screen(80, 24)
+    eq(
+      screen:find(paw.draw.g.play .. " take 1", 1, true) ~= nil,
+      true,
+      "the take that plays under the cursor is marked"
+    )
+    eq(screen:find(paw.draw.g.play .. " take 2", 1, true), nil, "and the other take is not")
+    eq(screen:find("1 of 3 pieces", 1, true) ~= nil, true, "take 1 plays in one of its three pieces")
+    eq(screen:find("2 of 3 pieces", 1, true) ~= nil, true, "take 2 plays in two")
+    paw.cursor.set_tick(0)
+    T.settle()
+    screen = T.screen(80, 24)
+    eq(screen:find(paw.draw.g.play .. " take 2", 1, true) ~= nil, true, "the mark follows the cursor to another piece")
+  end
+)
+
+T.test("joining pieces keeps the name of the user over the name of the take", function()
+  local lead = two_takes()
+  paw.takes.comp(lead.id, 1, 2, 4)
+  local clips = lead:clips()
+  paw.takes.select(clips[2].id, 2)
+  api.clip_set(clips[2].id, { name = "Lead" })
+  eq(#lead:clips(), 3, "three pieces: the middle one has the name of the user")
+  eq(paw.takes.join_pieces(lead.id, 0, 8), 2, "the join takes two steps")
+  eq(#lead:clips(), 1, "one piece is left")
+  eq(lead:clips()[1].name, "Lead", "it keeps the name of the user, not the name of take 2")
+end)
+
 T.test("<localleader>c on a take lane comps a selection to the take of the lane, as one undo step", function()
   local lead = two_takes()
   T.keys("zaj")
