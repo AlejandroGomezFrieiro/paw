@@ -151,7 +151,11 @@ test("racks: a rack keeps its macros: \\Rs saves them, and a load links them to 
   local sat = api.part_get(other.id).devices[2]
   eq(api.device_get(sat).kind, "saturation", "the new saturation")
   local chain = api.chain_text({ part = other.id })
-  eq(chain:find("-> #" .. sat .. ".drive +18dB", 1, true) ~= nil, true, "the macro moves the new saturation:\n" .. chain)
+  eq(
+    chain:find("-> #" .. sat .. ".drive +18dB", 1, true) ~= nil,
+    true,
+    "the macro moves the new saturation:\n" .. chain
+  )
   keys("u")
   eq(shape(other), "eq", "one u takes the rack and its macro back")
 
