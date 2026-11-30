@@ -232,7 +232,11 @@ T.last("guide: make and use part templates", function()
   keys("<localleader>Tlvocal rack<CR>")
   paw.cursor.set_part(bass)
   keys("<localleader>Tlvocal rack<CR>")
-  eq(paw.ui.message.text:find("2 instances", 1, true) ~= nil, true, "\\Tl says how many linked racks: " .. paw.ui.message.text)
+  eq(
+    paw.ui.message.text:find("2 instances", 1, true) ~= nil,
+    true,
+    "\\Tl says how many linked racks: " .. paw.ui.message.text
+  )
   local compressor = bass:devices()[2]
   compressor:set("ratio", 8)
   keys(":template.update<CR>")
