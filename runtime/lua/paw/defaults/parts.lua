@@ -347,6 +347,62 @@ command("part.group", function(ctx)
   paw.ui.input({ prompt = "Group name: ", text = "Group" }, make)
 end, { desc = "Put the selected parts (or the cursor part) in a new group: `part.group Strings`", raw = true })
 
+--- Where the parts of folder `id` play: the part above it with a strip, or
+--- the master.
+local function folder_output(id)
+  local out = api.part_get(id, "output")
+  return out and api.part_get(out, "name") or "Master"
+end
+
+command("group.sum", function(ctx)
+  local parts = chosen_parts()
+  if #parts == 0 then return paw.notify("no part to put in a folder", "warn") end
+  local name = ctx.args[1] ~= "" and ctx.args[1] or nil
+  local function make(text)
+    if not text or text == "" then return end
+    local folder = paw.groups.make(parts, text, true)
+    if keymap.mode == "x" then keymap.set_mode("n") end
+    cursor.set_part(folder)
+    paw.notify(
+      string.format(
+        "folder “%s” holds %d %s straight into %s",
+        text,
+        #parts,
+        #parts == 1 and "part; it plays" or "parts; they play",
+        folder_output(folder.id)
+      )
+    )
+  end
+  if name then return make(name) end
+  paw.ui.input({ prompt = "Folder name: ", text = "Folder" }, make)
+end, {
+  desc = "Put the selected parts (or the cursor part) in a new folder, a group with no strip of its own: `group.sum Drums`",
+  raw = true,
+})
+
+command(
+  "group.bus",
+  function()
+    local part = need_part()
+    if not part then return end
+    local folder = paw.groups.is_folder(part.id) and part.id or paw.groups.of(part.id)
+    if not folder or not paw.groups.is_folder(folder) then
+      return paw.notify("not in a folder: `:group.bus` gives a folder a bus", "warn")
+    end
+    paw.groups.bus(folder)
+    local n = #paw.groups.members(folder)
+    paw.notify(
+      string.format(
+        "“%s” has a bus now; its fader and devices act on its %d part%s",
+        api.part_get(folder, "name"),
+        n,
+        n == 1 and "" or "s"
+      )
+    )
+  end,
+  { desc = "Give the folder of the cursor a bus at 0 dB: it becomes a group whose fader and devices act on its parts" }
+)
+
 command("part.ungroup", function()
   local part = need_part()
   if not part then return end
@@ -592,13 +648,23 @@ local function lane_row()
   if paw.ui.focused == "arrange" then return cursor.source() end
 end
 
+--- True, after a message, when `part` is a folder: it has no strip for
+--- the keys of a strip.
+local function folder_refuses(part, what)
+  if not paw.groups.is_folder(part.id) then return false end
+  paw.notify(part.name .. " is a folder: it has no " .. what .. ", and `:group.bus` gives it a bus", "warn")
+  return true
+end
+
 local on_lane = { mute = "mute", solo = "solo", armed = "arm", monitor = "monitor" }
+local flag_words = { mute = "mute", solo = "solo", armed = "strip to record into", monitor = "strip to hear an input" }
 for _, flag in ipairs({ "mute", "solo", "armed", "monitor" }) do
   command("part." .. flag, function()
     local part = need_part()
     if not part then return end
     local lane = lane_row()
     if lane then return paw.lane_arm[on_lane[flag]](part.id, lane) end
+    if folder_refuses(part, flag_words[flag]) then return end
     if flag == "armed" then return paw.lane_arm.arm_part(part.id) end
     part[flag] = not part[flag]
   end, { desc = "Toggle " .. flag .. "; on a lane row, of the lane" })
@@ -606,7 +672,7 @@ end
 
 command("part.volume", function(ctx)
   local part = need_part()
-  if not part then return end
+  if not part or folder_refuses(part, "fader") then return end
   if ctx.args.by then
     part.volume = util.fader_db(part.volume, part.volume + ctx.args.by * (ctx.count or 1))
   elseif tonumber(ctx.args[1]) then
@@ -615,7 +681,7 @@ command("part.volume", function(ctx)
 end, { desc = "Set the volume in dB, or nudge it: `part.volume -6`, `part.volume by=1`" })
 command("part.pan", function(ctx)
   local part = need_part()
-  if not part then return end
+  if not part or folder_refuses(part, "pan") then return end
   if ctx.args.by then
     part.pan = util.round(part.pan + ctx.args.by * (ctx.count or 1), 0.01)
   elseif tonumber(ctx.args[1]) then

@@ -1,0 +1,8 @@
+ Song 1.1           │
+ 1 ▾█ Drums         │
+   │█sum            │
+ 2 │▌ Kick     MSRI │
+   │▌in ─────── 0.0 │
+ 3 ╰▌ Snare    MSRI │
+    ▌in ─────── 0.0 │
+ 4  ▌ Bass     MSRI │

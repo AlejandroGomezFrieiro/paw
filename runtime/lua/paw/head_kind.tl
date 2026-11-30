@@ -40,7 +40,7 @@ end
 
 --- The word that a head shows in place of the input of a strip: `bus`,
 --- `bus ←2` for a bus that two sends feed, `vca 3` for a VCA over three
---- parts. Nil for a strip, the master and a folder.
+--- parts, `sum` for a folder. Nil for a strip and the master.
 function M.word(part: integer): string
   local role = graph.role(part)
   if role == "bus" then
@@ -48,6 +48,8 @@ function M.word(part: integer): string
     return sends > 0 and ("bus " .. paw.draw.g.send_in .. sends) or "bus"
   elseif role == "vca" then
     return "vca " .. #paw.vca.members(part)
+  elseif graph.is_folder(part) then
+    return "sum"
   end
   return nil
 end
@@ -97,7 +99,7 @@ function M.describe(part: integer): {string}
     end
   end
   if role == nil then
-    add("folder", "no strip: its parts play into what is above it")
+    add("folder", "no strip: its parts play straight into " .. (t.output and names({t.output}) or "Master"))
   else
     local states: {string} = {}
     if t.mute then

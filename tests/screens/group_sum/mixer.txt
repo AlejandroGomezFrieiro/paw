@@ -1,0 +1,11 @@
+▌ Mixer  3 strips, 1 folder
+     ╭─Drums─────────────────────╮          ┃
+     Drums     Kick      Snare     Bass     ┃ Master
+     sum       1         1         1        ┃
+               ││ ━━━    ││ ━━━    ││ ━━━   ┃ ││ ━━━
+               ││  │     ││  │     ││  │    ┃ ││  │
+               ││  │     ││  │     ││  │    ┃ ││  │
+                   -inf      -inf      -inf ┃     -inf
+                    0.0       0.0       0.0 ┃      0.0
+               ───┃───   ───┃───   ───┃───  ┃ ───┃───
+               M S R I   M S R I   M S R I  ┃ master

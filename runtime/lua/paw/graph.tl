@@ -156,6 +156,13 @@ function M.role(part: integer): types.Role
   return nil
 end
 
+--- True when part `part` is a folder: a part that is there and has no
+--- head. Its parts play where the folder would play.
+function M.is_folder(part: integer): boolean
+  local graph = M.of(part)
+  return graph ~= nil and graph.head == nil
+end
+
 --- The heads of the VCAs whose control wires go to the gain of the head of
 --- a part, in the order of the wires.
 function M.vca_heads(part: integer): {integer}

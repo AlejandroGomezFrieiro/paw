@@ -4605,6 +4605,11 @@ function paw.graph.import(owner, source, opts) end
 ---@param part any
 function paw.graph.inserts(part) end
 
+--- True when part `part` is a folder: a part that is there and has no
+--- head. Its parts play where the folder would play.
+---@param part any
+function paw.graph.is_folder(part) end
+
 --- The node that the lanes of a part feed: its head when the head is a
 --- strip, a bus or the master. Nil when the lanes are silent: the part is
 --- a folder, a VCA or not there.
@@ -4719,6 +4724,11 @@ function paw.grep.vimgrep(line, opts) end
 ---@param group any
 function paw.groups.add(part, group) end
 
+--- Give a folder a bus at 0 dB: it becomes a group whose fader and
+--- devices act on its members. False when `folder` is not a folder.
+---@param folder any
+function paw.groups.bus(folder) end
+
 --- How many groups a part is inside.
 ---@param part any
 function paw.groups.depth(part) end
@@ -4758,7 +4768,12 @@ function paw.groups.hidden(part, top) end
 ---@param above any
 function paw.groups.home(part, above) end
 
---- True if a part is a group.
+--- True if a part is a folder: a group with no strip of its own, whose
+--- members play where it would play.
+---@param part any
+function paw.groups.is_folder(part) end
+
+--- True if a part is a group: its head is a bus, or it is a folder.
 ---@param part any
 function paw.groups.is_group(part) end
 
@@ -4774,10 +4789,12 @@ function paw.groups.link(group, on) end
 function paw.groups.linked(group) end
 
 --- A new group that contains `parts` (ids or parts), above the first of
---- them. Returns the part of the group.
+--- them. With `sum`, the group is a folder: it has no strip, and its
+--- parts play where it plays. Returns the part of the group.
 ---@param parts any
 ---@param name any
-function paw.groups.make(parts, name) end
+---@param sum any
+function paw.groups.make(parts, name, sum) end
 
 --- The parts that belong to a group, in the order of the part list.
 ---@param group any

@@ -623,17 +623,28 @@ impl PartChange {
         match self {
             Self::Output(_) | Self::Sends(_) | Self::Parent(_) => unreachable!("`set` makes the changes of the routing"),
             Self::Name(name) => t.name = name,
-            Self::Volume(volume) => t.set_volume(finite("volume", volume)?.clamp(-120.0, 24.0)),
+            Self::Volume(volume) => {
+                t.head_field("fader")?;
+                t.set_volume(finite("volume", volume)?.clamp(-120.0, 24.0));
+            }
             Self::Pan(pan) => {
                 t.strip_field("pan")?;
                 t.set_pan(finite("pan", pan)?.clamp(-1.0, 1.0));
             }
-            Self::Mute(on) => t.set_mute(on),
-            Self::Solo(on) => t.set_solo(on),
+            Self::Mute(on) => {
+                t.head_field("mute")?;
+                t.set_mute(on);
+            }
+            Self::Solo(on) => {
+                t.head_field("solo")?;
+                t.set_solo(on);
+            }
             Self::Armed(on) => {
+                t.head_field("strip to record into")?;
                 t.arm_all(check_records(master, on)?, ids);
             }
             Self::Monitor(on) => {
+                t.head_field("strip to hear an input")?;
                 t.monitor_all(check_records(master, on)?, ids);
             }
             Self::Color(color) => t.color = color,
@@ -660,7 +671,10 @@ impl PartChange {
                     lane.arm.input = midi.map(LaneInput::Midi);
                 }
             }
-            Self::MidiOutput(given) => t.set_midi_output(midi_output_of(given)?),
+            Self::MidiOutput(given) => {
+                t.head_field("MIDI output")?;
+                t.set_midi_output(midi_output_of(given)?);
+            }
             Self::AttrMap(given) => {
                 t.strip_field("attribute map")?;
                 t.set_attr_map(attr_map_of(given)?);
@@ -709,6 +723,9 @@ fn checked_output(p: &Project, id: Id, output: Option<Id>) -> Result<Option<Id>>
     let target = output.unwrap_or_else(|| p.root_of(id));
     if part.role() == Some(crate::model::graph::Role::Vca) && target != p.default_output(id) {
         bail!("{} is a VCA, and a VCA plays no sound: it has no output", part.name);
+    }
+    if part.is_folder() && target != p.default_output(id) {
+        bail!("{} is a folder, and a folder has no strip: its parts play where it would play", part.name);
     }
     if let Some(to) = output {
         if p.part(to).is_none() {
@@ -759,6 +776,9 @@ fn checked_sends(p: &Project, id: Id, mut sends: Vec<Send>) -> Result<Vec<Send>>
     }
     if !sends.is_empty() && p.part(id).and_then(|t| t.role()) == Some(crate::model::graph::Role::Vca) {
         bail!("part {id} is a VCA, and a VCA plays no sound: it has no sends");
+    }
+    if let Some(folder) = p.part(id).filter(|t| !sends.is_empty() && t.is_folder()) {
+        bail!("{} is a folder, and a folder has no strip to send from", folder.name);
     }
     for send in &sends {
         if id == p.master.id() || p.part(send.target).is_none() {

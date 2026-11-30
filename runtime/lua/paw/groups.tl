@@ -9,7 +9,9 @@
 --   paw.groups.remove(violas)
 --
 -- A group is a full part (clips, lanes, devices) whose head node is a bus
--- (paw/graph.tl), and each member names its group in its field `parent`,
+-- (paw/graph.tl), or a folder: a part with no head, whose members play
+-- where the folder would play. Each member names its group in its field
+-- `parent`,
 -- so groups are
 -- saved, undone and copied with the parts. Groups hold groups to any
 -- depth, and the kernel refuses a move that puts a group inside itself.
@@ -101,14 +103,14 @@ end
 -- In `kept_group`, a part in no group: no part has a negative id.
 local NO_GROUP = -1
 local kept_marks: {integer: Marks} = {}
-local kept_bus: {integer: boolean} = {}
+local kept_is_group: {integer: boolean} = {}
 local kept_group: {integer: integer} = {}
 local kept_stamp = -1
 
 local function keep_current()
   local now = events.stamp()
   if now ~= kept_stamp then
-    kept_marks, kept_bus, kept_group, kept_stamp = {}, {}, {}, now
+    kept_marks, kept_is_group, kept_group, kept_stamp = {}, {}, {}, now
   end
 end
 
@@ -140,16 +142,22 @@ end
 -- without the list of clips that the whole part has.
 local part_id_of = api.part_get as function(integer, string): integer
 
---- True if a part is a group.
+--- True if a part is a group: its head is a bus, or it is a folder.
 function M.is_group(part: PartRef): boolean
   local id = id_of(part)
   keep_current()
-  local bus = kept_bus[id]
-  if bus == nil then
-    bus = graph.role(id) == "bus"
-    kept_bus[id] = bus
+  local group = kept_is_group[id]
+  if group == nil then
+    group = graph.role(id) == "bus" or graph.is_folder(id)
+    kept_is_group[id] = group
   end
-  return bus
+  return group
+end
+
+--- True if a part is a folder: a group with no strip of its own, whose
+--- members play where it would play.
+function M.is_folder(part: PartRef): boolean
+  return graph.is_folder(id_of(part))
 end
 
 --- The group a part belongs to (its id), or nil.
@@ -338,7 +346,7 @@ function M.add(part: PartRef, group: PartRef)
     error((tostring(err):gsub("^[^:]*:%d+: ", ""):gsub("^runtime error: ", "")), 2)
   end
   local t = api.part_get(tid)
-  if t.output == nil or t.output == old then
+  if not M.is_folder(gid) and (t.output == nil or t.output == old) then
     set_output(tid, gid)
   end
   gather(gid)
@@ -367,8 +375,9 @@ function M.remove(part: PartRef, stay?: boolean): boolean
 end
 
 --- A new group that contains `parts` (ids or parts), above the first of
---- them. Returns the part of the group.
-function M.make(parts?: {PartRef}, name?: string): contracts.PartHandle
+--- them. With `sum`, the group is a folder: it has no strip, and its
+--- parts play where it plays. Returns the part of the group.
+function M.make(parts?: {PartRef}, name?: string, sum?: boolean): contracts.PartHandle
   local ids: {integer} = {}
   for i, part in ipairs(parts or {}) do
     ids[i] = id_of(part)
@@ -380,8 +389,8 @@ function M.make(parts?: {PartRef}, name?: string): contracts.PartHandle
       first = at
     end
   end
-  local group = paw.add_part({name = name or "Group", index = first})
-  api.node_set(graph.head(group.id), {role = "bus"})
+  local group = paw.add_part({name = name or (sum and "Folder" or "Group"), index = first})
+  api.node_set(graph.head(group.id), {role = sum and "folder" or "bus"})
   -- Parts that were together in a group stay in it, one level down.
   local outer = ids[1] and M.of(ids[1])
   local same = outer ~= nil
@@ -415,8 +424,19 @@ function M.dissolve(group: PartRef): boolean
   if #t.clips == 0 and #t.devices == 0 then
     api.part_remove(gid)
   else
-    api.node_set(graph.head(gid), {role = "strip"})
+    api.node_set(graph.head(gid) or gid, {role = "strip"})
   end
+  return true
+end
+
+--- Give a folder a bus at 0 dB: it becomes a group whose fader and
+--- devices act on its members. False when `folder` is not a folder.
+function M.bus(folder: PartRef): boolean
+  local id = id_of(folder)
+  if not M.is_folder(id) then
+    return false
+  end
+  api.node_set(id, {role = "bus"})
   return true
 end
 

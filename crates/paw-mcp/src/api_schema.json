@@ -1735,6 +1735,17 @@
     ],
     "type": "object"
   },
+  "HeadRole": {
+    "description": "The role that `paw.api.node_set` gives a head, or `folder`, which\ntakes the head of its part away (ADR 0051).",
+    "enum": [
+      "strip",
+      "bus",
+      "vca",
+      "master",
+      "folder"
+    ],
+    "type": "string"
+  },
   "HeardLanes": {
     "description": "The clip lanes whose inputs the strip of a part plays.",
     "properties": {
@@ -2390,14 +2401,13 @@
       "role": {
         "anyOf": [
           {
-            "$ref": "#/$defs/Role"
+            "$ref": "#/$defs/HeadRole"
           },
           {
             "type": "null"
           }
         ],
-        "default": null,
-        "description": "The role of a head: `strip`, `bus` or `vca`. A strip and a bus keep\ntheir devices; a part with devices does not become a VCA."
+        "description": "The role of a head: `strip`, `bus` or `vca`. A strip and a bus keep\ntheir devices; a part with devices does not become a VCA. `folder`\ntakes the head away, and `strip` or `bus` on the id of a folder\ngives it a head again."
       },
       "solo": {
         "default": null,

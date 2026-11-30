@@ -506,6 +506,11 @@ local function fresh(buf: Buf, x: integer, c: Column): Drawn
     number = c.index,
   }
   body:mark("chip", x, 0, w, 1, chip)
+  if graph.is_folder(t.id) then
+    drawn.placed.fader, drawn.placed.rows = area, 0
+    body:text(x + 1, 1, util.fit("sum", w - 1), "PartInfo")
+    return drawn
+  end
   local y = upper_rows(body, drawn, c, full, 1)
   info_row(body, drawn, c, full, y)
   lower_rows(body, drawn, c, area, M.above_fader(full))
@@ -554,7 +559,9 @@ function M.draw(buf: Buf, x: integer, c: Column): Placed
     end
     placed = drawn.placed
   end
-  live_marks(body, placed)
+  if placed.rows > 0 then
+    live_marks(body, placed)
+  end
   paw.ui.paint("mixer", "strip", {buf = body, x = x, y = 0, width = placed.w, height = height, part = placed.id})
   paw.ui.paint(
     "mixer",
