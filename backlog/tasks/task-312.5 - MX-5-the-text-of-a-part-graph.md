@@ -4,7 +4,7 @@ title: 'MX-5: the text of a part graph'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:08:00Z'
-updated_date: '2026-11-30T11:17:00Z'
+updated_date: '2026-11-30T13:29:00Z'
 labels:
   - agent:builder
   - mix
@@ -49,4 +49,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a builder takes it on branch task-312.5-mx5-graph-text.
+
+2026-11-30 report: :e paw://part/<name>/devices shows the part graph text; :w applies it as one undo step with a message; an error changes nothing (quickfix); unresolved wires stay and :checkhealth names them; chain-lsp gets the context per text. ADR 0084 proposed. Risk named: a send's mute lost on a rewrite of the sends. Opus review runs.
 <!-- SECTION:NOTES:END -->

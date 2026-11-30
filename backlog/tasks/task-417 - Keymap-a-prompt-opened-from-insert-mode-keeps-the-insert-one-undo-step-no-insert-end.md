@@ -3,10 +3,10 @@ id: TASK-417
 title: >-
   Keymap: a prompt opened from insert mode keeps the insert (one undo step, no
   insert-end)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T09:03:00Z'
-updated_date: '2026-11-30T09:38:00Z'
+updated_date: '2026-11-30T13:29:00Z'
 labels:
   - agent:builder
   - ux
@@ -41,3 +41,9 @@ Found by TASK-283: opening the command line from insert mode changes the mode to
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: a builder takes it on branch task-417-prompt-keeps-insert.
+<!-- SECTION:NOTES:END -->
