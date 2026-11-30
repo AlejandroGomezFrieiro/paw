@@ -1,10 +1,10 @@
 ---
 id: TASK-463
 title: 'Takes: keep the content of takes in the kernel, out of clip.meta'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T00:42:00Z'
-updated_date: '2026-11-30T07:40:00Z'
+updated_date: '2026-11-30T08:08:00Z'
 labels:
   - perf
   - agent:builder
@@ -43,4 +43,6 @@ Takes of a MIDI clip keep their notes in clip.meta (TASK-314, ADR 0063 notes). E
 2026-11-30 review: send back, three data-safety findings: a subproject held only by a take goes to unused at save (and a cycle through a take passes the check); a refused clip_takes_set changes the clip before it refuses; a missing take file stops the open of the whole project. Soft: cues and part import convert old takes, a kind check, a problems line in place of a refusal, lazy snapshot, a 40 000-note bench row. ADR 0078 accepted in principle (takes on the clip). The same builder fixes.
 
 2026-11-30 fix round in: take contents count for subprojects held (and cycles); a refused clip_takes_set changes nothing; a missing take file leaves out that take with a problems line; cues and part import convert; kind check; 40 000-note row (roll ]t+[t 59 ms). Merged in the scratch tree; merge checks, then the queued flake check.
+
+On main in merge 44375e0a117 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
