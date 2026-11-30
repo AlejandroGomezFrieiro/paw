@@ -2,7 +2,7 @@
 
 <!-- tags: automation automation-modes lane-write -->
 
-Automation lanes move a fader, a pan or a parameter while the song plays. The automation modes write lanes when you move a control, and they are the subject of the next sections. The keys that draw and edit lanes are in [Keys, by idea](keys.md), and the steps are in [How to write automation with the faders](../how-to/write-automation-with-the-faders.md).
+Automation lanes move a fader, a pan, a parameter or a send while the song plays. The automation modes write lanes when you move a control, and they are the subject of the next sections. The keys that draw and edit lanes are in [Keys, by idea](keys.md), and the steps are in [How to write automation with the faders](../how-to/write-automation-with-the-faders.md).
 
 ## Automation modes
 
@@ -78,6 +78,24 @@ The row shows the name of each point's state, up to the next point.
 | `lane:set_state(beat, name)` | A point that gives the state from `beat` on. |
 | `lane:states()` | The states of the lane. |
 | `paw.api.lane_add(part, { target = "state", device = id, states = {...} })` | Make a state lane. |
+
+## What a lane moves
+
+An automation lane is a lane of the kind `curve`, and a state lane is a lane of the kind `state`. A lane keeps its points, and a wire from the lane to a parameter of a node of its part says what the points move. The project file keeps the wire in `devices.chain` (see [Project files](project-files.md#the-project-folder)), and `paw.api.lane_get` gives it as `to`.
+
+| `target` | The wire goes to | Values |
+| --- | --- | --- |
+| `volume` | `gain` of the head of the part. The head has the id of the part. | -120 to 24 dB |
+| `pan` | `pan` of the head | -1 to 1 |
+| `param` | a parameter of a device of the part | the range of the parameter |
+| `state` | the state of a device of the part | the number of a state, from 0 |
+| `macro` | `value` of a macro of the chain of the part | 0 to 1 |
+| `send` | `level` or `mute` of a send node of the part | -120 to 24 dB, or 0 and 1 for the mute |
+
+| Function | Effect |
+| --- | --- |
+| `paw.api.lane_add(part, { target = "send", node = id, param = "mute" })` | Make a lane that moves the level (the default) or the mute of a send node. |
+| `paw.api.lane_add(part, { to = { node = id, param = key } })` | Make a lane by the end of its wire. |
 
 ## Undo of a control move
 

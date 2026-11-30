@@ -168,7 +168,7 @@ impl Document {
         let limits = Limits::of(target.as_ref(), &lane, param_range);
         let mut points = limits.clean(new)?;
         if add {
-            let mut all = lane.points.clone();
+            let mut all = lane.points;
             all.retain(|p| !points.iter().any(|n| n.0 == p.0));
             all.append(&mut points);
             points = limits.clean(all)?;

@@ -31,6 +31,7 @@ pub struct AutoLane {
 
 /// The factor that the lanes of `lanes` give the send `tag` now: its
 /// automated level as a gain (else `gain`), times 0 if a lane mutes it.
+#[expect(clippy::cast_possible_truncation, reason = "the lane keeps a gain that an f32 holds")]
 pub(crate) fn send_gain(lanes: &[AutoLane], tag: u64, gain: f32) -> f32 {
     let mut level = gain;
     let mut open = 1.0;

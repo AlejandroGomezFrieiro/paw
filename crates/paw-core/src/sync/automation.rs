@@ -219,10 +219,9 @@ pub(super) fn release_targets(
             // Forget what the engine was last told, so that the mix is sent again.
             Target::Volume | Target::Pan => map.remix.push(new.id()),
             // The engine puts each macro back at its value when the lanes
-            // of the part change.
-            Target::Macro { .. } => {}
-            // A send takes its own level and mute again when no lane names it.
-            Target::Send { .. } => {}
+            // of the part change, and a send plays at its own level when no
+            // lane names it.
+            Target::Macro { .. } | Target::Send { .. } => {}
             Target::Param { device, param } => {
                 let Some(inst) = new.devices().iter().find(|d| d.id == *device) else {
                     continue;

@@ -1875,7 +1875,7 @@ fn check_part(t: &Part, parts: &std::collections::HashMap<Id, &Part>, routes: &g
         check_lane(t, l)?;
     }
     let mut names = std::collections::HashSet::new();
-    if let Some(twice) = t.lanes.iter().map(|l| l.name.as_str()).chain(t.clip_lanes.iter().map(|l| l.name.as_str())).find(|n| !names.insert(*n)) {
+    if let Some(twice) = t.lanes.iter().map(|l| l.name.as_str()).find(|n| !names.insert(*n)) {
         anyhow::bail!("{name} has two lanes named \"{twice}\"");
     }
     if let Some(wire) = t.graph.lane_wires.iter().find(|w| !t.lanes.iter().any(|l| l.id == w.lane)) {

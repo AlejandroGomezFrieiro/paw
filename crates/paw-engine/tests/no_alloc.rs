@@ -239,6 +239,9 @@ fn state_lane(device: DeviceSlot) -> StateLane {
     StateLane::new(device, points, changes)
 }
 
+/// The tag of the send that the lanes of the second part move.
+const SEND_TAG: u64 = 7;
+
 fn schedule(parts: &[PartSlot]) -> Box<Schedule> {
     let mut entries: Vec<SchedEntry> = parts
         .iter()
@@ -246,12 +249,14 @@ fn schedule(parts: &[PartSlot]) -> Box<Schedule> {
         .map(|(i, &slot)| {
             // The first part feeds the second, which sends to the third,
             // before its fader and through a delay, as when devices are late.
+            // Lanes move the level and the mute of the send.
             let output = if i == 0 { parts[1] } else { PartSlot::MASTER };
             let mut entry = SchedEntry::new(slot, output);
             if i == 1 {
                 entry.sends.push(SendRt {
                     pre: true,
                     delay: Delay::new(300),
+                    tag: SEND_TAG,
                     ..SendRt::new(parts[2], 0.5)
                 });
                 entry.delay = Delay::new(128);
@@ -376,6 +381,8 @@ fn the_audio_thread_never_allocates() {
         let lanes = vec![
             AutoLane::new(AutoTarget::Volume, vec![(0.0, -12.0), (8.0, 0.0)]),
             AutoLane::new(AutoTarget::Pan, vec![(0.0, -1.0), (8.0, 1.0)]),
+            AutoLane::new(AutoTarget::Send { tag: SEND_TAG, mute: false }, vec![(0.0, -24.0), (8.0, 0.0)]),
+            AutoLane::new(AutoTarget::Send { tag: SEND_TAG, mute: true }, vec![(0.0, 0.0), (4.0, 1.0)]),
             AutoLane::new(
                 AutoTarget::Param {
                     device: DeviceSlot((i * kinds.len()) as u32),

@@ -34,8 +34,9 @@ pub(crate) enum LaneBase {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Lane {
     pub id: Id,
-    /// The name of the lane: one name in its part, among its clip lanes
-    /// too. The text of the part graph names the lane by it.
+    /// The name of the lane: no other curve or state lane of its part has
+    /// it, and a new lane takes a name that no clip lane has either. The
+    /// text of the part graph names the lane by it.
     #[serde(default)]
     pub name: String,
     #[serde(rename = "kind")]
@@ -489,5 +490,38 @@ mod tests {
         assert!(!text.contains("shapes"), "{text}");
         let back: Lane = serde_json::from_str(&serde_json::to_string(&held).unwrap()).unwrap();
         assert_eq!(back.shapes, held.shapes);
+    }
+
+    #[test]
+    fn the_head_of_a_part_has_the_id_of_the_part_and_a_volume_lane_feeds_its_gain() {
+        let mut part = Part::new(28);
+        assert_eq!(part.graph.head, Some(NodeId::new(28)), "the head");
+        part.add_lane(Lane::new(1, LaneBase::Curve), &Target::Volume);
+        let wire = &part.graph.lane_wires[0];
+        assert_eq!((wire.lane, end_text(&wire.to)), (1, "28.gain".to_owned()));
+        assert_eq!((part.lanes[0].name.as_str(), part.lane_target(1)), ("Volume", Some(Target::Volume)));
+    }
+
+    #[test]
+    fn a_send_lane_feeds_the_level_of_its_send_node_and_its_record_has_the_new_form() {
+        let mut project = crate::model::Project::default();
+        project.parts.push(Arc::new(Part::new(28)));
+        project.parts.push(Arc::new(Part::new(40)));
+        project.set_sends(28, &[crate::model::Send { target: 40, level: -6.0, pre: false }]);
+        let part = project.part_mut(28).unwrap();
+        let target = Target::Send { node: send_id(28, 0), param: SendParam::Level };
+        part.add_lane(Lane { points: vec![(0.0, -3.0)], ..Lane::new(1, LaneBase::Curve) }, &target);
+        let record = serde_json::to_value(&*part).unwrap();
+        assert_eq!(record["lane_wires"], serde_json::json!([{ "lane": 1, "to": "s1.level" }]));
+        assert_eq!(
+            record["lanes"],
+            serde_json::json!([{ "id": 1, "name": "Send 1 level", "kind": "curve", "enabled": true, "points": [{ "beat": 0.0, "value": -3.0 }] }])
+        );
+        let back: crate::model::Project = serde_json::from_value(serde_json::to_value(&project).unwrap()).unwrap();
+        assert_eq!(back.part(28).unwrap().lane_target(1), Some(target), "the wire comes back");
+        let mute = Target::Send { node: send_id(28, 0), param: SendParam::Mute };
+        let part = project.part_mut(28).unwrap();
+        part.add_lane(Lane::new(2, LaneBase::Curve), &mute);
+        assert_eq!(end_text(&part.graph.lane_wires[1].to), "s1.mute");
     }
 }

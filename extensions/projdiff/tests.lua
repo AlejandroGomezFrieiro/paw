@@ -111,8 +111,8 @@ test(
     lead.clips[1].content.notes[2].pitch = 65
     table.remove(lead.clips[1].content.notes, 3)
     table.insert(lead.clips[1].content.notes, { id = 9, pitch = 72, start = 3, length = 1, velocity = 100 })
-    lead.lanes[1].points[2][2] = -6
-    table.insert(lead.lanes[1].points, { 4, -9 })
+    lead.lanes[1].points[2].value = -6
+    table.insert(lead.lanes[1].points, { beat = 4, value = -9 })
     for i, t in ipairs(now.project.parts) do
       if t == bass then
         table.remove(now.project.parts, i)

@@ -24,8 +24,8 @@ song/
 │       ├── devices.chain   the part graph: the fader, the devices, the sends and the wires into the part
 │       ├── 1-synth.state   the state of a plugin, as the plugin gives it
 │       ├── 2-clap-….ara    a file of an attachment, beside the state (the ARA archive)
-│       ├── automation/volume.json
 │       ├── lanes/
+│       │   ├── Volume/lane.json  an automation lane: its id, name, kind, points and shapes
 │       │   ├── Notes/      one folder for each lane, with the name of the lane
 │       │   │   ├── lane.json         its id, name, clip kind, takes and the take that plays
 │       │   │   └── takes/1/          one folder for each take, with the name of the take
@@ -79,8 +79,20 @@ song/
   the clips.
 - The clips that wait to be cued are not on a lane: `part.json` keeps
   them as `"cues"`, and their files are in `clips/`.
-- An automation file has the name of what it automates: `volume.json`
-  or `pan.json`, or the device and the parameter, as in `1-synth-wave.json`.
+- An automation lane is a lane of the kind `curve`, or `state` for a
+  lane of states. Its `lane.json` holds its id, its name, its kind, its
+  points as `{ "beat": 8.0, "value": -18.0 }` and the shapes of its
+  stretches. `part.json` lists the folders of these lanes as `"lanes"`.
+  paw names a new automation lane after what it moves: `Volume`, `Pan`,
+  the device and the parameter as in `synth wave`, or `Send 1 level`.
+  What the lane moves is a wire in `devices.chain`, from the name of the
+  lane to a parameter of a node of the part:
+  `"Volume" -> #11.gain`. The head node has the id of its part, so
+  `Volume` and `Pan` move `gain` and `pan` of the head. A send lane moves
+  `level` or `mute` of a send node (`"Send 1 level" -> #s1.level`), and a
+  state lane moves the state of a device (`"synth state" -> #74.state`).
+  A folder of an older paw kept its lanes in `automation/`. paw does not
+  read those files.
 - The JSON files have their keys in alphabetical order.
 - The entry of a clip names each clip file by its path in the folder. It names a
   file outside the folder by its full path, or from the home folder as
@@ -121,6 +133,7 @@ song/
   send #s1 level=-9dB
   #11 -> #s1
   @"Rhythm" -> #11.gain
+  "Volume" -> #11.gain
   ```
 
 - The file of a part keeps each wire that ends in the part: the output
