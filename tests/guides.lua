@@ -229,8 +229,8 @@ test("make music 3: a guitar through an amp chain is recorded in two takes and c
   local clips = guitar:clips()
   eq(#clips, 2, "the clip is cut at bar 2")
   eq(paw.takes.count(clips[2]), 2, "each piece keeps both takes")
-  eq(clips[1].meta.takes.active, 2, "bar 1 plays take 2")
-  eq(clips[2].meta.takes.active, 1, "bar 2 plays take 1")
+  eq(select(2, paw.takes.count(clips[1])), 2, "bar 1 plays take 2")
+  eq(select(2, paw.takes.count(clips[2])), 1, "bar 2 plays take 1")
   eq(
     clips[1].name:match("%.2$") ~= nil and clips[2].name:match("%.1$") ~= nil,
     true,

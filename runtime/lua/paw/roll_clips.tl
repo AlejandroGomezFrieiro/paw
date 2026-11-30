@@ -38,17 +38,6 @@ local type UiModule = require("paw.ui")
 
 local EPS = 1e-9
 
---- What this module reads of `clip.meta.takes` (paw/takes.tl, a module
---- above this one): which take plays, and whether a producer made it.
-local record TakeEntry
-  name: string
-  recipe: {string: integer | string}
-end
-local record Takes
-  active: integer
-  list: {TakeEntry}
-end
-
 -- Which parts' notes the roll shows behind its own: "all" pitched parts,
 -- those of the active clip's "group", "none", or a list of part ids. Drum
 -- parts (those with a drum map) are left out of "all" and "group".
@@ -269,10 +258,10 @@ function M.offset(id: integer): number
 end
 
 --- Why the roll does not edit clip `c`, or nil: the take that it plays
---- was made by a producer (its entry in `meta.takes` has a `recipe`).
+--- was made by a producer (its entry in `clip.takes` has a `recipe`).
 local function derived_reason(c: types.Clip): string
-  local takes = type(c.meta) == "table" and c.meta.takes as Takes
-  local entry = type(takes) == "table" and type(takes.list) == "table" and takes.list[takes.active]
+  local takes = c.takes
+  local entry = takes and takes.list[takes.active]
   if not (entry and entry.recipe) then
     return nil
   end

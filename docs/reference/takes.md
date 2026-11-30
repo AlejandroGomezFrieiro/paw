@@ -165,8 +165,11 @@ loops.
 | `paw.frontend.take_preview(clip, n, points)` | The drawing of a take that does not play. |
 | `paw.api.media_peaks(file, offset, seconds, points)` | The waveform of a part of a file. |
 
-- The takes are in `clip.meta.takes` (`runtime/lua/paw/takes.tl` shows
-  the format).
+- paw keeps the takes with the clip, and the project folder saves each
+  MIDI take that doesn't play as a clip file of its own beside the clip's
+  file. `clip.takes` gives the names, and `paw.api.clip_take(clip, n)`
+  gives what take `n` holds. A project from an older paw, with the takes
+  in `clip.meta.takes`, opens with its takes moved to the clip.
 - The files of takes that do not play count as files of the project, so paw
   moves them into `media` at the first save, and looks for them as it does for
   other files that it cannot find.

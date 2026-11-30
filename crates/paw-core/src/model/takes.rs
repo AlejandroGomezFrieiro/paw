@@ -390,10 +390,9 @@ pub(crate) fn from_meta(clip: &mut Clip, problems: &mut Vec<String>) {
 fn old_content(like: &ClipContent, entry: &serde_json::Value) -> Result<ClipContent> {
     match like {
         ClipContent::Midi { .. } => {
-            let notes: Vec<Note> = serde_json::from_value(entry.get("notes").cloned().unwrap_or_default())
-                .context("its notes")?;
-            let controls: Vec<Control> =
-                serde_json::from_value(entry.get("controls").cloned().unwrap_or_default()).context("its moves")?;
+            let list = |key: &str| entry.get(key).cloned().unwrap_or_else(|| serde_json::Value::Array(Vec::new()));
+            let notes: Vec<Note> = serde_json::from_value(list("notes")).context("its notes")?;
+            let controls: Vec<Control> = serde_json::from_value(list("controls")).context("its moves")?;
             let mut sorted = notes;
             sorted.sort_by(|a, b| a.start.total_cmp(&b.start));
             let mut notes = Notes::new();
@@ -407,5 +406,153 @@ fn old_content(like: &ClipContent, entry: &serde_json::Value) -> Result<ClipCont
             edits: Vec::new(),
         }),
         other => bail!("a {} clip kept no takes in its meta", other.kind()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{ControlKind, Velocity};
+
+    fn note(pitch: u8, start: f64, length: f64) -> Note {
+        Note { start, length, pitch, velocity: Velocity(100), meta: Default::default(), lyric: None, id: 0, attr: None }
+    }
+
+    fn midi(notes: &[(u8, f64, f64)]) -> ClipContent {
+        let mut list = Notes::new();
+        list.assign(notes.iter().map(|&(p, s, l)| note(p, s, l)).collect());
+        ClipContent::Midi { notes: list, controls: Vec::new() }
+    }
+
+    fn audio(file: &str, offset: f64) -> ClipContent {
+        ClipContent::Audio { file: file.into(), offset, gain: 0.0, edits: Vec::new() }
+    }
+
+    fn pitches(content: &ClipContent) -> Vec<(u8, f64)> {
+        match content {
+            ClipContent::Midi { notes, .. } => notes.iter().map(|n| (n.pitch, n.start)).collect(),
+            other => panic!("a {} clip", other.kind()),
+        }
+    }
+
+    fn offset(content: &ClipContent) -> f64 {
+        offset_of(content).expect("an offset")
+    }
+
+    /// A MIDI clip of 4 beats with two takes: take 1 (60 at 0, 62 at 2) and
+    /// take 2, which plays (72 at 1).
+    fn two_takes() -> Clip {
+        let mut clip = Clip::new(1, midi(&[(60, 0.0, 1.0), (62, 2.0, 1.0)]));
+        clip.name = "lead".into();
+        clip.length = 4.0;
+        clip.new_take("take 1", "take 2");
+        clip.content = midi(&[(72, 1.0, 1.0)]);
+        clip
+    }
+
+    #[test]
+    fn a_new_take_keeps_what_played_and_plays_a_copy() {
+        let clip = two_takes();
+        let takes = clip.takes.as_deref().unwrap();
+        assert_eq!((takes.active, takes.list.len()), (1, 2), "the second of two takes plays");
+        assert_eq!(pitches(&clip.take_content(0).unwrap()), [(60, 0.0), (62, 2.0)], "take 1 keeps its notes");
+        takes.check("midi").unwrap();
+    }
+
+    #[test]
+    fn a_step_to_another_take_swaps_the_contents_and_back() {
+        let mut clip = two_takes();
+        clip.select_take(0).unwrap();
+        assert_eq!(pitches(&clip.content), [(60, 0.0), (62, 2.0)], "take 1 plays");
+        assert_eq!(pitches(&clip.take_content(1).unwrap()), [(72, 1.0)], "take 2 is kept");
+        clip.select_take(1).unwrap();
+        assert_eq!(pitches(&clip.content), [(72, 1.0)], "take 2 plays again");
+        clip.takes.as_deref().unwrap().check("midi").unwrap();
+    }
+
+    #[test]
+    fn a_trim_of_a_sound_clip_moves_the_offsets_of_its_other_takes() {
+        let mut clip = Clip::new(1, audio("a.wav", 0.0));
+        clip.new_take("take 1", "take 2");
+        clip.content = audio("b.wav", 2.0);
+        Arc::make_mut(clip.takes.as_mut().unwrap()).origin = Some(2.0);
+        if let ClipContent::Audio { offset, .. } = &mut clip.content {
+            *offset = 2.5;
+        }
+        assert_eq!(offset(&clip.take_content(0).unwrap()), 0.5, "take 1 moves as far as the trim");
+        clip.select_take(0).unwrap();
+        assert_eq!(offset(&clip.content), 0.5, "and plays from there");
+        assert_eq!(offset(&clip.take_content(1).unwrap()), 2.5, "take 2 keeps where the trim left it");
+    }
+
+    #[test]
+    fn a_removed_take_that_plays_gives_way_to_the_one_before() {
+        let mut clip = two_takes();
+        clip.new_take("take 1", "take 3");
+        clip.remove_take(2).unwrap();
+        assert_eq!(clip.takes.as_deref().unwrap().active, 1, "take 2 plays");
+        clip.remove_take(0).unwrap();
+        assert!(clip.takes.is_none(), "one take left is a clip with no takes");
+        assert_eq!(pitches(&clip.content), [(72, 1.0)], "which plays take 2");
+    }
+
+    #[test]
+    fn each_piece_of_a_cut_keeps_whole_the_notes_that_start_in_it() {
+        let mut clip = two_takes();
+        clip.content = midi(&[(72, 1.0, 1.0)]);
+        if let Some(ClipContent::Midi { controls, .. }) = &mut Arc::make_mut(clip.takes.as_mut().unwrap()).list[0].content {
+            *controls = vec![Control { start: 2.5, what: ControlKind::Pressure, value: 0.5, key: Some(62) }];
+        }
+        let takes = clip.takes.as_deref().unwrap();
+        let left = takes.piece(0.0, 2.0, None);
+        let right = takes.piece(2.0, 4.0, None);
+        let content = |t: &ClipTakes| t.list[0].content.clone().unwrap();
+        assert_eq!(pitches(&content(&left)), [(60, 0.0)], "the left piece keeps the note at 0");
+        assert_eq!(pitches(&content(&right)), [(62, 0.0)], "the right piece the note at 2, from its start");
+        let moves = |t: &ClipTakes| match content(t) {
+            ClipContent::Midi { controls, .. } => controls.iter().map(|c| c.start).collect::<Vec<_>>(),
+            _ => unreachable!(),
+        };
+        assert_eq!((moves(&left), moves(&right)), (vec![], vec![0.5]), "the move goes with its note");
+    }
+
+    #[test]
+    fn a_join_of_two_pieces_gives_the_takes_of_the_whole() {
+        let clip = two_takes();
+        let takes = clip.takes.as_deref().unwrap();
+        let mut left = takes.piece(0.0, 2.0, None);
+        left.join(&takes.piece(2.0, 4.0, None), 2.0).unwrap();
+        assert_eq!(pitches(left.list[0].content.as_ref().unwrap()), [(60, 0.0), (62, 2.0)], "take 1 is whole again");
+    }
+
+    #[test]
+    fn the_takes_of_an_old_meta_become_takes_of_the_clip() {
+        let mut clip = Clip::new(1, midi(&[(72, 0.0, 1.0)]));
+        clip.name = "lead".into();
+        clip.meta.insert(
+            "takes".into(),
+            serde_json::json!({ "active": 2, "list": [
+                { "name": "take 1", "notes": [{ "start": 1.0, "length": 1.0, "pitch": 60, "velocity": 90 }] },
+                { "name": "take 2" }
+            ] }),
+        );
+        let mut problems = Vec::new();
+        from_meta(&mut clip, &mut problems);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert!(!clip.meta.contains_key("takes"), "the meta keeps no takes");
+        assert_eq!(pitches(&clip.take_content(0).unwrap()), [(60, 1.0)], "take 1 has its notes");
+        clip.takes.as_deref().unwrap().check("midi").unwrap();
+    }
+
+    #[test]
+    fn old_takes_that_cannot_be_read_are_left_out_and_said() {
+        let mut clip = Clip::new(1, midi(&[]));
+        clip.name = "lead".into();
+        clip.meta.insert("takes".into(), serde_json::json!({ "active": 1, "list": [{}, { "notes": "none" }] }));
+        let mut problems = Vec::new();
+        from_meta(&mut clip, &mut problems);
+        assert!(clip.takes.is_none(), "no takes");
+        assert_eq!(problems.len(), 1, "one problem: {problems:?}");
+        assert!(problems[0].starts_with("clip lead: the takes in its meta are left out: take 2"), "{}", problems[0]);
     }
 }

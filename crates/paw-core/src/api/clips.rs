@@ -183,9 +183,14 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // The takes of a clip, each with what it holds as the clip would
         // hold it if the take played; the take that plays holds nothing, as
         // it is the clip's own. Nil for a clip with one take. `clip_get`
-        // gives the names without the content, which is quicker.
+        // gives the names without the content, which is quicker. With
+        // `start` and `stop` (beats from the start of the clip), the takes
+        // of that piece of it, as `clip_takes_piece` gives them.
         // @return types.TakesData
-        fn clip_takes(lua, sh, id => Id) { to_lua(lua, &sh.session.borrow().doc.clip_takes(id).lua()?) }
+        fn clip_takes(lua, sh, (id, start, stop, shift) => (Id, Option<f64>, Option<f64>, Option<f64>)) {
+            let piece = start.zip(stop);
+            to_lua(lua, &sh.session.borrow().doc.clip_takes(id, piece, shift).lua()?)
+        }
         // Take `index` of a clip (from 1): its name, seed and recipe, and
         // what the clip would hold if it played.
         // @return types.TakeData

@@ -708,11 +708,12 @@ command("clip.split", function()
     clip.fade_out = 0
     clip.fade_in = math.min(c.fade_in, at)
   end
-  -- Both halves keep every take, lined up.
-  local takes = paw.takes.piece(c, cursor.beat, c.start + c.length, c.loop and moved.shift)
-  if takes then right.meta = { takes = takes } end
   clip.length = at
-  clip:part():add_clip(right)
+  local added = clip:part():add_clip(right)
+  -- Both halves keep every take, lined up.
+  if comped then
+    api.clip_takes_piece(added.id, c.id, at, c.length, c.loop and moved.shift or nil)
+  end
 end, { desc = "Split the clip at the cursor" })
 --- The clips over a clip (a take over it), and over those, on its part.
 local function clips_over(clip)

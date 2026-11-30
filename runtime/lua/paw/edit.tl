@@ -104,16 +104,13 @@ local record Groups
 end
 local record Stretch
   carry: function(c: types.Clip, snap: ClipSnapshot, by: number): Moved
+  moved: function(c: types.Clip, by: number): Moved
   sounding: function(c: types.Clip, notes: {types.Note}, limit?: integer): {types.Note}
-end
-local record Takes
-  piece: function(c: types.Clip, from: number, to: number, shift?: number): Value
 end
 local record Paw
   cursor: CursorModule
   groups: Groups
   stretch: Stretch
-  takes: Takes
   part: function(which: number | string): objects.Part
   clip: function(id: integer): objects.Clip
   restore_part: function(snap: objects.PartSnapshot, index?: integer): objects.Part
@@ -174,8 +171,10 @@ end
 --- The part of a clip between two beats as a snapshot, or nil if there is none.
 --- A piece of a clip with takes keeps each note whole past the cut, and
 --- the comp of the clip: the pieces of a comp decide where a note stops
---- (`paw.notes.as_played`).
-local function piece(c: types.Clip, notes: {types.Note}, from: number, to: number): ClipSnapshot
+--- (`paw.notes.as_played`). With `with_takes`, the snapshot holds the takes
+--- of the piece (`paw.api.clip_takes`); a cut gives the takes in the kernel
+--- (`A.clear`).
+local function piece(c: types.Clip, notes: {types.Note}, from: number, to: number, with_takes?: boolean): ClipSnapshot
   local a, b = math.max(c.start, from), math.min(c.start + c.length, to)
   if b - a <= EPS then
     return nil
@@ -192,13 +191,13 @@ local function piece(c: types.Clip, notes: {types.Note}, from: number, to: numbe
   -- It plays as the clip does: stretched, shifted, looped from where it begins.
   local moved = paw.stretch.carry(c, snap, a - c.start)
   -- Its takes: every piece keeps them, lined up.
-  local takes = paw.takes.piece(c, a, b, c.loop and moved.shift)
+  if with_takes and c.takes then
+    snap.takes = api.clip_takes(c.id, a - c.start, b - c.start, c.loop and moved.shift or nil)
+  end
   -- What extensions keep with a clip describes the whole of it, so it goes
   -- with a whole copy and not with a part.
   if a - c.start < EPS and keeps_end and c.meta and next(c.meta) then
     snap.meta = c.meta
-  elseif takes then
-    snap.meta = {takes = takes}
   end
   if c.kind == "midi" and c.loop then
     -- A looped piece keeps everything it repeats, wherever it begins.
@@ -216,7 +215,7 @@ local function piece(c: types.Clip, notes: {types.Note}, from: number, to: numbe
     snap.nest, snap.play = c.nest, c.play
     snap.offset = (c.offset or 0) + (a - c.start)
   elseif c.kind == "midi" then
-    local whole = takes ~= nil or c.comp ~= nil
+    local whole = c.takes ~= nil or c.comp ~= nil
     snap.notes = {}
     for _, n in ipairs(notes) do
       local start = c.start + n.start
@@ -257,7 +256,7 @@ end
 function A.copy(part: integer, from: number, to: number): {ClipSnapshot}
   local out: {ClipSnapshot} = {}
   for _, c in ipairs(api.clip_list(part)) do
-    local p = piece(c, notes_of(c), from, to)
+    local p = piece(c, notes_of(c), from, to, true)
     if p then
       p.start = p.start - from
       out[#out + 1] = p
@@ -280,6 +279,18 @@ function A.clear(part: integer, from: number, to: number, only?: {integer: boole
       if not keep then
         api.clip_remove(c.id)
       else
+        -- Each piece keeps the takes, lined up: the kernel cuts them from
+        -- the clip as it is before the cut.
+        local function takes_of(into: integer, a: number, b: number)
+          if c.takes then
+            local shift = c.loop and paw.stretch.moved(c, a - c.start).shift or nil
+            api.clip_takes_piece(into, c.id, a - c.start, b - c.start, shift)
+          end
+        end
+        if left and right then
+          takes_of(paw.restore_clip(right, part).id, to, finish)
+        end
+        takes_of(c.id, keep.start, keep.start + keep.length)
         api.clip_set(c.id, {start = keep.start, length = keep.length})
         if keep.loop_start then
           api.clip_set(c.id, {loop_start = keep.loop_start})
@@ -293,14 +304,6 @@ function A.clear(part: integer, from: number, to: number, only?: {integer: boole
           api.clip_set(c.id, {offset = keep.offset})
           api.clip_set(c.id, {fade_in = keep.fade_in})
           api.clip_set(c.id, {fade_out = keep.fade_out})
-        end
-        -- What is left of the clip keeps its takes as its piece has them.
-        if keep.meta and keep.meta.takes and keep.meta ~= c.meta then
-          local meta = util.merge(c.meta, {takes = keep.meta.takes})
-          api.clip_set(c.id, {meta = meta})
-        end
-        if left and right then
-          paw.restore_clip(right, part)
         end
       end
     end

@@ -2665,6 +2665,24 @@ mod tests {
     }
 
     #[test]
+    fn the_takes_of_a_clip_come_back_from_their_own_clip_files() {
+        let mut p = project(1, 1);
+        let clip = Arc::make_mut(&mut Arc::make_mut(&mut p.parts[0]).clips[0]);
+        clip.new_take("take 1", "take 2");
+        let ClipContent::Midi { notes, .. } = &mut clip.content else { unreachable!() };
+        let first: Vec<u8> = notes.iter().map(|n| n.pitch).collect();
+        notes.assign(notes.iter().map(|n| crate::model::Note { pitch: n.pitch + 12, ..n.clone() }).collect());
+        let (read, files) = kinds_round_trip(&p);
+        let clip = &read.parts[0].clips[0];
+        let takes = clip.takes.as_deref().expect("the clip has its takes");
+        assert_eq!((takes.active, takes.list.len()), (1, 2), "take 2 of two plays");
+        let ClipContent::Midi { notes, .. } = clip.take_content(0).unwrap() else { unreachable!() };
+        assert_eq!(notes.iter().map(|n| n.pitch).collect::<Vec<_>>(), first, "take 1 keeps its notes");
+        let names: Vec<String> = files.keys().filter_map(|k| Some(k.file_name()?.to_str()?.to_owned())).collect();
+        assert!(names.iter().any(|n| n.ends_with(" take 1.midi2")), "take 1 has a clip file: {names:?}");
+    }
+
+    #[test]
     fn an_open_tells_of_a_lyric_with_no_note_in_a_clip_file() {
         use crate::session::project_files::MemoryFiles;
         let dir = scratch("stray-lyric");

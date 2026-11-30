@@ -47,10 +47,14 @@ impl Document {
     }
 
     /// Clip `id`'s takes, each with what it holds (the one that plays holds
-    /// nothing: the clip's own content is it). `None` for a clip with one
-    /// take.
-    pub(crate) fn clip_takes(&self, id: Id) -> Result<Option<TakesData>> {
-        let clip = self.clip_ref(id)?;
+    /// nothing: the clip's own content is it), or with `piece` the takes of
+    /// the piece between two beats of the clip (`ClipTakes::piece`, with
+    /// the shift of a looped clip). `None` for a clip with one take.
+    pub(crate) fn clip_takes(&self, id: Id, piece: Option<(f64, f64)>, shift: Option<f64>) -> Result<Option<TakesData>> {
+        let mut clip = Clip::clone(self.clip_ref(id)?);
+        if let (Some((start, end)), Some(takes)) = (piece, clip.takes.as_deref()) {
+            clip.takes = Some(Arc::new(takes.piece(start, end, shift)));
+        }
         let Some(takes) = clip.takes.as_deref() else { return Ok(None) };
         let list = takes
             .list
@@ -115,6 +119,7 @@ impl Document {
             for (i, take) in data.list.iter().enumerate() {
                 let content = match (&take.content, take.from) {
                     (Some(content), _) => content.clone(),
+                    (None, Some(1)) if clip.takes.is_none() => clip.content.clone(),
                     (None, Some(from)) => clip.take_content(from.checked_sub(1).context("takes count from 1")?)?,
                     (None, None) if i == active => clip.content.clone(),
                     (None, None) => bail!("take {} holds nothing", i + 1),

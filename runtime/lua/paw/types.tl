@@ -49,6 +49,20 @@ local record types
     add: {Note}
   end
 
+  --- What a take of a clip holds, as the clip would hold it if the take
+  --- played (`model/takes.rs`, `paw.api.clip_take`): `notes` and `controls`
+  --- for a MIDI clip; `file`, `offset` and `gain` for an audio clip; for a
+  --- block of a subproject or a clip of a custom kind, the fields of that
+  --- kind, which Lua passes on as they are.
+  record TakeContent
+    kind: string
+    notes: {Note}
+    controls: {Control}
+    file: string
+    offset: number
+    gain: number
+  end
+
   --- New values for many notes of many clips, as one edit
   --- (`session/document/notes.rs` `NoteColumns`, `notes_set`): lists of the same
   --- length, entry i about the note at place `place[i]` (from 1, before
@@ -895,6 +909,7 @@ local record types
     --- The take of the part's lane that the clip is on. A cue keeps the
     --- take of the clip that it was, and a clip of an old file has none.
     take: integer
+    takes: ClipTakes
     timebase: Timebase
     warp: {WarpMarker}
   end
@@ -975,6 +990,11 @@ local record types
   --- or a program change. With `key` it belongs to the note on that key
   --- alone, as MIDI 2.0 has it: that note's own pitch bend, pressure or
   --- controller.
+  record ClipTakes
+    active: integer
+    list: {TakeEntry}
+  end
+
   record Control
     bank: integer
     index: integer
@@ -1532,6 +1552,31 @@ local record types
   end
 
   --- Where a device takes its key from inside the chain of its part.
+  record TakeData
+    content: TakeContent
+    from: integer
+    name: string
+    recipe: TakeRecipe
+    seed: integer
+  end
+
+  record TakeEntry
+    name: string
+    recipe: TakeRecipe
+    seed: integer
+  end
+
+  record TakeRecipe
+    producer: string
+    source: integer
+    stamp: number
+  end
+
+  record TakesData
+    active: integer
+    list: {TakeData}
+  end
+
   record TapView
     --- The node whose output it hears; nil for the input of the chain.
     from: integer
