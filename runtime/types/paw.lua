@@ -4072,25 +4072,40 @@ function paw.formats.split_args(line) end
 ---@param name any
 function paw.formats.unregister(name) end
 
+--- Stop the freeze of part `part` or block `block` that bakes. True when
+--- one baked.
+---@param part any
+---@param block any
+function paw.freeze.cancel(part, block) end
+
 --- What `K` says of a frozen part, or of a part held in one: "frozen, up
 --- to date", "frozen, stale: Drums changed since: devices", "held in
---- Drums, which is frozen, up to date". Nil for a part that plays live.
+--- Drums, which is frozen, up to date". "freezing" while its freeze
+--- bakes. Nil for a part that plays live.
 ---@param part any
 function paw.freeze.describe(part) end
 
---- Freeze a part or a group: render it, and play the file from now on.
---- `opts.tail` is the seconds rendered after the song's end (2). One undo
---- step. Returns the file.
+--- Freeze a part or a group: render it in the background, and play the
+--- file from then on, as one undo step. `opts.tail` is the seconds
+--- rendered after the song's end (2). A part frozen before is made
+--- current. With `opts.wait`, the render ends first and the file is
+--- returned.
 ---@param part any
 ---@param opts any
 function paw.freeze.freeze(part, opts) end
 
---- What a frozen part was frozen to, `{ file, key }`, or nil. The `key`
---- says what the file was made from.
+--- Freeze block `clip` of a subproject, as `M.freeze` does a part. A block
+--- inside a subproject is rendered at the place in the song of
+--- `opts.through`, else of the first blocks that place it.
+---@param clip any
+---@param opts any
+function paw.freeze.freeze_block(clip, opts) end
+
+--- True while part `part` plays its file.
 ---@param part any
 function paw.freeze.frozen(part) end
 
---- The frozen part a part sounds through, if any: the one whose file
+--- The frozen part that a part sounds through, if any: the one whose file
 --- holds its sound.
 ---@param part any
 function paw.freeze.holder(part) end
@@ -4106,43 +4121,44 @@ function paw.freeze.render_opts(part, opts) end
 ---@param part any
 function paw.freeze.state(part) end
 
---- Play a frozen part's clips and devices again. The file stays where it
---- is, as undo can bring the freeze back.
+--- Play a frozen part's clips and devices again, as one undo step. The
+--- file stays where it is, as undo can bring the freeze back.
 ---@param part any
 function paw.freeze.unfreeze(part) end
+
+--- Play the subproject of block `clip` live again.
+---@param clip any
+function paw.freeze.unfreeze_block(clip) end
+
+--- The render that freezing block `clip` bakes. A block inside a
+--- subproject is rendered at the place in the song of `opts.through`,
+--- else of the first blocks that place it.
+---@param clip any
+---@param opts any
+function paw.freeze_block.ask(clip, opts) end
 
 --- What `K` says of a frozen block: "frozen, up to date", "frozen,
 --- stale: Ballad changed since: clips". Nil for a block that plays live.
 ---@param clip any
 function paw.freeze_block.describe(clip) end
 
---- Freeze block `clip`: render what it plays into its row, and play the
---- file from now on. A block inside a subproject is rendered at the place
---- in the song of `opts.through`, else of the first blocks that place it.
---- A block frozen before is made current. One undo step. Returns the file.
----@param clip any
----@param opts any
-function paw.freeze_block.freeze(clip, opts) end
-
---- What block `clip` is frozen to, `{ file, key, length, tail }`, or nil.
+--- True while block `clip` plays a file in place of its subproject.
 ---@param clip any
 function paw.freeze_block.frozen(clip) end
 
---- The key of what block `c` plays now, with a tail of `tail` seconds, on
---- `path` (`paw.api.block_path`).
----@param c any
----@param tail any
----@param path any
-function paw.freeze_block.key(c, tail, path) end
+--- The name of the subproject of block `clip`, or nil.
+---@param clip any
+function paw.freeze_block.name(clip) end
 
 --- The names of the subprojects that have a frozen block that is stale,
 --- for the status line. Empty when there is none.
 function paw.freeze_block.stale() end
 
---- Play block `clip`'s subproject live again. The file stays, as undo can
---- bring the freeze back.
----@param clip any
-function paw.freeze_block.unfreeze(clip) end
+--- The words of `state` for the freeze of `name`: "up to date", or
+--- "stale: Ballad changed since: clips, tempo".
+---@param name any
+---@param state any
+function paw.freeze_block.words(name, state) end
 
 --- The bands that have entries, as rows from 0 below the ruler:
 --- `{ rows, entries }`. Each entry has its `row`, its `band` and `index`
@@ -8535,6 +8551,19 @@ function paw.plugins.note_names(device) end
 ---@param dir any
 function paw.plugins.remove_dir(dir) end
 
+--- Start a job of the producer `name` of tier bake on `run`: the bake of
+--- the render that its `job` gives. `done` gets the file, or nil and the
+--- reason, when the bake ends. The same render asked again while it bakes
+--- is one bake, and `done` is called for the last ask.
+---@param name any
+---@param run any
+---@param done any
+function paw.producers.bake(name, run, done) end
+
+--- Stop the bake of `job`: `done` is not called.
+---@param job any
+function paw.producers.cancel(job) end
+
 --- Define the producer `name` (`paw.kinds.define("producer", name, spec)`).
 --- A spec with a wrong field is refused with a message that names the field.
 ---@param name any
@@ -12196,6 +12225,25 @@ function paw.api.automation_hold(part, target, device, param, on) end
 ---@param job any
 function paw.api.bake_key(job) end
 
+--- Render a part, or a block of a subproject, as a freeze plays it,
+--- in the background as a bake. The part or block plays live
+--- meanwhile. The event `bake.rendered` comes when the file is in
+--- the media folder, with the key that this returns. The same
+--- render asked again is the same bake, and a render kept in the
+--- bake cache ends at once. `kept` says so.
+---@param ask any
+function paw.api.bake_render(ask) end
+
+--- Stop the render of the bake with key `key`: its file is not put in
+--- place. Returns false when no such render waits.
+---@param key string
+function paw.api.bake_render_cancel(key) end
+
+--- Wait for the render of the bake with key `key` and return its file,
+--- for a script. A key never waits on it.
+---@param key string
+function paw.api.bake_render_wait(key) end
+
 --- --- bakes ---
 --- Each bake that paw makes or keeps: what it makes, its state
 --- (`running`, `waiting`, `held`, `failed`, `ready`), why it is wanted
@@ -13076,6 +13124,37 @@ function paw.api.events_take() end
 --- held is written, and files are read ahead of the playhead. The kernel
 --- does this at the end of each turn; `paw.flush` does it at once.
 function paw.api.flush() end
+
+--- Play the file of the bake with key `key` in place of what it
+--- rendered: a clip on the lane `Freeze` of the part, as one edit.
+--- Returns "frozen"; "changed" when what it renders changed while it
+--- baked, and nothing is swapped; "gone" when the part or block is
+--- gone.
+---@param key string
+function paw.api.freeze_apply(key) end
+
+--- How part or block `id` plays when it is not live: "frozen", or
+--- "held" for a part whose sound is in a frozen part that it feeds.
+--- Nil when it plays live.
+---@param id integer
+function paw.api.freeze_played(id) end
+
+--- Take away the freeze of part `part`, or of block `block`: it plays
+--- live again, as one edit. Returns the name of what was frozen.
+---@param part integer?
+---@param block integer?
+function paw.api.freeze_remove(part, block) end
+
+--- The names of the subprojects that have a frozen block that is
+--- stale: what it plays changed since it was frozen.
+function paw.api.freeze_stale() end
+
+--- What the freeze of part `part`, or of block `block`, was made
+--- from (`key`), what it would be made from now (`now`), and the
+--- groups that differ (`changed`). Nil when it is not frozen.
+---@param part integer?
+---@param block integer?
+function paw.api.freeze_state(part, block) end
 
 --- Copy a file, or a directory with all it holds, to where there is nothing.
 ---@param from string

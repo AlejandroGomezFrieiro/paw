@@ -956,22 +956,25 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.freeze
 
-- `paw.freeze.describe(part)`: What `K` says of a frozen part, or of a part held in one: "frozen, up to date", "frozen, stale: Drums changed since: devices", "held in Drums, which is frozen, up to date". Nil for a part that plays live.
-- `paw.freeze.freeze(part, opts)`: Freeze a part or a group: render it, and play the file from now on. `opts.tail` is the seconds rendered after the song's end (2). One undo step. Returns the file.
-- `paw.freeze.frozen(part)`: What a frozen part was frozen to, `{ file, key }`, or nil. The `key` says what the file was made from.
-- `paw.freeze.holder(part)`: The frozen part a part sounds through, if any: the one whose file holds its sound.
+- `paw.freeze.cancel(part, block)`: Stop the freeze of part `part` or block `block` that bakes. True when one baked.
+- `paw.freeze.describe(part)`: What `K` says of a frozen part, or of a part held in one: "frozen, up to date", "frozen, stale: Drums changed since: devices", "held in Drums, which is frozen, up to date". "freezing" while its freeze bakes. Nil for a part that plays live.
+- `paw.freeze.freeze(part, opts)`: Freeze a part or a group: render it in the background, and play the file from then on, as one undo step. `opts.tail` is the seconds rendered after the song's end (2). A part frozen before is made current. With `opts.wait`, the render ends first and the file is returned.
+- `paw.freeze.freeze_block(clip, opts)`: Freeze block `clip` of a subproject, as `M.freeze` does a part. A block inside a subproject is rendered at the place in the song of `opts.through`, else of the first blocks that place it.
+- `paw.freeze.frozen(part)`: True while part `part` plays its file.
+- `paw.freeze.holder(part)`: The frozen part that a part sounds through, if any: the one whose file holds its sound.
 - `paw.freeze.render_opts(part, opts)`: The render options of a freeze: the whole song from its start, the part alone before its fader, as 32-bit float. So the file plays what the part did.
 - `paw.freeze.state(part)`: "frozen", "held" (its sound is in a frozen part it feeds), or nil.
-- `paw.freeze.unfreeze(part)`: Play a frozen part's clips and devices again. The file stays where it is, as undo can bring the freeze back.
+- `paw.freeze.unfreeze(part)`: Play a frozen part's clips and devices again, as one undo step. The file stays where it is, as undo can bring the freeze back.
+- `paw.freeze.unfreeze_block(clip)`: Play the subproject of block `clip` live again.
 
 ## Module paw.freeze_block
 
+- `paw.freeze_block.ask(clip, opts)`: The render that freezing block `clip` bakes. A block inside a subproject is rendered at the place in the song of `opts.through`, else of the first blocks that place it.
 - `paw.freeze_block.describe(clip)`: What `K` says of a frozen block: "frozen, up to date", "frozen, stale: Ballad changed since: clips". Nil for a block that plays live.
-- `paw.freeze_block.freeze(clip, opts)`: Freeze block `clip`: render what it plays into its row, and play the file from now on. A block inside a subproject is rendered at the place in the song of `opts.through`, else of the first blocks that place it. A block frozen before is made current. One undo step. Returns the file.
-- `paw.freeze_block.frozen(clip)`: What block `clip` is frozen to, `{ file, key, length, tail }`, or nil.
-- `paw.freeze_block.key(c, tail, path)`: The key of what block `c` plays now, with a tail of `tail` seconds, on `path` (`paw.api.block_path`).
+- `paw.freeze_block.frozen(clip)`: True while block `clip` plays a file in place of its subproject.
+- `paw.freeze_block.name(clip)`: The name of the subproject of block `clip`, or nil.
 - `paw.freeze_block.stale()`: The names of the subprojects that have a frozen block that is stale, for the status line. Empty when there is none.
-- `paw.freeze_block.unfreeze(clip)`: Play block `clip`'s subproject live again. The file stays, as undo can bring the freeze back.
+- `paw.freeze_block.words(name, state)`: The words of `state` for the freeze of `name`: "up to date", or "stale: Ballad changed since: clips, tempo".
 
 ## Module paw.frontend
 
@@ -2037,6 +2040,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 ## Module paw.producers
 
+- `paw.producers.bake(name, run, done)`: Start a job of the producer `name` of tier bake on `run`: the bake of the render that its `job` gives. `done` gets the file, or nil and the reason, when the bake ends. The same render asked again while it bakes is one bake, and `done` is called for the last ask.
+- `paw.producers.cancel(job)`: Stop the bake of `job`: `done` is not called.
 - `paw.producers.define(name, spec)`: Define the producer `name` (`paw.kinds.define("producer", name, spec)`). A spec with a wrong field is refused with a message that names the field.
 - `paw.producers.get(name)`: The producer `name` as defined, or nil.
 - `paw.producers.jobs()`: The jobs that wait or run, in order.
@@ -2962,6 +2967,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.audio_watch(opts)`: With `{ auto = false }`, paw does not open again a device that returns by itself. `period` is the interval between checks, in milliseconds.
 - `paw.api.automation_hold(part, target, device, param, on)`: A control is held (a fader under the pointer) or let go: in touch mode it writes automation for as long as it is held. The control is named as a lane's target is.
 - `paw.api.bake_key(job)`: The key of a bake's job, `{ op, version, params, inputs, output }`, as 64 hexadecimal digits: the same job always has the same key.
+- `paw.api.bake_render(ask)`: Render a part, or a block of a subproject, as a freeze plays it, in the background as a bake. The part or block plays live meanwhile. The event `bake.rendered` comes when the file is in the media folder, with the key that this returns. The same render asked again is the same bake, and a render kept in the bake cache ends at once. `kept` says so.
+- `paw.api.bake_render_cancel(key)`: Stop the render of the bake with key `key`: its file is not put in place. Returns false when no such render waits.
+- `paw.api.bake_render_wait(key)`: Wait for the render of the bake with key `key` and return its file, for a script. A key never waits on it.
 - `paw.api.bakes_list()`: --- bakes --- Each bake that paw makes or keeps: what it makes, its state (`running`, `waiting`, `held`, `failed`, `ready`), why it is wanted (`playing`, `visible`, `export`, `background`), how far it is, why it failed, and the key of its job. The ones at work come first.
 - `paw.api.bakes_retry()`: Forget the bakes that failed, so that paw makes them again. Returns how many failed.
 - `paw.api.bakes_run()`: Let the bakes that wait for the first edit start now. Returns how many waited.
@@ -3099,6 +3107,11 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.events_deliver(func)`: Call `func`, which delivers events to their handlers (`events_take` until none is left), and mark its start and its end: what the handlers change as a project opens is part of the opening, and starts no bake. A bug in `func` is not one of this function: it goes on as it would without it. Only the runtime calls it; an extension calls `paw.flush`.
 - `paw.api.events_take()`: The change events of the edits pushed until now (`flush`), taken out of the queue. Only the runtime calls it, inside `events_deliver`; an extension calls `paw.flush`.
 - `paw.api.flush()`: Push the edits made until now to the engine: automation that is held is written, and files are read ahead of the playhead. The kernel does this at the end of each turn; `paw.flush` does it at once.
+- `paw.api.freeze_apply(key)`: Play the file of the bake with key `key` in place of what it rendered: a clip on the lane `Freeze` of the part, as one edit. Returns "frozen"; "changed" when what it renders changed while it baked, and nothing is swapped; "gone" when the part or block is gone.
+- `paw.api.freeze_played(id)`: How part or block `id` plays when it is not live: "frozen", or "held" for a part whose sound is in a frozen part that it feeds. Nil when it plays live.
+- `paw.api.freeze_remove(part, block)`: Take away the freeze of part `part`, or of block `block`: it plays live again, as one edit. Returns the name of what was frozen.
+- `paw.api.freeze_stale()`: The names of the subprojects that have a frozen block that is stale: what it plays changed since it was frozen.
+- `paw.api.freeze_state(part, block)`: What the freeze of part `part`, or of block `block`, was made from (`key`), what it would be made from now (`now`), and the groups that differ (`changed`). Nil when it is not frozen.
 - `paw.api.fs_copy(from, to)`: Copy a file, or a directory with all it holds, to where there is nothing.
 - `paw.api.fs_create(path)`: Make an empty file where there is none.
 - `paw.api.fs_exists(path)`: True when a file or directory is there (a link that leads nowhere is not).
