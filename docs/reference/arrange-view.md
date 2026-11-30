@@ -74,7 +74,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `zt` | Shows or hides the take lanes of the part. `za` on a clip with takes that is in no fold or region does the same. |
 | `zT` | Shows or hides the tempo lane under the ruler. |
 | `:tempo.move 9` | Moves the tempo change at the cursor to bar 9. |
-| `]t` `[t` | Selects the next or the previous take of the clip. |
+| `]t` `[t` | Selects the next or the previous take of the clip. In visual mode, of each selected clip with takes. |
 | `zi` `zo` | Zooms in and out. |
 | `z+` `z-` `z=` | Taller rows, shorter rows, rows that fit the window again. See [Vertical zoom](#vertical-zoom). |
 | `zs` `zz` `ze` | Puts the cursor at the left, in the middle or at the right of the timeline. |
