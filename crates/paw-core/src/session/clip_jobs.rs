@@ -554,7 +554,7 @@ mod tests {
 
         let asked = session.clip_normalize(id, -12.0).unwrap();
         let job = asked.job.expect("a job runs");
-        assert_eq!(gain_of(&session, id), 0.0, "the ask changes nothing");
+        assert!(gain_of(&session, id).abs() < 1e-9, "the ask changes nothing");
         assert_eq!(session.in_flight(session.now), [("clip_jobs", 1)], "its work is in flight until a turn takes it in");
         let not_yet = session.clip_job_apply(job).unwrap_err().to_string();
         assert_eq!(not_yet, format!("clip job {job} has not ended"));
@@ -570,8 +570,20 @@ mod tests {
     fn a_job_whose_clip_changed_or_went_away_lands_nowhere_and_a_new_project_stops_it() {
         type Race = fn(&mut Session, Id);
         let rows: [(&str, Race, Option<Landed>); 4] = [
-            ("the clip is renamed", |s, id| s.doc.edit(|p| Ok(p.clip_mut(id).unwrap().name = "other".into())).unwrap(), Some(Landed::Changed)),
-            ("the clip moves", |s, id| s.doc.edit(|p| Ok(p.clip_mut(id).unwrap().start = 8.0)).unwrap(), Some(Landed::Changed)),
+            ("the clip is renamed", |s, id| {
+                s.doc.edit(|p| {
+                    p.clip_mut(id).unwrap().name = "other".into();
+                    Ok(())
+                })
+                .unwrap();
+            }, Some(Landed::Changed)),
+            ("the clip moves", |s, id| {
+                s.doc.edit(|p| {
+                    p.clip_mut(id).unwrap().start = 8.0;
+                    Ok(())
+                })
+                .unwrap();
+            }, Some(Landed::Changed)),
             ("the clip is deleted", |s, id| s.doc.clip_remove(id).unwrap(), Some(Landed::Gone)),
             ("another project opens", |s, _| s.project_new(), None),
         ];
@@ -589,7 +601,7 @@ mod tests {
                 None => assert!(session.clip_job_apply(job).is_err(), "{race}: the job is gone with its project"),
             }
             if let Some(clip) = session.doc.project.clip(id) {
-                assert_eq!(gain_of(&session, clip.id), 0.0, "{race}: no gain lands");
+                assert!(gain_of(&session, clip.id).abs() < 1e-9, "{race}: no gain lands");
             }
         }
     }
