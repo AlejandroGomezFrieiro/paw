@@ -3,10 +3,10 @@ id: TASK-318
 title: >-
   The graph view of a part and of the project; the mixer as a filter of the
   graph; export of a part graph (GV)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T09:38:00Z'
+updated_date: '2026-11-30T15:21:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -51,3 +51,9 @@ This ticket has a title and a description only. The product owner adds the accep
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: a builder does the design step (AC1) on branch task-318-graph-view; the build waits for the owner.
+<!-- SECTION:NOTES:END -->
