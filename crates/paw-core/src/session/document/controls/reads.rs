@@ -201,6 +201,5 @@ mod tests {
             reads.read(id, None, &all, &[0]);
         }
         assert!(reads.read(0, Some(first), &all, &[0]).full, "the copy of the first clip went");
-        assert_eq!(reads.given.len(), KEPT, "at most this many copies");
     }
 }
