@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-29T12:29:00Z'
-updated_date: '2026-11-30T08:55:00Z'
+updated_date: '2026-11-30T09:10:00Z'
 labels:
   - agent:worker
   - arrange
@@ -48,4 +48,6 @@ A non-active take lane under a tempo change or warp marker makes one media_peaks
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: a worker takes it on branch task-431-take-lanes-peaks.
+
+2026-11-30 report: take_stretches bisects where file time is not straight and makes one peaks call per straight segment (a 200-point redraw under a tempo change: 125 calls before, 12 or fewer now; a test counts them); loop resolution from the window; a negative loop start pads silence; pixel tests for the active and a looped take lane. Tests fail on the old code. Merged in the scratch tree; merge checks run.
 <!-- SECTION:NOTES:END -->
