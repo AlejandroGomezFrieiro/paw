@@ -3,10 +3,10 @@ id: TASK-329
 title: >-
   Note editors on the song's grid: piano roll, score, drums, vocal, patterns
   (TM3)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T19:52:00Z'
-updated_date: '2026-11-30T06:30:00Z'
+updated_date: '2026-11-30T06:36:00Z'
 labels:
   - agent:builder
   - ux
@@ -57,4 +57,6 @@ From TM1: the roll and the vocal editor cursors keep a tick and want (they still
 2026-11-30 review: send back, one hard finding: in the score of several clips, h at the start of a clip no longer goes into the clip before (the grid is scoped to one clip); no test covered it. Soft: tests for a meter change, swing and undo at an off-grid cursor; gs with song swing in drums; known gaps in the notes. tui-drums.gif needs no remake. The same builder fixes.
 
 2026-11-30 fix round in: in the score of several clips h and l cross clip borders again (real-key test that fails with the old scope); tests for a meter change, swing and undo at an off-grid cursor; the drums README on gs with swing. Merged in the scratch tree; merge checks run.
+
+On main in merge 4fb7565b686 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
