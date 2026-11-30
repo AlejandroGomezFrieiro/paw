@@ -110,10 +110,14 @@ impl Document {
                 ClipLaneChange::Props(props) => new.props = props,
             }
         }
-        let streams = self.kinds.clip_streams();
         if new.props != lane.props {
+            let streams = self.kinds.clip_streams();
             let ty = streams.lane_type(&new).with_context(|| format!("the lane \"{}\" has no stream", new.name))?;
             self.kinds.check_stream(&ty)?;
+            let mut after = self.project.clone();
+            let slot = after.part_in(part)?.clip_lanes_mut().find(|l| l.id == lane_id).context("the lane went")?;
+            *slot = Arc::new(new.clone());
+            after.check_types_of(part, &streams)?;
         }
         if new.arm.heard() && part == self.project.master.id() {
             bail!("the master part records nothing: arm a part");
@@ -125,7 +129,7 @@ impl Document {
             let t = p.part_in(part)?;
             let slot = t.clip_lanes_mut().find(|l| l.id == lane_id).context("the lane went")?;
             *slot = Arc::new(new);
-            p.check_types_of(part, &streams)
+            Ok(())
         })
     }
 }

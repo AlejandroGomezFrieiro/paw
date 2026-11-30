@@ -395,7 +395,11 @@ impl Document {
         if same {
             return Ok(());
         }
-        let streams = self.kinds.clip_streams();
+        if let Some(channels) = channels {
+            let mut after = self.project.clone();
+            after.part_mut(part).context("no part")?.set_channels(channels);
+            after.check_types_of(part, &self.kinds.clip_streams())?;
+        }
         if let Some(role) = patch.role {
             self.project.check_role(part, role)?;
         }
@@ -421,9 +425,6 @@ impl Document {
             }
             if patch.role.is_some() {
                 p.tidy_outputs();
-            }
-            if channels.is_some() {
-                p.check_types_of(part, &streams)?;
             }
             Ok(())
         })

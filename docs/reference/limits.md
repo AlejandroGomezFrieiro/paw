@@ -316,6 +316,15 @@ The limits page lists what paw does not do, and the known limits of what it does
     MPE and note-off velocity.
 - Plugins with main buses wider than stereo (surround), and inputs other
   than the main pair and one side-chain.
+- Channels of a node ([Routing](routing.md#channels-and-converters)):
+  - The engine plays two channels. A node of three or more channels
+    plays its sound on two channels, and only the checks of the wires
+    use its count.
+  - A lane of one channel plays its clips as they are: paw does not sum
+    a stereo file in it to one channel.
+  - The graph view marks with `×` only the nodes that make a loop or are
+    a VCA. A node with no converter for the wire says why when you press
+    `Enter`.
 - A key from a node of the chain (a tap) comes with no delay for the
   latency of the devices between the node and the device that listens. A
   tap from a branch that a `select` split does not choose gives no key.
