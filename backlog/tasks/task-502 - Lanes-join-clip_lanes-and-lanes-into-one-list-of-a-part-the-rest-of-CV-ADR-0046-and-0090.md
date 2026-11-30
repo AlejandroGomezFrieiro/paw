@@ -3,9 +3,10 @@ id: TASK-502
 title: >-
   Lanes: join clip_lanes and lanes into one list of a part (the rest of CV, ADR
   0046 and 0090)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T16:58:00Z'
+updated_date: '2026-11-30T17:29:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -32,3 +33,9 @@ CV (ADR 0090) made automation lanes of kind curve and state but kept Part.clip_l
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: builder started.
+<!-- SECTION:NOTES:END -->
