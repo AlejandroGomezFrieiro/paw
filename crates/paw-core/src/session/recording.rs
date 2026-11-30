@@ -776,25 +776,10 @@ impl Session {
             return Ok(());
         };
         place(&mut notes, &mut controls, loop_start);
-        let takes = (!played.is_empty()).then(|| {
-            let mut list: Vec<ClipTake> = played
-                .into_iter()
-                .enumerate()
-                .map(|(i, (_, mut notes, mut controls))| {
-                    place(&mut notes, &mut controls, loop_start);
-                    let mut kept = Notes::new();
-                    kept.assign(sorted(notes));
-                    ClipTake {
-                        name: format!("{name}.{}", i + 1),
-                        seed: None,
-                        recipe: None,
-                        content: Some(ClipContent::Midi { notes: kept, controls }),
-                    }
-                })
-                .collect();
-            list.push(ClipTake { name: format!("{name}.{}", list.len() + 1), seed: None, recipe: None, content: None });
-            ClipTakes { active: list.len() - 1, origin: None, list }
-        });
+        for (_, notes, controls) in &mut played {
+            place(notes, controls, loop_start);
+        }
+        let takes = note_takes(name, played.into_iter().map(|(_, notes, controls)| (notes, controls)).collect());
         let opts = ClipOpts {
             kind: Some(ClipKind::Midi),
             name: Some(name.to_string()),
@@ -857,6 +842,31 @@ fn scratch_media_dir(dirs: &Dirs) -> PathBuf {
 /// The part that plays in engine slot `slot`.
 fn slot_part(parts: &HashMap<Id, PartSlot>, slot: PartSlot) -> Option<Id> {
     parts.iter().find(|(_, s)| **s == slot).map(|(id, _)| *id)
+}
+
+/// The takes of a loop recording of notes: one for each earlier time
+/// round (`earlier`, placed from the loop start), and the last, which
+/// plays. `None` when there was only one time round.
+fn note_takes(name: &str, earlier: Vec<(Vec<Note>, Vec<Control>)>) -> Option<ClipTakes> {
+    if earlier.is_empty() {
+        return None;
+    }
+    let mut list: Vec<ClipTake> = earlier
+        .into_iter()
+        .enumerate()
+        .map(|(i, (notes, controls))| {
+            let mut kept = Notes::new();
+            kept.assign(sorted(notes));
+            ClipTake {
+                name: format!("{name}.{}", i + 1),
+                seed: None,
+                recipe: None,
+                content: Some(ClipContent::Midi { notes: kept, controls }),
+            }
+        })
+        .collect();
+    list.push(ClipTake { name: format!("{name}.{}", list.len() + 1), seed: None, recipe: None, content: None });
+    Some(ClipTakes { active: list.len() - 1, origin: None, list })
 }
 
 #[cfg(test)]
@@ -988,3 +998,4 @@ mod tests {
         assert_eq!(captured.notes(), [(0, 1.0, 1.0), (0, 3.0, 1.0), (1, 0.25, 1.0), (1, 1.0, 0.5)]);
     }
 }
+

@@ -711,9 +711,7 @@ command("clip.split", function()
   clip.length = at
   local added = clip:part():add_clip(right)
   -- Both halves keep every take, lined up.
-  if comped then
-    api.clip_takes_piece(added.id, c.id, at, c.length, c.loop and moved.shift or nil)
-  end
+  if comped then api.clip_takes_piece(added.id, c.id, at, c.length, c.loop and moved.shift or nil) end
 end, { desc = "Split the clip at the cursor" })
 --- The clips over a clip (a take over it), and over those, on its part.
 local function clips_over(clip)
