@@ -4,7 +4,7 @@ title: 'MX-4: arm, input, monitor and mute on lanes'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:08:00Z'
-updated_date: '2026-11-30T10:03:00Z'
+updated_date: '2026-11-30T10:07:00Z'
 labels:
   - agent:builder
   - mix
@@ -51,4 +51,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "Arm
 2026-11-30: a builder takes MX-4 on branch task-312.4-mx4-lanes-arm (lane_set moved here from MX-3).
 
 2026-11-30 report: lanes keep arm, input, monitor and mute; r M I s on lane rows; R records into each armed lane; muted lane plays nothing; render gate identical. :lane.strip not built: follow-up TASK-470 (two inputs heard through one strip per lane, orchestrator decision). ADR 0081 proposed. Opus review runs; full suite runs at merge.
+
+2026-11-30 review: send back. Two armed lanes of one part: the second is silent with no message; a lane input from a file or project_replace is not checked (a MIDI lane can make the slot hear audio); 'a recording over clips becomes a take only on its own lane' has no test. Plus small points. Sent back to the builder.
 <!-- SECTION:NOTES:END -->
