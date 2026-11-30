@@ -4,9 +4,10 @@ title: >-
   Selections as sets: one selection is many ranges or objects in each view
   (Helix and Kakoune), select then act, keep and remove by a query, split by
   bars, design before the API lock
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T16:02:00Z'
+updated_date: '2026-11-30T19:50:00Z'
 labels:
   - design
   - agent:builder
@@ -34,3 +35,9 @@ The selection today is one visual range per window (docs/reference/grammar.md, v
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: design builder started (slot of G5). Output: a design in backlog/docs/designs/, a proposed ADR, screens, and the build bundles as proposed tickets.
+<!-- SECTION:NOTES:END -->
