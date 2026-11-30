@@ -8939,8 +8939,8 @@ function paw.roll_draw.active() end
 --- count times.
 function paw.roll_draw.again() end
 
---- Every move of a clip, read from the kernel once for each change of its
---- moves and kept. The list is shared: a caller does not change it.
+--- Every move of a clip, kept and changed in place with the clip
+--- (`paw.clip_moves`). The list is shared: a caller does not change it.
 ---@param clip any
 ---@param info any
 function paw.roll_draw.all_controls(clip, info) end
@@ -9077,20 +9077,13 @@ function paw.roll_draw.name(letter) end
 ---@param how any
 function paw.roll_draw.next(how) end
 
---- The bends of single notes of a clip (the moves with a `key`), kept
---- while the clip's `control_stamp` and the handle's transpose stay the
---- same. The roll draws each note's bend from them in each frame.
----@param clip any
-function paw.roll_draw.note_bends_of(clip) end
-
 --- Move the notes being drawn `steps` grid steps later, or earlier: `>` `<`.
 --- They keep their distance from the grid.
 ---@param steps any
 function paw.roll_draw.nudge(steps) end
 
 --- The note that owns each move of `all_controls(clip)`, by its id, kept
---- with that list while the moves and the notes of the clip stay the
---- same: for `note_data.own`.
+--- and changed in place with that list: for `note_data.own`.
 ---@param clip any
 ---@param info any
 function paw.roll_draw.owners_of(clip, info) end
@@ -11936,6 +11929,18 @@ function paw.api.clip_add_notes(id, notes) end
 --- Make every clip that refers to a MIDI clip file outside the
 --- project the project's own. Returns how many.
 function paw.api.clip_collect() end
+
+--- What changed in the moves of a MIDI clip and their owners since the
+--- read that gave `token`: in the list of that read, the `removed`
+--- moves from the place `from` are now the moves `added`, which the
+--- notes `owners` own (0 for none). Each other move whose owner
+--- changed has its place in `places` and its new owner in `ids`. With
+--- no token, or a token that is not the last read of the clip, `full`
+--- is true and `added` is every move. A view keeps the moves of a long
+--- clip with this and changes its list in place.
+---@param id integer
+---@param token integer?
+function paw.api.clip_control_changes(id, token) end
 
 --- The id of the note that owns each move of a MIDI clip, in the order
 --- of `clip_controls`: the note on its key that sounds at its start,
