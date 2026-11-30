@@ -1952,6 +1952,14 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.plugins.note_names(device)`: What a device calls its keys, by pitch: a plugin that implements CLAP's `note-name` (a drum kit's drums, a sampler's keyswitches), or a built-in device of `M.builtin_names` (the `drums` kit). Empty for the rest. Asked again after `M.names_ttl`.
 - `paw.plugins.remove_dir(dir)`: Stop to find plugins in `dir`, and stop to offer the devices found there. The devices that exist continue to work.
 
+## Module paw.producers
+
+- `paw.producers.define(name, spec)`: Define the producer `name` (`paw.kinds.define("producer", name, spec)`). A spec with a wrong field is refused with a message that names the field.
+- `paw.producers.get(name)`: The producer `name` as defined, or nil.
+- `paw.producers.jobs()`: The jobs that wait or run, in order.
+- `paw.producers.remove(name)`: Take away the producer `name`: its derived takes keep and play what they hold, and show that it is absent.
+- `paw.producers.start(name, run, done)`: Start a job of the producer `name` of tier kernel on `run`. `done` gets the output when the job ends. The job starts in the next turn.
+
 ## Module paw.qf
 
 - `paw.qf.cdo(line, opts)`: Run a command line on each entry of the current list of a stack (`:cdo`), all as one undo step. For each entry, the cursor goes to the entry first. The command gets the address as `ctx.target`, and the whole location as `ctx.location`. With `per_part`, it runs one time for each part of the entries (`:cfdo`). Returns how many times it ran.
@@ -2480,9 +2488,11 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.takes.comp(part, take, from, to)`: Make take `take` play on a part from beat `from` to `to`. paw cuts each clip there with that number of takes at the two ends where it goes across them. paw selects take `take` for each piece between them. Then it joins again the adjacent pieces that play the same take, where that is exact (`M.join_pieces`). Clips without takes do not change. Returns the number of pieces that got the take, or 0 when no clip there has it. A piece named after its recording or its take is named after the take that it plays.
 - `paw.takes.content(clip, index)`: What take `index` of a clip plays, as the clip would have it if that take were selected. For sound, it is `{ file, offset, gain }`, with the offset of the start of the clip in the file. For notes, it is `{ notes, controls }`, counted from the start of the clip. The take that plays is the content of the clip.
 - `paw.takes.count(clip)`: How many takes a clip has (1 without any others), and which plays.
+- `paw.takes.derive(clip, producer, params, opts)`: Make a derived take of clip `clip` with the producer `producer` (of tier kernel), from the clips of `opts.from` and the values `params`. The job starts in the next turn and runs in the steps of the turns (`paw.producers`). When it ends, the clip gets the new take, which plays, as one undo step. Gives the job.
 - `paw.takes.describe(clip, row)`: What `K` tells of the takes of a clip, in lines: the take that plays, the take of the take lane `row` when the cursor is on one, the seed of that take, and the pieces of the comp that the clip is part of. Empty for a clip without takes.
 - `paw.takes.explode(id)`: Each take as a separate clip, on new parts below the part of the clip, one take on each part. The clip keeps the take that plays. Returns the parts.
 - `paw.takes.fold_at_cursor()`: `za` on takes: on a take lane, fold the take lanes of the part and return to the part's row. On a clip with takes, show its part's take lanes or fold them. False when the cursor is on neither.
+- `paw.takes.freshness(clip, index)`: Whether take `index` of a clip (by default the take that plays) is what its producer makes now: "fresh", "stale" when a clip that it read changed or is gone, or "absent" when its producer is not defined. Nil for a source take, and for a clip that has no other takes.
 - `paw.takes.join_pieces(part, from, to)`: Join the pieces of a part that continue exactly from one another (see `continues`). This applies to the pieces from beat `from` to `to`, with the pieces that touch each end. Returns the number of joins.
 - `paw.takes.keep(id)`: Throw away every take but the one that plays.
 - `paw.takes.key_name`: the same as `paw.keymap.human`.
@@ -2492,14 +2502,14 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.takes.new(id, name)`: Keep the sound of the clip as a take, and continue in a copy of it. The copy becomes the take that plays. Use it to try a variation. Returns its number.
 - `paw.takes.of(clip)`: The takes of a clip: { active, list = { { name }, ... } }, or nil for a clip that has only what it plays.
 - `paw.takes.peaks(clip, index, n, from, to)`: The waveform of take `index` of an audio clip, as `n` `{ min, max, rms }` across the beats `from` to `to` of the clip (all of it when not given), as `paw.api.clip_peaks` gives the clip's. The take that plays is the clip's own waveform, stretched. Another take is its file, stretched in time as the clip stretches it, and repeated as a looped clip repeats. A point is the sound that starts in its stretch of beats, and silence outside the clip. Nothing for a missing file.
-- `paw.takes.recipe(clip, index)`: The recipe of take `index` of a clip (by default the take that plays): how a producer made it. Nil for a source take, and for a clip that has no other takes.
+- `paw.takes.recipe(clip, index)`: The provenance of take `index` of a clip (by default the take that plays): how a producer made it, as the kernel keeps it. Nil for a source take, and for a clip that has no other takes.
 - `paw.takes.record_over(id)`: Make a new audio recording, clip `id`, the newest take of the audio clips under it on its part, instead of a clip on top of them. paw cuts those clips where the recording starts and ends. Each piece gets all the takes of the recording, lined up, and plays the take that the recording plays. What the piece played before stays as a take. The part of the recording where no clip was stays a clip. Returns the number of clips that got takes.
 - `paw.takes.remove(id, index)`: Discard a take: by default the take that plays. Then the take before it plays. With one take left, the clip becomes a clip without takes again.
-- `paw.takes.render(id)`: Make a source take of the derived take that a clip plays: a copy of it with no recipe, which plays and can be edited. The derived take stays. One undo step. Returns the number of the new take.
+- `paw.takes.render(id)`: Make a source take of the derived take that a clip plays: a copy of it with no provenance, which plays and can be edited. The derived take stays. One undo step. Returns the number of the new take.
 - `paw.takes.select(id, index)`: Play take `index` of a clip. One undo step. Returns the take's name.
 - `paw.takes.shift(id, by)`: Move the notes of a clip's other takes by `by` beats, as its own are moved when its start is trimmed or its content slipped.
 - `paw.takes.show_lanes(part, on)`: Show a part's take lanes, or hide them (`on` false). When they hide, a cursor on one of them moves to the row of the part.
-- `paw.takes.stale(recipe)`: True if the source of a recipe changed since the producer read it, or is not there.
+- `paw.takes.stale(clip, index)`: True when take `index` of a clip (by default the take that plays) is a derived take whose inputs changed since its producer read them.
 - `paw.takes.start_comp(c)`: Make clip `c` a comp of its own if it is a piece of none, so that the pieces that a cut makes of it are one comp (`comp`, the id of the clip). A note that crosses an edge between pieces of one comp that touch plays whole (`paw.notes.as_played`).
 - `paw.takes.step(id, by)`: Step through a clip's takes, round and round.
 - `paw.takes.toggle_lanes(part)`: Show the take lanes of a part, or hide them. Returns true if they show.
@@ -2901,7 +2911,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_set_custom(id, set)`: Replace what a custom clip's kind compiled, as one undo step: `data` (required), `media`, `sound` (a MIDI or audio content) and `signals` are all replaced (absent: none); `version`, `timeline` and `offset` stay as they are when absent. The data and the signals' bodies are plain values: a function, `userdata`, `cdata`, a table that holds itself, NaN, an infinite number or a string that is not UTF-8 is refused with where it is (`.frames[3]: a function is not data`), and so is data over 1 MB. Binary or big data goes in a media file.
 - `paw.api.clip_set_notes(id, notes)`
 - `paw.api.clip_source_length(id)`: Beats of sound left in an audio clip's file from where the clip starts in it.
-- `paw.api.clip_take(id, index)`: Take `index` of a clip (from 1): its name, seed and recipe, and what the clip would hold if it played.
+- `paw.api.clip_take(id, index)`: Take `index` of a clip (from 1): its name, its provenance when a producer made it, and what the clip would hold if it played.
+- `paw.api.clip_take_freshness(id, index)`: Whether take `index` of a clip (from 1) is what its producer makes now: "fresh", "stale" when a clip that the producer read changed or is gone, or "absent" when no producer of its kind is defined. Nil for a take that no producer made. paw computes it each time and never saves it.
 - `paw.api.clip_take_new(id, first, name)`: Keep what a clip plays as a take, named `first` when it has no takes yet, and go on in a copy of it named `name`, which plays. Gives the number of the new take.
 - `paw.api.clip_take_remove(id, index)`: Throw away take `index` of a clip. When it plays, the take before it plays. With one take left, the clip has no takes.
 - `paw.api.clip_take_select(id, index)`: Play take `index` of a clip (from 1). The clip and the take swap what they hold, so a clip of many notes changes take at once.
@@ -2916,6 +2927,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.clip_warp_add(id, beat)`: Warp markers of an audio clip (`session/stretching.rs`), counted from 1.
 - `paw.api.clip_warp_move(id, index, beat)`
 - `paw.api.clip_warp_remove(id, index)`
+- `paw.api.clips_hash(ids)`: The hash of the content of the clips `ids` now, in order, as the provenance of a derived take keeps it in `source`.
 - `paw.api.clock()`: The schedule clock of the process: "manual" when it moves only when a script waits (`paw --clock manual`, the tests), else "wall".
 - `paw.api.control_owners(notes, controls)`: The note that owns each move of a list of notes and moves that no clip holds (a take that does not play), by the rule of `clip_control_owners`: the place of the note in `notes`, from 1, for each move in the order of `controls`; 0 for a move of no note.
 - `paw.api.crc32(data)`: The CRC-32 of bytes, as zip and gzip use it.

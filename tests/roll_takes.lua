@@ -255,18 +255,19 @@ local function derived()
   local words = paw.add_part({ name = "Words" })
   local lyrics = words:add_clip({ name = "Lyrics", start = 0, length = 16, notes = take(2) })
   local pitch = paw.add_part({ name = "Pitch" })
-  local clip = pitch:add_clip({ name = "melody", start = 0, length = 16, notes = notes(MELODY[2]) })
-  api.clip_takes_set(clip.id, {
-    active = 2,
-    list = {
-      { name = "sung", content = { kind = "midi", notes = notes(MELODY[1]) } },
-      {
-        name = "s1",
-        seed = 7,
-        recipe = { producer = "diffsinger", source = lyrics.id, stamp = lyrics:get().stamp },
-      },
-    },
+  local clip = pitch:add_clip({ name = "melody", start = 0, length = 16, notes = notes(MELODY[1]) })
+  paw.producers.define("diffsinger", {
+    tier = "kernel",
+    run = function() return { notes = notes(MELODY[2]) } end,
   })
+  T.after(function() paw.producers.remove("diffsinger") end)
+  paw.takes.derive(clip, "diffsinger", nil, { from = lyrics.id, seed = 7, name = "s1" })
+  T.settle()
+  local s1 = api.clip_get(clip.id).takes.list[2]
+  api.clip_takes_set(
+    clip.id,
+    { active = 2, list = { { name = "sung", from = 1 }, { name = "s1", provenance = s1.provenance, from = 2 } } }
+  )
   paw.ui.focus("arrange")
   paw.cursor.set_part(pitch)
   paw.cursor.set_beat(0)

@@ -275,6 +275,9 @@ paw.plot = {}
 ---@class paw.plugins
 paw.plugins = {}
 
+---@class paw.producers
+paw.producers = {}
+
 ---@class paw.qf
 paw.qf = {}
 
@@ -8123,6 +8126,31 @@ function paw.plugins.note_names(device) end
 ---@param dir any
 function paw.plugins.remove_dir(dir) end
 
+--- Define the producer `name` (`paw.kinds.define("producer", name, spec)`).
+--- A spec with a wrong field is refused with a message that names the field.
+---@param name any
+---@param spec any
+function paw.producers.define(name, spec) end
+
+--- The producer `name` as defined, or nil.
+---@param name any
+function paw.producers.get(name) end
+
+--- The jobs that wait or run, in order.
+function paw.producers.jobs() end
+
+--- Take away the producer `name`: its derived takes keep and play what
+--- they hold, and show that it is absent.
+---@param name any
+function paw.producers.remove(name) end
+
+--- Start a job of the producer `name` of tier kernel on `run`. `done`
+--- gets the output when the job ends. The job starts in the next turn.
+---@param name any
+---@param run any
+---@param done any
+function paw.producers.start(name, run, done) end
+
 --- Run a command line on each entry of the current list of a stack (`:cdo`),
 --- all as one undo step. For each entry, the cursor goes to the entry
 --- first. The command gets the address as `ctx.target`, and the whole
@@ -10196,6 +10224,17 @@ function paw.takes.content(clip, index) end
 ---@param clip any
 function paw.takes.count(clip) end
 
+--- Make a derived take of clip `clip` with the producer `producer` (of
+--- tier kernel), from the clips of `opts.from` and the values `params`.
+--- The job starts in the next turn and runs in the steps of the turns
+--- (`paw.producers`). When it ends, the clip gets the new take, which
+--- plays, as one undo step. Gives the job.
+---@param clip any
+---@param producer any
+---@param params any
+---@param opts any
+function paw.takes.derive(clip, producer, params, opts) end
+
 --- What `K` tells of the takes of a clip, in lines: the take that plays,
 --- the take of the take lane `row` when the cursor is on one, the seed of
 --- that take, and the pieces of the comp that the clip is part of. Empty
@@ -10213,6 +10252,14 @@ function paw.takes.explode(id) end
 --- return to the part's row. On a clip with takes, show its part's take
 --- lanes or fold them. False when the cursor is on neither.
 function paw.takes.fold_at_cursor() end
+
+--- Whether take `index` of a clip (by default the take that plays) is what
+--- its producer makes now: "fresh", "stale" when a clip that it read
+--- changed or is gone, or "absent" when its producer is not defined. Nil
+--- for a source take, and for a clip that has no other takes.
+---@param clip any
+---@param index any
+function paw.takes.freshness(clip, index) end
 
 --- Join the pieces of a part that continue exactly from one another (see
 --- `continues`). This applies to the pieces from beat `from` to `to`, with
@@ -10268,9 +10315,9 @@ function paw.takes.of(clip) end
 ---@param to any
 function paw.takes.peaks(clip, index, n, from, to) end
 
---- The recipe of take `index` of a clip (by default the take that plays):
---- how a producer made it. Nil for a source take, and for a clip that has
---- no other takes.
+--- The provenance of take `index` of a clip (by default the take that
+--- plays): how a producer made it, as the kernel keeps it. Nil for a
+--- source take, and for a clip that has no other takes.
 ---@param clip any
 ---@param index any
 function paw.takes.recipe(clip, index) end
@@ -10292,7 +10339,7 @@ function paw.takes.record_over(id) end
 function paw.takes.remove(id, index) end
 
 --- Make a source take of the derived take that a clip plays: a copy of it
---- with no recipe, which plays and can be edited. The derived take stays.
+--- with no provenance, which plays and can be edited. The derived take stays.
 --- One undo step. Returns the number of the new take.
 ---@param id any
 function paw.takes.render(id) end
@@ -10314,10 +10361,11 @@ function paw.takes.shift(id, by) end
 ---@param on any
 function paw.takes.show_lanes(part, on) end
 
---- True if the source of a recipe changed since the producer read it, or
---- is not there.
----@param recipe any
-function paw.takes.stale(recipe) end
+--- True when take `index` of a clip (by default the take that plays) is a
+--- derived take whose inputs changed since its producer read them.
+---@param clip any
+---@param index any
+function paw.takes.stale(clip, index) end
 
 --- Make clip `c` a comp of its own if it is a piece of none, so that the
 --- pieces that a cut makes of it are one comp (`comp`, the id of the clip).
@@ -12034,11 +12082,20 @@ function paw.api.clip_set_notes(id, notes) end
 ---@param id integer
 function paw.api.clip_source_length(id) end
 
---- Take `index` of a clip (from 1): its name, seed and recipe, and
---- what the clip would hold if it played.
+--- Take `index` of a clip (from 1): its name, its provenance when a
+--- producer made it, and what the clip would hold if it played.
 ---@param id integer
 ---@param index integer
 function paw.api.clip_take(id, index) end
+
+--- Whether take `index` of a clip (from 1) is what its producer makes
+--- now: "fresh", "stale" when a clip that the producer read changed
+--- or is gone, or "absent" when no producer of its kind is defined.
+--- Nil for a take that no producer made. paw computes it each time
+--- and never saves it.
+---@param id integer
+---@param index integer
+function paw.api.clip_take_freshness(id, index) end
 
 --- Keep what a clip plays as a take, named `first` when it has no
 --- takes yet, and go on in a copy of it named `name`, which plays.
@@ -12132,6 +12189,11 @@ function paw.api.clip_warp_move(id, index, beat) end
 ---@param id integer
 ---@param index integer
 function paw.api.clip_warp_remove(id, index) end
+
+--- The hash of the content of the clips `ids` now, in order, as the
+--- provenance of a derived take keeps it in `source`.
+---@param ids integer[]
+function paw.api.clips_hash(ids) end
 
 --- The schedule clock of the process: "manual" when it moves only
 --- when a script waits (`paw --clock manual`, the tests), else "wall".

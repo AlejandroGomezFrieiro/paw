@@ -2076,6 +2076,58 @@ local record contracts
     version: integer
   end
 
+  -- Kinds of producer ------------------------------------------------------------
+
+  --- When a producer runs: in the engine (`live`, a device), on the kernel
+  --- thread in the work steps of a turn (`kernel`), or as a bake job
+  --- (`bake`).
+  enum ProducerTier
+    "live"
+    "kernel"
+    "bake"
+  end
+
+  --- A port of a producer: its name, true for an output, and the kind of
+  --- stream that it carries (`midi`, `audio`).
+  record ProducerPort
+    port: string
+    out: boolean
+    type: string
+  end
+
+  --- What the `run` of a producer gets: the content of each input clip as
+  --- `paw.api.clip_take` gives it, the first of them as `input`, the
+  --- params and the seed of the derive, and `step`, which says that the
+  --- job did `ms` milliseconds of work (1 when not given). The jobs of one
+  --- turn share a budget of 50 of them: a job that is over it waits for
+  --- the next turn there.
+  record ProducerRun
+    inputs: {types.TakeContent}
+    input: types.TakeContent
+    params: types.Meta
+    seed: integer
+    step: function(self: ProducerRun, ms?: number)
+  end
+
+  --- A kind of producer (`paw.producers.define`): what makes a derived
+  --- take. `tier` says where it runs, `version` (1 when not given) is the
+  --- version of what it makes, `ports` its inputs and outputs, `span`
+  --- where its output goes for an input (the start and the length in
+  --- beats), `run` makes the output of tier kernel from a `ProducerRun`,
+  --- `job` makes the bake job of tier bake, `controls` gives the values
+  --- that it reads on each note, and `head` names the lane head that shows
+  --- it.
+  record ProducerKind is Kind
+    tier: ProducerTier
+    version: integer
+    ports: {ProducerPort}
+    span: function(input: types.TakeContent): number, number
+    run: function(run: ProducerRun): types.TakeContent
+    job: function(run: ProducerRun): types.Meta
+    controls: {string: types.ParamSchema}
+    head: string
+  end
+
   -- Kinds of part ---------------------------------------------------------------
 
   --- What `create` gets besides the part: the words after

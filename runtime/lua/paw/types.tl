@@ -621,6 +621,7 @@ local record types
     gives: string
     version: integer
     main: string
+    tier: string
   end
 
   -- The records below come from paw.api.api_schema (tools/apidoc.lua): change the Rust types.
@@ -714,6 +715,13 @@ local record types
     "auto"
     "tonal"
     "percussive"
+  end
+
+  --- Whether a derived take is what its producer makes now.
+  enum TakeFreshness
+    "fresh"
+    "stale"
+    "absent"
   end
 
   --- What an audio clip keeps when the tempo changes. Either way it keeps its
@@ -1127,7 +1135,8 @@ local record types
 
   --- One kind as `paw.api.kinds_list` gives it.
   record KindInfo
-    --- The family: `stream`, `clip`, `part`, `meta` or `modifier`.
+    --- The family: `stream`, `clip`, `part`, `meta`, `modifier` or
+    --- `producer`.
     family: string
     --- The stream that the clips of a clip kind give to their lane.
     gives: string
@@ -1140,7 +1149,8 @@ local record types
     --- of each property). Nil when the kind gave none.
     schema: {string: ParamSchema}
     title: string
-    --- The version of the data of a `meta` key or of a modifier kind.
+    --- The version of the data of a `meta` key or of a modifier kind, or
+    --- of what a producer makes.
     version: integer
     --- A tool may write the data of the kind: the kind gave a schema.
     writable: boolean
@@ -1566,24 +1576,30 @@ local record types
     content: TakeContent
     from: integer
     name: string
-    recipe: TakeRecipe
-    seed: integer
+    --- How a producer made the take: a derived take.
+    provenance: TakeProvenance
   end
 
   --- A take as `paw.api.clip_get` gives it: no content.
   record TakeEntry
     name: string
-    recipe: TakeRecipe
-    seed: integer
+    provenance: TakeProvenance
   end
 
-  --- How a producer made a derived take: the producer, the clip whose notes
-  --- it read (the source), and the stamp of those notes then, as
-  --- `paw.api.clip_get` gives it. The provenance of the producers replaces it.
-  record TakeRecipe
+  --- How a producer made a derived take.
+  record TakeProvenance
+    --- The clips whose content the producer read, in order.
+    inputs: {integer}
+    --- The values that the producer was given, as it reads them.
+    params: Meta
+    --- The kind of the producer (`paw.producers.define`).
     producer: string
-    source: integer
-    stamp: number
+    seed: integer
+    --- The hash of the content of the inputs when the producer read them
+    --- ([`inputs_hash`]): `b3:` and 64 hexadecimal digits.
+    source: string
+    --- The version of the producer that made the take, from 1.
+    version: integer
   end
 
   --- The takes of a clip as `paw.api.clip_takes_set` takes them and

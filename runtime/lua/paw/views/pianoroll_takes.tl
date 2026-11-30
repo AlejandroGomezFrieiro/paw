@@ -13,7 +13,7 @@ local type Context = lanes.Context
 local type PianoRoll = Roll.PianoRoll
 local type Layer = Roll.Layer
 local type Portion = RollClips.Portion
-local type Recipe = TakesModule.Recipe
+local type Provenance = TakesModule.Provenance
 local type Buf = contracts.Buf
 
 local view = paw.ui.views:get("pianoroll") as PianoRoll
@@ -104,12 +104,13 @@ view.takes_label = function(self: PianoRoll, c: types.Clip): string, string
   end
   local parts: {string} = {}
   local here: string
-  local recipe = takes.list[takes.active].recipe
+  local made = takes.list[takes.active].provenance
   local pieces = M.pieces()
-  if recipe then
+  if made then
     parts[1] = string.format("take %s (derived) · read-only", take_name(takes, takes.active))
-    if paw.takes.stale(recipe) then
-      parts[2] = "stale"
+    local freshness = paw.takes.freshness(c, takes.active)
+    if freshness ~= "fresh" then
+      parts[2] = freshness
     end
   elseif #pieces > 1 then
     local numbers: {string} = {}
@@ -195,14 +196,25 @@ local function draw_notes(L: Layer, notes: {types.Note}, offset: number, glyph: 
   end
 end
 
---- The source of a recipe and who made it, in words.
-local function made_by(recipe: Recipe, seed: integer): string
-  local ok, source = pcall(api.clip_get, recipe.source) as (boolean, types.Clip)
+--- The first clip that a producer read, or nil when it read none or the
+--- clip is gone.
+local function source_of(made: Provenance): types.Clip
+  local id = made.inputs and made.inputs[1]
+  if not id then
+    return nil
+  end
+  local ok, source = pcall(api.clip_get, id) as (boolean, types.Clip)
+  return ok and source or nil
+end
+
+--- The source of a derived take and who made it, in words.
+local function made_by(made: Provenance): string
+  local source = source_of(made)
   return string.format(
     "This take was made from %s by %s%s.",
-    ok and source.name or "a clip that is gone",
-    recipe.producer or "a producer",
-    seed and string.format(", seed %d", seed) or ""
+    source and source.name or (#(made.inputs or {}) == 0 and "nothing" or "a clip that is gone"),
+    made.producer,
+    made.seed and string.format(", seed %d", made.seed) or ""
   )
 end
 
@@ -231,7 +243,7 @@ view.layer(
     if takes then
       local entry = takes.list[takes.active]
       local lines = {
-        made_by(entry.recipe, entry.seed) .. " It is kept, not edited.",
+        made_by(entry.provenance) .. " It is kept, not edited.",
         paw.keymap.human("<localleader>s") .. " goes to its source. :lane.render makes a source take of it.",
       }
       local y = math.max(0, L.rows * L.per - #lines - 1)
@@ -254,10 +266,13 @@ view.describer(
     local out: Roll.Described = {
       string.format("take %d of %d: %s", takes.active, #takes.list, take_name(takes, takes.active)),
     }
-    if entry.recipe then
-      out[#out + 1] = made_by(entry.recipe, entry.seed)
-      if paw.takes.stale(entry.recipe) then
+    if entry.provenance then
+      out[#out + 1] = made_by(entry.provenance)
+      local freshness = paw.takes.freshness(portion.id, takes.active)
+      if freshness == "stale" then
         out[#out + 1] = "stale: its source changed since it was made"
+      elseif freshness == "absent" then
+        out[#out + 1] = "absent: its producer is not loaded, and the take plays what it keeps"
       end
     end
     return out
@@ -266,10 +281,11 @@ view.describer(
 
 --- The words at the right of row `k` of the takes lane: what kind of take it is.
 local function role(entry: TakesModule.Take): string
-  if not entry.recipe then
+  local made = entry.provenance
+  if not made then
     return "source"
   end
-  return "derived" .. (entry.seed and string.format(" · seed %d", entry.seed) or "")
+  return "derived" .. (made.seed and string.format(" · seed %d", made.seed) or "")
 end
 
 --- The takes lane: a row for each take, a line over each piece, thick
@@ -286,7 +302,7 @@ local function draw_takes(ctx: Context): string
   for k = 1, math.min(#takes.list, ctx.rows) do
     local y = k - 1
     local entry = takes.list[k]
-    local derived = entry.recipe ~= nil
+    local derived = entry.provenance ~= nil
     for _, p in ipairs(pieces) do
       local a = math.max(0, ctx.axis:x_of(p.start - origin))
       local b = math.min(ctx.width, ctx.axis:x_of(p.start + p.length - origin))
@@ -456,8 +472,8 @@ local function to_source()
   if not c then
     return
   end
-  local recipe = paw.takes.recipe(c)
-  if not recipe then
+  local made = paw.takes.recipe(c)
+  if not made then
     return paw.notify(
       "the clip plays a source take: "
         .. paw.keymap.human("<localleader>s")
@@ -465,8 +481,8 @@ local function to_source()
       "warn"
     )
   end
-  local ok, source = pcall(api.clip_get, recipe.source) as (boolean, types.Clip)
-  if not ok then
+  local source = source_of(made)
+  if not source then
     return paw.notify("the source of this take is gone", "warn")
   end
   paw.roll_clips.open({source.id})

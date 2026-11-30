@@ -191,8 +191,8 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let piece = start.zip(stop);
             to_lua(lua, &sh.session.borrow().doc.clip_takes(id, piece, shift).lua()?)
         }
-        // Take `index` of a clip (from 1): its name, seed and recipe, and
-        // what the clip would hold if it played.
+        // Take `index` of a clip (from 1): its name, its provenance when a
+        // producer made it, and what the clip would hold if it played.
         // @return types.TakeData
         fn clip_take(lua, sh, (id, index) => (Id, usize)) {
             to_lua(lua, &sh.session.borrow().doc.clip_take(id, index).lua()?)
@@ -246,6 +246,21 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @return nil
         fn clip_takes_join(_, sh, (id, next) => (Id, Id)) {
             sh.session.borrow_mut().doc.clip_takes_join(id, next).lua()
+        }
+        // Whether take `index` of a clip (from 1) is what its producer makes
+        // now: "fresh", "stale" when a clip that the producer read changed
+        // or is gone, or "absent" when no producer of its kind is defined.
+        // Nil for a take that no producer made. paw computes it each time
+        // and never saves it.
+        // @return types.TakeFreshness
+        fn clip_take_freshness(lua, sh, (id, index) => (Id, usize)) {
+            to_lua(lua, &sh.session.borrow().doc.clip_take_freshness(id, index).lua()?)
+        }
+        // The hash of the content of the clips `ids` now, in order, as the
+        // provenance of a derived take keeps it in `source`.
+        // @return string
+        fn clips_hash(_, sh, ids => Vec<Id>) {
+            Ok(sh.session.borrow().doc.clips_hash(&ids).lua()?.to_string())
         }
         // True if every note of a clip, and of each of its takes, starts
         // inside the clip.

@@ -27,6 +27,7 @@ use crate::history::{History, StateId};
 use crate::model::chain::SplitRegistry as _;
 use crate::model::ids::DefId;
 use crate::model::racks::RackDef;
+use crate::model::provenance;
 use crate::model::{Clip, ClipContent, DeviceInst, Id, Links, Project, Part};
 use crate::sync::ModelEvent;
 
@@ -153,9 +154,24 @@ impl Document {
     /// The edit, then what follows each edit that did not fail: its new
     /// notes named (with `name`), then the clips of each link it changed
     /// given the changed notes, so that they share the same named notes.
+    ///
+    /// An edit that changes the content of a derived take that a clip
+    /// plays is refused from any caller, and the project is as before it
+    /// (`model/provenance.rs`, ADR 0074).
     fn edit_then<R>(&mut self, f: impl FnOnce(&mut Project) -> Result<R>, name: bool) -> Result<R> {
         let links = Links::before(&self.project);
+        let before = self.project.clone();
         let result = f(&mut self.project);
+        let result = match result {
+            Ok(value) => match provenance::refuse_kept_edits(&before, &self.project) {
+                Ok(()) => Ok(value),
+                Err(refused) => {
+                    self.project = before;
+                    Err(refused)
+                }
+            },
+            Err(failed) => Err(failed),
+        };
         if result.is_ok() {
             self.project.fit_lanes(Some((&self.fitted.0, &self.fitted.1)), &mut self.next_id);
             self.fitted = (self.project.parts.clone(), self.project.master.clone());

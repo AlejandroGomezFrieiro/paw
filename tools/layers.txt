@@ -96,6 +96,7 @@ paw.takes
 paw.stretch
 paw.routes
 paw.kinds
+paw.producers
 paw.meta
 paw.store
 paw.clip_kinds

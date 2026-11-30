@@ -72,14 +72,39 @@ To comp is to select the best part of each take.
 
 ## Derived takes
 
-A derived take is a take that a program made from another clip, for
+A derived take is a take that a producer made from other clips, for
 example a sung line that a singing program made from the notes and lyrics
-of a part. Its entry in the takes of the clip keeps a recipe: the program,
-the clip that it read and the state of that clip then, and a seed. The
-project plays the take that it kept, also when the program isn't there.
-The piano roll shows a derived take and doesn't edit it, and
-`:lane.render` makes a source take from it (see
-[Takes and comps](piano-roll.md#takes-and-comps)).
+of a part. Its entry in the takes of the clip keeps its provenance: the
+producer and its version, the values that it got, the clips that it read,
+a hash of what those clips held then, and a seed. The project plays the
+take that it kept, also when the producer isn't there.
+
+- paw refuses each edit of what a derived take holds, from a key, a
+  command or a script, and the message names `:lane.render` and
+  `:lane.detach`. A move of the clip, its length, a choice of another
+  take and a new take are allowed. `:lane.render` makes a source take from
+  it, which you can edit (see
+  [Takes and comps](piano-roll.md#takes-and-comps)).
+- A derived take is fresh, stale or absent. It's stale when a clip that
+  the producer read changed or is gone, and absent when no producer of its
+  kind is defined. paw works this out each time and doesn't save it, so
+  `u` on an edit of the source makes the take fresh again.
+- Opening a project never runs a producer. A stale take plays what it
+  kept.
+- A project from an older paw whose takes have a `recipe` opens with those
+  takes as source takes, and the message of the open lists each one.
+
+A producer is defined with `paw.producers.define(kind, spec)`. The spec
+gives `tier` (`live`, `kernel` or `bake`), `version` (1 when not given),
+`ports`, `span`, `run` for tier kernel, `job` for tier bake, `controls`
+and `head`. A spec with a wrong field is refused with a message that
+names the field. `paw.takes.derive(clip, producer, params, opts)` runs a
+producer of tier kernel on the clips of `opts.from`, with `opts.seed`,
+and gives the clip the result as a new take named `opts.name`, which
+plays. The job runs in small steps between keys: each `run:step(ms)`
+counts `ms` milliseconds of work, the jobs share 50 of them in each turn
+of paw, and a longer job goes on in the next turn. The new take is one
+undo step.
 
 ## Take lanes
 
@@ -156,8 +181,12 @@ loops.
 | `paw.takes.show_lanes(part, on)` | Show or hide the take lanes. |
 | `paw.takes.lane_count(part)` | The number of lanes. |
 | `paw.takes.describe(clip, n)` | The lines that `K` shows for the takes of a clip, on lane n. |
-| `paw.takes.recipe(clip, n)` | How a program made take n (by default the take that plays): `{ producer, source, stamp }`, or nil for a source take. |
-| `paw.takes.stale(recipe)` | True if the source of a recipe changed since, or is gone. |
+| `paw.takes.recipe(clip, n)` | The provenance of take n (by default the take that plays): `{ producer, version, params, inputs, source, seed }`, or nil for a source take. |
+| `paw.takes.freshness(clip, n)` | `"fresh"`, `"stale"` or `"absent"` for a derived take n (by default the take that plays), or nil for a source take. |
+| `paw.takes.stale(clip, n)` | True if take n is a derived take whose source changed since, or is gone. |
+| `paw.takes.derive(clip, producer, params, opts)` | Make a derived take of the clip with a producer of tier kernel, from the clips of `opts.from`. Gives the job: `{ kind, steps, turns, done, error }`. |
+| `paw.producers.define(kind, spec)` | Define a producer. `paw.producers.remove(kind)` takes it away, and `paw.producers.get(kind)` gives it. |
+| `paw.producers.jobs()` | The jobs of tier kernel that wait or run, in order. |
 | `paw.takes.render(clip)` | Make a source take of the derived take that plays, as `:lane.render` does. |
 | `paw.frontend.act.take_lanes(part)` | The gesture that shows the lanes. |
 | `paw.frontend.act.comp(part, n, from, to, free)` | The swipe gesture. |
