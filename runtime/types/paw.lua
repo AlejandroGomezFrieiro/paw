@@ -10841,12 +10841,23 @@ function paw.templates.absent_reason(e) end
 ---@param spec any
 function paw.templates.define(name, spec) end
 
+--- The definition of the linked templates `name` of `kind`: the template
+--- of that name in the project layer, or nil.
+---@param kind any
+---@param name any
+function paw.templates.definition(kind, name) end
+
 --- Delete the template `e`: a file of the user goes to the trash, and a
 --- template of the project goes in one undo step (a save moves its file
 --- to `unused/`). paw does not delete a template of paw or of
 --- an extension, or one of an absent kind.
 ---@param e any
 function paw.templates.delete(e) end
+
+--- What `K` says of the linked templates of the part `part`, a line each:
+--- the kind and the name, where the definition is, and the overrides.
+---@param part any
+function paw.templates.describe(part) end
 
 --- The text of a file of the kind `kind` that holds `data`: the kind's
 --- own form, or paw's.
@@ -10855,7 +10866,6 @@ function paw.templates.delete(e) end
 ---@param data any
 function paw.templates.encode(kind, name, data) end
 
---- The template of the file `t`, as `list` gives it.
 --- The entry of the template `t` of the store: its kind, name, layer
 --- and whether paw can make it.
 ---@param t any
@@ -10884,6 +10894,11 @@ function paw.templates.here(view) end
 ---@param at any
 function paw.templates.insert(e, at) end
 
+--- The linked instances of templates at `at` (the cursor's place when
+--- nil), of each kind that links, by kind.
+---@param at any
+function paw.templates.instances(at) end
+
 --- Save the template `e` of another layer, or a generated one, as a
 --- template of the user (or of `layer`). The bytes of a file stay as
 --- they are.
@@ -10896,12 +10911,30 @@ function paw.templates.keep(e, layer, replace) end
 --- a layer of the store has a template of. Sorted.
 function paw.templates.kind_names() end
 
+--- Make a linked instance of the template `e` at `at` (the cursor's place
+--- when nil), in one undo step. The project keeps a copy of the template
+--- as the definition, so that the song opens and plays without the
+--- template. An instance of a name that the project has a definition of
+--- follows that definition, and the message says so. The instance is
+--- made first, so a template that cannot be made leaves no file.
+---@param e any
+---@param at any
+function paw.templates.link(e, at) end
+
 --- Each template of `kind` (of every kind when nil): the files of each
 --- layer, the nearer layer first, and the templates that the kinds
 --- generate for `at` (the cursor's place when nil). By kind, then layer.
 ---@param kind any
 ---@param at any
 function paw.templates.list(kind, at) end
+
+--- Give the definition `name` of `kind` the bytes of the template of
+--- that name outside the project, in one undo step: each instance
+--- follows it and keeps its overrides. Gives that template and the count
+--- of instances.
+---@param kind any
+---@param name any
+function paw.templates.pull(kind, name) end
 
 --- The data of the template `e`, moved to the version of its kind. An
 --- error when its kind is absent, when the file cannot be read, or when a
@@ -10915,6 +10948,24 @@ function paw.templates.read(e) end
 ---@param name any
 ---@param opts any
 function paw.templates.save(kind, name, opts) end
+
+--- The template outside the project with the name of the definition
+--- `name` of `kind`: the one of the nearest layer after the project, or
+--- nil.
+---@param kind any
+---@param name any
+function paw.templates.source(kind, name) end
+
+--- Make the instance `instance` a plain copy that follows no definition,
+--- in one undo step. It keeps what it is now.
+---@param instance any
+function paw.templates.unlink(instance) end
+
+--- Make the definition of the instance `instance` what the instance is
+--- now, in one undo step: each other instance follows it and keeps its
+--- overrides. The template outside the project stays as it is.
+---@param instance any
+function paw.templates.update(instance) end
 
 --- The tempo at a beat (the start if left out).
 ---@param beat any
@@ -14106,6 +14157,16 @@ function paw.api.rack_overrides(owner, split) end
 ---@param to any
 function paw.api.rack_place(owner, rack, to) end
 
+--- Make the definition of a linked rack hold the devices of a text of
+--- version 1, as a rack template holds them, as one undo step. Each
+--- instance follows it and keeps the values that it overrides. A
+--- device in the place of a device of the same kind in the rack
+--- keeps that device's overrides. A text with an error changes
+--- nothing.
+---@param rack integer
+---@param text string
+function paw.api.rack_redefine(rack, text) end
+
 --- Give an instance each value of its definition. Gives how many
 --- overrides went.
 ---@param owner any
@@ -14120,6 +14181,12 @@ function paw.api.rack_reset(owner, split) end
 ---@param key string
 ---@param value any
 function paw.api.rack_set(rack, key, value) end
+
+--- The definition of a linked rack as a text of the chain language,
+--- version 1: its devices as the inserts of a part, with the ids of
+--- the definition.
+---@param rack integer
+function paw.api.rack_text(rack) end
 
 --- Turn an instance into a copy that follows no definition.
 ---@param owner any
