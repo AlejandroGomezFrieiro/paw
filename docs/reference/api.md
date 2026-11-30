@@ -1041,9 +1041,11 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.graph
 
 - `paw.graph.head(part)`: The id of the head node of a part, or nil for a folder or a part that is not there.
+- `paw.graph.lanes_feed(part)`: The node that the lanes of a part feed: its head when the head is a strip, a bus or the master. Nil when the lanes are silent: the part is a folder, a VCA or not there.
 - `paw.graph.of(part)`: The part graph of a part, or nil for a part that is not there.
 - `paw.graph.part_of(id)`: The part that owns node `id`, or nil when no part has it.
 - `paw.graph.role(part)`: The role of the head of a part: "strip", "bus", "vca" or "master", or nil for a folder or a part that is not there.
+- `paw.graph.sends_in(part)`: How many sends of other parts feed the head of a part: the wires into the head from nodes that are not the head of their own part.
 - `paw.graph.vca_heads(part)`: The heads of the VCAs whose control wires go to the gain of the head of a part, in the order of the wires.
 
 ## Module paw.grep
@@ -1351,7 +1353,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.lanes.any_open()`: True if a part shows rows under it: its automation lanes or its take lanes.
 - `paw.lanes.clip_lanes(part)`: The clip lanes of a part, in order.
+- `paw.lanes.describe(part, lane)`: What `K` says of a clip lane of a part, a line each: what it feeds, or that it is silent, then its mute, its arm and its input.
 - `paw.lanes.edit(lane_id, fn)`: Change the lane's points with `fn(points)`, which edits the list in place.
+- `paw.lanes.feeds(part)`: The node that the lanes of a part feed, or nil when they feed no strip and are silent (paw/graph.tl).
 - `paw.lanes.flags(lane)`: The flags of a clip lane row: `M` when it is muted, `R` when it is armed, `I` and its input when it has one.
 - `paw.lanes.format(lane, value)`: A value of a lane as its target shows it: "-6.0 dB", "L30", "800 Hz".
 - `paw.lanes.input_text(lane)`: The input of a clip lane as text: its channels, the port of a MIDI lane, or nil when it has none.
@@ -1362,6 +1366,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.lanes.open(part, on)`: Show a part's lanes as rows, or hide them (`on` false).
 - `paw.lanes.param_of(lane)`: The parameter a lane moves: its name, and the parameter's description for a device's lane.
 - `paw.lanes.point_at(lane_id, beat, reach)`: The point at a beat, within `reach` beats: its index in the lane's points, and the point { beat, value }.
+- `paw.lanes.records(lane)`: True when a clip lane records: its kind is MIDI or audio.
 - `paw.lanes.shown(part)`: The lanes shown under a part: none when they are closed.
 - `paw.lanes.sources(part)`: The clip lanes shown as rows under a part: each of them while its lanes are open and it has two or more, else none.
 - `paw.lanes.step(lane)`: How far `+` and `-` move a point: a dB, 5% of pan, one choice, or a hundredth of the parameter's range.
