@@ -1902,6 +1902,13 @@ function view:set_tick(at: integer)
   api.ui_redraw()
 end
 
+--- Put the cursor at the tick `tick` of the song and on `pitch`, where
+--- another window of the clip has its cursor (`paw.opt.editor_follow`).
+function view:take_cursor(tick: integer, pitch: integer)
+  self.tick, self.want = tick, tick
+  self.pitch = pitch or self.pitch
+end
+
 --- A grid motion (`h`, `l`): `count` lines of the roll's grid later
 --- (`dir` 1) or earlier (-1). From off the grid, the first step goes to
 --- the line next to the cursor.

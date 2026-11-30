@@ -31,6 +31,7 @@ local record Opts
    curve_glyphs: string
    device_sleep: boolean
    devices_width: number
+   editor_follow: boolean
    editor_on_add: boolean
    editors: {string | number}
    ffmpeg: string

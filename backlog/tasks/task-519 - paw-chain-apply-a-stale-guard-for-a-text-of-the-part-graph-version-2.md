@@ -1,9 +1,12 @@
 ---
 id: TASK-519
-title: 'paw chain apply: a stale guard for a text of the part graph (version 2)'
+title: >-
+  paw chain apply: a stale guard for a part graph text, and a lock of an open
+  project
 status: To Do
 assignee: []
 created_date: '2026-11-30T21:08:00Z'
+updated_date: '2026-11-30T21:09:00Z'
 labels:
   - agent:worker
   - bug
@@ -30,3 +33,9 @@ Found by TASK-460. A text of version 2 has no rev, so paw chain apply of an old 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30 (TASK-460 review): paw chain apply on a project that a running paw has open is a silent clash (the last save wins). Add a lock: paw holds a lock file in the project folder while it is open; paw chain apply (and any other writer from outside) refuses with a clear message naming the process, and a stale lock of a dead process is taken over. Tests: refusal with the folder bytes unchanged; a stale lock.
+<!-- SECTION:NOTES:END -->
