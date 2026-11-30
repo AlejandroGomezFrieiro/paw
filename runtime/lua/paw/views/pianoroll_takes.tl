@@ -108,6 +108,9 @@ view.takes_label = function(self: PianoRoll, c: types.Clip): string, string
   local pieces = M.pieces()
   if recipe then
     parts[1] = string.format("take %s (derived) · read-only", take_name(takes, takes.active))
+    if paw.takes.stale(recipe) then
+      parts[2] = "stale"
+    end
   elseif #pieces > 1 then
     local numbers: {string} = {}
     for i, p in ipairs(pieces) do

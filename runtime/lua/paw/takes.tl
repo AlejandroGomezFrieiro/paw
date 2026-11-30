@@ -67,7 +67,7 @@ local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type LanesModule = require("paw.lanes")
-local type objects = require("paw.objects")
+local objects = require("paw.objects")
 local type CursorModule = require("paw.cursor")
 local type EditModule = require("paw.edit")
 
@@ -197,7 +197,7 @@ local function clip_of(clip: ClipRef): types.Clip
   if clip is types.Clip then
     return clip
   end
-  return api.clip_get(clip)
+  return objects.read_clip(clip)
 end
 
 --- The takes of a clip: { active, list = { { name }, ... } }, or nil for a

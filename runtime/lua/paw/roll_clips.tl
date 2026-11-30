@@ -304,6 +304,12 @@ local function derived_reason(c: types.Clip): string
   )
 end
 
+--- Why the roll does not edit clip `id` (a derived take plays), or nil.
+function M.locked_reason(id: integer): string
+  local c = midi(id)
+  return c and derived_reason(c)
+end
+
 --- The editable clips, the active one first: `{ id, clip, offset, start,
 --- length, part, name }` each, `clip` a handle (`paw.clip`) whose pitches
 --- are those that the clip plays (`Clip:shifted`).

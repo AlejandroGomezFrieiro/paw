@@ -13,25 +13,28 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 `bench/roll.lua 10000 9`, run through `tests/tools/run.sh --clean
 --no-plugins -l bench/roll.lua 10000 9` (the dev build and the dev
-runtime of the branch of takes and comps in the roll). The clip of 10 000
-notes, with no moves, gets 4 takes: each take other than the one that
-plays keeps its 10 000 notes in the meta of the clip. Take 2 shows as
-ghosts. Load average 3 to 5.
+runtime of the branch of takes and comps in the roll, with one read of a
+clip for each count of edits, `paw.objects.read_clip`). The clip of
+10 000 notes, with no moves, gets 4 takes: each take other than the one
+that plays keeps its 10 000 notes in the meta of the clip. Take 2 shows
+as ghosts. Load average 2 to 3.5.
 
 | Key | Budget ms | median ms | min | max |
 | --- | --- | --- | --- | --- |
-| `+` then `-` (one take, for comparison) | 60 | 14.7 | 13.5 | 27.1 |
-| 4 takes: `]t` then `[t` | 60 | 833.5 | 807.9 | 877.5 |
-| 4 takes: `\c` (the bar at the cursor) then `u` | 120 | 456.5 | 449.4 | 488.0 |
+| `+` then `-` (one take, for comparison) | 60 | 16.0 | 12.2 | 32.8 |
+| 4 takes: `]t` then `[t` in the piano roll | 60 | 593.5 | 577.5 | 640.5 |
+| 4 takes: `\c` (the bar at the cursor) then `u` | 120 | 443.3 | 418.5 | 476.8 |
+| 4 takes: `]t` then `[t` in the arrange view (`:take next`) | 60 | 456.3 | 393.4 | 469.4 |
 
-Both are far over the budget. A split of one `]t` on the same clip, dev
-build: `paw.takes.step` 149 ms (it writes 30 000 notes into the meta), and
-each frame 110 to 160 ms. A frame reads the clip about four times
-(`clip:get()` in the roll, its lanes and its bends), and each read
-converts all the notes of the other takes in the meta to Lua, about 30 ms.
-The cost is in the place of the take data, not in the keys: the take data
-must leave the meta, or the meta must have a cache, before a clip of this
-size with takes is fast.
+All are far over the budget, in the arrange view too, which has the code
+of the takes from before the keys of the roll. The first run, before the
+one read of a clip, gave 833.5 ms for `]t` then `[t` in the roll. A split
+of one `]t` in the roll on the same clip, dev build: `paw.takes.step`
+104 ms (it writes 30 000 notes into the meta and reads the clip again),
+and a frame 40 to 80 ms (one read of the clip, about 25 ms, which converts
+all the notes of the other takes in the meta to Lua). The cost is in the
+place of the take data: the take data must leave the meta before a clip
+of this size with takes is fast (a separate ticket).
 
 ## 2026-11-30: the keys of a lane of one note in the piano roll
 

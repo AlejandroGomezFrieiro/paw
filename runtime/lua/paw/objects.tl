@@ -14,6 +14,7 @@ local music = require("paw.music")
 local util = require("paw.util")
 local options = require("paw.options")
 local events = require("paw.events")
+local kernel_events = require("paw.events.kernel")
 
 --- A value that this module passes on and never reads.
 local record Value
@@ -629,6 +630,7 @@ local record M
   part: function(which: number | string): Part
   device: function(id: integer): Device
   clip: function(id: integer): Clip
+  read_clip: function(id: integer): types.Clip
   lane: function(id: integer): Lane
   master: Part
   project: Project
@@ -1300,9 +1302,39 @@ local function shift_of(clip: Clip): integer
   return rawget(clip as {string: integer}, "shift") or 0
 end
 
---- Everything about the clip as plain data (`paw.api.clip_get`).
+--- The clips that `M.read_clip` read, and the count of edits of the
+--- project then. A change of the project makes the count go up, so the
+--- reads are true while it stays the same.
+local record ClipReads
+  edits: integer
+  clips: {integer: types.Clip}
+end
+local clip_reads: ClipReads = {clips = {}}
+local edits_now = api.project_get as function(key: string): integer
+
+events.on(kernel_events.project_loaded, function() clip_reads = {clips = {}} end)
+
+--- Clip `id` as plain data (`paw.api.clip_get`), read once while the
+--- project does not change: a clip with takes keeps the notes of each take,
+--- and a read converts all of them. The table is shared: do not change it.
+function M.read_clip(id: integer): types.Clip
+  local edits = edits_now("edits")
+  if clip_reads.edits ~= edits then
+    clip_reads = {edits = edits, clips = {}}
+  end
+  local c = clip_reads.clips[id]
+  if not c then
+    c = api.clip_get(id)
+    clip_reads.clips[id] = c
+  end
+  return c
+end
+
+--- Everything about the clip as plain data (`paw.api.clip_get`). paw reads
+--- it once while the project doesn't change, and the table is shared, so
+--- don't change it.
 function Clip:get(): types.Clip
-  return api.clip_get(self.id)
+  return M.read_clip(self.id)
 end
 
 --- True if the clip is still in the project.

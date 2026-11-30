@@ -232,8 +232,8 @@ local function piece(c: types.Clip, notes: {types.Note}, from: number, to: numbe
     end
     local moves = c.control_count > 0 and api.clip_controls(c.id) or {}
     for i, at in ipairs(M.move_places(notes, moves, whole)) do
-      local start = c.start + at
-      if start >= a - EPS and start < b - EPS then
+      local owner_start = c.start + at
+      if owner_start >= a - EPS and owner_start < b - EPS then
         snap.controls = snap.controls or {}
         snap.controls[#snap.controls + 1] = with(moves[i], {start = (c.start + moves[i].start - a) as Value})
       end

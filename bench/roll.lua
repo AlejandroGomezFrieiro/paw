@@ -162,4 +162,13 @@ local function with_ghosts()
 end
 measure("4 takes: ]t then [t", { "]t", "[t" }, 60, with_ghosts)
 measure("4 takes: \\c (the bar at the cursor) then u", { "\\c", "u" }, 120, with_ghosts)
+
+--- The same clip in the arrange view: `]t` there is `:take next`, the
+--- code path of the takes before the piano roll had keys for them.
+local function in_arrange()
+  paw.ui.focus("arrange")
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(middle)
+end
+measure("4 takes: arrange ]t then [t", { "]t", "[t" }, 60, in_arrange)
 os.exit(0)

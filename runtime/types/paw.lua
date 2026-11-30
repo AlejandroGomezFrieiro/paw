@@ -610,7 +610,9 @@ function paw.Clip:edit_notes(edit) end
 --- True if the clip is still in the project.
 function paw.Clip:exists() end
 
---- Everything about the clip as plain data (`paw.api.clip_get`).
+--- Everything about the clip as plain data (`paw.api.clip_get`). paw reads
+--- it once while the project doesn't change, and the table is shared, so
+--- don't change it.
 function paw.Clip:get() end
 
 --- A handle on the same clip, at the same pitches, that reads the notes
@@ -8744,6 +8746,10 @@ function paw.roll_clips.editable_portions(portions) end
 --- the order they were added. In a narrowed window, only the clips that its
 --- scope shows (the active one always).
 function paw.roll_clips.ids() end
+
+--- Why the roll does not edit clip `id` (a derived take plays), or nil.
+---@param id any
+function paw.roll_clips.locked_reason(id) end
 
 --- The note of an editable clip on `pitch` that sounds at roll beat `beat`,
 --- the active clip first. Returns the note (in the beats of the roll), its

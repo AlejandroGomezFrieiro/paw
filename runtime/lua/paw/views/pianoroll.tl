@@ -527,7 +527,9 @@ events.on(kernel.project_loaded, function() seen = {} end)
 
 function view:clip(): objects.Clip
   if exists(self.clip_id) then
-    return paw.clip(self.clip_id)
+    local handle = paw.clip(self.clip_id)
+    local reason = clips.locked_reason(self.clip_id)
+    return reason and handle:locked(reason) or handle
   end
   self.clip_id = nil
 end

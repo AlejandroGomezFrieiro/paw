@@ -303,6 +303,29 @@ test("roll takes: a derived take is read-only, \\s goes to its source and :lane.
   eq(paw.takes.recipe(clip).producer, "diffsinger", "two u undo the edit and the render")
 end)
 
+test("roll takes: the operators and the lanes refuse an edit of a derived take with the message", function()
+  local clip = derived()
+  local before = melody(clip)
+  local refusal = "s1 is a derived take: it is kept, not edited"
+  T.expect_error(refusal)
+  at(79, 5)
+  T.keys("dd")
+  eq(melody(clip), before, "dd changes no note")
+  eq(message():find(refusal, 1, true) ~= nil, true, "dd says why")
+  T.keys("v4l>")
+  eq(melody(clip), before, "> over a selection changes no note")
+  T.keys("<Esc>")
+  paw.ui.message.text = ""
+  T.keys("<C-w>j")
+  T.keys("+")
+  local velocities = {}
+  for _, n in ipairs(clip:notes()) do
+    velocities[#velocities + 1] = n.velocity
+  end
+  eq(table.concat(velocities, " "), "96 90 90 90 90", "+ in the velocity lane changes no velocity")
+  eq(message():find(refusal, 1, true) ~= nil, true, "and says why")
+end)
+
 test("roll takes: K on a derived take says when its source changed since", function()
   local clip, lyrics = derived()
   lyrics:set_notes(notes({ { 60, 0, 1 } }))

@@ -75,7 +75,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   clip:edit_notes({ set = { { index = 3, start = 1 } }, remove = { 5, 6 }, add = { note } })
   ```
 - `paw.Clip:exists()`: True if the clip is still in the project.
-- `paw.Clip:get()`: Everything about the clip as plain data (`paw.api.clip_get`).
+- `paw.Clip:get()`: Everything about the clip as plain data (`paw.api.clip_get`). paw reads it once while the project doesn't change, and the table is shared, so don't change it.
 - `paw.Clip:locked(reason)`: A handle on the same clip, at the same pitches, that reads the notes and moves as this one does and refuses each change of them with `reason`. The piano roll holds a clip that plays a derived take through one: such a take is kept, not edited.
 - `paw.Clip:note(place)`: The note at a place in the notes of the clip (from 1), at the pitch that the handle gives (`Clip:shifted`). Nothing when there is no such note, or when the shift takes it below 0 or above 127.
 - `paw.Clip:note_at(pitch, beat)`: The note on a pitch that sounds at a beat of the clip, and its place in the notes of the clip. Nothing when there is no such note.
@@ -2155,6 +2155,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.roll_clips.editable(id)`: True if a clip is one of the editable clips.
 - `paw.roll_clips.editable_portions(portions)`: The portions of `portions` that the roll edits: not those that play a derived take.
 - `paw.roll_clips.ids()`: The ids of the editable clips, the active one first, then the others in the order they were added. In a narrowed window, only the clips that its scope shows (the active one always).
+- `paw.roll_clips.locked_reason(id)`: Why the roll does not edit clip `id` (a derived take plays), or nil.
 - `paw.roll_clips.note_at(pitch, beat, portions)`: The note of an editable clip on `pitch` that sounds at roll beat `beat`, the active clip first. Returns the note (in the beats of the roll), its place and its part.
 - `paw.roll_clips.notes(range, portions)`: The notes of the editable clips in the roll's beats, in the order they start (lower pitches first in a chord), each with `clip` (its clip's id), `place` (its place among that clip's notes, for `edit_notes`) and `offset`. With one clip they are that clip's notes in its own order. `range` is as for `Clip:notes`, its beats the roll's.
 - `paw.roll_clips.offset(id)`: Where a clip's beats are in the roll: add this to them.
