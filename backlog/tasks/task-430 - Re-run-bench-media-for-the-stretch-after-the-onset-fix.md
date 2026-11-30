@@ -1,10 +1,10 @@
 ---
 id: TASK-430
 title: Re-run bench/media for the stretch after the onset fix
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-29T11:46:00Z'
-updated_date: '2026-11-30T06:30:00Z'
+updated_date: '2026-11-30T06:31:00Z'
 labels:
   - agent:worker
   - performance
@@ -43,4 +43,6 @@ The tonal stretch now holds onsets and Auto also measures spectral flatness (one
 PO 2026-11-29: run this after TASK-448 (adaptive resolution), so one run measures both.
 
 2026-11-30: a worker re-runs the rows on branch task-430-stretch-bench.
+
+2026-11-30: blocked for agents: the guard hook refuses release builds outside CI, and the rows need a release build. Owner: run bench/media on your machine or in CI (bench/media/run.sh <release bin> <dir>, the stretch rows several times, median and spread, and the auto picks line), or allow the bench/media manifest in the hook.
 <!-- SECTION:NOTES:END -->
