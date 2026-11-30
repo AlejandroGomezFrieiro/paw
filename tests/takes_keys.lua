@@ -370,7 +370,10 @@ T.test("takes that break the rules are refused, and the clip stays as it was", f
     function()
       api.clip_takes_set(id, {
         active = 2,
-        list = { { name = "a", from = 1 }, { name = "b", content = { kind = "audio", file = "x.wav" } } },
+        list = {
+          { name = "a", from = 1 },
+          { name = "b", content = { kind = "audio", file = "x.wav", offset = 0, gain = 0 } },
+        },
       })
     end,
     "cannot have a take of the kind audio",
