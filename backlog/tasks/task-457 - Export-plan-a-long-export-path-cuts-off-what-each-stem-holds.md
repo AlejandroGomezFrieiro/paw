@@ -1,9 +1,10 @@
 ---
 id: TASK-457
 title: 'Export plan: a long export path cuts off what each stem holds'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T20:38:00Z'
+updated_date: '2026-11-30T05:37:00Z'
 labels:
   - ux
   - bug
@@ -36,3 +37,9 @@ The plan float of :export stems is at most 120 columns wide, and its first colum
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: a worker fixes TASK-461 and TASK-457 on branch task-461-gif-rig-and-export-plan.
+<!-- SECTION:NOTES:END -->
