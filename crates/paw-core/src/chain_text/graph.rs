@@ -1,0 +1,674 @@
+//! The part graph of a part as a text of the chain language, version 2:
+//! the file of the part (its head with the inserts, its sends, its MIDI
+//! output and the wires that end in it), then the wires that leave it and
+//! its default output. paw keeps each wire in the part of its `to` end, so
+//! an apply of the text can change the routes of other parts.
+//!
+//! The inserts are in the units of paw's schema, as the text of a chain
+//! (version 1) gives them. The text leaves out what only the file keeps:
+//! the state of each device and its files.
+
+use anyhow::{Context as _, Result};
+use chain_syntax::{
+    Arrow, Body, Context, Dimension, Document, End, Field, GraphNode, Header, Item, Lane, Number, Outside, OutsideEnd,
+    Role as TextRole, Schema, Severity, Value, VERSION, VERSION_1, Wire as TextWire,
+};
+use serde::Serialize;
+
+use super::print::{self, field};
+use super::values::switch;
+use super::{ChainDiagnostic, ChainSeverity, apply, diagnostics};
+use crate::model::chain::SplitKinds;
+use crate::model::graph::{
+    End as ModelEnd, Made, Node, PartPaths, Port, PortRef, Role, SendNode, Wire, made_of, made_word, owner_of,
+};
+use crate::model::ids::{NodeId, PartId};
+use crate::model::owner::OwnerRef;
+use crate::model::{AutoMode, Id, MidiOutput, OutForm, Part, Project, Send};
+use crate::session::{HeadFields, LineError, Lined, Routing, Session};
+
+/// What `paw.api.part_graph_apply` did.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub(crate) struct GraphApplied {
+    /// True when the project changed.
+    pub applied: bool,
+    /// True when paw refused the text: it has an error, or a route that
+    /// paw cannot make. Nothing changed.
+    pub refused: bool,
+    /// Each change, in words: `send To Reverb -9 dB to -6 dB`.
+    pub changes: Vec<String>,
+    /// The diagnostics of the text, with the errors of its routes. An
+    /// error stops the apply.
+    pub diagnostics: Vec<ChainDiagnostic>,
+    /// What the apply did, or why it changed nothing, in one line:
+    /// `Bass: output Master to Drums`, `Bass: no change`.
+    pub message: String,
+}
+
+/// How `paw.api.part_graph_apply` applies a text.
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+pub(crate) struct GraphApplyOptions {
+    /// Say what would change, and change nothing.
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// The local id of node `id` in the text of its part: `s1`, `midi`, or
+/// its number.
+fn local(id: NodeId) -> String {
+    made_of(id).map_or_else(|| id.get().to_string(), made_word)
+}
+
+fn port_word(port: Port) -> String {
+    match port {
+        Port::Notes => "notes".into(),
+        Port::Pre => "pre".into(),
+        Port::Midi => "midi".into(),
+        Port::Key => "key".into(),
+        Port::Pair(pair) => format!("out{pair}"),
+    }
+}
+
+fn decibels(value: f64) -> Value {
+    Value::Number(Number::with(value, Dimension::Gain))
+}
+
+fn text_role(role: Role) -> TextRole {
+    match role {
+        Role::Strip => TextRole::Strip,
+        Role::Bus => TextRole::Bus,
+        Role::Master => TextRole::Master,
+        Role::Vca => TextRole::Vca,
+    }
+}
+
+fn mode_word(mode: AutoMode) -> String {
+    serde_json::to_value(mode).ok().and_then(|json| json.as_str().map(str::to_owned)).unwrap_or_default()
+}
+
+/// The stream that each clip lane of `part` keeps: the name of the lane
+/// and its stream. A lane whose kind gives no stream is left out.
+fn lane_streams(session: &Session, part: &Part) -> Vec<(String, String)> {
+    part.clip_lanes
+        .iter()
+        .filter_map(|lane| {
+            let stream = session.doc.kinds.gives(&lane.kind).map(str::to_owned).or_else(|| {
+                let kind = lane.kind.as_str();
+                matches!(kind, "midi" | "audio").then(|| kind.to_owned())
+            })?;
+            Some((lane.name.clone(), stream))
+        })
+        .collect()
+}
+
+/// The text of the part graph of one part.
+struct Printer<'a> {
+    project: &'a Project,
+    part: &'a Part,
+    paths: PartPaths,
+    schema: &'a Schema,
+    kinds: &'a SplitKinds,
+    lanes: Vec<(String, String)>,
+}
+
+impl Printer<'_> {
+    fn document(&self) -> Document {
+        let mut graph = Vec::new();
+        if let Some(head) = self.part.head() {
+            graph.push(Item::Node(self.head(head)));
+        }
+        graph.extend(self.part.send_nodes().map(|(id, send)| Item::Node(send_node(id, send))));
+        graph.extend(self.part.midi_output().map(|out| Item::Node(midi_node(out))));
+        if let Some(head) = self.part.graph.head {
+            graph.extend(self.lane_wires(head));
+        }
+        let own = self.part.graph.wires.iter().filter(|wire| self.knows(wire));
+        let mut own: Vec<&Wire> = own.collect();
+        own.sort_by_key(|wire| (!self.is_own(wire.from.end.node()), owner_of(wire.from.end.node())));
+        graph.extend(own.into_iter().map(|wire| Item::Wire(self.wire(wire))));
+        let leaving = self.leaving();
+        let has_output = leaving.iter().any(|wire| Some(wire.from.end.node()) == self.part.graph.head && wire.from.port.is_none() && matches!(wire.to, PortRef { end: ModelEnd::Node(_), port: None }));
+        graph.extend(leaving.iter().map(|wire| Item::Wire(self.wire(wire))));
+        if !has_output && let Some(default) = self.default_output() {
+            graph.push(Item::Wire(default));
+        }
+        let header = Header { version: VERSION, name: Some(self.part.name.clone()), ..Header::default() };
+        Document { header, graph, ..Document::default() }
+    }
+
+    fn head(&self, node: &Node) -> GraphNode {
+        let part = self.part;
+        let role = Role::of(&node.body).unwrap_or(Role::Strip);
+        let mut fields = Vec::new();
+        if part.volume() != 0.0 {
+            fields.push(field("gain", decibels(part.volume())));
+        }
+        if role != Role::Vca && part.pan() != 0.0 {
+            fields.push(field("pan", Value::Number(Number::plain(part.pan()))));
+        }
+        fields.extend(part.is_muted().then(|| field("mute", switch(true))));
+        fields.extend(part.solo().then(|| field("solo", switch(true))));
+        if role != Role::Vca && part.automation() != AutoMode::default() {
+            fields.push(field("automation", Value::Text(mode_word(part.automation()))));
+        }
+        let inserts = match role {
+            Role::Vca => Body::default(),
+            _ => print::document(&part.name, part.chain().map(|chain| &chain.root), part.devices(), self.schema, self.kinds).root,
+        };
+        GraphNode { role: text_role(role), kind: None, id: Some(local(node.id)), name: None, fields, inserts, trivia: Default::default() }
+    }
+
+    /// The lanes that play into the head: each lane whose stream the head
+    /// takes.
+    fn wired_lanes(&self) -> Vec<String> {
+        let role = self.part.role().map(text_role);
+        let kind = role.and_then(|role| self.schema.graph_kind(role, None));
+        let takes = |stream: &str| kind.is_some_and(|kind| self.schema.ports(kind).iter().any(|port| !port.out && port.main && port.stream == stream));
+        self.lanes.iter().filter(|(_, stream)| takes(stream)).map(|(name, _)| name.clone()).collect()
+    }
+
+    /// A wire from each lane into the head, when the head takes the stream
+    /// of the lane: each lane plays into the head.
+    fn lane_wires(&self, head: NodeId) -> Vec<Item> {
+        self.wired_lanes()
+            .into_iter()
+            .map(|name| {
+                Item::Wire(TextWire {
+                    from: End::Lane(name),
+                    arrow: Arrow::Live,
+                    to: End::Node { id: local(head), port: None },
+                    trivia: Default::default(),
+                })
+            })
+            .collect()
+    }
+
+    /// The wires that leave the part, which the parts of their `to` ends
+    /// keep.
+    fn leaving(&self) -> Vec<&Wire> {
+        let id = self.part.id();
+        self.project
+            .all_parts()
+            .filter(|other| other.id() != id)
+            .flat_map(|other| other.graph.wires.iter())
+            .filter(|wire| self.is_own(wire.from.end.node()) && self.knows(wire))
+            .collect()
+    }
+
+    /// The wire of the default output, which no part keeps: none for the
+    /// root part of a place and for a VCA.
+    fn default_output(&self) -> Option<TextWire> {
+        let id = self.part.id();
+        let head = self.part.graph.head?;
+        if self.project.is_root(id) || self.part.role() == Some(Role::Vca) {
+            return None;
+        }
+        let to = self.project.default_output(id);
+        Some(TextWire {
+            from: End::Node { id: local(head), port: None },
+            arrow: Arrow::Live,
+            to: End::Outside(self.paths.path(NodeId::new(to))),
+            trivia: Default::default(),
+        })
+    }
+
+    fn is_own(&self, node: NodeId) -> bool {
+        self.part.graph.nodes.contains_key(&node)
+    }
+
+    /// Each end of `wire` is a node of this part or of a part of the
+    /// place.
+    fn knows(&self, wire: &Wire) -> bool {
+        [wire.from.end.node(), wire.to.end.node()].into_iter().all(|node| self.is_own(node) || self.paths.knows(node))
+    }
+
+    fn wire(&self, wire: &Wire) -> TextWire {
+        TextWire { from: self.end(&wire.from), arrow: Arrow::Live, to: self.end(&wire.to), trivia: Default::default() }
+    }
+
+    fn end(&self, end: &PortRef) -> End {
+        let (node, port) = match &end.end {
+            ModelEnd::Node(id) => (*id, end.port.map(port_word)),
+            ModelEnd::Param(id, key) => (*id, Some(key.to_string())),
+        };
+        if self.is_own(node) {
+            return End::Node { id: local(node), port };
+        }
+        End::Outside(match port {
+            Some(port) => format!("{}.{port}", self.paths.path_with_id(node)),
+            None => self.paths.path(node),
+        })
+    }
+
+    /// What the text can name outside the part: the head and the sends of
+    /// each other part of the place, and for a VCA the gain of each head.
+    fn context(&self) -> Context {
+        let mut context = Context::new();
+        context.lanes =
+            self.lanes.iter().map(|(name, stream)| Lane { name: name.clone(), stream: stream.clone(), props: Default::default() }).collect();
+        let vca = self.part.role() == Some(Role::Vca);
+        for other in self.project.all_parts().filter(|other| other.id() != self.part.id() && self.paths.name(other.id()).is_some()) {
+            let silent = other.is_muted();
+            let node = |path: String, role: &str| Outside { path, end: OutsideEnd::Node { node: role.into(), kind: None }, silent };
+            if let Some(head) = other.graph.head
+                && let Some(role) = other.role()
+            {
+                context.outside.push(node(self.paths.path(head), text_role(role).as_str()));
+                if vca && role != Role::Vca {
+                    let end = OutsideEnd::Lane { stream: "curve".into(), props: Default::default() };
+                    context.outside.push(Outside { path: format!("{}.gain", self.paths.path_with_id(head)), end, silent });
+                }
+            }
+            for (send, _) in other.send_nodes() {
+                context.outside.push(node(self.paths.path_with_id(send), "send"));
+            }
+        }
+        context
+    }
+}
+
+fn send_node(id: NodeId, send: &SendNode) -> GraphNode {
+    let mut fields = Vec::new();
+    if send.level_db != 0.0 {
+        fields.push(field("level", decibels(send.level_db)));
+    }
+    fields.extend(send.pre.then(|| field("pre", switch(true))));
+    GraphNode { role: TextRole::Send, kind: None, id: Some(local(id)), name: None, fields, inserts: Body::default(), trivia: Default::default() }
+}
+
+fn midi_node(out: &MidiOutput) -> GraphNode {
+    let mut fields = vec![field("port", Value::Text(out.port.clone()))];
+    fields.extend(out.channel.map(|channel| field("channel", Value::Number(Number::plain(f64::from(channel))))));
+    if out.form != OutForm::default()
+        && let Ok(serde_json::Value::String(form)) = serde_json::to_value(out.form)
+    {
+        fields.push(field("form", Value::Text(form)));
+    }
+    fields.extend(out.members.map(|members| field("members", Value::Number(Number::plain(f64::from(members))))));
+    GraphNode {
+        role: TextRole::Io,
+        kind: Some("midi-out".into()),
+        id: Some(made_word(Made::MidiOut)),
+        name: None,
+        fields,
+        inserts: Body::default(),
+        trivia: Default::default(),
+    }
+}
+
+/// The routes and the inserts that a text gives, or the errors of its
+/// lines.
+struct Reader<'a> {
+    project: &'a Project,
+    part: &'a Part,
+    paths: &'a PartPaths,
+    errors: Vec<LineError>,
+    /// The lanes that play into the head, and whether the text has the
+    /// wire of each.
+    lanes: Vec<(String, bool)>,
+    /// The sends whose wire from the head the text has.
+    fed: Vec<usize>,
+    /// Whether the text has the wire from the head into the MIDI output.
+    midi_fed: bool,
+}
+
+/// What a text gives: the routes of the part and the inserts of its head.
+struct Asked {
+    routing: Routing,
+    inserts: Option<Body>,
+}
+
+impl Reader<'_> {
+    fn error(&mut self, line: u32, message: impl Into<String>) {
+        self.errors.push(LineError { line, message: message.into() });
+    }
+
+    fn read(&mut self, document: &Document) -> Asked {
+        let part = self.part;
+        let head_id = part.graph.head.map(local).unwrap_or_default();
+        let fields = HeadFields { gain: part.volume(), pan: part.pan(), mute: part.is_muted(), solo: part.solo(), automation: part.automation() };
+        let mut routing = Routing {
+            head: Lined { value: fields, line: 0 },
+            sends: Vec::new(),
+            midi_output: Lined { value: None, line: 0 },
+            output: Lined { value: None, line: 0 },
+            feeds: Vec::new(),
+            send_feeds: Vec::new(),
+            vcas: Vec::new(),
+            members: Vec::new(),
+        };
+        let mut inserts = None;
+        let mut sends: Vec<(usize, Send, u32)> = Vec::new();
+        let mut head_seen = false;
+        for node in document.graph_nodes() {
+            let line = node.trivia.span.line;
+            let id = node.id.as_deref().unwrap_or_default();
+            match node.role {
+                TextRole::Strip | TextRole::Bus | TextRole::Master | TextRole::Vca if id == head_id && !head_seen => {
+                    head_seen = true;
+                    let role = part.role().map(text_role);
+                    if role != Some(node.role) {
+                        let now = role.map_or("no head", TextRole::as_str);
+                        self.error(line, format!("the head of {} is a {now}: its text does not change its role", part.name));
+                    }
+                    routing.head = Lined { value: self.head_fields(node), line };
+                    if node.role != TextRole::Vca {
+                        inserts = Some(node.inserts.clone());
+                    }
+                }
+                TextRole::Send => match crate::model::graph::local_word(id) {
+                    Some(crate::model::graph::Local::Made(Made::Send(index))) => {
+                        let (level, pre) = send_fields(&node.fields);
+                        sends.push((index, Send { target: 0, level, pre }, line));
+                    }
+                    _ => self.error(line, format!("a send of a part graph is `#s1`, `#s2`, ..., not `#{id}`")),
+                },
+                TextRole::Io if node.kind.as_deref() == Some("midi-out") && id == "midi" => {
+                    routing.midi_output = Lined { value: Some(midi_fields(&node.fields)), line };
+                }
+                _ => self.error(
+                    line,
+                    format!("a part graph holds the head `#{head_id}`, its sends `#s1`... and its MIDI output `#midi`, not `#{id}`"),
+                ),
+            }
+        }
+        if !head_seen {
+            self.error(1, format!("the text has no line for the head `#{head_id}` of {}", part.name));
+        }
+        sends.sort_by_key(|(index, ..)| *index);
+        for wire in document.wires() {
+            self.wire(wire, &head_id, &mut routing, &mut sends);
+        }
+        let head_line = routing.head.line.max(1);
+        let silent: Vec<String> = self.lanes.iter().filter(|(_, seen)| !seen).map(|(lane, _)| lane.clone()).collect();
+        for lane in silent {
+            self.error(
+                head_line,
+                format!(
+                    "the lane \"{lane}\" plays into the head, and its text cannot make it silent yet: keep the wire `\"{lane}\" -> #{head_id}`, and mute the lane or move its clips to another part in the arrange view"
+                ),
+            );
+        }
+        for (index, _, line) in &sends {
+            if !self.fed.contains(index) {
+                let (n, line) = (index + 1, *line);
+                self.error(line, format!("the send `#s{n}` takes the sound of the head: keep the wire `#{head_id} -> #s{n}`, or delete the line of the send to remove it"));
+            }
+        }
+        if routing.midi_output.value.is_some() && !self.midi_fed {
+            let line = routing.midi_output.line;
+            self.error(line, format!("the MIDI output takes the notes of the head: keep the wire `#{head_id}.midi -> #midi`, or delete the line `io midi-out #midi`"));
+        }
+        for (index, send, line) in sends {
+            if send.target == 0 {
+                self.error(line, format!("the send `#s{}` plays into no part: add a wire `#s{} -> @\"Part\"`", index + 1, index + 1));
+            }
+            routing.sends.push(Lined { value: send, line });
+        }
+        Asked { routing, inserts }
+    }
+
+    fn head_fields(&mut self, node: &GraphNode) -> HeadFields {
+        let mut fields = HeadFields { gain: 0.0, pan: 0.0, mute: false, solo: false, automation: AutoMode::default() };
+        for field in &node.fields {
+            match (field.key.as_str(), &field.value) {
+                ("gain", Value::Number(number)) => fields.gain = number.value,
+                ("pan", Value::Number(number)) => fields.pan = number.value,
+                ("mute", Value::Text(word)) => fields.mute = word == "on",
+                ("solo", Value::Text(word)) => fields.solo = word == "on",
+                ("automation", Value::Text(word)) => match serde_json::from_value(serde_json::Value::String(word.clone())) {
+                    Ok(mode) => fields.automation = mode,
+                    Err(_) => self.error(field.span.0.line, format!("no automation mode `{word}`")),
+                },
+                _ => {}
+            }
+        }
+        fields
+    }
+
+    /// The node of the part at the path `path`.
+    fn outside(&mut self, path: &str, line: u32) -> Option<(NodeId, Option<String>)> {
+        match self.paths.node(path) {
+            Ok(found) => Some(found),
+            Err(error) => {
+                self.error(line, error.to_string());
+                None
+            }
+        }
+    }
+
+    /// The part whose head node `node` is, if it is a head.
+    fn head_of(&self, node: NodeId) -> Option<Id> {
+        let owner = owner_of(node);
+        (node.get() == owner && self.project.part(owner).is_some_and(|t| t.graph.head == Some(node))).then_some(owner)
+    }
+
+    fn wire(&mut self, wire: &TextWire, head: &str, routing: &mut Routing, sends: &mut [(usize, Send, u32)]) {
+        let line = wire.trivia.span.line;
+        let is_head = |id: &str| id == head;
+        let send_at = |id: &str| match crate::model::graph::local_word(id) {
+            Some(crate::model::graph::Local::Made(Made::Send(index))) => Some(index),
+            _ => None,
+        };
+        match (&wire.from, &wire.to) {
+            (End::Lane(name), End::Node { id, .. }) if is_head(id) => {
+                for (lane, seen) in &mut self.lanes {
+                    *seen |= lane == name;
+                }
+            }
+            (End::Node { id, port: None }, End::Node { id: to, port: None }) if is_head(id) && send_at(to).is_some() => {
+                self.fed.extend(send_at(to));
+            }
+            (End::Node { id, port: Some(port) }, End::Node { id: to, port: _ }) if is_head(id) && port == "midi" && to == "midi" => {
+                self.midi_fed = true;
+            }
+            (End::Node { id, port: None }, End::Outside(path)) if send_at(id).is_some() => {
+                let Some((node, None)) = self.outside(path, line) else { return };
+                let Some(target) = self.head_of(node) else {
+                    return self.error(line, format!("@\"{path}\" is not the head of a part: a send plays into a head"));
+                };
+                let index = send_at(id).unwrap_or_default();
+                match sends.iter_mut().find(|(at, ..)| *at == index) {
+                    Some((_, send, _)) if send.target == 0 => send.target = target,
+                    Some(_) => self.error(line, format!("the send `#{id}` plays into one part: it has a wire already")),
+                    None => self.error(line, format!("no node line has the id `#{id}`")),
+                }
+            }
+            (End::Node { id, port: None }, End::Outside(path)) if is_head(id) => {
+                let Some((node, port)) = self.outside(path, line) else { return };
+                let Some(target) = self.head_of(node) else {
+                    return self.error(line, format!("@\"{path}\" is not the head of a part"));
+                };
+                match port.as_deref() {
+                    None if routing.output.line != 0 => {
+                        let first = routing.output.line;
+                        self.error(line, format!("the head plays into one part: line {first} gives its output"));
+                    }
+                    None => routing.output = Lined { value: Some(target), line },
+                    Some("gain") => routing.members.push(Lined { value: target, line }),
+                    Some(port) => self.error(line, format!("a wire from the head into `{port}` of another part is not kept yet")),
+                }
+            }
+            (End::Outside(path), End::Node { id, port }) if is_head(id) => {
+                let Some((node, None)) = self.outside(path, line) else {
+                    return self.error(line, format!("a wire from @\"{path}\" into the head is not kept yet"));
+                };
+                match (port.as_deref(), made_of(node), self.head_of(node)) {
+                    (None, Some(Made::Send(index)), _) => routing.send_feeds.push(Lined { value: (owner_of(node), index), line }),
+                    (None, None, Some(from)) => routing.feeds.push(Lined { value: from, line }),
+                    (Some("gain"), None, Some(vca)) => routing.vcas.push(Lined { value: vca, line }),
+                    _ => self.error(line, format!("a wire from @\"{path}\" into the head is not kept yet")),
+                }
+            }
+            _ => self.error(line, "paw keeps no such wire in a part graph yet"),
+        }
+    }
+}
+
+fn send_fields(fields: &[Field]) -> (f64, bool) {
+    let mut out = (0.0, false);
+    for field in fields {
+        match (field.key.as_str(), &field.value) {
+            ("level", Value::Number(number)) => out.0 = number.value,
+            ("pre", Value::Text(word)) => out.1 = word == "on",
+            _ => {}
+        }
+    }
+    out
+}
+
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the schema keeps the channel and the members from 1 to 16")]
+fn midi_fields(fields: &[Field]) -> MidiOutput {
+    let mut out = MidiOutput { port: String::new(), channel: None, form: OutForm::default(), members: None };
+    for field in fields {
+        match (field.key.as_str(), &field.value) {
+            ("port", Value::Text(port)) => out.port.clone_from(port),
+            ("channel", Value::Number(number)) => out.channel = Some(number.value as u8),
+            ("members", Value::Number(number)) => out.members = Some(number.value as u8),
+            ("form", Value::Text(form)) => out.form = serde_json::from_value(serde_json::Value::String(form.clone())).unwrap_or_default(),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A diagnostic of paw for an error at `line`.
+fn line_diagnostic(line: u32, message: String) -> ChainDiagnostic {
+    ChainDiagnostic {
+        line,
+        column: 1,
+        end_line: line,
+        end_column: 1,
+        code: chain_syntax::Code::Reference.as_str().to_owned(),
+        severity: ChainSeverity::Error,
+        message,
+        fix: None,
+    }
+}
+
+impl Session {
+    fn graph_printer<'a>(&'a self, id: Id, schema: &'a Schema) -> Result<Printer<'a>> {
+        let project = &self.doc.project;
+        let part = project.part(id).with_context(|| format!("no part {id}"))?;
+        Ok(Printer { project, part, paths: PartPaths::of_place(project, id), schema, kinds: self.doc.split_kinds(), lanes: lane_streams(self, part) })
+    }
+
+    /// The part graph of part `id` as a text of the chain language,
+    /// version 2: see [`graph`](self).
+    pub(crate) fn part_graph_text(&self, id: Id) -> Result<String> {
+        let schema = self.chain_schema();
+        let printer = self.graph_printer(id, &schema)?;
+        let mut text = chain_syntax::print(&printer.document());
+        for line in &printer.part.graph.unresolved {
+            text.push_str(line);
+            text.push('\n');
+        }
+        Ok(text)
+    }
+
+    /// What the text of the part graph of part `id` can name outside the
+    /// part, as a context of the chain language.
+    pub(crate) fn part_graph_context(&self, id: Id) -> Result<Context> {
+        let schema = self.chain_schema();
+        Ok(self.graph_printer(id, &schema)?.context())
+    }
+
+    /// Apply `text` to the part graph of part `id` as one undo step: see
+    /// [`GraphApplied`]. With `dry_run`, say what would change and change
+    /// nothing.
+    pub(crate) fn part_graph_apply(&mut self, id: Id, text: &str, dry_run: bool) -> Result<GraphApplied> {
+        let schema = self.chain_schema();
+        let (context, name) = {
+            let printer = self.graph_printer(id, &schema)?;
+            (printer.context(), printer.part.name.clone())
+        };
+        let parsed = chain_syntax::lint_text(text, &schema, Some(&context));
+        let mut report =
+            GraphApplied { applied: false, refused: true, changes: Vec::new(), diagnostics: diagnostics(text, &parsed.diagnostics), message: String::new() };
+        let refuse = |report: &mut GraphApplied| {
+            let first = report.diagnostics.iter().find(|d| d.severity == ChainSeverity::Error);
+            report.message = first.map_or_else(|| "nothing changed".into(), |d| format!("line {}: {}; nothing changed", d.line, d.message));
+        };
+        if parsed.diagnostics.iter().any(|d| d.severity() == Severity::Error) {
+            refuse(&mut report);
+            return Ok(report);
+        }
+        let project = &self.doc.project;
+        let part = project.part(id).with_context(|| format!("no part {id}"))?;
+        let paths = PartPaths::of_place(project, id);
+        let lanes = self.graph_printer(id, &schema)?.wired_lanes().into_iter().map(|lane| (lane, false)).collect();
+        let mut reader = Reader { project, part, paths: &paths, errors: Vec::new(), lanes, fed: Vec::new(), midi_fed: false };
+        let asked = reader.read(&parsed.document);
+        let mut errors = reader.errors;
+        let owner = OwnerRef::Part(PartId::new(id));
+        let inserts = asked.inserts.map(|root| Document {
+            header: Header { version: VERSION_1, name: Some(name.clone()), ..Header::default() },
+            root,
+            ..Document::default()
+        });
+        let devices = part.devices().to_vec();
+        let kinds = self.doc.split_kinds().clone();
+        let registry = &self.registry;
+        let plugin_name = |kind: &str| {
+            registry.get(kind).map(|factory| factory.info()).filter(|info| info.format != paw_engine::DeviceFormat::Builtin).map(|info| info.name.clone())
+        };
+        let make = |now: &crate::model::chain::Chain, new_id: &mut dyn FnMut() -> NodeId| {
+            let document = inserts.as_ref().context("no inserts")?;
+            let inputs = apply::Inputs { now, devices: &devices, schema: &schema, kinds: &kinds, plugin_name: &plugin_name, fresh: false };
+            apply::plan(document, &inputs, new_id)
+        };
+        let mut changes = Vec::new();
+        if errors.is_empty() && inserts.is_some() {
+            match self.doc.chain_plan(owner, &make) {
+                Ok(plan) => changes.extend(plan.changes),
+                Err(error) => errors.push(LineError { line: asked.routing.head.line, message: format!("{error:#}") }),
+            }
+        }
+        let inserts_change = !changes.is_empty();
+        if errors.is_empty() {
+            match self.doc.routing_plan(id, &asked.routing) {
+                Ok(routes) => changes.extend(routes),
+                Err(error) => errors.push(error),
+            }
+        }
+        if !errors.is_empty() {
+            report.diagnostics.extend(errors.into_iter().map(|error| line_diagnostic(error.line, error.message)));
+            report.diagnostics.sort_by_key(|d| (d.line, d.column));
+            refuse(&mut report);
+            return Ok(report);
+        }
+        report.refused = false;
+        if changes.is_empty() {
+            report.message = format!("{name}: no change");
+            return Ok(report);
+        }
+        report.changes.clone_from(&changes);
+        if dry_run {
+            report.message = format!("{name}: would change {}", changes.join("; "));
+            return Ok(report);
+        }
+        let before = self.doc.project.clone();
+        if let Err(error) = self.doc.routing_apply(id, &asked.routing) {
+            report.refused = true;
+            report.diagnostics.push(line_diagnostic(error.line, error.message));
+            refuse(&mut report);
+            return Ok(report);
+        }
+        if inserts_change && let Err(error) = self.doc.chain_apply_plan(owner, &make) {
+            self.doc.edit(|p| {
+                *p = before;
+                Ok(())
+            })?;
+            report.refused = true;
+            report.diagnostics.push(line_diagnostic(asked.routing.head.line, format!("{error:#}")));
+            refuse(&mut report);
+            return Ok(report);
+        }
+        report.applied = true;
+        report.message = format!("{name}: {}", changes.join("; "));
+        Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -81,6 +81,11 @@ local record Text
 end
 local Text_mt: metatable<Text> = {__index = Text}
 
+--- The payload of `textbuf.changed`: the count of changes of the text.
+local record Changed
+  tick: integer
+end
+
 --- What a buffer keeps (`buf.state`): its kind and what the kind's
 --- pattern took from the name, the text, the fields each id was read as
 --- and the place of each id, the fields each text reads as (kept), the
@@ -259,6 +264,10 @@ local record M
   type State = State
   type Register = Register
   type OpenOptions = OpenOptions
+  type Changed = Changed
+  --- The event `textbuf.changed`: the lines of a text buffer changed, by
+  --- an edit, an undo or a read.
+  changed: events.Event<Changed>
   --- The kinds by name, with the extension that made each one.
   --- `paw.textbuf.kind` puts one.
   kinds: registry.Registry<contracts.TextKind<contracts.TextItem, Fields>>
@@ -279,6 +288,7 @@ local record M
   buf: function(): TextBuffer
 end
 M.kinds = registry.new("textbuf_kinds", "text buffer kinds")
+M.changed = events.event("textbuf.changed")
 local BIG = 1000000
 M.BIG = BIG
 
@@ -435,6 +445,7 @@ function Text:finish()
     end
   end
   self.tick = (self.tick or 0) + 1
+  events.emit(M.changed, {tick = self.tick})
 end
 
 function Text:undo(row: integer, col: integer): integer, integer
@@ -445,6 +456,7 @@ function Text:undo(row: integer, col: integer): integer, integer
   self.redos[#self.redos + 1] = {lines = copy_lines(self.lines), row = row, col = col}
   self.lines = step.lines
   self.tick = (self.tick or 0) + 1
+  events.emit(M.changed, {tick = self.tick})
   return step.row, step.col
 end
 
@@ -456,6 +468,7 @@ function Text:redo(row: integer, col: integer): integer, integer
   self.undos[#self.undos + 1] = {lines = copy_lines(self.lines), row = row, col = col}
   self.lines = step.lines
   self.tick = (self.tick or 0) + 1
+  events.emit(M.changed, {tick = self.tick})
   return step.row, step.col
 end
 
@@ -468,6 +481,7 @@ function Text:reset(lines: {Line})
   end
   self.undos, self.redos, self.open = {}, {}, false
   self.tick = (self.tick or 0) + 1
+  events.emit(M.changed, {tick = self.tick})
 end
 
 -- A text that cannot be changed (a page of help, `readonly` being what to
@@ -585,7 +599,8 @@ end
 --- matches (`paw://` and the others). See `docs/reference/lua-views.md`. A kind with
 --- `readonly` (the message for a change) cannot change. A kind with
 --- `scratch` (the message for `:w`) is never written, and `:q` closes it
---- with its changes. `gutter = false`
+--- with its changes. A `direct` kind applies its plan at `:w` with no
+--- float to confirm it. `gutter = false`
 --- removes the line numbers. paw does not read a `static` kind again when
 --- the project changes. `paint(canvas, x, y, text, kind, width, row, buf)`
 --- draws a line in place of the usual colors.
@@ -1586,7 +1601,7 @@ local type ModeChanged = KeymapModule.ModeChanged
 events.on(
   paw.keymap.mode_changed,
   function(e: ModeChanged)
-    if e.old == "i" and e.mode ~= "i" and ins then
+    if e.insert == "end" and ins then
       insert_finish()
     end
   end
@@ -2395,8 +2410,8 @@ ex.redo = ex.red
 
 -- Writing --------------------------------------------------------------------------------
 
---- The plan a buffer's changes make: `{ text, run }` steps, or nil and why
---- (and the line that does not read).
+--- The plan a buffer's changes make: `{ text, run }` steps and the note
+--- of the kind, or nil and why (and the line that does not read).
 function M.plan(buf: TextBuffer): {contracts.PlanStep}, string, contracts.TextError
   M.sync(buf)
   local st = buf.state
@@ -2414,7 +2429,7 @@ function M.plan(buf: TextBuffer): {contracts.PlanStep}, string, contracts.TextEr
   if not steps then
     return nil, err
   end
-  return steps
+  return steps, err
 end
 
 --- Apply steps as one undo step, then read the buffer again.
@@ -2536,6 +2551,7 @@ function M.write(buf: TextBuffer, force: boolean)
     )
   end
   local steps, err, e = M.plan(buf)
+  local direct = st.kind.direct
   if not steps then
     if e then
       local win = M.current()
@@ -2555,7 +2571,15 @@ function M.write(buf: TextBuffer, force: boolean)
   end
   if #shown == 0 then
     M.reload(buf)
-    return paw.notify("nothing to change: " .. buf.name .. " read again")
+    return paw.notify(direct and err or "nothing to change: " .. buf.name .. " read again")
+  end
+  if direct then
+    local ok, failed = M.apply(buf, steps)
+    local said: {string} = {}
+    for _, s in ipairs(shown) do
+      said[#said + 1] = s.text
+    end
+    return paw.notify(ok and table.concat(said, "; ") or failed, not ok and "error" or nil)
   end
   confirm.steps, confirm.shown, confirm.buf, confirm.scroll = steps, shown, buf, 0
   local w = width(FOOTER) + 4
@@ -2968,6 +2992,21 @@ end
 --- The buffer shown in the keyboard's window, if it is a text buffer.
 M.buf = current_buf
 
+--- The lines of the text buffer of `name` as they are now, with the
+--- changes that are not written: nil when no buffer has the name.
+function M.lines(name: string): {string}
+  for _, buf in pairs(layout.buffers) do
+    if buf.type == "textbuf" and buf.target == name then
+      local text = (buf as TextBuffer).state.text
+      local out: {string} = {}
+      for i, line in ipairs(text and text.lines or {}) do
+        out[i] = line.text
+      end
+      return out
+    end
+  end
+end
+
 -- Keys -----------------------------------------------------------------------------------------
 
 local map = keymap.set
@@ -3307,7 +3346,7 @@ commands.define(
     end
   end,
   {
-    desc = "Edit a listing as text: `textbuf.open parts`, `sends`, `marks`, `part/2/devices`; `vertical`, `here` or `window` says where; `at=3` puts the cursor on the line of item 3",
+    desc = "Edit a listing as text: `textbuf.open parts`, `sends`, `marks`, `part/Bass/devices`; `vertical`, `here` or `window` says where; `at=3` puts the cursor on the line of item 3",
     complete = function(_: string, info: contracts.CompleteInfo): {string | contracts.CompleteCandidate}
       if info.index > 1 then
         return {"vertical", "here", "window"}
@@ -3316,7 +3355,7 @@ commands.define(
       for name in pairs(M.kinds:entries()) do
         out[#out + 1] = "paw://" .. name
       end
-      out[#out + 1] = "paw://part/1/devices"
+      out[#out + 1] = "paw://part/master/devices"
       table.sort(out)
       return out
     end,

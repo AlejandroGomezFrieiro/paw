@@ -74,7 +74,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are the columns (str
 | `A` | add a volume automation point | |
 | `<Space>at` `<Space>ax` | automation off and on, clear it | |
 | `<Space>am` | the part's automation mode: read, touch, latch, write, off in turn | |
-| `]t` `[t` | the clip's next take, the one before | |
+| `]t` `[t` | the clip's next take, the one before; in visual mode, of each selected clip with takes | |
 | `zt` `zT` | show or hide the part's take lanes, the tempo lane under the ruler | |
 | `]` `[`, `\c` on a take lane | the next take, the one before, plays the piece under the cursor; the take of the lane plays over the selection or the piece | |
 | `g'a` `` g`a `` | go to mark a, and the jump list stays as it is | |
@@ -194,7 +194,7 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 
 ## Insert at the cursor (insert mode, A)
 
-`i` starts insert mode in A. Each key inserts one item at the cursor, and the cursor steps past the item, so `mmm` inserts three clips. Letters only insert, the arrows move, and insert mode never moves a clip. Everything from `i` to `<Esc>` is one undo step. See [Insert mode](insert-mode.md).
+`i` starts insert mode in A. Each key inserts one item at the cursor, and the cursor steps past the item, so `mmm` inserts three clips. Letters only insert, the arrows move, and insert mode never moves a clip. Everything from `i` to `<Esc>` is one undo step, also what you type in a prompt that a key of insert mode opens. `<Esc>` in such a prompt closes it and keeps insert mode (see [Prompts in insert mode](grammar.md#prompts-in-insert-mode)). See [Insert mode](insert-mode.md).
 
 | Keys | |
 | --- | --- |
@@ -411,13 +411,13 @@ Stop half way through a sequence and the keys that can follow are listed.
 
 ## Edit lists as text (`:e paw://parts`)
 
-The parts, sends, the devices of a part and the marks show as lines of text (`paw://parts`, `paw://sends`, `paw://part/2/devices`, `paw://marks`). Every motion, operator, count, register, selection and `.` works on the text as in Vim, and nothing changes in the project until `:w`.
+The parts, sends and marks show as lines of text (`paw://parts`, `paw://sends`, `paw://marks`), and the part graph of a part as a text of the chain language (`paw://part/Bass/devices`, `Enter` on a part). Every motion, operator, count, register, selection and `.` works on the text as in Vim, and nothing changes in the project until `:w`.
 
 | Keys | |
 | --- | --- |
 | `cw` `cif` | change the name, change the value of the field under the cursor (`af` the whole field) |
 | `dd`, `yy` `p`, `dd` `p` | delete; copy (a part with its devices and clips); move down |
-| `o` `O` | a new line: a new part, device or mark (`Tab` types the space between fields) |
+| `o` `O` | a new line: a new part or mark (`Tab` types the space between fields) |
 | `<C-a>` `<C-x>` | add, take 1 (or the count) from the number under or after the cursor |
 | `rM` `rS` `rR` `r-` | on a part's flags: mute, solo, arm, or not |
 | `<C-v>` `I` `A` `r` | in a block: type before or after it on every line, replace it |
@@ -425,7 +425,7 @@ The parts, sends, the devices of a part and the marks show as lines of text (`pa
 | `:w` | show what will change; `y` or `<CR>` applies it as one undo step, `n` returns to the buffer |
 | `:e` | with `!` (`:e!`), throw the changes away and read again; `:w!` applies over changes made elsewhere since |
 | `:sort` | sort the lines (`!` reversed, `n` by number); over ranges of lines too: `:%s/a/b/g`, `:2,4d`, `:m 0` |
-| `<CR>` `-` | a part's devices, a device in the panel, go to a mark; back up to the parts |
+| `<CR>` `-` | the part graph of a part, go to a mark; back up to the parts |
 | `<C-w>f` | the buffer in a window of its own, in the graphical frontend (as in a curve) |
 
 

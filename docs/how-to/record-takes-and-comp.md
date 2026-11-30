@@ -54,6 +54,8 @@ describes.
 
 1. Listen to the comp. To change a choice, swipe or select again, because
    each piece keeps all its takes.
-2. To delete the takes that do not play, type `:take.keep`.
+2. To delete the takes that do not play, type `:take.keep`. To do this for
+   many clips at once, select them in visual mode first. Each selected clip
+   with takes keeps the take that plays, and one `u` undoes all of them.
 3. If you want to keep the other takes on new parts instead, type
    `:take.explode`.

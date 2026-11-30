@@ -80,7 +80,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | Keys | Effect |
 | --- | --- |
 | `c` `e` `s` `g` `l` `d` `r` `u` `m` | Insert a compressor, an EQ, a saturation, a gate, a limiter, a delay, a reverb, a utility and a meter. |
-| `R` `L` `B` `M` `S` | Insert a rack, a layer split, a band split, a mid/side split and a left/right split. The caret goes into its first branch. `R` asks for the name of the rack on the message line: type it and press `Enter`. `Backspace` takes back a character, `Ctrl-w` a word and `Ctrl-u` all of it. `Enter` alone or `Esc` keeps the name that it shows, such as `Rack 1`. |
+| `R` `L` `B` `M` `S` | Insert a rack, a layer split, a band split, a mid/side split and a left/right split. The caret goes into its first branch. `R` asks for the name of the rack on the command line, with a name such as `Rack 1` selected in it: type the name and press `Enter`. The keys of the command line work there, such as `Left`, `Right`, `Home`, `End`, `Ctrl-w` and `Ctrl-u`. `Esc` keeps the name that it shows, and you are back in insert mode with the caret in the rack. |
 | `Tab` | Chooses a device at the caret from the picker. |
 | `\|` | Adds a branch to the split around the caret, and moves the caret into it. |
 | `Ctrl-r` | Inserts the nodes of a register at the caret. |

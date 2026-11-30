@@ -167,7 +167,9 @@ impl<'a> Reactor<'a> {
         if !nested {
             // Not held while a message is handled: a handler may turn the
             // loop again.
-            while let Some(msg) = self.shared.inbox.waiting.borrow_mut().pop_front() {
+            loop {
+                let next = self.shared.inbox.waiting.borrow_mut().pop_front();
+                let Some(msg) = next else { break };
                 self.handle(msg);
             }
         }

@@ -2,7 +2,6 @@
 --
 --   paw://parts             a part a line: name, volume, pan, flags, output, group, colour, devices
 --   paw://sends              a send a line: from, to, level, before or after the fader
---   paw://part/N/devices    the device chain of part N (or `master`): name, on, wet, preset
 --   paw://marks              a mark or region a line: where, name, letter, part, kind, hold, note, where it ends
 --
 -- Each kind reads the project into lines of fields two spaces apart, reads
@@ -203,12 +202,8 @@ tb.kind("parts", {
   end,
   parse = parse_part,
   open = function(_, line)
-    local index
-    for i, id in ipairs(api.part_list({ all = true })) do
-      if id == line.id then index = i end
-    end
-    if not index then return paw.notify("a new part has no devices yet: `:w` makes it first", "warn") end
-    tb.open("paw://part/" .. index .. "/devices", { here = true })
+    if not line.id then return paw.notify("a new part has no part graph yet: `:w` makes it first", "warn") end
+    tb.open(require("paw.graph_text").address(line.id), { here = true })
   end,
   plan = function(ch)
     local steps = {}
@@ -229,7 +224,7 @@ tb.kind("parts", {
       end
       if e.base and not tb.same(f.devices, e.base.devices) then
         error(
-          string.format("line %d: a part's devices are edited in paw://part/N/devices (Enter on its line)", e.row),
+          string.format("line %d: a part's devices are edited in paw://part/<name>/devices (Enter on its line)", e.row),
           0
         )
       end
@@ -571,194 +566,6 @@ tb.kind("sends", {
           api.part_set(id, "sends", list)
         end,
       }
-    end
-    return steps
-  end,
-})
-
--- paw://part/N/devices ------------------------------------------------------------------------
-
---- The part a devices buffer is of: N its place in the list, or `master`.
-local function chain_part(ctx)
-  local which = ctx.args[1]
-  if which == "master" then return paw.master.id end
-  local n = tonumber(which)
-  local id = n and api.part_list({ all = true })[n]
-  if not id then
-    error("no part " .. tostring(which) .. ": paw://part/N/devices takes the part's place in the list, or master", 0)
-  end
-  return id
-end
-
-local function parse_device(text)
-  local list = cells(text)
-  if #list == 0 then return nil, "an empty line" end
-  local f = { name = unquote(list[1].text), on = true }
-  for i = 2, #list do
-    local cell = list[i].text
-    local key, value = cell:match("^(%S+)%s+(.+)$")
-    if cell == "on" or cell == "off" or cell == "bypass" or cell == "bypassed" then
-      f.on = cell == "on"
-    elseif key == "wet" then
-      local v = tonumber((value:gsub("%s*%%$", "")))
-      if not v or v < 0 or v > 100 then return nil, "wet is a percentage from 0 to 100, like wet 50%" end
-      f.wet = v
-    elseif key == "preset" then
-      f.preset = unquote(value)
-    else
-      return nil,
-        "`" .. cell .. "` is not a field: the device first, then on or off, wet and a percentage, preset and a name"
-    end
-  end
-  return f
-end
-
-local function wet_text(v)
-  local text = string.format("%.1f", v):gsub("%.0$", "")
-  return text
-end
-
---- A preset of a device by name, the way `paw.fx.load` finds one; nil without.
-local function find_preset(device, name)
-  local list = paw.fx.presets(device)
-  for _, p in ipairs(list) do
-    if p.name == name then return p end
-  end
-  for _, p in ipairs(list) do
-    if p.name:lower():find(name:lower(), 1, true) then return p end
-  end
-end
-
-tb.kind("devices", {
-  pattern = "^paw://part/([%w]+)/devices$",
-  example = "paw://part/1/devices",
-  title = function(ctx)
-    local ok, id = pcall(chain_part, ctx)
-    return ok and "Devices of " .. (id == paw.master.id and "the master" or part_name(id)) or "Devices"
-  end,
-  keywords = { wet = true, preset = true },
-  hint = "edit the chain and `:w` · `o` and a device's name adds one, `dd` removes, `yyp` copies, `ddp` moves one down · `-` the parts",
-  style = function(cell, i)
-    if i == 1 then return "DeviceName" end
-    if cell == "off" or cell == "bypassed" then return "DeviceOff" end
-    if cell == "on" then return "Faint" end
-  end,
-  read = function(ctx)
-    local id = chain_part(ctx)
-    local out = {}
-    for i, d in ipairs(api.part_get(id).devices) do
-      out[i] = { id = d, device = api.device_get(d) }
-    end
-    return out
-  end,
-  format = function(item)
-    local d = item.device
-    local preset = type(d.meta) == "table" and d.meta.preset or nil
-    return {
-      quote(d.name),
-      d.bypass and "off" or "on",
-      d.params.fx_wet and "wet " .. wet_text(d.params.fx_wet) .. "%" or "",
-      preset and "preset " .. quote(preset) or "",
-    }
-  end,
-  parse = parse_device,
-  parent = function() return "paw://parts" end,
-  open = function(ctx, line)
-    if not line.id then return paw.notify("a new device opens once `:w` has made it", "warn") end
-    -- The device panel, on the device's own row.
-    local part = chain_part(ctx)
-    if part ~= paw.master.id then paw.cursor.set_part(part) end
-    paw.ui.show("devices")
-    paw.ui.views:get("inspector"):show(line.id)
-    paw.ui.focus("inspector")
-  end,
-  plan = function(ch, ctx)
-    local part = chain_part(ctx)
-    local steps = {}
-    local function step(text, run, quiet) steps[#steps + 1] = { text = text, run = run, quiet = quiet } end
-    local function id_of(e, st) return e.id or st.made[e.row] end
-    for _, e in ipairs(ch.lines) do
-      if e.base and not e.copy_of and e.fields.name ~= e.base.name then
-        error(
-          string.format(
-            "line %d: a device is called what it is: delete the line and add `%s` on one of its own",
-            e.row,
-            e.fields.name
-          ),
-          0
-        )
-      end
-      if not e.base and not device_kind(e.fields.name) then
-        error(string.format("line %d: no device `%s`: `:devices` lists them", e.row, e.fields.name), 0)
-      end
-      if e.fields.preset and e.base and not e.copy_of and e.fields.preset ~= e.base.preset then
-        if not find_preset(e.id, e.fields.preset) then
-          error(string.format("line %d: %s has no preset `%s`", e.row, e.fields.name, e.fields.preset), 0)
-        end
-      end
-    end
-    for _, d in ipairs(ch.deleted) do
-      step("remove " .. quote(d.base.name), function() api.device_remove(d.id) end)
-    end
-    --- The line's settings on the device, those that differ from `base`.
-    local function settle(e, base)
-      local f = e.fields
-      if f.on ~= (base and base.on) then
-        step(
-          string.format("%s: %s", quote(f.name), f.on and "on" or "off (bypassed)"),
-          function(st) api.device_set(id_of(e, st), "bypass", not f.on) end
-        )
-      end
-      if f.wet and f.wet ~= (base and base.wet) then
-        step(
-          string.format("%s: wet %s%%", quote(f.name), wet_text(f.wet)),
-          function(st) api.device_set_param(id_of(e, st), "fx_wet", f.wet) end
-        )
-      end
-      if f.preset ~= (base and base.preset) then
-        if f.preset then
-          step(
-            string.format("%s: preset %s", quote(f.name), quote(f.preset)),
-            function(st) paw.fx.load(id_of(e, st), f.preset) end
-          )
-        else
-          step(string.format("%s: forget the preset's name", quote(f.name)), function(st)
-            local id = id_of(e, st)
-            local meta = api.device_get(id).meta or {}
-            meta.preset = nil
-            api.device_set(id, "meta", meta)
-          end)
-        end
-      end
-    end
-    for _, e in ipairs(ch.changed) do
-      settle(e, e.base)
-    end
-    for _, e in ipairs(ch.lines) do
-      if e.copy_of then
-        step(
-          "copy " .. quote(e.base.name),
-          function(st) st.made[e.row] = paw.restore_device(paw.device(e.copy_of):snapshot(), part).id end
-        )
-        settle(e, e.base)
-      elseif not e.id then
-        local kind = device_kind(e.fields.name)
-        step("add " .. kind, function(st) st.made[e.row] = paw.part(part):add_device(kind).id end)
-        settle(e, { on = true, wet = 100 })
-      end
-    end
-    if ch.moved or #ch.copied > 0 or #ch.added > 0 then
-      if ch.moved then step("put the chain in the order of the lines", nil) end
-      step("order the devices", function(st)
-        local i = 0
-        for _, e in ipairs(ch.lines) do
-          local id = id_of(e, st)
-          if id then
-            i = i + 1
-            api.device_move(id, part, i)
-          end
-        end
-      end, true)
     end
     return steps
   end,

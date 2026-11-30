@@ -187,9 +187,9 @@ paw.step.target(
 paw.on(
   paw.keymap.mode_changed,
   function(e: paw.keymap.ModeChanged)
-    if e.mode == "i" and e.old ~= "i" then
+    if e.insert == "begin" then
       began = api.undo_current()
-    elseif e.old == "i" and e.mode ~= "i" then
+    elseif e.insert == "end" then
       on, pending = false, nil
     end
     paw.step.refresh()

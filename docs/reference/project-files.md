@@ -129,7 +129,11 @@ song/
   (`@"Rhythm" -> #11.gain`). `@"Name"` names the head of the part with
   that name. When two parts have one name, the name has the id after it,
   as in `@"Kick#3"`. A part with no wire into another part plays into
-  its group, or into the master.
+  its group, or into the master. The
+  [chain language](chain-language.md#how-paw-reads-a-path) gives each
+  kind of path. The model keeps the parts by their ids, so when you
+  rename a part, the next save writes the new name in each file that
+  names it.
 - A device line keeps the fields of the device: `bypass=on`,
   `offline=on`, the part of its side-chain as `key=@"Kit"` and
   `key_pre=on`, a node of its own chain as `key=@7`, a further output
@@ -145,9 +149,12 @@ song/
   paw plays the devices of a chain one after the other, in the order of
   the chain.
 - paw refuses to open a project whose `devices.chain` has an error, and
-  the message gives the file and the line. A wire or a field that paw
-  does not know, and a name of a part that is not in the project, are
-  left out with a message.
+  the message gives the file and the line. A field that paw does not
+  know is left out with a message. A wire whose path names no part of
+  the project, for example after a rename outside paw, stays in the
+  file and plays nothing. paw says so when it opens the project, and
+  `:checkhealth parts` names each such wire until you fix or delete its
+  line.
 - A project that paw saved before `devices.chain` existed keeps its
   mix in `part.json` and `devices.json`. paw opens it as it was, and the
   next save writes `devices.chain` and moves `devices.json` to

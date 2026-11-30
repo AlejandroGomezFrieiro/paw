@@ -347,6 +347,19 @@ local function touching(part: integer, region: Region): {types.Clip}
   return out
 end
 
+--- The clips that a region covers, part by part: those that reach into its
+--- stretch of time, all of them for whole parts, or the clips chosen one
+--- by one.
+function A.clips(region: Region): {types.Clip}
+  local out: {types.Clip} = {}
+  for _, id in ipairs(A.parts(region)) do
+    for _, c in ipairs(touching(id, region)) do
+      out[#out + 1] = c
+    end
+  end
+  return out
+end
+
 --- A region as a value for a register: whole parts, or a stretch of time
 --- with what each part holds in it.
 function A.yank(region: Region): Yanked

@@ -116,6 +116,7 @@ groups below link the main ones.
 - [How to check a mix before delivery](../extensions/mixdiag/README.md#how-to-check-a-mix-before-delivery): loudness, true peak, phase and the problems in the mix
 - [How to freeze a heavy part](how-to/freeze-a-heavy-part.md)
 - [How to duck a part under the kick](how-to/duck-a-part-under-the-kick.md)
+- [How to route a part by its text](how-to/route-a-part-by-its-text.md): its output, sends and VCA as a text of the chain language
 - [How to write automation with the faders](how-to/write-automation-with-the-faders.md)
 
 ### Render and share

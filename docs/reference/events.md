@@ -111,7 +111,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `lsp.analysis` | `{ clip, client }` | the analysis of a clip arrived from a language server | `paw.lsp.analysed` |
 | `lsp.status` | `{ client, status, document }` | a language server started, failed or stopped | `paw.lsp.status_changed` |
 | `luadev.checked` | `{ added, changed, errors }` | paw checked the devices in Lua again | `paw.luadev.checked` |
-| `mode.changed` | `{ mode, old }` | the mode of the keymap changed | `paw.keymap.mode_changed` |
+| `mode.changed` | `{ mode, old, insert }` | the mode of the keymap changed. `insert` is `begin` or `end` when an insert starts or stops, and `hold` or `resume` when a prompt opens from insert mode and closes back into it | `paw.keymap.mode_changed` |
 | `nest.changed` | `{ nest, state }` | an edit changed the parts, clips, devices or lanes of a subproject. It comes once for each undo step | `paw.nest.changed` |
 | `nest.enter` | `{ nest, win, clip }` | a window went inside a subproject | `paw.nest.entered` |
 | `nest.leave` | `{ nest, win, clip }` | a window came out of a subproject | `paw.nest.left` |
@@ -125,6 +125,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `snippet.expanded` | `{ name, clip }` | a snippet went into a clip | `paw.snippet.expanded` |
 | `snippet.finished` | `{ name }` | a snippet stopped, and the notes that it wrote stay | `paw.snippet.finished` |
 | `startup` | `{}` | the runtime, the extensions and the configuration loaded | `paw.events.startup` |
+| `textbuf.changed` | `{ tick }` | the lines of a text buffer changed, by an edit, an undo or a read | `paw.textbuf.changed` |
 | `ui.focus` | `{ focused }` | the terminal (mode 1004) or the window got the focus of the desktop, or lost it | `paw.ui.desktop_focus` |
 
 <!-- The end of the rows from tools/apidoc.lua. -->

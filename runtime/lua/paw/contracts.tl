@@ -1148,6 +1148,11 @@ local record contracts
     gutter: boolean
     static: boolean
     hint: string
+    --- `:w` applies the plan at once, with no float to confirm it, and
+    --- gives the text of each step that is not quiet: for a kind whose
+    --- lines are one text that the kernel checks as a whole. A plan with
+    --- no step gives its second value as the message.
+    direct: boolean
   end
 
   record TextKind<I is TextItem, F> is Powers, TextKindInfo

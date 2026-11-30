@@ -204,6 +204,30 @@ fn the_context_of_the_part_gives_the_lanes_and_a_new_context_checks_the_open_tex
 }
 
 #[test]
+fn a_context_for_one_text_takes_the_place_of_the_context_of_each_text_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("schema.json");
+    std::fs::write(&path, SCHEMA).unwrap();
+    let options = Options {
+        schema: Some(SchemaSource::File(path)),
+    };
+    let mut client = Client::start(options, Value::Null);
+    let published = client.open("chain 2\nstrip #1\n\"Notes\" -> #1\n");
+    assert_eq!(
+        summary(&published),
+        ["2:0 W302 no context of the host: the type of the lane \"Notes\" is not checked"],
+        "no context yet"
+    );
+    let own = json!({ "chain_context": 2, "lanes": [{ "name": "Notes", "stream": "midi" }] });
+    client.notify("chain/context", json!({ "uri": URI, "context": own }));
+    let published = client.next("textDocument/publishDiagnostics");
+    assert_eq!(summary(&published), Vec::<String>::new(), "the context of the text names its lane");
+    client.notify("chain/context", json!({ "uri": URI, "context": null }));
+    let published = client.next("textDocument/publishDiagnostics");
+    assert_eq!(summary(&published).len(), 1, "without its own context, the text has none again");
+}
+
+#[test]
 fn a_lint_with_a_fix_is_a_quick_fix_that_edits_the_text() {
     let dir = tempfile::tempdir().unwrap();
     let mut client = Client::with_schema_file(dir.path());

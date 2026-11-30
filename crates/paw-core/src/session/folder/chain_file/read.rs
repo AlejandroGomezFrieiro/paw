@@ -6,13 +6,16 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use chain_syntax::{Body, Branch as TextBranch, Content, Document, End as TextEnd, GraphNode, Mods, Node as TextNode, Reference, Role, Value};
+use chain_syntax::{
+    Body, Branch as TextBranch, Content, Document, End as TextEnd, GraphNode, Item, Mods, Node as TextNode, Reference, Role, Value,
+    Wire as TextWire,
+};
 use serde_json::{Map, Value as Json, json};
 
 use super::write::{DEVICE_FIELDS, FILE_FIELD, NO_BRANCHES, OUT_FIELD, PARAM};
-use super::{JSON, Paths, field_json, local_word, Local};
+use super::{JSON, field_json};
 use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Macro, Modulator, Node as ChainNode, Split, Tap, Zone};
-use crate::model::graph::{Made, default_feed, made_of, owner_of};
+use crate::model::graph::{Local, Made, PartPaths, default_feed, local_word, made_of, owner_of};
 use crate::model::ids::{DeviceId, NodeId, ParamKey};
 use crate::model::serde_util::Factor;
 use crate::model::Id;
@@ -33,13 +36,15 @@ pub(crate) struct Read {
 pub(crate) struct Links {
     /// The send nodes of the part: the index of each, its level and `pre`.
     sends: Vec<(usize, f64, bool)>,
-    /// The nodes that feed the head: heads of other parts and their sends.
-    feeds: Vec<String>,
+    /// The nodes that feed the head: heads of other parts and their sends,
+    /// with the line of each wire.
+    feeds: Vec<(String, String)>,
     /// The parts from outside that the head (`None`) or a send (its
-    /// index) of this part feeds.
-    outgoing: Vec<(Option<usize>, String)>,
-    /// The VCAs that control the gain of the head.
-    controls: Vec<String>,
+    /// index) of this part feeds, with the line of each wire.
+    outgoing: Vec<(Option<usize>, String, String)>,
+    /// The VCAs that control the gain of the head, with the line of each
+    /// wire.
+    controls: Vec<(String, String)>,
     /// The part of the side-chain of a device, by the place of the device.
     keys: Vec<(usize, String)>,
     /// The part of a further output pair of a device: the place of the
@@ -111,7 +116,7 @@ impl Reader<'_> {
             }
         }
         for wire in document.wires() {
-            self.wire(&wire.from, &wire.to, wire.trivia.span.line);
+            self.wire(wire, wire.trivia.span.line);
         }
     }
 
@@ -188,16 +193,19 @@ impl Reader<'_> {
         self.extra.insert("midi_output".into(), Json::Object(out));
     }
 
-    fn wire(&mut self, from: &TextEnd, to: &TextEnd, line: u32) {
+    fn wire(&mut self, wire: &TextWire, line: u32) {
         let head = self.head.clone().unwrap_or_default();
-        match (from, to) {
-            (TextEnd::Outside(path), TextEnd::Node { id, port: None }) if *id == head => self.links.feeds.push(path.clone()),
+        let text = || wire_line(wire);
+        match (&wire.from, &wire.to) {
+            (TextEnd::Outside(path), TextEnd::Node { id, port: None }) if *id == head => self.links.feeds.push((path.clone(), text())),
             (TextEnd::Outside(path), TextEnd::Node { id, port: Some(port) }) if *id == head && port == "gain" => {
-                self.links.controls.push(path.clone());
+                self.links.controls.push((path.clone(), text()));
             }
-            (TextEnd::Node { id, port: None }, TextEnd::Outside(path)) if *id == head => self.links.outgoing.push((None, path.clone())),
+            (TextEnd::Node { id, port: None }, TextEnd::Outside(path)) if *id == head => {
+                self.links.outgoing.push((None, path.clone(), text()));
+            }
             (TextEnd::Node { id, port: None }, TextEnd::Outside(path)) if send_index(id).is_some() => {
-                self.links.outgoing.push((send_index(id), path.clone()));
+                self.links.outgoing.push((send_index(id), path.clone(), text()));
             }
             (TextEnd::Node { id, port: None }, TextEnd::Node { id: send, port: None })
                 if *id == head && matches!(local_word(send), Some(Local::Made(Made::Send(_)))) => {}
@@ -454,6 +462,12 @@ impl Root {
     }
 }
 
+/// The line of the text that gives `wire`.
+pub(crate) fn wire_line(wire: &TextWire) -> String {
+    let document = Document { graph: vec![Item::Wire(TextWire { trivia: Default::default(), ..wire.clone() })], ..Document::default() };
+    chain_syntax::print(&document).lines().rfind(|line| !line.is_empty()).unwrap_or_default().to_owned()
+}
+
 /// The value of a field that holds an id or a count: `None` for a number
 /// that is not a whole number from 0, which the reader leaves out.
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a whole number from 0, under 2^53")]
@@ -491,12 +505,16 @@ fn zone_of(text: &str) -> Option<Zone> {
 /// name: the outputs and sends of the parts that feed each head, the VCAs
 /// of each head, and the side-chains and further outputs of the devices.
 /// `links` gives the links of each record that was read from a
-/// `devices.chain`, by the place of the record. A path that names no part
+/// `devices.chain`, by the place of the record. A wire whose path names no
+/// part gives a line in `problems`, plays nothing, and stays in the record
+/// as the line of the file (`unresolved`). Another path that names no part
 /// gives a line in `problems`, and its end is left out.
 pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, problems: &mut Vec<String>) {
     let ids: Vec<Option<Id>> = records.iter().map(|r| r.get("id").and_then(Json::as_u64)).collect();
     let name_of = |at: usize, records: &[&mut Json]| records[at].get("name").and_then(Json::as_str).unwrap_or_default().to_owned();
-    let paths = Paths::from_names(records.iter().zip(&ids).filter_map(|(r, id)| Some(((*id)?, r.get("name")?.as_str()?.to_owned()))));
+    let paths = PartPaths::from_parts(records.iter().zip(&ids).filter_map(|(r, id)| {
+        Some(((*id)?, r.get("name")?.as_str()?.to_owned(), r.get("parent").and_then(Json::as_u64)))
+    }));
     let place: HashMap<Id, usize> = ids.iter().enumerate().filter_map(|(at, id)| Some(((*id)?, at))).collect();
     let mut outputs: HashMap<Id, Id> = HashMap::new();
     let mut sends: HashMap<(Id, usize), Id> = HashMap::new();
@@ -504,10 +522,14 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
     for (at, links) in &links {
         let Some(target) = ids[*at] else { continue };
         let name = name_of(*at, records);
-        let mut lost = |path: &str, what: &str| problems.push(format!("{name}: {what} @\"{path}\" names no part of the project: it is left out"));
-        for path in &links.feeds {
-            let Some((node, None)) = paths.node(path) else {
-                lost(path, "a wire from");
+        let mut unresolved = Vec::new();
+        let mut kept = |path: &str, what: &str, line: &str| {
+            problems.push(format!("{name}: {what} @\"{path}\" names no part of the project: it stays in the file and plays nothing"));
+            unresolved.push(Json::String(line.to_owned()));
+        };
+        for (path, line) in &links.feeds {
+            let Ok((node, None)) = paths.node(path) else {
+                kept(path, "a wire from", line);
                 continue;
             };
             let owner = owner_of(node);
@@ -518,31 +540,33 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
                 None if node.get() == owner && place.contains_key(&owner) => {
                     outputs.insert(owner, target);
                 }
-                _ => lost(path, "a wire from"),
+                _ => kept(path, "a wire from", line),
             }
         }
-        for (send, path) in &links.outgoing {
+        for (send, path, line) in &links.outgoing {
             match (paths.node(path), send) {
-                (Some((node, None)), Some(index)) if place.contains_key(&node.get()) => {
+                (Ok((node, None)), Some(index)) if place.contains_key(&node.get()) => {
                     sends.insert((target, *index), node.get());
                 }
-                (Some((node, None)), None) if place.contains_key(&node.get()) => {
+                (Ok((node, None)), None) if place.contains_key(&node.get()) => {
                     outputs.insert(target, node.get());
                 }
-                (Some((node, Some(port))), None) if port == "gain" && place.contains_key(&node.get()) => {
+                (Ok((node, Some(port))), None) if port == "gain" && place.contains_key(&node.get()) => {
                     controlled.push((node.get(), target));
                 }
-                _ => lost(path, "a wire to"),
+                _ => kept(path, "a wire to", line),
             }
         }
         let mut vcas = Vec::new();
-        for path in &links.controls {
+        for (path, line) in &links.controls {
             match paths.node(path) {
-                Some((node, None)) if place.contains_key(&node.get()) => vcas.push(node.get()),
-                _ => lost(path, "a VCA from"),
+                Ok((node, None)) if place.contains_key(&node.get()) => vcas.push(node.get()),
+                _ => kept(path, "a VCA from", line),
             }
         }
-        let part_of = |path: &str| paths.node(path).map(|(node, _)| owner_of(node)).filter(|id| place.contains_key(id));
+        records[*at]["unresolved"] = Json::Array(unresolved);
+        let mut lost = |path: &str, what: &str| problems.push(format!("{name}: {what} @\"{path}\" names no part of the project: it is left out"));
+        let part_of = |path: &str| paths.node(path).ok().map(|(node, _)| owner_of(node)).filter(|id| place.contains_key(id));
         let mut keys = Vec::new();
         for (device, path) in &links.keys {
             match part_of(path) {
@@ -564,9 +588,23 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
             put_links(records[*at], &[vca], &[], &[]);
         }
     }
-    for (at, links) in &links {
+    put_routes(records, &links, &Routed { ids: &ids, place: &place, outputs: &outputs, sends: &sends }, problems);
+}
+
+/// What [`settle`] found of the outputs and the sends of the parts.
+struct Routed<'a> {
+    ids: &'a [Option<Id>],
+    place: &'a HashMap<Id, usize>,
+    outputs: &'a HashMap<Id, Id>,
+    sends: &'a HashMap<(Id, usize), Id>,
+}
+
+/// Give each record read from a `devices.chain` its sends and its output.
+fn put_routes(records: &mut [&mut Json], links: &[(usize, Links)], routed: &Routed<'_>, problems: &mut Vec<String>) {
+    let Routed { ids, place, outputs, sends } = routed;
+    for (at, links) in links {
         let Some(id) = ids[*at] else { continue };
-        let name = name_of(*at, records);
+        let name = records[*at].get("name").and_then(Json::as_str).unwrap_or_default().to_owned();
         let mut own = links.sends.clone();
         own.sort_by_key(|(index, ..)| *index);
         let mut list = Vec::new();
@@ -582,7 +620,7 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
                 None => problems.push(format!("{name}: the send #s{} goes to no part: it is left out", index + 1)),
             }
         }
-        let output = outputs.get(&id).copied().or_else(|| default_output(records, &place, id));
+        let output = outputs.get(&id).copied().or_else(|| default_output(records, place, id));
         let record = &mut *records[*at];
         record["sends"] = Json::Array(list);
         record["output"] = output.map_or(Json::Null, |to| json!(to));

@@ -425,6 +425,12 @@ impl KindBook {
         Ok(out)
     }
 
+    /// The stream that the clips of the clip kind `kind` give to their
+    /// lane, if a kind of that name is defined.
+    pub(crate) fn gives(&self, kind: &KindId<ClipFamily>) -> Option<&str> {
+        self.clips.get(kind).map(|spec| spec.gives.as_str())
+    }
+
     /// Whether a producer of the kind `kind` is defined.
     pub(crate) fn has_producer(&self, kind: &KindId<ProducerFamily>) -> bool {
         self.producers.get(kind).is_some()

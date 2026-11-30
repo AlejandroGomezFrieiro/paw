@@ -1,6 +1,6 @@
 # chainlsp
 
-chainlsp adds chain-lsp, the language server of the [chain language](../../docs/reference/chain-language.md), as an entry of `paw.lsp`. The server is a program of its own that knows nothing of paw, and it works in other editors too ([How to check chain files in Neovim or another editor](../../docs/how-to/check-chain-files-in-another-editor.md)). The extension tells paw where the server is, starts it with paw's schema of the language, and shows it each chain file of the project. paw works the same without the extension.
+chainlsp adds chain-lsp, the language server of the [chain language](../../docs/reference/chain-language.md), as an entry of `paw.lsp`. The server is a program of its own that knows nothing of paw, and it works in other editors too ([How to check chain files in Neovim or another editor](../../docs/how-to/check-chain-files-in-another-editor.md)). The extension tells paw where the server is, starts it with paw's schema of the language, and shows it each chain file of the project and each part graph that you edit. paw works the same without the extension.
 
 ```lua
 paw.ext.load("/path/to/paw/extensions/chainlsp")
@@ -35,9 +35,10 @@ paw.ext.load("/path/to/paw/extensions/chainlsp")
 
 - The chain files are the files that end in `.chain` in the folder of the project and in its folders, three levels deep. paw leaves out the folders whose names start with a dot, and the `devices.chain` of each part folder.
 - paw gives the server its schema of the language when the server starts, with the plugins and the Lua devices that it has then. `paw chain schema` prints the same schema.
+- The server also checks each part graph that is open in a buffer (`:e paw://part/Bass/devices`, see [How to route a part by its text](../../docs/how-to/route-a-part-by-its-text.md)), with the text as you type it. paw gives the server the lanes of the part and the paths of the other parts as the context of that text, so a path to a part of the project gives no `W302`.
 - `:diagnostics` lists the diagnostics of the chain files with those of the other servers, and each one starts with its line and column in the file. [Language servers and diagnostics](../../docs/reference/language-servers.md) describes the list.
 
 ## What it does not do yet
 
 - paw has no buffer for a chain file, so you edit the files in another editor, and paw shows no completion or hover for them.
-- paw saves the devices and the routing of each part in the `devices.chain` of its part folder, but the server does not check those files. paw writes them with the numbers that the devices keep and with fields that only paw knows, and the schema of the language gives units and ranges. A later version of paw gives the devices of a part a buffer, and then the server checks them too.
+- The server does not check the `devices.chain` files of the part folders on the disk. It checks the part graph of a part when you open it in a buffer.

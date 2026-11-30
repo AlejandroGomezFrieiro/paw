@@ -25,6 +25,8 @@ paw.command(
   }
 )
 
+paw.on(paw.textbuf.changed, function() paw.lsp.schedule() end)
+
 if autostart:get() then
   chainlsp.start(false)
 end

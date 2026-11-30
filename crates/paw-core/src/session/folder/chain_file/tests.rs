@@ -174,7 +174,7 @@ fn a_devices_chain_with_an_error_is_refused_with_its_line() {
 }
 
 #[test]
-fn a_path_that_names_no_part_or_two_is_left_out_and_said() {
+fn a_wire_whose_path_names_no_part_or_two_stays_in_the_file_plays_nothing_and_is_said() {
     let dir = Path::new("/song");
     let mut files = saved(&song(), dir);
     let text = "chain 2 \"Hall\"\nbus #4\n@\"Nobody\" -> #4\n@\"Kick\" -> #4\nsend #s1 level=-3dB\n";
@@ -183,14 +183,24 @@ fn a_path_that_names_no_part_or_two_is_left_out_and_said() {
     assert_eq!(
         read.problems,
         [
-            "Hall: a wire from @\"Nobody\" names no part of the project: it is left out",
-            "Hall: a wire from @\"Kick\" names no part of the project: it is left out",
+            "Hall: a wire from @\"Nobody\" names no part of the project: it stays in the file and plays nothing",
+            "Hall: a wire from @\"Kick\" names no part of the project: it stays in the file and plays nothing",
             "Lead: the send #s2 goes to no part: it is left out",
             "Hall: the send #s1 goes to no part: it is left out",
         ]
     );
     let lead = read.project.part(2).expect("Lead");
     assert_eq!(read.project.routes_of_parts()[&lead.id()].1.len(), 1, "the send of Lead into Kick stays");
+    let again = saved(&read.project, dir);
+    let hall = String::from_utf8_lossy(&again[Path::new("parts/Hall/devices.chain")]).into_owned();
+    assert!(hall.ends_with("@\"Nobody\" -> #4\n@\"Kick\" -> #4\n"), "the next save keeps the wires:\n{hall}");
+    let part_json = String::from_utf8_lossy(&again[Path::new("parts/Hall/part.json")]).into_owned();
+    assert!(!part_json.contains("Nobody"), "part.json does not keep the lines:\n{part_json}");
+    let mut fixed = again;
+    fixed.insert(PathBuf::from("parts/Hall/devices.chain"), Arc::from(hall.replace("@\"Nobody\" -> #4\n@\"Kick\" -> #4\n", "").as_bytes()));
+    let read = read_from(&MemoryFiles::new(dir, fixed), &Home::default(), dir).expect("the song reads");
+    let hall = read.project.all_parts().find(|part| part.name == "Hall").expect("Hall");
+    assert_eq!(hall.graph.unresolved, Vec::<String>::new(), "the lines deleted from devices.chain are gone");
 }
 
 #[test]
@@ -244,5 +254,23 @@ fn a_vca_over_a_part_from_outside_is_kept_by_the_file_of_the_vca() {
     let mut problems = Vec::new();
     super::settle(&mut [&mut rhythm, &mut t2], vec![(0, read.links)], &mut problems);
     assert_eq!(t2["meta"]["vcas"], json!([5]), "T2 is under the VCA");
-    assert_eq!(problems, ["Rhythm: a wire to @\"Nobody#9.gain\" names no part of the project: it is left out"]);
+    assert_eq!(problems, ["Rhythm: a wire to @\"Nobody#9.gain\" names no part of the project: it stays in the file and plays nothing"]);
+    assert_eq!(rhythm["unresolved"], json!(["#5 -> @\"Nobody#9.gain\""]), "the record keeps the line");
+}
+
+#[test]
+fn a_rename_writes_the_new_path_in_the_files_that_name_the_part_at_the_next_save() {
+    let dir = Path::new("/song");
+    let mut project = Project::default();
+    project.parts.push(Arc::new(part(2, "Bass")));
+    project.parts.push(Arc::new(part(3, "Reverb")));
+    project.set_sends(2, &[Send { target: 3, level: -9.0, pre: false }]);
+    let mut cache = crate::session::folder::PartCache::default();
+    let reverb = |project: &Project, cache: &mut crate::session::folder::PartCache| {
+        let layout = crate::session::folder::layout_cached(project, &json!({}), None, dir, &Home::default(), cache).expect("a layout");
+        String::from_utf8_lossy(&layout.files[Path::new("parts/Reverb/devices.chain")]).into_owned()
+    };
+    assert!(reverb(&project, &mut cache).contains("@\"Bass#s1\" -> #3\n"), "the path before the rename");
+    Arc::make_mut(&mut project.parts[0]).name = "Low".into();
+    assert!(reverb(&project, &mut cache).contains("@\"Low#s1\" -> #3\n"), "the path after the rename");
 }

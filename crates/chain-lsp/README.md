@@ -39,6 +39,8 @@ paw prints its schema with `paw chain schema`, so `chain-lsp --schema-command pa
 
 A host can also give the context of the part, as `chainContext` in the `initializationOptions` or with the notification `chain/context`. The context names the lanes of the part and the lanes and nodes of other parts, as the [schema page](https://github.com/AlejandroGomezFrieiro/custom_daw/blob/main/docs/reference/chain-schema.md#the-context) says. With a context, the server checks the streams of the lanes and offers them in completion. Without one, a lane gives the warning `W302`. A new context checks each open text again.
 
+The params `{ "uri": ..., "context": ... }` give the context of one text only, and that context takes the place of the context of the other texts for it. A `context` of `null` removes it.
+
 ## Use it
 
 - [How to check chain files in Neovim or another editor](https://github.com/AlejandroGomezFrieiro/custom_daw/blob/main/docs/how-to/check-chain-files-in-another-editor.md)

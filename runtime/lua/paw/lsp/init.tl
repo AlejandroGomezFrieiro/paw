@@ -683,13 +683,15 @@ function M.sync()
   end
 end
 
--- What changed is sent once the edits have paused for `debounce_ms`.
-local function schedule()
+--- Update each server once the edits have paused for `debounce_ms`: for
+--- a change that no address names, as the text of a buffer.
+function M.schedule()
   if M.timer or not next(clients) then
     return
   end
   M.timer = paw.defer(function() M.timer = nil; M.sync() end, M.debounce_ms)
 end
+local schedule = M.schedule
 
 --- Make a server keep a subject of an address open, when paw would send it
 --- and when it would not (`keep` false releases it). A clip id names its clip.

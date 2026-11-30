@@ -57,8 +57,10 @@ fn start_with(name: &str, state: Option<&std::path::Path>, more: &[&str]) -> Ins
     let state = state.unwrap_or(&dir).to_path_buf();
     let socket = dir.join("paw.sock");
     let token_file = state.join("token");
+    let audio: &[&str] = if more.contains(&"--audio") { &[] } else { &["--audio", "null"] };
     let mut child = sealed::seal(&mut Command::new(env!("CARGO_BIN_EXE_paw")), &dir)
-        .args(["--headless", "--clean", "--no-plugins", "--audio", "null"])
+        .args(["--headless", "--clean", "--no-plugins"])
+        .args(audio)
         .arg("--listen")
         .arg(&socket)
         .args(["--listen-tcp", "127.0.0.1:0", "--token-file"])
@@ -149,6 +151,7 @@ fn calls_and_subscribed_events_over_the_socket() {
     let mut c = Connection::unix(&instance.socket).unwrap();
     assert!(c.client > 0, "hello gave the connection a number");
     assert_eq!(c.call("eval", json!(["return 1 + 1"])).unwrap(), json!(2));
+    assert_eq!(c.call("eval", json!(["paw.api.wait(1) return 3"])).unwrap(), json!(3), "a call may let time pass");
     // Nothing is pushed that was not asked for.
     let (_, pushed) = pushed_by(&mut c, |c| {
         c.call("cmd", json!(["part.add"])).unwrap();
@@ -698,7 +701,11 @@ fn two_terminals_attached_have_a_seat_each_in_one_project() {
 
 #[test]
 fn while_the_song_plays_terminals_are_sent_only_what_moves() {
-    let instance = start("live");
+    /// The frames of 60 a second that take the song at 120 beats a minute
+    /// from its start into the first beat of bar 2. The clock moves only
+    /// when the test waits, so each step is one frame at any load.
+    const STEPS: u64 = 130;
+    let instance = start_with("live", None, &["--clock", "manual", "--audio", "step"]);
     let mut a = instance.tcp().unwrap();
     let mut b = Connection::unix(&instance.socket).unwrap();
     a.call("eval", json!(["local t = paw.add_part({ name = 'Lead' }) t:add_clip({ start = 0, length = 64 })"])).unwrap();
@@ -710,16 +717,17 @@ fn while_the_song_plays_terminals_are_sent_only_what_moves() {
     screen(&b, &mut gb, |t| t.contains("Lead") && t.contains("NORMAL"));
     let frames = |c: &mut Connection| c.call("eval", json!(["return paw.api.ui_frames()"])).unwrap();
     let count = |v: &Value, k: &str| v[k].as_u64().unwrap();
-    // The playhead and the position in the status line move on both.
     a.call("cmd", json!(["transport.play"])).unwrap();
+    a.call("eval", json!(["paw.api.wait(100)"])).unwrap();
     let before = frames(&mut a);
-    screen(&a, &mut ga, |t| t.contains(" 1.3."));
-    screen(&b, &mut gb, |t| t.contains(" 1.3."));
+    for _ in 0..STEPS {
+        a.call("eval", json!(["paw.api.wait(1000 / paw.opt.fps)"])).unwrap();
+    }
     screen(&a, &mut ga, |t| t.contains(" 2.1."));
     screen(&b, &mut gb, |t| t.contains(" 2.1."));
     let after = frames(&mut a);
-    assert!(count(&after, "live") >= count(&before, "live") + 10, "frames of the live parts: {before} {after}");
-    assert!(count(&after, "full") <= count(&before, "full") + 4, "few whole frames: {before} {after}");
+    assert!(count(&after, "live") >= count(&before, "live") + STEPS, "frames of the live parts: {before} {after}");
+    assert_eq!(count(&after, "full"), count(&before, "full"), "no whole frame: {before} {after}");
     // A key still draws the whole screen at once.
     type_keys(&mut a, &[":", "p", "a", "r", "t", ".", "a", "d", "d", "<CR>"]);
     screen(&a, &mut ga, |t| t.contains("Part 2"));

@@ -3,10 +3,10 @@ id: TASK-417
 title: >-
   Keymap: a prompt opened from insert mode keeps the insert (one undo step, no
   insert-end)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T09:03:00Z'
-updated_date: '2026-11-30T14:03:00Z'
+updated_date: '2026-11-30T14:38:00Z'
 labels:
   - agent:builder
   - ux
@@ -50,4 +50,8 @@ Found by TASK-283: opening the command line from insert mode changes the mode to
 2026-11-30 report: mode.changed has an insert field (begin, end, hold, resume); nine handlers moved to it; the rack prompt uses the line editor; Esc in the prompt cancels only the prompt. Full suite 200. ADR 0088 proposed. Orchestrator decision: a prompt with no mode option also returns to insert. Opus review runs.
 
 2026-11-30 review: send back. The insert-held flag is global, not per seat: with two seats, one seat's keys join or end the other's insert and break its one undo step. Soft: a prompt from a prompt ends the insert; a double message of the rack insert; a roll prompt test. The builder fixes it.
+
+2026-11-30 fix report: insert state per seat (two-seat test fails on the old code); a prompt over a prompt keeps the insert; the rack message once; full suite 201/201. Merge checks run.
+
+On main in merge f163c8d9e808 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

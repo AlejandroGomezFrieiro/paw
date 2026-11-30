@@ -888,7 +888,7 @@ function M.insert_finish()
 end
 
 paw.on("mode.changed", function(e)
-  if e.old == "i" and insert then M.insert_finish() end
+  if e.insert == "end" and insert then M.insert_finish() end
 end)
 
 -- Waves --------------------------------------------------------------------------------

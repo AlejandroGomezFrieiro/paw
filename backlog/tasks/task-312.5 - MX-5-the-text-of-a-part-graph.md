@@ -1,10 +1,10 @@
 ---
 id: TASK-312.5
 title: 'MX-5: the text of a part graph'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T14:08:00Z'
-updated_date: '2026-11-30T13:33:00Z'
+updated_date: '2026-11-30T15:20:00Z'
 labels:
   - agent:builder
   - mix
@@ -53,4 +53,8 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30 report: :e paw://part/<name>/devices shows the part graph text; :w applies it as one undo step with a message; an error changes nothing (quickfix); unresolved wires stay and :checkhealth names them; chain-lsp gets the context per text. ADR 0084 proposed. Risk named: a send's mute lost on a rewrite of the sends. Opus review runs.
 
 2026-11-30 review: send back. A hand fix of an unresolved line in devices.chain is undone by part.json at the next open; two parts of one name open the first one's text. Soft: a deleted lane line is ignored (now refused with a message, orchestrator decision), undo tests with u, a VCA of a VCA, apply on failure, the loop message. The send mute is not reachable (same on main). The builder fixes it.
+
+2026-11-30 fix report: devices.chain is the only file of unresolved lines; the address takes Name#id; a text without a lane or send wire is refused with how to mute or move; u tests; a VCA over a VCA refused; the project is put back if the apply fails. Full suite 202. Merges with TASK-481; ADR 0084 at the merge.
+
+On main in merge c26fee34ad98 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

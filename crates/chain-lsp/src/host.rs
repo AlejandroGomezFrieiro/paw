@@ -1,6 +1,7 @@
 //! What the server knows of the host: its schema, from a file, from a
 //! command or from the client, and an optional context.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -134,6 +135,34 @@ pub struct Host {
     /// `chain/context`. None by default: the check then gives W302 for
     /// each lane and outside end.
     pub context: Option<Context>,
+    /// The context of one text, by its URI, in place of [`Host::context`]:
+    /// the notification `chain/context` with `uri` and `context`.
+    pub contexts: HashMap<String, Context>,
+}
+
+impl Host {
+    /// The context of the text at `uri`: its own, else the context of
+    /// each text.
+    pub fn context_of(&self, uri: &str) -> Option<&Context> {
+        self.contexts.get(uri).or(self.context.as_ref())
+    }
+
+    /// Take the params of the notification `chain/context`: a context for
+    /// each text, or `{ "uri": ..., "context": ... }` for one text. A
+    /// context that does not read counts as none: its W302 warnings tell
+    /// the person.
+    pub fn take_context(&mut self, params: Value) {
+        match params {
+            Value::Object(mut map) if map.contains_key("uri") => {
+                let Some(Value::String(uri)) = map.remove("uri") else { return };
+                match read_context(map.remove("context").unwrap_or(Value::Null)).ok().flatten() {
+                    Some(context) => self.contexts.insert(uri, context),
+                    None => self.contexts.remove(&uri),
+                };
+            }
+            params => self.context = read_context(params).ok().flatten(),
+        }
+    }
 }
 
 /// The context in a JSON value. Null and an empty object are no context.

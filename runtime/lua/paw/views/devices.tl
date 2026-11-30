@@ -810,6 +810,25 @@ local cpu_of: {integer: integer} = {}
 --- The time of the devices of each part and the clock at the last measure.
 local cpu_from: {integer: {number}} = {}
 local cpu_timer: integer
+--- The CPU text that the header of each part showed when a window drew it
+--- last, "" for no figure. A part is in it only after a whole frame drew
+--- its header, so the timer asks for a frame only while a window shows a
+--- figure that moved.
+local cpu_drawn: {integer: string} = {}
+
+local function cpu_text(id: integer): string
+  local figure = cpu_of[id]
+  return figure and string.format("cpu %d %%", figure) or ""
+end
+
+local function shown_cpu_moved(): boolean
+  for id, drawn in pairs(cpu_drawn) do
+    if drawn ~= cpu_text(id) then
+      return true
+    end
+  end
+  return false
+end
 
 local function measure_cpu()
   local now = api.now()
@@ -828,7 +847,10 @@ local function measure_cpu()
       cpu_from[id] = {ns, now}
     end
   end
-  api.ui_redraw()
+  if shown_cpu_moved() then
+    cpu_drawn = {}
+    api.ui_redraw()
+  end
 end
 
 local kernel_events = require("paw.events.kernel")
@@ -854,8 +876,10 @@ local function header(part: types.Part, tree: Tree): string
   if ok then
     words[#words + 1] = string.format("%.1f ms", meters.latency)
   end
-  if cpu_of[part.id] then
-    words[#words + 1] = string.format("cpu %d %%", cpu_of[part.id])
+  local cpu = cpu_text(part.id)
+  cpu_drawn[part.id] = cpu
+  if cpu ~= "" then
+    words[#words + 1] = cpu
   end
   local keys: {string} = {}
   local routes = paw.routes as Routes
@@ -968,7 +992,7 @@ local function title(self: Devices, part: types.Part, tree: Tree, focused: boole
     return "Devices", context
   end
   local mode = paw.keymap.mode
-  if mode == "i" and self.wire_caret then
+  if paw.keymap.inserting() and self.wire_caret then
     return "INSERT", caret_words(self, tree) .. " · " .. part.name
   elseif mode == "x" then
     local reg = paw.keymap.selection()
@@ -1103,7 +1127,7 @@ function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
     self.scroll = row + 2 - area
   end
   self.scroll = math.tointeger(util.clamp(self.scroll, 0, math.max(0, laid.height - area)))
-  local inserting = ctx.focused and paw.keymap.mode == "i" and self.wire_caret
+  local inserting = ctx.focused and paw.keymap.inserting() and self.wire_caret
   local graph = inner:sub(0, 1, w, area)
   paint(graph, laid, self.scroll, (not inserting) and cursor or nil, chosen_ids(self, ctx.focused))
   if inserting then

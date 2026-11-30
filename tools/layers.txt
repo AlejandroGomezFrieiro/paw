@@ -206,6 +206,7 @@ paw.logfile
 paw.vzoom
 paw.roll_context
 paw.textbuf
+paw.graph_text
 paw.pick
 paw.pick.*
 paw.workspace
