@@ -10845,9 +10845,10 @@ function paw.ui.frame_ms() end
 function paw.ui.go(location) end
 
 --- Take every key and every pasted text until `release_keys`: `grabber(key,
---- pasted)` gets each one. The extension that calls owns the grabber, and
---- its unload gives the keys back. A grabber that another extension held
---- before comes back then. A second call by the same extension replaces its
+--- pasted)` gets each one. The extension that calls owns the grabber of the
+--- current seat, and its unload gives the keys back in each seat that it
+--- took them in. A grabber that another extension held before comes back
+--- then. A second call by the same extension in the same seat replaces its
 --- grabber.
 ---@param grabber any
 function paw.ui.grab_keys(grabber) end
@@ -11017,13 +11018,12 @@ function paw.ui.recolour() end
 
 paw.ui.redraw = paw.api.ui_redraw
 
---- Give the keys back that the calling extension took with `grab_keys`.
---- The grabber that it took over from comes back. When the extension took
---- the keys from a prompt, the prompt has them again if it is still open.
---- If another extension
---- took the keys after it, that extension keeps them, and the grabber of
---- the caller goes from under it. Does nothing when the calling extension
---- holds no grabber.
+--- Give the keys back that the calling extension took with `grab_keys` in
+--- the current seat. The grabber that it took over from comes back. When
+--- the extension took the keys from a prompt, the prompt has them again if
+--- it is still open. If another extension took the keys after it, that
+--- extension keeps them, and the grabber of the caller goes from under it.
+--- Does nothing when the calling extension holds no grabber in this seat.
 function paw.ui.release_keys() end
 
 --- Draw the whole screen. Called by the kernel.

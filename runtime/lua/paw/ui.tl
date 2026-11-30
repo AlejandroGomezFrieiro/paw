@@ -384,45 +384,70 @@ M.views = registry.new("views", "views", {
 
 local installing = false
 
-local displaced: function(key: string, pasted?: boolean)
+local type Grabber = function(key: string, pasted?: boolean)
 
-local grabbers: registry.Registry<function(key: string, pasted?: boolean)> = registry.new("key grabbers", "key grabbers", {
-  changed = function(_: string, grabber: function(key: string, pasted?: boolean), old: function(key: string, pasted?: boolean))
-    if installing then
-      M.grabber = grabber
-    elseif M.grabber == old then
-      local prompt_back = grabber == nil and displaced ~= nil and M.prompt() ~= nil
-      M.grabber = prompt_back and displaced or grabber
+local displaced: {integer: Grabber} = {}
+
+local function grabber_key(seat: integer): string
+  return "keys@" .. seat
+end
+
+local function seat_of(key: string): integer
+  return tonumber(key:match("@(%d+)$")) as integer
+end
+
+local grabbers: registry.Registry<Grabber> = registry.new("key grabbers", "key grabbers", {
+  changed = function(key: string, grabber: Grabber, old: Grabber)
+    local seat = seat_of(key)
+    if seat ~= 0 and not seats.has(seat) then
+      displaced[seat] = nil
+      return
     end
+    seats.within(seat, function()
+      if installing then
+        M.grabber = grabber
+      elseif M.grabber == old then
+        local prompt_back = grabber == nil and displaced[seat] ~= nil and M.prompt() ~= nil
+        M.grabber = prompt_back and displaced[seat] or grabber
+      end
+    end)
     if grabber == nil then
-      displaced = nil
+      displaced[seat] = nil
     end
   end,
 })
 
+events.on(events.event("seat.closing") as events.Event<events.Payload>, function()
+  local key = grabber_key(seats.current)
+  while grabbers:get(key) do
+    grabbers:remove(key)
+  end
+end)
+
 --- Take every key and every pasted text until `release_keys`: `grabber(key,
---- pasted)` gets each one. The extension that calls owns the grabber, and
---- its unload gives the keys back. A grabber that another extension held
---- before comes back then. A second call by the same extension replaces its
+--- pasted)` gets each one. The extension that calls owns the grabber of the
+--- current seat, and its unload gives the keys back in each seat that it
+--- took them in. A grabber that another extension held before comes back
+--- then. A second call by the same extension in the same seat replaces its
 --- grabber.
 function M.grab_keys(grabber: function(key: string, pasted?: boolean))
-  if grabbers:entries()["keys"] == nil then
-    displaced = M.grabber
+  local key = grabber_key(seats.current)
+  if grabbers:get(key) == nil then
+    displaced[seats.current] = M.grabber
   end
   installing = true
-  grabbers:put("keys", grabber)
+  grabbers:put(key, grabber)
   installing = false
 end
 
---- Give the keys back that the calling extension took with `grab_keys`.
---- The grabber that it took over from comes back. When the extension took
---- the keys from a prompt, the prompt has them again if it is still open.
---- If another extension
---- took the keys after it, that extension keeps them, and the grabber of
---- the caller goes from under it. Does nothing when the calling extension
---- holds no grabber.
+--- Give the keys back that the calling extension took with `grab_keys` in
+--- the current seat. The grabber that it took over from comes back. When
+--- the extension took the keys from a prompt, the prompt has them again if
+--- it is still open. If another extension took the keys after it, that
+--- extension keeps them, and the grabber of the caller goes from under it.
+--- Does nothing when the calling extension holds no grabber in this seat.
 function M.release_keys()
-  grabbers:unload(registry.owner())
+  grabbers:unload_at(grabber_key(seats.current), registry.owner())
 end
 
 M.stamp_misses = {}
