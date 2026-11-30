@@ -29,6 +29,7 @@ local devices = require("paw.views.devices")
 local layout = require("paw.views.devices_layout")
 local ab = require("paw.views.devices_ab")
 require("paw.views.devices_key_list")
+local racks = require("paw.views.devices_racks")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
@@ -1051,13 +1052,84 @@ end
 
 --- Open the device picker; the device chosen goes at `place`.
 --- The place goes when the picker closes with no choice, so that a later
---- add in another view does not go there.
+--- add in another view does not go there. Outside insert mode the picker
+--- lists the rack templates and the presets too (paw/views/devices_racks.tl).
 local function pick_at(place: types.ChainPlace, insert: boolean, kept?: Kept)
   adding = {part = view:part_id(), place = place, insert = insert, kept = kept}
   local source = paw.pick.sources:get("devices") as contracts.PickSource<contracts.PickInfo>
+  local function extra(item: contracts.PickInfo): racks.Extra
+    return item and racks.is_extra(item) and item as racks.Extra or nil
+  end
+  local function choose_extra(item: racks.Extra, linked: boolean)
+    if item.template then
+      adding = nil
+    end
+    racks.choose(item, place, linked)
+    adding = nil
+  end
+  local actions: {string: function(
+    item: contracts.PickInfo, query: string
+  ) | contracts.PickAction<contracts.PickInfo>} = {}
+  for key, action in pairs(source.actions or {}) do
+    local fn = action is contracts.PickAction<contracts.PickInfo> and action.fn
+      or action as function(item: contracts.PickInfo, query: string)
+    local wrapped = function(item: contracts.PickInfo, query: string) fn(not extra(item) and item or nil, query) end
+    if action is contracts.PickAction<contracts.PickInfo> then
+      actions[key] = {desc = action.desc, keep = action.keep, refresh = action.refresh, fn = wrapped}
+    else
+      actions[key] = wrapped
+    end
+  end
+  actions["<C-l>"] = {
+    desc = "linked",
+    fn = function(item: contracts.PickInfo)
+      local e = extra(item)
+      if e then
+        choose_extra(e, true)
+      else
+        paw.notify("only a rack template links: Enter adds the device", "warn")
+      end
+    end,
+  }
   local spec: contracts.PickSource<contracts.PickInfo> = setmetatable(
     {
+      width = not insert and 118 or nil,
+      items = function(): {contracts.PickInfo}
+        local list = source.items as function(): {contracts.PickInfo}
+        local out = list()
+        if not insert then
+          for _, item in ipairs(racks.extras()) do
+            out[#out + 1] = item
+          end
+        end
+        return out
+      end,
+      format = function(item: contracts.PickInfo): string
+        local e = extra(item)
+        return e and racks.format(e) or source.format(item)
+      end,
+      rank = function(item: contracts.PickInfo, query: string, line: string): number
+        if not extra(item) then
+          return source.rank(item, query, line)
+        end
+        return query:match("%S") and paw.pick.match(query, line, false) or 0
+      end,
+      preview = function(item: contracts.PickInfo, width: integer, height: integer): {string | contracts.PageLine}
+        local e = extra(item)
+        return e and racks.preview(e, width) or source.preview(item, width, height)
+      end,
+      audition = function(item: contracts.PickInfo): string | contracts.Hearing<contracts.PickInfo>
+        if extra(item) then
+          return "a rack or a preset is heard once it is added"
+        end
+        return source.audition(item)
+      end,
+      actions = actions,
       on_choose = function(item: contracts.PickInfo)
+        local e = extra(item)
+        if e then
+          return choose_extra(e, false)
+        end
         kept_words = nil
         source.on_choose(item)
         if kept_words then

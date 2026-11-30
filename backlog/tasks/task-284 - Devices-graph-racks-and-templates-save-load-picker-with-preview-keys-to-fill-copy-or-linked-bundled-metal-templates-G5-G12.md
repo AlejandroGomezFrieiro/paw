@@ -3,10 +3,10 @@ id: TASK-284
 title: >-
   Devices graph: racks and templates (save, load, picker with preview, keys to
   fill, copy or linked, bundled metal templates) (G5, G12)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-11-30T19:04:00Z'
+updated_date: '2026-11-30T19:48:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -66,4 +66,8 @@ PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): G5. A rack is a templ
 2026-11-30: builder started. Decided: the :rack.* commands of the devices view run through paw.templates (ADR 0092), no second path; :rack.update is the pull of the rack's template, :rack.reset clears the overrides of one instance.
 
 2026-11-30: reported; ADR 0094 proposed. Review: fix first. Decided: a rack template keeps its macros (targets mapped by device order and kind, an unmapped link is named in the message); one link path in paw.templates; a save test with a keyed device; the -- key Name convention in the chain language page. Sent back.
+
+2026-11-30: fixes reported (macros kept and mapped, one link path through paw.templates.share, key test, chain fmt test). Merging.
+
+On main in merge f6909cd1a52a (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

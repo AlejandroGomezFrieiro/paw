@@ -65,6 +65,9 @@ pub(crate) fn plan(document: &Document, inputs: &Inputs, new_id: &mut dyn FnMut(
         links,
         ..now.clone()
     };
+    if mods_differ(now, &root) {
+        planner.changes.push("changed the modulators of the chain".into());
+    }
     for device in inputs.devices.iter().filter(|device| !planner.devices.contains(&device.id)) {
         planner.changes.push(format!("removed {} #{}", device.kind, device.id));
     }
@@ -258,6 +261,7 @@ impl Planner<'_, '_> {
         match &old {
             None => self.changes.push(format!("added {} #{id}", node.kind)),
             Some(old) if own(old) != own(&split) => self.changes.push(format!("changed {} #{id}", node.kind)),
+            Some(old) if mods_differ(old, &split) => self.changes.push(format!("changed the modulators of {} #{id}", node.kind)),
             Some(_) => {}
         }
         Ok(split)
@@ -344,6 +348,12 @@ impl Planner<'_, '_> {
 
 /// The split without what it holds: a change of what is left is a change
 /// of the split itself.
+/// Whether the macros, the modulators or their links differ between `a`
+/// and `b`: a text that changes only them still changes the chain.
+fn mods_differ(a: &Split, b: &Split) -> bool {
+    a.macros != b.macros || a.modulators != b.modulators || a.links != b.links
+}
+
 fn own(split: &Split) -> Split {
     Split {
         branches: split.branches.iter().map(|branch| Branch { nodes: Vec::new(), ..branch.clone() }).collect(),

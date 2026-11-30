@@ -140,6 +140,34 @@ test("paw chain test passes the checks of each bundled chain template", function
   end
 end)
 
+test("paw chain fmt keeps the comment that names the key of a device in a rack template", function()
+  local cli = require("paw.chain_cli")
+  local text = 'chain 1 "Duck"\ncompressor   ratio=4 -- key Kick\ngain\n'
+  local out, code = cli.run(api.json_encode({ verb = "fmt", text = text, file = "Duck.chain" }))
+  eq(code, 0, "it formats")
+  eq(out, 'chain 1 "Duck"\ncompressor ratio=4 -- key Kick\ngain\n', "the comment stays at the end of the line")
+end)
+
+test("an apply that changes only the macros of a rack changes them, and one u takes it back", function()
+  T.fresh()
+  local t = paw.add_part({ name = "Amp" })
+  local sat = t:add_device("saturation").id
+  local h = { part = t.id }
+  local rack = paw.chain.wrap(paw.chain.of(h), { sat }, "chain").id
+  api.undo_checkpoint()
+  local text = paw.chain.text(h):gsub("\n$", "")
+  local with = text .. '\n  mods\n    macro "Drive" value=40% -> #' .. sat .. ".drive +6%\n"
+  local applied = paw.chain.apply(h, with, { force = true })
+  eq(applied.message, "applied: changed the modulators of rack #" .. rack, "the message")
+  eq(
+    paw.chain.text(h):find('macro #%d+ "Drive" value=40%% %-> #' .. sat .. "%.drive %+6%%") ~= nil,
+    true,
+    paw.chain.text(h)
+  )
+  T.keys("u")
+  eq(paw.chain.text(h):find("macro", 1, true), nil, "one u takes the macro back")
+end)
+
 test("paw chain test fails a chain with a device that paw silenced, with no checks", function()
   T.fresh()
   api.test_devices()
