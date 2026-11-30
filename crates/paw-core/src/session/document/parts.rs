@@ -774,6 +774,10 @@ fn checked_sends(p: &Project, id: Id, mut sends: Vec<Send>) -> Result<Vec<Send>>
     for send in &mut sends {
         send.level = send.level.clamp(-120.0, 24.0);
     }
+    if sends.len() > crate::model::graph::MAX_SENDS {
+        let name = p.part(id).map_or_else(|| format!("part {id}"), |t| t.name.clone());
+        bail!("{name} has {} sends, the most a part can have", crate::model::graph::MAX_SENDS);
+    }
     if !sends.is_empty() && p.part(id).and_then(|t| t.role()) == Some(crate::model::graph::Role::Vca) {
         bail!("part {id} is a VCA, and a VCA plays no sound: it has no sends");
     }

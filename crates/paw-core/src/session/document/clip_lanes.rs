@@ -9,7 +9,7 @@ use serde::Deserialize;
 use super::Document;
 use super::values::{Given, patch};
 use crate::model::arm::{Arm, LaneInput, Records};
-use crate::model::graph::{LaneStripRecord, Role};
+use crate::model::graph::{LaneStripRecord, MAX_LANE_STRIPS, Role};
 use crate::model::ids::NodeId;
 use crate::model::{ClipLane, Id, LaneId, MidiInput, Project};
 
@@ -103,6 +103,9 @@ impl Project {
             let role = t.head().map_or("folder", |node| node.body.role());
             bail!("{label} is a lane of a {role}: a lane strip plays into a strip or a bus");
         }
+        if t.lane_strips().count() >= MAX_LANE_STRIPS {
+            bail!("{} has {MAX_LANE_STRIPS} lane strips, the most a part can have", t.name);
+        }
         Ok(())
     }
 
@@ -155,7 +158,7 @@ impl Document {
             *slot = Arc::new(new);
             match strip {
                 Some(true) => {
-                    t.give_lane_strip(lane_id);
+                    t.give_lane_strip(lane_id).context("no free place for a lane strip")?;
                 }
                 Some(false) => {
                     if let Some(gone) = t.take_lane_strip(lane_id) {

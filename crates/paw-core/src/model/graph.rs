@@ -47,7 +47,7 @@ mod validate;
 pub(crate) use paths::{Local, PartPaths, local_word, made_word};
 pub(crate) use lane_strips::{LaneStripRecord, lane_strip_place};
 pub(crate) use producers::{LaneName, ProducerRecord, producer_place};
-pub(crate) use routes::{Made, Routes, lane_strip_id, made_of, midi_out_id, moved_node, owner_of, producer_id, send_id};
+pub(crate) use routes::{MAX_LANE_STRIPS, MAX_SENDS, Made, Routes, lane_strip_id, made_of, midi_out_id, moved_node, owner_of, producer_id, send_id};
 
 /// The nodes of the mix that one part owns, and the wires that end in it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -70,13 +70,17 @@ pub(crate) struct PartGraph {
     /// node of the project: they play nothing, and the file keeps them as
     /// it read them.
     pub unresolved: Vec<String>,
+    /// The names of the lanes that the file of the part gives a lane strip
+    /// and that are no audio lane of the part, until the read of the
+    /// project takes them as problems ([`Project::take_lost_lane_strips`]).
+    pub lost_lanes: Vec<String>,
 }
 
 impl PartGraph {
     /// A graph with one node, `head`, as its head.
     pub(crate) fn with_head(head: Node) -> Self {
         let id = head.id;
-        Self { head: Some(id), nodes: BTreeMap::from([(id, head)]), wires: Vec::new(), lane_wires: Vec::new(), lane_feeds: BTreeMap::new(), unresolved: Vec::new() }
+        Self { head: Some(id), nodes: BTreeMap::from([(id, head)]), wires: Vec::new(), lane_wires: Vec::new(), lane_feeds: BTreeMap::new(), unresolved: Vec::new(), lost_lanes: Vec::new() }
     }
 
     /// A graph with one strip at 0 dB, centered, as its head: the graph of

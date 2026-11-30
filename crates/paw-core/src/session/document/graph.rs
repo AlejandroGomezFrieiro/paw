@@ -738,6 +738,17 @@ mod tests {
     }
 
     #[test]
+    fn a_part_takes_no_more_sends_than_the_places_under_its_lane_strips() {
+        let (mut doc, ids) = doc_of(&[("Drums", None), ("Room", None)]);
+        let (drums, room) = (ids[0], ids[1]);
+        let send = Send { target: room, level: 0.0, pre: false };
+        doc.part_set(drums, PartChange::Sends(vec![send.clone(); crate::model::graph::MAX_SENDS])).unwrap();
+        let error = doc.part_set(drums, PartChange::Sends(vec![send; crate::model::graph::MAX_SENDS + 1])).unwrap_err();
+        assert_eq!(error.to_string(), "Drums has 1023 sends, the most a part can have");
+        assert_eq!(doc.project.sends(drums).len(), crate::model::graph::MAX_SENDS, "the sends stay");
+    }
+
+    #[test]
     fn a_send_node_refuses_the_fields_of_a_head_and_a_head_those_of_a_send_by_name() {
         let (mut doc, ids) = doc_of(&[("Bass", None), ("Room", None)]);
         let (bass, room) = (ids[0], ids[1]);

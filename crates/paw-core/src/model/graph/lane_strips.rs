@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Body, Made, Node, Strip, lane_strip_id, made_of};
+use super::{Body, MAX_LANE_STRIPS, Made, Node, Strip, lane_strip_id, made_of};
 use crate::model::arm::{Arm, Records};
 use crate::model::ids::NodeId;
 use crate::model::serde_util::is_default;
@@ -90,17 +90,18 @@ impl Part {
 
     /// Give clip lane `lane` a strip of its own, at the first free place:
     /// a strip at 0 dB, centered. The lane strip that the lane has stays.
-    pub(crate) fn give_lane_strip(&mut self, lane: LaneId) -> NodeId {
+    /// `None` when the part has [`MAX_LANE_STRIPS`] lane strips.
+    pub(crate) fn give_lane_strip(&mut self, lane: LaneId) -> Option<NodeId> {
         if let Some(strip) = self.lane_strip(lane) {
-            return strip;
+            return Some(strip);
         }
         let taken: Vec<usize> = self.lane_strips().filter_map(|node| lane_strip_place(node.id)).collect();
-        let place = (0..).find(|place| !taken.contains(place)).unwrap_or_default();
+        let place = (0..MAX_LANE_STRIPS).find(|place| !taken.contains(place))?;
         let id = lane_strip_id(self.id(), place);
         let graph = Arc::make_mut(&mut self.graph);
         graph.nodes.insert(id, Node { id, name: String::new(), mute: false, body: Body::Strip(Strip::default()) });
         graph.lane_feeds.insert(lane, id);
-        id
+        Some(id)
     }
 
     /// Take the strip of its own from clip lane `lane`: the lane feeds the
@@ -174,6 +175,10 @@ impl Part {
         graph.nodes.retain(|id, _| lane_strip_place(*id).is_none());
         graph.lane_feeds.clear();
         for record in records {
+            if record.place >= MAX_LANE_STRIPS {
+                missing.extend(record.lanes);
+                continue;
+            }
             let id = lane_strip_id(part, record.place);
             for name in record.lanes {
                 match audio.get(&name) {
@@ -197,6 +202,24 @@ impl Part {
     pub(crate) fn lane_strip_input(&self, strip: NodeId) -> Option<(InputChannels, &Arm)> {
         let with_input = || self.lanes_of_strip(strip).filter_map(|lane| lane.audio_input().map(|input| (input, &lane.arm)));
         with_input().find(|(_, arm)| arm.heard()).or_else(|| with_input().next())
+    }
+}
+
+impl crate::model::Project {
+    /// Take from each part the names of the lanes that its file gave a
+    /// lane strip and that it does not have: a sentence for each, for the
+    /// problems of a load.
+    pub(crate) fn take_lost_lane_strips(&mut self) -> Vec<String> {
+        let mut problems = Vec::new();
+        for part in self.parts.iter_mut().chain(std::iter::once(&mut self.master)) {
+            if part.graph.lost_lanes.is_empty() {
+                continue;
+            }
+            let part = Arc::make_mut(part);
+            let lost = std::mem::take(&mut Arc::make_mut(&mut part.graph).lost_lanes);
+            problems.extend(lost.into_iter().map(|lane| format!("{} has no audio lane \"{lane}\" to feed a lane strip: the name is left out", part.name)));
+        }
+        problems
     }
 }
 
@@ -233,9 +256,9 @@ mod tests {
     #[test]
     fn a_lane_with_a_strip_of_its_own_plays_there_and_back_in_the_head_when_it_gives_it_up() {
         let mut part = duo();
-        let strip = part.give_lane_strip(LaneId::new(20));
+        let strip = part.give_lane_strip(LaneId::new(20)).unwrap();
         assert_eq!(made_of(strip), Some(Made::LaneStrip(0)), "the first lane strip is at place 0");
-        assert_eq!(part.give_lane_strip(LaneId::new(20)), strip, "a lane keeps the strip that it has");
+        assert_eq!(part.give_lane_strip(LaneId::new(20)), Some(strip), "a lane keeps the strip that it has");
         assert_eq!((playing(&part, None), playing(&part, Some(strip))), (vec![5], vec![6]), "Room plays in its strip");
         assert_eq!(part.lane_strip_name(strip), "Room");
         assert_eq!(part.take_lane_strip(LaneId::new(20)), Some(strip));
@@ -245,10 +268,10 @@ mod tests {
     #[test]
     fn a_new_lane_strip_takes_the_first_free_place() {
         let mut part = duo();
-        let first = part.give_lane_strip(LaneId::new(10));
-        let second = part.give_lane_strip(LaneId::new(20));
+        let first = part.give_lane_strip(LaneId::new(10)).unwrap();
+        let second = part.give_lane_strip(LaneId::new(20)).unwrap();
         part.take_lane_strip(LaneId::new(10));
-        assert_eq!(part.give_lane_strip(LaneId::new(10)), first, "place 0 is free again");
+        assert_eq!(part.give_lane_strip(LaneId::new(10)), Some(first), "place 0 is free again");
         assert_eq!(made_of(second), Some(Made::LaneStrip(1)), "the other strip keeps its place");
     }
 
@@ -262,7 +285,7 @@ mod tests {
             lane.arm.armed = true;
         }
         assert_eq!(part.heard_audio().map(|(input, _)| input.to_string()), Some("1".into()), "the head hears Audio");
-        let strip = part.give_lane_strip(LaneId::new(10));
+        let strip = part.give_lane_strip(LaneId::new(10)).unwrap();
         assert_eq!(part.heard_audio().map(|(input, _)| input.to_string()), Some("2".into()), "the head hears Room");
         assert_eq!(part.lane_strip_input(strip).map(|(input, _)| input.to_string()), Some("1".into()), "the strip hears Audio");
     }
@@ -270,7 +293,7 @@ mod tests {
     #[test]
     fn a_part_record_keeps_its_lane_strips_by_the_names_of_their_lanes() {
         let mut part = duo();
-        let strip = part.give_lane_strip(LaneId::new(20));
+        let strip = part.give_lane_strip(LaneId::new(20)).unwrap();
         let node = Arc::make_mut(&mut part.graph).nodes.get_mut(&strip).unwrap();
         node.mute = true;
         node.body.strip_mut().unwrap().gain_db = -3.0;
@@ -281,10 +304,37 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_gives_a_gone_lane_a_strip_opens_with_a_problem_that_names_the_lane() {
+        let mut part = duo();
+        part.name = "Drums".into();
+        part.give_lane_strip(LaneId::new(20)).unwrap();
+        let mut project = Project::default();
+        project.parts.push(Arc::new(part));
+        let mut json = serde_json::to_value(&project).unwrap();
+        let drums = json["parts"].as_array_mut().unwrap().iter_mut().find(|t| t["id"] == 4).unwrap();
+        drums["lane_strips"][0]["lanes"] = json!(["Gone"]);
+        let mut again: Project = serde_json::from_value(json).unwrap();
+        assert_eq!(again.take_route_problems(), ["Drums has no audio lane \"Gone\" to feed a lane strip: the name is left out"]);
+        assert_eq!(again.part(4).map(|t| t.lane_strips().count()), Some(0), "the strip that no lane feeds is left out");
+    }
+
+    #[test]
+    fn a_part_takes_no_more_lane_strips_than_its_places() {
+        let mut part = duo();
+        for place in 0..MAX_LANE_STRIPS {
+            let id = lane_strip_id(4, place);
+            let graph = Arc::make_mut(&mut part.graph);
+            graph.nodes.insert(id, Node { id, name: String::new(), mute: false, body: Body::Strip(Strip::default()) });
+            graph.lane_feeds.insert(LaneId::new(1000 + place as u64), id);
+        }
+        assert_eq!(part.give_lane_strip(LaneId::new(20)), None, "no place is free, and no producer id is taken");
+    }
+
+    #[test]
     fn a_lane_that_goes_takes_its_strip_and_the_wires_that_leave_it() {
         let mut project = Project::default();
         let mut part = duo();
-        let strip = part.give_lane_strip(LaneId::new(20));
+        let strip = part.give_lane_strip(LaneId::new(20)).unwrap();
         project.parts.push(Arc::new(part));
         let part = project.part_mut(4).unwrap();
         part.lanes.retain(|lane| lane.id() != 20);

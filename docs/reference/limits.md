@@ -299,6 +299,7 @@ The limits page lists what paw does not do, and the known limits of what it does
 
 ## Mix, devices and plugins
 
+- A part has at most 1023 sends and 1024 lane strips. paw refuses one more with a message.
 - paw's sampler (extensions/sampler):
   - It reads the samples of an instrument whole into memory while the program waits, and nothing streams from disk. The time limit of the plugin helper stops a library that takes more than 30 s to read.
   - It does not play these parts of SFZ: the LFOs (`amplfo_*`, `fillfo_*`,

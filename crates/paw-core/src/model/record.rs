@@ -238,7 +238,8 @@ impl TryFrom<PartRecord> for Part {
         part.hold_routes(output, &sends);
         part.set_midi_output(midi_output);
         part.set_producers(producers);
-        part.set_lane_strips(lane_strips);
+        let lost = part.set_lane_strips(lane_strips);
+        Arc::make_mut(&mut part.graph).lost_lanes = lost;
         OldArm { armed, monitor, input, midi_input }.put(&mut part, id);
         Ok(part)
     }

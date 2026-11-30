@@ -34,7 +34,8 @@ pub(crate) struct Stamps {
     pub devices: String,
     /// The automation and state lanes.
     pub automation: String,
-    /// The faders, pans, mutes and outputs of the parts that play.
+    /// The faders, pans, mutes and outputs of the parts that play, and
+    /// their lane strips.
     pub mix: String,
     /// The tempo and the meter over what the freeze plays.
     pub tempo: String,
@@ -66,6 +67,10 @@ impl Stamps {
             clips_of(part, &mut clips);
             devices_of(part, version, &mut devices);
             automation.update(&json_without(serde_json::to_value(part.curve_lanes().collect::<Vec<_>>()).ok(), &[]));
+            let lane_strips = part.lane_strip_records();
+            if !lane_strips.is_empty() {
+                mix.update(&serde_json::to_vec(&lane_strips).unwrap_or_default());
+            }
             if !matches!(scope, Scope::Part(id) if *id == part.id()) {
                 let routes = (part.volume(), part.pan(), part.is_muted(), snapshot.output(part.id()));
                 mix.update(&serde_json::to_vec(&routes).unwrap_or_default());
@@ -297,6 +302,29 @@ mod tests {
         ];
         for (what, change, want) in cases {
             assert_eq!(changed((&song, "1"), (&edit(&song, change), "1")), want, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_lane_strip_of_the_frozen_part_comes_before_the_freeze_and_makes_its_mix_stale() {
+        let strip = edit(&song(), |t| {
+            let lane = t.lane_for(crate::model::arm::Records::Audio, &mut || 90).0.id;
+            t.give_lane_strip(lane).expect("a place");
+        });
+        type Case = (&'static str, fn(&mut Part));
+        let cases: [Case; 2] = [
+            ("its gain", |t| {
+                let node = t.lane_strips().next().expect("a lane strip").id;
+                let node = Arc::make_mut(&mut t.graph).nodes.get_mut(&node).expect("the node");
+                node.body.strip_mut().expect("a strip").gain_db = -6.0;
+            }),
+            ("the lane back into the head", |t| {
+                let lane = t.clip_lanes().next().expect("a lane").id;
+                t.take_lane_strip(lane);
+            }),
+        ];
+        for (what, change) in cases {
+            assert_eq!(changed((&strip, "1"), (&edit(&strip, change), "1")), ["mix"], "{what}");
         }
     }
 }
