@@ -4,7 +4,7 @@ title: 'Types at ports: properties checked, converters inserted, clear refusals 
 status: In Progress
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T20:03:00Z'
+updated_date: '2026-11-30T21:50:00Z'
 labels:
   - agent:builder
 milestone: m-17
@@ -50,4 +50,10 @@ This ticket has a title and a description only. The product owner adds the accep
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: builder started (free slot after RD-3).
+
+2026-11-30: reported; ADR 0098 proposed. Decided: the x mark before Enter is a follow-up (m-18); a mono lane sums its clips with TASK-240. In review.
+
+2026-11-30: review: fix first (feeds into the master or a nest master are never type-checked). Decided: fade the mono switch while playing; the group default output check comes in here. Sent back.
+
+2026-11-30: master feeds now checked; mono switch fades; a failed edit rolls back. Sent back: run the feed check only on edits that can change a feed; show the rollback cost per key; a bench of a note edit on 200 parts.
 <!-- SECTION:NOTES:END -->

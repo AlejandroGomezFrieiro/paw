@@ -717,14 +717,31 @@ local function current_state(name: string, entry: Instanced): Instance
   return win and win.instances and win.instances[name] or entry.home
 end
 
---- When a window stops showing a view with instances: the home state
---- takes its state if it is the bound window, so that the view keeps the
---- state of its last window.
+--- Another window of the tab that shows the view `name` with its own
+--- state, or nil.
+local function other_showing(win: Node, name: string): Node
+  for _, other in ipairs(M.windows()) do
+    if other ~= win and shows(other, name) and other.instances and other.instances[name] then
+      return other
+    end
+  end
+  return nil
+end
+
+--- When a window stops showing a view with instances and it is the bound
+--- window: another window that shows the view becomes the bound window,
+--- with its own state. Else the home state takes its state, so that the
+--- view keeps the state of its last window.
 local function drop_instances(win: Node)
   for name, own in pairs(win.instances or {}) do
     local entry = instanced[name]
     if entry and bound[name] == win then
-      entry.home = copy_state(entry, own, false)
+      local other = other_showing(win, name)
+      if other then
+        bound[name] = other
+      else
+        entry.home = copy_state(entry, own, false)
+      end
     end
   end
   win.instances = nil

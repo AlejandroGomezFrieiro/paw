@@ -553,6 +553,20 @@ test("drums: the velocity lane sets how hard the row's hits are", function()
   api.scene_forget(0)
 end)
 
+test("drums: the velocity lane of the lane host shows how hard the hits of the cursor's row are", function()
+  local _, clip = drum_part()
+  clip:add_notes({
+    { pitch = 36, start = 0, length = 0.25, velocity = 127 },
+    { pitch = 36, start = 1, length = 0.25, velocity = 64 },
+    { pitch = 38, start = 0.5, length = 0.25, velocity = 40 },
+  })
+  api.undo_checkpoint()
+  paw.flush()
+  T.expect_screen("velocity-lane-kick-80", 80, 30, { rows = { 27, 28 } })
+  keys("jll")
+  T.expect_screen("velocity-lane-snare-80", 80, 30, { rows = { 27, 28 } })
+end)
+
 test("drums: the toolbar's buttons set the step and the clip's length", function()
   local _, clip, grid = drum_part()
   local function press(label)

@@ -1023,3 +1023,22 @@ test("roll lanes: the lanes of a window come back when the screen is saved and o
   eq(win.lanes.custom, true, "as changed by the user")
   eq(win.lanes.focus, 0, "the keys on the notes")
 end)
+
+--- The roll and the event list side by side on "verse", the roll on the
+--- left with the keys, both cursors on the E5 at 2.1.00.
+local function second_editor()
+  song()
+  open()
+  roll:set(76, 4)
+  T.keys("<C-w>v<C-w>l<localleader>veventlist<CR><C-w>h")
+  T.settle()
+end
+
+test("second editor: the roll and the event list side by side, with one cursor, at 80 by 24 and 120 by 40", function()
+  second_editor()
+  eq(paw.ui.focused, "pianoroll", "the roll has the keys")
+  local list = paw.ui.instance_of(paw.layout.find(paw.ui.layout, "eventlist"))
+  eq(list.pitch .. " " .. list.tick, "76 " .. 4 * TPQ, "the list's cursor on the E5 at 2.1.00")
+  T.expect_screen("second-editor-120", 120, 40)
+  T.expect_screen("second-editor-80", 80, 24)
+end)

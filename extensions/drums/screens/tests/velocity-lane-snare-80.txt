@@ -1,0 +1,5 @@
+vel                                                       v40
+                   {1:▅}
+--
+0: fg=#565d6d bg=#0c0d10
+1: fg=#eef1f6 bg=#0c0d10 bold

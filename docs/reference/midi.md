@@ -93,7 +93,7 @@ it shows.
 
 ## The event list
 
-The event list shows each note and move of the clip in the piano roll, with one row for each, in time order.
+The event list shows each note and move of a clip, with one row for each, in time order. It's an editor of MIDI clips, like the piano roll, so each window of it has its own clip and cursor.
 
 | Column | Value |
 | --- | --- |
@@ -103,19 +103,25 @@ The event list shows each note and move of the clip in the piano roll, with one 
 | value | a velocity, seven-bit steps with the fine part as decimals, the wheel from -8192 to 8191, the bend of a note in cents, for example `+100 cents` |
 | length | the length of a note |
 
-`E` in the piano roll (`:notes.list`) shows the list over the terminal, and in the graphical window, List in the toolbar of the piano roll opens it in a window of its own.
+Each column is as wide as its widest value, so no value is cut. When the window is too narrow for all five columns, the list leaves out the length, and `K` gives it.
+
+`E` in the piano roll (`:notes.list`) shows the clip of the piano roll in the list, in the same window, and `Ctrl-^` shows the piano roll again. `\v` in the piano roll or in the list chooses the editor of the window. To see the piano roll and the list side by side, press `Ctrl-w v` and then `\v` in one of the two windows. In the graphical window, List in the toolbar of the piano roll opens the list in a window of its own.
+
+While `paw.opt.editor_follow` is on, the cursor of the list follows the cursor of the piano roll on the same clip, and the other way round.
 
 | Keys | Effect |
 | --- | --- |
 | `j` `k` | the next row, the previous row |
 | `h` `l`, `<S-Tab>` `<Tab>` | the previous column, the next column |
+| `0` `$` | the first column, the last column |
 | `<C-d>` `<C-u>` | ten rows down, ten rows up |
-| `g` `G` | the first row, the last row |
+| `gg` `G` | the first row, the last row, or the row of the count |
 | `<CR>`, `i`, `c`, double click | change the cell under the cursor |
-| `x`, `d`, `<Del>` | delete the row |
+| `x`, `dd`, `<Del>` | delete the row |
 | `a`, `o` | add a move at the time of the row |
-| `u`, `<C-r>` | undo, redo |
-| `q`, `<Esc>` | close |
+| `K` | describe the row, with each of its cells |
+| `\v` | show the clip in another editor, in this window |
+| `q` | show what the window showed before the list, or close the window |
 
 Scripts use `paw.controls`: `rows`, `cells`, `edit`, `select_box`, `move`,
 `line`.
