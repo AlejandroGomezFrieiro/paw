@@ -2,7 +2,7 @@ local api = require("paw.api")
 local util = require("paw.util")
 local events = require("paw.events")
 local lanes = require("paw.editor.lanes")
-local roll_module = require("paw.views.pianoroll")
+local editor = require("paw.editor")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type Roll = require("paw.views.pianoroll")
@@ -534,8 +534,8 @@ paw.command(
 )
 
 events.on(
-  roll_module.opened,
-  function(opened: Roll.Opened)
+  editor.opened,
+  function(opened: editor.Opened)
     view.ghost_take = nil
     local ok, c = pcall(api.clip_get, opened.clip) as (boolean, types.Clip)
     if ok and c.comp then

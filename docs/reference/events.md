@@ -104,6 +104,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `cursor.changed` | `{ part, beat, lane, take, source }` | the cursor moved, or another seat's did | `paw.cursor.changed` |
 | `derived.changed` | `{ names }` | a slice of the work that paw derives from the project ended, and the values of these kinds of node changed | `require("paw.derived").changed` |
 | `diagnostic.changed` | `{ namespace, document, clip }` | the diagnostics of a document changed | `paw.diagnostic.changed` |
+| `editor.opened` | `{ editor, clip }` | an editor of placement view opened a clip in its window | `paw.editor.opened` |
 | `exit` | `{}` | the program will stop | `paw.events.exit` |
 | `harmony.changed` | `{ provider }` | the chords that paw hears changed | `paw.harmony.changed` |
 | `lanes.changed` | `{}` | the lanes shown (automation or takes) changed | `paw.lanes.changed` |
@@ -115,7 +116,6 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `nest.enter` | `{ nest, win, clip }` | a window went inside a subproject | `paw.nest.entered` |
 | `nest.leave` | `{ nest, win, clip }` | a window came out of a subproject | `paw.nest.left` |
 | `option.changed` | `{ name, value, old }` | an option got a different value | `paw.option.changed` |
-| `pianoroll.opened` | `{ clip }` | the piano roll opened a clip | `require("paw.views.pianoroll").opened` |
 | `plugins.scanned` | `{ notes, dir, kinds, name }` | a scan for plugins ended | `paw.plugins.scanned` |
 | `qf.changed` | `{ title, win }` | the quickfix list or a location list changed | `paw.qf.event` |
 | `render.before` | `{ path, opts, measure }` | a render will start | `paw.render.before` |

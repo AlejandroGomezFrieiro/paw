@@ -1749,11 +1749,10 @@ events.on(events.startup, offer)
 
 -- Following the project ------------------------------------------------------------
 
--- The piano roll and its clips load before this module (paw/init.lua).
-local pianoroll = require("paw.views.pianoroll")
 local roll_clips = require("paw.roll_clips")
+local editor = require("paw.editor")
 events.on(
-  pianoroll.opened,
+  editor.opened,
   function()
     if next(clients) then
       M.sync()

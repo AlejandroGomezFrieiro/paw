@@ -54,7 +54,7 @@ roll.rows("articulations", function(pitch, part)
 end)
 
 -- The tags and colours of the notes, over the roll's own notes.
-roll.layer("articulations", 22, function(L)
+paw.editor.layer("articulations", 22, function(L)
   for _, portion in ipairs(L.portions) do
     local part = portion.part
     local chosen = {}

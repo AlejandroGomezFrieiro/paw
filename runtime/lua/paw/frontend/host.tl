@@ -32,7 +32,7 @@ local type TakesModule = require("paw.takes")
 local type TempolaneModule = require("paw.tempolane")
 local type VcaModule = require("paw.vca")
 local type RollClipsModule = require("paw.roll_clips")
-local type Roll = require("paw.views.pianoroll")
+local type EditorModule = require("paw.editor")
 local type MouseModule = require("paw.mouse")
 local type NestModule = require("paw.nest")
 
@@ -236,6 +236,7 @@ local record RemoteTouches
   touches: integer
 end
 local record Paw
+  editor: EditorModule
   nest: NestModule
   keymap: KeymapModule
   ui: UiModule
@@ -330,11 +331,6 @@ local function devices(): DevicePanel
   return paw.ui.views:get("inspector") as DevicePanel
 end
 
---- The piano roll.
-local function roll(): Roll.PianoRoll
-  return paw.ui.views:get("pianoroll") as Roll.PianoRoll
-end
-
 local record Host
   type Candidate = Candidate
   type Prompt = Prompt
@@ -362,7 +358,6 @@ local record Host
   to_arrange: function()
   by_beat: function(a: Point, b: Point): boolean
   devices: function(): DevicePanel
-  roll: function(): Roll.PianoRoll
 end
 
 Host.paw = paw
@@ -378,6 +373,5 @@ Host.note_snap = note_snap
 Host.to_arrange = to_arrange
 Host.by_beat = by_beat
 Host.devices = devices
-Host.roll = roll
 
 return Host

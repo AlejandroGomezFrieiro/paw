@@ -207,11 +207,6 @@ view.window_state = {
   "fold_ground",
 }
 view.window_fresh = {"geometry", "head_hits"}
--- Each seat (paw/seats.tl) has its own state of the window, as each
--- window has.
-paw.seats.fields(
-  "arrange", view as {string: Data}, view.window_state, {scroll = 0, top = 1, head_hits = {}} as {string: Data}
-)
 
 -- An empty list, to walk where there is none.
 local NONE: {Span} = {}

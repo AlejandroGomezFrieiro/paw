@@ -30,7 +30,7 @@ local type UiModule = require("paw.ui")
 local type objects = require("paw.objects")
 local type DrawModule = require("paw.draw")
 local type PartColumnModule = require("paw.partcolumn")
-local type Roll = require("paw.views.pianoroll")
+local editor = require("paw.editor")
 
 --- A severity: 1 (error) to 4 (hint), or one of the words `error`,
 --- `warning` (`warn`), `info` (`information`) and `hint`.
@@ -214,9 +214,8 @@ end
 
 -- What this module reads of the modules that are still in Lua.
 
---- What a layer of the piano roll gets, and the roll (paw/views/pianoroll.tl).
-local type RollLayer = Roll.Layer
-local type PianoRoll = Roll.PianoRoll
+--- What a layer of a note editor gets.
+local type RollLayer = contracts.NoteLayer
 
 --- What a layer of a view's part gets (`paw.ui.layer`): its cells, where
 --- the part is and what it shows.
@@ -1166,14 +1165,15 @@ paw.ui.layer(
   end
 )
 
---- The status line's piece: `E1 W2` for the clip in the piano roll, or the
---- whole project when none is open. Nil when there is nothing to say.
+--- The status line's piece: `E1 W2` for the clip of the note editor that
+--- shows (`paw.editor.shown`), or the whole project when none is open.
+--- Nil when there is nothing to say.
 function M.status(): {contracts.Piece}
   if not next(store) then
     return nil
   end
-  local view = paw.ui.views:get("pianoroll") as PianoRoll
-  local n = M.count(paw.ui.visible("pianoroll") and view.clip_id or nil)
+  local view = editor.shown()
+  local n = M.count(view and view.clip_id or nil)
   if n.total == 0 then
     return nil
   end
@@ -1257,8 +1257,7 @@ function M.marks(): Marks
   return {parts = list, times = times}
 end
 
-local roll = paw.ui.views:get("pianoroll") as PianoRoll
-roll.layer("diagnostics", 30, function(p: RollLayer) M.paint_roll(p) end)
+editor.layer("diagnostics", 30, function(p: RollLayer) M.paint_roll(p) end)
 
 -- The window's menu on a note: the `n`th of its fixes, as `actions` lists them.
 local frontend = paw.frontend

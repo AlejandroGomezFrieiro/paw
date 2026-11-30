@@ -226,7 +226,7 @@ function act.open(part, row)
   act.choose(part, row)
   local clip = launcher.clip(part, row)
   local id = clip and clip.id or launcher.new_clip(part, row)
-  if not clip or clip.kind == "midi" then paw.ui.views:get("pianoroll"):edit(paw.clip(id)) end
+  if not clip or clip.kind == "midi" then paw.editor.open(paw.clip(id)) end
   return id
 end
 

@@ -47,8 +47,7 @@ local type AttrModule = require("paw.attr")
 local type EditModule = require("paw.edit")
 local type GroupsModule = require("paw.groups")
 local type UiModule = require("paw.ui")
-local type RollClipsModule = require("paw.roll_clips")
-local type Roll = require("paw.views.pianoroll")
+local editor = require("paw.editor")
 
 local EPS = 1e-9
 local NEAR = 1e-6 -- how near a bar line a beat may be and still count as on it
@@ -131,9 +130,7 @@ local type FieldSpec = Field
 
 -- What this module reads of the modules that are still in Lua.
 
---- What the piano roll's layers get, and the roll (paw/views/pianoroll.tl).
-local type RollLayer = Roll.Layer
-local type PianoRoll = Roll.PianoRoll
+local type NoteLayer = contracts.NoteLayer
 
 --- The arrange view (paw/views/arrange.tl), and what a layer of it gets.
 local type Arrange = contracts.ArrangeView
@@ -183,7 +180,6 @@ local record Paw is partial.Paw
   restore_part: function(snap: objects.PartSnapshot, index?: integer): objects.Part
   restore_clip: function(snap: ClipSnapshot, part: integer | objects.Part): objects.Clip
   scope: Scope
-  roll_clips: RollClipsModule
   marks: MarksModule
 end
 local paw = (_G as {string: Paw}).paw
@@ -248,14 +244,6 @@ function M.view(name: string, spec: ExView)
   M.views:put(name, spec)
 end
 
-local function roll(): PianoRoll
-  return paw.ui.views:get("pianoroll") as PianoRoll
-end
-local function roll_start(): number
-  local clip = roll():clip()
-  return clip and clip.start or 0
-end
-
 M.view(
   "arrange",
   {
@@ -263,19 +251,36 @@ M.view(
     go = function(beat: number) paw.cursor.set_beat(beat) end,
   }
 )
-M.view(
-  "pianoroll",
-  {
-    song = function(col: number): number return roll_start() + col end,
-    col = function(beat: number): number return beat - roll_start() end,
-    clips = function(): {integer} return roll():clip() and paw.roll_clips.ids() or nil end,
-    part = function(): integer local clip = roll():clip(); return clip and clip:part().id or nil end,
-    go = function(beat: number) roll():set(nil, beat - roll_start()) end,
-  }
-)
+
+--- Where the clip of the focused note editor starts in the song, and the
+--- clip, or 0 and nil.
+local function editor_clip(): number, objects.Clip
+  local v = editor.focused()
+  local clip = v and v:clip()
+  return clip and clip.start or 0, clip
+end
+
+--- How a note editor reads ranges: its columns count from the start of
+--- its clip, and it edits its clip and the clips edited with it.
+local NOTE_EDITOR: ExView = {
+  song = function(col: number): number return editor_clip() + col end,
+  col = function(beat: number): number return beat - editor_clip() end,
+  clips = function(): {integer}
+    local _, clip = editor_clip()
+    return clip and editor.clips(editor.focused()) or nil
+  end,
+  part = function(): integer local _, clip = editor_clip(); return clip and clip:part().id or nil end,
+  go = function(beat: number) local start = editor_clip(); editor.focused():set(nil, beat - start) end,
+}
+
+--- How the view `name` reads ranges: its own adapter (`paw.ex.view`),
+--- else that of a note editor when it is one, else none.
+local function adapter_of(name: string): ExView
+  return M.views:get(name) or (editor.of_view(name) and NOTE_EDITOR) or {}
+end
 
 local function adapter(): ExView
-  return M.views:get(ui().focused) or {}
+  return adapter_of(ui().focused)
 end
 
 local function song_of(col: number): number
@@ -499,7 +504,7 @@ function M.selection_range(): Range
     fail("no selection made in this view yet for '<,'>")
   end
   local view = region.view or ui().focused
-  local spec = M.views:get(view) or {}
+  local spec = adapter_of(view)
   local r: Range = {selection = true, region = region, view = view}
   local song = spec.song or function(c: number): number return c end
   if view == "arrange" then
@@ -2876,13 +2881,13 @@ function M.shown(): Shown
   return view_state
 end
 
--- The piano roll: the range on its ruler, matches lit, replacements as ghosts.
-local function paint_roll(p: RollLayer)
+--- A note editor: the range on its ruler, matches lit, replacements as ghosts.
+local function paint_notes(p: NoteLayer)
   local s = view_state
   if not s then
     return
   end
-  local offset0 = roll_start()
+  local offset0 = p.clip and p.clip.start or 0
   if s.from then
     local x0, x1 = p.x(s.from - offset0), p.x(s.to - offset0)
     local from = math.max(0, x0)
@@ -2918,7 +2923,7 @@ local function paint_roll(p: RollLayer)
   end
 end
 
-roll().layer("ex", 45, paint_roll)
+editor.layer("ex", 45, paint_notes)
 
 -- The arrange view: the range on the ruler, its parts marked in the
 -- headers, clips that match (or hold notes that do) lit with how many.
