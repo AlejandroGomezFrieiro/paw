@@ -21,9 +21,6 @@ local type Grab = Roll.Grab
 
 local view = paw.ui.views:get("pianoroll") as PianoRoll
 
---- The props of the button of a lane's name, which opens its menu.
-local type ButtonMark = contracts.ButtonMark
-
 --- The lanes of the piano roll in its windows (`paw.editor.lanes`): the
 --- focus of the keys among the rows of pitch and the lanes (`<C-w>j`
 --- `<C-w>k`), the keys of the lane that has it, the picker of lanes
@@ -204,63 +201,49 @@ view.curve_lane = function(_: contracts.View): boolean, string
   return true
 end
 
---- The name of each lane in the column of the keys (a button that opens
---- the lane's menu), the lines of the bars, what the lane's kind draws,
---- and its value at the cursor at the right of its first row.
+--- In visual mode in the roll, the notes chosen in the clip, or nil.
+local function chosen_notes(clip: objects.Clip): {types.Note}
+  local region = paw.ui.focused == "pianoroll" and paw.keymap.selection()
+  if not (region and region.view == "pianoroll") then
+    return nil
+  end
+  return (paw.edit.roll.notes(clip, region))
+end
+
+--- The lanes under the notes, drawn by the lane host (`paw.editor.lanes`),
+--- and what a drag on a lane is about to do.
 local function draw(self: PianoRoll, buf: Buf, L: Layer, lines: {DrawModule.RulerLine})
   local g = self.geometry
-  local state = self:lanes(L.clip)
-  local _, focus = lanes.focused(state)
-  local glyphs = paw.draw.g
-  local info = #(g.lanes or {}) > 0 and api.clip_get(L.clip.id) or nil
-  local cursor = info and timegrid.beat(self.tick) - info.start or 0
-  for i, placed in ipairs(g.lanes or {}) do
-    local top, rows = g.head + g.lines + placed.top, placed.rows
-    local focused = L.focused and focus == placed.index
-    buf:fill(0, top, buf.width, rows, " ", "VelocityLane")
-    local hit: lanes.Hit = {kind = "lane", lane = i}
-    buf:hit(0, top, buf.width, rows, hit)
-    local button: ButtonMark = {
-      text = lanes.name_text(placed.lane, g.keys, focused),
-      menu = true,
-      style = focused and "RollKeyCursor" or "VelocityLane",
-      label = lanes.label(placed.lane),
-      hit = hit,
-    }
-    buf:mark("button", 0, top, g.keys, 1, button)
-    local cells = buf:sub(g.keys, top, L.width, rows)
-    for _, line in ipairs(lines) do
-      if line.bar then
-        cells:fill(line.x, 0, 1, rows, glyphs.bar, "RollBar")
-      end
-    end
-    local kind = lanes.kind(placed.lane.kind)
-    local text = kind
-      and kind.draw(
-        {
-          buf = cells,
-          lane = placed.lane,
-          index = placed.index,
-          focused = focused,
+  local placed = g.lanes or {}
+  if #placed > 0 then
+    local _, focus = lanes.focused(self:lanes(L.clip))
+    local info = api.clip_get(L.clip.id)
+    lanes.paint(
+      buf,
+      {
+        placed = placed,
+        top = g.head + g.lines,
+        names = g.keys,
+        focus = focus or 0,
+        focused = L.focused,
+        shared = {
           clip = L.clip,
           info = info,
           portions = L.portions,
           axis = L.axis,
+          x = function(beat: number): integer return L.axis:x_of(beat) end,
           from = L.from,
           to = L.to,
           width = L.width,
-          rows = rows,
-          cursor = cursor,
+          cursor = timegrid.beat(self.tick) - info.start,
           under_place = L.under_place,
           under_portion = L.under_portion,
           hue = L.hue,
           lines = lines,
-        }
-      )
-    if text then
-      local w = api.str_width(text)
-      cells:text(math.max(0, L.width - w), 0, text, focused and "Bright" or "VelocityLane")
-    end
+          chosen = chosen_notes(L.clip),
+        },
+      }
+    )
   end
   local gesture = mouse.gesture() as Grab
   if gesture and gesture.strip then

@@ -207,9 +207,10 @@ function A.line_controls(
   return paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free == true or free == 1)
 end
 
---- The event list of the clip in the piano roll, in a window of its own.
+--- The event list of a clip, in a window of its own.
 function A.open_event_list(clip: integer)
   paw.canvas.open_view("eventlist", {title = "Events · " .. paw.clip(clip).name, width = 520, height = 440})
+  paw.ui.views:get("eventlist"):open_target(tostring(clip))
 end
 
 function A.remove_point(lane: integer, index: integer)

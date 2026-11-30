@@ -19,7 +19,8 @@ The piano roll is the default editor of MIDI clips. `:editor pianoroll` opens th
 | `]` `[` | Changes the velocity of the note, by 10. |
 | `K` | Describes the note: its start as bar, beat and hundredths, how far that is after the grid, its length as a note value and in beats, its velocity, and its own pitch bend in cents. |
 | `gh` | Plays the pitch. |
-| `E` | Opens the event list, which shows the notes and controller moves of the clip and lets you change them in place. |
+| `E` | Shows the clip in the event list, in the same window, which lists the notes and controller moves of the clip and lets you change them in place. `Ctrl-^` shows the piano roll again. See [The event list](midi.md#the-event-list). |
+| `\v` | Opens a picker of the editors of MIDI clips. The editor that you choose shows the clip in this window, with the same cursor. See [Two editors of one clip](#two-editors-of-one-clip). |
 | `gC` | Gives the keys to the lane of the controller that moves last before the cursor, or adds that lane. With no controller there, it's the lane of modulation (CC 1). See [Lanes](#lanes). |
 | `gX` | Gives the keys to the pitch bend lane of the note under the cursor, and adds the lane when it isn't there. See [The data of a note](#the-data-of-a-note). |
 | `Esc` | Releases the notes chosen with the pointer. The view stays. |
@@ -34,6 +35,10 @@ The piano roll is the default editor of MIDI clips. `:editor pianoroll` opens th
 | `\T` | Shows or hides the row of tools in the terminal. The graphical window always shows it. |
 | `\l` | Opens the picker of lanes. See [Lanes](#lanes). |
 | `Ctrl-w j` `Ctrl-w k` | Gives the keys to the lane below or above. From the last lane, `Ctrl-w j` goes to the window below. |
+
+## Two editors of one clip
+
+Two windows can show one clip, in the piano roll or in another editor of MIDI clips, such as the event list. `Ctrl-w v` shows the piano roll in a second window, and `\v` in one of them shows the clip in another editor. While `paw.opt.editor_follow` is on (the default), the cursor of each window of the clip follows the window that has the keys: its time and its pitch. Each window keeps its own zoom, folds and lanes.
 
 ## Vertical zoom
 
