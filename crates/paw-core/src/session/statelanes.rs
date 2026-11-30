@@ -51,17 +51,12 @@ fn main_lanes<'a>(project: &'a Project, map: &'a Mapper) -> Vec<MainLane<'a>> {
         if part.automation() == AutoMode::Off {
             continue;
         }
-        for lane in &part.lanes {
-            let (Target::State { device }, Some(main)) = (&lane.target, map.state_main().get(&lane.id))
-            else {
+        for (lane, target) in part.targeted_lanes() {
+            let (Target::State { device }, Some(main)) = (target, map.state_main().get(&lane.id)) else {
                 continue;
             };
             if is_active(lane) {
-                out.push(MainLane {
-                    lane,
-                    device: *device,
-                    main,
-                });
+                out.push(MainLane { lane, device, main });
             }
         }
     }
@@ -80,9 +75,9 @@ pub(crate) fn driven(project: &Project) -> Vec<Id> {
     project
         .all_parts()
         .filter(|t| t.automation() != AutoMode::Off)
-        .flat_map(|t| &t.lanes)
-        .filter(|l| is_active(l))
-        .filter_map(|l| match l.target {
+        .flat_map(|t| t.targeted_lanes())
+        .filter(|(l, _)| is_active(l))
+        .filter_map(|(_, target)| match target {
             Target::State { device } => Some(device),
             _ => None,
         })
@@ -97,8 +92,8 @@ pub(crate) fn states_at(project: &Project, beat: f64) -> Vec<(Id, Arc<LaneState>
         if part.automation() == AutoMode::Off {
             continue;
         }
-        for lane in part.lanes.iter().filter(|l| is_active(l)) {
-            if let Target::State { device } = lane.target
+        for (lane, target) in part.targeted_lanes().filter(|(l, _)| is_active(l)) {
+            if let Target::State { device } = target
                 && let Some(state) = index_at(lane, beat).and_then(|i| lane.states.get(i))
             {
                 out.push((device, state.clone()));

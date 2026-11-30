@@ -5,8 +5,14 @@
   ],
   "color": null,
   "id": 25,
+  "lane_wires": [
+    {
+      "lane": 42,
+      "to": "25.gain"
+    }
+  ],
   "lanes": [
-    "automation/volume.json"
+    "Volume"
   ],
   "meta": {
     "vcas": [

@@ -457,23 +457,24 @@ impl Session {
                     })
                     .collect();
                 let place = [(-from, 0.0, to - from)];
-                inner.lanes = t
-                    .lanes
-                    .iter()
-                    .map(|l| {
+                let device = |id: Id| devices.get(&id).copied().unwrap_or(id);
+                let lanes: Vec<(Lane, Target)> = t
+                    .targeted_lanes()
+                    .map(|(l, target)| {
                         let mut lane = placed_lane(l, &place);
                         lane.id = self.doc.new_id();
-                        lane.target = match &lane.target {
-                            Target::Param { device, param } => Target::Param {
-                                device: devices.get(device).copied().unwrap_or(*device),
-                                param: param.clone(),
-                            },
-                            Target::State { device } => Target::State { device: devices.get(device).copied().unwrap_or(*device) },
-                            other => other.clone(),
+                        let target = match target {
+                            Target::Param { device: d, param } => Target::Param { device: device(d), param },
+                            Target::State { device: d } => Target::State { device: device(d) },
+                            other => other,
                         };
-                        Arc::new(lane)
+                        (lane, target)
                     })
                     .collect();
+                inner.retain_lanes(|_, _| false);
+                for (lane, target) in lanes {
+                    inner.add_lane(lane, &target);
+                }
             }
             let p = &self.doc.project;
             let name_of = |id: Id| p.part(id).map_or_else(|| id.to_string(), |t| t.name.clone());

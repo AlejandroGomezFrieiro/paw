@@ -13,13 +13,35 @@ pub enum AutoTarget {
     Param { device: DeviceSlot, index: u32 },
     /// A macro of the part's chain, by its tag in the plan: 0 to 1.
     Macro { tag: u64 },
+    /// A send of the part, by the tag of its [`SendRt`]: its level in dB,
+    /// or with `mute` its mute, 1 for muted.
+    ///
+    /// [`SendRt`]: crate::SendRt
+    Send { tag: u64, mute: bool },
 }
 
 pub struct AutoLane {
     pub target: AutoTarget,
     pub points: Box<[(f64, f64)]>,
-    /// The parameter value last sent, so that a device only hears about changes.
+    /// The parameter value last sent, so that a device only hears about
+    /// changes. For a send, the factor that the lane gives the send now:
+    /// a gain for the level, 0 or 1 for the mute.
     pub(crate) last: f64,
+}
+
+/// The factor that the lanes of `lanes` give the send `tag` now: its
+/// automated level as a gain (else `gain`), times 0 if a lane mutes it.
+pub(crate) fn send_gain(lanes: &[AutoLane], tag: u64, gain: f32) -> f32 {
+    let mut level = gain;
+    let mut open = 1.0;
+    for lane in lanes.iter().filter(|lane| !lane.last.is_nan()) {
+        match lane.target {
+            AutoTarget::Send { tag: t, mute: false } if t == tag => level = lane.last as f32,
+            AutoTarget::Send { tag: t, mute: true } if t == tag => open = lane.last as f32,
+            _ => {}
+        }
+    }
+    level * open
 }
 
 impl AutoLane {

@@ -11,9 +11,9 @@ use serde_json::Value as Json;
 
 use super::{Paths, field, json_field, json_text, switch};
 use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Node as ChainNode, Split};
-use crate::model::graph::{Body as NodeBody, End, Io, IoKind, Node, Port, PortRef, Strip, Wire, made_of, made_word};
+use crate::model::graph::{Body as NodeBody, End, Io, IoKind, LaneWire, Node, Port, PortRef, Strip, Wire, made_of, made_word};
 use crate::model::ids::NodeId;
-use crate::model::{AutoMode, DeviceInst, MidiOutput, Part};
+use crate::model::{AutoMode, DeviceInst, MidiOutput, Part, end_text};
 
 /// The fields of a device line that are not parameters. A parameter with
 /// one of these keys, or a key that starts with `param.`, is written as
@@ -52,6 +52,7 @@ pub(crate) fn write(part: &Part, paths: &Paths, files: &[DeviceFiles], inserts: 
         .collect();
     wires.sort_by_key(|(at, wire)| writer.order(*at, wire));
     graph.extend(wires.into_iter().map(|(_, wire)| Item::Wire(writer.wire(wire))));
+    graph.extend(part.graph.lane_wires.iter().filter_map(|wire| writer.lane_wire(wire)).map(Item::Wire));
     let name = (!part.name.is_empty()).then(|| part.name.clone());
     let document = Document { header: Header { version: VERSION, name, ..Header::default() }, graph, ..Document::default() };
     let mut text = chain_syntax::print(&document);
@@ -167,6 +168,15 @@ impl Writer<'_> {
         }
     }
 
+    /// The line of the wire of a curve or state lane: the name of the lane,
+    /// then the node of the part and its parameter, or `state`.
+    fn lane_wire(&self, wire: &LaneWire) -> Option<TextWire> {
+        let lane = self.part.lanes.iter().find(|lane| lane.id == wire.lane)?;
+        let (word, key) = end_text(&wire.to).split_once('.').map(|(w, k)| (w.to_owned(), k.to_owned()))?;
+        let to = TextEnd::Node { id: word, port: Some(key) };
+        Some(TextWire { from: TextEnd::Lane(lane.name.clone()), arrow: chain_syntax::Arrow::Live, to, trivia: Default::default() })
+    }
+
     fn wire(&self, wire: &Wire) -> TextWire {
         TextWire { from: self.end(&wire.from), arrow: chain_syntax::Arrow::Live, to: self.end(&wire.to), trivia: Default::default() }
     }
@@ -194,6 +204,7 @@ pub(super) fn port_word(port: Port) -> String {
         Port::Midi => "midi".into(),
         Port::Key => "key".into(),
         Port::Pair(pair) => format!("{OUT_FIELD}{pair}"),
+        Port::State => "state".into(),
     }
 }
 
