@@ -2542,7 +2542,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.templates.define(name, spec)`: Define the kind of template `name` with `spec` (see `contracts.TemplateKind`). An extension names its kinds `<extension>.<word>`, so that paw can say which extension a template of an absent kind needs. Gives the spec as completed.
 - `paw.templates.delete(e)`: Delete the template `e`: a file of the user goes to the trash, and a template of the project goes in one undo step (a save moves its file to `unused/`). paw does not delete a template of paw or of an extension, or one of an absent kind.
 - `paw.templates.encode(kind, name, data)`: The text of a file of the kind `kind` that holds `data`: the kind's own form, or paw's.
-- `paw.templates.entry(t)`
+- `paw.templates.entry(t)`: The template of the file `t`, as `list` gives it. The entry of the template `t` of the store: its kind, name, layer and whether paw can make it.
 - `paw.templates.file_name(name)`: The name that a template is kept under: `name` with each character that a file name cannot hold made `_`. An error when nothing is left.
 - `paw.templates.find(kind, name, at)`: The template named `name` that wins: of `kind` (of any kind when nil), in the nearest layer. When no name is the same, a part of a name is enough if one template alone has it. Nil when none.
 - `paw.templates.here(view)`: The place of the cursor: its part, and the place of that part.

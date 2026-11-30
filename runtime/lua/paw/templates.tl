@@ -174,7 +174,11 @@ local function entry_of(t: store.Template): Entry
 end
 
 --- The template of the file `t`, as `list` gives it.
-M.entry = entry_of
+--- The entry of the template `t` of the store: its kind, name, layer
+--- and whether paw can make it.
+function M.entry(t: store.Template): Entry
+  return entry_of(t)
+end
 
 --- The templates that the kind `name` generates for `at`, as entries of
 --- the extension that defined it. A kind whose `generate` fails gives

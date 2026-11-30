@@ -10523,6 +10523,9 @@ function paw.templates.delete(e) end
 ---@param data any
 function paw.templates.encode(kind, name, data) end
 
+--- The template of the file `t`, as `list` gives it.
+--- The entry of the template `t` of the store: its kind, name, layer
+--- and whether paw can make it.
 ---@param t any
 function paw.templates.entry(t) end
 
