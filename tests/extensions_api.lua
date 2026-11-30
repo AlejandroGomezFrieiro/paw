@@ -808,6 +808,39 @@ test("release_keys gives back only the keys of the extension that calls it", fun
   eq(paw.ui.grabber, nil, "and a second release does nothing")
 end)
 
+test("an unload gives back the keys that the extension took in each seat", function()
+  local K = paw._kernel
+  taking(
+    "grab_seats",
+    "paw.ui.grab_keys(function(key) end)\n"
+      .. "paw.command('grab_seats.take', function() paw.ui.grab_keys(function(key) end) end)\n"
+      .. "paw.command('grab_seats.release', function() paw.ui.release_keys() end)"
+  )
+  local function as(seat, fn)
+    K.seat(seat)
+    local ok, err = xpcall(fn, debug.traceback)
+    K.seat(0)
+    if not ok then error(err, 0) end
+  end
+  local function holds(seat)
+    local held
+    as(seat, function() held = paw.ui.grabber ~= nil end)
+    return held
+  end
+  K.seat_open(31, "terminal")
+  T.after(function() K.seat_close(31, "terminal") end)
+  as(31, function() paw.commands.exec("grab_seats.take") end)
+  eq(holds(0), true, "the instance's seat holds the keys")
+  eq(holds(31), true, "and the other seat does too")
+  as(31, function() paw.commands.exec("grab_seats.release") end)
+  eq(holds(31), false, "a release in one seat gives back the keys of that seat")
+  eq(holds(0), true, "and not the keys of the other")
+  as(31, function() paw.commands.exec("grab_seats.take") end)
+  paw.ext.unload("grab_seats")
+  eq(holds(0), false, "an unload gives back the keys of the instance's seat")
+  eq(holds(31), false, "and of the other seat")
+end)
+
 test("a release does not touch a prompt that took the keys after the extension", function()
   taking(
     "grab_prompt",
