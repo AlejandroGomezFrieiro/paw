@@ -171,6 +171,15 @@ local CASES = {
   },
   { what = "zoomed out", start = 1.05, offset = 0.0137, zoom = 0.25, seconds = 0.525 + CLICK / RATE - 0.0137 },
   {
+    what = "a looped clip",
+    start = 1,
+    offset = 0.1,
+    zoom = 8,
+    loop = 2,
+    length = 4,
+    seconds = 0.5 + CLICK / RATE - 0.1,
+  },
+  {
     what = "a change of tempo inside the clip",
     start = 1.05,
     offset = 0.0137,
@@ -203,7 +212,14 @@ local function each_case(fn, takes)
     paw.cursor.set_part(part)
     paw.opt.zoom, paw.opt.part_height = case.zoom, 4
     paw.ui.views:get("arrange").scroll = 0
-    local clip = part:add_clip({ start = case.start, file = file, offset = case.offset })
+    local clip = part:add_clip({
+      start = case.start,
+      file = file,
+      offset = case.offset,
+      loop = case.loop and true or nil,
+      loop_length = case.loop,
+      length = case.length,
+    })
     if case.stretch then
       api.clip_set(clip.id, "stretch_mode", case.mode)
       paw.stretch.set(clip.id, case.stretch)
@@ -264,4 +280,69 @@ test("a take lane's sound starts in the half cell of its time in the cells", fun
     eq(column, math.floor(cells), case.what)
     eq(RIGHT[block] == true, cells % 1 >= 0.5, case.what .. ": only the right half of the cell, " .. tostring(block))
   end, true)
+end)
+
+test("the lane of the take that plays starts its sound at the pixel of its time", function()
+  T.after(function()
+    paw.opt.zoom, paw.opt.part_height = 2, "auto"
+    api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } })
+  end)
+  api.ui_caps_set({ graphics = true, cell = CELL, under = true })
+  each_case(function(case, clip, cells)
+    api.ui_snapshot(W, H)
+    local box = math.floor(case.start * case.zoom)
+    eq(first_pixel(strip("arrange:take:" .. clip.id .. ":2")), math.floor((cells - box) * CELL.w), case.what)
+  end, true)
+end)
+
+--- A clip of four beats at 120 beats a minute with two takes of the click file.
+--- Take 1 does not play, and `opts` are more options of the clip.
+local function two_take_clip(opts)
+  T.fresh()
+  paw.project.tempo = 120
+  local part = paw.add_part({ name = "drums" })
+  opts.start, opts.length, opts.file, opts.offset = 0, 4, click_file(), 0
+  local clip = part:add_clip(opts)
+  paw.takes.new(clip.id)
+  paw.flush()
+  return clip
+end
+
+test("a looped take whose repeat starts before its file starts the repeat silent", function()
+  local clip = two_take_clip({ loop = true, loop_length = 2, loop_start = -0.5 })
+  local peaks = paw.takes.peaks(clip, 1, 8, 0, 4)
+  local loud = {}
+  for i, p in ipairs(peaks) do
+    loud[i] = p[2] > 0.5
+  end
+  eq(loud, { false, false, true, false, false, false, true, false }, "the click is 0.25 s later than in its file")
+end)
+
+test("a redraw of a take lane under a tempo change makes a few peak calls, not one for each point", function()
+  local clip = two_take_clip({})
+  paw.tempo.set(1, 60)
+  local calls, real = 0, api.media_peaks
+  api.media_peaks = function(...)
+    calls = calls + 1
+    return real(...)
+  end
+  T.after(function() api.media_peaks = real end)
+  local peaks = paw.takes.peaks(clip, 1, 200, 0, 4)
+  api.media_peaks = real
+  eq(#peaks, 200, "a point each")
+  eq(calls <= 12, true, "peak calls: " .. calls)
+end)
+
+test("the repeat of a looped take has the resolution of the window that is drawn", function()
+  local clip = two_take_clip({ loop = true, loop_length = 2 })
+  local counts, real = {}, api.media_peaks
+  api.media_peaks = function(file, offset, seconds, count)
+    counts[#counts + 1] = count
+    return real(file, offset, seconds, count)
+  end
+  T.after(function() api.media_peaks = real end)
+  paw.takes.peaks(clip, 1, 8, 0, 4)
+  paw.takes.peaks(clip, 1, 8, 0, 1)
+  api.media_peaks = real
+  eq(counts, { 4, 16 }, "points of the repeat for the whole clip, then for one beat of it")
 end)
