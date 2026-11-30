@@ -534,6 +534,48 @@ test("utau: in the vocal editor h and l go to the lines of the song's grid, and 
   eq(editor.tick, 6 * TPQ, "3l: three lines on")
 end)
 
+test("utau: in the vocal editor a short bar of the song's meter and swing move the lines", function()
+  local cases = {
+    { what = "7/8 from bar 2", grid = 1, timesig = "timesig 7/8 at 2", from = 6, keys = "ll", want = 7.5 },
+    { what = "after the short cell", grid = 1, timesig = "timesig 7/8 at 2", from = 7, keys = "ll", want = 8.5 },
+    { what = "swing 60 %: the second eighth is later", grid = 0.5, swing = 60, from = 0, keys = "l", want = 0.6 },
+    { what = "swing 60 %: then the beat", grid = 0.5, swing = 60, from = 0, keys = "ll", want = 1 },
+  }
+  for _, case in ipairs(cases) do
+    T.start()
+    load()
+    local editor = require("utau.editor").editor
+    paw.opt.note_grid, paw.opt.swing = case.grid, case.swing or 50
+    if case.timesig then paw.commands.exec(case.timesig) end
+    local _, clip = vocal("Lead", { 60, 62 }, 0)
+    clip.length = 12
+    editor:edit(clip.id)
+    paw.ui.focus("utau")
+    editor:set_beat(case.from)
+    T.keys(case.keys)
+    eq(editor.tick, paw.timegrid.tick(case.want), case.what)
+  end
+end)
+
+test("utau: u takes back a note added at a cursor between two lines, and the cursor stays", function()
+  T.start()
+  load()
+  paw.opt.note_grid = 0.25
+  local _, clip = vocal("Lead", { 60, 62 }, 5.312)
+  local editor = require("utau.editor").editor
+  editor:edit(clip.id)
+  paw.ui.focus("utau")
+  T.keys("wk")
+  local at = editor.tick
+  paw.api.undo_checkpoint()
+  T.keys("<CR>")
+  eq(#clip:notes(), 3, "Enter on an empty row adds a note")
+  eq(clip:notes()[3].start, 1, "at the cursor, between two lines")
+  T.keys("u")
+  eq(#clip:notes(), 2, "u takes it back")
+  eq(editor.tick, at, "and the cursor stays")
+end)
+
 test("utau: = puts the curve back over what it covers", function()
   local part, clip = sung()
   local editor = require("utau.editor").editor

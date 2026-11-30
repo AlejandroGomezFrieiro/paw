@@ -687,15 +687,17 @@ end
 
 --- A grid motion (`h`, `l`): `count` lines later (`dir` 1) or earlier
 --- (-1) on the grid of the entry value. The lines start again at each bar
---- of the song, and the start and the end of the clip are lines. From off
---- the grid, the first step goes to the line next to the cursor.
+--- of the song, and the start and the end of the clip are lines. In a
+--- score of a part's clips (`parts`), the clip is no bound: the cursor goes
+--- on into the clip before or after (`notation.staves`). From off the
+--- grid, the first step goes to the line next to the cursor.
 function view:move_time(dir, count)
   local clip = self:clip()
   if not clip then return end
   local timegrid = paw.timegrid
   local origin = timegrid.tick(clip.start)
-  local scope = { from = origin, to = origin + timegrid.tick(clip.length) }
-  local grid = timegrid.window({ note = true, setting = self:entry_length(), scope = scope })
+  local scope = not self.parts and { from = origin, to = origin + timegrid.tick(clip.length) } or nil
+  local grid = timegrid.window({ note = true, bare = true, setting = self:entry_length(), scope = scope })
   local at = paw.motion.grid(dir, count, origin + timegrid.tick(self.beat), grid)
   self:set(nil, timegrid.beat(at - origin))
 end

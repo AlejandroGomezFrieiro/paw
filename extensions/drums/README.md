@@ -117,6 +117,9 @@ column of the clip is a short step. The cursor is always on a step. A hit
 that starts after the start of its step shows in that step with a dot after
 it (`▇·`), and the keys of that step reach it. `swing` and the meter of the
 song move the steps, as they move the lines of the piano roll.
+`gs` measures from the straight steps. With `swing` above 50, a hit that
+`gs` moves less than the swing starts before the swung step, so it shows
+with a dot in the step before.
 
 | Keys | Effect |
 | --- | --- |

@@ -49,6 +49,7 @@ test("grammar: h and l go to the lines of the chosen value from the bars of the 
   view:set(nil, 1.75)
   keys("h")
   eq(view.beat, 1.5, "from between two lines, h goes to the line before")
+  T.after(function() view.value = 1 end)
   view.value = 0.5
   keys("3l")
   eq(view.beat, 3, "3l: three eighths on")

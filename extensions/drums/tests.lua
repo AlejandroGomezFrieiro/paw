@@ -326,6 +326,25 @@ test("drums: in a clip that starts between two lines, the cells start at the bar
   eq(grid.tick, paw.timegrid.tick(1.6), "0: the start of the clip")
 end)
 
+test("drums: a short bar of the song's meter and swing move the cells", function()
+  local cases = {
+    { what = "7/8 from bar 2", step = 1, timesig = "timesig 7/8 at 2", from = 6, keys = "ll", want = 7.5 },
+    { what = "after the short cell", step = 1, timesig = "timesig 7/8 at 2", from = 7, keys = "ll", want = 8.5 },
+    { what = "swing 60 %: the second eighth is later", step = 0.5, swing = 60, from = 0, keys = "l", want = 0.6 },
+    { what = "swing 60 %: then the beat", step = 0.5, swing = 60, from = 0, keys = "ll", want = 1 },
+  }
+  for _, case in ipairs(cases) do
+    local _, clip, grid = drum_part()
+    clip.length = 12
+    paw.opt.drums_step, paw.opt.swing = case.step, case.swing or 50
+    if case.timesig then paw.commands.exec(case.timesig) end
+    grid:edit(clip)
+    grid:set(nil, case.from)
+    keys(case.keys)
+    eq(grid.tick, paw.timegrid.tick(case.want), case.what)
+  end
+end)
+
 test("drums: an off-grid hit shows in its cell with a dot, and the keys of its cell reach it", function()
   local _, clip, grid = drum_part()
   clip:add_notes({ { pitch = 36, start = 0, length = 0.25 }, { pitch = 36, start = 1.1, length = 0.25 } })
