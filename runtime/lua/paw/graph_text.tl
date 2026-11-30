@@ -1,0 +1,214 @@
+--- The part graph of a part as chain text, edited as a buffer:
+--- `:e paw://part/<name>/devices` shows the file of the part (its head and
+--- inserts, its sends, its MIDI output and the wires into it), then the
+--- wires that leave it and its default output. `:w` gives the text to the
+--- kernel, which applies it as one undo step and says what changed. A text
+--- with an error changes nothing, and the quickfix list has each error.
+--- The language server of the chain language checks the buffer with the
+--- lanes and the outside ends of the part (extensions/chainlsp).
+---
+--- `:checkhealth parts` names the wires of the files of the parts that name
+--- no part of the project.
+---
+--- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local type contracts = require("paw.contracts")
+local type types = require("paw.types")
+
+local api = paw.api
+local tb = paw.textbuf
+local A = paw.address
+
+local record M
+  --- The pattern of the name of a buffer of a part graph.
+  PATTERN: string
+  --- What a part graph buffer is of: a part by its name, `master`, or its
+  --- place in the list of parts. Nil and why when there is no such part.
+  part: function(which: string): integer, string
+  --- The name of the buffer of the part graph of part `id`.
+  address: function(id: integer): string
+  --- The part of the buffer `name`, if it is a buffer of a part graph.
+  part_of_buffer: function(name: string): integer
+end
+M.PATTERN = "^paw://part/(.+)/devices$"
+
+local decode, encode = A.decode, A.encode
+
+function M.part(which: string): integer, string
+  if which == "master" then
+    return paw.master.id
+  end
+  local name = decode(which)
+  local parts = api.part_list({all = true})
+  for _, id in ipairs(parts) do
+    if api.part_get(id).name == name then
+      return id
+    end
+  end
+  local n = math.tointeger(tonumber(which))
+  if n and parts[n] then
+    return parts[n]
+  end
+  return nil, "no part \"" .. name .. "\": paw://part/<name>/devices takes the name of a part, or master"
+end
+
+function M.address(id: integer): string
+  if id == paw.master.id then
+    return "paw://part/master/devices"
+  end
+  return "paw://part/" .. encode(api.part_get(id).name) .. "/devices"
+end
+
+function M.part_of_buffer(name: string): integer
+  local which = name:match(M.PATTERN)
+  return which and (M.part(which))
+end
+
+--- A line of the text.
+local record Line is contracts.TextItem
+  text: string
+end
+
+--- What a line reads as: its text. The kernel reads the whole text.
+local record Fields
+  text: string
+end
+
+--- The text of the buffer, each line at its row: the lines that changes
+--- leave out (the blank ones) are blank, so that each error has its line.
+local function text_of(changes: contracts.TextChanges<Fields>): string
+  local rows: {string} = {}
+  local last = 0
+  for _, line in ipairs(changes.lines) do
+    rows[line.row] = line.fields.text
+    last = math.max(last, line.row)
+  end
+  local out: {string} = {}
+  for row = 1, last do
+    out[row] = rows[row] or ""
+  end
+  return table.concat(out, "\n") .. "\n"
+end
+
+--- Put the errors of a refused text in the quickfix list.
+local function show_errors(name: string, applied: types.GraphApplied)
+  local entries: {paw.qf.Item} = {}
+  for _, d in ipairs(applied.diagnostics) do
+    if d.severity == "error" then
+      entries[#entries + 1] = {
+        location = {uri = name, selector = {line = d.line, col = d.column}},
+        text = d.message,
+        level = "error",
+        source = "chain",
+      }
+    end
+  end
+  paw.qf.set(entries, {title = name, source = "chain"})
+end
+
+--- The message of a refused text: the buffer and the line of its first error.
+local function refusal(name: string, applied: types.GraphApplied): string
+  for _, d in ipairs(applied.diagnostics) do
+    if d.severity == "error" then
+      return string.format("%s:%d: %s; nothing changed", name, d.line, d.message)
+    end
+  end
+  return name .. ": " .. applied.message
+end
+
+tb.kind(
+  "devices",
+  {
+    pattern = M.PATTERN,
+    gutter = false,
+    direct = true,
+    title = function(ctx: contracts.TextContext): string
+      local id = M.part(ctx.args[1])
+      return id and "Part graph of " .. api.part_get(id).name or "Part graph"
+    end,
+    hint = "edit the part graph and `:w` · each wire goes to the part of its `to` end · `-` the parts",
+    read = function(ctx: contracts.TextContext): {Line}, string
+      local id, err = M.part(ctx.args[1])
+      if not id then
+        return nil, err
+      end
+      local out: {Line} = {}
+      for line in api.part_graph_text(id):gmatch("([^\n]*)\n") do
+        out[#out + 1] = {id = #out + 1, text = line}
+      end
+      return out
+    end,
+    format = function(item: Line): {string} return {item.text} end,
+    parse = function(text: string): Fields, string return {text = text} end,
+    parent = function(): string return "paw://parts" end,
+    plan = function(changes: contracts.TextChanges<Fields>, ctx: contracts.TextContext): {contracts.PlanStep}, string
+      local id, err = M.part(ctx.args[1])
+      if not id then
+        return nil, err
+      end
+      local text = text_of(changes)
+      local dry = api.part_graph_apply(id, text, {dry_run = true})
+      if dry.refused then
+        show_errors(ctx.target, dry)
+        return nil, refusal(ctx.target, dry)
+      end
+      if #dry.changes == 0 then
+        return {}, dry.message
+      end
+      local message = dry.message:gsub(": would change ", ": ", 1)
+      return {
+        {
+          text = message,
+          run = function()
+            local applied = api.part_graph_apply(id, text)
+            if applied.refused then
+              show_errors(ctx.target, applied)
+              error(refusal(ctx.target, applied), 0)
+            end
+          end,
+        },
+      }
+    end,
+  } as contracts.TextKind<Line, Fields>
+)
+
+A.scheme(
+  "part/devices",
+  {
+    resolve = function(uri: string): A.Thing
+      local id = M.part_of_buffer(uri)
+      return id and {id = id} as A.Thing or nil
+    end,
+    go = function(location: contracts.Location): boolean
+      local at = location.selector and location.selector.line
+      return tb.open(location.uri, {at = at}) ~= nil
+    end,
+    where = function(location: contracts.Location): string
+      local line = location.selector and location.selector.line
+      return location.uri .. (line and ":" .. line or "")
+    end,
+  }
+)
+
+--- Each wire of the file of a part that names no part of the project.
+paw.health.register(
+  "parts",
+  function(h: contracts.Health)
+    local found = 0
+    for _, id in ipairs(api.part_list({all = true})) do
+      local part = api.part_get(id)
+      for _, line in ipairs(part.graph and part.graph.unresolved or {}) do
+        found = found + 1
+        h.warn(
+          string.format("%s: %s names no part of the project and plays nothing", part.name, line),
+          {"fix or delete the line in " .. M.address(id), "a part that was renamed outside paw takes its old name back"}
+        )
+      end
+    end
+    if found == 0 then
+      h.ok("each wire of the files of the parts names a part of the project")
+    end
+  end,
+  {desc = "The wires of the files of the parts"}
+)
+
+return M

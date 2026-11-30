@@ -57,6 +57,10 @@ pub(crate) struct PartRecord {
     pub(crate) color: Option<String>,
     #[serde(default)]
     pub(crate) meta: Map<String, Value>,
+    /// The lines of wires of the file of the part that name no node of the
+    /// project, as the file gives them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) unresolved: Vec<String>,
     /// Audio input channels, counting from 1: `"1"` for a mono input, `"1/2"`
     /// for a stereo pair, `None` for none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -140,6 +144,7 @@ impl From<PartRecord> for Part {
             lanes,
             color,
             meta,
+            unresolved,
             input,
             monitor,
             midi_input,
@@ -171,6 +176,7 @@ impl From<PartRecord> for Part {
         let head = NodeId::new(id);
         let mut graph = PartGraph::with_head(Node { id: head, name: String::new(), mute, body });
         graph.wires = marks.vcas.into_iter().map(|vca| vca_wire(NodeId::new(vca), head)).collect();
+        graph.unresolved = unresolved;
         let mut part = Part {
             id,
             name,
@@ -208,6 +214,7 @@ impl From<Part> for PartRecord {
         let marks = Marks::of(&part);
         let midi_output = part.midi_output().cloned();
         let (output, sends) = part.held_routes();
+        let unresolved = part.graph.unresolved.clone();
         let Part {
             id,
             name,
@@ -249,6 +256,7 @@ impl From<Part> for PartRecord {
             lanes,
             color,
             meta,
+            unresolved,
             input,
             monitor,
             midi_input,

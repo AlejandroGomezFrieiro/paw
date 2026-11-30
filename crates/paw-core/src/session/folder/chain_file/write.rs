@@ -9,9 +9,9 @@ use chain_syntax::{
 };
 use serde_json::Value as Json;
 
-use super::{Paths, field, json_field, json_text, made_word, switch};
+use super::{Paths, field, json_field, json_text, switch};
 use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Node as ChainNode, Split};
-use crate::model::graph::{Body as NodeBody, End, Io, IoKind, Node, Port, PortRef, Strip, Wire, made_of};
+use crate::model::graph::{Body as NodeBody, End, Io, IoKind, Node, Port, PortRef, Strip, Wire, made_of, made_word};
 use crate::model::ids::NodeId;
 use crate::model::{AutoMode, DeviceInst, MidiOutput, Part};
 
@@ -34,7 +34,8 @@ pub(crate) struct DeviceFiles {
     pub files: BTreeMap<String, String>,
 }
 
-/// The text of the part graph of `part`. `files` gives the files of each
+/// The text of the part graph of `part`, then the lines of its wires that
+/// name no node of the project, as the file gave them. `files` gives the files of each
 /// device, in the order of the devices. With `inserts` false, the devices
 /// are in a file outside the folder: the head keeps the chain as JSON and
 /// the text has no device lines.
@@ -53,7 +54,12 @@ pub(crate) fn write(part: &Part, paths: &Paths, files: &[DeviceFiles], inserts: 
     graph.extend(wires.into_iter().map(|(_, wire)| Item::Wire(writer.wire(wire))));
     let name = (!part.name.is_empty()).then(|| part.name.clone());
     let document = Document { header: Header { version: VERSION, name, ..Header::default() }, graph, ..Document::default() };
-    chain_syntax::print(&document)
+    let mut text = chain_syntax::print(&document);
+    for line in &part.graph.unresolved {
+        text.push_str(line);
+        text.push('\n');
+    }
+    text
 }
 
 struct Writer<'a> {
@@ -138,7 +144,7 @@ impl Writer<'_> {
     /// Each end of `wire` is a node of this part or of a part of the
     /// project: a wire from a part that is gone is not written.
     fn ends_in_the_project(&self, wire: &Wire) -> bool {
-        [wire.from.end.node(), wire.to.end.node()].into_iter().all(|node| self.is_own(node) || self.paths.knows(node))
+        [wire.from.end.node(), wire.to.end.node()].into_iter().all(|node| self.is_own(node) || self.paths.parts.knows(node))
     }
 
     fn is_own(&self, id: NodeId) -> bool {
@@ -174,8 +180,8 @@ impl Writer<'_> {
             return TextEnd::Node { id: self.local(node), port };
         }
         TextEnd::Outside(match port {
-            Some(port) => format!("{}.{port}", self.paths.path_with_id(node)),
-            None => self.paths.path(node),
+            Some(port) => format!("{}.{port}", self.paths.parts.path_with_id(node)),
+            None => self.paths.parts.path(node),
         })
     }
 }
@@ -259,14 +265,14 @@ struct Devices<'a> {
     devices: &'a [Arc<DeviceInst>],
     files: HashMap<u64, &'a DeviceFiles>,
     taps: HashMap<u64, Option<NodeId>>,
-    paths: &'a Paths,
+    paths: &'a crate::model::graph::PartPaths,
 }
 
 impl<'a> Devices<'a> {
     fn of(devices: &'a [Arc<DeviceInst>], chain: Option<&Chain>, writer: &Writer<'a>) -> Self {
         let files = devices.iter().zip(writer.files).map(|(d, f)| (d.id, f)).collect();
         let taps = chain.map(|c| c.taps.iter().map(|t| (t.device.get(), t.from)).collect()).unwrap_or_default();
-        Self { devices, files, taps, paths: writer.paths }
+        Self { devices, files, taps, paths: &writer.paths.parts }
     }
 
     fn node(&self, node: &ChainNode) -> Option<TextNode> {

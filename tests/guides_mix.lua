@@ -189,6 +189,57 @@ test("guide: send several parts to one reverb", function()
   eq(with > without, true, "the reverb part adds to the mix")
 end)
 
+test("guide: route a part by its text", function()
+  start()
+  for _, buf in ipairs(paw.layout.buffers_list()) do
+    if buf.type == "textbuf" then paw.layout.buf_delete(buf) end
+  end
+  local bass = paw.add_part({ name = "Bass" })
+  local reverb = paw.add_part({ name = "Reverb" })
+  local drums = paw.add_part({ name = "Drums" })
+  api.node_set(drums.id, { role = "bus" })
+  bass:add_device("eq")
+  bass:send(reverb, -9)
+  paw.flush()
+  api.undo_checkpoint()
+  keys(":e paw://parts<CR>")
+  keys("gg<CR>")
+  local tb = paw.textbuf
+  eq(tb.buf().name, "paw://part/Bass/devices", "Enter on Bass opens its part graph")
+  local text = tb.lines(tb.buf().name)
+  eq(text[#text], "#" .. bass.id .. ' -> @"Master"', "the last line is the part that it plays into")
+  keys("/Master<CR>cwDrums<Esc>")
+  keys("/level<CR>f9r6")
+  keys(":w<CR>")
+  eq(
+    paw.ui.messages[#paw.ui.messages].text,
+    "Bass: send To Reverb -9 dB to -6 dB; output Master to Drums",
+    "the message"
+  )
+  eq(api.part_get(bass.id).output, drums.id, "Bass plays into Drums")
+  eq(api.part_get(bass.id).sends[1].level, -6, "the send is louder")
+  paw.ui.focus("arrange")
+  keys("u")
+  eq(api.part_get(bass.id).sends[1].level, -9, "u in another window goes back")
+  keys(":e paw://part/Bass/devices<CR>")
+  keys("/Master<CR>cwDrumz<Esc>")
+  keys(":w<CR>")
+  eq(
+    paw.ui.messages[#paw.ui.messages].text,
+    'paw://part/Bass/devices:7: no part or lane "Drumz"; nothing changed',
+    "an error"
+  )
+  keys(":copen<CR>")
+  keys("<CR>")
+  eq(tb.buf().name, "paw://part/Bass/devices", "Enter on the error goes to the part graph")
+  local _, _, _, cursor = tb.here()
+  eq(cursor.row, 7, "on the line of the error")
+  keys(":e!<CR>")
+  eq(tb.buf().state.text:modified(), false, ":e! reads it again")
+  keys("-")
+  eq(tb.buf().name, "paw://parts", "- goes up to the parts")
+end)
+
 T.last("guide: check the mix", function()
   start()
   local pad = T.tone("Pad", 16)

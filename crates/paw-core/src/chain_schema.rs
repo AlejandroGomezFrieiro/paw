@@ -45,6 +45,7 @@ pub(crate) fn schema<'a>(
     schema.streams = streams.into_iter().cloned().collect();
     schema.default_ports = vec![port("in", "audio", false), port("out", "audio", true)];
     schema.nodes = nodes();
+    schema.io = io();
     schema.devices = devices.into_iter().map(device).collect();
     schema.splits = splits(kinds);
     schema.modulators = modulators();
@@ -92,18 +93,41 @@ fn port(name: &str, stream: &str, out: bool) -> Port {
 }
 
 /// The roles of a node line, with the parameters and ports of each. A
-/// strip takes notes for the instrument among its inserts, and audio.
+/// strip takes notes for the instrument among its inserts, and audio. A
+/// strip, a bus and the master give their sound after the fader at `out`,
+/// and before it at `pre`, and a strip its MIDI at `midi`.
 fn nodes() -> Vec<Kind> {
     let fader = params_of::<params::Fader>;
     let role = |kind: &str, params: Vec<Param>, ports: Option<Vec<Port>>| Kind { kind: kind.into(), params, ports, ..Kind::default() };
-    let strip_ports = vec![port("in", "audio", false), port("notes", "midi", false), port("out", "audio", true)];
+    let pre = || Port { main: false, ..port("pre", "audio", true) };
+    let strip_ports = vec![
+        port("in", "audio", false),
+        port("notes", "midi", false),
+        port("out", "audio", true),
+        pre(),
+        Port { main: false, ..port("midi", "midi", true) },
+    ];
+    let bus_ports = vec![port("in", "audio", false), port("out", "audio", true), pre()];
     vec![
         role("strip", fader(), Some(strip_ports)),
-        role("bus", fader(), None),
-        role("master", fader(), None),
+        role("bus", fader(), Some(bus_ports.clone())),
+        role("master", fader(), Some(bus_ports)),
         role("send", params_of::<params::SendParams>(), None),
         role("vca", params_of::<params::Vca>(), Some(vec![port("out", "curve", true)])),
     ]
+}
+
+/// The kinds of input and output of a node line: a MIDI output port.
+fn io() -> Vec<Kind> {
+    let mut midi_out = port("notes", "midi", false);
+    midi_out.main = true;
+    vec![Kind {
+        kind: "midi-out".into(),
+        name: "MIDI output".into(),
+        params: params_of::<params::MidiOut>(),
+        ports: Some(vec![midi_out]),
+        ..Kind::default()
+    }]
 }
 
 fn param(info: &ParamInfo) -> Param {

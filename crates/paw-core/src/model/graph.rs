@@ -33,11 +33,13 @@ use super::{AutoMode, Chain, DeviceInst, Id, MidiOutput};
 use crate::attr_map::AttrMap;
 
 mod head;
+mod paths;
 mod routes;
 #[cfg(test)]
 mod tests;
 mod validate;
 
+pub(crate) use paths::{Local, PartPaths, local_word, made_word};
 pub(crate) use routes::{Made, Routes, made_of, midi_out_id, moved_node, owner_of, send_id};
 
 /// The nodes of the mix that one part owns, and the wires that end in it.
@@ -49,13 +51,17 @@ pub(crate) struct PartGraph {
     pub nodes: BTreeMap<NodeId, Node>,
     /// Each wire whose `to` end is in this part.
     pub wires: Vec<Wire>,
+    /// The lines of wires that the file of the part gives and that name no
+    /// node of the project: they play nothing, and the file keeps them as
+    /// it read them.
+    pub unresolved: Vec<String>,
 }
 
 impl PartGraph {
     /// A graph with one node, `head`, as its head.
     pub(crate) fn with_head(head: Node) -> Self {
         let id = head.id;
-        Self { head: Some(id), nodes: BTreeMap::from([(id, head)]), wires: Vec::new() }
+        Self { head: Some(id), nodes: BTreeMap::from([(id, head)]), wires: Vec::new(), unresolved: Vec::new() }
     }
 
     /// A graph with one strip at 0 dB, centered, as its head: the graph of

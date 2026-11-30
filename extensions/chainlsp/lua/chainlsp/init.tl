@@ -5,8 +5,9 @@
 -- The server (crates/chain-lsp) is generic and knows nothing of paw. paw
 -- gives it the text of each file and its own schema (`paw.api.chain_schema`),
 -- and shows its diagnostics in `:diagnostics`. paw saves the part graph of
--- a part as its `devices.chain`, but the server does not check that file
--- until its buffer `paw://part/<n>/devices` exists.
+-- a part as its `devices.chain`, which the server does not check. It
+-- checks each open buffer `paw://part/<name>/devices`, with the context of
+-- its part (`chain/context`).
 --
 -- Written in Teal (paw/lang.tl): paw compiles it as it loads.
 local standard = require("paw.lsp.standard")
@@ -78,14 +79,7 @@ function M.folder(): string
   return path:match("^(.*)/[^/]+$")
 end
 
--- A path in an address: each byte that a URI cannot hold, as `%XX`.
-local function encode(path: string): string
-  return (path:gsub("[^%w%-%._~/]", function(c: string): string return string.format("%%%02X", c:byte()) end))
-end
-
-local function decode(text: string): string
-  return (text:gsub("%%(%x%x)", function(hex: string): string return string.char(tonumber(hex, 16)) end))
-end
+local encode, decode = A.encode, A.decode
 
 --- The address of a file at `relative` in the project folder.
 function M.address(relative: string): string
@@ -148,39 +142,95 @@ local function read(path: string): string
   return text
 end
 
---- The subject `chain`: each chain file of the project, as its text.
+--- The pattern of the buffer of the part graph of a part.
+local GRAPH = "^paw://part/.+/devices$"
+
+--- The part of the buffer of a part graph at `address`.
+local function graph_part(address: string): integer
+  return (paw.textbuf.kind_of(address) and require("paw.graph_text").part_of_buffer(address)) as integer
+end
+
+--- The buffers of part graphs that are open.
+local function graph_buffers(): {string}
+  local out: {string} = {}
+  for _, buf in pairs(paw.layout.buffers) do
+    if
+      buf.type == "textbuf" and type(buf.target) == "string" and buf.target:match(GRAPH) and graph_part(buf.target)
+    then
+      out[#out + 1] = buf.target
+    end
+  end
+  table.sort(out)
+  return out
+end
+
+--- The text of the buffer of a part graph, with its changes that are not
+--- written.
+local function graph_text(address: string): string
+  local lines = paw.textbuf.lines(address)
+  if lines then
+    return table.concat(lines, "\n") .. "\n"
+  end
+  local part = graph_part(address)
+  return part and api.part_graph_text(part)
+end
+
+--- The subject `chain`: each chain file of the project, and each open
+--- buffer of a part graph, as its text.
 local subject: subjects.Subject = {
   language = "chain",
-  own = function(uri: string): boolean return uri:match("^paw://" .. M.SCHEME .. "/") ~= nil end,
+  own = function(uri: string): boolean
+    return uri:match("^paw://" .. M.SCHEME .. "/") ~= nil or uri:match(GRAPH) ~= nil
+  end,
   targets = function(): {string}
     local out: {string} = {}
     for _, relative in ipairs(M.files()) do
       out[#out + 1] = M.address(relative)
     end
+    for _, address in ipairs(graph_buffers()) do
+      out[#out + 1] = address
+    end
     return out
   end,
   build = function(address: string): Payload
-    local text = read(M.path(address))
+    local text = address:match(GRAPH) and graph_text(address) or read(M.path(address))
     if not text then
       return nil
     end
     local doc: ChainDoc = {text = text}
     return doc as Payload
   end,
-  -- A file changes outside the project: `:chainlsp check` sends it again.
-  depends = {},
+  depends = {"paw://part/**"},
   focus = false,
 }
 
+--- The params of `chain/context` for one text.
+local record TextContext
+  uri: string
+  context: Payload
+end
+
+--- Give the server the lanes and the outside ends of the part of a buffer
+--- of a part graph, before its text.
+local function send_context(client: Client, doc: Doc)
+  local part = doc.uri:match(GRAPH) and graph_part(doc.uri)
+  if part then
+    local params: TextContext = {uri = doc.uri, context = api.json_decode(api.part_graph_context(part)) as Payload}
+    paw.lsp.notify(client, "chain/context", params as Payload)
+  end
+end
+
 -- LSP's text documents, with the text of the file and not the subject as JSON.
-local function open(_: Client, doc: Doc): string, Payload, boolean
+local function open(client: Client, doc: Doc): string, Payload, boolean
+  send_context(client, doc)
   local params: standard.DidOpen = {
     textDocument = {uri = doc.uri, languageId = "chain", version = doc.version, text = (doc.data as ChainDoc).text},
   }
   return "textDocument/didOpen", params as Payload
 end
 
-local function change(_: Client, doc: Doc): string, Payload, boolean
+local function change(client: Client, doc: Doc): string, Payload, boolean
+  send_context(client, doc)
   local params: standard.DidChange = {
     textDocument = {uri = doc.uri, version = doc.version},
     contentChanges = {{text = (doc.data as ChainDoc).text}},

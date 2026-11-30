@@ -1108,6 +1108,29 @@ local record types
     sidechain: boolean
   end
 
+  --- What `paw.api.part_graph_apply` did.
+  record GraphApplied
+    --- True when the project changed.
+    applied: boolean
+    --- Each change, in words: `send To Reverb -9 dB to -6 dB`.
+    changes: {string}
+    --- The diagnostics of the text, with the errors of its routes. An
+    --- error stops the apply.
+    diagnostics: {ChainDiagnostic}
+    --- What the apply did, or why it changed nothing, in one line:
+    --- `Bass: output Master to Drums`, `Bass: no change`.
+    message: string
+    --- True when paw refused the text: it has an error, or a route that
+    --- paw cannot make. Nothing changed.
+    refused: boolean
+  end
+
+  --- How `paw.api.part_graph_apply` applies a text.
+  record GraphApplyOptions
+    --- Say what would change, and change nothing.
+    dry_run: boolean
+  end
+
   --- A node of a part graph, as `paw.api.node_get(id)` gives it. `gain` is
   --- in dB and `pan` from -1 to 1; a field that the role has not is nil.
   record GraphNode
@@ -1475,6 +1498,9 @@ local record types
     --- The node that the row of the part controls; nil for a folder.
     head: integer
     nodes: {GraphNode}
+    --- The lines of wires of the file of the part that name no part of the
+    --- project: they play nothing, and the file keeps them.
+    unresolved: {string}
     --- Each wire that ends in the part.
     wires: {GraphWire}
   end

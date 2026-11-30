@@ -338,6 +338,12 @@ impl KindBook {
         Ok(out)
     }
 
+    /// The stream that the clips of the clip kind `kind` give to their
+    /// lane, if a kind of that name is defined.
+    pub(crate) fn gives(&self, kind: &KindId<ClipFamily>) -> Option<&str> {
+        self.clips.get(kind).map(|spec| spec.gives.as_str())
+    }
+
     /// The stream kinds, as the chain schema lists them.
     pub(crate) fn streams(&self) -> impl Iterator<Item = &Stream> {
         self.streams.iter().map(|(_, spec)| &spec.stream)

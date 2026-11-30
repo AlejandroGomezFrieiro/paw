@@ -277,6 +277,35 @@ strip #1
   compressor #2 key=@"Drums/Kick"
 #1 -> @"Strings/Bus"
 ```
+
+#### How paw reads a path
+
+paw reads the path of an outside end as the name of a part, and the
+parts are the parts of the song, or of the subproject that holds the
+text. A local id after `#` names a node of that part.
+
+| Path | What it names |
+| --- | --- |
+| `@"Drums"` | the head of the part Drums: its strip, bus or VCA |
+| `@"Master"` | the master |
+| `@"Drums/Kick"` | the part Kick in the folder Drums |
+| `@"Bass#s1"` | the first send of Bass |
+| `@"Bass#midi"` | the MIDI output of Bass |
+| `@"Bass#12"` | the node 12 of Bass, for example a device |
+| `@"Bass#12.gain"` | the port `gain` of the node 12 of Bass. A port follows a local id only. |
+| `@"Kick#3"` | when two parts are called Kick, the one whose head is the node 3 |
+
+A path that names no part, two parts, or a part and a lane of its
+folder is an error when you write the text in paw. paw writes the
+paths again at each save, so a rename shows in each text that names the
+part. A file of a part whose path names no part on open keeps the
+wire, and the wire plays nothing (see
+[Project files](project-files.md)).
+
+When you edit a part graph in paw (`:e paw://part/Bass/devices`), paw
+gives the language server the lanes of the part and the outside ends of
+the other parts as the context of the text, so a known path gives no
+`W302`.
 ```
 
 ### `header`

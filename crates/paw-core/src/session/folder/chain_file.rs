@@ -34,8 +34,7 @@ use std::collections::HashMap;
 use chain_syntax::{Field, Number, Spanned, Value};
 use serde_json::Value as Json;
 
-use crate::model::graph::{Made, Wire, made_of, midi_out_id, owner_of, send_id};
-use crate::model::ids::NodeId;
+use crate::model::graph::{PartPaths, Wire, owner_of};
 use crate::model::{Id, Part, Project};
 
 pub(super) use read::{Links, Read, read, settle};
@@ -47,15 +46,11 @@ pub(super) const FILE: &str = "devices.chain";
 /// The key of a field whose value is a JSON text.
 const JSON: &str = ".json";
 
-/// The local id of the MIDI output node of a part.
-const MIDI_OUT: &str = "midi";
-
-/// How the file of a part names the parts of the project: by name when no
-/// other part has the name, else by name and id.
+/// How the file of a part names the parts of the project ([`PartPaths`]),
+/// and the wires that it keeps for parts from outside.
 #[derive(Debug, Default)]
 pub(super) struct Paths {
-    names: HashMap<Id, String>,
-    counts: HashMap<String, usize>,
+    parts: PartPaths,
     /// The wires into a part whose folder is outside the project, by the
     /// part that they come from: the file of that part keeps them, as
     /// paw writes no file of a part from outside.
@@ -64,7 +59,7 @@ pub(super) struct Paths {
 
 impl Paths {
     pub(super) fn of(project: &Project) -> Self {
-        let mut paths = Self::from_names(project.all_parts().map(|part| (part.id(), part.name.clone())));
+        let mut paths = Self { parts: PartPaths::of(project), outgoing: HashMap::new() };
         for part in project.all_parts().filter(|part| part.source.is_some()) {
             for wire in &part.graph.wires {
                 let from = owner_of(wire.from.end.node());
@@ -79,15 +74,6 @@ impl Paths {
     /// The wires into parts from outside that the file of part `id` keeps.
     fn outgoing(&self, id: Id) -> &[Wire] {
         self.outgoing.get(&id).map_or(&[], Vec::as_slice)
-    }
-
-    fn from_names(names: impl IntoIterator<Item = (Id, String)>) -> Self {
-        let mut paths = Self::default();
-        for (id, name) in names {
-            *paths.counts.entry(name.clone()).or_default() += 1;
-            paths.names.insert(id, name);
-        }
-        paths
     }
 
     /// A number that changes when a path that the file of `part` writes
@@ -105,105 +91,12 @@ impl Paths {
         owners.dedup();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         for owner in owners {
-            let name = self.names.get(&owner);
-            (owner, name, name.is_some_and(|name| self.names_alone(name))).hash(&mut hasher);
+            let name = self.parts.name(owner);
+            (owner, name, name.is_some_and(|name| self.parts.names_alone(name))).hash(&mut hasher);
         }
         format!("{outgoing:?}").hash(&mut hasher);
         hasher.finish()
     }
-
-    /// Node `node` is a node of a part of the project.
-    fn knows(&self, node: NodeId) -> bool {
-        self.names.contains_key(&owner_of(node))
-    }
-
-    /// The name of part `id` alone names it in a path.
-    fn names_alone(&self, name: &str) -> bool {
-        self.counts.get(name) == Some(&1) && !name.contains('#')
-    }
-
-    /// The path of node `node` of another part.
-    fn path(&self, node: NodeId) -> String {
-        let owner = owner_of(node);
-        match self.names.get(&owner) {
-            Some(name) if node.get() == owner && self.names_alone(name) => name.clone(),
-            _ => self.path_with_id(node),
-        }
-    }
-
-    /// The path of node `node` of another part with a local id, which a
-    /// port can follow: `Name#s1`, `Name#12`.
-    fn path_with_id(&self, node: NodeId) -> String {
-        let owner = owner_of(node);
-        let Some(name) = self.names.get(&owner) else {
-            return format!("#{}", node.get());
-        };
-        match made_of(node) {
-            Some(made) if self.names_alone(name) => format!("{name}#{}", made_word(made)),
-            _ => format!("{name}#{}", node.get()),
-        }
-    }
-
-    /// The node that path `path` names: the head of a part, a node that a
-    /// part makes, or a node by its id. `None` for a path that names no
-    /// part, or two.
-    fn node(&self, path: &str) -> Option<(NodeId, Option<String>)> {
-        let (path, port) = match path.rsplit_once('#') {
-            Some((name, local)) => match local.split_once('.') {
-                Some((local, port)) => (format!("{name}#{local}"), Some(port.to_owned())),
-                None => (path.to_owned(), None),
-            },
-            None => (path.to_owned(), None),
-        };
-        self.node_of(&path).map(|node| (node, port))
-    }
-
-    fn node_of(&self, path: &str) -> Option<NodeId> {
-        let (name, local) = match path.rsplit_once('#') {
-            Some((name, local)) if local_word(local).is_some() => (name, Some(local)),
-            _ => (path, None),
-        };
-        if let Some(number) = local.and_then(|local| local.parse::<u64>().ok()) {
-            return Some(NodeId::new(number));
-        }
-        let mut owners = self.names.iter().filter(|(_, n)| n.as_str() == name).map(|(id, _)| *id);
-        let owner = owners.next()?;
-        if owners.next().is_some() {
-            return None;
-        }
-        Some(match local.and_then(local_word) {
-            Some(Local::Made(Made::Send(index))) => send_id(owner, index),
-            Some(Local::Made(Made::MidiOut)) => midi_out_id(owner),
-            _ => NodeId::new(owner),
-        })
-    }
-}
-
-/// What a local id of a file names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Local {
-    Made(Made),
-    Number(u64),
-}
-
-/// The local id of a made node: `s1` for the first send, `midi`.
-fn made_word(made: Made) -> String {
-    match made {
-        Made::Send(index) => format!("s{}", index + 1),
-        Made::MidiOut => MIDI_OUT.to_owned(),
-    }
-}
-
-/// What the local id `word` names.
-fn local_word(word: &str) -> Option<Local> {
-    if word == MIDI_OUT {
-        return Some(Local::Made(Made::MidiOut));
-    }
-    if let Some(place) = word.strip_prefix('s') {
-        let place: usize = place.parse().ok()?;
-        return place.checked_sub(1).map(|index| Local::Made(Made::Send(index)));
-    }
-    word.parse().ok().map(Local::Number)
 }
 
 fn field(key: &str, value: Value) -> Field {

@@ -51,5 +51,7 @@ pub(crate) fn definitions() -> Map<String, Value> {
     generator.subschema_for::<crate::chain_text::ChainLinted>();
     generator.subschema_for::<crate::chain_text::ChainApplied>();
     generator.subschema_for::<crate::chain_text::ChainApplyOptions>();
+    generator.subschema_for::<crate::chain_text::GraphApplied>();
+    generator.subschema_for::<crate::chain_text::GraphApplyOptions>();
     generator.take_definitions(true)
 }

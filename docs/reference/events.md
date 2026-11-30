@@ -125,6 +125,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `snippet.expanded` | `{ name, clip }` | a snippet went into a clip | `paw.snippet.expanded` |
 | `snippet.finished` | `{ name }` | a snippet stopped, and the notes that it wrote stay | `paw.snippet.finished` |
 | `startup` | `{}` | the runtime, the extensions and the configuration loaded | `paw.events.startup` |
+| `textbuf.changed` | `{ tick }` | the lines of a text buffer changed, by an edit, an undo or a read | `paw.textbuf.changed` |
 | `ui.focus` | `{ focused }` | the terminal (mode 1004) or the window got the focus of the desktop, or lost it | `paw.ui.desktop_focus` |
 
 <!-- The end of the rows from tools/apidoc.lua. -->

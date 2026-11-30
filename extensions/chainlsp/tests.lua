@@ -81,3 +81,37 @@ T.test("chainlsp: unloaded, the extension takes its server, subject and dialect 
   eq(paw.lsp.subjects:get("chain-lsp"), nil, "the subject")
   eq(paw.lsp.adapters:get("chain-lsp"), nil, "the dialect")
 end)
+
+T.test(
+  "chainlsp: chain-lsp checks an open part graph with the parts and lanes around it, and its edits as they are typed",
+  function()
+    local server, skip = server_or_skip()
+    if not server then return skip end
+    T.start()
+    if not paw.ext.loaded.chainlsp then
+      paw.opt.chainlsp_autostart = false
+      paw.ext.load("extensions/chainlsp")
+    end
+    T.after(function()
+      paw.lsp.stop()
+      paw.diagnostic.reset()
+    end)
+    local bass = paw.add_part({ name = "Bass" })
+    bass:send(paw.add_part({ name = "Reverb" }), -9)
+    paw.flush()
+    paw.opt.chainlsp_cmd = server
+    T.keys(":e paw://part/Bass/devices<CR>")
+    T.keys(":chainlsp start<CR>")
+    local address = "paw://part/Bass/devices"
+    T.keys("/Reverb<CR>cwReverbs<Esc>")
+    T.advance_until(function() return #paw.diagnostic.get(address) == 1 end, "a diagnostic of the edit", 5000)
+    local found = paw.diagnostic.get(address)[1].message
+    eq(found:find("Reverbs", 1, true) ~= nil, true, "the path that names no part: " .. found)
+    T.keys("u")
+    T.advance_until(
+      function() return #paw.diagnostic.get(address) == 0 end,
+      "the paths of Reverb and Master are known",
+      5000
+    )
+  end
+)

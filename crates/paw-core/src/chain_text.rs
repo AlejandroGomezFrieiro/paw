@@ -9,6 +9,7 @@
 //! plugin are not in the text: an apply keeps them as they are.
 
 pub(crate) mod apply;
+mod graph;
 mod print;
 mod values;
 
@@ -21,6 +22,7 @@ use crate::model::ids::NodeId;
 use crate::model::owner::OwnerRef;
 use crate::session::Session;
 pub(crate) use apply::Plan;
+pub(crate) use graph::{GraphApplied, GraphApplyOptions};
 
 /// One diagnostic of a text, as `paw.chain` and the command line give it.
 /// Lines and columns count from 1, and a column counts characters.

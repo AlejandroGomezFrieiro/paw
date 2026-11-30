@@ -210,6 +210,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.address.children(uri)`: What an address holds, one level down.
 - `paw.address.clip(id)`: A clip's address.
+- `paw.address.decode(s)`: A text of an address as it was before `encode`: each `%XX` as its byte.
 - `paw.address.device(id)`: A device's address, under its part's.
 - `paw.address.edit(changes, label)`: Do a workspace edit. paw checks each change first, and does nothing unless it can do all changes. Then it makes all of them as one undo step with the label `label`. Returns true, or nil and the reason.
 
@@ -217,6 +218,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
   paw.address.edit({ { uri = "paw://part/3", set = { volume = -6 } },
                      { uri = "paw://clip/7/note/41", set = { pitch = 62 } } }, "Lower the bass")
   ```
+- `paw.address.encode(s)`: A text, such as a path or a name, as a part of an address: each byte that an address cannot hold as `%XX`. A `/` stays.
 - `paw.address.find_note(clip, id)`: The note of a clip with an id, and its place in the clip (from 1).
 - `paw.address.lane(id)`: An automation lane's address.
 - `paw.address.location(uri, selector)`: A location: an address and, optionally, a part of it.
@@ -233,7 +235,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.address.region(id)`: A region's address.
 - `paw.address.render(path)`: A rendered file's address.
 - `paw.address.resolve(uri)`: What an address names, as `paw.api` has it (a note also says its `place`; a parameter is `{ key, value, info }`), or nil when it is gone.
-- `paw.address.scheme(name, spec)`: Add a kind of address, `paw://<name>/...`, for the data of an extension (the phrases of the vocal editor, the measures of a score). `spec.resolve(uri, parts)` gives the item or nil. The optional fields are `of(object)`, `children(uri, parts)` and `parent(uri, parts)`. For the quickfix list, `go(location, parts)` goes to an item and `where(location, parts)` names it in a few words. `edit(change, parts)` applies the change of a workspace edit to it. It must make its edits through `paw.api`, so the edits join the undo step.
+- `paw.address.scheme(name, spec)`: Add a kind of address, `paw://<name>/...`, for the data of an extension (the phrases of the vocal editor, the measures of a score). `spec.resolve(uri, parts)` gives the item or nil. The optional fields are `of(object)`, `children(uri, parts)` and `parent(uri, parts)`. For the quickfix list, `go(location, parts)` goes to an item and `where(location, parts)` names it in a few words. `edit(change, parts)` applies the change of a workspace edit to it. It must make its edits through `paw.api`, so the edits join the undo step. A name `part/<word>` is the kind of `paw://part/<part>/<word>`.
 - `paw.address.send(part, target)`: The address of a part's send to another.
 - `paw.address.tempo()`: The tempo map's address.
 - `paw.address.within(uri, ancestor)`: True if `uri` is `ancestor` or is inside it (a note inside its clip, a parameter inside its device and part). All addresses are inside the project.
@@ -1536,6 +1538,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.lsp.notify(which, method, params)`: Tell a server something that has no answer.
 - `paw.lsp.request(which, method, params, cb)`: Send a request to a server. paw calls `cb(err, result)` with its answer. Returns the id of the request, or nil when the server is not there.
 - `paw.lsp.restart(name)`: Stop a server and start it again.
+- `paw.lsp.schedule()`: Update each server once the edits have paused for `debounce_ms`: for a change that no address names, as the text of a buffer.
 - `paw.lsp.settle(ms)`: Wait in a script until each server started and answered all requests, and each one-shot run is complete. Stop after `ms` (10 s by default). Returns true if all of this happened.
 - `paw.lsp.show_hover(id, pitch, beat)`: Show what is known about a location (by default what is under the cursor of the focused view): the diagnostics about it and what it holds, then each server's hover, in a float.
 - `paw.lsp.show_lines(location, lines, sections)`: The hover float itself: the diagnostics' lines, then each server's.
@@ -2564,7 +2567,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.textbuf.increment(n)`: Add `n` to the number at or after the cursor (`Ctrl-a`, `Ctrl-x`).
 - `paw.textbuf.insert(how, opts)`: Start insert mode at the cursor of the current window. `how` is "i" before the cursor, "a" after it, or "I" at the first character that is not a space. It is "A" at the end, "o" on a new line below, or "O" above.
 - `paw.textbuf.join(ctx)`: Join lines (`J`).
-- `paw.textbuf.kind(name, spec)`: Make a kind of text buffer. It shows for the names that its `pattern` matches (`paw://` and the others). See `docs/reference/lua-views.md`. A kind with `readonly` (the message for a change) cannot change. A kind with `scratch` (the message for `:w`) is never written, and `:q` closes it with its changes. `gutter = false` removes the line numbers. paw does not read a `static` kind again when the project changes. `paint(canvas, x, y, text, kind, width, row, buf)` draws a line in place of the usual colors.
+- `paw.textbuf.kind(name, spec)`: Make a kind of text buffer. It shows for the names that its `pattern` matches (`paw://` and the others). See `docs/reference/lua-views.md`. A kind with `readonly` (the message for a change) cannot change. A kind with `scratch` (the message for `:w`) is never written, and `:q` closes it with its changes. A `direct` kind applies its plan at `:w` with no float to confirm it. `gutter = false` removes the line numbers. paw does not read a `static` kind again when the project changes. `paint(canvas, x, y, text, kind, width, row, buf)` draws a line in place of the usual colors.
 
   ```lua
   paw.textbuf.kind("clips", { pattern = "^paw://clips$", read = ..., format = ..., parse = ..., plan = ... })
@@ -2572,8 +2575,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
   A kind also has the fields of a buffer type, next to the text: `keymaps`, `motions`, `textobjects` and `operators` (see `paw.layout.powers`. Their `ctx` has `buf`, `kind`, `args` and `target`). `describe(ctx)` is for `K`, and `status(ctx, line)` is for the `view` component of the status line. Its keys are in key scope `textbuf.<name>`, before the keys of the text.
 - `paw.textbuf.kind_of(target)`: The kind a buffer name is of, and what its pattern took from it.
+- `paw.textbuf.lines(name)`: The lines of the text buffer of `name` as they are now, with the changes that are not written: nil when no buffer has the name.
 - `paw.textbuf.open(name, opts)`: Show a text buffer: in this window (`opts.here`), split below (beside with `opts.vertical`), or in a graphical frontend's window of its own (`opts.window`). With `opts.at`, the cursor goes to the line of that item. Returns the window.
-- `paw.textbuf.plan(buf)`: The plan a buffer's changes make: `{ text, run }` steps, or nil and why (and the line that does not read).
+- `paw.textbuf.plan(buf)`: The plan a buffer's changes make: `{ text, run }` steps and the note of the kind, or nil and why (and the line that does not read).
 - `paw.textbuf.put(before, register, count)`: Put a register's text after the cursor, or before it (`p`, `P`).
 - `paw.textbuf.quote(name)`: A name as a cell: quoted when it would not read back as itself.
 - `paw.textbuf.reload(buf)`: Read the buffer again from the project: the text, what it was read from, and its undo list.
@@ -3093,6 +3097,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.part_chain_file(part, file, refer)`: Give a part the devices of a chain file (a `devices.json`). With `refer`, the part refers to the file until the chain's first edit. Returns how many devices.
 - `paw.api.part_collect()`: Make every part read from a folder outside the project, and every chain of devices read from a file outside it, the project's own. Returns how many parts and how many chains.
 - `paw.api.part_get(id, key)`: A part as a table. With `key`, only that entry of the table: this is quicker, because the table lists each clip of the part.
+- `paw.api.part_graph_apply(part, text, opts)`: Apply a text to the part graph of a part as one undo step, and say what changed. Each wire is kept in the part of its `to` end, and a wire equal to the default output is not kept. A text with an error changes nothing. `opts.dry_run` says what would change and changes nothing.
+- `paw.api.part_graph_context(part)`: What the text of the part graph of a part can name outside the part, as the JSON of a chain context (`chain_context: 2`): the lanes of the part, and the heads and sends of the other parts.
+- `paw.api.part_graph_text(part)`: The part graph of a part as a text of the chain language (version 2): the file of the part, then the wires that leave it and its default output.
 - `paw.api.part_import_folder(folder, index)`: Add the part of a part folder outside the project (a folder with a `part.json`) at `index` (from 1; the end when nil). The project refers to the folder until the part's first edit. Returns its id.
 - `paw.api.part_list(opts)`: --- parts --- The ids of the song's parts, in their order. `{ nest = id }` gives the parts of that subproject instead (without its master), and `{ all = true }` every part: the song's and each subproject's. Views list the parts of their scope with `paw.scope.parts()`.
 - `paw.api.part_meter(id)`

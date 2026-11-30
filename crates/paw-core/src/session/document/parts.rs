@@ -486,7 +486,7 @@ impl PartChange {
 
     /// Make the change to part `id`, which is in `p`. Routing looks at
     /// the other parts before it changes this one.
-    fn set(self, p: &mut Project, id: Id) -> Result<()> {
+    pub(super) fn set(self, p: &mut Project, id: Id) -> Result<()> {
         match self {
             Self::Output(output) => {
                 let output = checked_output(p, id, output)?;

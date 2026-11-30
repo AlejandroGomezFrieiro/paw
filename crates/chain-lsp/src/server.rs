@@ -24,7 +24,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::host::{Host, read_context};
+use crate::host::Host;
 use crate::position::{offset, range};
 
 /// The notification of a client that changes [`Host::context`].
@@ -114,10 +114,7 @@ impl Server {
                 vec![publish(uri, Vec::new(), None)]
             }
             CONTEXT => {
-                // A context that does not read counts as none: its W302
-                // warnings tell the person.
-                self.host.context = read_context(params).ok().flatten();
-                // The context changes the diagnostics of each open text.
+                self.host.take_context(params);
                 let mut uris: Vec<&String> = self.texts.keys().collect();
                 uris.sort();
                 uris.into_iter()
@@ -143,9 +140,9 @@ impl Server {
 
     /// The diagnostics of the language for a text: those of the parser
     /// and, with a schema, those of the check and the lints.
-    fn found(&self, text: &str) -> Vec<chain_syntax::Diagnostic> {
+    fn found(&self, uri: &str, text: &str) -> Vec<chain_syntax::Diagnostic> {
         match &self.host.schema {
-            Some(schema) => lint_text(text, schema, self.host.context.as_ref()),
+            Some(schema) => lint_text(text, schema, self.host.context_of(uri)),
             None => parse(text),
         }
         .diagnostics
@@ -154,7 +151,7 @@ impl Server {
     /// The diagnostics of a text, as the editor shows them.
     fn diagnostics(&self, uri: Uri, version: Option<i32>) -> Notification {
         let text = self.texts.get(uri.as_str()).map_or("", String::as_str);
-        let list = self.found(text).iter().map(|diagnostic| shown(text, diagnostic)).collect();
+        let list = self.found(uri.as_str(), text).iter().map(|diagnostic| shown(text, diagnostic)).collect();
         publish(uri, list, version)
     }
 
@@ -168,7 +165,7 @@ impl Server {
         let text = self.text(uri)?;
         let (from, to) = (offset(text, params.range.start), offset(text, params.range.end));
         let actions = self
-            .found(text)
+            .found(uri.as_str(), text)
             .iter()
             .filter(|diagnostic| diagnostic.span.start <= to && from <= diagnostic.span.end)
             .filter_map(|diagnostic| {
@@ -218,7 +215,7 @@ impl Server {
         let Some(schema) = &self.host.schema else {
             return Ok(None);
         };
-        let context = self.host.context.as_ref();
+        let context = self.host.context_of(at.text_document.uri.as_str());
         let items = complete(text, offset(text, at.position), schema, context)
             .into_iter()
             .map(|completion| CompletionItem {

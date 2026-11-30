@@ -249,7 +249,7 @@ test("panes: every kind of buffer paints in a pane without failing", function()
     "paw://parts",
     "paw://sends",
     "paw://marks",
-    "paw://part/" .. t.id .. "/devices",
+    "paw://part/Pad/devices",
   }
   -- The views of the runtime and of the extensions loaded, as far as these
   -- tests have loaded them.
