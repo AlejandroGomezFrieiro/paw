@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T13:39:00Z'
-updated_date: '2026-11-30T13:29:00Z'
+updated_date: '2026-11-30T13:33:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -69,4 +69,6 @@ PO 2026-11-23 (plan V2 bundles): Bundle B8 (architecture-plan.md V2.15). The cri
 2026-11-30: a builder takes it on branch task-298-templates-in-core, based on the TASK-311 branch (reviewed, merging). It may stop at a clear cut and report the rest.
 
 2026-11-30 cut 1 report: template family, four-layer store, kinds part, rack, export; :template commands; keys \Ti \Ts \Tr (\Tl and \Tf removed); extensions/templates removed; ADR 0085 proposed. AC5, AC6 and the kinds project, lane, stack go to TASK-298.1. Opus review of cut 1 runs; a builder takes the MX-6 fix.
+
+2026-11-30 review: merge as cut 1 (no hard findings); soft points go to TASK-298.1. Merge checks run.
 <!-- SECTION:NOTES:END -->
