@@ -3,14 +3,14 @@ id: TASK-501
 title: >-
   Ctrl-o follow-ups: an insert opened by the held command gets begin, the text
   buffer clears its insert on a focus change, the after_next doc comment
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-30T16:14:00Z'
-updated_date: '2026-11-30T16:19:00Z'
+updated_date: '2026-11-30T16:28:00Z'
 labels:
   - agent:worker
   - bug
-milestone: m-15
+milestone: m-18
 dependencies: []
 priority: low
 ordinal: 769000
@@ -38,4 +38,6 @@ After the Ctrl-o change (ADR 0088 amendment). 1) Ctrl-o then i or I opens a new 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30: worker started.
+
+2026-11-30: stopped; follow-ups wait until the focus milestones are done (owner).
 <!-- SECTION:NOTES:END -->
