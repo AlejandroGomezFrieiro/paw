@@ -376,25 +376,58 @@ local function straight(c: types.Clip, from: number, to: number): boolean
   return true
 end
 
---- The sound of file `content` for the beats `from` to `to` of clip `c`, as
---- `n` equal stretches of them: the file time of each stretch is the
---- clip's own (`paw.stretch.file_at`), moved to the take's offset.
-local function take_stretches(c: types.Clip, content: Content, from: number, to: number, n: integer): {types.Peak}
-  local lead = content.offset - c.offset
-  local function file_time(beat: number): number
-    return math.max(0, paw.stretch.file_at(c, beat) + lead)
-  end
-  local function one(a: number, b: number, count: integer): {types.Peak}
-    local ok, got = pcall(api.media_peaks, content.file, file_time(a), file_time(b) - file_time(a), count)
-    return ok and got as {types.Peak} or {}
-  end
-  if straight(c, from, to) then
-    return one(from, to, n)
+--- `count` peaks of `file` over `seconds` from `offset`. A part before the
+--- start of the file is silent, so the peaks of a take whose offset is before
+--- the clip's start do not move earlier.
+local function file_peaks(file: string, offset: number, seconds: number, count: integer): {types.Peak}
+  local silent = 0
+  if offset < 0 then
+    silent = math.min(count, math.floor(count * -offset / seconds + 1e-9))
   end
   local out: {types.Peak} = {}
-  for i = 1, n do
-    out[i] = one(from + (to - from) * (i - 1) / n, from + (to - from) * i / n, 1)[1] or SILENT
+  for i = 1, silent do
+    out[i] = SILENT
   end
+  if silent == count then
+    return out
+  end
+  local from = math.max(0, offset)
+  local rest = seconds * (count - silent) / count
+  local ok, got = pcall(api.media_peaks, file, from, rest, count - silent)
+  local sound = ok and got as {types.Peak} or {}
+  if #sound == 0 then
+    return {}
+  end
+  for i, p in ipairs(sound) do
+    out[silent + i] = p
+  end
+  return out
+end
+
+--- The sound of file `content` for the beats `from` to `to` of clip `c`, as
+--- `n` equal stretches of them: the file time of each stretch is the
+--- clip's own (`paw.stretch.file_at`), moved to the take's offset. The range
+--- is split where the file time is not a straight line of the beats (a tempo
+--- change or a warp marker), and each straight part is one call.
+local function take_stretches(c: types.Clip, content: Content, from: number, to: number, n: integer): {types.Peak}
+  local lead = content.offset - c.offset
+  local width = (to - from) / n
+  local out: {types.Peak} = {}
+  local function segment(i: integer, j: integer)
+    local a, b = from + (i - 1) * width, from + j * width
+    if i < j and not straight(c, a, b) then
+      local middle = math.floor((i + j) / 2)
+      segment(i, middle)
+      segment(middle + 1, j)
+      return
+    end
+    local start = paw.stretch.file_at(c, a) + lead
+    local got = file_peaks(content.file, start, paw.stretch.file_at(c, b) + lead - start, j - i + 1)
+    for k = i, j do
+      out[k] = got[k - i + 1] or SILENT
+    end
+  end
+  segment(1, n)
   return out
 end
 
@@ -421,13 +454,12 @@ function M.peaks(clip: ClipRef, index: integer, n: integer, from?: number, to?: 
   local width = (to - from) / n
   local peaks: {types.Peak} = {}
   if c.loop and c.loop_length then
-    local seconds = paw.stretch.file_seconds(c, c.length)
+    local seconds = paw.stretch.file_seconds(c, to - from, c.start + from)
     local period = paw.stretch.file_seconds(c, c.loop_length)
     local lead = c.loop_start / c.loop_length * period
     local per = math.max(1, math.min(4096, math.ceil(n * period / seconds)))
-    local ok, one = pcall(api.media_peaks, content.file, math.max(0, content.offset + lead), period, per)
-    local repeat_peaks = one as {types.Peak}
-    if not ok or #repeat_peaks == 0 then
+    local repeat_peaks = file_peaks(content.file, content.offset + lead, period, per)
+    if #repeat_peaks == 0 then
       return {}
     end
     for i = 1, n do
