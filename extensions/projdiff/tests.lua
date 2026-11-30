@@ -179,6 +179,21 @@ test("projdiff: changes have addresses to go to, and become quickfix entries", f
   eq(paw.qf.current().entries[1].location.uri:match("^paw://") ~= nil, true, "each goes somewhere")
 end)
 
+test("projdiff: a change of the master of the song shows under master, whatever the id of the master", function()
+  load()
+  local path = fixture("master")
+  local base, now = decode(path), decode(path)
+  base.project.master.id, now.project.master.id = 9, 9
+  now.project.master.volume = -3
+  local tree = projdiff.diff.diff(base.project, now.project)
+  local heads = {}
+  for _, child in ipairs(tree.children) do
+    heads[#heads + 1] = child.text
+  end
+  eq(table.concat(heads, ","), "master", "one heading, named master")
+  eq(tree.children[1].address, "paw://part/9", "at the address of the master")
+end)
+
 -- Merging --------------------------------------------------------------------
 
 local function sides()

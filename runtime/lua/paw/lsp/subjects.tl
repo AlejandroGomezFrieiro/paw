@@ -16,6 +16,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local registry = require("paw.registry")
 local A = require("paw.address")
 local options = require("paw.options")
@@ -364,7 +365,7 @@ local function part_of(id: integer): PartDoc
     id = id,
     address = A.part(id),
     name = t.name,
-    master = id == 0,
+    master = songmaster.is(id),
     volume = t.volume,
     pan = t.pan,
     mute = t.mute,
@@ -486,7 +487,7 @@ M.define(
       local e = api.engine_get()
       local doc: MixDoc = {
         parts = parts,
-        master = part_of(0),
+        master = part_of(songmaster.id()),
         tempo = paw.tempo.points(),
         signatures = paw.tempo.signatures(),
         sample_rate = e.sample_rate,
@@ -573,7 +574,7 @@ M.define(
         loudness = r.loudness,
         gain = r.gain,
         opts = rendered.opts,
-        master = part_of(0),
+        master = part_of(songmaster.id()),
       }
       return doc as rpc.Payload
     end,

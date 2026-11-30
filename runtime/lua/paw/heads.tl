@@ -29,6 +29,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local songmaster = require("paw.songmaster")
 local registry = require("paw.registry")
 local options = require("paw.options")
 local limit = require("paw.limit")
@@ -282,7 +283,7 @@ end
 
 --- The name of the head that the kind of a part asks for, and the kind.
 local function wanted(part: integer): string, string
-  if part == 0 then
+  if songmaster.is(part) then
     return "master", "master"
   end
   local kind = paw.part_kinds.of(part) as string
@@ -294,7 +295,7 @@ end
 --- row of a part shows the part and its lane in one head.
 function M.subject(part: integer): Subject
   local _, kind = wanted(part)
-  return {row = part == 0 and "master" or "merged", part = part, kind = kind or "default"}
+  return {row = songmaster.is(part) and "master" or "merged", part = part, kind = kind or "default"}
 end
 
 --- The head that a row uses, which is the first head that the row asks for

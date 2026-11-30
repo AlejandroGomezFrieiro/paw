@@ -6,6 +6,7 @@
 -- rail; the peak and the fader in dB; the pan; and the M S R I chips.
 local api = paw.api
 local util = paw.util
+local songmaster = require("paw.songmaster")
 
 -- `row` is the row of a strip the cursor is on (paw/mixer_rows.lua): "volume",
 -- "pan", "send2", "insert1", "mute" ...
@@ -364,7 +365,7 @@ function view:render(buf, ctx)
     if id == cursor_part then index = i end
   end
   -- On the master, the last parts show beside it.
-  if cursor_part == 0 then index = #parts end
+  if songmaster.is(cursor_part) then index = #parts end
   if index <= self.scroll then self.scroll = index - 1 end
   if index > self.scroll + room then self.scroll = index - room end
   self.scroll = util.clamp(self.scroll, 0, math.max(0, #parts - room))
@@ -389,8 +390,10 @@ function view:render(buf, ctx)
   -- The master, after the last part behind a heavier rule.
   body:fill(x, 0, 1, h, g.strip_sep, "Rule")
   -- The cursor reaches it too: `l` from the last strip, `$`.
-  local on_master = cursor_part == 0
-  local mst = strip(body, x + 1, api.part_get(0), nil, on_master, h, sw, on_master and ctx.focused and row or nil)
+  local master_id = songmaster.id()
+  local on_master = cursor_part == master_id
+  local mst =
+    strip(body, x + 1, api.part_get(master_id), nil, on_master, h, sw, on_master and ctx.focused and row or nil)
   if mst and on_master and row and ctx.focused then mark_row(body, mst, row) end
   block = mst or block
   strips[#strips + 1] = block

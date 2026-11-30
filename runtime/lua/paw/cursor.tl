@@ -12,6 +12,7 @@ local api = require("paw.api")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local util = require("paw.util")
+local songmaster = require("paw.songmaster")
 local timegrid = require("paw.timegrid")
 local type objects = require("paw.objects")
 local type partial = require("paw.partial")
@@ -20,8 +21,8 @@ local type SeatsModule = require("paw.seats")
 local type types = require("paw.types")
 
 --- Where the cursor is: the payload of `cursor.changed`, and what it keeps
---- over a reload. `part` is 0 on the master; `lane` is the automation
---- lane row it is on, and `take` the take lane row, if any.
+--- over a reload. `lane` is the automation lane row it is on, and `take` the
+--- take lane row, if any.
 local record Place
   part: integer
   beat: number
@@ -170,15 +171,15 @@ M.lens = nil
 local part_id_of = api.part_get as function(integer, string): integer
 
 --- The id of the part of the cursor, or of the first part when that part
---- does not exist now. Nil when the project has no parts. 0 when the
---- cursor is on the master part (`on_master`).
+--- does not exist now. Nil when the project has no parts. The id of
+--- the master when the cursor is on the master part (`on_master`).
 function M.part_id(): integer
   local lens = M.lens and M.lens()
   if lens then
     return lens
   end
-  if part_id == 0 then
-    return 0
+  if songmaster.is(part_id) then
+    return part_id
   end
   if part_id and pcall(part_id_of, part_id, "id") then
     return part_id
@@ -190,7 +191,7 @@ end
 --- True if the cursor is on the master part: the row after the last
 --- part in the arrange view, the strip after the last in the mixer.
 function M.on_master(): boolean
-  return part_id == 0
+  return songmaster.is(part_id)
 end
 
 --- True if a move of the cursor can go on from the last part to the
@@ -228,7 +229,7 @@ end
 --- the last part.
 function M.row(): integer
   local id = M.part_id()
-  if id == 0 then
+  if songmaster.is(id) then
     return #paw.groups.rows() + 1
   end
   for i, other in ipairs(paw.groups.rows()) do
@@ -359,7 +360,7 @@ function M.move_part(delta: integer)
   end
   at = at or 1
   if reach and at + delta > #lines then
-    M.set_part(0)
+    M.set_part(songmaster.id())
   else
     local to = lines[util.clamp(at + delta, 1, #lines) as integer]
     M.set_part(to.part, to.lane, to.take)
