@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-30T13:10:00Z'
+updated_date: '2026-11-30T13:12:00Z'
 labels:
   - agent:builder
   - design
@@ -32,3 +33,9 @@ Owner, 2026-11-30: some subjects open in other editing tools, either in the term
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30 (owner agreed): this ticket is the design only (the placement field of paw.editor.define, the exchange, the session, trust, a proposed ADR), in m-10 so that B7 builds the field before the API lock. The build of the two new placements is in m-18.
+<!-- SECTION:NOTES:END -->
