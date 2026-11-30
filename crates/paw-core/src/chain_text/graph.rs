@@ -600,6 +600,21 @@ fn midi_fields(fields: &[Field]) -> MidiOutput {
     out
 }
 
+/// Say in the message of `report` that nothing changed, and why: its first
+/// error.
+fn refuse(report: &mut GraphApplied) {
+    let first = report.diagnostics.iter().find(|d| d.severity == ChainSeverity::Error);
+    report.message = first.map_or_else(|| "nothing changed".into(), |d| format!("line {}: {}; nothing changed", d.line, d.message));
+}
+
+/// `report`, refused by `error`.
+fn refused_by(mut report: GraphApplied, error: LineError) -> GraphApplied {
+    report.refused = true;
+    report.diagnostics.push(line_diagnostic(error.line, error.message));
+    refuse(&mut report);
+    report
+}
+
 /// A diagnostic of paw for an error at `line`.
 fn line_diagnostic(line: u32, message: String) -> ChainDiagnostic {
     ChainDiagnostic {
@@ -653,10 +668,6 @@ impl Session {
         let parsed = chain_syntax::lint_text(text, &crate::chain_schema::with_device_fields(schema.clone()), Some(&context));
         let mut report =
             GraphApplied { applied: false, refused: true, changes: Vec::new(), diagnostics: diagnostics(text, &parsed.diagnostics), message: String::new() };
-        let refuse = |report: &mut GraphApplied| {
-            let first = report.diagnostics.iter().find(|d| d.severity == ChainSeverity::Error);
-            report.message = first.map_or_else(|| "nothing changed".into(), |d| format!("line {}: {}; nothing changed", d.line, d.message));
-        };
         if parsed.diagnostics.iter().any(|d| d.severity() == Severity::Error) {
             refuse(&mut report);
             return Ok(report);
@@ -728,30 +739,19 @@ impl Session {
         }
         let before = self.doc.project.clone();
         if let Err(error) = self.doc.routing_apply(id, &asked.routing) {
-            report.refused = true;
-            report.diagnostics.push(line_diagnostic(error.line, error.message));
-            refuse(&mut report);
-            return Ok(report);
+            return Ok(refused_by(report, error));
         }
-        if inserts_change && let Err(error) = self.doc.chain_apply_plan(owner, &make) {
+        let head_line = asked.routing.head.line;
+        let inserts_applied = match inserts_change {
+            true => self.doc.chain_apply_plan(owner, &make).map_err(|error| LineError { line: head_line, message: format!("{error:#}") }),
+            false => Ok(()),
+        };
+        if let Err(error) = inserts_applied.and_then(|()| self.doc.device_fields_apply(id, &device_fields)) {
             self.doc.edit(|p| {
                 *p = before;
                 Ok(())
             })?;
-            report.refused = true;
-            report.diagnostics.push(line_diagnostic(asked.routing.head.line, format!("{error:#}")));
-            refuse(&mut report);
-            return Ok(report);
-        }
-        if let Err(error) = self.doc.device_fields_apply(id, &device_fields) {
-            self.doc.edit(|p| {
-                *p = before;
-                Ok(())
-            })?;
-            report.refused = true;
-            report.diagnostics.push(line_diagnostic(error.line, error.message));
-            refuse(&mut report);
-            return Ok(report);
+            return Ok(refused_by(report, error));
         }
         report.applied = true;
         report.message = format!("{name}: {}", changes.join("; "));

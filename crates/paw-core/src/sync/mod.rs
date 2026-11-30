@@ -25,7 +25,7 @@ mod audio;
 mod automation;
 mod chains;
 mod clips;
-mod compose;
+pub(crate) mod compose;
 mod decode;
 mod devices;
 mod domains;

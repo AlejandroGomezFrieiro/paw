@@ -34,7 +34,7 @@ use crate::model::{
 use crate::sync::{AudioCache, Follow, LiveDevices, Mirror, ModelEvent, SyncCtx, SyncTarget, World};
 
 mod document;
-pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, Routing, WireEnd};
+pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, ProjectGraphView, Routing, WireEnd};
 #[cfg(test)]
 pub(crate) use document::{PartChange, PartOpts};
 pub(crate) use document::{Change, ClipKind, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes};

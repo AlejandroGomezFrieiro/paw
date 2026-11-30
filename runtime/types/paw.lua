@@ -12836,6 +12836,14 @@ function paw.api.fs_trash(path) end
 ---@param data any
 function paw.api.fs_write(path, data) end
 
+--- The project graph: `parts` in the order of the screen, each node
+--- of each part, each wire with its `kind` (`audio`, `notes`,
+--- `control` or `key`), the default outputs with `default = true`,
+--- the part that keeps each wire (`kept_in`), the order of the
+--- slots, and a `revision` that changes only when a node or a wire
+--- comes or goes.
+function paw.api.graph_project() end
+
 --- Restyle the area `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, in
 --- `style` as `grid_text` takes it, and overwrite its characters when
 --- `fill` is given.

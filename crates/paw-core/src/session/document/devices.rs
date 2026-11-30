@@ -149,6 +149,30 @@ impl Document {
     }
 }
 
+impl Document {
+    /// Make device `id` listen to `key`, a part and whether it takes the
+    /// sound before the fader, or to no part, as one undo step. Gives
+    /// whether the device changed.
+    pub(crate) fn device_key_set(&mut self, id: Id, key: Option<(Id, bool)>) -> Result<bool> {
+        let now = self.project.device(id).with_context(|| format!("no device {id}"))?;
+        let (source, pre) = key.map_or((None, false), |(source, pre)| (Some(source), pre));
+        if now.sidechain == source && now.sidechain_pre == pre {
+            return Ok(false);
+        }
+        self.edit(|p| {
+            let (part, _) = p.find_device(id).with_context(|| format!("no device {id}"))?;
+            if let Some(source) = source {
+                check_sidechain(p, part, source)?;
+                untap(p.part_in(part)?, id);
+            }
+            let device = p.device_in(id)?;
+            device.sidechain = source;
+            device.sidechain_pre = pre;
+            Ok(true)
+        })
+    }
+}
+
 /// The fields of a device that the text of a part graph gives besides
 /// its parameters, as the file of its part keeps them (ADR 0089).
 #[derive(Clone, Debug, PartialEq)]
