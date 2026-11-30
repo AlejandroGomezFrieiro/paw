@@ -4,10 +4,10 @@ title: 'Architecture: Document out of Session, then a paw-model crate'
 status: To Do
 assignee: []
 created_date: '2026-11-22T10:38:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-30T09:46:00Z'
 labels:
   - agent:builder
-milestone: m-10
+milestone: m-18
 dependencies: []
 priority: high
 ordinal: 98000
@@ -68,4 +68,6 @@ PO 2026-11-23: the part-3 blockers that the part-2 agent named have subtasks: TA
 Part 2 merged to main in batch 14 (23350734).
 
 PO 2026-11-23 (after batch 14): main has session/document/ with impl Document per area and Session.doc; Rust tests of edits run without an engine (tracks, clips, automation, notes). AC 1 and 2 are met. AC 3 (paw-model for wasm32) and AC 4 (no change of behavior through the whole split) are left; they are TASK-95.1 and TASK-95.3.
+
+2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
 <!-- SECTION:NOTES:END -->

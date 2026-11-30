@@ -4,10 +4,10 @@ title: Fewer abandoned LuaJIT traces on the first keys
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:50:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-11-30T09:46:00Z'
 labels:
   - agent:worker
-milestone: m-10
+milestone: m-18
 dependencies: []
 priority: low
 ordinal: 677000
@@ -44,4 +44,6 @@ PO 2026-11-23 (merge of small tickets): left alone. It is the follow-up of TASK-
 2026-11-23: moved from m-3 to m-10 so m-3 can close after the TASK-80 and TASK-164 measurements (orchestrator's call; low priority, speed only).
 
 PO 2026-11-23 (after batch 16): TASK-195 is Done and on main (runtime/lua/paw/jit.tl). This ticket can start; it is low priority in m-10.
+
+2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
 <!-- SECTION:NOTES:END -->

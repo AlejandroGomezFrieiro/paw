@@ -4,13 +4,13 @@ title: 'Marks and markers become one thing: Neovim-style marks on the song'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T14:55:00Z'
-updated_date: '2026-11-29T18:58:00Z'
+updated_date: '2026-11-30T09:46:00Z'
 labels:
   - agent:builder
   - ux
   - keys
   - design
-milestone: m-10
+milestone: m-18
 dependencies: []
 priority: high
 ordinal: 511000
@@ -40,4 +40,6 @@ Owner 2026-11-29: there is no need to have both marks (ma, 'a, :delmarks, the ju
 Design merged (b6a5bff5, 1f4c5e1f). ADR 0058 accepted. Owner answered all six questions. Build tickets TASK-436.1 to 436.4.
 
 2026-11-29: the design part is done (backlog/docs/designs/marks.md, ADR 0058), but the bundle stays In Progress until its tickets are Done: A (436.1) is Done; B (436.2) and C (436.3) are in progress; D (436.4) is to do.
+
+2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
 <!-- SECTION:NOTES:END -->
