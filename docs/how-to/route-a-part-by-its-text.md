@@ -7,7 +7,9 @@ that paw saves in the `devices.chain` file of the part.
 
 1. Type `:e paw://parts`, put the cursor on the part, and press `Enter`.
    You can also type `:e paw://part/Bass/devices` with the name of the
-   part.
+   part. When two parts have the same name, use `Enter` in the list of
+   parts, and the name of the buffer has the id of the part after the
+   name.
 2. Read the text. The first lines are the file of the part: its strip
    with its devices, its sends, and the wires that end in it. Then come
    the wires that leave the part, and the last line is the part that it
@@ -42,6 +44,11 @@ line, for example
 and the quickfix list has each error. Type `:copen` to see the list, and
 press `Enter` on an error to go to its line. A wire that makes a loop is
 an error too.
+
+A wire from a lane into the strip, such as `"Notes" -> #1`,
+and a wire from the strip into a send must stay. To make a lane silent,
+mute it or move its clips to another part in the arrange view. To remove
+a send, delete the line of the send and its wires.
 
 Type `:e!` to throw your changes away and read the part graph again. Type
 `-` to go back up to the parts.

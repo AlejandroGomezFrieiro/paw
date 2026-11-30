@@ -21,8 +21,9 @@ local A = paw.address
 local record M
   --- The pattern of the name of a buffer of a part graph.
   PATTERN: string
-  --- What a part graph buffer is of: a part by its name, `master`, or its
-  --- place in the list of parts. Nil and why when there is no such part.
+  --- What a part graph buffer is of: a part by its name (`Kick#3` when
+  --- two parts have the name), `master`, or its place in the list of
+  --- parts. Nil and why when there is no such part.
   part: function(which: string): integer, string
   --- The name of the buffer of the part graph of part `id`.
   address: function(id: integer): string
@@ -33,20 +34,42 @@ M.PATTERN = "^paw://part/(.+)/devices$"
 
 local decode, encode = A.decode, A.encode
 
+--- The parts that have the name `name`.
+local function named(name: string): {integer}
+  local out: {integer} = {}
+  for _, id in ipairs(api.part_list({all = true})) do
+    if api.part_get(id).name == name then
+      out[#out + 1] = id
+    end
+  end
+  return out
+end
+
 function M.part(which: string): integer, string
   if which == "master" then
     return paw.master.id
   end
   local name = decode(which)
-  local parts = api.part_list({all = true})
-  for _, id in ipairs(parts) do
-    if api.part_get(id).name == name then
-      return id
+  local found = named(name)
+  if #found == 1 then
+    return found[1]
+  elseif #found > 1 then
+    return nil,
+      string.format("two parts are called \"%s\": write the id after the name, as %s#%d", name, name, found[1])
+  end
+  local base, id = name:match("^(.*)#(%d+)$")
+  local n = math.tointeger(tonumber(id))
+  if n then
+    for _, other in ipairs(named(base)) do
+      if other == n then
+        return n
+      end
     end
   end
-  local n = math.tointeger(tonumber(which))
-  if n and parts[n] then
-    return parts[n]
+  local parts = api.part_list({all = true})
+  local place = math.tointeger(tonumber(which))
+  if place and parts[place] then
+    return parts[place]
   end
   return nil, "no part \"" .. name .. "\": paw://part/<name>/devices takes the name of a part, or master"
 end
@@ -55,7 +78,11 @@ function M.address(id: integer): string
   if id == paw.master.id then
     return "paw://part/master/devices"
   end
-  return "paw://part/" .. encode(api.part_get(id).name) .. "/devices"
+  local name = api.part_get(id).name
+  if #named(name) > 1 then
+    name = name .. "#" .. id
+  end
+  return "paw://part/" .. encode(name) .. "/devices"
 end
 
 function M.part_of_buffer(name: string): integer

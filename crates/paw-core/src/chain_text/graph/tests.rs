@@ -128,3 +128,17 @@ fn a_vca_controls_strips_and_buses_and_not_a_vca() {
     let applied = session.part_graph_apply(1, &edited(&bass, &[("@\"Beat\" -> #1.gain", "@\"Drums\" -> #1.gain")]), false).expect("an apply");
     assert!(applied.refused && applied.message.starts_with("line 6: "), "{applied:?}");
 }
+
+#[test]
+fn a_vca_over_a_vca_is_refused_and_changes_nothing() {
+    let Mix { mut session, beat, .. } = mix();
+    let role = serde_json::from_value::<NodePatch>(json!({ "role": "vca" })).expect("a patch");
+    let other = session.doc.part_add(PartOpts { name: Some("Ride".into()), ..PartOpts::default() }).expect("a part");
+    session.doc.node_set(other, role).expect("a VCA");
+    session.flush();
+    session.checkpoint();
+    let text = session.part_graph_text(beat).expect("a text");
+    let applied = session.part_graph_apply(beat, &format!("{text}#{beat} -> @\"Ride#{other}.gain\"\n"), false).expect("an apply");
+    assert_eq!(applied.message, "line 4: a VCA controls strips and buses, not the VCA Ride; nothing changed");
+    assert_eq!(session.part_graph_text(beat).expect("a text"), text, "nothing changed");
+}

@@ -564,9 +564,7 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
                 _ => kept(path, "a VCA from", line),
             }
         }
-        if !unresolved.is_empty() {
-            records[*at]["unresolved"] = Json::Array(unresolved);
-        }
+        records[*at]["unresolved"] = Json::Array(unresolved);
         let mut lost = |path: &str, what: &str| problems.push(format!("{name}: {what} @\"{path}\" names no part of the project: it is left out"));
         let part_of = |path: &str| paths.node(path).ok().map(|(node, _)| owner_of(node)).filter(|id| place.contains_key(id));
         let mut keys = Vec::new();

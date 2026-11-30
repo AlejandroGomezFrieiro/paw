@@ -158,18 +158,23 @@ impl Printer<'_> {
         GraphNode { role: text_role(role), kind: None, id: Some(local(node.id)), name: None, fields, inserts, trivia: Default::default() }
     }
 
-    /// A wire from each lane into the head, when the head takes the stream
-    /// of the lane: each lane plays into the head.
-    fn lane_wires(&self, head: NodeId) -> Vec<Item> {
+    /// The lanes that play into the head: each lane whose stream the head
+    /// takes.
+    fn wired_lanes(&self) -> Vec<String> {
         let role = self.part.role().map(text_role);
         let kind = role.and_then(|role| self.schema.graph_kind(role, None));
         let takes = |stream: &str| kind.is_some_and(|kind| self.schema.ports(kind).iter().any(|port| !port.out && port.main && port.stream == stream));
-        self.lanes
-            .iter()
-            .filter(|(_, stream)| takes(stream))
-            .map(|(name, _)| {
+        self.lanes.iter().filter(|(_, stream)| takes(stream)).map(|(name, _)| name.clone()).collect()
+    }
+
+    /// A wire from each lane into the head, when the head takes the stream
+    /// of the lane: each lane plays into the head.
+    fn lane_wires(&self, head: NodeId) -> Vec<Item> {
+        self.wired_lanes()
+            .into_iter()
+            .map(|name| {
                 Item::Wire(TextWire {
-                    from: End::Lane(name.clone()),
+                    from: End::Lane(name),
                     arrow: Arrow::Live,
                     to: End::Node { id: local(head), port: None },
                     trivia: Default::default(),
@@ -298,6 +303,13 @@ struct Reader<'a> {
     part: &'a Part,
     paths: &'a PartPaths,
     errors: Vec<LineError>,
+    /// The lanes that play into the head, and whether the text has the
+    /// wire of each.
+    lanes: Vec<(String, bool)>,
+    /// The sends whose wire from the head the text has.
+    fed: Vec<usize>,
+    /// Whether the text has the wire from the head into the MIDI output.
+    midi_fed: bool,
 }
 
 /// What a text gives: the routes of the part and the inserts of its head.
@@ -367,6 +379,26 @@ impl Reader<'_> {
         for wire in document.wires() {
             self.wire(wire, &head_id, &mut routing, &mut sends);
         }
+        let head_line = routing.head.line.max(1);
+        let silent: Vec<String> = self.lanes.iter().filter(|(_, seen)| !seen).map(|(lane, _)| lane.clone()).collect();
+        for lane in silent {
+            self.error(
+                head_line,
+                format!(
+                    "the lane \"{lane}\" plays into the head, and its text cannot make it silent yet: keep the wire `\"{lane}\" -> #{head_id}`, and mute the lane or move its clips to another part in the arrange view"
+                ),
+            );
+        }
+        for (index, _, line) in &sends {
+            if !self.fed.contains(index) {
+                let (n, line) = (index + 1, *line);
+                self.error(line, format!("the send `#s{n}` takes the sound of the head: keep the wire `#{head_id} -> #s{n}`, or delete the line of the send to remove it"));
+            }
+        }
+        if routing.midi_output.value.is_some() && !self.midi_fed {
+            let line = routing.midi_output.line;
+            self.error(line, format!("the MIDI output takes the notes of the head: keep the wire `#{head_id}.midi -> #midi`, or delete the line `io midi-out #midi`"));
+        }
         for (index, send, line) in sends {
             if send.target == 0 {
                 self.error(line, format!("the send `#s{}` plays into no part: add a wire `#s{} -> @\"Part\"`", index + 1, index + 1));
@@ -419,9 +451,17 @@ impl Reader<'_> {
             _ => None,
         };
         match (&wire.from, &wire.to) {
-            (End::Lane(_), End::Node { id, .. }) if is_head(id) => {}
-            (End::Node { id, port: None }, End::Node { id: to, port: None }) if is_head(id) && send_at(to).is_some() => {}
-            (End::Node { id, port: Some(port) }, End::Node { id: to, port: _ }) if is_head(id) && port == "midi" && to == "midi" => {}
+            (End::Lane(name), End::Node { id, .. }) if is_head(id) => {
+                for (lane, seen) in &mut self.lanes {
+                    *seen |= lane == name;
+                }
+            }
+            (End::Node { id, port: None }, End::Node { id: to, port: None }) if is_head(id) && send_at(to).is_some() => {
+                self.fed.extend(send_at(to));
+            }
+            (End::Node { id, port: Some(port) }, End::Node { id: to, port: _ }) if is_head(id) && port == "midi" && to == "midi" => {
+                self.midi_fed = true;
+            }
             (End::Node { id, port: None }, End::Outside(path)) if send_at(id).is_some() => {
                 let Some((node, None)) = self.outside(path, line) else { return };
                 let Some(target) = self.head_of(node) else {
@@ -556,7 +596,8 @@ impl Session {
         let project = &self.doc.project;
         let part = project.part(id).with_context(|| format!("no part {id}"))?;
         let paths = PartPaths::of_place(project, id);
-        let mut reader = Reader { project, part, paths: &paths, errors: Vec::new() };
+        let lanes = self.graph_printer(id, &schema)?.wired_lanes().into_iter().map(|lane| (lane, false)).collect();
+        let mut reader = Reader { project, part, paths: &paths, errors: Vec::new(), lanes, fed: Vec::new(), midi_fed: false };
         let asked = reader.read(&parsed.document);
         let mut errors = reader.errors;
         let owner = OwnerRef::Part(PartId::new(id));
@@ -606,14 +647,22 @@ impl Session {
             report.message = format!("{name}: would change {}", changes.join("; "));
             return Ok(report);
         }
+        let before = self.doc.project.clone();
         if let Err(error) = self.doc.routing_apply(id, &asked.routing) {
             report.refused = true;
             report.diagnostics.push(line_diagnostic(error.line, error.message));
             refuse(&mut report);
             return Ok(report);
         }
-        if inserts_change {
-            self.doc.chain_apply_plan(owner, &make)?;
+        if inserts_change && let Err(error) = self.doc.chain_apply_plan(owner, &make) {
+            self.doc.edit(|p| {
+                *p = before;
+                Ok(())
+            })?;
+            report.refused = true;
+            report.diagnostics.push(line_diagnostic(asked.routing.head.line, format!("{error:#}")));
+            refuse(&mut report);
+            return Ok(report);
         }
         report.applied = true;
         report.message = format!("{name}: {}", changes.join("; "));

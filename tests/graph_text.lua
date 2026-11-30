@@ -62,9 +62,54 @@ test("a :w of the part graph applies the text as one undo step and says what cha
   eq(tb.buf().state.text:modified(), false, "the buffer is read again")
   T.keys("Go<Esc>:w<CR>")
   eq(last_message(), "Bass: no change", "a text equal to the graph changes nothing")
-  paw.undo()
-  eq(api.part_get(bass.id).sends[1].level, -9, "one undo gives the level back")
+  paw.ui.focus("arrange")
+  T.keys("u")
+  eq(api.part_get(bass.id).sends[1].level, -9, "one u in another window gives the level back")
   eq(api.part_get(bass.id).output ~= drums.id, true, "and the output")
+end)
+
+test("two parts with one name: Enter on the second opens its graph by name and id, and :w changes it", function()
+  local _, _, drums = mix()
+  local first = paw.add_part({ name = "Kick" })
+  local second = paw.add_part({ name = "Kick" })
+  paw.flush()
+  api.undo_checkpoint()
+  T.keys(":e paw://parts<CR>")
+  T.keys("/Kick<CR>n<CR>")
+  eq(tb.buf().name, "paw://part/Kick%23" .. second.id .. "/devices", "the address names the second Kick by its id")
+  T.keys("/Master<CR>cwDrums<Esc>:w<CR>")
+  eq(last_message(), "Kick: output Master to Drums", "the message")
+  eq(api.part_get(first.id).output ~= drums.id, true, "the first Kick plays into the master")
+  eq(api.part_get(second.id).output, drums.id, "the second plays into Drums")
+end)
+
+test("a text without the wire of a lane or of a send changes nothing and says what to do", function()
+  local bass = mix()
+  bass:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+  paw.flush()
+  api.undo_checkpoint()
+  T.keys(":e paw://part/Bass/devices<CR>")
+  local before = table.concat(lines(), "\n")
+  T.keys('/"Notes" -><CR>dd:w<CR>')
+  eq(
+    last_message():find('the lane "Notes" plays into the head, and its text cannot make it silent yet', 1, true) ~= nil,
+    true,
+    "a lane: " .. last_message()
+  )
+  eq(
+    last_message():find("mute the lane or move its clips to another part", 1, true) ~= nil,
+    true,
+    "how to make it silent"
+  )
+  T.keys(":e!<CR>")
+  T.keys("/-> #s1<CR>dd:w<CR>")
+  eq(
+    last_message():find("the send `#s1` takes the sound of the head", 1, true) ~= nil,
+    true,
+    "a send: " .. last_message()
+  )
+  T.keys(":e!<CR>")
+  eq(table.concat(lines(), "\n"), before, "nothing changed")
 end)
 
 test("a text with an error changes nothing, and the quickfix list has its line", function()
