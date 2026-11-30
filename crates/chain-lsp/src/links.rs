@@ -4,6 +4,8 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+
 /// The folders where the definitions of linked splits are, the nearest
 /// first. A relative folder is looked for in the folder of the text and in
 /// each folder above it, so `templates/rack` finds the project that holds
@@ -36,41 +38,21 @@ impl LinkFolders {
     }
 }
 
+/// The bytes of a path that a `file:` URI keeps as they are: the others
+/// are escaped.
+const ESCAPED: &AsciiSet = &NON_ALPHANUMERIC.remove(b'/').remove(b'-').remove(b'.').remove(b'_').remove(b'~');
+
 /// The path of a `file:` URI, with its escapes read. None for another
 /// scheme.
 pub(crate) fn path_of(uri: &str) -> Option<PathBuf> {
     let escaped = uri.strip_prefix("file://")?;
-    let bytes = escaped.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let hex = |index: usize| bytes.get(index).and_then(|byte| char::from(*byte).to_digit(16));
-        match (bytes[at], hex(at + 1), hex(at + 2)) {
-            (b'%', Some(high), Some(low)) => {
-                out.push(u8::try_from(high * 16 + low).ok()?);
-                at += 3;
-            }
-            (byte, ..) => {
-                out.push(byte);
-                at += 1;
-            }
-        }
-    }
-    String::from_utf8(out).ok().map(PathBuf::from)
+    percent_decode_str(escaped).decode_utf8().ok().map(|path| PathBuf::from(path.as_ref()))
 }
 
 /// The `file:` URI of an absolute path, with each byte that a path of a URI
 /// cannot hold escaped.
 pub(crate) fn uri_of(path: &Path) -> String {
-    let mut out = String::from("file://");
-    for byte in path.to_string_lossy().bytes() {
-        if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
+    format!("file://{}", utf8_percent_encode(&path.to_string_lossy(), ESCAPED))
 }
 
 #[cfg(test)]
