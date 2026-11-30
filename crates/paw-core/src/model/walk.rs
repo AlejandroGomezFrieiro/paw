@@ -11,10 +11,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::graph::{Body, moved_node, owner_of};
+use super::graph::{Body, End, moved_node, owner_of};
+use super::ids::NodeId;
 
 use super::linked::Defs;
-use super::{Chain, ClipContent, Id, NestPlay, NotesDef, Part, Project, RackDef, Target};
+use super::{Chain, ClipContent, Id, NestPlay, NotesDef, Part, Project, RackDef};
 
 /// The kind of thing that an id names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -94,10 +95,10 @@ macro_rules! walk_device {
 
 /// The walk of [`Part::ids_mut`] and [`Part::ids`], written once: `$r`
 /// borrows a field, `$arc` opens an `Arc`, `$iter`, `$opt`, `$values` and
-/// `$raw` are the methods of the mode, and `$meta` and `$chain` walk the
-/// wires of the part graph and its chain.
+/// `$raw` are the methods of the mode, and `$meta`, `$chain` and `$lanes`
+/// walk the wires of the part graph, its chain and the wires of its lanes.
 macro_rules! walk_part {
-    ($t:expr, $f:expr, $r:ident, $arc:ident, $iter:ident, $opt:ident, $values:ident, $raw:ident, $meta:path, $chain:path, $devices:ident, $chainf:ident) => {{
+    ($t:expr, $f:expr, $r:ident, $arc:ident, $iter:ident, $opt:ident, $values:ident, $raw:ident, $meta:path, $chain:path, $lanes:path, $devices:ident, $chainf:ident) => {{
         let t = $t;
         let f = $f;
         f(own(IdKind::Part), $r!(t.id));
@@ -108,6 +109,7 @@ macro_rules! walk_part {
             f(to(IdKind::Part), p);
         }
         $meta(t, f);
+        $lanes(t, f);
         for d in t.$devices().$iter() {
             walk_device!($arc!(d), f, $r, $opt, $values);
         }
@@ -115,11 +117,6 @@ macro_rules! walk_part {
         for l in t.lanes.$iter() {
             let l = $arc!(l);
             f(own(IdKind::Lane), $r!(l.id));
-            match $r!(l.target) {
-                Target::Param { device, .. } | Target::State { device } => f(to(IdKind::Device), device),
-                Target::Macro { node } => f(to(IdKind::Node), node),
-                Target::Volume | Target::Pan => {}
-            }
         }
         for l in t.clip_lanes.$iter() {
             let l = $arc!(l);
@@ -186,6 +183,43 @@ fn wires_ref(part: &Part, f: &mut impl FnMut(IdField, &Id)) {
     for (_, producer) in part.graph.producers() {
         for end in producer.reads.iter().chain(producer.store.as_ref()) {
             f(to(IdKind::ClipLane), end.lane.raw());
+        }
+    }
+}
+
+/// The kind of the node that the wire of a lane ends at: `None` for a
+/// node of the part graph (the head or a send), which follows the id of
+/// the part, `Node` for a macro of the chain, else `Device`.
+fn lane_end_kind(part: &Part, node: NodeId) -> Option<IdKind> {
+    if part.graph.nodes.contains_key(&node) {
+        return None;
+    }
+    let is_macro = part.chain().is_some_and(|chain| chain.is_macro(node));
+    Some(if is_macro { IdKind::Node } else { IdKind::Device })
+}
+
+/// The lane and the end of the wire of each lane of the part, to change.
+fn lane_wires_mut(part: &mut Part, f: &mut impl FnMut(IdField, &mut Id)) {
+    if part.graph.lane_wires.is_empty() {
+        return;
+    }
+    let kinds: Vec<Option<IdKind>> = part.graph.lane_wires.iter().map(|w| lane_end_kind(part, w.to.end.node())).collect();
+    let graph = Arc::make_mut(&mut part.graph);
+    for (wire, kind) in graph.lane_wires.iter_mut().zip(kinds) {
+        f(to(IdKind::Lane), &mut wire.lane);
+        let Some(kind) = kind else { continue };
+        let (End::Node(node) | End::Param(node, _)) = &mut wire.to.end;
+        let mut id = node.get();
+        f(to(kind), &mut id);
+        *node = NodeId::new(id);
+    }
+}
+
+fn lane_wires_ref(part: &Part, f: &mut impl FnMut(IdField, &Id)) {
+    for wire in &part.graph.lane_wires {
+        f(to(IdKind::Lane), &wire.lane);
+        if let Some(kind) = lane_end_kind(part, wire.to.end.node()) {
+            f(to(kind), &wire.to.end.node().get());
         }
     }
 }
@@ -269,7 +303,7 @@ impl Part {
     /// own.
     pub(crate) fn ids_mut(&mut self, f: &mut impl FnMut(IdField, &mut Id)) {
         let was = self.id;
-        walk_part!(&mut *self, f, by_mut, arc_mut, iter_mut, as_mut, values_mut, raw_mut, wires_mut, chain_mut, devices_in_place_mut, chain_in_place_mut);
+        walk_part!(&mut *self, f, by_mut, arc_mut, iter_mut, as_mut, values_mut, raw_mut, wires_mut, chain_mut, lane_wires_mut, devices_in_place_mut, chain_in_place_mut);
         self.follow_id(was);
     }
 
@@ -277,7 +311,7 @@ impl Part {
     /// to read.
     pub(crate) fn ids(&self, f: &mut impl FnMut(IdField, Id)) {
         let f = &mut |field, id: &Id| f(field, *id);
-        walk_part!(self, f, by_ref, arc_ref, iter, as_ref, values, raw, wires_ref, chain_ref, devices, chain);
+        walk_part!(self, f, by_ref, arc_ref, iter, as_ref, values, raw, wires_ref, chain_ref, lane_wires_ref, devices, chain);
     }
 
     /// Give each own id of a kind that `renew` takes a new id from
@@ -380,7 +414,7 @@ pub(crate) mod tests {
     use crate::model::lanes::Take;
     use crate::model::linked::Linked;
     use crate::model::nest::tests::add_nest;
-    use crate::model::{Clip, ClipLane, DeviceInst, Lane, NestId, Send};
+    use crate::model::{Clip, ClipLane, DeviceInst, Lane, LaneBase, NestId, Send, Target};
 
     fn device(id: Id, sidechain: Id, outputs: Value) -> Arc<DeviceInst> {
         Arc::new(
@@ -432,7 +466,7 @@ pub(crate) mod tests {
             (121, Target::State { device: 115 }),
             (122, Target::Macro { node: 116 }),
         ] {
-            part.lanes.push(Arc::new(Lane { id, target, enabled: true, points: Vec::new(), shapes: Vec::new(), states: Vec::new() }));
+            part.add_lane(Lane::new(id, LaneBase::Curve), &target);
         }
         let mut lane = ClipLane::new(LaneId::new(130), TakeId::new(131), "midi".parse().expect("a kind"));
         lane.takes.push(Take { id: TakeId::new(132), name: "2".into() });

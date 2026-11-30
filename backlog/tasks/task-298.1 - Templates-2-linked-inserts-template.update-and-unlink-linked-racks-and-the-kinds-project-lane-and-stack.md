@@ -3,10 +3,10 @@ id: TASK-298.1
 title: >-
   Templates 2: linked inserts, :template.update and unlink, linked racks, and
   the kinds project, lane and stack
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T13:29:00Z'
-updated_date: '2026-11-30T13:33:00Z'
+updated_date: '2026-11-30T16:57:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -22,6 +22,17 @@ ordinal: 746000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Cut 2 of TASK-298 (templates in the core). Cut 1 built the template family, the four-layer store, the kinds part, rack and export, the commands and the keys \Ti \Ts \Tr, and removed extensions/templates. Left: AC5 (insert linked keeps a link with overrides for each instance; a linked definition is copied into the project; :template.update and unlink; one undo step each; the builder of cut 1 plans \Tl link, \Tu unlink, \Tp pull, to match <Space>cl and <Space>cu of linked clips), AC6 (rack templates and linked racks of the devices graph use it; TASK-284 builds on it), and the kinds project, lane and stack of AC2 (stack goes with TASK-75.6, in m-18). ADR of cut 1: 0085.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Insert linked (\Tl): the instance keeps a link to the definition and its own overrides; the definition is copied into the project (templates/ of the project layer), so the project opens and plays without the user or extension layer. One undo step and a message. Evidence: real-key test with u, and a test that opens the project with the outer template removed
+- [ ] #2 :template.update and \Tp pull: an edit of the definition reaches each linked instance and keeps each instance's overrides; :template.update writes an instance's changes back to the definition. One undo step each. Evidence: real-key tests with two instances and u
+- [ ] #3 Unlink (\Tu, :template.unlink): the instance becomes a plain copy with its current content and no link. One undo step. Evidence: real-key test with u, and unlink of a copy that has no link says so
+- [ ] #4 Rack templates insert as linked racks of the devices graph (ADR 0011, the linked racks of G1), so TASK-284 (racks and templates in the devices view) builds on this without a second path. Evidence: a test that inserts a rack template linked into two parts, edits the definition, and both play the change
+- [ ] #5 The kinds project and lane: capture and make, shape by default and content with the flag (ADR 0031), listed by :template with their layer. Stack stays for TASK-75.6 (m-18). Evidence: round-trip tests of each kind
+- [ ] #6 K on a linked instance names its definition, its layer and its overrides; the arrange head or the devices view marks a linked instance as linked clips are marked. Evidence: golden screens at 80x24 and 120x40
+- [ ] #7 Docs: the templates reference, the how-to and the keys pages name \Tl \Tu \Tp and the commands; ADR 0085 gets the linked part as Current. The stale-docs search is in the report
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
@@ -39,4 +50,6 @@ Cut 2 of TASK-298 (templates in the core). Cut 1 built the template family, the 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30, from the review of cut 1 (fold in): delete only by exact name, or ask first (find matches a part of a name, so :template.delete Bas trashes Bass); a save to the user folder that clashes with a project template of the same name cannot replace it; one u for a group insert (test); AC7 test plays or renders, not only opens; the old group/ and fx/ user folders show as (no kind): tell the user in the docs; a rack inserted in another project keeps key=@ side-chain lines and the instrument line (check the message); templates.tl M.entry has two doc comments; template_keys.tl shown copies util.tilde.
+
+2026-11-30: ACs written from TASK-298 AC2, AC5 and AC6 and the cut 1 report; builder started.
 <!-- SECTION:NOTES:END -->

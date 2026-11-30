@@ -4,48 +4,22 @@
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 
 use super::*;
+use crate::model::graph::{End, PortRef};
+use crate::model::ids::NodeId;
+use document::Limits;
 
 impl Session {
     pub(crate) fn lane_add(&mut self, part: Id, opts: LaneOpts) -> Result<Id> {
-        if self.doc.project.part(part).is_none() {
-            bail!("no part {part}");
-        }
-        let kind = match opts.target {
-            Some(kind) => kind,
-            None => "".parse()?,
-        };
-        let target = match kind {
-            LaneKind::Volume => Target::Volume,
-            LaneKind::Pan => Target::Pan,
-            LaneKind::Param => {
-                let device = opts.device.context("parameter lanes need a `device`")?;
-                let name = opts
-                    .param
-                    .as_deref()
-                    .context("parameter lanes need a `param`")?;
-                if self.doc.project.find_device(device).map(|(t, _)| t) != Some(part) {
-                    bail!("device {device} is not on part {part}");
+        let t = self.doc.project.part(part).with_context(|| format!("no part {part}"))?;
+        let target = match &opts.to {
+            Some(end) => {
+                if opts.target.is_some() {
+                    bail!("a lane takes a `target` or a `to`, not both");
                 }
-                Target::Param {
-                    device,
-                    param: self.param_info(device, name)?.key,
-                }
+                let end = end.lane_end()?;
+                t.target_at(&end).with_context(|| format!("part {part} has no such parameter to feed: a lane feeds a node of its own part"))?
             }
-            LaneKind::State => {
-                let device = opts.device.context("state lanes need a `device`")?;
-                if self.doc.project.find_device(device).map(|(t, _)| t) != Some(part) {
-                    bail!("device {device} is not on part {part}");
-                }
-                Target::State { device }
-            }
-            LaneKind::Macro => {
-                let node = opts.node.context("macro lanes need a `node`")?;
-                let holds = self.doc.project.part(part).and_then(|t| t.chain().map(|c| &**c)).is_some_and(|c| c.is_macro(node.into()));
-                if !holds {
-                    bail!("part {part} has no macro {node}");
-                }
-                Target::Macro { node }
-            }
+            None => self.lane_target(part, &opts)?,
         };
         let states = opts
             .states
@@ -55,14 +29,7 @@ impl Session {
         if !states.is_empty() && !matches!(target, Target::State { .. }) {
             bail!("only a state lane has `states`");
         }
-        if self
-            .doc.project
-            .part(part)
-            .with_context(|| format!("no part {part}"))?
-            .lanes
-            .iter()
-            .any(|l| l.target == target)
-        {
+        if self.doc.project.part(part).with_context(|| format!("no part {part}"))?.curve_for(&target).is_some() {
             bail!("part {part} already has a lane for that");
         }
         if let Target::Param { device, param } = &target
@@ -83,18 +50,65 @@ impl Session {
                 Ok(())
             })?;
         }
-        let points = document::clean_points(&target, states.len(), opts.points, &param_range(&self.live))?;
-        let id = self.doc.new_id();
+        let lane = Lane {
+            name: opts.name.map(|name| name.trim().to_owned()).unwrap_or_default(),
+            enabled: opts.enabled.unwrap_or(true),
+            states,
+            ..Lane::new(self.doc.new_id(), target.base())
+        };
+        let points = Limits::of(Some(&target), &lane, &param_range(&self.live)).clean(opts.points)?;
+        let id = lane.id;
         self.doc.edit(|p| {
-            p.part_in(part)?.lanes.push(Arc::new(Lane {
-                id,
-                target,
-                enabled: opts.enabled.unwrap_or(true),
-                points,
-                shapes: Vec::new(),
-                states,
-            }));
+            p.part_in(part)?.add_lane(Lane { points, ..lane }, &target);
             Ok(id)
+        })
+    }
+
+    /// The target that the options of a new lane name with `target`.
+    fn lane_target(&mut self, part: Id, opts: &LaneOpts) -> Result<Target> {
+        let kind = match opts.target {
+            Some(kind) => kind,
+            None => "".parse()?,
+        };
+        let project = &self.doc.project;
+        let on_part = |device: Id| {
+            if project.find_device(device).map(|(t, _)| t) != Some(part) {
+                bail!("device {device} is not on part {part}");
+            }
+            Ok(())
+        };
+        Ok(match kind {
+            LaneKind::Volume => Target::Volume,
+            LaneKind::Pan => Target::Pan,
+            LaneKind::Param => {
+                let device = opts.device.context("parameter lanes need a `device`")?;
+                let name = opts.param.as_deref().context("parameter lanes need a `param`")?;
+                on_part(device)?;
+                Target::Param { device, param: self.param_info(device, name)?.key }
+            }
+            LaneKind::State => {
+                let device = opts.device.context("state lanes need a `device`")?;
+                on_part(device)?;
+                Target::State { device }
+            }
+            LaneKind::Macro => {
+                let node = opts.node.context("macro lanes need a `node`")?;
+                let holds = self.doc.project.part(part).and_then(|t| t.chain().map(|c| &**c)).is_some_and(|c| c.is_macro(node.into()));
+                if !holds {
+                    bail!("part {part} has no macro {node}");
+                }
+                Target::Macro { node }
+            }
+            LaneKind::Send => {
+                let node = opts.node.context("send lanes need the send `node`")?;
+                let param = opts.param.as_deref().unwrap_or("level");
+                let end = PortRef { end: End::Param(NodeId::new(node), param.into()), port: None };
+                let t = self.doc.project.part(part).with_context(|| format!("no part {part}"))?;
+                match t.target_at(&end) {
+                    Some(target @ Target::Send { .. }) => target,
+                    _ => bail!("part {part} has no send node {node} with a `{param}`: a send lane moves `level` or `mute`"),
+                }
+            }
         })
     }
 

@@ -67,6 +67,7 @@ fn port_word(port: Port) -> String {
         Port::Midi => "midi".into(),
         Port::Key => "key".into(),
         Port::Pair(pair) => format!("out{pair}"),
+        Port::State => "state".into(),
     }
 }
 

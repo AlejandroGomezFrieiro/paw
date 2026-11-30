@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::Document;
 use super::values::finite;
 use super::parts::PartChange;
-use crate::model::graph::{Body, End, Port, PortRef, Role, Routes, Wire, gain_param, owner_of};
+use crate::model::graph::{Body, End, LaneWire, Port, PortRef, Role, Routes, Wire, gain_param, owner_of};
 use crate::model::ids::NodeId;
 use crate::model::{Id, Part, Project, Send};
 
@@ -25,7 +25,8 @@ pub(crate) struct GraphView {
     /// The node that the row of the part controls; nil for a folder.
     head: Option<Id>,
     nodes: Vec<NodeView>,
-    /// Each wire that ends in the part.
+    /// Each wire that ends in the part, then the wire of each curve and
+    /// state lane: `{ from = { lane = id }, to = { node = id, param = key } }`.
     wires: Vec<WireView>,
     /// The lines of wires of the file of the part that name no part of the
     /// project: they play nothing, and the file keeps them.
@@ -38,7 +39,14 @@ impl GraphView {
         Self {
             head: part.graph.head.map(NodeId::get),
             nodes: part.graph.nodes.keys().filter_map(|id| NodeView::of(part, *id)).collect(),
-            wires: part.graph.wires.iter().map(WireView::of).chain(producer_wires(part)).collect(),
+            wires: part
+                .graph
+                .wires
+                .iter()
+                .map(WireView::of)
+                .chain(producer_wires(part))
+                .chain(part.graph.lane_wires.iter().map(WireView::of_lane))
+                .collect(),
             unresolved: part.graph.unresolved.clone(),
         }
     }
@@ -114,6 +122,10 @@ impl WireView {
     fn of(wire: &Wire) -> Self {
         Self { from: WireEnd::of(&wire.from), to: WireEnd::of(&wire.to), store: false }
     }
+
+    fn of_lane(wire: &LaneWire) -> Self {
+        Self { from: WireEnd::lane(wire.lane), to: WireEnd::of(&wire.to), store: false }
+    }
 }
 
 /// The wires of the producers of `part`: from each lane that a producer
@@ -149,13 +161,30 @@ pub(crate) struct WireEnd {
 }
 
 impl WireEnd {
-    fn of(end: &PortRef) -> Self {
+    /// An end that names lane `lane`.
+    pub(crate) fn lane(lane: Id) -> Self {
+        Self { lane: Some(lane), ..Self::default() }
+    }
+
+    /// The end of the wire of a curve or state lane: a parameter of a
+    /// node, `{ node = id, param = key }`, or the state port of a device,
+    /// `{ node = id, port = "state" }`.
+    pub(crate) fn lane_end(&self) -> Result<PortRef> {
+        match (self.node, self.lane, &self.param, self.port.as_deref()) {
+            (Some(node), None, Some(param), None) => Ok(PortRef { end: End::Param(NodeId::new(node), param.as_str().into()), port: None }),
+            (Some(node), None, None, Some("state")) => Ok(PortRef { end: End::Node(NodeId::new(node)), port: Some(Port::State) }),
+            _ => bail!("a lane feeds a parameter of a node, {{ node = id, param = key }}, or the state of a device, {{ node = id, port = \"state\" }}"),
+        }
+    }
+
+    pub(super) fn of(end: &PortRef) -> Self {
         let port = end.port.map(|port| match port {
             Port::Notes => "notes".to_owned(),
             Port::Pre => "pre".to_owned(),
             Port::Midi => "midi".to_owned(),
             Port::Key => "key".to_owned(),
             Port::Pair(n) => n.to_string(),
+            Port::State => "state".to_owned(),
         });
         match &end.end {
             End::Node(node) => Self { node: Some(node.get()), port, ..Self::default() },

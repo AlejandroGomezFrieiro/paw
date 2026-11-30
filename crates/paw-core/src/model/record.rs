@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::arm::OldArm;
-use super::graph::{Body, Inserts, Node, PartGraph, ProducerRecord, Strip, Vca, vca_wire};
+use super::curves::{end_of_text, end_text};
+use super::graph::{Body, Inserts, LaneWire, Node, PartGraph, ProducerRecord, Strip, Vca, vca_wire};
 use super::ids::NodeId;
 use super::{AutoMode, Chain, ClipLane, Clips, DeviceInst, Id, InputChannels, Lane, MidiInput, MidiOutput, NestId, Part, Send, is_default};
 
@@ -55,9 +56,13 @@ pub(crate) struct PartRecord {
     /// order (`model/lanes.rs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) clip_lanes: Vec<Arc<ClipLane>>,
-    /// The automation lanes: at most one lane per target.
+    /// The curve and state lanes: at most one lane for each target.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) lanes: Vec<Arc<Lane>>,
+    /// The wire of each curve or state lane: the lane, and the end as the
+    /// text of the part writes it (`28.gain`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) lane_wires: Vec<LaneWireRecord>,
     pub(crate) color: Option<String>,
     #[serde(default)]
     pub(crate) meta: Map<String, Value>,
@@ -130,6 +135,13 @@ pub(crate) struct PartRecord {
     pub(crate) parent: Option<Id>,
 }
 
+/// The wire of a lane in a part record.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct LaneWireRecord {
+    pub(crate) lane: Id,
+    pub(crate) to: String,
+}
+
 impl From<PartRecord> for Part {
     fn from(record: PartRecord) -> Self {
         let PartRecord {
@@ -147,6 +159,7 @@ impl From<PartRecord> for Part {
             clips,
             clip_lanes,
             lanes,
+            lane_wires,
             color,
             meta,
             unresolved,
@@ -183,6 +196,13 @@ impl From<PartRecord> for Part {
         let mut graph = PartGraph::with_head(Node { id: head, name: String::new(), mute, body });
         graph.wires = marks.vcas.into_iter().map(|vca| vca_wire(NodeId::new(vca), head)).collect();
         graph.unresolved = unresolved;
+        graph.lane_wires = lane_wires
+            .into_iter()
+            .filter_map(|wire| {
+                let base = lanes.iter().find(|lane| lane.id == wire.lane)?.base;
+                Some(LaneWire { lane: wire.lane, to: end_of_text(id, base, &wire.to)? })
+            })
+            .collect();
         let mut part = Part {
             id,
             name,
@@ -220,6 +240,7 @@ impl From<Part> for PartRecord {
         let (output, sends) = part.held_routes();
         let unresolved = part.graph.unresolved.clone();
         let producers = part.producer_records();
+        let lane_wires = part.graph.lane_wires.iter().map(|w| LaneWireRecord { lane: w.lane, to: end_text(&w.to) }).collect();
         let Part {
             id,
             name,
@@ -255,6 +276,7 @@ impl From<Part> for PartRecord {
             clips,
             clip_lanes,
             lanes,
+            lane_wires,
             color,
             meta,
             unresolved,

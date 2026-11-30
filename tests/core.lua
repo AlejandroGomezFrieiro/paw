@@ -112,6 +112,39 @@ test("a send can be taken before the fader", function()
   eq(copy.sends[1].pre, true, "and kept by a copy of the part")
 end)
 
+test("a lane moves the level and the mute of a send, and the sound follows", function()
+  fresh()
+  local source = paw.add_part({ name = "Source" })
+  local bus = paw.add_part({ name = "Bus" })
+  source:add_clip({ file = steady("level", 2, 0.5), start = 0, length = 4 })
+  source.sends = { { target = bus.id, level = -6, pre = true } }
+  source.volume = -120
+  local level = function() return samples(render({ tail = 0, bits = 16 }))[1000] end
+  near(level(), 0.25, 0.002, "the send alone, at -6 dB")
+  local graph = api.part_get(source.id).graph
+  eq(graph.head, source.id, "the head of a part has the id of the part")
+  local send
+  for _, node in ipairs(graph.nodes) do
+    if node.level then send = node.id end
+  end
+  local lane = api.lane_add(source.id, { target = "send", node = send, points = { { 0, 0 }, { 8, 0 } } })
+  eq(api.lane_get(lane).target, "send", "a send lane")
+  eq(api.lane_get(lane).to, { node = send, param = "level" }, "its wire feeds the level of the send")
+  near(level(), 0.5, 0.002, "the lane lifts the send to 0 dB")
+  local mute = api.lane_add(source.id, { to = { node = send, param = "mute" }, points = { { 0, 1 } } })
+  eq(api.lane_get(mute).param, "mute", "a lane made by its wire")
+  near(level(), 0, 0.001, "the lane of the mute silences the send")
+  paw.undo()
+  near(level(), 0.5, 0.002, "one undo takes the lane of the mute away")
+  local copy = source:duplicate()
+  local copied = api.lane_list(copy.id)[1]
+  eq({ copied.target, copied.param }, { "send", "level" }, "a copy of the part keeps the send lane")
+  eq(api.node_get(copied.node).part, copy.id, "on the send of the copy")
+  copy:remove()
+  api.lane_remove(lane)
+  near(level(), 0.25, 0.002, "with no lane, the send plays at its own level again")
+end)
+
 test("the limiter holds its ceiling and reports how far it looks ahead", function()
   fresh()
   local t = paw.add_part()

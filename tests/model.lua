@@ -499,7 +499,7 @@ test("levels are kept within range, so that nothing turns into infinity", functi
   eq(info.peak > 0, true, "still sounds")
   local lane = g:automate("volume")
   lane:add(0, 0)
-  text = read_file(paw.project.save(scratch .. "/lane.json")):gsub("%[%s*0%.0,%s*0%.0%s*%]", "[0.0, 1e300]", 1)
+  text = read_file(paw.project.save(scratch .. "/lane.json")):gsub('"value": 0%.0', '"value": 1e300', 1)
   write_file(scratch .. "/lane.json", text)
   fails(function() paw.project.load(scratch .. "/lane.json") end, "lane", "a volume point of 1e300")
 end)

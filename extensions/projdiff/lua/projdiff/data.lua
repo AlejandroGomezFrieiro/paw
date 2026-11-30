@@ -123,8 +123,8 @@ function M.by(list, field)
 end
 
 -- What names the items of a list: `id`, or what a send, a tempo change, a
--- slot or a warp marker is named by; the points of a lane are pairs, named
--- by their beat (field 1).
+-- point of a lane, a slot or a warp marker is named by; pairs are named by
+-- their first field.
 local KEYS = { "id", "target", "beat", "row", "source", 1 }
 
 --- The field that names the items of the lists given, if every item has one.

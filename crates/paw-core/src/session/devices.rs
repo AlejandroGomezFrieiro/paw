@@ -106,22 +106,19 @@ impl Session {
         let mut params = BTreeMap::new();
         let mut infos = Vec::new();
         // The parameters a lane of the part moves.
-        let automated: Vec<&str> = self
+        let automated: Vec<String> = self
             .doc.project
             .part(part)
             .unwrap()
-            .lanes
-            .iter()
-            .filter_map(|l| match &l.target {
-                Target::Param { device, param } if *device == id && l.enabled => {
-                    Some(param.as_str())
-                }
+            .targeted_lanes()
+            .filter_map(|(l, target)| match target {
+                Target::Param { device, param } if device == id && l.enabled => Some(param),
                 _ => None,
             })
             .collect();
         for (i, p) in live.map(|l| l.params.as_slice()).unwrap_or(&[]).iter().enumerate() {
             params.insert(p.key.as_str(), value_now(d, live, i, p));
-            infos.push(ParamView::at(p, i, automated.contains(&p.key.as_str())));
+            infos.push(ParamView::at(p, i, automated.contains(&p.key)));
         }
         (params, infos)
     }

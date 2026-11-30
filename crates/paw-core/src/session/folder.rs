@@ -14,7 +14,8 @@
 //! │   ├── devices.chain       the part graph: the fader, the devices, the sends
 //! │   │                      and the wires that end in the part
 //! │   ├── <n>-<kind>.state    a plugin's state, as the plugin gives it
-//! │   ├── automation/<target>.json
+//! │   ├── lanes/<lane>/lane.json   a curve or state lane: its kind, name and
+//! │   │                       points; `devices.chain` holds its wire
 //! │   ├── lanes/<lane>/lane.json   a clip lane and the folders of its takes
 //! │   ├── lanes/<lane>/takes/<take>/take.json
 //! │   │                       the take and its clips, without their notes
@@ -58,7 +59,7 @@ use super::files_watch::OwnWrites;
 use crate::clipfile;
 use crate::model::sections::{RelPath, SECTION_ROOTS, Sections};
 use crate::model::linked::Defs;
-use crate::model::{Chain, Clip, ClipContent, Control, KindData, Notes, NotesDef, Project, Target, Part};
+use crate::model::{Chain, Clip, ClipContent, Control, KindData, Notes, NotesDef, Project, Part};
 
 pub(crate) mod chain_file;
 #[cfg(test)]
@@ -206,43 +207,6 @@ fn from_toml(value: toml::Value) -> Value {
     }
 }
 
-/// A lane's file name, from what it automates.
-fn lane_stem(target: &Target, part: &Part) -> String {
-    match target {
-        Target::Volume => "volume".into(),
-        Target::Pan => "pan".into(),
-        Target::Param { device, param } => {
-            let device = part
-                .devices()
-                .iter()
-                .position(|d| d.id == *device)
-                .map(|i| {
-                    let d = &part.devices()[i];
-                    format!("{}-{}", i + 1, d.name.as_deref().unwrap_or(&d.kind))
-                })
-                .unwrap_or_else(|| device.to_string());
-            file_name(&format!("{device}-{param}"))
-        }
-        Target::State { device } => {
-            let device = part
-                .devices()
-                .iter()
-                .position(|d| d.id == *device)
-                .map(|i| {
-                    let d = &part.devices()[i];
-                    format!("{}-{}", i + 1, d.name.as_deref().unwrap_or(&d.kind))
-                })
-                .unwrap_or_else(|| device.to_string());
-            file_name(&format!("{device}-state"))
-        }
-        Target::Macro { node } => {
-            let chain = part.chain().map(|c| &**c);
-            let name = chain.and_then(|c| c.find_macro((*node).into())).map_or_else(|| node.to_string(), |m| m.name.clone());
-            file_name(&format!("macro-{name}"))
-        }
-    }
-}
-
 /// A clip as `part.json` holds it: everything but its notes, which are in
 /// the file it names.
 fn clip_entry(clip: &Clip, file: Option<&Path>) -> Result<Value> {
@@ -262,9 +226,10 @@ fn clip_entry(clip: &Clip, file: Option<&Path>) -> Result<Value> {
 
 /// The keys of a part record that `devices.chain` holds, which
 /// `part.json` leaves out.
-const MIX_KEYS: [&str; 13] = [
+const MIX_KEYS: [&str; 14] = [
     "volume", "pan", "mute", "solo", "output", "sends", "devices", "graph", "midi_output", "automation", "attr_map", "unresolved",
     "producers",
+    chain_file::LANE_WIRES,
 ];
 
 /// The keys of the meta of a part record that `devices.chain` holds.
@@ -313,15 +278,14 @@ impl Writer<'_> {
                 self.layout.files.insert(folder.join(name), bytes);
             }
         }
+        let mut lane_names: BTreeSet<String> = clip_lanes.iter().cloned().collect();
         let mut lanes = Vec::new();
-        let mut lane_names = BTreeSet::new();
         for lane in &part.lanes {
-            let name = unique(&mut lane_names, &lane_stem(&lane.target, part), ".json");
-            let rel = Path::new("automation").join(&name);
+            let name = unique(&mut lane_names, &file_name(&lane.name), "");
             self.layout
                 .files
-                .insert(folder.join(&rel), pretty(&serde_json::to_value(&**lane)?));
-            lanes.push(json!(rel));
+                .insert(folder.join("lanes").join(&name).join("lane.json"), pretty(&serde_json::to_value(&**lane)?));
+            lanes.push(json!(name));
         }
         let map = value.as_object_mut().context("a part")?;
         for key in MIX_KEYS.iter().chain(&["clips", "clip_lanes", "lanes", "cues"]) {
@@ -1186,9 +1150,10 @@ fn read_part(
     if let Some(Value::Array(list)) = part.get("lanes") {
         for name in list {
             let Some(name) = name.as_str() else { continue };
-            lanes.push(read_json(fs, &home.resolve(Path::new(name), &base))?);
+            lanes.push(read_json(fs, &base.join("lanes").join(name).join("lane.json"))?);
         }
     }
+    name_lane_wires(&mut part, &lanes, &base, problems);
     let (clip_lanes, mut clips) = read_clip_lanes(fs, &base, &part)?;
     let map = part.as_object_mut().context("a part")?;
     if let Some(Value::Array(own)) = map.remove("clips") {
@@ -1206,6 +1171,31 @@ fn read_part(
         map.insert("chain_source".into(), json!(file));
     }
     Ok((part, links))
+}
+
+/// Give the wire of each lane of a part record, which `devices.chain` names
+/// by the name of the lane, the id of its lane. A wire from a lane that
+/// the part does not have is left out, with a problem. A wire of a
+/// `part.json` of before names its lane by its id already.
+fn name_lane_wires(part: &mut Value, lanes: &[Value], base: &Path, problems: &mut Vec<String>) {
+    let Some(Value::Array(wires)) = part.get_mut(chain_file::LANE_WIRES) else { return };
+    wires.retain_mut(|wire| {
+        if wire.get("lane").is_some_and(Value::is_u64) {
+            return true;
+        }
+        let name = wire.get("lane").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let id = lanes.iter().find(|lane| lane.get("name").and_then(Value::as_str) == Some(&name)).and_then(|lane| lane.get("id").cloned());
+        match id {
+            Some(id) => {
+                wire["lane"] = id;
+                true
+            }
+            None => {
+                problems.push(format!("{}: a wire from the lane \"{name}\", which the part does not have: it is left out", base.join(chain_file::FILE).display()));
+                false
+            }
+        }
+    });
 }
 
 /// The files that a save of a folder of before writes in each part folder,
@@ -1373,7 +1363,7 @@ fn ids_in(part: &Value, used: &mut BTreeSet<u64>) {
 
 /// Give a new id to each thing of a part from outside (its devices alone
 /// with `devices_only`) whose id a part of the project has, and take the
-/// ids. A lane follows its device or its macro to its new id.
+/// ids. The wire of a lane follows its lane, and its node to its new id.
 fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
     let fresh = |v: &mut Value, used: &mut BTreeSet<u64>| -> Option<(u64, u64)> {
         let old = v.get("id").and_then(Value::as_u64)?;
@@ -1428,24 +1418,31 @@ fn renumber(part: &mut Value, used: &mut BTreeSet<u64>, devices_only: bool) {
         *value = serde_json::to_value(&chain).unwrap_or(Value::Null);
         nodes = mapped;
     }
-    if let Some(Value::Array(lanes)) = part.get_mut("lanes") {
-        for lane in lanes {
-            if let Some(target) = lane.get_mut("target") {
-                for (key, map) in [("device", &devices), ("node", &nodes)] {
-                    if let Some(new) = target.get(key).and_then(Value::as_u64).and_then(|d| map.get(&d)) {
-                        target[key] = json!(new);
-                    }
-                }
-            }
-            if !devices_only {
-                fresh(lane, used);
-            }
+    let mut lanes = HashMap::new();
+    if let Some(Value::Array(list)) = part.get_mut("lanes")
+        && !devices_only
+    {
+        for lane in list {
+            lanes.extend(fresh(lane, used));
+        }
+    }
+    let moved_part = if devices_only { None } else { fresh(part, used) };
+    let node = |id: u64| devices.get(&id).or_else(|| nodes.get(&id)).copied().or_else(|| moved_part.filter(|(old, _)| *old == id).map(|(_, new)| new));
+    for wire in part.get_mut(chain_file::LANE_WIRES).and_then(Value::as_array_mut).into_iter().flatten() {
+        if let Some(new) = wire.get("lane").and_then(Value::as_u64).and_then(|l| lanes.get(&l)) {
+            wire["lane"] = json!(new);
+        }
+        let moved = wire.get("to").and_then(Value::as_str).and_then(|to| {
+            let (word, key) = to.split_once('.')?;
+            Some(format!("{}.{key}", node(word.parse().ok()?)?))
+        });
+        if let Some(to) = moved {
+            wire["to"] = json!(to);
         }
     }
     if devices_only {
         return;
     }
-    fresh(part, used);
     let mut takes = HashMap::new();
     for lane in part.get_mut("clip_lanes").and_then(Value::as_array_mut).into_iter().flatten() {
         fresh(lane, used);
@@ -2376,10 +2373,13 @@ impl super::Session {
         let count = devices.len();
         self.doc.edit(|p| {
             let t = p.part_mut(part).with_context(|| format!("no part {part}"))?;
+            let before: BTreeSet<u64> = t.devices().iter().map(|d| d.id).collect();
             *t.devices_mut()? = devices;
             // Lanes of the devices that went go with them.
             let ids: BTreeSet<u64> = t.devices().iter().map(|d| d.id).collect();
-            t.lanes.retain(|l| l.target.device().is_none_or(|d| ids.contains(&d)));
+            for gone in before.difference(&ids) {
+                t.drop_lanes_of(*gone);
+            }
             t.chain_source = refer.then(|| file.clone());
             t.chain_origin = None;
             Ok(())
@@ -2795,6 +2795,19 @@ mod tests {
         crate::golden::settings(dir.path()).bind(|| {
             insta::assert_snapshot!(crate::golden::folder_text(dir.path()));
         });
+    }
+
+    #[test]
+    fn a_lane_and_its_wire_come_back_from_the_folder() {
+        use crate::session::project_files::MemoryFiles;
+        let song = demo();
+        let dir = scratch("lanes");
+        let files = layout(&song, &json!({}), None, &dir, &Home::default()).unwrap().files;
+        let memory = files.iter().map(|(k, v)| (k.clone(), Arc::from(v.as_slice()))).collect();
+        let back = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).unwrap().project;
+        let lead = back.part(28).unwrap();
+        assert_eq!(lead.lane_target(31), Some(crate::model::Target::Volume), "the wire of the lane feeds the gain of the head");
+        assert_eq!(lead.lanes[0].name, "Volume");
     }
 
     #[test]

@@ -694,6 +694,12 @@ local record types
     "closed"
   end
 
+  --- The base kind of the stream of a lane that moves a value.
+  enum LaneBase
+    "curve"
+    "state"
+  end
+
   --- What a lane moves.
   enum LaneTarget
     "volume"
@@ -701,6 +707,7 @@ local record types
     "param"
     "state"
     "macro"
+    "send"
   end
 
   --- What a MIDI output sends where the port takes no MIDI 2.0 (see
@@ -1256,19 +1263,29 @@ local record types
     --- A lane that is off keeps its points but does not move its target.
     enabled: boolean
     id: integer
+    --- `curve`, or `state` for a lane of states.
+    kind: LaneBase
     --- The highest value of the target.
     max: number
     --- The lowest value of the target.
     min: number
-    --- The macro of a macro lane, by its id in the part's chain.
+    --- The name of the lane, one name in its part.
+    name: string
+    --- The macro of a macro lane, by its id in the part's chain, or the
+    --- send node of a send lane.
     node: integer
-    --- The key of the parameter of a parameter lane.
+    --- The key of the parameter of a parameter lane, or `level` or `mute`
+    --- of a send lane.
     param: string
     part: integer
     point_count: integer
     --- The names of the states of a state lane.
     states: {string}
+    --- What the lane moves; nil for a lane whose wire names nothing.
     target: LaneTarget
+    --- The end of the wire of the lane: `{ node = id, param = key }`, or
+    --- `{ node = id, port = "state" }` for a state lane.
+    to: WireEnd
   end
 
   --- How a lane records: whether it is armed, whether its input is heard
@@ -1602,7 +1619,8 @@ local record types
     --- The lines of wires of the file of the part that name no part of the
     --- project: they play nothing, and the file keeps them.
     unresolved: {string}
-    --- Each wire that ends in the part.
+    --- Each wire that ends in the part, then the wire of each curve and
+    --- state lane: `{ from = { lane = id }, to = { node = id, param = key } }`.
     wires: {GraphWire}
   end
 
@@ -2095,9 +2113,14 @@ local record types
   end
 
   --- What `paw.api.lane_add` takes (`LaneOpts`): `node` is the macro of a
-  --- `macro` lane.
+  --- `macro` lane or the send node of a `send` lane, whose `param` is
+  --- `level` (the default) or `mute`. In place of `target`, `to` names the
+  --- end of the wire of the lane: `{ node = id, param = key }`, or
+  --- `{ node = id, port = "state" }`.
   record LaneOptions
     target: LaneTarget
+    to: WireEnd
+    name: string
     device: integer
     param: string
     node: integer

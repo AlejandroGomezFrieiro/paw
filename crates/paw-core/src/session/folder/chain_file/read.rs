@@ -74,6 +74,7 @@ pub(crate) fn read(text: &str, file: &Path) -> Result<Read> {
         solo: false,
         extra: Map::new(),
         devices: Vec::new(),
+        lane_wires: Vec::new(),
         links: Links::default(),
         producers: Producers::default(),
         problems: Vec::new(),
@@ -85,6 +86,9 @@ pub(crate) fn read(text: &str, file: &Path) -> Result<Read> {
     fields.insert("mute".into(), json!(reader.mute));
     fields.insert("solo".into(), json!(reader.solo));
     fields.insert("devices".into(), Json::Array(reader.devices));
+    if !reader.lane_wires.is_empty() {
+        fields.insert(LANE_WIRES.into(), Json::Array(reader.lane_wires));
+    }
     fields.extend(reader.extra);
     let producers = reader.producers.finish();
     if !producers.is_empty() {
@@ -103,10 +107,17 @@ struct Reader<'a> {
     solo: bool,
     extra: Map<String, Json>,
     devices: Vec<Json>,
+    /// The wire of each curve and state lane: `{ "lane": name, "to": end }`,
+    /// with the name of the lane, which the reader of the folder turns into
+    /// its id.
+    lane_wires: Vec<Json>,
     links: Links,
     producers: Producers,
     problems: Vec<String>,
 }
+
+/// The key of the part record that holds the wires of the lanes.
+pub(crate) const LANE_WIRES: &str = "lane_wires";
 
 impl Reader<'_> {
     fn problem(&mut self, line: u32, what: &str) {
@@ -228,6 +239,9 @@ impl Reader<'_> {
                 if *id == head && matches!(local_word(send), Some(Local::Made(Made::Send(_)))) => {}
             (TextEnd::Node { id, port: Some(port) }, TextEnd::Node { id: out, .. })
                 if *id == head && port == "midi" && matches!(local_word(out), Some(Local::Made(Made::MidiOut))) => {}
+            (TextEnd::Lane(name), TextEnd::Node { id, port: Some(key) }) if local_word(id).is_some() => {
+                self.lane_wires.push(json!({ "lane": name, "to": format!("{id}.{key}") }));
+            }
             _ => self.problem(line, "a wire that paw does not keep yet"),
         }
     }
