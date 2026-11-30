@@ -1,8 +1,7 @@
-use crate::model::chain::SplitRegistry as _;
 use serde_json::json;
 
 use super::*;
-use crate::model::kinds::Owner;
+use crate::kinds::Owner;
 
 /// The device `n`.
 fn d(n: u64) -> DeviceId {

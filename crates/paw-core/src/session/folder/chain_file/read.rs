@@ -321,7 +321,7 @@ impl Reader<'_> {
             self.problem(line, &format!("the split `{}` with no number as its id", node.kind));
             return None;
         };
-        let word = if node.kind == "rack" { BuiltinSplit::Chain.word() } else { node.kind.as_str() };
+        let word = if node.kind == "rack" { BuiltinSplit::CHAIN.word() } else { node.kind.as_str() };
         let Ok(kind) = word.parse() else {
             self.problem(line, &format!("the split of the kind `{}`", node.kind));
             return None;
@@ -440,7 +440,7 @@ impl Root {
         let (id, branch) = (self.id?, self.branch?);
         Some(Split {
             id,
-            kind: BuiltinSplit::Chain.kind(),
+            kind: BuiltinSplit::CHAIN.kind(),
             values: Map::new(),
             name: String::new(),
             mix: Factor::default(),

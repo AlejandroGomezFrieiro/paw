@@ -17,7 +17,7 @@ default = ["native"]
 native = ["paw-proto/net", "dep:rustls", "dep:tokio-rustls", "dep:rcgen", "tokio/rt", "tokio/net", "tokio/io-util", "tokio/time", "tokio/macros", "tokio/process"]
 
 [dependencies]
-paw-types.workspace = true
+paw-types = { workspace = true, features = ["schemars"] }
 paw-engine = { workspace = true, features = ["schemars"] }
 paw-luadev.workspace = true
 paw-measure.workspace = true

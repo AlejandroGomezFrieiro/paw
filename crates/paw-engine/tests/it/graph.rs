@@ -5,10 +5,16 @@
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
-use paw_engine::plan::{Branch, INPUT_TAG, Node, OUTPUT_TAG, Split, Splitter, Tree, compile};
+use std::sync::Arc;
+
+use paw_engine::plan::{Devices, INPUT_TAG, Layout, OUTPUT_TAG, compile};
 use paw_engine::{
-    Device, DeviceSlot, Engine, EngineHandle, GraphPlan, Io, Msg, ProcessCtx, SchedEntry, Schedule, PartRt, PartSlot,
+    Device, DeviceSlot, Engine, EngineHandle, GraphPlan, Io, Msg, ParamInfo, ProcessCtx, SchedEntry, Schedule, PartRt,
+    PartSlot,
 };
+use paw_types::chain::{Chain, SplitKinds};
+use paw_types::ids::DeviceId;
+use serde_json::{Value, json};
 
 use crate::common::{SR, send};
 
@@ -95,20 +101,64 @@ impl Rig {
     }
 }
 
-fn device(slot: u32) -> Node {
-    Node::Device { slot: DeviceSlot(slot), latency: 0 }
+/// The devices of a chain: device `n` in slot `n`, with the latency of
+/// `latency`, and one parameter from 0 to 1.
+#[derive(Default)]
+struct Slots {
+    latency: Vec<(u64, u32)>,
 }
 
-fn branch(tag: u64, nodes: Vec<Node>) -> Branch {
-    Branch { tag, nodes, gain: 1.0, pan: 0.0, mute: false, solo: false, zone: None }
+impl Devices for Slots {
+    fn slot(&self, device: DeviceId) -> Option<DeviceSlot> {
+        u32::try_from(device.get()).ok().map(DeviceSlot)
+    }
+
+    fn latency(&self, device: DeviceId) -> u32 {
+        self.latency.iter().find(|(id, _)| *id == device.get()).map_or(0, |(_, frames)| *frames)
+    }
+
+    fn params(&self, _: DeviceId) -> Option<Arc<Vec<ParamInfo>>> {
+        Some(Arc::new(vec![ParamInfo::new("level").range(0.0, 1.0)]))
+    }
+
+    fn base(&self, _: DeviceId, _: &ParamInfo) -> f64 {
+        0.0
+    }
 }
 
-fn split(splitter: Splitter, branches: Vec<Branch>) -> Node {
-    Node::Split(Box::new(Split { tag: 100, splitter, branches, mix: 1.0, gain: 1.0 }))
+/// The device `id`, as a node of a chain.
+fn device(id: u64) -> Value {
+    json!({ "device": id })
 }
 
-fn plan(nodes: Vec<Node>) -> Box<GraphPlan> {
-    compile(&Tree { nodes, ..Tree::default() }, SR as f32)
+/// The branch `id` at unity.
+fn branch(id: u64, nodes: Vec<Value>) -> Value {
+    json!({ "id": id, "nodes": nodes })
+}
+
+/// The split 100 of `kind`.
+fn split(kind: &str, branches: Vec<Value>) -> Value {
+    json!({ "split": { "id": 100, "kind": kind, "branches": branches } })
+}
+
+/// The decibels of the linear gain `gain`.
+fn db(gain: f64) -> f64 {
+    20.0 * gain.log10()
+}
+
+/// The plan of `chain` with `slots`.
+fn plan_of(chain: Value, slots: &Slots) -> Box<GraphPlan> {
+    let chain: Chain = serde_json::from_value(chain).expect("a chain");
+    compile(Layout::Chain(&chain), slots, &SplitKinds::builtin()).program.plan(SR as f32)
+}
+
+/// A chain whose root (900) holds `nodes`, with `taps`.
+fn chain(nodes: Vec<Value>, taps: Value) -> Value {
+    json!({ "root": { "id": 900, "kind": "chain", "branches": [{ "id": 901, "nodes": nodes }] }, "taps": taps })
+}
+
+fn plan(nodes: Vec<Value>) -> Box<GraphPlan> {
+    plan_of(chain(nodes, json!([])), &Slots::default())
 }
 
 /// Two signals that differ in each channel and frame.
@@ -144,10 +194,10 @@ fn largest_difference(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
 #[test]
 fn a_chain_in_a_split_of_one_plain_branch_renders_the_bits_of_the_chain_in_series() {
     let series = render(scales(), GraphPlan::serial(&[DeviceSlot(0), DeviceSlot(1)]), 4096, music);
-    let rack = plan(vec![device(0), split(Splitter::Layer, vec![branch(1, vec![device(1)])])]);
+    let rack = plan(vec![device(0), split("layer", vec![branch(1, vec![device(1)])])]);
     // A split that is not plain takes the long way: a copy into a branch
     // buffer, a merge and an output stage, each at unity.
-    let keys = plan(vec![device(0), split(Splitter::Keys, vec![branch(1, vec![device(1)])])]);
+    let keys = plan(vec![device(0), split("key", vec![branch(1, vec![device(1)])])]);
     assert!(series.iter().any(|f| f[0].abs() > 0.1), "something sounds");
     for (name, plan) in [("a rack", rack), ("a split of one branch", keys)] {
         let other = render(scales(), plan, 4096, music);
@@ -158,12 +208,12 @@ fn a_chain_in_a_split_of_one_plain_branch_renders_the_bits_of_the_chain_in_serie
 #[test]
 fn empty_splits_give_back_their_input_and_a_layer_sums_its_branches() {
     let reference = render(vec![], GraphPlan::serial(&[]), 4096, music);
-    let empty = |splitter, count: u64| plan(vec![split(splitter, (1..=count).map(|t| branch(t, vec![])).collect())]);
+    let empty = |kind, count: u64| plan(vec![split(kind, (1..=count).map(|t| branch(t, vec![])).collect())]);
     // The bits of a mid/side round trip can differ in the last place.
     let cases = [
-        ("a left/right split", empty(Splitter::LeftRight, 2), 1.0, 0.0),
-        ("a mid/side split", empty(Splitter::MidSide, 2), 1.0, 1e-6),
-        ("a layer of three equal branches", empty(Splitter::Layer, 3), 3.0, 1e-6),
+        ("a left/right split", empty("lr", 2), 1.0, 0.0),
+        ("a mid/side split", empty("ms", 2), 1.0, 1e-6),
+        ("a layer of three equal branches", empty("layer", 3), 3.0, 1e-6),
     ];
     for (name, plan, gain, limit) in cases {
         let got = render(vec![], plan, 4096, music);
@@ -175,7 +225,9 @@ fn empty_splits_give_back_their_input_and_a_layer_sums_its_branches() {
 
 #[test]
 fn the_bands_of_an_empty_band_split_sum_flat() {
-    let bands = || plan(vec![split(Splitter::Band(vec![120.0, 2000.0]), (1..=3).map(|t| branch(t, vec![])).collect())]);
+    let branches: Vec<Value> = (1..=3).map(|t| branch(t, vec![])).collect();
+    let band = json!({ "split": { "id": 100, "kind": "band", "values": { "xover": [120.0, 2000.0] }, "branches": branches } });
+    let bands = || plan(vec![band.clone()]);
     let frames = 48000;
     // The level of the last quarter, after the filters have settled.
     let level = |out: &[[f32; 2]]| {
@@ -202,20 +254,17 @@ fn impulse(frame: usize) -> [f32; 2] {
 
 #[test]
 fn a_late_branch_is_waited_for_so_that_the_branches_and_the_dry_signal_meet() {
-    let late = |mix: f32| {
-        let mut slow = branch(1, vec![Node::Device { slot: DeviceSlot(0), latency: 64 }]);
-        slow.gain = 0.5;
-        let mut fast = branch(2, vec![]);
-        fast.gain = 0.5;
-        let mut s = Split { tag: 100, splitter: Splitter::Layer, branches: vec![slow, fast], mix, gain: 1.0 };
-        if mix < 1.0 {
-            // One branch, so that the dry and the wet signal are each half.
-            s.branches.truncate(1);
-            s.branches[0].gain = 1.0;
-        }
-        compile(&Tree { nodes: vec![Node::Split(Box::new(s))], ..Tree::default() }, SR as f32)
+    let slow = |gain: f64| json!({ "id": 1, "gain": db(gain), "nodes": [device(0)] });
+    let fast = json!({ "id": 2, "gain": db(0.5), "nodes": [] });
+    let late = |branches: Vec<Value>, mix: f64| {
+        let split = json!({ "split": { "id": 100, "kind": "layer", "mix": mix, "branches": branches } });
+        plan_of(chain(vec![split], json!([])), &Slots { latency: vec![(0, 64)] })
     };
-    for (name, plan) in [("two branches", late(1.0)), ("a branch and the dry signal", late(0.5))] {
+    let cases = [
+        ("two branches", late(vec![slow(0.5), fast], 1.0)),
+        ("a branch and the dry signal", late(vec![slow(1.0)], 0.5)),
+    ];
+    for (name, plan) in cases {
         assert_eq!(plan.latency(), 64, "{name}: the latency of the chain");
         let out = render(vec![Late::new(64)], plan, 2048, impulse);
         let heard: Vec<usize> = (0..out.len()).filter(|&i| out[i][0].abs() > 1e-6).collect();
@@ -251,10 +300,9 @@ fn a_plan_of_another_shape_fades_out_and_in_while_the_song_plays() {
 
 #[test]
 fn a_plan_of_the_same_shape_takes_over_without_a_fade() {
-    let layer = |gain: f32| {
-        let mut first = branch(1, vec![device(0)]);
-        first.gain = gain;
-        plan(vec![split(Splitter::Layer, vec![first, branch(2, vec![])])])
+    let layer = |gain: f64| {
+        let first = json!({ "id": 1, "gain": db(gain), "nodes": [device(0)] });
+        plan(vec![split("layer", vec![first, branch(2, vec![])])])
     };
     let mut rig = Rig::new(vec![Box::new(Scale(1.0))]);
     rig.set(layer(1.0));
@@ -269,7 +317,7 @@ fn a_plan_of_the_same_shape_takes_over_without_a_fade() {
 
 #[test]
 fn the_engine_measures_each_device_and_branch() {
-    let tree = plan(vec![split(Splitter::Layer, vec![branch(7, vec![device(0)]), branch(8, vec![])])]);
+    let tree = plan(vec![split("layer", vec![branch(7, vec![device(0)]), branch(8, vec![])])]);
     let meters = tree.meters().clone();
     let mut rig = Rig::new(vec![Box::new(Scale(0.25))]);
     rig.set(tree);
@@ -284,7 +332,7 @@ fn the_engine_measures_each_device_and_branch() {
 
 #[test]
 fn the_engine_measures_the_loudness_of_each_node_and_of_the_input_and_output() {
-    let tree = plan(vec![split(Splitter::Layer, vec![branch(7, vec![device(0)])])]);
+    let tree = plan(vec![split("layer", vec![branch(7, vec![device(0)])])]);
     let meters = tree.meters().clone();
     meters.measure_loudness(true);
     let mut rig = Rig::new(vec![Box::new(Scale(0.25))]);
@@ -306,7 +354,8 @@ fn the_engine_measures_the_loudness_of_each_node_and_of_the_input_and_output() {
 
 #[test]
 fn the_engine_measures_loudness_only_while_someone_reads_it() {
-    let tree = plan(vec![split(Splitter::Layer, vec![branch(7, vec![device(0)])])]);
+    let root = json!({ "id": 100, "kind": "layer", "branches": [branch(7, vec![device(0)])] });
+    let tree = plan_of(json!({ "root": root }), &Slots::default());
     let meters = tree.meters().clone();
     let mut rig = Rig::new(vec![Box::new(Scale(0.25))]);
     rig.set(tree);
@@ -364,16 +413,14 @@ impl Device for Level {
     }
 }
 
-/// A plan of device 0 whose parameter 0 one macro of `value` moves by
+/// A plan of device 0 whose parameter 0 the macro 7 of `value` moves by
 /// `depth`.
-fn macro_plan(value: f32, depth: f32) -> Box<GraphPlan> {
-    use paw_engine::plan::modulation::{ModLink, Modulation, Source};
-    let tree = Tree {
-        nodes: vec![device(0)],
-        mods: vec![Modulation { tag: 7, source: Source::Macro { value }, hears: None }],
-        links: vec![ModLink { source: 0, device: DeviceSlot(0), param: 0, depth }],
-    };
-    compile(&tree, SR as f32)
+fn macro_plan(value: f64, depth: f64) -> Box<GraphPlan> {
+    let chain = json!({ "root": { "id": 900, "kind": "chain",
+        "macros": [{ "id": 7, "name": "Level", "value": value }],
+        "links": [{ "source": 7, "device": 0, "param": "level", "depth": depth }],
+        "branches": [{ "id": 901, "nodes": [device(0)] }] } });
+    plan_of(chain, &Slots::default())
 }
 
 fn level_targets(rig: &mut Rig, base: Option<f32>) {
@@ -444,13 +491,13 @@ fn scale_and_listen() -> Vec<Box<dyn Device>> {
 
 #[test]
 fn a_device_hears_the_tap_of_the_node_it_listens_to() {
-    let tap = || Node::Tap { key: DeviceSlot(1) };
+    let tapped = |nodes: Vec<Value>, from: Option<u64>| plan_of(chain(nodes, json!([{ "device": 1, "from": from }])), &Slots::default());
     let cases = [
-        ("a tap of the input", plan(vec![tap(), device(0), device(1)]), 1.0),
-        ("a tap after the device", plan(vec![device(0), tap(), device(1)]), 0.5),
+        ("a tap of the input", tapped(vec![device(0), device(1)], None), 1.0),
+        ("a tap after the device", tapped(vec![device(0), device(1)], Some(0)), 0.5),
         (
             "a tap in one branch, heard in the next",
-            plan(vec![split(Splitter::Layer, vec![branch(1, vec![device(0), tap()]), branch(2, vec![device(1)])])]),
+            tapped(vec![split("layer", vec![branch(10, vec![device(0)]), branch(11, vec![device(1)])])], Some(0)),
             1.0,
         ),
     ];
@@ -467,6 +514,7 @@ fn a_device_hears_the_tap_of_the_node_it_listens_to() {
 
 #[test]
 fn a_tap_to_a_device_with_no_buffer_for_a_key_changes_nothing() {
-    let got = render(scale_and_listen(), plan(vec![Node::Tap { key: DeviceSlot(1) }, device(1)]), 1024, music);
+    let tap = plan_of(chain(vec![device(1)], json!([{ "device": 1 }])), &Slots::default());
+    let got = render(scale_and_listen(), tap, 1024, music);
     assert!(got.iter().all(|f| *f == [0.0, 0.0]), "the listener hears no key");
 }

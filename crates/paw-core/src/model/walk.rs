@@ -403,7 +403,7 @@ pub(crate) mod tests {
         chain.root.modulators.push(Modulator { id: NodeId::new(119), kind: lfo, name: "LFO".into(), values: Map::new() });
         chain.root.links.push(Link { source: NodeId::new(119), device: DeviceId::new(115), param: "gain".into(), depth: 0.5 });
         chain.taps.push(Tap { device: DeviceId::new(115), from: Some(NodeId::new(113)) });
-        let mut rack = Split::new(BuiltinSplit::Chain.kind(), Map::new(), 1, &mut || {
+        let mut rack = Split::new(BuiltinSplit::CHAIN.kind(), Map::new(), 1, &mut || {
             node += 1;
             NodeId::new(node + 2)
         });
@@ -442,7 +442,7 @@ pub(crate) mod tests {
         p.parts.push(Arc::new(part_with_every_id()));
         add_nest(&mut p, 103, "Fill", Vec::new());
         let mut node = 160;
-        let split = Split::new(BuiltinSplit::Chain.kind(), Map::new(), 1, &mut || {
+        let split = Split::new(BuiltinSplit::CHAIN.kind(), Map::new(), 1, &mut || {
             node += 1;
             NodeId::new(node)
         });

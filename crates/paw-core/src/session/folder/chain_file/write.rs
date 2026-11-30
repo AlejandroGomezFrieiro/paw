@@ -339,7 +339,7 @@ impl<'a> Devices<'a> {
         {
             fields.push(json_text("linked", &json));
         }
-        let word = if split.kind == BuiltinSplit::Chain.kind() { "rack" } else { split.kind.as_str() };
+        let word = if split.kind == BuiltinSplit::CHAIN.kind() { "rack" } else { split.kind.as_str() };
         TextNode {
             kind: word.to_owned(),
             id: Some(split.id.to_string()),

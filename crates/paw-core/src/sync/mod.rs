@@ -35,7 +35,6 @@ mod latency;
 mod mapper;
 mod mirror;
 mod mix;
-mod modulation;
 mod nests;
 mod parts;
 mod plans;
@@ -62,7 +61,6 @@ pub(crate) use self::decode::{Decode, Decoded};
 #[cfg(test)]
 pub(crate) use self::decode::an_mp3_with_no_length;
 pub(crate) use self::automation::is_active;
-pub(crate) use self::modulation::{narrow, source_of};
 pub(crate) use self::devices::{TakesClips, install, is_host};
 pub use self::mapper::Mapper;
 pub use self::mirror::Mirror;
