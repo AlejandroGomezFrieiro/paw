@@ -1489,6 +1489,92 @@
     ],
     "type": "string"
   },
+  "FreezeKey": {
+    "additionalProperties": false,
+    "description": "What a freeze was made from: a stamp of 16 hexadecimal digits for each\ngroup.",
+    "properties": {
+      "automation": {
+        "description": "The automation and state lanes.",
+        "type": "string"
+      },
+      "clips": {
+        "description": "The clips that play, with their content and how they play it.",
+        "type": "string"
+      },
+      "devices": {
+        "description": "The devices, with their values, saved states and plugin versions.",
+        "type": "string"
+      },
+      "mix": {
+        "description": "The faders, pans, mutes and outputs of the parts that play.",
+        "type": "string"
+      },
+      "tempo": {
+        "description": "The tempo and the meter over what the freeze plays.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "clips",
+      "devices",
+      "automation",
+      "mix",
+      "tempo"
+    ],
+    "type": "object"
+  },
+  "FreezeState": {
+    "description": "What `paw.api.freeze_state` gives: what a freeze was made from, what\nit would be made from now, and the groups that differ, in the order of\n`clips`, `devices`, `automation`, `mix` and `tempo`.",
+    "properties": {
+      "changed": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "file": {
+        "description": "The file that plays in place of what was frozen.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "key": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/FreezeKey"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "now": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/FreezeKey"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "path": {
+        "description": "For a block: the blocks that it was rendered through, from the song\nto the block.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "path",
+      "changed"
+    ],
+    "type": "object"
+  },
   "GraphApplied": {
     "description": "What `paw.api.part_graph_apply` did.",
     "properties": {
@@ -3570,6 +3656,68 @@
       "id",
       "beat",
       "length"
+    ],
+    "type": "object"
+  },
+  "RenderBake": {
+    "additionalProperties": false,
+    "description": "What `paw.api.bake_render` takes: a part, or a block of a subproject\nwith the blocks that place it in the song, and the seconds after the\nend.",
+    "properties": {
+      "block": {
+        "default": null,
+        "description": "The block (a clip of a subproject) to render as a freeze of it\nplays it.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "part": {
+        "default": null,
+        "description": "The part to render as a freeze of it plays it.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "tail": {
+        "default": null,
+        "description": "The seconds after the end (2 when not given).",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "through": {
+        "default": [],
+        "description": "For a block inside a subproject: the blocks that place it in the\nsong, outer first.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "RenderBaked": {
+    "description": "What `paw.api.bake_render` gives: the input key of the job, in hex, and\nwhether its result is kept in the bake cache.",
+    "properties": {
+      "kept": {
+        "type": "boolean"
+      },
+      "key": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "key",
+      "kept"
     ],
     "type": "object"
   },
