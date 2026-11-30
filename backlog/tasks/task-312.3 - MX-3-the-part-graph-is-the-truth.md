@@ -80,4 +80,6 @@ Bundle of TASK-312 (MX). Design: backlog/docs/designs/mix-as-nodes.md, part "The
 2026-11-30: merge check and nix flake check failed on clippy: validate and validate_mix are used only by tests since the routing edits use check_feed and check_role (the builder ran clippy with --tests, which hides it). Fixed in the merge by gating them to tests. Open for the next builder: load does not check the mix rules (no validate_mix in Project::validate); decide whether it should, and what a file that breaks them does (open with problems, as for dropped routes, not a refusal). Checks run again.
 
 2026-11-30 partial 3 merged (f782bd55de) with the clippy fix in the merge; nix flake check passed on main. ADR 0075 accepted, 0073 superseded in part. Left: a3 (MASTER_ID, compose reads part.graph, graph/today.rs goes), c (devices.chain and the converter), d (delete the compose oracles, widen the generator), the docs (project-files.md, about-groups-and-vcas.md, lua-objects.md), AC 6 (:bus.new, :group.sum, real-key tests), whether load checks the mix rules, and the four soft points of the last review.
+
+2026-11-30: a fourth builder takes the soft points, a3, c, d, the docs and AC 6 on branch task-312.3-mx3d-graph-is-truth.
 <!-- SECTION:NOTES:END -->
