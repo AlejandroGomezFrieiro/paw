@@ -3,9 +3,10 @@ id: TASK-479
 title: >-
   Keymap: Ctrl-o in insert mode runs one normal-mode command and keeps the
   insert, as in Vim
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T13:58:00Z'
+updated_date: '2026-11-30T15:49:00Z'
 labels:
   - agent:worker
   - ux
@@ -39,3 +40,11 @@ Found by TASK-417. Today Ctrl-o in insert mode goes to normal mode and ends the 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30: worker started.
+
+2026-11-30: the worker found Ctrl-o bound in three views with the bug. Decided: one keymap function that holds the insert for all five places; Esc cancels the command and resumes the insert (ADR 0088 amendment). Worker continues.
+<!-- SECTION:NOTES:END -->
