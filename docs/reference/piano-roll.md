@@ -187,12 +187,12 @@ The piano roll edits the takes of a clip (see [Takes](takes.md)). The title name
 | `]t` `[t` | Play the next or the previous take of the clip, round. In a comp, they change the take of the piece under the cursor, and pieces side by side that then play the same take join. Each is one undo step. |
 | `\t` | Shows a take behind the notes as ghosts, `┄`, and the title adds `┄ take 1`. A count chooses the take, for example `1\t`, and with no count a list of the takes opens. The same take again hides the ghosts. |
 | `\c` | Plays the take of the ghosts over the selection, in visual mode, or over the bar at the cursor, in normal mode. paw cuts the clip at the ends and the message line says what plays, for example `comp: 2.1.00 to 3.1.00 from take 1`. One undo step. |
-| `\s` | On a derived take, opens the clip that its recipe reads. |
+| `\s` | On a derived take, opens the first clip that its producer read. |
 | `:lane.render` | Makes a source take from the derived take that plays: a copy that you can edit. |
 
 When the clip is a piece of a comp, the piano roll edits every piece of that comp, and a row `comp` over the notes shows the take of each piece. `w`, `b` and `e` stop at the edges of the pieces, as at notes. A note that goes across an edge plays whole from the take where it starts, with its own bends and other moves of the note, as the [comp rules](takes.md#comp) say.
 
-A derived take is a take that a program made from another lane, with a recipe and a seed. Its notes show as `░`, and the title says `take s1 (derived) · read-only`. paw refuses an edit of it with a message, and `K` tells what made it, its seed, and whether its source changed since.
+A derived take is a take that a producer made from other clips, with its provenance and a seed (see [Derived takes](takes.md#derived-takes)). Its notes show as `░`, and the title says `take s1 (derived) · read-only`, with `stale` or `absent` after it when its source changed or its producer isn't loaded. paw refuses an edit of it with a message, and `K` tells what made it, its seed, and whether its source changed since.
 
 ## Insert mode: draw notes
 

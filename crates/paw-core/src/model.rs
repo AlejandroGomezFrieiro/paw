@@ -41,6 +41,7 @@ pub mod modifiers;
 pub(crate) mod nest;
 mod notes;
 mod record;
+pub(crate) mod provenance;
 pub(crate) mod takes;
 pub(crate) use record::lost_at_load;
 pub mod owner;

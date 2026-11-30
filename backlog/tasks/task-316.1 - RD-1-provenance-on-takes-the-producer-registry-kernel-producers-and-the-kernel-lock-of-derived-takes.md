@@ -3,10 +3,10 @@ id: TASK-316.1
 title: >-
   RD-1: provenance on takes, the producer registry, kernel producers and the
   kernel lock of derived takes
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T09:37:00Z'
-updated_date: '2026-11-30T11:53:00Z'
+updated_date: '2026-11-30T12:43:00Z'
 labels:
   - agent:builder
   - render
@@ -61,4 +61,6 @@ First step of TASK-316 (RD). Design: architecture/decisions/0025 (render with pr
 2026-11-30 send-back done: the lock check runs after the link spread (test with link, derive, edit the sibling); a step counts at least 1; messages name only commands that exist (:lane.render exists, kept); paw.takes.recipe is paw.takes.provenance; kinds_list gives the tier. Full suite passed. Merges after TASK-467.
 
 2026-11-30: in merge checks with TASK-459, then a flake check.
+
+On main in merge 47ac9a24559 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

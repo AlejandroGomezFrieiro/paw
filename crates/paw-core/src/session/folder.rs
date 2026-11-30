@@ -1527,6 +1527,7 @@ fn take_clip_file(
     dir: &Path,
     problems: &mut Vec<String>,
 ) -> Result<()> {
+    drop_old_recipes(clip, problems);
     let id = clip.get("id").and_then(Value::as_u64).unwrap_or(0);
     let Some(content) = clip.get_mut("content") else {
         return Ok(());
@@ -1551,6 +1552,22 @@ fn take_clip_file(
     *content = json!({ "kind": "midi", "notes": [] });
     read_take_files(fs, home, clip, dir, problems);
     Ok(())
+}
+
+/// Take the recipe and the seed that an older paw kept on a take of a
+/// clip's entry out of it, with a line in `problems`: a recipe has no hash
+/// of its source, so the take is a source take now.
+fn drop_old_recipes(clip: &mut Value, problems: &mut Vec<String>) {
+    let name = clip.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let Some(list) = clip.pointer_mut("/takes/list").and_then(Value::as_array_mut) else { return };
+    for (i, take) in list.iter_mut().enumerate() {
+        let Some(take) = take.as_object_mut() else { continue };
+        take.remove("seed");
+        if take.remove("recipe").is_some() {
+            let label = take.get("name").and_then(Value::as_str).map_or_else(|| (i + 1).to_string(), str::to_owned);
+            problems.push(crate::model::takes::old_recipe(&name, &label));
+        }
+    }
 }
 
 /// Put the notes of each MIDI take of a clip's entry back into it, from the
@@ -2793,6 +2810,56 @@ mod tests {
         assert_eq!(notes.iter().map(|n| n.pitch).collect::<Vec<_>>(), first, "take 1 keeps its notes");
         let names: Vec<String> = files.keys().filter_map(|k| Some(k.file_name()?.to_str()?.to_owned())).collect();
         assert!(names.iter().any(|n| n.ends_with(" take 1.midi2")), "take 1 has a clip file: {names:?}");
+    }
+
+    #[test]
+    fn a_derived_take_keeps_its_provenance_and_stays_fresh_after_a_save_and_an_open() {
+        use crate::model::provenance::{Freshness, Provenance, inputs_hash};
+        let mut p = project(2, 1);
+        let source = p.parts[0].clips[0].id;
+        let made = Provenance {
+            producer: "voice.sing".parse().unwrap(),
+            version: 2.try_into().unwrap(),
+            params: json!({ "style": "soft" }).as_object().unwrap().clone(),
+            inputs: vec![source],
+            source: inputs_hash(&p, &[source]).unwrap(),
+            seed: Some(7),
+        };
+        let clip = Arc::make_mut(&mut Arc::make_mut(&mut p.parts[1]).clips[0]);
+        clip.new_take("sung", "s1");
+        Arc::make_mut(clip.takes.as_mut().unwrap()).list[1].provenance = Some(made.clone());
+        let (read, _) = kinds_round_trip(&p);
+        let takes = read.parts[1].clips[0].takes.as_deref().expect("the clip has its takes");
+        assert_eq!(takes.list[1].provenance.as_ref(), Some(&made), "the same record");
+        assert_eq!(made.freshness(&read, true), Freshness::Fresh, "the same notes after the open");
+    }
+
+    #[test]
+    fn an_open_leaves_out_the_recipe_of_an_older_paw_and_says_so() {
+        use crate::session::project_files::MemoryFiles;
+        let mut p = project(1, 1);
+        Arc::make_mut(&mut Arc::make_mut(&mut p.parts[0]).clips[0]).new_take("sung", "s1");
+        let dir = scratch("old-recipe");
+        let layout = layout(&p, &json!({}), None, &dir, &Home::default()).unwrap();
+        let memory = layout
+            .files
+            .into_iter()
+            .map(|(k, v)| {
+                if k.extension().is_none_or(|e| e != "json") {
+                    return (k, Arc::from(v.as_slice()));
+                }
+                let text = String::from_utf8_lossy(&v).replace(
+                    "\"name\": \"s1\"",
+                    "\"name\": \"s1\", \"seed\": 7, \"recipe\": { \"producer\": \"sing\", \"source\": 1, \"stamp\": 2 }",
+                );
+                (k, Arc::from(text.as_bytes()))
+            })
+            .collect();
+        let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).expect("the project opens");
+        let takes = read.project.parts[0].clips[0].takes.as_deref().expect("the takes stay");
+        assert!(takes.list[1].provenance.is_none(), "a source take");
+        assert_eq!(read.problems.len(), 1, "{:?}", read.problems);
+        assert!(read.problems[0].contains("take s1 keeps the recipe of an older paw"), "{}", read.problems[0]);
     }
 
     #[test]

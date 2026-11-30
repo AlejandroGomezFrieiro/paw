@@ -258,11 +258,11 @@ function M.offset(id: integer): number
 end
 
 --- Why the roll does not edit clip `c`, or nil: the take that it plays
---- was made by a producer (its entry in `clip.takes` has a `recipe`).
+--- was made by a producer (its entry in `clip.takes` has a `provenance`).
 local function derived_reason(c: types.Clip): string
   local takes = c.takes
   local entry = takes and takes.list[takes.active]
-  if not (entry and entry.recipe) then
+  if not (entry and entry.provenance) then
     return nil
   end
   return string.format(

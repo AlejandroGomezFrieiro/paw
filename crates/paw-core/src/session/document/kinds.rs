@@ -17,7 +17,7 @@ use paw_types::stream::{Prop, StreamType};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::kinds::{ClipFamily, Family, KindId, Kinds, MetaFamily, Owner, PartFamily, StreamFamily, Version};
+use crate::model::kinds::{ClipFamily, Family, KindId, Kinds, MetaFamily, Owner, PartFamily, ProducerFamily, StreamFamily, Version};
 use crate::model::modifiers::{BuiltinKind, ExternKind, ModImpl, ModKind, ModKinds, ModRegistry, builtin_kinds};
 
 /// The schema of the data of a kind: the words of each field, as the
@@ -94,6 +94,31 @@ pub(crate) struct DataSpec {
     schema: Option<DataSchema>,
 }
 
+/// When a producer runs: in the engine (`live`), on the kernel thread in
+/// the work steps of a turn (`kernel`), or as a bake job (`bake`).
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ProducerTier")]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Tier {
+    Live,
+    Kernel,
+    Bake,
+}
+
+/// A producer kind as the kernel keeps it: its title, its tier and the
+/// version of what it makes. The kernel reads whether a kind is defined,
+/// for the freshness of a derived take, and lists its tier; Lua keeps the
+/// functions.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ProducerSpec {
+    #[serde(default)]
+    title: String,
+    tier: Tier,
+    #[serde(default)]
+    version: Version,
+}
+
 /// The families that the kernel mirrors, by the name that Lua gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FamilyName {
@@ -102,10 +127,11 @@ enum FamilyName {
     Part,
     Meta,
     Modifier,
+    Producer,
 }
 
 impl FamilyName {
-    const ALL: [Self; 5] = [Self::Stream, Self::Clip, Self::Part, Self::Meta, Self::Modifier];
+    const ALL: [Self; 6] = [Self::Stream, Self::Clip, Self::Part, Self::Meta, Self::Modifier, Self::Producer];
 
     fn parse(word: &str) -> Result<Self> {
         Ok(match word {
@@ -114,7 +140,8 @@ impl FamilyName {
             "part" => Self::Part,
             "meta" => Self::Meta,
             "modifier" => Self::Modifier,
-            other => bail!("`{other}` is no family of kinds that the kernel keeps: stream, clip, part, meta or modifier"),
+            "producer" => Self::Producer,
+            other => bail!("`{other}` is no family of kinds that the kernel keeps: stream, clip, part, meta, modifier or producer"),
         })
     }
 
@@ -127,6 +154,7 @@ impl FamilyName {
             Self::Part => "paw.parts",
             Self::Meta => "paw.meta",
             Self::Modifier => "paw.modifiers",
+            Self::Producer => "paw.producers",
         }
     }
 
@@ -145,7 +173,8 @@ impl FamilyName {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "KindInfo")]
 pub(crate) struct KindInfo {
-    /// The family: `stream`, `clip`, `part`, `meta` or `modifier`.
+    /// The family: `stream`, `clip`, `part`, `meta`, `modifier` or
+    /// `producer`.
     family: &'static str,
     name: String,
     /// The extension that defined the kind, or `paw.<feature>` for the core.
@@ -154,7 +183,8 @@ pub(crate) struct KindInfo {
     /// The stream that the clips of a clip kind give to their lane.
     #[serde(skip_serializing_if = "Option::is_none")]
     gives: Option<String>,
-    /// The version of the data of a `meta` key or of a modifier kind.
+    /// The version of the data of a `meta` key or of a modifier kind, or
+    /// of what a producer makes.
     #[serde(skip_serializing_if = "Option::is_none")]
     version: Option<u32>,
     /// The words of each field of the data of the kind (of a stream kind:
@@ -166,6 +196,9 @@ pub(crate) struct KindInfo {
     /// The value of a modifier kind that `+ -` change.
     #[serde(skip_serializing_if = "Option::is_none")]
     main: Option<String>,
+    /// When the producers of a producer kind run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tier: Option<Tier>,
 }
 
 /// The kinds of each family that the kernel mirrors, each with its entry
@@ -175,6 +208,7 @@ pub(crate) struct KindBook {
     clips: Kinds<ClipFamily, ClipSpec>,
     parts: Kinds<PartFamily, DataSpec>,
     metas: Kinds<MetaFamily, DataSpec>,
+    producers: Kinds<ProducerFamily, ProducerSpec>,
     /// The kinds of modifier: the built-in kinds of the core, which Lua
     /// does not put, and the kinds of extensions on top of them.
     pub(crate) modifiers: ModKinds,
@@ -187,6 +221,7 @@ impl Default for KindBook {
             clips: Kinds::default(),
             parts: Kinds::default(),
             metas: Kinds::default(),
+            producers: Kinds::default(),
             modifiers: builtin_kinds(),
         }
     }
@@ -231,6 +266,7 @@ fn info_of<F: Family, S>(
             writable: schema.is_some(),
             schema,
             main: None,
+            tier: None,
         }
     })
     .collect()
@@ -271,6 +307,10 @@ impl KindBook {
             FamilyName::Meta => {
                 let given = spec.map(|spec| read::<DataSpec>(family, name, spec)).transpose()?;
                 mirror(&mut self.metas, name, given.map(|spec| (spec, owner)))
+            }
+            FamilyName::Producer => {
+                let given = spec.map(|spec| read::<ProducerSpec>(family, name, spec)).transpose()?;
+                mirror(&mut self.producers, name, given.map(|spec| (spec, owner)))
             }
             FamilyName::Modifier => {
                 let kind: ModKind = name.parse()?;
@@ -320,6 +360,15 @@ impl KindBook {
                 FamilyName::Meta => out.extend(info_of(&self.metas, |spec| {
                     (spec.title.clone(), data_schema(spec.schema.as_ref()), None, Some(spec.version.get()))
                 })),
+                FamilyName::Producer => {
+                    let infos = info_of(&self.producers, |spec| (spec.title.clone(), None, None, Some(spec.version.get())));
+                    out.extend(
+                        infos
+                            .into_iter()
+                            .zip(self.producers.iter())
+                            .map(|(info, (_, spec))| KindInfo { tier: Some(spec.tier), ..info }),
+                    );
+                }
                 FamilyName::Modifier => {
                     let infos = info_of(&self.modifiers, |kind| match kind {
                         ModImpl::Builtin(which) => (which.title().to_owned(), builtin_schema(*which), None, Some(1)),
@@ -342,6 +391,11 @@ impl KindBook {
     /// lane, if a kind of that name is defined.
     pub(crate) fn gives(&self, kind: &KindId<ClipFamily>) -> Option<&str> {
         self.clips.get(kind).map(|spec| spec.gives.as_str())
+    }
+
+    /// Whether a producer of the kind `kind` is defined.
+    pub(crate) fn has_producer(&self, kind: &KindId<ProducerFamily>) -> bool {
+        self.producers.get(kind).is_some()
     }
 
     /// The stream kinds, as the chain schema lists them.
