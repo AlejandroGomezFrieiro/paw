@@ -4,7 +4,7 @@ title: 'Wide buses: surround tracks and more side-chain inputs'
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:14:00Z'
-updated_date: '2026-11-23T16:18:00Z'
+updated_date: '2026-11-30T21:02:00Z'
 labels:
   - parity
   - size-L
@@ -58,4 +58,6 @@ ordinal: 661000
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): A lane type has a channels property and ports declare the type that they need (ADR 0028). Wide buses build on TY. architecture-plan.md V2.10 m-14. Unblocked by: TY.
+
+2026-11-30 (from TY): read the channels of a head with paw.api.node_get(head).channels and of a lane with lane.props.channels; the check is Project::check_types_of. Also sum the clips of a mono lane in the engine.
 <!-- SECTION:NOTES:END -->
