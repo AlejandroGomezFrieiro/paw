@@ -463,38 +463,40 @@ pub(crate) fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Re
     Ok(())
 }
 
+/// Put a clip of a freeze of `file` at `place` (start and length in beats)
+/// that replaces `replaces` on the lane `Freeze` of `part`, which is made
+/// when the part has none: a project as a freeze leaves it, for a test.
+#[cfg(test)]
+pub(crate) fn freeze_on(part: &mut Part, id: Id, file: &std::path::Path, replaces: Replaces, place: (f64, f64)) {
+    let take = match part.clip_lanes.iter().find(|lane| lane.name == LANE) {
+        Some(lane) => lane.active,
+        None => {
+            let mut lane = crate::model::ClipLane::new(
+                crate::model::LaneId::new(id + 1000),
+                crate::model::TakeId::new(id + 2000),
+                "audio".parse().expect("a kind"),
+            );
+            lane.name = LANE.into();
+            let take = lane.active;
+            part.clip_lanes.push(Arc::new(lane));
+            take
+        }
+    };
+    let made = provenance(replaces, serde_json::Map::new(), SourceHash::from_bytes([7; 32]));
+    let clip = freeze_clip(id, file.into(), place.0, place.1, made);
+    part.clips.push(Arc::new(Clip { take: Some(take), ..clip }));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::{Value, json};
 
-    /// Put a clip of a freeze of `file` that replaces `replaces` on the
-    /// lane `Freeze` of `part`, which is made when the part has none.
-    fn freeze_on(part: &mut Part, id: Id, file: &str, replaces: Replaces) {
-        let take = match part.clip_lanes.iter().find(|lane| lane.name == LANE) {
-            Some(lane) => lane.active,
-            None => {
-                let mut lane = crate::model::ClipLane::new(
-                    crate::model::LaneId::new(id + 1000),
-                    crate::model::TakeId::new(id + 2000),
-                    "audio".parse().expect("a kind"),
-                );
-                lane.name = LANE.into();
-                let take = lane.active;
-                part.clip_lanes.push(Arc::new(lane));
-                take
-            }
-        };
-        let made = provenance(replaces, serde_json::Map::new(), SourceHash::from_bytes([7; 32]));
-        let clip = freeze_clip(id, file.into(), 0.0, 8.0, made);
-        part.clips.push(Arc::new(Clip { take: Some(take), ..clip }));
-    }
-
     /// Violins and cellos in Strings, which is frozen; drums apart.
     fn song() -> Project {
         let mut p = Project::default();
         let mut strings = Part::new(1);
-        freeze_on(&mut strings, 90, "/m/strings.wav", Replaces::Part);
+        freeze_on(&mut strings, 90, "/m/strings.wav".as_ref(), Replaces::Part, (0.0, 8.0));
         strings.set_volume(-6.0);
         let mut violins = Part::new(2);
         violins.hold_routes(Some(1), &[]);
@@ -572,7 +574,7 @@ mod tests {
         row.hold_routes(Some(4), &[]);
         row.clips.extend([clip(100, block.clone()), clip(101, block.clone()), clip(102, midi.clone())]);
         for (id, block) in [(106, 100), (107, 101)] {
-            freeze_on(&mut row, id, "/m/block.wav", Replaces::Block(block));
+            freeze_on(&mut row, id, "/m/block.wav".as_ref(), Replaces::Block(block), (0.0, 8.0));
         }
         let mut drums = Part::new(4);
         drums.clips.push(clip(103, midi));
