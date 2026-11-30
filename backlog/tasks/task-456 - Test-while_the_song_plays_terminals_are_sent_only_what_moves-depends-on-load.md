@@ -4,7 +4,7 @@ title: 'Test: while_the_song_plays_terminals_are_sent_only_what_moves depends on
 status: In Progress
 assignee: []
 created_date: '2026-11-29T19:21:00Z'
-updated_date: '2026-11-30T13:59:00Z'
+updated_date: '2026-11-30T14:28:00Z'
 labels:
   - bug
   - tests
@@ -46,4 +46,6 @@ crates/paw-tui/tests/remote.rs, the test while_the_song_plays_terminals_are_sent
 2026-11-30: fails 1 run in 2 on main alone (few whole frames: full 11, live 216). No longer only under load.
 
 2026-11-30: a builder takes it on branch task-456-remote-frames-flake (find the cause first).
+
+2026-11-30 report: cause: the devices view CPU timer drew a whole frame on each terminal once a second while playing; it now asks only when a drawn figure changes. Also a reactor bug: paw.api.wait over the socket failed with RefCell already borrowed. The test steps a manual clock: 20/20 under load. Opus review runs. The engine threads test is its own ticket.
 <!-- SECTION:NOTES:END -->
