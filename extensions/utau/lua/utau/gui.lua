@@ -99,7 +99,8 @@ gui.button = button
 --- The note under the editor's cursor, from a list in hand.
 local function cursor_note(list)
   for index, note in ipairs(list) do
-    if note.pitch == view.pitch and view.beat >= note.start - 1e-9 and view.beat < note.start + note.length - 1e-9 then
+    local beat = view:beat()
+    if note.pitch == view.pitch and beat >= note.start - 1e-9 and beat < note.start + note.length - 1e-9 then
       return note, index
     end
   end
@@ -412,7 +413,7 @@ function view:paint(g, ctx)
   -- The editor's cursor, where there is no note under it.
   if not under then
     roll:rect(
-      x_of(self.beat),
+      x_of(self:beat()),
       y_of(self.pitch),
       math.max(2, grid * gui.zoom),
       gui.row,
@@ -677,7 +678,8 @@ function view:pointer(e)
     if gui.tool == "pitch" then return pitch_panel.pointer(self, e, clip, list, x, y) end
     local note = note_at(list, x, y)
     if note then
-      self.pitch, self.beat = note.pitch, note.start
+      self.pitch = note.pitch
+      self:set_beat(note.start)
       self:edit_lyric()
     else
       -- On empty space: the phrase there.
@@ -698,7 +700,7 @@ function view:pointer(e)
     if gui.tool == "pitch" and pitch_panel.pointer(self, e, clip, list, x, y) then return end
     local note, index, edge = note_at(list, x, y)
     self.pitch = util.clamp(math.floor(pitch_at(y) + 1), 0, 127)
-    self.beat = util.clamp(note and note.start or snap(beat_at(x) - paw.timegrid.step("note") / 2), 0, clip.length)
+    self:set_beat(note and note.start or snap(beat_at(x) - paw.timegrid.step("note") / 2))
     if e.button == "right" then
       if not note then return end
       if gui.tool == "pitch" and device then
@@ -740,7 +742,7 @@ function view:pointer(e)
       gui.drag = { mode = "box", x0 = x, y0 = y, x1 = x, y1 = y, add = e.shift }
     else
       self:clear_selection()
-      gui.drag = { mode = "new", pitch = self.pitch, start = self.beat, length = paw.timegrid.step("note") * 2 }
+      gui.drag = { mode = "new", pitch = self.pitch, start = self:beat(), length = paw.timegrid.step("note") * 2 }
     end
     return
   end

@@ -147,8 +147,9 @@ The keys below work from every view, and they are in the domain `<Space>u` (utau
 
 | Keys | Effect |
 | --- | --- |
-| `h` `j` `k` `l`, `<C-d>` `<C-u>` | move the cursor a grid step or a semitone, an octave |
-| `w` `b`, `Tab` `S-Tab`, `0` `$`, `W` `B` | go to the next and previous note, the start and end of the clip, and the next and previous bar |
+| `h` `l` | go to the next line of the song's note grid, or the line before. The lines start at the bars of the song, also in a clip that starts between two lines. From a place between two lines, the first step goes to the line next to it |
+| `j` `k`, `<C-d>` `<C-u>` | move the cursor a semitone, an octave |
+| `w` `b`, `Tab` `S-Tab`, `0` `$`, `W` `B` | go to the next and previous note, the start and end of the clip, and the next and previous bar of the song. A note or a clip that starts between two lines puts the cursor there: it shows as one column in its own color, and the status line gives how far it is after the line (`grid 1/16 · +.06`) |
 | `d` `y` `>` `<` `gl` with a motion, `in` `ib` `ic`, or a selection (`v` `V` `<C-v>`) | delete, yank, move or loop notes, as in the piano roll. The notes keep their lyrics and tuning |
 | `p` `P` | paste after the note, or at the cursor |
 | `/` | finds a note by its lyric. `n` and `N` continue |

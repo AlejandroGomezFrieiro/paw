@@ -284,7 +284,7 @@ end, "End of the clip", motion)
 gmap("^", function()
   grid:set(nil, 0)
   local piece, clip = grid:piece(), grid:clip()
-  if piece and clip and not E.hit(clip, piece.note, 0, grid:step_size()) then grid:to_hit(1) end
+  if piece and clip and not E.hit(clip, piece.note, grid:cells():span(0)) then grid:to_hit(1) end
 end, "First hit on the row", motion)
 gmap("gg", function() grid:set(1, nil) end, "The first row", far_lines)
 gmap("G", function(ctx) grid:set(ctx.count or #grid:rows(), nil) end, "The last row, or row N", far_lines)
@@ -292,14 +292,9 @@ gmap("gp", "transport.to_cursor", "Playhead to the cursor")
 
 -- Text objects.
 local function object(lhs, fn, desc) keymap.textobject(lhs, fn, { view = "drums", desc = desc }) end
-local function cursor_cell()
-  local step = grid:step_size()
-  local c0 = E.cell(grid.beat, step) * step
-  return c0, c0 + step
-end
 for _, lhs in ipairs({ "ih", "ah" }) do
   object(lhs, function()
-    local c0, c1 = cursor_cell()
+    local c0, c1 = grid:cell()
     return { view = "drums", kind = "block", r0 = grid.row, r1 = grid.row, c0 = c0, c1 = c1 }
   end, "The cell under the cursor")
 end
@@ -308,7 +303,7 @@ for _, lhs in ipairs({ "ib", "ab" }) do
     local clip = grid:clip()
     if not clip then return end
     local bar = paw.time.bar()
-    local c0 = math.floor((clip.start + grid.beat) / bar + 1e-9) * bar - clip.start
+    local c0 = math.floor((clip.start + grid:beat()) / bar + 1e-9) * bar - clip.start
     return { view = "drums", kind = "char", r0 = grid.row, r1 = grid.row, c0 = c0, c1 = c0 + bar * (ctx.count or 1) }
   end, "This bar on every row, or N bars")
 end
@@ -339,10 +334,10 @@ op("y", function(clip, rows, region, ctx)
   paw.notify(#value.notes == 1 and "yanked 1 hit" or "yanked " .. #value.notes .. " hits")
 end, "Yank hits")
 local function shift(clip, rows, region, steps)
-  local step = grid:step_size()
-  local by = math.max(steps * step, region.kind == "line" and -math.huge or -region.c0)
-  E.shift(clip, rows, region, by)
-  if region.kind ~= "line" then grid:set(nil, grid.beat + by) end
+  local cells = grid:cells()
+  if region.kind ~= "line" then steps = math.max(steps, -cells:at(region.c0)) end
+  E.shift(clip, rows, region, steps, cells)
+  if region.kind ~= "line" then grid:move(steps, 0) end
 end
 op(
   ">",
@@ -369,12 +364,11 @@ local function paste(before)
   return function(ctx)
     local clip = grid:clip()
     if not clip then return end
-    local step = grid:step_size()
-    local at = E.cell(grid.beat, step) * step
-    if not before then at = at + step end
-    local value = keymap.getreg(ctx.register)
+    local c0, c1 = grid:cell()
+    local at = before and c0 or c1
+    local value, cells = keymap.getreg(ctx.register), grid:cells()
     for _ = 1, ctx.count or 1 do
-      local finish = E.paste(clip, grid:rows(), value, grid.row, at, step)
+      local finish = E.paste(clip, grid:rows(), value, grid.row, at, cells)
       if not finish then return end
       at = finish
     end
@@ -408,7 +402,7 @@ gmap(
 gmap("&", function(ctx)
   local clip = grid:clip()
   if not clip then return end
-  local n = E.repeat_bar(clip, grid.beat, ctx.count)
+  local n = E.repeat_bar(clip, grid:beat(), ctx.count)
   paw.notify(n == 1 and "the bar is repeated once" or "the bar is repeated " .. n .. " times")
 end, "Repeat this bar to the end of the clip (N: N times)")
 gmap("gh", function() grid:hear() end, "Hear the piece")
@@ -443,7 +437,7 @@ vx("p", function(clip, rows, region, ctx)
   local value = keymap.getreg(ctx.register)
   if not value then return end
   local replaced = E.delete(clip, rows, region)
-  E.paste(clip, rows, value, region.r0, region.c0, grid:step_size())
+  E.paste(clip, rows, value, region.r0, region.c0, grid:cells())
   keymap.setreg(replaced)
 end, "Replace with the register")
 

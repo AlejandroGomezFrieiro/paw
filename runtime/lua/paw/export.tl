@@ -1711,6 +1711,28 @@ end
 
 paw.ui.view("export.plan", confirm)
 
+local PLAN_WIDTH = 120
+local PLAN_TEXT_WIDTH = PLAN_WIDTH - 4
+local FILE_MIN_WIDTH = 24
+
+--- `path` cut from its start, with an ellipsis, to fit `width` columns: the
+--- end of a path names the file.
+local function elide_start(path: string, width: integer): string
+  if api.str_width(path) <= width then
+    return path
+  end
+  local chars: {string} = {}
+  for ch in path:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    chars[#chars + 1] = ch
+  end
+  local used, first = 1, #chars + 1
+  while first > 1 and used + api.str_width(chars[first - 1]) <= width do
+    first = first - 1
+    used = used + api.str_width(chars[first])
+  end
+  return "…" .. table.concat(chars, "", first)
+end
+
 --- The lines of a plan, as the float shows them: one for each file, with
 --- what it holds, when, where it listens and its channels; then what it
 --- leaves out, and the notes.
@@ -1724,6 +1746,18 @@ function M.lines(plan: Plan): {string}
       r.tap,
       r.channels,
     }
+  end
+  local others = 0
+  for c = 2, 5 do
+    local widest = 0
+    for _, row in ipairs(rows) do
+      widest = math.max(widest, api.str_width(row[c]))
+    end
+    others = others + widest + 2
+  end
+  local file_width = math.max(FILE_MIN_WIDTH, PLAN_TEXT_WIDTH - others)
+  for _, row in ipairs(rows) do
+    row[1] = elide_start(row[1], file_width)
   end
   -- Each column as wide as its widest text; the last one as it is.
   local widths: {integer} = {}
@@ -1762,7 +1796,7 @@ function M.confirm(plan: Plan)
     "export.plan",
     {
       title = n == 1 and ("Export " .. shown(plan.renders[1].file)) or string.format("Export %d files", n),
-      width = math.min(w, 120),
+      width = math.min(w, PLAN_WIDTH),
       height = math.min(#lines + 3, 30),
     }
   )

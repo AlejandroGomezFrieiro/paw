@@ -21,7 +21,8 @@ end
 local record Editor
   clip_id: integer
   pitch: integer
-  beat: number
+  beat: function(self: Editor): number
+  move: function(self: Editor, dbeat: number, dpitch: integer)
   clip: function(self: Editor): Clip
 end
 
@@ -72,12 +73,7 @@ local function join()
 end
 
 local function advance(by: number)
-  local clip = editor:clip()
-  if not clip then
-    return
-  end
-  editor.beat = math.max(0, math.min(clip.length, editor.beat + by))
-  api.ui_redraw()
+  editor:move(by, 0)
 end
 
 local function note(e: StepNote)
@@ -104,8 +100,8 @@ local function note(e: StepNote)
     api.clip_set_notes(clip.id, list)
     pending[1] = e.pitch
   else
-    api.clip_add_notes(clip.id, {{pitch = e.pitch, start = editor.beat, length = step(), velocity = e.velocity}})
-    pending = {e.pitch, editor.beat}
+    api.clip_add_notes(clip.id, {{pitch = e.pitch, start = editor:beat(), length = step(), velocity = e.velocity}})
+    pending = {e.pitch, editor:beat()}
   end
   editor.pitch = e.pitch
   local _, index = notes.at(clip.id, e.pitch, pending[2])
@@ -134,13 +130,13 @@ end
 -- Take back the note that starts a step before the cursor, and the cursor with it.
 local function back()
   local clip = editor:clip()
-  if not clip or editor.beat <= 0 then
+  if not clip or editor:beat() <= 0 then
     return
   end
   advance(-step())
   local list = notes.list(clip.id)
   for i = #list, 1, -1 do
-    if math.abs(list[i].start - editor.beat) < 1e-6 then
+    if math.abs(list[i].start - editor:beat()) < 1e-6 then
       table.remove(list, i)
     end
   end

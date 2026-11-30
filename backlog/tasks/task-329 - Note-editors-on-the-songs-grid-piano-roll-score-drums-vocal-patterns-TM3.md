@@ -3,10 +3,10 @@ id: TASK-329
 title: >-
   Note editors on the song's grid: piano roll, score, drums, vocal, patterns
   (TM3)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23T19:52:00Z'
-updated_date: '2026-11-29T11:40:00Z'
+updated_date: '2026-11-30T06:37:00Z'
 labels:
   - agent:builder
   - ux
@@ -49,4 +49,16 @@ ADR 0036 accepted 2026-11-23 with Q1-Q9 as recommended; take the criteria from b
 From TM1: the roll and the vocal editor cursors keep a tick and want (they still keep float beats).
 
 2026-11-29: the roll part of TM3 moved to TASK-421 (PR1, piano-roll.md part 6.4). This ticket keeps the score, the drum grid, the vocal editor and the pattern view.
+
+2026-11-30: a builder takes the score, the drum grid, the vocal editor and the pattern view on paw.timegrid, on branch task-329-note-editors-on-the-grid; it writes the criteria from time-motions.md section 8 first.
+
+2026-11-30 report: the drum grid and the vocal editor keep the cursor as a song tick on paw.timegrid (off-grid marks in the cell, the offset in the status line); the score's h and l use the song's grid; no pattern view exists. Real-key tests and golden screens; full suite passed; keys 9-15 ms on a 256-bar clip. Follow-up proposed: score off-grid marks and a tick cursor (Rust port). A review runs.
+
+2026-11-30 review: send back, one hard finding: in the score of several clips, h at the start of a clip no longer goes into the clip before (the grid is scoped to one clip); no test covered it. Soft: tests for a meter change, swing and undo at an off-grid cursor; gs with song swing in drums; known gaps in the notes. tui-drums.gif needs no remake. The same builder fixes.
+
+2026-11-30 fix round in: in the score of several clips h and l cross clip borders again (real-key test that fails with the old scope); tests for a meter change, swing and undo at an off-grid cursor; the drums README on gs with swing. Merged in the scratch tree; merge checks run.
+
+On main in merge 4fb7565b686 (2026-11-30), set Done by tools/board-sync.sh.
+
+2026-11-30 merged (4fb7565b686), merge checks passed. Criteria (from time-motions.md section 8): drums cells from the song's bars in a clip off a line; an off-grid hit shows a dot in its cell and its keys reach it; vocal editor h and l on the song's lines, w to the exact note, the offset in the status line; score h and l on the chosen value's lines from the song's bars, across clips in a multi-clip score. No pattern view exists. Known gap: the cursor does not follow a clip that moves. Follow-up TASK-466 (score marks, in the notation Rust port).
 <!-- SECTION:NOTES:END -->

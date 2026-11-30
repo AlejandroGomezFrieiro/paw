@@ -277,7 +277,7 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 
 | Keys | |
 | --- | --- |
-| `h` `l` | back, on by the chosen value |
+| `h` `l` | back, on to a line of the grid of the chosen value. The lines start at each bar of the song, and from a place between two lines the first step goes to the line next to it |
 | `j` `k`, `Ctrl-d` `Ctrl-u` | down, up a line or space; an octave |
 | `w` `b` `e` | next, previous note or rest; end of the note |
 | `W` `B`, `0` `^` `$`, `gg` `G` | next, previous bar; start of the clip, first note, end; the highest, lowest note's line |

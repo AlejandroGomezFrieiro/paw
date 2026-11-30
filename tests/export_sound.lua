@@ -282,6 +282,16 @@ test(":export shows the plan before several files or a file it replaces outside 
   eq(T.read_file(outside) ~= "old", true, "and replaces the file")
 end)
 
+test("the plan of an export to a folder with a long path still shows what each file holds", function()
+  song()
+  local long = T.scratch .. "/" .. string.rep("x", 100)
+  keys(":export " .. long .. "/ each=part channels=stereo<CR>")
+  eq(paw.ui.float and paw.ui.float.name, "export.plan", "several files: the plan first")
+  T.expect_screen("long_path_plan", 124, 24, { styles = false, rows = { 9, 15 }, cols = { 3, 123 } })
+  keys("n")
+  eq(paw.ui.float, nil, "n goes back")
+end)
+
 test("exports run in one queue with their progress on the status line; Esc and :export.cancel stop it all", function()
   local s = song()
   for _, cancel in ipairs({ "<Esc>", ":export.cancel<CR>" }) do

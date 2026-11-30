@@ -47,6 +47,8 @@ When the cursor is between two lines, it's one column wide, in amber. The status
 
 The piano roll shows the same: the cursor is one column in amber, the status line gives the offset (`grid 1/16 · +.15`), and the title of the roll gives the pitch and the position (`G4  2.2.40`). A note that starts in the second half of its first column starts with `▐`, and `K` on a note gives its start, how far that is after the grid, and its length.
 
+The vocal editor of the [utau extension](../../extensions/utau/README.md) moves on the same lines as the piano roll, and shows a cursor between two lines in the same way. The [drum grid](../../extensions/drums/README.md#the-grid) and the [score](../../extensions/notation/doc/reference.md) draw cells, not a stretch of time, and `h` `l` put their cursor on a line. Their lines start at the bars of the song too: the drum grid has the grid of its step, and the score has the grid of the chosen value. A hit of the drum grid that starts between two lines shows in the cell that holds it, with a dot after it (`▇·`).
+
 To see the counts, `:set relativenumber` shows how many `j` or `k` go to each part, and `:set relativebar` shows how many `W` or `B` go to each bar. [The part column](arrange-view.md#the-part-column) has the details.
 
 ## Marks and jumps
