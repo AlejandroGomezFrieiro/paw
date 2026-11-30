@@ -3,10 +3,10 @@ id: TASK-298.1
 title: >-
   Templates 2: linked inserts, :template.update and unlink, linked racks, and
   the kinds project, lane and stack
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T13:29:00Z'
-updated_date: '2026-11-30T17:46:00Z'
+updated_date: '2026-11-30T18:07:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -56,4 +56,6 @@ Cut 2 of TASK-298 (templates in the core). Cut 1 built the template family, the 
 2026-11-30: reported; ACs 1 to 7 with evidence, ADR 0092 proposed. Decided: update writes an instance into the definition, pull fetches the outer template; update never writes the user's template. In review.
 
 2026-11-30: review: merge after four fixes (pull writes before redefine; binding by name after a rename; docs on order matching; link order). Sent back.
+
+On main in merge 52379bae3b87 (2026-11-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
