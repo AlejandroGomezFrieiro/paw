@@ -153,8 +153,9 @@ impl<K: Ord + Clone> Keyed<K> {
     /// `old` (it changed here since the last change). A key that `old` did
     /// not have, and the instance has, also changed here: a parameter that
     /// the definition left at its default, and the instance set. Else it
-    /// takes the value of `new`. The keys that it keeps become its
-    /// overrides.
+    /// takes the value of `new`. A key that `new` does not have (a value
+    /// that went back to its default) stays only where the instance keeps
+    /// it. The keys that it keeps become its overrides.
     pub fn follow<V: PartialEq + Clone>(
         &mut self,
         old: Option<&BTreeMap<K, V>>,
@@ -163,20 +164,24 @@ impl<K: Ord + Clone> Keyed<K> {
     ) -> BTreeMap<K, V> {
         let mut out = BTreeMap::new();
         let mut kept = BTreeSet::new();
+        let keeps = |key: &K, mine: &V| {
+            self.0.contains(key) || old.is_some_and(|old| old.get(key) != Some(mine))
+        };
         for (key, value) in new {
-            let mine = here.get(key);
-            let changed_here = match (old, mine) {
-                (Some(old), Some(now)) => old.get(key) != Some(now),
-                _ => false,
-            };
-            match mine {
-                Some(mine) if self.0.contains(key) || changed_here => {
+            match here.get(key) {
+                Some(mine) if keeps(key, mine) => {
                     kept.insert(key.clone());
                     out.insert(key.clone(), mine.clone());
                 }
                 _ => {
                     out.insert(key.clone(), value.clone());
                 }
+            }
+        }
+        for (key, mine) in here.iter().filter(|(key, _)| !new.contains_key(*key)) {
+            if keeps(key, mine) {
+                kept.insert(key.clone());
+                out.insert(key.clone(), mine.clone());
             }
         }
         self.0 = kept;
@@ -211,6 +216,18 @@ mod tests {
         let out = overrides.follow(Some(&new), &newer, &out);
         assert_eq!(out["b"], 9);
         assert!(overrides.0.contains("b"));
+    }
+
+    #[test]
+    fn a_value_that_the_definition_drops_stays_only_where_the_instance_changed_it() {
+        let old = values(&[("a", 1), ("b", 1)]);
+        let new = values(&[("a", 1)]);
+        let mut changed = Keyed::default();
+        let out = changed.follow(Some(&old), &new, &values(&[("a", 1), ("b", 9)]));
+        assert_eq!(out, values(&[("a", 1), ("b", 9)]));
+        assert_eq!(changed, keys(&["b"]));
+        let mut same = Keyed::default();
+        assert_eq!(same.follow(Some(&old), &new, &old), new, "an instance that did not change it lets it go");
     }
 
     #[test]

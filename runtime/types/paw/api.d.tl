@@ -351,8 +351,10 @@ local record api
    rack_list: function(): {types.RackDef}
    rack_overrides: function(owner: types.ChainOwner, split: integer): {string}
    rack_place: function(owner: types.ChainOwner, rack: integer, to: types.ChainPlace): integer
+   rack_redefine: function(rack: integer, text: string)
    rack_reset: function(owner: types.ChainOwner, split: integer): integer
    rack_set: function(rack: integer, key: string, value: number | boolean | types.Meta)
+   rack_text: function(rack: integer): string
    rack_unlink: function(owner: types.ChainOwner, split: integer)
    read_dir: function(path: string): {types.DirEntry}
    real_ms: function(): number

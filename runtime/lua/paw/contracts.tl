@@ -2388,12 +2388,14 @@ local record contracts
   -- Kinds of template ------------------------------------------------------------
 
   --- Where a template is captured from or made: the part at the cursor,
-  --- the view that has the focus, and the place in the list of parts
-  --- below which a new part goes. Each may be nil.
+  --- the view that has the focus, the place in the list of parts below
+  --- which a new part goes, and the automation lane at the cursor. Each
+  --- may be nil.
   record TemplateAt
     part: integer
     view: string
     index: integer
+    lane: integer
   end
 
   --- How a template is captured. `content` keeps what the thing holds
@@ -2433,9 +2435,48 @@ local record contracts
   --- version that the text holds. `version` is the version of `D` (1 if
   --- not given), and `migrate` moves data of an older version to it.
   ---
+  --- A linked instance of a template: a thing in the project that follows
+  --- the definition `name` of its kind. `part` holds it, `id` is the
+  --- kind's own handle of it (the split of a linked rack), and
+  --- `overrides` names the values that it keeps when the definition
+  --- changes, in words for a message.
+  record TemplateInstance
+    kind: string
+    name: string
+    part: integer
+    id: integer
+    overrides: {string}
+  end
+
+  --- How a kind keeps linked instances of a definition in the project
+  --- (`TemplateKind.link`). The definition of a name is a template of the
+  --- project layer, and the kind keeps what follows it.
+  ---
+  --- `make` makes a linked instance of the definition `name`, whose data
+  --- is `data`, at a place (one undo step). `at` gives the linked
+  --- instances at a place. `push` makes the definition what the instance
+  --- is now, and gives the data of the definition. `pull` gives the
+  --- definition `name` the data `data`: each instance follows it and
+  --- keeps its overrides. It gives the count of instances. `unlink` makes
+  --- an instance a plain copy that follows nothing. `held` gives the data
+  --- of the definition `name` that the song holds itself, or nil: a link of
+  --- that name uses it, and the project's template of it is written again
+  --- when it is gone. `at` gives each instance that the song holds, also
+  --- one whose template the project no longer has, so that it can always
+  --- be unlinked.
+  record TemplateLink<D>
+    make: function(data: D, at: TemplateAt, name: string): TemplateMade
+    held: function(name: string): D
+    at: function(at: TemplateAt): {TemplateInstance}
+    push: function(instance: TemplateInstance): D
+    pull: function(name: string, data: D): integer
+    unlink: function(instance: TemplateInstance)
+  end
+
   --- `generate` gives templates for a place, made when they are listed.
   --- `views` names the views where the kind is made from the list of
-  --- templates; without it, every view.
+  --- templates; without it, every view. `link` makes linked instances; a
+  --- kind without it is inserted as a copy only.
   record TemplateKind<D> is Kind
     version: integer
     ending: string
@@ -2446,6 +2487,7 @@ local record contracts
     decode: function(text: string): D, integer
     migrate: function(data: D, from: integer): D
     generate: function(at: TemplateAt): {TemplateGenerated<D>}
+    link: TemplateLink<D>
   end
 
   -- Kinds of subproject ----------------------------------------------------------

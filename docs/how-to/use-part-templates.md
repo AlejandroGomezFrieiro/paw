@@ -31,7 +31,32 @@ A rack goes onto the end of the devices of the cursor part. `u` takes
 the new part or the rack back.
 
 To list the templates, type `:template`. To delete one, type
-`:template.delete Lead vocal`.
+`:template.delete Lead vocal`, with the whole name.
+
+## Share one rack between parts
+
+A linked rack follows its template, so a change of the rack reaches
+each part that has it.
+
+1. Save the rack once: put the cursor on a part with the devices, press
+   `\Tr` and type a name, for example `Glue`.
+2. Put the cursor on each part that needs the rack, press `\Tl`, type
+   `glue` and press `Enter`. The message says how many linked racks the
+   song has.
+3. To change all of them, change the devices of one part and type
+   `:template.update`. To take a newer version of your own template,
+   save it again with `\Tr`, then press `\Tp` on a part that has it.
+
+A value that you change on one part stays on that part when the rack
+changes. To make the rack of one part its own again, press `\Tu`.
+
+## Start a song from a template
+
+1. In a song that you want to start from again, type
+   `:template.save kind=project Band`. Add `content=yes` to keep the
+   clips too.
+2. Later, type `:new`, then `:template.insert kind=project Band`. The
+   tempo, the time signature and the parts come back.
 
 A template does not keep the parts that the part sends to. A song that
 you made from a template keeps a copy of everything, so it still opens

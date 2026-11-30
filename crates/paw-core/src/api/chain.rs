@@ -311,6 +311,21 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let value: serde_json::Value = from_lua(lua, value)?;
             sh.session.borrow_mut().doc.rack_set(DefId::new(rack), &key, value).lua()
         }
+        // The definition of a linked rack as a text of the chain language,
+        // version 1: its devices as the inserts of a part, with the ids of
+        // the definition.
+        // @return string
+        fn rack_text(_, sh, rack => Id) { sh.session.borrow().rack_text(DefId::new(rack)).lua() }
+        // Make the definition of a linked rack hold the devices of a text of
+        // version 1, as a rack template holds them, as one undo step. Each
+        // instance follows it and keeps the values that it overrides. A
+        // device in the place of a device of the same kind in the rack
+        // keeps that device's overrides. A text with an error changes
+        // nothing.
+        // @return nil
+        fn rack_redefine(_, sh, (rack, text) => (Id, String)) {
+            sh.session.borrow_mut().rack_redefine(DefId::new(rack), &text).lua()
+        }
         // The keys of the values that an instance overrides, as `rack_set`
         // takes them (`"#<id>.gain"`, with the ids of the definition).
         // @param owner types.ChainOwner

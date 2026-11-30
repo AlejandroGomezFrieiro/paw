@@ -12,6 +12,7 @@ local pick = require("paw.pick")
 local store = require("paw.store")
 local templates = require("paw.templates")
 local ui = require("paw.ui")
+local util = require("paw.util")
 local type contracts = require("paw.contracts")
 
 local type Entry = templates.Entry
@@ -34,15 +35,6 @@ end
 
 local function clean(err: string): string
   return (tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*"))
-end
-
---- A path as it is said: under the home folder, from `~`.
-local function shown(path: string): string
-  local home = os.getenv("HOME")
-  if home and home ~= "" and home ~= "/" and path:sub(1, #home + 1) == home .. "/" then
-    return "~" .. path:sub(#home + 1)
-  end
-  return path
 end
 
 local YES: {string: boolean} = {yes = true, ["1"] = true, ["true"] = true, on = true}
@@ -204,10 +196,12 @@ local function save(w: Words)
         if not done then
           return notify(clean(tostring(t)), "error")
         end
-        local where = t.layer == "project" and "in the project" or shown(t.path)
+        local where = t.layer == "project" and "in the project" or util.tilde(t.path)
+        local shadowed = t.layer == "user" and templates.definition(kind, kept) ~= nil
         notify(
           string.format("%s template “%s” saved (%s)", kind, kept, where)
             .. (kept ~= name and " (a file name cannot hold some of the characters)" or "")
+            .. (shadowed and "; the project's template of that name comes first in this song" or "")
         )
       end
       local there = templates.find(kind, kept)
@@ -260,7 +254,7 @@ command(
   function()
     local items = templates.list()
     if #items == 0 then
-      return notify("no templates yet, in " .. shown(store.user_dir()))
+      return notify("no templates yet, in " .. util.tilde(store.user_dir()))
     end
     local lines: {string} = {}
     for i, e in ipairs(items) do
@@ -315,7 +309,7 @@ command(
             "%s template “%s” kept as your own (%s)",
             e.kind,
             e.name,
-            t.layer == "project" and "in the project" or shown(t.path)
+            t.layer == "project" and "in the project" or util.tilde(t.path)
           )
         )
       end
@@ -348,11 +342,12 @@ command(
         notify(string.format("%s template “%s” deleted", e.kind, e.name))
       end
       if w.name then
-        local e = by_name(w)
-        if e then
-          delete(e)
+        for _, e in ipairs(templates.list(w.kind, templates.here(view()))) do
+          if e.name == w.name then
+            return delete(e)
+          end
         end
-        return
+        return notify("no template `" .. w.name .. "`: give its whole name to delete it", "warn")
       end
       choose(templates.list(w.kind), "no templates", delete)
     end
@@ -360,7 +355,175 @@ command(
   {desc = "Delete a template of your own or of the project: `template.delete Lead vocal`", raw = true, complete = names}
 )
 
+--- The templates that the focused view can link, of `kind` when given.
+local function linkable(kind: string): {Entry}
+  local out: {Entry} = {}
+  for _, e in ipairs(insertable(kind)) do
+    local spec = templates.kinds:get(e.kind)
+    if spec and spec.link then
+      out[#out + 1] = e
+    end
+  end
+  return out
+end
+
+local function link(e: Entry)
+  api.undo_label(nil)
+  api.undo_label(":template.link " .. e.name)
+  local ok, made = pcall(templates.link, e, templates.here(view())) as (boolean, contracts.TemplateMade)
+  if not ok then
+    return notify(clean(tostring(made)), "error")
+  end
+  if made.part then
+    cursor.set_part(made.part)
+  end
+  notify(made.message)
+end
+
+--- The line of a linked instance in a list: its kind, its name and its
+--- overrides.
+local function instance_line(i: contracts.TemplateInstance): string
+  return string.format(
+    "%-8s %-24s %s", i.kind, i.name, #i.overrides == 0 and "no overrides" or table.concat(i.overrides, ", ")
+  )
+end
+
+--- Choose a linked instance of a template at the cursor, and call `done`
+--- with it. A part with one goes at once; a part with none says so.
+local function with_instance(none: string, done: function(i: contracts.TemplateInstance))
+  local here = templates.here(view())
+  local list = templates.instances(here)
+  if #list == 0 then
+    local part = here.part and objects.part(here.part)
+    return notify(string.format(none, part and part.name or "the cursor"), "warn")
+  elseif #list == 1 then
+    return done(list[1])
+  end
+  pick.open(
+    {
+      title = "Linked templates",
+      items = list,
+      format = instance_line,
+      primary = function(i: contracts.TemplateInstance): string return i.name end,
+      on_choose = done,
+    } as contracts.PickSource<contracts.TemplateInstance>
+  )
+end
+
+--- Run `fn` as the undo step `label`, and say its message or its error.
+local function step(label: string, fn: function(): string)
+  api.undo_label(nil)
+  api.undo_label(label)
+  local ok, message = pcall(fn) as (boolean, string)
+  notify(clean(tostring(message)), not ok and "error" or nil)
+end
+
+local function count_text(n: integer): string
+  return string.format("%d linked instance%s", n, n == 1 and "" or "s")
+end
+
+--- Pull the definition `name` of `kind` from its layer outside the project.
+local function pull(kind: string, name: string)
+  step(
+    ":template.pull " .. name,
+    function(): string
+      local from, count = templates.pull(kind, name)
+      return string.format(
+        "%s template “%s” pulled from %s: %s follow it", kind, name, from.origin, count_text(count)
+      )
+    end
+  )
+end
+
+command(
+  "template.link",
+  with_words(
+    function(w: Words)
+      if w.name then
+        local e = by_name(w)
+        if e then
+          link(e)
+        end
+        return
+      end
+      choose(linkable(w.kind), "no templates to link here: `:template.save kind=rack` saves a rack", link)
+    end
+  ),
+  {
+    desc = "Add a linked instance of a template here, which follows its definition in the project: `template.link Glue`; alone, choose from a list",
+    raw = true,
+    complete = names,
+  }
+)
+
+command(
+  "template.unlink",
+  function()
+    with_instance(
+      "“%s” has no linked template: it is a plain copy already",
+      function(i: contracts.TemplateInstance)
+        step(
+          ":template.unlink " .. i.name,
+          function(): string
+            templates.unlink(i)
+            return string.format("%s template “%s” unlinked: a plain copy now", i.kind, i.name)
+          end
+        )
+      end
+    )
+  end,
+  {desc = "Make the linked template at the cursor a plain copy, which keeps what it is and follows nothing"}
+)
+
+command(
+  "template.update",
+  function()
+    with_instance(
+      "“%s” has no linked template to update",
+      function(i: contracts.TemplateInstance)
+        step(
+          ":template.update " .. i.name,
+          function(): string
+            templates.update(i)
+            return string.format(
+              "%s template “%s” is now as in “%s”: its other linked instances follow",
+              i.kind,
+              i.name,
+              objects.part(i.part).name
+            )
+          end
+        )
+      end
+    )
+  end,
+  {desc = "Make the definition of the linked template at the cursor what it is now: each other instance follows"}
+)
+
+command(
+  "template.pull",
+  with_words(
+    function(w: Words)
+      if w.name then
+        return pull(w.kind or "rack", w.name)
+      end
+      with_instance(
+        "“%s” has no linked template to pull", function(i: contracts.TemplateInstance) pull(i.kind, i.name) end
+      )
+    end
+  ),
+  {
+    desc = "Take the template of a linked definition again from your templates or paw's: each linked instance follows and keeps its overrides. `template.pull Glue`; alone, the one at the cursor",
+    raw = true,
+    complete = names,
+  }
+)
+
 keymap.group("<localleader>T", "templates", {view = "arrange"})
+keymap.set("<localleader>Tl", "template.link", {view = "arrange", desc = "Add a linked instance of a template here"})
+keymap.set("<localleader>Tu", "template.unlink", {view = "arrange", desc = "Make the linked template a plain copy"})
+keymap.set(
+  "<localleader>Tp", "template.pull", {view = "arrange", desc = "Take the linked template again from your templates"}
+)
 keymap.set("<localleader>Ti", "template.insert", {view = "arrange", desc = "Make a copy of a template here"})
 keymap.set("<localleader>Ts", "template.save", {view = "arrange", desc = "Save the part or group as a template"})
 keymap.set(
