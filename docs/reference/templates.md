@@ -55,11 +55,15 @@ A project that you made from a template keeps a copy of everything, so it opens 
 
 ## Linked templates
 
-A linked rack follows its template. When you add a rack with `\Tl`, paw copies the rack template into `templates/rack/` of the project, as the definition, and puts a linked rack on the end of the devices of the cursor part. Each `\Tl` of the same name in the song adds one more linked rack of that definition. The song keeps the definition and the linked racks, so it opens and plays when your own template is gone.
+A linked rack follows its template. When you add a rack with `\Tl`, paw copies the rack template into `templates/rack/` of the project, as the definition, and puts a linked rack on the end of the devices of the cursor part. Each `\Tl` of the same name in the song adds one more linked rack of that definition, and the message says that it uses the definition in the project.
+
+The name binds a linked rack to its template. When the project loses its template of the rack, for example after `:template.delete`, the linked racks stay linked, `\Tu` still works on them, and the next `\Tl` of that name writes the template of the project again from the rack of the song.
+
+The song keeps the definition and the linked racks, so it opens and plays when your own template is gone. A template with an error, such as a device that paw does not know, changes nothing: the message gives its line.
 
 - A change that you make to one linked rack stays on that rack. paw calls such a value an override.
 - `:template.update` makes the definition what the linked rack at the cursor is now. The other linked racks follow, and each keeps its overrides.
-- `\Tp` takes your own template of the same name again, for example after you saved a newer rack with `:template.save kind=rack`. Each linked rack follows. A device in the place of a device of the same kind keeps its overrides, and a value that the rack changed keeps the rack's value.
+- `\Tp` takes your own template of the same name again, for example after you saved a newer rack with `:template.save kind=rack`. Each linked rack follows. paw matches the devices of the new template to the old ones by their order and kind: the first gain to the first gain, the second to the second. A device in the place of a device of the same kind keeps its overrides, and a value that the rack changed keeps the rack's value. So when the new template puts the devices in another order, or drops a device before others of the same kind, the devices after that place lose their overrides.
 - `\Tu` makes the linked rack at the cursor a plain copy.
 - `K` on the part names its linked template, where the definition is, and the overrides, for example `linked  rack template “Glue”: the definition is in the project, from user; overrides gain gain`.
 - The devices view shows `≡` after the name of a linked rack.
@@ -102,4 +106,4 @@ An extension defines a kind of its own with `paw.templates.define(name, spec)`, 
 | `version`, `migrate(data, from)` | The version of the data, 1 when you do not give one, and a function that moves data of an older version. paw refuses a file of a newer version. |
 | `generate(at)` | Gives templates for the place, `{ { name, data } }`, made when paw lists them. `:template.keep` saves one as your own. |
 | `views` | The views where `\Ti` lists the kind. Without it, every view. |
-| `link` | How the kind keeps linked instances: `make(data, at, name)` makes one, `at(at)` gives those at a place as `{ name, part, id, overrides }`, `push(instance)` makes the definition what the instance is and gives its data, `pull(name, data)` gives the definition new data and the count of instances, and `unlink(instance)` makes a plain copy. Without it, the kind makes copies only. |
+| `link` | How the kind keeps linked instances: `make(data, at, name)` makes one, `at(at)` gives those at a place as `{ name, part, id, overrides }`, `push(instance)` makes the definition what the instance is and gives its data, `pull(name, data)` gives the definition new data and the count of instances, and `unlink(instance)` makes a plain copy, and `held(name)` gives the data of the definition that the song holds of that name, or nil. Without it, the kind makes copies only. |

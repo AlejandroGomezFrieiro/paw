@@ -250,6 +250,11 @@ local function link_rack(text: string, at: contracts.TemplateAt, name: string): 
   if def then
     place_rack(part.id, def.id)
   else
+    for _, d in ipairs(api.chain_lint(text).diagnostics) do
+      if d.severity == "error" then
+        error(string.format("the rack template %s: line %d: %s", name, d.line, d.message), 0)
+      end
+    end
     local h: types.ChainOwner = {part = part.id}
     local split = api.chain_split_add(h, "chain", nil, {name = name})
     def = {id = api.rack_define(h, split, name)}
@@ -282,7 +287,7 @@ local function rack_instances(at: contracts.TemplateAt): {contracts.TemplateInst
   end
   for _, split in ipairs(linked_of(at.part)) do
     local name = names[split.linked.of]
-    if name and templates.definition("rack", name) then
+    if name then
       out[#out + 1] = {
         kind = "rack",
         name = name,
@@ -305,6 +310,10 @@ end
 
 local rack_link: contracts.TemplateLink<string> = {
   make = link_rack,
+  held = function(name: string): string
+    local def = rack_named(name)
+    return def and rack_text(name, rack_body(api.rack_text(def.id)))
+  end,
   at = rack_instances,
   push = function(instance: contracts.TemplateInstance): string
     api.rack_apply({part = instance.part}, instance.id)

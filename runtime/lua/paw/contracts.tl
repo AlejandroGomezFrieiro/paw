@@ -2458,9 +2458,15 @@ local record contracts
   --- is now, and gives the data of the definition. `pull` gives the
   --- definition `name` the data `data`: each instance follows it and
   --- keeps its overrides. It gives the count of instances. `unlink` makes
-  --- an instance a plain copy that follows nothing.
+  --- an instance a plain copy that follows nothing. `held` gives the data
+  --- of the definition `name` that the song holds itself, or nil: a link of
+  --- that name uses it, and the project's template of it is written again
+  --- when it is gone. `at` gives each instance that the song holds, also
+  --- one whose template the project no longer has, so that it can always
+  --- be unlinked.
   record TemplateLink<D>
     make: function(data: D, at: TemplateAt, name: string): TemplateMade
+    held: function(name: string): D
     at: function(at: TemplateAt): {TemplateInstance}
     push: function(instance: TemplateInstance): D
     pull: function(name: string, data: D): integer

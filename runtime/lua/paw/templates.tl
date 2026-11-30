@@ -471,17 +471,34 @@ end
 --- when nil), in one undo step. The project keeps a copy of the template
 --- as the definition, so that the song opens and plays without the
 --- template. An instance of a name that the project has a definition of
---- follows that definition.
+--- follows that definition, and the message says so. The instance is
+--- made first, so a template that cannot be made leaves no file.
 function M.link(e: Entry, at?: contracts.TemplateAt): contracts.TemplateMade
   ready_kind(e)
   local spec = linking(e.kind)
   local name = M.file_name(e.name)
   local def = M.definition(e.kind, name)
-  if not def then
-    M.keep(e, "project")
-    def = M.definition(e.kind, name)
+  local held = spec.link.held(name)
+  local data: Data
+  if def then
+    data = M.read(def)
+  elseif held ~= nil then
+    data = held
+  else
+    data = M.read(e)
   end
-  return spec.link.make(M.read(def), at or M.here(), name)
+  local made = spec.link.make(data, at or M.here(), name)
+  if not def then
+    if held ~= nil then
+      write(e.kind, name, held, "project", true)
+    else
+      M.keep(e, "project")
+    end
+  end
+  if def or held ~= nil then
+    made.message = made.message .. "; it uses the definition in the project"
+  end
+  return made
 end
 
 --- The linked instances of templates at `at` (the cursor's place when
@@ -534,8 +551,9 @@ function M.pull(kind: string, name: string): Entry, integer
   if not text then
     error(string.format("the template %s cannot be read: %s", name, tostring(err)), 0)
   end
+  local count = spec.link.pull(name, M.read(from))
   store.write(kind, def.template.file, text, "project")
-  return from, spec.link.pull(name, M.read(M.definition(kind, name)))
+  return from, count
 end
 
 --- Make the instance `instance` a plain copy that follows no definition,
@@ -552,12 +570,14 @@ function M.describe(part: integer): {string}
     local from = M.source(instance.kind, instance.name)
     local overrides = #instance.overrides == 0 and "no overrides"
       or ("overrides " .. table.concat(instance.overrides, ", "))
+    local where = "the definition is in the project"
+    if not M.definition(instance.kind, instance.name) then
+      where = "the project has no template of it"
+    elseif from then
+      where = where .. ", from " .. from.origin
+    end
     lines[#lines + 1] = string.format(
-      "linked  %s template “%s”: the definition is in the project%s; %s",
-      M.kinds:get(instance.kind).title,
-      instance.name,
-      from and (", from " .. from.origin) or "",
-      overrides
+      "linked  %s template “%s”: %s; %s", M.kinds:get(instance.kind).title, instance.name, where, overrides
     )
   end
   return lines

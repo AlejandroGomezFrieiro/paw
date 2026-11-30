@@ -10835,7 +10835,8 @@ function paw.templates.kind_names() end
 --- when nil), in one undo step. The project keeps a copy of the template
 --- as the definition, so that the song opens and plays without the
 --- template. An instance of a name that the project has a definition of
---- follows that definition.
+--- follows that definition, and the message says so. The instance is
+--- made first, so a template that cannot be made leaves no file.
 ---@param e any
 ---@param at any
 function paw.templates.link(e, at) end

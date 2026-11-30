@@ -65,7 +65,11 @@ test("templates: \\Tl adds a linked rack, the project keeps its definition, and 
   T.start()
   local dir = user_folder()
   local a, b = two_instances(dir)
-  eq(message(), "linked rack “Glue” added to “Bass”: 2 devices, 2 instances", "the message")
+  eq(
+    message(),
+    "linked rack “Glue” added to “Bass”: 2 devices, 2 instances; it uses the definition in the project",
+    "the message"
+  )
   eq(kinds_of(a) .. " / " .. kinds_of(b), "synth gain eq / synth gain eq", "each part has the devices of the rack")
   eq(gain_of(b), -3, "with their values")
   eq(#paw.chain.racks(), 1, "one definition for both")
@@ -160,6 +164,71 @@ test("templates: \\Tu makes an instance a plain copy, and a part with no link sa
   T.keys("\\Tu")
   eq(message(), "“Keys” has no linked template: it is a plain copy already", "a part with none")
 end)
+
+test("templates: a template that cannot be made changes nothing, by \\Tl or by \\Tp", function()
+  T.start()
+  local dir = user_folder()
+  paw.api.fs_mkdir(dir .. "/rack")
+  T.write_file(dir .. "/rack/Broken.chain", 'chain 1 "Broken"\ngain\nnosuchdevice\n')
+  local part = T.tone("Lead", 1)
+  paw.cursor.set_part(part)
+  paw.ui.focus("arrange")
+  T.keys(":template.link Broken<CR>")
+  eq(message(), "the rack template Broken: line 3: no kind `nosuchdevice`", "the message")
+  eq(kinds_of(part) .. " " .. #paw.chain.racks(), "synth 0", "no rack")
+  eq(paw.templates.definition("rack", "Broken"), nil, "and no template in the project")
+
+  local a = two_instances(dir)
+  T.write_file(dir .. "/rack/Glue.chain", 'chain 1 "Glue"\ngain gain=-20dB\nnosuchdevice\n')
+  paw.cursor.set_part(a)
+  T.keys("\\Tp")
+  eq(message(), "line 3: no kind `nosuchdevice`", "the message of a pull")
+  eq(gain_of(a), -3, "the instances stay")
+  eq(
+    paw.api.section_get("templates/rack/Glue.chain"):find("gain=-3dB", 1, true) ~= nil,
+    true,
+    "and the definition of the project"
+  )
+end)
+
+test(
+  "templates: a linked rack whose template the project lost still unlinks, and \\Tl writes the template again",
+  function()
+    T.start()
+    local dir = user_folder()
+    local a, b = two_instances(dir)
+    local split = paw.api.chain_get({ part = b.id }).root.branches[1].nodes[2].split
+    paw.api.chain_set({ part = b.id }, split.id, "name", "Bus glue")
+    paw.templates.delete(paw.templates.definition("rack", "Glue"))
+    eq(paw.templates.definition("rack", "Glue"), nil, "the project has no template of it")
+    paw.cursor.set_part(a)
+    T.keys("K")
+    eq(
+      T.hover_text():find("linked  rack template “Glue”: the project has no template of it; no overrides", 1, true)
+        ~= nil,
+      true,
+      "K says so: " .. T.hover_text()
+    )
+    T.keys("<Esc>")
+    paw.cursor.set_part(b)
+    T.keys("\\Tu")
+    eq(message(), "rack template “Glue” unlinked: a plain copy now", "a renamed instance unlinks")
+    paw.cursor.set_part(paw.add_part({ name = "Keys" }))
+    glue(dir, -12)
+    T.keys(":template.link Glue<CR>")
+    eq(
+      message(),
+      "linked rack “Glue” added to “Keys”: 2 devices, 2 instances; it uses the definition in the project",
+      "the song's rack, not the user's template"
+    )
+    eq(gain_of(paw.part("Keys")) .. " " .. #paw.chain.racks(), "-3 1", "one definition")
+    eq(
+      paw.api.section_get("templates/rack/Glue.chain"):find("gain=-3dB", 1, true) ~= nil,
+      true,
+      "the template of the project is back"
+    )
+  end
+)
 
 test("templates: a part template has no linked form, and \\Tl says so", function()
   T.start()
