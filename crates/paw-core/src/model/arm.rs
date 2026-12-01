@@ -1,8 +1,8 @@
 //! The arm, the monitor and the input of a clip lane whose kind records
 //! (ADR 0052): audio lanes take audio input channels, MIDI lanes a MIDI
-//! input. The part keeps them in its lanes, and gives the fields of the
-//! part of before (`armed`, `input`, `monitor`, `midi_input`) as views of
-//! its lanes that record.
+//! input. The part keeps them in its lanes, and gives `armed`, `input`,
+//! `monitor` and `midi_input` of the part as views of its lanes that
+//! record.
 
 use std::sync::Arc;
 
@@ -318,98 +318,10 @@ impl Part {
     }
 }
 
-/// The arm of a part of an old file, as its fields gave it, for the
-/// converter of old projects: the part gets it on the lane that the old
-/// recorder wrote into.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct OldArm {
-    pub armed: bool,
-    pub monitor: bool,
-    pub input: Option<InputChannels>,
-    pub midi_input: Option<MidiInput>,
-}
-
-impl OldArm {
-    /// Put the arm on the lane that the old recorder wrote into: the
-    /// first audio lane when the part has an audio input, else the first
-    /// MIDI lane. A part with no such lane gets one, with the id `id`
-    /// (the id of the part) for its lane and its take: the fit of the
-    /// lanes, which runs on each project that is read, gives it new ids,
-    /// because they meet the id of the part. A MIDI input goes on the
-    /// first MIDI lane too.
-    pub(crate) fn put(self, part: &mut Part, id: Id) {
-        if self == Self::default() {
-            return;
-        }
-        let mut same = || id;
-        let records = if self.input.is_some() { Records::Audio } else { Records::Midi };
-        if self.armed || self.monitor || self.input.is_some() {
-            let (lane, _) = part.lane_for(records, &mut same);
-            lane.arm.armed = self.armed;
-            lane.arm.monitor = self.monitor;
-            if let Some(input) = self.input {
-                lane.arm.input = Some(LaneInput::Audio(input));
-            }
-        }
-        if let Some(midi) = self.midi_input {
-            let (lane, _) = part.lane_for(Records::Midi, &mut same);
-            lane.arm.input = Some(LaneInput::Midi(midi));
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
-
     use super::*;
     use crate::model::Project;
-
-    /// A project of one part of an old file with the fields `old` and the
-    /// clips `clips`, read and fitted as a project that comes in.
-    fn read(old: Value, clips: Value) -> Project {
-        let mut part = json!({ "id": 1, "name": "Vocal", "volume": 0.0, "pan": 0.0, "mute": false,
-            "solo": false, "output": null, "sends": [], "color": null, "devices": [], "clips": clips });
-        part.as_object_mut().unwrap().extend(old.as_object().unwrap().clone());
-        let master = json!({ "id": 0, "name": "Master", "volume": 0.0, "pan": 0.0, "mute": false,
-            "solo": false, "output": null, "sends": [], "color": null, "devices": [], "clips": [] });
-        let mut project: Project = serde_json::from_value(json!({
-            "name": "t", "tempo": 120.0, "sig_num": 4, "sig_den": 4, "master": master, "parts": [part],
-        }))
-        .unwrap();
-        let mut next_id = project.max_id() + 1;
-        project.fit_lanes(None, &mut next_id);
-        project
-    }
-
-    /// Each lane of part 1 as `name kind arm`, with the input as JSON.
-    fn lanes(project: &Project) -> Vec<String> {
-        let part = project.part(1).unwrap();
-        part.clip_lanes()
-            .map(|l| format!("{} {} {}", l.name, l.kind.as_str(), serde_json::to_string(&l.arm).unwrap()))
-            .collect()
-    }
-
-    #[test]
-    fn an_old_armed_part_with_an_input_arms_a_new_audio_lane_with_that_input() {
-        let project = read(json!({ "armed": true, "input": "1/2", "monitor": true }), json!([]));
-        assert_eq!(lanes(&project), [r#"Audio audio {"armed":true,"monitor":true,"input":"1/2"}"#]);
-        let lane = project.part(1).unwrap().clip_lanes().next().expect("a lane");
-        assert_ne!(lane.id.get(), 1, "the new lane has an id of its own");
-    }
-
-    #[test]
-    fn an_old_armed_part_without_an_input_arms_its_midi_lane() {
-        let clip = json!([{ "id": 5, "name": "c", "start": 0.0, "length": 4.0, "muted": false,
-            "content": { "kind": "midi", "notes": [] } }]);
-        let project = read(json!({ "armed": true, "midi_input": { "port": "Keys", "channel": 2 } }), clip);
-        assert_eq!(lanes(&project), [r#"Notes midi {"armed":true,"input":{"port":"Keys","channel":2}}"#]);
-    }
-
-    #[test]
-    fn an_old_part_that_is_not_armed_gets_no_lane() {
-        assert_eq!(lanes(&read(json!({ "armed": false, "monitor": false }), json!([]))), Vec::<String>::new());
-    }
 
     #[test]
     fn arming_a_part_with_no_lane_that_records_adds_a_midi_lane_and_a_disarm_keeps_the_others() {
@@ -438,15 +350,16 @@ mod tests {
 
     #[test]
     fn a_project_put_in_place_rests_the_arms_that_its_lanes_cannot_have_and_says_so() {
-        let clip = json!([{ "id": 5, "name": "c", "start": 0.0, "length": 4.0, "muted": false,
-            "content": { "kind": "midi", "notes": [] } }]);
-        let mut project = read(json!({}), clip);
-        let part = Arc::make_mut(&mut project.parts[0]);
-        Arc::make_mut(part.clip_lanes_mut().next().expect("a lane")).arm =
-            Arm { armed: true, input: Some(LaneInput::Audio("1".parse().unwrap())), ..Arm::default() };
+        let mut project = Project::default();
+        let mut part = Part::new(1);
+        part.name = "Vocal".into();
+        let mut ids = 10..;
+        let (notes, _) = part.lane_for(Records::Midi, &mut || ids.next().unwrap());
+        notes.arm = Arm { armed: true, input: Some(LaneInput::Audio("1".parse().unwrap())), ..Arm::default() };
         let mut nest = ClipLane::new(LaneId::new(20), TakeId::new(21), "nest".parse().unwrap());
         nest.arm.armed = true;
         part.lanes.push(nest.into());
+        project.parts.push(Arc::new(part));
         let mut again: Project = serde_json::from_value(serde_json::to_value(&project).unwrap()).unwrap();
         let arms: Vec<bool> = again.part(1).unwrap().clip_lanes().map(|l| l.arm.is_rest()).collect();
         assert_eq!(arms, [true, true], "both arms at rest");

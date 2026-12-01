@@ -33,7 +33,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::kinds::{KindId, Kinds, ModifierFamily, Owner, Version};
 use super::{Control, Notes};
@@ -124,36 +124,14 @@ impl Stack {
     }
 }
 
-/// The fields of a clip's old `overrides`: a stack that a project saved
-/// before stacks were made reads them as two entries.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct OldOverrides {
-    #[serde(default)]
-    transpose: i64,
-    #[serde(default)]
-    velocity: i64,
-}
-
 impl<'de> Deserialize<'de> for Stack {
-    /// A list of entries, or the object of the old `overrides` field (a
-    /// transpose and a velocity change), folded into two entries. The two
-    /// commute, so their order changes no note. paw writes the list only.
+    /// A list of entries. An empty object is an empty stack too: an empty
+    /// table of Lua comes as an object.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         use serde::de::Error;
         match Value::deserialize(deserializer)? {
             list @ Value::Array(_) => serde_json::from_value(list).map(Self).map_err(D::Error::custom),
-            old @ Value::Object(_) => {
-                let old: OldOverrides = serde_json::from_value(old).map_err(D::Error::custom)?;
-                let mut entries = Vec::new();
-                if old.transpose != 0 {
-                    entries.push(Modifier::new(BuiltinKind::Transpose.kind(), json!({ "semitones": old.transpose })));
-                }
-                if old.velocity != 0 {
-                    entries.push(Modifier::new(BuiltinKind::Velocity.kind(), json!({ "add": old.velocity })));
-                }
-                Ok(Self(entries))
-            }
+            Value::Object(map) if map.is_empty() => Ok(Self::default()),
             other => Err(D::Error::custom(format!("a stack is a list of modifiers, not {other}"))),
         }
     }

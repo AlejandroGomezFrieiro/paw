@@ -1,0 +1,4 @@
+chain 2 "Keyboards"
+bus #58
+  eq #59
+@"Lead#s3" -> #58

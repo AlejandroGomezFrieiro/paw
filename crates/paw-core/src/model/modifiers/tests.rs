@@ -49,15 +49,10 @@ fn played(result: &Midi) -> Vec<(u8, u8)> {
 }
 
 #[test]
-fn an_old_overrides_field_reads_as_two_entries_and_a_stack_writes_a_list() {
-    let old: Stack = serde_json::from_value(json!({ "transpose": 3, "velocity": -10 })).unwrap();
-    assert_eq!(
-        serde_json::to_value(&old).unwrap(),
-        json!([{ "kind": "transpose", "params": { "semitones": 3 } }, { "kind": "velocity", "params": { "add": -10 } }])
-    );
-    let one: Stack = serde_json::from_value(json!({ "velocity": 5 })).unwrap();
-    assert_eq!(one.0.len(), 1, "a field of 0 is no entry");
-    assert!(serde_json::from_value::<Stack>(json!({ "pitch": 3 })).is_err(), "an unknown old field");
+fn an_empty_table_is_an_empty_stack_and_an_entry_keeps_what_paw_does_not_read() {
+    let empty: Stack = serde_json::from_value(json!({})).unwrap();
+    assert!(empty.is_empty(), "an empty table of Lua");
+    assert!(serde_json::from_value::<Stack>(json!({ "transpose": 3 })).is_err(), "a table that is no list");
     // An entry keeps what paw does not read, and leaves out the defaults.
     let off = entry(json!({ "kind": "arp.up", "off": true, "params": { "rate": [1, 2] }, "version": 3 }));
     assert_eq!(serde_json::to_value(&off).unwrap()["params"], json!({ "rate": [1, 2] }));

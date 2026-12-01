@@ -97,7 +97,7 @@ fn part_reads(part: &Part) -> PartReads {
     let folder = part
         .source
         .iter()
-        .flat_map(|dir| [dir.join(folder::PART_FILE), dir.join(folder::DEVICES_FILE), dir.join(folder::CHAIN_FILE)]);
+        .flat_map(|dir| [dir.join(folder::PART_FILE), dir.join(folder::CHAIN_FILE)]);
     let clips = part.clips.iter().chain(&part.cues);
     let written = folder
         .chain(part.chain_source.clone())
@@ -128,7 +128,7 @@ mod tests {
             "content": { "kind": "audio", "file": sound, "offset": 0.0, "gain": 0.0 } });
         Arc::new(
             serde_json::from_value(json!({ "id": id, "name": "", "volume": 0.0, "pan": 0.0, "mute": false,
-                "solo": false, "armed": false, "output": null, "sends": [], "color": null,
+                "solo": false, "output": null, "sends": [], "color": null,
                 "devices": [], "clips": [clip], "chain_source": chain }))
             .unwrap(),
         )

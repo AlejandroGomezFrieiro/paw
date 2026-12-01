@@ -1,0 +1,5 @@
+chain 2 "Lead"
+strip #172 gain=-9dB
+  synth #173 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+send #s1 level=-9dB
+#172 -> #s1

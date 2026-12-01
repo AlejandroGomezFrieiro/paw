@@ -517,8 +517,6 @@ impl Project {
     /// nest or a rack definition. Of two changed parts with one lane id,
     /// the later one gets new ids. It collects only the lane and take ids
     /// of the changed parts, and reads the other ids without keeping them.
-    /// The converter of old parts (`OldArm::put`) gives a lane that it
-    /// makes the id of its part as the lane and take id, which this renews.
     fn renew_shared_lanes(&mut self, changes: &[(usize, Change)], next_id: &mut Id) -> bool {
         let count = self.parts.len();
         let changed: Vec<usize> = changes.iter().filter(|(_, c)| c.lanes).map(|(i, _)| *i).collect();
@@ -776,23 +774,10 @@ mod tests {
             .map(|lane| (lane["name"].as_str().unwrap(), lane["kind"].as_str().unwrap()))
             .collect();
         assert_eq!(kinds, [("Notes", "midi"), ("Volume", "curve")], "a new lane of clips goes above the curve lanes");
-        assert!(record.get("clip_lanes").is_none(), "no second list");
         let back: Part = serde_json::from_value(record.clone()).unwrap();
         assert_eq!(serde_json::to_value(&back).unwrap(), record, "the record reads back the same");
         let (clips, curves) = (back.clip_lanes().count(), back.curve_lanes().count());
         assert_eq!((clips, curves), (1, 1), "a lane of each kind");
-    }
-
-    #[test]
-    fn a_part_record_with_clip_lanes_of_an_older_paw_is_refused() {
-        let p = project_with(Vec::new());
-        let mut record = serde_json::to_value(&*p.parts[0]).unwrap();
-        record["clip_lanes"] = json!([]);
-        let err = serde_json::from_value::<Part>(record).expect_err("refused");
-        assert_eq!(
-            err.to_string(),
-            "part 1 (Bass) has `clip_lanes`, the list of lanes of an older paw, which this paw does not read: it reads one list, `lanes`"
-        );
     }
 
     #[test]

@@ -1,0 +1,4 @@
+chain 2 "Pad"
+strip #78 gain=-10dB
+  synth #79 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+  compressor #85 ratio=4 threshold=-24 key=@"Kit" key_pre=on

@@ -1,0 +1,4 @@
+chain 2 "Kick"
+strip #20
+  drums #21
+@"Rhythm" -> #20.gain

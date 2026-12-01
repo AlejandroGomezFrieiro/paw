@@ -103,8 +103,8 @@ take that it kept, also when the producer isn't there.
   `u` on an edit of the source makes the take fresh again.
 - Opening a project never runs a producer. A stale take plays what it
   kept.
-- A project from an older paw whose takes have a `recipe` opens with those
-  takes as source takes, and the message of the open lists each one.
+- paw doesn't open a project from an older paw whose takes have a
+  `recipe`, and its message names the file and the clip.
 
 A producer is defined with `paw.producers.define(kind, spec)`. The spec
 gives `tier` (`live`, `kernel` or `bake`), `version` (1 when not given),
@@ -311,8 +311,8 @@ loops.
 - paw keeps the takes with the clip, and the project folder saves each
   MIDI take that doesn't play as a clip file of its own beside the clip's
   file. `clip.takes` gives the names, and `paw.api.clip_take(clip, n)`
-  gives what take `n` holds. A project from an older paw, with the takes
-  in `clip.meta.takes`, opens with its takes moved to the clip.
+  gives what take `n` holds. paw doesn't open a project from an older paw
+  that keeps the takes in `clip.meta.takes`.
 - The files of takes that do not play count as files of the project, so paw
   moves them into `media` at the first save, and looks for them as it does for
   other files that it cannot find.

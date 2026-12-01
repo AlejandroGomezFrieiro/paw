@@ -1,23 +1,10 @@
 {
-  "armed": false,
   "color": null,
   "id": 156,
   "lanes": [
     "Notes"
   ],
   "meta": {},
-  "monitor": false,
-  "mute": false,
   "name": "Snare",
-  "output": 161,
-  "pan": 0.0,
-  "parent": 161,
-  "sends": [
-    {
-      "level": -6.0,
-      "target": 177
-    }
-  ],
-  "solo": true,
-  "volume": -6.0
+  "parent": 161
 }

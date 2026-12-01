@@ -1,21 +1,9 @@
 {
-  "armed": false,
   "color": null,
   "id": 30,
   "lanes": [
     "Notes"
   ],
-  "meta": {
-    "vcas": [
-      40
-    ]
-  },
-  "monitor": false,
-  "mute": false,
-  "name": "Keys",
-  "output": null,
-  "pan": 0.3,
-  "sends": [],
-  "solo": false,
-  "volume": -8.0
+  "meta": {},
+  "name": "Keys"
 }

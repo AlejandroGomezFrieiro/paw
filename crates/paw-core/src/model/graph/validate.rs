@@ -140,7 +140,7 @@ impl Project {
     }
 
     /// Remove each control wire from a node that is not the head of a VCA,
-    /// as an old file can name a VCA that is gone. Gives a line for each,
+    /// as a file can name a VCA that is gone. Gives a line for each,
     /// for the problems of the reading.
     fn drop_broken_vca_wires(&mut self) -> Vec<String> {
         let vcas: HashMap<NodeId, &str> = self

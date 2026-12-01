@@ -1,0 +1,3 @@
+chain 2 "Keys"
+bus #111 gain=-3dB
+  compressor #112 ratio=3 threshold=-18

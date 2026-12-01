@@ -1,17 +1,9 @@
 {
-  "armed": false,
   "color": null,
   "id": 182,
   "lanes": [
     "Notes"
   ],
   "meta": {},
-  "monitor": false,
-  "mute": false,
-  "name": "Kick",
-  "output": null,
-  "pan": 0.2,
-  "sends": [],
-  "solo": false,
-  "volume": -4.0
+  "name": "Kick"
 }

@@ -1,0 +1,5 @@
+chain 2 "Reverb"
+strip #60 gain=-4dB
+  reverb #61
+@"Lead#s1" -> #60
+@"Keys#s1" -> #60

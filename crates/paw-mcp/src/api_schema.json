@@ -699,7 +699,7 @@
             "type": "null"
           }
         ],
-        "description": "The take of the part's lane that the clip is on. A cue keeps the\ntake of the clip that it was, and a clip of an old file has none."
+        "description": "The take of the part's lane that the clip is on. A cue keeps the\ntake of the clip that it was."
       },
       "takes": {
         "anyOf": [

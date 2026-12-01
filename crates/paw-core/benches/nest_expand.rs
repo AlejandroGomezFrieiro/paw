@@ -63,7 +63,7 @@ fn nest_clip(notes: usize) -> Value {
 fn song() -> Project {
     let part = |id: usize, devices: Value, clips: Value| {
         json!({ "id": id, "name": format!("T{id}"), "volume": 0.0, "pan": 0.0, "mute": false,
-            "solo": false, "armed": false, "output": null, "sends": [], "color": null,
+            "solo": false, "output": null, "sends": [], "color": null,
             "devices": devices, "clips": clips })
     };
     let parts: Vec<Value> = (1..=HOSTS)
@@ -79,7 +79,7 @@ fn song() -> Project {
 
 fn nest_part(notes: usize) -> Part {
     serde_json::from_value(json!({ "id": 999, "name": "N", "volume": 0.0, "pan": 0.0,
-        "mute": false, "solo": false, "armed": false, "output": null, "sends": [],
+        "mute": false, "solo": false, "output": null, "sends": [],
         "color": null, "devices": [], "clips": [nest_clip(notes)] }))
     .unwrap()
 }
