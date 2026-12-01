@@ -158,7 +158,7 @@ test("key.pre sees each key first and may take it from the keymap", function()
   local seen = hear("key.pre", function(e)
     if e.key == "j" then return false end
   end)
-  paw.keymap.feed("j")
+  paw._kernel.key("j")
   eq(paw.cursor.index(), 1, "a key taken does nothing")
   eq(seen[1].key, "j", "the key")
   eq(seen[1].view, "arrange", "the view")
