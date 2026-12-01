@@ -150,7 +150,9 @@ end, { view = "arrange", desc = "Up to the playhead" })
 | `paw.selection.with(set, fn, ...)` | run `fn` with `set` as the selection, as `:'<,'>` does. `paw.selection.ranges({ region })` makes a set of one region |
 | `paw.selection.keep(set, fn)` | the members of `set` for which `fn(member, index)` is true, as a new set, or nil when none is |
 | `paw.selection.split(set, how)` | the ranges of `set` split by `bar`, `2bar`, a note value or a pattern of steps (`x.`), as `Alt-S` splits them. Gives nil and the reason when it cannot |
-| `paw.selection.kind(name, spec)` | a kind of thing that a selection holds. Besides where its things are, `spec.inside(region)` gives the things in a range, `spec.origin()` the tick of the song at the start of the view, `spec.note_grid` makes a split use the grid of the note editors, and `spec.holds` names the kind of the things that a thing holds, for `s` |
+| `paw.selection.kind(name, spec)` | a kind of thing that a selection holds. Besides where its things are, `spec.inside(region)` gives the things in a range, `spec.origin()` the tick of the song at the start of the view, `spec.note_grid` makes a split use the grid of the note editors, and `spec.holds` names the kind of the things that a thing holds, for `s`. The view of `spec.view` then gets the keys of a set, and `m` takes the thing that `spec.at()` gives. The first kind of a view is its main kind. The event `selection.kind` says that a kind was declared |
+| `paw.selection.kinds_of(view)` | the names of the kinds of the view, in the order they were declared |
+| `paw.selection.set_last(set, win)` | make `set` the last selection of the window, for `gv` to open, as `m` in the event list does |
 | `paw.keymap.feed("3jdd")` | keys as typed |
 | `paw.keymap.normal("dic")` | keys as typed, from inside a mapping |
 | `paw.keymap.at_members(set, keys, what)` | type the list of keys `keys` (`paw.keymap.parse("x")`) in normal mode at each member of `set`, from the last to the first, as `@a` in visual mode does. A run that fails stops the rest. The message starts with `what` (`played @a`). Gives true when every run ended |

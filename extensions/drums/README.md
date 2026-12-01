@@ -148,6 +148,9 @@ with a dot in the step before.
   `ic` every hit.
 - Visual mode: `v` a time on every row, `Ctrl-v` a block, `V` full rows.
   Then `x`, `+` `-`, `gs`, `y`, `p`.
+- A set of hits: `v` then `m` on a hit makes a set of that hit, and `m` on
+  other hits adds them or takes them out. `Backspace`, `,`, `]m` and `[m`
+  change the set, and `x` and `+` `-` act on each hit in one undo step.
 - Registers, counts, `.` and macros work as in all views.
 
 ### The grid with the pointer

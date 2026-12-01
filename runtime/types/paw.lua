@@ -2263,11 +2263,6 @@ function paw.controls.add(clip, start, kind, number) end
 ---@param row any
 function paw.controls.cells(clip, row) end
 
---- Make the moves `refs` (kind `move`) the set of the roll; none ends a
---- set of moves.
----@param _ any
-function paw.controls.choose_set(_) end
-
 --- The places of the chosen moves of `clip`, in order: the members of the
 --- set of the piano roll.
 ---@param clip any
@@ -2276,6 +2271,13 @@ function paw.controls.chosen(clip) end
 --- Choose none of the clip's controller moves.
 ---@param clip any
 function paw.controls.clear(clip) end
+
+--- Give the module the set of the piano roll: `get()` gives it, and
+--- `choose(refs)` makes the moves `refs` (kind `move`) the set, none ending
+--- a set of moves.
+---@param get any
+---@param choose any
+function paw.controls.connect(get, choose) end
 
 --- Change one cell of a row from text written as the list shows it.
 --- Errors say what is wrong.
@@ -2360,11 +2362,6 @@ function paw.controls.select(clip, place, mode) end
 ---@param high any
 ---@param mode any
 function paw.controls.select_box(clip, kind, number, beat0, low, beat1, high, mode) end
-
---- The set of the piano roll, and how to make one: the view of the lane
---- under the roll (paw/views/pianoroll_strip.tl) gives both, as the
---- selection is a layer above this module.
-function paw.controls.set_of() end
 
 --- A height in the lane, from 0 to 1, as a move's value.
 ---@param kind any
@@ -10410,6 +10407,11 @@ function paw.selection.keep_primary() end
 ---@param spec any
 function paw.selection.kind(name, spec) end
 
+--- The kinds of the view `view`, in the order they were declared: the
+--- main kind first.
+---@param view any
+function paw.selection.kinds_of(view) end
+
 --- The last selection of `win`, as `'<,'>` and `gv` name it: the open one,
 --- or the one that visual mode closed last there. Nil if there is none.
 ---@param win any
@@ -10498,6 +10500,13 @@ function paw.selection.saved() end
 ---@param sel any
 ---@param win any
 function paw.selection.set(sel, win) end
+
+--- Make `sel` the last set of the place of `win` (the window with the
+--- keys when nil), for `gv` to open: what a window that shows the set of
+--- an editor's subject without visual mode (the event list) changes.
+---@param sel any
+---@param win any
+function paw.selection.set_last(sel, win) end
 
 --- The shape of the open set of ranges: `v`, `V` or `b`, the shape of the
 --- range that grows, else of the primary member. Nil for a set of objects

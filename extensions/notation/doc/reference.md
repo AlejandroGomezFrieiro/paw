@@ -358,6 +358,12 @@ writes. So `d3ab`, `gUip`, `y2iv` and `.` after any of them are exact, and
 each is one undo step. A motion acts in the staff and voice of the cursor.
 A visual selection acts in every staff and voice (a block, in its pitches).
 
+In visual mode, `v` then `m` on a note makes a set of that note, and `m` on
+other notes adds them or takes them out. `Backspace`, `,`, `]m` and `[m`
+change the set as in [the grammar of paw](../../../docs/reference/grammar.md#sets-in-each-view),
+and `x`, `+` `-` and the other keys of a selection act on each note of the
+set in one undo step. A set holds the notes of the clip of one staff.
+
 <!-- tags: i. a. iv av -->
 
 | Object | `i…` | `a…` |

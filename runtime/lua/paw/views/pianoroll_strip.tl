@@ -579,21 +579,23 @@ function M.press(self: PianoRoll, e: MouseEvent, clip: objects.Clip, placed: lan
   return true
 end
 
-paw.controls.set_of = function(): contracts.Selection return paw.selection.get() end
-paw.controls.choose_set = function(refs: {contracts.ObjectRef})
-  local sel = paw.selection.get()
-  if #refs > 0 then
-    if paw.ui.focused ~= "pianoroll" then
-      paw.ui.focus("pianoroll")
+paw.controls.connect(
+  function(): contracts.Selection return paw.selection.get() end,
+  function(refs: {contracts.ObjectRef})
+    local sel = paw.selection.get()
+    if #refs > 0 then
+      if paw.ui.focused ~= "pianoroll" then
+        paw.ui.focus("pianoroll")
+      end
+      if paw.keymap.mode ~= "x" then
+        paw.keymap.set_mode("x")
+      end
+      paw.selection.set(paw.selection.objects("move", refs))
+    elseif sel and sel.kind == "move" and paw.keymap.mode == "x" then
+      paw.keymap.set_mode("n")
     end
-    if paw.keymap.mode ~= "x" then
-      paw.keymap.set_mode("x")
-    end
-    paw.selection.set(paw.selection.objects("move", refs))
-  elseif sel and sel.kind == "move" and paw.keymap.mode == "x" then
-    paw.keymap.set_mode("n")
   end
-end
+)
 
 --- A controller move of the lane under the roll in a set: its place in
 --- the clip's list of moves, while the clip's moves are what the edits of

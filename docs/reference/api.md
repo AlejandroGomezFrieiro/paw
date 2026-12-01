@@ -547,9 +547,9 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.controls.add(clip, start, kind, number)`: Add a move at `start` beats into the clip: of `kind` ("cc" with `number`, "bend", "pressure", "program"), at rest or 0. Returns it.
 - `paw.controls.cells(clip, row)`: The text of each column of a row, by the names in `M.columns`.
-- `paw.controls.choose_set(_)`: Make the moves `refs` (kind `move`) the set of the roll; none ends a set of moves.
 - `paw.controls.chosen(clip)`: The places of the chosen moves of `clip`, in order: the members of the set of the piano roll.
 - `paw.controls.clear(clip)`: Choose none of the clip's controller moves.
+- `paw.controls.connect(get, choose)`: Give the module the set of the piano roll: `get()` gives it, and `choose(refs)` makes the moves `refs` (kind `move`) the set, none ending a set of moves.
 - `paw.controls.edit(clip, row, column, text)`: Change one cell of a row from text written as the list shows it. Errors say what is wrong.
 - `paw.controls.fraction(kind, value)`: A move's value as a height in the lane, and a height as a value.
 - `paw.controls.fresh(clip)`: True while the places of the moves of `clip` in a set still name the moves that were chosen.
@@ -561,7 +561,6 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.controls.rows(clip)`: Every note and move of a clip, in time order, as rows of the list: a note `{ kind = "note", place, start, note }`, a move `{ kind = "control", place, start, control }`. Notes come before moves at the same time. Notes and moves hidden by a trim of the clip's edges are left out.
 - `paw.controls.select(clip, place, mode)`: Choose one move by its place: `mode` "only", "add" or "toggle".
 - `paw.controls.select_box(clip, kind, number, beat0, low, beat1, high, mode)`: Choose the moves of the lane's kind that a box touches: from `beat0` to `beat1` and from height `low` to `high`, in any order. `mode` as for `select`. Returns how many are chosen.
-- `paw.controls.set_of()`: The set of the piano roll, and how to make one: the view of the lane under the roll (paw/views/pianoroll_strip.tl) gives both, as the selection is a layer above this module.
 - `paw.controls.value(kind, fraction)`: A height in the lane, from 0 to 1, as a move's value.
 
 ## Module paw.cursor
@@ -2517,6 +2516,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.selection.keep(sel, test)`: The members of `sel` that `test(member, index)` keeps, as a set: the primary member stays when it is kept, else the first kept one is the primary member. Nil when none is kept.
 - `paw.selection.keep_primary()`: `,`: keep only the primary member.
 - `paw.selection.kind(name, spec)`: Declare a kind of object that a selection can hold: `spec.view` the view whose sets hold it, `spec.noun` and `spec.plural` its words, `spec.at()` the thing under the cursor, `spec.regions(refs)` where each thing is (nil for one that is gone), `spec.name(ref, region)` its name in a message, and `spec.go(ref, region)` puts the cursor on it. The first kind of a view is its main kind.
+- `paw.selection.kinds_of(view)`: The kinds of the view `view`, in the order they were declared: the main kind first.
 - `paw.selection.last(win)`: The last selection of `win`, as `'<,'>` and `gv` name it: the open one, or the one that visual mode closed last there. Nil if there is none.
 - `paw.selection.made_by(key, row, col)`: The text object that made the range that grows, when the cursor is where it left it (`vic` then `ic` takes in one more).
 - `paw.selection.main(view)`: The name of the main kind of `view`: the kind whose sets the view holds, or nil.
@@ -2532,6 +2532,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.selection.restore()`: Open the last set of the window with the keys again, with the cursor where it was. Gives the members of the set and how many of its things are gone, or nil when there is no last set.
 - `paw.selection.saved()`: The last set of the place of the window with the keys, to put back with `put_last`.
 - `paw.selection.set(sel, win)`: Make `sel` the open set of `win` (the window with the keys when nil). The keymap goes to visual mode for it when it is the window with the keys. A nil `sel` closes the set.
+- `paw.selection.set_last(sel, win)`: Make `sel` the last set of the place of `win` (the window with the keys when nil), for `gv` to open: what a window that shows the set of an editor's subject without visual mode (the event list) changes.
 - `paw.selection.shape()`: The shape of the open set of ranges: `v`, `V` or `b`, the shape of the range that grows, else of the primary member. Nil for a set of objects and outside visual mode.
 - `paw.selection.shift(by)`: Move the open set of ranges `by` columns later (earlier when negative): its range that grows and its other members, as an operator that moved what they hold does.
 - `paw.selection.span(sel)`: The region that all the members of `sel` span, in its view. Nil for no selection.

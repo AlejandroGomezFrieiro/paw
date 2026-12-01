@@ -26,15 +26,19 @@ local function stamp_of(clip)
   return ok and data.control_stamp or nil
 end
 
---- The set of the piano roll, and how to make one: the view of the lane
---- under the roll (paw/views/pianoroll_strip.tl) gives both, as the
---- selection is a layer above this module.
---- @type function(): contracts.Selection
-function M.set_of() return nil end
---- Make the moves `refs` (kind `move`) the set of the roll; none ends a
---- set of moves.
---- @type function(refs: {contracts.ObjectRef})
-function M.choose_set(_) end
+-- The set of the piano roll, and how to make one: the view of the lane
+-- under the roll (paw/views/pianoroll_strip.tl) gives both through
+-- `connect`, as the selection is a layer above this module.
+local set_of = function() return nil end
+local choose_set = function(_) end
+
+--- Give the module the set of the piano roll: `get()` gives it, and
+--- `choose(refs)` makes the moves `refs` (kind `move`) the set, none ending
+--- a set of moves.
+--- @type function(get: function(): contracts.Selection, choose: function(refs: {contracts.ObjectRef}))
+function M.connect(get, choose)
+  set_of, choose_set = get, choose
+end
 
 --- True while the places of the moves of `clip` in a set still name the
 --- moves that were chosen.
@@ -45,7 +49,7 @@ function M.fresh(clip) return stamps[clip] ~= nil and stamps[clip] == stamp_of(c
 --- set of the piano roll.
 --- @type function(clip: integer): {integer}
 function M.chosen(clip)
-  local sel = M.set_of()
+  local sel = set_of()
   if not (sel and sel.kind == "move" and M.fresh(clip)) then return {} end
   local out = {}
   for _, m in ipairs(sel.members) do
@@ -64,7 +68,7 @@ local function choose(clip, places)
   for i, place in ipairs(places) do
     refs[i] = { kind = "move", id = place, owner = clip }
   end
-  M.choose_set(refs)
+  choose_set(refs)
   api.ui_redraw()
 end
 

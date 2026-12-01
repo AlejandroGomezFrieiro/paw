@@ -174,6 +174,10 @@ The keys below work from every view, and they are in the domain `<Space>u` (utau
   selection while there is one, and otherwise the notes chosen with the pointer.
   Each key above that says "selected" acts on the selection, or on the note under the
   cursor when nothing is selected.
+- In visual mode, `v` then `m` on a note makes a set of that note, and `m` on
+  other notes adds them or takes them out. `Backspace`, `,`, `]m` and `[m`
+  change the set, and `d` and the keys that say "selected" act on each note of
+  the set in one undo step.
 - When the engine runs and the part has a singer, you hear notes when you
   place or click them, with the voice of the part, and otherwise you hear a soft
   tone. `paw.opt.utau_audition = false` stops the sound.

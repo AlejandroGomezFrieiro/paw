@@ -168,7 +168,27 @@ A selection is a set of members. Each member is a range of `v`, `V` or `Ctrl-v`,
 
 The lines of a split come from the grid of the window, so they follow the time signature, the swing and the scope. A pattern of steps uses the grid of the window, starts again at each bar line, keeps the cells under an `x` and drops the cells under a `.`: on a grid of 1/8, `.x` keeps the off-beats. On a selection of things, a pattern keeps the members by their order (`x.` keeps every other note), and the other splits refuse.
 
-An operator acts on every member, from the last to the first, and the change is one undo step. Its name has the count, as in `undid Delete 3 clips`. In the arrange view, `Ctrl` and a click, `Shift` and a click, and a box drawn with the pointer choose clips in the same set. The arrange view and the piano roll have these keys. Each window has its own selection, and the windows of one clip in an editor share one selection while `paw.opt.editor_follow` is on.
+An operator acts on every member, from the last to the first, and the change is one undo step. Its name has the count, as in `undid Delete 3 clips`. In the arrange view, `Ctrl` and a click, `Shift` and a click, and a box drawn with the pointer choose clips in the same set. Each window has its own selection, and the windows of one clip in an editor share one selection while `paw.opt.editor_follow` is on.
+
+### Sets in each view
+
+Each view below has the keys of a set, and `m` takes the thing under the cursor:
+
+| View | What `m` takes | Notes |
+| --- | --- | --- |
+| Arrange view | a clip, or a point on an automation lane row | On a lane row, `+` `-`, `x`, `L` and `H` act on each point of the set. |
+| Piano roll | a note | The velocity lane draws the bars of the notes of the set in front, in the color of the selection. |
+| Devices view | a node | The nodes need not follow each other. `gc` bypasses each one. |
+| Mixer | the part of a strip | `gc` mutes each part, and `+` `-` change the row under the cursor on each strip. |
+| Drum grid | a hit | `+` `-` and `x` act on each hit. |
+| Notation | a note | `+` `-` and `x` act on each note. |
+| Vocal editor | a note | `d` and the other operators act on each note. |
+
+Some views add keys of their own for a set:
+
+- In the devices view, `gs` wraps only nodes that follow each other in one branch. On a set of nodes apart it refuses with `gs wraps nodes that follow each other in one branch: the selection has 2 pieces`. `Enter` takes a set of nodes to the inspector, and the inspector shows the primary member. Its value keys and `c` then change the parameter on each device of the set that has it, and the message says `Threshold on 2 devices`. The inspector changes one device again when the keys go to another view.
+- In the piano roll, the controller moves that the pointer chooses in the lane under the notes are a set of moves. `x` and `d` take them away in one undo step, and the other operators refuse with `this key acts on notes: on a set of controller moves, x and d take them away`.
+- In the event list, `m` adds the note of the row to the set of its clip, or takes it out, and a bar at the left of the row shows each member. The set is the last set of the clip, so `gv` in the piano roll opens it. A row of a controller move refuses, because the moves of a set are chosen in the lane under the piano roll.
 
 A selection of `v` or `Ctrl-v` includes the cell under the cursor, in the same way that the selection of Vim includes the character under the cursor. At a grid of one beat, `v15l` selects 16 beats, which are four bars of four beats, and `v15h` from beat 15 selects the same 16 beats. When the cursor is on a note (or a drum hit), the selection includes the whole note. `V` selects whole rows.
 

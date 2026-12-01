@@ -184,6 +184,7 @@ When the lanes are closed, the part of the cursor draws its volume curve in the 
 
 In a selection (`v`) on a lane row, `x` and `d` remove the points in it.
 `H` `L` move them a grid step, and they keep their distance from the grid. `+` `-` raise or lower them.
+`v` then `m` on a point makes a set of that point, and `m` on other points adds them. The keys of the selection act on each point of the set in one undo step, so the points between them stay as they are.
 
 ## Clip lanes as rows
 

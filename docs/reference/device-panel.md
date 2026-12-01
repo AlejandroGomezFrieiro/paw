@@ -73,6 +73,8 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 
 `v` selects nodes along the signal, `V` selects whole branches, and `Ctrl-v` selects a block: the same places in several branches. An operator then acts on all the selected nodes, so `Ctrl-v` `jj` `gc` bypasses the device at one place in three branches. `J` on two or more branches of one split that `V` selects joins them: the nodes of each go in series in the first branch, and the other branches go. The title of the view says what is selected, for example `2 nodes`, `1 branch` or `2 x 3 block`, and the status line says `VISUAL`, `V-LINE` or `V-BLOCK`.
 
+`v` then `m` on a node makes a set of that node, and `m` on other nodes adds them, so a set can hold nodes that do not follow each other. The keys of a set in [the grammar](grammar.md#sets-in-each-view) work here, and an operator acts on each node, as `gc` bypasses each one in one undo step. `gs` refuses a set of nodes apart, because it wraps only nodes that follow each other in one branch: `gs wraps nodes that follow each other in one branch: the selection has 2 pieces`. `Enter` takes the set to the inspector. Its value keys and `c` then change the parameter on each device of the set that has it, and the title says how many devices, for example `Inspector · Compressor · 2 devices`.
+
 ### Insert mode
 
 `i` starts insert mode with a caret before the node, and the title says where the caret is, for example `INSERT before ▣ layer`. Each insert key adds one node at the caret, and the caret moves past it. A count before a device key adds that many devices. A count before a split key gives its branches, as in `3B`. `Escape` ends insert mode and says what was inserted, and one `u` takes back all of one insert.
