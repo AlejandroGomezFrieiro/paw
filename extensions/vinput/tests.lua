@@ -8,8 +8,8 @@ local fake = T.scratch .. "/fake-gdi2m"
 local kept = T.scratch .. "/vinput/inputs.json"
 local vinput, run, panel
 
---- A stand-in for gdi2m: lists ports, and "parts" until it is asked to
---- finish, saying each fifth of a second what gdi2m says each second.
+--- A stand-in for gdi2m: lists ports, says what gdi2m says in its first two
+--- seconds and that it listens, and waits until it is asked to finish.
 local function write_fake()
   local file = assert(io.open(fake, "w"))
   file:write([[#!/bin/sh
@@ -24,13 +24,15 @@ echo "$@" > "$0.args"
 if [ "$3" = "Nowhere" ]; then echo "no capture port matching 'Nowhere'"; exit 1; fi
 echo "gain      x$7"
 echo "midi      [4] Midi-Bridge:$5, channel 1"
-trap 'printf "\n-- session --\n  3.0 s wall, 560 frames (3.0 s of audio), 7 notes\n  hops pushed 566, dropped 0, peak queue depth 4 of 64\n  -> 1.8 dB LOW. Use --gain 1.23 to land on it, which would put the\n"; exit 0' TERM INT
-n=0
-while true; do
-  n=$((n + 1))
+child=
+trap 'kill $child 2>/dev/null; printf "\n-- session --\n  3.0 s wall, 560 frames (3.0 s of audio), 7 notes\n  hops pushed 566, dropped 0, peak queue depth 4 of 64\n  -> 1.8 dB LOW. Use --gain 1.23 to land on it, which would put the\n"; exit 0' TERM INT
+for n in 1 2; do
   echo "  $n.0s  in -9.5 pk / -21.0 rms dBFS  [ch0 -9.5]  act -19.8 dBFS  q 2  notes $n (1.0/s)  inf 2.93 mean / 3.91 max ms"
-  sleep 0.2
 done
+echo "listening. Ctrl-C to stop."
+sleep 600 &
+child=$!
+wait $child
 ]])
   file:close()
   os.execute("chmod +x '" .. fake .. "'")
@@ -71,6 +73,29 @@ end
 --- Let the time pass until `done()`, three seconds at most: the tracker
 --- is a helper process, and is started again on a timer.
 local function advance_until(done, what) return T.advance_until(done, what, 3000) end
+
+--- The tracker is a program on the wall clock, and no work for the stepped
+--- clock. Wait until the program of the input has said all that the stand-in
+--- says in one go, and has ended when it was asked to finish.
+local function tracker_said_it_all(name)
+  local job = run.jobs[name]
+  if not (job and job.proc) then return end
+  local status = api.proc_status(job.proc)
+  local script = 'until grep -qE "listening|no capture|-- session --" "$1" 2>/dev/null; do sleep 0.02; done;'
+    .. ' if grep -qE "no capture|-- session --" "$1"; then'
+    .. ' while [ -r /proc/$2/stat ] && [ "$(cut -d" " -f3 /proc/$2/stat)" != Z ]; do sleep 0.02; done; fi'
+  local waiter = api.proc_spawn({ "sh", "-c", script, "sh", job.log, tostring(status.pid) }, {})
+  T.until_(function() return not api.proc_status(waiter).running end, "the tracker has said what it says")
+  api.proc_kill(waiter)
+end
+
+--- `advance_until` for a state that the tracker's output makes.
+local function advance_until_tracked(done, what)
+  return advance_until(function()
+    tracker_said_it_all("Guitar")
+    return done()
+  end, what)
+end
 
 local keys = T.keys
 
@@ -185,8 +210,11 @@ test("vinput: the tracker runs while the input is on, and is started again when 
     "an input with no source says so"
   )
   vinput.set("Guitar", "source", "Input 2")
-  advance_until(function() return vinput.status("Guitar").state == "running" end, "with a source the tracker runs")
-  advance_until(
+  advance_until_tracked(
+    function() return vinput.status("Guitar").state == "running" end,
+    "with a source the tracker runs"
+  )
+  advance_until_tracked(
     function() return (vinput.status("Guitar").notes or 0) >= 2 end,
     "and what it prints is read as it goes"
   )
@@ -204,7 +232,7 @@ test("vinput: the tracker runs while the input is on, and is started again when 
   )
 
   vinput.set("Guitar", "gain", 2)
-  advance_until(function()
+  advance_until_tracked(function()
     local f = io.open(fake .. ".args", "r")
     local now = f and f:read("*a") or ""
     if f then f:close() end
@@ -217,7 +245,7 @@ test("vinput: the tracker runs while the input is on, and is started again when 
   paw.ui.focus("arrange")
 
   vinput.set("Guitar", "on", false)
-  advance_until(
+  advance_until_tracked(
     function() return vinput.status("Guitar").state == "off" end,
     "turned off, the tracker is asked to finish"
   )
@@ -225,15 +253,18 @@ test("vinput: the tracker runs while the input is on, and is started again when 
 
   vinput.set("Guitar", "source", "Nowhere")
   vinput.set("Guitar", "on", true)
-  advance_until(
+  advance_until_tracked(
     function() return vinput.status("Guitar").state == "failed" end,
     "a tracker that cannot start is given up on after a few tries"
   )
   eq(vinput.status("Guitar").text, "stopped: no capture port matching 'Nowhere'", "with what it said")
   vinput.set("Guitar", "source", "Input 2")
-  advance_until(function() return vinput.status("Guitar").state == "running" end, "a change is a reason to try again")
+  advance_until_tracked(
+    function() return vinput.status("Guitar").state == "running" end,
+    "a change is a reason to try again"
+  )
   vinput.remove("Guitar")
-  advance_until(function() return run.jobs.Guitar == nil end, "removing the input ends its tracker")
+  advance_until_tracked(function() return run.jobs.Guitar == nil end, "removing the input ends its tracker")
   paw.opt.vinput_run = false
 end)
 

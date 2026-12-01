@@ -4,7 +4,7 @@
 #![expect(clippy::unwrap_used, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Read, Write};
 use std::os::fd::AsFd;
@@ -38,6 +38,9 @@ pub(crate) struct SpawnOpts {
     /// Talk to the program over its standard input and output, as a
     /// language server is talked to.
     pub pipe: bool,
+    /// The program runs until something stops it (a tracker, a server): its
+    /// running is not work that paw waits for. Ignored with `pipe`.
+    pub until_stopped: bool,
 }
 
 /// What a piped process has written that has not been read yet.
@@ -85,6 +88,7 @@ impl Drop for Pipe {
 pub(crate) struct Io {
     next: u64,
     procs: HashMap<u64, Child>,
+    lasting: HashSet<u64>,
     pipes: HashMap<u64, Pipe>,
     listeners: HashMap<u64, (UnixListener, PathBuf)>,
     streams: HashMap<u64, UnixStream>,
@@ -181,6 +185,9 @@ impl Io {
             };
             self.pipes.insert(id, Pipe { input: Some(input), output, reading, written: false });
         }
+        if opts.until_stopped && !opts.pipe {
+            self.lasting.insert(id);
+        }
         self.procs.insert(id, child);
         Ok(id)
     }
@@ -218,11 +225,12 @@ impl Io {
         pipes + self.running_unpiped()
     }
 
-    /// The processes started without pipes that still run.
+    /// The processes started without pipes that still run, except those
+    /// that run until they are stopped.
     fn running_unpiped(&mut self) -> usize {
         let mut running = 0;
         for (id, child) in &mut self.procs {
-            if !self.pipes.contains_key(id) && matches!(child.try_wait(), Ok(None)) {
+            if !self.pipes.contains_key(id) && !self.lasting.contains(id) && matches!(child.try_wait(), Ok(None)) {
                 running += 1;
             }
         }
@@ -322,6 +330,7 @@ impl Io {
     /// Stop a process and forget it.
     pub(crate) fn kill(&mut self, id: u64) {
         self.pipes.remove(&id);
+        self.lasting.remove(&id);
         if let Some(mut child) = self.procs.remove(&id) {
             let _ = child.kill();
             let _ = child.wait();
@@ -596,6 +605,28 @@ mod tests {
         read_to_end(&mut io, id);
         assert_eq!(io.awaited(), 0, "it ended");
         io.kill(id);
+    }
+
+    fn unpiped(io: &mut Io, until_stopped: bool) -> u64 {
+        let argv = ["sleep", "60"].map(String::from);
+        io.spawn(&argv, SpawnOpts { until_stopped, ..Default::default() }).unwrap()
+    }
+
+    #[test]
+    fn a_process_that_runs_until_it_is_stopped_is_not_awaited() {
+        let mut io = Io::default();
+        let lasting = unpiped(&mut io, true);
+        assert_eq!((io.awaited(), io.working()), (0, 0), "nothing waits for it");
+        io.kill(lasting);
+    }
+
+    #[test]
+    fn an_unpiped_process_not_marked_as_lasting_is_awaited_while_it_runs() {
+        let mut io = Io::default();
+        let work = unpiped(&mut io, false);
+        assert_eq!((io.awaited(), io.working()), (1, 1), "a download is work");
+        io.kill(work);
+        assert_eq!((io.awaited(), io.working()), (0, 0), "forgotten");
     }
 
     #[test]

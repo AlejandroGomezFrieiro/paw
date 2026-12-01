@@ -94,7 +94,7 @@ local function start(input, job)
   -- Each run has the file to itself.
   local file = io.open(log, "w")
   if file then file:close() end
-  local ok, proc = pcall(api.proc_spawn, argv, { log = log })
+  local ok, proc = pcall(api.proc_spawn, argv, { log = log, until_stopped = true })
   if not ok then
     job.state, job.text = "failed", tostring(proc)
     return
