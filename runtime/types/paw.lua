@@ -8878,6 +8878,12 @@ function paw.query.entries(nodes) end
 ---@param get any
 function paw.query.field(kind, name, get) end
 
+--- The names of the fields that a test of the kind `kind` can read,
+--- sorted: those that `paw.api` gives, those of `paw.query.field`, and
+--- those of `paw.ex.field` at the level of the kind.
+---@param kind any
+function paw.query.field_names(kind) end
+
 --- A node's field, or nil.
 ---@param node any
 ---@param name any
@@ -10323,6 +10329,13 @@ function paw.selection.guarded(sel) end
 ---@param sel any
 function paw.selection.ids(sel) end
 
+--- The members of `sel` that `test(member, index)` keeps, as a set: the
+--- primary member stays when it is kept, else the first kept one is the
+--- primary member. Nil when none is kept.
+---@param sel any
+---@param test any
+function paw.selection.keep(sel, test) end
+
 --- `,`: keep only the primary member.
 function paw.selection.keep_primary() end
 
@@ -10346,6 +10359,11 @@ function paw.selection.last(win) end
 ---@param row any
 ---@param col any
 function paw.selection.made_by(key, row, col) end
+
+--- The name of the main kind of `view`: the kind whose sets the view
+--- holds, or nil.
+---@param view any
+function paw.selection.main(view) end
 
 --- The name of a member in a message: the name of its thing, or the
 --- region of a range.
@@ -10427,6 +10445,17 @@ function paw.selection.shift(by) end
 --- no selection.
 ---@param sel any
 function paw.selection.span(sel) end
+
+--- Split the ranges of `sel` by `how`: `bar`, `2bar` (bars from each bar
+--- line), a note value (`1/8`, `1/8t`: the cells of that grid), or a
+--- pattern of steps (`x.`: the cells of the window's grid that `x` keeps,
+--- from each bar line). The lines come from `paw.timegrid`, so they obey
+--- the meter, the swing and the scope. On a set of objects, a pattern
+--- keeps the members by their order and the rest refuse. Gives the new
+--- set, or nil and why.
+---@param sel any
+---@param how any
+function paw.selection.split(sel, how) end
 
 --- A text that changes when the set of `win` (the window with the keys
 --- when nil) changes: for the stamp of a view.

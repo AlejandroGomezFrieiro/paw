@@ -64,6 +64,10 @@ Without a range, most commands take the bar of the cursor (`.`), in the same way
 | `:&`, `:&&` | Does the last `:s` again on a range, without and with its flags. |
 | `:g/pattern/command` | Runs a command on every match: `:g/vel<20/d`, `:g/name:Verse/mute`, `:g/c4/normal x`. With no command, `:g/vel<20/` puts the matches in the quickfix list, for `]q` and `:cdo`. |
 | `:g!`, `:v` | Runs a command on everything that does not match. |
+| `:selection.keep query`, `:selection.keep! query` | Keeps the members of the selection that a [query](queries.md) finds, or that it does not. A test alone is a test of the things of the view (`vel<40`). This is `g/` and `g!` in visual mode. |
+| `:selection.split how` | Splits the ranges of the selection: `bar`, `2bar`, a note value (`1/8`), or a pattern of steps (`x.`). On a selection of things, a pattern keeps the members by their order. This is `Alt-S` in visual mode. |
+| `:selection.primary` | Keeps only the primary member of the selection. |
+| `:'<,'>select query` | Selects the things in the selection that the query finds. This is `s` in visual mode. |
 
 ## Adjusting the last command
 

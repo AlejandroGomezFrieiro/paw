@@ -2727,6 +2727,21 @@ selections.kind(
       end
       return out
     end,
+    inside = function(region: contracts.Region): {contracts.ObjectRef}
+      local rows = paw.groups.rows()
+      local any_time = region.kind == "line" or not region.c0
+      local out: {contracts.ObjectRef} = {}
+      for row = math.floor(math.min(region.r0, region.r1)), math.floor(math.max(region.r0, region.r1)) do
+        local part = rows[row]
+        for _, c in ipairs(part and api.clip_list(part) or {}) do
+          if any_time or (c.start >= region.c0 - 1e-9 and c.start < region.c1 - 1e-9) then
+            out[#out + 1] = {kind = "clip", id = c.id, owner = part}
+          end
+        end
+      end
+      return out
+    end,
+    holds = "note",
     name = function(ref: contracts.ObjectRef): string
       local c = clip_of(ref)
       return c and c.name ~= "" and c.name or "the clip"

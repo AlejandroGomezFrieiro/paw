@@ -540,6 +540,15 @@ local record contracts
   --- `stamp`, when there is one, gives a text that changes when the places
   --- of the things can change: the set places its things again only then.
   --- Without it, they are placed again after each edit of the project.
+  ---
+  --- The kind of a view is its main kind: a test alone in a query of `s`
+  --- or `g/` names it. `inside(region)` gives the things in a range of the
+  --- view (a thing is in the range that it starts in). `origin()` gives the
+  --- tick of the song at column 0 of the view's ranges (0 when not
+  --- given), and `note_grid` is true when the view splits by the grid of
+  --- the note editors. `holds` names the kind of the things that a thing
+  --- of this kind holds, which `s` takes on a set of objects (`note` in a
+  --- clip).
   interface SelectionKind
     view: string
     noun: string
@@ -549,6 +558,10 @@ local record contracts
     name: function(ref: ObjectRef, region?: Region): string
     go: function(ref: ObjectRef, region?: Region)
     stamp: function(): string
+    inside: function(region: Region): {ObjectRef}
+    origin: function(): integer
+    note_grid: boolean
+    holds: string
   end
 
   --- What a function of a key mapping gets: the count typed before it,

@@ -180,6 +180,7 @@ local record M
   --- the score, the articulations extension those of a note's articulation.
   --- `paw.query.articulations` and the views that draw marks read them.
   marks: registry.Registry<MarksOf>
+  field_names: function(kind: string): {string}
   metamethod __call: function(M, q: Query): {Node}
 end
 
@@ -739,6 +740,45 @@ local function getter(kind: string, name: string): Field
     end
     return v
   end
+end
+
+--- The fields that `paw.api` gives each kind, for the names of `field_names`.
+local API_FIELDS: {string: {string}} = {
+  note = {"pitch", "velocity", "start", "length"},
+  clip = {"name", "start", "length", "kind", "file"},
+  part = {"name", "volume", "pan", "mute", "solo"},
+  group = {"name", "volume", "pan", "mute", "solo"},
+}
+
+--- The names of the fields that a test of the kind `kind` can read,
+--- sorted: those that `paw.api` gives, those of `paw.query.field`, and
+--- those of `paw.ex.field` at the level of the kind.
+function M.field_names(kind: string): {string}
+  local seen: {string: boolean} = {}
+  for _, name in ipairs(API_FIELDS[kind] or {}) do
+    seen[name] = true
+  end
+  for key in pairs(M.fields:entries()) do
+    local of, name = key:match("^(%S+) (.+)$")
+    if of == kind or of == "*" or (kind == "group" and of == "part") then
+      seen[name] = true
+    end
+  end
+  local level = EX_LEVEL[kind]
+  local ex = paw.ex and paw.ex.fields
+  if level and ex then
+    for name, spec in pairs(ex:entries()) do
+      if spec.level == level then
+        seen[name] = true
+      end
+    end
+  end
+  local out: {string} = {}
+  for name in pairs(seen) do
+    out[#out + 1] = name
+  end
+  table.sort(out)
+  return out
 end
 
 --- A node's field, or nil: `name` in lower case.
