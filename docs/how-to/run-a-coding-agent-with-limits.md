@@ -1,11 +1,34 @@
-# How to run a coding agent with limits
+# How to work on paw with a coding agent
 
 <!-- tags: agent claude-code -->
 
 The guide shows you how to work on a checkout of paw with Claude Code, so
-that the agent obeys the rules of the project and can't write outside the
-checkout and the caches of the build. It assumes Nix with flakes and the
-`claude` command on your `PATH`.
+that the agent follows the rules of the project and doesn't touch your own
+files. It assumes Nix with flakes and the `claude` command on your `PATH`.
+The steps need nothing outside the dev shell of the flake.
+
+## Use the rules and hooks of the project
+
+Start Claude Code in the checkout, inside the dev shell (`nix develop`, or
+`direnv`). Claude Code reads `CLAUDE.md`, which loads
+[the instructions for agents](../../AGENTS.md), and it finds the skills of the project in
+`.claude/skills`.
+
+The project settings in `.claude/settings.json` give each session these
+hooks:
+
+- Before each shell command, `tools/guard-hook.py` refuses the commands
+  that `AGENTS.md` forbids, such as `cargo test --workspace`, a release
+  build, or `cargo fmt` without `--check`. The refusal tells the agent what
+  to run instead.
+- After each edit, `tools/vale-hook.sh` checks a Markdown file with Vale,
+  and `tools/comment-hook.py` tells the agent about each comment that the
+  edit added, so that the agent removes it.
+- When a session starts, a hook makes `/tmp/paw-suite-locks`, the folder of
+  the slots that `tests/tools/suite.sh` shares between runs.
+
+To run the same checks at each commit, turn on the hooks of git once:
+`git config core.hooksPath .githooks`.
 
 ## Share the builds between agents
 
@@ -30,48 +53,43 @@ dev build of the worktree only when its Rust code differs from the main
 checkout ([How to run the tests](run-the-tests.md)). The project hook
 `tools/guard-hook.py` refuses a release build. CI runs the release builds.
 
-## Know what the sandbox allows
+## Keep the agent in a sandbox
 
-The project settings in `.claude/settings.json` turn on the sandbox of
-Claude Code for each command that the agent runs. The settings apply to
-every session of Claude Code in the checkout.
+The project doesn't turn on the sandbox of Claude Code, because the folders
+and hosts that it allows depend on your machine. To turn it on for your own
+sessions, write it in `.claude/settings.local.json`, which git doesn't
+keep. For example, the settings below keep the commands away from the
+files of your own paw, and let them write to the caches of the build:
 
-- A command can write in the checkout, in the temporary folder of Claude
-  Code (`/tmp/claude-` and your user id), in `~/.cargo`, in
-  `~/.cache/sccache`, in `~/.cache/nix`, in `~/.groma` and in
-  `/tmp/paw-suite-locks`. A hook of the settings makes
-  `/tmp/paw-suite-locks` when a session starts, and `tests/tools/suite.sh`
-  keeps the slots of the machine there.
-- A command can't read `~/.config/paw`, `~/.local/state/paw`,
-  `~/.cache/paw`, `~/.local/share/OpenUtau`, `~/.config/REAPER`, `~/.wine`,
-  `~/.local/share/wineprefixes`, `~/.ssh` and `~/.gnupg`. In the sandbox,
-  each of these folders is an empty folder in memory. A command can write a
-  file there without an error, but the file is gone when the command ends,
-  and the real folder doesn't change.
-- A command can't read `~/.config/gh`, `~/.claude.json` and
-  `~/.claude/.credentials.json`, which hold sign-in tokens.
-- A command can reach crates.io, GitHub, the Nix cache and the Nix flake
-  registry, and the Rust documentation sites, and no other host.
-- A command can open Unix sockets, because the tests start paw with a
-  control socket, and `nix` talks to the Nix daemon through one. On Linux,
-  the sandbox allows all Unix sockets or none. So the settings hide the
-  folders where the sockets of your desktop are: `/run/user` (the session
-  bus, PipeWire and a paw that you have open), `/run/dbus` and
-  `/tmp/.X11-unix` (your X display). The Nix daemon builds and downloads
-  in a sandbox of its own, so `nix develop`, `nix build` and
-  `nix flake check` work in the sandbox.
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "filesystem": {
+      "allowWrite": ["~/.cargo", "~/.cache/sccache", "~/.cache/nix", "/tmp/paw-suite-locks"],
+      "denyRead": ["~/.config/paw", "~/.local/state/paw", "~/.cache/paw", "~/.ssh", "~/.gnupg", "/run/user", "/run/dbus", "/tmp/.X11-unix"],
+      "denyWrite": ["~/.config/paw", "~/.local/state/paw", "~/.cache/paw"]
+    },
+    "network": {
+      "allowedDomains": ["crates.io", "index.crates.io", "static.crates.io", "github.com", "cache.nixos.org"],
+      "allowAllUnixSockets": true
+    }
+  }
+}
+```
+
+- The tests start paw with a control socket, and `nix` talks to the Nix
+  daemon through one, so the sandbox must allow Unix sockets. On Linux it
+  allows all of them or none. So the settings hide the folders where the
+  sockets of your desktop are: `/run/user` (the session bus, PipeWire and
+  a paw that you have open), `/run/dbus` and `/tmp/.X11-unix` (your X
+  display).
 - The tests of `extensions/interop` that open a project in REAPER start
   REAPER in a sandbox of their own, which can't start inside the sandbox of
   Claude Code. The suite skips them there, and says why.
-
-The commands of git that reach a remote over SSH, `git push`, `git fetch`,
-`git pull` and `git ls-remote`, run outside the sandbox, because they need
-the keys in `~/.ssh`.
-
-A command that the sandbox refuses fails with an error such as
-`Read-only file system`, and the agent can't run it outside the sandbox. If
-the work needs another folder or host, add it to `.claude/settings.json`
-in a commit of its own, so that each agent gets the same rules.
+- A command that the sandbox refuses fails with an error such as
+  `Read-only file system`. If the work needs another folder or host, add
+  it to your settings.
 
 ## Check GitHub access
 
