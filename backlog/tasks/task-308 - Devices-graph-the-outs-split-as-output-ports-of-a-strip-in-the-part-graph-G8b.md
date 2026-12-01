@@ -3,10 +3,10 @@ id: TASK-308
 title: >-
   Devices graph: the outs split as output ports of a strip in the part graph
   (G8b)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T16:01:00Z'
-updated_date: '2026-12-01T03:05:00Z'
+updated_date: '2026-12-01T04:07:00Z'
 labels:
   - agent:builder
 milestone: m-16
@@ -64,4 +64,6 @@ blocked-by-plan: starts after MX (architecture-plan.md V2.14).
 2026-12-01: review fixes done. Merge queue after TASK-464; renumber its E219 at merge (TASK-458 takes E219).
 
 2026-12-01: merged main; code renumbered to E220. Merge queue after SS3+SS4.
+
+On main in merge 248379d97b09 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
