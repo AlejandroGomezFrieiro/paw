@@ -9,7 +9,7 @@
 local api = require("paw.api")
 local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
-local type util = require("paw.util")
+local util = require("paw.util")
 
 local record M
   --- The options of `quantize`.
@@ -55,15 +55,6 @@ local record M
     --- first note (1/16 when not given).
     together: number
   end
-end
-
---- A copy of a note with all of its fields (`meta` too, not copied deep).
-local function copy(note: types.Note): types.Note
-  local out: {string: util.Data} = {}
-  for k, v in pairs(note as {string: util.Data}) do
-    out[k] = v
-  end
-  return out as types.Note
 end
 
 --- Beats under which a start counts as on an edge of a clip.
@@ -164,7 +155,7 @@ function M.quantize(notes: {types.Note}, opts?: M.QuantizeOptions): {types.Note}
   local placed = api.notes_quantize({start = starts, length = lengths}, quantize_options(opts or {}, starts, lengths))
   local out: {types.Note} = {}
   for i, note in ipairs(notes) do
-    local n = copy(note)
+    local n = util.shallow_copy(note)
     n.start, n.length = placed.start[i], placed.length[i]
     out[i] = n
   end
@@ -198,7 +189,7 @@ function M.as_played(notes: {types.Note}, clip: types.Clip): {types.Note}
   local out: {types.Note} = {}
   for _, note in ipairs(notes) do
     if note.start >= -EDGE and note.start < clip.length - EDGE then
-      local n = copy(note)
+      local n = util.shallow_copy(note)
       n.length = math.min(note.length, reach - note.start)
       out[#out + 1] = n
     end
@@ -218,7 +209,7 @@ local function run(kind: string, notes: {types.Note}, params: types.Meta): {type
   local after = api.modifier_run(kind, params, columns)
   local out: {types.Note} = {}
   for i, from in ipairs(after.from) do
-    local n = copy(notes[math.floor(from)])
+    local n = util.shallow_copy(notes[math.floor(from)])
     n.start, n.length = after.start[i], after.length[i]
     n.pitch, n.velocity = math.floor(after.pitch[i]), math.floor(after.velocity[i])
     out[i] = n

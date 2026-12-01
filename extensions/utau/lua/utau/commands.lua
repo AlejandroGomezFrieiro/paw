@@ -141,10 +141,9 @@ command("utau.lyrics_file", function(ctx)
   local clip = vocal_clip()
   local path = ctx.args[1]
   if not clip or not path then return paw.notify("usage: utau.lyrics_file <text file>", "warn") end
-  local file = io.open(path, "rb")
-  if not file then return paw.notify("cannot read " .. path, "error") end
-  local text = file:read("*a"):gsub("^\239\187\191", "")
-  file:close()
+  local text = paw.fs.read(path)
+  if not text then return paw.notify("cannot read " .. path, "error") end
+  text = text:gsub("^\239\187\191", "")
   local changed, words = lyrics.apply(clip.id, text, { per_kana = sheet.per_kana })
   paw.notify(string.format("%d words, %d lyrics changed", words, changed))
 end, { desc = "Give the clip's notes the words of a text file", raw = true })

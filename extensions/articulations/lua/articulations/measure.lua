@@ -166,7 +166,7 @@ function M.apply(part, results)
   for _, r in ipairs(results) do
     if r.delay then delays[r.art.id] = r.delay end
   end
-  local text = maps.read(map.file)
+  local text = paw.fs.read(map.file)
   local new, why = M.rewrite(text, delays)
   if not new then error(why, 0) end
   maps.write(map.file, new)

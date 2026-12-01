@@ -9,24 +9,11 @@
 use std::cmp::Ordering;
 
 use serde_json::Value;
+use strum::VariantNames;
 
 use super::fields::{Field, Values};
 use super::{Midi, ModError, ModKind, Scope};
 use crate::model::{Control, Note, Velocity};
-
-/// The built-in kinds of modifier, as the registry holds them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BuiltinKind {
-    Transpose,
-    Velocity,
-    Quantize,
-    Length,
-    Humanize,
-    Range,
-    Delay,
-    Chance,
-    Arpeggiate,
-}
 
 /// The shortest note that a kind leaves: a 64th note.
 const MIN_LENGTH: f64 = 1.0 / 64.0;
@@ -61,36 +48,15 @@ const CHANCE: &[Field] =
     &[Field::percent("percent", 0.0, 100.0, 100.0), Field::whole("seed", 1.0, 2_147_483_646.0, 1.0)];
 const ARPEGGIATE: &[Field] = &[
     Field::beats("step", MIN_LENGTH, 16.0, 0.25),
-    Field::choice("mode", &["up", "down", "updown", "played"], "up"),
+    Field::choice("mode", <ArpMode as VariantNames>::VARIANTS, "up"),
     Field::number("gate", 0.01, 1.0, 1.0),
     Field::beats("together", 0.0, 1.0, 1.0 / 16.0),
 ];
 
 impl BuiltinKind {
-    pub const ALL: [BuiltinKind; 9] = [
-        Self::Transpose,
-        Self::Velocity,
-        Self::Quantize,
-        Self::Length,
-        Self::Humanize,
-        Self::Range,
-        Self::Delay,
-        Self::Chance,
-        Self::Arpeggiate,
-    ];
-
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Transpose => "transpose",
-            Self::Velocity => "velocity",
-            Self::Quantize => "quantize",
-            Self::Length => "length",
-            Self::Humanize => "humanize",
-            Self::Range => "range",
-            Self::Delay => "delay",
-            Self::Chance => "chance",
-            Self::Arpeggiate => "arpeggiate",
-        }
+    /// The name of the kind in a project and in Lua: `transpose`.
+    pub const fn word(self) -> &'static str {
+        self.into_str()
     }
 
     /// The title of the kind, for `paw.kinds` and the tools.
@@ -154,8 +120,9 @@ pub struct Quantize {
     pub lengths: bool,
 }
 
-/// The order of the notes of an arpeggio.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The order of the notes of an arpeggio, by the word of its `mode`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display, strum::EnumString, strum::VariantNames)]
+#[strum(serialize_all = "lowercase")]
 pub enum ArpMode {
     Up,
     Down,
@@ -163,8 +130,15 @@ pub enum ArpMode {
     Played,
 }
 
-/// A built-in modifier with its values read.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A built-in modifier with its values read. The derive makes
+/// [`BuiltinKind`] from it: the same variants without the values.
+#[derive(Clone, Copy, Debug, PartialEq, strum::EnumDiscriminants)]
+#[strum_discriminants(
+    name(BuiltinKind),
+    doc = "The built-in kinds of modifier, as the registry holds them.",
+    derive(strum::IntoStaticStr, strum::VariantArray),
+    strum(serialize_all = "lowercase", const_into_str)
+)]
 pub enum Builtin {
     /// Semitones up (down below 0). A note that this takes outside 0 to
     /// 127 does not play.
@@ -357,24 +331,6 @@ impl Dynamics {
 }
 
 impl ArpMode {
-    fn of(word: &str) -> Self {
-        match word {
-            "down" => Self::Down,
-            "updown" => Self::UpDown,
-            "played" => Self::Played,
-            _ => Self::Up,
-        }
-    }
-
-    fn word(self) -> &'static str {
-        match self {
-            Self::Up => "up",
-            Self::Down => "down",
-            Self::UpDown => "updown",
-            Self::Played => "played",
-        }
-    }
-
     /// The notes of `chord` (in the order they began) in the order that
     /// the arpeggio plays them.
     fn order<'a>(self, chord: &[&'a Note]) -> Vec<&'a Note> {
@@ -459,7 +415,7 @@ impl Builtin {
             BuiltinKind::Arpeggiate => Self::Arpeggiate {
                 step: v.number("step"),
                 gate: v.number("gate"),
-                mode: ArpMode::of(v.word("mode")),
+                mode: v.word("mode").parse().unwrap_or(ArpMode::Up),
                 together: v.number("together"),
             },
         })
@@ -530,7 +486,7 @@ impl Builtin {
             Self::Delay { beats } => format!("delay {beats:+} beats"),
             Self::Chance { percent, seed } => format!("chance {percent}% seed {seed}"),
             Self::Arpeggiate { step, gate, mode, .. } => {
-                format!("arpeggiate {} {} gate {}", mode.word(), grid_words(step), percent(gate))
+                format!("arpeggiate {mode} {} gate {}", grid_words(step), percent(gate))
             }
         }
     }

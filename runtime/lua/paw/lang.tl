@@ -18,6 +18,8 @@
 -- This module is written in Teal too: the build compiles it to Lua, so it
 -- does not need itself to load.
 local api = require("paw.api")
+local fs = require("paw.fs")
+local util = require("paw.util")
 local limit = require("paw.limit")
 local registry = require("paw.registry")
 
@@ -118,20 +120,6 @@ function M.extensions(): {string}
   return out
 end
 
-local function read(path: string): string
-  local file = io.open(path, "rb")
-  if not file then
-    return nil
-  end
-  local text = file:read("*a")
-  file:close()
-  return text
-end
-
-local function shell_quote(s: string): string
-  return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
-end
-
 --- The directory the compiled Lua is kept in: `$XDG_CACHE_HOME/paw/lang`.
 function M.cache_dir(): string
   local base = os.getenv("XDG_CACHE_HOME")
@@ -188,14 +176,14 @@ function M.compile(path: string, source?: string): string, string
     return nil, path .. ": no language for this kind of file"
   end
   local spec = M.compilers:get(ext)
-  source = source or read(path)
+  source = source or fs.read(path)
   if not source then
     return nil, "cannot open " .. path
   end
   local dir = M.cache_dir() .. "/" .. ext
   local tag = (spec.name or ext) .. " " .. tostring(spec.version or spec.command or "")
   local cached = dir .. "/" .. key(tag .. "\0" .. source) .. ".lua"
-  local code = read(cached)
+  local code = fs.read(cached)
   if code then
     M.stats.cached = M.stats.cached + 1
     local at = code:find(PROBLEMS, 1, true)
@@ -220,7 +208,7 @@ function M.compile(path: string, source?: string): string, string
       err = got
     end
   else
-    local pipe = io.popen(spec.command:gsub("%%s", (shell_quote(path):gsub("%%", "%%%%"))) .. " 2>&1")
+    local pipe = io.popen(spec.command:gsub("%%s", (util.shell_quote(path):gsub("%%", "%%%%"))) .. " 2>&1")
     local out = pipe and pipe:read("*a") or ""
     local ok = pipe and pipe:close()
     if ok then
@@ -238,7 +226,7 @@ function M.compile(path: string, source?: string): string, string
     code = code .. PROBLEMS .. (table.concat(found, "\n"):gsub("%]==%]", "] ==]")) .. "\n]==]\n"
   end
   if not made[dir] then
-    os.execute("mkdir -p " .. shell_quote(dir))
+    os.execute("mkdir -p " .. util.shell_quote(dir))
     made[dir] = true
   end
   -- Written beside, then moved: two programs that start together never

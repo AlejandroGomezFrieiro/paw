@@ -41,6 +41,7 @@ local type FormatsModule = require("paw.formats")
 local type FreezeModule = require("paw.freeze")
 local type FreezeBlockModule = require("paw.freeze_block")
 local type FrontendModule = require("paw.frontend")
+local type FsModule = require("paw.fs")
 local type GraphModule = require("paw.graph")
 local type GrepModule = require("paw.grep")
 local type GroupsModule = require("paw.groups")
@@ -179,6 +180,7 @@ global record paw
    freeze: FreezeModule
    freeze_block: FreezeBlockModule
    frontend: FrontendModule
+   fs: FsModule
    fx: Untyped
    graph: GraphModule
    grep: GrepModule

@@ -198,9 +198,7 @@ function M.tool(args, seconds)
   end
   local code = api.proc_status(proc).code
   api.proc_kill(proc)
-  local file = io.open(out, "rb")
-  local text = file and file:read("*a") or ""
-  if file then file:close() end
+  local text = paw.fs.read(out) or ""
   os.remove(out)
   return code, text
 end

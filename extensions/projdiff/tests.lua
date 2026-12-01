@@ -89,9 +89,9 @@ test(
   function()
     load()
     local path = fixture("stable")
-    local first = projdiff.read(path)
+    local first = paw.fs.read(path)
     api.project_save(path)
-    eq(projdiff.read(path), first, "saved twice")
+    eq(paw.fs.read(path), first, "saved twice")
     local doc = decode(path)
     eq(api.project_file_text(doc), first, "decoded and written by the model")
   end

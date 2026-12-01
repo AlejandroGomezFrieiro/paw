@@ -24,7 +24,7 @@ local function read(id, method, data)
   return ok and value or nil
 end
 
-local function exists(id) return id and (pcall(api.device_get, id)) end
+local function exists(id) return paw.util.exists(api.device_get, id) end
 
 local function mix(a, b, t) return paw.draw.mix(a, b, t) end
 

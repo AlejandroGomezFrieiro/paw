@@ -4,7 +4,7 @@ title: The sampler builds again, and a check builds it
 status: In Progress
 assignee: []
 created_date: '2026-12-01T17:43:00Z'
-updated_date: '2026-12-01T17:44:00Z'
+updated_date: '2026-12-01T17:51:00Z'
 labels:
   - agent:builder
   - bug
@@ -38,3 +38,9 @@ Since dee0a6e (2026-11-24, the rename of track to part in the extensions), exten
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: review: merge (all 10 sampler parameters keep id, range, default, stepped; sort order kept). Queued.
+<!-- SECTION:NOTES:END -->

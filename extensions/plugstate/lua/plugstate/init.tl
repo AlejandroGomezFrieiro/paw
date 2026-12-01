@@ -163,9 +163,7 @@ function M.stem(path: string): string
   return (M.basename(path):gsub("%.[%w]+$", ""))
 end
 
-local function dirname(path: string): string
-  return path:match("^(.*)/[^/]*$")
-end
+local dirname = paw.util.dirname
 
 local stem = M.stem
 

@@ -109,10 +109,8 @@ function M.alternatives(path)
   end
   for _, entry in ipairs(api.read_dir(M.dir)) do
     local file = M.dir .. "/" .. entry.name
-    local handle = not entry.is_dir and entry.name:match("%.json$") and io.open(file)
-    if handle then
-      local text = handle:read("*a")
-      handle:close()
+    local text = not entry.is_dir and entry.name:match("%.json$") and paw.fs.read(file)
+    if text then
       local note = text:match('"recovery":(%b{})') or ""
       if note:match('"path":"(.-)"') == path then
         local time = tonumber(note:match('"time":(%d+)')) or 0
@@ -271,11 +269,7 @@ function M.orphan_takes()
   for _, entry in ipairs(api.read_dir(parent)) do
     local file = parent .. "/" .. entry.name
     if not entry.is_dir and file ~= path and entry.name:match("%.json$") then
-      local handle = io.open(file)
-      if handle then
-        others[#others + 1] = handle:read("*a")
-        handle:close()
-      end
+      others[#others + 1] = paw.fs.read(file)
     end
   end
   local kept = {}

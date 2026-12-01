@@ -19,9 +19,9 @@ local function clean(e)
   return text
 end
 
-local function fail(msg) error(msg, 0) end
+local fail = paw.util.fail
 
-local function exists(get, id) return id ~= nil and (pcall(get, id)) end
+local exists = paw.util.exists
 
 -- Parts, by id, by name, or "master" ------------------------------------------
 
@@ -1465,10 +1465,8 @@ end
 function T.help_page(a)
   for _, s in ipairs(paw.help.sources()) do
     if s.path and s.name == a.name then
-      local f, err = io.open(s.path, "rb")
-      if not f then fail("reading " .. s.path .. ": " .. tostring(err)) end
-      local text = f:read("*a")
-      f:close()
+      local text, err = paw.fs.read(s.path)
+      if not text then fail("reading " .. tostring(err)) end
       return { text = text }
     end
   end

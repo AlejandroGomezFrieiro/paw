@@ -6,9 +6,7 @@
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 use std::collections::BTreeMap;
-use std::fmt;
 use std::rc::Rc;
-use std::str::FromStr;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -40,7 +38,8 @@ pub struct ProcessCtx {
 /// [`Quality::Edit`]. Live playback takes the quality from
 /// [`Msg::SetQuality`](crate::Msg::SetQuality); an engine made for a render,
 /// an export, a freeze or a bounce stays at [`Quality::Full`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, strum::EnumString)]
+#[strum(serialize_all = "lowercase", parse_err_ty = anyhow::Error, parse_err_fn = Quality::unknown)]
 pub enum Quality {
     /// The sound of a render: each device at its own settings.
     #[default]
@@ -49,15 +48,9 @@ pub enum Quality {
     Edit,
 }
 
-impl FromStr for Quality {
-    type Err = anyhow::Error;
-
-    fn from_str(word: &str) -> Result<Self> {
-        match word {
-            "full" => Ok(Self::Full),
-            "edit" => Ok(Self::Edit),
-            _ => anyhow::bail!("quality is \"full\" or \"edit\", not `{word}`"),
-        }
+impl Quality {
+    fn unknown(word: &str) -> anyhow::Error {
+        anyhow::anyhow!("quality is \"full\" or \"edit\", not `{word}`")
     }
 }
 
@@ -705,8 +698,17 @@ pub fn assign_keys(params: &mut [ParamInfo]) {
 
 /// What a device does: makes sound from notes, or changes the sound that
 /// comes in. Scripts see it as `instrument` or `effect`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, strum::Display, strum::EnumString,
+    strum::IntoStaticStr,
+)]
 #[serde(rename_all = "lowercase")]
+#[strum(
+    serialize_all = "lowercase",
+    const_into_str,
+    parse_err_ty = anyhow::Error,
+    parse_err_fn = Category::unknown
+)]
 pub enum Category {
     Instrument,
     #[default]
@@ -716,36 +718,28 @@ pub enum Category {
 impl Category {
     /// The word scripts and projects use.
     pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Instrument => "instrument",
-            Self::Effect => "effect",
-        }
+        self.into_str()
     }
-}
 
-impl fmt::Display for Category {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl FromStr for Category {
-    type Err = anyhow::Error;
-
-    fn from_str(word: &str) -> Result<Self> {
-        match word {
-            "instrument" => Ok(Self::Instrument),
-            "effect" => Ok(Self::Effect),
-            _ => anyhow::bail!("a category is \"instrument\" or \"effect\", not `{word}`"),
-        }
+    fn unknown(word: &str) -> anyhow::Error {
+        anyhow::anyhow!("a category is \"instrument\" or \"effect\", not `{word}`")
     }
 }
 
 /// Where a device comes from: paw's own code, a plugin of one of the
 /// formats, or a Lua script. Scripts see it as `builtin`, `clap`, `lv2`,
 /// `vst3` or `lua`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, strum::Display, strum::EnumString,
+    strum::IntoStaticStr,
+)]
 #[serde(rename_all = "lowercase")]
+#[strum(
+    serialize_all = "lowercase",
+    const_into_str,
+    parse_err_ty = anyhow::Error,
+    parse_err_fn = DeviceFormat::unknown
+)]
 pub enum DeviceFormat {
     #[default]
     Builtin,
@@ -758,39 +752,16 @@ pub enum DeviceFormat {
 impl DeviceFormat {
     /// The word scripts and projects use.
     pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Builtin => "builtin",
-            Self::Clap => "clap",
-            Self::Lv2 => "lv2",
-            Self::Vst3 => "vst3",
-            Self::Lua => "lua",
-        }
+        self.into_str()
     }
 
     /// A plugin of one of the formats that paw hosts (CLAP, LV2, VST3).
     pub const fn is_plugin(self) -> bool {
         matches!(self, Self::Clap | Self::Lv2 | Self::Vst3)
     }
-}
 
-impl fmt::Display for DeviceFormat {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl FromStr for DeviceFormat {
-    type Err = anyhow::Error;
-
-    fn from_str(word: &str) -> Result<Self> {
-        match word {
-            "builtin" => Ok(Self::Builtin),
-            "clap" => Ok(Self::Clap),
-            "lv2" => Ok(Self::Lv2),
-            "vst3" => Ok(Self::Vst3),
-            "lua" => Ok(Self::Lua),
-            _ => anyhow::bail!("no device format `{word}`"),
-        }
+    fn unknown(word: &str) -> anyhow::Error {
+        anyhow::anyhow!("no device format `{word}`")
     }
 }
 
@@ -1197,6 +1168,23 @@ pub const BUSY: &str = "paw.busy";
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_words_of_a_category_a_format_and_a_quality_go_both_ways() {
+        for word in ["instrument", "effect"] {
+            assert_eq!(word.parse::<Category>().unwrap().to_string(), word);
+        }
+        for word in ["builtin", "clap", "lv2", "vst3", "lua"] {
+            assert_eq!(word.parse::<DeviceFormat>().unwrap().as_str(), word);
+        }
+        assert_eq!(["full", "edit"].map(|w| w.parse::<Quality>().unwrap()), [Quality::Full, Quality::Edit]);
+        let refused = |result: Result<(), anyhow::Error>| result.unwrap_err().to_string();
+        assert_eq!(
+            refused("Effect".parse::<Category>().map(drop)),
+            "a category is \"instrument\" or \"effect\", not `Effect`"
+        );
+        assert_eq!(refused("vst2".parse::<DeviceFormat>().map(drop)), "no device format `vst2`");
+        assert_eq!(refused("best".parse::<Quality>().map(drop)), "quality is \"full\" or \"edit\", not `best`");
+    }
 
     #[test]
     fn a_parameter_goes_through_json_as_it_is() {

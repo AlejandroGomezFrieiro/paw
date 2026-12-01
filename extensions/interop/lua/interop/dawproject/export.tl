@@ -78,16 +78,6 @@ end
 
 local amp = interop.amp
 
-local function read(path: string): string
-  local f = io.open(path, "rb")
-  if not f then
-    return nil
-  end
-  local data = f:read("*a")
-  f:close()
-  return data
-end
-
 --- A new XML element with its attributes in the order given:
 --- `node("Note", "time", 0, "duration", 1)`. An attribute whose value is
 --- nil is left out.
@@ -575,7 +565,7 @@ local function media_of(path: string, ctx: Ctx, label: string): Media
   if entry then
     return entry
   end
-  local data = read(path)
+  local data = paw.fs.read(path)
   local ok, probe = pcall(api.fs_sound, path) as (boolean, types.SoundFormat)
   -- A header without the length (an MP3's) is decoded for it.
   if ok and not probe.seconds then

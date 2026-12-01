@@ -542,10 +542,6 @@ impl Engine {
         }
     }
 
-    pub fn active_voices(&self) -> usize {
-        self.voices.iter().filter(|v| v.active).count()
-    }
-
     fn random(&mut self) -> f32 {
         self.rng ^= self.rng << 13;
         self.rng ^= self.rng >> 7;

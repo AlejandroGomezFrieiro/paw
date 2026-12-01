@@ -10,6 +10,7 @@
 local api = require("paw.api")
 local events = require("paw.events")
 local registry = require("paw.registry")
+local util = require("paw.util")
 
 --- What an option holds: text, a number, true or false, or a list.
 local type Value = string | number | boolean | {string | number}
@@ -477,19 +478,6 @@ function M.list(): {Info}
   return out
 end
 
---- A copy of a value: a list is copied, so that a later change to the
---- list does not reach the copy.
-local function copy(value: Value): Value
-  if value is {string | number} then
-    local out: {string | number} = {}
-    for i, v in ipairs(value) do
-      out[i] = v
-    end
-    return out
-  end
-  return value
-end
-
 --- True if two values are the same, a list item by item.
 local function same(a: Value, b: Value): boolean
   if a is {string | number} and b is {string | number} then
@@ -511,7 +499,7 @@ end
 function M.snapshot(): Snapshot
   local out: {string: Value} = {}
   for name, value in pairs(values) do
-    out[name] = copy(value)
+    out[name] = util.shallow_copy(value)
   end
   return {values = out}
 end
@@ -536,7 +524,7 @@ function M.restore(snapshot: Snapshot): {string}
     local want = snapshot.values[name]
     if not same(values[name], want) then
       local old = opt[name]
-      values[name] = copy(want)
+      values[name] = util.shallow_copy(want)
       changed[#changed + 1] = name
       if not same(old, opt[name]) then
         events.emit(M.changed, {name = name, value = opt[name], old = old})

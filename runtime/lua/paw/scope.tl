@@ -37,6 +37,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local util = require("paw.util")
 local songmaster = require("paw.songmaster")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
@@ -187,7 +188,7 @@ local function id_of(part: PartRef): integer
 end
 
 local function exists(id: integer): boolean
-  return id ~= nil and (pcall(api.part_get, id))
+  return util.exists(api.part_get, id)
 end
 
 local function name_of(id: integer): string
@@ -327,12 +328,6 @@ end
 --- The window of a tab that has the keyboard there.
 local function tab_window(tab: LayoutModule.Tab): Window
   return tab.win and L().find_id(tab.layout, tab.win) or L().windows(tab.layout)[1]
-end
-
---- The scope of a tab: that of its current window.
-function M.of_tab(tab: LayoutModule.Tab): Scope
-  local win = tab_window(tab)
-  return win and M.current(win)
 end
 
 --- The innermost group of a scope's path (the current scope by default):
@@ -1445,15 +1440,6 @@ end
 --- The named scopes, the latest last.
 function M.names(): {Scope}
   return named_scopes
-end
-
---- The named scopes as the project's screen keeps them (paw/layout.tl).
-function M.saved_names(): {{types.SavedScope}}
-  local out: {{types.SavedScope}} = {}
-  for i, s in ipairs(named_scopes) do
-    out[i] = L().scope_levels(s)
-  end
-  return out
 end
 
 -- A scope follows its group's or part's name. A part added in a scope of

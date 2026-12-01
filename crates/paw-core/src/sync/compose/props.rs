@@ -147,9 +147,10 @@ fn project() -> impl Strategy<Value = Project> {
         .prop_map(|(plans, master)| project_of(&plans, master))
 }
 
-/// One edit of a project, by the places of the parts it names.
+/// One edit of the mix of a project (levels, routes, sends and parts), by
+/// the places of the parts it names.
 #[derive(Clone, Debug)]
-enum Edit {
+enum MixEdit {
     Volume(Index, i8),
     Pan(Index, usize),
     Mute(Index),
@@ -176,31 +177,31 @@ enum Edit {
     AddNest(Option<(Index, bool)>),
 }
 
-fn edit() -> impl Strategy<Value = Edit> {
+fn edit() -> impl Strategy<Value = MixEdit> {
     let index = any::<Index>;
     prop_oneof![
-        (index(), -24i8..=6).prop_map(|(p, v)| Edit::Volume(p, v)),
-        (index(), 0..PANS.len()).prop_map(|(p, v)| Edit::Pan(p, v)),
-        index().prop_map(Edit::Mute),
-        index().prop_map(Edit::Solo),
-        (index(), proptest::option::of(index())).prop_map(|(p, t)| Edit::Output(p, t)),
-        (index(), proptest::option::of(index())).prop_map(|(p, t)| Edit::Parent(p, t)),
-        index().prop_map(Edit::Group),
-        index().prop_map(Edit::Vca),
-        (index(), index()).prop_map(|(p, v)| Edit::Member(p, v)),
-        (index(), index(), -30i8..=0, any::<bool>()).prop_map(|(p, t, l, pre)| Edit::AddSend(p, t, l, pre)),
-        (index(), -30i8..=0).prop_map(|(p, l)| Edit::SendLevel(p, l)),
-        index().prop_map(Edit::SendPre),
-        index().prop_map(Edit::RemoveSend),
-        (index(), proptest::option::of((index(), any::<bool>()))).prop_map(|(p, s)| Edit::Sidechain(p, s)),
-        (index(), 2u32..=8, proptest::option::of(index())).prop_map(|(p, pair, t)| Edit::DeviceOut(p, pair, t)),
-        Just(Edit::AddPart),
-        index().prop_map(Edit::RemovePart),
-        (index(), index()).prop_map(|(p, to)| Edit::MovePart(p, to)),
-        (-12i8..=6).prop_map(Edit::MasterVolume),
-        Just(Edit::MasterSolo),
-        index().prop_map(Edit::MidiOutput),
-        proptest::option::of((index(), any::<bool>())).prop_map(Edit::AddNest),
+        (index(), -24i8..=6).prop_map(|(p, v)| MixEdit::Volume(p, v)),
+        (index(), 0..PANS.len()).prop_map(|(p, v)| MixEdit::Pan(p, v)),
+        index().prop_map(MixEdit::Mute),
+        index().prop_map(MixEdit::Solo),
+        (index(), proptest::option::of(index())).prop_map(|(p, t)| MixEdit::Output(p, t)),
+        (index(), proptest::option::of(index())).prop_map(|(p, t)| MixEdit::Parent(p, t)),
+        index().prop_map(MixEdit::Group),
+        index().prop_map(MixEdit::Vca),
+        (index(), index()).prop_map(|(p, v)| MixEdit::Member(p, v)),
+        (index(), index(), -30i8..=0, any::<bool>()).prop_map(|(p, t, l, pre)| MixEdit::AddSend(p, t, l, pre)),
+        (index(), -30i8..=0).prop_map(|(p, l)| MixEdit::SendLevel(p, l)),
+        index().prop_map(MixEdit::SendPre),
+        index().prop_map(MixEdit::RemoveSend),
+        (index(), proptest::option::of((index(), any::<bool>()))).prop_map(|(p, s)| MixEdit::Sidechain(p, s)),
+        (index(), 2u32..=8, proptest::option::of(index())).prop_map(|(p, pair, t)| MixEdit::DeviceOut(p, pair, t)),
+        Just(MixEdit::AddPart),
+        index().prop_map(MixEdit::RemovePart),
+        (index(), index()).prop_map(|(p, to)| MixEdit::MovePart(p, to)),
+        (-12i8..=6).prop_map(MixEdit::MasterVolume),
+        Just(MixEdit::MasterSolo),
+        index().prop_map(MixEdit::MidiOutput),
+        proptest::option::of((index(), any::<bool>())).prop_map(MixEdit::AddNest),
     ]
 }
 
@@ -242,25 +243,25 @@ fn sends_at(project: &mut Project, index: &Index, change: impl FnOnce(&mut Vec<S
 
 /// Apply `edit` to `project`, as an edit of the session does: each part
 /// that changes is a new `Arc`, the others are shared.
-fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
+fn apply(project: &mut Project, edit: &MixEdit, next_id: &mut Id) {
     match edit {
-        Edit::Volume(p, v) => at(project, p).into_iter().for_each(|t| t.set_volume(f64::from(*v))),
-        Edit::Pan(p, v) => at(project, p).into_iter().for_each(|t| t.set_pan(PANS[*v])),
-        Edit::Mute(p) => at(project, p).into_iter().for_each(|t| t.set_mute(!t.is_muted())),
-        Edit::Solo(p) => at(project, p).into_iter().for_each(|t| t.set_solo(!t.solo())),
-        Edit::Output(p, to) => {
+        MixEdit::Volume(p, v) => at(project, p).into_iter().for_each(|t| t.set_volume(f64::from(*v))),
+        MixEdit::Pan(p, v) => at(project, p).into_iter().for_each(|t| t.set_pan(PANS[*v])),
+        MixEdit::Mute(p) => at(project, p).into_iter().for_each(|t| t.set_mute(!t.is_muted())),
+        MixEdit::Solo(p) => at(project, p).into_iter().for_each(|t| t.set_solo(!t.solo())),
+        MixEdit::Output(p, to) => {
             let to = to.as_ref().and_then(|i| id_at(project, i));
             if let Some(id) = id_at(project, p).filter(|_| !is_vca(project, p)) {
                 project.set_output(id, to.filter(|to| *to != id && project.check_feed(id, *to).is_ok()));
             }
         }
-        Edit::Parent(p, to) => {
+        MixEdit::Parent(p, to) => {
             let to = to.as_ref().and_then(|i| id_at(project, i));
             at(project, p).into_iter().for_each(|t| t.parent = to.filter(|to| *to != t.id()));
         }
-        Edit::Group(p) => toggle(project, p, Role::Bus),
-        Edit::Vca(p) => toggle(project, p, Role::Vca),
-        Edit::Member(p, v) => {
+        MixEdit::Group(p) => toggle(project, p, Role::Bus),
+        MixEdit::Vca(p) => toggle(project, p, Role::Vca),
+        MixEdit::Member(p, v) => {
             let Some(vca) = id_at(project, v) else { return };
             if let Some(t) = at(project, p)
                 && !t.remove_vca(NodeId::new(vca))
@@ -268,19 +269,19 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
                 let _refused = t.add_vca(NodeId::new(vca));
             }
         }
-        Edit::AddSend(p, to, level, pre) => {
+        MixEdit::AddSend(p, to, level, pre) => {
             let Some(target) = id_at(project, to) else { return };
             if id_at(project, p) == Some(target) || is_vca(project, p) || is_vca(project, to) {
                 return;
             }
             sends_at(project, p, |sends| sends.push(Send { target, level: f64::from(*level), pre: *pre }));
         }
-        Edit::SendLevel(p, level) => sends_at(project, p, |sends| sends.iter_mut().take(1).for_each(|s| s.level = f64::from(*level))),
-        Edit::SendPre(p) => sends_at(project, p, |sends| sends.iter_mut().take(1).for_each(|s| s.pre = !s.pre)),
-        Edit::RemoveSend(p) => sends_at(project, p, |sends| {
+        MixEdit::SendLevel(p, level) => sends_at(project, p, |sends| sends.iter_mut().take(1).for_each(|s| s.level = f64::from(*level))),
+        MixEdit::SendPre(p) => sends_at(project, p, |sends| sends.iter_mut().take(1).for_each(|s| s.pre = !s.pre)),
+        MixEdit::RemoveSend(p) => sends_at(project, p, |sends| {
             sends.pop();
         }),
-        Edit::Sidechain(p, source) => {
+        MixEdit::Sidechain(p, source) => {
             let source = source.as_ref().and_then(|(i, pre)| Some((id_at(project, i)?, *pre)));
             let id = *next_id;
             *next_id += 1;
@@ -290,7 +291,7 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
             device.sidechain = source.map(|(s, _)| s).filter(|s| *s != own);
             device.sidechain_pre = source.is_some_and(|(_, pre)| pre);
         }
-        Edit::DeviceOut(p, pair, to) => {
+        MixEdit::DeviceOut(p, pair, to) => {
             let to = to.as_ref().and_then(|i| id_at(project, i));
             let id = *next_id;
             *next_id += 1;
@@ -302,36 +303,36 @@ fn apply(project: &mut Project, edit: &Edit, next_id: &mut Id) {
                 None => device.outputs.remove(pair),
             };
         }
-        Edit::AddPart => {
+        MixEdit::AddPart => {
             let mut part = Part::new(*next_id);
             *next_id += 1;
             part.name = format!("Part {}", part.id());
             project.parts.push(Arc::new(part));
         }
-        Edit::RemovePart(p) => {
+        MixEdit::RemovePart(p) => {
             if !project.parts.is_empty() {
                 let place = p.index(project.parts.len());
                 let gone = project.parts.remove(place);
                 project.forget_wires_of(gone.id());
             }
         }
-        Edit::MovePart(p, to) => {
+        MixEdit::MovePart(p, to) => {
             if !project.parts.is_empty() {
                 let part = project.parts.remove(p.index(project.parts.len()));
                 let place = to.index(project.parts.len() + 1);
                 project.parts.insert(place, part);
             }
         }
-        Edit::MasterVolume(v) => Arc::make_mut(&mut project.master).set_volume(f64::from(*v)),
-        Edit::MasterSolo => {
+        MixEdit::MasterVolume(v) => Arc::make_mut(&mut project.master).set_volume(f64::from(*v)),
+        MixEdit::MasterSolo => {
             let master = Arc::make_mut(&mut project.master);
             master.set_solo(!master.solo());
         }
-        Edit::MidiOutput(p) => at(project, p).into_iter().for_each(|t| {
+        MixEdit::MidiOutput(p) => at(project, p).into_iter().for_each(|t| {
             let out = MidiOutput { port: "Synth".into(), channel: Some(1), form: Default::default(), members: None };
             t.set_midi_output(t.midi_output().is_none().then_some(out));
         }),
-        Edit::AddNest(placed) => {
+        MixEdit::AddNest(placed) => {
             let nest = *next_id;
             *next_id += 4;
             add_nest(project, nest, "Nest", Vec::new());

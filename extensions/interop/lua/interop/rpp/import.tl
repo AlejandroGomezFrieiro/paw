@@ -73,13 +73,8 @@ local db = interop.db
 
 local exists = api.fs_exists
 
-local function dirname(path: string): string
-  return path:match("^(.*)/[^/]*$") or "."
-end
-
-local function basename(path: string): string
-  return path:match("([^/]+)$") or path
-end
+local dirname = paw.util.dirname
+local basename = paw.util.basename
 
 local clamp = paw.util.clamp
 
