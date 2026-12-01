@@ -52,7 +52,7 @@ The menu also has the entries of extensions (`paw.frontend.menus`), as the menus
 
 ## The terminal and multiplexers
 
-paw asks the terminal to report every press, release and move of the pointer, with or without a button (modes 1000, 1002 and 1003). The reports use the SGR form (1006), which has no limit on columns, and paw restores the terminal when it ends, when it fails, and when it gets `SIGTERM` or `SIGHUP`.
+paw asks the terminal to report every press, release and move of the pointer, with or without a button (modes 1000, 1002 and 1003). The reports use the SGR form (1006), which has no limit on columns, and paw restores the terminal when it ends, when it fails, and when it gets `SIGTERM` or `SIGHUP`. See [The terminal after a crash or a stop](programs.md#the-terminal-after-a-crash-or-a-stop).
 
 - Under tmux, the pointer goes to paw with `set -g mouse on`. Without it, tmux keeps the pointer for the terminal.
 - A different multiplexer sends the pointer to paw when it sends the request of paw to the terminal.

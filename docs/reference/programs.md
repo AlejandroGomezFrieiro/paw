@@ -92,6 +92,25 @@ In an attached terminal, `:detach` leaves and the instance continues to run,
 `:upload <file>` sends a sound file from this computer into the project, and
 `:listen` starts and stops the sound on this computer.
 
+### The terminal after a crash or a stop
+
+paw and `paw attach` put the terminal in raw mode, show the alternate
+screen, hide the cursor, and ask the terminal to report the pointer,
+pasted text and the focus. They give all of it back in each of these cases:
+
+| Case | What paw does |
+| --- | --- |
+| paw ends, or fails with an error | Gives the terminal back, then prints the error. |
+| A bug in paw (a panic), also in `paw attach` | Gives the terminal back, then prints the message of the bug. |
+| `SIGTERM` or `SIGHUP` | Gives the terminal back, then ends. |
+| A crash: `SIGSEGV`, `SIGBUS`, `SIGABRT`, `SIGILL` or `SIGFPE`, for example from a plugin that runs in the process of paw | Gives the terminal back, then ends with the same signal, so that the shell reports the crash. |
+| `SIGTSTP` | Gives the terminal back, then stops. |
+| `SIGCONT`, after `SIGTSTP` or `SIGSTOP` (for example `fg` in the shell) | Takes the terminal again and draws the whole screen. |
+
+`Ctrl-z` is a key of paw (undo), so it does not stop paw. To stop paw
+from another terminal, use `kill -TSTP <pid>`, and continue it with `fg`
+in its shell or with `kill -CONT <pid>`.
+
 ### Options of `paw doctor`
 
 | Option | Effect |

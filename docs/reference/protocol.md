@@ -524,6 +524,11 @@ parameter, the views draw in cells for this terminal.
 `ui.detached` event and continues to run. `:q` stops paw for all
 connections.
 
+The event `test.panic`, with the payload `{"why": "<text>"}`, makes
+`paw attach` stop on a bug with that text as its message. Tests use it to
+check what `paw attach` does with a bug, as they use `paw.api.test_panic`
+for paw.
+
 ## Seats
 
 The project is one. What each person sees and does is their own. A

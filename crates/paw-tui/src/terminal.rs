@@ -6,7 +6,7 @@
 
 use std::io::{BufWriter, Read, Write};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -23,12 +23,14 @@ use paw_core::{Frontend, InputEvent};
 use paw_raster::kitty;
 use paw_raster::probe::{self, Probe};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::termios::{self, OptionalActions, Termios};
-use signal_hook::consts::{SIGHUP, SIGTERM};
 
 use crate::graphics::{self, Graphics};
 use crate::keys;
-use crate::stdio::{self, Screen};
+use crate::stdio::Screen;
+
+mod signals;
+
+use signals::IMAGES;
 
 pub(crate) struct Terminal {
     out: BufWriter<Screen>,
@@ -50,49 +52,13 @@ pub(crate) struct Terminal {
     cells: Vec<u8>,
 }
 
-/// What [`restore`] sends, as plain bytes for a signal handler to write:
-/// the pointer, pasting and focus reported no more (crossterm's
-/// `DisableMouseCapture` turns off 1006, 1015, 1003, 1002 and 1000; and
-/// pixels, 1016), the normal screen back, the cursor shown.
-const RESTORE: &[u8] =
-    b"\x1b[?1004l\x1b[?2004l\x1b[?1016l\x1b[?1006l\x1b[?1015l\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b[?1049l\x1b[?25h";
-
-/// Images were shown: leaving deletes them, or they stay in the pane.
-static IMAGES: AtomicBool = AtomicBool::new(false);
-
-/// The terminal's settings before raw mode, for a signal handler to put back.
-static COOKED: std::sync::OnceLock<Termios> = std::sync::OnceLock::new();
-
-/// Killed (`kill`, a multiplexer closing the pane), the program would leave
-/// the terminal reporting every move of the pointer to the shell. A handler
-/// gives it back, then lets the signal end the program as it would have.
-/// It runs in the signal handler, so it stays async-signal-safe: it writes
-/// only bytes made beforehand and makes plain system calls, with no
-/// allocation and no lock.
-fn on_signal(signal: i32) {
-    if IMAGES.load(Ordering::Relaxed) {
-        stdio::write_from_signal(kitty::DELETE_ALL);
-    }
-    stdio::write_from_signal(RESTORE);
-    if let Some(cooked) = COOKED.get() {
-        let _ = termios::tcsetattr(rustix::stdio::stdin(), OptionalActions::Now, cooked);
-    }
-    let _ = signal_hook::low_level::emulate_default_handler(signal);
-}
-
 impl Terminal {
     /// Take over the terminal and start handing its events to `send`, which
     /// says whether anyone is still listening: the kernel in this program,
-    /// or a connection to one somewhere else. Call [`stdio::capture`]
+    /// or a connection to one somewhere else. Call [`crate::stdio::capture`]
     /// first, so that other output does not cover the frame.
-    pub(crate) fn start(send: impl Fn(InputEvent) -> bool + Send + 'static) -> Result<(Self, u16, u16)> {
-        if let Ok(cooked) = termios::tcgetattr(rustix::stdio::stdin()) {
-            let _ = COOKED.set(cooked);
-        }
-        for signal in [SIGTERM, SIGHUP] {
-            // SAFETY: on_signal is async-signal-safe (see there).
-            let _ = unsafe { signal_hook::low_level::register(signal, move || on_signal(signal)) };
-        }
+    pub(crate) fn start(send: impl Fn(InputEvent) -> bool + Send + Sync + 'static) -> Result<(Self, u16, u16)> {
+        signals::guard();
         terminal::enable_raw_mode()?;
         // Asked before anything else reads what the terminal sends.
         let mut probe = ask();
@@ -113,24 +79,16 @@ impl Terminal {
         // at all, and the vertical zoom has `z+` `z-` `z=` too
         // (runtime/lua/paw/vzoom.tl). A terminal set to send them anyway
         // as CSI u gets `<C-=>`, `<C-->` and `<C-0>`.
-        execute!(
-            Screen,
-            terminal::EnterAlternateScreen,
-            event::EnableMouseCapture,
-            event::EnableBracketedPaste,
-            // Coming back to the terminal is known (mode 1004): changes to
-            // the project's files made meanwhile are acted on then.
-            event::EnableFocusChange,
-            cursor::Hide
-        )?;
-        if probe.pixel_mouse {
-            Screen.write_all(PIXEL_MOUSE)?;
-        }
+        enter(&mut Screen, true, probe.pixel_mouse)?;
+        Screen.flush()?;
         let (width, height) = terminal::size()?;
         let (cw, ch) = probe.cell.unwrap_or((0, 0));
         let cell = Arc::new(AtomicU32::new((cw as u32) << 16 | ch as u32));
         let pixels = probe.pixel_mouse;
         let seen = cell.clone();
+        let send = Arc::new(send);
+        let wake = send.clone();
+        signals::watch_stops(move || terminal::size().is_ok_and(|(width, height)| wake(InputEvent::Resize(width, height))));
         std::thread::spawn(move || {
             let mut keys = keys::Joiner::new(keys::Terminal, keys::ttimeout());
             while let Some(event) = keys.next_event() {
@@ -215,6 +173,27 @@ impl Terminal {
 /// Mode 1016: the pointer reported in pixels, in the form of 1006.
 const PIXEL_MOUSE: &[u8] = b"\x1b[?1016h";
 
+/// Take the terminal: the alternate screen, the pointer reported when
+/// `mouse` (in pixels when `pixel_mouse`), pasting and focus reported, the
+/// cursor hidden.
+fn enter(out: &mut impl Write, mouse: bool, pixel_mouse: bool) -> std::io::Result<()> {
+    queue!(out, terminal::EnterAlternateScreen)?;
+    if mouse {
+        queue!(out, event::EnableMouseCapture)?;
+        if pixel_mouse {
+            out.write_all(PIXEL_MOUSE)?;
+        }
+    }
+    queue!(
+        out,
+        event::EnableBracketedPaste,
+        // Coming back to the terminal is known (mode 1004): changes to
+        // the project's files made meanwhile are acted on then.
+        event::EnableFocusChange,
+        cursor::Hide
+    )
+}
+
 /// The size of a cell in pixels from the terminal's size, when it says.
 fn cell_size() -> Option<(u16, u16)> {
     let size = terminal::window_size().ok()?;
@@ -256,6 +235,7 @@ fn ask() -> Probe {
 
 /// Give the terminal back. Safe to call more than once.
 pub(crate) fn restore() {
+    signals::let_go();
     if IMAGES.swap(false, Ordering::Relaxed) {
         let _ = Screen.write_all(kitty::DELETE_ALL);
         let _ = Screen.write_all(b"\x1b[?1016l");
@@ -286,6 +266,10 @@ impl Drop for Terminal {
 
 impl Frontend for Terminal {
     fn present(&mut self, grid: &Grid, cursor_at: Option<(u16, u16)>) -> Result<()> {
+        if signals::take_resumed() {
+            enter(&mut self.out, self.mouse, self.probe.pixel_mouse)?;
+            self.shown = None;
+        }
         // Where a coloured background would hide a strip under the text,
         // the strip paints it instead.
         let backed = if self.graphics.is_some() && !self.probe.under() { self.backing.backed(grid) } else { None };
