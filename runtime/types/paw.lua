@@ -2268,13 +2268,21 @@ function paw.controls.add(clip, start, kind, number) end
 ---@param row any
 function paw.controls.cells(clip, row) end
 
---- The places of the chosen moves of `clip`, in order.
+--- The places of the chosen moves of `clip`, in order: the members of the
+--- set of the piano roll.
 ---@param clip any
 function paw.controls.chosen(clip) end
 
 --- Choose none of the clip's controller moves.
 ---@param clip any
 function paw.controls.clear(clip) end
+
+--- Give the module the set of the piano roll: `get()` gives it, and
+--- `choose(refs)` makes the moves `refs` (kind `move`) the set, none ending
+--- a set of moves.
+---@param get any
+---@param choose any
+function paw.controls.connect(get, choose) end
 
 --- Change one cell of a row from text written as the list shows it.
 --- Errors say what is wrong.
@@ -2288,6 +2296,11 @@ function paw.controls.edit(clip, row, column, text) end
 ---@param kind any
 ---@param value any
 function paw.controls.fraction(kind, value) end
+
+--- True while the places of the moves of `clip` in a set still name the
+--- moves that were chosen.
+---@param clip any
+function paw.controls.fresh(clip) end
 
 --- True if a move is of the kind of the lane.
 ---@param control any
@@ -2322,9 +2335,11 @@ function paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free, step)
 ---@param step any
 function paw.controls.move(clip, dbeat, dfraction, free, step) end
 
---- Take the chosen moves away. Returns how many went.
+--- Take the chosen moves away, or those at `places`. Returns how many
+--- went.
 ---@param clip any
-function paw.controls.remove(clip) end
+---@param places any
+function paw.controls.remove(clip, places) end
 
 --- Take a row away.
 ---@param clip any
@@ -3199,11 +3214,21 @@ function paw.draw.waveform(peaks, rows, halves) end
 ---@param whole any
 function paw.edit.move_places(notes, moves, whole) end
 
---- True, with a warning, when `value` is a register of pieces: a paste at
---- the cursor does not put pieces yet. `p` in visual mode on as many
---- members puts them.
+--- The beats from the start of the first piece of `value` to the end of
+--- its last piece: the stretch that a paste of the pieces fills.
 ---@param value any
-function paw.edit.refuses_pieces(value) end
+function paw.edit.pieces_span(value) end
+
+--- What a paste says of `n` pieces.
+---@param n any
+function paw.edit.pieces_words(n) end
+
+--- Say what a paste of `total` pieces over `span` beats did: a warning
+--- when only `landed` of them fit.
+---@param landed any
+---@param total any
+---@param span any
+function paw.edit.say_pieces(landed, total, span) end
 
 --- The clips that a note editor edits, the active one first.
 ---@param v any
@@ -5759,6 +5784,18 @@ function paw.keymap.after_next(fn) end
 ---@param view any
 function paw.keymap.all(view) end
 
+--- Type `keys` in normal mode at each member of `sel`, from the last
+--- member to the first, with the cursor on the thing of the member or at
+--- the start of its range. All the runs are a part of the command that
+--- runs now, so one undo step. A run that fails (`run_at_member`) stops
+--- the rest; the members that ran stay changed. The message says what
+--- ran, as `what` (`played @a`), where it stopped, and how many warnings
+--- the other runs gave. Gives true when every run ended.
+---@param sel any
+---@param keys any
+---@param what any
+function paw.keymap.at_members(sel, keys, what) end
+
 --- The place of the automatic mark `name` in the timeline of the window, or nil.
 ---@param name any
 function paw.keymap.auto(name) end
@@ -5902,6 +5939,12 @@ function paw.keymap.jumps(view) end
 ---@param view any
 function paw.keymap.list(mode, view) end
 
+--- The keys of the macro in register `name`, which becomes the register
+--- that `@@` plays: `@` names the last one. Nil, with a warning, when the
+--- register holds no macro.
+---@param name any
+function paw.keymap.macro(name) end
+
 --- Type keys from inside a mapping, as `:normal` does. The keys run as a
 --- part of the current command, not as a separate command.
 ---@param keys any
@@ -5964,7 +6007,15 @@ function paw.keymap.recording() end
 ---@param keys any
 function paw.keymap.repeat_as(keys) end
 
+--- `.` in visual mode: do the last change on each member of the open set.
+--- A change of a set acts on the open set once; a change of keys is typed
+--- at each member (`at_members`).
+---@param n any
+function paw.keymap.repeat_in_set(n) end
+
 --- Do the last change again, with `n` in place of its count if given.
+--- After a change of a set, on the set that the cursor gives
+--- (`set_at_cursor`).
 ---@param n any
 function paw.keymap.repeat_last(n) end
 
@@ -10527,10 +10578,16 @@ function paw.selection.keep_primary() end
 --- view whose sets hold it, `spec.noun` and `spec.plural` its words,
 --- `spec.at()` the thing under the cursor, `spec.regions(refs)` where each
 --- thing is (nil for one that is gone), `spec.name(ref, region)` its name
---- in a message, and `spec.go(ref, region)` puts the cursor on it.
+--- in a message, and `spec.go(ref, region)` puts the cursor on it. The
+--- first kind of a view is its main kind.
 ---@param name any
 ---@param spec any
 function paw.selection.kind(name, spec) end
+
+--- The kinds of the view `view`, in the order they were declared: the
+--- main kind first.
+---@param view any
+function paw.selection.kinds_of(view) end
 
 --- The last selection of `win`, as `'<,'>` and `gv` name it: the open one,
 --- or the one that visual mode closed last there. Nil if there is none.
@@ -10620,6 +10677,13 @@ function paw.selection.saved() end
 ---@param sel any
 ---@param win any
 function paw.selection.set(sel, win) end
+
+--- Make `sel` the last set of the place of `win` (the window with the
+--- keys when nil), for `gv` to open: what a window that shows the set of
+--- an editor's subject without visual mode (the event list) changes.
+---@param sel any
+---@param win any
+function paw.selection.set_last(sel, win) end
 
 --- The shape of the open set of ranges: `v`, `V` or `b`, the shape of the
 --- range that grows, else of the primary member. Nil for a set of objects
