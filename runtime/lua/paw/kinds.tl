@@ -144,10 +144,11 @@ function M.define(family: string, name: string, spec: contracts.Kind): contracts
   if type(spec) ~= "table" then
     error(string.format("paw.kinds.define(%q, %q, spec): the spec is a table", family, name), 2)
   end
-  -- A built-in kind of clip has content of its own, and an extension
-  -- does not replace a built-in kind of another family.
+  -- The core defines each built-in kind of clip once, with its look: its
+  -- content is the kernel's. An extension does not replace a built-in
+  -- kind of any family.
   local by_extension = registry.owner ~= nil and registry.owner() ~= nil
-  if builtin[family][name] and (family == "clip" or by_extension) then
+  if builtin[family][name] and (by_extension or (family == "clip" and fam.get(name) ~= nil)) then
     error(string.format("`%s` is a built-in %s kind: it is not defined again", name, family), 2)
   end
   return fam.define(name, spec)
@@ -248,10 +249,10 @@ for _, entry in ipairs(STREAMS) do
   M.define("stream", entry[1], entry[2])
 end
 
---- The kinds of clip of the core, and the stream that each gives. Their
---- clips have content of their own, so they are not in the registry of
---- `paw.clip_kinds`: the kernel keeps them, and `paw.kinds.list` gives
---- them.
+--- The kinds of clip of the core, and the stream that each gives. The
+--- kernel keeps their content. They are mirrored here, before any view
+--- loads, and the view that draws them defines each with its look
+--- (paw/views/clip_looks.tl).
 local CLIPS: {{string, string, string}} = {
   {"midi", "MIDI clip", "midi"},
   {"audio", "Audio clip", "audio"},
@@ -261,6 +262,16 @@ local CLIPS: {{string, string, string}} = {
 for _, entry in ipairs(CLIPS) do
   builtin.clip[entry[1]] = true
   M.mirror("clip", entry[1], {title = entry[2], gives = entry[3]}, CORE.clip)
+end
+
+--- The title of the built-in kind of clip `name` and the stream that it
+--- gives, or nil for a kind that is not built in.
+function M.core_clip(name: string): string, string
+  for _, entry in ipairs(CLIPS) do
+    if entry[1] == name then
+      return entry[2], entry[3]
+    end
+  end
 end
 
 --- Mark the kind `name` of `family` as the core's, before the core

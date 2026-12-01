@@ -56,6 +56,7 @@ local type MapContext = contracts.KeyContext
 --- `paw.part_kinds` (paw/part_kinds.lua), the piece this module reads.
 local record PartKinds
   of: function(part: integer): string
+  clip_kind: function(part: integer): string
 end
 
 --- `paw.ui.input`'s options, as far as this module gives them.
@@ -86,6 +87,7 @@ end
 local record ClipKinds
   spec: function(name: string): contracts.ClipKind<Field>
   add: function(part: objects.Part, name: string, args: contracts.ClipKindArgs): objects.Clip
+  open: function(clip: integer): boolean
 end
 
 local record Paw is partial.Paw
@@ -617,6 +619,12 @@ local function took(spec: Kind, item: Item)
   step_after(item)
 end
 
+--- What `Enter` after an insert does on a clip of a part's own kind of
+--- clip: the kind's editor, if it has one.
+local function open_own(_: Context, item: Item)
+  paw.clip_kinds.open(item.id)
+end
+
 --- Insert what `key` inserts at the cursor, as many times as the count
 --- typed before it (in insert mode). Says what it made, or why not.
 press = function(key: string)
@@ -631,6 +639,10 @@ press = function(key: string)
     local part = cursor.part_id()
     local kind = part and not songmaster.is(part) and (paw.part_kinds as PartKinds).of(part) or nil
     local spec = for_part(base, kind or "part")
+    local own = kind and (paw.part_kinds as PartKinds).clip_kind(part)
+    if own and spec.kind == "midi" then
+      spec = patched(spec, {kind = own, open = open_own} as Patch)
+    end
     if spec.parts and not songmaster.is(part) and not has(spec.parts, kind or "part") then
       local where = table.concat(spec.parts, " or ")
       return paw.notify(

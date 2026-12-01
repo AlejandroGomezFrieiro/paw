@@ -99,3 +99,43 @@ test("a kind of part is saved with the part, and without its extension the part 
   eq(paw.part_kinds.of(part.id), nil, "a part made ordinary again")
   T.fails(function() paw.part_kinds.add("nothing") end, "no kind of part `nothing`", "an unknown kind")
 end)
+
+test("a kind of part with clip_kind makes clips and lanes of that kind; one with no strip makes a folder", function()
+  fresh()
+  paw.kinds.define("clip", "memo", {
+    serialize = function(d) return d end,
+    deserialize = function(s) return s end,
+    create = function() return { words = "" } end,
+  })
+  paw.kinds.define("part", "memos", { title = "Memo part", clip_kind = "memo" })
+  paw.kinds.define("part", "shelf", { title = "Shelf", strip = false })
+  T.after(function()
+    paw.kinds.remove("part", "shelf")
+    paw.kinds.remove("part", "memos")
+    paw.kinds.remove("clip", "memo")
+  end)
+  T.start()
+  T.keys(":part.add memos<CR>")
+  local part = paw.part(paw.cursor.part_id())
+  eq(paw.part_kinds.of(part.id), "memos", "the part is of the kind")
+  T.keys(":clip.add<CR>")
+  paw.cursor.set_beat(8)
+  T.keys("im<Esc>")
+  local kinds = {}
+  for _, c in ipairs(api.clip_list(part.id)) do
+    kinds[#kinds + 1] = c.kind
+  end
+  eq(table.concat(kinds, " "), "memo memo", "clip.add and m make clips of the part's clip kind")
+  local lanes = {}
+  for _, lane in ipairs(paw.lanes.clip_lanes(part.id)) do
+    lanes[#lanes + 1] = lane.kind
+  end
+  eq(table.concat(lanes, " "), "memo", "its clip lane is of that kind")
+  eq(paw.graph.is_folder(part.id), false, "it keeps its strip")
+  T.keys("u")
+  eq(#api.clip_list(part.id), 1, "one u takes back what insert mode made")
+  T.keys(":part.add shelf<CR>")
+  local shelf = paw.cursor.part_id()
+  eq(paw.graph.is_folder(shelf), true, "a kind with no strip makes a folder")
+  eq(paw.groups.is_folder(shelf), true, "whose parts play where it would play: it does not sum")
+end)

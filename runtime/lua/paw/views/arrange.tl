@@ -874,12 +874,12 @@ local function take_pieces(ax: Axis, width: integer): function(clips: {types.Cli
 end
 
 --- The key a part's row is kept by, or nil when it may not be kept: a
---- row with an audio clip, the cursor's clip, or clips that share a
---- column (the layers are painted after the row is kept, each in its
---- clip's cells).
+--- row with a clip of a kind that does not keep its look (`keep_look`),
+--- the cursor's clip, or clips that share a column (the layers are
+--- painted after the row is kept, each in its clip's cells).
 local function keep_key_of(part: types.Part, buf: Buf, clips: {types.Clip}, spans: {Span}, cursor_clip: integer): string
   for _, clip in ipairs(clips) do
-    if clip.kind ~= "midi" or clip.id == cursor_clip then
+    if not part_draw.keeps_look(clip) or clip.id == cursor_clip then
       return nil
     end
   end
@@ -1487,7 +1487,7 @@ function view:draw_source_row(headers: Buf, timeline: Buf, row: Row, lines: {Gri
       name = clip.name,
       label = clip.name,
       color = colour,
-      midi = clip.kind ~= "audio",
+      midi = not part_draw.waves(clip),
       length = clip.length,
       per = ax.zoom,
       phase = ax:phase_at(s.v),

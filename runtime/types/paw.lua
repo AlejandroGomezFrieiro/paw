@@ -1967,24 +1967,26 @@ function paw.clip_kinds.add(part, name, args, data) end
 function paw.clip_kinds.compile(clip) end
 
 --- The data of a clip of a kind, by its kind's `deserialize`: nil for a
---- MIDI or audio clip, and nil and why when the kind cannot read it.
+--- clip of a built-in kind, and nil and why when the kind cannot read it.
 --- Without its kind, the plain data as it is stored.
 ---@param clip any
 function paw.clip_kinds.data(clip) end
 
 --- A few words on a clip of a kind, for `K`: `Film clip · intro.mp4`, or
---- "film (no extension here defines it)". Nil for a MIDI or audio clip.
+--- "film (no extension here defines it)". Nil for a clip of a built-in kind.
 ---@param clip any
 function paw.clip_kinds.describe(clip) end
 
 --- The names of the defined kinds, in the order they were defined.
 function paw.clip_kinds.list() end
 
---- How a clip of a kind looks in the arrange view, by its kind's `look`:
---- nil without the kind, or when `look` fails (said once per kind).
----@param clip any
+--- How the clip `ctx.clip` looks in the arrange view, by its kind's
+--- `look`: the one path of every kind, built in or not. Nil for a kind
+--- with no `look`. A kind that no extension here defines, and a `look`
+--- that fails (said once for each kind), draw as unknown. The `look` of
+--- an extension runs under the time limit of the kinds.
 ---@param ctx any
-function paw.clip_kinds.look(clip, ctx) end
+function paw.clip_kinds.look(ctx) end
 
 --- Move the clips of the kind `name` (of each kind when nil) whose data is
 --- of an older version to their kind's version, by its `deserialize`, and
@@ -1992,6 +1994,10 @@ function paw.clip_kinds.look(clip, ctx) end
 --- stays as it was, with a message. Gives how many moved.
 ---@param name any
 function paw.clip_kinds.migrate(name) end
+
+--- Open a clip in its kind's `editor`. True when it did.
+---@param clip any
+function paw.clip_kinds.open(clip) end
 
 --- Give a clip of a kind new data: the kind checks it and compiles it
 --- again, and the data, sound, signals and files change together, as one
@@ -2008,7 +2014,8 @@ function paw.clip_kinds.set(clip, data) end
 ---@param by any
 function paw.clip_kinds.slip(clip, by) end
 
---- The kind `name` as defined, or nil. `D` is the record of its data.
+--- The kind `name` as defined, or nil: a kind of an extension, or a
+--- built-in kind with its look. `D` is the record of its data.
 ---@param name any
 function paw.clip_kinds.spec(name) end
 
@@ -6140,6 +6147,11 @@ function paw.kinds.builtin(family, name) end
 ---@param name any
 function paw.kinds.core(family, name) end
 
+--- The title of the built-in kind of clip `name` and the stream that it
+--- gives, or nil for a kind that is not built in.
+---@param name any
+function paw.kinds.core_clip(name) end
+
 --- Define the kind `name` of `family` (`stream`, `clip`, `part`, `meta`,
 --- `modifier` or `template`) with `spec`. `name` is a lowercase word, or words joined by
 --- dots. Defining a kind again replaces it, and an extension's kind goes
@@ -8563,6 +8575,11 @@ function paw.part_kinds.add(name, opts) end
 --- kind made (its devices) stays, for the extension to take away.
 ---@param which any
 function paw.part_kinds.clear(which) end
+
+--- The kind of clip that the generic keys and commands make on a part
+--- of its kind (`clip_kind`), or nil for a part with no such kind.
+---@param which any
+function paw.part_kinds.clip_kind(which) end
 
 --- A few words on a part's kind, for `K` and the part header:
 --- `Vocal part · Kitane`, "vocal (no extension here defines it)", or nil.

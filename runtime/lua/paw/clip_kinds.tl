@@ -1,5 +1,6 @@
--- `paw.clip_kinds`: kinds of clip that extensions define, the `clip`
--- family of `paw.kinds`.
+-- `paw.clip_kinds`: kinds of clip, the `clip` family of `paw.kinds`.
+-- The core defines the built-in kinds (`midi`, `audio`, `nest`,
+-- `curve`) here with their looks only, and extensions define the others.
 --
 -- A clip of a kind (a film, lyrics, light cues) keeps the kind's own data,
 -- and what the kind compiled from it: the sound it plays (MIDI or audio),
@@ -78,9 +79,16 @@ local record M
 end
 M.order = {}
 
+local function builtin(kind: string): boolean
+  return kinds.builtin("clip", kind)
+end
+
 --- Keep `M.order` and the kernel's kinds as the kinds are: a kind that
 --- goes is no longer made, and the kind below it (if any) comes back.
 local function keep_order(name: string, spec: contracts.ClipKind<M.Data>)
+  if builtin(name) then
+    return
+  end
   kinds.mirror(
     "clip", name, spec and {title = spec.title, gives = spec.gives, schema = spec.schema}, M.kinds:owner(name)
   )
@@ -103,10 +111,6 @@ end
 M.kinds = registry.new("clip_kinds", "kinds of clip", {changed = keep_order})
 
 local budget = options.define("clip_kind_limit", 50, {min = 0})
-
-local function builtin(kind: string): boolean
-  return kind == "midi" or kind == "audio"
-end
 
 local function id_of(clip: integer | objects.Clip): integer
   if clip is objects.Clip then
@@ -251,11 +255,20 @@ local function info(c: types.Clip, custom: types.CustomContent): contracts.ClipI
   }
 end
 
+--- Why `paw.clip_kinds` does not make or change a clip of the built-in
+--- kind `kind`.
+local function not_here(kind: string): string
+  return "`" .. kind .. "` is a built-in clip kind: its clips are made and changed by the core, not by paw.clip_kinds"
+end
+
 --- The kind of a clip that the kind can change, with the clip and its
 --- content; or an error that says why not.
 local function changeable(id: integer): contracts.ClipKind<M.Data>, types.Clip, types.CustomContent
   local c = api.clip_get(id)
   local custom = api.clip_custom(id)
+  if builtin(c.kind) then
+    error(not_here(c.kind), 0)
+  end
   local spec = M.kinds:get(c.kind)
   if not spec then
     error("load the extension that defines `" .. c.kind .. "`: no extension here defines it", 0)
@@ -350,11 +363,26 @@ function M.migrate(name?: string): integer
   return total
 end
 
+--- Define the built-in kind `name` with its look: the title and the
+--- stream that it gives are the core's (paw/kinds.tl).
+local function define_builtin(name: string, spec: contracts.ClipKind<M.Data>): contracts.ClipKind<M.Data>
+  local title, gives = kinds.core_clip(name)
+  spec.name = name
+  spec.title = title
+  spec.gives = gives
+  spec.letter = spec.letter or name:sub(1, 1):upper()
+  kinds.put(M.kinds, name, spec)
+  return spec
+end
+
 -- Define a kind of clip (see above), through `paw.kinds.define("clip",
--- name, spec)`. `name` is not a built-in kind (`midi`, `audio`, `nest`,
--- `curve`): what a clip of the kind keeps. Defining a kind again
--- replaces it. Clips of an older version of its data are migrated.
+-- name, spec)`: what a clip of the kind keeps. Defining a kind again
+-- replaces it. Clips of an older version of its data are migrated. The
+-- core defines each built-in kind once, with its look.
 local function define(name: string, spec: contracts.ClipKind<M.Data>): contracts.ClipKind<M.Data>
+  if builtin(name) then
+    return define_builtin(name, spec)
+  end
   local version = spec.version or 1
   if type(spec.serialize) ~= "function" or type(spec.deserialize) ~= "function" then
     error("kind `" .. name .. "`: give serialize and deserialize: the kind says how its data is saved", 3)
@@ -426,12 +454,16 @@ function M.list(): {string}
   return out
 end
 
---- The kind `name` as defined, or nil. `D` is the record of its data.
+--- The kind `name` as defined, or nil: a kind of an extension, or a
+--- built-in kind with its look. `D` is the record of its data.
 function M.spec<D>(name: string): contracts.ClipKind<D>
   return M.kinds:get(name) as contracts.ClipKind<D>
 end
 
 local function need(name: string): contracts.ClipKind<M.Data>
+  if builtin(name) then
+    error(not_here(name), 0)
+  end
   local spec = M.kinds:get(name)
   if spec then
     return spec
@@ -521,7 +553,7 @@ function M.compile(clip: integer | objects.Clip)
 end
 
 --- The data of a clip of a kind, by its kind's `deserialize`: nil for a
---- MIDI or audio clip, and nil and why when the kind cannot read it.
+--- clip of a built-in kind, and nil and why when the kind cannot read it.
 --- Without its kind, the plain data as it is stored.
 function M.data<D>(clip: integer | objects.Clip): D, string
   local id = id_of(clip)
@@ -552,7 +584,7 @@ objects.Clip.data = function<D>(self: objects.Clip): D, string return M.data(sel
 objects.Clip.set_data = function<D>(self: objects.Clip, data: D) M.set(self, data) end
 
 --- A few words on a clip of a kind, for `K`: `Film clip · intro.mp4`, or
---- "film (no extension here defines it)". Nil for a MIDI or audio clip.
+--- "film (no extension here defines it)". Nil for a clip of a built-in kind.
 function M.describe(clip: integer | objects.Clip): string
   local id = id_of(clip)
   local c = api.clip_get(id)
@@ -576,25 +608,51 @@ end
 
 local look_failed: {string: boolean} = {}
 
---- How a clip of a kind looks in the arrange view, by its kind's `look`:
---- nil without the kind, or when `look` fails (said once per kind).
-function M.look(clip: integer | objects.Clip, ctx: contracts.ClipLookContext): contracts.ClipLook
-  local id = id_of(clip)
-  local spec = M.kinds:get(api.clip_get(id).kind)
-  if not spec or not spec.look then
+--- The look of a clip whose kind is not here, or whose `look` failed:
+--- `?` and the kind's name before the clip's label.
+local function unknown(ctx: contracts.ClipLookContext): contracts.ClipLook
+  return {label = "?" .. ctx.clip.kind .. " " .. (ctx.label or ctx.clip.name)}
+end
+
+--- How the clip `ctx.clip` looks in the arrange view, by its kind's
+--- `look`: the one path of every kind, built in or not. Nil for a kind
+--- with no `look`. A kind that no extension here defines, and a `look`
+--- that fails (said once for each kind), draw as unknown. The `look` of
+--- an extension runs under the time limit of the kinds.
+function M.look(ctx: contracts.ClipLookContext): contracts.ClipLook
+  local clip = ctx.clip
+  local spec = M.kinds:get(clip.kind)
+  if not spec then
+    return unknown(ctx)
+  end
+  local look = spec.look
+  if not look then
     return nil
   end
-  local ok, look = guarded(
-    spec, "look", function(): (contracts.ClipLook, string) return spec.look(objects.clip(id), ctx) end
+  if builtin(clip.kind) then
+    return look(objects.clip(clip.id), ctx)
+  end
+  local ok, result = guarded(
+    spec, "look", function(): (contracts.ClipLook, string) return look(objects.clip(clip.id), ctx) end
   )
   if ok then
-    return look
+    return result
   end
   if not look_failed[spec.name] then
     look_failed[spec.name] = true
-    runtime.notify(spec.name .. ": look failed: " .. tostring(look), "warn")
+    runtime.notify(spec.name .. ": look failed: " .. tostring(result), "warn")
   end
-  return nil
+  return unknown(ctx)
+end
+
+--- Open a clip in its kind's `editor`. True when it did.
+function M.open(clip: integer | objects.Clip): boolean
+  local id = id_of(clip)
+  local spec = M.kinds:get(api.clip_get(id).kind)
+  if not (spec and spec.editor) then
+    return false
+  end
+  return spec.editor(objects.clip(id)) == true
 end
 
 -- Edits ---------------------------------------------------------------------------
@@ -610,6 +668,9 @@ end
 --- A clip's kind and data when the kind can read them, else nil (the
 --- edits then only move the offset).
 local function readable(c: types.Clip, custom: types.CustomContent): contracts.ClipKind<M.Data>, M.Data
+  if builtin(c.kind) then
+    return nil
+  end
   local spec = M.kinds:get(c.kind)
   if not spec or newer(spec, custom) then
     return nil

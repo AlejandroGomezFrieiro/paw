@@ -436,14 +436,15 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.clip_kinds.add(part, name, args, data)`: A new clip of the kind `name` on `part`: `data`, or what the kind's `create` makes of `args` (the words, and `name`, `start` and `length` of the clip). Its length is `args.length`, or the length the kind compiled, or a bar of 4 beats. One undo step.
 - `paw.clip_kinds.compile(clip)`: Compile a clip of a kind again from its data (after something that it links to changed). One undo step.
-- `paw.clip_kinds.data(clip)`: The data of a clip of a kind, by its kind's `deserialize`: nil for a MIDI or audio clip, and nil and why when the kind cannot read it. Without its kind, the plain data as it is stored.
-- `paw.clip_kinds.describe(clip)`: A few words on a clip of a kind, for `K`: `Film clip · intro.mp4`, or "film (no extension here defines it)". Nil for a MIDI or audio clip.
+- `paw.clip_kinds.data(clip)`: The data of a clip of a kind, by its kind's `deserialize`: nil for a clip of a built-in kind, and nil and why when the kind cannot read it. Without its kind, the plain data as it is stored.
+- `paw.clip_kinds.describe(clip)`: A few words on a clip of a kind, for `K`: `Film clip · intro.mp4`, or "film (no extension here defines it)". Nil for a clip of a built-in kind.
 - `paw.clip_kinds.list()`: The names of the defined kinds, in the order they were defined.
-- `paw.clip_kinds.look(clip, ctx)`: How a clip of a kind looks in the arrange view, by its kind's `look`: nil without the kind, or when `look` fails (said once per kind).
+- `paw.clip_kinds.look(ctx)`: How the clip `ctx.clip` looks in the arrange view, by its kind's `look`: the one path of every kind, built in or not. Nil for a kind with no `look`. A kind that no extension here defines, and a `look` that fails (said once for each kind), draw as unknown. The `look` of an extension runs under the time limit of the kinds.
 - `paw.clip_kinds.migrate(name)`: Move the clips of the kind `name` (of each kind when nil) whose data is of an older version to their kind's version, by its `deserialize`, and compile them again. Says how many moved; a clip whose migration fails stays as it was, with a message. Gives how many moved.
+- `paw.clip_kinds.open(clip)`: Open a clip in its kind's `editor`. True when it did.
 - `paw.clip_kinds.set(clip, data)`: Give a clip of a kind new data: the kind checks it and compiles it again, and the data, sound, signals and files change together, as one undo step. Refused without the kind, and for a clip that a newer version of the kind made.
 - `paw.clip_kinds.slip(clip, by)`: What a clip of a kind holds when what it plays moves `by` beats later under it: by the kind's `slip` (given the new offset), or the same data with its offset moved.
-- `paw.clip_kinds.spec(name)`: The kind `name` as defined, or nil. `D` is the record of its data.
+- `paw.clip_kinds.spec(name)`: The kind `name` as defined, or nil: a kind of an extension, or a built-in kind with its look. `D` is the record of its data.
 - `paw.clip_kinds.split(clip, at)`: What the two halves of a clip of a kind hold when it is split `at` beats after its start, as `paw.api.clip_set_custom` takes it: by the kind's `split`, or (without it, or without the kind) the same data, with the right half starting where the cut is in it. The caller makes the halves.
 - `paw.clip_kinds.trim(clip, from, to)`: What a clip of a kind holds when it is cut to the beats `from` to `to` after its start: by the kind's `trim`, or the same data with its offset moved to `from`. The caller moves the clip's start and length.
 
@@ -1427,6 +1428,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.kinds.builtin(family, name)`: True when `name` is a kind of `family` that the core defines.
 - `paw.kinds.core(family, name)`: Mark the kind `name` of `family` as the core's, before the core defines it: the kernel then names the core as its owner (`paw.meta`).
+- `paw.kinds.core_clip(name)`: The title of the built-in kind of clip `name` and the stream that it gives, or nil for a kind that is not built in.
 - `paw.kinds.define(family, name, spec)`: Define the kind `name` of `family` (`stream`, `clip`, `part`, `meta`, `modifier` or `template`) with `spec`. `name` is a lowercase word, or words joined by dots. Defining a kind again replaces it, and an extension's kind goes when the extension unloads. Gives the spec as the family completed it.
 - `paw.kinds.family(name, family)`: Give `family` to `paw.kinds`: `define` then reaches it.
 - `paw.kinds.get(family, name)`: The kind `name` of `family` as defined, or nil.
@@ -1980,6 +1982,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.part_kinds.add(name, opts)`: A new part of the kind `name`. `opts.name` is its name (if not given, the title of the kind without "part"), and `opts.index` its place. The other options go to `create`.
 - `paw.part_kinds.clear(which)`: Make a part an ordinary one again, as far as its kind goes: what the kind made (its devices) stays, for the extension to take away.
+- `paw.part_kinds.clip_kind(which)`: The kind of clip that the generic keys and commands make on a part of its kind (`clip_kind`), or nil for a part with no such kind.
 - `paw.part_kinds.describe(which)`: A few words on a part's kind, for `K` and the part header: `Vocal part · Kitane`, "vocal (no extension here defines it)", or nil.
 - `paw.part_kinds.known_words()`: ": there are vocal, drums", for messages.
 - `paw.part_kinds.list()`: The defined kinds, in the order they were defined.

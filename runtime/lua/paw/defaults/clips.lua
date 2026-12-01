@@ -18,9 +18,11 @@ command("clip.add", function(ctx)
   if not length or not (length > 0 and length < math.huge) then
     error("a clip's length is a number of beats above 0, not " .. tostring(ctx.args.length), 0)
   end
-  local clip = part:add_clip({ start = cursor.beat, length = length * (ctx.count or 1), name = ctx.args.name })
-  return clip
-end, { desc = "Add an empty MIDI clip at the cursor" })
+  local opts = { start = cursor.beat, length = length * (ctx.count or 1), name = ctx.args.name }
+  local own = paw.part_kinds.clip_kind(part.id)
+  if own then return paw.clip_kinds.add(part, own, opts) end
+  return part:add_clip(opts)
+end, { desc = "Add an empty clip at the cursor: a MIDI clip, or the clip kind of the part's kind" })
 command("clip.import", function(ctx)
   local part = need_part()
   if not part then return end

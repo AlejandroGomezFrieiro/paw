@@ -207,3 +207,40 @@ test("a custom clip's data is plain data, never binary", function()
   fails(function() set({ big = string.rep("x", 1100000) }) end, "over the limit of 1 MB", "too big")
   eq(api.clip_custom(id).data.json.n, 1, "a refused set changes nothing")
 end)
+
+test("the arrange view draws a built-in clip and a clip of an extension by one path, the look of its kind", function()
+  T.start()
+  paw.kinds.define("clip", "cue", {
+    serialize = function(d) return d end,
+    deserialize = function(s) return s end,
+    create = function() return { words = "go" } end,
+    look = function(clip, ctx)
+      return { label = ctx.label .. " · cue", marks = { { at = 2, text = "*" .. clip:data().words } } }
+    end,
+  })
+  T.after(function() paw.kinds.remove("clip", "cue") end)
+  local part = paw.add_part({ name = "Mix" })
+  part:add_clip({ start = 0, length = 4, name = "riff", notes = { { pitch = 60, start = 0, length = 1 } } })
+  paw.clip_kinds.add(part, "cue", { name = "intro", start = 8, length = 8 })
+  local seen, look = {}, paw.clip_kinds.look
+  paw.clip_kinds.look = function(ctx)
+    seen[#seen + 1] = ctx.clip.kind
+    return look(ctx)
+  end
+  T.after(function() paw.clip_kinds.look = look end)
+  local screen = T.screen()
+  table.sort(seen)
+  eq(table.concat(seen, " "), "cue midi", "each clip asks the look of its kind, through paw.clip_kinds.look")
+  eq(screen:find("intro · cue", 1, true) ~= nil, true, "the label of the kind's look")
+  eq(screen:find("*go", 1, true) ~= nil, true, "and its mark inside the clip")
+  eq(paw.clip_kinds.spec("midi").look ~= nil, true, "the built-in kind has its look in the same registry")
+end)
+
+test("a clip whose kind no extension here defines draws as unknown, with its kind's name", function()
+  T.start()
+  local part = paw.add_part({ name = "Film" })
+  kernel_film()
+  T.after(forget_film)
+  api.clip_add(part.id, { kind = "film", name = "intro", data = { json = {} }, length = 8 })
+  eq(T.screen():find("?film intro", 1, true) ~= nil, true, "`?` and the kind before the clip's name")
+end)
