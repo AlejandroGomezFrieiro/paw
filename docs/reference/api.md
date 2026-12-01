@@ -1439,6 +1439,8 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.lane_arm.records(lane)`: Whether a lane records: an audio lane or a MIDI lane.
 - `paw.lane_arm.set_input(part, id, input)`: Set the input of lane `id` of `part`: channels such as "1/2" or "none" for an audio lane, a port or "all" for a MIDI lane.
 - `paw.lane_arm.solo(part, id)`: Solo lane `id` of `part`: solo the strip that it feeds and mute the other lanes into it, in one undo step. On a soloed lane, the reverse: it unmutes the other lanes, and takes the solo off the part when the part was not soloed before. The message names the lanes that it muted or unmuted.
+- `paw.lane_arm.strip(part, id, change)`: How `M.strip` changes the strip of a lane: give it, take it away, or the other of the two. Give lane `id` of `part` a strip of its own (`"on"`), or play it into the head of the part again (`"off"`), as one undo step. A lane strip plays the clips and the input of its lane, and plays into the head.
+- `paw.lane_arm.strip_of(part, id)`: The node of the strip of lane `id` of `part`, or nil when the lane plays into the head of the part.
 - `paw.lane_arm.unheard(part, lane)`: What a message adds about lane `lane` of `part` when the strip of the part does not play its input: a strip plays one audio lane and one MIDI lane (`part_get(id, "heard")`). An audio lane still records, and a MIDI lane records nothing. Empty when the strip plays the lane.
 
 ## Module paw.lane_derive
@@ -3355,7 +3357,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.part_graph_text(part)`: The part graph of a part as a text of the chain language (version 2): the file of the part, then the wires that leave it and its default output.
 - `paw.api.part_import_folder(folder, index)`: Add the part of a part folder outside the project (a folder with a `part.json`) at `index` (from 1; the end when nil). The project refers to the folder until the part's first edit. Returns its id.
 - `paw.api.part_list(opts)`: --- parts --- The ids of the song's parts, in their order. `{ nest = id }` gives the parts of that subproject instead (without its master), and `{ all = true }` every part: the song's and each subproject's. Views list the parts of their scope with `paw.scope.parts()`.
-- `paw.api.part_meter(id)`
+- `paw.api.part_meter(id)`: The peak level after the fader of a part, or of a lane strip by the id of its node, from 0 to 1, left and right.
 - `paw.api.part_move(id, index)`
 - `paw.api.part_remove(id)`
 - `paw.api.part_set(id, key, value)`: Change a part: a table of the entries to change, as `part_get` gives them (`{ name = "Bass", volume = -6 }`), or one `key` and its value. Only the key form clears an entry (`part_set(id, "output", nil)`). An entry that is as it was is no change.
@@ -3405,7 +3407,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.rack_list()`: The definitions of the linked racks of the project.
 - `paw.api.rack_overrides(owner, split)`: The keys of the values that an instance overrides, as `rack_set` takes them (`"#<id>.gain"`, with the ids of the definition).
 - `paw.api.rack_place(owner, rack, to)`: Put a new instance of a linked rack in a chain, at a place as `chain_move` takes it. Gives the instance's id.
-- `paw.api.rack_redefine(rack, text)`: Make the definition of a linked rack hold the devices of a text of version 1, as a rack template holds them, as one undo step. Each instance follows it and keeps the values that it overrides. A device in the place of a device of the same kind in the rack keeps that device's overrides. A text with an error changes nothing.
+- `paw.api.rack_redefine(rack, text)`: Replace the devices of the definition of a linked rack with the devices of a text of version 1, as a rack template holds them, as one undo step. Each instance follows it and keeps the values that it overrides. A device in the place of a device of the same kind in the rack keeps that device's overrides. A text with an error changes nothing.
 - `paw.api.rack_reset(owner, split)`: Give an instance each value of its definition. Gives how many overrides went.
 - `paw.api.rack_set(rack, key, value)`: Change a value of a definition, by its key (`"#<id>.gain"` for a split, branch or macro, `"#<id>.<param>"` for a parameter of a device, with an id of the definition), in each instance that does not override it.
 - `paw.api.rack_text(rack)`: The definition of a linked rack as a text of the chain language, version 1: its devices as the inserts of a part, with the ids of the definition.
