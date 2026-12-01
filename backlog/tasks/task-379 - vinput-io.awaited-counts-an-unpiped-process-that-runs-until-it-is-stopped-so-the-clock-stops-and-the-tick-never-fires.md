@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-24T16:08:00Z'
-updated_date: '2026-12-01T07:57:00Z'
+updated_date: '2026-12-01T08:24:00Z'
 labels:
   - test
   - agent:worker
@@ -38,4 +38,6 @@ Found by the stepped-plugins builder. The vinput tracker test is in tests/quaran
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: agent spawned.
+
+2026-12-01: reported (until_stopped spawn option; vinput out of quarantine, 5 runs). Sent back: skills not loaded, clippy not run, the test waits on the wall clock through a shell sleep loop.
 <!-- SECTION:NOTES:END -->

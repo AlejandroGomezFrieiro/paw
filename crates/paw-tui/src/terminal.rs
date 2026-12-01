@@ -341,7 +341,8 @@ type Pen = (Color, Color, u8);
 
 /// Write the cells of `grid` that differ from `shown` (all of them without
 /// it): the cursor moved only to a cell that does not follow the last one
-/// written, the style changed by `pen` from the last one. `written` marks
+/// written, and after each cell that is not ASCII, because a terminal can
+/// advance by another width than paw counts, the style changed by `pen` from the last one. `written` marks
 /// each cell written, when it is not empty.
 fn write_cells(out: &mut Vec<u8>, shown: Option<&Grid>, grid: &Grid, written: &mut [bool], pen: impl Fn(&mut Vec<u8>, Option<Pen>, Pen)) {
     // The style and position the terminal is in: not known at first.
@@ -365,10 +366,11 @@ fn write_cells(out: &mut Vec<u8>, shown: Option<&Grid>, grid: &Grid, written: &m
             pen(out, style, now);
             style = Some(now);
         }
+        let shown = grid::visible(cell.ch);
         let mut utf8 = [0; 4];
-        out.extend_from_slice(cell.ch.encode_utf8(&mut utf8).as_bytes());
+        out.extend_from_slice(shown.encode_utf8(&mut utf8).as_bytes());
         let wide = grid.cells.get(index + 1).is_some_and(|next| next.ch == '\0');
-        at = Some((x + if wide { 2 } else { 1 }, y));
+        at = if shown.is_ascii() { Some((x + if wide { 2 } else { 1 }, y)) } else { None };
     }
 }
 

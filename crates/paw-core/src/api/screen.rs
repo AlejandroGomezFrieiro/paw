@@ -12,7 +12,6 @@ use std::sync::Arc;
 use mlua::{Function, Lua, LuaSerdeExt, LuaString, Table, Value as LuaValue};
 use paw_scene::color::Rgba;
 use serde_json::{Value, json};
-use unicode_width::UnicodeWidthStr;
 
 use crate::grid::{self, Caps, Color, Grid, Highlight, Highlights, KeptCells, Rect, Style, StyleId};
 
@@ -516,7 +515,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             Ok(sh.screen.highlights.borrow_mut().id(&name.to_str()?).0)
         }
         // @return integer
-        fn str_width(_, _sh, text => LuaText) { Ok(text.to_str()?.width()) }
+        fn str_width(_, _sh, text => LuaText) { Ok(paw_scene::cells::text_width(text.to_str()?)) }
         // @return {string}
         fn ui_snapshot(lua, sh, (width, height) => (u16, u16)) {
             // Draw the UI off screen at the given size and return it as lines

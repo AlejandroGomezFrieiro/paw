@@ -3,10 +3,10 @@ id: TASK-388
 title: >-
   Terminal: cells that are wide, combining, emoji or control characters keep the
   frame in its columns
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-24T18:01:00Z'
-updated_date: '2026-12-01T07:25:00Z'
+updated_date: '2026-12-01T09:08:00Z'
 labels:
   - agent:worker
 milestone: m-6
@@ -45,4 +45,6 @@ From the TASK-384 audit (2026-11-24). (1) Rename a part to a name with an emoji,
 2026-12-01: worker spawned.
 
 2026-12-01: reported, both ACs met with pty tests; full suite 220. Decided: the marks (Control Pictures, U+2421, U+FFFD) stay. Merge queue.
+
+On main in merge 7ecb10efdb140 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
