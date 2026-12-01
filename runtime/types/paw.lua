@@ -2263,7 +2263,13 @@ function paw.controls.add(clip, start, kind, number) end
 ---@param row any
 function paw.controls.cells(clip, row) end
 
---- The places of the chosen moves of `clip`, in order.
+--- Make the moves `refs` (kind `move`) the set of the roll; none ends a
+--- set of moves.
+---@param _ any
+function paw.controls.choose_set(_) end
+
+--- The places of the chosen moves of `clip`, in order: the members of the
+--- set of the piano roll.
 ---@param clip any
 function paw.controls.chosen(clip) end
 
@@ -2283,6 +2289,11 @@ function paw.controls.edit(clip, row, column, text) end
 ---@param kind any
 ---@param value any
 function paw.controls.fraction(kind, value) end
+
+--- True while the places of the moves of `clip` in a set still name the
+--- moves that were chosen.
+---@param clip any
+function paw.controls.fresh(clip) end
 
 --- True if a move is of the kind of the lane.
 ---@param control any
@@ -2313,9 +2324,11 @@ function paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free) end
 ---@param free any
 function paw.controls.move(clip, dbeat, dfraction, free) end
 
---- Take the chosen moves away. Returns how many went.
+--- Take the chosen moves away, or those at `places`. Returns how many
+--- went.
 ---@param clip any
-function paw.controls.remove(clip) end
+---@param places any
+function paw.controls.remove(clip, places) end
 
 --- Take a row away.
 ---@param clip any
@@ -2347,6 +2360,11 @@ function paw.controls.select(clip, place, mode) end
 ---@param high any
 ---@param mode any
 function paw.controls.select_box(clip, kind, number, beat0, low, beat1, high, mode) end
+
+--- The set of the piano roll, and how to make one: the view of the lane
+--- under the roll (paw/views/pianoroll_strip.tl) gives both, as the
+--- selection is a layer above this module.
+function paw.controls.set_of() end
 
 --- A height in the lane, from 0 to 1, as a move's value.
 ---@param kind any

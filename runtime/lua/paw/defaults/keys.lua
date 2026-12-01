@@ -11,6 +11,9 @@ local selection = paw.selection
 --- on the span of a set of things, with `only` the ids that `only_of` gives
 --- for them, else on each range from the last to the first.
 local function on_set(sel, ctx, only_of, fn)
+  if sel.kind == "move" then
+    return paw.notify("this key acts on notes: on a set of controller moves, x and d take them away", "warn")
+  end
   if sel.family == "objects" then
     ctx.member = sel.members[sel.primary]
     return fn(selection.span(sel), ctx, only_of(sel))
@@ -35,6 +38,7 @@ local function piece_count(sel) return sel.family == "objects" and 1 or #sel.mem
 --- register of pieces, each member's value with its offset from the first
 --- member. Gives the value. `yank` as for `paw.keymap.setreg`.
 local function to_register(sel, ctx, only_of, take, yank)
+  if sel.kind == "move" then return on_set(sel, ctx, only_of, take) end
   if piece_count(sel) == 1 then
     local value
     on_set(sel, ctx, only_of, function(region, c, only) value = take(region, c, only) end)
@@ -648,6 +652,7 @@ keymap.operator("y", function(sel, ctx)
     function(region, _, only) return edit.arrange.yank(region, only) end,
     true
   )
+  if not value then return end
   if value.kind == "pieces" then
     paw.notify("yanked " .. selection.count_words(sel))
   elseif value.kind == "parts" then
@@ -1167,9 +1172,23 @@ end
 --- An operator of the piano roll that fills the register once for the
 --- whole selection: `take(clip, region, ctx, only)` gives the value of a
 --- member.
+--- Take away the controller moves of the set `sel`, and say how many.
+local function remove_moves(sel)
+  local places = {}
+  for _, m in ipairs(sel.members) do
+    places[m.ref.owner] = places[m.ref.owner] or {}
+    table.insert(places[m.ref.owner], m.ref.id)
+  end
+  local gone = 0
+  for clip, list in pairs(places) do
+    if paw.controls.fresh(clip) then gone = gone + paw.controls.remove(clip, list) end
+  end
+  paw.notify(gone == 1 and "1 move taken away" or gone .. " moves taken away")
+end
 local function pop_register(lhs, take, desc, mode)
   local function operator(sel, ctx)
     if not roll:clip() then return end
+    if sel.kind == "move" and (lhs == "d" or lhs == "x") then return remove_moves(sel) end
     return to_register(sel, ctx, selection.notes, function(region, c, only) return take(editing(), region, c, only) end)
   end
   if mode then return map(lhs, nil, { view = "pianoroll", mode = mode, desc = desc, operator = operator }) end
@@ -1185,6 +1204,7 @@ keymap.operator("y", function(sel, ctx)
     function(region, _, only) return edit.roll.yank(editing(), region, only) end,
     true
   )
+  if not value then return end
   if value.kind == "pieces" then return paw.notify("yanked " .. selection.count_words(sel)) end
   paw.notify(#value.notes == 1 and "yanked 1 note" or "yanked " .. #value.notes .. " notes")
 end, { view = "pianoroll", desc = "Yank" })

@@ -205,11 +205,22 @@ end
 --- In visual mode in the roll, the notes chosen in the clip, or nil.
 local function chosen_notes(clip: objects.Clip): {types.Note}
   local set = paw.ui.focused == "pianoroll" and selections.get()
-  local region = selections.span(set)
-  if not (region and region.view == "pianoroll") then
+  if not (set and set.view == "pianoroll") or set.kind == "move" then
     return nil
   end
-  return (paw.edit.roll.notes(clip, region, selections.notes(set)))
+  if set.family == "objects" then
+    return (paw.edit.roll.notes(clip, selections.span(set), selections.notes(set)))
+  end
+  local out: {types.Note} = {}
+  selections.each(
+    set,
+    function(region: contracts.Region)
+      for _, note in ipairs((paw.edit.roll.notes(clip, region))) do
+        out[#out + 1] = note
+      end
+    end
+  )
+  return out
 end
 
 --- The lanes under the notes, drawn by the lane host (`paw.editor.lanes`),

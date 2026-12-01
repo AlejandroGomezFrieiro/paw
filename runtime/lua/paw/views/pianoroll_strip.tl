@@ -579,4 +579,63 @@ function M.press(self: PianoRoll, e: MouseEvent, clip: objects.Clip, placed: lan
   return true
 end
 
+paw.controls.set_of = function(): contracts.Selection return paw.selection.get() end
+paw.controls.choose_set = function(refs: {contracts.ObjectRef})
+  local sel = paw.selection.get()
+  if #refs > 0 then
+    if paw.ui.focused ~= "pianoroll" then
+      paw.ui.focus("pianoroll")
+    end
+    if paw.keymap.mode ~= "x" then
+      paw.keymap.set_mode("x")
+    end
+    paw.selection.set(paw.selection.objects("move", refs))
+  elseif sel and sel.kind == "move" and paw.keymap.mode == "x" then
+    paw.keymap.set_mode("n")
+  end
+end
+
+--- A controller move of the lane under the roll in a set: its place in
+--- the clip's list of moves, while the clip's moves are what the edits of
+--- `paw.controls` left.
+paw.selection.kind(
+  "move",
+  {
+    view = "pianoroll",
+    noun = "move",
+    plural = "moves",
+    at = function(): contracts.ObjectRef return nil end,
+    regions = function(refs: {contracts.ObjectRef}): {contracts.Region}
+      local out: {contracts.Region} = {}
+      local lists: {integer: {types.Control}} = {}
+      for i, ref in ipairs(refs) do
+        if paw.controls.fresh(ref.owner) then
+          lists[ref.owner] = lists[ref.owner] or paw.clip(ref.owner):controls()
+          local control = lists[ref.owner][ref.id]
+          if control then
+            out[i] = {
+              view = "pianoroll",
+              kind = "block",
+              r0 = -1,
+              r1 = -1,
+              c0 = control.start,
+              c1 = control.start,
+              made = "object",
+            }
+          end
+        end
+      end
+      return out
+    end,
+    name = function(_: contracts.ObjectRef, region?: contracts.Region): string
+      return "the move at " .. paw.time.format(region and region.c0 or 0)
+    end,
+    go = function(_: contracts.ObjectRef, region?: contracts.Region)
+      if region then
+        view:set(nil, region.c0)
+      end
+    end,
+  }
+)
+
 return M

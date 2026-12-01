@@ -57,6 +57,11 @@ local function paint(ctx: Context): string
   local tallest: {integer: Tallest} = {}
   local front_x: integer
   local under: types.Note
+  local members: {integer: boolean} = {}
+  for _, note in ipairs(ctx.chosen or {}) do
+    members[note.id] = true
+  end
+  local front: {integer: number} = {}
   for i, portion in ipairs(ctx.portions) do
     local fg = i == 1 and ctx.hue.fg or draw.part_hue(api.part_get(portion.part)).fg
     local all, places = portion.clip:notes({from = ctx.from - portion.offset, to = ctx.to - portion.offset})
@@ -67,6 +72,9 @@ local function paint(ctx: Context): string
         if not tallest[x] or tallest[x].level < level then
           tallest[x] = {level = level, style = fg}
         end
+        if i == 1 and members[note.id] then
+          front[x] = math.max(front[x] or 0, level)
+        end
         if ctx.under_portion and ctx.under_portion.id == portion.id and places[k] == ctx.under_place then
           front_x, under = x, note
         end
@@ -75,6 +83,9 @@ local function paint(ctx: Context): string
   end
   for x, t in pairs(tallest) do
     M.bar(ctx.buf, x, rows, t.level, t.style)
+  end
+  for x, level in pairs(front) do
+    M.bar(ctx.buf, x, rows, level, "Visual")
   end
   if under then
     M.bar(ctx.buf, front_x, rows, under.velocity / 127 * rows * 8, "Bright")

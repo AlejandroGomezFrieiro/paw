@@ -547,18 +547,21 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 
 - `paw.controls.add(clip, start, kind, number)`: Add a move at `start` beats into the clip: of `kind` ("cc" with `number`, "bend", "pressure", "program"), at rest or 0. Returns it.
 - `paw.controls.cells(clip, row)`: The text of each column of a row, by the names in `M.columns`.
-- `paw.controls.chosen(clip)`: The places of the chosen moves of `clip`, in order.
+- `paw.controls.choose_set(_)`: Make the moves `refs` (kind `move`) the set of the roll; none ends a set of moves.
+- `paw.controls.chosen(clip)`: The places of the chosen moves of `clip`, in order: the members of the set of the piano roll.
 - `paw.controls.clear(clip)`: Choose none of the clip's controller moves.
 - `paw.controls.edit(clip, row, column, text)`: Change one cell of a row from text written as the list shows it. Errors say what is wrong.
 - `paw.controls.fraction(kind, value)`: A move's value as a height in the lane, and a height as a value.
+- `paw.controls.fresh(clip)`: True while the places of the moves of `clip` in a set still name the moves that were chosen.
 - `paw.controls.is(control, kind, number)`: True if a move is of the kind of the lane.
 - `paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free)`: Draw a straight line of moves of the kind of the lane, from `beat0` at height `f0` to `beat1` at `f1`. It replaces the moves of that kind between them, with one move on each step of the grid (each 32nd of a beat when `free`), with the two ends. The new moves are then selected.
 - `paw.controls.move(clip, dbeat, dfraction, free)`: Move the selected moves `dbeat` later and `dfraction` of the height of the lane up. The first move goes onto the grid unless `free`. The other moves keep their distance from it. No move leaves the clip or the lane.
-- `paw.controls.remove(clip)`: Take the chosen moves away. Returns how many went.
+- `paw.controls.remove(clip, places)`: Take the chosen moves away, or those at `places`. Returns how many went.
 - `paw.controls.remove_row(clip, row)`: Take a row away.
 - `paw.controls.rows(clip)`: Every note and move of a clip, in time order, as rows of the list: a note `{ kind = "note", place, start, note }`, a move `{ kind = "control", place, start, control }`. Notes come before moves at the same time. Notes and moves hidden by a trim of the clip's edges are left out.
 - `paw.controls.select(clip, place, mode)`: Choose one move by its place: `mode` "only", "add" or "toggle".
 - `paw.controls.select_box(clip, kind, number, beat0, low, beat1, high, mode)`: Choose the moves of the lane's kind that a box touches: from `beat0` to `beat1` and from height `low` to `high`, in any order. `mode` as for `select`. Returns how many are chosen.
+- `paw.controls.set_of()`: The set of the piano roll, and how to make one: the view of the lane under the roll (paw/views/pianoroll_strip.tl) gives both, as the selection is a layer above this module.
 - `paw.controls.value(kind, fraction)`: A height in the lane, from 0 to 1, as a move's value.
 
 ## Module paw.cursor
