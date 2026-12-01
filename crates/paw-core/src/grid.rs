@@ -201,6 +201,13 @@ impl Spare {
             }
         }
     }
+
+    /// Free what the next frame of `parts` live parts cannot take: two
+    /// buffers of cells and one of cells drawn over for each part.
+    fn trim(&mut self, parts: usize) {
+        self.cells.truncate(2 * parts);
+        self.over.truncate(parts);
+    }
 }
 
 impl Clone for Spare {
@@ -410,6 +417,7 @@ impl Grid {
             self.live_changed = true;
         }
         self.spare.give(&mut self.live_before);
+        self.spare.trim(self.live.len());
     }
 
     /// Take the live parts off the frame, the last drawn first, to draw
