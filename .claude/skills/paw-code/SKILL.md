@@ -184,8 +184,9 @@ These are lenses for a review, not numbers to report.
 Each check runs in one tier. A tier runs its own checks and the checks
 of the tiers above it in this list. Run the commands in the dev shell.
 
-Each cargo command waits in the machine's queue (`tools/bin/cargo`), so
-each agent can build and test its own worktree. Use `cargo check` and
+The dev shell's cargo is `tools/bin/cargo`. When `heavy` is on `PATH`,
+each cargo command waits in the machine's queue, so that many agents can
+build and test their own worktrees together. Use `cargo check` and
 `cargo clippy` for most checks of Rust: they do not link. The suite
 builds the dev paw of the worktree only when its Rust differs from the
 main checkout. Do not make a release build: CI makes it.

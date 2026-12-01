@@ -9,8 +9,7 @@ paw code has no comments except doc comments. After each edit and write,
 `tools/comment-hook.py` runs the ast-grep rules of
 `tools/ast-grep/comments` on the lines that the edit added. The rules
 cover Rust, Teal, Lua, Nix, shell, Python and TypeScript. The hook
-reports each comment as `L<n>: <comment>`. Claude Code runs it from `.claude/settings.json`,
-and pi from `.pi/extensions/paw.ts`.
+reports each comment as `L<n>: <comment>`. Claude Code runs it from `.claude/settings.json`.
 
 ## What stays
 

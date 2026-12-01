@@ -379,7 +379,7 @@ skill `paw-code`, part 7, gives the tier of each command.
 
 ```sh
 tests/tools/suite.sh only "<words>" "<more>"           # the tests that hold any of the words
-tests/tools/suite.sh                                   # all tests, 4 parts at a time (the orchestrator, before a push)
+tests/tools/suite.sh                                   # all tests, 4 parts at a time (before a push)
 tests/tools/suite.sh -j 1                              # the same, 1 part at a time (1 to 4); only and repeat use 1 if no -j
 tests/tools/suite.sh repeat 20 only "<words>"          # find a flaky test
 tests/tools/suite.sh --shuffle 7                       # the order of the seed 7

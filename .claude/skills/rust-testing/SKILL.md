@@ -459,8 +459,8 @@ a run out of memory is a failure:
 
 ## 15. Commands
 
-Run them in the dev shell. Cargo waits in the machine's queue, so give
-each command a long time limit. The skill `paw-code`, part 7, gives the
+Run them in the dev shell. When the machine's queue is on, cargo can
+wait in it, so give each command a long time limit. The skill `paw-code`, part 7, gives the
 tier of each command.
 
 ```sh
