@@ -102,7 +102,7 @@ paw_ready() {
     fi
     export PAW_RUNTIME=$runtime
   fi
-  api_products "$want"
+  api_products "$want" || return 1
 }
 
 # BIN is the folder of a paw built from the Rust sources whose hash is $1:
@@ -122,16 +122,20 @@ paw_found() {
 
 # The files of tools/apidoc.lua that no build reads and git does not keep:
 # docs/reference/api.md and runtime/meta/paw.lua. paw makes them again when
-# the stamp of the sources ($1, tools/stamp.sh) changes.
+# the stamp of the sources ($1, tools/stamp.sh) changes. The old files go
+# first, so that a failure leaves no stale file for a test to read.
 api_products() {
   stamp=$ROOT/target/apidoc.stamp
   if [ "$(cat "$stamp" 2> /dev/null)" = "$1" ] && [ -f "$ROOT/docs/reference/api.md" ] && [ -f "$ROOT/runtime/meta/paw.lua" ]; then
     return 0
   fi
   echo "env.sh: making the API reference and the LuaLS types (tools/apidoc.lua products)" >&2
-  if (cd "$ROOT" && "$BIN/paw" --clean --no-plugins -l tools/apidoc.lua products > /dev/null); then
-    mkdir -p "$ROOT/target" && echo "$1" > "$stamp"
-  else
-    echo "env.sh: tools/apidoc.lua products failed: tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua products" >&2
+  rm -f "$stamp" "$ROOT/docs/reference/api.md" "$ROOT/runtime/meta/paw.lua"
+  mkdir -p "$ROOT/target"
+  if ! (cd "$ROOT" && "$BIN/paw" --clean --no-plugins -l tools/apidoc.lua products > "$ROOT/target/apidoc.out" 2>&1); then
+    cat "$ROOT/target/apidoc.out" >&2
+    echo "env.sh: tools/apidoc.lua products failed" >&2
+    return 1
   fi
+  echo "$1" > "$stamp"
 }
