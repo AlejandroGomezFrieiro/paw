@@ -412,7 +412,7 @@ impl Helper {
                 // A request this helper does not know, or one too short to
                 // say what it asks, is passed over.
                 let Some(request) = frame.split_first().and_then(|(&op, payload)| {
-                    Request::decode(Op::try_from(op).ok()?, payload)
+                    Request::decode(Op::from_repr(op)?, payload)
                 }) else {
                     continue;
                 };

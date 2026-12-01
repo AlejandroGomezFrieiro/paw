@@ -11,8 +11,6 @@
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
-use std::fmt;
-use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -37,7 +35,11 @@ use page as cpal;
 /// A sound system to play through, by the word scripts and the command
 /// line use for it: `auto`, `null`, `step`, `test`, or a host such as
 /// `pipewire`.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+///
+/// Any word other than `auto`, `null`, `step` and `test` names a host, as
+/// it is written: whether there is such a host is known only when it opens.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, strum::AsRefStr, strum::Display, strum::EnumString)]
+#[strum(serialize_all = "lowercase")]
 pub enum BackendChoice {
     /// The first host that works, else the null backend.
     #[default]
@@ -53,6 +55,7 @@ pub enum BackendChoice {
     /// The null backend with the [`test_device`] to play to.
     Test,
     /// A cpal host by its name, such as `pipewire`, `alsa` or `jack`.
+    #[strum(default, transparent)]
     Host(String),
 }
 
@@ -65,42 +68,7 @@ impl BackendChoice {
 
     /// The word for it.
     pub fn as_str(&self) -> &str {
-        match self {
-            Self::Auto => "auto",
-            Self::Null => "null",
-            Self::Step => "step",
-            Self::Test => "test",
-            Self::Host(name) => name,
-        }
-    }
-}
-
-impl From<&str> for BackendChoice {
-    /// Any word other than `auto`, `null`, `step` and `test` names a host,
-    /// as it is written: whether there is such a host is known only when it
-    /// opens.
-    fn from(word: &str) -> Self {
-        match word {
-            "auto" => Self::Auto,
-            "null" => Self::Null,
-            "step" => Self::Step,
-            "test" => Self::Test,
-            host => Self::Host(host.to_string()),
-        }
-    }
-}
-
-impl FromStr for BackendChoice {
-    type Err = std::convert::Infallible;
-
-    fn from_str(word: &str) -> std::result::Result<Self, Self::Err> {
-        Ok(Self::from(word))
-    }
-}
-
-impl fmt::Display for BackendChoice {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
+        self.as_ref()
     }
 }
 

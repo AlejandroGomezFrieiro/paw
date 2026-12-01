@@ -113,6 +113,9 @@ smallvec = "1"
 # Sets of flags as types (faults, sandbox states). Already in Cargo.lock
 # through other crates.
 bitflags = "2"
+# Names, parsers and lists of the variants of an enum, derived: one list
+# of the kinds in the enum, not a second list in a match.
+strum = { version = "0.28.0", features = ["derive"] }
 serde = { version = "1", features = ["derive", "rc"] }
 # Exact round trips of every f64 through a saved project.
 serde_json = { version = "1", features = ["float_roundtrip"] }

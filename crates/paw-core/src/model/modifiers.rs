@@ -177,7 +177,7 @@ static STAMPS: AtomicU64 = AtomicU64::new(1);
 #[must_use]
 pub fn builtin_kinds() -> ModKinds {
     let mut kinds = ModKinds::default();
-    for builtin in BuiltinKind::ALL {
+    for &builtin in <BuiltinKind as strum::VariantArray>::VARIANTS {
         kinds.put(builtin.kind(), ModImpl::Builtin(builtin), PAW);
     }
     kinds

@@ -312,6 +312,20 @@ fn arpeggiate_breaks_each_chord_and_leaves_a_lone_note() {
 }
 
 #[test]
+fn the_built_in_kinds_and_the_arpeggio_modes_keep_the_names_that_projects_save() {
+    let kinds: Vec<String> = builtin_kinds().iter().map(|(kind, _)| kind.to_string()).collect();
+    assert_eq!(
+        kinds,
+        ["arpeggiate", "chance", "delay", "humanize", "length", "quantize", "range", "transpose", "velocity"]
+    );
+    let entry = |mode: &str| Builtin::read(BuiltinKind::Arpeggiate, &json!({ "mode": mode })).unwrap().long();
+    assert_eq!(
+        ["up", "down", "updown", "played"].map(entry),
+        ["up", "down", "updown", "played"].map(|mode| format!("arpeggiate {mode} 1/16 gate 100%"))
+    );
+}
+
+#[test]
 fn a_kind_over_columns_names_the_note_that_each_note_comes_from() {
     let notes = [long(67, 0.0, 1.0), long(60, 0.0, 1.0)];
     let columns = Columns::of(notes.iter());

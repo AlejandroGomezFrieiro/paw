@@ -24,7 +24,7 @@ use super::factory::*;
 
 /// What a request asks for: its first byte on the wire.
 #[repr(u8)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::FromRepr)]
 pub(super) enum Op {
     SetValue = 1,
     SaveState = 2,
@@ -35,25 +35,6 @@ pub(super) enum Op {
     Call = 7,
     Quit = 8,
     Values = 9,
-}
-
-impl TryFrom<u8> for Op {
-    type Error = u8;
-
-    fn try_from(byte: u8) -> Result<Self, u8> {
-        Ok(match byte {
-            1 => Self::SetValue,
-            2 => Self::SaveState,
-            3 => Self::LoadState,
-            4 => Self::OpenEditor,
-            5 => Self::CloseEditor,
-            6 => Self::SetOffline,
-            7 => Self::Call,
-            8 => Self::Quit,
-            9 => Self::Values,
-            other => return Err(other),
-        })
-    }
 }
 
 /// A request from the DAW to its helper, and what the helper answers.
@@ -417,9 +398,10 @@ mod tests {
         for (request, today) in cases {
             let frame = request.frame();
             assert_eq!(hex::encode(&frame), today, "{request:?}");
-            let op = Op::try_from(frame[4]).unwrap();
+            let op = Op::from_repr(frame[4]).unwrap();
             assert_eq!(Request::decode(op, &frame[5..]), Some(request));
         }
+        assert_eq!((Op::from_repr(0), Op::from_repr(10)), (None, None), "a byte that is no op");
         assert_eq!(answered(Ok(b"yes")), "0400000000796573");
         assert_eq!(answered(Err("no")), "03000000016e6f");
     }

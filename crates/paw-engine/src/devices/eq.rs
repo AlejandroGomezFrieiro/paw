@@ -25,43 +25,41 @@ const OUTPUT: usize = BANDS * PER_BAND;
 /// Samples between filter updates while a setting glides.
 const UPDATE: u32 = 16;
 
-pub const TYPES: &[&str] = &[
-    "Low cut 12",
-    "Low cut 24",
-    "Low shelf",
-    "Bell",
-    "High shelf",
-    "High cut 12",
-    "High cut 24",
-    "Notch",
-    "Band pass",
-];
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Kind {
+/// The type of a band, by the label of its choice in the parameter
+/// `b<n>_type`. The order is the order of the choices.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, strum::VariantArray, strum::VariantNames)]
+pub enum BandType {
+    #[strum(serialize = "Low cut 12")]
     LowCut12,
+    #[strum(serialize = "Low cut 24")]
     LowCut24,
+    #[strum(serialize = "Low shelf")]
     LowShelf,
     Bell,
+    #[strum(serialize = "High shelf")]
     HighShelf,
+    #[strum(serialize = "High cut 12")]
     HighCut12,
+    #[strum(serialize = "High cut 24")]
     HighCut24,
     Notch,
+    #[strum(serialize = "Band pass")]
     BandPass,
 }
 
-impl Kind {
+impl BandType {
+    /// The labels of the types, in the order of the choices.
+    const LABELS: &[&str] = <Self as strum::VariantNames>::VARIANTS;
+
+    /// The type of the choice nearest `v`.
     pub fn from_value(v: f32) -> Self {
-        use Kind::*;
-        let all = [
-            LowCut12, LowCut24, LowShelf, Bell, HighShelf, HighCut12, HighCut24, Notch, BandPass,
-        ];
+        let all = <Self as strum::VariantArray>::VARIANTS;
         all[(v.round().max(0.0) as usize).min(all.len() - 1)]
     }
 
     /// Whether the band uses its gain (and is a no-op at 0 dB).
     fn has_gain(self) -> bool {
-        matches!(self, Kind::LowShelf | Kind::Bell | Kind::HighShelf)
+        matches!(self, BandType::LowShelf | BandType::Bell | BandType::HighShelf)
     }
 
     /// The filters in series that make this band: up to two.
@@ -71,35 +69,35 @@ impl Kind {
         let scale = q / std::f32::consts::FRAC_1_SQRT_2;
         let one = |shape, q| Some(SvfCoefs::new(shape, freq, q, gain, sr));
         match self {
-            Kind::LowCut12 => [one(Shape::High, q), None],
-            Kind::LowCut24 => [
+            BandType::LowCut12 => [one(Shape::High, q), None],
+            BandType::LowCut24 => [
                 one(Shape::High, 0.5412 * scale),
                 one(Shape::High, 1.3066 * scale),
             ],
-            Kind::HighCut12 => [one(Shape::Low, q), None],
-            Kind::HighCut24 => [
+            BandType::HighCut12 => [one(Shape::Low, q), None],
+            BandType::HighCut24 => [
                 one(Shape::Low, 0.5412 * scale),
                 one(Shape::Low, 1.3066 * scale),
             ],
-            Kind::LowShelf => [one(Shape::LowShelf, q), None],
-            Kind::HighShelf => [one(Shape::HighShelf, q), None],
-            Kind::Bell => [one(Shape::Bell, q), None],
-            Kind::Notch => [one(Shape::Notch, q), None],
-            Kind::BandPass => [one(Shape::Band, q), None],
+            BandType::LowShelf => [one(Shape::LowShelf, q), None],
+            BandType::HighShelf => [one(Shape::HighShelf, q), None],
+            BandType::Bell => [one(Shape::Bell, q), None],
+            BandType::Notch => [one(Shape::Notch, q), None],
+            BandType::BandPass => [one(Shape::Band, q), None],
         }
     }
 }
 
 /// Where each band starts: off at the ends, flat in between.
-const DEFAULTS: [(bool, Kind, f32, f32); BANDS] = [
-    (false, Kind::LowCut24, 80.0, 0.71),
-    (true, Kind::LowShelf, 120.0, 0.71),
-    (true, Kind::Bell, 300.0, 1.0),
-    (true, Kind::Bell, 800.0, 1.0),
-    (true, Kind::Bell, 2500.0, 1.0),
-    (true, Kind::Bell, 6000.0, 1.0),
-    (true, Kind::HighShelf, 10000.0, 0.71),
-    (false, Kind::HighCut12, 18000.0, 0.71),
+const DEFAULTS: [(bool, BandType, f32, f32); BANDS] = [
+    (false, BandType::LowCut24, 80.0, 0.71),
+    (true, BandType::LowShelf, 120.0, 0.71),
+    (true, BandType::Bell, 300.0, 1.0),
+    (true, BandType::Bell, 800.0, 1.0),
+    (true, BandType::Bell, 2500.0, 1.0),
+    (true, BandType::Bell, 6000.0, 1.0),
+    (true, BandType::HighShelf, 10000.0, 0.71),
+    (false, BandType::HighCut12, 18000.0, 0.71),
 ];
 
 pub fn params() -> Vec<ParamInfo> {
@@ -111,7 +109,7 @@ pub fn params() -> Vec<ParamInfo> {
                 .name(&format!("{b} On")),
         );
         out.push(
-            ParamInfo::choice(&format!("b{b}_type"), TYPES, kind as usize)
+            ParamInfo::choice(&format!("b{b}_type"), BandType::LABELS, kind as usize)
                 .name(&format!("{b} Type")),
         );
         out.push(
@@ -153,9 +151,9 @@ pub fn make(sr: f32) -> Pair {
 #[derive(Clone, Copy)]
 struct Band {
     on: bool,
-    kind: Kind,
+    kind: BandType,
     /// The kind to change to once faded out.
-    next: Kind,
+    next: BandType,
     /// log2 of the frequency, dB, log2 of Q: what glides.
     freq: Smooth,
     gain: Smooth,
@@ -359,7 +357,7 @@ impl Device for Eq {
         };
         match index % PER_BAND {
             0 => b.on = value >= 0.5,
-            1 => b.next = Kind::from_value(value),
+            1 => b.next = BandType::from_value(value),
             2 => b.freq.target = value.clamp(10.0, 24000.0).log2(),
             3 => b.gain.target = value.clamp(-30.0, 30.0),
             _ => b.q.target = value.clamp(0.025, 40.0).log2(),
@@ -388,7 +386,7 @@ pub fn response_db(values: &[f32], freq: f64, sr: f32) -> f64 {
         if v[0] < 0.5 {
             continue;
         }
-        let kind = Kind::from_value(v[1]);
+        let kind = BandType::from_value(v[1]);
         for c in kind.stages(v[2], v[4], v[3], sr).iter().flatten() {
             power *= c.power(freq, sr as f64);
         }
@@ -426,6 +424,28 @@ mod tests {
     use super::*;
     use crate::devices::testkit::*;
 
+    #[test]
+    fn the_band_types_keep_their_labels_in_the_order_of_their_values() {
+        assert_eq!(
+            BandType::LABELS,
+            [
+                "Low cut 12",
+                "Low cut 24",
+                "Low shelf",
+                "Bell",
+                "High shelf",
+                "High cut 12",
+                "High cut 24",
+                "Notch",
+                "Band pass",
+            ]
+        );
+        assert_eq!(
+            [-1.0, 1.4, 8.0, 99.0].map(BandType::from_value),
+            [BandType::LowCut12, BandType::LowCut24, BandType::BandPass, BandType::BandPass]
+        );
+    }
+
     /// The response measured with a sine, in dB.
     fn measure(fx: &mut Fx, freq: f32) -> f64 {
         let sr = fx.sr;
@@ -460,7 +480,7 @@ mod tests {
         for sr in [44100.0, 48000.0, 96000.0] {
             let mut fx = Fx::new("eq", sr);
             fx.set("b1_on", 1.0);
-            fx.set("b1_type", Kind::LowCut24 as usize as f32);
+            fx.set("b1_type", BandType::LowCut24 as usize as f32);
             fx.set("b1_freq", 100.0);
             fx.set("b3_gain", 6.0);
             fx.set("b3_freq", 400.0);
@@ -469,7 +489,7 @@ mod tests {
             fx.set("b5_freq", 3000.0);
             fx.set("b7_gain", 3.0);
             fx.set("b8_on", 1.0);
-            fx.set("b8_type", Kind::HighCut12 as usize as f32);
+            fx.set("b8_type", BandType::HighCut12 as usize as f32);
             fx.set("b8_freq", 15000.0);
             fx.set("output", -2.0);
             let curve = fx.call_numbers("curve", "64");
@@ -498,7 +518,7 @@ mod tests {
         fx.set("b4_gain", 12.0);
         fx.set("b4_freq", 1000.0);
         assert!((measure(&mut fx, 1000.0) - 12.0).abs() < 0.05);
-        fx.set("b4_type", Kind::Notch as usize as f32);
+        fx.set("b4_type", BandType::Notch as usize as f32);
         fx.settle();
         assert!(measure(&mut fx, 1000.0) < -40.0);
     }
@@ -512,7 +532,7 @@ mod tests {
                 fx.set(&format!("b{b}_freq"), 20000.0);
                 fx.set(&format!("b{b}_q"), 18.0);
                 fx.set(&format!("b{b}_gain"), 24.0);
-                fx.set(&format!("b{b}_type"), (b % TYPES.len()) as f32);
+                fx.set(&format!("b{b}_type"), (b % BandType::LABELS.len()) as f32);
             }
             let input = noise(sr as usize, 3);
             let (l, r) = fx.run_stereo(&input, &input, 64);
@@ -545,7 +565,7 @@ mod tests {
         for (i, chunk) in input.chunks(480).enumerate() {
             if i == 20 {
                 fx.set("b4_freq", 1000.0);
-                fx.set("b4_type", Kind::HighShelf as usize as f32);
+                fx.set("b4_type", BandType::HighShelf as usize as f32);
             }
             if i == 50 {
                 fx.set("b4_on", 0.0);
