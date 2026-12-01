@@ -4,7 +4,7 @@ title: 'Project folder: one table of file kinds, split by direction (DP6)'
 status: In Progress
 assignee: []
 created_date: '2026-11-29T17:52:00Z'
-updated_date: '2026-12-01T04:22:00Z'
+updated_date: '2026-12-01T05:08:00Z'
 labels:
   - agent:builder
   - files
@@ -44,4 +44,6 @@ Deepening review candidate 6. Deepening review 2026-11-29: https://claude.ai/art
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: builder spawned.
+
+2026-12-01: reported, all ACs met (762 saved files byte-identical, render gate 18/18, full suite). No ADR. Merge queue after TASK-313.
 <!-- SECTION:NOTES:END -->
