@@ -3,10 +3,10 @@ id: TASK-381
 title: >-
   Sleeps of the stepped engine: settle_plugins, Settle::wait,
   await_device/await_loads, the io.rs Drop, the MIDI input queue
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-24T16:08:00Z'
-updated_date: '2026-12-01T15:21:00Z'
+updated_date: '2026-12-01T16:01:00Z'
 labels:
   - engine
   - agent:builder
@@ -48,4 +48,8 @@ Rest of the sweep that the stepped-plugins work started (only device_load lost i
 2026-12-01: main merged (efeb008, a4d8c45, 7d92cd4): run_out blocks on the render channel, job_result uses Handle::wait. Full suite green; one plugins flake (parameters follow automation) once, not reproduced in 40 runs. Review of the merges running.
 
 2026-12-01: review of the merges: design ok (no hang, no deadlock); sent back to port onto the render/ modules that TASK-547 made.
+
+2026-12-01: ported onto the render/ modules (cb7e578, 3f120cd); suite 215 green, render-gate identical. Merging.
+
+On main in merge f912d63c937d0 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
