@@ -2291,7 +2291,7 @@ function paw.controls.is(control, kind, number) end
 --- height `f0` to `beat1` at `f1`. It replaces the moves of that kind
 --- between them, with one move on each step of the grid (each 32nd of a
 --- beat when `free`), with the two ends. The new moves are then selected.
---- `grid` is the step of the editor's note grid in beats.
+--- `step` is the step of the editor's note grid in beats.
 ---@param clip any
 ---@param kind any
 ---@param number any
@@ -2300,19 +2300,19 @@ function paw.controls.is(control, kind, number) end
 ---@param beat1 any
 ---@param f1 any
 ---@param free any
----@param grid any
-function paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free, grid) end
+---@param step any
+function paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free, step) end
 
 --- Move the selected moves `dbeat` later and `dfraction` of the height of
 --- the lane up. The first move goes onto the grid unless `free`. The other
 --- moves keep their distance from it. No move leaves the clip or the lane.
---- `grid` is the step of the editor's note grid in beats.
+--- `step` is the step of the editor's note grid in beats.
 ---@param clip any
 ---@param dbeat any
 ---@param dfraction any
 ---@param free any
----@param grid any
-function paw.controls.move(clip, dbeat, dfraction, free, grid) end
+---@param step any
+function paw.controls.move(clip, dbeat, dfraction, free, step) end
 
 --- Take the chosen moves away. Returns how many went.
 ---@param clip any

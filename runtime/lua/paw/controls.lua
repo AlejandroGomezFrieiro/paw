@@ -65,15 +65,15 @@ function M.value(kind, fraction)
   return kind == "bend" and fraction * 2 - 1 or fraction
 end
 
---- The step of the editor's note grid: `grid` beats, else the grid of the
---- note editors at the zoom of `paw.opt.note_zoom`.
-local function step_of(grid) return grid or paw.timegrid.step("note") end
+--- The step of the editor's note grid: `step` beats, else the step of the
+--- note grid of the note editors at the zoom of `paw.opt.note_zoom`.
+local function step_of(step) return step or paw.timegrid.step("note") end
 
---- A beat on the note grid of `grid` beats, or unless `free` to the nearest
+--- A beat on the note grid of `step` beats, or unless `free` to the nearest
 --- of 960 ticks a beat.
-local function snap(beat, free, grid)
+local function snap(beat, free, step)
   if free or not paw.opt.snap then return math.floor(beat * 960 + 0.5) / 960 end
-  return util.round(beat, step_of(grid))
+  return util.round(beat, step_of(step))
 end
 
 --- Put a clip's moves back, sorted by time as the core keeps them, and
@@ -162,14 +162,14 @@ function M.clear(clip) choose(clip, {}) end
 --- Move the selected moves `dbeat` later and `dfraction` of the height of
 --- the lane up. The first move goes onto the grid unless `free`. The other
 --- moves keep their distance from it. No move leaves the clip or the lane.
---- `grid` is the step of the editor's note grid in beats.
-function M.move(clip, dbeat, dfraction, free, grid)
+--- `step` is the step of the editor's note grid in beats.
+function M.move(clip, dbeat, dfraction, free, step)
   local places = M.chosen(clip)
   if #places == 0 then return 0 end
   local c = paw.clip(clip)
   local list = c:controls()
   local first = list[places[1]]
-  local by = snap(first.start + (dbeat or 0), free, grid) - first.start
+  local by = snap(first.start + (dbeat or 0), free, step) - first.start
   for _, place in ipairs(places) do
     by = util.clamp(by, -list[place].start, c.length - 1e-6 - list[place].start)
   end
@@ -207,13 +207,13 @@ end
 --- height `f0` to `beat1` at `f1`. It replaces the moves of that kind
 --- between them, with one move on each step of the grid (each 32nd of a
 --- beat when `free`), with the two ends. The new moves are then selected.
---- `grid` is the step of the editor's note grid in beats.
-function M.line(clip, kind, number, beat0, f0, beat1, f1, free, grid)
+--- `step` is the step of the editor's note grid in beats.
+function M.line(clip, kind, number, beat0, f0, beat1, f1, free, step)
   if beat0 > beat1 then
     beat0, f0, beat1, f1 = beat1, f1, beat0, f0
   end
   local c = paw.clip(clip)
-  beat0, beat1 = math.max(0, snap(beat0, free, grid)), math.min(c.length - 1e-6, snap(beat1, free, grid))
+  beat0, beat1 = math.max(0, snap(beat0, free, step)), math.min(c.length - 1e-6, snap(beat1, free, step))
   if beat1 < beat0 then return 0 end
   local out = {}
   for _, control in ipairs(c:controls()) do
@@ -221,8 +221,8 @@ function M.line(clip, kind, number, beat0, f0, beat1, f1, free, grid)
       out[#out + 1] = control
     end
   end
-  local step = (free or not paw.opt.snap) and 1 / 32 or step_of(grid)
-  local steps = math.max(0, math.floor((beat1 - beat0) / step + 1e-6))
+  local spacing = (free or not paw.opt.snap) and 1 / 32 or step_of(step)
+  local steps = math.max(0, math.floor((beat1 - beat0) / spacing + 1e-6))
   local marked, made = {}, 0
   local function add(beat)
     local t = beat1 > beat0 and (beat - beat0) / (beat1 - beat0) or 1
@@ -231,10 +231,10 @@ function M.line(clip, kind, number, beat0, f0, beat1, f1, free, grid)
     out[#out + 1], marked[control], made = control, true, made + 1
   end
   for i = 0, steps do
-    add(beat0 + i * step)
+    add(beat0 + i * spacing)
   end
   -- The far end, where it falls between steps.
-  if beat1 - (beat0 + steps * step) > 1e-6 then add(beat1) end
+  if beat1 - (beat0 + steps * spacing) > 1e-6 then add(beat1) end
   store(clip, out, marked)
   return made
 end
