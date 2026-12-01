@@ -1,7 +1,10 @@
 # The repository cleanup: an audit of what git keeps
 
-Status: proposed, for the approval of the owner. No file moves before
-the owner approves the table.
+Status: approved by the owner on 2026-12-01, with the recommendations of
+part 6. Two changes from the table: `nix/zerv.nix` and `packages.zerv` go,
+because no release process uses `zerv`. The guard rules of the queue go
+to the owner's setup with the rule of Backlog, and `tools/bin/cargo` keeps
+the queue only when heavy is on `PATH`.
 
 ## 1. The goal and the method
 
