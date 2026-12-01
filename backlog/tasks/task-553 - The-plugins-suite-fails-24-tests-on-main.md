@@ -4,7 +4,7 @@ title: The plugins suite fails 24 tests on main
 status: In Progress
 assignee: []
 created_date: '2026-12-01T12:08:00Z'
-updated_date: '2026-12-01T12:08:00Z'
+updated_date: '2026-12-01T12:45:00Z'
 labels:
   - agent:builder
   - bug
@@ -68,4 +68,10 @@ tests/tools/suite.sh plugins (the dev shell's real test plugins) fails 24 tests 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: started.
+
+2026-12-01: reported. A (21): the plugins run used one paw for all files, state leaked; now nextest, one part to a paw. B (1): picker ranked racks by line only; paw.fx.name_rank, racks and presets use it. C (2): device_params test renamed the key but not the lane wire. Decision (orchestrator): the plugins suite runs before each push with nix flake check, not in every merge check (merge throughput); revisit if a failure slips through. Review running.
+
+2026-12-01: review: send back. Stale api.md/paw.lua from an older tree; document that racks/presets leave the a list when they do not match; guard the suite.sh re-exec.
+
+2026-12-01: fix 27b0f22 (api files current, devices-view docs, re-exec guard). Merge; queued after 544, before 545 (545 removes api.md from git).
 <!-- SECTION:NOTES:END -->
