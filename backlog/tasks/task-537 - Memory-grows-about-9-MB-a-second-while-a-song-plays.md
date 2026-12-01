@@ -1,10 +1,10 @@
 ---
 id: TASK-537
 title: Memory grows about 9 MB a second while a song plays
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T07:25:00Z'
-updated_date: '2026-12-01T08:12:00Z'
+updated_date: '2026-12-01T10:29:00Z'
 labels:
   - agent:builder
 milestone: m-6
@@ -46,4 +46,6 @@ Found by the DAW bench on 2026-12-01 (main 431afecbc613, the flake's release paw
 2026-12-01: root cause found by the orchestrator. grid.rs Spare::give pushes the empty buffers that live_keep leaves in live_before; the pool is a stack, so when a redrawn part comes before a kept part the full buffers are buried and every live frame allocates new ones in cells_into (heaptrack: live_begin/live_end via render_live). From TASK-113 (2026-11-22). Not mimalloc (a system-malloc build leaks the same); the Lua heap after a full collect is flat at 80 MB. Skipping empty buffers and capping the pool keeps RSS flat. The builder makes the fix with a regression test.
 
 2026-12-01: fixed (Spare takes only buffers with memory; the seal trims it to what the next frame takes). Unit test fails on the old code (129 MB after 400 frames); bench/memory.lua play: 197 kB per 1000 frames after, 142 MB before; dev build 84-95 MB for 120 s. Merge queue first.
+
+On main in merge acc47d5e4f513 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
