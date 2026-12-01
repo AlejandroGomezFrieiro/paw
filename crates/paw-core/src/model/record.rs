@@ -24,8 +24,15 @@ use super::ids::NodeId;
 
 use super::{AutoMode, Chain, Clips, DeviceInst, Id, MidiOutput, NestId, Part, PartLane, Send, is_default};
 
-/// A part as `part.json` and the project as JSON keep it: the fields of
-/// the mix are fields of the part.
+/// A part as the project in one file keeps it, and as the read and the
+/// write of a folder give it: the fields of the mix are fields of the
+/// part. The record stays because the file differs from [`Part`] in three
+/// ways. The part graph is flat fields (the strip, the role in `meta`,
+/// the output and the sends). A lane wire names its node in text. A
+/// producer and a lane strip name their lanes by name, not by id. A field
+/// that is the same in the file and in [`Part`] is copied as it is, and
+/// the fixture of `full.rs` does not compile until it gives the field a
+/// value.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct PartRecord {
     pub(crate) id: Id,

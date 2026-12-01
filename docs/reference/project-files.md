@@ -96,9 +96,8 @@ song/
   `Volume` and `Pan` move `gain` and `pan` of the head. A send lane moves
   `level` or `mute` of a send node (`"Send 1 level" -> #s1.level`), and a
   state lane moves the state of a device (`"synth state" -> #74.state`).
-  A folder of an older paw kept its lanes in `automation/`. paw does not
-  read those files. A `part.json` of an older paw that lists its lanes of
-  clips as `"clip_lanes"` does not open: paw says so and names the file.
+  paw reads only the files that it writes today, so a folder in the form
+  of an older paw does not open.
 - The JSON files have their keys in alphabetical order.
 - The entry of a clip names each clip file by its path in the folder. It names a
   file outside the folder by its full path, or from the home folder as
@@ -182,10 +181,6 @@ song/
   file and plays nothing. paw says so when it opens the project, and
   `:checkhealth parts` names each such wire until you fix or delete its
   line.
-- A project that paw saved before `devices.chain` existed keeps its
-  mix in `part.json` and `devices.json`. paw opens it as it was, and the
-  next save writes `devices.chain` and moves `devices.json` to
-  `unused/`.
 - A split of a kind that an extension defined keeps its kind, its values
   and its branches when that extension is not loaded, and paw saves the
   split as it read it.
@@ -201,9 +196,7 @@ song/
   An entry that is off has `"off": true`. Each entry writes its keys in
   order of their names, one key on each line, so a change of one value is
   one changed line. The modifiers change how the clip plays, and its file
-  keeps the notes as they are. paw also reads the older
-  `"overrides": { "transpose": 3, "velocity": -10 }` as two entries, and
-  writes `"modifiers"` when it saves. See
+  keeps the notes as they are. See
   [Modifiers of a clip](arrange-view.md#modifiers-of-a-clip).
 - A MIDI lane with modifiers has its stack in its `lane.json`, as
   `"modifiers"` in the same form. It runs after the stack of each clip of

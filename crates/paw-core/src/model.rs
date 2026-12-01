@@ -692,9 +692,8 @@ pub struct Clip {
     #[serde(default, rename = "modifiers", skip_serializing_if = "Stack::is_empty")]
     pub stack: Stack,
     /// The take of the part's lane that the clip is on (`model/lanes.rs`).
-    /// `None` in a clip of an old undo file or project file, and in a new
-    /// clip until the edit that made it ends: the fit then puts it on a
-    /// lane. A cue keeps the take of the clip that it was.
+    /// `None` in a clip of a file that names no take, and in a new clip
+    /// until the edit that made it ends: the fit then puts it on a lane. A cue keeps the take of the clip that it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub take: Option<TakeId>,
     /// The other versions of what the clip plays, and which of them plays
@@ -1267,8 +1266,8 @@ pub(crate) fn changed_clips<'a>(
 
 /// Give every note of a list that has no id, or the id of a note before it,
 /// the next free one. Returns whether any changed. The same notes are always
-/// given the same ids, so a state written without them (an older file, a
-/// step of the undo history) comes back with the ids it had.
+/// given the same ids, so a state written without them (a file written
+/// by hand, a step of the undo history) comes back with the ids it had.
 pub(crate) fn name_notes(notes: &mut Notes) -> bool {
     let unnamed = notes.unnamed();
     if unnamed.is_empty() {

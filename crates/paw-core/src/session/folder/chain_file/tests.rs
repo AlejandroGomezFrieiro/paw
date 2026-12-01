@@ -139,28 +139,26 @@ fn corpus_files(dir: &Path) -> BTreeMap<PathBuf, Arc<[u8]>> {
     files
 }
 
+/// Each song of the corpus reads with no problem, obeys the rules of the
+/// mix, and its parts are saved again as the bytes of their folders.
 #[test]
-fn each_song_of_the_corpus_is_converted_to_the_files_of_its_snapshot_and_saved_again_as_the_same_bytes() {
+fn each_song_of_the_corpus_reads_and_is_saved_again_as_the_same_bytes() {
     let mut songs: Vec<String> =
         std::fs::read_dir(corpus_dir("")).expect("the corpus").map(|e| e.expect("a song").file_name().to_string_lossy().into_owned()).collect();
     songs.sort();
     assert_eq!(songs.len(), 11, "the songs of the corpus");
-    let mix_keys = ["volume", "pan", "mute", "solo", "output", "sends", "graph", "devices"];
     for song in &songs {
         let dir = corpus_dir(song);
-        let old = read_from(&MemoryFiles::new(&dir, corpus_files(&dir)), &Home::default(), &dir).expect("the old folder reads");
-        assert_eq!(old.problems, Vec::<String>::new(), "{song}");
-        let new = saved(&old.project, &dir);
-        insta::assert_snapshot!(format!("corpus_{song}"), chain_texts(&new));
-        for (path, bytes) in new.iter().filter(|(path, _)| path.ends_with("part.json")) {
-            let part: Value = serde_json::from_slice(bytes).expect("a part");
-            let left: Vec<&str> = mix_keys.iter().copied().filter(|key| part.get(key).is_some()).collect();
-            assert_eq!(left, Vec::<&str>::new(), "{song}: {} keeps no key of the mix", path.display());
-        }
-        let read = read_from(&MemoryFiles::new(&dir, new.clone()), &Home::default(), &dir).expect("the new folder reads");
+        let files = corpus_files(&dir);
+        let read = read_from(&MemoryFiles::new(&dir, files.clone()), &Home::default(), &dir).expect("the folder reads");
         assert_eq!(read.problems, Vec::<String>::new(), "{song}");
         assert_eq!(read.project.validate_mix(&[]).map_err(|e| e.to_string()), Ok(()), "{song}: the mix obeys its rules");
-        same_files(&saved(&read.project, &dir), &new, song);
+        let parts = |files: BTreeMap<PathBuf, Arc<[u8]>>| -> BTreeMap<PathBuf, Arc<[u8]>> {
+            files.into_iter().filter(|(path, _)| ["parts", "master", "nests"].iter().any(|top| path.starts_with(top))).collect()
+        };
+        let saved = parts(saved(&read.project, &dir));
+        insta::assert_snapshot!(format!("corpus_{song}"), chain_texts(&saved));
+        same_files(&saved, &parts(files), song);
     }
 }
 

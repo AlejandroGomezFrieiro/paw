@@ -224,8 +224,8 @@ fn a_song_with_a_group_a_vca_a_return_a_key_and_a_solo_composes_the_graph_of_the
     insta::assert_snapshot!(graph_text(&graph));
 }
 
-/// The folders of the songs of the mix of the render gate, as paw saved
-/// them before the part graph was the truth (`tests/render-gate/folders`).
+/// The folders of the songs of the mix of the render gate
+/// (`tests/render-gate/folders`).
 fn corpus_folders() -> Vec<std::path::PathBuf> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/render-gate/folders");
     let mut folders: Vec<_> = std::fs::read_dir(&root)
