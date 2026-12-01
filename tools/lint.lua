@@ -72,10 +72,10 @@ function M.tracked(root)
   return out
 end
 
---- The allow-list at `path`: `{ [key] = { count, line, reason } }`, or nil
---- and a problem line. A missing file is an empty list unless `required`.
-function M.read_allowed(path, required)
-  local text = read(path)
+--- The allow-list at `path` under `root`: `{ [key] = { count, line, reason } }`,
+--- or nil and a problem line. A missing file is an empty list unless `required`.
+function M.read_allowed(root, path, required)
+  local text = read(root .. "/" .. path)
   if not text then
     if required then return nil, path .. " is missing" end
     return {}
@@ -114,7 +114,7 @@ end
 
 --- The problems of a count rule for the files it wants: each a line.
 local function scan(root, rule, paths, texts)
-  local allowed, err = M.read_allowed(root .. "/" .. rule.allowed)
+  local allowed, err = M.read_allowed(root, rule.allowed)
   if not allowed then return { err } end
   local problems, seen = {}, {}
   for _, path in ipairs(paths) do
@@ -162,7 +162,7 @@ local function context(root, paths)
     root = root,
     files = paths,
     read = function(path) return read(root .. "/" .. path) or "" end,
-    allowed = function(path, required) return M.read_allowed(root .. "/" .. path, required) end,
+    allowed = function(path, required) return M.read_allowed(root, path, required) end,
   }
 end
 
