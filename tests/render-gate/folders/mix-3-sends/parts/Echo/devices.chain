@@ -1,0 +1,4 @@
+chain 2 "Echo"
+strip #62 gain=-6dB
+  delay #63 feedback=0.4000000059604645 mix=1 time=250
+@"Lead#s2" -> #62

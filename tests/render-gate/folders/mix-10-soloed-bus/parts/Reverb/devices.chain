@@ -1,0 +1,5 @@
+chain 2 "Reverb"
+strip #215 gain=-5dB
+  reverb #216
+@"Snare#s1" -> #215
+@"Lead#s1" -> #215

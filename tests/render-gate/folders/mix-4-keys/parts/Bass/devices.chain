@@ -1,0 +1,4 @@
+chain 2 "Bass"
+strip #73 gain=-2dB
+  synth #74 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+  compressor #84 attack=0.5 ratio=8 release=40 threshold=-30 key=@"Kit"

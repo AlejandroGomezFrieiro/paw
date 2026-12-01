@@ -6,7 +6,6 @@
 //! diffs cheap.
 
 #![expect(clippy::redundant_clone, reason = "debt: pay down")]
-#![expect(clippy::struct_excessive_bools, reason = "debt: pay down")]
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
@@ -42,7 +41,7 @@ pub(crate) mod marks;
 pub mod modifiers;
 pub(crate) mod nest;
 mod notes;
-mod record;
+pub(crate) mod record;
 pub(crate) mod provenance;
 pub(crate) mod takes;
 pub(crate) use record::lost_at_load;
@@ -212,7 +211,7 @@ impl Default for Project {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(try_from = "record::PartRecord", into = "record::PartRecord")]
+#[serde(from = "record::PartRecord", into = "record::PartRecord")]
 pub struct Part {
     id: Id,
     pub name: String,
@@ -411,11 +410,29 @@ impl Part {
     /// The names of the fields (as `part_get` names them) that differ from
     /// `before`, the same part in an earlier state. The lists of devices,
     /// clips, cues and lanes compare by identity, as the sync does.
+    ///
+    /// This is the one list of the changes of a part: the events of the
+    /// sync and the lines of the undo history read it. `graph` names a
+    /// change of the chain, the role and the channels of the head, the
+    /// VCAs over the part, the wires into the part, the wires that name no
+    /// node, and the nodes other than the head, its sends and its ports. A test of the fixture of each saved field
+    /// (`model/record/full.rs`) fails when a saved field is not here.
     pub(crate) fn changed_fields(&self, before: &Part) -> Vec<&'static str> {
         fn same_arcs<T>(a: &[Arc<T>], b: &[Arc<T>]) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Arc::ptr_eq(x, y))
         }
         let sends = |t: &Part| t.send_nodes().map(|(id, send)| (id, *send)).collect::<Vec<_>>();
+        fn inner_nodes(t: &Part) -> impl Iterator<Item = &graph::Node> {
+            let head = t.graph.head;
+            t.graph.nodes.values().filter(move |n| Some(n.id) != head && !matches!(n.body, graph::Body::Send(_) | graph::Body::Io(_)))
+        }
+        let same_graph = self.chain() == before.chain()
+            && self.role() == before.role()
+            && self.graph.wires == before.graph.wires
+            && self.graph.unresolved == before.graph.unresolved
+            && self.channels() == before.channels()
+            && self.vcas().eq(before.vcas())
+            && inner_nodes(self).eq(inner_nodes(before));
         let checks: [(&'static str, bool); 28] = [
             ("name", self.name == before.name),
             ("volume", self.volume() == before.volume()),
@@ -425,7 +442,7 @@ impl Part {
             ("armed", self.armed() == before.armed()),
             ("sends", sends(self) == sends(before)),
             ("devices", same_arcs(self.devices(), before.devices())),
-            ("graph", self.chain() == before.chain() && self.role() == before.role() && self.graph.wires == before.graph.wires),
+            ("graph", same_graph),
             ("clips", self.clips.same(&before.clips)),
             (
                 "lanes",
@@ -671,14 +688,12 @@ pub struct Clip {
     /// changes in its notes as it plays them (a transpose, a velocity
     /// change), without a change of the notes. The stack is on the clip,
     /// not on the notes, so each clip of a link can play the shared notes
-    /// in its own way. A file of before stacks has `overrides`, which reads
-    /// as two entries.
-    #[serde(default, rename = "modifiers", alias = "overrides", skip_serializing_if = "Stack::is_empty")]
+    /// in its own way.
+    #[serde(default, rename = "modifiers", skip_serializing_if = "Stack::is_empty")]
     pub stack: Stack,
     /// The take of the part's lane that the clip is on (`model/lanes.rs`).
-    /// `None` in a clip of an old undo file or project file, and in a new
-    /// clip until the edit that made it ends: the fit then puts it on a
-    /// lane. A cue keeps the take of the clip that it was.
+    /// `None` in a clip of a file that names no take, and in a new clip
+    /// until the edit that made it ends: the fit then puts it on a lane. A cue keeps the take of the clip that it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub take: Option<TakeId>,
     /// The other versions of what the clip plays, and which of them plays
@@ -1251,8 +1266,8 @@ pub(crate) fn changed_clips<'a>(
 
 /// Give every note of a list that has no id, or the id of a note before it,
 /// the next free one. Returns whether any changed. The same notes are always
-/// given the same ids, so a state written without them (an older file, a
-/// step of the undo history) comes back with the ids it had.
+/// given the same ids, so a state written without them (a file written
+/// by hand, a step of the undo history) comes back with the ids it had.
 pub(crate) fn name_notes(notes: &mut Notes) -> bool {
     let unnamed = notes.unnamed();
     if unnamed.is_empty() {
@@ -2046,10 +2061,10 @@ mod tests {
     const OLD: &str = r#"{
         "name": "old", "tempo": 120.0, "sig_num": 4, "sig_den": 4,
         "master": { "id": 0, "name": "Master", "volume": 0.0, "pan": 0.0, "mute": false,
-            "solo": false, "armed": false, "output": null, "sends": [], "devices": [],
+            "solo": false, "output": null, "sends": [], "devices": [],
             "clips": [], "color": null },
         "parts": [{ "id": 1, "name": "Keys", "volume": -3.0, "pan": 0.0, "mute": false,
-            "solo": false, "armed": false, "output": null, "sends": [], "devices": [],
+            "solo": false, "output": null, "sends": [], "devices": [],
             "color": null,
             "clips": [{ "id": 2, "name": "riff", "start": 4.0, "length": 4.0, "muted": false,
                 "content": { "kind": "midi",

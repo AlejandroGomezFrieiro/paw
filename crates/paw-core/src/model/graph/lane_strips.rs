@@ -299,7 +299,7 @@ mod tests {
         node.body.strip_mut().unwrap().gain_db = -3.0;
         let record = serde_json::to_value(crate::model::record::PartRecord::from(part.clone())).unwrap();
         assert_eq!(record["lane_strips"], json!([{ "place": 0, "lanes": ["Room"], "gain": -3.0, "mute": true }]));
-        let again = Part::try_from(serde_json::from_value::<crate::model::record::PartRecord>(record).unwrap()).unwrap();
+        let again = Part::from(serde_json::from_value::<crate::model::record::PartRecord>(record).unwrap());
         assert_eq!((again.graph.lane_feeds.clone(), again.graph.nodes.get(&strip)), (part.graph.lane_feeds.clone(), part.graph.nodes.get(&strip)));
     }
 

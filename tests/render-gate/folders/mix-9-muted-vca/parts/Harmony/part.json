@@ -1,16 +1,6 @@
 {
-  "armed": false,
   "color": null,
   "id": 197,
-  "meta": {
-    "vca": true
-  },
-  "monitor": false,
-  "mute": true,
-  "name": "Harmony",
-  "output": null,
-  "pan": 0.0,
-  "sends": [],
-  "solo": false,
-  "volume": -2.0
+  "meta": {},
+  "name": "Harmony"
 }

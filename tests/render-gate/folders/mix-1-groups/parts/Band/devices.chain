@@ -1,0 +1,3 @@
+chain 2 "Band"
+bus #18 pan=-0.2
+  delay #19 feedback=0.30000001192092896 mix=0.20000000298023224 time=375

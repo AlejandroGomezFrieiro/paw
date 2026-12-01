@@ -366,68 +366,33 @@ impl Clip {
     }
 }
 
-/// The takes of a clip that an older paw kept in `clip.meta.takes`
-/// (`{ active, origin, list }`, each entry with `notes` and `controls` or
-/// `file`, `offset` and `gain`), as the model keeps them. Takes out the
-/// key. Says what it leaves out in `problems`: the takes that it cannot
-/// read, and the recipe of a derived take, which has no hash of its source.
-pub(crate) fn from_meta(clip: &mut Clip, problems: &mut Vec<String>) {
-    let Some(old) = clip.meta.remove("takes") else { return };
-    let what = |why: &str| format!("clip {}: the takes in its meta are left out: {why}", clip.name);
-    let list = old.get("list").and_then(serde_json::Value::as_array);
-    let Some(list) = list.filter(|l| l.len() > 1) else { return };
-    let active = old.get("active").and_then(serde_json::Value::as_u64).map_or(0, |a| a.saturating_sub(1));
-    let Ok(active) = usize::try_from(active) else { return problems.push(what("no take plays")) };
-    if active >= list.len() {
-        return problems.push(what("the take that plays is not in the list"));
-    }
-    let mut takes = Vec::with_capacity(list.len());
-    for (i, entry) in list.iter().enumerate() {
-        let text = |key: &str| entry.get(key).and_then(serde_json::Value::as_str).map(str::to_owned);
-        let content = if i == active {
-            None
-        } else {
-            match old_content(&clip.content, entry) {
-                Ok(content) => Some(content),
-                Err(err) => return problems.push(what(&format!("take {}: {err:#}", i + 1))),
+impl super::Part {
+    /// Take away the takes of each clip of the part that break the rules
+    /// of takes ([`ClipTakes::check`]): the clip keeps what it plays, and
+    /// the rest of the project opens. Gives a line for each, for the
+    /// problems of a load.
+    pub(crate) fn drop_bad_takes(self: &mut Arc<Self>) -> Vec<String> {
+        let bad = |c: &Arc<Clip>| c.takes.as_deref().is_some_and(|t| t.check(c.content.kind()).is_err());
+        let mut problems = Vec::new();
+        if !self.clips.iter().chain(&self.cues).any(bad) {
+            return problems;
+        }
+        let part = Arc::make_mut(self);
+        for clip in part.clips.iter_mut().chain(part.cues.iter_mut()).filter(|c| bad(c)) {
+            let clip = Arc::make_mut(clip);
+            if let Some(Err(e)) = clip.takes.as_deref().map(|t| t.check(clip.content.kind())) {
+                problems.push(format!("clip {}: its takes are left out: {e:#}", clip.name));
             }
-        };
-        let name = text("name").unwrap_or_else(|| format!("{} {}", clip.name, i + 1));
-        if entry.get("recipe").is_some() {
-            problems.push(old_recipe(&clip.name, &name));
+            clip.takes = None;
         }
-        takes.push(ClipTake { name, provenance: None, rendered: None, content });
+        problems
     }
-    let origin = old.get("origin").and_then(serde_json::Value::as_f64).or_else(|| offset_of(&clip.content));
-    clip.takes = Some(Arc::new(ClipTakes { active, origin, list: takes }));
 }
 
-/// The line of `problems` for the recipe of an older paw on take `take` of
-/// clip `clip`: it is left out, and the take is a source take now.
-pub(crate) fn old_recipe(clip: &str, take: &str) -> String {
-    format!("clip {clip}: take {take} keeps the recipe of an older paw, which is left out: it is a source take now")
-}
-
-/// The content of an entry of `meta.takes` of a clip that holds `like`.
-fn old_content(like: &ClipContent, entry: &serde_json::Value) -> Result<ClipContent> {
-    match like {
-        ClipContent::Midi { .. } => {
-            let list = |key: &str| entry.get(key).cloned().unwrap_or_else(|| serde_json::Value::Array(Vec::new()));
-            let notes: Vec<Note> = serde_json::from_value(list("notes")).context("its notes")?;
-            let controls: Vec<Control> = serde_json::from_value(list("controls")).context("its moves")?;
-            let mut sorted = notes;
-            sorted.sort_by(|a, b| a.start.total_cmp(&b.start));
-            let mut notes = Notes::new();
-            notes.assign(sorted);
-            Ok(ClipContent::Midi { notes, controls })
-        }
-        ClipContent::Audio { file, offset, gain, .. } => Ok(ClipContent::Audio {
-            file: entry.get("file").and_then(serde_json::Value::as_str).map_or_else(|| file.clone(), Into::into),
-            offset: entry.get("offset").and_then(serde_json::Value::as_f64).unwrap_or(*offset),
-            gain: entry.get("gain").and_then(serde_json::Value::as_f64).unwrap_or(*gain),
-            edits: Vec::new(),
-        }),
-        other => bail!("a {} clip kept no takes in its meta", other.kind()),
+impl super::Project {
+    /// [`Part::drop_bad_takes`](super::Part::drop_bad_takes) for each part.
+    pub(crate) fn drop_bad_takes(&mut self) -> Vec<String> {
+        self.parts.iter_mut().chain(std::iter::once(&mut self.master)).flat_map(super::Part::drop_bad_takes).collect()
     }
 }
 
@@ -545,36 +510,5 @@ mod tests {
         let mut left = takes.piece(0.0, 2.0, None);
         left.join(&takes.piece(2.0, 4.0, None), 2.0).unwrap();
         assert_eq!(pitches(left.list[0].content.as_ref().unwrap()), [(60, 0.0), (62, 2.0)], "take 1 is whole again");
-    }
-
-    #[test]
-    fn the_takes_of_an_old_meta_become_takes_of_the_clip() {
-        let mut clip = Clip::new(1, midi(&[(72, 0.0, 1.0)]));
-        clip.name = "lead".into();
-        clip.meta.insert(
-            "takes".into(),
-            serde_json::json!({ "active": 2, "list": [
-                { "name": "take 1", "notes": [{ "start": 1.0, "length": 1.0, "pitch": 60, "velocity": 90 }] },
-                { "name": "take 2" }
-            ] }),
-        );
-        let mut problems = Vec::new();
-        from_meta(&mut clip, &mut problems);
-        assert!(problems.is_empty(), "{problems:?}");
-        assert!(!clip.meta.contains_key("takes"), "the meta keeps no takes");
-        assert_eq!(pitches(&clip.take_content(0).unwrap()), [(60, 1.0)], "take 1 has its notes");
-        clip.takes.as_deref().unwrap().check("midi").unwrap();
-    }
-
-    #[test]
-    fn old_takes_that_cannot_be_read_are_left_out_and_said() {
-        let mut clip = Clip::new(1, midi(&[]));
-        clip.name = "lead".into();
-        clip.meta.insert("takes".into(), serde_json::json!({ "active": 1, "list": [{}, { "notes": "none" }] }));
-        let mut problems = Vec::new();
-        from_meta(&mut clip, &mut problems);
-        assert!(clip.takes.is_none(), "no takes");
-        assert_eq!(problems.len(), 1, "one problem: {problems:?}");
-        assert!(problems[0].starts_with("clip lead: the takes in its meta are left out: take 2"), "{}", problems[0]);
     }
 }

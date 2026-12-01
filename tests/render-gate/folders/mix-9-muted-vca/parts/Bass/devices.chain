@@ -1,0 +1,4 @@
+chain 2 "Bass"
+strip #187 gain=-3dB
+  synth #188 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+@"Harmony" -> #187.gain

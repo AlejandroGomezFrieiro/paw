@@ -1,18 +1,10 @@
 {
-  "armed": false,
   "color": null,
   "id": 203,
   "lanes": [
     "Notes"
   ],
   "meta": {},
-  "monitor": false,
-  "mute": false,
   "name": "Toms",
-  "output": 208,
-  "pan": 0.0,
-  "parent": 208,
-  "sends": [],
-  "solo": false,
-  "volume": -4.0
+  "parent": 208
 }

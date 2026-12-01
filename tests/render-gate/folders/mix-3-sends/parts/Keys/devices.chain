@@ -1,0 +1,5 @@
+chain 2 "Keys"
+strip #48 gain=-9dB
+  synth #49 attack=0.004999999888241291 cutoff=1800 release=0.05000000074505806
+send #s1 level=-15dB pre=on
+#48 -> #s1

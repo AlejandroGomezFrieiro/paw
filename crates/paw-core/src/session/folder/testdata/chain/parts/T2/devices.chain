@@ -1,0 +1,6 @@
+chain 2 "T2"
+strip #2 chain.root=122 chain.branch=123
+  rack #120 mix=0.75 gain=-1.5dB linked.json="{\"of\":115,\"overrides\":{\"ids\":{\"116\":120,\"117\":119,\"118\":121},\"values\":[\"116.gain\",\"118.params.pan\"]}}"
+    | #119
+      gain #121 gain=-4 pan=0.5
+  gain #21 gain=-2 pan=0
