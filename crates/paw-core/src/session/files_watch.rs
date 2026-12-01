@@ -20,17 +20,17 @@
 //! no watch in a build without it.
 
 use crate::events::{FilesChanged, KernelEvent as E};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 
 mod own;
 mod reads;
+mod watch;
 #[cfg(feature = "native")]
 #[path = "files_watch/inotify.rs"]
 mod watcher;
@@ -38,28 +38,11 @@ mod watcher;
 #[path = "files_watch/none.rs"]
 mod watcher;
 pub(crate) use own::{OwnFile, OwnWrites};
-use reads::{Access, ReadFiles};
-use watcher::Watcher;
+pub(super) use watch::FileWatch;
+use watch::Polled;
 
-use super::folder::{self, CHAIN_FILE, MEDIA_DIR, PROJECT_FILE, UNUSED_DIR};
-use crate::clock::ScheduleTime;
-use crate::doorbell::Doorbell;
+use super::folder::{self, PROJECT_FILE};
 use crate::model::{Project, Part};
-
-/// Changes that come closer together than this are one burst.
-const SETTLE: Duration = Duration::from_millis(300);
-
-/// How long a path that `media_new_path` gave out stays paw's when no
-/// render takes it: a render can wait in the queue behind another.
-const RESERVED: Duration = Duration::from_secs(600);
-
-/// How often a folder of files that the project reads, which was removed,
-/// is looked for again: nothing in it tells when it comes back.
-const LOOK_AGAIN: Duration = Duration::from_millis(500);
-
-/// The most paths that [`Session::media_new_path`] keeps at once: a new
-/// one lets go of the oldest.
-const RESERVED_MAX: usize = 64;
 
 /// A hash of a file's bytes, or of its absence.
 pub(super) fn hash_of(bytes: Option<&[u8]>) -> u64 {
@@ -70,10 +53,6 @@ pub(super) fn hash_of(bytes: Option<&[u8]>) -> u64 {
     }
     h.finish()
 }
-
-/// What a test runs between the watch of a new folder and its listing.
-#[cfg(test)]
-type BeforeListing = Box<dyn FnMut(&Path)>;
 
 /// What the watch of folders told of one event.
 struct Change {
@@ -97,405 +76,6 @@ enum ChangeKind {
     OtherFolder,
     /// A file in the folder changed, or the watch lost events.
     File,
-}
-
-pub(super) struct FileWatch {
-    watcher: Option<Watcher>,
-    dirs: HashMap<i32, PathBuf>,
-    by_dir: HashMap<PathBuf, i32>,
-    /// The project's folder: every file in it but those of `unused/` counts.
-    root: Option<PathBuf>,
-    /// The files that the project reads, in the folder or outside it.
-    read: ReadFiles,
-    /// The folders watched for the files of `read` that no folder of the
-    /// project holds.
-    read_dirs: BTreeSet<PathBuf>,
-    /// What paw itself writes into the watched folders.
-    pub own: OwnWrites,
-    pending: BTreeSet<PathBuf>,
-    /// When the last of `pending` changed, on the schedule clock.
-    last: ScheduleTime,
-    /// Files changed outside paw while paw may not ask: reported later.
-    held: BTreeSet<PathBuf>,
-    /// Files changed outside paw that are not acted on yet.
-    pub changed: BTreeSet<PathBuf>,
-    /// Files that paw only reads, read again after a change outside paw,
-    /// until the media table learns their new bytes: they are not told of
-    /// twice.
-    pub(super) read_again: HashSet<PathBuf>,
-    /// When the folders of `read_dirs` that were removed were last looked
-    /// for.
-    looked: ScheduleTime,
-    /// New files that [`super::Session::media_new_path`] gave out, until a
-    /// render takes them or [`RESERVED`] after.
-    reserved: Vec<(OwnFile, ScheduleTime)>,
-    /// Runs in [`Self::follow_new_folder`] between the watch of a folder
-    /// and its listing: a test makes a folder there.
-    #[cfg(test)]
-    before_listing: Option<BeforeListing>,
-    /// Wakes the loop when the descriptor can be read.
-    pub doorbell: Doorbell,
-}
-
-impl Default for FileWatch {
-    fn default() -> Self {
-        Self {
-            watcher: None,
-            dirs: HashMap::new(),
-            by_dir: HashMap::new(),
-            root: None,
-            read: ReadFiles::default(),
-            read_dirs: BTreeSet::new(),
-            own: OwnWrites::default(),
-            pending: BTreeSet::new(),
-            last: ScheduleTime::ZERO,
-            held: BTreeSet::new(),
-            changed: BTreeSet::new(),
-            read_again: HashSet::new(),
-            looked: ScheduleTime::ZERO,
-            reserved: Vec::new(),
-            #[cfg(test)]
-            before_listing: None,
-            doorbell: Doorbell::default(),
-        }
-    }
-}
-
-impl FileWatch {
-    /// When the changes seen so far have settled and are acted on, on the
-    /// schedule clock; None when no change waits.
-    pub(super) fn next_due(&self) -> Option<ScheduleTime> {
-        (!self.pending.is_empty()).then(|| self.last + SETTLE)
-    }
-
-    /// How many changed files wait for the settle.
-    pub(super) fn waiting(&self) -> usize {
-        self.pending.len()
-    }
-
-    /// Watch these folders and no others.
-    fn set_dirs(&mut self, dirs: BTreeSet<PathBuf>) {
-        if self.watcher.is_none() && !dirs.is_empty() {
-            self.watcher = Watcher::open(&self.doorbell);
-        }
-        if self.watcher.is_none() {
-            return;
-        }
-        let gone: Vec<PathBuf> = self
-            .by_dir
-            .keys()
-            .filter(|d| !dirs.contains(*d))
-            .cloned()
-            .collect();
-        for dir in gone {
-            self.remove_watch(&dir);
-        }
-        for dir in dirs {
-            self.add_watch(dir);
-        }
-    }
-
-    /// Watch one more folder, when it is not watched yet.
-    fn add_watch(&mut self, dir: PathBuf) {
-        let Some(watcher) = &self.watcher else {
-            return;
-        };
-        if self.by_dir.contains_key(&dir) {
-            return;
-        }
-        if let Some(wd) = watcher.add(&dir) {
-            self.dirs.insert(wd, dir.clone());
-            self.by_dir.insert(dir, wd);
-        }
-    }
-
-    /// The name of `path` for the user: its path in the project's folder,
-    /// or the full path outside it.
-    fn name_of(&self, path: &Path) -> PathBuf {
-        self.root
-            .as_ref()
-            .and_then(|root| path.strip_prefix(root).ok())
-            .map_or_else(|| path.to_path_buf(), Path::to_path_buf)
-    }
-
-    /// Whether a folder made under the project's folder is watched, as
-    /// [`folders`] chooses: not hidden, and not in `unused`.
-    fn is_project_folder(&self, dir: &Path) -> bool {
-        let Some(rel) = self.root.as_ref().and_then(|root| dir.strip_prefix(root).ok()) else {
-            return false;
-        };
-        !rel.starts_with(UNUSED_DIR)
-            && !rel.as_os_str().is_empty()
-            && rel.components().all(|part| !part.as_os_str().as_encoded_bytes().starts_with(b"."))
-    }
-
-    /// Watch a new folder of the project and the folders in it. The watch
-    /// is added before the folder is read, so that what arrives after the
-    /// read has its event; what arrived before the watch is in the read, and
-    /// each file there counts as a change.
-    fn follow_new_folder(&mut self, dir: &Path, now: ScheduleTime) {
-        self.add_watch(dir.to_path_buf());
-        #[cfg(test)]
-        if let Some(hook) = &mut self.before_listing {
-            hook(dir);
-        }
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_dir() && self.is_project_folder(&path) {
-                self.follow_new_folder(&path, now);
-            } else if kind.is_file() && self.counts(&path) {
-                self.pending.insert(path);
-                self.last = now;
-            }
-        }
-    }
-
-    /// Stop the watches of `dir` and of the folders under it: the folder
-    /// was moved away. Its new place, when it is in the project, is
-    /// followed as a new folder.
-    fn drop_watches_under(&mut self, dir: &Path) {
-        let gone: Vec<PathBuf> = self.by_dir.keys().filter(|d| d.starts_with(dir)).cloned().collect();
-        for dir in gone {
-            self.remove_watch(&dir);
-        }
-    }
-
-    /// Stop the watch of the folder `dir`.
-    fn remove_watch(&mut self, dir: &Path) {
-        if let Some(wd) = self.by_dir.remove(dir) {
-            self.dirs.remove(&wd);
-            if let Some(watcher) = &self.watcher {
-                watcher.remove(wd);
-            }
-        }
-    }
-
-    /// Follow the files that `project` reads: watch the folder of each one
-    /// that no folder of the project holds, and stop the watches of the
-    /// folders that hold none of them any more. A project in one file is
-    /// not watched.
-    fn follow_reads(&mut self, project: &Project) {
-        if self.root.is_some() && self.read.follow(project) {
-            self.watch_reads();
-        }
-    }
-
-    /// Watch the folders of the files of `read` that no folder of the
-    /// project holds, and no others, and note paw's own writes to them.
-    fn watch_reads(&mut self) {
-        let Some(root) = self.root.clone() else {
-            return;
-        };
-        let dirs: BTreeSet<PathBuf> = self
-            .read
-            .iter()
-            .filter_map(|file| file.parent())
-            .filter(|dir| *dir != root && !self.is_project_folder(dir))
-            .map(Path::to_path_buf)
-            .collect();
-        let gone: Vec<PathBuf> = self.read_dirs.difference(&dirs).cloned().collect();
-        for dir in gone {
-            self.remove_watch(&dir);
-        }
-        for dir in &dirs {
-            self.add_watch(dir.clone());
-        }
-        self.read_dirs = dirs;
-        let outside = self.read.iter().filter(|file| !file.starts_with(&root)).cloned().collect();
-        self.own.watch(Some(root), outside);
-    }
-
-    /// Watch again each folder of `read_dirs` that lost its watch, because
-    /// it was removed, once it is there again: looked for every
-    /// [`LOOK_AGAIN`]. What it holds then counts as changed, as in
-    /// [`Self::follow_new_folder`].
-    fn watch_returned_read_dirs(&mut self, now: ScheduleTime) {
-        if now < self.looked + LOOK_AGAIN {
-            return;
-        }
-        self.looked = now;
-        let lost: Vec<PathBuf> = self.read_dirs.iter().filter(|dir| !self.by_dir.contains_key(*dir)).cloned().collect();
-        for dir in lost {
-            self.add_watch(dir.clone());
-            if !self.by_dir.contains_key(&dir) {
-                continue;
-            }
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for path in entries.flatten().map(|entry| entry.path()) {
-                if self.counts(&path) {
-                    self.pending.insert(path);
-                    self.last = now;
-                }
-            }
-        }
-    }
-
-    /// Forget the watch `wd`: the kernel ended it, because its folder was
-    /// removed. A folder made again at that path gets a new watch.
-    fn forget_watch(&mut self, wd: i32) {
-        if let Some(dir) = self.dirs.remove(&wd)
-            && self.by_dir.get(&dir) == Some(&wd)
-        {
-            self.by_dir.remove(&dir);
-        }
-    }
-
-    /// Whether a change of `path` concerns the project: a file that it
-    /// reads, or a file in its folder that paw writes or a sound file in
-    /// `media`.
-    fn counts(&self, path: &Path) -> bool {
-        if self.read.access(path).is_some() {
-            return true;
-        }
-        let Some(root) = &self.root else {
-            return false;
-        };
-        let Ok(rel) = path.strip_prefix(root) else {
-            return false;
-        };
-        // The files paw writes and the sound files: not an editor's swap
-        // file or backup beside them.
-        let name = rel
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        !rel.starts_with(UNUSED_DIR) && !name.starts_with('.') && (is_written_kind(rel) || rel.starts_with(MEDIA_DIR))
-    }
-
-    /// Whether paw only reads the file at `path`: a file of the project's
-    /// clips that paw does not write, or a file in `media` that no clip
-    /// uses and that is not of a kind that paw writes.
-    fn is_only_read(&self, path: &Path) -> bool {
-        match self.read.access(path) {
-            Some(access) => access == Access::Read,
-            None => !is_written_kind(path),
-        }
-    }
-
-    /// Read what happened by `now`, and the files changed outside paw
-    /// once a burst of changes has settled and `may_ask` is true. The
-    /// changes that settle while `may_ask` is false are held until it is
-    /// true again. A change of a path that `remade` takes is not reported:
-    /// paw makes that file again.
-    pub(super) fn poll(&mut self, now: ScheduleTime, may_ask: bool, remade: impl Fn(&Path) -> bool) -> Polled {
-        let read = self.read_events(now);
-        self.watch_returned_read_dirs(now);
-        self.reserved.retain(|(_, at)| now < *at + RESERVED);
-        self.settle(now, remade);
-        let mut polled = Polled { read, ..Polled::default() };
-        if !may_ask {
-            return polled;
-        }
-        for path in std::mem::take(&mut self.held) {
-            if self.is_only_read(&path) {
-                polled.read_again.push(path);
-            } else if self.changed.insert(path.clone()) {
-                polled.asked.push(path);
-            }
-        }
-        polled
-    }
-
-    /// Take in the events of the watch: gives true when it had some.
-    fn read_events(&mut self, now: ScheduleTime) -> bool {
-        let Some(watcher) = self.watcher.as_ref() else {
-            return false;
-        };
-        let changes = watcher.read();
-        let read = !changes.is_empty();
-        let mut new_folders = Vec::new();
-        let mut moved_away = Vec::new();
-        let mut ended = Vec::new();
-        for Change { wd, name, kind } in changes {
-            if kind == ChangeKind::Ended {
-                ended.push(wd);
-                continue;
-            }
-            // An overflow (watch -1) and a watch we dropped match no folder.
-            let Some(dir) = self.dirs.get(&wd) else {
-                continue;
-            };
-            let path = dir.join(name);
-            match kind {
-                ChangeKind::FolderArrived if self.is_project_folder(&path) => new_folders.push(path),
-                ChangeKind::FolderLeft => moved_away.push(path),
-                ChangeKind::File if self.counts(&path) => {
-                    self.pending.insert(path);
-                    self.last = now;
-                }
-                ChangeKind::FolderArrived | ChangeKind::File | ChangeKind::OtherFolder | ChangeKind::Ended => {}
-            }
-        }
-        for wd in ended {
-            self.forget_watch(wd);
-        }
-        for folder in moved_away {
-            self.drop_watches_under(&folder);
-        }
-        for folder in new_folders {
-            self.follow_new_folder(&folder, now);
-        }
-        read
-    }
-
-    /// Once a burst of changes has settled by `now`, hold each change that
-    /// is not paw's own.
-    fn settle(&mut self, now: ScheduleTime, remade: impl Fn(&Path) -> bool) {
-        if self.next_due().is_none_or(|due| now < due) {
-            return;
-        }
-        for path in std::mem::take(&mut self.pending) {
-            if !self.own.is_own(&path) && !remade(&path) {
-                self.held.insert(path);
-            }
-        }
-    }
-}
-
-/// What a poll of the watch found.
-#[derive(Default)]
-pub(super) struct Polled {
-    /// The descriptor had something: the news that wakes the loop.
-    read: bool,
-    /// Files that paw writes, changed outside paw: the user chooses the
-    /// version that stays.
-    asked: Vec<PathBuf>,
-    /// Files that paw only reads, changed outside paw: read again.
-    read_again: Vec<PathBuf>,
-}
-
-/// Whether `path` is of a kind of file that paw writes into a project:
-/// the project file, the files of parts and clips, the part graph of each
-/// part (`devices.chain`), and plugin states.
-fn is_written_kind(path: &Path) -> bool {
-    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), "json" | "toml" | folder::CLIP_EXT | folder::STATE_EXT) || path.file_name().is_some_and(|n| n == CHAIN_FILE)
-}
-
-/// Every folder under `root`, but `unused` and hidden ones.
-fn folders(root: &Path, out: &mut BTreeSet<PathBuf>) {
-    out.insert(root.to_path_buf());
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with('.') || (name == UNUSED_DIR && root.join(PROJECT_FILE).exists()) {
-            continue;
-        }
-        if entry.file_type().is_ok_and(|t| t.is_dir()) {
-            folders(&entry.path(), out);
-        }
-    }
 }
 
 /// The same parts of `old` where `new` has them unchanged, so that the
@@ -552,36 +132,27 @@ mod erased {
 }
 
 impl super::Session {
-    /// Watch the open project's files: called when it is opened or saved.
+    /// Watch the open project's files: called when it is opened.
     pub(super) fn watch_project_files(&mut self) {
-        let root = self
-            .opened.path
+        let root = self.project_folder();
+        self.files_watch.watch(root, &self.doc.project);
+    }
+
+    /// Watch the open project's files again after paw wrote its folder:
+    /// the changes from outside that wait for the user stay.
+    pub(super) fn watch_saved_project_files(&mut self) {
+        let root = self.project_folder();
+        self.files_watch.watch_again(root, &self.doc.project);
+    }
+
+    /// The folder of the open project, when it is kept in a folder.
+    fn project_folder(&self) -> Option<PathBuf> {
+        self.opened
+            .path
             .as_ref()
             .filter(|p| p.file_name().is_some_and(|n| n == PROJECT_FILE))
             .and_then(|p| p.parent())
-            .map(Path::to_path_buf);
-        let mut dirs = BTreeSet::new();
-        if let Some(root) = &root {
-            folders(root, &mut dirs);
-        }
-        let watch = &mut self.files_watch;
-        if watch.root != root {
-            watch.pending.clear();
-            watch.reserved.clear();
-        }
-        watch.root = root;
-        watch.held.clear();
-        watch.changed.clear();
-        watch.read_again.clear();
-        watch.set_dirs(dirs);
-        watch.read = ReadFiles::default();
-        watch.read_dirs.clear();
-        if watch.root.is_none() {
-            watch.own.watch(None, BTreeSet::new());
-            return;
-        }
-        watch.read.follow(&self.doc.project);
-        watch.watch_reads();
+            .map(Path::to_path_buf)
     }
 
     /// Look for changes made outside paw: called from `idle`. Gives true
@@ -614,53 +185,41 @@ impl super::Session {
         self.doc.warnings.push(format!("{} changed outside paw: read again", super::media::listed(names.into_iter())));
         self.doc.emit(E::changed());
         self.play_new_files(&paths);
-        self.files_watch.read_again.extend(paths.iter().cloned());
+        self.files_watch.note_read_again(&paths);
         let changed = self.sounds.sources.check(paths.iter().map(PathBuf::as_path));
         self.tell_changed(changed);
     }
 
     /// A path in the media folder for a new file named from `name`, which
-    /// stays paw's until a render to it starts or for [`RESERVED`]. `name`
-    /// is a file's name, not a path.
+    /// stays paw's until a render to it starts or for a time (see
+    /// [`FileWatch::reserve`]). `name` is a file's name, not a path.
     pub(crate) fn media_new_path(&mut self, name: &str) -> Result<PathBuf> {
-        let plain = !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\']);
-        if !plain {
-            bail!("a new media file needs a file name, not \"{name}\": no folder, no `/` or `\\`, not `.` or `..`");
-        }
         let dir = self.media_dir();
-        std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-        let file = self.files_watch.own.new_file(&dir, name);
-        let path = file.path().to_path_buf();
-        let reserved = &mut self.files_watch.reserved;
-        if reserved.len() >= RESERVED_MAX {
-            drop(reserved.remove(0));
-        }
-        reserved.push((file, self.clock.now));
-        Ok(path)
+        self.files_watch.reserve(&dir, name, self.clock.now)
     }
 
     /// A render to `path` starts: it holds its own claim, so the path that
     /// `media_new_path` gave out for it is not kept any more.
     pub(super) fn render_takes(&mut self, path: &Path) {
-        self.files_watch.reserved.retain(|(file, _)| file.path() != path);
+        self.files_watch.release(path);
     }
 
     /// The notes of what paw writes into the project's folder, for a writer
     /// that the session does not own.
     pub(crate) fn own_writes(&self) -> OwnWrites {
-        self.files_watch.own.clone()
+        self.files_watch.own().clone()
     }
 
     /// The files changed outside paw that are not acted on yet: paths in
     /// the folder, or full paths outside it.
     pub(crate) fn changed_files(&self) -> Vec<PathBuf> {
-        self.files_watch.changed.iter().map(|p| self.files_watch.name_of(p)).collect()
+        self.files_watch.changed_names()
     }
 
     /// Keep the project as paw has it, whatever changed on the disk: the
     /// next save writes it over those files.
     pub(crate) fn keep_changed_files(&mut self) {
-        self.files_watch.changed.clear();
+        self.files_watch.keep_changed();
     }
 
     /// Read the project's folder again, as one undo step: what changed on
@@ -697,8 +256,7 @@ impl super::Session {
             *p = project;
             Ok(())
         })?;
-        self.files_watch.held.clear();
-        self.files_watch.changed.clear();
+        self.files_watch.forget_changes();
         self.checkpoint();
         // What is on the disk now is what paw has: saved.
         self.doc.undo.history.mark_saved(false);
@@ -722,8 +280,11 @@ impl super::Session {
     }
 }
 
+
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use paw_engine::Registry;
     use paw_engine::backend::{BackendChoice, BackendOptions};
 
@@ -732,199 +293,6 @@ mod tests {
     use crate::session::{ClipOpts, RenderOpts, Session};
 
     const LATER: Duration = Duration::from_secs(1);
-
-    /// A watch of the folder `root` and of its `media` folder.
-    fn watch(root: &Path) -> FileWatch {
-        std::fs::create_dir_all(root.join("media")).unwrap();
-        let mut watch = FileWatch { root: Some(root.to_path_buf()), ..FileWatch::default() };
-        watch.set_dirs(BTreeSet::from([root.to_path_buf(), root.join("media")]));
-        watch
-    }
-
-    fn reported(watch: &mut FileWatch, now: ScheduleTime, may_ask: bool) -> Vec<PathBuf> {
-        let polled = watch.poll(now, may_ask, |_| false);
-        polled.asked.into_iter().chain(polled.read_again).collect()
-    }
-
-    #[test]
-    fn a_change_from_outside_while_paw_may_not_ask_is_reported_once_when_it_may() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch(dir.path());
-        let file = dir.path().join("project.toml");
-        std::fs::write(&file, "name = 'changed'").unwrap();
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO, false), Vec::<PathBuf>::new());
-        let settled = ScheduleTime::ZERO + LATER;
-        assert_eq!(reported(&mut watch, settled, false), Vec::<PathBuf>::new(), "held while a take records");
-        assert_eq!(reported(&mut watch, settled, true), vec![file], "reported when the transport stops");
-        assert_eq!(reported(&mut watch, settled + LATER, true), Vec::<PathBuf>::new(), "once");
-    }
-
-    #[test]
-    fn a_file_that_paw_writes_over_a_time_is_not_reported() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch(dir.path());
-        let take = watch.own.new_wav(&dir.path().join("media"), "Mic-take1");
-        std::fs::write(take.path(), b"RIFF half").unwrap();
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO, true), Vec::<PathBuf>::new());
-        let settled = ScheduleTime::ZERO + LATER;
-        assert_eq!(reported(&mut watch, settled, true), Vec::<PathBuf>::new(), "a settle in the take");
-        std::fs::write(take.path(), b"RIFF half and the rest").unwrap();
-        drop(take);
-        assert_eq!(reported(&mut watch, settled, true), Vec::<PathBuf>::new());
-        assert_eq!(reported(&mut watch, settled + LATER, true), Vec::<PathBuf>::new(), "the end of the take");
-    }
-
-    /// A watch of the folder `root` alone, before it has a `media` folder.
-    fn watch_without_media(root: &Path) -> FileWatch {
-        let mut watch = FileWatch { root: Some(root.to_path_buf()), ..FileWatch::default() };
-        watch.set_dirs(BTreeSet::from([root.to_path_buf()]));
-        watch
-    }
-
-    #[test]
-    fn a_file_from_outside_in_a_new_media_folder_is_reported() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch_without_media(dir.path());
-        let media = dir.path().join("media");
-        std::fs::create_dir(&media).unwrap();
-        let early = media.join("early.wav");
-        std::fs::write(&early, b"RIFF before the watch").unwrap();
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO, true), Vec::<PathBuf>::new());
-        let late = media.join("late.wav");
-        std::fs::write(&late, b"RIFF after the watch").unwrap();
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), Vec::<PathBuf>::new());
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER + LATER, true), vec![early, late], "after the settle");
-    }
-
-    #[test]
-    fn a_take_into_a_new_media_folder_is_not_reported() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch_without_media(dir.path());
-        let media = dir.path().join("media");
-        std::fs::create_dir(&media).unwrap();
-        let take = watch.own.new_wav(&media, "Mic-take1");
-        std::fs::write(take.path(), b"RIFF half").unwrap();
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO, true), Vec::<PathBuf>::new());
-        std::fs::write(take.path(), b"RIFF half and the rest").unwrap();
-        drop(take);
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), Vec::<PathBuf>::new());
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER + LATER, true), Vec::<PathBuf>::new(), "after the settle");
-    }
-
-    #[test]
-    fn a_new_hidden_folder_is_not_followed() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch_without_media(dir.path());
-        let hidden = dir.path().join(".git");
-        std::fs::create_dir(&hidden).unwrap();
-        std::fs::write(hidden.join("index.json"), b"{}").unwrap();
-        reported(&mut watch, ScheduleTime::ZERO, true);
-        std::fs::write(hidden.join("other.json"), b"{}").unwrap();
-        reported(&mut watch, ScheduleTime::ZERO + LATER, true);
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER + LATER, true), Vec::<PathBuf>::new());
-    }
-
-    #[test]
-    fn a_change_of_a_file_that_paw_makes_again_is_not_reported() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch(dir.path());
-        let derived = dir.path().join("media").join("video-3f9a.flac");
-        std::fs::write(&derived, b"fLaC").unwrap();
-        watch.poll(ScheduleTime::ZERO, true, |path| path == derived);
-        let polled = watch.poll(ScheduleTime::ZERO + LATER, true, |path| path == derived);
-        assert!(polled.asked.is_empty() && polled.read_again.is_empty());
-    }
-
-    #[test]
-    fn a_file_from_outside_in_a_media_folder_made_again_is_reported() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch(dir.path());
-        let media = dir.path().join("media");
-        let mut now = ScheduleTime::ZERO;
-        for round in ["in one read", "in two reads"] {
-            std::fs::remove_dir(&media).unwrap();
-            if round == "in two reads" {
-                reported(&mut watch, now, true);
-            }
-            std::fs::create_dir(&media).unwrap();
-            reported(&mut watch, now, true);
-            let file = media.join(format!("{}.wav", round.replace(' ', "-")));
-            std::fs::write(&file, b"RIFF").unwrap();
-            reported(&mut watch, now, true);
-            now = now + LATER;
-            assert_eq!(reported(&mut watch, now, true), vec![file.clone()], "{round}");
-            std::fs::remove_file(&file).unwrap();
-            reported(&mut watch, now, true);
-            now = now + LATER;
-            reported(&mut watch, now, true);
-            watch.changed.clear();
-        }
-    }
-
-    #[test]
-    fn a_folder_renamed_in_the_project_is_watched_at_its_new_name() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch(dir.path());
-        let (old, new) = (dir.path().join("media/drums"), dir.path().join("media/loops"));
-        std::fs::create_dir(&old).unwrap();
-        reported(&mut watch, ScheduleTime::ZERO, true);
-        std::fs::rename(&old, &new).unwrap();
-        reported(&mut watch, ScheduleTime::ZERO, true);
-        assert!(!watch.by_dir.contains_key(&old), "the old name is not watched");
-        let file = new.join("kick.wav");
-        std::fs::write(&file, b"RIFF").unwrap();
-        reported(&mut watch, ScheduleTime::ZERO, true);
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), vec![file]);
-    }
-
-    #[test]
-    fn the_files_in_the_folders_of_a_new_folder_are_reported() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch(dir.path());
-        let deep = dir.path().join("media/a/b");
-        std::fs::create_dir_all(&deep).unwrap();
-        std::fs::write(deep.join("early.wav"), b"RIFF").unwrap();
-        reported(&mut watch, ScheduleTime::ZERO, true);
-        assert!(watch.by_dir.contains_key(&deep), "the folder in the new folder is watched");
-        let late = deep.join("late.wav");
-        std::fs::write(&late, b"RIFF").unwrap();
-        reported(&mut watch, ScheduleTime::ZERO, true);
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), vec![deep.join("early.wav"), late]);
-    }
-
-    #[test]
-    fn a_folder_made_between_the_watch_of_a_new_folder_and_its_listing_is_followed() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch_without_media(dir.path());
-        let media = dir.path().join("media");
-        let (late, file) = (media.join("late"), media.join("late/kick.wav"));
-        let made = file.clone();
-        watch.before_listing = Some(Box::new(move |folder: &Path| {
-            if folder.ends_with("media") && !made.exists() {
-                std::fs::create_dir(made.parent().unwrap()).unwrap();
-                std::fs::write(&made, b"RIFF").unwrap();
-            }
-        }));
-        std::fs::create_dir(&media).unwrap();
-        reported(&mut watch, ScheduleTime::ZERO, true);
-        assert!(watch.by_dir.contains_key(&late), "the folder made in the gap is watched");
-        let after = late.join("snare.wav");
-        std::fs::write(&after, b"RIFF").unwrap();
-        reported(&mut watch, ScheduleTime::ZERO, true);
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), vec![file, after]);
-    }
-
-    #[test]
-    fn a_new_unused_folder_is_not_followed() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut watch = watch(dir.path());
-        let unused = dir.path().join("unused");
-        std::fs::create_dir(&unused).unwrap();
-        std::fs::write(unused.join("Mic-take1.wav"), b"RIFF").unwrap();
-        reported(&mut watch, ScheduleTime::ZERO, true);
-        assert!(!watch.by_dir.contains_key(&unused));
-        assert_eq!(reported(&mut watch, ScheduleTime::ZERO + LATER, true), Vec::<PathBuf>::new());
-    }
 
     /// A session on the null backend with its data and cache folders under
     /// `home`.
@@ -1074,7 +442,7 @@ mod tests {
         session.project_save(Some(&home.path().join("song"))).unwrap();
         let moved = home.path().join("song/media/Mic-take1.wav");
         assert!(moved.is_file(), "the recording is in the folder");
-        assert!(session.files_watch.own.is_own(&moved), "and is paw's");
+        assert!(session.files_watch.own().is_own(&moved), "and is paw's");
     }
 
     #[test]
@@ -1096,37 +464,17 @@ mod tests {
         session.project_save(Some(&home.path().join("next"))).unwrap();
         assert_eq!(session.files_watch.waiting(), 0, "the change of the last project is dropped");
         assert_eq!(settled(&mut session), Vec::<PathBuf>::new());
-        assert!(!session.files_watch.own.is_own(&first.join(PROJECT_FILE)), "the notes of the last project are gone");
+        assert!(!session.files_watch.own().is_own(&first.join(PROJECT_FILE)), "the notes of the last project are gone");
     }
 
     #[test]
-    fn a_new_media_path_needs_a_plain_name_and_stays_paws_for_a_time() {
-        let home = tempfile::tempdir().unwrap();
-        let mut session = session(home.path());
-        for bad in ["", ".", "..", "../up.wav", "drums/kick.wav", "drums\\kick.wav", "/abs.wav"] {
-            let err = session.media_new_path(bad).map(|_| ()).unwrap_err().to_string();
-            assert!(err.contains("needs a file name"), "{bad:?}: {err}");
-        }
-        let first = session.media_new_path("bounce.wav").unwrap();
-        assert_eq!(first.file_name().unwrap(), "bounce.wav");
-        assert_ne!(session.media_new_path("bounce.wav").unwrap(), first, "a path given out is kept");
-        session.set_now(session.clock.now + RESERVED + LATER);
-        session.poll_file_changes();
-        assert_eq!(session.media_new_path("bounce.wav").unwrap(), first, "and let go when no render took it");
-    }
-
-    #[test]
-    fn the_paths_kept_for_new_media_files_are_bounded_and_end_with_the_project() {
+    fn a_new_media_path_is_in_the_media_folder_and_ends_with_the_project() {
         let home = tempfile::tempdir().unwrap();
         let (mut session, _) = saved_with(home.path(), &home.path().join("elsewhere/drums.wav"));
         let first = session.media_new_path("bounce.wav").unwrap();
-        for _ in 0..RESERVED_MAX {
-            session.media_new_path("bounce.wav").unwrap();
-        }
-        assert_eq!(session.files_watch.reserved.len(), RESERVED_MAX);
-        assert_eq!(session.media_new_path("bounce.wav").unwrap(), first, "the oldest is let go");
+        assert_eq!(first, home.path().join("song/media/bounce.wav"));
         session.project_save(Some(&home.path().join("other"))).unwrap();
-        assert!(session.files_watch.reserved.is_empty(), "a project in another folder keeps none");
+        assert_eq!(session.media_new_path("bounce.wav").unwrap(), home.path().join("other/media/bounce.wav"), "a project in another folder keeps none");
     }
 
     #[test]

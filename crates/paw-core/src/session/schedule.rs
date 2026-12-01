@@ -73,7 +73,7 @@ impl Session {
         self.sounds.audio.decodes.set_bell(doorbell.bell(Woken::BAKES));
         self.freezes.set_bell(doorbell.bell(Woken::BAKES));
         self.sounds.sources.set_bell(doorbell.bell(Woken::HASHES));
-        self.files_watch.doorbell = doorbell.clone();
+        self.files_watch.set_doorbell(doorbell.clone());
         self.clock.bell = doorbell;
     }
 

@@ -105,7 +105,7 @@ impl Session {
         if !media.is_empty() {
             files.files.insert(MEDIA_FILE.into(), media.to_json());
         }
-        commit(dir, &files, None, &self.files_watch.own)?;
+        commit(dir, &files, None, self.files_watch.own())?;
         Ok(Exported {
             path: dir.join(PROJECT_FILE),
             parts: project.song_parts().count(),

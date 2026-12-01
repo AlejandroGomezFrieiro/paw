@@ -611,7 +611,7 @@ impl Session {
         let (ask, asks) = std::sync::mpsc::channel();
         let (answers, answered) = std::sync::mpsc::channel();
         let plan = Plan {
-            own: self.files_watch.own.clone(),
+            own: self.files_watch.own().clone(),
             stops: stops.iter().map(|s| s.frame).collect(),
             ask,
             answered,
@@ -651,7 +651,7 @@ impl Session {
         #[expect(clippy::disallowed_methods, reason = "the seconds that a render took are a measure of work")]
         let started = Instant::now();
         let file = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-        let claim = self.files_watch.own.begin(file.clone());
+        let claim = self.files_watch.own().begin(file.clone());
         self.render_takes(&file);
         self.render_job = Some(Job {
             file: claim,

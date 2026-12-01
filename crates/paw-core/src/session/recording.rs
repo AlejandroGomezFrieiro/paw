@@ -356,7 +356,7 @@ impl Session {
                 .with_context(|| format!("creating {}", dir.display()))
                 .and_then(|()| {
                     let stem = if lane.name == "Audio" { part.name.clone() } else { lane.label(part).replace('/', "-") };
-                    let file = self.files_watch.own.new_wav(&dir, &format!("{}-take{number}", file_safe(&stem)));
+                    let file = self.files_watch.own().new_wav(&dir, &format!("{}-take{number}", file_safe(&stem)));
                     // Two seconds of room for the writer to fall behind by.
                     let (tx, rx) = RingBuffer::new(sample_rate as usize * channels * 2);
                     let writer = file.spawn_take(sample_rate, channels as u16, rx, shared.clone())?;
@@ -530,7 +530,7 @@ impl Session {
                 Err(_) => 0,
             };
             if frames == 0 || passes.is_empty() {
-                let _ = self.files_watch.own.remove(path);
+                let _ = self.files_watch.own().remove(path);
                 continue;
             }
             let laid = Laid { passes: &passes, looped, punched: take.punch.is_some(), behind: take.behind.audio };
@@ -875,9 +875,9 @@ impl Session {
             }
             std::fs::create_dir_all(&media).with_context(|| format!("creating {}", media.display()))?;
             let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-            let target = self.files_watch.own.new_wav(&media, &stem);
-            self.files_watch.own.hard_link(&file, target.path())
-                .or_else(|_| self.files_watch.own.copy(&file, target.path()).map(|_| ()))
+            let target = self.files_watch.own().new_wav(&media, &stem);
+            self.files_watch.own().hard_link(&file, target.path())
+                .or_else(|_| self.files_watch.own().copy(&file, target.path()).map(|_| ()))
                 .with_context(|| format!("copying {} to {}", file.display(), target.path().display()))?;
             moved.insert(file, target.path().to_path_buf());
         }

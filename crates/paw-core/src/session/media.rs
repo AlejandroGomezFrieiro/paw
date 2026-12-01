@@ -612,7 +612,7 @@ impl Session {
         let paths: Vec<PathBuf> = changed
             .into_iter()
             .map(|Changed { path, .. }| path)
-            .filter(|path| !self.files_watch.read_again.remove(path))
+            .filter(|path| !self.files_watch.take_read_again(path))
             .collect();
         for path in &paths {
             self.doc.warnings.push(format!(
@@ -839,7 +839,7 @@ impl Session {
                 same += 1;
                 continue;
             }
-            let copy = copy_into(file, &media, &mut self.sounds.sources, &self.files_watch.own)?;
+            let copy = copy_into(file, &media, &mut self.sounds.sources, self.files_watch.own())?;
             have.insert(hash, copy.clone());
             copies.insert(file.clone(), copy);
         }
@@ -870,7 +870,7 @@ impl Session {
                 .with_context(|| format!("reading {}", file.display()))?;
             let copy = match by_hash.get(&hash) {
                 Some(copy) => copy.clone(),
-                None => copy_into(&file, &media, &mut self.sounds.sources, &self.files_watch.own)?,
+                None => copy_into(&file, &media, &mut self.sounds.sources, self.files_watch.own())?,
             };
             by_hash.insert(hash, copy.clone());
             copies.insert(file, copy);
@@ -897,7 +897,7 @@ impl Session {
         if tidy(&file).starts_with(&dir) {
             return Ok(file);
         }
-        copy_into(&file, &dir.join(MEDIA_DIR), &mut self.sounds.sources, &self.files_watch.own)
+        copy_into(&file, &dir.join(MEDIA_DIR), &mut self.sounds.sources, self.files_watch.own())
     }
 }
 

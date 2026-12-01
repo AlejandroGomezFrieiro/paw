@@ -186,19 +186,19 @@ impl Session {
         let transport = serde_json::to_value(&self.transport)?;
         let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home))?;
         self.add_media_file(&mut layout, &dir);
-        let done = folder::commit(&dir, &layout, only, &self.files_watch.own)?;
+        let done = folder::commit(&dir, &layout, only, self.files_watch.own())?;
         self.files_there.forget();
         for rel in &done.written {
             let bytes = layout.files.get(rel).map(Vec::as_slice);
-            self.files_watch.own.wrote(dir.join(rel), bytes);
+            self.files_watch.own().wrote(dir.join(rel), bytes);
         }
         for (from, to) in &done.moved {
-            self.files_watch.own.wrote(dir.join(from), None);
+            self.files_watch.own().wrote(dir.join(from), None);
             let bytes = layout.files.get(to).map(Vec::as_slice);
-            self.files_watch.own.wrote(dir.join(to), bytes);
+            self.files_watch.own().wrote(dir.join(to), bytes);
         }
         for rel in &done.unused {
-            self.files_watch.own.wrote(dir.join(rel), None);
+            self.files_watch.own().wrote(dir.join(rel), None);
         }
         let renamed = self.opened.path.as_ref() != Some(&file);
         self.opened.path = Some(file.clone());
@@ -213,9 +213,7 @@ impl Session {
         }
         self.remember_for_panic();
         if renamed || !done.written.is_empty() || !done.moved.is_empty() {
-            let changed = std::mem::take(&mut self.files_watch.changed);
-            self.watch_project_files();
-            self.files_watch.changed = changed;
+            self.watch_saved_project_files();
         }
         if only.is_none() {
             self.undo_file.saved_files = Some((self.doc.undo.history.current(), layout.files));
