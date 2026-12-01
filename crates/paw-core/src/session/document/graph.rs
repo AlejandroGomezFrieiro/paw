@@ -205,13 +205,20 @@ impl WireEnd {
         }
     }
 
+    /// The device and the number of the further output pair that the end
+    /// names, as in `{ device = id, port = "out2" }`.
+    pub(crate) fn pair(&self) -> Option<(Id, u32)> {
+        let pair = self.port.as_deref()?.strip_prefix("out")?.parse().ok()?;
+        Some((self.device?, pair))
+    }
+
     pub(super) fn of(end: &PortRef) -> Self {
         let port = end.port.map(|port| match port {
             Port::Notes => "notes".to_owned(),
             Port::Pre => "pre".to_owned(),
             Port::Midi => "midi".to_owned(),
             Port::Key => "key".to_owned(),
-            Port::Pair(n) => n.to_string(),
+            Port::Pair(n) => format!("out{n}"),
             Port::State => "state".to_owned(),
         });
         match &end.end {
@@ -385,6 +392,25 @@ fn key_wire_ends(p: &Project, from: &WireEnd, to: &WireEnd) -> Result<Option<(Id
         bail!("no device {device}");
     }
     Ok(Some((source, device, pre)))
+}
+
+/// The ends of a wire from a further output pair of a device: the device,
+/// the pair and the part of the head that it plays into. `None` when `from`
+/// is not a device.
+fn pair_wire_ends(p: &Project, from: &WireEnd, to: &WireEnd) -> Result<Option<(Id, u32, Id)>> {
+    let Some(device) = from.device else { return Ok(None) };
+    let pair = from.port.as_deref().and_then(|port| port.strip_prefix("out")).and_then(|n| n.parse::<u32>().ok());
+    let (Some(pair), None, None, None) = (pair, from.node, from.lane, &from.param) else {
+        bail!("a wire from a device starts at one of its further output pairs: {{ device = id, port = \"out2\" }}");
+    };
+    let (Some(target), None, None, None) = (to.node, to.lane, &to.param, &to.port) else {
+        bail!("an output pair plays into the head of a part: {{ node = id }}");
+    };
+    if p.device(device).is_none() {
+        bail!("no device {device}");
+    }
+    let part = head_owner(p, target).with_context(|| format!("no head {target} for output pair {pair}"))?;
+    Ok(Some((device, pair, part)))
 }
 
 /// The heads of a control wire from a VCA: `from` must be a node, and `to`
@@ -586,6 +612,9 @@ impl Document {
     ///
     /// - the control wire from a VCA to the gain of a head, kept in the
     ///   part of the head;
+    /// - the wire from a further output pair of a device, `{ device = id,
+    ///   port = "out2" }`, into a head, in place of the part that the pair
+    ///   played into;
     /// - the output of a head into another head, in place of the output
     ///   that it had;
     /// - the wire from a send node into a head, in place of the head that
@@ -593,6 +622,9 @@ impl Document {
     pub(crate) fn wire_add(&mut self, from: &WireEnd, to: &WireEnd) -> Result<bool> {
         if let Some((source, device, pre)) = key_wire_ends(&self.project, from, to)? {
             return self.device_key_set(device, Some((source, pre)));
+        }
+        if let Some((device, pair, part)) = pair_wire_ends(&self.project, from, to)? {
+            return self.device_output_set(device, pair, Some(part));
         }
         match Audio::of(&self.project, from, to)? {
             Some(Audio::Output { from, to }) => {
@@ -646,6 +678,12 @@ impl Document {
                 return Ok(false);
             }
             return self.device_key_set(device, None);
+        }
+        if let Some((device, pair, part)) = pair_wire_ends(&self.project, from, to)? {
+            if self.project.device(device).and_then(|d| d.outputs.get(&pair)) != Some(&part) {
+                return Ok(false);
+            }
+            return self.device_output_set(device, pair, None);
         }
         match Audio::of(&self.project, from, to) {
             Ok(Some(Audio::Output { from, to })) => {

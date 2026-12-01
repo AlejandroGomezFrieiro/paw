@@ -9,8 +9,8 @@
 --   paw.chain.set(c, branch, { gain = -6 })
 --
 -- The engine plays the chain: a split sends its input into each branch and
--- sums them again. A split of a kind that the engine does not play (`outs`,
--- or a kind that no loaded extension defines) plays its first branch.
+-- sums them again. A split of a kind that no loaded extension defines plays
+-- its first branch.
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local registry = require("paw.registry")
@@ -81,7 +81,7 @@ function Chain.get(h: types.ChainOwner): types.Chain
 end
 
 --- The names of the kinds of split: `chain`, `layer`, `band`, `ms`, `lr`,
---- `key`, `vel`, `select`, `outs`, and the kinds that extensions defined.
+--- `key`, `vel`, `select`, and the kinds that extensions defined.
 function Chain.kinds(): {string}
   return api.chain_kinds()
 end
@@ -173,14 +173,6 @@ local function done(message: string, id?: integer): Chain.Done
   return {id = id, message = message}
 end
 
---- A note on a split that the engine does not play yet.
-local function series(kind: string): string
-  if kind == "outs" then
-    return "; it plays its first branch until the engine plays outs splits"
-  end
-  return ""
-end
-
 --- Wrap the nodes `nodes` (devices or splits in a row of one branch) of
 --- the chain of `h` in a new split of `kind`, as one undo step. They go
 --- into its first branch. `opts.branches` gives how many branches (the
@@ -189,7 +181,7 @@ end
 function Chain.wrap(h: types.ChainOwner, nodes: {integer}, kind: string, opts?: types.ChainWrapOptions): Chain.Done
   local id = api.chain_wrap(h, nodes, kind, opts)
   local word = #nodes == 1 and name_of(h, nodes[1]) or (#nodes .. " nodes")
-  return done(string.format("wrapped %s in a %s split%s", word, kind, series(kind)), id)
+  return done(string.format("wrapped %s in a %s split", word, kind), id)
 end
 
 --- Take the split `split` away, as one undo step. With `keep` (a branch

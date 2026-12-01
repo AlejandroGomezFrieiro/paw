@@ -1230,7 +1230,7 @@ events.on(
 
 --- The kinds of split of the letters of `gs` and `cs`.
 local SPLIT_LETTERS: {string: string} = {
-  r = "chain", l = "layer", b = "band", m = "ms", s = "lr", k = "key", v = "vel", x = "select", o = "outs"
+  r = "chain", l = "layer", b = "band", m = "ms", s = "lr", k = "key", v = "vel", x = "select"
 }
 
 operator(

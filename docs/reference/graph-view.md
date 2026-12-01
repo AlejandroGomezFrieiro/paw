@@ -93,8 +93,8 @@ A wire between two nodes of different channels gets the converter
 
 | Command | Effect |
 | --- | --- |
-| `:graph.connect {from} {to}` | Join two ends with a wire. An end is the name of a part or a path of the chain language: `@"Bass"`, `@"Bass#s1"` for a send, `@"Bass#12.key"` for the key input of device 12. |
-| `:graph.disconnect {from} {to}` | Remove a wire: `:graph.disconnect @"Bass#s1" Reverb`. |
+| `:graph.connect {from} {to}` | Join two ends with a wire. An end is the name of a part or a path of the chain language: `@"Bass"`, `@"Bass#s1"` for a send, `@"Bass#12.key"` for the key input of device 12, and `@"Kit#12.out2"` for the second output pair of device 12. A wire from an output pair into the head of a part plays that pair there. |
+| `:graph.disconnect {from} {to}` | Remove a wire: `:graph.disconnect @"Bass#s1" Reverb`, or `:graph.disconnect @"Kit#12.out2" Reverb` for an output pair. |
 | `:graph.export [part] [file]` | Write the text of the part graph into a file, with the side-chain, bypass and offline state of each device. With no file, show it in a buffer. |
 | `:graph.import [part] {file}` | Apply the text of a file to the part graph, as `:w` does in its buffer, as one undo step. An error names the file and the line, and a file that is not there changes nothing. A text with a `rev` of an older part graph changes nothing, and `:graph.import!` applies it anyway. |
 | `:graph.toggle` | Show the project graph, or close it, as `<Space>mg` does. |

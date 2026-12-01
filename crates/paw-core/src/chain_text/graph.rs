@@ -231,6 +231,9 @@ impl Printer<'_> {
             node.fields.push(field("key", Value::Reference(reference)));
         }
         node.fields.extend(device.sidechain_pre.then(|| field("key_pre", switch(true))));
+        for (pair, part) in &device.outputs {
+            node.fields.push(field(&format!("out{pair}"), Value::Reference(Reference::Outside(self.paths.path(NodeId::new(*part))))));
+        }
     }
 
     /// The lanes that play into the head: each lane whose stream the head
@@ -666,13 +669,19 @@ fn each_node(body: &mut Body, f: &mut dyn FnMut(&mut TextNode)) {
 /// `DEVICE_FIELDS` names them.
 const DEVICE_FIELDS: [&str; 4] = ["bypass", "offline", "key", "key_pre"];
 
+/// The number of a further output pair that the field `key` names, as in
+/// `out2`.
+fn pair_of(key: &str) -> Option<u32> {
+    key.strip_prefix("out").and_then(|n| n.parse().ok()).filter(|pair| *pair >= 2)
+}
+
 /// Take the fields of `DEVICE_FIELDS` out of each device line of
 /// `inserts`, and give them with the device and the line.
 fn take_device_fields(inserts: &mut Body, paths: &PartPaths, project: &Project) -> (Vec<DeviceFields>, Vec<LineError>) {
     let (mut asked, mut errors) = (Vec::new(), Vec::new());
     each_node(inserts, &mut |node| {
         let line = node.trivia.span.line;
-        let (taken, kept): (Vec<Field>, Vec<Field>) = std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()));
+        let (taken, kept): (Vec<Field>, Vec<Field>) = std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()) || pair_of(&field.key).is_some());
         node.fields = kept;
         let Some(device) = node.id.as_deref().and_then(|id| id.parse::<u64>().ok()) else {
             if let Some(field) = taken.first() {
@@ -683,7 +692,7 @@ fn take_device_fields(inserts: &mut Body, paths: &PartPaths, project: &Project) 
         if project.device(device).is_none() {
             return;
         }
-        let mut fields = DeviceFields { device, line, bypass: false, offline: false, key: None, tap: None, key_pre: false };
+        let mut fields = DeviceFields { device, line, bypass: false, offline: false, key: None, tap: None, key_pre: false, outputs: Default::default() };
         for field in taken {
             let on = matches!(&field.value, Value::Text(word) if word == "on");
             match (field.key.as_str(), &field.value) {
@@ -703,7 +712,14 @@ fn take_device_fields(inserts: &mut Body, paths: &PartPaths, project: &Project) 
                     Ok(_) => errors.push(LineError { line, message: format!("@\"{path}\" is not the head of a part: a device listens to a part") }),
                     Err(error) => errors.push(LineError { line, message: error.to_string() }),
                 },
-                _ => errors.push(LineError { line, message: "the text of a part graph keeps a key from a part, as `key=@\"Kick\"`, or from the chain, as `key=@in` or `key=@3`".into() }),
+                (key, Value::Reference(Reference::Outside(path))) if pair_of(key).is_some() => match paths.node(path) {
+                    Ok((node, None)) if project.part(node.get()).is_some_and(|t| t.graph.head == Some(node)) => {
+                        fields.outputs.extend(pair_of(key).map(|pair| (pair, node.get())));
+                    }
+                    Ok(_) => errors.push(LineError { line, message: format!("@\"{path}\" is not the head of a part: a pair plays into a part") }),
+                    Err(error) => errors.push(LineError { line, message: error.to_string() }),
+                },
+                _ => errors.push(LineError { line, message: "the text of a part graph keeps a key from a part, as `key=@\"Kick\"`, or from the chain, as `key=@in` or `key=@3`, and a further output pair, as `out2=@\"Kick\"`".into() }),
             }
         }
         asked.push(fields);
@@ -721,8 +737,9 @@ pub(crate) struct DeviceSwitches {
 
 /// The inserts of the head of the part graph `document` as a text of
 /// version 1, for a fresh apply to another part, and the switches of each
-/// device in the order of the text. The fields of `DEVICE_FIELDS` leave
-/// the lines: a key from another part is not kept. A text with no strip,
+/// device in the order of the text. The fields of `DEVICE_FIELDS` and the
+/// further output pairs (`out2`) leave the lines: a key or a route to
+/// another part is not kept. A text with no strip,
 /// bus or master gives no inserts.
 pub(crate) fn head_inserts(document: &Document, schema: &Schema) -> (Document, Vec<DeviceSwitches>) {
     let head = document.graph_nodes().find(|node| matches!(node.role, TextRole::Strip | TextRole::Bus | TextRole::Master));
@@ -730,7 +747,7 @@ pub(crate) fn head_inserts(document: &Document, schema: &Schema) -> (Document, V
     let mut switches = Vec::new();
     each_node(&mut root, &mut |node| {
         let (taken, kept): (Vec<Field>, Vec<Field>) =
-            std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()));
+            std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()) || pair_of(&field.key).is_some());
         node.fields = kept;
         if schema.split(&node.kind).is_none() {
             let on = |key: &str| taken.iter().any(|field| field.key == key && matches!(&field.value, Value::Text(word) if word == "on"));
@@ -847,6 +864,18 @@ impl Session {
         }
     }
 
+    /// The lines whose device is asked for a further output pair that it
+    /// does not have.
+    fn pair_errors(&self, asked: &[DeviceFields]) -> Vec<LineError> {
+        asked
+            .iter()
+            .filter_map(|fields| {
+                let error = self.check_pairs(fields.device, fields.outputs.keys().copied()).err()?;
+                Some(LineError { line: fields.line, message: format!("{error:#}") })
+            })
+            .collect()
+    }
+
     /// What the text of the part graph of part `id` asks for, the device
     /// fields that it gives, and the errors of reading it.
     fn read_text(&self, id: Id, schema: &Schema, document: &Document) -> Result<(Asked, Vec<DeviceFields>, Vec<LineError>)> {
@@ -897,6 +926,7 @@ impl Session {
         }
         let (asked, device_fields, mut errors) = self.read_text(id, &schema, &parsed.document)?;
         let part = self.doc.project.part(id).with_context(|| format!("no part {id}"))?;
+        errors.extend(self.pair_errors(&device_fields));
         let owner = OwnerRef::Part(PartId::new(id));
         let inserts = asked.inserts.map(|root| Document {
             header: Header { version: VERSION_1, name: Some(name.clone()), ..Header::default() },

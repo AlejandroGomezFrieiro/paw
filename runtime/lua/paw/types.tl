@@ -463,7 +463,7 @@ local record types
 
   --- A split of a chain (`Split`): `kind` is the name of its kind
   --- (`chain`, `layer`, `band`, `ms`, `lr`, `key`, `vel`, `select`,
-  --- `outs`, or a kind of an extension), `values` the values of its kind
+  --- or a kind of an extension), `values` the values of its kind
   --- (`xover` of a band split), `mix` 0 to 1 and `gain` in dB.
   record ChainSplit
     id: integer

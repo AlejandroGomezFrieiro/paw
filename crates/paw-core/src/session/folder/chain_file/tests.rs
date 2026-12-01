@@ -332,3 +332,21 @@ fn a_lane_strip_and_its_lane_wire_are_saved_in_devices_chain_and_read_back_as_th
     assert_eq!(read.project.part(2).expect("Duo").lane_strip_records(), [record]);
     same_files(&saved(&read.project, dir), &files, "the song");
 }
+
+#[test]
+fn a_split_of_the_kind_outs_opens_as_its_first_branch_in_series_and_is_said() {
+    let dir = Path::new("/song");
+    let mut files = saved(&song(), dir);
+    let text = "chain 2 \"Lead\"\nstrip #1 chain.root=100 chain.branch=101\n  synth #20\n  outs #30\n    | Kick #31\n      eq #21\n    | Snare #32\n      eq #22\n";
+    files.insert(PathBuf::from("parts/Lead/devices.chain"), Arc::from(text.as_bytes()));
+    let read = read_from(&MemoryFiles::new(dir, files), &Home::default(), dir).expect("the song reads");
+    let said: Vec<&String> = read.problems.iter().filter(|line| line.contains("outs")).collect();
+    assert_eq!(said.len(), 1, "{:?}", read.problems);
+    assert!(said[0].starts_with("Lead: the split #30 of the kind `outs` is gone"), "{}", said[0]);
+    assert!(said[0].contains("the devices of the other branches, Snare (#22), play in series on the part now"), "{}", said[0]);
+    assert!(said[0].contains("out2=@\"<part>\""), "{}", said[0]);
+    let lead = read.project.part(2).expect("Lead");
+    let kinds: Vec<&str> = lead.devices().iter().map(|d| d.kind.as_str()).collect();
+    assert_eq!(kinds, ["synth", "eq", "eq"], "the first branch stays in series, and the devices of the other stay in the list");
+    assert!(lead.chain().is_none_or(|chain| !chain.root.devices().is_empty()), "the chain still holds devices");
+}

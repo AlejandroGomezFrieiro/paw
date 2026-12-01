@@ -15,6 +15,7 @@ mod launch;
 mod midi_out;
 mod midi_ports;
 mod nest_transport;
+mod outs;
 mod punch;
 mod sleep;
 mod states;

@@ -1,0 +1,5 @@
+chain 1
+synth #1
+outs #2
+  | Kick
+  | Snare

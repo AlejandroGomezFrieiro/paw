@@ -689,6 +689,7 @@ A diagnostic gives the line and the column of the problem, its code, and a messa
 | `E217` | Error | Wires that make a cycle. |
 | `E218` | Error | A port or a parameter that the kind of the node does not have, such as `#3.side` when node 3 has no output `side`. |
 | `E219` | Error | A `link` on a line that is not a split or that is in a linked split, a `keeps` on a line in no linked split, or either one in a text of version 1. |
+| `E220` | Error | A kind that the language had and has no more. The split `outs` is the only one. The message names the form to use: `out2=@"<part>"` on the device that has more than one output pair. |
 | `W302` | Warning | A lane or an outside end that the context does not have, or a text with no context. Its type is not checked. |
 
 ## Lints

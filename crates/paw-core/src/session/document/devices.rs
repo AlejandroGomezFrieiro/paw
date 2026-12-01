@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 
 use super::Document;
 use super::routing::LineError;
-use super::values::{Given, NoTable, patch, whole};
+use super::values::{Given, NoTable, Patch, patch, whole};
 use crate::model::chain::edit::KeyFrom;
 use crate::model::ids::DeviceId;
 use crate::model::owner::OwnerRef;
@@ -109,6 +109,16 @@ patch! {
     }
 }
 
+impl DevicePatch {
+    /// The numbers of the further output pairs that the patch routes.
+    pub(crate) fn pairs(&self) -> Vec<u32> {
+        match &self.outputs {
+            Patch::Set(PairOutputs(outputs)) => outputs.keys().copied().collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 impl Document {
     /// Make the changes of `patch` to device `id`, in the order of their
     /// keys.
@@ -178,6 +188,27 @@ impl Document {
             Ok(true)
         })
     }
+
+    /// Make the further output pair `pair` of device `id` play into part
+    /// `to`, or into none, as one undo step. Gives whether the pair changed.
+    pub(crate) fn device_output_set(&mut self, id: Id, pair: u32, to: Option<Id>) -> Result<bool> {
+        let now = self.project.device(id).with_context(|| format!("no device {id}"))?;
+        if now.outputs.get(&pair).copied() == to {
+            return Ok(false);
+        }
+        self.edit(|p| {
+            let (part, _) = p.find_device(id).with_context(|| format!("no device {id}"))?;
+            if let Some(to) = to {
+                check_output(p, part, pair, to)?;
+            }
+            let outputs = &mut p.device_in(id)?.outputs;
+            match to {
+                Some(to) => outputs.insert(pair, to),
+                None => outputs.remove(&pair),
+            };
+            Ok(true)
+        })
+    }
 }
 
 /// The fields of a device that the text of a part graph gives besides
@@ -195,6 +226,8 @@ pub(crate) struct DeviceFields {
     /// and `key` are never both set.
     pub tap: Option<KeyFrom>,
     pub key_pre: bool,
+    /// The part that each further output pair plays into.
+    pub outputs: BTreeMap<u32, Id>,
 }
 
 /// Where the chain of `part` gives device `id` its key, if it does.
@@ -267,7 +300,8 @@ fn set_fields(p: &mut Project, part: Id, asked: &[DeviceFields]) -> Result<Vec<S
         };
         let now = now.ok_or_else(|| at(anyhow::anyhow!("the part has no device #{id}")))?;
         let tap = tap_of(p, part, id);
-        let same = (now.sidechain, now.bypass, now.offline, now.sidechain_pre) == (fields.key, fields.bypass, fields.offline, fields.key_pre);
+        let same = (now.sidechain, now.bypass, now.offline, now.sidechain_pre) == (fields.key, fields.bypass, fields.offline, fields.key_pre)
+            && now.outputs == fields.outputs;
         if same && tap == fields.tap {
             continue;
         }
@@ -284,6 +318,15 @@ fn set_fields(p: &mut Project, part: Id, asked: &[DeviceFields]) -> Result<Vec<S
                 None => changes.push(format!("#{id} listens to no part")),
             }
         }
+        for (pair, to) in &fields.outputs {
+            if now.outputs.get(pair) != Some(to) {
+                check_output(p, part, *pair, *to).map_err(at)?;
+                changes.push(format!("#{id} out{pair} plays into {}", name(p, *to)));
+            }
+        }
+        for pair in now.outputs.keys().filter(|pair| !fields.outputs.contains_key(pair)) {
+            changes.push(format!("#{id} out{pair} plays into no part"));
+        }
         let switches = [("bypass", now.bypass, fields.bypass), ("offline", now.offline, fields.offline), ("key_pre", now.sidechain_pre, fields.key_pre)];
         for (word, before, after) in switches {
             if before != after {
@@ -295,6 +338,7 @@ fn set_fields(p: &mut Project, part: Id, asked: &[DeviceFields]) -> Result<Vec<S
         device.bypass = fields.bypass;
         device.offline = fields.offline;
         device.sidechain_pre = fields.key_pre;
+        device.outputs.clone_from(&fields.outputs);
     }
     Ok(changes)
 }

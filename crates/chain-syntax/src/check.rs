@@ -236,6 +236,11 @@ impl<'s> Checker<'s> {
             self.error(Code::UnknownPlugin, span, message);
             return;
         }
+        if kind == "outs" {
+            let message = "the split `outs` is gone: a device with more than one output pair plays a further pair into a part with a field on the device line, `out2=@\"<part>\"`";
+            self.error(Code::RemovedKind, span, message.to_owned());
+            return;
+        }
         let schema = self.schema;
         let kinds = schema
             .devices

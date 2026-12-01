@@ -201,3 +201,30 @@ fn fit_drops_devices_that_went_and_puts_new_ones_after_the_node_before_them() {
     assert_eq!(top, [NodeId::new(7), NodeId::new(1), layer.id, NodeId::new(6)], "a new device goes after the top node that holds the one before it");
     assert!(!c.fit(&now), "a chain that fits stays");
 }
+
+#[test]
+fn a_split_of_a_kind_that_is_gone_is_replaced_by_its_first_branch_at_any_depth() {
+    let mut next = 100;
+    let gone = |branches: Vec<Vec<Node>>, next: &mut u64| {
+        let mut s = split("layer", branches, next);
+        s.kind = "outs".parse().expect("a kind name");
+        Node::Split(Box::new(s))
+    };
+    let inner = gone(vec![vec![device(3)], vec![device(4)]], &mut next);
+    let outer = gone(vec![vec![device(2), inner], vec![device(5)]], &mut next);
+    let layer = Node::Split(Box::new(split("layer", vec![vec![gone(vec![vec![device(6)]], &mut next)]], &mut next)));
+    let mut c = chain(vec![device(1), outer, layer], &mut next);
+    c.taps.push(Tap { device: d(1), from: Some(NodeId::new(101)) });
+    let gone_ids = c.dissolve_kind("outs");
+    assert_eq!(gone_ids.len(), 3, "each split of the kind went");
+    let lost: Vec<_> = gone_ids.iter().flat_map(|g| g.others.clone()).collect();
+    assert_eq!(
+        lost,
+        [("branch 2".to_owned(), vec![d(5)]), ("branch 2".to_owned(), vec![d(4)])],
+        "the devices of the other branches are named"
+    );
+    let flat: Vec<u64> = c.devices().iter().map(|id| id.get()).collect();
+    assert_eq!(flat, [1, 2, 3, 6], "the first branches stay in series, the other branches go");
+    assert!(c.taps.is_empty(), "a tap that listened to a split that went goes with it");
+    assert_eq!(c.dissolve_kind("outs"), Vec::new(), "nothing left to replace");
+}

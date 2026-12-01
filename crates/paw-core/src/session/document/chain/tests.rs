@@ -171,7 +171,7 @@ fn a_refused_edit_says_why_and_changes_nothing() {
         (wrap(&mut doc, 1, &[11, 13], "layer").map(drop), "the nodes to wrap are not in one branch"),
         (
             wrap(&mut doc, 1, &[11], "fuzz").map(drop),
-            "no kind of split is called `fuzz`: say chain, layer, band, ms, lr, key, vel, select, outs or a kind of an extension",
+            "no kind of split is called `fuzz`: say chain, layer, band, ms, lr, key, vel, select or a kind of an extension",
         ),
         (wrap(&mut doc, 2, &[11], "layer").map(drop), "no node 11 in the chain"),
         (
