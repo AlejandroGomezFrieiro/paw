@@ -154,7 +154,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // paw cannot use, or nil without plugins.
         // @return {string}
         fn plugins_rescan(_, sh, name => Option<String>) {
-            Ok(sh.session.borrow_mut().registry.rescan(name.as_deref()))
+            Ok(sh.session.borrow_mut().host.registry.rescan(name.as_deref()))
         }
         // Find CLAP and VST3 plugins in one more directory from now on (the
         // directory of an extension), and register the plugins in it. Returns
@@ -162,7 +162,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // cannot use. Returns nil where paw cannot find plugins.
         // @return types.PluginDir
         fn plugins_add_dir(lua, sh, dir => String) {
-            let found = sh.session.borrow_mut().registry.add_dir(std::path::Path::new(&dir));
+            let found = sh.session.borrow_mut().host.registry.add_dir(std::path::Path::new(&dir));
             match found {
                 Some((kinds, notes)) => to_lua(lua, &json!({ "kinds": kinds, "notes": notes })),
                 None => Ok(LuaValue::Nil),
@@ -174,7 +174,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // paw cannot find plugins.
         // @return {string: {string}}
         fn plugins_dirs(lua, sh, () => ()) {
-            let dirs = sh.session.borrow().registry.plugin_dirs();
+            let dirs = sh.session.borrow().host.registry.plugin_dirs();
             match dirs {
                 Some(dirs) => {
                     let table = lua.create_table()?;
@@ -194,14 +194,14 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // attachment.
         // @return string
         fn plugins_attach(_, sh, path => String) {
-            sh.session.borrow_mut().registry.attach(std::path::Path::new(&path)).lua()
+            sh.session.borrow_mut().host.registry.attach(std::path::Path::new(&path)).lua()
         }
         // Stop to find plugins in a directory added with `plugins_add_dir`, and
         // make no more devices of `kinds`, the kinds found there. Devices that
         // exist continue to work.
         // @return nil
         fn plugins_remove_dir(_, sh, (dir, kinds) => (String, Vec<String>)) {
-            sh.session.borrow_mut().registry.remove_dir(std::path::Path::new(&dir), &kinds);
+            sh.session.borrow_mut().host.registry.remove_dir(std::path::Path::new(&dir), &kinds);
             Ok(())
         }
         // What a plugin calls its keys, `{ [pitch] = name }` (CLAP `note-name`).
@@ -218,7 +218,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // them to see what a bad device does to the other devices.
         // @return nil
         fn test_devices(_, sh, () => ()) {
-            paw_engine::guard::register_test_devices(&mut sh.session.borrow_mut().registry);
+            paw_engine::guard::register_test_devices(&mut sh.session.borrow_mut().host.registry);
             Ok(())
         }
         // Panic, as a bug in the program does. Tests use it to see what paw
@@ -262,7 +262,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // Devices of `old`, a kind that was renamed, are made as `new`.
         // @return nil
         fn device_alias(_, sh, (old, new) => (String, String)) {
-            sh.session.borrow_mut().registry.alias(&old, &new);
+            sh.session.borrow_mut().host.registry.alias(&old, &new);
             Ok(())
         }
 

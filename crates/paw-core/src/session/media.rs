@@ -439,12 +439,12 @@ impl Session {
     /// Keep bakes (waveform overviews, `peaks.rs`) in `store` between
     /// runs, or nowhere.
     pub(crate) fn set_bakes(&mut self, store: Option<crate::bake::Store>) {
-        self.audio.bakes = store;
+        self.sounds.audio.bakes = store;
     }
 
     /// The bake cache, when there is one.
     pub(crate) fn bakes_mut(&mut self) -> Option<&mut crate::bake::Store> {
-        self.audio.bakes.as_mut()
+        self.sounds.audio.bakes.as_mut()
     }
 
     /// Play long files from the disk instead of memory: the decoded sound
@@ -458,22 +458,22 @@ impl Session {
                 dir,
                 limit: (megabytes * 1_048_576.0) as u64,
             });
-        let same = match (&store, &self.audio.store) {
+        let same = match (&store, &self.sounds.audio.store) {
             (Some(a), Some(b)) => a.dir == b.dir && a.limit == b.limit,
             (None, None) => true,
             _ => false,
         };
         if !same {
-            self.audio.store = store;
+            self.sounds.audio.store = store;
             // What is loaded next is held as the new setting says; what
             // plays now plays on from where it is.
-            self.audio.forget_loaded();
+            self.sounds.audio.forget_loaded();
         }
     }
 
     /// Where long files' decoded sound is kept, and past what size in megabytes.
     pub(crate) fn media_store(&self) -> Option<(PathBuf, f64)> {
-        let store = self.audio.store.as_ref()?;
+        let store = self.sounds.audio.store.as_ref()?;
         Some((store.dir.clone(), store.limit as f64 / 1_048_576.0))
     }
 
@@ -482,8 +482,8 @@ impl Session {
     /// to wait for it: the next seconds from `beat`, and from the loop's
     /// start when the loop is on.
     pub(super) fn read_ahead_from(&mut self, beat: f64) {
-        self.read_ahead_at = self.now;
-        if self.audio.store.is_none() {
+        self.sounds.read_ahead_at = self.clock.now;
+        if self.sounds.audio.store.is_none() {
             return;
         }
         const AHEAD: f64 = 8.0;
@@ -500,7 +500,7 @@ impl Session {
             let ClipContent::Audio { file, offset, .. } = &clip.content else {
                 continue;
             };
-            let Some(data) = self.audio.playing(file, rate).filter(|d| d.on_disk()) else {
+            let Some(data) = self.sounds.audio.playing(file, rate).filter(|d| d.on_disk()) else {
                 continue;
             };
             let (begins, ends) = (
@@ -519,21 +519,21 @@ impl Session {
     /// [`read_ahead_from`](Self::read_ahead_from) the playhead, a few times
     /// a second of schedule time while the song plays. Called every turn.
     pub(crate) fn read_ahead(&mut self) {
-        if self.play.playing && self.now - self.read_ahead_at >= super::upkeep::READ_AHEAD {
+        if self.play.playing && self.clock.now - self.sounds.read_ahead_at >= super::upkeep::READ_AHEAD {
             self.read_ahead_from(self.position());
         }
     }
 
     /// When the song that plays is next read ahead of the playhead.
     pub(super) fn read_ahead_agenda(&self) -> Agenda {
-        let next_due = self.play.playing.then(|| self.read_ahead_at + super::upkeep::READ_AHEAD);
+        let next_due = self.play.playing.then(|| self.sounds.read_ahead_at + super::upkeep::READ_AHEAD);
         Agenda { next_due, ..Agenda::default() }
     }
 
     /// Take what the hash worker learned. Gives true when it learned a
     /// file: the news that it rings for.
     pub(super) fn poll_hashes(&mut self) -> bool {
-        let Some(changed) = self.sources.poll() else {
+        let Some(changed) = self.sounds.sources.poll() else {
             return false;
         };
         if !changed.is_empty() {
@@ -553,14 +553,14 @@ impl Session {
         map_files(project, |file| {
             file.is_relative().then(|| tidy(&dir.join(file)))
         });
-        self.audio.upkeep.stale.clear();
+        self.sounds.audio.upkeep.stale.clear();
         let recorded = self.recorded_media(path);
-        self.sources.open(recorded);
+        self.sounds.sources.open(recorded);
         let mut finder = Finder::default();
-        let found = finder.relink(project, std::slice::from_ref(&dir), &mut self.sources);
+        let found = finder.relink(project, std::slice::from_ref(&dir), &mut self.sounds.sources);
         self.report_media(&found);
         let used = sources_of(project);
-        let changed = self.sources.check(used.iter().map(PathBuf::as_path));
+        let changed = self.sounds.sources.check(used.iter().map(PathBuf::as_path));
         let told = !changed.is_empty();
         self.tell_changed_in(project, changed);
         !found.moved.is_empty() || told
@@ -578,7 +578,7 @@ impl Session {
             return MediaTable::default();
         };
         match MediaTable::from_json(&bytes) {
-            Ok(table) => table.renamed(|p| Some(self.home.resolve(p, &dir))),
+            Ok(table) => table.renamed(|p| Some(self.places.home.resolve(p, &dir))),
             Err(e) => {
                 self.doc.warnings.push(format!(
                     "{}: {e}; paw learns what each file is again",
@@ -631,7 +631,7 @@ impl Session {
     /// clips) is made again, and the next flush builds them again.
     pub(super) fn play_new_files(&mut self, files: &[PathBuf]) {
         for path in files {
-            self.audio.forget(path);
+            self.sounds.audio.forget(path);
         }
         let plays_one = |clip: &Arc<Clip>| {
             matches!(clip.playable(), Some(ClipContent::Audio { file, .. }) if files.contains(file))
@@ -647,10 +647,10 @@ impl Session {
     pub(crate) fn poll_media(&mut self) {
         // A stretched clip waits for the hash of its file: its file goes
         // to the worker now, not at the next look for new files.
-        self.sources.notice(self.audio.upkeep.unhashed.iter().map(PathBuf::as_path));
-        if self.sources.due(self.now) {
+        self.sounds.sources.notice(self.sounds.audio.upkeep.unhashed.iter().map(PathBuf::as_path));
+        if self.sounds.sources.due(self.clock.now) {
             let used = sources_of(&self.doc.project);
-            self.sources.notice(used.iter().map(PathBuf::as_path));
+            self.sounds.sources.notice(used.iter().map(PathBuf::as_path));
         }
     }
 
@@ -660,10 +660,10 @@ impl Session {
     /// every file that is there by its hash.
     pub(super) fn media_for_folder(&mut self, dir: &Path) -> MediaTable {
         let used = sources_of(&self.doc.project);
-        let changed = self.sources.complete(used.iter().map(PathBuf::as_path));
-        self.sources.tell_later(changed);
+        let changed = self.sounds.sources.complete(used.iter().map(PathBuf::as_path));
+        self.sounds.sources.tell_later(changed);
         let dir = tidy(dir);
-        self.sources.table().renamed(|path| {
+        self.sounds.sources.table().renamed(|path| {
             used.contains(path).then(|| {
                 tidy(path)
                     .strip_prefix(&dir)
@@ -730,15 +730,15 @@ impl Session {
     /// on_disk, hash, size }`, `inside` when it is in the project's
     /// directory tree, `hash` and `size` once they are known.
     pub(crate) fn media_list(&self) -> Value {
-        let dir = self.path.as_deref().map(|p| tidy(&project_dir(p)));
+        let dir = self.opened.path.as_deref().map(|p| tidy(&project_dir(p)));
         Value::Array(
             files(&self.doc.project)
                 .into_iter()
                 .map(|f| {
                     let inside = dir.as_ref().is_some_and(|d| tidy(&f).starts_with(d));
                     // Played from the disk, not held in memory (long files).
-                    let on_disk = self.audio.on_disk(&f).unwrap_or(false);
-                    let record = self.sources.record(&f);
+                    let on_disk = self.sounds.audio.on_disk(&f).unwrap_or(false);
+                    let record = self.sounds.sources.record(&f);
                     json!({
                         "path": f, "missing": !f.is_file(), "inside": inside,
                         "on_disk": on_disk,
@@ -759,13 +759,13 @@ impl Session {
         if !to.is_file() {
             bail!("{} is not a file", to.display());
         }
-        self.audio.length(&to)?;
+        self.sounds.audio.length(&to)?;
         if !files(&self.doc.project).contains(from) {
             bail!("no clip plays {}", from.display());
         }
         if !anyway
-            && let Some(record) = self.sources.record(from).cloned()
-            && !self.sources.is(&to, &record)
+            && let Some(record) = self.sounds.sources.record(from).cloned()
+            && !self.sounds.sources.is(&to, &record)
         {
             bail!("{}", other_sound(from, &to));
         }
@@ -788,7 +788,7 @@ impl Session {
             ..Default::default()
         };
         let mut project = self.doc.project.clone();
-        let found = finder.relink(&mut project, &[dir], &mut self.sources);
+        let found = finder.relink(&mut project, &[dir], &mut self.sounds.sources);
         self.report_refused(&found);
         if !found.moved.is_empty() {
             let moved: HashMap<PathBuf, PathBuf> = found.moved.iter().cloned().collect();
@@ -807,7 +807,7 @@ impl Session {
     /// not copied again: its clips play that one. One undo step. Returns
     /// `{ copied, same, missing, dir }`.
     pub(crate) fn media_collect(&mut self) -> Result<Value> {
-        let path = self.path.clone().context(
+        let path = self.opened.path.clone().context(
             "the project has no file yet: save it first, so that its files have somewhere to go",
         )?;
         let dir = tidy(&project_dir(&path));
@@ -820,7 +820,7 @@ impl Session {
         // The project's own files, by their bytes.
         let mut have: HashMap<SourceHash, PathBuf> = HashMap::new();
         for file in inside {
-            if let Ok(hash) = self.sources.hash_now(file) {
+            if let Ok(hash) = self.sounds.sources.hash_now(file) {
                 have.entry(hash).or_insert_with(|| file.clone());
             }
         }
@@ -831,7 +831,7 @@ impl Session {
                 continue;
             }
             let hash = self
-                .sources
+                .sounds.sources
                 .hash_now(file)
                 .with_context(|| format!("reading {}", file.display()))?;
             if let Some(copy) = have.get(&hash) {
@@ -839,7 +839,7 @@ impl Session {
                 same += 1;
                 continue;
             }
-            let copy = copy_into(file, &media, &mut self.sources, &self.files_watch.own)?;
+            let copy = copy_into(file, &media, &mut self.sounds.sources, &self.files_watch.own)?;
             have.insert(hash, copy.clone());
             copies.insert(file.clone(), copy);
         }
@@ -865,12 +865,12 @@ impl Session {
                 continue;
             }
             let hash = self
-                .sources
+                .sounds.sources
                 .hash_now(&file)
                 .with_context(|| format!("reading {}", file.display()))?;
             let copy = match by_hash.get(&hash) {
                 Some(copy) => copy.clone(),
-                None => copy_into(&file, &media, &mut self.sources, &self.files_watch.own)?,
+                None => copy_into(&file, &media, &mut self.sounds.sources, &self.files_watch.own)?,
             };
             by_hash.insert(hash, copy.clone());
             copies.insert(file, copy);
@@ -879,7 +879,7 @@ impl Session {
         // The copies were hashed as they were written: the table names them.
         let copied: HashSet<&PathBuf> = copies.values().collect();
         let table = self
-            .sources
+            .sounds.sources
             .table()
             .renamed(|path| copied.contains(&path.to_path_buf()).then(|| path.strip_prefix(dir).unwrap_or(path).to_path_buf()));
         Ok((table, missing))
@@ -889,7 +889,7 @@ impl Session {
     /// `paw.opt.copy_imports` on. Gives the copy, or the file itself when it
     /// is in the project's tree already or the project has no file.
     pub(crate) fn media_adopt(&mut self, file: &Path) -> Result<PathBuf> {
-        let Some(path) = self.path.clone() else {
+        let Some(path) = self.opened.path.clone() else {
             return Ok(file.to_path_buf());
         };
         let file = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
@@ -897,7 +897,7 @@ impl Session {
         if tidy(&file).starts_with(&dir) {
             return Ok(file);
         }
-        copy_into(&file, &dir.join(MEDIA_DIR), &mut self.sources, &self.files_watch.own)
+        copy_into(&file, &dir.join(MEDIA_DIR), &mut self.sounds.sources, &self.files_watch.own)
     }
 }
 

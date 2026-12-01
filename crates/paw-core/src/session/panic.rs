@@ -32,9 +32,9 @@ impl Session {
             *latest = Some(Latest {
                 project: self.doc.project.clone(),
                 transport: self.transport.clone(),
-                path: self.path.clone(),
+                path: self.opened.path.clone(),
                 modified: self.doc.undo.touched || !self.doc.undo.history.at_saved(),
-                recovery: self.dirs.paw_state().join("recovery"),
+                recovery: self.places.dirs.paw_state().join("recovery"),
             });
         }
     }

@@ -563,8 +563,9 @@ Run `nix flake check`, which builds paw and runs the following checks:
   `ast-grep scan` and `ast-grep test` on the rules in `tools/ast-grep`. The
   rules refuse a function that only gives a constant, a
   `#[serde(default = "...")]`, a helper such as `is_zero`, `deny(warnings)` in
-  the source, and a module of
-  the model that names a higher layer. The rule of `tools/ast-grep/writes`
+  the source, a module of
+  the model that names a higher layer, and a field of paw-core's `Session`
+  that is not a group of state from a module of its own. The rule of `tools/ast-grep/writes`
   refuses a write of a file in paw-core that does not claim its path,
   outside the files of `tools/ast-grep/writes/allowed.txt`.
 - The check of the writes of files by Lua (`tools/writelint.lua`), which

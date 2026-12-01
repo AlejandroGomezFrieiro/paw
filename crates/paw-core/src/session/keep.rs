@@ -18,8 +18,8 @@ const EVERY: u32 = 64;
 impl Session {
     /// Count a checkpoint, and every so often drop unneeded audio.
     pub(super) fn trim_audio_now_and_then(&mut self) {
-        self.trims = self.trims.wrapping_add(1);
-        if self.trims.is_multiple_of(EVERY) {
+        self.sounds.trims = self.sounds.trims.wrapping_add(1);
+        if self.sounds.trims.is_multiple_of(EVERY) {
             self.trim_audio();
         }
     }
@@ -30,7 +30,7 @@ impl Session {
         // until the render is over (its engine holds what it plays anyway).
         // Nothing to let go (a project of MIDI alone): looking through every
         // step of the history for files would find nothing to keep.
-        if self.rendering() || self.audio.holds_nothing() {
+        if self.rendering() || self.sounds.audio.holds_nothing() {
             return;
         }
         let mut keep: HashSet<PathBuf> = HashSet::new();
@@ -58,13 +58,13 @@ impl Session {
         for state in self.doc.undo.history.states() {
             add(&state.snapshot);
         }
-        if let Some(shelf) = &self.shelf {
+        if let Some(shelf) = &self.opened.shelf {
             add(&shelf.project);
             for state in shelf.history.states() {
                 add(&state.snapshot);
             }
         }
         keep.extend(self.engine.mirror.map.held_files.values().cloned());
-        self.audio.retain(&keep);
+        self.sounds.audio.retain(&keep);
     }
 }

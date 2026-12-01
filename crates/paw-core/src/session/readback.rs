@@ -184,7 +184,7 @@ impl Session {
         let Some(loaded) = self.doc.project.device(id).map(|d| d.loaded) else {
             return Look::Drop;
         };
-        let (Some(readback), Some(live)) = (self.readbacks.active.get_mut(&id), self.live.get_mut(&id)) else {
+        let (Some(readback), Some(live)) = (self.readbacks.active.get_mut(&id), self.host.live.get_mut(&id)) else {
             return Look::Drop;
         };
         let Some(controller) = live.controller.as_mut().filter(|_| live.stopped.is_none()) else {
@@ -234,7 +234,7 @@ impl Session {
             }
             let Some(readback) = self.readbacks.left.remove(&id) else { continue };
             let Some(controller) = self
-                .live
+                .host.live
                 .get_mut(&id)
                 .filter(|live| live.stopped.is_none())
                 .and_then(|live| live.controller.as_mut())
@@ -260,13 +260,13 @@ impl Session {
     /// [`BUSY`](paw_engine::device::BUSY)).
     pub(crate) fn plugins_busy(&mut self) -> usize {
         let no_busy = &mut self.readbacks.no_busy;
-        self.live.iter_mut().map(|(id, live)| works(*id, live, no_busy)).filter(|&busy| busy).count()
+        self.host.live.iter_mut().map(|(id, live)| works(*id, live, no_busy)).filter(|&busy| busy).count()
     }
 
     /// The live plugins with a thread of their own at work, for a caller
     /// that cannot make calls to the plugins.
     pub(crate) fn plugin_threads_busy(&self) -> usize {
-        self.live
+        self.host.live
             .values()
             .filter(|live| live.stopped.is_none())
             .filter_map(|live| live.controller.as_ref())

@@ -217,7 +217,7 @@ fn on_disk(dir: &Path, files: &BTreeMap<PathBuf, BlobId>) -> bool {
 impl Session {
     /// The `project.toml` of the open project, when it is kept in a folder.
     fn folder_file(&self) -> Option<PathBuf> {
-        self.path
+        self.opened.path
             .clone()
             .filter(|p| p.file_name().is_some_and(|n| n == PROJECT_FILE))
     }
@@ -344,8 +344,8 @@ impl Session {
         let job = Job {
             file,
             transport: serde_json::to_value(&self.transport).unwrap_or_default(),
-            screen: self.screen.clone(),
-            home: self.home.clone(),
+            screen: self.opened.screen.clone(),
+            home: self.places.home.clone(),
             root: h.root(),
             saved,
             states,
@@ -378,7 +378,7 @@ impl Session {
         let file = self.folder_file().context("the project is not a folder")?;
         let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
         let files = Store::new(&self.undo_file.lazy.dir).read_files(top)?;
-        let read = folder::read_from(&MemoryFiles::new(&dir, files), &self.home, &dir)?;
+        let read = folder::read_from(&MemoryFiles::new(&dir, files), &self.places.home, &dir)?;
         let mut project = read.project;
         project.validate()?;
         project.name_notes(&Project::default());

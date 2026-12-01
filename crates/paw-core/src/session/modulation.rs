@@ -62,7 +62,7 @@ impl Session {
         let part = self.doc.project.owner(owner).with_context(|| format!("no {owner}"))?;
         let chain = part.chain().map(|c| &**c).context("the chain has no links")?;
         let key = ParamKey::from(param);
-        let info = self.live.get(&device.get()).and_then(|l| l.params.iter().find(|p| p.key == param).cloned());
+        let info = self.host.live.get(&device.get()).and_then(|l| l.params.iter().find(|p| p.key == param).cloned());
         let info = info.with_context(|| format!("device {device} is not loaded"))?;
         let (min, max) = (f64::from(info.min), f64::from(info.max));
         let mut links = Vec::new();

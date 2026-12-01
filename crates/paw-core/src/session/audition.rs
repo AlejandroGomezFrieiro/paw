@@ -186,12 +186,12 @@ impl Session {
         let id = self.audition.preview_ids;
         let rate = self.engine.handle.sample_rate as u32;
         // A file the project plays is decoded already.
-        let stage = match self.audio.playing(file, rate) {
+        let stage = match self.sounds.audio.playing(file, rate) {
             Some(data) => self.preview_start(id, data.clone()),
             None => {
                 let (tx, rx) = std::sync::mpsc::channel();
-                let (path, store) = (file.to_path_buf(), self.audio.store.clone());
-                let bell = self.bell.bell(Woken::PREVIEW);
+                let (path, store) = (file.to_path_buf(), self.sounds.audio.store.clone());
+                let bell = self.clock.bell.bell(Woken::PREVIEW);
                 std::thread::Builder::new()
                     .name("preview".into())
                     .spawn(move || {
@@ -221,7 +221,7 @@ impl Session {
         Stage::Playing {
             outline: outline(&data, OUTLINE),
             data,
-            since: self.now,
+            since: self.clock.now,
             heard: false,
         }
     }
@@ -329,7 +329,7 @@ impl Session {
                 // rather than over (unless it has had time to play whole).
                 let starting = now.is_none()
                     && !*heard
-                    && self.now - *since < Duration::from_secs_f64(data.seconds() + 1.0);
+                    && self.clock.now - *since < Duration::from_secs_f64(data.seconds() + 1.0);
                 view["state"] = if now.is_some() || starting { "playing" } else { "ended" }.into();
                 view["position"] = match now {
                     Some((_, at)) => at,

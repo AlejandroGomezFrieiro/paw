@@ -6,6 +6,67 @@
 use crate::events::{KernelEvent as E, Nothing, Play, Position};
 use super::*;
 
+/// Transport settings that are saved with the project but are not undoable.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Transport {
+    pub loop_enabled: bool,
+    pub loop_start: f64,
+    pub loop_end: f64,
+    pub metronome: bool,
+    /// Record only from `punch_start` to `punch_end` (beats), the song
+    /// playing on either side.
+    pub punch_enabled: bool,
+    pub punch_start: f64,
+    pub punch_end: f64,
+    /// Record a take whenever the transport plays. Never saved.
+    #[serde(skip)]
+    pub recording: bool,
+    /// Bars to count before a take that starts with the song stopped; 0
+    /// for none. Set from `paw.opt.count_in`, so not saved with a project.
+    #[serde(skip)]
+    pub count_in: u32,
+    /// Bars, and then seconds, that a take punched in from a stop starts
+    /// playing before the punch in. Set from `paw.opt.pre_roll` and
+    /// `paw.opt.pre_roll_seconds`, so not saved with a project.
+    #[serde(skip)]
+    pub pre_roll: u32,
+    #[serde(skip)]
+    pub pre_roll_seconds: f64,
+    /// The metronome's level in dB, whether the first beat of a bar is
+    /// higher, and the first output channel (from 1) of the pair it plays
+    /// on, or 0 for with the song. Set from `paw.opt.click_level`,
+    /// `paw.opt.click_accent` and `paw.opt.click_output`, so not saved
+    /// with a project.
+    #[serde(skip)]
+    pub click_level: f64,
+    #[serde(skip)]
+    pub click_accent: bool,
+    #[serde(skip)]
+    pub click_output: u32,
+}
+
+impl Default for Transport {
+    fn default() -> Self {
+        Self {
+            loop_enabled: false,
+            loop_start: 0.0,
+            loop_end: 16.0,
+            metronome: false,
+            punch_enabled: false,
+            punch_start: 0.0,
+            punch_end: 0.0,
+            recording: false,
+            count_in: 0,
+            pre_roll: 0,
+            pre_roll_seconds: 0.0,
+            click_level: 0.0,
+            click_accent: true,
+            click_output: 0,
+        }
+    }
+}
+
 /// Whether the song plays, and the seeks asked of the engine that it has
 /// not yet made.
 #[derive(Default)]

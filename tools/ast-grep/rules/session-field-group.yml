@@ -1,0 +1,19 @@
+id: session-field-group
+language: Rust
+severity: error
+message: Each field of Session is a group of state, a struct in the module of its subsystem. Write its type as `module::Group`.
+note: Put the new state in the group of its subsystem, or add one group in a file of its own (session/places.rs is an example).
+files:
+  - crates/paw-core/src/session.rs
+rule:
+  kind: field_declaration
+  inside:
+    kind: struct_item
+    has:
+      field: name
+      regex: ^Session$
+    stopBy: end
+  not:
+    has:
+      field: type
+      regex: ^(Option<)?([a-z_]+::)+[A-Z][A-Za-z]*>?$

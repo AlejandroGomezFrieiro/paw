@@ -36,7 +36,7 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         "lua_devices_add",
         lua.create_function(guarded!("lua_devices_add", move |lua, (dir, rank): (String, Option<u8>)| {
             let mut session = sh.session.borrow_mut();
-            let found = paw_luadev::add_dir(&mut session.registry, Path::new(&dir), rank.unwrap_or(0));
+            let found = paw_luadev::add_dir(&mut session.host.registry, Path::new(&dir), rank.unwrap_or(0));
             scanned(lua, found)
         }))?,
     )?;
@@ -49,7 +49,7 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         "lua_devices_remove",
         lua.create_function(guarded!("lua_devices_remove", move |_, dir: String| {
             let mut session = sh.session.borrow_mut();
-            Ok(paw_luadev::remove_dir(&mut session.registry, Path::new(&dir)))
+            Ok(paw_luadev::remove_dir(&mut session.host.registry, Path::new(&dir)))
         }))?,
     )?;
     // Look at every script again, loading those that changed. Same answer
@@ -61,7 +61,7 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         "lua_devices_rescan",
         lua.create_function(guarded!("lua_devices_rescan", move |lua, ()| {
             let mut session = sh.session.borrow_mut();
-            scanned(lua, paw_luadev::rescan(&mut session.registry))
+            scanned(lua, paw_luadev::rescan(&mut session.host.registry))
         }))?,
     )?;
     // Every script found: `{ kind, path, name, category, error, active }`,

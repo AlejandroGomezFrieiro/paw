@@ -312,16 +312,16 @@ impl Session {
         }
         let edits = audio_source(&clip).map(|(_, _, edits)| edits.to_vec()).unwrap_or_default();
         let input = PeakInput {
-            decoded: self.audio.loaded(&file),
+            decoded: self.sounds.audio.loaded(&file),
             seconds: self.played_seconds(&clip, offset),
-            store: self.audio.store.clone(),
+            store: self.sounds.audio.store.clone(),
             file,
             edits,
             offset,
         };
         let job = self.clip_jobs.next;
         let cancel = Arc::new(AtomicBool::new(false));
-        let (stop, results, bell) = (cancel.clone(), self.clip_jobs.peaks.0.clone(), self.bell.bell(Woken::CLIP_JOBS));
+        let (stop, results, bell) = (cancel.clone(), self.clip_jobs.peaks.0.clone(), self.clock.bell.bell(Woken::CLIP_JOBS));
         std::thread::Builder::new()
             .name("normalize".into())
             .spawn(move || {
@@ -646,8 +646,8 @@ mod tests {
         let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
         let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
         session.set_doorbell(waiter.doorbell().clone());
-        session.audio.decode_apart_past(0.0);
-        session.path = Some(dir.join("song"));
+        session.sounds.audio.decode_apart_past(0.0);
+        session.opened.path = Some(dir.join("song"));
         session
     }
 
@@ -686,8 +686,8 @@ mod tests {
             if done(session) {
                 return;
             }
-            match session.agenda(session.now).next_due {
-                Some(due) => session.set_now(due.max(session.now)),
+            match session.agenda(session.clock.now).next_due {
+                Some(due) => session.set_now(due.max(session.clock.now)),
                 None => {
                     waiter.wait(None).unwrap();
                     waiter.doorbell().take();
@@ -745,7 +745,7 @@ mod tests {
         let asked = session.clip_normalize(id, -12.0).unwrap();
         let job = asked.job.expect("a job runs");
         assert!(gain_of(&session, id).abs() < 1e-9, "the ask changes nothing");
-        assert_eq!(session.in_flight(session.now), [("clip_jobs", 1)], "its work is in flight until a turn takes it in");
+        assert_eq!(session.in_flight(session.clock.now), [("clip_jobs", 1)], "its work is in flight until a turn takes it in");
         let not_yet = session.clip_job_apply(job).unwrap_err().to_string();
         assert_eq!(not_yet, format!("clip job {job} has not ended"));
 
@@ -753,7 +753,7 @@ mod tests {
         let landed = session.clip_job_apply(job).unwrap();
         assert_eq!(landed.state, Landed::Done);
         assert!((gain_of(&session, id) - (-12.0 + 6.0206)).abs() < 1e-3, "the loudest sample at -12 dB: {}", gain_of(&session, id));
-        assert_eq!(session.audio.on_kernel.decodes, 0, "the kernel thread decoded nothing");
+        assert_eq!(session.sounds.audio.on_kernel.decodes, 0, "the kernel thread decoded nothing");
     }
 
     #[test]
@@ -877,14 +877,14 @@ mod tests {
 
         let job = session.clip_glue(&ids[..1]).unwrap().job.unwrap();
         assert!(Arc::ptr_eq(&before.parts[0], &session.doc.project.parts[0]), "the ask changes nothing");
-        assert_eq!(session.in_flight(session.now).iter().find(|(name, _)| *name == "clip_jobs"), Some(&("clip_jobs", 1)));
+        assert_eq!(session.in_flight(session.clock.now).iter().find(|(name, _)| *name == "clip_jobs"), Some(&("clip_jobs", 1)));
 
         until_ended(&mut session, &waiter);
         let landed = session.clip_job_apply(job).unwrap();
         assert_eq!((landed.state, landed.glued), (Landed::Done, Some(2)));
         let part = &session.doc.project.parts[0];
         assert_eq!(part.clips.iter().map(|c| c.id).collect::<Vec<_>>(), [landed.id.unwrap()], "one clip in place of the two");
-        assert_eq!(session.audio.on_kernel.decodes, 0, "the kernel thread decoded nothing");
+        assert_eq!(session.sounds.audio.on_kernel.decodes, 0, "the kernel thread decoded nothing");
         assert!(landed.file.unwrap().exists(), "the glued file is written");
     }
 

@@ -3,13 +3,14 @@
 
 use crate::events::{KernelEvent as E, Loaded, Saved};
 use super::*;
+use super::opened::Shelf;
 
 mod as_folder;
 
 impl Session {
     /// The project's fields as a table ([`Document::project_view`]).
     pub(crate) fn project_view(&self) -> ProjectView<'_> {
-        self.doc.project_view(self.path.as_deref())
+        self.doc.project_view(self.opened.path.as_deref())
     }
 
     /// Make the changes of `patch` to the project, in the order of their
@@ -46,7 +47,7 @@ impl Session {
     /// [`project_unshelve`](Self::project_unshelve) puts it back exactly as
     /// it was, undo tree included.
     pub(crate) fn project_shelve(&mut self) -> Result<()> {
-        if self.shelf.is_some() {
+        if self.opened.shelf.is_some() {
             bail!("a project is put aside already");
         }
         // A take that closes belongs to this project: it ends here, before
@@ -60,13 +61,13 @@ impl Session {
         let fresh = Project::default();
         let limits = (self.doc.undo.history.limit(), self.doc.undo.history.byte_limit());
         let history = std::mem::replace(&mut self.doc.undo.history, new_history(fresh.clone(), history::now(), limits));
-        self.shelf = Some(Shelf {
+        self.opened.shelf = Some(Shelf {
             project: self.doc.project.clone(),
             history,
             touched: self.doc.undo.touched,
             transport: self.transport.clone(),
             position: self.position(),
-            path: self.path.clone(),
+            path: self.opened.path.clone(),
             lazy: self.undo_file_swap(Default::default()),
             bakes_open: self.settle_gate(),
         });
@@ -76,12 +77,12 @@ impl Session {
 
     /// Whether a project is put aside by [`project_shelve`](Self::project_shelve).
     pub(crate) fn project_shelved(&self) -> bool {
-        self.shelf.is_some()
+        self.opened.shelf.is_some()
     }
 
     /// Close the scratch project and bring back the one put aside.
     pub(crate) fn project_unshelve(&mut self) -> Result<()> {
-        let Some(shelf) = self.shelf.take() else {
+        let Some(shelf) = self.opened.shelf.take() else {
             bail!("no project is put aside");
         };
         // The scratch project's takes end in it, before its history goes: a
@@ -165,16 +166,16 @@ impl Session {
             pre_roll_seconds,
             ..transport
         };
-        self.path = path;
+        self.opened.path = path;
         // Another project opens with its own screen, if it keeps one.
-        self.screen = None;
+        self.opened.screen = None;
         self.send_transport();
         self.flush();
         self.cue_reset();
         // The old project's audio is not needed for undo any more.
         self.trim_audio();
         self.watch_project_files();
-        self.doc.emit(E::ProjectLoaded(Loaded { path: self.path.clone() }));
+        self.doc.emit(E::ProjectLoaded(Loaded { path: self.opened.path.clone() }));
     }
 
     pub(crate) fn project_new(&mut self) {
@@ -219,7 +220,7 @@ impl Session {
         let moved = self.find_media(&mut file.project, path);
         self.replace_project(file.project, file.transport, Some(path.to_path_buf()));
         self.doc.warnings.extend(doubled);
-        self.screen = file.screen;
+        self.opened.screen = file.screen;
         // Files found elsewhere are a change the file does not have yet.
         self.doc.undo.touched |= moved;
         Ok(())
@@ -314,7 +315,7 @@ impl Session {
     pub(crate) fn keep_param_ids(&self, part: &mut Arc<Part>) {
         let mut found = Vec::new();
         for (at, d) in part.devices().iter().enumerate() {
-            let Some(live) = self.live.get(&d.id) else { continue };
+            let Some(live) = self.host.live.get(&d.id) else { continue };
             let lanes: Vec<String> = part
                 .targeted_lanes()
                 .filter_map(|(_, target)| match target {
@@ -349,7 +350,7 @@ impl Session {
         }
         let path = path
             .map(Path::to_path_buf)
-            .or_else(|| self.path.clone())
+            .or_else(|| self.opened.path.clone())
             .context("the project has no file yet: give a path")?;
         if folder::is_folder_path(&path) {
             return self.project_save_folder(&path, None).map(|(path, _)| path);
@@ -372,13 +373,13 @@ impl Session {
             version: FILE_VERSION,
             project,
             transport: self.transport.clone(),
-            screen: self.screen.clone(),
+            screen: self.opened.screen.clone(),
         };
         let text = serde_json::to_string_pretty(&file)?;
         // Write beside the target, flush it and rename, so a crash cannot
         // leave half a file; what was there before is kept as `.bak`.
         self.files_watch.own.write_file(&path, text.as_bytes(), true)?;
-        self.path = Some(path.clone());
+        self.opened.path = Some(path.clone());
         if let Some(name) = named {
             // Not an edit to undo: the saved state is the named one.
             self.doc.project.name = name.clone();
@@ -411,7 +412,7 @@ mod tests {
     fn gate_open(session: &RefCell<Session>) -> bool {
         let mut session = session.borrow_mut();
         session.open_bakes_after_an_edit();
-        session.audio.renders.gate() == Gate::Open
+        session.sounds.audio.renders.gate() == Gate::Open
     }
 
     fn edit(session: &RefCell<Session>) {
@@ -486,7 +487,7 @@ mod tests {
             panic!("a bug in a handler");
         }));
         assert!(panicked.is_err());
-        assert_eq!(session.borrow().audio.upkeep.delivery_depth, 0);
+        assert_eq!(session.borrow().sounds.audio.upkeep.delivery_depth, 0);
     }
 
     /// A project in one JSON file, or a safety copy, that an older paw

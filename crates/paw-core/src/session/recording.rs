@@ -286,11 +286,11 @@ impl Session {
     /// Where new recordings go: `media` beside the project file, or the user's
     /// data directory for a project that has never been saved.
     pub(crate) fn media_dir(&self) -> PathBuf {
-        match &self.path {
+        match &self.opened.path {
             Some(path) => std::path::absolute(path)
                 .unwrap_or_else(|_| path.clone())
                 .with_file_name(folder::MEDIA_DIR),
-            None => scratch_media_dir(&self.dirs),
+            None => scratch_media_dir(&self.places.dirs),
         }
     }
 
@@ -323,7 +323,7 @@ impl Session {
         self.flush();
         self.rec.takes += 1;
         let number = self.rec.takes;
-        let shared = Arc::new(TakeShared::with_bell(self.bell.bell(Woken::TAKES)));
+        let shared = Arc::new(TakeShared::with_bell(self.clock.bell.bell(Woken::TAKES)));
         let sample_rate = self.engine.handle.sample_rate as u32;
         let inputs = self.engine.stream.info.input_channels as usize;
         let dir = self.media_dir();
@@ -866,7 +866,7 @@ impl Session {
     /// beside the project and points the clips there. The originals stay,
     /// because earlier undo steps still refer to them.
     pub(super) fn adopt_recordings(&mut self, path: &Path) -> Result<()> {
-        let scratch = scratch_media_dir(&self.dirs);
+        let scratch = scratch_media_dir(&self.places.dirs);
         let media = std::path::absolute(path)?.with_file_name(folder::MEDIA_DIR);
         let mut moved: HashMap<PathBuf, PathBuf> = HashMap::new();
         for file in media::files(&self.doc.project) {

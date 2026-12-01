@@ -15,6 +15,8 @@
 #   session, the sync, the API or the kernel.
 # - audio-no-log: no log macro in paw-engine. Its code runs on the audio
 #   thread: the engine counts, and the kernel logs the counts.
+# - session-field-group: each field of paw-core's Session is a group of
+#   state, with a type that names the module of its subsystem.
 #
 # It also tests the comment rules of tools/ast-grep/comments, which
 # tools/comment-hook.py runs on each edit of an agent, and scans the rule

@@ -13,7 +13,7 @@ impl Session {
     /// A device that does not run now has no pairs known: nothing is
     /// refused.
     pub(crate) fn check_pairs(&self, device: Id, pairs: impl IntoIterator<Item = u32>) -> anyhow::Result<()> {
-        if !self.live.contains_key(&device) {
+        if !self.host.live.contains_key(&device) {
             return Ok(());
         }
         let count = self.device_ports(device).outputs.len().max(1);
@@ -29,7 +29,7 @@ impl Session {
     /// The ports of a device as it runs; none known for one that is not
     /// running (not made yet, offline, or missing).
     pub(crate) fn device_ports(&self, id: Id) -> Ports {
-        let Some(live) = self.live.get(&id) else {
+        let Some(live) = self.host.live.get(&id) else {
             return Ports::default();
         };
         match &live.controller {
@@ -37,7 +37,7 @@ impl Session {
             None => self
                 .doc.project
                 .device(id)
-                .and_then(|d| self.registry.get(&d.kind))
+                .and_then(|d| self.host.registry.get(&d.kind))
                 .map(|factory| factory.ports())
                 .unwrap_or_default(),
         }

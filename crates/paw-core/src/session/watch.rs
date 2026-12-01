@@ -80,7 +80,7 @@ pub(crate) struct Lost<'a> {
 impl Session {
     /// Look after the device and the MIDI ports: called from `idle`.
     pub(super) fn watch_devices(&mut self) {
-        let now = self.now;
+        let now = self.clock.now;
         if now < self.watch.last_look + LOOK {
             return;
         }
@@ -150,7 +150,7 @@ impl Session {
         self.watch.gone = Some(Gone {
             wanted,
             name: name.clone(),
-            next_try: self.now + self.watch.period,
+            next_try: self.clock.now + self.watch.period,
         });
         let auto = self.watch.auto;
         self.doc.emit(E::AudioLost(AudioLost { device: name, reason: why, recording, auto }));
@@ -176,7 +176,7 @@ impl Session {
         let Some(gone) = self.watch.gone.as_mut() else {
             return Ok(true);
         };
-        gone.next_try = self.now + self.watch.period;
+        gone.next_try = self.clock.now + self.watch.period;
         if !Self::device_back(&gone.wanted) {
             return Ok(false);
         }
@@ -219,7 +219,7 @@ impl Session {
         if let Some(period) = period {
             self.watch.period = period.max(Duration::from_millis(10));
             if let Some(gone) = self.watch.gone.as_mut() {
-                gone.next_try = gone.next_try.min(self.now + self.watch.period);
+                gone.next_try = gone.next_try.min(self.clock.now + self.watch.period);
             }
         }
     }

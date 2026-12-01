@@ -175,11 +175,11 @@ impl Kernel {
         let mut backend = opts.backend.clone();
         crate::audio::apply(&mut backend, &crate::audio::load(&device_file));
         let mut session = Session::new(&backend, opts.registry)?;
-        session.device_file = Some(device_file);
-        session.home = crate::session::folder::Home::new(opts.home);
+        session.places.device_file = Some(device_file);
+        session.places.home = crate::session::folder::Home::new(opts.home);
         session.set_bakes(Some(crate::bake::Store::user(&opts.dirs)));
-        session.sources.keep_index_in(crate::media::index::LocalIndex::default_file(&opts.dirs));
-        session.dirs = opts.dirs;
+        session.sounds.sources.keep_index_in(crate::media::index::LocalIndex::default_file(&opts.dirs));
+        session.places.dirs = opts.dirs;
         session.set_now(opts.clock.now());
         let waiter = Waiter::new().context("the wait of the kernel's loop")?;
         session.set_doorbell(waiter.doorbell().clone());

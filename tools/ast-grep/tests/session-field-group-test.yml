@@ -1,0 +1,26 @@
+id: session-field-group
+valid:
+  - |
+    pub(crate) struct Session {
+        pub doc: document::Document,
+        render_job: Option<render::Job>,
+        places: places::Places,
+    }
+  - |
+    struct Shelf {
+        touched: bool,
+        path: Option<PathBuf>,
+    }
+invalid:
+  - |
+    pub(crate) struct Session {
+        trims: u32,
+    }
+  - |
+    pub(crate) struct Session {
+        path: Option<PathBuf>,
+    }
+  - |
+    pub(crate) struct Session {
+        audio: AudioCache,
+    }

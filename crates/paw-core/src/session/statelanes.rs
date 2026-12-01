@@ -178,10 +178,10 @@ impl Session {
             };
             let loaded = self.doc.project.device(lane.device).map_or(0, |d| d.loaded);
             let key = (Arc::as_ptr(lane.lane) as usize, loaded, index);
-            if self.state_given.get(&lane.lane.id) == Some(&key) {
+            if self.host.state_given.get(&lane.lane.id) == Some(&key) {
                 continue;
             }
-            self.state_given.insert(lane.lane.id, key);
+            self.host.state_given.insert(lane.lane.id, key);
             if lane.main.get(index) == Some(&true)
                 && let Some(state) = lane.lane.states.get(index)
             {
@@ -189,7 +189,7 @@ impl Session {
             }
         }
         for (device, state) in todo {
-            let Some(live) = self.live.get_mut(&device) else {
+            let Some(live) = self.host.live.get_mut(&device) else {
                 continue;
             };
             match give(live, &state) {

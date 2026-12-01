@@ -13,8 +13,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::clock::ScheduleTime;
-
 use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -31,7 +29,7 @@ use crate::model::{
     Clip, ClipContent, Control, DeviceInst, Id, Lane, LaneState, NestPlay, Note, NoteAttr, Project,
     StretchMode, Target, Timebase, Part,
 };
-use crate::sync::{AudioCache, Follow, LiveDevices, Mirror, ModelEvent, SyncCtx, SyncTarget, World};
+use crate::sync::{Follow, LiveDevices, Mirror, ModelEvent, SyncCtx, SyncTarget, World};
 
 mod document;
 pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, ProjectGraphView, Routing, WireEnd};
@@ -40,6 +38,10 @@ pub(crate) use document::{PartChange, PartOpts};
 pub(crate) use document::{Change, ClipKind, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes};
 use document::{finite, new_history, sorted};
 mod editing;
+mod device_host;
+mod opened;
+mod places;
+mod sounds;
 mod modifier_jobs;
 pub(crate) use modifier_jobs::JobDone;
 mod project;
@@ -52,8 +54,8 @@ mod clips;
 mod automation;
 mod modulation;
 mod transport;
+pub(crate) use transport::Transport;
 mod recording;
-use recording::Recorder;
 mod midi_in;
 pub(crate) use midi_in::{FilterRule, TransportChange, TransportPatch, TransportView};
 mod engine;
@@ -100,67 +102,6 @@ pub(crate) use freezing::{FreezeState, RenderAsk, RenderBaked};
 const FILE_VERSION: u32 = 1;
 /// More points than any screen has columns.
 const MAX_PEAKS: usize = 1 << 16;
-
-/// Transport settings that are saved with the project but are not undoable.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct Transport {
-    pub loop_enabled: bool,
-    pub loop_start: f64,
-    pub loop_end: f64,
-    pub metronome: bool,
-    /// Record only from `punch_start` to `punch_end` (beats), the song
-    /// playing on either side.
-    pub punch_enabled: bool,
-    pub punch_start: f64,
-    pub punch_end: f64,
-    /// Record a take whenever the transport plays. Never saved.
-    #[serde(skip)]
-    pub recording: bool,
-    /// Bars to count before a take that starts with the song stopped; 0
-    /// for none. Set from `paw.opt.count_in`, so not saved with a project.
-    #[serde(skip)]
-    pub count_in: u32,
-    /// Bars, and then seconds, that a take punched in from a stop starts
-    /// playing before the punch in. Set from `paw.opt.pre_roll` and
-    /// `paw.opt.pre_roll_seconds`, so not saved with a project.
-    #[serde(skip)]
-    pub pre_roll: u32,
-    #[serde(skip)]
-    pub pre_roll_seconds: f64,
-    /// The metronome's level in dB, whether the first beat of a bar is
-    /// higher, and the first output channel (from 1) of the pair it plays
-    /// on, or 0 for with the song. Set from `paw.opt.click_level`,
-    /// `paw.opt.click_accent` and `paw.opt.click_output`, so not saved
-    /// with a project.
-    #[serde(skip)]
-    pub click_level: f64,
-    #[serde(skip)]
-    pub click_accent: bool,
-    #[serde(skip)]
-    pub click_output: u32,
-}
-
-impl Default for Transport {
-    fn default() -> Self {
-        Self {
-            loop_enabled: false,
-            loop_start: 0.0,
-            loop_end: 16.0,
-            metronome: false,
-            punch_enabled: false,
-            punch_start: 0.0,
-            punch_end: 0.0,
-            recording: false,
-            count_in: 0,
-            pre_roll: 0,
-            pre_roll_seconds: 0.0,
-            click_level: 0.0,
-            click_accent: true,
-            click_output: 0,
-        }
-    }
-}
 
 #[derive(Serialize, Deserialize)]
 struct ProjectFile {
@@ -379,104 +320,72 @@ impl Default for RenderOpts {
     }
 }
 
+/// The session is a composition of groups of state. Each field is one
+/// group, a struct in the file of its subsystem, and its type names that
+/// module. A new subsystem adds its group, not a field of loose state:
+/// `tools/ast-grep/rules/session-field-group.yml` checks it. The methods of
+/// a subsystem borrow the fields of their group, so that two groups can be
+/// borrowed at once (see `Session::split` in `session/engine.rs`).
 pub(crate) struct Session {
     /// The project, its edits and its undo tree: see `session/document.rs`.
-    pub doc: Document,
+    pub doc: document::Document,
     /// The undo file of the project, which a thread writes: see
     /// `session/undo_file.rs`. The states of the undo tree of `doc` that
     /// are only in this file are read back from it.
     undo_file: undo_file::UndoFile,
     /// The running engine and how it was started: see `session/engine.rs`.
     engine: engine::EngineLink,
-    pub registry: Registry,
-    audio: AudioCache,
-    /// Checkpoints counted for [`Session::trim_audio_now_and_then`].
-    trims: u32,
-    /// Parameters and controllers of the devices the engine is running.
-    live: LiveDevices,
+    /// The kinds of device and the devices the engine runs: see
+    /// `session/device_host.rs`.
+    pub(crate) host: device_host::DeviceHost,
+    /// The decoded audio and the index of the project's files: see
+    /// `session/sounds.rs`.
+    pub(crate) sounds: sounds::Sounds,
+    /// The time of the turn and the bells of the workers: see
+    /// `session/schedule.rs`.
+    clock: schedule::Clock,
 
-    pub transport: Transport,
+    /// The transport settings that the project file keeps: see
+    /// `session/transport.rs`.
+    pub transport: transport::Transport,
     /// Whether the song plays, and the seeks under way: see
     /// `session/transport.rs`.
     play: transport::Playback,
-    pub path: Option<PathBuf>,
-    /// The screen the project file keeps (`ProjectFile::screen`).
-    pub screen: Option<Value>,
-
-    /// The take being recorded: see `session/transport.rs`.
-    rec: Recorder,
+    /// The take being recorded: see `session/recording.rs`.
+    rec: recording::Recorder,
     /// MIDI ports, in and out: see `session/midi_in.rs`.
     midi: midi_in::MidiIo,
     /// Automation written by moving controls: see `session/write.rs`.
     writing: write::Writing,
-    /// Where the devices chosen with [`audio_use`](Self::audio_use) are
-    /// remembered, or `None` not to remember them.
-    pub device_file: Option<PathBuf>,
-    /// The home folder that `~/` names in the project's files. The kernel
-    /// sets it once from `KernelOpts::home`; none until then.
-    pub(crate) home: folder::Home,
-    /// The user's base directories: where the recordings of a project with
-    /// no file, the safety copy of a panic and the caches go. The kernel sets
-    /// them once from `KernelOpts::dirs`; none until then (the temporary
-    /// directory).
-    pub(crate) dirs: Dirs,
+
+    /// The file of the open project, its screen and the project put
+    /// aside: see `session/opened.rs`.
+    pub(crate) opened: opened::Opened,
+    /// The user's folders and files that are not in the project: see
+    /// `session/places.rs`.
+    pub(crate) places: places::Places,
+    /// Changes made outside paw to the open project's files.
+    files_watch: files_watch::FileWatch,
+    /// Whether the files that clips read are there, looked at no more than
+    /// once a second for each: see `session/file_check.rs`.
+    files_there: file_check::FileCheck,
+
     /// The render running on a thread of its own: session/render.rs.
     render_job: Option<render::Job>,
     /// The bakes of freezes: session/freezing.rs.
     freezes: freezing::Freezes,
     /// The jobs of normalize and glue: session/clip_jobs.rs.
     clip_jobs: clip_jobs::ClipJobs,
-    /// The state each state lane last gave its device from the main
-    /// thread: see `session/statelanes.rs`.
-    state_given: statelanes::Given,
     /// Plugins being made apart from the main loop: see `session/loading.rs`.
     loads: loading::Loads,
     /// The requests to plugins whose new state the session reads back
     /// after the plugins' next blocks: see `session/readback.rs`.
     readbacks: readback::Readbacks,
-    /// How the next project opened is to be opened (plugins offline).
-    open_opts: loading::OpenOpts,
     /// The audio device and MIDI ports, watched for going and coming back.
     watch: watch::Watch,
-    /// The blocks of the stepped audio backend on the schedule clock: see
-    /// `session/schedule.rs`.
-    steps: schedule::Steps,
-    /// Changes made outside paw to the open project's files.
-    files_watch: files_watch::FileWatch,
-    /// Whether the files that clips read are there, looked at no more than
-    /// once a second for each: see `session/file_check.rs`.
-    files_there: file_check::FileCheck,
-    /// When files played from the disk were last read ahead of the playhead.
-    read_ahead_at: ScheduleTime,
-    /// The schedule time of the turn that runs (`Session::set_now`).
-    now: ScheduleTime,
-    /// Gives the workers of the session their bells
-    /// ([`set_doorbell`](Self::set_doorbell)).
-    bell: crate::doorbell::Doorbell,
-    /// What each of the project's files is: its hash, size and header
-    /// (`media.json`), learned in the background (session/media.rs).
-    pub(crate) sources: crate::media::Sources,
-    /// The project put aside while a scratch one is open: see
-    /// [`Session::project_shelve`].
-    shelf: Option<Shelf>,
     /// Edits that may yet be thrown away, and the sound file heard on its
     /// own: see `session/audition.rs`.
     audition: audition::Audition,
-}
-
-/// An open project, with its undo history, put aside whole.
-struct Shelf {
-    project: Project,
-    history: History<Project>,
-    touched: bool,
-    transport: Transport,
-    position: f64,
-    path: Option<PathBuf>,
-    /// The states of its undo tree that are still only in its undo file.
-    lazy: undo_file::Lazy,
-    /// The gate of the bakes was open: it opens again when the project
-    /// comes back.
-    bakes_open: bool,
 }
 
 /// The rest of what [`Session::audio_use`] can change: the sound system
@@ -505,36 +414,24 @@ impl Session {
                 backend: opts.clone(),
                 watches: HashMap::new(),
             },
-            steps: Default::default(),
-            registry,
-            audio: AudioCache::default(),
-            trims: 0,
-            live: LiveDevices::new(),
-            transport: Transport::default(),
+            host: device_host::DeviceHost::new(registry),
+            sounds: Default::default(),
+            clock: Default::default(),
+            transport: Default::default(),
             play: Default::default(),
-            path: None,
-            screen: None,
-            rec: Recorder::default(),
+            rec: Default::default(),
             midi: Default::default(),
-            writing: write::Writing::default(),
-            device_file: None,
-            home: folder::Home::default(),
-            dirs: Dirs::default(),
+            writing: Default::default(),
+            opened: Default::default(),
+            places: Default::default(),
+            files_watch: Default::default(),
+            files_there: Default::default(),
             render_job: None,
             freezes: Default::default(),
             clip_jobs: Default::default(),
-            state_given: Default::default(),
             loads: Default::default(),
             readbacks: Default::default(),
-            open_opts: Default::default(),
             watch: Default::default(),
-            files_watch: Default::default(),
-            files_there: Default::default(),
-            read_ahead_at: ScheduleTime::ZERO,
-            now: ScheduleTime::ZERO,
-            bell: Default::default(),
-            sources: Default::default(),
-            shelf: None,
             audition: Default::default(),
         };
         session.doc.warnings.extend(session.engine.stream.info.warning.clone());

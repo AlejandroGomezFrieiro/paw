@@ -9,7 +9,7 @@ impl Session {
     pub(crate) fn clip_view(&self, id: Id) -> Result<ClipView<'_>> {
         if let Some((part, index)) = self.doc.project.find_cue_clip(id) {
             let cue = &self.doc.project.part(part).unwrap().cues[index];
-            let mut view = clip_json(cue, part, self.files_there.after(self.doc.changes(), self.now));
+            let mut view = clip_json(cue, part, self.files_there.after(self.doc.changes(), self.clock.now));
             view.cue = Some(true);
             view.link = self.doc.project.link_name(cue);
             return Ok(view);
@@ -19,7 +19,7 @@ impl Session {
             .find_clip(id)
             .with_context(|| format!("no clip {id}"))?;
         let clip = self.doc.project.clip(id).unwrap();
-        let mut view = clip_json(clip, part, self.files_there.after(self.doc.changes(), self.now));
+        let mut view = clip_json(clip, part, self.files_there.after(self.doc.changes(), self.clock.now));
         self.note_stretching(clip, &mut view);
         view.link = self.doc.project.link_name(clip);
         view.link_count = clip.link.as_ref().map(|link| self.doc.project.link_count(link.of));
@@ -42,7 +42,7 @@ impl Session {
         Ok(clips
             .into_iter()
             .map(|c| {
-                let mut view = clip_json(c, part, self.files_there.after(self.doc.changes(), self.now));
+                let mut view = clip_json(c, part, self.files_there.after(self.doc.changes(), self.clock.now));
                 view.link = self.doc.project.link_name(c);
                 self.note_stretching(c, &mut view);
                 view
@@ -58,7 +58,7 @@ impl Session {
         let source = Self::read_midi_source(&mut opts)?;
         // The clip keeps its sound file by the whole path.
         opts.file = opts.file.map(|file| std::path::absolute(&file).unwrap_or(file));
-        let audio = &mut self.audio;
+        let audio = &mut self.sounds.audio;
         self.doc.clip_add(part, opts, source, |file| audio.length(file))
     }
 
@@ -141,9 +141,9 @@ impl Session {
         if seconds <= 0.0 || n == 0 {
             return Ok(Vec::new());
         }
-        let source = self.sources.record(file).map(|r| r.hash);
+        let source = self.sounds.sources.record(file).map(|r| r.hash);
         let ask = self.decode_ask();
-        Ok(self.audio.peaks(file, source, offset.max(0.0), seconds, n, ask)?.to_vec())
+        Ok(self.sounds.audio.peaks(file, source, offset.max(0.0), seconds, n, ask)?.to_vec())
     }
 
     /// How many beats of sound an audio clip's file holds from where the
@@ -157,7 +157,7 @@ impl Session {
         let ClipContent::Audio { file, .. } = &clip.content else {
             bail!("clip {id} is not an audio clip");
         };
-        let length = self.audio.length(file)?;
+        let length = self.sounds.audio.length(file)?;
         Ok(beats_to_end(clip, &map, length).unwrap_or(0.0))
     }
 
@@ -198,7 +198,7 @@ impl Session {
             // that can be read, before the clip is changed.
             ClipChange::File(path) => {
                 let path = std::path::absolute(&path).unwrap_or(path);
-                self.audio.length(&path)?;
+                self.sounds.audio.length(&path)?;
                 self.doc.clip_set(id, ClipChange::File(path))
             }
             change if change.is_playing() => self.set_playing(id, change),

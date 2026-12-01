@@ -583,7 +583,7 @@ impl Session {
         select_render_parts(&mut project, opts)?;
         let (sample_rate, _) = self.render_extent(&project, opts, format, bits)?;
         self.await_decodes(&project, sample_rate, Duration::from_secs(120))?;
-        for (id, length) in super::stretching::length_fixes(&project, &self.audio.corrections) {
+        for (id, length) in super::stretching::length_fixes(&project, &self.sounds.audio.corrections) {
             if let Some(clip) = project.clip_mut(id) {
                 clip.length = length;
             }
@@ -595,7 +595,7 @@ impl Session {
 
         let cover = opts
             .tags
-            .load_cover(self.path.as_deref().and_then(Path::parent))?;
+            .load_cover(self.opened.path.as_deref().and_then(Path::parent))?;
 
         let mut built = self.build_render_engine(project, sample_rate, opts)?;
         let stops = self.start_render_engine(&mut built, project, opts, sample_rate);
@@ -627,7 +627,7 @@ impl Session {
             loudness: opts.loudness,
             gain: opts.gain.map_or(1.0, paw_engine::db_to_gain),
             progress: progress.clone(),
-            bell: self.bell.bell(Woken::RENDER),
+            bell: self.clock.bell.bell(Woken::RENDER),
             encode: format.lossy().map(|lossy| Encode {
                 format: lossy,
                 program: encode::program(opts.ffmpeg.as_deref()).to_owned(),
@@ -660,7 +660,7 @@ impl Session {
             thread: Some(thread),
             ended,
             live: Some(live),
-            reported: (0.0, self.now),
+            reported: (0.0, self.clock.now),
             stops,
             asks,
             answers,
@@ -938,8 +938,8 @@ impl Session {
         if !finished {
             let fraction = job.progress.get();
             // At most ten times a second of schedule time.
-            if fraction != job.reported.0 && self.now - job.reported.1 >= PROGRESS {
-                job.reported = (fraction, self.now);
+            if fraction != job.reported.0 && self.clock.now - job.reported.1 >= PROGRESS {
+                job.reported = (fraction, self.clock.now);
                 let progress = RenderProgress { path: job.file.path().to_path_buf(), fraction,
                     stage: job.progress.stage().to_string(), seconds: job.started.elapsed().as_secs_f64() };
                 self.doc.emit(E::RenderProgress(progress));

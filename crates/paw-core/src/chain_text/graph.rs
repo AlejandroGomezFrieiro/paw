@@ -935,7 +935,7 @@ impl Session {
         });
         let (devices, racks) = (part.devices().to_vec(), self.doc.project.racks.clone());
         let kinds = self.doc.split_kinds().clone();
-        let registry = &self.registry;
+        let registry = &self.host.registry;
         let plugin_name = |kind: &str| {
             registry.get(kind).map(|factory| factory.info()).filter(|info| info.format != paw_engine::DeviceFormat::Builtin).map(|info| info.name.clone())
         };
