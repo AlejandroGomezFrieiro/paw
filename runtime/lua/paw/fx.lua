@@ -536,11 +536,11 @@ function M.preferred(part_id)
   return "instrument"
 end
 
---- How well the typed text `typed` matches the name of an item of the
---- device picker, added to the match of its whole line: a match in the
---- name alone counts for more than a match that needs the rest of the line,
---- and the whole name, or its start, typed comes first. 0 when the name
---- does not match.
+--- How well the typed text `typed` matches the name of an item in the
+--- device picker. The picker adds it to the match of the whole line, so a
+--- match in the name counts for more than a match that needs the rest of
+--- the line. The whole name, or its start, counts for the most. Gives 0
+--- when the name doesn't match.
 function M.name_rank(name, typed)
   local in_name = paw.pick.match(typed, name, false)
   if not in_name then return 0 end
