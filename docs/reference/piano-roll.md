@@ -131,7 +131,8 @@ The lanes of a note show the data of the note under the cursor:
 | Pitch bend of the note | `pitch` | the edges of the note on the first row, and its own pitch bend under them, in cents |
 | Pressure of the note | `touch` | its own pressure, 0 to 127 |
 | CC 74 of the note, and each number | `n74` | its own controller, 0 to 127 |
-| Note line | `note` | the fields of the note: pitch, start, length, velocity and lyric, and the bend at its end |
+| Note line | `note` | the fields of the note: pitch, start, length, velocity and lyric, the fields of the producer that sings the clip, and the bend at its end |
+| A curve of the producer that sings the clip | the name of the curve, for example `pitc` | the curve over the note, kept as moves of the note's own (see [Lyrics and a singer](#lyrics-and-a-singer)) |
 
 A lane of a note follows the cursor. When the cursor is on no note, the lane says so, and `w` goes to the next note. `gX` gives the keys to the pitch bend lane, and `\l` adds the others. While the pitch bend lane shows, the pitch that the note bends to is a line of `╌` over the rows, where the bend reaches half a semitone or more.
 
@@ -153,9 +154,10 @@ In the note line, the keys work on its fields:
 | `h` `l` | The field before or after. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | The field a step up or down: a semitone, a step of the grid, or 1 of velocity. |
 | `c` | Types the field, for example `2.1.50` for the start or `la` for the lyric. |
+| `~` | Switches a field that has a switch on or off, for example the vibrato of a singer. |
 | `w` `b` | The next note, or the note before. |
 
-`:note.set` sets fields of the note under the cursor, or of each note of a visual selection, in one undo step, for example `:note.set velocity=90 lyric=la`. Its keys are `pitch`, `start`, `length`, `velocity` and `lyric`, and `Tab` completes them and then the value of the note under the cursor.
+`:note.set` sets fields of the note under the cursor, or of each note of a visual selection, in one undo step, for example `:note.set velocity=90 lyric=la`. Its keys are `pitch`, `start`, `length`, `velocity` and `lyric`, and the fields of the producer that sings the clip, for example `gender`. `Tab` completes them and then the value of the note under the cursor.
 
 `K`, the note line, the lanes of the note and the [event list](midi.md#the-event-list) give a time as bar, beat and hundredths, a length in beats, and a pitch bend of a note in cents.
 
@@ -200,6 +202,43 @@ The piano roll edits the takes of a clip (see [Takes](takes.md)). The title name
 When the clip is a piece of a comp, the piano roll edits every piece of that comp, and a row `comp` over the notes shows the take of each piece. `w`, `b` and `e` stop at the edges of the pieces, as at notes. A note that goes across an edge plays whole from the take where it starts, with its own bends and other moves of the note, as the [comp rules](takes.md#comp) say.
 
 A derived take is a take that a producer made from other clips, with its provenance and a seed (see [Derived takes](takes.md#derived-takes)). Its notes show as `░`, and the title says `take s1 (derived) · read-only`, with `stale` or `absent` after it when its source changed or its producer isn't loaded. paw refuses an edit of it with a message, and `K` tells what made it, its seed, and whether its source changed since.
+
+## Lyrics and a singer
+
+<!-- tags: roll-lyrics roll-singer phoneme-row -->
+
+A clip is sung when a producer in the part graph reads its lane, for example a singer that an extension defines (see [Derived lanes](takes.md#derived-lanes)). The roll then shows the lyric of each note on the note in place of its pitch name, the header names the singer, for example `Words › Lyrics · singer: diffsinger`, and the right of the header starts with the lyric under the cursor. A note keeps its lyric as its own data, and the values of the singer in its `meta`, under the name of the producer.
+
+The controls that the producer gives (`controls` of `paw.producers.define`) decide what the roll shows:
+
+| Control | Shows as |
+| --- | --- |
+| A curve | A lane of the note, with the keys of a lane of a note. |
+| A value | A field of the note line. `+` `-` step it, and `c` types it. |
+| A record, for example a vibrato | A field of the note line with its values. `~` switches it on or off, and `c` types `on`, `off` or `depth=25`. |
+| The phonemes | The phoneme row, a lane of the clip with the name `phon`, and a field `ph` of the note line. |
+
+A new window on a sung clip shows the phoneme row, the velocity lane, the note line and the curves, as many as the window has room for.
+
+| Keys | Effect |
+| --- | --- |
+| `\w` | Types the lyrics from the note under the cursor on. The prompt names the note. The text that you type replaces the lyric, `Tab` keeps it and goes to the next note, `Enter` keeps it and stops, and `Esc` drops the lyric that you are typing. Words with spaces between them, for example pasted words, fill the notes in order. All of it is one undo step. |
+| `gR` | The producer sings the clip again: paw makes the lane of its store wire again, as `:lane.derive` does. |
+
+In the phoneme row, each phoneme shows where it starts, and the phoneme under the cursor is lit, with its offset at the right, for example `k -40 ms`.
+
+| Keys | Effect |
+| --- | --- |
+| `]p` `[p` | The next phoneme, or the phoneme before. After the last phoneme of a note, the first phoneme of the next note. |
+| `+` `-`, `Ctrl-a` `Ctrl-x` | The phoneme 5 ms later or earlier, or by the count. |
+| `c` | Types the phoneme. Words with spaces between them become phonemes of their own. |
+| `x` | Gives back the phoneme that the producer sings for the lyric. |
+| `w` `b` | The next note, or the note before. |
+| `K` | The lyric, its phonemes with their offsets, and whether the note changed them. |
+
+A note keeps its phonemes only after you change them. Until then, the row shows the phonemes that the producer gives for the lyric.
+
+When the producer isn't loaded, it's absent. The header says `singer: diffsinger, absent`, the note line shows the data that the notes keep, and `K` says that the producer isn't loaded. Each key that would change that data is refused with the same message, and so is `gR`. The lyric is data of the note, so `\w` and `:note.set lyric=` still change it.
 
 ## Insert mode: draw notes
 
