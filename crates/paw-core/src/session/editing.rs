@@ -42,7 +42,7 @@ impl Session {
     /// ([`Document::checkpoint`](super::Document::checkpoint)).
     pub(crate) fn checkpoint(&mut self) {
         // A trial's edits are one step, made when it ends.
-        if self.audition.trial.is_some() {
+        if self.audition.in_trial() {
             return;
         }
         // A state that a plugin holds now belongs to the step that loaded it.
