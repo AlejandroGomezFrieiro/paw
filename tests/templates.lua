@@ -1,9 +1,12 @@
 local T = ...
 local test, eq, near, fresh = T.test, T.eq, T.near, T.fresh
 
---- An empty folder of the user's templates for the test.
+--- An empty folder of the user's templates for the test. It is in the data
+--- folder, on the mount of the trash: a template goes to the trash by a
+--- rename, which does not cross mounts, and the agent sandbox has $TMPDIR
+--- and the checkout on two.
 local function user_folder()
-  local dir = T.scratch .. "/templates-" .. tostring(T.scratch_id)
+  local dir = os.getenv("XDG_DATA_HOME") .. "/templates-tests-" .. tostring(T.scratch_id)
   os.execute("rm -rf '" .. dir .. "'")
   paw.opt.templates_dir = dir
   T.after(function()
