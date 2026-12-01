@@ -7,8 +7,9 @@
 //! A field or a type with the keyword `x-teal` has that Teal type: a name
 //! that runtime/lua/paw/types/base.tl defines by hand, such as `Meta`.
 
-use schemars::SchemaGenerator;
 use schemars::generate::SchemaSettings;
+use schemars::{Schema, SchemaGenerator};
+use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::model::{Control, Note};
@@ -20,7 +21,21 @@ use crate::session::{
 /// The definitions of each type of `paw.api` that has a schema, by the name
 /// of its Teal record, with each type that they hold.
 pub(crate) fn definitions() -> Map<String, Value> {
+    described().0
+}
+
+/// The typed functions of `paw.api` (`api::functions!`): the name, the doc
+/// comment, the arguments and the results of each, with schemas that name
+/// the [`definitions`].
+pub(crate) fn functions() -> Vec<crate::api::Signature> {
+    described().1
+}
+
+/// The definitions and the typed functions, from one generator, so that
+/// each name of a definition is the same in both.
+fn described() -> (Map<String, Value>, Vec<crate::api::Signature>) {
     let mut generator = SchemaGenerator::new(SchemaSettings::draft2020_12());
+    let functions = crate::api::signatures(&mut generator);
     // What a getter gives and what its setter takes, for each kind of data.
     generator.subschema_for::<ClipView<'static>>();
     generator.subschema_for::<ClipPatch>();
@@ -68,5 +83,52 @@ pub(crate) fn definitions() -> Map<String, Value> {
     generator.subschema_for::<crate::session::RenderAsk>();
     generator.subschema_for::<crate::session::RenderBaked>();
     generator.subschema_for::<crate::session::FreezeState>();
-    generator.take_definitions(true)
+    (generator.take_definitions(true), functions)
+}
+
+/// A constant of the Rust source that Teal reads from
+/// runtime/lua/paw/types/consts.tl: its name, what it is, the schema of its
+/// type and its value.
+#[derive(Serialize)]
+pub(crate) struct Constant {
+    name: &'static str,
+    doc: &'static str,
+    schema: Schema,
+    value: Value,
+}
+
+/// The constants of runtime/lua/paw/types/consts.tl, and the definitions
+/// that their schemas name.
+#[derive(Serialize)]
+pub(crate) struct Constants {
+    constants: Vec<Constant>,
+    #[serde(rename = "$defs")]
+    definitions: Map<String, Value>,
+}
+
+/// The constants that cross to Teal.
+pub(crate) fn constants() -> serde_json::Result<Constants> {
+    let mut generator = SchemaGenerator::new(SchemaSettings::draft2020_12());
+    let constant = |name: &'static str, doc: &'static str, schema: Schema, value: Value| Constant { name, doc, schema, value };
+    let constants = vec![
+        constant(
+            "TPQ",
+            "Ticks to a beat in the clip files that paw writes.",
+            generator.subschema_for::<u32>(),
+            serde_json::to_value(crate::clipfile::TPQ)?,
+        ),
+        constant(
+            "PITCH_NAMES",
+            "The names of the twelve pitch classes, from C, with sharps.",
+            generator.subschema_for::<Vec<String>>(),
+            serde_json::to_value(paw_types::pitch::NAMES)?,
+        ),
+        constant(
+            "STREAMS",
+            "The stream kinds that the core defines when paw starts, in order.",
+            generator.subschema_for::<Vec<crate::session::CoreStream>>(),
+            serde_json::to_value(crate::session::CORE_STREAMS)?,
+        ),
+    ];
+    Ok(Constants { constants, definitions: generator.take_definitions(true) })
 }

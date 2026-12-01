@@ -59,13 +59,14 @@ fn number_of(kind: &ControlKind) -> Option<u8> {
 /// not included), on the key `key`, of the type `kind` and the controller
 /// `number`, and with `note`, only the moves that the note of that id owns
 /// (see `carry`). A field that is not given matches each move.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ControlRange {
     pub from: Option<f64>,
     pub to: Option<f64>,
     pub key: Option<u8>,
     #[serde(rename = "type")]
+    #[schemars(with = "Option<String>", extend("x-teal" = "ControlType"))]
     pub kind: Option<KindName>,
     pub number: Option<u8>,
     pub note: Option<u64>,

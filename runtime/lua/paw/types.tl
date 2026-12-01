@@ -30,79 +30,6 @@ local record types is base.Types, schema.Types
 
   -- Notes and controllers (model.rs) --------------------------------------
 
-  --- What to change about a note (`session/document/notes.rs` `NoteChange`): what is
-  --- left out stays. `attr = false` takes the attribute away. `index` only in
-  --- `NotesEdit.set`.
-  record NoteChange
-    index: integer
-    start: number
-    length: number
-    pitch: integer
-    velocity: integer
-    meta: types.Meta
-    attr: types.NoteAttr | boolean
-  end
-
-  --- Several changes to one clip's notes, as one edit (`NotesEdit`): every
-  --- index is a note's place before the call, from 1.
-  record NotesEdit
-    set: {NoteChange}
-    remove: {integer}
-    add: {types.Note}
-  end
-
-  --- New values for many notes of many clips, as one edit
-  --- (`session/document/notes.rs` `NoteColumns`, `notes_set`): lists of the same
-  --- length, entry i about the note at place `place[i]` (from 1, before
-  --- the call) of clip `clip[i]`. A list left out keeps that value.
-  record NoteColumns
-    clip: {integer}
-    place: {integer}
-    start: {number}
-    length: {number}
-    pitch: {integer}
-    velocity: {integer}
-  end
-
-  --- Which notes `clip_notes` gives (`NoteRange`): beats in the clip and
-  --- pitches, both ends included; what is left out is open.
-  record NoteRange
-    from: number
-    to: number
-    low: integer
-    high: integer
-  end
-
-  --- Which moves `clip_controls` gives and `clip_replace_controls` takes
-  --- the place of (`ControlRange`): beats in the clip from `from` up to
-  --- `to`, not included, on the key `key`, of the type and the number of
-  --- a controller; what is left out matches each move.
-  record ControlRange
-    from: number
-    to: number
-    key: integer
-    type: types.ControlType
-    number: integer
-    note: integer
-  end
-
-  --- What `clip_control_changes` gives: the changes of the moves of a
-  --- clip since the read of `token`. In the list of that read, the
-  --- `removed` moves from the place `from` are now the moves `added`,
-  --- which the notes `owners` own (0 for none). `places` and `ids` give
-  --- the new owner of each other move whose owner changed, by its place
-  --- in the new list. With `full`, `added` is every move.
-  record ControlChanges
-    token: integer
-    full: boolean
-    from: integer
-    removed: integer
-    added: {types.Control}
-    owners: {integer}
-    places: {integer}
-    ids: {integer}
-  end
-
   enum MidiEventType
     "note_on"
     "note_off"
@@ -611,15 +538,6 @@ local record types is base.Types, schema.Types
     props: types.StreamProps
   end
 
-  --- What `paw.api.clip_render` did: the modifiers that left the stack,
-  --- the notes of the clip after it, and the notes that a modifier left
-  --- out.
-  record Rendered
-    modifiers: integer
-    notes: integer
-    dropped: integer
-  end
-
   --- What `paw.api.modifier_words` gives: an entry of a stack in a few
   --- characters (`q16`) and in words (`quantize 1/16 60%`).
   --- The entries of modifier kinds of extensions that wait to run
@@ -770,66 +688,6 @@ local record types is base.Types, schema.Types
     signals: {Signal}
   end
 
-  enum AudioEditKind
-    "reverse"
-    "gain"
-    "pencil"
-  end
-
-  --- An edit of an audio clip's sound (`edits::AudioEdit`), in seconds of
-  --- its sound: `gain` with `from`, `to`, `db`; `pencil` with `at`,
-  --- `channel` (0 or 1, both when nil) and `values`.
-  record AudioEdit
-    kind: AudioEditKind
-    from: number
-    to: number
-    db: number
-    at: number
-    channel: integer
-    values: {number}
-  end
-
-  --- What `clip_reverse` gives: how many edits the clip has.
-  record ClipEdits
-    edits: integer
-  end
-
-  --- What `clip_normalize` and `clip_glue` give: the number of the job that
-  --- runs now, and the job of the same clips that the ask stopped. The same
-  --- ask again gives no job.
-  record ClipJobAsked
-    job: integer
-    stopped: integer
-  end
-
-  --- What a job on audio clips does.
-  enum ClipJobKind
-    "normalize"
-    "glue"
-  end
-
-  --- Where the result of a job on audio clips landed: "done" in the
-  --- project, or nowhere, as its clips "changed" or are "gone".
-  enum ClipJobLanded
-    "done"
-    "changed"
-    "gone"
-  end
-
-  --- What `clip_job_apply` gives: where the result landed, and for a
-  --- normalize the new gain in dB, for a glue the new clip, its file and how
-  --- many clips it joined, and where the file of a glue that landed nowhere
-  --- went, in `unused/`.
-  record ClipJobApplied
-    state: ClipJobLanded
-    kind: ClipJobKind
-    gain: number
-    id: integer
-    file: string
-    glued: integer
-    unused: string
-  end
-
   --- A MIDI 2.0 clip file (`clipfile`): `length` in beats; `skipped` says
   --- what the file held that a clip has no place for (`midi2_read` only).
   record Midi2Clip
@@ -840,42 +698,6 @@ local record types is base.Types, schema.Types
   end
 
   -- Cues (session/cues.rs) ---------------------------------------------------
-
-  enum Quantize
-    "off"
-    "1/16"
-    "1/8"
-    "1/4"
-    "beat"
-    "bar"
-    "2bars"
-    "4bars"
-  end
-
-  --- One part's cue for `paw.api.cue` (`CueOpts`): a `clip` of its cues,
-  --- `stop`, or `timeline`.
-  record Cue
-    part: integer
-    clip: integer
-    stop: boolean
-    timeline: boolean
-    quantize: Quantize
-    legato: boolean
-    from: number
-  end
-
-  --- What a part plays and has queued (`Session::cue_state`). `queued` is
-  --- a clip's id, `"stop"` or `"timeline"`, on the beat `at`.
-  record CueState
-    part: integer
-    since: number
-    clip: integer
-    phase: number
-    length: number
-    stopped: boolean
-    queued: integer | string
-    at: number
-  end
 
   -- Automation (session/document/automation.rs) ------------------------------
 
@@ -1307,7 +1129,7 @@ local record types is base.Types, schema.Types
     file: string
     offset: number
     gain: number
-    edits: {AudioEdit}
+    edits: {types.AudioEdit}
     nest: integer
     play: string | types.NestPart
   end
@@ -1419,35 +1241,6 @@ local record types is base.Types, schema.Types
 
   -- Media and renders (session/media.rs, session/render.rs) -------------------
 
-  --- A file the project's clips play (`Session::media_list`).
-  record MediaFile
-    path: string
-    missing: boolean
-    inside: boolean
-    on_disk: boolean
-    --- `b3:` and the BLAKE3 hash of its bytes; nil until paw has read it.
-    hash: string
-    --- Its size in bytes; nil until paw has read it.
-    size: integer
-  end
-
-  --- What `media_search` and `media_relink` did: files found, the paths
-  --- still missing, and (relink) how many clips now play the new file.
-  record MediaFound
-    found: integer
-    missing: {string}
-    clips: integer
-  end
-
-  --- What `media_collect` did: files copied into `dir`, files that play a
-  --- copy of the same bytes already there, files missing.
-  record MediaCollected
-    copied: integer
-    same: integer
-    missing: {string}
-    dir: string
-  end
-
   -- Bakes (bake/, session/stretching.rs) ----------------------------------------
 
   --- Where a bake is: being made, waiting for its moment or for room,
@@ -1532,7 +1325,7 @@ local record types is base.Types, schema.Types
     pitch: integer
     mode: types.StretchMode
     formants: boolean
-    edits: {AudioEdit}
+    edits: {types.AudioEdit}
   end
 
   --- The values of a waveform overview (`bake::PeaksParams`): the frames

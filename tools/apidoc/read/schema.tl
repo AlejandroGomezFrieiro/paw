@@ -98,7 +98,7 @@ local function teal_of(s: Schema, defs: {string: Schema}, where: string): string
     local def = defs[name]
     if keys(def)["x-teal"] then
       return keys(def)["x-teal"]
-    elseif def.properties or choices(def) then
+    elseif def.properties or def.oneOf or choices(def) then
       return name
     end
     return teal_of(def, defs, where)
@@ -180,31 +180,26 @@ local function properties_of(name: string, def: Schema): {string: Schema}, {mode
   return props, enums
 end
 
---- The records and the enums of the kernel's schema, each sorted by name.
-function schema.read(): model.Schema
-  local json = api.api_schema()
-  local decoded, err = api.json_decode(json)
-  if err then
-    error("paw.api.api_schema: " .. err)
-  end
-  local defs = decoded as {string: Schema}
+--- The records and the enums of the definitions `defs`, each sorted by name.
+local function records_of(defs: {string: Schema}): {Record}, {model.SchemaEnum}
   local names: {string} = {}
   for name in pairs(defs) do
     names[#names + 1] = name
   end
   table.sort(names)
-  local out: model.Schema = {records = {}, enums = {}, json = json}
+  local records: {Record} = {}
+  local enums: {model.SchemaEnum} = {}
   for _, name in ipairs(names) do
     local def = defs[name]
     local values = choices(def)
     if keys(def)["x-teal"] then
       -- paw/types/base.tl defines it by hand.
     elseif values then
-      out.enums[#out.enums + 1] = {name = name, doc = lines(def.description), values = values}
+      enums[#enums + 1] = {name = name, doc = lines(def.description), values = values}
     elseif def.properties or def.oneOf then
-      local props, enums = properties_of(name, def)
-      for _, enum in ipairs(enums) do
-        out.enums[#out.enums + 1] = enum
+      local props, tags = properties_of(name, def)
+      for _, enum in ipairs(tags) do
+        enums[#enums + 1] = enum
       end
       local record: Record = {name = name, doc = lines(def.description), fields = {}}
       local fields: {string} = {}
@@ -221,10 +216,150 @@ function schema.read(): model.Schema
         }
         record.fields[#record.fields + 1] = f
       end
-      out.records[#out.records + 1] = record
+      records[#records + 1] = record
     end
   end
-  table.sort(out.enums, function(a: model.SchemaEnum, b: model.SchemaEnum): boolean return a.name < b.name end)
+  table.sort(enums, function(a: model.SchemaEnum, b: model.SchemaEnum): boolean return a.name < b.name end)
+  return records, enums
+end
+
+--- The value of the JSON text that the function `name` of `paw.api` gives.
+local function decoded(name: string): any
+  local json = ((api as {string: any})[name] as function(): string)()
+  local value, err = api.json_decode(json)
+  if err then
+    error("paw.api." .. name .. ": " .. err)
+  end
+  return value
+end
+
+--- The records and the enums of the kernel's schema, each sorted by name.
+function schema.read(): model.Schema
+  local json = api.api_schema()
+  local value, err = api.json_decode(json)
+  if err then
+    error("paw.api.api_schema: " .. err)
+  end
+  local records, enums = records_of(value as {string: Schema})
+  return {records = records, enums = enums, json = json}
+end
+
+--- The words of Teal that name no type of paw.types.
+local BUILTIN: {string: boolean} = {
+  any = true,
+  boolean = true,
+  integer = true,
+  ["nil"] = true,
+  number = true,
+  string = true,
+}
+
+--- A Teal type of the schema as a module that requires paw.types names it:
+--- `Clip | integer` is `types.Clip | integer`.
+local function in_types(teal: string): string
+  return (
+    teal:gsub("[%a_][%w_]*", function(word: string): string return BUILTIN[word] and word or "types." .. word end)
+  )
+end
+
+--- A schema says that its value may be nil (`Option<T>`).
+local function nullable(s: Schema): boolean
+  local kinds = s.type
+  if kinds is {string} then
+    for _, kind in ipairs(kinds) do
+      if kind == "null" then
+        return true
+      end
+    end
+  end
+  for _, alternative in ipairs(s.anyOf or s.oneOf or {}) do
+    if alternative.type == "null" then
+      return true
+    end
+  end
+  return false
+end
+
+--- The Teal type of a result: `nil` for a unit (`()`).
+local function result_of(s: Schema, defs: {string: Schema}, where: string): string
+  if s.type == "null" then
+    return "nil"
+  end
+  return in_types(teal_of(s, defs, where))
+end
+
+--- A typed function as `paw.api.api_functions` gives it.
+local record Signature
+  record Param
+    name: string
+    rust: string
+    schema: Schema
+  end
+  name: string
+  doc: {string}
+  params: {Param}
+  returns: {Schema}
+end
+
+--- The typed functions of `paw.api` (`functions!` in crates/paw-core/src/api/),
+--- by name: their arguments and results from their Rust types, and their
+--- doc comments. A doc line `@type function(...)` gives a form.
+function schema.functions(): {string: model.KernelFunction}
+  local defs = decoded("api_schema") as {string: Schema}
+  local out: {string: model.KernelFunction} = {}
+  for _, s in ipairs(decoded("api_functions") as {Signature}) do
+    local f: model.KernelFunction = {name = s.name, params = {}, doc = {}, forms = {}}
+    for _, line in ipairs(s.doc) do
+      local form = line:match("^@type%s+(function.+)$")
+      if form then
+        f.forms[#f.forms + 1] = form
+      else
+        f.doc[#f.doc + 1] = line
+      end
+    end
+    for i, p in ipairs(s.params) do
+      local where = s.name .. "(" .. p.name .. ")"
+      f.params[i] = {
+        name = p.name,
+        type = {kind = "named", text = p.rust},
+        teal = in_types(teal_of(p.schema, defs, where)),
+        optional = nullable(p.schema),
+      }
+    end
+    local results: {string} = {}
+    for i, r in ipairs(s.returns) do
+      results[i] = result_of(r, defs, s.name .. " result " .. i)
+    end
+    f.returns = table.concat(results, ", ")
+    out[s.name] = f
+  end
+  return out
+end
+
+--- A constant of `paw.api.api_consts`.
+local record Constant
+  name: string
+  doc: string
+  schema: Schema
+  value: any
+end
+
+--- The constants of the Rust source that Teal reads
+--- (runtime/lua/paw/types/consts.tl), with the records and enums that
+--- their types name.
+function schema.consts(): model.Consts
+  local given = decoded("api_consts") as {string: any}
+  local defs = (given["$defs"] or {}) as {string: Schema}
+  local records, enums = records_of(defs)
+  local out: model.Consts = {records = records, enums = enums, constants = {}}
+  for _, c in ipairs(given.constants as {Constant}) do
+    out.constants[#out.constants + 1] = {
+      name = c.name,
+      doc = c.doc,
+      teal = teal_of(c.schema, defs, c.name),
+      value = c.value,
+    }
+  end
   return out
 end
 

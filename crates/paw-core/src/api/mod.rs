@@ -600,6 +600,90 @@ macro_rules! define {
     };
 }
 
+/// The typed functions of one area of `paw.api`. Each is
+///
+/// ```text
+/// /// What it does, for the reference.
+/// fn name(lua, sh, a: A, b: Option<B>) -> R { body }
+/// fn name(lua, sh, a: A) -> R = expression;
+/// ```
+///
+/// `lua` is the Lua state and `sh` the shared state (`_` when the body
+/// does not use it). Each argument converts from Lua by its type: a
+/// table that serde reads is [`typed::Data`]. The body gives
+/// `mlua::Result<R>`, and serde gives `R` to Lua ([`typed::Returns`]; two
+/// values are [`typed::Many`]). The form with `=` gives a value that
+/// borrows from a temporary of the expression, such as a view of the
+/// session: the conversion runs before the temporary goes.
+///
+/// It makes `install`, which defines each function with its guard, and
+/// `signatures`, which describes each from its types and its doc comment
+/// for tools/apidoc.lua (`paw.api.api_functions`).
+macro_rules! functions {
+    (@munch [$($done:tt)*]
+        $(#[doc = $doc:literal])*
+        fn $name:ident($l:pat_param, $sh:pat_param $(, $arg:ident: $aty:ty)* $(,)?) -> $ret:ty = $body:expr;
+        $($rest:tt)*
+    ) => {
+        $crate::api::functions!(@munch [$($done)* { $name [$($doc)*] ($l) ($sh) [$($arg: $aty),*] ($ret) ($body) }] $($rest)*);
+    };
+    (@munch [$($done:tt)*]
+        $(#[doc = $doc:literal])*
+        fn $name:ident($l:pat_param, $sh:pat_param $(, $arg:ident: $aty:ty)* $(,)?) -> $ret:ty $body:block
+        $($rest:tt)*
+    ) => {
+        $crate::api::functions!(@munch [$($done)* { $name [$($doc)*] ($l) ($sh) [$($arg: $aty),*] ($ret) ($body) }] $($rest)*);
+    };
+    (@munch [$({ $name:ident [$($doc:literal)*] ($l:pat_param) ($sh:pat_param) [$($arg:ident: $aty:ty),*] ($ret:ty) $body:tt })*]) => {
+        pub(super) fn install(
+            lua: &mlua::Lua,
+            api: &mlua::Table,
+            shared: &std::rc::Rc<$crate::api::Shared>,
+        ) -> mlua::Result<()> {
+            $({
+                let $sh = shared.clone();
+                api.set(
+                    stringify!($name),
+                    lua.create_function($crate::api::guarded!(
+                        stringify!($name),
+                        move |__lua: &mlua::Lua, ($($arg,)*): ($($aty,)*)| {
+                            let $l = __lua;
+                            $crate::api::typed::give::<$ret>(__lua, $body)
+                        }
+                    ))?,
+                )?;
+            })*
+            Ok(())
+        }
+
+        pub(super) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<$crate::api::typed::Signature> {
+            vec![$($crate::api::typed::Signature {
+                name: stringify!($name),
+                doc: $crate::api::typed::Signature::doc(&[$($doc),*]),
+                params: vec![$($crate::api::typed::Param {
+                    name: stringify!($arg),
+                    rust: stringify!($aty),
+                    schema: generator.subschema_for::<$aty>(),
+                }),*],
+                returns: <$ret as $crate::api::typed::Returns>::schemas(generator),
+            }),*]
+        }
+    };
+    (@munch [$($done:tt)*] $($bad:tt)*) => {
+        compile_error!(concat!("functions!: not a typed function of paw.api: ", stringify!($($bad)*)));
+    };
+    ($($entries:tt)*) => {
+        $crate::api::functions!(@munch [] $($entries)*);
+    };
+}
+pub(crate) use functions;
+
+/// The typed functions of `paw.api` (`functions!`), as tools/apidoc.lua
+/// reads them, with each type that they name in `generator`.
+pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed::Signature> {
+    clips::signatures(generator)
+}
+
 /// The version of the scripting interface, `paw.api.version`: the minor
 /// number goes up with additions, the major with anything taken away or
 /// changed, so that an extension can say which it needs (`requires`).
@@ -627,11 +711,13 @@ mod formats;
 mod chain;
 mod kinds;
 mod system;
+mod typed;
 
 pub(crate) use screen::{render, render_live};
 pub(crate) use screen::draw_view;
 pub(crate) use timers::{Timers, due_timers};
 pub(crate) use screen::Screen;
+pub(crate) use typed::Signature;
 
 /// Build the `paw.api` table and make it available as `require("paw.api")`.
 pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {

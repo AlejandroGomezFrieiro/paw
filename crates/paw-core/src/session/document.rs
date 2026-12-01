@@ -77,8 +77,8 @@ use undo_tree::{SWEEP_GAP, Undo};
 pub(super) use values::{finite, sorted};
 pub(crate) use values::{Change, Settable};
 pub(crate) use chain::{Place, WrapOpts};
-pub(crate) use takes::TakesData;
-pub(crate) use kinds::{KindBook, KindInfo};
+pub(crate) use takes::{TakeData, TakesData};
+pub(crate) use kinds::{CORE_STREAMS, CoreStream, KindBook, KindInfo};
 
 /// The project, its undo tree, and what its edits report.
 pub(crate) struct Document {

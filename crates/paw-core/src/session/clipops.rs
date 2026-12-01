@@ -8,12 +8,18 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use serde_json::{Value, json};
+use serde::Serialize;
 
 use super::files_watch::OwnFile;
 use super::Session;
 use crate::edits::AudioEdit;
 use crate::model::{Clip, ClipContent, Id};
+
+/// What `paw.api.clip_reverse` gives: how many edits the clip has.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct ClipEdits {
+    pub edits: usize,
+}
 
 /// The refusal of a work on audio clips for clip `id`, which plays no audio
 /// of its own to change.
@@ -64,9 +70,9 @@ impl Session {
 
     /// Play an audio clip backwards: a `reverse` in its edit list (or one
     /// taken away, when it was the last edit), and its offset where the same
-    /// samples of the sound is. Its fades change ends too. Returns `{ edits }`,
-    /// how many edits the clip has.
-    pub(crate) fn clip_reverse(&mut self, id: Id) -> Result<Value> {
+    /// samples of the sound is. Its fades change ends too. Gives how many
+    /// edits the clip has.
+    pub(crate) fn clip_reverse(&mut self, id: Id) -> Result<ClipEdits> {
         let (clip, file, offset, _) = self.audio_clip(id)?;
         let length = self.sounds.audio.length(&file)?;
         let played = self.played_seconds(&clip, offset);
@@ -86,7 +92,7 @@ impl Session {
             std::mem::swap(&mut c.fade_in, &mut c.fade_out);
             Ok(n)
         })?;
-        Ok(json!({ "edits": edits }))
+        Ok(ClipEdits { edits })
     }
 
     /// Add an edit to an audio clip's edit list, with its times counted from

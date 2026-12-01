@@ -40,7 +40,7 @@ use crate::model::{Clip, ClipContent, Id, Project};
 const ENDED_KEPT: usize = 64;
 
 /// What a job does with its clips.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum ClipJobKind {
     Normalize,
@@ -159,7 +159,7 @@ impl ClipJobs {
 
 /// What starting a job did: the job that runs now, and the job of the same
 /// clips that it stopped.
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
 pub(crate) struct ClipJobAsked {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub job: Option<u64>,
@@ -168,8 +168,9 @@ pub(crate) struct ClipJobAsked {
 }
 
 /// Where the result of a job landed.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ClipJobLanded")]
 pub(crate) enum Landed {
     /// In the project, as one edit.
     Done,
@@ -181,7 +182,7 @@ pub(crate) enum Landed {
 }
 
 /// What [`Session::clip_job_apply`] gives.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
 pub(crate) struct ClipJobApplied {
     pub state: Landed,
     pub kind: ClipJobKind,

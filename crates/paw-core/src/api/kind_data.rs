@@ -11,11 +11,16 @@
 use std::ffi::c_void;
 use std::fmt::Write as _;
 
-use mlua::{Lua, LuaSerdeExt, LuaString, Table, Value as LuaValue};
+use std::borrow::Cow;
+
+use mlua::{FromLua, Lua, LuaSerdeExt, LuaString, Table, Value as LuaValue};
+use schemars::{JsonSchema, Schema, SchemaGenerator};
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Number, Value};
 
 use super::from_lua;
 use crate::model::KindData;
+use crate::session::{ClipOpts, CustomSet};
 
 /// What to say of binary data, which a clip keeps in a media file.
 const BINARY: &str = "binary data goes in a media file: give it in `media`";
@@ -53,6 +58,48 @@ pub(super) fn split(lua: &Lua, opts: LuaValue) -> mlua::Result<(LuaValue, Option
         }
     }
     Ok((LuaValue::Table(rest), Some(kind_data(lua, data)?)))
+}
+
+/// Options of a clip of a defined kind that hold its `data`.
+pub(super) trait WithData: DeserializeOwned {
+    fn data(&mut self) -> &mut Option<KindData>;
+}
+
+impl WithData for ClipOpts {
+    fn data(&mut self) -> &mut Option<KindData> {
+        &mut self.data
+    }
+}
+
+impl WithData for CustomSet {
+    fn data(&mut self) -> &mut Option<KindData> {
+        &mut self.data
+    }
+}
+
+/// The argument of `clip_add` or `clip_set_custom`: its options, with
+/// `data` read by [`split`].
+pub(super) struct KindOptions<T>(pub T);
+
+impl<T: WithData> FromLua for KindOptions<T> {
+    fn from_lua(value: LuaValue, lua: &Lua) -> mlua::Result<Self> {
+        let (rest, data) = split(lua, value)?;
+        let mut options: T = from_lua(lua, rest)?;
+        if data.is_some() {
+            *options.data() = data;
+        }
+        Ok(Self(options))
+    }
+}
+
+impl<T: JsonSchema> JsonSchema for KindOptions<T> {
+    fn schema_name() -> Cow<'static, str> {
+        T::schema_name()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        T::json_schema(generator)
+    }
 }
 
 /// `{ json = value }` or `{ text = { ext, text } }`.

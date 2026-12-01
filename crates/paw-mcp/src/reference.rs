@@ -10,7 +10,7 @@ static RUNTIME: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../runtime/lua");
 /// The files of `crates/paw-core/src/api/`, in the order of the sections
 /// of the reference. A file left out of this list loses its functions from
 /// the reference: the test `every_file_of_the_api_is_read` checks it.
-const API: [(&str, &str); 20] = [
+const API: [(&str, &str); 21] = [
     ("mod.rs", include_str!("../../paw-core/src/api/mod.rs")),
     ("project.rs", include_str!("../../paw-core/src/api/project.rs")),
     ("parts.rs", include_str!("../../paw-core/src/api/parts.rs")),
@@ -31,14 +31,31 @@ const API: [(&str, &str); 20] = [
     ("kind_data.rs", include_str!("../../paw-core/src/api/kind_data.rs")),
     ("kinds.rs", include_str!("../../paw-core/src/api/kinds.rs")),
     ("bakes.rs", include_str!("../../paw-core/src/api/bakes.rs")),
+    ("typed.rs", include_str!("../../paw-core/src/api/typed.rs")),
 ];
 
-/// The text between `fn name(` and the `) {` that ends the signature, as
-/// `name(id: Id, range: LuaValue)`.
+/// The name and the arguments of a function of `paw.api`, as
+/// `name(id: Id, range: LuaValue)`, from the line that starts it: a typed
+/// function, `fn name(lua, sh, id: Id, range: Option<Data<NoteRange>>) -> R`,
+/// or one of `define!`, `fn name(lua, sh, (id, range) => (Id, LuaValue)) {`.
+/// None for a line that starts another function: its first two arguments
+/// have types.
 fn signature(line: &str) -> Option<String> {
     let rest = line.trim().strip_prefix("fn ")?;
-    let (name, args) = rest.split_once('(')?;
-    let args = args.split_once(") {")?.0;
+    let (name, after) = rest.split_once('(')?;
+    // The text up to the `)` that closes the list of arguments.
+    let mut depth = 0i32;
+    let close = after.char_indices().find_map(|(i, c)| {
+        match c {
+            '(' | '<' | '[' => depth += 1,
+            '>' if after[..i].ends_with('=') || after[..i].ends_with('-') => {}
+            ')' | '>' | ']' if depth == 0 => return (c == ')').then_some(i),
+            ')' | '>' | ']' => depth -= 1,
+            _ => {}
+        }
+        None
+    })?;
+    let args = &after[..close];
     // Split at the top-level commas: `lua, sh, (id, range) => (Id, LuaValue)`.
     let mut parts = Vec::new();
     let (mut depth, mut start) = (0i32, 0usize);
@@ -54,9 +71,15 @@ fn signature(line: &str) -> Option<String> {
         }
     }
     parts.push(&args[start..]);
-    let call = parts.get(2)?.trim();
-    let Some((names, types)) = call.split_once("=>") else {
+    if parts.len() < 2 || parts[..2].iter().any(|p| p.contains(':')) {
+        return None;
+    }
+    let Some(call) = parts.get(2).map(|p| p.trim()) else {
         return Some(format!("{name}()"));
+    };
+    let Some((names, types)) = call.split_once("=>") else {
+        let typed: Vec<&str> = parts[2..].iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect();
+        return Some(format!("{name}({})", typed.join(", ")));
     };
     let (names, types) = (names.trim(), types.trim());
     let strip = |text: &str| {
@@ -87,7 +110,7 @@ pub(crate) fn api() -> String {
     let mut comment: Vec<String> = Vec::new();
     for line in API.iter().flat_map(|(_, text)| text.lines()) {
         let t = line.trim();
-        if let Some(text) = t.strip_prefix("//") {
+        if let Some(text) = t.strip_prefix("///").or_else(|| t.strip_prefix("//")) {
             let text = text.strip_prefix(' ').unwrap_or(text);
             if let Some(section) = text
                 .strip_prefix("--- ")
@@ -98,10 +121,8 @@ pub(crate) fn api() -> String {
             } else {
                 comment.push(text.to_string());
             }
-        } else if let Some(sig) = signature(t).filter(|_| t.starts_with("fn ") && t.contains(") {"))
-        {
-            // Only the functions of `define!` take `sh` as their second argument.
-            if t.contains("sh,") || t.contains("_sh,") {
+        } else if t.starts_with("fn ") {
+            if let Some(sig) = signature(t) {
                 out.push_str(&format!("\n### `{sig}`\n"));
                 if !comment.is_empty() {
                     out.push_str(&format!("{}\n", comment.join("\n")));
@@ -230,7 +251,7 @@ mod tests {
     #[test]
     fn the_api_reference_has_the_functions_and_their_comments() {
         let text = api();
-        assert!(text.contains("### `clip_notes(id: Id, range: LuaValue)`"), "{text}");
+        assert!(text.contains("### `clip_notes(id: Id, range: Option<Data<NoteRange>>)`"), "{text}");
         assert!(text.contains("The notes of a MIDI clip, in the order of their start."));
         assert!(text.contains("### `undo()`"));
         assert!(text.contains("### `part_meter(id: Id)`"));

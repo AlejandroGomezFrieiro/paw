@@ -40,7 +40,7 @@ pub(crate) struct Reads {
 /// `places` and `ids` the new owner of each other move whose owner changed,
 /// by its place in the new list. With `full`, the read gives all the moves:
 /// `added` is the list.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub(crate) struct ControlChanges<'a> {
     pub token: u64,
     #[serde(skip_serializing_if = "std::ops::Not::not")]

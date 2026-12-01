@@ -294,25 +294,20 @@ fn modulators() -> Vec<Kind> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chain_syntax::TimeBase;
 
-
-    /// The kinds of stream that the runtime defines when paw starts
-    /// (`runtime/lua/paw/kinds/streams.tl`).
+    /// The kinds of stream that the core defines when paw starts.
     fn streams() -> Vec<Stream> {
-        let stream = |stream: &str, name: &str, time: TimeBase, control: bool| Stream {
-            stream: stream.into(),
-            name: name.into(),
-            time: Some(time),
-            records: true,
-            control,
-            props: Vec::new(),
-        };
-        vec![
-            stream("audio", "Audio", TimeBase::Samples, false),
-            stream("midi", "MIDI", TimeBase::Beats, false),
-            stream("curve", "Curve", TimeBase::Beats, true),
-        ]
+        crate::session::CORE_STREAMS
+            .iter()
+            .map(|core| Stream {
+                stream: core.name.into(),
+                name: core.title.into(),
+                time: Some(core.time),
+                records: core.records,
+                control: core.control,
+                props: Vec::new(),
+            })
+            .collect()
     }
 
     fn kind_of<'a>(schema: &'a Schema, kind: &str) -> &'a Kind {
