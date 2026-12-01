@@ -4,16 +4,22 @@
 -- the serde structs of the kernel's events and of the window's props, and
 -- the modules of the runtime in Teal. Run from the source tree:
 --
---   paw --clean --no-plugins -l tools/apidoc.lua          write the files
---   paw --clean --no-plugins -l tools/apidoc.lua check    say what is out of date or undocumented
+--   paw --clean --no-plugins -l tools/apidoc.lua           write the files that changed
+--   paw --clean --no-plugins -l tools/apidoc.lua products  write only the products
+--   paw --clean --no-plugins -l tools/apidoc.lua check     say what is out of date or undocumented
 --
--- It writes docs/reference/api.md (the reference that `:help` shows),
--- runtime/types/paw.lua (a LuaLS meta file), the Teal declarations in
--- runtime/types, the kernel's event descriptors, the rows of the runtime's
--- events in docs/reference/events.md, and lowers the counts of
+-- The products are docs/reference/api.md (the reference that `:help`
+-- shows) and runtime/meta/paw.lua (a LuaLS meta file). No build reads
+-- them, and git does not keep them: tests/tools/env.sh, tools/apidoc.sh
+-- and the flake make them. Git keeps the other files, because the build
+-- of paw and of paw-mcp reads them before a paw exists: the Teal
+-- declarations in runtime/types, the kernel's event descriptors, the
+-- records of the kernel's schema in runtime/lua/paw/types/schema.tl, the
+-- schema of paw-mcp, the rows of the runtime's events in
+-- docs/reference/events.md, and the lowered counts of
 -- runtime/types/any-allowed.txt. `nix flake check` and tests/apidoc.lua
--- check that all are up to date and that every public function says what
--- it does.
+-- check that the kept files are up to date and that every public function
+-- says what it does.
 --
 -- The generator is Teal, in tools/apidoc/: readers (read/) fill one model
 -- (model.tl), and one writer (write/) makes each file. This file stays Lua

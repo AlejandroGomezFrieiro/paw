@@ -1,11 +1,11 @@
 //! The JSON Schema of the data that crosses `paw.api`, from the Rust types
 //! that read and write it (schemars). `paw.api.api_schema` gives it, and
-//! tools/apidoc.lua makes the generated records of runtime/lua/paw/types.tl
+//! tools/apidoc.lua makes the records of runtime/lua/paw/types/schema.tl
 //! and the schemas of crates/paw-mcp/src/api_schema.json from it, so that
 //! the Teal records, the MCP tools and the kernel cannot differ.
 //!
 //! A field or a type with the keyword `x-teal` has that Teal type: a name
-//! that types.tl defines by hand, such as `Meta`.
+//! that runtime/lua/paw/types/base.tl defines by hand, such as `Meta`.
 
 use schemars::SchemaGenerator;
 use schemars::generate::SchemaSettings;

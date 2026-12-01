@@ -105,10 +105,12 @@ The kernel also gives a JSON Schema of some of its data, with
 `paw.api.api_schema()`. The crate `schemars` makes the schema from the Rust
 types that read and write the data, for example a clip as `clip_get` gives
 it and the changes that `clip_set` takes. The tool writes a record or an
-`enum` for each type of the schema in `types.tl`, between two marks, and the
-records outside the marks stay as people write them. A field that has a
-type of its own in `types.tl`, such as `Meta`, names it with the keyword
-`x-teal` in its schema.
+`enum` for each type of the schema in `runtime/lua/paw/types/schema.tl`,
+and `types.tl` gives each of them as `types.Name`, beside the records that
+people write. A field that has a type that people write, such as `Meta`,
+names it with the keyword `x-teal` in its schema. Such a type is in
+`runtime/lua/paw/types/base.tl`, because a module of Teal can't name the
+types of a module that names its own types.
 
 ### The global `paw`
 
@@ -262,7 +264,7 @@ Some code stays in Lua, each part for its own reason:
     license, `runtime/lua/tl.LICENSE`).
   - `runtime/lua/compat53`, lua-compat-5.3 (release 0.14.4, MIT license,
     `runtime/lua/compat53/LICENSE`), with no change.
-- Generated files, which are `runtime/types/paw.lua` (for LuaLS) and the
+- Generated files, which are `runtime/meta/paw.lua` (for LuaLS) and the
   files of `runtime/types`.
 - The test files. The runner loads them with `loadfile`, and they can move
   later.

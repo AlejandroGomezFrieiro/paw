@@ -118,7 +118,10 @@ change a contract. A contract is a trait, a saved type, a file format, a
   search in your report.
 - Never edit a generated file. `docs/reference/api.md` comes from the
   doc comments (`tools/apidoc.lua`), and `docs/tutorials/course` from the
-  tutor's lessons.
+  tutor's lessons. Git does not keep `docs/reference/api.md` and
+  `runtime/meta/paw.lua`. The tests and the dev shell make them. Git
+  keeps the other files of `tools/apidoc.lua`, because the build reads
+  them.
 - Each extension has a README that `:help` shows. It, or a page in its
   `doc/` folder, names each command and key of the extension.
 

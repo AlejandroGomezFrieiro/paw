@@ -6,7 +6,7 @@
 -- of the value.
 --
 -- The keyword `x-teal` on a field or a definition gives its Teal type: a
--- name that types.tl defines by hand (`Meta`).
+-- name that runtime/lua/paw/types/base.tl defines by hand (`Meta`).
 local api = require("paw.api")
 local model = require("apidoc.model")
 
@@ -198,7 +198,7 @@ function schema.read(): model.Schema
     local def = defs[name]
     local values = choices(def)
     if keys(def)["x-teal"] then
-      -- types.tl defines it by hand.
+      -- paw/types/base.tl defines it by hand.
     elseif values then
       out.enums[#out.enums + 1] = {name = name, doc = lines(def.description), values = values}
     elseif def.properties or def.oneOf then

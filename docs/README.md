@@ -279,7 +279,7 @@ groups below link the main ones.
 - [Events](reference/events.md): every event and its payload
 - [The order of a turn](reference/the-order-of-a-turn.md): the steps that paw runs for each key, timer and request, and what an extension sees
 - [Extensions](reference/extensions.md): the bundled extensions, files, manifests, what an extension owns, health checks
-- [Lua API reference](reference/api.md): each function, made from the code
+- [Lua API reference](reference/api.md): each function, made from the code by the tests, the dev shell and the website, and not kept in git
 
 ### Limits
 
