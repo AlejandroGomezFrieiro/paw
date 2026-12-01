@@ -689,30 +689,11 @@ end)
 
 --- A mono 16-bit WAV of `seconds` at `level`, at 48 kHz.
 local function wav(path, level, seconds)
-  local rate, n = 48000, math.floor(48000 * seconds)
-  local function u32(v)
-    return string.char(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, math.floor(v / 16777216) % 256)
+  local samples = {}
+  for i = 1, math.floor(48000 * seconds) do
+    samples[i] = level
   end
-  local function u16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
-  local sample = math.floor(level * 32767 + 0.5)
-  local s = u16(sample % 65536)
-  local body = s:rep(n)
-  T.write_file(
-    path,
-    "RIFF"
-      .. u32(36 + #body)
-      .. "WAVEfmt "
-      .. u32(16)
-      .. u16(1)
-      .. u16(1)
-      .. u32(rate)
-      .. u32(rate * 2)
-      .. u16(2)
-      .. u16(16)
-      .. "data"
-      .. u32(#body)
-      .. body
-  )
+  T.write_wav(path, samples, false)
 end
 
 local kit_dir

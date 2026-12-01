@@ -316,7 +316,8 @@ the owner's computer or folders. Mock what it needs.
   system fonts, not the desktop bus, not the network. It does not use
   the owner's display, audio devices or configuration.
 - A test that starts paw (or `paw ctl`, or `paw-mcp`) seals the command.
-  The helper `crates/<crate>/tests/sealed/mod.rs` gives the environment
+  The helper `paw_test_support::sealed::seal` (the dev crate
+  `crates/paw-test-support`) gives the environment
   of `tests/tools/env.sh` under the test's folder: a scratch home,
   scratch `XDG_*` folders, the test's folder as `XDG_RUNTIME_DIR` (keep
   it short: a socket path must fit in 108 bytes), a scratch
@@ -324,15 +325,16 @@ the owner's computer or folders. Mock what it needs.
   configuration of git and no desktop bus. It sets only the variables
   that the caller did not set before the call. A test that loads a
   plugin sets its own folder before or after the seal. Also give
-  `--audio null` (or `test`) and `--clean`. paw-tui and paw-mcp each
-  have a copy of the helper: change both.
+  `--audio null` (or `test`) and `--clean`. `sealed_command` makes
+  the sealed `Command` in one call. `paw_test_support::scratch` gives
+  a scratch folder that goes away at its drop.
 
 ```rust
-mod sealed;
+use paw_test_support::{scratch, sealed};
 
-let dir = tempfile::tempdir().unwrap();
+let dir = scratch("my-test");
 let mut paw = Command::new(env!("CARGO_BIN_EXE_paw"));
-sealed::seal(&mut paw, dir.path()).args(["--clean", "--audio", "null"]);
+sealed::seal(&mut paw, &dir).args(["--clean", "--audio", "null"]);
 ```
 
 - Library code does not read `HOME`, `USER` or a `*_PATH` variable

@@ -106,7 +106,7 @@ test(
   "panels stacked under the arrange view leave it a third of the rows, and the notation view at most half",
   function()
     fresh()
-    if not package.loaded["notation.keys"] then paw.ext.load("extensions/notation") end
+    if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
     local function heights()
       local out = {}
       for _, r in ipairs(paw.ui.arrange(160, 45)) do
@@ -287,7 +287,7 @@ end)
 
 test(":notation.export takes the focused notation view's clip, else the arrange cursor's, and says which", function()
   fresh()
-  if not package.loaded["notation.keys"] then paw.ext.load("extensions/notation") end
+  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
   local view = require("notation")
   local lead = paw.add_part({ name = "Lead" })
   local drums = paw.add_part({ name = "Drums" })

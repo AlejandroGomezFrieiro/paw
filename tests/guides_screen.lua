@@ -28,7 +28,7 @@ test("guide: arrange your screen: windows, tabs and layouts", function()
     L.restore(initial)
     paw.ui.focus("arrange")
   end)
-  if not package.loaded["notation.keys"] then paw.ext.load("extensions/notation") end
+  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
   local t = paw.add_part({ name = "Piano" })
   local riff = t:add_clip({ start = 0, length = 4, name = "riff", notes = { { pitch = 60, start = 0, length = 1 } } })
   local hook = t:add_clip({ start = 4, length = 4, name = "hook", notes = { { pitch = 67, start = 0, length = 1 } } })

@@ -350,7 +350,7 @@ end)
 
 test("search: the notation extension's text and dynamics are text to search", function()
   local s = song()
-  if not package.loaded["notation.keys"] then paw.ext.load("extensions/notation") end
+  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
   api.clip_set(s.pc.id, "meta", {
     notation = {
       version = 1,

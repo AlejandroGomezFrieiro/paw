@@ -1,9 +1,10 @@
 ---
 id: TASK-561
 title: 'Seam tracer: the clips API returns typed values; consts.tl from Rust'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
+updated_date: '2026-12-01T18:47:00Z'
 labels:
   - agent:builder
   - architecture

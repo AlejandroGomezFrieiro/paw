@@ -204,8 +204,9 @@ Found with grep at a72467cf. Each refactor part that owns the file fixes it.
 - **Dates:** `paw-core/src/fs_api.rs` `deletion_date`.
 - **Percent codes:** `paw-core/src/fs_api.rs` `percent_encode`.
 - **poll:** `paw-engine/src/midi.rs`. (Done: `paw-tui/src/terminal.rs` uses `rustix::event::poll`.)
-- **Temporary folders in tests:** paw-plugins `attach.rs`, paw-gui and
-  paw-tui tests. (Done: paw-mcp's tests use `tempfile`.)
+- **Temporary folders in tests:** paw-plugins `attach.rs` and paw-gui
+  tests. (Done: paw-core, paw-tui and paw-mcp use
+  `paw_test_support::scratch`, on `tempfile`.)
 - **WAV writers:** `paw-engine/src/record.rs` (a take, header kept valid
   as it grows: `hound`'s `WavWriter::flush` does this),
   and `paw-listen/src/lib.rs`. (The sampler's `audio.rs` is on `hound` now.)

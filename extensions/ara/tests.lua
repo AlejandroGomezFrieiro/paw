@@ -27,36 +27,15 @@ end
 --- A mono WAV at the engine's rate: four bursts of a sine 0.25 s long,
 --- with silence between them, as the test plug-in finds notes.
 local function bursts(path, rate)
-  local frames = rate * 2
-  local out = {}
-  for i = 0, frames - 1 do
+  local samples = {}
+  for i = 0, rate * 2 - 1 do
     local t = i / rate
     local on = (t % 0.5) < 0.25
     local v = on and math.floor(0.5 * math.sin(2 * math.pi * 440 * t) * 32767) or 0
     if on and v == 0 then v = 1 end
-    out[#out + 1] = string.char(v % 256, math.floor(v / 256) % 256)
+    samples[#samples + 1] = v / 32767
   end
-  local data = table.concat(out)
-  local function u32(n)
-    return string.char(n % 256, math.floor(n / 256) % 256, math.floor(n / 65536) % 256, math.floor(n / 16777216) % 256)
-  end
-  local function u16(n) return string.char(n % 256, math.floor(n / 256) % 256) end
-  T.write_file(
-    path,
-    "RIFF"
-      .. u32(36 + #data)
-      .. "WAVEfmt "
-      .. u32(16)
-      .. u16(1)
-      .. u16(1)
-      .. u32(rate)
-      .. u32(rate * 2)
-      .. u16(2)
-      .. u16(16)
-      .. "data"
-      .. u32(#data)
-      .. data
-  )
+  T.write_wav(path, samples, false, rate)
 end
 
 --- A part with the bursts as a clip from beat 0, quiet in paw (its gain

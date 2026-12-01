@@ -7,7 +7,7 @@ Each one once cost a run of hours or put the machine under a load that it
 could not carry. The refusal goes back to the agent (exit 2) with the rule
 and what to run instead. It reads each command of the line (split at ;, &&,
 ||, |, & and new lines outside quotes), after `nix develop -c`, `rtk`,
-`timeout N`, `env` and assignments, so a text that only names a command (an
+`timeout N`, `env`, `nohup`, `setsid` and assignments, so a text that only names a command (an
 echo, a quoted pattern, a heredoc of a brief) passes.
 """
 import json
@@ -30,7 +30,7 @@ RULES = [
      "Keep the style of the file by hand; `cargo fmt --check -p <crate>` only reads."),
     (lambda w: w[:1] == ["cargo"] and builds_release(w),
      "Release builds are for CI and for bench/. The tests and the GIFs use the dev build, "
-     "which tests/tools/env.sh builds when it is missing."),
+     "which tests/tools/env.sh builds when it is missing. For the benchmarks, run bench/build.sh."),
 ]
 
 def builds_gui(words):
@@ -61,7 +61,7 @@ def builds_release(words):
 
 
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
-PREFIXES = {"env", "nice", "time", "command", "exec", "export"}
+PREFIXES = {"env", "nice", "nohup", "setsid", "time", "command", "exec", "export"}
 RTK_RUNNERS = {"bypass", "err", "test", "summary", "run", "proxy"}
 OPERATORS = set(";&|()\n")
 
