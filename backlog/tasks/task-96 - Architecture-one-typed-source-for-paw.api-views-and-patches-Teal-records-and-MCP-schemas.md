@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-22T10:38:00Z'
-updated_date: '2026-11-24T16:41:00Z'
+updated_date: '2026-12-01T19:02:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -106,4 +106,6 @@ PO 2026-11-23 (plan V2 bundles): Bundle T96 = this ticket and its child TASK-96.
 The apidoc model (tools/apidoc/model.tl, TASK-133) is ready for a new reader: KernelFunction{name, params: {Param{name, type: Type, teal, optional}}, doc, returns, forms} and RustFile{records: {Record{name, doc, fields: {Field{name, type, teal, doc, serde}}}}, enums}; Type is {kind = named|optional|list|tuple, text, of, items}. A reader of a Rust-generated API description or of a schemars/ParamSchema JSON fills these records (JSON string|number|integer|boolean map to named String|f64|i64|bool). Add the reader in tools/apidoc/read/ and call it in run.model(); no writer changes. tests/api_boundary.lua reads params[i].name and params[i].type.text.
 
 2026-11-24, checked on main 64054ba2: the part path of paw.api reads typed patches (TASK-345, merge 6a3f8e76); the only serde_json::Value in api/parts.rs is nest_set, which stays JSON (architecture 08-concepts, typed set and get functions). The Part record of types.tl is generated from api_schema; tests/model.lua:354 tests the unknown key error ('parts have no settable field'). The rest of the typed API landed in TASK-96.2, 344, 345, 346. TASK-96.5 (frontend state) stays open in m-13: it waits for the window.
+
+2026-12-01: owner: folded into TASK-562 (ADR 0118). Criteria #1-#7 were done; #8 holds on main (the suite passes); #9-#11 and the unknown-key rule for each area are now criteria of TASK-562.
 <!-- SECTION:NOTES:END -->

@@ -4,7 +4,7 @@ title: 'Lua tests: one test for each behaviour at the deepest seam'
 status: Done
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
-updated_date: '2026-12-01T18:58:00Z'
+updated_date: '2026-12-01T19:01:00Z'
 labels:
   - agent:worker
   - tests
@@ -46,4 +46,6 @@ Candidate 3 of the review, owner rule: one test per behaviour at the deepest sea
 2026-12-01: review: merge. The survey's 60-test estimate was too high: the reviewer agrees the guides, roll, key-rule, device_params and interop clusters check distinct behaviours. Remaining pairs: TASK-575 (m-18).
 
 On main in merge 3557f0c76f80c (2026-12-01), set Done by tools/board-sync.sh.
+
+On main in merge 3557f0c76f80.
 <!-- SECTION:NOTES:END -->

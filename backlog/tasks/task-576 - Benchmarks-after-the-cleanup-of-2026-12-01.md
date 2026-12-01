@@ -1,22 +1,31 @@
 ---
-id: TASK-539
-title: 'Kernel waits on events: bake_render_wait, await_decodes and await_stretches'
+id: TASK-576
+title: Benchmarks after the cleanup of 2026-12-01
 status: To Do
 assignee: []
-created_date: '2026-12-01T09:28:00Z'
+created_date: '2026-12-01T19:02:00Z'
+updated_date: '2026-12-01T19:08:00Z'
 labels:
   - agent:worker
-milestone: m-18
+  - bench
+milestone: m-6
 dependencies: []
-priority: low
-ordinal: 807000
+priority: medium
+ordinal: 844000
 ---
 
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-The stepped-engine waits of TASK-381 now block on their events; three sleep loops remain: bake_render_wait, await_decodes and await_stretches. Make each wait on its event with the old limit as a loud bound, with a Rust test without sleep.
+Owner: run the benchmarks after the m-21/m-22 cleanup (jobs seam, event waits, Session modules, generated API, strum, shared helpers). Compare with the last results in bench/RESULTS.md, bench/DAWS.md and bench/profile.md.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 bench/run.sh full matrix on main, REPS=5, results in bench/results and a dated section in bench/RESULTS.md with the change against the last run
+- [ ] #2 CPU while playing (bench/daws harness) and key latency (bench/profile) against their last numbers
+- [ ] #3 Each number with its spread and the machine load; a regression over the noise is named with its likely cause
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
@@ -29,3 +38,11 @@ The stepped-engine waits of TASK-381 now block on their events; three sleep loop
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: blocked: guard-hook refuses cargo build --release for agents, and the only release binary is from 11-26. Needs the owner to build it. Load was 14-18 with three builders: run when the builders are idle.
+
+2026-12-01: owner chose a hook exception: bench/build.sh (8c80adf). Re-spawn when the builders are idle.
+<!-- SECTION:NOTES:END -->

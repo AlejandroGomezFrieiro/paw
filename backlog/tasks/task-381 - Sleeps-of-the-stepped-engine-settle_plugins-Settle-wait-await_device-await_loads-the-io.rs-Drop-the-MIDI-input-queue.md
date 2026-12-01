@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-24T16:08:00Z'
-updated_date: '2026-12-01T16:02:00Z'
+updated_date: '2026-12-01T19:01:00Z'
 labels:
   - engine
   - agent:builder
@@ -54,4 +54,6 @@ Rest of the sweep that the stepped-plugins work started (only device_load lost i
 On main in merge f912d63c937d0 (2026-12-01), set Done by tools/board-sync.sh.
 
 2026-12-01: merged f912d63; ADR 0111 accepted.
+
+On main in merge f912d63c937d.
 <!-- SECTION:NOTES:END -->

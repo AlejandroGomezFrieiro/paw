@@ -4,7 +4,7 @@ title: One project builder for tests instead of local setup helpers
 status: Done
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T14:20:00Z'
+updated_date: '2026-12-01T19:01:00Z'
 labels:
   - agent:worker
   - tests
@@ -52,4 +52,6 @@ ordinal: 817000
 2026-12-01: fix 7cf9760 (nest engine restart, builder tests, report). Orchestrator: merge; the merge check runs the full suite. Queued after 545.
 
 On main in merge 192d9424681c1 (2026-12-01), set Done by tools/board-sync.sh.
+
+On main in merge 192d9424681c.
 <!-- SECTION:NOTES:END -->
