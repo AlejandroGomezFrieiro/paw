@@ -207,7 +207,7 @@ with the props `label`, `style`, `color`, `velocity`, `selected`, `member`,
 (bound to `position`) and `scrollbar`.
 
 A thing in the set of visual mode has the prop `member`: `"member"`, or
-`"primary"` for the primary member. A `note` and a `clip` have it. The
+`"primary"` for the primary member of a set of more than one. A `note` and a `clip` have it. The
 terminal draws a member in the highlight group `Visual` and the primary
 member in `VisualPrimary`. A window marks them from the prop, so a view
 that draws things of a set gives each of them the prop and the style. A range of the set (a stretch of time, a block, whole parts or

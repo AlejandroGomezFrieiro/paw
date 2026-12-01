@@ -405,5 +405,5 @@ test("a set of clips and a set of notes are their drawing, and mark each member 
   for _, node in ipairs(scene_of("pianoroll", 120, 40).set) do
     if node.role == "selection" then marks[#marks + 1] = node.props.member end
   end
-  eq(table.concat(marks, " "), "primary", "the range is a fill of the role selection, its one member the primary")
+  eq(table.concat(marks, " "), "member", "the range is a fill of the role selection; a set of one marks no primary")
 end)
