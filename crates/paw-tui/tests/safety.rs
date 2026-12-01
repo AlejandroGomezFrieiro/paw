@@ -3,20 +3,16 @@
 
 #![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
 
-mod sealed;
-
 use std::io::{BufRead, BufReader};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("safety-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+use paw_test_support::{Scratch, scratch_in, sealed_command};
+
+fn scratch(name: &str) -> Scratch {
+    scratch_in(Path::new(env!("CARGO_TARGET_TMPDIR")), &format!("safety-{name}"))
 }
 
 /// `paw --no-plugins <args> -l <script> <dir>`, sealed in `dir`.
@@ -29,13 +25,12 @@ fn paw_plugins(dir: &Path, script: &str, args: &[&Path], plugins: bool) -> Comma
     let file = dir.join(format!("script-{}.lua", script.len()));
     std::fs::write(&file, script).unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_paw"));
+    let mut command = sealed_command(env!("CARGO_BIN_EXE_paw"), dir);
     command.current_dir(&root);
     if !plugins {
         command.arg("--no-plugins");
     }
     command.args(args).arg("-l").arg(&file).arg(dir);
-    sealed::seal(&mut command, dir);
     command
 }
 

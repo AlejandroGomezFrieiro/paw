@@ -1,0 +1,66 @@
+//! Helpers that the tests of several crates share: scratch folders, the
+//! sealed environment of a paw that a test starts, and the helpers of a
+//! test that reads a terminal. Only a dev-dependency of other crates.
+
+pub mod sealed;
+pub mod terminal;
+
+use std::ffi::OsStr;
+use std::ops::Deref;
+use std::path::Path;
+use std::process::Command;
+
+use tempfile::TempDir;
+
+/// An empty folder that its owner deletes when it drops, also after a
+/// panic. It derefs to its path.
+#[derive(Debug)]
+pub struct Scratch(TempDir);
+
+impl Scratch {
+    pub fn path(&self) -> &Path {
+        self.0.path()
+    }
+}
+
+impl Deref for Scratch {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        self.0.path()
+    }
+}
+
+impl AsRef<Path> for Scratch {
+    fn as_ref(&self) -> &Path {
+        self.0.path()
+    }
+}
+
+impl AsRef<OsStr> for Scratch {
+    fn as_ref(&self) -> &OsStr {
+        self.0.path().as_os_str()
+    }
+}
+
+/// A new folder for a test, named `paw-<name>-` and a suffix, in the
+/// temporary folder. The path is short: a Unix socket's must fit in 108
+/// bytes.
+pub fn scratch(name: &str) -> Scratch {
+    let dir = tempfile::Builder::new().prefix(&format!("paw-{name}-")).tempdir().expect("a scratch folder");
+    Scratch(dir)
+}
+
+/// The same, under `base` (for example `env!("CARGO_TARGET_TMPDIR")`).
+pub fn scratch_in(base: &Path, name: &str) -> Scratch {
+    let base = base.canonicalize().expect("the base of the scratch folders exists");
+    let dir = tempfile::Builder::new().prefix(&format!("paw-{name}-")).tempdir_in(base).expect("a scratch folder");
+    Scratch(dir)
+}
+
+/// `program` with everything it keeps in `dir` (see [`sealed::seal`]).
+pub fn sealed_command(program: &str, dir: &Path) -> Command {
+    let mut command = Command::new(program);
+    sealed::seal(&mut command, dir);
+    command
+}

@@ -8,16 +8,17 @@
 #![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
 
 mod pty;
-mod sealed;
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::Receiver;
 
 use paw_core::rpc::Connection;
+use paw_test_support::terminal::{read_in_background, visible, wait_for};
+use paw_test_support::{Scratch, scratch, sealed, sealed_command};
 use serde_json::json;
 
 /// The end of a frame: paw ends each one with the end of a synchronized
@@ -28,7 +29,7 @@ const FRAME_END: &str = "\x1b[?2026l";
 /// with the test.
 struct Screen {
     child: Child,
-    dir: PathBuf,
+    dir: Scratch,
     keys: std::fs::File,
     written: Receiver<Vec<u8>>,
     /// The bytes that came on the terminal, as text.
@@ -40,7 +41,6 @@ impl Drop for Screen {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -53,7 +53,7 @@ impl Screen {
     /// The same, with what `change` does to the command first, in the
     /// test's folder.
     fn start_with(name: &str, change: impl FnOnce(&Path, &mut Command)) -> Self {
-        let dir = scratch(name);
+        let dir = scratch(&format!("sc-{name}"));
         let socket = dir.join("paw.sock");
         let mut command = Command::new(env!("CARGO_BIN_EXE_paw"));
         change(&dir, &mut command);
@@ -64,7 +64,7 @@ impl Screen {
     /// `paw attach` to the paw of `instance`, in a terminal and a folder of
     /// its own, after its first frame.
     fn attach(name: &str, instance: &Screen) -> Self {
-        let dir = scratch(name);
+        let dir = scratch(&format!("sc-{name}"));
         let mut command = Command::new(env!("CARGO_BIN_EXE_paw"));
         command.arg("attach").arg("--socket").arg(&instance.socket);
         Self::run(command, dir, instance.socket.clone())
@@ -72,7 +72,7 @@ impl Screen {
 
     /// Run `command` sealed in `dir`, in a pseudo-terminal, with no core
     /// dump, and wait for its first frame.
-    fn run(mut command: Command, dir: PathBuf, socket: PathBuf) -> Self {
+    fn run(mut command: Command, dir: Scratch, socket: PathBuf) -> Self {
         let (master, slave) = pty::pty();
         sealed::seal(&mut command, &dir);
         command.env("TERM", "xterm-256color");
@@ -88,16 +88,7 @@ impl Screen {
         let child = command.spawn().expect("starting paw");
         // What paw writes is read at once, so that it never waits on a
         // full terminal.
-        let (send, written) = channel();
-        let mut reader = master.try_clone().unwrap();
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 8192];
-            while let Ok(n) = reader.read(&mut buf) {
-                if n == 0 || send.send(buf[..n].to_vec()).is_err() {
-                    break;
-                }
-            }
-        });
+        let written = read_in_background(master.try_clone().unwrap());
         let mut screen = Self { child, dir, keys: master, written, text: String::new(), socket };
         screen.wait_for("the first frame", |text| text.contains(FRAME_END));
         screen
@@ -146,12 +137,7 @@ impl Screen {
     /// Read what paw writes on the terminal until `done` holds of all of
     /// it. The stall guard of the test runner ends a wait that never ends.
     fn wait_for(&mut self, what: &str, done: impl Fn(&str) -> bool) {
-        while !done(&self.text) {
-            let Ok(bytes) = self.written.recv() else {
-                panic!("the terminal closed before {what}:\n{:?}", self.text);
-            };
-            self.text.push_str(&String::from_utf8_lossy(&bytes));
-        }
+        wait_for(&self.written, &mut self.text, what, done);
     }
 
     /// The log that takes what the process and its children print.
@@ -171,35 +157,6 @@ impl Screen {
         self.keys.write_all(keys.as_bytes()).unwrap();
         self.wait_for(shown, |text| visible(&text[before..]).contains(shown));
     }
-}
-
-/// A new folder for a test. A short path: a Unix socket's must fit in 108
-/// bytes.
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("paw-sc-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-/// `text` with the escape sequences of the terminal left out: what the
-/// cells show, in the order that they were written.
-fn visible(text: &str) -> String {
-    let mut out = String::new();
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '\x1b' {
-            out.push(c);
-            continue;
-        }
-        // A control sequence ends at its first byte in @ to ~.
-        if chars.next_if_eq(&'[').is_some() {
-            while chars.next().is_some_and(|c| !('@'..='~').contains(&c)) {}
-        } else {
-            chars.next();
-        }
-    }
-    out
 }
 
 /// Wait until the frame drawn after `mark` shows on the message line: the
@@ -373,12 +330,10 @@ fn log_dump_writes_the_detail_that_the_file_left_out() {
 
 #[test]
 fn an_error_that_ends_paw_is_said_once() {
-    let dir = std::env::temp_dir().join(format!("paw-sc-once-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut paw = Command::new(env!("CARGO_BIN_EXE_paw"));
-    sealed::seal(&mut paw, &dir).args(["--clean", "--no-plugins", "--audio", "null", "-l", "no-such-script.lua"]);
+    let dir = scratch("sc-once");
+    let mut paw = sealed_command(env!("CARGO_BIN_EXE_paw"), &dir);
+    paw.args(["--clean", "--no-plugins", "--audio", "null", "-l", "no-such-script.lua"]);
     let out = paw.output().unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success());
     assert_eq!(said.matches("no-such-script.lua").count(), 1, "{said}");

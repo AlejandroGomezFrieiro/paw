@@ -6,20 +6,20 @@
 #![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
 
 mod pty;
-mod sealed;
 
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use paw_core::rpc::Connection;
+use paw_test_support::{scratch, sealed_command};
 use serde_json::{Value, json};
 
 /// The processes of a test, ended when it is.
-struct Running(Vec<Child>, PathBuf);
+struct Running(Vec<Child>);
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -27,22 +27,12 @@ impl Drop for Running {
             let _ = child.kill();
             let _ = child.wait();
         }
-        let _ = std::fs::remove_dir_all(&self.1);
     }
-}
-
-fn scratch(name: &str) -> PathBuf {
-    // A short path: a Unix socket's must fit in 108 bytes.
-    let dir = std::env::temp_dir().join(format!("paw-jn-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
 }
 
 /// `paw` with everything it keeps in `dir`: never the owner's folders.
 fn paw(dir: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_paw"));
-    sealed::seal(&mut command, dir);
+    let mut command = sealed_command(env!("CARGO_BIN_EXE_paw"), dir);
     command.env("TERM", "xterm-256color");
     command.env_remove("PAW_TOKEN");
     command
@@ -63,7 +53,7 @@ fn wait_for(c: &mut Connection, what: &str, code: &str, check: impl Fn(&Value) -
 
 #[test]
 fn a_second_paw_on_an_open_project_joins_it_as_a_seat_and_acts_on_changes_when_its_terminal_gets_the_focus() {
-    let dir = scratch("seat");
+    let dir = scratch("jn-seat");
     let socket = dir.join("paw.sock");
     let headless = paw(&dir)
         .args(["--headless", "--clean", "--no-plugins", "--audio", "null", "--listen"])
@@ -73,7 +63,7 @@ fn a_second_paw_on_an_open_project_joins_it_as_a_seat_and_acts_on_changes_when_i
         .stderr(Stdio::null())
         .spawn()
         .expect("starting paw");
-    let mut running = Running(vec![headless], dir.clone());
+    let mut running = Running(vec![headless]);
     let until = Instant::now() + Duration::from_secs(20);
     let mut c = loop {
         if let Ok(c) = Connection::unix(&socket) {
@@ -156,13 +146,13 @@ fn a_second_paw_on_an_open_project_joins_it_as_a_seat_and_acts_on_changes_when_i
 /// first message or timer comes (the first timer is a second away).
 #[test]
 fn the_first_frame_is_drawn_before_anything_else_arrives() {
-    let dir = scratch("first");
+    let dir = scratch("jn-first");
     let socket = dir.join("paw.sock");
     let (master, slave) = pty::pty();
     let mut command = paw(&dir);
     command.args(["--clean", "--no-plugins", "--audio", "null", "--listen"]).arg(&socket);
     pty::run_in(&mut command, &slave);
-    let _running = Running(vec![command.spawn().expect("starting paw")], dir);
+    let _running = Running(vec![command.spawn().expect("starting paw")]);
     // What it writes is read, so that it never waits on a full pty.
     let mut reader = master.try_clone().unwrap();
     std::thread::spawn(move || {

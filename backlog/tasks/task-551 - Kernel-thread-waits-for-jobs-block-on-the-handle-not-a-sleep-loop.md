@@ -1,9 +1,10 @@
 ---
 id: TASK-551
 title: Kernel-thread waits for jobs block on the handle, not a sleep loop
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T11:46:00Z'
+updated_date: '2026-12-01T17:01:00Z'
 labels:
   - agent:builder
   - refactor

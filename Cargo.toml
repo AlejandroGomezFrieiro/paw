@@ -20,6 +20,7 @@ default-members = [
   "crates/paw-proto",
   "crates/paw-raster",
   "crates/paw-scene",
+  "crates/paw-test-support",
   "crates/paw-tui",
   "crates/paw-types",
 ]
@@ -101,6 +102,7 @@ paw-scene = { path = "crates/paw-scene" }
 chain-syntax = { path = "crates/chain-syntax" }
 # The value types of the model and the engine: builds for wasm32.
 paw-types = { path = "crates/paw-types" }
+paw-test-support = { path = "crates/paw-test-support" }
 anyhow = "1"
 # Typed errors where a caller tells one failure from another. Already in
 # Cargo.lock through other crates.
