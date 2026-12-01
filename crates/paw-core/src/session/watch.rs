@@ -120,7 +120,7 @@ impl Session {
         } else {
             info.device.clone()
         };
-        let recording = self.rec.take.is_some();
+        let recording = self.rec.is_recording();
         self.stop();
         // Open it again as it ran: the same rate and block, the same devices.
         let mut wanted = self.engine.backend.clone();

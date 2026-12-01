@@ -158,7 +158,7 @@ impl super::Session {
     /// Look for changes made outside paw: called from `idle`. Gives true
     /// when the watch read a change: the news that wakes the loop.
     pub(super) fn poll_file_changes(&mut self) -> bool {
-        let may_ask = !self.play.playing && self.rec.take.is_none() && self.rec.closing.is_empty();
+        let may_ask = !self.play.playing && !self.rec.is_recording() && self.rec.closing() == 0;
         let project = &self.doc.project;
         self.files_watch.follow_reads(project);
         let derived = std::cell::OnceCell::new();

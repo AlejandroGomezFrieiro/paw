@@ -295,7 +295,7 @@ impl Session {
         // it played is then heard of below.
         self.run_stepped_audio();
         // A take whose file could not be written stops; what it has is kept.
-        if self.rec.take.as_ref().is_some_and(|t| t.shared.failed()) {
+        if self.rec.failed() {
             self.stop();
         }
         let mut news = Woken::empty();
@@ -336,7 +336,7 @@ impl Session {
     /// heard on its own.
     pub(crate) fn plays(&self) -> bool {
         let previewing = self.preview_view().get("state").and_then(|s| s.as_str()).is_some_and(|state| state == "playing" || state == "loading");
-        self.play.playing || self.transport.recording || !self.rec.closing.is_empty() || previewing
+        self.play.playing || self.transport.recording || self.rec.closing() > 0 || previewing
     }
 }
 
