@@ -126,11 +126,11 @@ Look for these signals in the code that you change:
   column of a beat only through the time axis (`paw.axis`, the file
   `runtime/lua/paw/axis.tl`). The axis puts a beat in the cell that holds
   it. A box starts in the cell of its first beat, and what is inside it
-  is placed with the box's `phase`. `tools/zoomlint.lua` refuses `* zoom`
+  is placed with the box's `phase`. the rule zoom of `tools/lint.lua` refuses `* zoom`
   and `/ zoom` outside the axis.
 - **A reference to a higher layer.** A module of the runtime reads only
   its own layer and the layers below it. [The layers](layers.md) gives
-  the order, and `tools/layers.lua` checks it.
+  the order, and the rule layers of `tools/lint.lua` checks it.
 
 Ask these questions, and name what moves:
 
@@ -194,9 +194,9 @@ main checkout. Do not make a release build: CI makes it.
 The hook `.githooks/pre-commit` runs at each commit, in each worktree.
 The command `git config core.hooksPath .githooks` turns it on once. It
 runs `tools/hygiene.sh`: no `*.orig` or `*.rej` file, and no id of the
-local task board. It also runs `tools/partlint.lua`,
-`tools/testlint.lua`, `tools/layers.lua`, `tools/zoomlint.lua` and
-`tools/writelint.lua`, and `tools/rustlint.sh` when that file exists.
+local task board. It also runs `luajit tools/lint.lua` (one walk of the kept files,
+the rules in `tools/lint/`), and `tools/rustlint.sh` when that file
+exists.
 
 `tools/rustlint.sh` runs the ast-grep rules of `tools/ast-grep/rules` (`ast-grep scan` and
 `ast-grep test`). `nix flake check` also runs `cargo machete` (unused
@@ -229,7 +229,7 @@ that cannot take a slot fails with "suite: cannot take a slot".
 | Tier | When | Commands |
 | --- | --- | --- |
 | Edit loop | After each change, on one area | `cargo check -p <crate>`, `cargo clippy -p <crate> --tests`, `cargo nextest run -p <crate>` (one crate only), `tests/tools/suite.sh only "<words>"` |
-| Before a commit | The tests of the change, and the lints | `tests/tools/suite.sh only "<words>"` for each area that the change touches, `cargo nextest run -p <crate>` for each crate that it touches, `tools/render-gate.sh` (when the change can alter the sound), `tools/tlcheck.sh`, `luacheck .`, `tools/fmtcheck.sh`, `luajit tools/testlint.lua`, `luajit tools/layers.lua`, `tools/vale.sh <pages>`, `paw --clean --no-plugins -l tools/apidoc.lua check` |
+| Before a commit | The tests of the change, and the lints | `tests/tools/suite.sh only "<words>"` for each area that the change touches, `cargo nextest run -p <crate>` for each crate that it touches, `tools/render-gate.sh` (when the change can alter the sound), `tools/tlcheck.sh`, `luacheck .`, `tools/fmtcheck.sh`, `luajit tools/lint.lua`, `tools/vale.sh <pages>`, `paw --clean --no-plugins -l tools/apidoc.lua check` |
 | Before a push | All the tests | `tests/tools/suite.sh` (the full suite), `nix flake check`, `cargo nextest run --workspace --exclude paw-gui --profile gate` (the Rust tests: the profile leaves out the Lua suite), `tests/tools/quarantine.sh` (it runs and reports the quarantined Rust tests, and does not fail), `tools/mcpscore.sh --changed-since main` (see below) |
 | Extended tests | Nightly and on demand in GitHub Actions | The four Lua suite configurations below |
 | Other extended checks | Only when the owner asks | `tools/fuzz.sh` (each fuzz target), the property tests with `PROPTEST_CASES=10000` and a new `PROPTEST_RNG_SEED`, `bench/fuzz.lua` with the seeds 1 to 50 (`paw --clean --no-plugins -l bench/fuzz.lua <seed> 1000` through `tests/tools/run.sh`), `cargo mutants --in-diff <the diff of the day>`, a coverage report (information only), `tests/tools/e2e.sh --seeds 1-3` |

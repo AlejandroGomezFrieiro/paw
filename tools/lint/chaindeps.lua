@@ -1,35 +1,15 @@
--- The check that the crates of the chain language (crates/chain-*) stay
--- generic: no chain crate depends on a crate of paw, so another host can
--- use the language. It reads the manifests as text, so plain LuaJIT runs
--- it (the flake's `chaindeps` check), and so does paw (the suite's
--- tests/chaindeps.lua).
---
---   luajit tools/chaindeps.lua       check the chain crates of this tree
+-- The crates of the chain language (crates/chain-*) stay generic: no chain
+-- crate depends on a crate of paw, so another host can use the language. It
+-- reads the manifests as text.
 --
 -- A dependency is a line `name = ...` or `name.workspace = true` in a
 -- section of dependencies, or a section `[dependencies.name]`. It is a
 -- crate of paw when its name, its `package` or its `path` names paw.
 local M = {}
 
-local function read(path)
-  local f = io.open(path, "rb")
-  if not f then return nil end
-  local text = f:read("*a")
-  f:close()
-  return text
-end
+M.ok = function(count) return string.format("%d chain crates, none depends on paw", count) end
 
---- The manifests of the chain crates under `root`, sorted.
-function M.manifests(root)
-  local out = {}
-  local pipe = assert(io.popen("ls -d '" .. root .. "'/crates/chain-*/Cargo.toml 2>/dev/null"))
-  for line in pipe:lines() do
-    out[#out + 1] = line
-  end
-  pipe:close()
-  table.sort(out)
-  return out
-end
+function M.wants(path) return path:match("^crates/chain%-[^/]+/Cargo%.toml$") ~= nil end
 
 local function is_dependencies(section)
   return section:match("dependencies$") ~= nil or section:match("dependencies%.[^.]+$") ~= nil
@@ -74,34 +54,17 @@ function M.check_manifest(path, text)
   return problems
 end
 
---- Each problem of the chain crates under `root`, and how many manifests
---- it read.
-function M.check(root)
+--- The problems of the chain crates in `ctx`, and how many manifests it read.
+function M.check(ctx, mode)
+  if mode then return nil end
   local problems = {}
-  local manifests = M.manifests(root)
-  for _, path in ipairs(manifests) do
-    local relative = path:sub(#root + 2)
-    for _, problem in ipairs(M.check_manifest(relative, read(path) or "")) do
+  for _, path in ipairs(ctx.files) do
+    for _, problem in ipairs(M.check_manifest(path, ctx.read(path))) do
       problems[#problems + 1] = problem
     end
   end
-  return problems, #manifests
-end
-
-if arg and arg[0] and arg[0]:match("chaindeps%.lua$") then
-  local problems, count = M.check(".")
-  for _, line in ipairs(problems) do
-    print(line)
-  end
-  if #problems > 0 then
-    print(string.format("chaindeps: %d problems", #problems))
-    os.exit(1)
-  end
-  if count == 0 then
-    print("chaindeps: no crate crates/chain-*: run it at the top of the tree")
-    os.exit(1)
-  end
-  print(string.format("chaindeps: %d chain crates, none depends on paw", count))
+  if #ctx.files == 0 then problems[1] = "no crate crates/chain-*: run it at the top of the tree" end
+  return problems, #ctx.files
 end
 
 return M

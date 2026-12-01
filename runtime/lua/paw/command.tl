@@ -1,6 +1,6 @@
 -- The command registry: each command by its name, with the extension that
 -- defined it. `paw.command(name, fn, opts)` defines one, and every module
--- can do so: this module is in a low layer (tools/layers.txt), and reads
+-- can do so: this module is in a low layer (tools/lint/layers.txt), and reads
 -- no module above it.
 --
 -- To run commands and command lines, see paw/commands.tl (the input

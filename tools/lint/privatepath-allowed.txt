@@ -1,5 +1,5 @@
 # The files outside the piano roll that name its view or require its
-# module, each with its reason (tools/privatepath.lua). The list only gets
+# module, each with its reason (tools/lint/privatepath.lua). The list only gets
 # shorter: `<file> <count> <reason>`.
 extensions/articulations/lua/articulations/commands.lua 1 the keys of an articulation map on the roll, and its note under the cursor (note_at)
 extensions/articulations/lua/articulations/roll.lua 1 the rows and the pen of the roll that a map sets (roll.rows, roll.pen)

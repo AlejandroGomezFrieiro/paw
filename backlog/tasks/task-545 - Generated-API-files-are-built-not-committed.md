@@ -4,7 +4,7 @@ title: Generated API files are built, not committed
 status: In Progress
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T11:51:00Z'
+updated_date: '2026-12-01T11:59:00Z'
 labels:
   - agent:builder
   - architecture
@@ -49,4 +49,8 @@ tools/apidoc.lua writes docs/reference/api.md, runtime/types/paw.lua (15k lines)
 2026-12-01: started (m-21 cleanup, owner: clean coupling before more feature work).
 
 2026-12-01: reported. api.md and the LuaLS meta file (now runtime/meta/paw.lua) leave git; the declarations a build reads stay (build.rs type-checks runtime/types before a paw exists): ADR 0115 proposed. Orchestrator decisions: accept the kept declarations; accept that api.md is not on the forge (help, website, dev shell have it). Review running.
+
+2026-12-01: review: merge. One fix asked before it: env.sh api_products failure must not leave stale products. Skill edits wait for the owner.
+
+2026-12-01: fix 46f83f1 (a failed apidoc run stops paw_ready and leaves no stale product). Merge queued after 544.
 <!-- SECTION:NOTES:END -->

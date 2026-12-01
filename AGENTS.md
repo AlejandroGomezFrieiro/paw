@@ -90,8 +90,8 @@ change a contract. A contract is a trait, a saved type, a file format, a
   not use the word "track" for the container. The word "track" stays
   only in its other senses: a track of a MIDI file, the sound track of
   a video, a track of another program or file format, and to track a
-  value. `tools/partlint.lua` checks this, and its allow-list
-  `tools/partlint-allowed.txt` gives the reason for each exception.
+  value. the rule `part` of `tools/lint.lua` checks this, and its
+  allow-list `tools/lint/part-allowed.txt` gives the reason for each exception.
 
 ## Documentation
 

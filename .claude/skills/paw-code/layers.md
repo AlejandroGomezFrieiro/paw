@@ -2,8 +2,8 @@
 
 The runtime (`runtime/lua/paw`) has an order of layers, from low to
 high. A module reads the modules of its own layer and of the layers
-below it. `tools/layers.lua` checks this order, and the suite runs the
-check (`tests/layers.lua`). The item L7 of the review of the Lua and
+below it. The rule layers of `tools/lint.lua` checks this order, and the suite runs the
+check (`tests/lint.lua`). The item L7 of the review of the Lua and
 Teal code gave the order.
 
 ## Why the order exists
@@ -24,7 +24,7 @@ These cycles have a cost:
 
 ## The layers
 
-`tools/layers.txt` gives each module its layer. The order is this:
+`tools/lint/layers.txt` gives each module its layer. The order is this:
 
 | Layer | What it holds | Examples |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ A lower module must not read a higher module. Use one of these methods:
 
 ## What the check counts
 
-`tools/layers.lua` reads the text of each module. It does not run the
+The rule layers reads the text of each module. It does not run the
 code.
 
 - A `require("paw.x")` is one reference. A `local type X =
@@ -76,14 +76,14 @@ code.
 Each message names the file and the line to change.
 
 - **A module has no layer.** Add a line for the module in
-  `tools/layers.txt`, under its layer.
+  `tools/lint/layers.txt`, under its layer.
 - **A module of the list does not exist.** Remove its line from
-  `tools/layers.txt`.
-- **A module splits or moves.** Change the lines of `tools/layers.txt`,
+  `tools/lint/layers.txt`.
+- **A module splits or moves.** Change the lines of `tools/lint/layers.txt`,
   and move the counts of the allow-list to the new module names.
 - **A count goes up.** The module reads a new name of a higher layer.
   Give the module what it needs through an event or a callback. If the
-  module belongs in a higher layer, move its line in `tools/layers.txt`.
+  module belongs in a higher layer, move its line in `tools/lint/layers.txt`.
   If a record that a lower module needs is in a higher module, move the
   record down, or give its module a lower layer. For example,
   `paw.keymap.registers` is in the `project` layer because `paw.edit`
@@ -92,15 +92,15 @@ Each message names the file and the line to change.
   `paw.registry.new` in its own module. `paw.ext` reads
   `paw.registry.all()`, so it takes away what an extension added, in any
   layer, with no reference to the module.
-- **A count goes down.** Make the line of `tools/layers-allowed.txt`
+- **A count goes down.** Make the line of `tools/lint/layers-allowed.txt`
   smaller, as the message says. The list only gets shorter.
 
 Run the check:
 
 ```sh
-luajit tools/layers.lua          # the check
-luajit tools/layers.lua counts   # the lines of the allow-list of today
-luajit tools/layers.lua graph    # the graph
+luajit tools/lint.lua layers          # the check
+luajit tools/lint.lua layers counts   # the lines of the allow-list of today
+luajit tools/lint.lua layers graph    # the graph
 ```
 
 Do not write `counts` into the allow-list to make a new upward reference
@@ -109,7 +109,7 @@ difference before the commit.
 
 ## The graph
 
-`luajit tools/layers.lua graph` writes one edge on each line, sorted:
+`luajit tools/lint.lua layers graph` writes one edge on each line, sorted:
 
 ```text
 <from> <to> <count> <kinds> <from layer> <to layer> <up|down|same> <file>:<line>

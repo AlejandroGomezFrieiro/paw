@@ -4,7 +4,7 @@
 -- and fires each timer between keys. This module keeps the timers that
 -- wait, so that `paw.ext.unload` stops those of an extension.
 --
--- It is in a low layer (tools/layers.txt), so that each module can start
+-- It is in a low layer (tools/lint/layers.txt), so that each module can start
 -- a timer. A timer runs against the budget of a callback (paw/limit.tl).
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.

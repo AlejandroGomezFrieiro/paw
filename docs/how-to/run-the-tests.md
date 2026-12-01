@@ -379,14 +379,14 @@ say in `live` what needs real time. A file can hold only live tests, for
 example `tests/live_limits.lua`, so that the reads of the clock stay out of
 the other test files.
 
-`tools/testlint.lua` checks the test files for a sleep, a read of the clock
+The rule `testlint` of `tools/lint.lua` checks the test files for a sleep, a read of the clock
 or a speed check, and the suite and `nix flake check` run it. The file
-`tests/timing-allowed.txt` lists the uses that the tests have today, one
-line `<file> <pattern> <count>` for each. A count that goes up fails, so a
+`tools/lint/testlint-allowed.txt` lists the uses that the tests have today, one
+line `<file>#<pattern> <count> <reason>` for each. A count that goes up fails, so a
 new test can't add one. A count that goes down also fails until you make
 its line smaller, so the list only gets shorter. Run
-`luajit tools/testlint.lua` to check the tree, and
-`luajit tools/testlint.lua counts` to print the counts of today.
+`luajit tools/lint.lua testlint` to check the tree, and
+`luajit tools/lint.lua testlint counts` to print the counts of today.
 
 The same check also fails on a test file that reads your computer: a read
 of `HOME`, `USER` or `LOGNAME`, a read of `/etc/passwd`, or a path that
@@ -568,9 +568,10 @@ Run `nix flake check`, which builds paw and runs the following checks:
   that is not a group of state from a module of its own. The rule of `tools/ast-grep/writes`
   refuses a write of a file in paw-core that does not claim its path,
   outside the files of `tools/ast-grep/writes/allowed.txt`.
-- The check of the writes of files by Lua (`tools/writelint.lua`), which
-  fails on `io.open` to write, `os.rename` or `os.remove` in the runtime
-  or an extension outside `tools/writelint-allowed.txt`.
+- The check of the writes of files by Lua (the rule `write` of
+  `tools/lint.lua`), which fails on `io.open` to write, `os.rename` or
+  `os.remove` in the runtime or an extension outside
+  `tools/lint/write-allowed.txt`.
 - `cargo machete`, which fails on a dependency that no code uses, and
   `cargo deny check bans licenses sources`, which fails on a license that
   `deny.toml` does not allow.
@@ -583,8 +584,8 @@ Run `nix flake check`, which builds paw and runs the following checks:
   of date, when a public function has no doc comment, or when an `any` is
   not on its allow-list.
 - The check against tests that depend on time or on your computer,
-  `tools/testlint.lua`, which fails on a count over
-  `tests/timing-allowed.txt` and on any read of the home folder or the
+  the rule `testlint` of `tools/lint.lua`, which fails on a count over
+  `tools/lint/testlint-allowed.txt` and on any read of the home folder or the
   user name.
 
 The Lua suite and the window tests do not run in the build. They need an X
