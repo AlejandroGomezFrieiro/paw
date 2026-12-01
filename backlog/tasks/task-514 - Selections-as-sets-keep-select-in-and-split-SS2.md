@@ -4,7 +4,7 @@ title: 'Selections as sets: keep, select in and split (SS2)'
 status: In Progress
 assignee: []
 created_date: '2026-11-30T20:21:00Z'
-updated_date: '2026-11-30T23:55:00Z'
+updated_date: '2026-12-01T00:35:00Z'
 labels:
   - agent:builder
   - ux
@@ -45,4 +45,8 @@ Bundle SS2 of the selection design backlog/docs/designs/selection-sets.md (ADR 0
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: the SS1 builder continues here, based on the SS1b branch.
+
+2026-12-01: reported; ADR 0107 proposed. Decided: after a split the primary is the first piece; notes the roll cannot show drop out with a count. Its fix of an SS1b regression (a set of one marks no primary) is cherry-picked onto task-522. In review.
+
+2026-12-01: review: merge after a short round (queries over the set only, with a bench; 0bar refused; completion of the held kind).
 <!-- SECTION:NOTES:END -->
