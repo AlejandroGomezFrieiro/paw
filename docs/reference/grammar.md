@@ -157,7 +157,7 @@ A selection is a set of members. Each member is a range of `v`, `V` or `Ctrl-v`,
 | `,` | Keeps only the primary member. |
 | `]m` `[m` | Go to the next member and to the member before, and make it the primary member. |
 | `K` | Describes the selection and its primary member. |
-| `s` | Selects the things in the selection that a query finds: the notes in each range of the piano roll, the clips in each range of the arrange view, or the notes of each clip of a selection of clips. Press `Enter` with nothing typed to take all of them. The selection becomes a selection of things. |
+| `s` | Selects the things in the selection that a query finds: the notes in each range of the piano roll, the clips in each range of the arrange view, or the notes of each clip of a selection of clips. Press `Enter` with nothing typed to take all of them. The selection becomes a selection of things. In the mixer, `s` solos the parts of the set instead. |
 | `g/` | Keeps the members that a query finds. A range stays when a thing in it matches, and a clip stays when it or one of its notes matches. |
 | `g!` | Keeps the members that a query does not find. |
 | `Alt-s` | Splits each range at the bar lines. A count gives the bars of each piece: `2 Alt-s` makes pieces of two bars. |

@@ -384,13 +384,6 @@ selection.kind(
       end
       return out
     end,
-    inside = function(region: Region): {contracts.ObjectRef}
-      local out: {contracts.ObjectRef} = {}
-      for _, id in ipairs(strips(region)) do
-        out[#out + 1] = {kind = "part", id = id, owner = id}
-      end
-      return out
-    end,
     name = function(ref: contracts.ObjectRef): string
       local ok, name = pcall(part_name, ref.id, "name")
       return ok and name or "the part"
@@ -749,6 +742,7 @@ local function switch_set(field: string): function(sel: contracts.Selection)
 end
 paw.keymap.operator("gc", switch_set("mute"), {view = "mixer", desc = "Mute or unmute the strips", role = "mute"})
 map("M", nil, {view = "mixer", mode = "x", desc = "Mute or unmute the parts of the set", operator = switch_set("mute")})
+map("s", nil, {view = "mixer", mode = "x", desc = "Solo or unsolo the parts of the set", operator = switch_set("solo")})
 
 local function paste(before: boolean): function(ctx: KeyContext)
   return function(ctx: KeyContext)

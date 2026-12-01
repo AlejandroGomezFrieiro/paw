@@ -165,6 +165,13 @@ test("in the mixer a set over a folder column mutes the parts of the folder", fu
   keys("gvM")
   eq(said(), "unmuted 3 parts", "M on a set where all are muted unmutes all")
   eq({ a.mute, b.mute, c.mute }, { false, false, false }, "all three play")
+  keys("gvs")
+  eq(said(), "soloed 3 parts", "s on the set solos the parts of the folder and C")
+  eq({ a.solo, b.solo, c.solo }, { true, true, true }, "all three are soloed")
+  keys("gvs")
+  eq({ a.solo, b.solo, c.solo }, { false, false, false }, "s again unsolos all")
+  keys("u")
+  eq({ a.solo, b.solo, c.solo }, { true, true, true }, "u takes back the unsolo")
 end)
 
 --- The points of the lane `lane` as `beat:value`.

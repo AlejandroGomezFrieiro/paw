@@ -481,26 +481,43 @@ end
 --- them ("" for the core).
 local keyed: {string: string} = {}
 
---- Give the view `view` the keys of a set, once.
-local function key_view(view: string)
-  if keyed[view] then
-    return
+--- The views whose `s` in visual mode selects in the set.
+local selecting: {string: boolean} = {}
+
+--- True when a kind of the view `view` finds things in a range.
+local function finds_inside(view: string): boolean
+  for _, name in ipairs(selection.kinds_of(view)) do
+    if selection.kinds[name].inside then
+      return true
+    end
   end
-  keyed[view] = commands.owner() or ""
+  return false
+end
+
+--- Give the view `view` the keys of a set, once. `s` goes only to a view
+--- with a kind that finds things in a range: in another view (the mixer)
+--- the view keeps its own `s`.
+local function key_view(view: string)
   local function set(lhs: string, fn: contracts.KeyFn, desc: string, role?: string)
     keymap.set(lhs, fn, {view = view, mode = "x", desc = desc, repeatable = false, role = role})
   end
-  set("m", add, "Add the thing under the cursor to the selection, or take it out; keep the range that grows")
-  set("<BS>", drop, "Take the primary member out of the selection")
-  set(",", keep_primary, "Keep only the primary member of the selection")
-  set("]m", step(1), "The next member of the selection")
-  set("[m", step(-1), "The member of the selection before")
-  set("K", describe, "Describe the selection and its primary member", "describe")
-  set("s", prompt("select "), "Select the things in the selection that a query finds: empty for all")
-  set("g/", prompt("selection.keep "), "Keep the members of the selection that a query finds")
-  set("g!", prompt("selection.keep! "), "Keep the members of the selection that a query does not find")
-  set("<A-s>", split_bars, "Split the ranges of the selection at the bar lines; a count gives the bars of each")
-  set("<A-S>", prompt("selection.split "), "Split the ranges of the selection by bars, a note value or a pattern")
+  if not keyed[view] then
+    keyed[view] = commands.owner() or ""
+    set("m", add, "Add the thing under the cursor to the selection, or take it out; keep the range that grows")
+    set("<BS>", drop, "Take the primary member out of the selection")
+    set(",", keep_primary, "Keep only the primary member of the selection")
+    set("]m", step(1), "The next member of the selection")
+    set("[m", step(-1), "The member of the selection before")
+    set("K", describe, "Describe the selection and its primary member", "describe")
+    set("g/", prompt("selection.keep "), "Keep the members of the selection that a query finds")
+    set("g!", prompt("selection.keep! "), "Keep the members of the selection that a query does not find")
+    set("<A-s>", split_bars, "Split the ranges of the selection at the bar lines; a count gives the bars of each")
+    set("<A-S>", prompt("selection.split "), "Split the ranges of the selection by bars, a note value or a pattern")
+  end
+  if not selecting[view] and finds_inside(view) then
+    selecting[view] = true
+    set("s", prompt("select "), "Select the things in the selection that a query finds: empty for all")
+  end
 end
 
 for _, spec in pairs(selection.kinds) do
@@ -523,7 +540,7 @@ paw.on(
       end
     end
     for _, view in ipairs(gone) do
-      keyed[view] = nil
+      keyed[view], selecting[view] = nil, nil
       if #selection.kinds_of(view) > 0 then
         key_view(view)
       end
