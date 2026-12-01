@@ -9,6 +9,11 @@
 --       one clip of many notes, `steps` one-note edits as undo steps (what
 --       each costs the undo history, and how long it takes), undo and redo
 --       them all, then `adds` notes added one at a time
+--   paw --clean --no-plugins --audio null -l bench/memory.lua play <frames> [width] [height]
+--       the demo song plays in a loop while the terminal frame is drawn
+--       `frames` times, each a frame of the live parts only (the playhead,
+--       the meters, the status line), as the terminal draws it while a song
+--       plays: resident memory should stay flat
 local paw = require("paw")
 local api = paw.api
 local B = dofile(debug.getinfo(1, "S").source:sub(2):match("(.*)/") .. "/lib.lua")
@@ -144,7 +149,39 @@ elseif mode == "churn" then
     -- Growth per round over the second half, in kB: near 0 when nothing leaks.
     growth_kb_per_round = (samples[rounds] - samples[half]) / math.max(1, rounds - half),
   })
+elseif mode == "play" then
+  local frames, width, height = tonumber(a) or 2000, tonumber(b) or 187, tonumber(c) or 56
+  dofile(B.dir .. "/../examples/demo-song.lua")
+  paw.flush()
+  api.transport_set("loop_enabled", true)
+  api.transport_play()
+  api.ui_frame_snapshot(width, height)
+  local samples, live = {}, 0
+  for frame = 1, frames do
+    api.sleep(5)
+    if api.ui_frame_snapshot(width, height, true) then
+      live = live + 1
+    else
+      api.ui_frame_snapshot(width, height)
+    end
+    if frame % 10 == 0 then collectgarbage() end
+    if frame % math.max(1, math.floor(frames / 10)) == 0 then samples[#samples + 1] = B.rss() end
+  end
+  api.transport_stop()
+  local half = math.max(1, math.floor(#samples / 2))
+  B.emit({
+    workload = "play",
+    frames = frames,
+    live_frames = live,
+    size = width .. "x" .. height,
+    rss_samples_kb = samples,
+    rss_first_kb = samples[1],
+    rss_last_kb = samples[#samples],
+    growth_kb_per_1000_frames = (samples[#samples] - samples[half]) * 1000 / ((#samples - half) * frames / 10),
+  })
 else
-  error("usage: memory.lua project <parts> <clips> <steps> | churn <rounds>")
+  error(
+    "usage: memory.lua project <parts> <clips> <steps> | churn <rounds> | bigclip <notes> <steps> <adds> | play <frames> [width] [height]"
+  )
 end
 api.quit(0)
