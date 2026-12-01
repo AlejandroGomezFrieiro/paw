@@ -910,7 +910,7 @@ view.layer(
   function(L: Layer)
     local set = paw.ui.focused == "pianoroll" and selections.get()
     local named = selections.notes(set)
-    local first = set and set.kind == "note" and set.members[set.primary].ref
+    local first = set and set.kind == "note" and #set.members > 1 and set.members[set.primary].ref
     for _, portion in ipairs(clips.editable_portions(L.portions)) do
       local colour = paw.draw.part_colour(api.part_get(portion.part))
       local hue = portion == L.portions[1] and L.hue or paw.draw.hue(colour)
@@ -1663,7 +1663,7 @@ local function draw_cursor(self: PianoRoll, roll: Buf, f: Frame, ctx: contracts.
         y0 * per,
         x1 - x0,
         (y1 - y0 + 1) * per,
-        {member = i == set.primary and "primary" or "member"} as contracts.SelectionProps
+        {member = #set.members > 1 and i == set.primary and "primary" or "member"} as contracts.SelectionProps
       )
     end
   end

@@ -60,7 +60,7 @@ paw.editor.layer("articulations", 22, function(L)
     local set = paw.ui.focused == "pianoroll" and paw.selection.get()
     local by_clip = paw.selection.notes(set)
     local chosen = by_clip and by_clip[portion.id] or {}
-    local first = by_clip and set.members[set.primary].ref
+    local first = by_clip and #set.members > 1 and set.members[set.primary].ref
     local shown, places = portion.clip:notes({
       from = L.from - portion.offset,
       to = L.to - portion.offset,

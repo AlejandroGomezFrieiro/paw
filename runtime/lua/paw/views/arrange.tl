@@ -2026,7 +2026,7 @@ local function draw_rows(self: Arrange, F: Frame)
   local chosen: {integer: string} = {}
   if set and set.kind == "clip" then
     for i, m in ipairs(set.members) do
-      chosen[m.ref.id] = i == set.primary and "primary" or "member"
+      chosen[m.ref.id] = #set.members > 1 and i == set.primary and "primary" or "member"
     end
   end
   F.covered, F.names_of = {}, {}
@@ -2141,7 +2141,7 @@ local function draw_selection(F: Frame)
     return
   end
   for i, member in ipairs(sel.members) do
-    draw_range(F, member.region, i == sel.primary and "primary" or "member")
+    draw_range(F, member.region, #sel.members > 1 and i == sel.primary and "primary" or "member")
   end
 end
 
