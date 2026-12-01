@@ -100,7 +100,7 @@ function run.write(products: boolean): integer
       paths[#paths + 1] = file.path
     end
   end
-  print(#paths == 0 and "every file is up to date" or "wrote " .. table.concat(paths, ", "))
+  print(#paths == 0 and "wrote no file: each is up to date" or "wrote " .. table.concat(paths, ", "))
   return 0
 end
 
