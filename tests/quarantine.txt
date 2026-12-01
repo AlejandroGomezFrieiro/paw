@@ -16,4 +16,3 @@
 # A line with no fix fails the run. tests/tools/quarantine.sh runs and
 # reports the Rust tests. The list only gets shorter: when the fix is
 # merged, remove the line.
-vinput: the tracker runs while the input is on, and is started again when a setting changes	a process that runs until it is stopped (proc_spawn with a log) is not work that the stepped clock waits for

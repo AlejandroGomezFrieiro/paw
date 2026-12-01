@@ -3544,6 +3544,8 @@ local record types
     cwd: string
     log: string
     pipe: boolean
+    --- The program runs until something stops it, so paw does not wait for it.
+    until_stopped: boolean
   end
 
   --- `paw.api.proc_status(id)`: `code` nil while it runs or when a
