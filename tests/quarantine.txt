@@ -8,7 +8,7 @@
 #
 # A Rust test's name is its binary id and its name as nextest prints them
 # (paw-core::it model::a_test), and the test has
-# #[ignore = "quarantine: <the fix>"] (tools/testlint.lua checks both).
+# #[ignore = "quarantine: <the fix>"] (the rule `testlint` of tools/lint.lua checks both).
 #
 # The Lua runner (tests/suite.lua) runs a listed test and prints
 # "quarantined" for its failure, and the run does not fail. A listed test

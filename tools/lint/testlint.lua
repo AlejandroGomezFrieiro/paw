@@ -1,25 +1,20 @@
--- The check that refuses a new test that depends on time (a sleep, a read
--- of the clock or a speed check) or on the machine (a read of the home
--- folder or the user name, or a path in /home) in a test file. It reads
--- text only, so
--- plain LuaJIT runs it (the flake's `testlint` check), and so does paw (the
--- suite's tests/testlint.lua).
+-- The tests that depend on time or on the machine. The rule refuses a new
+-- test that sleeps, reads the clock or checks a speed, and a read of the
+-- home folder, the user name or a path in /home, in a test file.
 --
---   luajit tools/testlint.lua           check the tree against tests/timing-allowed.txt
---   luajit tools/testlint.lua counts    print the counts of today, in the format of that file
---
--- tests/timing-allowed.txt holds one line `<file> <pattern> <count>` for
--- each use that is there today. A count that goes up fails: rewrite the test
--- (docs/how-to/run-the-tests.md, "Write a test that does not depend on
--- time"). A count that goes down also fails, until its line is made
--- smaller, so the list only gets shorter. A read of the machine has no
--- allow-list: each one fails. It also checks the clocks of the product code:
--- only the files of `M.real_time` read the wall clock (`api.real_ms()`), and
--- a budget reader there does not read the schedule clock (`api.now()`).
--- And each quarantined Rust test (`#[ignore = "quarantine: <the fix>"]`)
--- has its line in tests/quarantine.txt, and each Rust line there its ignore.
--- The window (crates/paw-gui) is
--- paused: the check skips it until that work starts again.
+-- tools/lint/testlint-allowed.txt holds one line `<file>#<pattern> <count>
+-- <reason>` for each use that is there today. A count that goes up fails:
+-- rewrite the test (docs/how-to/run-the-tests.md, "Write a test that does
+-- not depend on time"). A count that goes down also fails, until its line
+-- is made smaller, so the list only gets shorter. A read of the machine has
+-- no allow-list: each one fails. The rule also checks the clocks of the
+-- product code: only the files of `M.real_time` read the wall clock
+-- (`api.real_ms()`), and a budget reader there does not read the schedule
+-- clock (`api.now()`). And each quarantined Rust test
+-- (`#[ignore = "quarantine: <the fix>"]`) has its line in
+-- tests/quarantine.txt, and each Rust line there its ignore. The window
+-- (crates/paw-gui) is paused: the rule skips it until that work starts
+-- again.
 local M = {}
 
 -- What counts ---------------------------------------------------------------------
@@ -69,31 +64,37 @@ end
 
 local LESSONS = "^extensions/tutor/lua/tutor/lessons/"
 
-local function lines_of(cmd)
-  local out = {}
-  local pipe = assert(io.popen(cmd))
-  for line in pipe:lines() do
-    out[#out + 1] = line
-  end
-  pipe:close()
-  return out
+local function is_lua_test(path)
+  if path:match("^tests/[^/]+%.lua$") then return path ~= "tests/suite.lua" end
+  if path:match("^extensions/[^/]+/tests[^/]*%.lua$") then return true end
+  return path:find(LESSONS) ~= nil and path:match("%.lua$") ~= nil
 end
 
---- The files that the check reads, relative to `root`: the Lua tests (not
---- the runner, tests/suite.lua, whose waits are the helpers of all tests),
---- the lessons of the tutor, and the Rust tests: the files in a `tests`
---- folder and the `#[cfg(test)]` modules of the other files.
-function M.files(root)
-  local cd = "cd '" .. root .. "' 2>/dev/null && "
-  local lua = lines_of(
-    cd
-      .. "{ find tests -maxdepth 1 -name '*.lua' ! -name suite.lua;"
-      .. " find extensions -mindepth 2 -maxdepth 2 -name 'tests*.lua';"
-      .. " find extensions/tutor/lua/tutor/lessons -name '*.lua'; } 2>/dev/null | sort"
-  )
-  local rust = lines_of(
-    cd .. "find crates extensions -name '*.rs' ! -path '*/target/*' ! -path 'crates/paw-gui/*' 2>/dev/null | sort"
-  )
+local function is_rust(path)
+  return path:match("%.rs$") ~= nil
+    and not path:find("/target/", 1, true)
+    and path:sub(1, 15) ~= "crates/paw-gui/"
+    and (path:match("^crates/") ~= nil or path:match("^extensions/") ~= nil)
+end
+
+local function is_product(path)
+  if not (path:match("^runtime/lua/") or path:match("^extensions/")) then return false end
+  if not (path:match("%.lua$") or path:match("%.tl$")) then return false end
+  return not (path:match("/tests[^/]*%.lua$") or path:find(LESSONS))
+end
+
+function M.wants(path) return is_lua_test(path) or is_rust(path) or is_product(path) end
+
+--- The files that the rule reads in `files`: the Lua tests (not the
+--- runner, tests/suite.lua, whose waits are the helpers of all tests), the
+--- lessons of the tutor, and the Rust files: the tests that are in a
+--- `tests` folder and the `#[cfg(test)]` modules of the other files.
+function M.files(files)
+  local lua, rust = {}, {}
+  for _, path in ipairs(files) do
+    if is_lua_test(path) then lua[#lua + 1] = path end
+    if is_rust(path) then rust[#rust + 1] = path end
+  end
   return lua, rust
 end
 
@@ -154,51 +155,23 @@ function M.count_rust(text, whole)
   return counts
 end
 
-local function read(path)
-  local f = io.open(path, "rb")
-  if not f then return nil end
-  local text = f:read("*a")
-  f:close()
-  return text
-end
-
 --- The counts of today: `{ [file] = { [pattern] = count } }`, files
---- relative to `root`.
-function M.counts(root)
+--- relative to the root.
+function M.counts(ctx)
   local out = {}
-  local lua, rust = M.files(root)
+  local lua, rust = M.files(ctx.files)
   for _, file in ipairs(lua) do
-    local counts = M.count_lua(read(root .. "/" .. file) or "", file:find(LESSONS) ~= nil)
+    local counts = M.count_lua(ctx.read(file), file:find(LESSONS) ~= nil)
     if next(counts) then out[file] = counts end
   end
   for _, file in ipairs(rust) do
-    local counts =
-      M.count_rust(read(root .. "/" .. file) or "", file:find("/tests/") ~= nil or file:find("/tests%.rs$") ~= nil)
+    local counts = M.count_rust(ctx.read(file), file:find("/tests/") ~= nil or file:find("/tests%.rs$") ~= nil)
     if next(counts) then out[file] = counts end
   end
   return out
 end
 
 -- The allow-list ------------------------------------------------------------------
-
---- The lines of the allow-list as `{ [file] = { [pattern] = count } }`, or
---- nil and an error.
-function M.read_allowed(path)
-  local text = read(path)
-  if not text then return nil, path .. " is missing" end
-  local allowed = {}
-  local n = 0
-  for line in (text .. "\n"):gmatch("(.-)\n") do
-    n = n + 1
-    if not (line:match("^%s*#") or line:match("^%s*$")) then
-      local file, pattern, count = line:match("^(%S+) (%S+) (%d+)$")
-      if not file then return nil, string.format("%s:%d: not `<file> <pattern> <count>`: %s", path, n, line) end
-      allowed[file] = allowed[file] or {}
-      allowed[file][pattern] = tonumber(count)
-    end
-  end
-  return allowed
-end
 
 --- The lines of the allow-list for `counts`, sorted.
 function M.format(counts)
@@ -215,13 +188,13 @@ function M.format(counts)
     end
     table.sort(patterns)
     for _, pattern in ipairs(patterns) do
-      out[#out + 1] = string.format("%s %s %d", file, pattern, counts[file][pattern])
+      out[#out + 1] = string.format("%s#%s %d", file, pattern, counts[file][pattern])
     end
   end
-  return table.concat(out, "\n") .. "\n"
+  return out
 end
 
-M.ALLOWED = "tests/timing-allowed.txt"
+M.ALLOWED = "tools/lint/testlint-allowed.txt"
 
 -- The clocks of the product code ------------------------------------------------------
 
@@ -253,47 +226,40 @@ M.real_time = {
   ["runtime/lua/paw/slices.tl"] = { budget = true },
 }
 
---- The Lua and Teal files of the product under `root`: the runtime and the
---- extensions, without their tests and the lessons of the tutor.
-function M.product_files(root)
-  local cd = "cd '" .. root .. "' 2>/dev/null && "
-  local out = {}
-  for _, file in
-    ipairs(lines_of(cd .. "find runtime/lua extensions \\( -name '*.lua' -o -name '*.tl' \\) 2>/dev/null | sort"))
-  do
-    if not (file:match("/tests[^/]*%.lua$") or file:find(LESSONS)) then out[#out + 1] = file end
+--- The problems of the clocks in the text of one product file.
+local function clock_problems(file, text)
+  local now, real = 0, 0
+  for line in (text .. "\n"):gmatch("(.-)\n") do
+    if not line:match("^%s*%-%-") then
+      local _, n = line:gsub("api%.now%(%)", "")
+      local _, r = line:gsub("api%.real_ms%(", "")
+      now, real = now + n, real + r
+    end
   end
-  return out
+  local listed = M.real_time[file]
+  if real > 0 and not listed then
+    return string.format(
+      "%s: %d of `api.real_ms()`, the wall clock. A delay or a throttle reads `api.now()`;"
+        .. " a budget of work goes in the list `real_time` of tools/lint/testlint.lua",
+      file,
+      real
+    )
+  elseif now > 0 and listed and listed.budget then
+    return string.format(
+      "%s: %d of `api.now()` in a budget reader. A budget of work reads `api.real_ms()`:"
+        .. " the schedule clock does not move in a test",
+      file,
+      now
+    )
+  end
 end
 
---- The problems of the clocks of the product code under `root`.
-function M.check_clocks(root)
+--- The problems of the clocks of the product code in `ctx`.
+function M.check_clocks(ctx)
   local problems = {}
-  for _, file in ipairs(M.product_files(root)) do
-    local now, real = 0, 0
-    for line in ((read(root .. "/" .. file) or "") .. "\n"):gmatch("(.-)\n") do
-      if not line:match("^%s*%-%-") then
-        local _, n = line:gsub("api%.now%(%)", "")
-        local _, r = line:gsub("api%.real_ms%(", "")
-        now, real = now + n, real + r
-      end
-    end
-    local listed = M.real_time[file]
-    if real > 0 and not listed then
-      problems[#problems + 1] = string.format(
-        "%s: %d of `api.real_ms()`, the wall clock. A delay or a throttle reads `api.now()`;"
-          .. " a budget of work goes in the list `real_time` of tools/testlint.lua",
-        file,
-        real
-      )
-    elseif now > 0 and listed and listed.budget then
-      problems[#problems + 1] = string.format(
-        "%s: %d of `api.now()` in a budget reader. A budget of work reads `api.real_ms()`:"
-          .. " the schedule clock does not move in a test",
-        file,
-        now
-      )
-    end
+  for _, file in ipairs(ctx.files) do
+    local problem = is_product(file) and clock_problems(file, ctx.read(file))
+    if problem then problems[#problems + 1] = problem end
   end
   return problems
 end
@@ -302,21 +268,21 @@ end
 
 M.QUARANTINE = "tests/quarantine.txt"
 
---- The problems of the quarantined Rust tests at `root`: a test with
+--- The problems of the quarantined Rust tests in `ctx`: a test with
 --- `#[ignore = "quarantine: <the fix>"]` has a line in tests/quarantine.txt,
 --- and a Rust line there (`<binary id> <test name>`, as nextest prints it,
 --- a tab, the fix) names a test with such an ignore. The Lua runner reads
 --- the Lua lines.
-function M.check_quarantine(root)
+function M.check_quarantine(ctx)
   local listed = {}
-  for line in (read(root .. "/" .. M.QUARANTINE) or ""):gmatch("[^\n]+") do
+  for line in ctx.read(M.QUARANTINE):gmatch("[^\n]+") do
     local test = line:match("^paw[%w_-]*[%w_:-]* ([%w_:]+)\t")
     if test then listed[test:match("([%w_]+)$")] = test end
   end
-  local _, rust = M.files(root)
+  local _, rust = M.files(ctx.files)
   local ignored, problems = {}, {}
   for _, file in ipairs(rust) do
-    local text = read(root .. "/" .. file) or ""
+    local text = ctx.read(file)
     for fix, rest in text:gmatch('#%[ignore%s*=%s*"quarantine:%s*(.-)"%]([^\n]*\n[^\n]*\n[^\n]*)') do
       local name = rest:match("fn%s+([%w_]+)")
       if name then
@@ -347,19 +313,23 @@ function M.check_quarantine(root)
   return problems
 end
 
---- The problems of the tree at `root` (default "."): a list of lines, empty
---- when the counts and the allow-list agree.
-function M.check(root)
-  root = root or "."
-  local allowed, err = M.read_allowed(root .. "/" .. M.ALLOWED)
+--- The problems of the tests in `ctx` (a list of lines, empty when the
+--- counts and the allow-list agree), or with `mode` "counts" the lines of
+--- the allow-list of today.
+function M.check(ctx, mode)
+  local counts = M.counts(ctx)
+  if mode == "counts" then return M.format(counts) end
+  if mode then return nil end
+  local allowed, err = ctx.allowed(M.ALLOWED, true)
   if not allowed then return { err } end
-  local counts = M.counts(root)
   local problems = {}
+  local function key(file, pattern) return file .. "#" .. pattern end
   -- More than the list allows: a new sleep, clock read or speed check. A
   -- read of the machine is never allowed.
   for file, patterns in pairs(counts) do
     for pattern, n in pairs(patterns) do
-      local limit = allowed[file] and allowed[file][pattern] or 0
+      local entry = allowed[key(file, pattern)]
+      local limit = entry and entry.count or 0
       if M.machine[pattern] then
         problems[#problems + 1] = string.format(
           "%s: %d of `%s`. A test reads nothing of the machine: take a folder from T.scratch or T.home(),"
@@ -381,25 +351,28 @@ function M.check(root)
     end
   end
   -- Fewer than the list allows: the list gets shorter with the code.
-  for file, patterns in pairs(allowed) do
-    for pattern, limit in pairs(patterns) do
+  for entry_key, entry in pairs(allowed) do
+    local file, pattern = entry_key:match("^(.-)#(.*)$")
+    if not file then
+      problems[#problems + 1] = string.format("%s:%d: not `<file>#<pattern> <count> <reason>`", M.ALLOWED, entry.line)
+    else
       local n = counts[file] and counts[file][pattern] or 0
       if M.machine[pattern] then
         problems[#problems + 1] =
           string.format("%s: `%s` reads the machine and has no place in %s", file, pattern, M.ALLOWED)
-      elseif n < limit then
+      elseif n < entry.count then
         problems[#problems + 1] = n == 0
             and string.format(
-              "%s: no `%s` now: remove the line `%s %s %d` from %s",
+              "%s: no `%s` now: remove the line `%s#%s %d` from %s",
               file,
               pattern,
               file,
               pattern,
-              limit,
+              entry.count,
               M.ALLOWED
             )
           or string.format(
-            "%s: %d of `%s` now: make the line `%s %s %d` in %s",
+            "%s: %d of `%s` now: make the line `%s#%s %d` in %s",
             file,
             n,
             pattern,
@@ -411,36 +384,20 @@ function M.check(root)
       end
     end
   end
-  for _, problem in ipairs(M.check_clocks(root)) do
+  for _, problem in ipairs(M.check_clocks(ctx)) do
     problems[#problems + 1] = problem
   end
-  for _, problem in ipairs(M.check_quarantine(root)) do
+  for _, problem in ipairs(M.check_quarantine(ctx)) do
     problems[#problems + 1] = problem
   end
   table.sort(problems)
   return problems
 end
 
--- Run as a program ---------------------------------------------------------------------
-
-if arg and arg[0] and arg[0]:match("testlint%.lua$") then
-  if arg[1] == "counts" then
-    io.write(M.format(M.counts(".")))
-    os.exit(0)
-  end
-  local problems = M.check(".")
-  for _, line in ipairs(problems) do
-    print(line)
-  end
-  if #problems > 0 then
-    print(string.format("testlint: %d problems", #problems))
-    os.exit(1)
-  end
-  print(
-    "testlint: no test reads the machine, or depends on time beyond "
-      .. M.ALLOWED
-      .. ", and each clock read of the product is on its clock"
-  )
+M.ok = function()
+  return "no test reads the machine, or depends on time beyond "
+    .. M.ALLOWED
+    .. ", and each clock read of the product is on its clock"
 end
 
 return M

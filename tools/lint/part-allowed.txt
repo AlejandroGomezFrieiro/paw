@@ -44,6 +44,6 @@ tests/attr.lua 1 the tracks of a MIDI file
 tests/clip_overrides.lua 1 the tracks of a MIDI file
 tests/e2e/model.lua 4 the tracks of a MIDI file
 tests/midifile.lua 53 the tracks of a MIDI file
-tests/partlint.lua 5 the test of the check writes the word that it looks for
+tests/lint.lua 10 the tests of the rule write the word that it looks for
 tests/takes_keys.lua 1 the tracks of a MIDI file
 tests/tags.lua 9 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)
