@@ -3,10 +3,10 @@ id: TASK-532
 title: >-
   Lane heads B6: the heads of curve, tempo and the nest return row through
   paw.heads
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T04:59:00Z'
-updated_date: '2026-12-01T05:43:00Z'
+updated_date: '2026-12-01T06:18:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -49,4 +49,6 @@ The lane heads that lane-heads.md gives to bundle B6 (rows of curve, tempo and t
 2026-12-01: reported, ACs met (full suite 220, new golden of lane heads, extension head test). Sent back: find the cause of a second '120 bpm' that shows at times, and the redraw bench.
 
 2026-12-01: round 2: the second 120 bpm is the status line (not a bug); the test compares head cells with golden screens; a per-frame kernel call found by the bench is kept per part. Bench p50 same as main within noise. Merge queue after 453.
+
+On main in merge 805befaf3d12 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
