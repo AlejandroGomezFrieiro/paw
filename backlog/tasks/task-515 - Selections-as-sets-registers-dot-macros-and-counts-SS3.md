@@ -1,10 +1,10 @@
 ---
 id: TASK-515
 title: 'Selections as sets: registers, dot, macros and counts (SS3)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T20:21:00Z'
-updated_date: '2026-12-01T01:37:00Z'
+updated_date: '2026-12-01T03:50:00Z'
 labels:
   - agent:builder
   - keys
@@ -51,4 +51,6 @@ Bundle SS3 of the selection design backlog/docs/designs/selection-sets.md (ADR 0
 2026-12-01: review: fix first (a warn stops a macro run; . across views; message counter at the cap; pieces dropped silently). Sent back.
 
 2026-12-01: review fixes done (warn stops only a run that changed nothing; . refused across views; message counters; pieces that do not fit are counted). Merge queue after SS2.
+
+On main in merge cd0782c44ca1 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

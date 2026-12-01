@@ -1,10 +1,10 @@
 ---
 id: TASK-516
 title: 'Selections as sets: the other views and kinds (SS4)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T20:21:00Z'
-updated_date: '2026-12-01T02:52:00Z'
+updated_date: '2026-12-01T03:50:00Z'
 labels:
   - agent:builder
   - ux
@@ -53,4 +53,6 @@ Bundle SS4 of the selection design backlog/docs/designs/selection-sets.md (ADR 0
 2026-12-01: review fixes and the merge of main done (full suite 219/219). Decided: in the mixer, x-mode s solos the set (kinds without inside keep s free). Last small round, then SS3+SS4 merge together.
 
 2026-12-01: mixer x-mode s solos the set. Merge queue (with SS3) after TASK-470.
+
+On main in merge cd0782c44ca1 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

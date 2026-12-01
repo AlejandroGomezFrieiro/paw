@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-12-01T03:05:00Z'
+updated_date: '2026-12-01T03:50:00Z'
 labels:
   - agent:worker
 milestone: m-16
@@ -54,4 +54,8 @@ Each ticket of the milestone brings its docs; this ticket is the final pass. The
 PO 2026-11-23 (plan V2 bundles): Bundle G13: also the graph view of GV (TASK-318).
 
 2026-12-01: the TASK-308 worker continues here, based on the TASK-308 branch.
+
+2026-12-01: reported (AC1-5 with evidence in the report: devices-view.md, about-device-graphs.md, six how-tos with tests, tutor lesson 18, GIF, Vale 0). Decided lesson 18 stays. Round 2: TASK-308's model.lua test, the inspector w crash on a branch heading, lane strips and folders in the docs.
+
+2026-12-01: round 2 done: inspector w/b/e on branch rows fixed with a real-key test; lane strips and folders in routing and explanation pages; the TASK-308 model.lua test fixed on its branch. Merge queue after TASK-308.
 <!-- SECTION:NOTES:END -->
