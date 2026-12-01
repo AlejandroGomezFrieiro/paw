@@ -2229,7 +2229,7 @@ events.on(
 
 --- A length in grid steps and in beats: "2 steps · 0.5 beats".
 local function length_text(length: number): string
-  local steps = length / timegrid.step("note")
+  local steps = length / roll():grid_step()
   return string.format("%g step%s · %g beat%s", steps, steps == 1 and "" or "s", length, length == 1 and "" or "s")
 end
 

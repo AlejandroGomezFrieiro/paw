@@ -1004,8 +1004,9 @@ function R.each(target: Target, region: Region, fn: function(note: types.Note, o
 end
 
 --- Put notes into a clip, where notes already sounding where they land give
---- way, growing it to reach `finish` (its own beats).
-local function put(clip: objects.Clip, add: {YankedNote}, finish: number)
+--- way, growing it to reach `finish` (its own beats) in whole steps of
+--- `note_grid` beats.
+local function put(clip: objects.Clip, add: {YankedNote}, finish: number, note_grid: number)
   local remove: {integer} = {}
   local olds, places = clip:notes()
   for k, old in ipairs(olds) do
@@ -1018,7 +1019,6 @@ local function put(clip: objects.Clip, add: {YankedNote}, finish: number)
       end
     end
   end
-  local note_grid = timegrid.step("note")
   if finish > clip.length + EPS then
     clip.length = math.ceil(finish / note_grid - EPS) * note_grid
   end
@@ -1048,7 +1048,10 @@ end
 --- they reach past its end. Returns the beat where the pasted stretch ends.
 --- Given the clips the roll edits, notes yanked from one of them go back
 --- into it and the rest into `into` (one of them; the first by default).
-function R.paste(target: Target, value: Yanked, pitch: integer, beat: number, into?: Portion): number, integer
+--- A clip grows in whole steps of `step` beats: the step of the editor's
+--- note grid (the grid of the note editors at `paw.opt.note_zoom` when
+--- not given). The second result is the count of notes pasted.
+function R.paste(target: Target, value: Yanked, pitch: integer, beat: number, into?: Portion, step?: number): number, integer
   if not value then
     paw.notify("nothing to paste yet", "warn")
     return
@@ -1090,7 +1093,7 @@ function R.paste(target: Target, value: Yanked, pitch: integer, beat: number, in
   local pasted = 0
   for _, portion in ipairs(portions) do
     if adds[portion] then
-      put(portion.clip, adds[portion], finish[portion])
+      put(portion.clip, adds[portion], finish[portion], step or timegrid.step("note"))
       pasted = pasted + #adds[portion]
     end
   end

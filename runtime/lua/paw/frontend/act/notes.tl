@@ -13,7 +13,6 @@ local type objects = require("paw.objects")
 local type contracts = require("paw.contracts")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
-local timegrid = require("paw.timegrid")
 local type Roll = require("paw.views.pianoroll")
 
 local paw = host.paw
@@ -225,6 +224,11 @@ local function places_of(clip: integer, wanted: {Wanted}): {integer}
   return out
 end
 
+--- The step of the piano roll's note grid in beats (paw/roll_window.tl).
+local function grid(): number
+  return piano_roll():grid_step()
+end
+
 -- A gesture's beat on the grid, unless it is `free` (Shift held) or snap
 -- is off in the piano roll (`paw.opt.snap`): then to the nearest of
 -- 960 ticks a beat, as MIDI files count them.
@@ -232,7 +236,7 @@ local function snap_note(beat: number, free: boolean): number
   if free or not opt.snap then
     return math.max(0, math.floor(beat * 960 + 0.5) / 960)
   end
-  return note_snap(beat)
+  return note_snap(beat, grid())
 end
 
 --- A press and drag on the empty grid: a note from `start` for `length`,
@@ -266,7 +270,7 @@ function A.add_note(clip: integer, pitch: integer, start: number, length?: numbe
   if not length or length <= 0 then
     length = roll:step_length()
   else
-    length = math.max(free and 1 / 64 or timegrid.step("note"), snap_note(length, free))
+    length = math.max(free and 1 / 64 or grid(), snap_note(length, free))
     roll:set_step(length)
   end
   local index = c:add_note(
@@ -456,7 +460,7 @@ function A.drag_notes(
     for _, place in ipairs(portion.places) do
       local n = portion.notes[place]
       by = math.max(by, -n.start)
-      by = math.min(by, portion.length - n.start - math.min(n.length, timegrid.step("note")))
+      by = math.min(by, portion.length - n.start - math.min(n.length, grid()))
       up = util.clamp(up, -n.pitch, 127 - n.pitch) as integer
     end
   end
@@ -515,7 +519,7 @@ function A.stretch_notes(clip: integer, index: integer, dstart?: number, dlength
     return
   end
   local portions = grabbed_portions(clip, grabbed(clip, index))
-  local least = (free or not opt.snap) and 1 / 64 or timegrid.step("note")
+  local least = (free or not opt.snap) and 1 / 64 or grid()
   -- The grabbed note's end lands on the grid; the others change by as much.
   if dstart and dstart ~= 0 then
     dstart = snap_note(held.start + dstart, free) - held.start
@@ -580,7 +584,7 @@ function A.move_note(clip: integer, index: integer, start: number, pitch: intege
   pitch = util.clamp(pitch, 0, 127) as integer
   local c = played(clip)
   local before = c:note(index)
-  local at = c:set_note(index, {start = note_snap(start), pitch = pitch})
+  local at = c:set_note(index, {start = note_snap(start, grid()), pitch = pitch})
   if before and before.pitch ~= pitch then
     c:part():play_note(pitch, before.velocity, 120)
   end
@@ -588,7 +592,7 @@ function A.move_note(clip: integer, index: integer, start: number, pitch: intege
 end
 
 function A.resize_note(clip: integer, index: integer, length: number)
-  paw.clip(clip):set_note(index, {length = math.max(timegrid.step("note"), note_snap(length))})
+  paw.clip(clip):set_note(index, {length = math.max(grid(), note_snap(length, grid()))})
 end
 
 --- How hard a note is played; with the note among the chosen, all of them.

@@ -3,6 +3,7 @@ local registry = require("paw.registry")
 local events = require("paw.events")
 local options = require("paw.options")
 local A = require("paw.address")
+local timegrid = require("paw.timegrid")
 local selection = require("paw.selection")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -434,6 +435,30 @@ end
 function M.focused(): NoteEditor
   local e = focused_editor()
   return e and view_of(e)
+end
+
+--- A note editor whose window has a note grid of its own (the piano
+--- roll's zoom, paw/roll_window.tl).
+local record Gridded
+  time_grid: function(self: Gridded): timegrid.Grid
+end
+
+--- The note grid of the note editor that the modules serve (`view`). An
+--- editor whose windows have a zoom of their own, as the piano roll, gives
+--- the grid of its window (`time_grid`). Else it is the grid of the note
+--- editors at the zoom of `paw.opt.note_zoom`.
+function M.grid(): timegrid.Grid
+  local v = M.view() as Gridded
+  if v and v.time_grid then
+    return v:time_grid()
+  end
+  return timegrid.window({note = true, bare = true})
+end
+
+--- The step of `paw.editor.grid()` in beats, at beat `at` of the song.
+--- Commands and keys that snap notes to the grid use it.
+function M.step(at?: number): number
+  return timegrid.step_of(M.grid(), at)
 end
 
 --- The clips that a note editor edits, the active one first.
