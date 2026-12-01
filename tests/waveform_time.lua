@@ -15,32 +15,11 @@ local CLICK = 24100
 --- A mono 16-bit file of four seconds at 48 kHz, silent but for a click
 --- of 24 samples at full scale from frame `CLICK`.
 local function click_file()
-  local silent, loud = string.char(0, 0), string.char(0xff, 0x7f)
-  local parts = {}
+  local samples = {}
   for i = 0, RATE * 4 - 1 do
-    parts[i + 1] = (i >= CLICK and i < CLICK + 24) and loud or silent
+    samples[i + 1] = (i >= CLICK and i < CLICK + 24) and 1 or 0
   end
-  local data = table.concat(parts)
-  local function u16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
-  local function u32(v) return u16(v % 65536) .. u16(math.floor(v / 65536)) end
-  local path = T.scratch .. "/click.wav"
-  T.write_file(
-    path,
-    "RIFF"
-      .. u32(36 + #data)
-      .. "WAVEfmt "
-      .. u32(16)
-      .. u16(1)
-      .. u16(1)
-      .. u32(RATE)
-      .. u32(RATE * 2)
-      .. u16(2)
-      .. u16(16)
-      .. "data"
-      .. u32(#data)
-      .. data
-  )
-  return path
+  return T.write_wav(T.scratch .. "/click.wav", samples, false, RATE)
 end
 
 local function strip(key)
@@ -234,52 +213,54 @@ local function each_case(fn, takes)
   end
 end
 
-test("an audio clip's sound starts at the pixel of its time in the picture under its cells", function()
-  T.after(function()
-    paw.opt.zoom, paw.opt.part_height = 2, "auto"
-    api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } })
-  end)
-  api.ui_caps_set({ graphics = true, cell = CELL, under = true })
-  each_case(function(case, clip, cells)
-    api.ui_snapshot(W, H)
-    local box = math.floor(case.start * case.zoom)
-    eq(first_pixel(strip("arrange:wave:" .. clip.id)), math.floor((cells - box) * CELL.w), case.what)
-  end)
-end)
+local LANES = {
+  {
+    what = "an audio clip",
+    take = false,
+    strip = function(clip) return "arrange:wave:" .. clip.id end,
+    label = "drums",
+  },
+  {
+    what = "a take lane",
+    take = true,
+    strip = function(clip) return "arrange:take:" .. clip.id .. ":1" end,
+    label = "↳ take 1",
+  },
+}
 
-test("an audio clip's sound starts in the half cell of its time in the cells", function()
-  T.after(function()
-    paw.opt.zoom, paw.opt.part_height = 2, "auto"
-  end)
-  each_case(function(case, _, cells)
-    local column, block = first_cell("drums")
-    eq(column, math.floor(cells), case.what)
-    eq(RIGHT[block] == true, cells % 1 >= 0.5, case.what .. ": only the right half of the cell, " .. tostring(block))
-  end)
-end)
+test(
+  "the sound of an audio clip and of a take lane starts at the pixel of its time in the picture under its cells",
+  function()
+    T.after(function()
+      paw.opt.zoom, paw.opt.part_height = 2, "auto"
+      api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } })
+    end)
+    api.ui_caps_set({ graphics = true, cell = CELL, under = true })
+    for _, lane in ipairs(LANES) do
+      each_case(function(case, clip, cells)
+        api.ui_snapshot(W, H)
+        local box = math.floor(case.start * case.zoom)
+        eq(first_pixel(strip(lane.strip(clip))), math.floor((cells - box) * CELL.w), lane.what .. ": " .. case.what)
+      end, lane.take)
+    end
+  end
+)
 
-test("a take lane's sound starts at the pixel of its time in the picture under its cells", function()
-  T.after(function()
-    paw.opt.zoom, paw.opt.part_height = 2, "auto"
-    api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } })
-  end)
-  api.ui_caps_set({ graphics = true, cell = CELL, under = true })
-  each_case(function(case, clip, cells)
-    api.ui_snapshot(W, H)
-    local box = math.floor(case.start * case.zoom)
-    eq(first_pixel(strip("arrange:take:" .. clip.id .. ":1")), math.floor((cells - box) * CELL.w), case.what)
-  end, true)
-end)
-
-test("a take lane's sound starts in the half cell of its time in the cells", function()
+test("the sound of an audio clip and of a take lane starts in the half cell of its time in the cells", function()
   T.after(function()
     paw.opt.zoom, paw.opt.part_height = 2, "auto"
   end)
-  each_case(function(case, _, cells)
-    local column, block = first_cell("↳ take 1")
-    eq(column, math.floor(cells), case.what)
-    eq(RIGHT[block] == true, cells % 1 >= 0.5, case.what .. ": only the right half of the cell, " .. tostring(block))
-  end, true)
+  for _, lane in ipairs(LANES) do
+    each_case(function(case, _, cells)
+      local column, block = first_cell(lane.label)
+      eq(column, math.floor(cells), lane.what .. ": " .. case.what)
+      eq(
+        RIGHT[block] == true,
+        cells % 1 >= 0.5,
+        lane.what .. ": " .. case.what .. ": only the right half of the cell, " .. tostring(block)
+      )
+    end, lane.take)
+  end
 end)
 
 test("the lane of the take that plays starts its sound at the pixel of its time", function()

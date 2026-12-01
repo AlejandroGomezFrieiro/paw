@@ -6,7 +6,7 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local paw = require("paw")
 
 local function load()
-  if not package.loaded["notation.keys"] then paw.ext.load("extensions/notation") end
+  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
   return require("notation")
 end
 

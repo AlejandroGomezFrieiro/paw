@@ -538,7 +538,7 @@ test(
   "articulations: the score shows the articulations as marks and technique text, and marks written in it set them",
   function()
     local part, clip = strings()
-    if not package.loaded["notation.keys"] then paw.ext.load("extensions/notation") end
+    if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
     local map = art.map_of(part.id)
     art.set({ { clip = clip.id, place = 1 } }, { attr = map.by_id.staccato.attr })
     art.set({ { clip = clip.id, place = 3 }, { clip = clip.id, place = 4 } }, { attr = map.by_id.pizzicato.attr })
