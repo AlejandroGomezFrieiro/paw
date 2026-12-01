@@ -58,6 +58,28 @@ test("paw.graph.disconnect of a send wire removes the send, and of a default out
   )
 end)
 
+test(
+  "a change of a device field makes a printed text stale, and the lint still shows the loop of a stale text",
+  function()
+    local p = song()
+    local reverb_text = paw.graph.export(p.reverb)
+    local bass_text = paw.graph.export(p.bass)
+    eq(api.part_graph_apply(p.bass.id, bass_text, { dry_run = true }).stale, false, "a print is not stale")
+    api.device_set(p.compressor.id, "bypass", true)
+    paw.flush()
+    local stale = api.part_graph_apply(p.bass.id, bass_text, { dry_run = true })
+    eq({ stale.stale, stale.refused }, { true, true }, "a bypass change makes the text stale")
+    api.node_set(paw.graph.head(p.reverb.id), { gain = -3 })
+    paw.flush()
+    local looped = reverb_text:gsub('@"Master"', '@"Bass"')
+    local loop = false
+    for _, d in ipairs(paw.chain.lint.run(looped, p.reverb.id)) do
+      loop = loop or d.message:find("makes a loop", 1, true) ~= nil
+    end
+    eq(loop, true, "the loop shows in the lint of a text that is not the part now")
+  end
+)
+
 test("each refusal of paw.graph.connect changes nothing and says why, by the names of the parts", function()
   local p = song()
   local before = paw.graph.project().revision
@@ -98,8 +120,11 @@ test("an export and an import of the part graph keep a side-chain, and an error 
   eq(T.read_file(file), text, "the file holds the text")
   eq(text:find(string.format('compressor #%d key=@"Kick"', p.compressor.id), 1, true) ~= nil, true, text)
   p.compressor:set_sidechain(nil)
-  local applied = paw.graph.import("Bass", file, { file = true })
-  eq(applied.message, string.format("Bass: #%d listens to Kick", p.compressor.id), "the import")
+  local stale = paw.graph.import("Bass", file, { file = true })
+  eq(stale.stale, true, "the part changed after the print")
+  eq(api.device_get(p.compressor.id).sidechain, nil, "a stale import changes nothing")
+  local applied = paw.graph.import("Bass", file, { file = true, force = true })
+  eq(applied.message, string.format("Bass: #%d listens to Kick", p.compressor.id), "the forced import")
   eq(api.device_get(p.compressor.id).sidechain, p.kick.id, "the side-chain is back")
   T.write_file(file, text:gsub('@"Master"', '@"Drumz"'))
   local refused = paw.graph.import("Bass", file, { file = true })

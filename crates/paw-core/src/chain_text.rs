@@ -243,7 +243,7 @@ fn rev(document: &Document) -> String {
 }
 
 /// The `rev` that the header of `document` names.
-fn rev_of(document: &Document) -> Option<String> {
+pub(super) fn rev_of(document: &Document) -> Option<String> {
     document.header.fields.iter().find(|field| field.key == "rev").map(|field| chain_syntax::value_text(&field.value).trim_matches('"').to_owned())
 }
 

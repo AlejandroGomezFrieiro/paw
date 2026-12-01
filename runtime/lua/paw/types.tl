@@ -1246,12 +1246,18 @@ local record types
     --- True when paw refused the text: it has an error, or a route that
     --- paw cannot make. Nothing changed.
     refused: boolean
+    --- True when the text names a `rev` that is not the part graph now:
+    --- someone changed the part after the text was printed. Nothing
+    --- changed. `force` applies it anyway.
+    stale: boolean
   end
 
   --- How `paw.api.part_graph_apply` applies a text.
   record GraphApplyOptions
     --- Say what would change, and change nothing.
     dry_run: boolean
+    --- Apply even when the `rev` of the text is not the part graph now.
+    force: boolean
   end
 
   --- A node of a part graph, as `paw.api.node_get(id)` gives it. `gain` is

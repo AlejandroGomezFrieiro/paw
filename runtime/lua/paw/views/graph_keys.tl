@@ -527,25 +527,30 @@ paw.command(
   {desc = "Write the text of a part graph into a file: `:graph.export Bass bass.chain`"}
 )
 
-paw.command(
-  "graph.import",
-  function(ctx: contracts.CommandContext)
-    local args = words(ctx)
-    local part_word, file = args[1], args[2]
-    if not file then
-      part_word, file = nil, args[1]
-    end
-    if not file then
-      return paw.notify("usage: :graph.import [part] {file}", "warn")
-    end
-    local part, why = graph.part(part_word or (view.scope or paw.cursor.part_id()))
-    if not part then
-      return paw.notify(why, "warn")
-    end
-    local applied = graph.import(part, file, {file = true})
-    paw.notify(applied.message, applied.refused and "warn" or nil)
-  end,
-  {desc = "Apply the text of a file to a part graph, as `:w` in its buffer: `:graph.import Bass bass.chain`"}
-)
+for _, bang in ipairs({"", "!"}) do
+  paw.command(
+    "graph.import" .. bang,
+    function(ctx: contracts.CommandContext)
+      local args = words(ctx)
+      local part_word, file = args[1], args[2]
+      if not file then
+        part_word, file = nil, args[1]
+      end
+      if not file then
+        return paw.notify("usage: :graph.import [part] {file}", "warn")
+      end
+      local part, why = graph.part(part_word or (view.scope or paw.cursor.part_id()))
+      if not part then
+        return paw.notify(why, "warn")
+      end
+      local applied = graph.import(part, file, {file = true, force = bang == "!" or nil})
+      paw.notify(applied.message, applied.refused and "warn" or nil)
+    end,
+    {
+      desc = bang == ""
+        and "Apply the text of a file to a part graph, as `:w` in its buffer: `:graph.import Bass bass.chain`" or "Apply the text of a file even when the part changed since the text was printed: `:graph.import! Bass bass.chain`",
+    }
+  )
+end
 
 return {}

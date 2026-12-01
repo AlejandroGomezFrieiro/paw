@@ -31,11 +31,25 @@ use crate::model::owner::OwnerRef;
 use crate::model::{AutoMode, Id, MidiOutput, OutForm, Part, Project, Send};
 use crate::session::{DeviceFields, HeadFields, LineError, Lined, Routing, Session};
 
+/// The `rev` of a part graph: the first digits of the hash of its text
+/// with no `rev`. The text holds what a user can edit: the file of the
+/// part, its wires, its default output and the lines that name no part.
+/// It holds no meter, no view and no state of a device, so only an edit
+/// of the part graph changes it, and it is the same after a reopen.
+fn graph_rev(document: &Document, unresolved: &str) -> String {
+    let hash = blake3::hash((chain_syntax::print(document) + unresolved).as_bytes()).to_hex();
+    hash[..8].to_owned()
+}
+
 /// What `paw.api.part_graph_apply` did.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub(crate) struct GraphApplied {
     /// True when the project changed.
     pub applied: bool,
+    /// True when the text names a `rev` that is not the part graph now:
+    /// someone changed the part after the text was printed. Nothing
+    /// changed. `force` applies it anyway.
+    pub stale: bool,
     /// True when paw refused the text: it has an error, or a route that
     /// paw cannot make. Nothing changed.
     pub refused: bool,
@@ -55,6 +69,9 @@ pub(crate) struct GraphApplyOptions {
     /// Say what would change, and change nothing.
     #[serde(default)]
     pub dry_run: bool,
+    /// Apply even when the `rev` of the text is not the part graph now.
+    #[serde(default)]
+    pub force: bool,
 }
 
 /// The local id of node `id` in the text of its part: `s1`, `midi`, or
@@ -144,6 +161,23 @@ impl Printer<'_> {
         }
         let header = Header { version: VERSION, name: Some(self.part.name.clone()), ..Header::default() };
         Document { header, graph, ..Document::default() }
+    }
+
+    /// The text of the part graph with its `rev` in the header.
+    fn text(&self) -> String {
+        let mut document = self.document();
+        let unresolved = self.unresolved_text();
+        let rev = graph_rev(&document, &unresolved);
+        document.header.fields.push(field("rev", Value::Text(rev)));
+        chain_syntax::print(&document) + &unresolved
+    }
+
+    fn rev(&self) -> String {
+        graph_rev(&self.document(), &self.unresolved_text())
+    }
+
+    fn unresolved_text(&self) -> String {
+        self.part.graph.unresolved.iter().map(|line| format!("{line}\n")).collect()
     }
 
     fn head(&self, node: &Node) -> GraphNode {
@@ -746,12 +780,7 @@ impl Session {
     pub(crate) fn part_graph_text(&self, id: Id) -> Result<String> {
         let schema = self.chain_schema();
         let printer = self.graph_printer(id, &schema)?;
-        let mut text = chain_syntax::print(&printer.document());
-        for line in &printer.part.graph.unresolved {
-            text.push_str(line);
-            text.push('\n');
-        }
-        Ok(text)
+        Ok(printer.text())
     }
 
     /// What the text of the part graph of part `id` can name outside the
@@ -778,10 +807,30 @@ impl Session {
         }
     }
 
+    /// What the text of the part graph of part `id` asks for, the device
+    /// fields that it gives, and the errors of reading it.
+    fn read_text(&self, id: Id, schema: &Schema, document: &Document) -> Result<(Asked, Vec<DeviceFields>, Vec<LineError>)> {
+        let project = &self.doc.project;
+        let part = project.part(id).with_context(|| format!("no part {id}"))?;
+        let paths = PartPaths::of_place(project, id);
+        let lanes = self.graph_printer(id, schema)?.wired_lanes().into_iter().map(|lane| (lane, false)).collect();
+        let mut reader =
+            Reader { project, part, paths: &paths, errors: Vec::new(), lanes, fed: Vec::new(), midi_fed: false, producers: Producers::default() };
+        let mut asked = reader.read(document);
+        let mut errors = reader.errors;
+        let (device_fields, field_errors) = match asked.inserts.as_mut() {
+            Some(root) => take_device_fields(root, &paths, project),
+            None => (Vec::new(), Vec::new()),
+        };
+        errors.extend(field_errors);
+        Ok((asked, device_fields, errors))
+    }
+
     /// Apply `text` to the part graph of part `id` as one undo step: see
     /// [`GraphApplied`]. With `dry_run`, say what would change and change
     /// nothing.
-    pub(crate) fn part_graph_apply(&mut self, id: Id, text: &str, dry_run: bool) -> Result<GraphApplied> {
+    pub(crate) fn part_graph_apply(&mut self, id: Id, text: &str, options: GraphApplyOptions) -> Result<GraphApplied> {
+        let dry_run = options.dry_run;
         let schema = self.chain_schema();
         let (context, name) = {
             let printer = self.graph_printer(id, &schema)?;
@@ -789,31 +838,28 @@ impl Session {
         };
         let parsed = chain_syntax::lint_text(text, &crate::chain_schema::with_device_fields(schema.clone()), Some(&context));
         let mut report =
-            GraphApplied { applied: false, refused: true, changes: Vec::new(), diagnostics: diagnostics(text, &parsed.diagnostics), message: String::new() };
+            GraphApplied { applied: false, stale: false, refused: true, changes: Vec::new(), diagnostics: diagnostics(text, &parsed.diagnostics), message: String::new() };
+        if let Some(rev) = super::rev_of(&parsed.document)
+            && !options.force
+            && rev != self.graph_printer(id, &schema)?.rev()
+        {
+            report.stale = true;
+            report.message = format!("{name} changed since this text was printed: print it again, or apply with force; nothing changed");
+            return Ok(report);
+        }
         if parsed.diagnostics.iter().any(|d| d.severity() == Severity::Error) {
             refuse(&mut report);
             return Ok(report);
         }
-        let project = &self.doc.project;
-        let part = project.part(id).with_context(|| format!("no part {id}"))?;
-        let paths = PartPaths::of_place(project, id);
-        let lanes = self.graph_printer(id, &schema)?.wired_lanes().into_iter().map(|lane| (lane, false)).collect();
-        let mut reader =
-            Reader { project, part, paths: &paths, errors: Vec::new(), lanes, fed: Vec::new(), midi_fed: false, producers: Producers::default() };
-        let mut asked = reader.read(&parsed.document);
-        let mut errors = reader.errors;
-        let (device_fields, field_errors) = match asked.inserts.as_mut() {
-            Some(root) => take_device_fields(root, &paths, project),
-            None => (Vec::new(), Vec::new()),
-        };
-        errors.extend(field_errors);
+        let (asked, device_fields, mut errors) = self.read_text(id, &schema, &parsed.document)?;
+        let part = self.doc.project.part(id).with_context(|| format!("no part {id}"))?;
         let owner = OwnerRef::Part(PartId::new(id));
         let inserts = asked.inserts.map(|root| Document {
             header: Header { version: VERSION_1, name: Some(name.clone()), ..Header::default() },
             root,
             ..Document::default()
         });
-        let (devices, racks) = (part.devices().to_vec(), project.racks.clone());
+        let (devices, racks) = (part.devices().to_vec(), self.doc.project.racks.clone());
         let kinds = self.doc.split_kinds().clone();
         let registry = &self.registry;
         let plugin_name = |kind: &str| {

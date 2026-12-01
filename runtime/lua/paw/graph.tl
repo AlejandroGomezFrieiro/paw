@@ -58,6 +58,8 @@ local record M
   record ImportOptions
     --- Say what would change, and change nothing.
     dry_run: boolean
+    --- Apply even when the text was printed before the part changed.
+    force: boolean
     --- `source` is the path of a file that holds the text.
     file: boolean
   end
@@ -525,7 +527,9 @@ end
 --- one undo step that says what changed. With `{ file = true }`, `source`
 --- is the path of a file, and an error names the file and the line:
 --- `bass.chain:7: no part or lane "Drumz"; nothing changed`. A part or a
---- file that is not there gives a refusal that says so.
+--- file that is not there gives a refusal that says so. A text that names
+--- a `rev` (a text that `export` made) is refused when the part changed
+--- after the print, unless `force`.
 function M.import(owner: M.Owner, source: string, opts?: M.ImportOptions): types.GraphApplied
   local part, why = M.part(owner)
   if not part then
@@ -542,7 +546,9 @@ function M.import(owner: M.Owner, source: string, opts?: M.ImportOptions): types
     file:close()
   end
   api.undo_label(nil)
-  local applied = api.part_graph_apply(part, text, {dry_run = opts and opts.dry_run or nil})
+  local applied = api.part_graph_apply(
+    part, text, {dry_run = opts and opts.dry_run or nil, force = opts and opts.force or nil}
+  )
   if applied.refused and opts and opts.file then
     applied.message = applied.message:gsub("^line (%d+):", source:match("[^/]*$") .. ":%1:")
   elseif applied.applied then
