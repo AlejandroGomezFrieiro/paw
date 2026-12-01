@@ -353,7 +353,7 @@ mod tests {
     fn session(waiter: &Waiter) -> Session {
         let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
         let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
-        session.set_doorbell(waiter.doorbell().clone());
+        session.set_doorbell(waiter.doorbell().clone(), crate::jobs::Mode::Threads);
         session
     }
 

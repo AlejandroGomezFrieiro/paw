@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use mlua::{Lua, LuaSerdeExt, Table, Value as LuaValue};
 
+use crate::doorbell::Woken;
 use crate::model::{ClipContent, Control, Id, Note, NoteAttr, Velocity};
 use crate::session::controls::{ControlRange, owner_places};
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
@@ -311,19 +312,20 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let limit = megabytes.map(|m| size_in_bytes("the size of the media store", m, 1_048_576.0)).transpose().lua()?;
             let keep = keep.map(|k| size_in_bytes("the size to keep", k, 1_073_741_824.0)).transpose().lua()?;
             let mut session = sh.session.borrow_mut();
+            let jobs = session.jobs().clone();
             if let (Some(megabytes), Some(limit)) = (megabytes, limit) {
                 let dir = crate::peaks::media_dir(&session.places.dirs);
                 session.set_media_store(Some(dir), megabytes);
                 if let (Some(keep), Some((dir, _))) = (keep, session.media_store()) {
                     // Tidied apart: a big cache takes a while to look through.
                     let store = paw_engine::DiskStore { dir, limit };
-                    std::thread::spawn(move || store.tidy(keep));
+                    let _ = jobs.submit(Woken::BAKES, "tidy", move || store.tidy(keep));
                 }
                 let pins = session.bake_pins();
                 if let (Some(keep), Some(bakes)) = (keep, session.bakes_mut()) {
                     bakes.limit = keep;
                     let bakes = bakes.clone();
-                    std::thread::spawn(move || {
+                    let _ = jobs.submit(Woken::BAKES, "tidy", move || {
                         bakes.tidy(&pins);
                         bakes.forget_old_peaks();
                     });

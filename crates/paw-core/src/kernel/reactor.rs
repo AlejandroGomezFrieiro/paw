@@ -133,6 +133,7 @@ impl<'a> Reactor<'a> {
         // the requests for the turn around it.
         let nested = self.shared.turning.replace(true);
         self.begin(now);
+        self.run_stepped_jobs();
         let woken = self.shared.waiter.doorbell().take();
         self.take_messages(nested);
         let news = self.shared.session.borrow_mut().idle();
@@ -146,6 +147,13 @@ impl<'a> Reactor<'a> {
         drop(session);
         self.shared.turning.set(nested);
         self.agenda(now)
+    }
+
+    /// The jobs that wait for this turn on the manual clock run to their
+    /// end, in order, before the turn takes the bells (`crate::jobs`).
+    fn run_stepped_jobs(&self) {
+        let jobs = self.shared.session.borrow().jobs().clone();
+        jobs.run_queued();
     }
 
     /// Give the session the time of the turn: each "when" in it reads it.
@@ -245,21 +253,25 @@ impl<'a> Reactor<'a> {
     }
 
     /// Looks for missed wakes. A worker sets its flag and then rings, so a
-    /// turn that a safety tick woke can find the news before the ring. The
-    /// news of a kind that has no ring is only a suspect then, and the next
-    /// turn counts it when that turn takes no ring of the kind. The count
-    /// never goes down. To read it, take one turn first (`paw.api.step`).
-    /// Limits: a ring that lags a whole turn counts as missed, and a ring of
-    /// the same kind for other work in the next turn drops a real suspect
-    /// (a lost warning only). Each kind is told once in the log.
+    /// turn that a safety tick woke can find the news before the ring. A job
+    /// of the session that did not ring yet will ring (`crate::jobs`): the
+    /// news of its kind is no suspect. The news of another kind that has no
+    /// ring is only a suspect, and the next turn counts it when that turn
+    /// takes no ring of the kind and no job of the kind is to ring. The
+    /// count never goes down. To read it, take one turn first
+    /// (`paw.api.step`). Limits, for a worker that is not a job: a ring
+    /// that lags a whole turn counts as missed, and a ring of the same kind
+    /// for other work in the next turn drops a real suspect (a lost warning
+    /// only). Each kind is told once in the log.
     pub(super) fn note_missed_wakes(&self, woken: Woken, news: Woken) {
-        let judged = self.shared.suspected.replace(Woken::empty()) & !woken;
+        let to_ring = self.shared.session.borrow().jobs().ringing();
+        let judged = self.shared.suspected.replace(Woken::empty()) & !woken & !to_ring;
         self.count_missed(judged);
         if !self.shared.looked_on_a_tick.replace(false) {
             return;
         }
         let rang = woken | self.shared.waiter.doorbell().peek();
-        self.shared.suspected.set(news & Woken::RINGING & !rang);
+        self.shared.suspected.set(news & Woken::RINGING & !rang & !to_ring);
     }
 
     fn count_missed(&self, missed: Woken) {
@@ -296,7 +308,9 @@ impl<'a> Reactor<'a> {
             in_flight: u32::try_from(self.shared.measures.count()).unwrap_or(u32::MAX),
             ..Agenda::default()
         };
-        let jobs = Agenda { ready: self.shared.session.borrow().modifier_jobs_count().0 > 0, ..Agenda::default() };
+        let session = self.shared.session.borrow();
+        let jobs = Agenda { ready: session.modifier_jobs_count().0 > 0 || session.jobs().has_queued(), ..Agenda::default() };
+        drop(session);
         let session = self.shared.session.borrow().agenda(now);
         // A delay of the session that is due now is work for the next turn.
         let session = Agenda {

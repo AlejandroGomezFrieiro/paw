@@ -6,7 +6,7 @@
 //! exactly as it was, or kept as one undo step: a preset tried on a device,
 //! an instrument tried on a part. The preview is a sound file heard on
 //! its own over everything else ([`paw_engine::preview`]), at a level of
-//! its own, decoded on a thread of its own so that a long file holds
+//! its own, decoded in a job of the session so that a long file holds
 //! nothing up.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
@@ -14,7 +14,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use crate::jobs::Handle;
 use std::time::Duration;
 
 use crate::clock::{Agenda, ScheduleTime};
@@ -69,7 +69,7 @@ struct Previewing {
 }
 
 enum Stage {
-    Loading(Receiver<Result<Arc<AudioData>>>),
+    Loading(Handle<Result<Arc<AudioData>>>),
     Playing {
         data: Arc<AudioData>,
         outline: Vec<f32>,
@@ -189,16 +189,9 @@ impl Session {
         let stage = match self.sounds.audio.playing(file, rate) {
             Some(data) => self.preview_start(id, data.clone()),
             None => {
-                let (tx, rx) = std::sync::mpsc::channel();
                 let (path, store) = (file.to_path_buf(), self.sounds.audio.store.clone());
-                let bell = self.clock.bell.bell(Woken::PREVIEW);
-                std::thread::Builder::new()
-                    .name("preview".into())
-                    .spawn(move || {
-                        let _ = tx.send(AudioData::load_with(&path, store.as_ref()));
-                        bell.ring();
-                    })?;
-                Stage::Loading(rx)
+                let read = self.jobs().submit(Woken::PREVIEW, "preview", move || AudioData::load_with(&path, store.as_ref()))?;
+                Stage::Loading(read)
             }
         };
         self.audition.preview = Some(Previewing {
@@ -250,23 +243,23 @@ impl Session {
         };
         let id = preview.id;
         match &mut preview.stage {
-            Stage::Loading(rx) => match rx.try_recv() {
-                Ok(Ok(data)) => {
+            Stage::Loading(read) => match read.take() {
+                Some(Ok(Ok(data))) => {
                     let stage = self.preview_start(id, data);
                     if let Some(preview) = &mut self.audition.preview {
                         preview.stage = stage;
                     }
                     return true;
                 }
-                Ok(Err(err)) => {
+                Some(Ok(Err(err))) => {
                     preview.stage = Stage::Failed(format!("{err:#}"));
                     return true;
                 }
-                Err(TryRecvError::Disconnected) => {
+                Some(Err(_)) => {
                     preview.stage = Stage::Failed("it could not be read".into());
                     return true;
                 }
-                Err(TryRecvError::Empty) => {}
+                None => {}
             },
             Stage::Playing { data, heard, .. } => {
                 if let Some((playing, at)) = self.engine.handle.shared.preview()
