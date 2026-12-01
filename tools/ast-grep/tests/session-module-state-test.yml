@@ -1,0 +1,15 @@
+id: session-module-state
+valid:
+  - |
+    impl FileWatch {
+        fn watch(&mut self, root: Option<PathBuf>, project: &Project) {}
+    }
+invalid:
+  - |
+    impl FileWatch {
+        fn watch(&mut self, session: &Session) {}
+    }
+  - |
+    impl super::Session {
+        fn poll(&mut self) {}
+    }
