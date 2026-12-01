@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-12-01T04:22:00Z'
+updated_date: '2026-12-01T05:11:00Z'
 labels:
   - agent:builder
   - marks
@@ -45,4 +45,6 @@ Follow-ups of marks A. When the tempo of a subproject changes, its marks must ke
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: builder spawned.
+
+2026-12-01: reported, both ACs met (Rust tests, real-key tests :nest.time and :region.move, one undo step each). Decided: AC2 reads 'with the marks' (region.move never moves notes); a nest's held time counts from its first block. No ADR (applies 0058). Merge queue after 452.
 <!-- SECTION:NOTES:END -->
