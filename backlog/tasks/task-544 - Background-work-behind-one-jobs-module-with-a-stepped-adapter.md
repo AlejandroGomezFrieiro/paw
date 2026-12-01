@@ -4,7 +4,7 @@ title: Background work behind one jobs module with a stepped adapter
 status: In Progress
 assignee: []
 created_date: '2026-12-01T11:06:00Z'
-updated_date: '2026-12-01T11:07:00Z'
+updated_date: '2026-12-01T11:48:00Z'
 labels:
   - agent:builder
   - architecture
@@ -45,4 +45,8 @@ Bakes, stretch previews, plugin loads and renders run on wall time even under --
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: started (m-21 cleanup, owner: clean coupling before more feature work).
+
+2026-12-01: reported. Jobs seam crates/paw-core/src/jobs.rs; bakes, hash worker, normalize, measures, preview read, tidies, undo-file writer, render moved. Plugin loads not moved (follow-up after ADR 0111). Suite 222/222, paw-core 715/715. ADR 0114 proposed. Review running.
+
+2026-12-01: review: send back. Lost wake in Slot::fill/Handle::wait (done and notify outside the lock); nits: a test name, ADR text block_on.
 <!-- SECTION:NOTES:END -->

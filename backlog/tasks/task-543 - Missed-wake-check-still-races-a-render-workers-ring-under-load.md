@@ -4,7 +4,7 @@ title: Missed-wake check still races a render worker's ring under load
 status: To Do
 assignee: []
 created_date: '2026-12-01T10:17:00Z'
-updated_date: '2026-12-01T11:06:00Z'
+updated_date: '2026-12-01T11:46:00Z'
 labels:
   - agent:builder
   - bug
@@ -44,4 +44,6 @@ TASK-419 is Done, but on 2026-12-01 the merge of TASK-537 failed tests/guides.lu
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: part of TASK-544 (the jobs seam); TASK-544 names this race and closes it.
+
+2026-12-01: the race is named in ADR 0114 (proposed). Test kernel::turn_tests::the_end_of_a_job_found_a_turn_before_its_ring_is_no_missed_wake_even_when_the_ring_lags_a_turn fails with the old check and passes on task-544-jobs-seam.
 <!-- SECTION:NOTES:END -->
