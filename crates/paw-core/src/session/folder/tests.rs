@@ -1129,3 +1129,23 @@ fn a_wire_that_breaks_the_rules_of_the_mix_and_the_strip_fields_of_a_vca_are_lef
     assert_eq!(part("Kick").vcas().collect::<Vec<_>>(), [40], "the wire from a node that is gone is left out");
     assert!(read.project.validate_mix(&[]).is_ok(), "and every edit of the routing can be made");
 }
+
+/// Each saved field of a part and of its lanes comes back from the
+/// folder, and from a project in one file. The part from outside is out
+/// of the folder test: the folder writes only its path, and the read
+/// takes the part from that folder.
+#[test]
+fn each_field_of_a_part_and_of_its_lanes_comes_back_from_the_folder_and_from_one_file() {
+    use crate::model::record::full::{full_json, project};
+    use crate::session::project_files::MemoryFiles;
+    let whole = project(true);
+    let one_file: Project = serde_json::from_value(serde_json::to_value(&whole).unwrap()).unwrap();
+    assert_eq!(full_json(&one_file), full_json(&whole), "one file");
+    let inside = project(false);
+    let dir = Path::new("/scratch/full");
+    let files = layout(&inside, &json!({}), None, &SaveFolder::on_disk(dir, &Home::default())).unwrap().files;
+    let memory = files.into_iter().map(|(path, bytes)| (path, Arc::from(bytes))).collect();
+    let read = read_from(&MemoryFiles::new(dir, memory), &Home::default(), dir).unwrap();
+    assert_eq!(read.problems, ["Full: a VCA from @\"Gone\" names no part of the project: it stays in the file and plays nothing"]);
+    assert_eq!(full_json(&read.project), full_json(&inside), "the folder");
+}

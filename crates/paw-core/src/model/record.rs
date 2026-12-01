@@ -8,6 +8,9 @@
 //! its record the ones that it holds: the writers of a project make each
 //! part hold its own first (`Part::hold_routes`).
 
+#[cfg(test)]
+pub(crate) mod full;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 

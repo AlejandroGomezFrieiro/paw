@@ -41,7 +41,7 @@ pub(crate) mod marks;
 pub mod modifiers;
 pub(crate) mod nest;
 mod notes;
-mod record;
+pub(crate) mod record;
 pub(crate) mod provenance;
 pub(crate) mod takes;
 pub(crate) use record::lost_at_load;
@@ -410,11 +410,29 @@ impl Part {
     /// The names of the fields (as `part_get` names them) that differ from
     /// `before`, the same part in an earlier state. The lists of devices,
     /// clips, cues and lanes compare by identity, as the sync does.
+    ///
+    /// This is the one list of the changes of a part: the events of the
+    /// sync and the lines of the undo history read it. `graph` names a
+    /// change of the chain, the role and the channels of the head, the
+    /// VCAs over the part, the wires into the part, the wires that name no
+    /// node, and the nodes other than the head, its sends and its ports. A test of the fixture of each saved field
+    /// (`model/record/full.rs`) fails when a saved field is not here.
     pub(crate) fn changed_fields(&self, before: &Part) -> Vec<&'static str> {
         fn same_arcs<T>(a: &[Arc<T>], b: &[Arc<T>]) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Arc::ptr_eq(x, y))
         }
         let sends = |t: &Part| t.send_nodes().map(|(id, send)| (id, *send)).collect::<Vec<_>>();
+        fn inner_nodes(t: &Part) -> impl Iterator<Item = &graph::Node> {
+            let head = t.graph.head;
+            t.graph.nodes.values().filter(move |n| Some(n.id) != head && !matches!(n.body, graph::Body::Send(_) | graph::Body::Io(_)))
+        }
+        let same_graph = self.chain() == before.chain()
+            && self.role() == before.role()
+            && self.graph.wires == before.graph.wires
+            && self.graph.unresolved == before.graph.unresolved
+            && self.channels() == before.channels()
+            && self.vcas().eq(before.vcas())
+            && inner_nodes(self).eq(inner_nodes(before));
         let checks: [(&'static str, bool); 28] = [
             ("name", self.name == before.name),
             ("volume", self.volume() == before.volume()),
@@ -424,7 +442,7 @@ impl Part {
             ("armed", self.armed() == before.armed()),
             ("sends", sends(self) == sends(before)),
             ("devices", same_arcs(self.devices(), before.devices())),
-            ("graph", self.chain() == before.chain() && self.role() == before.role() && self.graph.wires == before.graph.wires),
+            ("graph", same_graph),
             ("clips", self.clips.same(&before.clips)),
             (
                 "lanes",
