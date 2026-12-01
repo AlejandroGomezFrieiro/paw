@@ -324,6 +324,15 @@
         else plain name)
       dirs;
 
+    /**
+    The checks of the extensions with native parts: each `passthru.checks`
+    of an extension's package, named `extension-<extension>-<check>`.
+    */
+    extensionChecks = pkgs:
+      pkgs.lib.concatMapAttrs (name: ext:
+        pkgs.lib.mapAttrs' (check: pkgs.lib.nameValuePair "extension-${name}-${check}") (ext.checks or {}))
+      (extensionsFor pkgs);
+
     # The program with extensions: each one is loaded at startup from its
     # package (`PAW_EXTENSIONS`), before the configuration, whatever the
     # configuration says.
@@ -663,11 +672,13 @@
     `nix flake check`: clippy, rustfmt, the Rust tests a sandbox can run,
     the program itself, Vale on the docs, the website with its link check, the strict check of the Teal,
     the API reference and the Teal declarations up to date (`apidoc check`),
-    luacheck on the Lua, how much the formatters would change, and the
-    text lints of tools/lint.lua.
+    luacheck on the Lua, how much the formatters would change, the
+    text lints of tools/lint.lua, and clippy and the tests of each native
+    crate of an extension (`extensionChecks`).
     */
     checks = forAll (pkgs:
       (rust pkgs).checks
+      // extensionChecks pkgs
       // {
         paw = paw pkgs;
         docs = docsCheck pkgs;

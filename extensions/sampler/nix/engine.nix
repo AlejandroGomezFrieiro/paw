@@ -17,9 +17,24 @@ let
     # the crates in panic locations.
     RUSTFLAGS = "-Cforce-frame-pointers=yes --remap-path-prefix=${cargoVendorDir}/${builtins.hashString "sha256" "registry+https://github.com/rust-lang/crates.io-index"}=/cargo-vendor";
   };
+  withDeps = common // { cargoArtifacts = craneLib.buildDepsOnly common; };
 in
-craneLib.buildPackage (common // {
-  cargoArtifacts = craneLib.buildDepsOnly common;
+craneLib.buildPackage (withDeps // {
+  doCheck = false;
+  /**
+    What `nix flake check` runs on the crate, as `extension-sampler-<name>`:
+    clippy with the warnings as errors, and the tests. The package does not
+    run the tests.
+  */
+  passthru.checks = {
+    clippy = craneLib.cargoClippy (withDeps // {
+      cargoClippyExtraArgs = "--all-targets -- --deny warnings";
+      doInstallCargoArtifacts = false;
+    });
+    tests = craneLib.cargoTest (withDeps // {
+      doInstallCargoArtifacts = false;
+    });
+  };
   postInstall = ''
     mkdir -p $out/lib/clap
     mv $out/lib/libpaw_sampler.so $out/lib/clap/paw-sampler.clap

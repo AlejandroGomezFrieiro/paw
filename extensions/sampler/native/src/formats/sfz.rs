@@ -58,7 +58,7 @@ fn include(
                 defines.retain(|(n, _)| n != name);
                 defines.push((name.to_string(), value));
                 // Longest first, so that `$NOTE` does not eat `$NOTE_LO`.
-                defines.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+                defines.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
             }
             continue;
         }
@@ -279,7 +279,7 @@ fn parse(text: &str, dir: &Path) -> Instrument {
     ctx.instrument
 }
 
-fn cc_suffix<'a>(name: &'a str, prefix: &str) -> Option<u8> {
+fn cc_suffix(name: &str, prefix: &str) -> Option<u8> {
     name.strip_prefix(prefix)?.parse::<u8>().ok().filter(|&n| n < 128)
 }
 
@@ -317,10 +317,10 @@ fn build_curve(ctx: &mut Ctx, ops: &[(String, String)]) {
     for (name, value) in ops {
         if name == "curve_index" {
             index = value.parse::<usize>().ok();
-        } else if let Some(p) = name.strip_prefix('v').and_then(|n| n.parse::<usize>().ok()) {
-            if p < 128 {
-                points.push((p, value.parse().unwrap_or(0.0)));
-            }
+        } else if let Some(p) = name.strip_prefix('v').and_then(|n| n.parse::<usize>().ok())
+            && p < 128
+        {
+            points.push((p, value.parse().unwrap_or(0.0)));
         }
     }
     let Some(index) = index.filter(|&i| i < 256) else {

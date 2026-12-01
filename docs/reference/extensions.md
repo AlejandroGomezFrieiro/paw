@@ -587,6 +587,7 @@ The flake makes a package of each extension, which holds
 - Most packages are a copy of the Lua.
 - An extension with parts to build has its own `nix/default.nix`, and it gets the flake inputs that it asks for. The utau extension asks for `openutau`, the OpenUtau source of its engine, pinned in the flake.
 - An extension with its own Rust workspace asks for `craneLib` and builds the way paw builds. Its dependencies are a separate derivation (the `nix/engine.nix` of the sampler).
+- The package of an extension can give checks in `passthru.checks`, an attribute set of derivations. `nix flake check` builds each one as `extension-<name>-<check>`. The sampler gives clippy and the tests of its crate there, so a change that stops the build of the crate fails the check.
 - `withExtensions` wraps the commands of the program. `$PAW_EXTENSIONS` names the directories of the extensions, separated by `:`, and paw loads them at startup, before the configuration, also with `--clean`. A configuration that loads the same extension from another place gets the packaged one.
 - `nix run .#paw-utau` is paw with utau. `nix run .` has no .NET.
 
