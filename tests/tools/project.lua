@@ -16,15 +16,17 @@ local function add_parts(list)
 end
 
 --- Put the session in the state of `spec`, after `T.fresh()` and
---- `<Esc><Esc>` (`T.start(spec)` does all three). Fields, all optional, applied in this order:
---- `engine` (true, or the arguments of `api.engine_restart`), `hide`
---- (names of views to hide), `opts` (values for `paw.opt`), `tempo`,
---- `read_errors` (the errors the test makes count as read when it ends), `reset`
---- (a function that runs now and again after the test), `setup` (a function
---- that runs now), `parts` (a list of
---- `{ name, clips = { <the options of add_clip> } }`), `cursor` (`{ part =
---- <place in parts>, beat = n }`), `checkpoint` (nothing to undo before
---- the test). The arrange view has the focus. Gives the list of parts.
+--- `<Esc><Esc>` (`T.start(spec)` does all three). Fields, all optional,
+--- applied in this order:
+--- `engine` (true, or the arguments of `api.engine_restart`; a table is put
+--- back with `{}` after the test), `read_errors` (the errors the test makes
+--- count as read when it ends), `hide` (names of views to hide), `opts`
+--- (values for `paw.opt`, in no fixed order), `tempo`, `reset` (a function
+--- that runs now and again after the test), `setup` (a function that runs
+--- now, before the parts), `parts` (a list of `{ name, clips = { <the
+--- options of add_clip> } }`), `cursor` (`{ part = <place in parts>, beat =
+--- n }`) and `checkpoint` (nothing to undo before the test). The arrange
+--- view has the focus. Gives the list of parts.
 return function(T)
   return function(spec)
     if spec.engine then

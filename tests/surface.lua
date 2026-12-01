@@ -33,18 +33,19 @@ local probe = paw.ui.view("surface_probe", {
   events = {},
 })
 
+local function reset()
+  while paw.ui.float do
+    paw.ui.close()
+  end
+  paw.ui.focus("arrange")
+  paw.mouse.forget()
+end
+
 local function start()
   return T.start({
+    reset = reset,
     setup = function()
       probe.events, probe.ctx = {}, nil
-      paw.mouse.forget()
-      after(function()
-        while paw.ui.float do
-          paw.ui.close()
-        end
-        paw.ui.focus("arrange")
-        paw.mouse.forget()
-      end)
     end,
   })
 end

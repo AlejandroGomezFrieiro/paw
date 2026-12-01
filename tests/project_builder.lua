@@ -2,6 +2,7 @@
 -- the state of a short table.
 local T = ...
 local test, eq = T.test, T.eq
+local api = paw.api
 
 test("T.start with a table makes the parts, the clips, the options and the cursor", function()
   local made = T.start({
@@ -29,14 +30,38 @@ test("T.start with a table makes the parts, the clips, the options and the curso
   eq(paw.ui.focused, "arrange", "the arrange view has the focus")
 end)
 
-test("T.start without a table starts again from an empty project", function()
-  T.start({ parts = { { name = "Lead" } } })
-  T.start()
-  eq(#paw.parts(), 0, "no part is left")
+local after_runs = nil
+
+test("setup runs before the parts, and reset runs now and again after the test", function()
+  local order = {}
+  local runs = 0
+  after_runs = function() return runs end
+  local made = T.start({
+    setup = function() order[#order + 1] = "setup:" .. #paw.parts() end,
+    reset = function() runs = runs + 1 end,
+    parts = { { name = "Lead" } },
+  })
+  eq(order, { "setup:0" }, "no part is there when setup runs")
+  eq(#made, 1, "the part is made after it")
+  eq(runs, 1, "reset ran at the start")
 end)
 
-test("a reset of the table runs once at the start", function()
-  local runs = 0
-  T.start({ reset = function() runs = runs + 1 end })
-  eq(runs, 1, "it ran at the start")
+local engine_input = nil
+
+test("hide takes the views away, and an engine table gives the engine its arguments", function()
+  paw.ui.show("mixer")
+  T.start({
+    hide = { "mixer", "devices" },
+    engine = { test_input = { frequency = 440, level = -12, channels = 2 } },
+  })
+  eq(paw.ui.visible("mixer"), false, "the mixer is hidden")
+  eq(paw.ui.visible("devices"), false, "and the devices view")
+  eq(api.engine_get().input_channels, 2, "the engine runs with the test input")
+  engine_input = true
+end)
+
+T.last("the reset and the engine of the table are put back when the test ended", function()
+  if not after_runs or not engine_input then return "the tests of the builder did not run in this pass" end
+  eq(after_runs(), 2, "reset ran again after the test")
+  eq(api.engine_get().input_channels, 0, "the engine has no test input again")
 end)

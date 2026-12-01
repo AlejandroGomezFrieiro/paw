@@ -20,7 +20,7 @@ local function reset()
   paw.ui.focus("arrange")
 end
 
-local function start() return T.start({ setup = reset }) end
+local function start() return T.start({ engine = true, setup = reset }) end
 
 local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
 
