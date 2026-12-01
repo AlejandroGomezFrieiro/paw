@@ -250,8 +250,8 @@ end
 --- Declare a kind of object that a selection can hold: `spec.view` the
 --- view whose sets hold it, `spec.noun` and `spec.plural` its words,
 --- `spec.at()` the thing under the cursor, `spec.regions(refs)` where each
---- thing is (nil for one that is gone), `spec.name(ref)` its name in a
---- message, and `spec.go(ref)` puts the cursor on it.
+--- thing is (nil for one that is gone), `spec.name(ref, region)` its name
+--- in a message, and `spec.go(ref, region)` puts the cursor on it.
 function M.kind(name: string, spec: SelectionKind)
   M.kinds[name] = spec
 end
@@ -275,9 +275,9 @@ local function placed(kind: string, refs: {ObjectRef}): {Member}
 end
 
 --- The members that `placed` gave last, for its kind, its refs, the
---- focused view and the count of changes of the project: a key that
---- changes nothing places the things of a set at most once, with its
---- paint.
+--- focused view and the stamp of the kind (else the count of edits of the
+--- project): a key that changes nothing places the things of a set at most
+--- once, with its paint.
 local record Placed
   key: string
   members: {Member}
@@ -287,7 +287,9 @@ local last_placed: Placed
 local project_field = api.project_get as function(key: string): integer
 
 local function placed_once(kind: string, refs: {ObjectRef}): {Member}
-  local parts: {string} = {kind, tostring(focused()), tostring(project_field("edits"))}
+  local spec = M.kinds[kind]
+  local stamp = spec and spec.stamp and spec.stamp() or tostring(project_field("edits"))
+  local parts: {string} = {kind, tostring(focused()), stamp}
   for _, ref in ipairs(refs) do
     parts[#parts + 1] = ref.owner .. ":" .. ref.id
   end
@@ -588,7 +590,7 @@ end
 function M.member_name(member: Member): string
   local spec = member.ref and M.kinds[member.ref.kind]
   if spec and spec.name then
-    return spec.name(member.ref)
+    return spec.name(member.ref, member.region)
   end
   return "a range"
 end
@@ -626,7 +628,7 @@ function M.toggle(): string, string
       if open.primary == m then
         open.primary = open.members[math.min(i, #open.members)]
       end
-      return "took out " .. spec.name(ref) .. ": " .. M.count_words(build(open), #open.members)
+      return "took out " .. spec.name(ref, m.region) .. ": " .. M.count_words(build(open), #open.members)
     end
   end
   local added = placed(open.kind, {ref})[1]
@@ -636,7 +638,7 @@ function M.toggle(): string, string
   open.members[#open.members + 1] = added
   table.sort(open.members, before)
   open.primary = added
-  return "added " .. spec.name(ref) .. ": " .. M.count_words(build(open))
+  return "added " .. spec.name(ref, added.region) .. ": " .. M.count_words(build(open))
 end
 
 --- `v` then `m` before any motion, on a thing: a set of that thing.
@@ -743,7 +745,7 @@ end
 function M.go(member: Member)
   local spec = member.ref and M.kinds[member.ref.kind]
   if spec and spec.go then
-    spec.go(member.ref)
+    spec.go(member.ref, member.region)
     return
   end
   local g = marks.grid()
@@ -794,6 +796,19 @@ function M.ids(sel: Selection): {integer: boolean}
   for _, m in ipairs(sel.members) do
     out[m.ref.id] = true
   end
+  return out
+end
+
+--- The ids of the things of the kind `kind` in the set of the window with
+--- the keys, in order: none when that window is not the view of the kind.
+function M.chosen(kind: string): {integer}
+  local spec = M.kinds[kind]
+  local sel = spec and focused() == spec.view and M.get()
+  local out: {integer} = {}
+  for id in pairs(sel and sel.kind == kind and M.ids(sel) or {}) do
+    out[#out + 1] = id
+  end
+  table.sort(out)
   return out
 end
 

@@ -207,7 +207,7 @@ test(
     local x, y = at(riff:part(), 5.2)
     drag(x, y, x + 0.4, y)
     eq(riff:get().start, 4, "a click that wavers moves nothing")
-    eq(paw.frontend.chosen_clips()[1], riff.id, "and chooses it")
+    eq(T.chosen_clips()[1], riff.id, "and chooses it")
     -- Not the second press of a double click.
     paw.mouse.forget()
     drag(x, y, x + 2.4 * 3, y)

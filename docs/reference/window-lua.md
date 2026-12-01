@@ -24,7 +24,8 @@ The functions include the following.
 | --- | --- |
 | `paw.frontend.act.leave(how, then)` | Asks about changes that are not saved, then does `then`, for example `"open:" .. path`. |
 | `paw.frontend.act.drop(paths, row, beat)` | Puts dropped files in the project. With a `row` (a position in the list of parts) and a `beat`, it puts the files one after the other on that part, at the beat on the grid. Without them, as a drop on the window. |
-| `paw.frontend.chosen_clips()` | The clips selected with the pointer. The state marks each of these clips `selected`. |
+| `paw.frontend.selection()` | The set of visual mode of the window with the keys, in short: `{ view, family, kind, count, primary, chip, span, at }`, where `chip` is the text of the status line (`3 clips 2/3`), `span` the region that the members cover and `at` the region of the primary member. Nil outside visual mode. The state marks each clip of a set of clips `selected`, and `modal.selection` holds the same summary. |
+| `paw.frontend.choose(kind, refs)` | Makes the things `refs` (`{ kind, id, owner }` each) of the kind `kind` (`"clip"`, `"note"`) the set of visual mode in their view, as a click does. The last one is the primary member. No refs end visual mode. |
 | `paw.frontend.layout_get()` | The layout that the window keeps (see [What the window keeps](window.md#what-the-window-keeps)). An empty table when there is none. |
 | `paw.frontend.layout_set(layout)` | Writes the layout to `window.json` in the kernel's state directory. |
 | `paw.frontend.menu(kind, args)` | The entries of menu `kind` of the kernel, as data for the window to show. `paw.frontend.menu("shown")` is the menu that a view opened (a right-click in a pane drawn from its scene). |

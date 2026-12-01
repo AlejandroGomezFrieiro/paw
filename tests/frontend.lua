@@ -147,8 +147,8 @@ test("menus act on what was clicked, and dragging selects or loops", function()
   act.select_range(1, 4, 2, 8)
   local sel = paw.frontend.state(-1).modal.selection
   eq(sel ~= nil, true, "a drag across lanes selects")
-  eq(sel.r0 .. " " .. sel.r1, "1 2", "those parts")
-  eq(sel.c0 .. " " .. sel.c1, "4 8", "over that stretch")
+  eq(sel.span.r0 .. " " .. sel.span.r1, "1 2", "those parts")
+  eq(sel.span.c0 .. " " .. sel.span.c1, "4 8", "over that stretch")
   act.keys("<Del>")
   eq(#a:clips(), 0, "and a key, or the menu, acts on the selection")
   act.select(a.id, 0)
@@ -536,7 +536,7 @@ test("notes are drawn, chosen with clicks and a box, and moved and stretched tog
     },
   })
   local act, id = paw.frontend.act, clip.id
-  local function chosen() return table.concat(paw.frontend.chosen_notes(id), " ") end
+  local function chosen() return table.concat(T.chosen_notes(id), " ") end
   local function notes()
     local out = {}
     for i, n in ipairs(clip:notes()) do
@@ -563,7 +563,7 @@ test("notes are drawn, chosen with clicks and a box, and moved and stretched tog
   eq(chosen(), "2 3", "Shift click adds one")
   act.select_note(id, 2, "toggle")
   eq(chosen(), "3", "or takes it out")
-  eq(paw.frontend.chosen_notes(clip.id)[1], 3, "the chosen, which the roll draws lit in both frontends")
+  eq(T.chosen_notes(clip.id)[1], 3, "the chosen, which the roll draws lit in both frontends")
 
   -- A box.
   eq(act.select_notes_box(id, 0.5, 59, 2.5, 66, "only"), 2, "a box takes the notes it touches")
@@ -583,7 +583,7 @@ test("notes are drawn, chosen with clicks and a box, and moved and stretched tog
   eq(chosen(), "1 2 3", "and stay chosen")
   paw.undo()
   eq(notes(), "60@0+1 64@1+1 67@2+1 72@4+2", "as one undo step")
-  eq(chosen(), "", "an edit made another way lets go of them")
+  eq(chosen(), "1 2 3", "an undo keeps them: the set names notes by id")
   -- A note that is not among the chosen goes alone.
   act.select_note(id, 1, "only")
   act.drag_notes(id, 4, 1, 0, false, false)
@@ -653,7 +653,7 @@ local function grid_song()
   end
   local function chosen()
     local out = {}
-    for i, id in ipairs(paw.frontend.chosen_clips()) do
+    for i, id in ipairs(T.chosen_clips()) do
       out[i] = names[id]
     end
     table.sort(out)
@@ -666,7 +666,7 @@ test("clips are chosen with clicks, Ctrl, Shift and a box", function()
   local parts, c, chosen = grid_song()
   act.select_clip(c["1.2"], 4.5)
   eq(chosen(), "1.2", "a click chooses the clip alone")
-  eq(paw.keymap.mode, "n", "and stays in normal mode")
+  eq(paw.keymap.mode, "x", "in visual mode: a set of the clip")
   local state = paw.frontend.state(-1)
   local flags = 0
   for _, clip in ipairs(state.clips) do
@@ -679,7 +679,7 @@ test("clips are chosen with clicks, Ctrl, Shift and a box", function()
   act.select_clip(c["2.3"], 8, "toggle")
   eq(chosen(), "1.2 2.3", "Ctrl and a click adds one")
   eq(paw.keymap.mode .. " " .. paw.selection.get().kind, "x clip", "and the chosen clips are visual mode's selection")
-  eq(paw.frontend.state(-1).modal.selection.made, "object", "which the frontend is told")
+  eq(paw.frontend.state(-1).modal.selection.span.made, "object", "which the frontend is told")
   eq(type(paw.json.encode(paw.frontend.state(-1))), "string", "in a form it can be sent in")
   act.select_clip(c["1.2"], 4, "toggle")
   eq(chosen(), "2.3", "or takes one out")
@@ -732,10 +732,10 @@ test("the keys act on the chosen clips", function()
   paw.keymap.feed("x")
   eq(#parts[2]:clips(), 2, "x deletes the chosen clips too")
   act.select_clip(c["1.2"], 4.4, "only")
-  paw.keymap.feed("l")
-  eq(chosen(), "1.2", "one clip chosen stays chosen while the cursor is in it")
   paw.keymap.feed("w")
-  eq(chosen(), "", "and is let go of when the cursor leaves it")
+  eq(chosen(), "1.2", "a clip chosen with a click stays chosen when the cursor leaves it")
+  paw.keymap.feed("<Esc>")
+  eq(chosen(), "", "and Esc lets go of it")
 end)
 
 test("chosen clips move and copy together, by whole grid steps, as one undo step", function()
@@ -782,7 +782,7 @@ test("chosen clips move and copy together, by whole grid steps, as one undo step
     "and copies are dropped"
   )
   eq(#paw.clip(made[1]):notes(), 1, "with their notes")
-  eq(table.concat(paw.frontend.chosen_clips(), " "), made[1] .. " " .. made[2], "the copies are then the chosen ones")
+  eq(table.concat(T.chosen_clips(), " "), made[1] .. " " .. made[2], "the copies are then the chosen ones")
 
   -- A clip that is not chosen goes alone.
   act.drag_clips(c["1.4"], 4, 0, false, false)
@@ -832,9 +832,10 @@ test("either edge of chosen clips is trimmed, hiding notes, and Alt slips what p
   paw.ui.hide("pianoroll")
   paw.ui.focus("arrange")
   act.select_all_notes(clip.id)
-  eq(table.concat(paw.frontend.chosen_notes(clip.id), " "), "2", "nor can it be chosen")
+  eq(table.concat(T.chosen_notes(clip.id), " "), "2", "nor can it be chosen")
 
   -- Several, and the right edge.
+  act.select_clip(c["1.2"], 5, "only")
   act.select_clip(c["2.2"], 4, "toggle")
   act.trim_clips(c["2.2"], "end", 1.4, false, false)
   eq(place(c["1.2"]) .. " " .. place(c["2.2"]), "5+2 4+3", "the same edge of every chosen clip moves by as much")
@@ -977,7 +978,7 @@ test("the chosen clips are split at the edit cursor and glued", function()
     "0+2 4+1 5+1 8+2 12+2 | 0+2 4+1 5+3 8+2 12+2",
     "S splits every chosen clip at the cursor"
   )
-  eq(#paw.frontend.chosen_clips(), 4, "and both halves are chosen")
+  eq(#T.chosen_clips(), 4, "and both halves are chosen")
   act.clear_clip_selection()
   paw.cursor.set_part(parts[3])
   paw.cursor.set_beat(9)
@@ -1037,7 +1038,7 @@ test("the piano roll's other gestures: erase, keyboard ranges, velocity strokes,
     },
   })
   local act, id = paw.frontend.act, clip.id
-  local function chosen() return table.concat(paw.frontend.chosen_notes(id), " ") end
+  local function chosen() return table.concat(T.chosen_notes(id), " ") end
   local function notes()
     local out = {}
     for i, n in ipairs(clip:notes()) do
@@ -1127,8 +1128,8 @@ test("the piano roll's other gestures: erase, keyboard ranges, velocity strokes,
   act.select_note(q.id, 2, "only")
   eq(act.quantize_notes(q.id), 1, "with a note chosen only it is quantized")
   eq(starts(), "0.1+0.5 1.25+0.5 3.9+0.5", "to the nearest grid step, keeping its length")
-  eq(paw.frontend.chosen_notes(q.id)[1], 2, "and it stays chosen")
-  eq(paw.frontend.chosen_text(q.id), "1 note · 6.2.25 – 6.2.75", "the toolbar is told how many are chosen and where")
+  eq(T.chosen_notes(q.id)[1], 2, "and it stays chosen")
+  eq(paw.frontend.selection().chip, "1 note 1/1", "the window is told how many are chosen")
   act.clear_note_selection()
   paw.opt.note_grid = 0.5
   act.quantize_notes(q.id)

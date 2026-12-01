@@ -16,7 +16,7 @@ A bar is a number, and a beat is `bar.beat` (`5.3`), counted from 1 in the beats
 | `.`, `$` | the bar of the cursor; the last bar (in a scope with time, its last bar) |
 | `.+4`, `$-1`, `5.3+2` | four bars on; the bar before the last; two beats on (after a beat, offsets count beats) |
 | `'a,'b` | from mark `a` to mark `b`, exactly. `'a` alone is the bar of the mark. |
-| `'<,'>` | the last selection of the focused view: its time, and its parts in the arrange view, its pitches in the piano roll (a `Ctrl-v` or `V` selection), or the clips chosen with the pointer |
+| `'<,'>` | the last selection of the focused view: its time, and its parts in the arrange view, its pitches in the piano roll (a `Ctrl-v` or `V` selection), or the clips and notes that the pointer chose: the pointer chooses into the same set |
 
 ## Ranges of parts
 

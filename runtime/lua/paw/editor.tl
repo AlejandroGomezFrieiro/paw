@@ -574,9 +574,17 @@ end
 
 --- The clip that the window `win` shows in a note editor, or nil: the
 --- subject that the windows of its editors share a selection of.
+--- It makes no state of the window: a window that has none yet shows
+--- the state of the view.
 function M.subject_of(win: contracts.Window): integer
-  local v = editor_in(win as LayoutModule.Node)
-  return v and v.clip_id
+  local node = win as LayoutModule.Node
+  local e = node and editor_of_view(node.view)
+  if not (e and e.placement == "view") then
+    return nil
+  end
+  local own = node.instances and node.instances[node.view]
+  local v = (own as NoteEditor) or paw.ui.views:get(e.view) as NoteEditor
+  return v.clip_id
 end
 
 --- Put the cursor of `v` at `tick` and `pitch`: with its own

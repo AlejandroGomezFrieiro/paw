@@ -6,6 +6,7 @@
 local events = require("paw.events")
 local type registry = require("paw.registry")
 local type types = require("paw.types")
+local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 local type CanvasModule = require("paw.canvas")
 local type EditModule = require("paw.edit")
@@ -160,6 +161,24 @@ local record Hints
   items: {Hint}
 end
 
+--- The set of the window with the keys, in short (`Modal.selection`,
+--- `paw.frontend.selection()`). The members stay out: a set can hold
+--- thousands of notes, and the summary goes out on each key. `kind` is
+--- the kind of the things of a set of objects; `count` the members and
+--- `primary` the place of the primary member among them, from 1; `chip`
+--- the words of the status line (`3 clips 2/3`); `span` the region that
+--- the members span, with `made`; `at` the region of the primary member.
+local record SelectionSummary
+  view: string
+  family: contracts.SelectionFamily
+  kind: string
+  count: integer
+  primary: integer
+  chip: string
+  span: Region
+  at: Region
+end
+
 --- Where the keyboard is (`modal()`).
 local record Modal
   mode: string
@@ -172,7 +191,7 @@ local record Modal
   menu: integer
   hint: string
   pointer: string
-  selection: Region
+  selection: SelectionSummary
   render: types.RenderStatus
   learning: string
   prompt: PromptState
@@ -626,6 +645,7 @@ local record M
   type Portion = Portion
   type Point = Point
   type Act = Act
+  type SelectionSummary = SelectionSummary
   type ParamState = ParamState
   type DeviceState = DeviceState
   type MenuEntry = MenuEntry
@@ -706,17 +726,14 @@ local record M
   layout_set: function(layout: WindowLayout)
   engine_menu: function(): EngineMenu
   -- frontend/act/clips.tl
-  chosen_clips: function(): {integer}
-  choose_clips: function(set: {integer: boolean})
+  choose_set: function(sel: contracts.Selection)
+  choose: function(kind: string, refs: {contracts.ObjectRef})
+  -- frontend/state.tl
+  selection: function(): SelectionSummary
   -- frontend/act/routing.tl
   routing: function(part: integer): Routing
   sidechain_menu: function(device: integer): {Check}
   outputs_menu: function(device: integer): {PairMenu}
-  -- frontend/act/notes.tl
-  choose_notes: function(clip: integer, places: {integer: boolean})
-  chosen_notes: function(clip: integer): {integer}
-  chosen_refs: function(): {{integer}}
-  chosen_text: function(clip: integer): string
   --- Editors of extensions for clips: given a clip, true if it opened it.
   openers: {function(clip: objects.Clip): boolean}
   --- What the window said of the OpenGL that draws it.

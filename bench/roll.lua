@@ -80,6 +80,105 @@ measure("x then u", { "x", "u" }, 60, at_middle)
 measure("v62W> (about 1 000 notes)", { "v62W>" }, 60, at_middle)
 measure(":%quantize 1/32 (every note, on the grid already)", { ":%quantize 1/32<CR>" }, 60, at_middle)
 
+--- A set of 1 000 notes in visual mode, which the pointer or `m` makes: a
+--- motion, `]m` to the next member, and a change of each member and back.
+--- `]` runs at once in the roll (louder, on each member), and `]m` takes it
+--- back: its budget is that of a pair of edits.
+--- `places` is how many times the keys and the frame of one turn place the
+--- notes of the set (`paw.selection.kind` `regions`): a count that does
+--- not change with the load of the machine.
+local note_kind = paw.selection.kinds.note
+local regions, places = note_kind.regions, 0
+note_kind.regions = function(refs)
+  places = places + 1
+  return regions(refs)
+end
+local function a_set()
+  paw.keymap.feed("<Esc><Esc>")
+  local refs = {}
+  for _, n in ipairs(roll:ordered()) do
+    if n.start >= middle and #refs < 1000 then refs[#refs + 1] = { kind = "note", id = n.id, owner = clip.id } end
+  end
+  roll:set(60, middle)
+  paw.frontend.choose("note", refs)
+  api.ui_snapshot(120, 40)
+  places = 0
+end
+local function with_places(name, keys, budget)
+  measure(name, keys, budget, a_set)
+  B.emit({ bench = "roll", key = name, notes = count, places_per_rep = places })
+end
+with_places("a set of 1 000 notes: l", { "l" }, 15)
+with_places("a set of 1 000 notes: ]m", { "]m" }, 60)
+with_places("a set of 1 000 notes: Ctrl-a then u", { "<C-a>", "u" }, 60)
+
+--- A drag of the note at the cursor and the 999 others of the set, 16
+--- columns to the right in two steps with a frame at each, let go, then
+--- `u`: the pointer reads the notes of the set once for the gesture.
+--- `notes_moved` counts the places of the clip whose start changed: 0
+--- when the drag moved nothing.
+local function drag_set()
+  local rect
+  for _, r in ipairs(paw.ui.rects) do
+    if r.name == "pianoroll" then rect = r end
+  end
+  local times, moved = {}, 0
+  for i = 1, reps do
+    a_set()
+    local first
+    for _, n in ipairs(roll:ordered()) do
+      if n.start >= middle then
+        first = n
+        break
+      end
+    end
+    roll:set(first.pitch, first.start)
+    api.ui_snapshot(120, 40)
+    local g = roll.geometry
+    local x = rect.x + g.keys + g.axis:x_of(first.start)
+    local y = rect.y + g.head + (g.map.index[first.pitch] - g.first) * g.per
+    local function m(kind, at) paw.ui.mouse({ kind = kind, x = at, y = y, button = "left", mods = "" }) end
+    paw.mouse.forget()
+    local before = {}
+    for k, n in ipairs(clip:notes()) do
+      before[k] = n.start
+    end
+    local t = B.cpu_ms()
+    m("down", x)
+    m("drag", x + 8)
+    api.ui_snapshot(120, 40)
+    m("drag", x + 16)
+    api.ui_snapshot(120, 40)
+    m("up", x + 16)
+    paw.flush()
+    api.undo_checkpoint()
+    api.ui_snapshot(120, 40)
+    local after = clip:notes()
+    turn("u")
+    times[i] = B.cpu_ms() - t
+    moved = 0
+    for k, n in ipairs(after) do
+      if n.start ~= before[k] then moved = moved + 1 end
+    end
+  end
+  table.sort(times)
+  B.emit({
+    bench = "roll",
+    key = "a set of 1 000 notes: a drag of 16 columns, then u",
+    notes = count,
+    reps = reps,
+    budget_ms = 120,
+    cpu_ms_median = times[math.ceil(#times / 2)],
+    cpu_ms_min = times[1],
+    cpu_ms_max = times[#times],
+    notes_moved = moved,
+    load = B.load(),
+  })
+end
+drag_set()
+note_kind.regions = regions
+paw.keymap.feed("<Esc><Esc>")
+
 --- Eight lanes under the notes: velocity, five controllers with a move
 --- each beat, the pitch wheel and the pressure. The keys move in the
 --- velocity lane and in the last controller lane, which the curve editor
@@ -291,10 +390,7 @@ dofile("tests/fixtures/stub_singer.lua")()
 local voice = paw.add_part({ name = "Voice" })
 local sung = voice:add_clip({ name = "sung", start = 0, length = count / 4, notes = notes })
 paw.flush()
-api.part_graph_apply(
-  voice.id,
-  api.part_graph_text(voice.id) .. 'producer voice #p1\n"Notes" -> #p1\n#p1 => "Sung"\n'
-)
+api.part_graph_apply(voice.id, api.part_graph_text(voice.id) .. 'producer voice #p1\n"Notes" -> #p1\n#p1 => "Sung"\n')
 local held
 for _, n in ipairs(sung:notes()) do
   if n.start >= middle then
