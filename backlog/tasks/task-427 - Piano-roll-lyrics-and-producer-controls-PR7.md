@@ -1,10 +1,10 @@
 ---
 id: TASK-427
 title: Piano roll lyrics and producer controls (PR7)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-11-30T09:38:00Z'
+updated_date: '2026-12-01T00:31:00Z'
 labels:
   - agent:builder
   - ux
@@ -49,4 +49,6 @@ Bundle PR7 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30 PO: the dependency is the first step of RD (TASK-316.1, the producer registry with controls and the kernel lock), not the whole bundle.
+
+2026-12-01: the TASK-450 builder continues here, based on the TASK-450 branch.
 <!-- SECTION:NOTES:END -->
