@@ -42,16 +42,16 @@ output level, and each field and helper is in
    return dev
    ```
 
-2. Select a part and type `:device.add lua:tilt`. The device panel shows
+2. Select a part and type `:device.add lua:tilt`. The devices view shows
    Tilt with its two parameters.
-3. Play the song and change `tilt` with `+` and `-` in the device panel.
+3. Play the song and change `tilt` with `+` and `-` in the devices view.
 4. To change the code, edit the file and save it. paw loads it again
    within one second, and the parameters keep their values.
 
 If the device does not show, type `:device.scripts`, which shows each
 script and why a script did not load.
 
-If the device stops while it plays, the device panel shows the error with
+If the device stops while it plays, the devices view shows the error with
 the file and the line. Correct the file and save it, and the device starts
 again.
 

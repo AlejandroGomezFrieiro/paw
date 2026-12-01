@@ -14,7 +14,7 @@ The motion keys (`h` `j` `k` `l` `w` `b` `e` and the others) only move, so
 they work after an operator and in visual mode in every view. A view that
 used a motion key for another action broke operators in that view.
 
-For that reason, `b` is only a motion. The bypass in the device panel went
+For that reason, `b` is only a motion. The bypass in the devices view went
 to `gc`, and the "back to the timeline"
 of the session view went to `B` (`gB` for every part). `e` is only a
 motion too, so the window of a plugin is `ge` in every view. The session
@@ -69,12 +69,12 @@ marker.
 `gs` stays the playhead to the start, and it keeps its own meaning in the
 curve editor, the drum grid and the score, so `g0` is the playhead to the
 start in every view. `R` records, so a plugin starts again with `gR` in the
-device panel, and the virtual inputs look for ports with `gR`.
+devices view, and the virtual inputs look for ports with `gR`.
 
-### Parts, the session view and the device panel
+### Parts, the session view and the devices view
 
 `s` is solo wherever there is a part, so the session view stops the clip
-of a part with `S` (`gS` every clip). The presets of the device panel are
+of a part with `S` (`gS` every clip). The presets of the devices view are
 `c` on a device (choose), `]p` `[p` (step), `<Space>dw` (save, as `:w`
 writes) and `<Space>dW` (the default).
 

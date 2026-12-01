@@ -118,7 +118,7 @@ local record M
   --- Views a frontend draws in its own way.
   native: {string: boolean}
   --- Views that stay in the layout when they show in a window of their own
-  --- too, as a second view of them: the arrange view, the device panel, and
+  --- too, as a second view of them: the arrange view, the devices view, and
   --- those a frontend draws itself.
   stays: {string: boolean}
   --- The least room, in pixels, a view needs in a frontend. An extension
@@ -197,7 +197,7 @@ end
 
 --- The size of the main area in pixels, from the frontend: at the start
 --- and each time that it changes. The first time that the window of a seat
---- gives it, paw shows the device panel when the tab has its place, closed,
+--- gives it, paw shows the devices view when the tab has its place, closed,
 --- as the default start layout has (`paw.layout.default_tree`): a window
 --- shows the devices of the selected part next to the timeline unless the
 --- user closes them. A start layout of the configuration's own is shown as

@@ -5,7 +5,7 @@ side-chain. The rules are in
 [Routing](../reference/routing.md#side-chains).
 
 1. Select the bass part and type `:device.add compressor`. Then open the
-   device panel and select the compressor.
+   devices view and select the compressor.
 2. Type `:device.sidechain Kick`, or press `gS` and select the kick part.
    The device line shows `key Kick`.
 3. Set `threshold` and `ratio` until the bass ducks on each kick.

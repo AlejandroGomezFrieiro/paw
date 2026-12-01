@@ -130,7 +130,7 @@ values in its status line.
 ## What is not yet a scene
 
 Most views come from scenes, e.g., the arrange view, the mixer, the piano
-roll, the device panel and the drum grid. The arrange view's timeline is a
+roll, the devices view and the drum grid. The arrange view's timeline is a
 plane of beats along and the view's lines down. It uses lines and not
 parts, because a take lane and an automation lane have heights of their
 own, and because a drag of a clip goes across all of them in one domain.

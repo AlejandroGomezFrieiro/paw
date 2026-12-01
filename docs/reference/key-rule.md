@@ -19,14 +19,14 @@ The rule is for normal mode, visual mode and the motions after an operator. In i
 | `]` `[` | The second value, up and down. They act at once, also when you press them fast: `]]` is two steps, unless the view has `]]` as a motion (the sections of the arrange view, the staffs of a score). A key that comes soon after and makes a longer mapping (`]g`, `]q`) takes back the step and does its own action. |
 | `>` `<` | The time operators: later and earlier (`>>`, `>ic`, `3>` on a selection). In the devices view, later and earlier in the order of the signal. Never pan. |
 | `K` | Describes what is under the cursor. `gK` gives what the diagnostics and language servers say about it. |
-| `ge` | The plugin window of what is under the cursor (an insert in the mixer, a device in the panel), else of the part. |
-| `gc` | Mute: an operator over clips and parts (`gcc` the part), and over strips in the mixer. A lane of automation off or on. A device bypassed (`gcc` in the panel). A device bypassed or a branch muted in the devices view. |
+| `ge` | The plugin window of what is under the cursor (an insert in the mixer, a device in the devices view or the inspector), else of the part. |
+| `gc` | Mute: an operator over clips and parts (`gcc` the part), and over strips in the mixer. A lane of automation off or on. A device bypassed or a branch muted in the devices view and the inspector (`gcc`). |
 | `gC` | Opens the curve of what is under the cursor: a lane row, a parameter, the fader or pan of the mixer. In the piano roll, it gives the keys to the lane of the controller at the cursor. `Enter` does the same on a lane row and a parameter. `gX` gives the keys to the pitch bend lane of the note. |
 | `Alt-h` `Alt-l`, `H` `L` | Shorter and longer. Earlier and later. For a clip, a note, a chord in the score. |
 | `Esc` | Cancels: a count, an operator, a selection (also the clips and notes that the pointer chose), insert mode, a suggestion, a check that runs. When nothing else is left to cancel, it ends a recording: it stops the song and keeps the take, as leaving insert mode keeps the text. During the count-in, it calls the take off. It never stops a song that only plays. It never leaves or closes a view. A second `Esc` says how to leave: `Ctrl-w p` returns to the window before, and `:q`, `ZZ`, `Ctrl-w c` or the key of the view (`<Space>mm` `<Space>dd` `<Space>vp`, `q` on a page) close it. Pickers, menus and floating lists are prompts, and close on `Esc`. A prompt that opened from insert mode closes on `Esc` back into insert mode. |
-| `s` `M` `r` | Solo, mute, arm the part: in the arrange view, the mixer, the session view of the clip launcher (the part of the column) and the device panel (its part). |
+| `s` `M` `r` | Solo, mute, arm the part: in the arrange view, the mixer, the session view of the clip launcher (the part of the column) and the devices view (its part). |
 | `gc` `M` `s` on a set in the mixer | Mute (`gc` `M`) or solo (`s`) the parts of all the strips of the set as one: when all of them have it on, it goes off, else it goes on for all. A folder's strip gives its parts. `s` selects in a set only in the views whose things hold other things, such as clips and notes. |
-| `a` | Append: a device after the chain of the part (arrange view, mixer, device panel) or after the node (devices view), notes after the note (piano roll, score), a drawing from the curve (curve editor). |
+| `a` | Append: a device after the chain of the part (arrange view, mixer, devices view) or after the node (devices view), notes after the note (piano roll, score), a drawing from the curve (curve editor). |
 | `A` | Automate the main value: a point at the cursor on the volume of the part, the parameter, the lane. |
 | `c` | Change what is under the cursor: an operator over clips and notes. On a lane point or a parameter, type its value. On a device, choose a preset. |
 | `~` | Switch a property of what is under the cursor: the mute of a clip, the shape of a part of a curve, the vibrato of a note. |
@@ -43,7 +43,10 @@ The rule is for normal mode, visual mode and the motions after an operator. In i
 | Arrange view, a selection of clips (`v`, `Ctrl-v`) | the pitch of their notes, a semitone | |
 | Arrange view, a lane row | the value of the point | |
 | Mixer | the row: the fader or a send in dB, the pan in tenths, a switch on (`+`) or off (`-`), an insert on or bypassed | the pan of the strip |
-| Device panel | the parameter, 1/100 of its range. On the row of a device, its wet mix | |
+| Devices view, a device | its wet mix, 5 % | its output gain, 1 dB |
+| Devices view, a branch | its gain, 1 dB | its pan, a tenth |
+| Devices view, a split | its mix, 5 % | its gain, 1 dB |
+| Inspector, a parameter | 1/100 of its range. On the row of a device, its wet mix. On a link, its depth, 1 % | the depth of a link, 5 % |
 | Piano roll | the pitch of the note, a semitone | its velocity, by 10 |
 | Piano roll, the phoneme row | the start of the phoneme, 5 ms | |
 | Score (notation) | the pitch of the note: sharpen, flatten | |
@@ -56,7 +59,7 @@ The rule is for normal mode, visual mode and the motions after an operator. In i
 
 | Leader | Meaning |
 | --- | --- |
-| The leader | `<leader>` in a mapping. It is `paw.opt.leader`, the space bar by default (`" "`). It starts the keys that mean the same in every view: `<Space>mm` the mixer, `<Space>dd` the device panel. `<Space><Space>` plays and stops at once: no other key starts with it. `<Space>.` adjusts the last change. |
+| The leader | `<leader>` in a mapping. It is `paw.opt.leader`, the space bar by default (`" "`). It starts the keys that mean the same in every view: `<Space>mm` the mixer, `<Space>dd` the devices view. `<Space><Space>` plays and stops at once: no other key starts with it. `<Space>.` adjusts the last change. |
 | The local leader | `<localleader>` in a mapping. It is `paw.opt.localleader`, a backslash by default, as in Vim. It starts the keys of one view, for example the notation popovers (`\d` dynamics, `\t` tempo), the fades of a clip and the templates in the arrange view (`\fi`, `\fo`, `\Ti`, `\Tl`), and the racks in the devices view (`\Ri`, `\Rl`). |
 
 A key of one view must not use a key of the global leader, or the leader alone. One exception is that a view can play in its own way on the keys that play (`role = "play"`), as the vocal editor plays from its cursor. `:lua =paw.keyrule.broken()` lists the keys that do not obey. The key hints show both leaders as you type them.
@@ -67,7 +70,7 @@ The keys of an extension for one view are on the local leader. In the arrange vi
 
 After the leader, the first key is a domain, so `<Space>f` finds, `<Space>m` is the mix, and `<Space>t` the parts. The second key is what to do or what to find, and [The leader keys](keys.md#the-leader-keys) lists the domains. An extension puts its keys in the domain of what they do, so mixdiag uses `<Space>m` and undotree uses `<Space>p` (project).
 
-The core keeps some keys of its own views after the leader, on keys that no global mapping uses. In the arrange view, these are the automation (`<Space>a`), the parts (`<Space>t`, for groups, VCAs, sends and outputs) and fades (`<Space>cf`). In the device panel, they are the presets (`<Space>dw` `<Space>dW`). `<Space>la` gives the fixes and actions in each view.
+The core keeps some keys of its own views after the leader, on keys that no global mapping uses. In the arrange view, these are the automation (`<Space>a`), the parts (`<Space>t`, for groups, VCAs, sends and outputs) and fades (`<Space>cf`). In the devices view, they are the presets (`<Space>dw` `<Space>dW`). `<Space>la` gives the fixes and actions in each view.
 
 ## Keys and the word part
 
@@ -86,12 +89,12 @@ Earlier versions of paw called a part a track. The keys kept their letters when 
 | Mixer | `j` `k` the fader | `+` `-`. `j` `k` move along the strip |
 | Mixer | `<` `>` pan | `[` `]` |
 | Mixer | `gg` `G` first and last part | first and last row. `0` `$` first and last strip |
-| Device panel | `h` `l`, `H` `L` the parameter | `+` `-`, with a count |
-| Device panel | `b` bypass | `gc` |
-| Device panel | `e`, `Enter` the plugin window | `ge`. `Enter` on a parameter opens its curve |
-| Device panel | `s`, `<` `>`, `w`, `W` presets | `c` on a device, `[p` `]p`, `<Space>dw`, `<Space>dW`. `s` solos |
-| Device panel | `K` side-chain | `gS` |
-| Device panel | `gc` the curve | `gC`, `Enter` |
+| Inspector | `h` `l`, `H` `L` the parameter | `+` `-`, with a count |
+| Inspector | `b` bypass | `gc` |
+| Inspector | `e`, `Enter` the plugin window | `ge`. `Enter` on a parameter opens its curve |
+| Inspector | `s`, `<` `>`, `w`, `W` presets | `c` on a device, `[p` `]p`, `<Space>dw`, `<Space>dW`. `s` solos |
+| Inspector | `K` side-chain | `gS` |
+| Inspector | `gc` the curve | `gC`, `Enter` |
 | Piano roll | `J` `K` an octave | `Ctrl-d` `Ctrl-u` |
 | Piano roll | `+` `-` length | `Alt-l` `Alt-h`. `+` `-` the pitch |
 | Piano roll | `gc` the lane of the controller, `gC` the curve of the note | `gC`, and `gX` then `Ctrl-w f` |

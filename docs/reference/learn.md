@@ -8,7 +8,7 @@ A knob, a fader or a wheel of a MIDI controller can move a control, which is the
 
 | Command | Effect |
 | --- | --- |
-| `:learn` | Wait for a controller, then bind it. The target is the parameter at the cursor of the device panel, the fader at the cursor of the mixer, or the slot at the cursor of the session view (clip launcher). Else the target is the last control that moved. |
+| `:learn` | Wait for a controller, then bind it. The target is the parameter at the cursor of the devices view, the fader at the cursor of the mixer, or the slot at the cursor of the session view (clip launcher). Else the target is the last control that moved. |
 | `:learn volume`, `:learn pan`, `:learn cutoff` | Bind the fader, the pan, or a parameter (by key or name) of the selected part. |
 | `:learn launch` | Bind a pad that launches the slot at the cursor of the session view (clip launcher). |
 | `:learn scene` | Bind a pad that launches the scene of the row at the cursor of the session view (clip launcher). |

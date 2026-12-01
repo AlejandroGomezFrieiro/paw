@@ -55,7 +55,7 @@ The last two parameters of each device are the wet/dry mix (`wet`) and the outpu
 
 - `paw.api.device_param_text(device, param, value)` writes a value as the device writes it, so a plugin gives its own text (`-6.00 dB`, `Herm Thin`). Without `value`, it writes the value now.
 - `paw.api.device_param_parse(device, param, text)` gives the value that a text is. A plugin reads the text itself, and an error tells when the device cannot read the text.
-- A device with no text of its own (a built-in device, an LV2 plugin) uses the text of the device panel, for example `2.5 kHz`, `-18.0 dB`, `120 ms`, the name of an option, `on` or `off`. paw reads these back, also with a unit of a different size (`2.5 kHz` for a parameter in Hz).
+- A device with no text of its own (a built-in device, an LV2 plugin) uses the text of the devices view, for example `2.5 kHz`, `-18.0 dB`, `120 ms`, the name of an option, `on` or `off`. paw reads these back, also with a unit of a different size (`2.5 kHz` for a parameter in Hz).
 
 ## Read and set a parameter
 

@@ -23,7 +23,7 @@ song, and the rules are in [Recording](../reference/recording.md).
    a bass uses one channel, not a pair.
 3. Press `r` to arm the part, and play. The part header shows the level
    at the input, and you hear the instrument.
-4. To tune, type `:tuner`, and the device panel shows the tuner with the
+4. To tune, type `:tuner`, and the devices view shows the tuner with the
    note and the cents. When you are in tune, press `<Space>dd` to hide the
    panel.
 

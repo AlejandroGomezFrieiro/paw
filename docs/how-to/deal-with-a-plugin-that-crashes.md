@@ -11,7 +11,7 @@ in [Plugins](../reference/plugins.md#processes).
    example `stopped working: it was killed`. The part plays on without
    the plugin, so an effect lets the sound through and an instrument is
    silent.
-2. Put the cursor on the part and press `<Space>dd` to show the device panel.
+2. Put the cursor on the part and press `<Space>dd` to show the devices view.
    Press `w` until the cursor is on the name of the plugin.
 3. Press `gR` to start the plugin again, and it gets the settings that the
    project has for it.
@@ -28,7 +28,7 @@ The plugin then shows as stopped, and you can use the same steps.
 1. Open the project with its plugins offline:
    `:edit /home/ana/songs/demo offline`.
 2. Set the plugins online one at a time with `o` on each plugin in the
-   device panel. When paw crashes or a plugin stops, you know which
+   devices view. When paw crashes or a plugin stops, you know which
    plugin it is.
 3. Keep that plugin offline, and save the project.
 

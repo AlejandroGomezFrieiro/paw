@@ -125,7 +125,7 @@ end
 
 -- Where they are drawn: a part's label on its mixer strip, over the peak
 -- readout (the meter still holds the peak); a
--- device's after its name in the device panel; stretches of time on the
+-- device's after its name in the devices view; stretches of time on the
 -- arrange view's ruler.
 paw.ui.layer(
   "mixer",

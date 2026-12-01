@@ -23,7 +23,7 @@ The terminal shows diagnostics first, and the graphical window shows the same di
 | --- | --- | --- |
 | notes | a line under the notes in the piano roll, in the color of the severity, the message after the last note, a mark on the ruler | an outline around the notes, the message in the hint line |
 | a part | a sign before the name in the part header, and at the end of the name on the mixer strip | the same |
-| a device or a parameter | a sign and the message after the device name in the device panel, a sign before the parameter name | the same |
+| a device or a parameter | a sign and the message after the device name in the devices view, a sign before the parameter name | the same |
 | a part of the song | a mark on the ruler of the arrange view | the same |
 | a render | a line under Renders in `:diagnostics`, with fixes that render again | the same |
 
@@ -33,7 +33,7 @@ The severity colors are red (error), amber (warning), blue (information) and gra
 
 | Keys, command | Effect |
 | --- | --- |
-| `]d` `[d` | Go to the next or previous diagnostic in the focused view (piano roll, arrange view, mixer, device panel). |
+| `]d` `[d` | Go to the next or previous diagnostic in the focused view (piano roll, arrange view, mixer, devices view). |
 | `gK` | Show what is known about the thing under the cursor: diagnostics, labels, and the hover of each server. |
 | `<Space>la` | Show the fixes and actions for the thing under the cursor. `Enter` applies one, as one undo step. |
 | `:diagnostics` | List every diagnostic, grouped by subject, and `Enter` goes to one. `:diagnostics clip` lists only the clip in the piano roll. |

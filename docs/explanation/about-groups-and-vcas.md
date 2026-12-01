@@ -44,6 +44,10 @@ takes the bus away again, because the bus can hold a fader, devices and
 sends that the folder would lose. You take a part out of a group and
 make a folder of the parts instead, and both are steps you can undo.
 
+## A lane strip is a strip of a lane
+
+A part plays the input of one audio lane at a time. When two lanes of one part must sound at the same time, for example two microphones, the second lane gets a lane strip with `:lane.strip`. A lane strip is a node of the part graph of its part and not a part of its own, so a group, a folder or a VCA does not change because of it. It plays into the strip of the part, and the fader of the part still sets the level of the lanes together.
+
 ## A VCA is a fader without sound
 
 A group sums the sound of its members, but sometimes you want to control

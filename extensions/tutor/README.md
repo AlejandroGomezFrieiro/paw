@@ -1,6 +1,6 @@
 # tutor
 
-The tutor extension is a course for new users inside paw, in the way that `vimtutor` teaches Vim. It has seventeen
+The tutor extension is a course for new users inside paw, in the way that `vimtutor` teaches Vim. It has eighteen
 lessons of about ten minutes each, and each lesson uses a practice project of its own. A
 panel at the bottom tells you what to do next in a sentence or two, with
 the exact keys, and it sees when you finish the step, tells you, and continues.
@@ -275,7 +275,7 @@ row gives the lesson and a change that would help a new user.
 | Lesson | What occurs | What would help |
 | --- | --- | --- |
 | 12 | After `<Space><Space>` stops a take, record mode stays on (`rec` lit), the next `R` stops record mode, and the next `<Space><Space>` records again, so the lesson must teach `R` then `<Space><Space>` | Stop record mode when the transport stops, or make `R` always start a take when stopped |
-| 9 | The device panel keeps its row when the part changes, so `<Space>dd` can open on a row of the list of another device | Start at the top for a new part |
+| 9 | The devices view keeps its row when the part changes, so `<Space>dd` can open on a row of the list of another device | Start at the top for a new part |
 | 3, 10 | Prompts have text in them (`grn` with the old name, `A` with the current value), and new text goes at the end, so the lesson must teach `<C-u>` first | The first key replaces the text, as in the lyric prompt of the vocal editor |
 | 4 | The note length set with a digit in insert mode stays for the session, across clips, and it is also the length that `<CR>` gives a new note in normal mode, but nothing shows it outside insert mode | Reset it when insert mode ends, or always show it in the title row of the piano roll |
 | 3 | A clip made with `i` `m` has the name `midi` | No name, or the name of the part |
@@ -303,7 +303,7 @@ The studio lessons (9 to 13) follow the order in which a song is made, with
 sounds and balance first, then loops to work on a part, then recording, and a
 file at the end. The
 next three lessons are for work alone, and they cover how to find any key, how to change
-paw, and what the extensions add. Lesson 17 edits by line, as Ex does.
+paw, and what the extensions add. Lesson 17 edits by line, as Ex does. Lesson 18 splits a chain in the devices view.
 
 Each lesson teaches the idea of a family of keys and not a list, and the `?` page
 and the pickers give the lists. The first page of each lesson tells you where

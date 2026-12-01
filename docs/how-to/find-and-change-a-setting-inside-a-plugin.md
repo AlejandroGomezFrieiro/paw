@@ -9,7 +9,7 @@ assume that the plugin is on a part and that the
 
 ## See the state of the plugin
 
-1. Open the device panel and put its row on the plugin.
+1. Open the devices view and put its row on the plugin.
 2. Type `:plugstate.tree`, and paw shows the state as a tree. The first
    line names the framework of the plugin and the layers around its data.
 3. To see one part, give its path: `:plugstate.tree /LSP/Parameters`.

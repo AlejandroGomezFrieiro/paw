@@ -46,7 +46,7 @@ start, because a new synth can be loud.
 
 ## After these lessons
 
-[The course](../course/README.md) teaches the keys of paw in seventeen
+[The course](../course/README.md) teaches the keys of paw in eighteen
 short lessons, and you can also do it inside paw with `:tutor`. The
 [how-to guides](../../README.md#how-to-guides) give the steps for one
 task each. [Keys, by idea](../../reference/keys.md) is a page of keys to

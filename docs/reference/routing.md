@@ -72,6 +72,10 @@ sound: it keeps parts together on the screen, and `za` folds them.
   or that routes a part into a folder, opens without them, and paw names
   each one in the messages of the open.
 
+### Lane strips
+
+An audio clip lane can have a strip of its own, with `:lane.strip` on its row (see [Clip lanes as rows](arrange-view.md#clip-lanes-as-rows)). The strip plays the clips and the input of the lane, and it plays into the strip of its part, so the fader of the part still sets the level of both. The mixer shows it as a column after its part, and the graph view and the text of the part graph show it as `#l1`, with a wire to the head of the part. A lane strip is not a part and not a folder. `:lane.strip off` plays the lane into the strip of its part again, and a part with lane strips does not become a VCA.
+
 ### Linked faders
 
 `:group.link` on a group, routed or not, links the faders of its members.
@@ -214,8 +218,8 @@ hi-hat.
 | `comp:set_sidechain(kick)`, `comp.sidechain = kick.id` | Key the device with the kick, after its fader, as a send. |
 | `{ pre = true }`, `comp.sidechain_pre` | Take the key after the devices of the kick, before its fader, pan and mute. So a muted "ghost" kick still keys. |
 | `comp:set_sidechain(nil)` | Remove the side-chain. |
-| `:device.sidechain Kick` | Key the device of the device panel with Kick. `pre=1`: before the fader. `none`: remove. With no name: a list. |
-| `gS` in the device panel | Select the key from a list. |
+| `:device.sidechain Kick` | Key the device of the devices view with Kick. `pre=1`: before the fader. `none`: remove. With no name: a list. |
+| `gS` in the devices view | Select the key from a list. |
 
 - A part that a solo silences still keys, after its fader, as if it were
   heard, but a mute of the part removes a key taken after the fader.
@@ -233,7 +237,7 @@ hi-hat.
 - paw aligns the key with the input of the device, either by delaying the key by
   the latency of the devices before it or by delaying the part of the device
   when the key is later.
-- The device panel shows `key Kick` on the line of the device. In the
+- The devices view shows `key Kick` on the line of the device. In the
   graphical window, a device that can listen has a Key row on its card,
   and the row has a menu of the parts that the device can hear.
 
@@ -245,7 +249,7 @@ A device can also take its key from a node of its own chain, which is called a t
 | --- | --- |
 | `:device.sidechain @in` | Key the device with the input of its chain. |
 | `:device.sidechain @3` | Key the device with the output of node 3, a device or a split that the signal leaves before it reaches the device. |
-| `gS` in the device panel | The list has `@in` and each node that the device can hear, before the parts. |
+| `gS` in the devices view | The list has `@in` and each node that the device can hear, before the parts. |
 | `paw.chain.tap(h, device, from)` | The same in Lua: `from` is `"in"`, the id of a node, or nil for no node. |
 | `key=@in`, `key=@3` | The same in the text of a part graph, on the line of the device (see [the chain language](chain-language.md#reference)). |
 | `:keys` | List each device of the part, the master included, that listens to a key, and where the key comes from. |
@@ -254,7 +258,7 @@ A device can also take its key from a node of its own chain, which is called a t
 - A device has one key. A tap takes the place of a side-chain from a part, and a side-chain from a part takes the place of a tap. Each change is one undo step.
 - A tap from a branch that a `select` split does not choose gives no key, and the device hears its own input.
 - paw delays a tap by the latency of the devices between the node and the device that listens, so the key meets the signal of the device. A tap of the input to a device after a plugin that adds 64 frames of latency arrives 64 frames late.
-- The title of the device panel lists the taps with the parts, for example `keys @in, Kick`.
+- The title of the devices view lists the taps with the parts, for example `keys @in, Kick`.
 
 ### Loops and lifetime
 
@@ -282,7 +286,8 @@ A drum plugin can have a pair of outputs for each drum, and Surge XT has scene o
 | Keys, command | Effect |
 | --- | --- |
 | `kit:set_output(2, kick)` | Play pair 2 into the part kick. `kit.outputs` is a table of pair number to part. |
-| `:device.output 2 Kick`, `O` in the device panel | The same. `none`: remove. With no arguments: a list of pairs, then of parts. |
+| `:device.output 2 Kick`, `O` in the devices view | The same. `none`: remove. With no arguments: a list of pairs, then of parts. |
+| `out2=@"Kick"` | The same in the text of the part graph, as a field of the device line (`drums #3 out2=@"Kick"`). The number is the pair, and the part is a path in quotes after `@`. The old split `outs` is gone, and a text that uses it gets the error `E220`, which names this field. See [the chain language](chain-language.md). |
 | `:device.spread` | Make a part for each pair that plays nowhere, named after it. Put these parts and the part of the device in a group (`<part> outputs`, or the group of the part). |
 
 - `paw.routes.spread(kit)` is `:device.spread` in Lua. The part of the
@@ -300,7 +305,7 @@ A drum plugin can have a pair of outputs for each drum, and Surge XT has scene o
 - The built-in `drums` has a pair for each family of drums (Kick, Snare,
   Hats, Toms, Cymbals, Percussion). A family whose pair is routed plays
   there, and not in the pair of the kit.
-- The device panel shows `outs 2/6` (routed pairs of all pairs) on the line
+- The devices view shows `outs 2/6` (routed pairs of all pairs) on the line
   of the device. In the graphical window, the card has an Outs row whose
   menu routes each pair and spreads them.
 - paw does not handle main pairs wider than stereo (surround). A mono

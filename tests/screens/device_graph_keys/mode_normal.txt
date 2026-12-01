@@ -21,7 +21,7 @@
  {15:+ add a device  }
  {3:→ Master ▾}                                                                                 {3:+ send }
 {16: NORMAL·devices }{17: }{10:■}{18: 1.1.00}{9: │ }{10:0:00.0}{9: │ }{17:120 bpm 4/4}{9: │ }{10:grid 1/4}{17:                   }{19:● }{20:untitled}{9: │ }{10:cpu ▁ 0%}{17: }
-{21: }{19:l}{10: next}{9: · }{19:j}{10: branch}{9: · }{19:za}{10: fold}{9: · }{19:zR}{10: open all}{9: · }{19:Enter}{10: inspect}{9: · }{19:?}{10: keys}{21:              }{10::help device-panel}{21: }
+{21: }{19:l}{10: next}{9: · }{19:j}{10: branch}{9: · }{19:za}{10: fold}{9: · }{19:zR}{10: open all}{9: · }{19:Enter}{10: inspect}{9: · }{19:?}{10: keys}{21:              }{10::help devices-view}{21: }
 --
 0: fg=#c9ced8 bg=#101216
 1: fg=#101216 bg=#f5a95c bold

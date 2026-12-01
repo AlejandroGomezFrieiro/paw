@@ -37,4 +37,4 @@
  + add a device
  → Master ▾                                                                                                     + send
  NORMAL·devices  ■ 1.1.00 │ 0:00.0 │ 120 bpm 4/4 │ grid 1/4                        ● untitled │ step 48k 512 │ cpu ▁ 0%
- l next · j branch · za fold · zR open all · Enter inspect · K describe · ? keys                     :help device-panel
+ l next · j branch · za fold · zR open all · Enter inspect · K describe · ? keys                     :help devices-view

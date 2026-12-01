@@ -1034,7 +1034,7 @@ local function sign(buf: contracts.Buf, x: integer, y: integer, room: integer, s
   end
 end
 
--- What the arrange view, the mixer and the device panel show, as layers of
+-- What the arrange view, the mixer and the devices view show, as layers of
 -- theirs (`paw.ui.layer`), so that other modules' marks go beside them.
 paw.ui.layer(
   "arrange",

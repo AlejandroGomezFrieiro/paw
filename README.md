@@ -35,7 +35,7 @@ builds paw from source, which takes several minutes.
 3. Press `Space` two times again to stop the song.
 4. Press `?` to see a list of each key of the current view, and press `Esc`
    to close it.
-5. Type `:tutor` and press `Enter` to start the first of seventeen short
+5. Type `:tutor` and press `Enter` to start the first of eighteen short
    lessons.
 6. Type `:q` and press `Enter` to quit.
 
@@ -113,7 +113,7 @@ type.
 The mixer and the device picker are views like the other views, and a
 picker plays each item before you select it.
 
-![The mixer while the song plays: a fader moves, a part is muted, the picker adds a chorus, and a parameter of the chorus moves in the device panel](docs/images/tui-mixer.gif)
+![The mixer while the song plays: a fader moves, a part is muted, the picker adds a chorus, and a parameter of the chorus moves in the devices view](docs/images/tui-mixer.gif)
 
 The same views also open in the graphical window, where you can use the
 mouse.
@@ -135,7 +135,9 @@ mouse.
 
 ![Loop recording into takes (a script plays the notes), and a comp of one take](docs/images/tui-takes.gif)
 
-![The keys part is saved as a template with its devices and levels. Then a copy of it is made below the last part from a list where typing some of its name is enough, and the device panel shows the devices that came with it](docs/images/tui-templates.gif)
+![The keys part is saved as a template with its devices and levels. Then a copy of it is made below the last part from a list where typing some of its name is enough, and the devices view shows the devices that came with it](docs/images/tui-templates.gif)
+
+![The devices view of the drums. A compressor is added and wrapped in a layer split, 12- lowers the compressed branch by 12 dB, and the solo plays that branch alone and then both branches](docs/images/tui-devices-graph.gif)
 
 ![The keys of a view, the leader's list, K on a clip, and :help](docs/images/tui-help.gif)
 

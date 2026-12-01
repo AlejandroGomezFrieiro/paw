@@ -57,7 +57,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `K` | Describes what is under the cursor in a float under the cursor, at most 72 columns wide and half the window high. The next key closes the float and does what it always does. `K` again moves the keys into the float, where `j` and `k` scroll and `q` or `Esc` close it. `:info` shows all of it in a page. A kind of part also says what it is. Off a clip, in the column of a mark, it shows each field of the mark (see [Marks and regions](marks.md)). |
 | `a` | Adds a device. The list shows instruments first on a part with no instrument, else effects first. |
 | `ge` | Shows the window of the plugin. |
-| `<Space>dd` `<Space>mm` `<Space>vp` `<Space>vs` | Shows the device panel, the mixer, the piano roll, the session view (with the clip launcher extension). |
+| `<Space>dd` `<Space>mm` `<Space>vp` `<Space>vs` | Shows the devices view, the mixer, the piano roll, the session view (with the clip launcher extension). |
 | `A` | Adds a volume automation point at the cursor. |
 | `<Space>at` `<Space>ax` | Turns the lane off or on (read or bypass). Clears the lane. |
 | `<Space>al` | Chooses what to automate (volume, pan, a device parameter), and shows its lane. |

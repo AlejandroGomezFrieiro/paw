@@ -52,7 +52,7 @@ end, {
 command("device.value", function()
   local device, row = paw.ui.views:get("inspector"):selected()
   if not (device and row and row.param) then
-    return paw.notify("choose a parameter in the device panel first", "warn")
+    return paw.notify("choose a parameter in the devices view first", "warn")
   end
   local p = row.param
   paw.ui.ask_value({
@@ -76,7 +76,7 @@ command("device.value", function()
     local text = p.name .. " " .. paw.frontend.format_value(p, v)
     paw.notify(carried and inspector.say_changed(text, changed, gone) or text)
   end)
-end, { desc = "Type the value of the parameter chosen in the device panel, in its own unit" })
+end, { desc = "Type the value of the parameter chosen in the devices view, in its own unit" })
 
 for _, name in ipairs({ "arrange", "mixer" }) do
   map("grv", "part.volume.set", { view = name, desc = "Type the volume" })
@@ -85,4 +85,4 @@ end
 map("grt", "tempo.set", { desc = "Type the tempo" })
 -- Tapped again and again in time; each tap sets the tempo from the taps so far.
 map("<leader>Tt", "tempo.tap", { desc = "Tap the tempo (the beat): again and again, in time", repeatable = false })
--- The device panel's `c` and `=` are in paw/device_rows.lua.
+-- The devices view's `c` and `=` are in paw/device_rows.lua.

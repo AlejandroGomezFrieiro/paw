@@ -47,4 +47,5 @@ The tutor opens a practice project for the lesson, and it checks each step when 
 We used `:2,3d`, `:t2 4d`, `:t* volume -=3`, `:%s/c4/d4/g` and `:g/name:b/mute`, which are each a range followed by a command, with one undo step for each.
 
 - Previous: [The bundled extensions](16-extensions.md)
+- Next: [Splits and parallel compression](18-device-graph.md)
 - [All lessons](README.md)

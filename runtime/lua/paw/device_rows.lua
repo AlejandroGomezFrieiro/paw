@@ -1,5 +1,5 @@
 --- @internal
--- The device panel as a grid of rows, so that the grammar works on it: its
+-- The devices view as a grid of rows, so that the grammar works on it: its
 -- rows are the devices of the cursor part, each followed by its
 -- parameters. `j` `k` go from row to row, `w` `b` from device to device;
 -- `+` `-` (and `Ctrl-a` `Ctrl-x` with a count) change the parameter under
@@ -20,14 +20,19 @@ local function here()
   return panel.row
 end
 
---- The row a device's heading is on, and the last row of its parameters.
+--- What a row belongs to: its device, its branch or its container. The rows
+--- of a branch or of a container have no device.
+local function owner_of(row) return row.device and row.device.id or row.branch or row.container end
+
+--- The row a device's heading is on, and the last row of its parameters. A
+--- branch or a container has such a span too.
 local function span_of(index)
   local list = rows()
-  local id = list[index] and list[index].device.id
+  local id = list[index] and owner_of(list[index])
   if not id then return nil end
   local first, last
   for i, row in ipairs(list) do
-    if row.device.id == id then
+    if owner_of(row) == id then
       first, last = first or i, i
     end
   end
@@ -45,14 +50,14 @@ local function in_region(region)
   local list, devices, params, whole = rows(), {}, {}, {}
   for i = region.r0, region.r1 do
     local row = list[i]
-    if row and not row.param and not row.picture then
+    if row and row.device and not row.param and not row.picture then
       whole[row.device.id] = true
       devices[#devices + 1] = row.device.id
     end
   end
   for i = region.r0, region.r1 do
     local row = list[i]
-    if row and row.param and not whole[row.device.id] then params[#params + 1] = row end
+    if row and row.param and row.device and not whole[row.device.id] then params[#params + 1] = row end
   end
   return devices, params
 end
@@ -291,7 +296,7 @@ op("gc", function(region)
   local list, ids, seen = rows(), {}, {}
   for i = region.r0, region.r1 do
     local row = list[i]
-    if row and not seen[row.device.id] then
+    if row and row.device and not seen[row.device.id] then
       seen[row.device.id] = true
       ids[#ids + 1] = row.device.id
     end

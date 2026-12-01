@@ -1,6 +1,6 @@
 -- Windows for the built-in effects in a graphical frontend (see
 -- runtime/lua/paw/canvas.tl), each opened by a command that works in the
--- terminal too, where the device panel shows the same things smaller:
+-- terminal too, where the devices view shows the same things smaller:
 --
 --   :eq         the part's equaliser (one is added if it has none): its
 --               curve over a grid, a dot per band. Drag a dot to move the
@@ -13,7 +13,7 @@
 --   :loudness   the master's meter (added at the end if missing): loudness,
 --               peaks, correlation and the spectrum.
 --
--- The terminal keeps the keyboard in the device panel, on the device.
+-- The terminal keeps the keyboard in the devices view, on the device.
 local api = paw.api
 local util = paw.util
 local c = require("paw.theme").palette

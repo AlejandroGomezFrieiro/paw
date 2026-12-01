@@ -57,7 +57,7 @@ from paw first, as
 other places of a token are in
 [TONE3000 tokens](../../extensions/plugstate/README.md#tone3000-tokens).
 
-1. In the device panel, put the row on the amp plugin and press `\t`.
+1. In the devices view, put the row on the amp plugin and press `\t`.
 2. Type words of the tone, for example `plexi`, and press `Enter`. A list
    of tones opens, and the pane at the side shows the author, the license
    and the description of the selected tone.
@@ -81,7 +81,7 @@ press `Enter`.
 
 ## Switch between your own sounds
 
-1. Press `\s` in the device panel, and paw keeps the state of the plugin
+1. Press `\s` in the devices view, and paw keeps the state of the plugin
    as snapshot A.
 2. Load another preset or model, and press `\s` again for snapshot B.
 3. Press `]v` and `[v` to switch between the snapshots.

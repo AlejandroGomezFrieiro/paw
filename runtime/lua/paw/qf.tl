@@ -676,7 +676,7 @@ end
 --- best, and focus that view. A thing inside a subproject goes inside
 --- that subproject first. A note goes to the focused note editor, else
 --- the default editor of MIDI clips (`paw.editor`), and a device
---- or a parameter to the device panel. A clip, a part, a lane or a range
+--- or a parameter to the devices view. A clip, a part, a lane or a range
 --- of time goes to the arrange view. Returns true if there was a place to go.
 function M.go(e: Located): boolean
   local loc = e.location
@@ -1588,7 +1588,7 @@ both(
 )
 
 --- What the window shows: a note editor its clip, the mixer and the
---- device panel the cursor's part, the arrange view everything.
+--- devices view the cursor's part, the arrange view everything.
 local function shown_target(): DiagnosticModule.Target
   local view = paw.ui.focused
   local note = editor.focused()

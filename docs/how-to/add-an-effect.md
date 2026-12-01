@@ -1,9 +1,9 @@
 # How to add an effect and change its settings
 
 You can put an effect on a part, such as an EQ, a compressor, a reverb or
-a delay, and then change its settings with the keys of the device panel.
+a delay, and then change its settings with the keys of the devices view.
 The built-in effects are listed in [Devices](../reference/devices.md), and
-each key of the panel is in [The device panel](../reference/device-panel.md).
+each key of the panel is in [The devices view](../reference/devices-view.md).
 
 ## Add the effect
 
@@ -19,7 +19,7 @@ VST3 or CLAP compressor, is in the same list.
 
 ## Change a setting
 
-1. Press `<Space>dd` to show the device panel. It shows the devices of the
+1. Press `<Space>dd` to show the devices view. It shows the devices of the
    part, each with its settings below its name. Press `w` to go to the
    next device, and `b` to go to the previous device.
 2. Go to the setting:
@@ -52,5 +52,5 @@ To save your settings as a preset, press `<Space>dw`.
 To open the window of a plugin, press `Enter` on the row of its name, or
 press `ge`.
 
-In the graphical window, each device is a card in the device panel, and
+In the graphical window, each device is a card in the devices view, and
 you drag a slider to change a setting.

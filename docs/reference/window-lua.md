@@ -105,7 +105,7 @@ opener, because a double-click on its clip opens its editor.
 
 | Function | Effect |
 | --- | --- |
-| `paw.panes.area(width, height)` | Tells the kernel the size of the main area. The first time for a seat, the kernel shows the device panel beside the timeline. |
+| `paw.panes.area(width, height)` | Tells the kernel the size of the main area. The first time for a seat, the kernel shows the devices view beside the timeline. |
 | `paw.panes.cells()` | The main area in cells, with the status line and the command line under it. |
 | `paw.panes.state()` | The panes, the borders, the tabs (`tabs`, each `{ title }`), the current tab (`tab`), and `top`, where the panes start under the row of tabs. Nil before `area`. |
 | `paw.panes.focus(win)` | Gives the window of a pane the keyboard, as a click in it does. |

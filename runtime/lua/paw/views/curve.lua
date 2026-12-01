@@ -125,7 +125,7 @@ local function point_at(points, beat, reach)
 end
 
 --- A value `n` key presses away: a hundredth of the slider for a
---- parameter, as the device panel moves it, else the curve's step.
+--- parameter, as the devices view moves it, else the curve's step.
 local function nudge(t, v, n)
   if t.param then return paw.params.step(t.param, v, n) end
   return util.clamp(v + n * t.step, t.min, t.max)
@@ -458,7 +458,7 @@ function M.open(uri, opts)
 end
 
 --- The curve of the item under the cursor in the focused view. In the
---- arrange view, it is a lane row or the tempo lane. In the device panel,
+--- arrange view, it is a lane row or the tempo lane. In the devices view,
 --- it is a parameter. In the piano roll, it is the controller of the lane
 --- that has the keys (with `note`, only that of the note under the
 --- cursor). Nil and the reason when there is none.
@@ -1315,7 +1315,7 @@ command("param.automate", function(ctx)
   end
   M.automate(device, key)
 end, {
-  desc = "Automate a parameter or a macro (the device panel's under the cursor): its lane, a first point at its value at the cursor, shown as a row",
+  desc = "Automate a parameter or a macro (the devices view's under the cursor): its lane, a first point at its value at the cursor, shown as a row",
 })
 command("curve.generate", function(ctx)
   local win, _, s = here()

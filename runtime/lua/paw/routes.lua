@@ -7,7 +7,7 @@
 --   kit:set_output(2, kick_part)           -- the kit's second pair plays there
 --   paw.routes.spread(kit)                  -- a part for each pair
 --   paw.routes.feeds(a, b)                  -- whether a's sound reaches b
---   :device.sidechain Kick                  -- the device panel's device
+--   :device.sidechain Kick                  -- the devices view's device
 --   :device.output 2 Kick   :device.spread
 local api = paw.api
 local M = {}

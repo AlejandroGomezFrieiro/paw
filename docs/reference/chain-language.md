@@ -363,7 +363,7 @@ strip #1 "Bass"
     compressor #4 ratio=3
 ```
 
-In paw, the definition is the rack template of that name in the project, `templates/rack/Glue.chain`, and the project keeps its rack even when the template file is gone. paw writes `link` on each linked rack of a part graph. If you delete `link` and its name, the apply removes the link of the rack, and the rack keeps its devices. A text can keep a link but it can't make one, so a `link` on a rack that isn't linked to that definition is an error. To add a linked rack, use `:rack.link` (see [Racks](device-panel.md#racks)).
+In paw, the definition is the rack template of that name in the project, `templates/rack/Glue.chain`, and the project keeps its rack even when the template file is gone. paw writes `link` on each linked rack of a part graph. If you delete `link` and its name, the apply removes the link of the rack, and the rack keeps its devices. A text can keep a link but it can't make one, so a `link` on a rack that isn't linked to that definition is an error. To add a linked rack, use `:rack.link` (see [Racks](devices-view.md#racks)).
 
 ### `definition`
 
@@ -635,7 +635,7 @@ compressor #1 "Vocal \"glue\"" key="Lead vox"
 
 A comment starts with `--` and goes to the end of the line. The formatter keeps each comment at its place.
 
-In a rack template of paw, a comment `-- key Name` at the end of a device line names a key to fill: the part that the device listens to, which paw chooses when it adds the rack (see [Racks](device-panel.md#racks)). The text of a part keeps no such comment. It has the field `key` on the line of the device, as `key=@"Kick"` for a part, `key=@in` for the input of the chain and `key=@3` for a node.
+In a rack template of paw, a comment `-- key Name` at the end of a device line names a key to fill: the part that the device listens to, which paw chooses when it adds the rack (see [Racks](devices-view.md#racks)). The text of a part keeps no such comment. It has the field `key` on the line of the device, as `key=@"Kick"` for a part, `key=@in` for the input of the chain and `key=@3` for a node.
 
 ```chain
 -- a comment can come before the header

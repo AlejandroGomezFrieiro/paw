@@ -31,7 +31,8 @@ You can also do the course without an install. [The course in your browser](in-t
 | 15 | [Make paw your own: options, keys, commands](15-your-own.md) | We set an option, made a mapping and a command with `:lua`, and found where to keep them. |
 | 16 | [The bundled extensions](16-extensions.md) | We tried one feature of each of pattern, musicops, sections, undotree, mixdiag, interop and utau, and their READMEs describe the rest. |
 | 17 | [Ranges, :s and :g: edit by line](17-ranges.md) | We used `:2,3d`, `:t2 4d`, `:t* volume -=3`, `:%s/c4/d4/g` and `:g/name:b/mute`, which are each a range followed by a command, with one undo step for each. |
+| 18 | [Splits and parallel compression](18-device-graph.md) | We compressed a drum part in parallel with a layer split, and we set the level and the solo of a branch. We saw that each step is one undo, and that paw has racks that make the same chain. |
 
-Lessons 1 to 4 teach the screen, the cursor, and how to make parts and notes. Lessons 5 to 8 teach the grammar of the keys, which all of paw uses. Lessons 9 to 13 teach devices, the mix, loops and recordings, and how to save and render. Lessons 14 to 16 help you find keys, make paw your own, and use the extensions. Lesson 17 edits by line, with ranges of bars and parts, `:s` and `:g`.
+Lessons 1 to 4 teach the screen, the cursor, and how to make parts and notes. Lessons 5 to 8 teach the grammar of the keys, which all of paw uses. Lessons 9 to 13 teach devices, the mix, loops and recordings, and how to save and render. Lessons 14 to 16 help you find keys, make paw your own, and use the extensions. Lesson 17 edits by line, with ranges of bars and parts, `:s` and `:g`. Lesson 18 splits the chain of a part into branches, for parallel compression.
 
 The five lessons of [Make music with paw](../make-music/README.md) make one song, from the first note to an MP3 file, with the keys of the course.

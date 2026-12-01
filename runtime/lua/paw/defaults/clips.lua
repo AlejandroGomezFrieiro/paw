@@ -76,7 +76,7 @@ function paw.is_chain_file(path) return tostring(path):match("devices%.json$") ~
 paw.chain_document = nil
 
 --- Open a chain file (a `devices.json`) alone, as a new project with no
---- file: one part with its devices, and the device panel on it. `:w`
+--- file: one part with its devices, and the devices view on it. `:w`
 --- writes the chain back to its file. Returns the part.
 function paw.open_chain(path)
   local name = (path:gsub("/devices%.json$", ""):match("([^/]+)$") or path):gsub("%.json$", "")

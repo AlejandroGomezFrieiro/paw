@@ -125,9 +125,9 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | `paw.opt.rulerrows` | `bars,beats,regions,tempo` | The rows of the ruler of the arrange view that show, from the top. The piano roll has rows of its own. See [The ruler](ruler.md). |
 | `paw.opt.regionlevels` | `3` | The lines of the row of regions on the ruler: a line for each level of regions. Deeper regions are on the last line. |
 | `paw.opt.insertkeys` | `m,a,r,',f` | The keys of insert mode in the arrange view, in the order of its box of keys. See [Insert mode](insert-mode.md). |
-| `paw.opt.graph_insertkeys` | `c,e,s,g,l,d,r,u,m,R,L,B,M,S` | The keys of insert mode in the devices view, in their order. See [The devices view](device-panel.md#insert-mode). |
-| `paw.opt.ab_match` | `true` | `\b` and `\a` in the devices view move the volume of the part, so that the chain with its effects bypassed, or the other variant, is as loud as the chain was over the last 3 seconds, in LUFS. See [What you hear](device-panel.md#what-you-hear). |
-| `paw.opt.devices_width` | `36` | The columns of the device panel. |
+| `paw.opt.graph_insertkeys` | `c,e,s,g,l,d,r,u,m,R,L,B,M,S` | The keys of insert mode in the devices view, in their order. See [The devices view](devices-view.md#insert-mode). |
+| `paw.opt.ab_match` | `true` | `\b` and `\a` in the devices view move the volume of the part, so that the chain with its effects bypassed, or the other variant, is as loud as the chain was over the last 3 seconds, in LUFS. See [What you hear](devices-view.md#what-you-hear). |
+| `paw.opt.devices_width` | `36` | The columns of the devices view. |
 | `paw.opt.mixer_height` | `12` | The rows of the mixer. |
 | `paw.opt.pianoroll_height` | `0` | The rows of the piano roll. `0` shares the space. |
 | `paw.opt.qf_height` | `10` | The rows of the window that `:copen` opens. |

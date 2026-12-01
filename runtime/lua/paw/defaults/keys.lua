@@ -250,7 +250,7 @@ map("<S-Tab>", "view.prev", { mode = nx, desc = "Focus the previous view" })
 -- Windows and tabs (`Ctrl-w`, `gt`) are mapped in paw/layout.tl.
 map("<leader>mm", "view.toggle mixer", { desc = "Show or hide the mixer" })
 map("<leader>mg", "graph.toggle", { desc = "Show the graph of the routes over the windows, or close it" })
--- The device panel is the devices view and the inspector under it. The
+-- The devices view is the devices view and the inspector under it. The
 -- inspector gets the keys: its rows are the parameters, and `Ctrl-w k`
 -- goes to the graph.
 local function device_panel()
@@ -261,16 +261,16 @@ local function device_panel()
   -- `Ctrl-w p` goes back to the window before the panel, not to the graph.
   if from then paw.layout.set_previous(from) end
 end
-map("<leader>dd", device_panel, { desc = "Show or hide the device panel" })
+map("<leader>dd", device_panel, { desc = "Show or hide the devices view" })
 map("<leader>vm", "view.toggle mixer", { desc = "Show or hide the mixer" })
-map("<leader>vd", device_panel, { desc = "Show or hide the device panel" })
+map("<leader>vd", device_panel, { desc = "Show or hide the devices view" })
 map("<leader>vp", "roll.toggle", { desc = "Show or hide the piano roll, on the clip under the cursor" })
 -- Workspaces: a screen for each task (paw/workspace.tl). The letters of
 -- the four default ones: record, edit, mix, and score for notation.
 map("<leader>ww", "workspace", { desc = "Choose a workspace" })
 map("<leader>wr", "workspace record", { desc = "The record workspace: the arrange view and the mixer" })
 map("<leader>we", "workspace edit", { desc = "The edit workspace: the arrange view and the piano roll" })
-map("<leader>wm", "workspace mix", { desc = "The mix workspace: the mixer and the device panel" })
+map("<leader>wm", "workspace mix", { desc = "The mix workspace: the mixer and the devices view" })
 map("<leader>wn", "workspace score", { desc = "The score workspace: the notation view" })
 map("<leader>ws", "workspace.save", { desc = "Save the screen as a workspace: type its name" })
 -- Tempo and transport. `gm` and `gM` do the same without the leader.
@@ -875,7 +875,7 @@ ax("[", pan_value(-1), "Pan the parts left", "second-")
 ax("L", function(region, ctx, only) shift(region, ctx.count or 1, only, ctx) end, "Move the clips right")
 ax("H", function(region, ctx, only) shift(region, -(ctx.count or 1), only, ctx) end, "Move the clips left")
 
--- Device panel: its rows are devices and parameters (paw/device_rows.lua).
+-- Devices view: its rows are devices and parameters (paw/device_rows.lua).
 paw.device_rows = require("paw.device_rows")
 
 -- Piano roll: motions.

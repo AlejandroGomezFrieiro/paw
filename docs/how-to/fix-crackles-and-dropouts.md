@@ -32,7 +32,7 @@ you mix, a large block is fine.
   `:freeze`, and paw renders the part to a file and plays the file. The
   details are in [How to freeze a heavy part](freeze-a-heavy-part.md).
 - Bypass the devices that you do not need now with `gcc` on a device in
-  the device panel.
+  the devices view.
 - If the computer is busy with other work, use fewer threads for the
   audio: `:engine threads=2`. To use one thread for each core again, type
   `:engine threads=0`.

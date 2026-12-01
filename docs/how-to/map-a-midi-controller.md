@@ -7,7 +7,7 @@ is in [MIDI controllers](../reference/learn.md).
 
 ## Map a parameter of a device
 
-1. Open the device panel and move the cursor to the parameter.
+1. Open the devices view and move the cursor to the parameter.
 2. Type `:learn`.
 3. Turn the knob on the controller, and the knob then moves the parameter.
 

@@ -1009,7 +1009,7 @@ local function make(pick: Pick): Sources
   S.devices = devices
 
   local part_devices: contracts.PickSource<DeviceLine> = {
-    desc = "Devices on the part: show one in the device panel",
+    desc = "Devices on the part: show one in the devices view",
     title = "Devices on the part",
     empty = "No devices on this part. `<leader>da` adds one.",
     items = function(): {DeviceLine}

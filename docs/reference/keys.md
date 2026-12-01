@@ -158,7 +158,7 @@ In the **curve editor**:
 | `\s` `\S` `\b` `\a` | solo a branch, solo follows, bypass the chain, flip variants |
 | `\i` | the inspector over the whole screen |
 
-The [devices view](device-panel.md#the-devices-view) lists every key of **D**, with its text objects and Ex commands.
+The [devices view](devices-view.md#the-devices-view) lists every key of **D**, with its text objects and Ex commands.
 
 ## Name a region (text objects)
 
@@ -319,7 +319,7 @@ After the leader, the first key is a domain, and the next key is what to do in i
 | --- | --- |
 | a: automation (A) | `<Space>aa` `<Space>aA` the lanes of the part, of every part; `<Space>al` choose what to automate; `<Space>am` the mode; `<Space>at` off and on; `<Space>aw` write; `<Space>ax` clear |
 | c: clip (A) | `<Space>cf` fade the clip in and out; `<Space>cl` put a linked copy after the clip; `<Space>cu` take the clip out of its link |
-| d: devices | `<Space>dd` show or hide the device panel; `<Space>da` add a device; in I, `<Space>dw` save a preset and `<Space>dW` make it the default |
+| d: devices | `<Space>dd` show or hide the devices view; `<Space>da` add a device; in I, `<Space>dw` save a preset and `<Space>dW` make it the default |
 | e: export | `<Space>em` the mix, `<Space>es` the stems, `<Space>et` the parts, `<Space>er` the regions, `<Space>ep` a preset from a list, `<Space>ee` the last export again; in visual mode, for the selection (see [Export](export.md#export)) |
 | f: find | `<Space>ff` files, `<Space>fg` any text, `<Space>fk` keys, `<Space>fc` clips, `<Space>fr` regions, `<Space>f'` marks, `<Space>ft` parts, `<Space>fd` the devices of the part, `<Space>fn` notes, `<Space>fa` audio files, `<Space>f:` commands, and more: [Pickers](pickers.md) |
 | g: versions (projdiff) | `<Space>gd` what changed since the save, `<Space>gm` settle merge conflicts, `<Space>gs` keep a snapshot |
@@ -332,7 +332,7 @@ After the leader, the first key is a domain, and the next key is what to do in i
 | t: parts (A) | `<Space>ts` send, `<Space>to` output, `<Space>tS` a strip of its own for the clip lane at the cursor, `<Space>tf` `<Space>tF` freeze, unfreeze the part or the selected parts, `<Space>tg` `<Space>tG` make a group, remove the part from its group, `<Space>tv` a new VCA, `<Space>ta` `<Space>tr` add to a VCA, remove from it, `<Space>tx` remove the VCA, `<Space>tl` link the faders, `<Space>tb` bounce to audio |
 | T: tempo and transport | `<Space>Tt` tap the tempo, `<Space>Tm` the metronome, `<Space>Tc` the count-in |
 | u: utau | `<Space>ut` add a vocal part, `<Space>uv` make the part vocal, `<Space>us` the singer, `<Space>ue` the vocal editor, `<Space>ul` the lyric sheet, `<Space>ur` render again, `<Space>uf` `<Space>uF` freeze, unfreeze, `<Space>uo` OpenUtau, `<Space>ui` the engine |
-| v: views | `<Space>vm` mixer, `<Space>vd` device panel, `<Space>vp` piano roll, `<Space>vs` session view, `<Space>vn` notation, `<Space>vu` undo tree |
+| v: views | `<Space>vm` mixer, `<Space>vd` devices view, `<Space>vp` piano roll, `<Space>vs` session view, `<Space>vn` notation, `<Space>vu` undo tree |
 | w: workspaces | `<Space>ww` choose a workspace, `<Space>wr` record, `<Space>we` edit, `<Space>wm` mix, `<Space>wn` score, `<Space>ws` save the screen as a workspace (see [Workspaces](windows.md#workspaces)) |
 | z: scopes | `<Space>zz` a scope from a list, `<Space>za` add a subproject here, `<Space>zp` promote the subproject at the cursor to a view, `<Space>zw` save this window's view as a subproject per part (`.` saves the next view beside it), `<Space>zW` save it as a subproject with its own row (see [Subprojects](subprojects.md)), `<Space>zs` `<Space>zv` `<Space>zt` the scope at the cursor (or of the selection) in a new split, vertical split, tab, `<Space>zn` name this window's scope |
 
@@ -397,7 +397,7 @@ Stop half way through a sequence and the keys that can follow are listed.
 | `<Tab>` `<C-w>w` | next window |
 | `<C-w>p` | back to the window that had the keyboard before (out of R, say) |
 | `<C-^>` | show again what this window showed before (`:b #`) |
-| `<Space>mm` `<Space>dd` `<Space>vp` `<Space>vs` | mixer, device panel, piano roll, session view (with the clip launcher extension) |
+| `<Space>mm` `<Space>dd` `<Space>vp` `<Space>vs` | mixer, devices view, piano roll, session view (with the clip launcher extension) |
 | `E` | in R: the clip's notes and controller moves as a list to change in place |
 | `<C-w>c` `<C-w>o` | close this window (in the only window of a tab, an editor that opened in place of a view, as `Enter` opens the piano roll, gives the window back to that view, as `<C-^>` does), close every other window |
 | `<C-w>s` `<C-w>v` | split the window, one above the other, side by side (`:vs roll` shows the piano roll beside) |

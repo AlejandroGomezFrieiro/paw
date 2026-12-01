@@ -253,7 +253,7 @@ local function valid(s: Scope): boolean
 end
 
 --- The views whose windows keep a scope stack of their own. A window of
---- another view (the mixer, the device panel, the piano roll) shows the
+--- another view (the mixer, the devices view, the piano roll) shows the
 --- scope of the arrange window of its tab that had the keyboard last.
 local own_views: {string: boolean} = {arrange = true}
 

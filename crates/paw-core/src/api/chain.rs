@@ -316,7 +316,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // the definition.
         // @return string
         fn rack_text(_, sh, rack => Id) { sh.session.borrow().rack_text(DefId::new(rack)).lua() }
-        // Make the definition of a linked rack hold the devices of a text of
+        // Replace the devices of the definition of a linked rack with the devices of a text of
         // version 1, as a rack template holds them, as one undo step. Each
         // instance follows it and keeps the values that it overrides. A
         // device in the place of a device of the same kind in the rack
