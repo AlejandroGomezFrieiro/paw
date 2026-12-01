@@ -1079,14 +1079,6 @@ end
 
 -- Rows of lanes, takes and the tempo ------------------------------------------------
 
---- The header's ground and stripe of a lane's row, `lh` lines from `y`.
-local function lane_header(headers: Buf, y: integer, lh: integer, hue: Hue, style: string)
-  headers:fill(0, y, headers.width, lh, " ", style)
-  for r = 0, lh - 1 do
-    headers:text(0, y + r, "▏", hue.fg)
-  end
-end
-
 --- The points of the lane `lane` that the set of visual mode holds: a
 --- cell each, at its time.
 local function draw_points(timeline: Buf, ax: Axis, lane: integer, y: integer, lh: integer)
@@ -1107,24 +1099,28 @@ local function draw_points(timeline: Buf, ax: Axis, lane: integer, y: integer, l
   end
 end
 
---- One automation lane row: the header names what the lane moves, its value
---- at the cursor and whether it is read or bypassed; the timeline has its
---- curve and points.
+--- One automation lane row: its head (`curve`, paw/heads.tl) in the
+--- header; the timeline has its curve and points.
 function view:draw_lane_row(headers: Buf, timeline: Buf, row: Row, lines: {GridLine})
   local l, y, lh = row.lane, row.y, row.h
   local ax = self.axis
   local beat = paw.cursor.beat
-  local hw, tw = headers.width, timeline.width
+  local tw = timeline.width
   local on = paw.cursor.lane_id() == l.id
   local part = api.part_get(row.id)
   local hue = draw.part_hue(part, row.index)
-  local style = on and "PartHeaderSel" or "PartHeader"
-  lane_header(headers, y, lh, hue, style)
-  headers:text(2, y, util.fit("↳ " .. paw.lanes.name(l), math.max(1, hw - 3)), style)
-  local state = l.enabled and "read" or "bypass"
-  headers:text(math.max(2, hw - #state - 1), y + 1, state, l.enabled and "Automation" or "FlagOff")
-  local value = paw.lanes.format(l, paw.lanes.value_at(l, beat))
-  headers:text(4, y + 1, util.fit(value, math.max(1, hw - #state - 5)), "PartInfo")
+  heads.draw_lane_row(
+    {
+      buf = headers,
+      y = y,
+      h = lh,
+      subject = {row = "lane", part = row.id, lane = l.id, kind = "curve"},
+      part = part,
+      lane = l,
+      selected = on,
+      stripe = hue.fg,
+    }
+  )
   local ground: roles.BeatsProps = {
     from = ax.left,
     per = ax.zoom,
@@ -1262,18 +1258,16 @@ function view:draw_column(column: Buf, L: Layout, cursor_part: integer, cursor_l
   end
 end
 
---- The tempo lane: the header says what the tempo is at the cursor, the
---- timeline draws the map as a curve, a step where a change holds and a slope
+--- The tempo lane: its head (`tempo`, paw/heads.tl) says what the tempo
+--- is at the cursor, the timeline draws the map as a curve, a step where a change holds and a slope
 --- where it ramps, a mark on each change. `:tempo.lane` or `zT` hides it.
 --- It shows the window's time: inside a subproject with its own tempo, its
 --- own map.
 function view:draw_tempo_row(headers: Buf, timeline: Buf, y: integer, lines: {GridLine})
   local ax = self.axis
-  local hw, tw = headers.width, timeline.width
+  local tw = timeline.width
   local beat = paw.cursor.beat
-  headers:fill(0, y, hw, 2, " ", "PartHeader")
-  headers:text(2, y, util.fit("tempo", math.max(1, hw - 3)), "PartHeader")
-  headers:text(2, y + 1, util.fit(string.format("%g bpm", paw.time.tempo_at(beat)), math.max(1, hw - 3)), "PartInfo")
+  heads.draw_lane_row({buf = headers, y = y, h = 2, subject = {row = "tempo", kind = "tempo"}, selected = false})
   timeline:fill(0, y, tw, 2, " ", "Lane")
   local beats = shows_beats(ax)
   for _, line in ipairs(lines) do
@@ -1394,6 +1388,15 @@ function view:describe(): contracts.Description
     end
   end
   return #lines > 0 and lines or nil
+end
+
+--- The header's ground and stripe of a clip lane's row, `lh` lines from
+--- `y`.
+local function lane_header(headers: Buf, y: integer, lh: integer, hue: Hue, style: string)
+  headers:fill(0, y, headers.width, lh, " ", style)
+  for r = 0, lh - 1 do
+    headers:text(0, y + r, "▏", hue.fg)
+  end
 end
 
 --- The switches of a clip lane row, from the left: `M` for its mute,

@@ -155,6 +155,11 @@ heads.piece(
     keep = 100,
     min = 5,
     draw = function(ctx: Ctx, x: integer, y: integer, w: integer): integer
+      if ctx.lane then
+        local style = ctx.selected and "PartHeaderSel" or "PartHeader"
+        ctx.buf:text(x, y, util.fit("↳ " .. paw.lanes.name(ctx.lane), w), style)
+        return w
+      end
       if ctx.clip_lane then
         local lane = ctx.clip_lane
         local mark = lane.kind == "audio" and ctx.g.wave or lane.kind == "midi" and ctx.g.notes or " "
@@ -211,6 +216,24 @@ heads.piece(
       local narrow = ctx.class == "narrow"
       ctx.buf:text(x + (narrow and 0 or 1), y, kind_of(ctx).letter:sub(1, 1), "PartIndex")
       return narrow and 1 or 2
+    end,
+  }
+)
+
+-- An automation lane: its value at the cursor, and at the right whether
+-- the lane is read or bypassed.
+heads.piece(
+  "value",
+  {
+    keep = 70,
+    has = function(ctx: Ctx): boolean return ctx.lane ~= nil end,
+    draw = function(ctx: Ctx, x: integer, y: integer, w: integer): integer
+      local l = ctx.lane
+      local state = l.enabled and "read" or "bypass"
+      ctx.buf:text(math.max(x, x + w - #state), y, state, l.enabled and "Automation" or "FlagOff")
+      local value = paw.lanes.format(l, paw.lanes.value_at(l, paw.cursor.beat))
+      ctx.buf:text(x + 2, y, util.fit(value, math.max(1, w - #state - 2)), "PartInfo")
+      return w
     end,
   }
 )

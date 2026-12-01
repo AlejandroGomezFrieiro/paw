@@ -1,8 +1,11 @@
 -- The heads of the arrange view's rows: the cells left of the rule that
--- show a part (later a lane, or a part with its one lane). A head is a
--- record in a registry by name. A kind of part (`head` in
--- `paw.kinds.define("part", ...)`) names one, and paw takes the
--- first name that is registered, the default head last:
+-- show a part, an automation lane or the tempo lane. A head is a record in
+-- a registry by name. A kind of part (`head` in
+-- `paw.kinds.define("part", ...)`) names one, and paw takes the first
+-- name that is registered: the head of the part's kind, then `nest` on
+-- the return row of a subproject, the default head last. The row of an
+-- automation lane takes `curve`, and the tempo lane's row `tempo`. The
+-- core defines these heads with the same calls as an extension:
 --
 --   paw.heads.define("vocal", {
 --     rows = function(size) return 3 end,
@@ -58,6 +61,14 @@ local record Cursor
   part_id: function(): integer
   lane_id: function(): integer
 end
+--- paw/nest.tl, the part of it that this module reads.
+local record Nest
+  returns: function(row: integer): integer
+end
+--- paw/scope.tl, the part of it that this module reads.
+local record Scope
+  nest: function(): {string: integer}
+end
 --- paw/audio.lua, the part of it that this module reads.
 local record Audio
   level: function(t: types.Part): number
@@ -69,6 +80,8 @@ local record Paw is partial.Paw
   keymap: KeymapModule
   ui: UiModule
   cursor: Cursor
+  nest: Nest
+  scope: Scope
   cmd: function(line: string)
 end
 local paw = (_G as {string: Paw}).paw
@@ -112,9 +125,26 @@ local record Gestures
   fold: function(s: Subject, e: contracts.MouseEvent)
 end
 
+--- What the arrange view gives to draw the head of a lane's row: the
+--- buffer of the headers, the row's lines, its subject, the part and the
+--- automation lane (both nil on the tempo lane's row), whether the cursor
+--- is on it, and the style of the thin stripe in the first column (nil:
+--- no stripe).
+local record LaneRow
+  buf: Buf
+  y: integer
+  h: integer
+  subject: Subject
+  part: types.Part
+  lane: types.Lane
+  selected: boolean
+  stripe: string
+end
+
 local record M
   type Hit = Hit
   type Row = Row
+  type LaneRow = LaneRow
   --- The heads by name, with the extension that defined each one. A new
   --- head of a name hides the old one until it goes.
   heads: registry.Registry<Head>
@@ -137,6 +167,7 @@ local record M
   begin_layout: function(width: integer)
   wish: function(part: integer): integer
   draw: function(row: Row): {Hit}
+  draw_lane_row: function(row: LaneRow)
   scope: function(part: integer): string
   describe: function(part: integer): {string}
 end
@@ -167,8 +198,24 @@ local function key_runner(key: contracts.HeadKey): function()
   end
 end
 
+-- A change of the project, of a device, of an option or of a head changes
+-- what a head shows: the generation of what heads read. A fold that opens
+-- or closes changes it too (`folds.generation`): a folded group's head
+-- says how many parts it holds.
+local generation = 0
+--- Whether each part's row is a return row, by part, kept until a change,
+--- because the question reads the part's clips. It holds for the folds of
+--- `returns_folds` and the subproject `returns_nest` that the window shows.
+local returns: {integer: boolean} = {}
+local returns_folds, returns_nest = -1, -1
+local function changed()
+  generation = generation + 1
+  returns = {}
+end
+
 -- A head that comes maps its keys in its scope, and one that goes takes
--- them away. A new head of a name is not out.
+-- them away. A new head of a name is not out, and the kept cells of the
+-- head that it hides are old.
 M.heads = registry.new(
   "heads",
   "heads of the arrange view",
@@ -183,6 +230,7 @@ M.heads = registry.new(
         )
       end
       M.out[name] = nil
+      changed()
       api.ui_redraw()
     end,
   }
@@ -293,24 +341,62 @@ local function wanted(part: integer): string, string
   return spec and spec.head or nil, kind
 end
 
+--- Whether the row of `part` is the return row of a subproject: a row
+--- that stands for a fold is not.
+local function is_return(part: integer): boolean
+  local here = paw.scope.nest()
+  local nest = here and here.id or 0
+  if returns_folds ~= folds.generation or returns_nest ~= nest then
+    returns, returns_folds, returns_nest = {}, folds.generation, nest
+  end
+  local known = returns[part]
+  if known == nil then
+    known = not folds.row(part) and paw.nest.returns(part) ~= nil
+    returns[part] = known
+  end
+  return known
+end
+
 --- What the row of a part shows. Until parts have lanes of their own, the
 --- row of a part shows the part and its lane in one head.
 function M.subject(part: integer): Subject
   local _, kind = wanted(part)
-  return {row = songmaster.is(part) and "master" or "merged", part = part, kind = kind or "default"}
+  if songmaster.is(part) then
+    return {row = "master", part = part, kind = "master"}
+  end
+  return {row = "merged", part = part, kind = kind or (is_return(part) and "nest") or "default"}
+end
+
+--- The names of the heads that a row asks for, the first choice first.
+local function choices(s: Subject): {string}
+  if s.row == "lane" then
+    return {"curve"}
+  elseif s.row == "tempo" or s.row == "master" then
+    return {s.row}
+  end
+  local list: {string} = {}
+  local name = wanted(s.part)
+  if name then
+    list[#list + 1] = name
+  end
+  if is_return(s.part) then
+    list[#list + 1] = "nest"
+  end
+  list[#list + 1] = "default"
+  return list
 end
 
 --- The head that a row uses, which is the first head that the row asks for
---- that's defined and isn't out, or the default head when there's none.
+--- that's defined and isn't out. A row of a part falls back to the default
+--- head; a lane's row has no head when none of its heads can draw.
 function M.of(s: Subject): Head
-  local name = s.row == "master" and "master" or wanted(s.part)
-  for _, try in ipairs({name or false, s.row == "master" and "master" or "default"} as {string}) do
-    local head = try and not M.out[try] and M.heads:get(try)
+  for _, try in ipairs(choices(s)) do
+    local head = not M.out[try] and M.heads:get(try)
     if head then
       return head
     end
   end
-  return M.heads:get("default")
+  return (s.row == "merged" or s.row == "master") and M.heads:get("default") or nil
 end
 
 --- The width class of a head that's `width` columns wide, without the
@@ -555,14 +641,6 @@ local record Kept
 end
 local kept: {string: Kept} = {}
 
--- A change of the project, of a device or of an option changes what a
--- head shows: the generation of what heads read. A fold that opens or
--- closes changes it too (`folds.generation`): a folded group's head
--- says how many parts it holds.
-local generation = 0
-local function changed()
-  generation = generation + 1
-end
 events.on(kernel.changed, changed)
 events.on(kernel.device_changed, changed)
 events.on(kernel.device_ready, changed)
@@ -681,6 +759,34 @@ function M.draw(row: Row): {Hit}
     }
   end
   return out
+end
+
+--- Draw the head of a lane's row: an automation lane or the tempo lane.
+--- The core draws the ground and the thin stripe, and the head draws in
+--- the cells after the stripe. A head that fails draws nothing more, and
+--- paw says so once.
+function M.draw_lane_row(row: LaneRow)
+  local buf, style = row.buf, row.selected and "PartHeaderSel" or "PartHeader"
+  buf:fill(0, row.y, buf.width, row.h, " ", style)
+  if row.stripe then
+    for r = 0, row.h - 1 do
+      buf:text(0, row.y + r, "▏", row.stripe)
+    end
+  end
+  local w = buf.width - 1
+  local ctx = new_ctx(buf:sub(1, row.y, w, row.h), w, row.h)
+  ctx.class = M.class_of(w)
+  ctx.subject = row.subject
+  ctx.part, ctx.lane = row.part, row.lane
+  ctx.selected = row.selected
+  ctx.focused = paw.ui.focused == "arrange"
+  ctx.g = paw.draw.g
+  local head = M.of(row.subject)
+  local err = head and run(head, ctx)
+  if err then
+    M.out[head.name] = err
+    paw.notify(string.format("the head %s failed: %s", head.name, err), "error")
+  end
 end
 
 --- The head of the row of a derived lane: the head that the lane names in

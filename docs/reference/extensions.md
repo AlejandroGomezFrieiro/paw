@@ -408,7 +408,20 @@ paw.heads.define("vocal", {
 | `ctx:sub(x, y, w, h)` | a context for some of the cells of the header, such as the columns beside a picture |
 | `ctx:hit(x, y, w, h, action, name)` | a click on the cells runs `action`, a command or a function |
 
-The pieces are `name`, `badge` (the letter of the kind), `chips` (the switches `M S R I`), `automation`, `bake`, `volume`, `input_button`, `meter`, `route`, `sends` and `input`. `paw.heads.piece(name, spec)` defines another one.
+The pieces are `name`, `badge` (the letter of the kind), `chips` (the switches `M S R I`), `automation`, `bake`, `volume`, `input_button`, `meter`, `route`, `sends`, `input` and `value` (the value of an automation lane at the cursor, and `read` or `bypass`). `paw.heads.piece(name, spec)` defines another one.
+
+paw draws its own rows with heads of the same kind, defined with the same calls. A head that you define with one of these names replaces paw's head until it's removed:
+
+| Head | Rows |
+| --- | --- |
+| `default` | a part whose kind names no head |
+| `nest` | the return row of a subproject, when its kind names no head |
+| `master` | the master |
+| `curve` | the row of an automation lane. `ctx.lane` is the lane |
+| `tempo` | the row of the tempo lane. `ctx.part` is nil |
+| `script` | the row of a derived lane |
+
+`ctx.subject.row` is `merged` on the row of a part, `master`, `lane` on the row of an automation lane, or `tempo`. A head of an automation lane or of the tempo lane that fails is out, and its row shows only the ground.
 
 The rules for a head:
 
