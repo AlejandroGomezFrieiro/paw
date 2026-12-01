@@ -4,11 +4,11 @@ title: 'Groma: curate the new Rust components and exclude fuzz/'
 status: To Do
 assignee: []
 created_date: '2026-11-23T06:42:00Z'
-updated_date: '2026-11-23T16:17:00Z'
+updated_date: '2026-12-01T06:36:00Z'
 labels:
   - groma
   - tools
-milestone: m-7
+milestone: m-10
 dependencies: []
 priority: low
 ordinal: 640000
@@ -43,4 +43,6 @@ From TASK-209: a scan added 75 components (new Rust files, fuzz/), 4 new contain
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-23: criteria added. Size: S. Local tool: groma/ is not committed.
+
+2026-12-01: moved to m-10. The roadmap puts this bundle before LOCK, and the rework (m-10, m-16, m-17) ends at LOCK; the owner agreed to move the LOCK tickets into a focus milestone.
 <!-- SECTION:NOTES:END -->

@@ -4,11 +4,11 @@ title: 'Groma: group the runtime modules by job (curation step 2)'
 status: To Do
 assignee: []
 created_date: '2026-11-23T06:42:00Z'
-updated_date: '2026-11-23T16:17:00Z'
+updated_date: '2026-12-01T06:36:00Z'
 labels:
   - groma
   - tools
-milestone: m-7
+milestone: m-10
 dependencies:
   - TASK-206
 priority: low
@@ -43,4 +43,6 @@ Step 2 of TASK-26's proposal: group the 165 runtime modules (Views, Pickers, LSP
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-23: criteria added; depends on TASK-206, which moves modules.
+
+2026-12-01: moved to m-10. The roadmap puts this bundle before LOCK, and the rework (m-10, m-16, m-17) ends at LOCK; the owner agreed to move the LOCK tickets into a focus milestone.
 <!-- SECTION:NOTES:END -->
