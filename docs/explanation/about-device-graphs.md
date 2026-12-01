@@ -127,7 +127,11 @@ language server `chain-lsp` gives the same checks to other editors. See
 ## What is not in the tree
 
 Folders and lanes do not use the tree. A folder (`:group.sum`) keeps parts together
-on the screen and sums nothing, so it has no devices. The lanes of a part are
+on the screen and sums nothing, so it has no devices. A lane that needs its own
+fader gets a lane strip (`:lane.strip`), which is a node of the part graph and plays
+into the strip of its part.
+
+The lanes of a part are
 sources, and a producer reads a lane and keeps its result in another lane, so the
 graph view shows them next to the strip and not inside it. Devices change sound.
 Lanes keep what you played. See

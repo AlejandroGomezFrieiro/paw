@@ -24,6 +24,10 @@ When the part has two armed audio lanes, each lane records its own take,
 as [Clip lanes as rows](../reference/arrange-view.md#clip-lanes-as-rows)
 describes.
 
+The part plays the input of one of the lanes. To hear the input of the
+second lane too, put the cursor on its row and type `:lane.strip`, which gives
+the lane a strip of its own.
+
 ## Comp in the terminal
 
 1. Put the cursor on the clip and press `za` to show the take lanes below

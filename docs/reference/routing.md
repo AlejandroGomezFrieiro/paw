@@ -72,6 +72,10 @@ sound: it keeps parts together on the screen, and `za` folds them.
   or that routes a part into a folder, opens without them, and paw names
   each one in the messages of the open.
 
+### Lane strips
+
+An audio clip lane can have a strip of its own, with `:lane.strip` on its row (see [Clip lanes as rows](arrange-view.md#clip-lanes-as-rows)). The strip plays the clips and the input of the lane, and it plays into the strip of its part, so the fader of the part still sets the level of both. The mixer shows it as a column after its part, and the graph view and the text of the part graph show it as `#l1`, with a wire to the head of the part. A lane strip is not a part and not a folder. `:lane.strip off` plays the lane into the strip of its part again, and a part with lane strips does not become a VCA.
+
 ### Linked faders
 
 `:group.link` on a group, routed or not, links the faders of its members.
