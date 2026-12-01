@@ -280,7 +280,6 @@ impl super::Session {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;

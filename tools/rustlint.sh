@@ -18,8 +18,8 @@
 # - session-field-group: each field of paw-core's Session is a group of
 #   state, with a type that names the module of its subsystem.
 # - session-module-state: a module that owns the state of a subsystem of
-#   the session (files_watch/watch.rs, recording/take.rs, ...) does not
-#   name Session.
+#   the session (each file under session/files_watch/, recording/, media/,
+#   render/ and stretching/) does not name Session.
 #
 # It also tests the comment rules of tools/ast-grep/comments, which
 # tools/comment-hook.py runs on each edit of an agent, and scans the rule

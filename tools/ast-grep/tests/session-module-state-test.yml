@@ -13,3 +13,7 @@ invalid:
     impl super::Session {
         fn poll(&mut self) {}
     }
+  - |
+    fn reopen() {
+        let session = Session::new(&backend, registry);
+    }

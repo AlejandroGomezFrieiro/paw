@@ -74,6 +74,8 @@ impl Recorder {
         self.offset
     }
 
+    /// Move recordings earlier by `ms` milliseconds, on top of what the
+    /// audio system reports.
     pub(in crate::session) fn set_offset(&mut self, ms: f64) {
         self.offset = ms;
     }
@@ -238,6 +240,7 @@ impl Take {
         }
     }
 
+    /// The number of the take among the takes begun, from 1.
     pub(super) fn number(&self) -> u32 {
         self.number
     }
@@ -252,6 +255,7 @@ impl Take {
         self.punch.is_some()
     }
 
+    /// How far behind the song what the take records is, read when it began.
     pub(super) fn behind(&self) -> Behind {
         self.behind
     }
@@ -283,6 +287,7 @@ impl Take {
         let controls = self.controls.remove(&(part, pass)).unwrap_or_default();
         (notes, controls)
     }
+
     /// Whether the take can become clips: the engine has let go of it, and
     /// each writer thread has finished its file.
     pub(super) fn is_done(&self) -> bool {

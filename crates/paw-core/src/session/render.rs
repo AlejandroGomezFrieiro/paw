@@ -228,7 +228,6 @@ fn check_render_target(opts: &RenderOpts, path: &Path) -> Result<()> {
     Ok(())
 }
 
-
 impl Session {
     /// Render the project to a file and wait for it. Returns what
     /// [`render_start`](Self::render_start) does when it is done.
@@ -676,7 +675,6 @@ impl Session {
         self.render_job.as_ref().map_or_else(Agenda::default, |job| job.agenda(self.clock.jobs.mode() == Mode::Stepped))
     }
 }
-
 
 /// A render's answer with what it had to leave out, if anything.
 fn with_left_out(mut info: Value, left_out: Vec<String>) -> Value {
