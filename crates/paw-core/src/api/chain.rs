@@ -468,15 +468,16 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // Apply a text to the part graph of a part as one undo step, and say
         // what changed. Each wire is kept in the part of its `to` end, and a
         // wire equal to the default output is not kept. A text with an
-        // error changes nothing. `opts.dry_run` says what would change and
-        // changes nothing.
+        // error changes nothing, and neither does a text whose `rev` is not
+        // the part graph now, unless `opts.force`. `opts.dry_run` says what
+        // would change and changes nothing.
         // @param part integer
         // @param text string
         // @param opts? types.GraphApplyOptions
         // @return types.GraphApplied
         fn part_graph_apply(lua, sh, (part, text, opts) => (Id, String, LuaValue)) {
             let opts: crate::chain_text::GraphApplyOptions = options(lua, opts)?;
-            let applied = sh.session.borrow_mut().part_graph_apply(part, &text, opts.dry_run).lua()?;
+            let applied = sh.session.borrow_mut().part_graph_apply(part, &text, opts).lua()?;
             to_lua(lua, &applied)
         }
     }

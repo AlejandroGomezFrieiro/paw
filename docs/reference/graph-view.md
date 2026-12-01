@@ -94,7 +94,7 @@ A wire between two nodes of different channels gets the converter
 | `:graph.connect {from} {to}` | Join two ends with a wire. An end is the name of a part or a path of the chain language: `@"Bass"`, `@"Bass#s1"` for a send, `@"Bass#12.key"` for the key input of device 12, and `@"Kit#12.out2"` for the second output pair of device 12. A wire from an output pair into the head of a part plays that pair there. |
 | `:graph.disconnect {from} {to}` | Remove a wire: `:graph.disconnect @"Bass#s1" Reverb`, or `:graph.disconnect @"Kit#12.out2" Reverb` for an output pair. |
 | `:graph.export [part] [file]` | Write the text of the part graph into a file, with the side-chain, bypass and offline state of each device. With no file, show it in a buffer. |
-| `:graph.import [part] {file}` | Apply the text of a file to the part graph, as `:w` does in its buffer, as one undo step. An error names the file and the line, and a file that is not there changes nothing. |
+| `:graph.import [part] {file}` | Apply the text of a file to the part graph, as `:w` does in its buffer, as one undo step. An error names the file and the line, and a file that is not there changes nothing. A text with a `rev` of an older part graph changes nothing, and `:graph.import!` applies it anyway. |
 | `:graph.toggle` | Show the project graph, or close it, as `<Space>mg` does. |
 
 ## The Lua API
@@ -109,7 +109,7 @@ A wire between two nodes of different channels gets the converter
 | `paw.graph.connect(from, to, opts)` | Join two ends. Gives `true` and the message, or `false` and why. `{ send = true, level = -6 }` adds a send. |
 | `paw.graph.disconnect(from, to)` | Remove a wire. Gives `true` and the message, or `false` and why. |
 | `paw.graph.export(owner, path)` | The text of the part graph, also written into `path` when it is given. |
-| `paw.graph.import(owner, source, opts)` | Apply a text to the part graph. With `{ file = true }`, `source` is a file. With `{ dry_run = true }`, nothing changes. |
+| `paw.graph.import(owner, source, opts)` | Apply a text to the part graph. With `{ file = true }`, `source` is a file. With `{ dry_run = true }`, nothing changes. With `{ force = true }`, a text with an old `rev` applies. |
 
 ## The graphical window
 

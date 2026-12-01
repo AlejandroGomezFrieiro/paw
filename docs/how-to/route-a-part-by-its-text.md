@@ -16,7 +16,7 @@ that paw saves in the `devices.chain` file of the part.
    plays into, for example `#1 -> @"Master"`.
 
    ```chain
-   chain 2 "Bass"
+   chain 2 "Bass" rev=a41c07f3
    strip #1
      eq #5
    send #s1 level=-9dB
@@ -54,6 +54,13 @@ A device line keeps the part that the device listens to, and whether
 the device is off: `compressor #13 key=@"Kick" bypass=on`. Change `key`
 to make the device listen to another part, or delete it to make the
 device listen to no part.
+
+The first line has a `rev` of the part graph that the text was printed
+from. If the part graph changes while you edit the buffer, for example
+by an undo or by a change in another view, `:w` changes nothing and says
+that the buffer changed in the project since it was read. Type `:e!` to
+read the part graph again and make your edit again, or type `:w!` to apply
+your text over the change.
 
 A device with more than one output pair, such as the drum kit, keeps
 where each further pair plays: `drums #14 out2=@"Kick" out3=@"Snare"`.
@@ -97,6 +104,10 @@ the change of the other.
    ```
 
 If the text has an error, `paw chain apply` changes nothing on disk. If
+the part changed after you printed the text, `paw chain apply` also
+changes nothing, and tells you to print the text again. To apply the old
+text anyway, add `--force`. A text that you write by hand, with no `rev`
+in its first line, is not checked. If
 the text has a `checks` block, `paw chain test bass.chain --project song
 --part Bass` renders a test signal through the devices of the strip and
 says whether each check passes. The

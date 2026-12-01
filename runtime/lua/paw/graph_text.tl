@@ -2,7 +2,9 @@
 --- `:e paw://part/<name>/devices` shows the file of the part (its head and
 --- inserts, its sends, its MIDI output and the wires into it), then the
 --- wires that leave it and its default output. `:w` gives the text to the
---- kernel, which applies it as one undo step and says what changed. A text
+--- kernel, which applies it as one undo step and says what changed. The
+--- buffer guards a stale text itself: it refuses `:w` when the part graph
+--- changed after the buffer was read, and `:w!` applies the text anyway. A text
 --- with an error changes nothing, and the quickfix list has each error.
 --- The language server of the chain language checks the buffer with the
 --- lanes and the outside ends of the part (extensions/chainlsp).
@@ -173,7 +175,7 @@ tb.kind(
         return nil, err
       end
       local text = text_of(changes)
-      local dry = api.part_graph_apply(id, text, {dry_run = true})
+      local dry = api.part_graph_apply(id, text, {dry_run = true, force = true})
       if dry.refused then
         show_errors(ctx.target, dry)
         return nil, refusal(ctx.target, dry)
@@ -186,7 +188,7 @@ tb.kind(
         {
           text = message,
           run = function()
-            local applied = api.part_graph_apply(id, text)
+            local applied = api.part_graph_apply(id, text, {force = true})
             if applied.refused then
               show_errors(ctx.target, applied)
               error(refusal(ctx.target, applied), 0)

@@ -3,10 +3,10 @@ id: TASK-519
 title: >-
   paw chain apply: a stale guard for a part graph text, and a lock of an open
   project
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T21:08:00Z'
-updated_date: '2026-12-01T00:17:00Z'
+updated_date: '2026-12-01T02:55:00Z'
 labels:
   - agent:worker
   - bug
@@ -46,4 +46,6 @@ Found by TASK-460. A text of version 2 has no rev, so paw chain apply of an old 
 2026-12-01: The lock of an open project moved to its own ticket (TASK-530); this ticket covers the stale guard of the part graph text only. Round 2 done (skills, regen). In review.
 
 2026-12-01: review fixes done (lint passes force, programs.md row). Merge queue, after TASK-308.
+
+On main in merge c2297a5acfc2 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

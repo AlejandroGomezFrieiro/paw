@@ -39,8 +39,10 @@ test("the part graph of a part shows its file, then the wires that leave it and 
   local bass = mix()
   T.keys(":e paw://part/Bass/devices<CR>")
   local eq_id = bass:devices()[1].id
+  local header = lines()[1]
+  eq(header:match('^chain 2 "Bass" rev="?%x+"?$') ~= nil, true, header)
   eq(lines(), {
-    'chain 2 "Bass"',
+    header,
     "strip #" .. bass.id,
     "  eq #" .. eq_id,
     "send #s1 level=-9dB",
@@ -66,6 +68,25 @@ test("a :w of the part graph applies the text as one undo step and says what cha
   T.keys("u")
   eq(api.part_get(bass.id).sends[1].level, -9, "one u in another window gives the level back")
   eq(api.part_get(bass.id).output ~= drums.id, true, "and the output")
+end)
+
+test("a :w of a part graph that changed since its print is refused, and :w! applies it", function()
+  local bass, _, drums = mix()
+  T.keys(":e paw://part/Bass/devices<CR>")
+  T.keys("/level<CR>f9r6")
+  api.node_set(drums.id, { role = "bus" })
+  bass:send(drums, -3)
+  paw.flush()
+  T.keys(":w<CR>")
+  eq(
+    last_message(),
+    "paw://part/Bass/devices changed in the project since it was read: `:e!` reads it again (your changes go), `:w!` applies them over it",
+    "the refusal"
+  )
+  eq(#api.part_get(bass.id).sends, 2, "the sends are as they were")
+  eq(api.part_get(bass.id).sends[1].level, -9, "no level changed")
+  T.keys(":w!<CR>")
+  eq(api.part_get(bass.id).sends[1].level, -6, ":w! applies the text over the change")
 end)
 
 test("two parts with one name: Enter on the second opens its graph by name and id, and :w changes it", function()

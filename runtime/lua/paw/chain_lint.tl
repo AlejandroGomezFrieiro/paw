@@ -41,13 +41,14 @@ end
 
 --- The errors of the routes of the part graph `linted` of `text`, as an
 --- apply to `part` gives them: none for a text of version 1, with no
---- part, or with an error of the text.
+--- part, or with an error of the text. A text with an old `rev` is
+--- checked too: the lint changes nothing.
 function Lint.routes(text: string, linted: types.ChainLinted, part: integer): {types.ChainDiagnostic}
   local out: {types.ChainDiagnostic} = {}
   if not part or linted.version == 1 or #linted.nodes == 0 then
     return out
   end
-  for _, d in ipairs(api.part_graph_apply(part, text, {dry_run = true}).diagnostics) do
+  for _, d in ipairs(api.part_graph_apply(part, text, {dry_run = true, force = true}).diagnostics) do
     if d.severity == "error" then
       out[#out + 1] = d
     end
