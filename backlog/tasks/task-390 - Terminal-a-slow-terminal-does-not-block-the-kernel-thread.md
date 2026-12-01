@@ -1,10 +1,10 @@
 ---
 id: TASK-390
 title: 'Terminal: a slow terminal does not block the kernel thread'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-24T18:01:00Z'
-updated_date: '2026-12-01T19:38:00Z'
+updated_date: '2026-12-01T20:05:00Z'
 labels:
   - agent:builder
 milestone: m-6
@@ -45,4 +45,6 @@ From the TASK-384 audit (2026-11-24). A terminal that reads slowly (a tmux clien
 2026-12-01: review: send back: join.rs lost its unwrap expect; the last frame before close can be lost; a doc and a test drop order. Design and painter base are correct.
 
 2026-12-01: fixes in 70fdbc9 (last frame before close written, with a test; doc; test drop order). The join.rs expect was not needed: clippy.toml allows unwrap in tests. ADR 0119 accepted. Merge queued.
+
+On main in merge d4fd7ff3c4fb1 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

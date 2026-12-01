@@ -51,4 +51,6 @@ From the TASK-547 review: Recorder has ~6 thin accessors (take_number, closing, 
 2026-12-01: review: merge. The double-cancel note of the report is wrong (pure refactor). Follow-up for the limit test made.
 
 On main in merge e8be6a51475df (2026-12-01), set Done by tools/board-sync.sh.
+
+On main in merge e8be6a5.
 <!-- SECTION:NOTES:END -->
