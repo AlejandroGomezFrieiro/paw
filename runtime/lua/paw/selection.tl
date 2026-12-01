@@ -14,6 +14,7 @@
 --- asks it for the set that an operator acts on.
 local api = require("paw.api")
 local events = require("paw.events")
+local registry = require("paw.registry")
 local options = require("paw.options")
 local marks = require("paw.keymap.marks")
 local timegrid = require("paw.timegrid")
@@ -141,6 +142,8 @@ M.kinds = {}
 local mains: {string: string} = {}
 --- The kinds of each view, in the order they were declared.
 local by_view: {string: {string}} = {}
+--- The extension that declared each kind; nil for the core's.
+local owners: {string: string} = {}
 
 local state: Kept = {last = {}}
 paw.seats.keep(
@@ -272,6 +275,7 @@ end
 function M.kind(name: string, spec: SelectionKind)
   local known = M.kinds[name] ~= nil
   M.kinds[name] = spec
+  owners[name] = registry.owner and registry.owner()
   mains[spec.view] = mains[spec.view] or name
   if not known then
     by_view[spec.view] = by_view[spec.view] or {}
@@ -279,6 +283,40 @@ function M.kind(name: string, spec: SelectionKind)
   end
   events.emit(M.declared, {name = name, view = spec.view})
 end
+
+--- Take away the kind `name`: the next kind of its view becomes the main.
+local function forget(name: string)
+  local spec = M.kinds[name]
+  M.kinds[name], owners[name] = nil, nil
+  local list = by_view[spec.view] or {}
+  for i = #list, 1, -1 do
+    if list[i] == name then
+      table.remove(list, i)
+    end
+  end
+  if mains[spec.view] == name then
+    mains[spec.view] = list[1]
+  end
+end
+
+--- An extension that unloads, and takes its kinds with it.
+local record Unloading
+  name: string
+end
+events.on(
+  events.event("ext.unloading") as events.Event<Unloading>,
+  function(e: Unloading)
+    local gone: {string} = {}
+    for name, owner in pairs(owners) do
+      if owner == e.name then
+        gone[#gone + 1] = name
+      end
+    end
+    for _, name in ipairs(gone) do
+      forget(name)
+    end
+  end
+)
 
 --- The kinds of the view `view`, in the order they were declared: the
 --- main kind first.

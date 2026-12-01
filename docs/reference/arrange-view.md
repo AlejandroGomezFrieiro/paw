@@ -186,6 +186,8 @@ In a selection (`v`) on a lane row, `x` and `d` remove the points in it.
 `H` `L` move them a grid step, and they keep their distance from the grid. `+` `-` raise or lower them.
 `v` then `m` on a point makes a set of that point, and `m` on other points adds them. The keys of the selection act on each point of the set in one undo step, so the points between them stay as they are.
 
+`<` and `>` move all the points of the set together and the set goes with them. A point of the set that lands on a point outside the set takes its place.
+
 ## Clip lanes as rows
 
 A part keeps its clips on clip lanes, for example a MIDI lane named Notes and an audio lane named Audio. When a part has two or more clip lanes, `za` on the part shows them as rows under it, one row for each lane, and `za` on the part or on a lane row folds them again. `<Space>aa` shows them too, before the automation lanes. The header of a clip lane row gives `↳`, the kind of the lane (`♩` for MIDI, `∿` for audio) and its name, then its input when there is room (`all` for every MIDI port, `in 1` for audio input 1), and the switches `M` and `R`. `M` is lit when the lane is muted, and `R` when it is armed. A lane whose part has no strip feeds nothing and is silent: it shows `∅` in place of `M`, and `K` on its row says so.

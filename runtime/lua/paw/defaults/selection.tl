@@ -477,15 +477,16 @@ local function split_bars(ctx?: contracts.KeyContext)
   split(n > 1 and n .. "bar" or "bar")
 end
 
---- The views that have the keys of a set.
-local keyed: {string: boolean} = {}
+--- The views that have the keys of a set, and the extension that owns
+--- them ("" for the core).
+local keyed: {string: string} = {}
 
 --- Give the view `view` the keys of a set, once.
 local function key_view(view: string)
   if keyed[view] then
     return
   end
-  keyed[view] = true
+  keyed[view] = commands.owner() or ""
   local function set(lhs: string, fn: contracts.KeyFn, desc: string, role?: string)
     keymap.set(lhs, fn, {view = view, mode = "x", desc = desc, repeatable = false, role = role})
   end
@@ -506,6 +507,29 @@ for _, spec in pairs(selection.kinds) do
   key_view(spec.view)
 end
 paw.on(selection.declared, function(e: selection.Declared) key_view(e.view) end)
+
+--- An extension that unloaded: the keys of a set that it gave a view
+--- went with it, and a view that still has a kind gets them again.
+local record Unloaded
+  name: string
+end
+paw.on(
+  paw.events.event("ext.unloaded") as paw.events.Event<Unloaded>,
+  function(e: Unloaded)
+    local gone: {string} = {}
+    for view, owner in pairs(keyed) do
+      if owner == e.name then
+        gone[#gone + 1] = view
+      end
+    end
+    for _, view in ipairs(gone) do
+      keyed[view] = nil
+      if #selection.kinds_of(view) > 0 then
+        key_view(view)
+      end
+    end
+  end
+)
 
 --- What `gv` says of the set `sel` that it gives back, with `gone` the
 --- members whose things are gone.

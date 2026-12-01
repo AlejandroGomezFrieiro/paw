@@ -318,6 +318,17 @@ test("drums: m makes a set of hits apart, and - and x act on each in one undo st
   eq(hits(clip), "36@0 36@1 36@2", "one u puts them back")
 end)
 
+test("drums: the keys of a set stay after the extension unloads and loads again", function()
+  local path = paw.ext.loaded.drums.path
+  eq(paw.ext.unload("drums"), true, "drums unloads")
+  eq(paw.ext.load(path).ok, true, "and loads again")
+  local _, clip = drum_part()
+  clip:add_notes({ { pitch = 36, start = 0, length = 0.25 }, { pitch = 36, start = 2, length = 0.25 } })
+  api.undo_checkpoint()
+  keys("0vm8lm")
+  eq(paw.ui.messages[#paw.ui.messages].text, "added Kick at 1.3.00: 2 hits", "m makes a set of hits again")
+end)
+
 test("drums: > and < move hits by a step", function()
   local _, clip = drum_part()
   clip:add_note({ pitch = 36, start = 0, length = 0.25 })

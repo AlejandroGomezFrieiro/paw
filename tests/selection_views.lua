@@ -86,6 +86,23 @@ test("Enter on a set of nodes takes it to the inspector, whose value keys change
   eq(thresholds(), "-18 -17.39999961853", "after the keys left the inspector, + changes the device shown alone")
 end)
 
+test("the inspector keys skip a device of the set that u took away, and say so", function()
+  T.start()
+  local t = part_with("Bus", { "eq", "compressor", "saturation" })
+  t:add_device("compressor")
+  api.undo_checkpoint()
+  paw.cursor.set_part(t)
+  keys(":only<CR>")
+  keys("<leader>dd")
+  keys("<C-w>klllvmhhm<CR>jj")
+  local first = api.part_get(t.id).devices[2]
+  keys("u")
+  eq(#api.part_get(t.id).devices, 3, "u took the second compressor away")
+  keys("+")
+  eq(said(), "Threshold on 1 device; 1 device gone", "+ changes the device left and says one is gone")
+  eq(api.device_get(first).params.threshold .. "", "-17.39999961853", "the device left moved")
+end)
+
 --- Three parts A, B and C, and the mixer alone on the screen on A.
 local function mixer_of_three()
   local parts = {}
@@ -140,6 +157,14 @@ test("in the mixer a set over a folder column mutes the parts of the folder", fu
   eq({ a.mute, b.mute, c.mute }, { true, true, true }, "gc mutes the parts of the folder and C")
   keys("u")
   eq({ a.mute, b.mute, c.mute }, { false, false, false }, "one u takes it back")
+  a.mute = true
+  api.undo_checkpoint()
+  keys("gvM")
+  eq(said(), "muted 3 parts", "M on a set where some parts are muted mutes all")
+  eq({ a.mute, b.mute, c.mute }, { true, true, true }, "all three are muted")
+  keys("gvM")
+  eq(said(), "unmuted 3 parts", "M on a set where all are muted unmutes all")
+  eq({ a.mute, b.mute, c.mute }, { false, false, false }, "all three play")
 end)
 
 --- The points of the lane `lane` as `beat:value`.
@@ -150,6 +175,30 @@ local function points(lane)
   end
   return table.concat(out, " ")
 end
+
+test("on a lane row < and > move a set of points side by side in one pass", function()
+  T.start()
+  paw.ui.focus("arrange")
+  local t = paw.add_part({ name = "Lead", volume = -6 })
+  local lane = t:automate("volume")
+  lane:set_points({ { 0, -6 }, { 1, -3 }, { 2, 0 }, { 4, -10 } })
+  api.undo_checkpoint()
+  paw.opt.grid = 1
+  paw.lanes.open(t)
+  T.after(function() paw.lanes.open(t, false) end)
+  paw.cursor.set_part(t.id, lane.id)
+  paw.cursor.set_beat(1)
+  keys("vmlm")
+  eq(said(), "added the point at 1.3.00: 2 points", "a set of the points at beats 1 and 2")
+  keys("<lt>")
+  eq(points(lane.id), "0:-3 1:0 4:-10", "< moves both a beat earlier, the first in place of the point at 0")
+  keys("gv2>")
+  eq(points(lane.id), "2:-3 3:0 4:-10", "gv and 2> move the set on two beats")
+  keys("u")
+  eq(points(lane.id), "0:-3 1:0 4:-10", "u takes back the 2>")
+  keys("u")
+  eq(points(lane.id), "0:-6 1:-3 2:0 4:-10", "and u the <")
+end)
 
 test("on a lane row m makes a set of points apart, and + and x act on each in one undo step", function()
   T.start()

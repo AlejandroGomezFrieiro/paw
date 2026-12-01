@@ -13,11 +13,6 @@ local music = paw.music
 local note_data = require("paw.note_data")
 local M = {}
 
--- The moves chosen are the set of the piano roll, of the kind `move`:
--- places in one clip's list of moves. A place names a move while the
--- clip's moves are what these edits left: `stamps` keeps the clip's stamp
--- of moves at the time the set was made (as the piano roll keeps its
--- chosen notes).
 local stamps = {}
 paw.seats.keep("controls.stamps", function() return stamps end, function(s) stamps = s end, function() return {} end)
 
@@ -26,9 +21,6 @@ local function stamp_of(clip)
   return ok and data.control_stamp or nil
 end
 
--- The set of the piano roll, and how to make one: the view of the lane
--- under the roll (paw/views/pianoroll_strip.tl) gives both through
--- `connect`, as the selection is a layer above this module.
 local set_of = function() return nil end
 local choose_set = function(_) end
 

@@ -717,21 +717,38 @@ op(
   end,
   "Yank: whole strips their parts, rows their settings"
 )
-op(
-  "gc",
-  function(region: Region)
-    local ids = paw.groups.sounding(strips(region))
-    local all = #ids > 0
+--- Switch `field` ("mute" or "solo") of the parts of the strips of `sel`,
+--- a folder's strip giving its parts: off when all of them have it on,
+--- else on. It says how many changed.
+local function switch_set(field: string): function(sel: contracts.Selection)
+  return function(sel: contracts.Selection)
+    local ids: {integer} = {}
+    selection.each(
+      sel,
+      function(region: Region)
+        for _, id in ipairs(strips(region)) do
+          ids[#ids + 1] = id
+        end
+      end
+    )
+    ids = paw.groups.sounding(ids)
+    if #ids == 0 then
+      return
+    end
+    local all = true
     for _, id in ipairs(ids) do
-      all = all and part_field(id, "mute")
+      all = all and part_field(id, field)
     end
     for _, id in ipairs(ids) do
-      paw.part(id).mute = not all
+      local patch: {string: boolean} = {[field] = not all}
+      api.part_set(id, patch as types.PartChanges)
     end
-  end,
-  "Mute or unmute the strips",
-  {role = "mute"}
-)
+    local verb = field == "mute" and (all and "unmuted" or "muted") or (all and "unsoloed" or "soloed")
+    paw.notify(verb .. " " .. #ids .. (#ids == 1 and " part" or " parts"))
+  end
+end
+paw.keymap.operator("gc", switch_set("mute"), {view = "mixer", desc = "Mute or unmute the strips", role = "mute"})
+map("M", nil, {view = "mixer", mode = "x", desc = "Mute or unmute the parts of the set", operator = switch_set("mute")})
 
 local function paste(before: boolean): function(ctx: KeyContext)
   return function(ctx: KeyContext)

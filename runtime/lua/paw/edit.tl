@@ -1051,7 +1051,9 @@ end
 --- A clip grows in whole steps of `step` beats: the step of the editor's
 --- note grid (the grid of the note editors at `paw.opt.note_zoom` when
 --- not given). The second result is the count of notes pasted.
-function R.paste(target: Target, value: Yanked, pitch: integer, beat: number, into?: Portion, step?: number): number, integer
+function R.paste(
+  target: Target, value: Yanked, pitch: integer, beat: number, into?: Portion, step?: number
+): number, integer
   if not value then
     paw.notify("nothing to paste yet", "warn")
     return

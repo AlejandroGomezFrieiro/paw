@@ -122,11 +122,14 @@ local record Inspector is contracts.View
   --- The node of the graph that the row was put on last.
   seen: integer
   --- The devices that the value keys change together: the nodes of the
-  --- set that `Ctrl-w j` brought from the devices view, until the keys go
+  --- set that `Enter` in visual mode brought from the devices view, until the keys go
   --- to another view.
   members: {integer}
   geometry: Geometry
   carry: function(ids: {integer})
+  devices_words: function(n: integer): string
+  targets: function(row: Row): {integer: {string: number}}, integer
+  say_changed: function(name: string, changed: integer, gone: integer): string
   part_id: function(self: Inspector): integer
   part: function(self: Inspector): objects.Part
   node: function(self: Inspector): Place
@@ -391,16 +394,53 @@ function view:title_of(): string
   local place = self:node()
   local title = place and ("Inspector · " .. place.node.name) or "Inspector"
   if view.members then
-    title = title .. " · " .. #view.members .. " devices"
+    title = title .. " · " .. view.devices_words(#view.members)
   end
   return title
 end
 
 --- Change the parameters of the devices `ids` together with the keys of
---- the inspector, until the keys go to another view: what `Ctrl-w j`
---- does on a set of nodes in the devices view.
+--- the inspector, until the keys go to another view: what `Enter`
+--- in visual mode does on a set of nodes in the devices view.
 function view.carry(ids: {integer})
   view.members = #ids > 1 and ids or nil
+end
+
+--- "1 device" or "N devices".
+function view.devices_words(n: integer): string
+  return n == 1 and "1 device" or n .. " devices"
+end
+
+--- The parameters of the devices that the keys change, by id: the devices
+--- carried that still exist, else the device of `row`. The second result
+--- is how many carried devices are gone, and they leave the set.
+function view.targets(row: Row): {integer: {string: number}}, integer
+  if not view.members then
+    local ok, d = pcall(api.device_get, row.device.id)
+    return {[row.device.id] = ok and d.params or {}}, 0
+  end
+  local out: {integer: {string: number}} = {}
+  local kept: {integer} = {}
+  for _, id in ipairs(view.members) do
+    local ok, d = pcall(api.device_get, id)
+    if ok and d then
+      out[id] = d.params
+      kept[#kept + 1] = id
+    end
+  end
+  local gone = #view.members - #kept
+  view.members = #kept > 0 and kept or nil
+  return out, gone
+end
+
+--- What a change of the parameter `name` on the carried devices says:
+--- how many changed, and how many are gone.
+function view.say_changed(name: string, changed: integer, gone: integer): string
+  local text = name .. " on " .. view.devices_words(changed)
+  if gone > 0 then
+    text = text .. "; " .. view.devices_words(gone) .. " gone"
+  end
+  return text
 end
 
 paw.on(
@@ -1176,17 +1216,18 @@ function view:adjust(steps: number)
   -- drawn again, and keys typed faster than that (a macro, `.`) each count.
   local p = row.param
   local params = paw.params as Params
-  local others = view.members or {row.device.id}
+  local carried = view.members ~= nil
+  local targets, gone = view.targets(row)
   local changed = 0
-  for _, id in ipairs(others) do
-    local now = id == row.device.id and view.value(row) or api.device_get(id).params[p.key]
+  for _, id in ipairs(view.members or {row.device.id}) do
+    local now = id == row.device.id and view.value(row) or targets[id][p.key]
     if now then
       api.device_set_param(id, p.key, params.step(p, now, steps))
       changed = changed + 1
     end
   end
-  if view.members then
-    paw.notify(p.name .. " on " .. changed .. (changed == 1 and " device" or " devices"))
+  if carried then
+    paw.notify(view.say_changed(p.name, changed, gone))
   end
 end
 
