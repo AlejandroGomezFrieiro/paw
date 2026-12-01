@@ -509,7 +509,7 @@ impl Session {
                 if !kept.exists() {
                     let path = self.media_new_path(&name)?;
                     self.files_watch
-                        .own
+                        .own()
                         .copy(&entry.file(SOUND), &path)
                         .with_context(|| format!("copying the freeze to {}", path.display()))?;
                     path

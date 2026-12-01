@@ -13,42 +13,44 @@
 //! temporary file first, is measured, and is then encoded from there with
 //! the gain applied, which gives the same samples as playing the song twice.
 
-#![expect(clippy::match_same_arms, reason = "debt: pay down")]
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 #![expect(clippy::float_cmp, reason = "debt: pay down")]
 
-use crate::events::{KernelEvent as E, RenderEnd, RenderProgress};
-use std::fs::File;
-use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
+use crate::events::{KernelEvent as E, RenderEnd};
+use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use crate::clock::{Agenda, ScheduleTime};
+use crate::clock::Agenda;
 use crate::doorbell::Woken;
-use crate::jobs::{Handle, Mode};
+use crate::jobs::Mode;
 
 use anyhow::{Context, Result, anyhow, bail};
-use paw_engine::backend;
-use paw_engine::{Engine, Msg, wav};
-use paw_measure::Analyzer;
+use paw_engine::{Engine, Msg};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::encode::{self, Lossy, Quality};
-use super::files_watch::{OwnFile, OwnWrites};
-use super::tags::{self, Cover, Tags};
-use super::statelanes::{self, Settle, Settling, Stop};
-use super::{Dither, RenderOpts, Session, block_json, check_sample_rate, play_silence};
+use super::encode::{self, Quality};
+use super::tags::Tags;
+use super::statelanes::{self, Stop};
+use super::{RenderOpts, Session, check_sample_rate};
 use super::freezing::Target;
 use crate::bake::scheduler::{Made, Task};
 use crate::freeze::Fader;
 use crate::model::{Id, Project};
 use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
+
+mod format;
+mod job;
+mod thread;
+
+pub(crate) use format::{Format, format_of, formats_json};
+pub(super) use job::Job;
+use job::{Ended, JobStart, Owner, Polled, Progress, run_out};
+use thread::{Encode, Plan, run, start_playing};
 
 /// Seconds a render goes on after its end at most: ten minutes is more
 /// than any reverb or delay rings for.
@@ -226,280 +228,6 @@ fn check_render_target(opts: &RenderOpts, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// A kind of file a render can write.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Format {
-    Wav,
-    Flac,
-    /// The lossy formats are made by ffmpeg from a WAV: see [`encode`].
-    Mp3,
-    Vorbis,
-    Opus,
-}
-
-impl Format {
-    /// Every format that can be written, with its extensions.
-    pub(crate) const ALL: &'static [(Format, &'static str, &'static [&'static str])] = &[
-        (Format::Wav, "WAV", &["wav", "wave"]),
-        (Format::Flac, "FLAC", &["flac"]),
-        (Format::Mp3, "MP3", &["mp3"]),
-        (Format::Vorbis, "Ogg Vorbis", &["ogg", "oga"]),
-        (Format::Opus, "Opus", &["opus"]),
-    ];
-
-    pub(crate) fn name(self) -> &'static str {
-        Self::ALL.iter().find(|f| f.0 == self).map_or("?", |f| f.1)
-    }
-
-    /// The sample sizes the format holds.
-    fn bits(self) -> &'static [u16] {
-        match self {
-            Format::Wav => &[16, 24, 32],
-            Format::Flac => &[16, 24],
-            _ => &[],
-        }
-    }
-
-    /// The lossy format this is, when it is one.
-    fn lossy(self) -> Option<Lossy> {
-        match self {
-            Format::Mp3 => Some(Lossy::Mp3),
-            Format::Vorbis => Some(Lossy::Vorbis),
-            Format::Opus => Some(Lossy::Opus),
-            _ => None,
-        }
-    }
-}
-
-/// Formats people ask for that cannot be written, and why.
-const UNWRITABLE: &[(&str, &str)] = &[
-    ("m4a", "AAC"),
-    ("aac", "AAC"),
-    ("aif", "AIFF"),
-    ("aiff", "AIFF"),
-    ("wma", "WMA"),
-];
-
-/// "WAV (.wav) or FLAC (.flac)": what can be written with nothing else
-/// installed, for messages.
-pub(crate) fn writable() -> String {
-    let names: Vec<String> = Format::ALL
-        .iter()
-        .filter(|(format, ..)| format.lossy().is_none())
-        .map(|(_, name, ext)| format!("{name} (.{})", ext[0]))
-        .collect();
-    match names.split_last() {
-        Some((last, [])) => last.clone(),
-        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
-        None => String::new(),
-    }
-}
-
-/// The format a file name asks for, or why it cannot be written. The lossy
-/// formats need ffmpeg: `ffmpeg` is where it is, when not on the PATH.
-pub(crate) fn format_of(path: &Path, ffmpeg: Option<&str>) -> Result<Format> {
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase);
-    let Some(ext) = ext else {
-        bail!(
-            "{} has no extension to say what to write: render to {}",
-            path.display(),
-            writable()
-        );
-    };
-    if let Some((format, ..)) = Format::ALL
-        .iter()
-        .find(|(_, _, exts)| exts.contains(&ext.as_str()))
-    {
-        if let Some(why) = format.lossy().and_then(|l| encode::unavailable(l, ffmpeg)) {
-            bail!(
-                "cannot render {}: {} {why}; render to {}, which need nothing",
-                path.display(),
-                format.name(),
-                writable()
-            );
-        }
-        return Ok(*format);
-    }
-    match UNWRITABLE.iter().find(|(e, _)| *e == ext) {
-        Some((_, name)) => bail!(
-            "cannot render {}: {name} needs an encoder this program does not have; render to {}",
-            path.display(),
-            writable()
-        ),
-        None => bail!(
-            "cannot render {}: .{ext} is not a format this program writes; render to {}",
-            path.display(),
-            writable()
-        ),
-    }
-}
-
-/// The formats, for `paw.api.render_formats()`: `{ { name, extensions, bits,
-/// lossy, available, why } }`; `why` says what a format that is not
-/// available needs.
-pub(crate) fn formats_json(ffmpeg: Option<&str>) -> Value {
-    Value::Array(
-        Format::ALL
-            .iter()
-            .map(|(format, name, exts)| {
-                let why = format.lossy().and_then(|l| encode::unavailable(l, ffmpeg));
-                json!({ "name": name, "extensions": exts, "bits": format.bits(),
-                    "lossy": format.lossy().is_some(), "available": why.is_none(), "why": why })
-            })
-            .collect(),
-    )
-}
-
-/// Where a render is up to, shared with its thread.
-#[derive(Default)]
-struct Progress {
-    /// Fraction done, as the bits of an `f64`.
-    fraction: AtomicU64,
-    cancel: AtomicBool,
-    /// The file is being encoded by ffmpeg: `fraction` is now the encode's.
-    encoding: AtomicBool,
-}
-
-impl Progress {
-    fn set(&self, fraction: f64) {
-        self.fraction.store(fraction.to_bits(), Ordering::Relaxed);
-    }
-
-    fn get(&self) -> f64 {
-        f64::from_bits(self.fraction.load(Ordering::Relaxed))
-    }
-
-    fn cancelled(&self) -> bool {
-        self.cancel.load(Ordering::Relaxed)
-    }
-
-    fn stage(&self) -> &'static str {
-        if self.encoding.load(Ordering::Relaxed) {
-            "encoding"
-        } else {
-            "rendering"
-        }
-    }
-}
-
-/// A render that is running.
-pub(crate) struct Job {
-    /// The file that the render writes: paw's own while the render runs.
-    file: OwnFile,
-    started: Instant,
-    progress: Arc<Progress>,
-    /// The render's job, beside the kernel thread: it asks the kernel
-    /// thread for the states of its stops while it runs.
-    work: Handle<Result<Value>>,
-    /// The main-thread side of the render's devices: kept here until its
-    /// engine, on the render's thread, is gone.
-    live: Option<LiveDevices>,
-    /// The fraction last reported in a `render.progress` event, and when.
-    reported: (f64, ScheduleTime),
-    /// Where the render stops for a state lane's state that the main
-    /// thread gives (see `statelanes.rs`): the render's thread asks by the
-    /// stop's number, and is answered once the plugin is ready.
-    stops: Vec<Stop>,
-    asks: std::sync::mpsc::Receiver<Ask>,
-    answers: std::sync::mpsc::Sender<()>,
-    /// The modifiers that the render plays unchanged, as messages: they go
-    /// with what it left out.
-    unchanged: Vec<String>,
-    /// The stop being given, while the plugin gets ready; or the start,
-    /// while all the plugins get ready (no device).
-    settling: Option<(Option<Id>, Settle)>,
-    settle: Duration,
-    /// Who asked for the render when the user did not: the session takes
-    /// its end, and no `render.*` event tells of it.
-    owner: Option<Owner>,
-}
-
-/// Who takes the end of a render that the user did not ask for.
-enum Owner {
-    /// The bake of a freeze: it hears the progress and the end, and its
-    /// cancel stops the render.
-    Bake(Task, Target),
-    /// A glue, by the number of its job (`clip_jobs.rs`).
-    ClipJob(u64),
-}
-
-/// What a render's thread asks of the main thread, and waits for the
-/// answer of.
-#[derive(Clone, Copy, Debug)]
-enum Ask {
-    /// The plugins are to be ready before the first frame.
-    Start,
-    /// The state of the stop of this number is to be given, and its plugin
-    /// ready.
-    Stop(usize),
-}
-
-/// What a render's thread needs besides its engine.
-struct Plan {
-    format: Format,
-    path: PathBuf,
-    /// The claims of the files that the render writes.
-    own: OwnWrites,
-    sample_rate: u32,
-    bits: u16,
-    channels: Channels,
-    frames: usize,
-    /// Frames the engine's output is late by, played and thrown away.
-    latency: usize,
-    dither: bool,
-    /// Bring the loudest sample to this level in dB.
-    peak: Option<f64>,
-    /// Bring the integrated loudness to this level in LUFS.
-    loudness: Option<f64>,
-    /// A fixed gain for each sample, as a factor: 1 when none is given.
-    /// [`check_render_target`] refuses it with `peak` or `loudness`.
-    gain: f32,
-    progress: Arc<Progress>,
-    /// Tells the main loop that the render asks for a stop's state, or
-    /// that it ended.
-    bell: paw_engine::Bell,
-    /// For a lossy format: how ffmpeg is to make the file from the WAV
-    /// that is rendered first.
-    encode: Option<Encode>,
-    /// What the file is tagged with: in a WAV or FLAC as it is written, in
-    /// the lossy formats by ffmpeg.
-    tags: Tags,
-    cover: Option<Cover>,
-    /// The engine's frames (from the start, before the latency is played
-    /// away) where the render stops for the main thread to give a state;
-    /// the main thread is asked by a stop's number, and answers when the
-    /// plugin is ready.
-    stops: Vec<u64>,
-    /// The thread drops it as it ends: the main thread then sees the
-    /// channel closed.
-    ask: std::sync::mpsc::Sender<Ask>,
-    answered: std::sync::mpsc::Receiver<()>,
-    /// The beat the render starts at.
-    start: f64,
-    /// Whether a device of the render has a controller: a plugin that can
-    /// prepare in the background. The render then plays silent blocks and
-    /// asks the main thread for its plugins to be ready before it starts.
-    plugins: bool,
-    /// The engine's slot of each device of the render.
-    devices: Vec<(Id, paw_engine::DeviceSlot)>,
-}
-
-struct Encode {
-    format: Lossy,
-    program: String,
-    quality: Quality,
-    bitrate: Option<u32>,
-}
-
-/// The temporary name a file is written under until it is complete.
-fn partial(path: &Path, what: &str) -> PathBuf {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    path.with_file_name(format!(".{name}.{what}"))
-}
-
 impl Session {
     /// Render the project to a file and wait for it. Returns what
     /// [`render_start`](Self::render_start) does when it is done.
@@ -513,10 +241,19 @@ impl Session {
         let mut job = self.render_job.take().context("the render did not start")?;
         let late = run_out(&mut job);
         self.warn_late(&late);
-        let result = job_result(&job);
-        let mut left_out = std::mem::take(&mut job.unchanged);
-        left_out.extend(self.render_left_out(job.live.take()));
+        let Ended { result, unchanged: mut left_out, live, .. } = job.end();
+        left_out.extend(self.render_left_out(live));
         result.map(|info| with_left_out(info, left_out))
+    }
+
+    /// Tell of each plugin that still worked when the time to get ready
+    /// was over: the render went on with it as it was.
+    fn warn_late(&mut self, late: &[Id]) {
+        for id in late {
+            let kind = self.doc.project.device(*id).map_or("", |d| d.kind.as_str());
+            let name = self.device_name(kind);
+            self.doc.warnings.push(format!("{name} was still busy when the render went on (see the render's `settle`)"));
+        }
     }
 
     /// Plugins of a render that stopped answering and were left out of the
@@ -597,8 +334,8 @@ impl Session {
         let stops = self.start_render_engine(&mut built, project, opts, sample_rate);
         let mut devices: Vec<(Id, paw_engine::DeviceSlot)> = built.mapper_devices.iter().map(|(id, slot)| (*id, *slot)).collect();
         devices.sort_unstable_by_key(|(id, _)| *id);
+        let plugins = built.live.values().any(|d| d.controller.is_some());
         let BuiltEngine { engine, handle, live, latency, unchanged, .. } = built;
-        let plugins = live.values().any(|d| d.controller.is_some());
         // A plugin that loads in the background (a model) is given time
         // to be ready before the first frame.
         let settle = Duration::from_secs_f64(opts.settle.clamp(0.0, 600.0));
@@ -608,12 +345,10 @@ impl Session {
         let (ask, asks) = std::sync::mpsc::channel();
         let (answers, answered) = std::sync::mpsc::channel();
         let plan = Plan {
-            own: self.files_watch.own.clone(),
+            own: self.files_watch.own().clone(),
             stops: stops.iter().map(|s| s.frame).collect(),
             ask,
             answered,
-            start: opts.start,
-            plugins,
             format,
             path: path.to_path_buf(),
             sample_rate,
@@ -636,6 +371,8 @@ impl Session {
             tags: opts.tags.clone(),
             cover,
             devices,
+            start: opts.start,
+            plugins,
         };
         let work = self
             .jobs()
@@ -645,26 +382,21 @@ impl Session {
                 run(engine, plan)
             })
             .context("starting the render's thread")?;
-        #[expect(clippy::disallowed_methods, reason = "the seconds that a render took are a measure of work")]
-        let started = Instant::now();
         let file = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-        let claim = self.files_watch.own.begin(file.clone());
+        let claim = self.files_watch.own().begin(file.clone());
         self.render_takes(&file);
-        self.render_job = Some(Job {
+        self.render_job = Some(Job::start(JobStart {
             file: claim,
-            started,
             progress,
             work,
-            live: Some(live),
-            reported: (0.0, self.clock.now),
+            live,
+            now: self.clock.now,
             stops,
             asks,
             answers,
             unchanged,
-            settling: None,
             settle,
-            owner: None,
-        });
+        }));
         Ok(())
     }
 
@@ -672,7 +404,7 @@ impl Session {
     /// ends with it.
     pub(super) fn render_bake(&mut self, task: Task, target: Target) {
         match &mut self.render_job {
-            Some(job) => job.owner = Some(Owner::Bake(task, target)),
+            Some(job) => job.set_owner(Owner::Bake(task, target)),
             None => task.end(Err(anyhow!("the render did not start"))),
         }
     }
@@ -681,14 +413,14 @@ impl Session {
     /// the job ends with it.
     pub(super) fn render_for_clip_job(&mut self, id: u64) {
         if let Some(job) = &mut self.render_job {
-            job.owner = Some(Owner::ClipJob(id));
+            job.set_owner(Owner::ClipJob(id));
         }
     }
 
     /// Stop the render of clip job `id`, if it runs.
     pub(super) fn render_clip_job_cancel(&mut self, id: u64) {
-        if let Some(job) = self.render_job.as_ref().filter(|job| matches!(job.owner, Some(Owner::ClipJob(of)) if of == id)) {
-            job.progress.cancel.store(true, Ordering::Relaxed);
+        if let Some(job) = self.render_job.as_ref().filter(|job| job.is_clip_job(id)) {
+            job.cancel();
         }
     }
 
@@ -710,7 +442,7 @@ impl Session {
         if let Some(job) = &self.render_job {
             bail!(
                 "{} is being rendered: wait for it or cancel it first",
-                job.file.path().display()
+                job.path().display()
             );
         }
         if format.lossy().is_none() && !format.bits().contains(&opts.bits) {
@@ -805,9 +537,10 @@ impl Session {
         })
     }
 
-    /// Bring the built engine to the first frame: the state lanes' states
-    /// in force at the start, the plugins settled, the song at the start
-    /// and playing. Returns the stops where the render waits for states.
+    /// Give the built engine the state lanes' states in force at the
+    /// start, and return the stops where the render waits for states. The
+    /// render's thread brings the engine to its first frame
+    /// ([`start_playing`]).
     fn start_render_engine(
         &mut self,
         built: &mut BuiltEngine,
@@ -851,30 +584,20 @@ impl Session {
         stops
     }
 
-    /// Tell of each plugin that still worked when the time to get ready
-    /// was over: the render went on with it as it was.
-    fn warn_late(&mut self, late: &[Id]) {
-        for id in late {
-            let kind = self.doc.project.device(*id).map_or("", |d| d.kind.as_str());
-            let name = self.device_name(kind);
-            self.doc.warnings.push(format!("{name} was still busy when the render went on (see the render's `settle`)"));
-        }
-    }
-
     /// Ask the running render to stop. It leaves no file behind. Returns
     /// whether there was one.
     /// Stop the render of a bake, if one runs: a render that the user
     /// asked for goes on.
     pub(super) fn render_bake_cancel(&mut self) {
-        if let Some(job) = self.render_job.as_ref().filter(|job| matches!(job.owner, Some(Owner::Bake(..)))) {
-            job.progress.cancel.store(true, Ordering::Relaxed);
+        if let Some(job) = self.render_job.as_ref().filter(|job| job.is_bake()) {
+            job.cancel();
         }
     }
 
     pub(crate) fn render_cancel(&mut self) -> bool {
         match &self.render_job {
             Some(job) => {
-                job.progress.cancel.store(true, Ordering::Relaxed);
+                job.cancel();
                 true
             }
             None => false,
@@ -884,13 +607,7 @@ impl Session {
     /// The running render: `{ path, fraction, seconds }`, or null.
     pub(crate) fn render_status(&self) -> Value {
         match &self.render_job {
-            Some(job) => json!({
-                "path": job.file.path(),
-                "fraction": job.progress.get(),
-                "seconds": job.started.elapsed().as_secs_f64(),
-                "cancelling": job.progress.cancelled(),
-                "stage": job.progress.stage(),
-            }),
+            Some(job) => job.status(),
             None => Value::Null,
         }
     }
@@ -909,38 +626,18 @@ impl Session {
         let Some(job) = &mut self.render_job else {
             return false;
         };
-        let stepped = self.clock.jobs.mode() == Mode::Stepped;
-        let (asked, late) = if stepped { (false, run_out(job)) } else { serve_stops(job) };
+        let Polled { asked, progress, ended, late } = job.poll(self.clock.jobs.mode() == Mode::Stepped, self.clock.now);
         self.warn_late(&late);
-        let Some(job) = &mut self.render_job else {
-            return asked;
-        };
-        let finished = stepped || job.work.is_done();
-        if let Some(Owner::Bake(task, _)) = &job.owner {
-            task.progress(job.progress.get());
-            if task.cancelled() {
-                job.progress.cancel.store(true, Ordering::Relaxed);
-            }
+        if let Some(progress) = progress {
+            self.doc.emit(E::RenderProgress(progress));
         }
-        if !finished && job.owner.is_some() {
+        if !ended {
             return asked;
         }
-        if !finished {
-            let fraction = job.progress.get();
-            // At most ten times a second of schedule time.
-            if fraction != job.reported.0 && self.clock.now - job.reported.1 >= PROGRESS {
-                job.reported = (fraction, self.clock.now);
-                let progress = RenderProgress { path: job.file.path().to_path_buf(), fraction,
-                    stage: job.progress.stage().to_string(), seconds: job.started.elapsed().as_secs_f64() };
-                self.doc.emit(E::RenderProgress(progress));
-            }
-            return asked;
-        }
-        let mut job = self.render_job.take().expect("checked above");
-        let result = job_result(&job);
-        let mut left_out = std::mem::take(&mut job.unchanged);
-        left_out.extend(self.render_left_out(job.live.take()));
-        match job.owner.take() {
+        let job = self.render_job.take().expect("checked above");
+        let Ended { result, unchanged: mut left_out, live, owner, cancelled, file } = job.end();
+        left_out.extend(self.render_left_out(live));
+        match owner {
             Some(Owner::Bake(task, target)) => {
                 self.doc.warnings.extend(left_out);
                 let made = result.and_then(|_| match target {
@@ -952,7 +649,7 @@ impl Session {
             }
             Some(Owner::ClipJob(id)) => {
                 self.doc.warnings.extend(left_out);
-                let result = if job.progress.cancelled() { Err(anyhow!("cancelled")) } else { result.map(drop) };
+                let result = if cancelled { Err(anyhow!("cancelled")) } else { result.map(drop) };
                 self.clip_job_rendered(id, result);
                 return true;
             }
@@ -960,10 +657,8 @@ impl Session {
         }
         let event = match result {
             Ok(info) => E::RenderDone(with_left_out(info, left_out)),
-            Err(_) if job.progress.cancelled() => {
-                E::RenderCancelled(RenderEnd { path: job.file.path().to_path_buf(), error: None })
-            }
-            Err(err) => E::RenderFailed(RenderEnd { path: job.file.path().to_path_buf(), error: Some(format!("{err:#}")) }),
+            Err(_) if cancelled => E::RenderCancelled(RenderEnd { path: file.path().to_path_buf(), error: None }),
+            Err(err) => E::RenderFailed(RenderEnd { path: file.path().to_path_buf(), error: Some(format!("{err:#}")) }),
         };
         self.doc.emit(event);
         true
@@ -973,103 +668,8 @@ impl Session {
     /// flight, its next report of progress, and a tick while a plugin gets
     /// ready for a stop's state.
     pub(crate) fn render_agenda(&self) -> Agenda {
-        let Some(job) = &self.render_job else {
-            return Agenda::default();
-        };
-        if self.clock.jobs.mode() == Mode::Stepped {
-            return Agenda { ready: true, ..Agenda::default() };
-        }
-        Agenda {
-            in_flight: 1,
-            next_due: Some(job.reported.1 + PROGRESS),
-            tick: job.settling.is_some().then_some(crate::session::upkeep::FRAME),
-            ..Agenda::default()
-        }
+        self.render_job.as_ref().map_or_else(Agenda::default, |job| job.agenda(self.clock.jobs.mode() == Mode::Stepped))
     }
-}
-
-/// The time between two reports of a render's progress.
-const PROGRESS: Duration = Duration::from_millis(100);
-
-/// Serve what the render's thread asks until it ends, and give the
-/// plugins that were late. Blocks on the channel of the thread: the thread
-/// closes it as it ends. While plugins get ready, it looks at them on each
-/// frame tick. With the stepped jobs, the turn after the start of a render
-/// waits here for its end.
-fn run_out(job: &mut Job) -> Vec<Id> {
-    use std::sync::mpsc::RecvTimeoutError;
-    let mut late = Vec::new();
-    loop {
-        let ask = match &job.settling {
-            Some(_) => job.asks.recv_timeout(crate::session::upkeep::FRAME),
-            None => job.asks.recv().map_err(|_| RecvTimeoutError::Disconnected),
-        };
-        match ask {
-            Ok(ask) => late.extend(serve_ask(job, ask)),
-            Err(RecvTimeoutError::Timeout) => late.extend(look_at_settling(job)),
-            Err(RecvTimeoutError::Disconnected) => return late,
-        }
-    }
-}
-
-/// What the job of a render gave. Waits for its end: the thread closes
-/// its channel just before it.
-fn job_result(job: &Job) -> Result<Value> {
-    match job.work.wait() {
-        Some(Ok(result)) => result,
-        Some(Err(_)) | None => Err(anyhow!("the render stopped unexpectedly")),
-    }
-}
-
-/// Take what the render's thread asked, and answer it once the plugins
-/// are ready. Never waits. Gives whether the thread asked, and the
-/// plugins that were late.
-fn serve_stops(job: &mut Job) -> (bool, Vec<Id>) {
-    if job.settling.is_none()
-        && let Ok(ask) = job.asks.try_recv()
-    {
-        return (true, serve_ask(job, ask));
-    }
-    (false, look_at_settling(job))
-}
-
-/// Begin what the render's thread asks: give a stop's state, and wait for
-/// the plugins to be ready. Gives the plugins that were late.
-fn serve_ask(job: &mut Job, ask: Ask) -> Vec<Id> {
-    let Some(live) = job.live.as_mut() else {
-        let _ = job.answers.send(());
-        return Vec::new();
-    };
-    match ask {
-        Ask::Start => job.settling = Some((None, Settle::new(job.settle))),
-        Ask::Stop(at) => match job.stops.get(at).and_then(|stop| Some((stop, live.get_mut(&stop.device)?))) {
-            Some((stop, device)) => {
-                // A state that cannot be given is left out; the render goes on.
-                let _ = statelanes::give(device, &stop.state);
-                job.settling = Some((Some(stop.device), Settle::new(job.settle)));
-            }
-            None => {
-                let _ = job.answers.send(());
-            }
-        },
-    }
-    look_at_settling(job)
-}
-
-/// Look once at the plugins that the render waits for, and answer its
-/// thread when they are ready or late. Gives the plugins that were late.
-fn look_at_settling(job: &mut Job) -> Vec<Id> {
-    let (Some(live), Some((device, settle))) = (job.live.as_mut(), job.settling.as_mut()) else {
-        return Vec::new();
-    };
-    let late = match settle.look(live, device.as_ref().map(std::slice::from_ref)) {
-        Settling::Working => return Vec::new(),
-        Settling::Ready => Vec::new(),
-        Settling::Late(late) => late,
-    };
-    job.settling = None;
-    let _ = job.answers.send(());
-    late
 }
 
 /// A render's answer with what it had to leave out, if anything.
@@ -1093,544 +693,11 @@ fn bypass_master(project: &mut Project) {
     master.set_mute(false);
 }
 
-/// Bring the engine of a render to its first frame, on the render's
-/// thread. Plugins first play silent blocks, to begin what they prepare in
-/// the background, and the main thread is asked to wait until they are
-/// ready. A plugin that has loaded a model can then fade over to it as it
-/// plays (TONE3000 takes about a third of a second): half a second of
-/// silence, with the song stopped, lets it finish before the first frame,
-/// so that each render starts the same.
-fn start_playing(engine: &mut Engine, handle: &mut paw_engine::EngineHandle, plan: &Plan) -> Result<()> {
-    if plan.plugins {
-        play_silence(engine, super::SETTLE_BLOCKS);
-        wait_for_state(plan, Ask::Start)?;
-        play_silence(engine, (plan.sample_rate as usize / 2).div_ceil(paw_engine::MAX_BLOCK));
-    }
-    handle.send_while(Msg::Seek(plan.start), engine);
-    handle.send_while(Msg::StatesHeld, engine);
-    handle.send_while(Msg::Play, engine);
-    Ok(())
-}
-
-/// What the render's thread does: play the engine through, write the file
-/// under a temporary name, and give it its name when it is complete.
-fn run(engine: Engine, plan: Plan) -> Result<Value> {
-    let part = plan.own.begin(partial(&plan.path, "part"));
-    let raw = plan.own.begin(partial(&plan.path, "raw"));
-    let result = match &plan.encode {
-        None => write(engine, &plan, &part, &raw).and_then(|info| {
-            if plan.format == Format::Wav {
-                tags::write_wav(&part, &plan.tags).context("tagging the file")?;
-            }
-            Ok(info)
-        }),
-        Some(encode) => {
-            // The mix goes to a WAV beside the file, which ffmpeg then
-            // encodes into the part; the WAV goes either way.
-            let wav = plan.own.begin(partial(&plan.path, "wav.part"));
-            let metadata = plan.own.begin(partial(&plan.path, "meta"));
-            let cover_file = plan.own.begin(partial(
-                &plan.path,
-                &format!("cover.{}", plan.cover.as_ref().map_or("png", Cover::extension)),
-            ));
-            let result = write(engine, &plan, &wav, &raw).and_then(|info| {
-                plan.progress.encoding.store(true, Ordering::Relaxed);
-                plan.progress.set(0.0);
-                let seconds = plan.frames as f64 / plan.sample_rate as f64;
-                encode::run(
-                    &encode::Job {
-                        format: encode.format,
-                        program: &encode.program,
-                        input: wav.path(),
-                        output: part.path(),
-                        rate: plan.sample_rate,
-                        seconds,
-                        tags: &plan.tags,
-                        cover: plan.cover.as_ref(),
-                        metadata: &metadata,
-                        cover_file: &cover_file,
-                        quality: encode.quality,
-                        bitrate: encode.bitrate,
-                    },
-                    &|f| plan.progress.set(f),
-                    &|| plan.progress.cancelled(),
-                )?;
-                plan.progress.set(1.0);
-                Ok(info)
-            });
-            let _ = wav.remove();
-            let _ = metadata.remove();
-            let _ = cover_file.remove();
-            result.map(|mut info| {
-                info["bits"] = Value::Null;
-                info["quality"] = json!(format!("{:?}", encode.quality).to_lowercase());
-                info["bitrate"] = json!(encode.bitrate);
-                info
-            })
-        }
-    };
-    let _ = raw.remove();
-    match result {
-        Ok(info) => {
-            plan.own
-                .rename(part.path(), &plan.path)
-                .with_context(|| format!("writing {}", plan.path.display()))?;
-            Ok(info)
-        }
-        Err(err) => {
-            let _ = part.remove();
-            Err(err)
-        }
-    }
-}
-
-/// What playing the engine through found.
-struct Pass {
-    peak: f32,
-    nonfinite: u64,
-    /// Whether each frame had the same left and right sample.
-    sides_equal: bool,
-    elapsed: f64,
-    processing: f64,
-    blocks: Value,
-    threads: u32,
-    /// Blocks of devices run, and slept through.
-    device_blocks: (u64, u64),
-    /// Integrated loudness of what was played, when it was measured.
-    loudness: Option<f64>,
-    /// The devices that the engine silenced, each with why: `panicked`
-    /// or `not_finite` (it put out NaN or infinity).
-    silenced: Vec<(Id, &'static str)>,
-}
-
-/// Play the engine through, handing every frame of output (mono or stereo
-/// as the plan says) to `sink`. Progress goes from `from` to `to`.
-#[expect(clippy::disallowed_methods, reason = "the processor time of a render is a measure of work")]
-fn play(
-    mut engine: Engine,
-    plan: &Plan,
-    measure: bool,
-    span: (f64, f64),
-    sink: &mut dyn FnMut(f32, f32) -> Result<()>,
-) -> Result<Pass> {
-    let frames = plan.frames;
-    let mut left = vec![0.0f32; 512];
-    let mut right = vec![0.0f32; 512];
-    let mut peak = 0f32;
-    let mut nonfinite = 0u64;
-    let mut sides_equal = true;
-    let mut done = 0;
-    let began = Instant::now();
-    let mut processing = Duration::ZERO;
-    let mut analyzer = measure.then(|| Analyzer::new(plan.sample_rate as f64));
-    // As on the audio thread: decaying tails must not slow the render down.
-    let denormals = backend::NoDenormals::new();
-    let mut skip = plan.latency;
-    // Frames the engine has played, and the next stop for a state.
-    let mut played = 0u64;
-    let mut stop = 0;
-    while done < frames {
-        if plan.progress.cancelled() {
-            bail!("the render was cancelled");
-        }
-        while plan.stops.get(stop).is_some_and(|&at| at <= played) {
-            if plan.stops[stop] == played && played > 0 {
-                wait_for_state(plan, Ask::Stop(stop))?;
-            }
-            stop += 1;
-        }
-        let mut n = (frames - done + skip).min(left.len());
-        if let Some(&at) = plan.stops.get(stop) {
-            n = n.min((at - played) as usize);
-        }
-        played += n as u64;
-        let block = Instant::now();
-        engine.process(&mut left[..n], &mut right[..n]);
-        processing += block.elapsed();
-        let skipped = skip.min(n);
-        skip -= skipped;
-        if plan.channels == Channels::Mono {
-            for i in skipped..n {
-                let mono = (left[i] + right[i]) * 0.5;
-                left[i] = mono;
-                right[i] = mono;
-            }
-        }
-        for (l, r) in left[skipped..n].iter().zip(&right[skipped..n]) {
-            peak = peak.max(l.abs()).max(r.abs());
-            nonfinite += (!l.is_finite()) as u64 + (!r.is_finite()) as u64;
-            // `==` takes 0 and -0 as equal, which the file also does.
-            sides_equal &= l == r || l.to_bits() == r.to_bits();
-            sink(*l, *r)?;
-        }
-        if let Some(analyzer) = &mut analyzer {
-            analyzer.push(&left[skipped..n], &right[skipped..n]);
-        }
-        done += n - skipped;
-        plan.progress
-            .set(span.0 + (span.1 - span.0) * done as f64 / frames.max(1) as f64);
-    }
-    drop(denormals);
-    let sample_rate = plan.sample_rate;
-    Ok(Pass {
-        peak,
-        nonfinite,
-        sides_equal,
-        elapsed: began.elapsed().as_secs_f64() * 1000.0,
-        processing: processing.as_secs_f64() * 1000.0,
-        blocks: block_json(&engine.shared().blocks.summary(), sample_rate),
-        threads: engine.shared().threads(),
-        device_blocks: engine.shared().device_blocks(),
-        loudness: analyzer.and_then(|a| a.finish().integrated),
-        silenced: silenced(&engine, &plan.devices),
-    })
-}
-
-/// The devices of `devices` that the engine silenced, each with why.
-fn silenced(engine: &Engine, devices: &[(Id, paw_engine::DeviceSlot)]) -> Vec<(Id, &'static str)> {
-    use paw_engine::guard::Fault;
-    devices
-        .iter()
-        .filter_map(|(id, slot)| {
-            let fault = engine.shared().fault(*slot, Fault::empty());
-            if fault.contains(Fault::PANICKED) {
-                Some((*id, "panicked"))
-            } else if fault.contains(Fault::NOT_FINITE) {
-                Some((*id, "not_finite"))
-            } else {
-                None
-            }
-        })
-        .collect()
-}
-
-/// Ask the main thread to give the state of stop `at`, and wait until the
-/// plugin is ready.
-fn wait_for_state(plan: &Plan, ask: Ask) -> Result<()> {
-    let asked = plan.ask.send(ask);
-    plan.bell.ring();
-    if asked.is_err() {
-        return Ok(());
-    }
-    loop {
-        match plan.answered.recv_timeout(Duration::from_millis(50)) {
-            Ok(()) => return Ok(()),
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                if plan.progress.cancelled() {
-                    bail!("the render was cancelled");
-                }
-            }
-        }
-    }
-}
-
-fn write(engine: Engine, plan: &Plan, part: &OwnFile, raw: &OwnFile) -> Result<Value> {
-    let normalizing = plan.peak.is_some() || plan.loudness.is_some();
-    // `channels=auto` knows the channels of the file only at the end, as
-    // normalizing knows its gain only at the end.
-    let (pass, gain, channels) = if normalizing || plan.channels == Channels::Auto {
-        // Play it all into a raw file, measuring, then encode from there.
-        let mut out = BufWriter::new(
-            raw.create().with_context(|| format!("creating {}", raw.path().display()))?,
-        );
-        let pass = play(
-            engine,
-            plan,
-            plan.loudness.is_some(),
-            (0.0, 0.8),
-            &mut |l, r| {
-                out.write_all(&l.to_le_bytes())?;
-                out.write_all(&r.to_le_bytes())?;
-                Ok(())
-            },
-        )?;
-        out.flush()?;
-        drop(out);
-        let mut gain = plan.gain;
-        if let Some(level) = plan.peak
-            && pass.peak > 0.0
-            && pass.peak.is_finite()
-        {
-            gain = paw_engine::db_to_gain(level) / pass.peak;
-        }
-        if let (Some(target), Some(measured)) = (plan.loudness, pass.loudness) {
-            let to_loudness = paw_engine::db_to_gain(target - measured);
-            // With a peak level too, the peak is a ceiling the loudness gives way to.
-            gain = if plan.peak.is_some() {
-                gain.min(to_loudness)
-            } else {
-                to_loudness
-            };
-        }
-        let channels = match plan.channels {
-            Channels::Auto if pass.sides_equal => 1,
-            other => other.most(),
-        };
-        let mut encoder = Encoder::create(plan, channels, part)?;
-        let mut input =
-            BufReader::new(File::open(raw.path()).with_context(|| format!("reading {}", raw.path().display()))?);
-        input.seek(SeekFrom::Start(0))?;
-        let mut bytes = [0u8; 8];
-        for i in 0..plan.frames {
-            if plan.progress.cancelled() {
-                bail!("the render was cancelled");
-            }
-            input.read_exact(&mut bytes)?;
-            let l = f32::from_le_bytes(bytes[..4].try_into().expect("4 bytes"));
-            let r = f32::from_le_bytes(bytes[4..].try_into().expect("4 bytes"));
-            encoder.frame(l * gain, r * gain)?;
-            if i % 65536 == 0 {
-                plan.progress
-                    .set(0.8 + 0.2 * i as f64 / plan.frames.max(1) as f64);
-            }
-        }
-        encoder.finish()?;
-        (pass, gain, channels)
-    } else {
-        let channels = plan.channels.most();
-        let mut encoder = Encoder::create(plan, channels, part)?;
-        let gain = plan.gain;
-        let pass = play(engine, plan, false, (0.0, 1.0), &mut |l, r| {
-            encoder.frame(l * gain, r * gain)
-        })?;
-        encoder.finish()?;
-        (pass, gain, channels)
-    };
-    plan.progress.set(1.0);
-    let seconds = plan.frames as f64 / plan.sample_rate as f64;
-    Ok(json!({
-        "path": plan.path, "frames": plan.frames, "seconds": seconds,
-        "sample_rate": plan.sample_rate, "peak": pass.peak * gain,
-        "format": plan.format.name(), "bits": plan.bits, "channels": channels,
-        // What normalizing raised or lowered the level by, in dB.
-        "gain": paw_engine::gain_to_db(gain),
-        // Integrated loudness of the file, in LUFS, when it was measured.
-        "loudness": pass.loudness.map(|l| l + paw_engine::gain_to_db(gain)),
-        // Samples that came out NaN or infinite, which the file holds as 0 or full scale.
-        "nonfinite": pass.nonfinite,
-        "silenced": pass.silenced.iter().map(|(device, reason)| json!({"device": device, "reason": reason})).collect::<Vec<_>>(),
-        // Wall-clock time of the render loop, and of the engine alone
-        // (without encoding and writing the file), in milliseconds.
-        "elapsed": pass.elapsed, "processing": pass.processing,
-        "blocks": pass.blocks, "threads": pass.threads,
-        // Blocks of devices run, and blocks that devices at rest slept through.
-        "device_runs": pass.device_blocks.0, "device_sleeps": pass.device_blocks.1,
-    }))
-}
-
-/// Writes frames to a file in the plan's format, with dither for integers.
-struct Encoder {
-    out: Out,
-    dither: Dither,
-    channels: u16,
-}
-
-enum Out {
-    Wav(wav::Writer),
-    Flac(Box<Flac>),
-}
-
-impl Encoder {
-    /// A file of `channels` (1 or 2): a mono file takes the left side of
-    /// each frame, which the render made the same as the right.
-    fn create(plan: &Plan, channels: u16, file: &OwnFile) -> Result<Self> {
-        let path = file.path();
-        let out = match plan.format {
-            Format::Wav | Format::Mp3 | Format::Vorbis | Format::Opus => Out::Wav(
-                wav::WavFormat::from_bits(plan.bits)
-                    .ok_or_else(|| anyhow!("cannot write a WAV file at {} bits", plan.bits))
-                    .and_then(|format| file.wav(plan.sample_rate, format, channels))
-                    .with_context(|| format!("creating {}", path.display()))?,
-            ),
-            Format::Flac => Out::Flac(Box::new(Flac::create(file, plan, channels)?)),
-        };
-        Ok(Self {
-            out,
-            dither: Dither::new(if plan.dither { plan.bits } else { 32 }),
-            channels,
-        })
-    }
-
-    fn sample(&mut self, sample: f32) -> Result<()> {
-        let sample = self.dither.apply(sample);
-        match &mut self.out {
-            Out::Wav(w) => w.write(sample),
-            Out::Flac(f) => f.write(sample),
-        }
-    }
-
-    fn frame(&mut self, l: f32, r: f32) -> Result<()> {
-        self.sample(l)?;
-        if self.channels == 2 {
-            self.sample(r)?;
-        }
-        Ok(())
-    }
-
-    fn finish(self) -> Result<()> {
-        match self.out {
-            Out::Wav(w) => w.finish(),
-            Out::Flac(f) => (*f).finish(),
-        }
-    }
-}
-
-/// A FLAC file written a frame at a time, its header put right at the end.
-struct Flac {
-    file: BufWriter<File>,
-    config: flacenc::error::Verified<flacenc::config::Encoder>,
-    stream: flacenc::component::Stream,
-    buf: flacenc::source::FrameBuf,
-    context: flacenc::source::Context,
-    /// Interleaved samples of the frame being filled.
-    pending: Vec<i32>,
-    channels: usize,
-    scale: f32,
-    /// Smallest and largest frame written, in bytes.
-    sizes: (usize, usize),
-    sink: flacenc::bitsink::ByteSink,
-}
-
-/// Samples per channel in a FLAC frame.
-const FLAC_BLOCK: usize = 4096;
-
-impl Flac {
-    fn create(file: &OwnFile, plan: &Plan, channels: u16) -> Result<Self> {
-        use flacenc::error::Verify;
-        let channels = usize::from(channels);
-        let bits = plan.bits as usize;
-        let mut config = flacenc::config::Encoder::default();
-        // flacenc's fixed predictors can pick a Rice parameter far too small
-        // for a block of loud 24-bit sound (the demo song's), which writes
-        // one frame of hundreds of megabytes. Its LPC does not, and does the
-        // fixed predictors' work as well.
-        config.subframe_coding.use_fixed = false;
-        let config = config
-            .into_verified()
-            .map_err(|e| anyhow!("FLAC settings: {e:?}"))?;
-        let mut stream = flacenc::component::Stream::new(plan.sample_rate as usize, channels, bits)
-            .map_err(|e| anyhow!("FLAC stream: {e:?}"))?;
-        stream
-            .stream_info_mut()
-            .set_block_sizes(FLAC_BLOCK, FLAC_BLOCK)
-            .map_err(|e| anyhow!("FLAC stream: {e:?}"))?;
-        // Tags go after STREAMINFO, as a Vorbis comment block (type 4) and a
-        // picture block (type 6); the header is the same size when it is
-        // written again at the end.
-        let mut block = |tag, data: &[u8]| {
-            let data = flacenc::component::MetadataBlockData::new_unknown(tag, data)
-                .map_err(|e| anyhow!("FLAC metadata: {e:?}"))?;
-            stream.add_metadata_block(data);
-            Ok::<_, anyhow::Error>(())
-        };
-        if plan.tags.has_text() {
-            block(4, &tags::vorbis_comments(&plan.tags))?;
-        }
-        if let Some(cover) = &plan.cover {
-            block(6, &cover.picture_block())?;
-        }
-        let file = file.create().with_context(|| format!("creating {}", file.path().display()))?;
-        let mut flac = Self {
-            file: BufWriter::new(file),
-            config,
-            stream,
-            buf: flacenc::source::FrameBuf::with_size(channels, FLAC_BLOCK)
-                .map_err(|e| anyhow!("FLAC buffer: {e:?}"))?,
-            context: flacenc::source::Context::new(bits, channels),
-            pending: Vec::with_capacity(FLAC_BLOCK * channels),
-            channels,
-            scale: ((1i64 << (bits - 1)) - 1) as f32,
-            sizes: (usize::MAX, 0),
-            sink: flacenc::bitsink::ByteSink::new(),
-        };
-        // The header as it will be, to be written again when the totals are known.
-        flac.write_header()?;
-        Ok(flac)
-    }
-
-    fn write_header(&mut self) -> Result<()> {
-        use flacenc::component::BitRepr;
-        self.sink.clear();
-        self.stream
-            .write(&mut self.sink)
-            .map_err(|e| anyhow!("FLAC header: {e:?}"))?;
-        self.file.write_all(self.sink.as_slice())?;
-        Ok(())
-    }
-
-    fn write(&mut self, sample: f32) -> Result<()> {
-        // As the WAV writer rounds: towards zero, after clamping.
-        self.pending
-            .push((sample.clamp(-1.0, 1.0) * self.scale) as i32);
-        if self.pending.len() == FLAC_BLOCK * self.channels {
-            self.frame()?;
-        }
-        Ok(())
-    }
-
-    fn frame(&mut self) -> Result<()> {
-        use flacenc::component::BitRepr;
-        use flacenc::source::Fill;
-        if self.pending.is_empty() {
-            return Ok(());
-        }
-        let mut target = (&mut self.buf, &mut self.context);
-        target
-            .fill_interleaved(&self.pending)
-            .map_err(|e| anyhow!("FLAC: {e:?}"))?;
-        let number = self.context.current_frame_number().unwrap_or(0);
-        let frame = flacenc::encode_fixed_size_frame(
-            &self.config,
-            &self.buf,
-            number,
-            self.stream.stream_info(),
-        )
-        .map_err(|e| anyhow!("FLAC: {e:?}"))?;
-        self.sink.clear();
-        frame
-            .write(&mut self.sink)
-            .map_err(|e| anyhow!("FLAC: {e:?}"))?;
-        let bytes = self.sink.as_slice();
-        self.sizes = (self.sizes.0.min(bytes.len()), self.sizes.1.max(bytes.len()));
-        self.file.write_all(bytes)?;
-        self.pending.clear();
-        Ok(())
-    }
-
-    fn finish(mut self) -> Result<()> {
-        self.frame()?;
-        let total = self.context.total_samples();
-        let md5 = self.context.md5_digest();
-        let info = self.stream.stream_info_mut();
-        info.set_md5_digest(&md5);
-        info.set_total_samples(total);
-        if self.sizes.1 > 0 {
-            let _ = info.set_frame_sizes(self.sizes.0, self.sizes.1);
-        }
-        self.file.flush()?;
-        let mut file = self.file.into_inner().map_err(|e| e.into_error())?;
-        file.seek(SeekFrom::Start(0))?;
-        let mut header = BufWriter::new(file);
-        {
-            use flacenc::component::BitRepr;
-            self.sink.clear();
-            self.stream
-                .write(&mut self.sink)
-                .map_err(|e| anyhow!("FLAC header: {e:?}"))?;
-            header.write_all(self.sink.as_slice())?;
-        }
-        header.flush()?;
-        header
-            .into_inner()
-            .map_err(|e| e.into_error())?
-            .sync_all()?;
-        Ok(())
-    }
-}
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering;
+
     use super::*;
     use crate::doorbell::Waiter;
     use crate::session::fake_plugin::{Setup, setup};
@@ -1690,19 +757,5 @@ mod tests {
         assert!(!s.session.rendering(), "the render ended in the poll");
         assert!(dir.path().join("mix.wav").exists());
         assert_eq!(s.session.doc.warnings, ["Late was still busy when the render went on (see the render's `settle`)"]);
-    }
-
-    #[test]
-    fn a_format_that_cannot_be_written_is_refused_by_name() {
-        assert_eq!(format_of(Path::new("mix.WAV"), None).unwrap(), Format::Wav);
-        assert_eq!(format_of(Path::new("mix.flac"), None).unwrap(), Format::Flac);
-        let err = format_of(Path::new("mix.m4a"), None).unwrap_err().to_string();
-        assert!(err.contains("AAC") && err.contains(".wav"), "{err}");
-        let err = format_of(Path::new("mix.mp3"), Some("/no/such/ffmpeg")).unwrap_err().to_string();
-        assert!(err.contains("MP3") && err.contains("ffmpeg") && err.contains(".wav"), "{err}");
-        let err = format_of(Path::new("mix.xyz"), None).unwrap_err().to_string();
-        assert!(err.contains(".xyz") && err.contains("WAV"), "{err}");
-        let err = format_of(Path::new("mix"), None).unwrap_err().to_string();
-        assert!(err.contains("no extension"), "{err}");
     }
 }

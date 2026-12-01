@@ -59,7 +59,7 @@ impl Session {
     pub(super) fn new_media_file(&self, clip: &Clip, what: &str) -> Result<OwnFile> {
         let dir = self.media_dir();
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-        Ok(self.files_watch.own.new_wav(&dir, &format!("{}-{what}", super::file_safe(&clip.name))))
+        Ok(self.files_watch.own().new_wav(&dir, &format!("{}-{what}", super::file_safe(&clip.name))))
     }
 
     /// Play an audio clip backwards: a `reverse` in its edit list (or one

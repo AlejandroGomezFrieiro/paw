@@ -442,7 +442,7 @@ impl Session {
         let moved = to
             .parent()
             .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| self.files_watch.own.rename(path, &to));
+            .and_then(|()| self.files_watch.own().rename(path, &to));
         match moved {
             Ok(()) => Some(to),
             Err(err) => {

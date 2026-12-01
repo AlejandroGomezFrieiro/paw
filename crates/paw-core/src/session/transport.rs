@@ -203,7 +203,7 @@ impl Session {
         self.doc.emit(E::TransportStop(Position { position }));
         // Stopping ends the take and, with it, record mode: the next
         // play is a play, not another take over the one just made.
-        if self.rec.take.is_some() {
+        if self.rec.is_recording() {
             self.transport.recording = false;
             self.doc.emit(E::TransportChanged(Nothing {}));
         }
@@ -213,7 +213,7 @@ impl Session {
     pub(crate) fn seek(&mut self, beats: f64) {
         let beats = beats.max(0.0);
         // A take is continuous, so jumping ends it and starts another.
-        let recording = self.rec.take.is_some();
+        let recording = self.rec.is_recording();
         self.close_take();
         self.engine.handle.send(Msg::Seek(beats));
         self.play.seeks = self.play.seeks.wrapping_add(1);
