@@ -14,120 +14,31 @@
 //! On the stepped backend the blocks come only as the clock moves, so a
 //! test waits for `paw.api.pending().plugins_owe` to fall to 0.
 
-use std::collections::{HashMap, HashSet};
-
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+
+mod requests;
+pub(super) use requests::{Readbacks, Request, works};
+use requests::Blocks;
 
 use super::Session;
 use crate::model::Id;
 
-/// How long a plugin may show no new state after a request, in seconds of
-/// its blocks while no thread of its own works: then the request changed
-/// nothing.
-const IDLE_SECONDS: u64 = 1;
-/// How long a read back lasts at most, in seconds of blocks, also while a
-/// thread of the plugin works: a thread that never rests (an editor that
-/// draws, a worker that polls) does not keep the wait open for ever.
-const MOST_SECONDS: u64 = 30;
-
-/// A request to a plugin that it takes on later: a call or one of its own
-/// presets.
-#[derive(Clone, Debug)]
-pub(crate) struct Request {
-    pub method: String,
-    pub data: Vec<u8>,
-}
-
-/// A request whose new state the session waits for.
-struct Readback {
-    /// What the plugin held before the request.
-    before: Option<Vec<u8>>,
-    request: Request,
-    /// The device's `loaded` id in the step of the load: no other load of
-    /// the session has it. An undo, a redo or another load changes the
-    /// project's id: the plugin then holds another step's state.
-    loaded: u32,
-    /// The engine's count of blocks at the last look.
-    seen: u64,
-    /// The blocks that ran while no thread of the plugin worked.
-    idle: u64,
-    /// All the blocks that ran since the request.
-    ran: u64,
-    /// The blocks of one second.
-    second: u64,
-}
-
-/// The requests whose new state is not read back yet, by device.
-#[derive(Default)]
-pub(crate) struct Readbacks {
-    /// The requests that the session looks at.
-    active: HashMap<Id, Readback>,
-    /// The requests whose step was left (an undo) before the plugin showed
-    /// the new state. When the undo tree comes back to that step (a redo),
-    /// the session asks the plugin again.
-    left: HashMap<Id, Readback>,
-    /// The devices that do not know the call [`BUSY`](paw_engine::device::BUSY).
-    no_busy: HashSet<Id>,
-    /// The last load id given ([`Session::next_load_id`]).
-    last_load: u32,
-}
-
-impl Readbacks {
-    /// The devices that owe the session their new state.
-    pub(crate) fn len(&self) -> usize {
-        self.active.len()
-    }
-}
-
-/// Whether a live plugin works on something that it shows in a later
-/// block. A device that does not know [`BUSY`](paw_engine::device::BUSY) is
-/// put in `no_busy`, and not asked again.
-pub(super) fn works(id: Id, live: &mut crate::sync::LiveDevice, no_busy: &mut HashSet<Id>) -> bool {
-    let attached = live.attached;
-    let Some(controller) = live.controller.as_mut().filter(|_| live.stopped.is_none()) else {
-        return false;
-    };
-    if controller.threads_working() == Some(true) {
-        return true;
-    }
-    if !attached || no_busy.contains(&id) {
-        return false;
-    }
-    match controller.call(paw_engine::device::BUSY, &[]) {
-        Ok(answer) => answer == b"1",
-        Err(_) => {
-            no_busy.insert(id);
-            false
-        }
-    }
-}
-
-/// What one look at a read back found.
-enum Look {
-    /// No block ran since the last look, or the plugin still works.
-    Wait,
-    /// The plugin holds a new state: keep it.
-    Changed(Vec<u8>),
-    /// The undo tree left the step of the load.
-    Left,
-    /// The device is gone, or the request changed nothing.
-    Drop,
-}
-
 impl Session {
+    /// The blocks of one second of the engine.
+    fn second_of_blocks(&self) -> u64 {
+        let info = &self.engine.stream.info;
+        u64::from(info.sample_rate.div_ceil(info.buffer_size.max(1)))
+    }
+
     /// Wait for the state of device `id` after `request`, which it takes on
     /// later: `before` is what it held before the request.
     pub(super) fn read_back_later(&mut self, id: Id, before: Option<Vec<u8>>, request: Request) {
         let Some(loaded) = self.doc.project.device(id).map(|d| d.loaded) else {
             return;
         };
-        let info = &self.engine.stream.info;
-        let second = u64::from(info.sample_rate.div_ceil(info.buffer_size.max(1)));
-        let seen = self.blocks(None).unwrap_or(0);
-        self.readbacks.left.remove(&id);
-        let readback = Readback { before, request, loaded, seen, idle: 0, ran: 0, second };
-        self.readbacks.active.insert(id, readback);
+        let blocks = Blocks { now: self.engine.handle.shared.processed(), second: self.second_of_blocks() };
+        self.readbacks.wait(id, before, request, loaded, blocks);
     }
 
     /// An id for a new load of device `id` that no other load of this
@@ -139,112 +50,35 @@ impl Session {
             .filter_map(|project| project.device(id).map(|d| d.loaded))
             .max()
             .unwrap_or(0);
-        self.readbacks.last_load = self.readbacks.last_load.max(held).wrapping_add(1);
-        self.readbacks.last_load
+        self.readbacks.next_load_id(held)
     }
 
     /// Stop each read back of device `id`: a new load replaces it.
     pub(super) fn forget_read_back(&mut self, id: Id) {
-        self.readbacks.active.remove(&id);
-        self.readbacks.left.remove(&id);
+        self.readbacks.forget(id);
     }
 
     /// Look at each read back once: keep each new state that a plugin
     /// holds now in the step that loaded it. Ask again for each request
     /// whose step the undo tree came back to.
     pub(super) fn read_back_states(&mut self) {
-        self.ask_again();
-        if self.readbacks.active.is_empty() {
+        let project = &self.doc.project;
+        let loaded = |id: Id| project.device(id).map(|d| d.loaded);
+        let mirror = self.engine.mirror.project();
+        let synced = |id: Id| mirror.device(id).map(|d| d.loaded);
+        let second = self.second_of_blocks();
+        let shared = &self.engine.handle.shared;
+        let blocks = || Blocks { now: shared.processed(), second };
+        self.readbacks.ask_again(loaded, synced, &mut self.host.live, blocks);
+        if self.readbacks.len() == 0 {
             return;
         }
-        let blocks = self.blocks(None).unwrap_or(0);
-        let ids: Vec<Id> = self.readbacks.active.keys().copied().collect();
-        for id in ids {
-            match self.look_back(id, blocks) {
-                Look::Wait => {}
-                Look::Changed(state) => {
-                    if let Some(readback) = self.readbacks.active.remove(&id) {
-                        let old = readback.before.as_ref().map(|b| BASE64.encode(b));
-                        self.keep_loaded_state(id, readback.loaded, old.as_deref(), &BASE64.encode(state));
-                    }
-                }
-                Look::Left => {
-                    if let Some(readback) = self.readbacks.active.remove(&id) {
-                        self.readbacks.left.insert(id, readback);
-                    }
-                }
-                Look::Drop => {
-                    self.readbacks.active.remove(&id);
-                }
-            }
-        }
-    }
-
-    fn look_back(&mut self, id: Id, blocks: u64) -> Look {
-        let Some(loaded) = self.doc.project.device(id).map(|d| d.loaded) else {
-            return Look::Drop;
-        };
-        let (Some(readback), Some(live)) = (self.readbacks.active.get_mut(&id), self.host.live.get_mut(&id)) else {
-            return Look::Drop;
-        };
-        let Some(controller) = live.controller.as_mut().filter(|_| live.stopped.is_none()) else {
-            return Look::Drop;
-        };
-        if loaded != readback.loaded {
-            return Look::Left;
-        }
-        if blocks == readback.seen {
-            return Look::Wait;
-        }
-        let ran = blocks.saturating_sub(readback.seen);
-        readback.seen = blocks;
-        readback.ran += ran;
-        let busy = controller.threads_working() == Some(true);
-        let state = match controller.save_state() {
-            Ok(state) => state,
-            Err(_) => return Look::Drop,
-        };
-        if state != readback.before {
-            return state.map_or(Look::Drop, Look::Changed);
-        }
-        // The plugin's own threads work on what the request started: those
-        // blocks count only against the larger limit.
-        if !busy {
-            readback.idle += ran;
-        }
-        let over = readback.idle >= IDLE_SECONDS * readback.second || readback.ran >= MOST_SECONDS * readback.second;
-        if over { Look::Drop } else { Look::Wait }
-    }
-
-    /// Ask each plugin again for a request whose step the undo tree came
-    /// back to, once the engine holds that step's state.
-    fn ask_again(&mut self) {
-        if self.readbacks.left.is_empty() {
-            return;
-        }
-        let ids: Vec<Id> = self.readbacks.left.keys().copied().collect();
-        for id in ids {
-            let Some(loaded) = self.doc.project.device(id).map(|d| d.loaded) else {
-                self.readbacks.left.remove(&id);
-                continue;
-            };
-            let synced = self.engine.mirror.project().device(id).map(|d| d.loaded);
-            if self.readbacks.left.get(&id).is_none_or(|r| loaded != r.loaded || synced != Some(r.loaded)) {
-                continue;
-            }
-            let Some(readback) = self.readbacks.left.remove(&id) else { continue };
-            let Some(controller) = self
-                .host.live
-                .get_mut(&id)
-                .filter(|live| live.stopped.is_none())
-                .and_then(|live| live.controller.as_mut())
-            else {
-                continue;
-            };
-            if controller.call(&readback.request.method, &readback.request.data).is_err() {
-                continue;
-            }
-            self.read_back_later(id, readback.before, readback.request);
+        let blocks = self.engine.handle.shared.processed();
+        let project = &self.doc.project;
+        let found = self.readbacks.look(blocks, |id| project.device(id).map(|d| d.loaded), &mut self.host.live);
+        for found in found {
+            let old = found.before.as_ref().map(|b| BASE64.encode(b));
+            self.keep_loaded_state(found.id, found.loaded, old.as_deref(), &BASE64.encode(found.state));
         }
     }
 
@@ -259,8 +93,7 @@ impl Session {
     /// or an attachment says that its plugin works (an ARA analysis,
     /// [`BUSY`](paw_engine::device::BUSY)).
     pub(crate) fn plugins_busy(&mut self) -> usize {
-        let no_busy = &mut self.readbacks.no_busy;
-        self.host.live.iter_mut().map(|(id, live)| works(*id, live, no_busy)).filter(|&busy| busy).count()
+        self.readbacks.busy(&mut self.host.live)
     }
 
     /// The live plugins with a thread of their own at work, for a caller
@@ -298,6 +131,7 @@ mod tests {
     use std::sync::atomic::Ordering;
 
     use super::*;
+    use super::requests::MOST_SECONDS;
     use crate::session::PresetLoad;
     use crate::session::document::PartOpts;
     use crate::session::fake_plugin::{held, setup};

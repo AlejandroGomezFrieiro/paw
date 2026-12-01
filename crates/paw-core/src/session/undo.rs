@@ -141,7 +141,7 @@ impl Session {
     /// close as a step of their own: not during a trial, whose edits are
     /// one step made when it ends.
     pub(crate) fn undo_pending(&self) -> bool {
-        self.doc.undo.touched && self.audition.trial.is_none()
+        self.doc.undo.touched && !self.audition.in_trial()
     }
 
     /// Put back the project as the open step found it, leaving the history
@@ -171,7 +171,7 @@ impl Session {
             AdjustStatus::Old
         } else if before.is_none() || state.parent != before {
             AdjustStatus::Other
-        } else if !h.can_extend() || self.audition.trial.is_some() {
+        } else if !h.can_extend() || self.audition.in_trial() {
             AdjustStatus::Kept
         } else {
             AdjustStatus::Ready

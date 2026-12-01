@@ -696,7 +696,7 @@ impl Session {
     /// Each file corrected says so.
     pub(super) fn correct_lengths(&mut self) {
         if self.sounds.audio.corrections.is_empty()
-            || self.audition.trial.is_some()
+            || self.audition.in_trial()
             || self.doc.undo.group.is_some()
             || self.doc.undo.touched
         {

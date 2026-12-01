@@ -2,13 +2,13 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
-use std::collections::BTreeSet;
-
-use paw_engine::midi_filter::{Control as FilterControl, MidiFilter, Rule};
-
 use crate::events::{KernelEvent as E, Nothing};
 use super::document::values::patch;
 use super::*;
+
+mod ports;
+pub(crate) use ports::FilterRule;
+pub(super) use ports::MidiIo;
 
 /// The transport as Lua reads it (`paw.api.transport_get`).
 #[derive(Clone, Copy, Debug, Serialize, schemars::JsonSchema)]
@@ -42,201 +42,66 @@ pub(crate) struct TransportView {
     pub closing: u32,
 }
 
-/// A control of MIDI input that parts do not get, as a script names it:
-/// a key (`note`) or a controller (`cc`), from the port of that name (every
-/// port without), on a `channel` from 1 to 16 (every channel without).
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FilterRule {
-    pub port: Option<String>,
-    pub channel: Option<u8>,
-    pub note: Option<u8>,
-    pub cc: Option<u8>,
-}
-
-impl TryFrom<FilterRule> for Rule {
-    type Error = anyhow::Error;
-
-    fn try_from(rule: FilterRule) -> Result<Self> {
-        let control = match (rule.note, rule.cc) {
-            (Some(note), None) if note < 128 => FilterControl::Note(note),
-            (None, Some(cc)) if cc < 128 => FilterControl::Cc(cc),
-            (Some(_), Some(_)) | (None, None) => {
-                bail!("a control of the MIDI input filter is a `note` or a `cc`, one of them")
-            }
-            _ => bail!("a `note` or a `cc` is from 0 to 127"),
-        };
-        let channel = match rule.channel {
-            None => 0,
-            Some(ch @ 1..=16) => ch,
-            Some(ch) => bail!("a MIDI channel is from 1 to 16, not {ch}"),
-        };
-        Ok(Rule {
-            port: rule.port.as_deref().map_or(0, paw_engine::midi::port_key),
-            channel,
-            control,
-        })
-    }
-}
-
-/// MIDI ports, in and out, and the part the input is heard on.
-#[derive(Default)]
-pub(super) struct MidiIo {
-    /// MIDI input ports, open while a real audio device is.
-    pub inputs: Option<MidiInputs>,
-    /// Where the input goes: shared with the input thread.
-    pub sink: MidiSink,
-    /// The ports to open, by id or name, or `None` for all of them.
-    pub select: Option<Vec<String>>,
-    /// Ports of our own for other programs to send MIDI to, by name.
-    pub own: Vec<String>,
-    pub without_audio: bool,
-    /// MIDI output, open when MIDI input is, and ports of our own for other
-    /// programs to read from: session/midi_out.rs.
-    pub out: Option<paw_engine::midi_out::MidiOutputs>,
-    pub out_own: Vec<String>,
-    /// MIDI ports to list on the null backend, which opens none, so that
-    /// scripts and tests can choose among them.
-    pub test_ports: Vec<String>,
-    /// The controls of MIDI input that parts do not get, by who set them
-    /// (step input, learn), and all of them together as the engine has them.
-    pub filters: BTreeMap<String, Vec<Rule>>,
-    pub filter: MidiFilter,
-}
-
 impl Session {
     /// Point MIDI input at the current engine, and open the ports while there
     /// is a real audio device. The null backend leaves them closed, so that
     /// scripts and tests only hear what they inject.
     pub(super) fn connect_midi(&mut self) {
-        if let Ok(mut sink) = self.midi.sink.lock() {
-            sink.engine = self.engine.handle.take_midi_input();
-        }
-        // A new engine starts with no filter.
-        if !self.midi.filter.is_empty() {
-            self.engine.handle.send(Msg::SetMidiFilter(Box::new(self.midi.filter.clone())));
+        if let Some(filter) = self.midi.connect(self.engine.handle.take_midi_input()) {
+            self.engine.handle.send(Msg::SetMidiFilter(Box::new(filter)));
         }
         // The `test` backend's pretend device is as silent as the null one.
-        if matches!(self.engine.stream.info.backend, BackendChoice::Null | BackendChoice::Step | BackendChoice::Test)
-            && !self.midi.without_audio
-        {
-            self.midi.inputs = None;
-            self.midi.out = None;
+        let silent = matches!(self.engine.stream.info.backend, BackendChoice::Null | BackendChoice::Step | BackendChoice::Test);
+        if self.midi.close_when_silent(silent) {
             return;
         }
         self.connect_midi_out();
-        if self.midi.inputs.is_none() && MidiInputs::SUPPORTED {
-            match MidiInputs::start(self.midi.sink.clone(), self.midi.select.clone()) {
-                Ok(midi) => {
-                    for name in &self.midi.own {
-                        midi.open_port(name);
-                    }
-                    self.midi.inputs = Some(midi);
-                }
-                Err(err) => self.doc.warnings.push(format!("no MIDI input: {err:#}")),
-            }
+        if let Err(err) = self.midi.open_inputs() {
+            self.doc.warnings.push(format!("no MIDI input: {err:#}"));
         }
     }
 
     pub(crate) fn midi_inputs(&self) -> Value {
-        let mut ports = self.midi.inputs.as_ref().map(|m| m.ports()).unwrap_or_default();
-        if self.midi.inputs.is_none() {
-            ports = self
-                .midi
-                .test_ports
-                .iter()
-                .enumerate()
-                .map(|(i, name)| paw_engine::midi::PortInfo {
-                    id: format!("test:{i}"),
-                    name: name.clone(),
-                    open: true,
-                    own: false,
-                })
-                .collect();
-            // Without a sequencer the ports of our own are still listed,
-            // and `midi_inject` plays the part of whoever sends to them.
-            ports.extend(self.midi.own.iter().enumerate().map(|(i, name)| {
-                paw_engine::midi::PortInfo {
-                    id: format!("own:{i}"),
-                    name: name.clone(),
-                    open: true,
-                    own: true,
-                }
-            }));
-        }
-        Value::Array(
-            ports
-                .into_iter()
-                .map(|p| json!({ "id": p.id, "name": p.name, "open": p.open, "own": p.own }))
-                .collect(),
-        )
+        self.midi.inputs_list()
     }
 
     /// Make a MIDI port of this program's, for other programs to send to:
     /// they see it as `paw: <name>`, and parts choose it by `name` like
     /// any other port. It is kept through engine restarts.
     pub(crate) fn midi_open_port(&mut self, name: &str) -> Result<()> {
-        if name.is_empty() || name.contains('\0') {
-            bail!("a MIDI port needs a name");
-        }
-        if !self.midi.own.iter().any(|known| known == name) {
-            self.midi.own.push(name.to_string());
-            if let Some(midi) = &self.midi.inputs {
-                midi.open_port(name);
-            }
-        }
-        Ok(())
+        self.midi.open_port(name)
     }
 
     /// Take away a port made by `midi_open_port`. True if there was one.
     pub(crate) fn midi_close_port(&mut self, name: &str) -> bool {
-        let Some(at) = self.midi.own.iter().position(|known| known == name) else {
-            return false;
-        };
-        self.midi.own.remove(at);
-        if let Some(midi) = &self.midi.inputs {
-            midi.close_port(name);
-        }
-        true
+        self.midi.close_port(name)
     }
 
     /// Open only the MIDI ports matching `which` (ids or parts of names), or
     /// every port with `None`.
     pub(crate) fn midi_select(&mut self, which: Option<Vec<String>>) {
-        if let Some(midi) = &self.midi.inputs {
-            midi.select(which.clone());
-        }
-        self.midi.select = which;
+        self.midi.select(which);
     }
 
     /// Open the MIDI ports on the null backend too, from the next engine
     /// start: for trying real MIDI with no sound.
     pub(crate) fn set_midi_without_audio(&mut self, on: bool) {
-        self.midi.without_audio = on;
+        self.midi.set_without_audio(on);
     }
 
-    /// MIDI ports for the null backend to list: see `test_ports`.
+    /// MIDI ports for the null backend to list, which opens none, so that
+    /// scripts and tests can choose among them.
     pub(crate) fn set_test_ports(&mut self, ports: Vec<String>) {
-        self.midi.test_ports = ports;
+        self.midi.set_test_ports(ports);
     }
 
     /// The controls of MIDI input that parts do not get, kept under `name`
     /// beside those that other names keep; none removes them. Scripts still
     /// hear those controls, as `midi.in` events marked `filtered`.
     pub(crate) fn set_midi_filter(&mut self, name: &str, rules: Vec<FilterRule>) -> Result<()> {
-        let rules = rules.into_iter().map(Rule::try_from).collect::<Result<Vec<_>>>()?;
-        let mut filters = self.midi.filters.clone();
-        if rules.is_empty() {
-            filters.remove(name);
-        } else {
-            filters.insert(name.to_string(), rules);
+        if let Some(filter) = self.midi.set_filter(name, rules)? {
+            self.engine.handle.send(Msg::SetMidiFilter(Box::new(filter)));
         }
-        let all: BTreeSet<Rule> = filters.values().flatten().copied().collect();
-        let filter = MidiFilter::try_from(all.into_iter().collect::<Vec<_>>())?;
-        if filter != self.midi.filter {
-            self.engine.handle.send(Msg::SetMidiFilter(Box::new(filter.clone())));
-        }
-        (self.midi.filters, self.midi.filter) = (filters, filter);
         Ok(())
     }
 
@@ -251,9 +116,7 @@ impl Session {
 
     /// Have `tap` told of everything the MIDI ports receive, on their thread.
     pub(crate) fn set_midi_tap(&mut self, tap: Box<dyn FnMut(u32, EventKind) + std::marker::Send>) {
-        if let Ok(mut sink) = self.midi.sink.lock() {
-            sink.tap = Some(tap);
-        }
+        self.midi.set_tap(tap);
     }
 
     /// Tell scripts about a message from a MIDI port, as a `midi.in` event
@@ -294,7 +157,7 @@ impl Session {
         if let Some(name) = name {
             payload["port"] = json!(name);
         }
-        if self.midi.filter.matches(port, &kind) {
+        if self.midi.is_filtered(port, &kind) {
             payload["filtered"] = json!(true);
         }
         self.doc.emit(E::MidiIn(payload));

@@ -364,7 +364,7 @@ impl Session {
             input_latency: delays.input * 1000.0,
             output_latency: delays.output * 1000.0,
             latency: delays.devices * 1000.0,
-            midi: self.midi.inputs.is_some(),
+            midi: self.midi.is_open(),
             blocks: BlockTimes::new(&shared.blocks.summary(), info.sample_rate),
             leaked: shared.leaked(),
             threads: shared.threads(),
