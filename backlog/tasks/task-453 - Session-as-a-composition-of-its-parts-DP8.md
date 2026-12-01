@@ -4,7 +4,7 @@ title: Session as a composition of its parts (DP8)
 status: In Progress
 assignee: []
 created_date: '2026-11-29T17:52:00Z'
-updated_date: '2026-12-01T05:08:00Z'
+updated_date: '2026-12-01T05:40:00Z'
 labels:
   - agent:builder
   - deepening
@@ -43,4 +43,6 @@ Deepening review candidate 8. Deepening review 2026-11-29: https://claude.ai/art
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: builder spawned on the TASK-452 branch.
+
+2026-12-01: reported, both ACs met (22 fields, each a group; ast-grep rule session-field-group refuses a loose field). No behavior change: 1216 Rust tests, render gate 18/18, full suite 220. No ADR. Merge queue after TASK-447.
 <!-- SECTION:NOTES:END -->

@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-01T04:59:00Z'
-updated_date: '2026-12-01T05:23:00Z'
+updated_date: '2026-12-01T05:43:00Z'
 labels:
   - agent:builder
 milestone: m-10
@@ -47,4 +47,6 @@ The lane heads that lane-heads.md gives to bundle B6 (rows of curve, tempo and t
 2026-12-01: builder spawned, based on the TASK-313 branch.
 
 2026-12-01: reported, ACs met (full suite 220, new golden of lane heads, extension head test). Sent back: find the cause of a second '120 bpm' that shows at times, and the redraw bench.
+
+2026-12-01: round 2: the second 120 bpm is the status line (not a bug); the test compares head cells with golden screens; a per-frame kernel call found by the bench is kept per part. Bench p50 same as main within noise. Merge queue after 453.
 <!-- SECTION:NOTES:END -->

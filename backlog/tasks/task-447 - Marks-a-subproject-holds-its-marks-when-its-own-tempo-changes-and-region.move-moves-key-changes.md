@@ -3,10 +3,10 @@ id: TASK-447
 title: >-
   Marks: a subproject holds its marks when its own tempo changes, and
   region.move moves key changes
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
-updated_date: '2026-12-01T05:11:00Z'
+updated_date: '2026-12-01T05:53:00Z'
 labels:
   - agent:builder
   - marks
@@ -47,4 +47,6 @@ Follow-ups of marks A. When the tempo of a subproject changes, its marks must ke
 2026-12-01: builder spawned.
 
 2026-12-01: reported, both ACs met (Rust tests, real-key tests :nest.time and :region.move, one undo step each). Decided: AC2 reads 'with the marks' (region.move never moves notes); a nest's held time counts from its first block. No ADR (applies 0058). Merge queue after 452.
+
+On main in merge 2745eeb299e7 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
