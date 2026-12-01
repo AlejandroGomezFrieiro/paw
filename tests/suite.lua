@@ -653,6 +653,9 @@ local function fresh()
   paw.ui.hover_close()
   paw.project.new()
   paw.transport.loop_enabled = false
+  -- The automatic marks (`'<`, `'[`), the jump list and the places of the
+  -- edits belong to the keymap, not to the project: a new project has none.
+  paw.keymap.shada_set_project({})
   -- The windows and tabs an earlier test opened would share the screen
   -- with this one's: each test starts from the default start layout.
   local L = require("paw.layout")
