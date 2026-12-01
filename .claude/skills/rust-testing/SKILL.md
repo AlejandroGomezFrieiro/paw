@@ -351,9 +351,9 @@ sealed::seal(&mut paw, dir.path()).args(["--clean", "--audio", "null"]);
   `Instant`, a share of a processor, or a count that changes with speed.
   To guard a cost, count the work (renders, compiles, cells drawn). A
   time goes to `bench/`.
-- The lint `tools/testlint.lua` counts `thread::sleep`, `Instant::now`,
+- The lint the rule testlint of `tools/lint.lua` counts `thread::sleep`, `Instant::now`,
   `cpu_percent` and `quiet(` with a `Duration` in the Rust tests. A count
-  over `tests/timing-allowed.txt` fails the suite and `nix flake check`.
+  over `tools/lint/testlint-allowed.txt` fails the suite and `nix flake check`.
   It also fails on each `var("HOME")`, `var_os("USER")`, `home_dir(`,
   `/etc/passwd` or `"/home/` in the test code. These have no allow-list.
 - A worker that rings the loop (`paw_engine::Bell`) has a test that
@@ -450,7 +450,7 @@ a run out of memory is a failure:
   it waits for in words (no ticket id). Add a line to
   `tests/quarantine.txt`: the binary id and the name of the test as
   nextest prints them (`paw-core::it model::a_test`), a tab, and the
-  same fix. `tools/testlint.lua` checks that the ignore and the line
+  same fix. the rule testlint of `tools/lint.lua` checks that the ignore and the line
   agree. The list only gets shorter.
 - The tier before a push runs `tests/tools/quarantine.sh`. It runs the
   quarantined Rust tests and reports them, and it does not fail. When a
