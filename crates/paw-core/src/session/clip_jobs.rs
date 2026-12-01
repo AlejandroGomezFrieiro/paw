@@ -19,7 +19,6 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::mpsc::{Receiver, Sender, channel};
 
 use anyhow::{Context, Result, anyhow, bail};
 use paw_engine::AudioData;
@@ -33,6 +32,7 @@ use crate::clock::Agenda;
 use crate::doorbell::Woken;
 use crate::edits::AudioEdit;
 use crate::events::{ClipJobEnded, KernelEvent as E};
+use crate::jobs::Handle;
 use crate::model::{Clip, ClipContent, Id, Project};
 
 /// How many results of ended jobs wait to land at most: a caller that
@@ -74,8 +74,8 @@ enum Made {
 
 /// Where a job that runs is.
 enum Stage {
-    /// A thread finds the loudest sample; `cancel` stops it.
-    Measuring { cancel: Arc<AtomicBool> },
+    /// A job finds the loudest sample; `cancel` stops it.
+    Measuring { cancel: Arc<AtomicBool>, work: Measure },
     /// A glue waits for the render of the session and for the sounds that
     /// it plays.
     Waiting(Box<Glue>),
@@ -91,8 +91,8 @@ struct Glue {
     file: OwnFile,
 }
 
-/// The loudest sample that the thread of a normalize found, by job.
-type PeakFound = (u64, Result<f32>);
+/// The job of a normalize: it gives the loudest sample that the clip plays.
+type Measure = Handle<Result<f32>>;
 
 /// What a job was asked for, and the project as its result needs it.
 struct Request {
@@ -126,33 +126,19 @@ struct Ended {
 }
 
 /// The jobs on audio clips of the session.
+#[derive(Default)]
 pub(crate) struct ClipJobs {
     next: u64,
     /// The jobs that run.
     jobs: Vec<ClipJob>,
     /// The jobs that ended, oldest first, until they land.
     ended: VecDeque<Ended>,
-    /// The loudest samples that the threads found, by job.
-    peaks: (Sender<PeakFound>, Receiver<PeakFound>),
-    /// Normalizes that were stopped while their thread runs: in flight
-    /// until it ends.
-    stopping: HashSet<u64>,
+    /// The jobs of normalizes that were stopped while they run: in flight
+    /// until they end.
+    stopping: Vec<Measure>,
     /// Glues that were stopped while their render runs: their file goes to
     /// `unused/` when it ends.
     dropping: HashMap<u64, OwnFile>,
-}
-
-impl Default for ClipJobs {
-    fn default() -> Self {
-        Self {
-            next: 0,
-            jobs: Vec::new(),
-            ended: VecDeque::new(),
-            peaks: channel(),
-            stopping: HashSet::new(),
-            dropping: HashMap::new(),
-        }
-    }
 }
 
 impl ClipJobs {
@@ -319,16 +305,13 @@ impl Session {
             edits,
             offset,
         };
-        let job = self.clip_jobs.next;
         let cancel = Arc::new(AtomicBool::new(false));
-        let (stop, results) = (cancel.clone(), self.clip_jobs.peaks.0.clone());
-        let _ = self
+        let stop = cancel.clone();
+        let work = self
             .jobs()
-            .submit(Woken::CLIP_JOBS, "normalize", move || {
-                let _ = results.send((job, input.peak(&stop)));
-            })
+            .submit(Woken::CLIP_JOBS, "normalize", move || input.peak(&stop))
             .context("starting the thread of the normalize")?;
-        self.clip_job_push(ask, part, vec![clip], Stage::Measuring { cancel });
+        self.clip_job_push(ask, part, vec![clip], Stage::Measuring { cancel, work });
         Ok(asked)
     }
 
@@ -405,9 +388,9 @@ impl Session {
             return false;
         };
         match job.stage {
-            Stage::Measuring { cancel } => {
+            Stage::Measuring { cancel, work } => {
                 cancel.store(true, Relaxed);
-                self.clip_jobs.stopping.insert(id);
+                self.clip_jobs.stopping.push(work);
             }
             Stage::Rendering { file } => {
                 self.render_clip_job_cancel(id);
@@ -521,18 +504,29 @@ impl Session {
         }
     }
 
-    /// Take in the loudest samples that the threads found, and start a glue
-    /// that waits. Gives true when a thread ended.
+    /// Take in the loudest samples that the jobs found, and start a glue
+    /// that waits. Gives true when a job of a normalize ended.
     pub(super) fn poll_clip_jobs(&mut self) -> bool {
-        let mut news = false;
-        while let Ok((id, peak)) = self.clip_jobs.peaks.1.try_recv() {
+        let stopped = self.clip_jobs.stopping.len();
+        self.clip_jobs.stopping.retain(|work| !work.is_done());
+        let mut news = self.clip_jobs.stopping.len() < stopped;
+        let measured: Vec<u64> = self
+            .clip_jobs
+            .jobs
+            .iter()
+            .filter(|job| matches!(&job.stage, Stage::Measuring { work, .. } if work.is_done()))
+            .map(|job| job.request.id)
+            .collect();
+        for id in measured {
             news = true;
-            if self.clip_jobs.stopping.remove(&id) {
+            let Some(ClipJob { request, stage: Stage::Measuring { work, .. } }) = self.clip_jobs.take(id) else {
                 continue;
-            }
-            if let Some(job) = self.clip_jobs.take(id) {
-                self.clip_job_ended(job.request, peak.map(Made::Peak));
-            }
+            };
+            let peak = match work.take() {
+                Some(Ok(peak)) => peak,
+                Some(Err(_)) | None => Err(anyhow!("the normalize stopped unexpectedly")),
+            };
+            self.clip_job_ended(request, peak.map(Made::Peak));
         }
         self.start_waiting_glue();
         news

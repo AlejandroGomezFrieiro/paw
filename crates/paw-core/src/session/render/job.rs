@@ -91,6 +91,9 @@ pub(in crate::session) struct Job {
     /// Who asked for the render when the user did not: the session takes
     /// its end, and no `render.*` event tells of it.
     owner: Option<Owner>,
+    /// [`run_out`] saw the thread close its channel: the render ended, and
+    /// its value comes in a moment.
+    ran_out: bool,
 }
 
 /// Who takes the end of a render that the user did not ask for.
@@ -122,7 +125,10 @@ pub(super) fn run_out(job: &mut Job) -> Vec<Id> {
         match ask {
             Ok(ask) => late.extend(serve_ask(job, ask)),
             Err(RecvTimeoutError::Timeout) => late.extend(look_at_settling(job)),
-            Err(RecvTimeoutError::Disconnected) => return late,
+            Err(RecvTimeoutError::Disconnected) => {
+                job.ran_out = true;
+                return late;
+            }
         }
     }
 }
@@ -245,6 +251,7 @@ impl Job {
             settling: None,
             settle,
             owner: None,
+            ran_out: false,
         }
     }
 
@@ -290,7 +297,7 @@ impl Job {
     /// `stepped` jobs the render runs out here.
     pub(super) fn poll(&mut self, stepped: bool, now: ScheduleTime) -> Polled {
         let (asked, late) = if stepped { (false, run_out(self)) } else { serve_stops(self) };
-        let ended = stepped || self.work.is_done();
+        let ended = self.ran_out || self.work.is_done();
         if let Some(Owner::Bake(task, _)) = &self.owner {
             task.progress(self.progress.get());
             if task.cancelled() {

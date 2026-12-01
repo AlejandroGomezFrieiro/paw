@@ -861,8 +861,9 @@ pub trait DeviceFactory {
     /// Begin making a device, with `state` (as its controller saved it)
     /// loaded into it, and return at once; [`Starting::poll`] gives the
     /// result. None for factories that only make devices in [`create`].
-    /// `test` is what a test asked of this one device. The thread that
-    /// waits rings `ready` once the result is there to poll.
+    /// `test` is what a test asked of this one device. The work that waits
+    /// for the device runs through `jobs`, which wakes the main thread
+    /// after the work ends: the result is there to poll by then.
     ///
     /// [`create`]: Self::create
     fn start(
@@ -871,10 +872,25 @@ pub trait DeviceFactory {
         _max_block: usize,
         _state: Option<Vec<u8>>,
         _test: StartTest,
-        _ready: crate::Bell,
+        _jobs: &dyn Spawner,
     ) -> Option<Box<dyn Starting>> {
         None
     }
+}
+
+/// Where a factory runs the work that waits for a device made apart: the
+/// jobs of the kernel. The kernel counts the work as in flight until it
+/// ends, and wakes its loop after the end.
+pub trait Spawner {
+    /// Run `work` on a thread of its own, at once. `name` names the thread.
+    ///
+    /// # Errors
+    ///
+    /// The thread could not be made.
+    fn spawn(&self, name: &'static str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()>;
+    /// Wake the loop of the main thread with no work: a start that failed
+    /// at once has its result there to poll now.
+    fn wake(&self);
 }
 
 /// What a test asked of one device that is made apart, before it starts

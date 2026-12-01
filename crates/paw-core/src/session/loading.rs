@@ -21,10 +21,12 @@ use anyhow::{Result, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use paw_engine::MAX_BLOCK;
-use paw_engine::device::{StartTest, Starting, test_deadline};
+use paw_engine::Bell;
+use paw_engine::device::{Spawner, StartTest, Starting, test_deadline};
 
 use super::Session;
 use crate::doorbell::Woken;
+use crate::jobs::Jobs;
 use crate::model::Id;
 use crate::sync::install;
 
@@ -184,7 +186,7 @@ impl Session {
     /// Start what is waiting, while there is room, and put in place what
     /// has been made. Called regularly, from [`idle`](Self::idle). Gives
     /// true when a device was made or could not be: the news that the
-    /// thread that waits for it rings for.
+    /// end of the job that waits for it rings for.
     pub(super) fn poll_loads(&mut self) -> bool {
         if !self.loads.busy() {
             return false;
@@ -281,8 +283,8 @@ impl Session {
             (Some(factory), state) => {
                 let state = state.and_then(Result::ok);
                 let test = self.loads.tests.get(&id).map(|test| test.start).unwrap_or_default();
-                let ready = self.clock.bell.bell(Woken::LOADS);
-                match factory.start(self.engine.handle.sample_rate as f32, MAX_BLOCK, state, test, ready) {
+                let jobs = LoadJobs { jobs: self.clock.jobs.clone(), ready: self.clock.bell.bell(Woken::LOADS) };
+                match factory.start(self.engine.handle.sample_rate as f32, MAX_BLOCK, state, test, &jobs) {
                     Some(starting) => {
                         self.loads.devices.insert(id, Load::Starting(starting));
                         return None;
@@ -370,6 +372,26 @@ impl Session {
     }
 }
 
+/// The jobs of the session as a factory of devices sees them. The wait
+/// for a device made apart is a job beside the kernel thread with both
+/// adapters: it waits for a process outside paw, which the manual clock
+/// does not step, and a wait for one load ([`Starting::wait`]) cannot
+/// wait for the next turn.
+struct LoadJobs {
+    jobs: Jobs,
+    ready: Bell,
+}
+
+impl Spawner for LoadJobs {
+    fn spawn(&self, name: &'static str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+        self.jobs.beside(Woken::LOADS, name, work).map(drop)
+    }
+
+    fn wake(&self) {
+        self.ready.ring();
+    }
+}
+
 /// How the next project opened is to be opened: with every plugin (CLAP,
 /// LV2, VST3, and devices written in Lua) offline, or some devices (by id).
 /// Taken by the next open.
@@ -432,7 +454,7 @@ mod tests {
 
     use paw_engine::backend::{BackendChoice, BackendOptions};
     use paw_engine::device::{Device, DeviceFactory, DeviceInfo, Instance, Io, StartTest, Starting};
-    use paw_engine::{Bell, ProcessCtx, Registry};
+    use paw_engine::{ProcessCtx, Registry};
 
     use super::*;
     use crate::session::document::PartOpts;
@@ -478,7 +500,7 @@ mod tests {
         fn starts_apart(&self) -> bool {
             true
         }
-        fn start(&self, _: f32, _: usize, _: Option<Vec<u8>>, _: StartTest, _: Bell) -> Option<Box<dyn Starting>> {
+        fn start(&self, _: f32, _: usize, _: Option<Vec<u8>>, _: StartTest, _: &dyn Spawner) -> Option<Box<dyn Starting>> {
             let (entered, go) = self.1.borrow_mut().take()?;
             Some(Box::new(Gate { entered, go, made: false }))
         }

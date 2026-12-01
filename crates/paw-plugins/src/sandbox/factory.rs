@@ -11,8 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
-use paw_engine::Bell;
-use paw_engine::device::{Category, DeviceFactory, DeviceInfo, Instance, Ports, Rest, StartTest, Starting};
+use paw_engine::device::{Category, DeviceFactory, DeviceInfo, Instance, Ports, Rest, Spawner, StartTest, Starting};
 use rustix::process::Signal;
 use super::*;
 use super::shm::*;
@@ -224,7 +223,7 @@ struct RemoteStarting {
     heard: Option<Result<Hello, HelperError>>,
 }
 
-/// What the thread that waits for the helper gives when it ends with no answer.
+/// What the job that waits for the helper gives when it ends with no answer.
 fn no_answer() -> Result<Hello, HelperError> {
     Err(HelperError::Broken("the thread waiting for it ended".into()))
 }
@@ -266,14 +265,14 @@ impl Starting for RemoteStarting {
     }
 }
 
-/// Wait on a thread of its own for the helper to make the plugin, and
-/// load `state` into it.
+/// Wait, as a job of the kernel, for the helper to make the plugin, and
+/// load `state` into it. The answer is sent before the job ends, so the
+/// turn that the end wakes finds it.
 fn wait_for_helper(
     mut stream: UnixStream,
     state: Option<Vec<u8>>,
     limit: Duration,
     tell: std::sync::mpsc::Sender<Result<Hello, HelperError>>,
-    ready: Bell,
 ) {
     let heard = (|| {
         let broken = |err: std::io::Error| HelperError::Broken(err.to_string());
@@ -311,8 +310,6 @@ fn wait_for_helper(
         Ok(hello)
     })();
     let _ = tell.send(heard);
-    // After the answer: the turn that the bell wakes finds it.
-    ready.ring();
 }
 
 impl DeviceFactory for RemoteFactory {
@@ -350,28 +347,25 @@ impl DeviceFactory for RemoteFactory {
         max_block: usize,
         state: Option<Vec<u8>>,
         test: StartTest,
-        ready: Bell,
+        jobs: &dyn Spawner,
     ) -> Option<Box<dyn Starting>> {
         let factory = self.clone();
         let (tell, answer) = std::sync::mpsc::channel();
         let limit = test.deadline.unwrap_or(CREATE_LIMIT);
         // A start that fails at once has its answer now: the loop looks.
-        let failed = |err: anyhow::Error, ready: &Bell| -> Option<Box<dyn Starting>> {
-            ready.ring();
+        let failed = |err: anyhow::Error| -> Option<Box<dyn Starting>> {
+            jobs.wake();
             Some(Box::new(Failed(Some(err))))
         };
         let controller = match self.spawn(sample_rate, max_block, test.hang) {
             Ok((controller, ours)) => {
-                let bell = ready.clone();
-                let spawned = std::thread::Builder::new()
-                    .name("plugin-start".into())
-                    .spawn(move || wait_for_helper(ours, state, limit, tell, bell));
-                if let Err(err) = spawned {
-                    return failed(anyhow!("{} could not be started: {err}", self.info.name), &ready);
+                let wait = Box::new(move || wait_for_helper(ours, state, limit, tell));
+                if let Err(err) = jobs.spawn("plugin-start", wait) {
+                    return failed(anyhow!("{} could not be started: {err}", self.info.name));
                 }
                 controller
             }
-            Err(err) => return failed(err, &ready),
+            Err(err) => return failed(err),
         };
         Some(Box::new(RemoteStarting {
             factory,
@@ -399,18 +393,14 @@ impl Starting for Failed {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::Ordering;
 
     #[test]
-    fn a_start_rings_its_bell_after_its_answer_is_sent() {
+    fn a_helper_that_is_gone_before_its_first_word_is_an_answer() {
         let (ours, theirs) = UnixStream::pair().unwrap();
-        // A helper that is gone before its first word.
         drop(theirs);
-        let bits = Arc::new(AtomicU32::new(0));
         let (tell, answer) = std::sync::mpsc::channel();
-        wait_for_helper(ours, None, CREATE_LIMIT, tell, Bell::new(bits.clone(), 1, Arc::new(|| {})));
+        wait_for_helper(ours, None, CREATE_LIMIT, tell);
         assert!(answer.try_recv().unwrap().is_err(), "a helper that is gone is an answer");
-        assert_eq!(bits.load(Ordering::Acquire), 1, "and the loop is rung for it");
     }
 
     #[test]
