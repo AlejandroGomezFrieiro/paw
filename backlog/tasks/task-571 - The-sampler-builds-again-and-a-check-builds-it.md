@@ -1,10 +1,10 @@
 ---
 id: TASK-571
 title: The sampler builds again, and a check builds it
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T17:43:00Z'
-updated_date: '2026-12-01T17:51:00Z'
+updated_date: '2026-12-01T18:33:00Z'
 labels:
   - agent:builder
   - bug
@@ -43,4 +43,6 @@ Since dee0a6e (2026-11-24, the rename of track to part in the extensions), exten
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01: review: merge (all 10 sampler parameters keep id, range, default, stepped; sort order kept). Queued.
+
+On main in merge a142756307011 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
