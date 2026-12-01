@@ -300,27 +300,10 @@ local function lane_song()
   return keys
 end
 
-test("the heads of the tempo lane, an automation lane and a return row draw their cells", function()
-  lane_song()
-  expect_screen("lane_heads", 100, 20, { rows = { 1, 9 }, cols = { 1, 25 } })
-end)
-
---- How many times `text` is in `screen`.
-local function count(screen, text)
-  local n, at = 0, 1
-  while true do
-    local found = screen:find(text, at, true)
-    if not found then return n end
-    n, at = n + 1, found + #text
-  end
-end
-
-test("a head of the core and a head of an extension draw a lane's row by the same path", function()
+test("the tempo lane, an automation lane and a return row draw by the heads of the core or of an extension", function()
   lane_song()
   paw.opt.head_limit = 0
-  local before = T.screen(100, 20)
-  eq(before:find("120 bpm", 1, true) ~= nil, true, "the tempo head of the core")
-  eq(before:find("read", 1, true) ~= nil, true, "the curve head of the core")
+  expect_screen("lane_heads", 100, 20, { rows = { 1, 9 }, cols = { 1, 25 } })
   load_ext(
     "headlanes",
     [[
@@ -329,11 +312,7 @@ paw.heads.define("curve", { render = function(ctx) ctx:text(1, 0, ctx.width - 2,
 paw.heads.define("nest", { render = function(ctx) ctx:line(0, { "name" }, {}) ctx:text(1, 1, ctx.width - 2, "my return", "PartInfo") end })
 ]]
   )
-  local screen = T.screen(100, 20)
-  eq(screen:find("my tempo", 1, true) ~= nil, true, "the extension's tempo head")
-  eq(screen:find("my curve", 1, true) ~= nil, true, "the extension's curve head")
-  eq(screen:find("my return", 1, true) ~= nil, true, "the extension's head of the return row")
-  eq(count(screen, "120 bpm"), count(before, "120 bpm") - 1, "in place of the core's tempo head")
+  expect_screen("lane_heads_extension", 100, 20, { rows = { 1, 9 }, cols = { 1, 25 } })
   paw.ext.unload("headlanes")
   paw.flush()
   expect_screen("lane_heads", 100, 20, { rows = { 1, 9 }, cols = { 1, 25 } })

@@ -65,6 +65,10 @@ end
 local record Nest
   returns: function(row: integer): integer
 end
+--- paw/scope.tl, the part of it that this module reads.
+local record Scope
+  nest: function(): {string: integer}
+end
 --- paw/audio.lua, the part of it that this module reads.
 local record Audio
   level: function(t: types.Part): number
@@ -77,6 +81,7 @@ local record Paw is partial.Paw
   ui: UiModule
   cursor: Cursor
   nest: Nest
+  scope: Scope
   cmd: function(line: string)
 end
 local paw = (_G as {string: Paw}).paw
@@ -198,8 +203,14 @@ end
 -- or closes changes it too (`folds.generation`): a folded group's head
 -- says how many parts it holds.
 local generation = 0
+--- Whether each part's row is a return row, by part, kept until a change,
+--- because the question reads the part's clips. It holds for the folds of
+--- `returns_folds` and the subproject `returns_nest` that the window shows.
+local returns: {integer: boolean} = {}
+local returns_folds, returns_nest = -1, -1
 local function changed()
   generation = generation + 1
+  returns = {}
 end
 
 -- A head that comes maps its keys in its scope, and one that goes takes
@@ -333,7 +344,17 @@ end
 --- Whether the row of `part` is the return row of a subproject: a row
 --- that stands for a fold is not.
 local function is_return(part: integer): boolean
-  return not folds.row(part) and paw.nest.returns(part) ~= nil
+  local here = paw.scope.nest()
+  local nest = here and here.id or 0
+  if returns_folds ~= folds.generation or returns_nest ~= nest then
+    returns, returns_folds, returns_nest = {}, folds.generation, nest
+  end
+  local known = returns[part]
+  if known == nil then
+    known = not folds.row(part) and paw.nest.returns(part) ~= nil
+    returns[part] = known
+  end
+  return known
 end
 
 --- What the row of a part shows. Until parts have lanes of their own, the
