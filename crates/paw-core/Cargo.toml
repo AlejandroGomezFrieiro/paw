@@ -44,7 +44,6 @@ smallvec.workspace = true
 # The kinds of news that wake the kernel's loop (doorbell.rs).
 bitflags.workspace = true
 include_dir = "0.7"
-unicode-width = "0.2"
 base64 = "0.22"
 # deflate, zlib and gzip for paw.api.inflate/deflate (zip, gzip and zlib in extensions).
 flate2 = "1"
