@@ -1,10 +1,10 @@
 ---
 id: TASK-566
 title: paw.fs and paw.util own the shared helpers; dead code goes
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
-updated_date: '2026-12-01T17:46:00Z'
+updated_date: '2026-12-01T18:23:00Z'
 labels:
   - agent:builder
   - refactor
@@ -45,4 +45,6 @@ Candidate 7 of the review. paw.fs.read, read_json, write_json return nil, messag
 2026-12-01: reported: paw.fs (read, read_json, write_json: nil and a message, never raise) and paw.util (shallow_copy, sorted_keys, shell_quote, dirname, basename, exists(get, id), fail) are the one copy; 36 copies replaced; dead code removed after rg (chain apply_rack/reset_rack/unlink_rack, draw.db_cell, scope.of_tab/saved_names, sampler active_voices); registry remove_dir/add_dir/rescan are used by api/devices.rs and stay. Net -152 lines. Review running.
 
 2026-12-01: review: merge (each caller keeps its behaviour; dead code checked by git grep).
+
+On main in merge f86f7d0ae999d (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
