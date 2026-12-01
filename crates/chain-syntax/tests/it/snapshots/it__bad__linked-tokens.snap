@@ -1,0 +1,17 @@
+---
+source: crates/chain-syntax/tests/it/bad.rs
+assertion_line: 35
+expression: "annotate(&text, &parsed.diagnostics)"
+---
+  1 | chain 2 keeps gain
+    |         ^ 1:9: error E109: `keeps` goes on a line in a linked split
+  2 | strip #1 keeps gain
+    |          ^ 2:10: error E109: `keeps` goes on a line in a linked split
+  3 |   rack #2 link
+    |           ^ 3:11: error E106: `link` needs the name of a definition, such as `link "Glue"`
+  4 |     compressor #3 keeps
+    |                   ^ 4:19: error E106: `keeps` needs the key of a value, such as `keeps ratio`
+  5 |     eq #4 keeps hp lp
+    |                    ^ 5:20: error E106: the keys after `keeps` have commas between them, and the line ends after them
+  6 |   rack #5 link=on "Glue"
+    |                   ^ 6:19: error E106: `Glue` needs `=` and a value, such as `Glue=1`

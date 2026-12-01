@@ -217,7 +217,7 @@ end, {
 --- of whole parts in the arrange view or of strips in the mixer, else the
 --- cursor part.
 local function selected_parts()
-  local selection = keymap.selection()
+  local selection = paw.selection.extent()
   if selection and (selection.view == "arrange" or selection.view == "mixer") then
     local rows, out = paw.groups.rows(), {}
     for row = math.max(1, selection.r0), selection.r1 do

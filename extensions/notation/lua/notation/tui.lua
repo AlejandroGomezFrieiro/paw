@@ -467,7 +467,7 @@ function view:render(buf, ctx)
   local geometry = { systems = {}, margin = margin, staff_rows = staff_rows, staves = layout.staves, dense = dense }
   self.geometry = geometry
   local t = api.transport_get()
-  local selection = ctx.focused and paw.keymap.selection()
+  local selection = ctx.focused and paw.selection.extent()
 
   for si, sys in ipairs(rows_out) do
     local top = 1 + (si - 1) * per

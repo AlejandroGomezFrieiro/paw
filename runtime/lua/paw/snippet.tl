@@ -39,6 +39,7 @@ local util = require("paw.util")
 local music = require("paw.music")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local selection = require("paw.selection")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type UiModule = require("paw.ui")
@@ -588,7 +589,7 @@ function M.context(opts?: ContextOptions): Ctx, string
   ctx.key = harmony.key(ctx.at)
   local region = opts.selection
   if region == nil and editor.focused() then
-    region = paw.keymap.selection()
+    region = selection.extent()
   end
   if region is contracts.Region then
     ctx.selected_region = region
@@ -1071,7 +1072,7 @@ function M.pick(opts?: PickOptions): Picker
   local view = paw.ui.focused
   local items = M.offered(view)
   -- The context is the cursor's now, before the picker takes the keys.
-  local region = opts.selection or (editor.of_view(view) and paw.keymap.selection()) or nil
+  local region = opts.selection or (editor.of_view(view) and selection.extent()) or nil
   local run_opts: ContextOptions = {count = opts.count, selection = region or false}
   -- What each snippet would write here, made once while the picker is open:
   -- its pane and the ghosts in the roll both show it.
@@ -1290,7 +1291,7 @@ events.on(
     end
     -- `:` typed over a selection: the command works on it.
     if e.mode == "c" then
-      from_visual = e.old == "x" and editor.focused() and paw.keymap.selection() or nil
+      from_visual = e.old == "x" and editor.focused() and selection.extent() or nil
     end
   end
 )

@@ -853,7 +853,7 @@ function view:paint(g, ctx)
   page_ink(g, eng, layout, area)
 
   local _, under_index = self:note()
-  local selection = ctx.focused and paw.keymap.selection()
+  local selection = ctx.focused and paw.selection.extent()
   if F.multi then
     g:layer("staves")
     draw_staves(g, eng, layout, F, area)

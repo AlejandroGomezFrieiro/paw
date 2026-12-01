@@ -3,10 +3,10 @@ id: TASK-458
 title: >-
   Chain language: a syntax for a linked rack, and go to definition into it in
   chain-lsp
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29T23:18:00Z'
-updated_date: '2026-11-30T22:13:00Z'
+updated_date: '2026-12-01T00:40:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -49,4 +49,6 @@ Criterion 8 of TASK-287 left this: chain-lsp cannot go to the definition of a li
 2026-12-01: reported; ADR 0101 proposed. In review.
 
 2026-12-01: review: merge (soft items in m-18). Merge queue after TY.
+
+On main in merge ae69365bad83 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

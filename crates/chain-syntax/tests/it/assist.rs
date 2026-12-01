@@ -1,7 +1,7 @@
 //! What an editor asks at a place of a text: completion, hover and
 //! definition. A `$` in a text of these tests marks the place.
 
-use chain_syntax::{Completion, CompletionKind, Span, complete, definition, hover};
+use chain_syntax::{Completion, CompletionKind, Span, complete, definition, hover, linked_definition};
 
 /// The text without its `$`, and the byte offset of the `$`.
 fn at(marked: &str) -> (String, usize) {
@@ -154,6 +154,22 @@ fn definition_goes_from_a_reference_or_a_link_to_the_id_that_it_names() {
         None,
         "an id that the text does not define"
     );
+}
+
+#[test]
+fn a_link_clause_names_its_definition_from_the_word_link_or_the_name() {
+    let named = |marked: &str| {
+        let (text, offset) = at(marked);
+        linked_definition(&text, offset)
+    };
+    const RACK: &str = "chain 2\nstrip #1\n  rack #2 \"Bus\" link \"Glue\" mix=50%\n    eq #3";
+    let mark = |word: &str| RACK.replacen(word, &format!("{word}$"), 1);
+    assert_eq!(named(&mark("lin")), Some("Glue".into()), "on `link`");
+    assert_eq!(named(&mark("\"Gl")), Some("Glue".into()), "on the name");
+    assert_eq!(named("chain 2\nstrip #1\n  rack #2 link Gl$ue"), Some("Glue".into()), "a name as a word");
+    assert_eq!(named(&mark("\"Bu")), None, "on the name of the rack");
+    assert_eq!(named(&mark("mi")), None, "on a field");
+    assert_eq!(named("chain 2\nstrip #1\n  compressor #2 lin$k=50%"), None, "a parameter called link");
 }
 
 #[test]

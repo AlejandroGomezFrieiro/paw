@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use chain_syntax::{Context, Schema};
+
+use crate::links::LinkFolders;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -73,7 +75,8 @@ fn run(words: &[String]) -> Result<String, String> {
 ///
 /// ```json
 /// { "schema": { "chain_schema": 3, ... }, "schemaPath": "/path/schema.json",
-///   "schemaCommand": ["paw", "chain", "schema"], "chainContext": { "chain_context": 2, ... } }
+///   "schemaCommand": ["paw", "chain", "schema"], "chainContext": { "chain_context": 2, ... },
+///   "linkFolders": ["templates/rack", "/home/me/.local/share/paw/templates/rack"] }
 /// ```
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -88,6 +91,9 @@ pub struct InitOptions {
     /// What the host knows outside the text. See [`Host::context`].
     #[serde(default)]
     pub chain_context: Option<Value>,
+    /// The folders of the definitions of linked splits. See [`Host::links`].
+    #[serde(default)]
+    pub link_folders: Option<Vec<PathBuf>>,
 }
 
 impl InitOptions {
@@ -138,6 +144,10 @@ pub struct Host {
     /// The context of one text, by its URI, in place of [`Host::context`]:
     /// the notification `chain/context` with `uri` and `context`.
     pub contexts: HashMap<String, Context>,
+    /// The folders of the definitions of linked splits, for go to
+    /// definition from `link "Name"`: `linkFolders` in the
+    /// `initializationOptions`, else `--link-folder` on the command line.
+    pub links: LinkFolders,
 }
 
 impl Host {

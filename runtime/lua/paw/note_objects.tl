@@ -11,6 +11,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local type edit = require("paw.edit")
+local type contracts = require("paw.contracts")
 
 local EPS = 1e-9
 -- A note that started before another and goes on sounding less than this
@@ -238,21 +239,24 @@ function M.pitch(notes: {Note}, pitch: integer, class: boolean): {Note}
   return out
 end
 
---- A region of the piano roll that names `notes` alone: the block they
---- span, its end moved on to `to` when that is later. Nil for no notes.
-function M.region(notes: {Note}, to?: number): edit.Region
+--- The piano roll's text object of `notes`: the block they span, its end
+--- moved on to `to` when that is later, and the notes as the things of a
+--- selection. Nil for no notes.
+function M.region(notes: {Note}, to?: number): edit.Region, {contracts.ObjectRef}
   if #notes == 0 then
     return nil
   end
   local r0, r1, c0, c1 = 127, 0, math.huge, -math.huge
-  local named: {integer: {integer: boolean}} = {}
+  local refs: {contracts.ObjectRef} = {}
   for _, n in ipairs(notes) do
     r0, r1 = math.min(r0, n.pitch), math.max(r1, n.pitch)
     c0, c1 = math.min(c0, n.start), math.max(c1, finish(n))
-    named[n.clip] = named[n.clip] or {}
-    named[n.clip][n.id] = true
+    refs[#refs + 1] = {kind = "note", id = n.id, owner = n.clip}
   end
-  return {view = "pianoroll", kind = "block", r0 = r0, r1 = r1, c0 = c0, c1 = math.max(c1, to or c1), notes = named}
+  local region: edit.Region = {
+    view = "pianoroll", kind = "block", r0 = r0, r1 = r1, c0 = c0, c1 = math.max(c1, to or c1)
+  }
+  return region, refs
 end
 
 return M

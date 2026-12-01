@@ -782,6 +782,7 @@ dependencies = [
  "insta",
  "lsp-server",
  "lsp-types",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tempfile",

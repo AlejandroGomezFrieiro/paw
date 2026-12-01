@@ -277,7 +277,7 @@ function view:render(buf, ctx)
   -- The rows: name, then a cell per step. A drag of the pointer shows what
   -- it is about to do before it is done.
   local hits = E.hits(clip, grid, self.scroll, math.min(total, self.scroll + cells))
-  local selection = ctx.focused and paw.keymap.selection()
+  local selection = ctx.focused and paw.selection.extent()
   local drag = self.drag
   for r = 0, body - 1 do
     local index = self.first + r

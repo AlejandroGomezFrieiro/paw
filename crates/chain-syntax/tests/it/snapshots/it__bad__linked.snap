@@ -1,0 +1,23 @@
+---
+source: crates/chain-syntax/tests/it/bad.rs
+assertion_line: 35
+expression: "annotate(&text, &parsed.diagnostics)"
+---
+  1 | chain 2
+  2 | strip #1 "Bass"
+  3 |   rack #2 "Glue" link "Glue" mix=80% keeps mix, mix
+    |                                      ^ 3:38: error E207: `keeps` names `mix` twice
+  4 |     compressor #3 ratio=3 keeps ratio, thresh
+    |                           ^ 4:27: error E202: `keeps` names no parameter `thresh`
+  5 |     rack #4 link "Inner"
+    |             ^ 5:13: error E219: a linked split cannot hold another linked split
+  6 |       eq #5
+  7 |   compressor #6 link "Glue" keeps ratio
+    |                 ^ 7:17: error E219: only a split links to a definition, and `compressor` is not a split
+    |                             ^ 7:29: error E219: `keeps` names the values that an instance of a definition keeps, and this line is in no linked split
+  8 |   layer #7
+  9 |     | Dry keeps gain
+    |           ^ 9:11: error E219: `keeps` names the values that an instance of a definition keeps, and this line is in no linked split
+ 10 |     mods
+ 11 |       macro #8 value=10% keeps value
+    |                          ^ 11:26: error E219: `keeps` names the values that an instance of a definition keeps, and this line is in no linked split

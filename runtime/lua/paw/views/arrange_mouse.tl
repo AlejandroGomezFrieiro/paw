@@ -17,6 +17,7 @@ local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local selections = require("paw.selection")
 local type Arrange = require("paw.views.arrange")
 local heads = require("paw.heads")
 local type roles = require("paw.roles.arrange")
@@ -358,9 +359,9 @@ local function menu_at(self: Arrange, h: Hit, where: contracts.MenuOptions)
       A.menu_target(h.clip.id, grid_at(self, h.tx))
       items = menus.clip(h.clip.id, grid_at(self, h.tx))
     else
-      local sel = paw.keymap.mode == "x" and paw.keymap.selection()
+      local set = paw.keymap.mode == "x" and selections.get()
+      local sel = set and set.family == "ranges" and selections.span(set)
       local in_selection = sel
-        and not sel.clips
         and sel.c0
         and h.beat >= sel.c0
         and h.beat < sel.c1

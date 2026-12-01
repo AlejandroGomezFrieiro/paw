@@ -616,7 +616,7 @@ local function op(lhs, fn, desc)
       clip = view:editable()
     end
     if clip then return fn(clip, region, ctx) end
-  end, { view = "notation", desc = desc })
+  end, { view = "notation", desc = desc, each = true })
 end
 op("=", function(_, region)
   -- The notes moved to what is written: a MIDI edit like any other.
@@ -841,6 +841,7 @@ local function vmap(lhs, fn, desc)
     view = "notation",
     mode = "x",
     desc = desc,
+    each = true,
     operator = function(region, ctx)
       if view:readonly() then return end
       local clip = view:editable()
@@ -1136,7 +1137,7 @@ do
     keymap.operator(lhs, function(region, ctx)
       if view:readonly() then return end
       return fn(region, ctx)
-    end, util.merge({ view = "notation", desc = desc }, opts))
+    end, util.merge({ view = "notation", desc = desc, each = true }, opts))
   end
   local own = { count = "operator" }
   sop("d", function(region, ctx) P.delete_region(region, ctx.register) end, "Delete: notes, chords, rests, bars")
@@ -1152,7 +1153,7 @@ do
   end, "Change: delete and enter notes")
   local function shift(dir)
     return function(region, ctx)
-      local by = dir * (region.visual and ctx.count or 1) * view:entry_length()
+      local by = dir * (ctx.mode == "x" and ctx.count or 1) * view:entry_length()
       P.on(region, function(sc, sel)
         local to = P.shift(sc, sel, D.from_beats(by))
         if not to then return false end

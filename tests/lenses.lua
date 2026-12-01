@@ -72,6 +72,7 @@ test("lenses: a server for the mix marks a hot fader in every view, says what it
   has(text, " 1 !", "the part column signs the hot part")
   has(text, "W1", "the status line counts it")
   paw.ui.show("mixer")
+  until_(function() return screen():find("+3.0 dB", 1, true) ~= nil end, "the server's label on the strip")
   text = screen()
   has(text, "+3.0 dB", "the mixer shows the server's label on the strip")
 

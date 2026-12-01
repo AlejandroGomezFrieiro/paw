@@ -72,7 +72,7 @@ view.key_of = key_of
 
 --- The visual mode selection in this editor, if there is one.
 function view:visual_region()
-  local region = paw.keymap.selection()
+  local region = paw.selection.extent()
   if region and region.view == "utau" then return region end
 end
 
@@ -897,7 +897,7 @@ function view:render(buf, ctx)
     roll:fill(cx, self.top - self.pitch, cw, 1, nil, off and "CursorOff" or "RollCursor")
   end
   -- The selection of visual mode: a stretch of time, a block, or whole pitches.
-  local selection = ctx.focused and paw.keymap.selection()
+  local selection = ctx.focused and paw.selection.extent()
   if selection then
     local x0, x1 = math.max(0, x_of(self, selection.c0, zoom)), math.min(tw, x_of(self, selection.c1, zoom))
     local y0, y1 = math.max(0, self.top - selection.r1), math.min(rows - 1, self.top - selection.r0)

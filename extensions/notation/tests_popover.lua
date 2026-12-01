@@ -193,7 +193,7 @@ test("score motions: e stands on the last cell of the note, ve ends there, and d
   eq(view.beat, 2, "and the next e on the one step of the second")
   keys("<Esc>0v")
   keys("e")
-  local sel = paw.keymap.selection()
+  local sel = paw.selection.extent()
   eq({ sel.c0, sel.c1 }, { 0, 2 }, "ve ends where the note ends, with no cell too many")
   keys("<Esc>0de")
   eq(#clip:notes(), 1, "de takes the first note")

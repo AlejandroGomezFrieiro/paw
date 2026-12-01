@@ -375,7 +375,7 @@ end, {
 --- Punch in and out: record only between two points while the song plays.
 --- The range is kept with the project, as the loop is.
 local function punch_from_selection()
-  local sel = keymap.selection()
+  local sel = paw.selection.extent()
   if sel and sel.kind ~= "line" and sel.c0 and sel.c1 and sel.c1 > sel.c0 then
     return sel.c0, sel.c1, "the selection"
   end

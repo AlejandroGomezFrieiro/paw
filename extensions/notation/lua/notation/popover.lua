@@ -94,7 +94,7 @@ end
 --- Run `fn` for a popover opened over a region (an operator's): with that
 --- region as the selection, as `:'<,'>` runs its command.
 local function over(state, fn)
-  if state.region then return keymap.with_selection(state.region, fn) end
+  if state.region then return paw.selection.with(paw.selection.ranges({ state.region }), fn) end
   return fn()
 end
 
@@ -166,7 +166,7 @@ function P.open(name, opts)
   if view:readonly() then return end
   local mode = keymap.mode
   local range = ""
-  if mode == "x" and keymap.selection() then
+  if mode == "x" and paw.selection.extent() then
     range = "'<,'>"
     keymap.set_mode("n")
   end

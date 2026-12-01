@@ -5,6 +5,7 @@ local editor = require("paw.editor")
 local editor_takes = require("paw.editor.takes")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local selections = require("paw.selection")
 local type Roll = require("paw.views.pianoroll")
 local type RollClips = require("paw.roll_clips")
 
@@ -338,7 +339,7 @@ local function comp_here()
     )
   end
   local from, to: number, number
-  local sel = paw.keymap.mode == "x" and paw.keymap.selection()
+  local sel = paw.keymap.mode == "x" and selections.extent()
   if sel and sel.c1 and sel.c0 and sel.c1 > sel.c0 then
     from, to = sel.c0 + c.start, sel.c1 + c.start
   else

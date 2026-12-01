@@ -15,6 +15,7 @@ local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 local timegrid = require("paw.timegrid")
 local editor = require("paw.editor")
+local selection = require("paw.selection")
 
 local paw = host.paw
 local opt = options.opt
@@ -249,7 +250,7 @@ function M.send_list(part: types.Part): {Send}
 end
 
 local mode_names: {string: string} = {n = "NORMAL", c = "COMMAND", i = "INSERT", o = "PENDING"}
-local visual_names: {string: string} = {v = "VISUAL", V = "V-LINE", b = "V-BLOCK", clips = "CLIPS"}
+local visual_names: {string: string} = {v = "VISUAL", V = "V-LINE", b = "V-BLOCK"}
 
 --- Where the keyboard is: the mode, what is half typed, the prompt or the
 --- message, the selection, and the cursors of the panels. Small, and sent
@@ -262,7 +263,7 @@ local function modal(): Modal
     mode = keymap.mode,
     pending = keymap.pending(),
     recording = keymap.recording() or "",
-    name = keymap.mode == "x" and keymap.visual and visual_names[keymap.visual.kind]
+    name = keymap.mode == "x" and (visual_names[selection.shape() or ""] or "VISUAL")
       or mode_names[keymap.mode]
       or keymap.mode:upper(),
     focused = ui.focused,
@@ -276,16 +277,12 @@ local function modal(): Modal
     hint = hint,
     -- The shape of the pointer there, if it has one ("resize_h", "resize_v").
     pointer = pointer,
-    selection = keymap.selection(),
+    selection = selection.extent(),
     -- A render in the background: { path, fraction, seconds, cancelling, stage }.
     render = api.render_status(),
     -- What `:learn` is waiting to bind a controller to, in words.
     learning = paw.learn and paw.learn.learning and paw.learn.target_name(paw.learn.learning) or nil,
   }
-  -- Chosen clips are told one by one, with the clips (`selected`).
-  if out.selection then
-    out.selection.clips = nil
-  end
   local prompt = ((require as function(string): Cmdline)("paw.views.cmdline")).state()
   if prompt then
     local shown = prompt as PromptState

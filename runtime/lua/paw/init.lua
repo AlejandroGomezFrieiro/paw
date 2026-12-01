@@ -90,6 +90,7 @@ paw.theme = require("paw.theme")
 -- The tabs and windows as panes of a graphical frontend (paw/panes.tl).
 paw.panes = require("paw.panes")
 paw.keymap = require("paw.keymap")
+paw.selection = require("paw.selection")
 paw.keyrule = require("paw.keyrule")
 
 local objects = require("paw.objects")

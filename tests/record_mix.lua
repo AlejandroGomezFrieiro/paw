@@ -53,7 +53,7 @@ test("the cursor reaches the master: j after the last part, $ and l in the mixer
   keys("gg5j")
   eq(paw.cursor.part_id(), 0, "5j goes no further than the master")
   keys("ggVj")
-  eq(paw.keymap.selection().r1, 2, "a selection keeps to the parts")
+  eq(paw.selection.extent().r1, 2, "a selection keeps to the parts")
   keys("<Esc>")
 
   -- In the mixer the master is the last strip.
@@ -72,7 +72,7 @@ test("the cursor reaches the master: j after the last part, $ and l in the mixer
   keys("0/master<CR>")
   eq(paw.cursor.part_id(), 0, "/ finds the master's strip")
   keys("0V$")
-  local sel = paw.keymap.selection()
+  local sel = paw.selection.extent()
   eq(sel.r0 .. "-" .. sel.r1, "1-2", "V$ selects the parts' strips, not the master's")
   keys("<Esc>")
   keys("$dd")

@@ -33,6 +33,7 @@ local events = require("paw.events")
 local options = require("paw.options")
 local registers = require("paw.keymap.registers")
 local marks = require("paw.keymap.marks")
+local selection = require("paw.selection")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type LimitModule = require("paw.limit")
@@ -54,10 +55,12 @@ local enum Mode
   "v"
 end
 
---- An operator's function: it acts on a region of the focused view.
-local type Operator = function(region: Region, ctx?: Context)
---- A text object's function: the region at the cursor, or nil.
-local type TextObject = function(ctx?: Context): Region
+--- An operator's function: it acts on a selection of the focused view.
+--- One made with `each = true` gets each member's region instead.
+local type Operator = function(sel: contracts.Selection, ctx?: Context)
+--- A text object's function: the region at the cursor, or nil, and for a
+--- text object of things, the things (a selection of objects).
+local type TextObject = function(ctx?: Context): Region, {contracts.ObjectRef}...
 --- What a key runs: a command line, or a function.
 local type Rhs = string | contracts.KeyFn
 
@@ -87,6 +90,9 @@ local record MapOptions
   order: number
   --- "operator": the count typed before an operator is its own (`ctx.op_count`).
   count: string
+  --- An operator that acts on each member of a selection: the keymap calls
+  --- it once for each member, from the last to the first.
+  each: boolean
   --- The extension that made the mapping (the one that loads now by default).
   ext: string
   operator: Operator
@@ -117,6 +123,7 @@ local record Map
   hint: boolean
   order: number
   count: string
+  each: boolean
   ext: string
   operator: Operator
   object: TextObject
@@ -146,34 +153,6 @@ end
 local record Reach
   at: number
   to: number
-end
-
---- A text object that made the selection, to take in one more with the
---- same object again (`vic` then `ic`): where it was asked from, its
---- count, and where it left the cursor.
-local record VisualObject
-  map: Map
-  count: integer
-  row: number
-  col: number
-  at_row: number
-  at_col: number
-  finish: number
-end
-
---- A selection: its `kind` ("v" a range of time, "V" whole rows, "b" a
---- rectangle, "clips" clips chosen with the pointer), its fixed end (`row`,
---- `col`) in `view`, and `region` when it names its region outright. The
---- last selection also keeps where the cursor was (`cursor_row`, `cursor_col`).
-local record Visual
-  kind: string
-  row: number
-  col: number
-  view: string
-  region: function(): Region
-  object: VisualObject
-  cursor_row: number
-  cursor_col: number
 end
 
 --- What a change of mode does to the insert. "begin": insert mode
@@ -290,8 +269,6 @@ local record Kept
   command: Command
   last_change: {string}
   mode: Mode
-  visual: Visual
-  last_visual: Visual
   search_text: string
 end
 
@@ -339,7 +316,6 @@ local record M
   type Rhs = Rhs
   type KeyAll = KeyAll
   type Hint = Hint
-  type Visual = Visual
   type ModeChanged = ModeChanged
   type InsertEdge = InsertEdge
   type UserState = UserState
@@ -349,10 +325,6 @@ local record M
 
   --- The mode: "n", "i", "x" (visual), "o" (after an operator) or "c".
   mode: Mode
-  --- The open selection, nil outside visual mode.
-  visual: Visual
-  --- The selection that visual mode closed last (`gv` opens it again).
-  last_visual: Visual
   --- The text of the last search (`/`).
   search_text: string
   --- The event `mode.changed`: the mode of the keymap changed. `insert` is `begin` or `end` when an insert starts or stops, and `hold` or `resume` when a prompt opens from insert mode and closes back into it.
@@ -475,15 +447,13 @@ paw.seats.keep(
       command = command,
       last_change = last_change,
       mode = M.mode,
-      visual = M.visual,
-      last_visual = M.last_visual,
       search_text = M.search_text,
     }
   end,
   function(k: Kept)
     pending, count, register, op, awaiting = k.pending, k.count, k.register, k.op, k.awaiting
     timer, hint_at, command, last_change = k.timer, k.hint_at, k.command, k.last_change
-    M.mode, M.visual, M.last_visual, M.search_text = k.mode, k.visual, k.last_visual, k.search_text
+    M.mode, M.search_text = k.mode, k.search_text
     insert_undo, insert_hint_at, left_insert = k.insert_undo, k.insert_hint_at, k.left_insert
     insert_held, insert_once = k.insert_held, k.insert_once
   end,
@@ -749,6 +719,7 @@ local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, op
         hint = opts.hint,
         order = opts.order,
         count = opts.count,
+        each = opts.each,
         ext = opts.ext or paw.commands.owner(),
         operator = operator,
         object = object,
@@ -1134,20 +1105,6 @@ end
 
 local key_serial = 0 -- counts the keys handled: what one key did together
 
---- The selection `v` as it was closed with the cursor at `row`, `col`.
-local function closed(v: Visual, row: number, col: number): Visual
-  return {
-    kind = v.kind,
-    row = v.row,
-    col = v.col,
-    view = v.view,
-    region = v.region,
-    object = v.object,
-    cursor_row = row,
-    cursor_col = col,
-  }
-end
-
 --- Set the automatic marks `first` and `last` (`[` and `]`, `<` and `>`)
 --- to beats `c0` and `c1`, in a view whose columns are beats of the
 --- timeline. The project does not keep them.
@@ -1192,14 +1149,16 @@ local function change_mode(mode: Mode): boolean
     mode = "x"
   end
   local old = M.mode
-  if M.visual and mode ~= "x" and mode ~= "c" then
+  if old == "x" and mode ~= "x" and mode ~= "c" then
     local g = grid()
-    if g and M.visual.view == paw.ui.focused then
-      local row, col = g.get()
-      M.last_visual = closed(M.visual, row, col)
-      remember("<", ">", M.visual.col, col)
+    local row, col: number, number
+    if g then
+      row, col = g.get()
     end
-    M.visual = nil
+    local fixed = selection.close(row, col)
+    if fixed then
+      remember("<", ">", fixed, col)
+    end
   end
   if mode == old then
     return false
@@ -1268,16 +1227,7 @@ local function reset()
   api.ui_redraw()
 end
 
-local function region(r: number, c: number, r2: number, c2: number, kind: string): Region
-  return {
-    view = paw.ui.focused,
-    kind = kind,
-    r0 = math.min(r, r2),
-    r1 = math.max(r, r2),
-    c0 = math.min(c, c2),
-    c1 = math.max(c, c2),
-  }
-end
+local region = selection.region
 
 --- The row a region starts on: rows count downwards in most views, upwards
 --- (`grid.down = -1`) in the piano roll.
@@ -1286,132 +1236,39 @@ local function first_row(g: Grid, reg: Region): number
 end
 
 --- Start a selection from the cursor: "v" a range of time, "V" whole rows,
---- "b" a rectangle. The same kind again stops visual mode.
+--- "b" a rectangle. The same kind again stops visual mode. In a set of
+--- ranges with no range that grows, a new range starts at the cursor. In a
+--- set of objects, visual mode stops.
 function M.visual_start(kind: string)
   local g = grid()
   if not g then
     return paw.notify("nothing to select in this view", "warn")
   end
-  if M.visual and M.visual.kind == kind then
-    return M.set_mode("n")
-  end
-  if M.visual then
-    M.visual.kind, M.visual.region = kind, nil
+  if M.mode == "x" and selection.get() then
+    local growing = selection.growing()
+    if growing == kind or (not growing and selection.get().family == "objects") then
+      return M.set_mode("n")
+    end
+    selection.start(kind)
     return api.ui_redraw()
   end
-  local row, col = g.get()
-  M.visual = {kind = kind, row = row, col = col, view = paw.ui.focused}
+  selection.start(kind)
   M.set_mode("x")
 end
 
---- Open the last selection again.
-function M.visual_restore()
-  local g, last = grid(), M.last_visual
-  if not (g and last and last.view == paw.ui.focused) then
-    return
+--- Open the last selection again. Gives the selection and how many of its
+--- things are gone.
+function M.visual_restore(): contracts.Selection, integer
+  local sel, gone = selection.restore()
+  if sel then
+    M.set_mode("x")
   end
-  M.visual = {
-    kind = last.kind, row = last.row, col = last.col, view = last.view, region = last.region, object = last.object
-  }
-  g.set(last.cursor_row, last.cursor_col)
-  M.set_mode("x")
+  return sel, gone
 end
 
 --- Swap the cursor with the selection's other end.
 function M.visual_swap()
-  local g, v = grid(), M.visual
-  if not (g and v) then
-    return
-  end
-  local row, col = g.get()
-  g.set(v.row, v.col)
-  v.row, v.col = row, col
-end
-
---- The region a selection `v` covers with the cursor at `row`, `col`.
-local function selected(v: Visual, g: Grid, row: number, col: number): Region
-  -- Clips chosen one by one with the pointer: the region they span, which
-  -- names them (`clips`), and is not stretched by the cursor.
-  if v.region then
-    local out = v.region()
-    if out then
-      out.visual, out.view = true, v.view
-    end
-    return out
-  end
-  local out = region(v.row, v.col, row, col, v.kind == "V" and "line" or v.kind == "b" and "block" or "char")
-  out.visual = true
-  if out.kind ~= "line" then
-    local later = math.max(v.col, col)
-    local made = v.object
-    if made and row == made.at_row and col == made.at_col then
-      out.c1, out.object = math.max(later, made.finish), true
-    else
-      local finish = g.cell and g.cell(later)
-      out.c1 = finish and finish > later and finish or later + g.step()
-      -- A view whose cursor stands on things that last (a note in the
-      -- score) says where the one at the later end ends: it is selected too.
-      if g.extent then
-        local last_row = col >= v.col and row or v.row
-        out.c1 = math.max(out.c1, g.extent(last_row, later) or out.c1)
-      end
-    end
-  end
-  return out
-end
-
-local ranged: Region -- the region `:'<,'>` names while its command runs
-
---- The region selected in the focused view, or nil outside visual mode. It
---- goes from the cursor to the start of the selection. The cell of the
---- later end is included, as Vim includes the character under the cursor:
---- the region ends at the end of that cell (`grid.cell`), or one grid step
---- later. When the view tells the size of the item there (`grid.extent`),
---- the region ends at the later of the two. A text object that the cursor
---- has not left ends the region where the object ends.
---- While a command runs with `:'<,'>`, it is the selection that the command names.
-function M.selection(): Region
-  if ranged then
-    return ranged
-  end
-  local v, g = M.visual, grid()
-  if not (v and g) or v.view ~= paw.ui.focused then
-    return nil
-  end
-  local row, col = g.get()
-  return selected(v, g, row, col)
-end
-
---- The last selection made in the focused view, as `'<,'>` names it: the
---- one open now, or the one visual mode last closed. Nil if there is none.
-function M.last_selection(): Region
-  local open = M.selection()
-  if open then
-    return open
-  end
-  local last, g = M.last_visual, grid()
-  if not (last and g) or last.view ~= paw.ui.focused then
-    return nil
-  end
-  return selected(last, g, last.cursor_row, last.cursor_col)
-end
-
---- Run `fn(...)` with `region` as the selection, the way `:'<,'>` runs a
---- command: anything that asks for the selection meanwhile gets it.
-function M.with_selection<A, R>(region_: Region, fn: function(...: A): (R...), ...: A): R...
-  local outer = ranged
-  ranged = region_
-  local args = table.pack(...)
-  local results: {R}
-  local n: integer
-  local ok, err = pcall(
-    function() local packed = table.pack(fn(table.unpack(args, 1, args.n))); results, n = packed, packed.n end
-  ) as (boolean, string)
-  ranged = outer
-  if not ok then
-    error(err, 0)
-  end
-  return table.unpack(results, 1, n)
+  selection.swap()
 end
 
 -- Search ----------------------------------------------------------------------
@@ -1527,6 +1384,37 @@ local function times(a: integer, b: integer): integer
   end
 end
 
+--- The name of the undo step of an operator on `sel`: its description,
+--- with the count of members when there are more than one
+--- (`Delete 5 clips`).
+local function step_name(map: Map, sel: contracts.Selection): string
+  if not map.desc or #sel.members < 2 then
+    return map.desc
+  end
+  return map.desc .. " " .. selection.count_words(sel)
+end
+
+--- Run the operator of `map` on `sel`: once with the set, or with `each`
+--- once for each member, from the last to the first. All of it is one undo
+--- step. An error at member N stops the operator there: the members after
+--- N in that order (N+1 to the last) stay changed, in the same undo step.
+--- An operator without `each` that reads a field of the old region on the
+--- set (`r0`, `c0`, `clips`...) gets an error that says so.
+local function apply_operator(map: Map, sel: contracts.Selection, ctx: Context)
+  ctx.selection = sel
+  if not map.each then
+    return map.operator(selection.guarded(sel), ctx)
+  end
+  local fn = map.operator as function(region: Region, ctx?: Context)
+  selection.each(sel, function(r: Region, member: contracts.Member) ctx.member = member; fn(r, ctx) end)
+end
+
+--- The selection that a text object names: its things, or its region.
+local function object_selection(reg: Region, refs: {contracts.ObjectRef}): contracts.Selection
+  local things = refs and #refs > 0 and selection.objects(refs[1].kind, refs)
+  return things or (reg and selection.ranges({reg}))
+end
+
 -- A motion or a text object for the operator that was waiting for one.
 local function run_for_operator(map: Map, ctx: Context, g: Grid)
   local o = op
@@ -1540,8 +1428,9 @@ local function run_for_operator(map: Map, ctx: Context, g: Grid)
   end
   local r, c = g.get()
   local reg: Region
+  local refs: {contracts.ObjectRef}
   if map.object then
-    reg = map.object(ctx)
+    reg, refs = map.object(ctx)
   else
     -- The motion knows it moves for an operator (`paw.cursor` then
     -- keeps to the parts).
@@ -1562,39 +1451,45 @@ local function run_for_operator(map: Map, ctx: Context, g: Grid)
       reg.c1 = math.max(reg.c1, reach and reach.to or g.cell and g.cell(c2) or c2 + g.step())
     end
   end
-  if not reg then
+  local sel = object_selection(reg, refs)
+  if not sel then
     return
   end
+  reg = sel.members[1].region
   -- The cursor ends up where the region starts.
   if reg.kind == "line" then
     g.set(first_row(g, reg), c)
   else
     g.set(r, reg.c0)
   end
-  remember("[", "]", reg.c0, reg.c1)
-  o.map.operator(reg, ctx)
+  local span = selection.span(sel)
+  remember("[", "]", span.c0, span.c1)
+  label(step_name(o.map, sel))
+  apply_operator(o.map, sel, ctx)
 end
 
 -- An operator: on the selection in visual mode, else it waits for a motion.
 local function run_operator(map: Map, ctx: Context, g: Grid)
   if M.mode == "x" then
-    local reg = M.selection()
+    local sel = selection.get()
     local _, col = g.get()
     M.set_mode("n")
-    if not reg then
+    if not sel then
       return
     end
-    label(map.desc)
+    label(step_name(map, sel))
     if map.count == "operator" then
       ctx.op_count = ctx.count
     end
+    local reg = sel.members[1].region
     if reg.kind == "line" then
       g.set(first_row(g, reg), col)
     else
       g.set(first_row(g, reg), reg.c0)
     end
-    remember("[", "]", reg.c0, reg.c1)
-    return map.operator(reg, ctx)
+    local span = selection.span(sel)
+    remember("[", "]", span.c0, span.c1)
+    return apply_operator(map, sel, ctx)
   end
   if not g then
     acted()
@@ -1607,16 +1502,14 @@ end
 
 -- A text object outside an operator: in visual mode it becomes the
 -- selection. The same object again, with the cursor where it left it,
--- takes in one more (`vic` then `ic`): it is asked again from where the
--- first one started, with a count one higher.
+-- takes in one more: it is asked again from where the first one started,
+-- with a count one higher.
 local function run_object(map: Map, ctx: Context, g: Grid)
-  local v = M.visual
-  local again: VisualObject
-  if g and v and v.object and v.object.map == map then
+  local key = map.scope .. " " .. map.lhs
+  local again: selection.Made
+  if g and M.mode == "x" then
     local r, c = g.get()
-    if r == v.object.at_row and c == v.object.at_col then
-      again = v.object
-    end
+    again = selection.made_by(key, r, c)
   end
   local from_row, from_col: number, number
   if g then
@@ -1627,31 +1520,17 @@ local function run_object(map: Map, ctx: Context, g: Grid)
     g.set(from_row, from_col)
     ctx.count = again.count + (ctx.count or 1)
   end
-  local reg = map.object(ctx)
+  local reg, refs = map.object(ctx)
   if again and not reg then
     g.set(again.at_row, again.at_col)
   end
-  if not (reg and M.visual and g) then
+  if not (reg and M.mode == "x" and g and selection.get()) then
     return
-  end
-  -- A region that names its notes is the selection as it is: the
-  -- cursor does not stretch it.
-  local fixed: function(): Region
-  if reg.notes then
-    fixed = function(): Region return paw.util.copy(reg) end
-  end
-  M.visual.row, M.visual.col, M.visual.region = reg.r0, reg.c0, fixed
-  if reg.kind == "line" then
-    M.visual.kind = "V"
-  elseif reg.kind == "block" then
-    M.visual.kind = "b"
-  else
-    M.visual.kind = "v"
   end
   g.set(reg.r1, reg.kind == "line" and reg.c1 or math.max(reg.c0, reg.c1 - g.step()))
   local at_row, at_col = g.get()
-  M.visual.object = {
-    map = map,
+  local made: selection.Made = {
+    key = key,
     count = ctx.count or 1,
     row = from_row,
     col = from_col,
@@ -1659,6 +1538,11 @@ local function run_object(map: Map, ctx: Context, g: Grid)
     at_col = at_col,
     finish = reg.c1,
   }
+  if refs and #refs > 0 then
+    selection.object_things(refs[1].kind, refs, false, made)
+  else
+    selection.object_range(reg, made)
+  end
 end
 
 local function run(map: Map, char?: string)
@@ -1878,7 +1762,7 @@ local function after_eager(key: string)
   -- A key that ran on a selection closed it: the longer mapping is looked
   -- for, and runs, on the selection open again (`v]n` after `]`).
   local reopened = false
-  local last_visual = M.last_visual
+  local saved = selection.saved()
   local g = grid()
   local cursor_row, cursor_col: number, number
   if first.visual and M.mode ~= "x" then
@@ -1897,7 +1781,7 @@ local function after_eager(key: string)
   if reopened and not (exact or longer) then
     -- Closed again as the key left it.
     M.set_mode("n")
-    M.last_visual = last_visual
+    selection.put_last(saved)
     g = grid()
     if g and cursor_row then
       g.set(cursor_row, cursor_col)
@@ -1963,7 +1847,9 @@ local function command_start(key: string): boolean
       api.undo_label(o.map.desc)
     end
     remember("[", "]", reg.c0, reg.c1)
-    o.map.operator(reg, {count = n, op_count = o.count, register = o.register, keys = o.map.lhs .. key})
+    apply_operator(
+      o.map, selection.ranges({reg}), {count = n, op_count = o.count, register = o.register, keys = o.map.lhs .. key}
+    )
     return true
   end
   return false
