@@ -687,6 +687,17 @@ function paw.Clip:part() end
 ---@param n any
 function paw.Clip:peaks(n) end
 
+--- What a MIDI clip plays: its notes through its modifier stack and then
+--- the stack of its lane, as the engine plays them, with the controller
+--- moves after them. Each note keeps the `id` of the note it comes from.
+--- With a range `{ from, to, low, high }`, only what sounds in it. The
+--- result has `waits` when an entry passes its notes through, for
+--- example an entry of an extension that is not loaded:
+---   local played = clip:played()
+---   for _, n in ipairs(played.notes) do print(n.pitch, n.start) end
+---@param range any
+function paw.Clip:played(range) end
+
 --- Take the clip out of its part.
 function paw.Clip:remove() end
 
@@ -7723,6 +7734,11 @@ function paw.midifile.read(path) end
 ---@param file any
 function paw.midifile.skipped_text(file) end
 
+--- The modifiers that the last export played as if they were off, as one
+--- line, or nil: ``riff: modifier 2: `arp` has not run yet, exported
+--- without it``.
+function paw.midifile.waits_text() end
+
 --- Write the clip open alone back to its file. Returns its path.
 function paw.midifile.write_clip() end
 
@@ -7757,6 +7773,15 @@ function paw.modifiers.extern(kind) end
 ---@param kind any
 function paw.modifiers.find(stack, kind) end
 
+--- What a ghost of the MIDI clip `c` is, in words, for `K`: `n` is a note
+--- of `M.played`, and `made` its flag there. Gives `made by echo from E5
+--- at 1.2.00` for a note that an entry made, else `moved by quantize from
+--- E5 at 1.2.10`, with the entries that changed it.
+---@param c any
+---@param n any
+---@param made any
+function paw.modifiers.ghost(c, n, made) end
+
 --- The stack as one line of text, which is the same for the same stack, for
 --- the key of a cache. It names each value, also of a kind that paw doesn't
 --- know.
@@ -7776,6 +7801,28 @@ function paw.modifiers.label(stack) end
 --- nil for a kind with none or that no one defines.
 ---@param kind any
 function paw.modifiers.main(kind) end
+
+--- What the MIDI clip `c` plays in `range` (beats of the clip and
+--- pitches, all of it when nil), beside its ink: its notes through the top
+--- of its stack, which the piano roll shows and edits as the notes. See
+--- `paw.api.clip_played`.
+---@param c any
+---@param range any
+function paw.modifiers.played(c, range) end
+
+--- A text that changes when what the MIDI clip `id` plays changes: its
+--- notes, its stack or the stack of its lane. A reader of the result
+--- keeps what it made by this key.
+---@param id any
+function paw.modifiers.played_key(id) end
+
+--- What the note `id` of the MIDI clip `c` plays, in words, for `K` on a
+--- note of the ink: `plays E5 v60 at 1.2.50 (quantize, echo)` with the
+--- entries that change it, or `dropped by range`. Nil when it plays as the
+--- ink shows it.
+---@param c any
+---@param id any
+function paw.modifiers.plays(c, id) end
 
 --- What the top of a stack does to the notes. The top is the entries at
 --- the start of the stack that are a `transpose` or a `velocity` that only

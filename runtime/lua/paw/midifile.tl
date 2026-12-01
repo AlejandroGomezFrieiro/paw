@@ -1417,8 +1417,8 @@ local function export_part(part: Untyped, opts: M.ExportOptions, only: {integer:
 end
 
 --- The modifiers that the last export played as if they were off, as one
---- line, or nil: `riff: modifier 2: `arp` has not run yet, exported
---- without it`.
+--- line, or nil: ``riff: modifier 2: `arp` has not run yet, exported
+--- without it``.
 function M.waits_text(): string
   local lost = M.last_export
   if not lost or #lost.waits == 0 then
