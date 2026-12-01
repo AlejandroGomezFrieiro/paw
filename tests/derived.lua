@@ -280,14 +280,14 @@ test("derived: an error deep in the job leaves no value half made: the next read
   api.undo_checkpoint()
   paw.flush()
   -- The kernel fails to give the notes of a clip while the job reads them.
-  local clip_notes = api.clip_notes
-  T.after(function() api.clip_notes = clip_notes end)
-  api.clip_notes = function() error("the notes are not there") end
+  local clip_played = api.clip_played
+  T.after(function() api.clip_played = clip_played end)
+  api.clip_played = function() error("the notes are not there") end
   T.fails(function()
     while not derived.run(0) do
     end
   end, "the notes are not there", "the job stops at the error")
-  api.clip_notes = clip_notes
+  api.clip_played = clip_played
   local got, want = both()
   eq(got, want, "then the reading is the one of all the notes")
 end)
