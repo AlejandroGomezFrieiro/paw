@@ -3,10 +3,10 @@ id: TASK-389
 title: >-
   Terminal: give the terminal back after a crash signal, a stop and in paw
   attach
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-24T18:01:00Z'
-updated_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-12-01T07:11:00Z'
 labels:
   - agent:builder
 milestone: m-6
@@ -39,3 +39,11 @@ From the TASK-384 audit (2026-11-24). (1) SIGSEGV, SIGBUS or SIGABRT (for exampl
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: agent spawned.
+
+2026-12-01: reported, 3 ACs met with pty tests; handler reviewed (raw write, tcsetattr, raise only). Decided: Ctrl-z stays undo; test.panic stays. Merge queue.
+<!-- SECTION:NOTES:END -->

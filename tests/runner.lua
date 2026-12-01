@@ -27,6 +27,7 @@ local function run_fixture(files, env, words)
   local dir = T.scratch .. "/runner-" .. runs
   os.execute("mkdir -p '" .. dir .. "/home'")
   for name, text in pairs(files) do
+    os.execute("mkdir -p '" .. (dir .. "/" .. name):match("^(.*)/[^/]*$") .. "'")
     T.write_file(dir .. "/" .. name, text)
   end
   -- The child gets folders of its own, and none of the settings of this run.
@@ -201,6 +202,23 @@ end)
   for _, kind in ipairs({ "keys", "hooks", "timers" }) do
     eq(changed:find(kind .. " ", 1, true) ~= nil, true, kind .. " in: " .. printed)
   end
+end)
+
+test("an extension that a test loads, and its plugin folder, are not a leak", function()
+  local printed, passed = run_fixture({
+    ["zzext/manifest.lua"] = 'return { name = "zzext", version = "0.1.0", description = "a fixture", requires = { paw = "^1.0" } }\n',
+    ["zzext/init.lua"] = "paw.plugins.add_dir(paw.ext.loaded.zzext.path)\n",
+    ["loads.lua"] = [[
+local T = ...
+T.test("a test that loads an extension with a plugin folder", function()
+  local source = debug.getinfo(1, "S").source:sub(2)
+  paw.ext.load(source:match("^(.*)/[^/]*$") .. "/zzext")
+  T.eq(paw.ext.loaded.zzext ~= nil, true, "the extension is loaded")
+end)
+]],
+  })
+  eq(passed, true, printed)
+  eq(printed:find("leaves no state behind", 1, true) ~= nil, true, printed)
 end)
 
 -- The harness of nextest (tests/harness) gives each paw of a run its path.

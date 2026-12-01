@@ -3,10 +3,10 @@ id: TASK-388
 title: >-
   Terminal: cells that are wide, combining, emoji or control characters keep the
   frame in its columns
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-24T18:01:00Z'
-updated_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-12-01T07:25:00Z'
 labels:
   - agent:worker
 milestone: m-6
@@ -38,3 +38,11 @@ From the TASK-384 audit (2026-11-24). (1) Rename a part to a name with an emoji,
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: worker spawned.
+
+2026-12-01: reported, both ACs met with pty tests; full suite 220. Decided: the marks (Control Pictures, U+2421, U+FFFD) stay. Merge queue.
+<!-- SECTION:NOTES:END -->

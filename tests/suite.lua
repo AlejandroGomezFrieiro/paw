@@ -1393,6 +1393,21 @@ local function differences(base, now)
   return out
 end
 
+-- Unload the extensions that the tests loaded since `base`. An extension
+-- that another requires goes after it. Its unload also removes the plugin
+-- folders that it added.
+local function unload_new_extensions(base)
+  local left = true
+  while left do
+    left = false
+    for name in pairs(paw.ext.loaded) do
+      if not base.extensions[name] and pcall(paw.ext.unload, name, { force = true }) and not paw.ext.loaded[name] then
+        left = true
+      end
+    end
+  end
+end
+
 -- Put back what the tests changed since `base`: the entries that test code
 -- made, the extensions (those loaded since are unloaded), and the state of
 -- the kernel.
@@ -1405,16 +1420,7 @@ local function reset(base, now)
       if value ~= base[kind][key] and made_by_tests(value) then pcall(put_back, reg, key, base[kind][key]) end
     end
   end
-  -- An extension that another requires goes after it.
-  local left = true
-  while left do
-    left = false
-    for name in pairs(paw.ext.loaded) do
-      if not base.extensions[name] and pcall(paw.ext.unload, name, { force = true }) and not paw.ext.loaded[name] then
-        left = true
-      end
-    end
-  end
+  unload_new_extensions(base)
 end
 
 local allowed, allowed_path = {}, "tests/leaks-allowed.txt"
@@ -1582,6 +1588,7 @@ local function report(status, name, detail)
 end
 
 local function check(part)
+  unload_new_extensions(base)
   local now = fingerprint()
   local found = differences(base, now)
   for kind, name in pairs(left_by) do

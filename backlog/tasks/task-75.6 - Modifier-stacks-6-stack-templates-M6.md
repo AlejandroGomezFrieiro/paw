@@ -4,13 +4,13 @@ title: 'Modifier stacks 6: stack templates (M6)'
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T09:46:00Z'
+updated_date: '2026-12-01T06:36:00Z'
 labels:
   - nondestructive
   - templates
   - bundle
   - agent:builder
-milestone: m-18
+milestone: m-10
 dependencies:
   - TASK-75.4
   - TASK-298
@@ -48,4 +48,6 @@ This ticket has a title and a description only. The product owner adds the accep
 2026-11-30 PO: had both agent labels. It keeps agent:builder (the ticket needs the Template trait of TASK-298). Not a focus item.
 
 2026-11-30: moved from m-10 to m-18 for planning (owner agreed): long-horizon, nothing in m-15, m-16 or m-17 waits on it.
+
+2026-12-01: moved to m-10. The roadmap puts this bundle before LOCK, and the rework (m-10, m-16, m-17) ends at LOCK; the owner agreed to move the LOCK tickets into a focus milestone.
 <!-- SECTION:NOTES:END -->

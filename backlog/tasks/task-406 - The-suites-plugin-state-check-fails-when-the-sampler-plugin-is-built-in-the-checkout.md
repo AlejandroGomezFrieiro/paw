@@ -3,10 +3,10 @@ id: TASK-406
 title: >-
   The suite's plugin state check fails when the sampler plugin is built in the
   checkout
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-26T22:56:00Z'
-updated_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-12-01T07:31:00Z'
 labels:
   - tests
   - flaky
@@ -41,3 +41,13 @@ With extensions/sampler/clap/paw-sampler.clap present (a local build, ignored by
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: agent spawned.
+
+2026-12-01: reported, ACs met (cause: the check ran before the runner unloaded test-loaded extensions; full suite 220 with the sampler built; a fixture test fails on the old code). Merge queue.
+
+On main in merge 431afecbc613 (2026-12-01), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

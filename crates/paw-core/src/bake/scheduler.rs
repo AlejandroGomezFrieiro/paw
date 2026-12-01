@@ -113,7 +113,6 @@ pub(crate) enum Made {
     /// Sound to play, mapped from its entry when it is large.
     Sound(Arc<AudioData>),
     /// A cache entry: a helper's files.
-    #[cfg_attr(not(feature = "native"), expect(dead_code, reason = "only the helper lane uses it, and a build without the feature native has none"))]
     Entry(Entry),
     /// A sound file decoded, at the rate it plays at, with its overview.
     Decoded(crate::sync::Decoded),
