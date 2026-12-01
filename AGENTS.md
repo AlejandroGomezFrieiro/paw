@@ -136,9 +136,10 @@ contract. A contract is a trait, a saved type, a file format, a
   7. `nix flake check` runs all of them. `tests/tools/suite.sh` picks or
   builds a dev paw of your checkout by its `paw.stamp`
   ([Run the tests](docs/how-to/run-the-tests.md)).
-- In the dev shell, `cargo` waits in the machine's queue
-  (`tools/bin/cargo`, `tools/queue.sh`). Give a cargo command a long
-  time limit. Release builds are for CI and `bench/`.
+- In the dev shell, `cargo` is `tools/bin/cargo`. It refuses the target
+  folder of another checkout. When `heavy` is on `PATH`, it waits for a
+  slot of the machine's queue (`tools/queue.sh`). Release builds are for
+  CI and `bench/`.
 - Each change of behavior has a test. A fix of the user experience has a
   test that uses the real keys. The skills `lua-testing` and
   `rust-testing` hold the rules for a test: no time, no load, nothing of

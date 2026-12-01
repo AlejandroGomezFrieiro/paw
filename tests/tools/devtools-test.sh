@@ -1,9 +1,11 @@
 #!/bin/sh
-# Tests the cargo queue (tools/bin/cargo) and the no-comments hook
+# Tests the dev shell's cargo (tools/bin/cargo), with and without the queue
+# of heavy, and the no-comments hook
 # (tools/comment-hook.py) with a stand-in cargo in a scratch folder, and the
 # guard hook (tools/guard-hook.py) on tests/tools/guard-cases.txt, and the
 # runtime folder that tests/tools/env.sh makes and removes. The flake's
-# check `devtools` runs it; it needs heavy, git and python3.
+# check `devtools` runs it with heavy; it needs git and python3, and tests
+# the queue only when heavy is on PATH.
 #
 #   tests/tools/devtools-test.sh
 set -u
@@ -69,21 +71,29 @@ cd "$work/repo" || exit 1
 cargo=$work/repo/tools/bin/cargo
 cores=$(nproc)
 
-check "a light command runs at once" "$("$cargo" metadata)" "jobs= args=metadata"
-check "a build gets the cores of its slot" "$("$cargo" check)" "jobs=$cores args=check"
-"$cargo" build > /dev/null
-check "a build of paw writes its stamp" "$(cat target/debug/paw.stamp)" "$(tools/stamp.sh)"
+check "without heavy, a build runs at once with cargo's own jobs" "$(PAW_HEAVY=no-heavy-here "$cargo" check)" "jobs= args=check"
+PAW_HEAVY=no-heavy-here "$cargo" build > /dev/null
+check "without heavy, a build of paw writes its stamp" "$(cat target/debug/paw.stamp)" "$(tools/stamp.sh)"
+rm target/debug/paw.stamp
 CARGO_TARGET_DIR=$work/other/target "$cargo" check > /dev/null 2>&1
 check "a target of another checkout is refused" "$?" 2
 
-mkfifo "$work/ready" "$work/gate"
-heavy --pool cargo --slots 1 --dir "$work/locks" -- sh -c "echo > '$work/ready'; read x < '$work/gate'" &
-read -r _ < "$work/ready"
-"$cargo" check > /dev/null 2>&1
-check "a build waits while the slot is held (timeout 0)" "$?" 75
-check "a cargo inside a held slot runs at once" "$(HEAVY_HELD=cargo "$cargo" check)" "jobs= args=check"
-echo > "$work/gate"
-wait
+if command -v heavy > /dev/null; then
+  check "a light command runs at once" "$("$cargo" metadata)" "jobs= args=metadata"
+  check "a build gets the cores of its slot" "$("$cargo" check)" "jobs=$cores args=check"
+  "$cargo" build > /dev/null
+  check "a build of paw in the queue writes its stamp" "$(cat target/debug/paw.stamp)" "$(tools/stamp.sh)"
+  mkfifo "$work/ready" "$work/gate"
+  heavy --pool cargo --slots 1 --dir "$work/locks" -- sh -c "echo > '$work/ready'; read x < '$work/gate'" &
+  read -r _ < "$work/ready"
+  "$cargo" check > /dev/null 2>&1
+  check "a build waits while the slot is held (timeout 0)" "$?" 75
+  check "a cargo inside a held slot runs at once" "$(HEAVY_HELD=cargo "$cargo" check)" "jobs= args=check"
+  echo > "$work/gate"
+  wait
+else
+  echo "skip the queue: heavy is not on PATH"
+fi
 
 cp -r "$here/tools/ast-grep" tools/
 printf '// Make a.\nfn f() {\n    let a = 1; // one\n}\n' > a.rs

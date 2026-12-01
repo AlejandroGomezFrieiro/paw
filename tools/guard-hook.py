@@ -11,16 +11,14 @@ and what to run instead. It reads each command of the line (split at ;, &&,
 echo, a quoted pattern, a heredoc of a brief) passes.
 """
 import json
-import os
 import re
 import shlex
-import shutil
 import sys
 
 RULES = [
     (lambda w: w[:2] == ["cargo", "test"] and "--workspace" in w,
      "`cargo test --workspace` builds a debug paw and starts the whole Lua suite. "
-     "Test one crate: `cargo nextest run -p <crate>`. The full suite is the orchestrator's, before a push."),
+     "Test one crate: `cargo nextest run -p <crate>`. The full suite runs before a push."),
     (lambda w: w[:1] == ["cargo"] and builds_gui(w),
      "The window (crates/paw-gui) is paused: do not build, check or test it (AGENTS.md)."),
     (lambda w: bool(w) and w[0].endswith("tests/tools/loaded.sh"),
@@ -33,13 +31,6 @@ RULES = [
     (lambda w: w[:1] == ["cargo"] and builds_release(w),
      "Release builds are for CI and for bench/. The tests and the GIFs use the dev build, "
      "which tests/tools/env.sh builds when it is missing."),
-    (lambda w: bool(w) and w[0] != "cargo" and w[0].endswith("/cargo") and not w[0].endswith("tools/bin/cargo"),
-     "Run cargo by its name. The dev shell's cargo (tools/bin/cargo) waits for a slot of the machine's queue."),
-    (lambda w: w[:1] == ["cargo"] and not queued_cargo(),
-     "This shell has no cargo queue: start the agent in the dev shell again (direnv reload, or nix develop), "
-     "or run tools/bin/cargo."),
-    (lambda w: w[:1] == ["heavy"] and any(x in ("--", "--slots", "--pool", "--dir") for x in w) and "--status" not in w,
-     "The cargo queue sets the slots of heavy. Run cargo, and tools/queue.sh to see the queue."),
 ]
 
 def builds_gui(words):
@@ -69,13 +60,6 @@ def builds_release(words):
     return False
 
 
-def queued_cargo():
-    """Whether `cargo` on PATH is the dev shell's cargo of tools/bin."""
-    found = shutil.which("cargo") or ""
-    return found.endswith("tools/bin/cargo")
-
-
-QUEUE_VARIABLE = re.compile(r"(HEAVY_\w+|CI|PAW_CARGO\w*|CARGO_BUILD_JOBS)=.*")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
 PREFIXES = {"env", "nice", "time", "command", "exec", "export"}
 RTK_RUNNERS = {"bypass", "err", "test", "summary", "run", "proxy"}
@@ -109,12 +93,12 @@ def segments(command):
 
 
 def command_words(words):
-    """The words of the command that runs, and whether a queue variable is set on the way."""
-    sets_queue = False
+    """The words of the command that runs, and the assignments on the way to it."""
+    assignments = []
     while words:
         head = words[0]
         if ASSIGNMENT.fullmatch(head):
-            sets_queue = sets_queue or bool(QUEUE_VARIABLE.fullmatch(head))
+            assignments.append(head)
             words = words[1:]
         elif head in PREFIXES:
             words = words[1:]
@@ -128,20 +112,19 @@ def command_words(words):
             words = words[1:]
         else:
             break
-    return words, sets_queue
+    return words, assignments
 
 
-def main():
-    data = json.load(sys.stdin)
+def commands(data):
+    """The commands of the hook's input, each as its words and its assignments."""
     command = (data.get("tool_input") or {}).get("command") or ""
     # A heredoc body is text, not commands: drop it.
     command = re.sub(r"<<-?\s*'?\"?(\w+)'?\"?.*?\n.*?\n\1\s*(\n|$)", "\n", command, flags=re.S)
-    for segment in segments(command):
-        words, sets_queue = command_words(segment)
-        if sets_queue:
-            print("Refused by the project hook (tools/guard-hook.py): the variables of the cargo queue "
-                  "(HEAVY_*, CI, PAW_CARGO*, CARGO_BUILD_JOBS) are set by tools/bin/cargo, not by a command.", file=sys.stderr)
-            sys.exit(2)
+    return [command_words(segment) for segment in segments(command)]
+
+
+def main():
+    for words, _ in commands(json.load(sys.stdin)):
         for refused, why in RULES:
             if refused(words):
                 print(f"Refused by the project hook (tools/guard-hook.py): {why}", file=sys.stderr)

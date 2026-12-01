@@ -694,7 +694,6 @@
         default = paw pkgs;
         website = website pkgs;
         zerv = pkgs.callPackage ./nix/zerv.nix {};
-        heavy = pkgs.callPackage ./nix/heavy.nix {};
         paw = only pkgs "paw";
         paw-gui = only pkgs "paw-gui";
         paw-mcp = only pkgs "paw-mcp";
@@ -853,7 +852,7 @@
 
           # tools/mcpscore.sh uses uvx to fetch its pinned version.
           packages = with pkgs;
-            [xvfb openbox xdotool imagemagick tesseract vale curl luajitPackages.tl mdbook luajit uv git gh alejandra (callPackage ./nix/heavy.nix {})]
+            [xvfb openbox xdotool imagemagick tesseract vale curl luajitPackages.tl mdbook luajit uv git gh alejandra python3]
             ++ (with luaTools pkgs; [teal-language-server cerulean])
             ++ [pkgs.lua-language-server pkgs.stylua pkgs.luajitPackages.luacheck];
 
