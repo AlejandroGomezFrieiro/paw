@@ -16,8 +16,7 @@ local OFF = 5 * TPQ + 19200
 --- The project of `fixture` in the arrange view, with a grid of one beat
 --- and two columns a beat. Gives its parts by name.
 local function start(fixture)
-  T.start()
-  paw.opt.grid, paw.opt.zoom = 1, 2
+  T.start({ opts = { grid = 1, zoom = 2 } })
   arrange.scroll = 0
   return T.fixture(fixture)
 end

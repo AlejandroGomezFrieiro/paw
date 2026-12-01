@@ -3,7 +3,7 @@
 -- the plan `:w` shows, one undo step, and buffers that fall behind the
 -- project. Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local api = paw.api
 local L = paw.layout
 local tb = paw.textbuf
@@ -12,17 +12,14 @@ local W, H = 160, 48
 local initial = L.capture()
 
 local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  L.restore(initial)
-  paw.ui.focus("arrange")
-  -- Buffers of an earlier test are forgotten, so that each reads afresh.
-  for _, buf in ipairs(L.buffers_list()) do
-    if buf.type == "textbuf" then L.buf_delete(buf) end
-  end
+  return T.start({
+    setup = function()
+      L.restore(initial)
+      for _, buf in ipairs(L.buffers_list()) do
+        if buf.type == "textbuf" then L.buf_delete(buf) end
+      end
+    end,
+  })
 end
 
 local keys = T.keys

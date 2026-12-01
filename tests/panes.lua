@@ -3,7 +3,7 @@
 -- given the keyboard; and of views that pop out into windows of their own
 -- and give the keyboard back. Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local api = paw.api
 local L = paw.layout
 local P = paw.panes
@@ -23,14 +23,7 @@ local function tidy()
 end
 
 local function start()
-  T.after(tidy)
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  tidy()
-  P.area(W, H)
+  return T.start({ reset = tidy, setup = function() P.area(W, H) end })
 end
 
 --- The panes of the state by view, and the pane with the keyboard.

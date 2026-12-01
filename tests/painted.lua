@@ -1,20 +1,18 @@
 -- Tests of braille in the window's cells and of comping with the mouse in the
 -- terminal. Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, near, fresh, render = T.test, T.eq, T.near, T.fresh, T.render
+local test, eq, near, render = T.test, T.eq, T.near, T.render
 local api = paw.api
 
 local function start()
-  fresh()
-  api.engine_restart({})
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  for name in pairs(paw.canvas.open_views) do
-    paw.canvas.close(name)
-  end
-  paw.ui.focus("arrange")
+  return T.start({
+    engine = true,
+    setup = function()
+      for name in pairs(paw.canvas.open_views) do
+        paw.canvas.close(name)
+      end
+    end,
+  })
 end
 
 -- Braille ---------------------------------------------------------------------------

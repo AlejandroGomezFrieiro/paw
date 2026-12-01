@@ -15,11 +15,7 @@ local function reset()
   paw.ui.focus("arrange")
 end
 
-local function start()
-  T.fresh()
-  reset()
-  T.after(reset)
-end
+local function start() return T.start({ reset = reset }) end
 
 --- Define the editor `name` for the test, and take it away after.
 local function define(name, spec)

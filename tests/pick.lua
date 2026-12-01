@@ -1,7 +1,7 @@
 -- The fuzzy picker, `paw.pick`: the matcher, the view, and every source.
 local T = ...
 local advance = T.advance
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local api = paw.api
 local pick = paw.pick
 
@@ -20,12 +20,7 @@ local function has(text, part, what)
   if not text:find(part, 1, true) then error(string.format("%s: %q is not in\n%s", what or "text", part, text), 2) end
 end
 
-local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  if paw.ui.float then paw.ui.close() end
-  paw.ui.focus("arrange")
-end
+local start = T.start
 
 --- Open the picker named `name`, type `query`, press Enter.
 local function choose(name, query)

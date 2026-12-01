@@ -7,22 +7,11 @@
 -- tests/suite.lua with its helpers.
 local T = ...
 local advance = T.advance
-local test, eq, near, fresh = T.test, T.eq, T.near, T.fresh
+local test, eq, near = T.test, T.eq, T.near
 local api = paw.api
 local keymap = paw.keymap
 
-local function start()
-  fresh()
-  api.engine_restart({})
-  keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  for _, name in ipairs({ "pianoroll", "mixer", "devices" }) do
-    paw.ui.hide(name)
-  end
-  paw.ui.focus("arrange")
-end
+local function start() return T.start({ engine = true, hide = { "pianoroll", "mixer", "devices" } }) end
 
 local keys = T.keys
 

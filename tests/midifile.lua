@@ -2,7 +2,7 @@
 -- a project, bringing one into a project, and writing one. The files are
 -- made here, byte by byte. Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, near, fresh = T.test, T.eq, T.near, T.fresh
+local test, eq, near = T.test, T.eq, T.near
 local api = paw.api
 local smf = paw.midifile
 
@@ -11,22 +11,7 @@ local smf = paw.midifile
 local initial = paw.layout.capture()
 
 local function start()
-  fresh()
-  api.engine_restart({})
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.layout.restore(initial)
-  paw.ui.focus("arrange")
-  T.after(function()
-    paw.keymap.feed("<Esc><Esc>")
-    while paw.ui.float do
-      paw.ui.close()
-    end
-    paw.layout.restore(initial)
-    paw.ui.focus("arrange")
-  end)
+  return T.start({ engine = true, reset = function() paw.layout.restore(initial) end })
 end
 
 -- Bytes ------------------------------------------------------------------------

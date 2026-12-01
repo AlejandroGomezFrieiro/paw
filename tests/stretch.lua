@@ -2,19 +2,10 @@
 -- (`paw.stretch`, docs/reference/stretch.md). Loaded by
 -- tests/suite.lua with its helpers.
 local T = ...
-local test, eq, near, fails, fresh, render = T.test, T.eq, T.near, T.fails, T.fresh, T.render
+local test, eq, near, fails, render = T.test, T.eq, T.near, T.fails, T.render
 local api = paw.api
 
-local function start()
-  fresh()
-  api.engine_restart({})
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-  paw.project.tempo = 120
-end
+local function start() return T.start({ engine = true, tempo = 120 }) end
 
 --- A sound file of a held tone at `pitch` (A3, 220 Hz, by default), `beats`
 --- long at 120 BPM, rendered at 16 bits.

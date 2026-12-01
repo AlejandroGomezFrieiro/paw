@@ -1,19 +1,12 @@
 -- Nested regions (paw/regions.tl): a region inside another's time is its
 -- child. Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh, keys = T.test, T.eq, T.fresh, T.keys
+local test, eq, keys = T.test, T.eq, T.keys
 local api = paw.api
 
 local function said() return paw.ui.message and paw.ui.message.text or "" end
 
-local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-end
+local start = T.start
 
 --- Intro (bars 1-4), Chorus 2 (5-12) with Verse A (5-8) and Verse B
 --- (9-12), Outro (13-16), and a mark Hit in Verse B. 4/4: a bar is 4 beats.

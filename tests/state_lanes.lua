@@ -7,15 +7,13 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local api = paw.api
 
 local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-  for _, id in ipairs(api.part_list()) do
-    paw.lanes.open(id, false)
-  end
+  return T.start({
+    setup = function()
+      for _, id in ipairs(api.part_list()) do
+        paw.lanes.open(id, false)
+      end
+    end,
+  })
 end
 
 local function points(lane)

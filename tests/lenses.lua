@@ -5,7 +5,7 @@
 -- where they belong in every view of the terminal. Loaded by
 -- tests/suite.lua with its helpers.
 local T = ...
-local eq, fresh = T.eq, T.fresh
+local eq = T.eq
 local api = paw.api
 local A = paw.address
 
@@ -41,15 +41,7 @@ local function has(text, portion, what)
   if not text:find(portion, 1, true) then error(string.format("%s: %q is not in\n%s", what, portion, text), 2) end
 end
 
-local function start()
-  fresh()
-  paw.lsp.stop()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-end
+local function start() return T.start({ setup = paw.lsp.stop }) end
 
 test("lenses: a server for the mix marks a hot fader in every view, says what it is, and fixes it", function()
   if not python() then return "no python3" end
