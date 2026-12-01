@@ -4,7 +4,7 @@ title: Piano roll lyrics and producer controls (PR7)
 status: In Progress
 assignee: []
 created_date: '2026-11-29T11:39:00Z'
-updated_date: '2026-12-01T01:15:00Z'
+updated_date: '2026-12-01T01:44:00Z'
 labels:
   - agent:builder
   - ux
@@ -55,4 +55,6 @@ Bundle PR7 of the piano roll design (backlog/docs/designs/piano-roll.md, part 18
 2026-12-01: reported; ADR 0108 proposed. Decided: phoneme step 5 ms; lanes order phonemes, velocity, note line, curves; \w keeps one prompt open. In review.
 
 2026-12-01: review: fix first (controls.singer reads the whole part per control per draw: cache by graph version, bench; \w keeps note ids). Sent back.
+
+2026-12-01: review fixes done (singer cached by event stamp: 0 reads for w on a 500-point lane; \w keeps note ids; key-rule rows; no any). Merge queue after TASK-450.
 <!-- SECTION:NOTES:END -->
