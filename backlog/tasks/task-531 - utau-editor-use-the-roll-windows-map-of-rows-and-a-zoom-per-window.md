@@ -4,6 +4,7 @@ title: 'utau editor: use the roll window''s map of rows, and a zoom per window'
 status: To Do
 assignee: []
 created_date: '2026-12-01T00:30:00Z'
+updated_date: '2026-12-01T06:20:00Z'
 labels:
   - agent:worker
   - follow-up
@@ -30,3 +31,9 @@ Follow-up of TASK-450 (ADR 0106). extensions/utau/lua/utau/editor.lua:732-802 ke
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01 PO: from the TASK-450 report: paw.vzoom.key_rows() has no caller; keep it as API or remove it when the utau editor moves to the roll window map.
+<!-- SECTION:NOTES:END -->

@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-30T23:24:00Z'
+updated_date: '2026-12-01T06:20:00Z'
 labels:
   - agent:builder
   - follow-up
@@ -21,6 +22,11 @@ ordinal: 796000
 Follow-up of TASK-470 (ADR 0104). A lane strip has no inserts today, always plays into its part's head, and only audio lanes take one.
 <!-- SECTION:DESCRIPTION:END -->
 
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The mixer column of a lane strip has keys and hit regions, and a visual selection over lane strip columns acts on them (TASK-470 report)
+<!-- AC:END -->
+
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 Each acceptance criterion is met, and the notes give its evidence
@@ -32,3 +38,9 @@ Follow-up of TASK-470 (ADR 0104). A lane strip has no inserts today, always play
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01 PO: the mixer column of a lane strip (keys, hit regions, visual selection) added from the TASK-470 report.
+<!-- SECTION:NOTES:END -->
