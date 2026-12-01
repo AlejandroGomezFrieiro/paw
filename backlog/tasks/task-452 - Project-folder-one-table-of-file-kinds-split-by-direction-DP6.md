@@ -1,9 +1,10 @@
 ---
 id: TASK-452
 title: 'Project folder: one table of file kinds, split by direction (DP6)'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T17:52:00Z'
+updated_date: '2026-12-01T04:22:00Z'
 labels:
   - agent:builder
   - files
@@ -38,3 +39,9 @@ Deepening review candidate 6. Deepening review 2026-11-29: https://claude.ai/art
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: builder spawned.
+<!-- SECTION:NOTES:END -->
