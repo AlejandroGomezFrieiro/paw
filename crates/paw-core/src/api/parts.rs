@@ -85,6 +85,13 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 None => to_lua(lua, &session.doc.nest_view(NestId(id)).lua()?),
             }
         }
+        // The seconds from beat 0 of subproject `id` to its beat `beat`, in
+        // its tempo as its first block plays it. A mark of the subproject
+        // that holds a time keeps these seconds.
+        // @return number
+        fn nest_held_seconds(_, sh, (id, beat) => (u64, f64)) {
+            sh.session.borrow().doc.nest_held_seconds(NestId(id), beat).lua()
+        }
         // Make a subproject with its master part and no other part, as one
         // undo step, for example `{ name = "Bridge", length = 32 }`. The length
         // is in beats, and 32 when you leave it out. Add its parts with

@@ -86,7 +86,8 @@ impl Project {
     /// The map of a nest as its first block plays it, from its beat 0: its
     /// own tempo and meter, or those of the place there. A nest that no
     /// block places takes the song's from its start, or the tempo it kept.
-    fn played_map(&self, nest: &Nest) -> TempoMap {
+    /// A held time of a mark of the nest counts in this map.
+    pub(crate) fn played_map(&self, nest: &Nest) -> TempoMap {
         let first = self.first_block(nest.id);
         let (place, zero) = first.unwrap_or((None, 0.0));
         // The graph has no cycle (`check_graph`): the place is a nest above.

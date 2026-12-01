@@ -83,7 +83,7 @@ end
 ---   :region Verse           a region over the selection, or over the loop
 ---   ]r and [r               the next region at the same level, the one before
 ---   :region.loop Verse      loop a region
----   :region.move Chorus +8  8 bars later, with the regions and marks inside
+---   :region.move Chorus +8  8 bars later, with the regions, marks and key changes inside
 ---
 --- In scripts: `paw.regions.add(0, 16, "Intro")`, `paw.regions.list()`,
 --- `paw.regions.find("Chorus")`, `paw.regions.tree()`, `paw.regions.path(beat)`.
@@ -476,8 +476,9 @@ end
 
 --- Move a region so that it starts at `beat`. It takes the regions, the
 --- marks and the key changes inside it along, in one undo step, unless
---- `alone`. Returns it and how many regions and marks moved with it.
-function M.move(id: integer, beat: number, alone?: boolean): Region, integer
+--- `alone`. Returns it, how many regions and marks moved with it, and how
+--- many key changes.
+function M.move(id: integer, beat: number, alone?: boolean): Region, integer, integer
   local list = M.list()
   local found: Region
   for _, r in ipairs(list) do
@@ -511,16 +512,16 @@ function M.move(id: integer, beat: number, alone?: boolean): Region, integer
     end
   end
   local changes = (api.project_get as function(string): {types.KeyChange})("key_changes") or {}
-  local shifted = false
+  local keys = 0
   for _, k in ipairs(changes) do
     if within(k.beat) then
-      k.beat, shifted = math.max(0, k.beat + by), true
+      k.beat, keys = math.max(0, k.beat + by), keys + 1
     end
   end
-  if shifted then
+  if keys > 0 then
     api.project_set({key_changes = changes} as types.ProjectChanges)
   end
-  return found, moved
+  return found, moved, keys
 end
 
 --- Remove a region by id. With `with_inside`, the regions inside it go
@@ -713,7 +714,7 @@ command.define(
     end
   end,
   {
-    desc = "Move or change a region by its id: `region.set id=3 beat=16 length=8`; it takes the regions and marks inside it along",
+    desc = "Move or change a region by its id: `region.set id=3 beat=16 length=8`; it takes the regions, marks and key changes inside it along",
   }
 )
 
@@ -759,16 +760,20 @@ command.define(
 )
 
 --- What a move says: where it went, and what went with it.
-local function moved_text(r: Region, along: integer, alone: boolean): string
+local function moved_text(r: Region, along: integer, keys: integer, alone: boolean): string
   local text = "moved the " .. M.describe(r)
   if alone then
     return text .. ", alone"
   end
+  local with: {string} = {}
   if along > 0 then
-    text = text
-      .. string.format(
-        ", with %d mark%s and region%s inside", along, along == 1 and "" or "s", along == 1 and "" or "s"
-      )
+    with[#with + 1] = string.format("%d mark%s and region%s", along, along == 1 and "" or "s", along == 1 and "" or "s")
+  end
+  if keys > 0 then
+    with[#with + 1] = string.format("%d key change%s", keys, keys == 1 and "" or "s")
+  end
+  if #with > 0 then
+    text = text .. ", with " .. table.concat(with, ", and ") .. " inside"
   end
   return text
 end
@@ -803,15 +808,15 @@ local function move_region(ctx: Context, alone: boolean)
     paw.notify("say how far: `region.move +8` moves it 8 bars later", "warn")
     return
   end
-  local _, along = M.move(r.id, to, alone)
-  paw.notify(moved_text(M.find({id = r.id}), along, alone))
+  local _, along, keys = M.move(r.id, to, alone)
+  paw.notify(moved_text(M.find({id = r.id}), along, keys, alone))
 end
 
 command.define(
   "region.move",
   function(ctx: Context): Result move_region(ctx, false) end,
   {
-    desc = "Move a region with the regions and marks inside it: `region.move Chorus 2 +8` 8 bars later, `-2` earlier; `region.move Chorus 2` to the cursor; alone, the region the cursor is in",
+    desc = "Move a region with the regions, marks and key changes inside it: `region.move Chorus 2 +8` 8 bars later, `-2` earlier; `region.move Chorus 2` to the cursor; alone, the region the cursor is in",
     raw = true,
     complete = names,
   }
@@ -821,7 +826,7 @@ command.define(
   "region.move!",
   function(ctx: Context): Result move_region(ctx, true) end,
   {
-    desc = "Move a region alone, without the regions and marks inside it: `region.move! Chorus 2 +8`",
+    desc = "Move a region alone, without the regions, marks and key changes inside it: `region.move! Chorus 2 +8`",
     raw = true,
     complete = names,
   }

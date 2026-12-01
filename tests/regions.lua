@@ -92,6 +92,31 @@ test("moving a region takes the regions and marks inside it, in one undo step; r
   eq(starts("Chorus 2", "Verse A", "Verse B"), "24 16 32", "the bang moves the region alone")
 end)
 
+test(":region.move takes the key changes inside the region and says so, in one undo step", function()
+  start()
+  song()
+  api.project_set({ key_changes = { { beat = 0, key = "C major" }, { beat = 20, key = "D minor" } } })
+  api.undo_checkpoint()
+  local function key_beats()
+    local out = {}
+    for _, k in ipairs(api.project_get("key_changes")) do
+      out[#out + 1] = k.key .. "@" .. k.beat
+    end
+    return table.concat(out, " ")
+  end
+  keys(":region.move Chorus 2 +2<CR>")
+  eq(key_beats(), "C major@0 D minor@28", "the key change in the chorus goes two bars later, the one before it stays")
+  eq(
+    said(),
+    "moved the region “Chorus 2” at 7.1.00, with 3 marks and regions, and 1 key change inside",
+    "the message"
+  )
+  keys("u")
+  eq(key_beats(), "C major@0 D minor@20", "one u puts it back")
+  keys(":region.move! Chorus 2 +2<CR>")
+  eq(key_beats(), "C major@0 D minor@20", "the bang leaves the key changes")
+end)
+
 test("a region made shorter says which regions are no longer inside it", function()
   start()
   local r = song()

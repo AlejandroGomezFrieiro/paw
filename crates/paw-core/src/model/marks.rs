@@ -14,13 +14,14 @@
 
 use std::collections::HashSet;
 use std::fmt;
+use std::sync::Arc;
 
 use anyhow::{Result, bail};
 use paw_types::TempoMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::{Id, Project};
+use super::{Id, Nest, NestId, Project};
 
 /// The letter of a mark: `a` to `z` for a mark of its timeline, `A` to `Z`
 /// for a mark of the project.
@@ -305,22 +306,40 @@ impl Project {
             let mut copy = nest.markings.clone();
             copy.take_double_letters(&mut taken, &format!("the subproject {}", nest.name), &mut messages);
             if copy != nest.markings {
-                std::sync::Arc::make_mut(nest).markings = copy;
+                Arc::make_mut(nest).markings = copy;
             }
         }
         messages
+    }
+
+    /// Give each held mark of each nest that `which` takes its beat again,
+    /// in the map of the nest as its first block plays it
+    /// ([`Project::played_map`]). A mark with no `seconds` keeps its beat.
+    pub(crate) fn hold_nest_marks(&mut self, which: impl Fn(&Nest) -> bool) {
+        let held: Vec<(NestId, Markings)> = self
+            .nests
+            .values()
+            .filter(|n| which(n) && n.markings.marks.iter().any(|m| m.seconds.is_some()))
+            .filter_map(|n| {
+                let mut markings = n.markings.clone();
+                markings.hold(&self.played_map(n));
+                (markings != n.markings).then_some((n.id, markings))
+            })
+            .collect();
+        for (id, markings) in held {
+            if let Some(nest) = self.nests.get_mut(&id) {
+                Arc::make_mut(nest).markings = markings;
+            }
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use paw_types::{SigPoint, TempoPoint};
     use serde_json::json;
 
     use super::*;
-    use crate::model::{Nest, NestId};
 
     fn lettered(id: Id, beat: f64, letter: &str) -> Mark {
         Mark { letter: Some(Letter::try_from(letter.to_string()).unwrap()), ..Mark::new(id, beat) }

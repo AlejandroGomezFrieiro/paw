@@ -1634,8 +1634,9 @@ impl Project {
     /// says: each keeps its length (and fades) in seconds, and its start in
     /// seconds or in beats. MIDI clips and automation stay on their beats.
     /// A block of a subproject with a tempo of its own keeps its start on
-    /// its beat and its length in seconds. A song mark that holds a time
-    /// gets its beat in the new map.
+    /// its beat and its length in seconds. A mark that holds a time gets its
+    /// beat in the new map: a mark of the song, and a mark of a nest that
+    /// follows the song's tempo.
     pub(crate) fn retime(&mut self, map: TempoMap) {
         let old = self.map.clone();
         self.fit_own_tempo_blocks(&old, &map);
@@ -1703,6 +1704,7 @@ impl Project {
         }
         self.markings.hold(&map);
         self.set_tempo_map(map);
+        self.hold_nest_marks(|n| !n.has_own_tempo());
     }
 
     /// Whether the map was built from the fields as they are now.

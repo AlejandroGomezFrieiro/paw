@@ -153,6 +153,17 @@ impl Document {
         })
     }
 
+    /// The seconds from beat 0 of nest `id` to its beat `beat`, in the map
+    /// of the nest as its first block plays it: the time that a held mark
+    /// of the nest keeps.
+    pub(crate) fn nest_held_seconds(&self, id: NestId, beat: f64) -> Result<f64> {
+        let nest = self
+            .project
+            .nest(id)
+            .with_context(|| format!("no subproject {id}"))?;
+        Ok(self.project.played_map(nest).seconds(beat))
+    }
+
     /// The ids of the nests, in the order they were made.
     pub(crate) fn nest_list(&self) -> Vec<NestId> {
         self.project.nests.keys().copied().collect()
@@ -160,7 +171,11 @@ impl Document {
 
     /// Change one field of a nest. A value that is as it was is no change.
     /// A new tempo keeps the song's blocks of the nest on the beats of the
-    /// nest they play: their length in the song follows it.
+    /// nest they play: their length in the song follows it. A mark of the
+    /// nest that holds a time gets its beat in the new tempo, and so does a
+    /// held mark of a nest that follows the tempo of the place it plays in.
+    /// A list of marks that the change gives puts each mark with a time on
+    /// the beat of that time.
     pub(crate) fn nest_set(&mut self, id: NestId, key: &str, value: Value) -> Result<()> {
         if holds(&self.nest_view(id), key, &value) {
             return Ok(());
@@ -176,8 +191,19 @@ impl Document {
         crate::model::check_nest(&self.project, id, &nest)?;
         self.edit(|p| {
             p.nests.insert(id, Arc::new(nest));
-            if field == NestField::Tempo {
-                p.fit_blocks(id, &was);
+            match field {
+                NestField::Tempo => {
+                    p.fit_blocks(id, &was);
+                    p.hold_nest_marks(|n| n.id == id || !n.has_own_tempo());
+                }
+                NestField::Marks => p.hold_nest_marks(|n| n.id == id),
+                NestField::Name
+                | NestField::Length
+                | NestField::Meter
+                | NestField::Kind
+                | NestField::Meta
+                | NestField::Regions
+                | NestField::KeyChanges => {}
             }
             Ok(())
         })
@@ -338,5 +364,74 @@ impl Document {
         copy.source = None;
         copy.origin = t.source.clone().or_else(|| t.origin.clone());
         copy
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::clock::ScheduleTime;
+    use crate::model::nest::tests::{add_nest, nest_clip};
+    use crate::model::{Mark, Project, TempoChange};
+
+    const BRIDGE: NestId = NestId(10);
+
+    /// A song at 120 bpm, and at 60 bpm from beat 8, where it places
+    /// Bridge with `tempo`. Bridge has a mark that holds 2 seconds at its
+    /// beat 4 and a mark with no time at its beat 6.
+    fn song_with_bridge(tempo: Value) -> Document {
+        let mut song = Project::default();
+        let mut row = Part::new(1);
+        row.clips.push(nest_clip(2, BRIDGE.0, 8.0, json!("master")));
+        song.parts.push(Arc::new(row));
+        add_nest(&mut song, BRIDGE.0, "Bridge", Vec::new());
+        song.tempo_changes = vec![TempoChange { beat: 8.0, bpm: 60.0, ramp: false }];
+        song.refresh_tempo();
+        let bridge = Arc::make_mut(song.nests.get_mut(&BRIDGE).expect("Bridge"));
+        bridge.tempo = serde_json::from_value(tempo).expect("a tempo of a nest");
+        bridge.markings.marks = vec![Mark { seconds: Some(2.0), ..Mark::new(1, 4.0) }, Mark::new(2, 6.0)];
+        let mut doc = Document::default();
+        doc.edit(|p| {
+            *p = song;
+            Ok(())
+        })
+        .expect("the song");
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        doc
+    }
+
+    fn own(bpm: f64) -> Value {
+        json!({ "mode": "own", "points": [{ "beat": 0.0, "bpm": bpm }] })
+    }
+
+    /// The beats of Bridge's marks, to a millionth of a beat.
+    fn beats(doc: &Document) -> Vec<f64> {
+        let marks = &doc.project.nests[&BRIDGE].markings.marks;
+        marks.iter().map(|m| (m.beat * 1e6).round() / 1e6).collect()
+    }
+
+    #[test]
+    fn a_new_tempo_of_a_nest_keeps_the_seconds_of_its_held_marks_and_the_beats_of_the_others() {
+        let mut doc = song_with_bridge(own(120.0));
+
+        doc.nest_set(BRIDGE, "tempo", own(30.0)).expect("a slower tempo");
+        assert_eq!(beats(&doc), [1.0, 6.0], "2 seconds at 30 bpm is beat 1, and the mark with no time stays");
+
+        doc.nest_set(BRIDGE, "tempo", json!({ "mode": "follow" })).expect("the song's tempo");
+        assert_eq!(beats(&doc), [2.0, 6.0], "the song plays Bridge at 60 bpm from its block at beat 8");
+    }
+
+    #[test]
+    fn a_new_tempo_of_the_song_moves_the_held_marks_of_a_nest_that_follows_it_only() {
+        for (tempo, want) in [(json!({ "mode": "follow" }), [1.0, 6.0]), (own(120.0), [4.0, 6.0])] {
+            let mut doc = song_with_bridge(tempo.clone());
+            doc.nest_set(BRIDGE, "marks", json!([{ "id": 1, "beat": 0.0, "seconds": 2.0 }, { "id": 2, "beat": 6.0 }])).expect("the marks");
+
+            doc.tempo_set(8.0, 30.0, None).expect("a slower song");
+
+            assert_eq!(beats(&doc), want, "Bridge with the tempo {tempo}");
+        }
     }
 }

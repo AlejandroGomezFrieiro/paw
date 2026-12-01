@@ -271,6 +271,7 @@ local record api
    nest_beat: function(clip: integer, beat: number): number
    nest_export: function(id: integer, dir: string): types.NestExported
    nest_get: function(id: integer): types.Nest
+   nest_held_seconds: function(id: integer, beat: number): number
    nest_import: function(dir: string): integer
    nest_list: function(): {integer}
    nest_own: function(id: integer): string
