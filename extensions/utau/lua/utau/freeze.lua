@@ -13,7 +13,7 @@ local utau = require("utau")
 
 local M = {}
 
-local function exists(id) return id and pcall(api.part_get, id) end
+local function exists(id) return paw.util.exists(api.part_get, id) end
 
 --- Freeze a vocal part. Returns the audio part.
 function M.freeze(part_id)

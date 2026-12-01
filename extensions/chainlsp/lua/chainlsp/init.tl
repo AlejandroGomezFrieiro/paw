@@ -132,16 +132,6 @@ local record ChainDoc
   text: string
 end
 
-local function read(path: string): string
-  local file = path and io.open(path, "rb")
-  if not file then
-    return nil
-  end
-  local text = file:read("*a")
-  file:close()
-  return text
-end
-
 --- The pattern of the buffer of the part graph of a part.
 local GRAPH = "^paw://part/.+/devices$"
 
@@ -193,7 +183,7 @@ local subject: subjects.Subject = {
     return out
   end,
   build = function(address: string): Payload
-    local text = address:match(GRAPH) and graph_text(address) or read(M.path(address))
+    local text = address:match(GRAPH) and graph_text(address) or paw.fs.read(M.path(address))
     if not text then
       return nil
     end

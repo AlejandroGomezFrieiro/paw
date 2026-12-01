@@ -35,7 +35,7 @@ paw.formats>paw.help 1 a lower layer reads a higher one, to remove through an ev
 paw.formats>paw.ui 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.freeze>paw.ui 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.frontend.act.window>paw.defaults.clips 2 a lower layer reads a higher one, to remove through an event or a callback
-paw.fx>paw 3 a lower layer reads a higher one, to remove through an event or a callback
+paw.fx>paw 2 a lower layer reads a higher one, to remove through an event or a callback
 paw.fx>paw.commands 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.fx>paw.frontend 3 a lower layer reads a higher one, to remove through an event or a callback
 paw.fx>paw.keymap 1 a lower layer reads a higher one, to remove through an event or a callback

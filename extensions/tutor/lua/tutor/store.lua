@@ -53,10 +53,8 @@ M.encode = encode
 --- The progress file as a table: { current = { lesson, step }, lessons = { [id] = { done, steps } } }.
 function M.load()
   local empty = { version = 1, lessons = {} }
-  local file = io.open(M.progress_path(), "r")
-  if not file then return empty end
-  local text = file:read("*a")
-  file:close()
+  local text = paw.fs.read(M.progress_path())
+  if not text then return empty end
   local chunk = loadstring(text, "=tutor progress")
   if not chunk then return empty end
   setfenv(chunk, {})

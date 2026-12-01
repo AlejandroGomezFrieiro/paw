@@ -141,10 +141,9 @@ function M.load()
   end
   M.inputs = {}
   local path = M.path()
-  local file = path and io.open(path, "r")
-  if file then
-    local data, why = paw.json.decode(file:read("*a"))
-    file:close()
+  local text = path and paw.fs.read(path)
+  if text then
+    local data, why = paw.json.decode(text)
     if not data then
       paw.notify("virtual inputs: " .. path .. " is not readable: " .. tostring(why), "warn")
     else

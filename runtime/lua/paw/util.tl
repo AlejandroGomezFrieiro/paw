@@ -31,7 +31,9 @@ end
 
 local type Data = M.Data
 
-local function sorted_keys(t: {Data: Data}): {Data}
+--- The keys of a table, sorted: numbers by value, texts in byte order,
+--- and other keys by their text.
+function M.sorted_keys(t: {Data: Data}): {Data}
   local keys: {Data} = {}
   for k in pairs(t) do
     keys[#keys + 1] = k
@@ -74,7 +76,7 @@ function M.inspect<T>(value: T, indent?: string, seen?: {Data: boolean}): string
   for i = 1, n do
     parts[#parts + 1] = inner .. M.inspect(list[i], inner, seen)
   end
-  for _, k in ipairs(sorted_keys(t)) do
+  for _, k in ipairs(M.sorted_keys(t)) do
     if not (k is number and k >= 1 and k <= n and k % 1 == 0) then
       local key = k is string and k:match("^[%a_][%w_]*$") and k or "[" .. M.inspect(k) .. "]"
       parts[#parts + 1] = inner .. key .. " = " .. M.inspect(t[k], inner, seen)
@@ -203,6 +205,58 @@ function M.merge<K, V>(base: {K: V}, extra: {K: V}): {K: V}
     out[k] = v
   end
   return out
+end
+
+--- A copy of a table one level deep: the copy holds the same values,
+--- and a table in it is the same table. Anything else is given back as
+--- it is.
+function M.shallow_copy<T>(value: T): T
+  if not (value is {Data: Data}) then
+    return value
+  end
+  local out: {Data: Data} = {}
+  for k, v in pairs(value as {Data: Data}) do
+    out[k] = v
+  end
+  return out as T
+end
+
+--- Text in single quotes for a shell command, so that the shell reads
+--- it as one word: `paw.util.shell_quote("it's")` is `'it'\''s'`.
+function M.shell_quote(text: string): string
+  return "'" .. tostring(text):gsub("'", "'\\''") .. "'"
+end
+
+--- The folder of a path: `paw.util.dirname("/a/b.wav")` is `/a`. A path
+--- with no `/` gives `.`, and a file at the top gives `/`.
+function M.dirname(path: string): string
+  local dir = path:match("^(.*)/[^/]*$")
+  if not dir then
+    return "."
+  end
+  return dir == "" and "/" or dir
+end
+
+--- The last name of a path: `paw.util.basename("/a/b.wav")` is `b.wav`.
+function M.basename(path: string): string
+  return path:match("([^/]+)$") or path
+end
+
+--- True when `get(id)` does not raise an error:
+--- `paw.util.exists(paw.api.part_get, id)` is true for a part that is
+--- there. A nil `id` gives false.
+function M.exists<T>(get: function(integer): T, id: integer): boolean
+  return id ~= nil and (pcall(get, id))
+end
+
+--- Raise `text`, with `...` put in it as `string.format` does, as an
+--- error with no file and line in its message. paw shows the text as it
+--- is.
+function M.fail(text: string, ...: string | number)
+  if select("#", ...) == 0 then
+    error(text, 0)
+  end
+  error(string.format(text, ...), 0)
 end
 
 --- Cut or pad text to exactly `width` columns.

@@ -13,16 +13,7 @@ local M = { data = data, diff = diff, merge = merge }
 -- but kept in this session.
 local memory = {}
 
-local function quote(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
-
-local function read(path)
-  local file, err = io.open(path, "rb")
-  if not file then return nil, err end
-  local content = file:read("*a")
-  file:close()
-  return content
-end
-M.read = read
+local quote = paw.util.shell_quote
 
 --- A project file's text as a decoded file, or nil and why.
 function M.decode(content, what)
@@ -59,7 +50,7 @@ end
 --- files it names relative to its folder are made whole, to compare with
 --- the project open.
 function M.file(path, whole)
-  local content, err = read(path)
+  local content, err = paw.fs.read(path)
   if not content then return nil, tostring(err) end
   local doc, why = M.decode(content, path)
   if whole then with_whole_paths(doc, path) end

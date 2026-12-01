@@ -34,6 +34,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local util = require("paw.util")
 local A = require("paw.address")
 local music = require("paw.music")
 local tree = require("paw.query.tree")
@@ -191,9 +192,7 @@ local record M
   metamethod __call: function(M, q: Query): {Node}
 end
 
-local function fail(text: string, ...: string)
-  error(string.format(text, ...), 0)
-end
+local fail = util.fail
 
 -- The tree -------------------------------------------------------------------------
 

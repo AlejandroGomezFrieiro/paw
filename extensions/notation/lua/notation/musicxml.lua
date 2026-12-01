@@ -1219,10 +1219,8 @@ end
 
 --- The text of a .musicxml, .xml or .mxl file (unzipped), or nil and why.
 function M.read_text(path)
-  local f, err = io.open(path, "rb")
-  if not f then return nil, (tostring(err):gsub("^[^:]*: ", "")) end
-  local data = f:read("*a")
-  f:close()
+  local data, err = paw.fs.read(path)
+  if not data then return nil, (tostring(err):gsub("^[^:]*: ", "")) end
   if data:sub(1, 4) ~= "PK\3\4" then return data end
   local files, why = paw.zip.read(data)
   if not files then return nil, why end

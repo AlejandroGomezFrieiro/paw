@@ -17,13 +17,7 @@ M.MIN_LENGTH = 1 / 64
 
 -- Helpers ---------------------------------------------------------------------
 
-local function copy(n)
-  local out = {}
-  for k, v in pairs(n) do
-    out[k] = v
-  end
-  return out
-end
+local copy = paw.util.shallow_copy
 
 local deep = paw.util.copy
 

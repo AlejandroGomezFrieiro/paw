@@ -400,25 +400,6 @@ function Chain.place_rack(h: types.ChainOwner, rack: integer, place: types.Chain
   return done("placed an instance of " .. name_of(h, id), id)
 end
 
---- Change the linked rack to what the instance `split` is now: each other
---- instance follows, and keeps its own values.
-function Chain.apply_rack(h: types.ChainOwner, split: integer): Chain.Done
-  api.rack_apply(h, split)
-  return done("the linked rack is now as " .. name_of(h, split))
-end
-
---- Give the instance `split` each value of its linked rack.
-function Chain.reset_rack(h: types.ChainOwner, split: integer): Chain.Done
-  local count = api.rack_reset(h, split)
-  return done(string.format("%s: removed %d override%s", name_of(h, split), count, count == 1 and "" or "s"))
-end
-
---- Turn the instance `split` into a copy that follows no linked rack.
-function Chain.unlink_rack(h: types.ChainOwner, split: integer): Chain.Done
-  api.rack_unlink(h, split)
-  return done(name_of(h, split) .. " is a copy now, not linked")
-end
-
 --- Change a value of the linked rack `rack` by its key, in each instance
 --- that does not override it. The key is a reference of the chain
 --- language with an id of the rack's definition: `"#<id>.gain"` for a

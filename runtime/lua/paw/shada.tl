@@ -20,6 +20,7 @@ local events = require("paw.events")
 local type registry = require("paw.registry")
 local kernel = require("paw.events.kernel")
 local util = require("paw.util")
+local fs = require("paw.fs")
 local cmdline = require("paw.cmdline")
 local options = require("paw.options")
 local cursor = require("paw.cursor")
@@ -119,31 +120,8 @@ end
 local current: string
 local last: Place
 
---- A file as the table that it holds, which the caller checks.
-local function read_json(path: string): any
-  local handle = io.open(path, "rb")
-  if not handle then
-    return nil
-  end
-  local text = handle:read("*a")
-  handle:close()
-  local ok, data = pcall(api.json_decode, text)
-  return ok and data or nil
-end
-
-local function write_json<T>(path: string, data: T)
-  pcall(api.fs_mkdir, path:match("^(.*)/[^/]*$") or ".")
-  local handle = io.open(path .. ".tmp", "wb")
-  if not handle then
-    return
-  end
-  handle:write(api.json_encode(data, true))
-  handle:close()
-  os.rename(path .. ".tmp", path)
-end
-
 local function read_user_file(): UserFile
-  local data = read_json(user_file) as UserFile
+  local data = fs.read_json(user_file) as UserFile
   if type(data) ~= "table" then
     return {histories = {}, registers = {}}
   end
@@ -160,7 +138,7 @@ local function read_project_file(path: string): ProjectFile
   if not path or path == "" then
     return {}
   end
-  local data = read_json(project_file_of(path)) as ProjectFile
+  local data = fs.read_json(project_file_of(path)) as ProjectFile
   return type(data) == "table" and data or {}
 end
 
@@ -339,7 +317,7 @@ local function write_user()
       out.search = mine.search or disk.search
       out.histories = merge_histories(disk.histories)
       out.registers = merge_registers(mine.registers as {string: Data}, disk.registers)
-      write_json(user_file, out)
+      fs.write_json(user_file, out)
     end
   )
 end
@@ -355,7 +333,7 @@ local function write_project(path: string)
       local out = keymap().shada_project() as ProjectFile
       out.version = 2
       out.cursor = last
-      write_json(project_file_of(path), out)
+      fs.write_json(project_file_of(path), out)
     end
   )
 end

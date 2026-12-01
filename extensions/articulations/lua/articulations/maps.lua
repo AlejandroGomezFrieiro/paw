@@ -423,19 +423,9 @@ end
 
 -- Files ------------------------------------------------------------------------
 
-local function read(path)
-  local f = io.open(path, "rb")
-  if not f then return nil end
-  local text = f:read("*a")
-  f:close()
-  return text
-end
-M.read = read
-
 --- Write a file, making its directory.
 function M.write(path, text)
-  local dir = path:match("^(.*)/[^/]*$")
-  if dir then pcall(paw.api.fs_mkdir, dir) end
+  pcall(paw.api.fs_mkdir, paw.util.dirname(path))
   local ok, err = paw.util.write_file(path, text)
   if not ok then error("cannot write " .. path .. ": " .. err, 0) end
   return path
@@ -483,7 +473,7 @@ function M.load(file, id)
     if known.map then known.map.id = id end
     return known.map, known.err
   end
-  local text = read(file)
+  local text = paw.fs.read(file)
   if not text then
     cache[file] = nil
     return nil, "cannot read " .. file
@@ -524,13 +514,13 @@ end
 function M.beside(library)
   local base = tostring(library or ""):gsub("%.[^./]*$", "")
   local file = base .. M.SUFFIX
-  if read(file) then return file end
+  if paw.fs.read(file) then return file end
 end
 
 --- Find a map by its id, its file, or its name. Returns the map, or nil and why.
 function M.find(which)
   which = tostring(which or "")
-  if which:sub(-#M.SUFFIX) == M.SUFFIX and read(which) then return M.load(which) end
+  if which:sub(-#M.SUFFIX) == M.SUFFIX and paw.fs.read(which) then return M.load(which) end
   local list = M.list()
   for _, f in ipairs(list) do
     if f.id == which then return M.load(f.file, f.id) end

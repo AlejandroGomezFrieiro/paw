@@ -61,6 +61,10 @@ paw itself uses three jobs. The job `harmony` reads the chords and the keys agai
 | `paw.cursor` | the edit cursor |
 | `paw.inspect(value)` | a value as text |
 | `paw.json.encode(value, pretty)`, `paw.json.decode(text)` | JSON, for the files of an extension |
+| `paw.fs.read(path)`, `paw.fs.read_json(path)`, `paw.fs.write_json(path, value)` | read a file, and read and write a JSON file. Each gives nil and a message that names the file when the file is missing or wrong, and doesn't raise an error |
+| `paw.util.dirname(path)`, `paw.util.basename(path)`, `paw.util.shell_quote(text)` | the folder and the last name of a path, and text quoted for a shell command |
+| `paw.util.shallow_copy(t)`, `paw.util.sorted_keys(t)` | a copy of a table one level deep, and the keys of a table in order |
+| `paw.util.exists(get, id)`, `paw.util.fail(text, ...)` | true when `get(id)` gives no error, and an error whose message is the text alone |
 | `paw.render` | renders. It sends `render.before` and runs its handlers before it starts |
 
 ## Helper programs

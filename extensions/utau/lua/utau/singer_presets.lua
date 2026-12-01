@@ -73,10 +73,8 @@ end
 
 --- Read a preset file, or nil when it is not one.
 function M.read(path)
-  local file = io.open(path, "rb")
-  if not file then return nil end
-  local text = file:read("*a")
-  file:close()
+  local text = paw.fs.read(path)
+  if not text then return nil end
   local ok, preset = pcall(json.decode, text)
   if not ok or type(preset) ~= "table" or preset.singer == nil then return nil end
   preset.name = preset.name or path:match("([^/]+)%.json$")

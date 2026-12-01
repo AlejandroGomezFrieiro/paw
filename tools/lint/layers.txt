@@ -27,6 +27,7 @@ paw.untyped
 [data]
 # Values and helpers that know nothing of a project or a screen.
 paw.util
+paw.fs
 paw.graph_layout
 paw.registry
 # What `paw.notify` says, the timers, and the command registry: every

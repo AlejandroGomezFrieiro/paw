@@ -12,6 +12,8 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 
+local util = require("paw.util")
+
 --- The options of `voice` and `candidates`.
 local record Options
   low: integer
@@ -112,14 +114,6 @@ local function restyle(close: {integer}, style: string): {integer}
   return sorted(p)
 end
 
-local function copy(list: {number}): {number}
-  local out: {number} = {}
-  for i, v in ipairs(list) do
-    out[i] = v
-  end
-  return out
-end
-
 --- How far voices move from `a` to `b`. When the chords have the same number
 --- of voices, it measures voice by voice. If not, it measures each note to
 --- the nearest note of the other chord, in the two directions, and halves
@@ -128,7 +122,7 @@ function M.distance(a: {number}, b: {number}): number
   if not a or not b or #a == 0 or #b == 0 then
     return 0
   end
-  local x, y = sorted(copy(a)), sorted(copy(b))
+  local x, y = sorted(util.shallow_copy(a)), sorted(util.shallow_copy(b))
   if #x == #y then
     local d: number = 0
     for i = 1, #x do
