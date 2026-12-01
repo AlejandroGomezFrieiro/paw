@@ -175,6 +175,27 @@ fn bounds(cells: &[Cell], width: u16) -> Rect {
     Rect { x: 0, y: 0, w, h: if w > 0 { cells.len() as i32 / w } else { 0 } }
 }
 
+/// The character a cell shows for `ch`: a control character (C0, DEL or C1)
+/// becomes a visible mark, so that no control character reaches a terminal.
+/// C0 gets its picture from the Control Pictures block, DEL gets `\u{2421}`,
+/// and C1 gets the replacement character.
+pub fn visible(ch: char) -> char {
+    match ch {
+        '\0'..='\x1f' => char::from_u32(0x2400 + ch as u32).unwrap_or('\u{fffd}'),
+        '\x7f' => '\u{2421}',
+        '\u{80}'..='\u{9f}' => '\u{fffd}',
+        _ => ch,
+    }
+}
+
+/// The columns that `text` takes when it is written to cells. A character
+/// of no width (a combining mark, a joiner, a variation selector) takes none
+/// and is not written, so that the count agrees with what a terminal
+/// advances for each cell.
+pub fn text_width(text: &str) -> i32 {
+    text.chars().map(|ch| visible(ch).width().unwrap_or(0) as i32).sum()
+}
+
 /// Draw text into cells (row by row, `width` to a row) starting at `(x, y)`,
 /// keeping inside `clip`. `touched` hears of every cell written. Returns how
 /// many columns the text takes, whether or not all of it was visible.
@@ -192,7 +213,7 @@ pub fn write_text(
     let clip = clip.intersect(&bounds(cells, width));
     let row = width as usize;
     let mut col = x;
-    for ch in text.chars() {
+    for ch in text.chars().map(visible) {
         let w = ch.width().unwrap_or(0) as i32;
         if w == 0 {
             continue;
@@ -234,7 +255,7 @@ pub fn write_fill(
             touched(x, y);
             let cell = &mut cells[y as usize * row + x as usize];
             if let Some(ch) = ch {
-                cell.ch = ch;
+                cell.ch = visible(ch);
             }
             style.apply(cell);
         }
@@ -395,6 +416,24 @@ mod tests {
     // Found while writing the fuzz target `remote`: a far
     // terminal is sent text at any column, and a column past the largest
     // i32 overflowed.
+    #[test]
+    fn control_characters_are_written_as_visible_marks() {
+        let mut cells = Cells::new(8, 1);
+        let used = cells.text(cells.rect(), 0, 0, "a\t\u{1b}\u{7f}\u{85}b", Style::default());
+        let row: String = cells.cells.iter().map(|c| c.ch).collect();
+        assert_eq!(row, "a\u{2409}\u{241b}\u{2421}\u{fffd}b  ");
+        assert_eq!(used, 6);
+        assert!(cells.cells.iter().all(|c| !c.ch.is_control()), "no control character is in a cell");
+    }
+
+    #[test]
+    fn the_width_counted_is_the_width_written() {
+        for text in ["plain", "\u{2764}\u{fe0f}x", "e\u{301}x", "\u{1f600}\u{200d}\u{1f600}x", "a\tb\u{85}", "\u{1f1e9}\u{1f1ea}x", "\u{6f22}\u{5b57}"] {
+            let mut cells = Cells::new(30, 1);
+            assert_eq!(text_width(text), cells.text(cells.rect(), 0, 0, text, Style::default()), "{text:?}");
+        }
+    }
+
     #[test]
     fn text_at_the_last_column_of_i32_is_off_the_screen() {
         let mut cells = Cells::new(4, 1);

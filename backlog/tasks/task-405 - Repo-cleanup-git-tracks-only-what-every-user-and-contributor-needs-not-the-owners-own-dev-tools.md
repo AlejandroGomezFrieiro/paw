@@ -3,9 +3,10 @@ id: TASK-405
 title: >-
   Repo cleanup: git tracks only what every user and contributor needs, not the
   owner's own dev tools
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-26T22:29:00Z'
+updated_date: '2026-12-01T08:21:00Z'
 labels:
   - tooling
   - repo
@@ -38,7 +39,7 @@ Method: an audit first, as a table in backlog/docs/designs/ (path, who needs it,
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 An audit table of every tracked dotfile, tools/ file, nix/ file and agent file says who needs it and where it goes; the owner approves it
+- [x] #1 An audit table of every tracked dotfile, tools/ file, nix/ file and agent file says who needs it and where it goes; the owner approves it
 - [ ] #2 After the moves, a fresh clone in a scratch folder passes nix develop, the build, a suite run and nix flake check without the moved files
 - [ ] #3 cargo, suite.sh and the hooks work for a contributor without heavy, pi, herdr or the owner's sandbox
 - [ ] #4 The owner's setup still works from its new place (local files or nixos-config), with a short note where it lives
@@ -56,3 +57,13 @@ Method: an audit first, as a table in backlog/docs/designs/ (path, who needs it,
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: builder spawned for step 1 only, the audit table; no file moves before the owner approves it.
+
+2026-12-01: step 1 done on branch task-405-repo-cleanup-audit: the audit page backlog/docs/designs/repo-cleanup-audit.md. 107 rows: keep 64, keep with edits 18, optional 4, move 17, owner decides 4. The moves wait for the owner's approval of the table and the answers to the seven questions in part 6 of the page.
+
+2026-12-01 owner: approved the audit, all seven questions as recommended (backlog/ and groma/ stay in git until the first tagged release; the cargo queue optional, heavy out of the dev shell; settings.json split; the architecture skill and archlint.sh move out with architecture/; delete ste-check.lua; zerv stays only if the release uses it, so it goes; agent.sh and apps.agent move to the owner's NixOS configuration). Owner rule: no developer or user depends on the owner's personal setup; nix develop gives all that is needed, at once. Step 2, the moves, starts.
+<!-- SECTION:NOTES:END -->

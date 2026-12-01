@@ -62,6 +62,10 @@ The limits page lists what paw does not do, and the known limits of what it does
 
 ## Keys, views and the terminal
 
+- Characters in text that paw draws, such as the name of a part:
+  - A control character (a tab, an escape, a delete, or a character from `U+0080` to `U+009F`) shows as a mark and never reaches the terminal. A tab and the other characters of `U+0000` to `U+001F` show as their picture from `U+2400` to `U+241F`, delete shows as `U+2421`, and a character from `U+0080` to `U+009F` shows as `U+FFFD`.
+  - A character with no width, such as an accent that follows a letter, a joiner or a variation selector, is left out and takes no cell. A composed letter such as `é` shows whole, and a letter with a separate accent shows without it.
+  - After each character that is not ASCII, paw moves the terminal cursor to the next cell, so a terminal that counts the width of a character differently from paw moves only that character and not the rest of the row.
 - Pickers that you can hear:
   - `paw.opt.audition_level` sets the level of sound files only. A phrase plays through the part at the level of the part, to give the sound of the preset in the mix.
   - The timers of the kernel time a phrase, not the engine, so under load a phrase can be a few milliseconds uneven.
