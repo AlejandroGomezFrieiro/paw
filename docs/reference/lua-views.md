@@ -204,7 +204,7 @@ local x, y, w, h = roll:cells(1.5, 60, 0.5, 1)                  -- where the ter
 
 The grid of the piano roll is a plane. Its notes are `note` roles on it,
 with the props `label`, `style`, `color`, `velocity`, `selected`, `member`,
-`cursor`, `pending` and `ghost`. Beside it are the roles `keyboard`, `playhead`
+`cursor`, `pending`, `ghost`, `late` and `dropped`. Beside it are the roles `keyboard`, `playhead`
 (bound to `position`) and `scrollbar`.
 
 A thing in the set of visual mode has the prop `member`: `"member"`, or
