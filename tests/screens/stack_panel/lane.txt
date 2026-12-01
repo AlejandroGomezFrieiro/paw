@@ -2,7 +2,7 @@
  1 ▾▌ Keys     MSRI │▏riff +3▏       ▏       ▏       ▏       ▏       ▏       ▏  │  runs after the stack of each clip
    │▌in ─────── 0.0 │    ▄▄▄▄▏       ▏       ▏       ▏       ▏       ▏       ▏  │ 1 velocity +1                      on
    │▌   C           │▀▀▀▀    ▏       ▏       ▏       ▏       ▏       ▏       ▏  │ ▌ add          ━━━━━━━●───────      1
-   │▏ ↳ ♩ Notes  M R│▏riff   ▏       ▏       ▏       ▏       ▏       ▏       ▏  │   scale        ━━━━●──────────   100%
+   │▏ ↳ ♩ Note…  M R│▏riff   ▏       ▏       ▏       ▏       ▏       ▏       ▏  │   scale        ━━━━●──────────   100%
    ╰▏ ↳ ♩ Lead   M R│▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏  │   curve        ━━━━━━━●───────      0
         o new part  │                                                           │   fixed        ●──────────────      0
                     │                                                           │  + add a modifier

@@ -959,7 +959,15 @@ end
 paw.ui.keybar.set(
   "stack",
   "n",
-  {{"j", "row"}, {"+", "raise"}, {"-", "lower"}, {"a", "add"}, {"gcc", "off"}, {"x", "remove"}, {"\\a", "render"}}
+  {
+    {"j", "row"},
+    {"+", "raise"},
+    {"-", "lower"},
+    {"a", "add"},
+    {"gc", "off"},
+    {"x", "remove"},
+    {"<localleader>a", "render"},
+  }
 )
 
 paw.layout.homes.stack = {side = "right", size = 40, float_below = 80}
@@ -995,6 +1003,7 @@ paw.command(
   {desc = "Add a modifier to the clip or the lane at the cursor: choose its kind"}
 )
 
+keymap.group("<leader>c", "clip", {view = "pianoroll"})
 for _, v in ipairs({"arrange", "pianoroll"}) do
   keymap.set("<leader>cs", "stack.toggle", {view = v, desc = "Show or hide the stack panel of the clip or lane"})
   keymap.set("<leader>ca", "stack.add", {view = v, desc = "Add a modifier to the clip or lane"})

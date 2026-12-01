@@ -1417,7 +1417,7 @@ local function source_chips(part: integer, lane: types.ClipLane): {contracts.Swi
 end
 
 --- The header of a clip lane row: `↳`, the mark of its kind and its name,
---- then its input when there is room, and its switches at the right. A
+--- the label of its stack after `≡`, then its input when there is room, and its switches at the right. A
 --- derived lane draws its head (`paw.heads.draw_lane`) in place of the
 --- name and the input.
 local function source_head(headers: Buf, y: integer, part: integer, lane: types.ClipLane, style: string)
@@ -1433,6 +1433,10 @@ local function source_head(headers: Buf, y: integer, part: integer, lane: types.
   end
   local mark = lane.kind == "audio" and g.wave or lane.kind == "midi" and g.notes or " "
   local name = "↳ " .. mark .. " " .. lane.name
+  local stack = paw.modifiers.label(lane.modifiers)
+  if stack then
+    name = name .. " ≡ " .. stack
+  end
   local input = paw.lanes.input_text(lane)
   if input and lane.kind == "audio" then
     input = "in " .. input

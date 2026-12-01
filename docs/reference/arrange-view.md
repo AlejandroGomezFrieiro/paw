@@ -311,7 +311,7 @@ Each key that changes the stack is one undo step, and the message says what it d
 
 ### The stack of a lane
 
-A MIDI lane has a stack of its own, and each clip of the lane plays the result of its own stack and then of the stack of the lane. So `velocity scale=80%` on the lane makes each clip of the lane softer, and each clip keeps its own entries. The stack panel and `:clip.recipe` change it on a lane row, as they change the stack of a clip. A lane of audio has no stack.
+A MIDI lane has a stack of its own, and each clip of the lane plays the result of its own stack and then of the stack of the lane. So `velocity scale=80%` on the lane makes each clip of the lane softer, and each clip keeps its own entries. The stack panel and `:clip.recipe` change it on a lane row, as they change the stack of a clip. A lane of audio has no stack. The header of the lane row shows the entries that are on after `≡`, as `↳ ♩ Notes ≡ v-10`.
 
 A stack of a lane doesn't render, because the notes are in its clips: render the stack of each clip instead. The label of a clip and `K` show only the stack of the clip. The stack of the lane is in the `lane.json` of the lane, as `"modifiers"`. See [Project files](project-files.md#the-project-folder).
 
