@@ -536,11 +536,29 @@ function M.preferred(part_id)
   return "instrument"
 end
 
+--- How well the typed text `typed` matches the name of an item of the
+--- device picker, added to the match of its whole line: a match in the
+--- name alone counts for more than a match that needs the rest of the line,
+--- and the whole name, or its start, typed comes first. 0 when the name
+--- does not match.
+function M.name_rank(name, typed)
+  local in_name = paw.pick.match(typed, name, false)
+  if not in_name then return 0 end
+  local score = 1000 + in_name
+  name, typed = name:lower(), typed:lower()
+  if name == typed then
+    score = score + 5000
+  elseif name:sub(1, #typed) == typed then
+    score = score + 2000
+  end
+  return score
+end
+
 --- How well a device matches the typed text, or nil when it does not match.
---- The `@` words filter. The other words must match the whole line. A match
---- in the name alone counts for more than a match that needs the vendor.
---- The device selected last time for the same words comes first. A device
---- of the category `wanted` (see `preferred`) comes before the others.
+--- The `@` words filter. The other words must match the whole line, and
+--- `name_rank` weighs the name. The device selected last time for the same
+--- words comes first. A device of the category `wanted` (see `preferred`)
+--- comes before the others.
 function M.rank(info, query, line, wanted)
   local words = {}
   for word in query:gmatch("%S+") do
@@ -556,15 +574,7 @@ function M.rank(info, query, line, wanted)
   if rest ~= "" then
     score = paw.pick.match(rest, line or M.device_line(info), false)
     if not score then return nil end
-    local in_name = paw.pick.match(rest, info.name, false)
-    if in_name then score = score + 1000 + in_name end
-    -- The whole name, or its start, typed: that one first.
-    local name, typed = info.name:lower(), rest:lower()
-    if name == typed then
-      score = score + 5000
-    elseif name:sub(1, #typed) == typed then
-      score = score + 2000
-    end
+    score = score + M.name_rank(info.name, rest)
   end
   if info.favourite then score = score + 10 end
   if wanted and info.category == wanted then score = score + 5 end
