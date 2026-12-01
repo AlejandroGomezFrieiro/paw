@@ -8,18 +8,16 @@ local test, eq, fresh, after = T.test, T.eq, T.fresh, T.after
 local api = paw.api
 
 local function start()
-  fresh()
-  api.engine_restart({})
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-  paw.audition.stop()
-  paw.audition.heard = {}
-  for _, key in ipairs({ "presets", "devices", "files", "drums.beat", "snippets", "Sounds" }) do
-    paw.state["pick.audition." .. key] = nil
-  end
+  return T.start({
+    engine = true,
+    setup = function()
+      paw.audition.stop()
+      paw.audition.heard = {}
+      for _, key in ipairs({ "presets", "devices", "files", "drums.beat", "snippets", "Sounds" }) do
+        paw.state["pick.audition." .. key] = nil
+      end
+    end,
+  })
 end
 
 local keys = T.keys

@@ -2,7 +2,7 @@
 -- one score twice, the notation beside the piano roll of its clip, and the
 -- locators of each window. Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh = T.test, T.eq, T.fresh
+local test, eq = T.test, T.eq
 local api = paw.api
 local L = paw.layout
 
@@ -20,11 +20,7 @@ local function reset()
   paw.ui.focus("arrange")
 end
 
-local function start()
-  fresh()
-  reset()
-  T.after(reset)
-end
+local function start() return T.start({ reset = reset }) end
 
 local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
 

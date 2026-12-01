@@ -2,10 +2,7 @@ local T = ...
 local test, eq, keys = T.test, T.eq, T.keys
 local api = paw.api
 
-local function start()
-  T.start()
-  paw.ui.focus("arrange")
-end
+local start = T.start
 
 local function synth(name)
   local t = paw.add_part({ name = name })

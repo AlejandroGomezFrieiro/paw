@@ -3,7 +3,7 @@
 -- sends them, and what they did read back through the API and the screen.
 -- Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, near, fresh = T.test, T.eq, T.near, T.fresh
+local test, eq, near = T.test, T.eq, T.near
 local api = paw.api
 
 local W, H = 140, 44
@@ -30,22 +30,17 @@ end
 local function apart() paw.mouse.forget() end
 
 local function start()
-  fresh()
-  api.engine_restart({})
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  require("paw.menu").close(0)
-  for _, name in ipairs({ "pianoroll", "mixer", "devices" }) do
-    paw.ui.hide(name)
-  end
-  paw.ui.focus("arrange")
-  arrange.scroll, arrange.top = 0, 1
-  paw.opt.mouse, paw.opt.zoom, paw.opt.grid, paw.opt.part_height = true, 4, 1, 3
-  paw.opt.note_zoom, paw.opt.note_grid, paw.opt.snap = 8, 0.25, true
-  paw.tempolane.show(false)
-  apart()
+  return T.start({
+    engine = true,
+    hide = { "pianoroll", "mixer", "devices" },
+    opts = { mouse = true, zoom = 4, grid = 1, part_height = 3, note_zoom = 8, note_grid = 0.25, snap = true },
+    setup = function()
+      require("paw.menu").close(0)
+      arrange.scroll, arrange.top = 0, 1
+      paw.tempolane.show(false)
+      apart()
+    end,
+  })
 end
 
 --- The arrange view's column of a beat, and the line a part's row starts on.

@@ -3,7 +3,7 @@
 -- `nest.leave` and `nest.changed`. Loaded by tests/suite.lua with its
 -- helpers.
 local T = ...
-local test, eq, fresh, keys = T.test, T.eq, T.fresh, T.keys
+local test, eq, keys = T.test, T.eq, T.keys
 local api = paw.api
 local L = paw.layout
 
@@ -18,12 +18,7 @@ local function reset()
   paw.ui.focus("arrange")
 end
 
-local function start()
-  fresh()
-  api.engine_restart({})
-  reset()
-  T.after(reset)
-end
+local function start() return T.start({ engine = true, reset = reset }) end
 
 local function names(ids)
   local out = {}

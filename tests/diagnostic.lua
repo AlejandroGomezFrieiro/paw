@@ -2,7 +2,7 @@
 -- plugin can say what is wrong with a clip, and it is shown and fixed the
 -- same way as a language server's. Loaded by tests/suite.lua with its helpers.
 local T = ...
-local eq, fresh = T.eq, T.fresh
+local eq = T.eq
 
 -- Each test leaves things as the next expects them: no servers, no
 -- diagnostics, the piano roll closed, whether it passed or not.
@@ -24,15 +24,7 @@ end
 local api = paw.api
 local diagnostic = paw.diagnostic
 
-local function start()
-  fresh()
-  diagnostic.reset()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-end
+local function start() return T.start({ setup = diagnostic.reset }) end
 
 --- A lint of a plugin's own: notes outside `lo`..`hi`, each with a fix
 --- that moves it an octave into the range.

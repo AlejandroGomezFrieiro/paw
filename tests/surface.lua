@@ -4,7 +4,7 @@
 -- in the frontend; crates/paw-raster and crates/paw-tui test those.
 -- Loaded by tests/suite.lua with its helpers.
 local T = ...
-local test, eq, fresh, after = T.test, T.eq, T.fresh, T.after
+local test, eq, after = T.test, T.eq, T.after
 local api = paw.api
 
 local W, H = 100, 30
@@ -34,22 +34,19 @@ local probe = paw.ui.view("surface_probe", {
 })
 
 local function start()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.focus("arrange")
-  probe.events, probe.ctx = {}, nil
-  paw.mouse.forget()
-  -- The tests after these find the screen as it was.
-  after(function()
-    while paw.ui.float do
-      paw.ui.close()
-    end
-    paw.ui.focus("arrange")
-    paw.mouse.forget()
-  end)
+  return T.start({
+    setup = function()
+      probe.events, probe.ctx = {}, nil
+      paw.mouse.forget()
+      after(function()
+        while paw.ui.float do
+          paw.ui.close()
+        end
+        paw.ui.focus("arrange")
+        paw.mouse.forget()
+      end)
+    end,
+  })
 end
 
 --- Open the probe floating, draw the screen, and return its surface.

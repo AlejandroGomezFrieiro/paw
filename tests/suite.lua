@@ -686,10 +686,13 @@ local function fresh()
 end
 
 --- `fresh()`, then `<Esc><Esc>` as a person types it in the arrange view:
---- what most tests that type keys start from.
-local function start()
+--- what most tests that type keys start from. With `spec`, the session is in
+--- the state that the project builder describes (tests/tools/project.lua).
+local build_project
+local function start(spec)
   fresh()
   paw.keymap.feed("<Esc><Esc>")
+  if spec then return build_project(spec) end
 end
 
 local function highest_id(value)
@@ -1070,6 +1073,7 @@ local T = {
 }
 -- T.expect_screen and the check of unused golden files (tests/tools/golden.lua).
 local golden_unused = dofile("tests/tools/golden.lua")(T)
+build_project = dofile("tests/tools/project.lua")(T)
 
 -- Text fixtures ------------------------------------------------------------------
 --
