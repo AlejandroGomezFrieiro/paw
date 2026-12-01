@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 
 use super::arm::OldArm;
 use super::curves::{end_of_text, end_text};
-use super::graph::{Body, Inserts, LaneWire, Node, PartGraph, ProducerRecord, Strip, Vca, vca_wire};
+use super::graph::{Body, Channels, Inserts, LaneWire, Node, PartGraph, ProducerRecord, Strip, Vca, vca_wire};
 use super::ids::NodeId;
 use serde::de::IgnoredAny;
 
@@ -97,6 +97,9 @@ pub(crate) struct PartRecord {
     /// its automation while the song plays, and whether its lanes play.
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) automation: AutoMode,
+    /// The channels of the sound that the head takes and gives.
+    #[serde(default, skip_serializing_if = "Channels::is_stereo")]
+    pub(crate) channels: Channels,
     /// Clips kept off the timeline, which play only when cued (see
     /// `session/cues.rs`). Each starts at 0 and repeats every `length`
     /// beats while it plays.
@@ -180,6 +183,7 @@ impl TryFrom<PartRecord> for Part {
             midi_output,
             height,
             automation,
+            channels,
             cues,
             attr_map,
             source,
@@ -196,23 +200,29 @@ impl TryFrom<PartRecord> for Part {
         if meta.get("group").is_some_and(serde_json::Value::is_u64) {
             meta.remove("group");
         }
-        let strip = Strip { gain_db: volume, pan, solo, inserts: Inserts { devices, chain }, attr_map, automation };
+        let strip = Strip { gain_db: volume, pan, solo, inserts: Inserts { devices, chain }, attr_map, automation, channels };
         let body = match marks.role {
-            MarkedRole::Vca => Body::Vca(Vca { gain_db: volume, solo }),
-            MarkedRole::Bus => Body::Bus(strip),
-            MarkedRole::Strip => Body::Strip(strip),
+            MarkedRole::Vca => Some(Body::Vca(Vca { gain_db: volume, solo })),
+            MarkedRole::Bus => Some(Body::Bus(strip)),
+            MarkedRole::Strip => Some(Body::Strip(strip)),
+            MarkedRole::Folder => None,
         };
         let head = NodeId::new(id);
-        let mut graph = PartGraph::with_head(Node { id: head, name: String::new(), mute, body });
-        graph.wires = marks.vcas.into_iter().map(|vca| vca_wire(NodeId::new(vca), head)).collect();
+        let mut graph = match body {
+            Some(body) => PartGraph::with_head(Node { id: head, name: String::new(), mute, body }),
+            None => PartGraph::default(),
+        };
+        if graph.head.is_some() {
+            graph.wires = marks.vcas.into_iter().map(|vca| vca_wire(NodeId::new(vca), head)).collect();
+            graph.lane_wires = lane_wires
+                .into_iter()
+                .filter_map(|wire| {
+                    let base = lanes.iter().filter_map(PartLane::as_curve).find(|lane| lane.id == wire.lane)?.base;
+                    Some(LaneWire { lane: wire.lane, to: end_of_text(id, base, &wire.to)? })
+                })
+                .collect();
+        }
         graph.unresolved = unresolved;
-        graph.lane_wires = lane_wires
-            .into_iter()
-            .filter_map(|wire| {
-                let base = lanes.iter().filter_map(PartLane::as_curve).find(|lane| lane.id == wire.lane)?.base;
-                Some(LaneWire { lane: wire.lane, to: end_of_text(id, base, &wire.to)? })
-            })
-            .collect();
         let mut part = Part {
             id,
             name,
@@ -242,7 +252,7 @@ impl TryFrom<PartRecord> for Part {
 impl From<Part> for PartRecord {
     fn from(part: Part) -> Self {
         let (volume, pan, mute, solo) = (part.volume(), part.pan(), part.is_muted(), part.solo());
-        let (automation, attr_map) = (part.automation(), part.attr_map().cloned());
+        let (automation, attr_map, channels) = (part.automation(), part.attr_map().cloned(), part.channels());
         let Inserts { devices, chain } = part.inserts().cloned().unwrap_or_default();
         let marks = Marks::of(&part);
         let midi_output = part.midi_output().cloned();
@@ -295,6 +305,7 @@ impl From<Part> for PartRecord {
             midi_output,
             height,
             automation,
+            channels,
             cues,
             attr_map,
             source,
@@ -315,11 +326,12 @@ enum MarkedRole {
     Strip,
     Bus,
     Vca,
+    Folder,
 }
 
 /// The keys of the meta of today that hold the part graph: `vca` marks a
-/// VCA head, `group_head` a bus head, and `vcas` lists the VCAs whose
-/// control wires go to the gain of the head.
+/// VCA head, `group_head` a bus head, `folder` a part with no head, and
+/// `vcas` lists the VCAs whose control wires go to the gain of the head.
 struct Marks {
     role: MarkedRole,
     vcas: Vec<Id>,
@@ -329,13 +341,16 @@ impl Marks {
     const VCA: &'static str = "vca";
     const BUS: &'static str = "group_head";
     const VCAS: &'static str = "vcas";
+    const FOLDER: &'static str = "folder";
 
     /// Take the keys out of `meta`: the part graph holds them.
     fn take(meta: &mut Map<String, Value>) -> Self {
         let flag = |value: Option<Value>| value.as_ref().and_then(Value::as_bool) == Some(true);
-        let (vca, bus) = (flag(meta.remove(Self::VCA)), flag(meta.remove(Self::BUS)));
+        let (vca, bus, folder) = (flag(meta.remove(Self::VCA)), flag(meta.remove(Self::BUS)), flag(meta.remove(Self::FOLDER)));
         let vcas = meta.remove(Self::VCAS).and_then(|v| v.as_array().map(|l| l.iter().filter_map(Value::as_u64).collect()));
-        let role = if vca {
+        let role = if folder {
+            MarkedRole::Folder
+        } else if vca {
             MarkedRole::Vca
         } else if bus {
             MarkedRole::Bus
@@ -348,16 +363,17 @@ impl Marks {
     /// The keys of the part graph of `part`.
     fn of(part: &Part) -> Self {
         let role = match part.head().map(|node| &node.body) {
+            None => MarkedRole::Folder,
             Some(Body::Vca(_)) => MarkedRole::Vca,
             Some(Body::Bus(_)) => MarkedRole::Bus,
-            _ => MarkedRole::Strip,
+            Some(_) => MarkedRole::Strip,
         };
         Self { role, vcas: part.vcas().collect() }
     }
 
     /// Write the keys into `meta`, in place of the keys that it has.
     fn put(self, meta: &mut Map<String, Value>) {
-        for key in [Self::VCA, Self::BUS, Self::VCAS] {
+        for key in [Self::VCA, Self::BUS, Self::VCAS, Self::FOLDER] {
             meta.remove(key);
         }
         match self.role {
@@ -366,6 +382,9 @@ impl Marks {
             }
             MarkedRole::Bus => {
                 meta.insert(Self::BUS.into(), Value::Bool(true));
+            }
+            MarkedRole::Folder => {
+                meta.insert(Self::FOLDER.into(), Value::Bool(true));
             }
             MarkedRole::Strip => {}
         }
@@ -377,25 +396,43 @@ impl Marks {
 
 /// What part `part` of a project file, as JSON, loses when paw reads it,
 /// as a line of the problems of the reading: the fields of a strip that a
-/// VCA has not. `None` for a part that loses nothing.
+/// VCA has not, and the fields of a head and the routes that a folder has
+/// not. `None` for a part that loses nothing.
 pub(crate) fn lost_at_load(part: &Value) -> Option<String> {
-    if part.pointer("/meta/vca").and_then(Value::as_bool) != Some(true) {
-        return None;
-    }
+    let marked = |key: &str| part.pointer(&format!("/meta/{key}")).and_then(Value::as_bool) == Some(true);
     let present = |key: &str| part.get(key).is_some_and(|v| !v.is_null());
-    let lost: Vec<&str> = [
-        ("pan", part.get("pan").and_then(Value::as_f64).is_some_and(|p| p != 0.0)),
-        ("devices", part.get("devices").and_then(Value::as_array).is_some_and(|d| !d.is_empty())),
+    let number = |key: &str| part.get(key).and_then(Value::as_f64).is_some_and(|n| n != 0.0);
+    let switch = |key: &str| part.get(key).and_then(Value::as_bool) == Some(true);
+    let listed = |value: Option<&Value>| value.and_then(Value::as_array).is_some_and(|list| !list.is_empty());
+    let strip_fields = [
+        ("pan", number("pan")),
+        ("devices", listed(part.get("devices"))),
         ("chain", present("graph")),
         ("automation mode", part.get("automation").and_then(Value::as_str).is_some_and(|m| m != "read")),
         ("attribute map", present("attr_map")),
-    ]
-    .into_iter()
-    .filter_map(|(name, lost)| lost.then_some(name))
-    .collect();
+    ];
+    let (role, lost): (&str, Vec<(&str, bool)>) = if marked(Marks::FOLDER) {
+        let head_fields = [
+            ("fader", number("volume")),
+            ("mute", switch("mute")),
+            ("solo", switch("solo")),
+            ("output", present("output")),
+            ("sends", listed(part.get("sends"))),
+            ("MIDI output", present("midi_output")),
+            ("VCA", listed(part.pointer("/meta/vcas"))),
+            ("lane wires", listed(part.get("lane_wires"))),
+            ("channels", part.get("channels").and_then(Value::as_u64).is_some_and(|c| c != 2)),
+        ];
+        ("folder", strip_fields.into_iter().chain(head_fields).collect())
+    } else if marked(Marks::VCA) {
+        ("VCA", strip_fields.into_iter().collect())
+    } else {
+        return None;
+    };
+    let lost: Vec<&str> = lost.into_iter().filter_map(|(name, lost)| lost.then_some(name)).collect();
     if lost.is_empty() {
         return None;
     }
     let name = part.get("name").and_then(Value::as_str).unwrap_or("a part");
-    Some(format!("{name} is a VCA, and a VCA has no {}: they are left out", lost.join(", ")))
+    Some(format!("{name} is a {role}, and a {role} has no {}: they are left out", lost.join(", ")))
 }

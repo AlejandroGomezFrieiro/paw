@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::Document;
 use super::values::finite;
 use super::parts::PartChange;
-use crate::model::graph::{Body, End, LaneWire, Port, PortRef, Role, Routes, Wire, gain_param, owner_of};
+use crate::model::graph::{Body, Channels, End, LaneWire, Port, PortRef, Role, Routes, Wire, gain_param, owner_of};
 use crate::model::ids::NodeId;
 use crate::model::{Id, Part, Project, Send};
 
@@ -69,6 +69,8 @@ pub(crate) struct NodeView {
     gain: Option<f64>,
     pan: Option<f64>,
     solo: Option<bool>,
+    /// The channels of the sound of a strip, a bus or the master.
+    channels: Option<u32>,
     /// The level of a send node in dB.
     level: Option<f64>,
     /// Whether a send node takes the sound before the fader.
@@ -93,6 +95,7 @@ impl NodeView {
             (Body::Send(_), Some(made)) if node.name.is_empty() => crate::model::graph::made_word(made),
             _ => node.name.clone(),
         };
+        let channels = node.body.strip().map(|s| s.channels.get());
         let (gain, pan, solo) = match &node.body {
             Body::Strip(s) | Body::Bus(s) | Body::Master(s) => (Some(s.gain_db), Some(s.pan), Some(s.solo)),
             Body::Vca(vca) => (Some(vca.gain_db), None, Some(vca.solo)),
@@ -107,7 +110,7 @@ impl NodeView {
             Body::Producer(p) => (Some(p.kind.to_string()), Some(p.params.clone()), p.seed),
             _ => (None, None, None),
         };
-        Some(Self { id: id.get(), part: part.id(), name, role, mute: node.mute, gain, pan, solo, level, pre, producer, params, seed })
+        Some(Self { id: id.get(), part: part.id(), name, role, mute: node.mute, gain, pan, solo, channels, level, pre, producer, params, seed })
     }
 }
 
@@ -217,8 +220,10 @@ impl WireEnd {
 #[schemars(rename = "NodeChanges")]
 pub(crate) struct NodePatch {
     /// The role of a head: `strip`, `bus` or `vca`. A strip and a bus keep
-    /// their devices; a part with devices does not become a VCA.
-    role: Option<Role>,
+    /// their devices; a part with devices does not become a VCA. `folder`
+    /// takes the head away, and `strip` or `bus` on the id of a folder
+    /// gives it a head again.
+    role: Option<HeadRole>,
     mute: Option<bool>,
     solo: Option<bool>,
     /// The fader in dB, from -120 to 24.
@@ -229,6 +234,35 @@ pub(crate) struct NodePatch {
     level: Option<f64>,
     /// Whether a send node takes the sound before the fader.
     pre: Option<bool>,
+    /// The channels of the sound that a strip, a bus or the master takes
+    /// and gives, from 1 to 64. paw puts a converter on each wire whose
+    /// two ends differ, or refuses the change.
+    channels: Option<u32>,
+}
+
+/// The role that `paw.api.node_set` gives a head, or `folder`, which
+/// takes the head of its part away (ADR 0051).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum HeadRole {
+    Strip,
+    Bus,
+    Vca,
+    Master,
+    Folder,
+}
+
+impl HeadRole {
+    /// The role of the head: `None` for a folder, which has no head.
+    fn role(self) -> Option<Role> {
+        match self {
+            Self::Strip => Some(Role::Strip),
+            Self::Bus => Some(Role::Bus),
+            Self::Vca => Some(Role::Vca),
+            Self::Master => Some(Role::Master),
+            Self::Folder => None,
+        }
+    }
 }
 
 impl NodePatch {
@@ -240,6 +274,7 @@ impl NodePatch {
             ("solo", self.solo.is_some()),
             ("gain", self.gain.is_some()),
             ("pan", self.pan.is_some()),
+            ("channels", self.channels.is_some()),
         ];
         fields.into_iter().filter(|(_, given)| *given).map(|(name, _)| name).collect()
     }
@@ -390,31 +425,58 @@ impl Document {
     /// level and `pre` of a send node. A patch that changes nothing makes no
     /// step.
     pub(crate) fn node_set(&mut self, id: Id, patch: NodePatch) -> Result<()> {
-        let Ok(part) = head_owner(&self.project, id) else { return self.other_node_set(id, &patch) };
+        let folder = self.project.part(id).is_some_and(|t| t.is_folder());
+        let part = match head_owner(&self.project, id) {
+            Ok(part) => part,
+            Err(_) if folder => id,
+            Err(_) => return self.other_node_set(id, &patch),
+        };
         if patch.level.is_some() || patch.pre.is_some() {
             bail!("{} is a head: a head has no level or pre, a send node has", node_name(&self.project, NodeId::new(id)));
         }
+        if patch.role == Some(HeadRole::Folder) {
+            return self.make_folder(part, &patch);
+        }
+        let role = patch.role.and_then(HeadRole::role);
         let gain = patch.gain.map(|g| finite("gain", g).map(|g| g.clamp(-120.0, 24.0))).transpose()?;
         let pan = patch.pan.map(|p| finite("pan", p).map(|p| p.clamp(-1.0, 1.0))).transpose()?;
+        let channels = patch.channels.map(Channels::new).transpose()?;
         let t = self.project.part(part).context("no part")?;
-        if pan.is_some() && patch.role.or(t.role()) == Some(Role::Vca) {
+        if folder && role.is_none() {
+            bail!("{} is a folder, and a folder has no head: give it one with `role = \"bus\"`", t.name);
+        }
+        if pan.is_some() && role.or(t.role()) == Some(Role::Vca) {
             bail!("{} is a VCA, and a VCA has no pan", t.name);
         }
-        let same = patch.role.is_none_or(|r| t.role() == Some(r))
+        if channels.is_some() {
+            t.strip_field("channels")?;
+        }
+        let same = role.is_none_or(|r| t.role() == Some(r))
             && patch.mute.is_none_or(|m| t.is_muted() == m)
             && patch.solo.is_none_or(|s| t.solo() == s)
             && gain.is_none_or(|g| t.volume().to_bits() == g.to_bits())
-            && pan.is_none_or(|p| t.pan().to_bits() == p.to_bits());
+            && pan.is_none_or(|p| t.pan().to_bits() == p.to_bits())
+            && channels.is_none_or(|c| t.channels() == c);
         if same {
             return Ok(());
         }
-        if let Some(role) = patch.role {
+        if let Some(channels) = channels {
+            self.project.check_types_after(part, &self.kinds.clip_streams(), |t| {
+                t.set_channels(channels);
+                Ok(())
+            })?;
+        }
+        if let Some(role) = role.filter(|_| !folder) {
             self.project.check_role(part, role)?;
         }
         self.edit(|p| {
             let t = p.part_mut(part).context("no part")?;
-            if let Some(role) = patch.role {
-                t.set_role(role)?;
+            match role {
+                Some(role) if folder => t.give_head(role)?,
+                Some(role) => {
+                    t.set_role(role)?;
+                }
+                None => {}
             }
             if let Some(mute) = patch.mute {
                 t.set_mute(mute);
@@ -428,9 +490,27 @@ impl Document {
             if let Some(pan) = pan {
                 t.set_pan(pan);
             }
-            if patch.role.is_some() {
+            if let Some(channels) = channels {
+                t.set_channels(channels);
+            }
+            if role.is_some() {
                 p.tidy_outputs();
             }
+            Ok(())
+        })
+    }
+
+    /// Take the head of part `part` away, as one undo step: the part
+    /// becomes a folder, and its child parts play where it would play.
+    fn make_folder(&mut self, part: Id, patch: &NodePatch) -> Result<()> {
+        let fields: Vec<&str> = patch.head_fields().into_iter().filter(|field| *field != "role").collect();
+        if let Some(field) = fields.first() {
+            bail!("a folder has no head, so `role = \"folder\"` takes no {field}");
+        }
+        self.project.check_folder(part)?;
+        self.edit(|p| {
+            p.part_mut(part).context("no part")?.drop_head();
+            p.tidy_outputs();
             Ok(())
         })
     }
@@ -505,6 +585,9 @@ impl Document {
     fn vca_wire_add(&mut self, from: &WireEnd, to: &WireEnd) -> Result<bool> {
         let (vca, member) = vca_wire_ends(from, to)?;
         let p = &self.project;
+        if let Some(folder) = p.part(member.get()).filter(|t| t.is_folder()) {
+            bail!("{} -> {}.gain: {} is a folder, and a folder has no fader for a VCA", head_name(p, vca), folder.name, folder.name);
+        }
         let name = wire_name(p, vca, member);
         let source = head_owner(p, vca.get()).with_context(|| format!("{name}: no node {}", vca.get()))?;
         let part = head_owner(p, member.get()).with_context(|| format!("{name}: no node {}", member.get()))?;
@@ -642,14 +725,14 @@ mod tests {
         doc.wire_add(&end(vca, None), &end(kick, Some("gain"))).unwrap();
         doc.checkpoint(ScheduleTime::ZERO, 0.0);
         let patch = |role| NodePatch { role: Some(role), ..NodePatch::default() };
-        let error = doc.node_set(kick, patch(Role::Vca)).unwrap_err().to_string();
+        let error = doc.node_set(kick, patch(HeadRole::Vca)).unwrap_err().to_string();
         assert_eq!(error, "Kick is in a VCA, and a VCA cannot be put under a VCA");
-        doc.node_set(kick, patch(Role::Bus)).unwrap();
+        doc.node_set(kick, patch(HeadRole::Bus)).unwrap();
         assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "the role makes an undo step");
         assert_eq!(doc.node_view(kick).unwrap().role, Some(Role::Bus));
         assert!(doc.undo());
         assert_eq!(doc.node_view(kick).unwrap().role, Some(Role::Strip), "the undo gives the strip back");
-        doc.node_set(kick, patch(Role::Strip)).unwrap();
+        doc.node_set(kick, patch(HeadRole::Strip)).unwrap();
         assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "a role it has makes no step");
     }
 
@@ -663,7 +746,7 @@ mod tests {
         assert_eq!(output(&mut doc, vca), "Kick -> Drums: Drums is a VCA, and a VCA takes no sound");
         assert_eq!(doc.project.output(kick), None, "the output stays");
         doc.part_set(kick, PartChange::Output(Some(room))).unwrap();
-        let error = doc.node_set(room, NodePatch { role: Some(Role::Vca), ..NodePatch::default() }).unwrap_err();
+        let error = doc.node_set(room, NodePatch { role: Some(HeadRole::Vca), ..NodePatch::default() }).unwrap_err();
         assert_eq!(error.to_string(), "Kick -> Room: Room is a VCA, and a VCA takes no sound");
         assert_eq!(doc.node_view(room).unwrap().role, Some(Role::Strip), "the role stays");
     }
@@ -741,7 +824,7 @@ mod tests {
         let (drums, kick) = (ids[0], ids[1]);
         doc.part_set(kick, PartChange::Parent(Some(drums))).unwrap();
         doc.checkpoint(ScheduleTime::ZERO, 0.0);
-        let error = doc.node_set(drums, NodePatch { role: Some(Role::Vca), ..NodePatch::default() }).unwrap_err();
+        let error = doc.node_set(drums, NodePatch { role: Some(HeadRole::Vca), ..NodePatch::default() }).unwrap_err();
         assert_eq!(error.to_string(), "Kick -> Drums: Drums is a VCA, and a VCA takes no sound");
         assert_eq!(doc.node_view(drums).unwrap().role, Some(Role::Bus), "the role stays");
         assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "nothing changed");
@@ -797,5 +880,97 @@ mod tests {
         doc.part_remove(drums).unwrap();
         assert_eq!(doc.project.output(kick), None, "Kick plays into the master");
         assert!(doc.project.master.graph.wires.is_empty(), "as the default, with no wire, as a reload has it");
+    }
+
+    fn role(role: HeadRole) -> NodePatch {
+        NodePatch { role: Some(role), ..NodePatch::default() }
+    }
+
+    #[test]
+    fn a_group_becomes_a_folder_in_one_undo_step_and_its_members_play_where_it_played() {
+        let (mut doc, ids) = doc_of(&[("Strings", Some(Role::Bus)), ("Drums", Some(Role::Bus)), ("Kick", None)]);
+        let (strings, drums, kick) = (ids[0], ids[1], ids[2]);
+        doc.part_set(drums, PartChange::Parent(Some(strings))).unwrap();
+        doc.part_set(kick, PartChange::Parent(Some(drums))).unwrap();
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        doc.node_set(drums, role(HeadRole::Folder)).unwrap();
+        assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "one undo step");
+        let folder = doc.project.part(drums).unwrap();
+        assert!(folder.is_folder() && folder.graph.nodes.is_empty(), "the head goes");
+        assert_eq!(doc.project.output(kick), Some(strings), "the member plays into the group around the folder");
+        assert!(doc.node_view(drums).is_err(), "a folder has no node");
+        assert!(doc.undo());
+        assert_eq!(doc.node_view(drums).unwrap().role, Some(Role::Bus), "the undo gives the bus back");
+        assert_eq!(doc.project.output(kick), Some(drums));
+    }
+
+    #[test]
+    fn a_folder_gets_a_bus_with_the_id_of_its_part_in_one_undo_step() {
+        let (mut doc, ids) = doc_of(&[("Drums", Some(Role::Bus)), ("Kick", None)]);
+        let (drums, kick) = (ids[0], ids[1]);
+        doc.part_set(kick, PartChange::Parent(Some(drums))).unwrap();
+        doc.node_set(drums, role(HeadRole::Folder)).unwrap();
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        assert_eq!(doc.project.output(kick), None, "the member of a folder at the top plays into the master");
+        let error = doc.node_set(drums, NodePatch { gain: Some(-3.0), ..NodePatch::default() }).unwrap_err();
+        assert_eq!(error.to_string(), "Drums is a folder, and a folder has no head: give it one with `role = \"bus\"`");
+        doc.node_set(drums, NodePatch { role: Some(HeadRole::Bus), gain: Some(-3.0), ..NodePatch::default() }).unwrap();
+        assert!(doc.checkpoint(ScheduleTime::ZERO, 0.0), "one undo step");
+        let bus = doc.node_view(drums).unwrap();
+        assert_eq!((bus.id, bus.role, bus.gain), (drums, Some(Role::Bus), Some(-3.0)), "a bus at the fader asked for");
+        assert_eq!(doc.project.output(kick), Some(drums), "the member plays through the bus");
+        assert!(doc.undo());
+        assert!(doc.project.part(drums).unwrap().is_folder(), "the undo makes it a folder again");
+    }
+
+    #[test]
+    fn a_head_that_holds_what_a_folder_cannot_keep_stays_and_the_message_lists_it() {
+        let (mut doc, ids) = doc_of(&[("Drums", Some(Role::Bus)), ("Hall", None), ("Rhythm", Some(Role::Vca)), ("Kick", None)]);
+        let (drums, hall, vca, kick) = (ids[0], ids[1], ids[2], ids[3]);
+        doc.part_set(drums, PartChange::Volume(-3.0)).unwrap();
+        doc.part_set(drums, PartChange::Sends(vec![Send { target: hall, level: 0.0, pre: false }])).unwrap();
+        doc.wire_add(&end(vca, None), &end(drums, Some("gain"))).unwrap();
+        doc.part_set(kick, PartChange::Output(Some(drums))).unwrap();
+        doc.part_set(drums, PartChange::Automation(crate::model::AutoMode::Touch)).unwrap();
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        let refused = |doc: &mut Document, id: Id| doc.node_set(id, role(HeadRole::Folder)).unwrap_err().to_string();
+        assert_eq!(
+            refused(&mut doc, drums),
+            "Drums has sends, a VCA over it, parts that play into it, a fader that is not at 0 dB, an automation mode that is not read, and a folder has no strip to keep them"
+        );
+        assert_eq!(refused(&mut doc, vca), "Rhythm is a VCA, and a VCA does not become a folder");
+        let master = doc.project.master.id();
+        assert_eq!(refused(&mut doc, master), "Master is the master, and the master keeps its strip");
+        assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "nothing changed");
+    }
+
+    #[test]
+    fn a_folder_refuses_each_field_of_a_head_and_each_route_into_it_by_name() {
+        let (mut doc, ids) = doc_of(&[("Drums", Some(Role::Bus)), ("Kick", None), ("Rhythm", Some(Role::Vca))]);
+        let (drums, kick, vca) = (ids[0], ids[1], ids[2]);
+        doc.node_set(drums, role(HeadRole::Folder)).unwrap();
+        doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        let refused = |doc: &mut Document, id: Id, change| doc.part_set(id, change).map(|_| ()).unwrap_err().to_string();
+        let cases = [
+            (drums, PartChange::Volume(-3.0), "Drums is a folder, and a folder has no fader"),
+            (drums, PartChange::Pan(0.5), "Drums is a folder, and a folder has no pan"),
+            (drums, PartChange::Mute(true), "Drums is a folder, and a folder has no mute"),
+            (drums, PartChange::Solo(true), "Drums is a folder, and a folder has no solo"),
+            (drums, PartChange::Sends(vec![Send { target: kick, level: 0.0, pre: false }]), "Drums is a folder, and a folder has no strip to send from"),
+            (drums, PartChange::Output(Some(kick)), "Drums is a folder, and a folder has no strip: its parts play where it would play"),
+            (kick, PartChange::Output(Some(drums)), "Kick -> Drums: Drums is a folder, and a folder has no strip to take sound"),
+            (kick, PartChange::Sends(vec![Send { target: drums, level: 0.0, pre: false }]), "Kick -> Drums: Drums is a folder, and a folder has no strip to take sound"),
+        ];
+        for (id, change, message) in cases {
+            assert_eq!(refused(&mut doc, id, change), message);
+        }
+        for off in [PartChange::Mute(false), PartChange::Solo(false), PartChange::Armed(false), PartChange::Monitor(false)] {
+            doc.part_set(drums, off).unwrap();
+        }
+        assert_eq!(
+            doc.wire_add(&end(vca, None), &end(drums, Some("gain"))).unwrap_err().to_string(),
+            "Rhythm -> Drums.gain: Drums is a folder, and a folder has no fader for a VCA"
+        );
+        assert!(!doc.checkpoint(ScheduleTime::ZERO, 0.0), "nothing changed");
     }
 }

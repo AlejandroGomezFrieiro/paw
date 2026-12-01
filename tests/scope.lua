@@ -543,7 +543,7 @@ test("in Song › Bridge › Strings dar deletes only the strings' clips in the 
   eq(first ~= nil and first:match("^%s*1%s") ~= nil, true, "row 1: " .. tostring(first))
   eq(line_with(text, "Cellos"):find("3", 1, true) ~= nil, true, "Cellos is row 3: " .. line_with(text, "Cellos"))
   keys("vie")
-  local sel = paw.keymap.selection()
+  local sel = paw.selection.extent()
   eq(
     table.concat({ sel.r0, sel.r1, sel.c0, sel.c1 }, " "),
     table.concat({ 1, 3, from, paw.time.bar_start(25) }, " "),
@@ -816,7 +816,7 @@ test("a bounce takes a range of parts to one new part, and a range of time to th
   keys("vll<Esc>")
   keys(":'<,'>bounce<CR>")
   t = bounced()
-  local selection, clip = paw.keymap.last_selection(), t:clips()[1]
+  local selection, clip = paw.selection.span(paw.selection.last()), t:clips()[1]
   eq(t.name, "A (bounced)", "the part of the selection")
   near(clip.start, selection.c0, 1e-9, "the clip starts where the selection starts")
   -- The last note that starts in it plays to beat 4. At 120 bpm the tail of

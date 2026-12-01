@@ -452,6 +452,74 @@ fn a_fresh_chain_apply_of_a_part_graph_gives_the_switches_to_the_devices_inside_
     assert_eq!(devices, want, "each device of the text with its switches, in the order of the text");
 }
 
+/// Bass of [`mix`] with its EQ and a compressor in the rack Glue, the
+/// first instance of the linked rack of that name. Gives the session, the
+/// part and the id of the rack.
+fn glued() -> (Session, Id, NodeId) {
+    let Mix { mut session, bass, .. } = mix();
+    let owner = OwnerRef::Part(PartId::new(bass));
+    let compressor = session.device_add(bass, "compressor", Default::default()).expect("a compressor");
+    let eq = session.doc.project.part(bass).expect("Bass").devices()[0].id;
+    let wrap = crate::session::WrapOpts { name: Some("Glue".into()), ..Default::default() };
+    let rack = session.doc.chain_wrap(owner, &[NodeId::new(eq), NodeId::new(compressor)], "chain", wrap).expect("a rack");
+    session.doc.rack_define(owner, rack, "Glue").expect("a linked rack");
+    session.flush();
+    session.checkpoint();
+    (session, bass, rack)
+}
+
+/// The keys that the linked rack `rack` of `part` keeps, or none when it
+/// is not linked.
+fn kept(session: &Session, part: Id, rack: NodeId) -> Option<Vec<String>> {
+    let keys = session.doc.project.rack_overrides(OwnerRef::Part(PartId::new(part)), rack).ok()?;
+    Some(keys.iter().map(ToString::to_string).collect())
+}
+
+#[test]
+fn a_linked_rack_is_its_link_and_what_it_keeps_and_reads_back_as_the_same_text() {
+    let (mut session, bass, rack) = glued();
+    let text = session.part_graph_text(bass).expect("a text");
+    assert!(text.contains("  rack #9 \"Glue\" link \"Glue\"\n    eq #5\n    compressor #6\n"), "{text}");
+
+    let text = edited(
+        &text,
+        &[("link \"Glue\"", "link \"Glue\" gain=-2dB keeps gain"), ("compressor #6", "compressor #6 ratio=3 keeps ratio")],
+    );
+    let applied = session.part_graph_apply(bass, &text, false).expect("an apply");
+    assert_eq!(applied.message, "Bass: changed #6 ratio 2 to 3; changed what rack #9 keeps of Glue; changed rack #9");
+    assert_eq!(kept(&session, bass, rack).expect("a link").len(), 2, "the rack keeps its gain and the ratio");
+    assert_eq!(session.part_graph_text(bass).expect("a text"), text, "the text prints as it was written");
+    let again = session.part_graph_apply(bass, &text, false).expect("an apply");
+    assert_eq!(again.message, "Bass: no change");
+
+    let fewer = edited(&text, &[(" keeps ratio", "")]);
+    let applied = session.part_graph_apply(bass, &fewer, false).expect("an apply");
+    assert_eq!(applied.message, "Bass: changed what rack #9 keeps of Glue");
+    assert_eq!(kept(&session, bass, rack).expect("a link").len(), 1, "the rack keeps its gain only");
+
+    session.checkpoint();
+    let unlinked = edited(&fewer, &[(" link \"Glue\"", ""), (" keeps gain", "")]);
+    let applied = session.part_graph_apply(bass, &unlinked, false).expect("an apply");
+    assert_eq!(applied.message, "Bass: unlinked rack #9 from Glue");
+    assert_eq!(kept(&session, bass, rack), None, "the rack is a plain rack");
+    assert_eq!(session.part_graph_text(bass).expect("a text"), unlinked);
+    session.checkpoint();
+    assert!(session.undo(), "an undo step");
+    assert_eq!(kept(&session, bass, rack).map(|keys| keys.len()), Some(1), "one undo gives the link back");
+}
+
+#[test]
+fn a_text_keeps_a_link_and_does_not_make_one() {
+    let (mut session, bass, _) = glued();
+    let text = session.part_graph_text(bass).expect("a text");
+    for (from, to, why) in [
+        ("link \"Glue\"", "link \"Wide\"", "line 3: this rack follows Glue, and a text cannot link it to Wide"),
+        ("    compressor #6\n", "    compressor #6\n  rack link \"Glue\"\n", "line 6: a text keeps the link of a rack and does not make one"),
+    ] {
+        let applied = session.part_graph_apply(bass, &edited(&text, &[(from, to)]), false).expect("an answer");
+        assert!(applied.refused && applied.message.contains(why), "{from:?}: {applied:?}");
+    }
+    assert_eq!(session.part_graph_text(bass).expect("a text"), text, "nothing changed");
 #[test]
 fn a_fresh_chain_apply_of_a_text_with_a_further_output_pair_keeps_no_route_and_no_parameter_of_that_name() {
     let Mix { mut session, .. } = mix();

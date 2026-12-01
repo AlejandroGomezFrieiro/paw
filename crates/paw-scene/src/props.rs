@@ -231,7 +231,8 @@ pub struct BandProps<'a> {
 }
 
 /// A note: its part's `color` (`#rrggbb`), its `velocity` (1 to 127), its
-/// name as `label`; `selected`, `cursor`, `ghost` while it is dragged and
+/// name as `label`; `selected`, with `member` "member" or "primary" when it
+/// is a member of the set of visual mode; `cursor`, `ghost` while it is dragged and
 /// `pending` while it is drawn; `bend`, its own pitch bend at its end in
 /// semitones, reached from `bend_at` (0 to 1) of its length; `late` when
 /// it starts in the second half of its first cell of the terminal.
@@ -243,6 +244,7 @@ pub struct NoteProps<'a> {
     pub velocity: f64,
     pub label: Option<&'a str>,
     pub selected: bool,
+    pub member: Option<&'a str>,
     pub cursor: bool,
     pub ghost: bool,
     pub pending: bool,
@@ -307,7 +309,9 @@ pub struct ChipProps<'a> {
 /// after the label, or before it where both do not fit), its part's
 /// `color`, `length` beats in columns `per` cells a beat; `content` the
 /// key of its notes or sound; `midi`; `muted`, `current`, `chosen`, `ghost`
-/// while it is dragged; its fades and `gain` (shown with `gain_line`) in
+/// while it is dragged; `member` ("member" or "primary") when it is a
+/// member of the set of visual mode, which a window marks (the primary
+/// member brighter); its fades and `gain` (shown with `gain_line`) in
 /// beats and dB;
 /// `warps` and `repeats`, the beats of its warp markers and its loops;
 /// `cut_in` and `cut_out`, the beats from its start where the window's
@@ -329,6 +333,7 @@ pub struct ClipProps<'a> {
     pub muted: bool,
     pub current: bool,
     pub chosen: bool,
+    pub member: Option<&'a str>,
     pub ghost: bool,
     pub active: bool,
     pub fade_in: f64,

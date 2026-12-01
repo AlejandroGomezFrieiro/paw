@@ -26,7 +26,8 @@ pub(crate) struct Read {
     /// The keys of the mix of the part record: `volume`, `pan`, `mute`,
     /// `solo`, `devices`, and the others that the head has.
     pub fields: Map<String, Json>,
-    /// The meta keys of the role of the head: `vca` or `group_head`.
+    /// The meta key of the role of the head: `vca` or `group_head`, or
+    /// `folder` for a text with no head.
     pub role: Option<&'static str>,
     pub links: Links,
     pub problems: Vec<String>,
@@ -94,7 +95,8 @@ pub(crate) fn read(text: &str, file: &Path) -> Result<Read> {
     if !producers.is_empty() {
         fields.insert("producers".into(), serde_json::to_value(producers)?);
     }
-    Ok(Read { fields, role: reader.role, links: reader.links, problems: reader.problems })
+    let role = if reader.head.is_some() { reader.role } else { Some("folder") };
+    Ok(Read { fields, role, links: reader.links, problems: reader.problems })
 }
 
 struct Reader<'a> {
@@ -160,6 +162,9 @@ impl Reader<'_> {
                 ("pan", Value::Number(n), role) if role != Role::Vca => self.pan = n.value,
                 ("automation", Value::Text(mode), role) if role != Role::Vca => {
                     self.extra.insert("automation".into(), Json::String(mode.clone()));
+                }
+                ("channels", Value::Number(n), role) if role != Role::Vca && whole(n.value).is_some() => {
+                    self.extra.insert("channels".into(), Json::from(whole(n.value)));
                 }
                 ("chain.root", Value::Number(n), _) if whole(n.value).is_some() => root.id = whole(n.value).map(NodeId::new),
                 ("chain.branch", Value::Number(n), _) if whole(n.value).is_some() => root.branch = whole(n.value).map(NodeId::new),
@@ -689,11 +694,13 @@ fn put_links(record: &mut Json, vcas: &[Id], keys: &[(usize, Id)], outs: &[(usiz
 }
 
 /// The part that the head of part `id` feeds with no wire, as the records
-/// give it ([`default_feed`]): `None` for the root part of its place.
+/// give it ([`default_feed`]): a VCA and a folder take no child, so the
+/// feed goes past them. `None` for the root part of its place.
 fn default_output(records: &[&mut Json], place: &HashMap<Id, usize>, id: Id) -> Option<Id> {
     let record = |part: Id| place.get(&part).map(|at| &*records[*at]);
     let parent_of = |part: Id| record(part).and_then(|r| r.get("parent")).and_then(Json::as_u64);
-    let is_vca = |part: Id| record(part).and_then(|r| r.pointer("/meta/vca")).and_then(Json::as_bool) == Some(true);
+    let marked = |part: Id, key: &str| record(part).and_then(|r| r.pointer(&format!("/meta/{key}"))).and_then(Json::as_bool) == Some(true);
     let root = Id::MAX;
-    Some(default_feed(id, records.len(), parent_of, |part| !is_vca(part), root)).filter(|to| *to != root)
+    let takes_children = |part: Id| !marked(part, "vca") && !marked(part, "folder");
+    Some(default_feed(id, records.len(), parent_of, takes_children, root)).filter(|to| *to != root)
 }

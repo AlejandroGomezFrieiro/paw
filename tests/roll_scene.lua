@@ -130,7 +130,7 @@ test(
     local clip, at = opened({ { pitch = 60, start = 0, length = 1 } })
     local x, y = at(60, 0.5)
     drag(x, y, x + 0.3, y + 0.2)
-    eq(paw.frontend.chosen_notes(clip.id)[1], 1, "chosen")
+    eq(T.chosen_notes(clip.id)[1], 1, "chosen")
     eq(notes_of(clip), "60@0+1", "and left where it was")
     paw.mouse.forget()
     drag(x, y, x + 8, y - 2)
@@ -150,8 +150,8 @@ local function folded(notes, room)
   paw.vzoom.window("pianoroll").pitch_folds = require("paw.roll_rows").fit(used, room or 4)
   redraw()
   local g = roll.geometry
-  local function row(i, beat) return g.keys + (beat - roll.scroll) * g.zoom, g.head + (i - g.first) * g.per + 0.5 end
-  return clip, g.map, row
+  local function row(i, beat) return g.keys + (beat - roll.scroll) * g.zoom, g.head + (i - g.map.first) * g.per + 0.5 end
+  return clip, g.map.rows, row
 end
 
 test("in a window with folded rows a click draws the note on the row under the pointer", function()
@@ -250,7 +250,7 @@ test(
     local listed = paw.frontend.menu("shown", {})
     eq(listed[1].label, "Choose every note", "and shows its entries")
     paw.frontend.act.menu_choose("shown", {}, { 1 })
-    eq(#paw.frontend.chosen_notes(clip.id), 2, "its first chooses every note")
+    eq(#T.chosen_notes(clip.id), 2, "its first chooses every note")
     eq(require("paw.menu").shown(), nil, "and the menu is let go")
     input("down", x, y, { button = "right" })
     input("up", x, y, { button = "right" })
@@ -390,6 +390,29 @@ test("in a window the scroll bar dragged over folded rows scrolls by the rows it
   drag(x, y, x, y + 4)
   local want = math.min(1 + math.floor(4 * #map.list / g.lines + 0.5), #map.list - g.rows + 1)
   eq(roll.top, map.list[want].pitch, "four cells down: the rows that four cells of the bar stand for")
+end)
+
+test("in a window the ghosts of chosen notes dragged over gap rows show on the rows where they land", function()
+  local clip, map, row = folded({
+    { pitch = 90, start = 0, length = 1 },
+    { pitch = 50, start = 1, length = 1 },
+    { pitch = 40, start = 2, length = 1 },
+  })
+  local from, to = map.index[90], map.index[50]
+  eq(to - from, 2, "50 is two rows under 90: a gap row between")
+  paw.frontend.act.select_all_notes(clip.id)
+  local x, y = row(from, 0.5)
+  local _, y1 = row(to, 0.5)
+  input("down", x, y)
+  input("move", x, y + 0.5)
+  input("move", x, y1)
+  local ghosts = {}
+  for _, n in ipairs(nodes_of("note")) do
+    if n.props.ghost then ghosts[#ghosts + 1] = n.props.label end
+  end
+  input("up", x, y1)
+  table.sort(ghosts)
+  eq(table.concat(ghosts, " "), "D3 E2", "90 shows on the row of 50 and 50 on the row of 40, two rows down each")
 end)
 
 test("in a window a note being dragged is shown where the pointer is, between cells", function()

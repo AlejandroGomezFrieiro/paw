@@ -943,6 +943,12 @@ M.min_width, M.min_height = 60, 16
 local backgrounds: {string:string} = { status = "StatusLine", cmdline = "KeyBar" }
 M.backgrounds = backgrounds
 
+--- A view's settle for the size of `buf` (`view.settle`), then its draw.
+local function settle_and_render(view: View, buf: Buf, ctx: RenderContext)
+  if view.settle then view:settle(buf.width, buf.height, ctx) end
+  view:render(buf, ctx)
+end
+
 local function draw_view(view: View, buf: Buf, ctx: RenderContext)
   M.drawing = view.name
   if view.surface == true and view.paint and buf:surface(0, 0, buf.width, buf.height) then return end
@@ -953,7 +959,7 @@ local function draw_view(view: View, buf: Buf, ctx: RenderContext)
     end
     return
   end
-  local ok, err = xpcall(view.render, debug.traceback, view, buf, ctx) as (boolean, string)
+  local ok, err = xpcall(settle_and_render, debug.traceback, view, buf, ctx) as (boolean, string)
   if not ok then
     -- Show the failure where the view would have been.
     buf:fill(0, 0, buf.width, buf.height, " ", "Normal")

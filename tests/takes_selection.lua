@@ -114,7 +114,7 @@ T.test(":take 1 over a stretch that spans two parts comps take 1 on each, as one
   local a, b = parts_with_takes()
   paw.cursor.set_tick(2 * TPQ)
   T.keys("vjl")
-  local sel = paw.keymap.selection()
+  local sel = paw.selection.extent()
   local from, to = sel.c0, sel.c1
   T.keys(":take 1<CR>")
   eq(paw.keymap.mode, "n", "visual mode ends")

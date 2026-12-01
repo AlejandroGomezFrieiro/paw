@@ -49,9 +49,17 @@ module.exports = grammar({
         $.kind,
         optional($.id),
         optional($.name),
+        optional($.linked),
         repeat($.field),
+        optional($.keeps),
         optional($.modulation),
       ),
+
+    linked: ($) => seq("link", $.definition),
+
+    definition: ($) => choice($.word, $.quoted),
+
+    keeps: ($) => seq("keeps", $.key, repeat(seq(",", $.key))),
 
     modulation: ($) => seq("->", $.link, repeat(seq(",", $.link))),
 
@@ -60,7 +68,13 @@ module.exports = grammar({
     target: ($) => seq($.id, token.immediate("."), $.key),
 
     branch: ($) =>
-      seq("|", optional($.branch_name), optional($.id), repeat($.field)),
+      seq(
+        "|",
+        optional($.branch_name),
+        optional($.id),
+        repeat($.field),
+        optional($.keeps),
+      ),
 
     mods: () => "mods",
 

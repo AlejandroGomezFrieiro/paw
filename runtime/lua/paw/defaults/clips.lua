@@ -619,7 +619,7 @@ command("clip.resize", function(ctx)
   if finish > start then clip.length = timegrid.beat(finish - start) end
 end, { desc = "Move the clip's end to the next grid line or the one before: `clip.resize by=-1`" })
 command("clip.split", function()
-  -- Clips chosen with the pointer are split together.
+  -- The clips of the set are split together.
   if paw.frontend.act.split_clips() then return end
   local clip = need_clip()
   if not clip then return end
@@ -776,7 +776,8 @@ command("clip.insert", function()
   local at = cursor.beat - clip.start
   local ok, why = paw.editor.open(clip)
   if not ok then return paw.notify(why, "warn") end
-  paw.editor.view("midi"):set(nil, math.floor(at / paw.timegrid.step("note") + 1e-9) * paw.timegrid.step("note"))
+  local step = paw.editor.step()
+  paw.editor.view("midi"):set(nil, math.floor(at / step + 1e-9) * step)
   keymap.set_mode("i")
 end, { desc = "Enter notes at the cursor from the keyboard, in a new clip if there is none" })
 command("clip.fade", function(ctx)

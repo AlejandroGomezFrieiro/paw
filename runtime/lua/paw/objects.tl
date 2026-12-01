@@ -505,9 +505,10 @@ local record M
     kind: string
     parent: integer
     meta: types.Meta
-    --- The role of its head node, and the VCA heads whose control wires go
-    --- to the gain of its head (`paw.graph`).
-    role: types.Role
+    --- The role of its head node (`folder` for a part with no head), and
+    --- the VCA heads whose control wires go to the gain of its head
+    --- (`paw.graph`).
+    role: types.HeadRole
     vcas: {integer}
     devices: {DeviceSnapshot}
     clips: {ClipSnapshot}
@@ -897,7 +898,7 @@ function Part:snapshot(): PartSnapshot
     name = t.name,
     volume = t.volume,
     pan = t.pan,
-    output = t.output,
+    output = not graph.is_folder(self.id) and t.output or nil,
     color = t.color,
     mute = t.mute,
     sends = t.sends,
@@ -912,7 +913,7 @@ function Part:snapshot(): PartSnapshot
     parent = t.parent,
     -- What extensions keep with the part: a drum map, the mark of a group.
     meta = next(t.meta or {}) and t.meta or nil,
-    role = graph.role(self.id),
+    role = graph.is_folder(self.id) and "folder" or graph.role(self.id) as types.HeadRole,
     vcas = graph.vca_heads(self.id),
     devices = {},
     clips = {},
@@ -995,7 +996,7 @@ function M.restore_part(snap: PartSnapshot, index?: integer): Part
     api.part_set(part.id, {kind = snap.kind})
   end
   local head = graph.head(part.id)
-  if snap.role == "bus" or snap.role == "vca" then
+  if snap.role == "bus" or snap.role == "vca" or snap.role == "folder" then
     api.node_set(head, {role = snap.role})
   end
   for _, vca in ipairs(snap.vcas or {}) do

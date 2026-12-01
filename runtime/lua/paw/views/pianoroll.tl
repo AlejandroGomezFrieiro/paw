@@ -20,6 +20,7 @@ local music = require("paw.music")
 local statusline = require("paw.statusline")
 local clips = require("paw.roll_clips")
 local roll_rows = require("paw.roll_rows")
+local roll_window = require("paw.roll_window")
 local lanes = require("paw.editor.lanes")
 local editor = require("paw.editor")
 local timegrid = require("paw.timegrid")
@@ -28,6 +29,7 @@ local note_data = require("paw.note_data")
 local type clip_moves = require("paw.clip_moves")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local selections = require("paw.selection")
 local type partial = require("paw.partial")
 local objects = require("paw.objects")
 local type AttrModule = require("paw.attr")
@@ -43,7 +45,6 @@ local marks = require("paw.extmarks")
 local type PluginsModule = require("paw.plugins")
 local type TempoModule = require("paw.tempo")
 local type UiModule = require("paw.ui")
-local type VzoomModule = require("paw.vzoom")
 
 local type Buf = contracts.Buf
 local type Portion = clips.Portion
@@ -60,18 +61,16 @@ local EPS = 1e-9
 
 -- Types ---------------------------------------------------------------------------
 
---- Where a window of the roll drew its parts last: the pitches shown
---- (`rows`) and the grid's lines (`lines`), the rows of a pitch (`per`),
---- the zoom, the columns of the keyboard (`keys`), the rows above the notes
---- (`head`) and of the lanes under the notes (`vel`, each lane in `lanes`,
---- paw/editor/lanes.tl), the beats shown (`span`),
---- and the time axis that placed the beats (`axis`, paw/axis.tl), the
---- rows of pitch with the window's folds (`map`, paw/roll_rows.tl) and the
---- first of them that shows (`first`). The pointer reads it to find what
---- is under it.
+--- Where a window of the roll draws its parts, as its last settle laid
+--- them out: the rows of pitch shown (`rows`) and the grid's lines
+--- (`lines`), the lines of a row (`per`), the zoom, the columns of the
+--- keyboard (`keys`), the rows above the notes (`head`) and of the lanes
+--- under the notes (`vel`, each lane in `lanes`, paw/editor/lanes.tl), the
+--- beats shown (`span`), the time axis that places the beats (`axis`,
+--- paw/axis.tl) and the map of the pitches to the rows (`map`,
+--- paw/roll_window.tl). The pointer reads it to find what is under it.
 local record Geometry
-  map: roll_rows.Rows
-  first: integer
+  map: roll_window.Map
   rows: integer
   lines: integer
   per: integer
@@ -206,6 +205,7 @@ local record NoteMark is contracts.MarkProps
   color: string
   velocity: integer
   selected: boolean
+  member: string
   cursor: boolean
   pending: boolean
   ghost: boolean
@@ -257,6 +257,31 @@ local record ScrollbarMark is contracts.MarkProps
   total: number
 end
 
+--- How a window of the roll is laid out for a draw: the sizes of its
+--- parts (as `Geometry`), whether its tools are in the title row, the row
+--- of the chord symbols, the bands, the columns of the grid (`tw`) and of
+--- the scroll bar, the grid of time, where the active clip starts in
+--- ticks of the song (`origin`), and the stretch the clips cover.
+local record Frame
+  w: integer
+  h: integer
+  --- The clip that the layout is for.
+  clip: integer
+  geometry: Geometry
+  tools: integer
+  titled: boolean
+  ruler: contracts.RulerContext
+  places: {RulerModule.Place}
+  ruler_lines: integer
+  bands: {Band}
+  bar: integer
+  tw: integer
+  time: timegrid.Grid
+  origin: integer
+  lo: number
+  hi: number
+end
+
 --- A grid the row of tools offers: its name and its step in beats.
 local type GridChoice = {string | number}
 
@@ -283,8 +308,9 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   tools_shown: boolean
   --- The rows of the window's ruler (nil: by its height).
   rulerrows: {string}
-  --- The rows above the notes at the last draw.
-  head: integer
+  --- The layout of the window that its last settle made, which its
+  --- draw reads (`view:settle`).
+  frame: Frame
   --- The take that shows behind the notes as ghosts (`\t`), or nil.
   ghost_take: integer
 
@@ -325,6 +351,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   origin: function(self: PianoRoll): integer
   beat: function(self: PianoRoll): number
   time_grid: function(self: PianoRoll): timegrid.Grid
+  grid_step: function(self: PianoRoll, at?: number): number
   set_tick: function(self: PianoRoll, at: integer)
   move_time: function(self: PianoRoll, dir: integer, count?: integer)
   move_pitch: function(self: PianoRoll, dpitch: integer)
@@ -347,11 +374,12 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   set_step: function(self: PianoRoll, length?: number)
   toggle_note: function(self: PianoRoll)
   change: function(self: PianoRoll, fn: function(note: types.Note)): boolean
-  --- Bring the cursor along when the pointer scrolls (paw/views/pianoroll_mouse.tl).
-  follow: function(self: PianoRoll)
   --- What the header says of the takes of the clips edited, and of the take
   --- at the cursor (paw/views/pianoroll_takes.tl); nil when they have none.
   takes_label: function(self: PianoRoll, c: types.Clip): string, string
+  --- What the header says of the producer that sings the clip
+  --- (paw/views/pianoroll_singer.tl); nil when none does.
+  singer_label: function(self: PianoRoll, c: types.Clip): string
   --- The edges of the takes and of the pieces of the comp that the roll
   --- edits, as ticks of the song in order: objects of `w` `b` `e`, as
   --- notes are (paw/views/pianoroll_takes.tl).
@@ -390,11 +418,6 @@ local record RollDraw
   status: function(): string
   label: function(): string
 end
-local record Frontend
-  chosen_notes: function(clip: integer): {integer}
-  chosen_text: function(clip: integer): string
-end
-
 local record Paw is partial.Paw
   ruler: RulerModule
   ui: UiModule
@@ -405,14 +428,12 @@ local record Paw is partial.Paw
   layout: LayoutModule
   plugins: PluginsModule
   tempo: TempoModule
-  vzoom: VzoomModule
   attr: AttrModule
   edit: EditModule
   time: objects.Time
   clip: function(id: integer): objects.Clip
   roll_clips: clips
   roll_draw: RollDraw
-  frontend: Frontend
 end
 local paw = (_G as {string: Paw}).paw
 paw.roll_clips = clips
@@ -438,6 +459,7 @@ local view: PianoRoll = {
     "scroll",
     "seen_jump",
     "geometry",
+    "frame",
     "length",
     "edited",
     "context_shown",
@@ -446,7 +468,7 @@ local view: PianoRoll = {
     "rulerrows",
     "ghost_take",
   },
-  window_fresh = {"geometry"},
+  window_fresh = {"geometry", "frame"},
 }
 
 -- The clip -------------------------------------------------------------------------
@@ -567,15 +589,11 @@ function view:on_show()
   clips.only()
 end
 
---- The window of the roll that draws, or that has the keyboard.
-local function window(): contracts.Window
-  return paw.vzoom.window("pianoroll")
-end
-
+--- The window of the roll that draws, or whose state the view holds.
 --- The lanes of the window under the notes (paw/editor/lanes.tl): the
 --- window's own, or the lanes of `clip` when no window draws.
 function view:lanes(clip: objects.Clip): contracts.EditorLanes
-  local win = window()
+  local win = roll_window.window()
   if win then
     return lanes.of(win, clip)
   end
@@ -584,12 +602,6 @@ end
 
 --- The columns per beat of the window: its own after a fit or a zoom,
 --- else `paw.opt.note_zoom`.
-local function zoom_of(): number
-  local win = window()
-  return win and win.note_zoom or opt.note_zoom
-end
-timegrid.note_zoom = zoom_of
-
 --- The time this view shows, for windows bound in time (`timebind`): the
 --- project's beat at the left edge, columns per beat, and beats shown.
 --- The roll counts beats from the active clip's start.
@@ -598,7 +610,7 @@ function view:time_axis(_ctx?: contracts.RenderContext): number, number, number
   if not clip then
     return nil
   end
-  return clip:get().start + self.scroll, zoom_of(), self.geometry and self.geometry.span
+  return clip:get().start + self.scroll, roll_window.zoom(), self.geometry and self.geometry.span
 end
 
 function view:set_time_axis(left: number, zoom: number, _ctx?: contracts.RenderContext)
@@ -609,7 +621,7 @@ function view:set_time_axis(left: number, zoom: number, _ctx?: contracts.RenderC
   -- As far left as the earliest clip edited starts, as the roll scrolls.
   local lo = clips.span()
   self.scroll = math.max(math.min(0, math.floor(lo or 0)), left - clip.start)
-  if zoom and zoom_of() ~= zoom then
+  if zoom and roll_window.zoom() ~= zoom then
     self:set_note_zoom(zoom)
   end
 end
@@ -912,16 +924,12 @@ view.layer(
   "notes",
   20,
   function(L: Layer)
-    -- A selection that names its notes (`viv`) shows on them.
-    local selection = paw.ui.focused == "pianoroll" and paw.keymap.selection()
-    local named = selection and selection.notes
+    local set = paw.ui.focused == "pianoroll" and selections.get()
+    local named = selections.notes(set)
+    local first = set and set.kind == "note" and #set.members > 1 and set.members[set.primary].ref
     for _, portion in ipairs(clips.editable_portions(L.portions)) do
       local colour = paw.draw.part_colour(api.part_get(portion.part))
       local hue = portion == L.portions[1] and L.hue or paw.draw.hue(colour)
-      local chosen: {integer: boolean} = {}
-      for _, place in ipairs(paw.frontend.chosen_notes(portion.id)) do
-        chosen[place] = true
-      end
       local shown, places = portion.clip:notes(
         {
           from = L.from - portion.offset,
@@ -939,12 +947,11 @@ view.layer(
         if not held[note.id] then
           local place, start = places[k], note.start + portion.offset
           local at_cursor = L.under_portion and L.under_portion.id == portion.id and place == L.under_place
-          if ids[note.id] then
-            chosen[place] = true
-          end
+          local member = ids[note.id]
+            and (first and first.owner == portion.id and first.id == note.id and "primary" or "member") or nil
           local style = at_cursor and "NoteCursor"
-            or ids[note.id] and "Visual"
-            or chosen[place] and hue.title_cur
+            or member == "primary" and "VisualPrimary"
+            or member and "Visual"
             or paw.draw.note_style(hue, note.velocity)
           -- Long enough notes say which they are, or the articulation
           -- (MIDI 2.0 attribute) they carry.
@@ -963,11 +970,14 @@ view.layer(
             length = note.length,
           }
           local mark: NoteMark = {
-            label = said and said.tag or music.name(note.pitch),
+            label = said and said.tag
+              or (note.lyric ~= nil and note.lyric ~= "" and note.lyric)
+              or music.name(note.pitch),
             style = style,
             color = colour,
             velocity = note.velocity,
-            selected = chosen[place] or nil,
+            selected = member and true or nil,
+            member = member,
             cursor = at_cursor or nil,
             key = "note:" .. portion.id .. ":" .. place,
             bend = bend,
@@ -1153,10 +1163,23 @@ local function place_tools(buf: Buf, list: {ToolButton}, x: integer, measure?: b
   return x - from
 end
 
---- What the pointer has chosen, or what insert mode is doing: said where
---- the tools are.
+--- The set of visual mode, or what insert mode is doing: said where the
+--- tools are, as `3 notes 3/3 · 5.1.00 – 5.3.00`.
 local function said_now(clip: objects.Clip, ctx: contracts.RenderContext): string
-  return ctx.focused and paw.keymap.mode == "i" and paw.roll_draw.status() or paw.frontend.chosen_text(clip.id)
+  if ctx.focused and paw.keymap.mode == "i" then
+    return paw.roll_draw.status()
+  end
+  local set = ctx.focused and selections.get()
+  local span = selections.span(set)
+  if not span then
+    return ""
+  end
+  local start = clip:get().start
+  return selections.chip(set)
+    .. " · "
+    .. paw.time.format(start + span.c0)
+    .. " – "
+    .. paw.time.format(start + span.c1)
 end
 
 --- The tools under the title, on a row of their own (`buf`), where the
@@ -1185,29 +1208,6 @@ end
 
 -- Drawing -----------------------------------------------------------------------------
 
---- What a draw of the roll works out before it draws: the sizes of its
---- parts (as `Geometry`), whether its tools are in the title row, the row
---- of the chord symbols, the bands, the columns of the grid (`tw`) and of
---- the scroll bar, the grid of time, where the active clip starts in
---- ticks of the song (`origin`), and the stretch the clips cover.
-local record Frame
-  w: integer
-  h: integer
-  geometry: Geometry
-  tools: integer
-  titled: boolean
-  ruler: contracts.RulerContext
-  places: {RulerModule.Place}
-  ruler_lines: integer
-  bands: {Band}
-  bar: integer
-  tw: integer
-  time: timegrid.Grid
-  origin: integer
-  lo: number
-  hi: number
-end
-
 --- The rows of the ruler of a window `h` rows tall: its own
 --- (`rulerrows`), else the bars, and the chords on a row of their own at
 --- 30 rows or more when `paw.opt.chords` asks for them.
@@ -1233,9 +1233,8 @@ local function tools_shown(self: PianoRoll): boolean
   return self.tools_shown or paw.ui.scene_drawing or false
 end
 
---- The sizes of the parts of a roll drawn in `buf`.
-local function frame_of(self: PianoRoll, buf: Buf, clip: objects.Clip): Frame
-  local w, h = buf.width, buf.height
+--- The sizes of the parts of a roll `w` by `h` that shows `clip`.
+local function frame_of(self: PianoRoll, w: integer, h: integer, clip: objects.Clip): Frame
   local lo, hi = clips.span()
   local shown = tools_shown(self)
   local titled = shown and view.tools_in_title(w)
@@ -1250,18 +1249,19 @@ local function frame_of(self: PianoRoll, buf: Buf, clip: objects.Clip): Frame
   local bar = titled and 1 or 0
   -- The grid's lines, and the keys on them: a key is `per` lines tall
   -- with the window's vertical zoom (paw/vzoom.tl).
-  local per = paw.vzoom.key_rows()
+  local per = roll_window.per()
   local placed = lanes.place(self:lanes(clip), h, h - head - LANE_ROOM)
   local vel = lanes.rows(placed)
   local grid_h, tw = h - head - vel, w - keys - bar
   return {
     w = w,
     h = h,
+    clip = clip.id,
     geometry = {
       rows = math.max(1, math.floor(grid_h / per)),
       lines = grid_h,
       per = per,
-      zoom = zoom_of(),
+      zoom = roll_window.zoom(),
       keys = keys,
       head = head,
       vel = vel,
@@ -1282,6 +1282,16 @@ local function frame_of(self: PianoRoll, buf: Buf, clip: objects.Clip): Frame
   }
 end
 
+--- The smallest window that shows the grid: its columns, and its rows of
+--- pitch. The message gives the rows of the window: the header, the ruler,
+--- the rows of pitch and the strip.
+local MIN_COLUMNS, MIN_ROWS = 24, 6
+
+--- True when a layout is too small to show the grid.
+local function too_small(f: Frame): boolean
+  return f.w < MIN_COLUMNS or f.geometry.rows < MIN_ROWS
+end
+
 --- The pitches with a note in the clips edited.
 local function used_pitches(): {integer: boolean}
   local out: {integer: boolean} = {}
@@ -1291,22 +1301,11 @@ local function used_pitches(): {integer: boolean}
   return out
 end
 
---- The rows of pitch of the window, with its folds (paw/roll_rows.tl).
-local function row_map(): roll_rows.Rows
-  local win = window()
-  local folds = win and win.pitch_folds
-  return roll_rows.rows(folds, folds and used_pitches() or {})
-end
-
---- The row of `pitch` in `map`, or of the nearest pitch that shows.
-local function index_near(map: roll_rows.Rows, pitch: integer): integer
-  for d = 0, 127 do
-    local i = map.index[pitch - d] or map.index[pitch + d]
-    if i then
-      return i
-    end
-  end
-  return 1
+--- The map of the pitches of the window to its rows (paw/roll_window.tl):
+--- `shown` rows on screen, the row of `top` at the top where it can be,
+--- and the row of `cursor` on screen.
+local function map_of(shown: integer, top?: integer, cursor?: integer): roll_window.Map
+  return roll_window.map(roll_window.window(), used_pitches, shown, top, cursor)
 end
 
 --- The cells for each beat that fit `beats` in `width` columns: the
@@ -1321,9 +1320,8 @@ local function fit_zoom(width: integer, beats: number): number
 end
 
 --- At open and on `zx` (`fit_next`): the zoom that shows the clips whole,
---- and the folds of the window that fit their notes in its rows. The top
---- row is the one above the highest note, or the highest note when the
---- empty rows are hidden.
+--- and the folds of the window that fit their notes in its rows, with
+--- the top row over the highest note (paw/roll_window.tl, `fit`).
 local function fit(self: PianoRoll, f: Frame)
   if not self.fit_next then
     return
@@ -1331,48 +1329,33 @@ local function fit(self: PianoRoll, f: Frame)
   self.fit_next = nil
   local g = f.geometry
   g.zoom = fit_zoom(f.tw, f.hi - math.min(0, f.lo))
-  local used = used_pitches()
-  local win = window()
+  local folds, top = roll_window.fit(used_pitches(), g.rows)
+  local win = roll_window.window()
   if win then
-    win.pitch_folds = roll_rows.fit(used, g.rows)
-    win.note_zoom = g.zoom
+    win.pitch_folds = folds
+    roll_window.set_zoom(win, g.zoom)
   end
-  local map = roll_rows.rows(win and win.pitch_folds, used)
-  local lo, hi: integer, integer
-  for p in pairs(used) do
-    lo, hi = math.min(lo or p, p), math.max(hi or p, p)
-  end
-  if hi then
-    local function open_row(pitch: integer, near: integer): integer
-      local at = map.index[pitch]
-      return at and map.list[at].count == 1 and at or map.index[near]
-    end
-    local top = open_row(math.min(127, hi + 1), hi)
-    local bottom = open_row(math.max(0, lo - 1), lo)
-    local spare = math.max(0, g.rows - (bottom - top + 1))
-    self.top = map.list[math.max(1, top - spare // 2)].pitch
-  end
+  self.top = top or self.top
 end
 
---- Keep the cursor on screen: the pitches and, unless another window
---- leads this one's time (`timebind`), the beats.
+--- The rows and the time of a layout from the state of the window as it
+--- is: the map at the window's top row with the cursor's row on screen,
+--- the beats shown and the time axis at the scroll. It writes only `f`.
+local function lay_rows(self: PianoRoll, f: Frame)
+  local g = f.geometry
+  g.map = map_of(g.rows, self.top, self.pitch)
+  g.span = axis.new(self.scroll, g.zoom):beats(f.tw)
+  g.axis = axis.new(self.scroll, g.zoom)
+end
+
+--- Keep the cursor on screen: on a row that shows, with the rows of the
+--- layout's map, and, unless another window leads this one's time
+--- (`timebind`), in the beats shown.
 local function keep_cursor(self: PianoRoll, f: Frame, ctx: contracts.RenderContext)
   local g = f.geometry
-  local rows, span, zoom, map = g.rows, g.span, g.zoom, g.map
-  local at = map.index[self.pitch]
-  if not at then
-    at = index_near(map, self.pitch)
-    self.pitch = map.list[at].pitch
-  end
-  local first = self.top and index_near(map, self.top) or at - rows // 2
-  if at < first then
-    first = at
-  elseif at > first + rows - 1 then
-    first = at - rows + 1
-  end
-  first = math.floor(util.clamp(first, 1, math.max(1, #map.list - rows + 1)))
-  g.first = first
-  self.top = map.list[first].pitch
+  local span, zoom, map = g.span, g.zoom, g.map
+  self.pitch = map:open(self.pitch)
+  self.top = map:top()
   local jumped = paw.keymap.jump_serial ~= self.seen_jump
   self.seen_jump = paw.keymap.jump_serial
   if not ctx.follower then
@@ -1389,6 +1372,43 @@ local function keep_cursor(self: PianoRoll, f: Frame, ctx: contracts.RenderConte
     end
   end
   self.scroll = math.max(math.min(0, math.floor(f.lo)), self.scroll)
+  g.axis = axis.new(self.scroll, zoom)
+end
+
+--- Lay out a window of the roll `w` by `h` before its draw: a fit that
+--- waits (`fit_next`), and the cursor kept on screen. The one step of a
+--- draw that changes the window's state. The draw reads the layout
+--- (`self.frame`) and changes nothing.
+function view:settle(w: integer, h: integer, ctx: contracts.RenderContext)
+  local self = self as PianoRoll
+  local clip = self:clip()
+  if not clip then
+    self.frame = nil
+    return
+  end
+  local f = frame_of(self, w, h, clip)
+  self.frame = f
+  if too_small(f) then
+    return
+  end
+  fit(self, f)
+  lay_rows(self, f)
+  keep_cursor(self, f, ctx or {})
+  self.geometry = f.geometry
+end
+
+--- The layout that the window's settle made for a draw in `buf`, else
+--- one made now from the state as it is, which it does not change.
+local function laid_out(self: PianoRoll, buf: Buf, clip: objects.Clip): Frame
+  local f = self.frame
+  if f and f.w == buf.width and f.h == buf.height and f.clip == clip.id then
+    return f
+  end
+  f = frame_of(self, buf.width, buf.height, clip)
+  if not too_small(f) then
+    lay_rows(self, f)
+  end
+  return f
 end
 
 --- The header, one row: the part and the clip (and how many more clips
@@ -1404,8 +1424,10 @@ local function draw_title(
   local portions = #clips.ids()
   local beat = timegrid.beat(self.tick)
   local note = self:note_at(self.pitch, timegrid.beat(self.tick - f.origin))
+  local sung = note and note.lyric ~= nil and note.lyric ~= "" and note.lyric .. " " or ""
   local right = string.format(
-    "%s %s%s · %s",
+    "%s%s %s%s · %s",
+    sung,
     music.name(self.pitch),
     paw.time.format(beat),
     note and " v" .. note.velocity or "",
@@ -1417,7 +1439,8 @@ local function draw_title(
   end
   if take_here then
     right = string.format(
-      "%s %s%s · %s · %s",
+      "%s%s %s%s · %s · %s",
+      sung,
       music.name(self.pitch),
       paw.time.format(beat),
       note and " v" .. note.velocity or "",
@@ -1430,15 +1453,16 @@ local function draw_title(
   if f.titled then
     right = said_now(clip, ctx)
   end
-  local win = window()
+  local win = roll_window.window()
   paw.ui.titlebar(
     buf,
     {
       focused = ctx.focused,
       name = string.format("%s › %s", part.name, c.name)
         .. (portions > 1 and not takes and string.format(" +%d", portions - 1) or "")
-        .. (takes and " · " .. takes or ""),
-      context = roll_rows.label(win and win.pitch_folds, f.geometry.map),
+        .. (takes and " · " .. takes or "")
+        .. (self.singer_label and self:singer_label(c) and " · " .. self:singer_label(c) or ""),
+      context = roll_rows.label(win and win.pitch_folds, f.geometry.map.rows),
       right = right ~= "" and right or nil,
       reserve = reserve,
     }
@@ -1516,7 +1540,7 @@ end
 local function steps_line(f: Frame): string
   local g = f.geometry
   local ax, tw = g.axis, f.tw
-  if not (ax:cells(1) >= 8 and timegrid.step("note") < 1) then
+  if not (ax:cells(1) >= 8 and timegrid.step_of(f.time) < 1) then
     return nil
   end
   local cells: {string} = {}
@@ -1549,7 +1573,7 @@ local function draw_rows(
   local names, labels: {{integer | string}}, {{integer | string}} = {}, {}
   local map, shown = g.map, {}
   for row = 0, g.rows * per - 1 do
-    local entry = map.list[g.first + row // per]
+    local entry = map:row(row // per)
     if not entry then
       break
     end
@@ -1588,8 +1612,8 @@ local function draw_rows(
     end
   end
   local keyboard: KeyboardMark = {
-    top = self.top,
-    rows = #map.list < 128 and shown or nil,
+    top = map:top(),
+    rows = map:folded() and shown or nil,
     per = per,
     cursor = self.pitch,
     names = names,
@@ -1637,28 +1661,35 @@ end
 local function draw_cursor(self: PianoRoll, roll: Buf, f: Frame, ctx: contracts.RenderContext, under_place: integer)
   local g = f.geometry
   local rows, per, ax, tw = g.rows, g.per, g.axis, f.tw
-  local selection = ctx.focused and paw.keymap.selection()
-  -- One that names its notes shows on the notes themselves.
-  if selection and not selection.notes then
+  local set = ctx.focused and selections.get()
+  -- A selection of notes shows on the notes themselves.
+  for i, member in ipairs(set and set.family == "ranges" and set.members or {}) do
+    local selection = member.region
     local x0 = math.max(0, ax:x_of(selection.c0))
     local x1 = math.min(tw, ax:x_of(selection.c1))
-    local map, first = g.map, g.first
-    local y0 = math.max(0, index_near(map, math.floor(selection.r1)) - first)
-    local y1 = math.min(rows - 1, index_near(map, math.floor(selection.r0)) - first)
+    local y0 = math.max(0, g.map:offset(math.floor(selection.r1)))
+    local y1 = math.min(rows - 1, g.map:offset(math.floor(selection.r0)))
     if selection.kind == "line" then
       x0, x1 = 0, tw
     elseif selection.kind == "char" then
       y0, y1 = 0, rows - 1
     end
     if x1 > x0 and y1 >= y0 then
-      roll:fill(x0, y0 * per, x1 - x0, (y1 - y0 + 1) * per, nil, "Visual")
+      roll:mark(
+        "selection",
+        x0,
+        y0 * per,
+        x1 - x0,
+        (y1 - y0 + 1) * per,
+        {member = #set.members > 1 and i == set.primary and "primary" or "member"} as contracts.SelectionProps
+      )
     end
   end
   local inserting = ctx.focused and paw.keymap.mode == "i"
   local cx, cw, off = cursor_cells(self, f)
   local style = inserting and "InsertCursor" or off and "CursorOff" or "RollCursor"
-  if not under_place or selection or inserting or off then
-    roll:fill(cx, (index_near(g.map, self.pitch) - g.first) * per, cw, per, nil, style)
+  if not under_place or set or inserting or off then
+    roll:fill(cx, g.map:cursor_line(self.pitch), cw, per, nil, style)
   end
 end
 
@@ -1668,7 +1699,8 @@ local function draw_scrollbar(buf: Buf, f: Frame)
   local x = g.keys + f.tw
   buf:fill(x, g.head, 1, g.lines, " ", "RollRowBlack")
   local hit: ScrollHit = {kind = "scrollbar", axis = "y"}
-  local bar: ScrollbarMark = {axis = "y", from = g.first - 1, span = g.rows, total = #g.map.list, hit = hit}
+  local from, span, total = g.map:bar()
+  local bar: ScrollbarMark = {axis = "y", from = from, span = span, total = total, hit = hit}
   buf:mark("scrollbar", x, g.head, 1, g.lines, bar)
 end
 
@@ -1691,17 +1723,12 @@ local function centered(buf: Buf, x: integer, y: integer, w: integer, h: integer
   end
 end
 
---- The smallest window that shows the grid: its columns, and its rows of
---- pitch. The message gives the rows of the window: the header, the ruler,
---- the rows of pitch and the strip.
-local MIN_COLUMNS, MIN_ROWS = 24, 6
-
---- Draw the roll of the active clip, part by part.
-local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: contracts.RenderContext)
+--- Draw the roll of the active clip, part by part, as the layout `f`
+--- places it. It reads the state of the window and changes none of it.
+local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: contracts.RenderContext, f: Frame)
   local c = clip:get()
-  local f = frame_of(self, buf, clip)
   local g = f.geometry
-  if f.w < MIN_COLUMNS or g.rows < MIN_ROWS then
+  if too_small(f) then
     paw.ui.titlebar(buf, {name = c.name, focused = ctx.focused})
     centered(
       buf,
@@ -1717,15 +1744,6 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
     )
     return
   end
-  fit(self, f)
-  g.map = row_map()
-  g.span = axis.new(self.scroll, g.zoom):beats(f.tw)
-  self.head = g.head
-  keep_cursor(self, f, ctx)
-  -- The roll's axis, at the scroll it has now: every row draws on it.
-  g.axis = axis.new(self.scroll, g.zoom)
-  self.geometry = g
-
   local at_beat = timegrid.beat(self.tick - f.origin)
   local sounding = clips.sounding(at_beat)
   draw_title(self, buf, f, clip, c, ctx)
@@ -1746,14 +1764,13 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
       key = "roll",
       hit = {kind = "grid"},
       x = {domain = "beat", from = self.scroll, per = g.zoom},
-      y = {domain = "pitch", from = #g.map.list - g.first + 1, per = -g.per},
+      y = {domain = "pitch", from = g.map:rank(g.map:top()) + 1, per = -g.per},
     }
   )
 
   -- The layers, back to front. Only what is on screen crosses over from the core.
   local _, under_place, under_portion = self:note_at(self.pitch, at_beat)
-  local scroll, top, rows, per = self.scroll, self.top, g.rows, g.per
-  local map, first = g.map, g.first
+  local scroll, rows, per, map = self.scroll, g.rows, g.per, g.map
   local ax = g.axis
   local L: Layer = {
     roll = roll,
@@ -1764,8 +1781,8 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
     scroll = scroll,
     from = scroll,
     to = scroll + g.span,
-    top = top,
-    low = map.list[math.min(#map.list, first + rows - 1)].pitch,
+    top = map:top(),
+    low = map:low(),
     rows = rows,
     per = per,
     zoom = ax.zoom,
@@ -1777,12 +1794,8 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
     under_place = under_place,
     under_portion = under_portion,
     x = function(beat: number): integer return ax:x_of(beat) end,
-    row = function(pitch: integer): integer
-      local at = map.index[pitch]
-      local row = at and map.list[at].count == 1 and at - first
-      return row and row >= 0 and row < rows and row * per or nil
-    end,
-    rank = function(pitch: integer): number return #map.list - index_near(map, pitch) end,
+    row = function(pitch: integer): integer return map:line(pitch) end,
+    rank = function(pitch: integer): number return map:rank(pitch) end,
   }
   paint_layers(L)
 
@@ -1791,7 +1804,7 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   end
   draw_cursor(self, roll, f, ctx, under_place)
   if #L.portions == 1 and c.note_count == 0 then
-    local cursor_y = (index_near(g.map, self.pitch) - g.first) * g.per
+    local cursor_y = map:cursor_line(self.pitch)
     local above = cursor_y >= g.lines - cursor_y - g.per
     local hint_y = math.floor(util.clamp(above and 0 or cursor_y + g.per, 0, g.lines))
     local height = math.floor(util.clamp(above and cursor_y or g.lines - hint_y, 0, g.lines - hint_y))
@@ -1817,7 +1830,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   buf:fill(0, 0, buf.width, buf.height, " ", "Normal")
   local clip = self:clip()
   if clip then
-    draw_roll(self, buf, clip, ctx)
+    draw_roll(self, buf, clip, ctx, laid_out(self, buf, clip))
   else
     draw_empty(buf, ctx)
   end
@@ -1837,7 +1850,7 @@ function view:stamp(ctx: contracts.RenderContext): string
       self.scroll,
       tostring(self.length),
       tostring(self.fit_next),
-      tostring(zoom_of()),
+      tostring(roll_window.zoom()),
       tostring(self.seen_jump == paw.keymap.jump_serial),
       tostring(ctx.follower),
     } as {string | number},
@@ -1863,7 +1876,12 @@ end
 --- lines start again at each bar of the song. The folds and the scope of
 --- the arrange view are not the roll's.
 function view:time_grid(): timegrid.Grid
-  return timegrid.window({note = true, bare = true, zoom = zoom_of()})
+  return roll_window.grid()
+end
+
+--- The step of the roll's grid in beats, at beat `at` of the song.
+function view:grid_step(at?: number): number
+  return roll_window.step(nil, at)
 end
 
 --- Play the pitch under the cursor on the part of the clip it is in.
@@ -1944,13 +1962,12 @@ end
 --- A move by rows over the folds of the window (`j`, `k`): `drow` rows
 --- up, or down. A gap row is one row. A new pitch sounds.
 function view:move_row(drow: integer)
-  local map = row_map()
-  if #map.list == 128 then
+  local map = map_of(1)
+  if not map:folded() then
     return self:move_pitch(drow)
   end
   local was = self.pitch
-  local at = index_near(map, was)
-  self:to_pitch(map.list[math.floor(util.clamp(at - drow, 1, #map.list))].pitch)
+  self:to_pitch(map:moved(was, -drow))
   if self.pitch ~= was then
     self:audition()
   end
@@ -1961,7 +1978,7 @@ end
 --- "close" (`zM`), "open" (`zR`), "toggle" (`za`) or "scale" (`zK`). A
 --- fold is view state, never an undo step. Says what it did.
 function view:fold(how: string)
-  local win = window()
+  local win = roll_window.window()
   if not self:clip() or not win then
     paw.notify("no clip open in the piano roll", "warn")
     return
@@ -1997,19 +2014,13 @@ end
 --- The columns per beat of the window: its own after a fit or a zoom,
 --- else `paw.opt.note_zoom`.
 function view:note_zoom(): number
-  return zoom_of()
+  return roll_window.zoom()
 end
 
 --- Set the columns per beat of the window (`zoom` in the roll, the wheel
 --- with Ctrl). Without a window, `paw.opt.note_zoom`.
 function view:set_note_zoom(zoom: number)
-  zoom = util.clamp(zoom, 0.125, 64)
-  local win = window()
-  if win then
-    win.note_zoom = zoom
-  else
-    opt.note_zoom = zoom
-  end
+  roll_window.set_zoom(nil, zoom)
   api.ui_redraw()
 end
 
@@ -2275,7 +2286,7 @@ local last_paste: LastPaste
 --- at the cursor.
 function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
   local clip = self:clip()
-  if not clip then
+  if not clip or paw.edit.refuses_pieces(value) then
     return
   end
   local at = self:beat()
@@ -2297,7 +2308,8 @@ function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
     local portions = clips.portions()
     -- Several clips go as their list, one as the clip itself.
     local target = #portions > 1 and portions as EditModule.Target or clip as EditModule.Target
-    local finish = paw.edit.roll.paste(target, value, self.pitch, at, clips.target(at, portions) as EditModule.Portion)
+    local into = clips.target(at, portions) as EditModule.Portion
+    local finish = paw.edit.roll.paste(target, value, self.pitch, at, into, self:grid_step())
     if not finish then
       return
     end
@@ -2311,7 +2323,7 @@ end
 
 --- How long a new note is: the note length, or a grid step when it is unset.
 function view:step_length(): number
-  return self.length or timegrid.step("note")
+  return self.length or self:grid_step()
 end
 
 function view:set_step(length?: number)
@@ -2343,7 +2355,7 @@ view.grid = {
     end
     view:set(row as integer, col)
   end,
-  step = function(): number local lane = lane_grid(); return lane and lane.step() or timegrid.step("note") end,
+  step = function(): number local lane = lane_grid(); return lane and lane.step() or view:grid_step() end,
   cell = function(col: number): number
     if lane_grid() then
       return col
@@ -2398,9 +2410,7 @@ function view:toggle_note()
   else
     portion = clips.target(beat)
     local start = timegrid.beat(self.tick - timegrid.tick(portion.start))
-    portion.clip:add_note(
-      view.new_note(portion.clip, {pitch = self.pitch, start = start, length = self.length or timegrid.step("note")})
-    )
+    portion.clip:add_note(view.new_note(portion.clip, {pitch = self.pitch, start = start, length = self:step_length()}))
     self:audition()
   end
 end
@@ -2540,6 +2550,91 @@ view.titled = true
 -- paints it with the live values needs no new scene of the roll for it.
 view.live_roles = {"playhead"}
 paw.ui.view("pianoroll", view)
+--- The note that a member of a selection of notes names: by its clip
+--- (`owner`) and its id, with its start in the beats of the roll.
+local function note_of(ref: contracts.ObjectRef): clips.Note
+  for _, n in ipairs(view:ordered()) do
+    if n.id == ref.id and n.clip == ref.owner then
+      return n
+    end
+  end
+end
+
+selections.kind(
+  "note",
+  {
+    view = "pianoroll",
+    noun = "note",
+    plural = "notes",
+    at = function(): contracts.ObjectRef
+      local n, _, portion = view:note_at(view.pitch, view:beat())
+      return n and portion and {kind = "note", id = n.id, owner = portion.id}
+    end,
+    regions = function(refs: {contracts.ObjectRef}): {contracts.Region}
+      local wanted: {string: integer} = {}
+      for i, ref in ipairs(refs) do
+        wanted[ref.owner .. ":" .. ref.id] = i
+      end
+      local out: {contracts.Region} = {}
+      for _, n in ipairs(view:ordered()) do
+        local i = wanted[n.clip .. ":" .. n.id]
+        if i then
+          out[i] = {
+            view = "pianoroll",
+            kind = "block",
+            r0 = n.pitch,
+            r1 = n.pitch,
+            c0 = n.start,
+            c1 = n.start + math.max(n.length, 0),
+            made = "object",
+          }
+        end
+      end
+      return out
+    end,
+    inside = function(region: contracts.Region): {contracts.ObjectRef}
+      local low, high = math.min(region.r0, region.r1), math.max(region.r0, region.r1)
+      local any_pitch, any_time = region.kind == "char", region.kind == "line" or not region.c0
+      local out: {contracts.ObjectRef} = {}
+      for _, n in ipairs(view:ordered()) do
+        if
+          (any_pitch or (n.pitch >= low and n.pitch <= high))
+          and (any_time or (n.start >= region.c0 - 1e-9 and n.start < region.c1 - 1e-9))
+        then
+          out[#out + 1] = {kind = "note", id = n.id, owner = n.clip}
+        end
+      end
+      return out
+    end,
+    origin = function(): integer return view:clip() and view:origin() or 0 end,
+    note_grid = true,
+    stamp = function(): string
+      local out: {string} = {tostring(clips.active())}
+      for _, id in ipairs(clips.ids()) do
+        local c = api.clip_get(id)
+        out[#out + 1] = id .. "@" .. c.start .. ":" .. tostring(c.stamp)
+      end
+      return table.concat(out, " ")
+    end,
+    name = function(ref: contracts.ObjectRef, region?: contracts.Region): string
+      if region then
+        return music.name(math.floor(region.r0))
+      end
+      local n = note_of(ref)
+      return n and music.name(n.pitch) or "the note"
+    end,
+    go = function(ref: contracts.ObjectRef, region?: contracts.Region)
+      if region then
+        return view:set(math.floor(region.r0), region.c0)
+      end
+      local n = note_of(ref)
+      if n then
+        view:set(n.pitch, n.start)
+      end
+    end,
+  }
+)
+
 editor.define(
   "pianoroll", {kinds = {"midi"}, placement = "view", view = "pianoroll", default = true, title = "Piano roll"}
 )

@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod host;
+mod links;
 mod position;
 mod server;
 
@@ -15,6 +16,7 @@ use lsp_types::{
 };
 
 pub use host::{Host, InitOptions, SchemaSource, read_context};
+pub use links::LinkFolders;
 pub use server::CONTEXT;
 
 /// How the server starts: the source of the schema that the command line
@@ -22,6 +24,8 @@ pub use server::CONTEXT;
 #[derive(Clone, Debug, Default)]
 pub struct Options {
     pub schema: Option<SchemaSource>,
+    /// The folders of the definitions of linked splits, the nearest first.
+    pub link_folders: Vec<std::path::PathBuf>,
 }
 
 /// Serves one client on `connection`, from its `initialize` to its `exit`.
@@ -34,7 +38,10 @@ pub fn serve(connection: &Connection, options: &Options) -> Result<()> {
     let (id, params) = connection.initialize_start()?;
     let params: InitializeParams = serde_json::from_value(params)?;
     let (init, mut warnings) = InitOptions::read(params.initialization_options);
-    let mut host = Host::default();
+    let mut host = Host {
+        links: LinkFolders(init.link_folders.clone().unwrap_or_else(|| options.link_folders.clone())),
+        ..Host::default()
+    };
     match read_context(init.chain_context.clone().unwrap_or_default()) {
         Ok(context) => host.context = context,
         Err(message) => warnings.push(message),

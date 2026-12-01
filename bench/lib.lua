@@ -98,7 +98,15 @@ function M.stats(list)
   for _, v in ipairs(s) do
     sum = sum + v
   end
-  return { n = #s, mean = #s > 0 and sum / #s or 0, p50 = q(0.5), p99 = q(0.99), max = s[#s] or 0 }
+  return {
+    n = #s,
+    mean = #s > 0 and sum / #s or 0,
+    min = s[1] or 0,
+    p50 = q(0.5),
+    p90 = q(0.9),
+    p99 = q(0.99),
+    max = s[#s] or 0,
+  }
 end
 
 --- The audio file both engines play: 2 s of 48 kHz 16-bit stereo, a chord of

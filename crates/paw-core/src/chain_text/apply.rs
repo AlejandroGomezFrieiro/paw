@@ -16,6 +16,8 @@ use super::values::{of_number, to_depth, to_json, to_number};
 use crate::model::DeviceInst;
 use crate::model::chain::{Branch, Chain, Link, Macro, Modulator, Node, Split, SplitKind, SplitKinds, Zone};
 use crate::model::ids::{DeviceId, NodeId, ParamKey};
+use crate::model::linked::Defs;
+use crate::model::racks::RackDef;
 use crate::model::serde_util::Factor;
 
 /// What an apply changes: the new chain, the devices it adds, the new
@@ -39,6 +41,10 @@ pub(crate) struct Inputs<'a> {
     /// only as the name of its node for the links: for a text of another
     /// project, such as a template.
     pub fresh: bool,
+    /// The rack definitions of the project, when the text names the link
+    /// of each linked rack (`link` and `keeps`, version 2). None for a text
+    /// of version 1: a split keeps its link by its id.
+    pub racks: Option<&'a Defs<RackDef>>,
 }
 
 pub(crate) fn plan(document: &Document, inputs: &Inputs, new_id: &mut dyn FnMut() -> NodeId) -> Result<Plan> {
@@ -256,7 +262,10 @@ impl Planner<'_, '_> {
             macros,
             modulators,
             links,
-            linked: old.as_ref().and_then(|old| old.linked.clone()),
+            linked: match self.inputs.racks {
+                Some(racks) => super::racks::read(node, old.as_ref(), racks, self.inputs.schema, &mut self.changes)?,
+                None => old.as_ref().and_then(|old| old.linked.clone()),
+            },
         };
         match &old {
             None => self.changes.push(format!("added {} #{id}", node.kind)),
@@ -366,6 +375,7 @@ fn own(split: &Split) -> Split {
         macros: Vec::new(),
         modulators: Vec::new(),
         links: Vec::new(),
+        linked: None,
         ..split.clone()
     }
 }

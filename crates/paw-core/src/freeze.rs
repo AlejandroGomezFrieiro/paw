@@ -33,7 +33,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 
 use crate::model::graph::{Role, Routes};
 use crate::model::nest::Timing;
@@ -237,8 +237,9 @@ pub(crate) fn alone(project: &mut Project, id: Id) -> Result<()> {
     if id == project.master.id() {
         bail!("the master part cannot be frozen");
     }
-    if project.part(id).is_none() {
-        bail!("no part {id} to freeze");
+    let part = project.part(id).with_context(|| format!("no part {id} to freeze"))?;
+    if part.is_folder() {
+        bail!("{} is a folder, which plays nothing of its own: freeze the parts in it, or give it a bus with `:group.bus` first", part.name);
     }
     parts_alone(project, &[id], Fader::Out)?;
     project.part_mut(id).expect("checked above").clips.retain(|c| replaces(c) != Some(Replaces::Part));

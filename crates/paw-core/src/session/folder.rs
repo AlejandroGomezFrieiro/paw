@@ -226,8 +226,8 @@ fn clip_entry(clip: &Clip, file: Option<&Path>) -> Result<Value> {
 
 /// The keys of a part record that `devices.chain` holds, which
 /// `part.json` leaves out.
-const MIX_KEYS: [&str; 14] = [
-    "volume", "pan", "mute", "solo", "output", "sends", "devices", "graph", "midi_output", "automation", "attr_map", "unresolved",
+const MIX_KEYS: [&str; 15] = [
+    "volume", "pan", "mute", "solo", "output", "sends", "devices", "graph", "midi_output", "automation", "channels", "attr_map", "unresolved",
     "producers",
     chain_file::LANE_WIRES,
 ];
@@ -951,7 +951,7 @@ fn sync_dirs(dirs: &BTreeSet<PathBuf>) {
 }
 
 /// A place in `unused/` for `rel` that nothing has yet.
-fn unused_place(dir: &Path, rel: &Path) -> PathBuf {
+pub(super) fn unused_place(dir: &Path, rel: &Path) -> PathBuf {
     let base = Path::new("unused").join(rel);
     let mut place = base.clone();
     let mut n = 2;
@@ -3710,6 +3710,52 @@ mod tests {
 
     fn corpus_dir(song: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/render-gate/folders").join(song).canonicalize().unwrap()
+    }
+
+    #[test]
+    fn a_folder_is_saved_and_read_back_as_a_folder_with_no_head() {
+        let mut project = Project::default();
+        let mut drums = Part::new(1);
+        drums.name = "Drums".into();
+        drums.drop_head();
+        let mut kick = Part::new(2);
+        kick.name = "Kick".into();
+        kick.parent = Some(1);
+        project.parts.push(Arc::new(drums));
+        project.parts.push(Arc::new(kick));
+        let dir = scratch("folder-part");
+        let layout = layout(&project, &json!({}), None, &dir, &Home::default()).unwrap();
+        let files: BTreeMap<PathBuf, Arc<[u8]>> = layout.files.into_iter().map(|(k, v)| (k, Arc::from(v))).collect();
+        let read = read_from(&MemoryFiles::new(&dir, files), &Home::default(), &dir).unwrap();
+        assert!(read.problems.is_empty(), "{:?}", read.problems);
+        let part = |name: &str| read.project.all_parts().find(|t| t.name == name).unwrap();
+        assert!(part("Drums").is_folder(), "Drums has no head after the read");
+        assert_eq!(part("Kick").parent, Some(1), "and holds Kick");
+        assert_eq!(canonical(&read.project), canonical(&project));
+    }
+
+    #[test]
+    fn a_folder_in_a_file_opens_without_the_fields_of_a_head_and_the_routes_into_it_and_says_so() {
+        let dir = corpus_dir("mix-3-sends");
+        let mut files = corpus_files(&dir);
+        let path = Path::new("parts").join("Keyboards").join("part.json");
+        let mut value: Value = serde_json::from_slice(&files[&path]).unwrap();
+        value["meta"] = json!({ "folder": true });
+        value["volume"] = json!(-3.0);
+        files.insert(path, Arc::from(serde_json::to_vec(&value).unwrap()));
+        let read = read_from(&MemoryFiles::new(&dir, files), &Home::default(), &dir).unwrap();
+        assert_eq!(
+            read.problems,
+            [
+                "Keyboards is a folder, and a folder has no devices, fader: they are left out",
+                "Lead: a send goes to Keyboards, a folder with no strip to take it: it is left out",
+                "Keys: its output goes to Keyboards, a folder with no strip to take it: it is left out",
+                "Pad: its output goes to Keyboards, a folder with no strip to take it: it is left out",
+            ]
+        );
+        let part = |name: &str| read.project.all_parts().find(|t| t.name == name).unwrap();
+        assert!(part("Keyboards").is_folder(), "Keyboards opens as a folder");
+        assert!(read.project.validate_mix(&[]).is_ok(), "and every edit of the routing can be made");
     }
 
     #[test]

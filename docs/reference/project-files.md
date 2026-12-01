@@ -125,7 +125,8 @@ song/
 - `devices.chain` holds the part graph of the part as a text of the
   chain language. The first line names the part. The line of the head
   node gives its role (`strip`, `bus`, `master` or `vca`), its id, and
-  its fader, pan, mute, solo and automation mode. The devices follow,
+  its fader, pan, mute, solo, automation mode and channels
+  (`channels=1`; none for two). The devices follow,
   indented, in the order that they play, each with its kind, its id, the
   name of a plugin and its parameters. A send is a line such as
   `send #s1 level=-9dB pre=on`, and the MIDI output is a line

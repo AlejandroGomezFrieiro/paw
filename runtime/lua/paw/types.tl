@@ -612,8 +612,12 @@ local record types
   --- its properties, each a flag, a count, a word, or a ratio `{n, d}`.
   record StreamType
     base: string
-    props: {string: boolean | integer | string | {integer}}
+    props: StreamProps
   end
+
+  --- The properties of a stream by name, each a flag, a count, a word, or
+  --- a ratio `{n, d}`: `{ channels = 1 }`, `{ lyrics = true }`.
+  type StreamProps = {string: boolean | integer | string | {integer}}
 
   --- The time a stream counts in: `samples`, `beats` or `seconds`.
   enum StreamTime
@@ -643,13 +647,18 @@ local record types
     tier: string
     --- The ports of a producer kind.
     ports: {KindPort}
+    --- A producer kind with one input and one output that turns one type
+    --- of a stream into another.
+    converts: boolean
   end
 
-  --- A port of a producer kind, as the kernel keeps it.
+  --- A port of a producer kind, as the kernel keeps it: the base kind of
+  --- its stream, and the properties that it needs or gives.
   record KindPort
     port: string
     type: string
     out: boolean
+    props: StreamProps
   end
 
   -- The records below come from paw.api.api_schema (tools/apidoc.lua): change the Rust types.
@@ -692,6 +701,16 @@ local record types
   enum EditorState
     "open"
     "closed"
+  end
+
+  --- The role that `paw.api.node_set` gives a head, or `folder`, which
+  --- takes the head of its part away (ADR 0051).
+  enum HeadRole
+    "strip"
+    "bus"
+    "vca"
+    "master"
+    "folder"
   end
 
   --- The base kind of the stream of a lane that moves a value.
@@ -1059,6 +1078,10 @@ local record types
     --- A muted lane plays nothing.
     mute: boolean
     name: string
+    --- The properties of the stream that the lane gives, beside its base
+    --- kind: `channels` of audio, `lyrics` of MIDI. A property that it
+    --- does not name has the default of its stream.
+    props: StreamProps
     --- The versions of the lane's content, in order. Never empty.
     takes: {Take}
   end
@@ -1069,6 +1092,10 @@ local record types
     arm: LaneArmChanges
     --- A muted lane plays nothing.
     mute: boolean
+    --- The properties of the stream of the lane, such as `channels`
+    --- of audio or `lyrics` of MIDI. They replace the properties that
+    --- the lane had; an empty table gives the defaults of the stream.
+    props: StreamProps
   end
 
   --- The takes of a clip as `paw.api.clip_get` gives them: the take that
@@ -1230,6 +1257,8 @@ local record types
   --- A node of a part graph, as `paw.api.node_get(id)` gives it. `gain` is
   --- in dB and `pan` from -1 to 1; a field that the role has not is nil.
   record GraphNode
+    --- The channels of the sound of a strip, a bus or the master.
+    channels: integer
     gain: number
     id: integer
     --- The level of a send node in dB.
@@ -1453,6 +1482,10 @@ local record types
 
   --- What `paw.api.node_set` changes in a node: what is left out stays.
   record NodeChanges
+    --- The channels of the sound that a strip, a bus or the master takes
+    --- and gives, from 1 to 64. paw puts a converter on each wire whose
+    --- two ends differ, or refuses the change.
+    channels: integer
     --- The fader in dB, from -120 to 24.
     gain: number
     --- The level of a send node in dB, from -120 to 24.
@@ -1463,8 +1496,10 @@ local record types
     --- Whether a send node takes the sound before the fader.
     pre: boolean
     --- The role of a head: `strip`, `bus` or `vca`. A strip and a bus keep
-    --- their devices; a part with devices does not become a VCA.
-    role: Role
+    --- their devices; a part with devices does not become a VCA. `folder`
+    --- takes the head away, and `strip` or `bus` on the id of a folder
+    --- gives it a head again.
+    role: HeadRole
     solo: boolean
   end
 
@@ -1696,6 +1731,10 @@ local record types
     --- A muted lane plays nothing.
     mute: boolean
     name: string
+    --- The properties of the stream that the lane gives, beside its base
+    --- kind: `channels` of audio, `lyrics` of MIDI. A property that it
+    --- does not name has the default of its stream.
+    props: StreamProps
     --- The versions of the lane's content, in order. Never empty.
     takes: {Take}
   end
@@ -1776,6 +1815,9 @@ local record types
 
   --- A wire of the project graph.
   record ProjectWire
+    --- The converter that paw puts on the wire, because the types of its
+    --- two ends differ: `mono` or `stereo`.
+    convert: string
     --- The default output of a head or a lane, which no part keeps.
     default: boolean
     from: WireEnd
@@ -2178,11 +2220,40 @@ local record types
     edits: integer
   end
 
-  --- What `clip_glue` gives: the new clip, its file, and how many were glued.
-  record ClipGlued
+  --- What `clip_normalize` and `clip_glue` give: the number of the job that
+  --- runs now, and the job of the same clips that the ask stopped. The same
+  --- ask again gives no job.
+  record ClipJobAsked
+    job: integer
+    stopped: integer
+  end
+
+  --- What a job on audio clips does.
+  enum ClipJobKind
+    "normalize"
+    "glue"
+  end
+
+  --- Where the result of a job on audio clips landed: "done" in the
+  --- project, or nowhere, as its clips "changed" or are "gone".
+  enum ClipJobLanded
+    "done"
+    "changed"
+    "gone"
+  end
+
+  --- What `clip_job_apply` gives: where the result landed, and for a
+  --- normalize the new gain in dB, for a glue the new clip, its file and how
+  --- many clips it joined, and where the file of a glue that landed nowhere
+  --- went, in `unused/`.
+  record ClipJobApplied
+    state: ClipJobLanded
+    kind: ClipJobKind
+    gain: number
     id: integer
     file: string
     glued: integer
+    unused: string
   end
 
   --- A MIDI 2.0 clip file (`clipfile`): `length` in beats; `skipped` says

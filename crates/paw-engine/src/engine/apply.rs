@@ -44,7 +44,8 @@ impl Engine {
                 pan,
                 mute,
                 quiet,
-            } => self.set_mix(slot, gain, pan, mute, quiet),
+                mono,
+            } => self.set_mix(slot, gain, pan, mute, quiet, mono),
             Msg::SetGraph { slot, plan } => self.set_graph(slot, plan),
             Msg::SetLocalTime { part, time } => self.set_local_time(part, time),
             Msg::InsertDevice { slot, device } => self.insert_device(slot, device),
@@ -168,8 +169,10 @@ impl Engine {
         }
     }
 
-    fn set_mix(&mut self, slot: PartSlot, gain: f32, pan: f32, mute: bool, quiet: bool) {
+    fn set_mix(&mut self, slot: PartSlot, gain: f32, pan: f32, mute: bool, quiet: bool, mono: bool) {
+        let fade = ((self.sample_rate * PLAN_FADE_SECONDS) as u32).max(1);
         if let Some(part) = self.part_mut(slot) {
+            part.input.set(mono, fade, !part.started);
             part.gain = gain;
             part.pan = pan;
             part.mute = mute;

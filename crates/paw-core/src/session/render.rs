@@ -164,20 +164,24 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
         return Ok(());
     }
     let tap = opts.listen_at()?;
+    let parts = project.sounding_parts(&opts.parts);
+    if parts.is_empty() && !opts.parts.is_empty() {
+        bail!("the folders to render hold no parts");
+    }
     match tap {
-        Tap::Pre | Tap::Post if opts.parts.is_empty() => {
+        Tap::Pre | Tap::Post if parts.is_empty() => {
             bail!("tap={} is a point on a part: name the parts with parts=", tap.name())
         }
-        Tap::Pre => crate::freeze::parts_alone(project, &opts.parts, Fader::Out)?,
-        Tap::Post => crate::freeze::parts_alone(project, &opts.parts, Fader::In)?,
-        Tap::Groups | Tap::Master if opts.parts.is_empty() => {}
+        Tap::Pre => crate::freeze::parts_alone(project, &parts, Fader::Out)?,
+        Tap::Post => crate::freeze::parts_alone(project, &parts, Fader::In)?,
+        Tap::Groups | Tap::Master if parts.is_empty() => {}
         // As when they are soloed.
         Tap::Groups | Tap::Master => {
-            if let Some(id) = opts.parts.iter().find(|id| project.part(**id).is_none()) {
+            if let Some(id) = parts.iter().find(|id| project.part(**id).is_none()) {
                 bail!("no part {id} to render");
             }
             for part in project.parts.iter_mut() {
-                let wanted = opts.parts.contains(&part.id());
+                let wanted = parts.contains(&part.id());
                 if part.solo() != wanted {
                     Arc::make_mut(part).set_solo(wanted);
                 }
@@ -408,10 +412,18 @@ pub(crate) struct Job {
     /// The stop being given, while the plugin gets ready.
     settling: Option<(Id, Settle)>,
     settle: Duration,
-    /// The bake that the render makes, for a freeze: it hears the progress
-    /// and the end, and its cancel stops the render. No `render.*` event
-    /// tells of such a render.
-    bake: Option<(Task, Target)>,
+    /// Who asked for the render when the user did not: the session takes
+    /// its end, and no `render.*` event tells of it.
+    owner: Option<Owner>,
+}
+
+/// Who takes the end of a render that the user did not ask for.
+enum Owner {
+    /// The bake of a freeze: it hears the progress and the end, and its
+    /// cancel stops the render.
+    Bake(Task, Target),
+    /// A glue, by the number of its job (`clip_jobs.rs`).
+    ClipJob(u64),
 }
 
 /// Says that a render's thread did its work, however it ends: the flag
@@ -655,7 +667,7 @@ impl Session {
             unchanged,
             settling: None,
             settle,
-            bake: None,
+            owner: None,
         });
         Ok(())
     }
@@ -664,8 +676,23 @@ impl Session {
     /// ends with it.
     pub(super) fn render_bake(&mut self, task: Task, target: Target) {
         match &mut self.render_job {
-            Some(job) => job.bake = Some((task, target)),
+            Some(job) => job.owner = Some(Owner::Bake(task, target)),
             None => task.end(Err(anyhow!("the render did not start"))),
+        }
+    }
+
+    /// The running render makes the file of the glue of clip job `id`:
+    /// the job ends with it.
+    pub(super) fn render_for_clip_job(&mut self, id: u64) {
+        if let Some(job) = &mut self.render_job {
+            job.owner = Some(Owner::ClipJob(id));
+        }
+    }
+
+    /// Stop the render of clip job `id`, if it runs.
+    pub(super) fn render_clip_job_cancel(&mut self, id: u64) {
+        if let Some(job) = self.render_job.as_ref().filter(|job| matches!(job.owner, Some(Owner::ClipJob(of)) if of == id)) {
+            job.progress.cancel.store(true, Ordering::Relaxed);
         }
     }
 
@@ -854,7 +881,7 @@ impl Session {
     /// Stop the render of a bake, if one runs: a render that the user
     /// asked for goes on.
     pub(super) fn render_bake_cancel(&mut self) {
-        if let Some(job) = self.render_job.as_ref().filter(|job| job.bake.is_some()) {
+        if let Some(job) = self.render_job.as_ref().filter(|job| matches!(job.owner, Some(Owner::Bake(..)))) {
             job.progress.cancel.store(true, Ordering::Relaxed);
         }
     }
@@ -899,13 +926,13 @@ impl Session {
         };
         let asked = serve_stops(job);
         let finished = job.thread.is_none() || job.ended.load(std::sync::atomic::Ordering::Acquire);
-        if let Some((task, _)) = &job.bake {
+        if let Some(Owner::Bake(task, _)) = &job.owner {
             task.progress(job.progress.get());
             if task.cancelled() {
                 job.progress.cancel.store(true, Ordering::Relaxed);
             }
         }
-        if !finished && job.bake.is_some() {
+        if !finished && job.owner.is_some() {
             return asked;
         }
         if !finished {
@@ -928,14 +955,23 @@ impl Session {
         };
         let mut left_out = std::mem::take(&mut job.unchanged);
         left_out.extend(self.render_left_out(job.live.take()));
-        if let Some((task, target)) = job.bake.take() {
-            self.doc.warnings.extend(left_out);
-            let made = result.and_then(|_| match target {
-                Target::Entry(writer) => Ok(Made::Entry(writer.commit()?)),
-                Target::File(path) => Ok(Made::File(path)),
-            });
-            task.end(made);
-            return true;
+        match job.owner.take() {
+            Some(Owner::Bake(task, target)) => {
+                self.doc.warnings.extend(left_out);
+                let made = result.and_then(|_| match target {
+                    Target::Entry(writer) => Ok(Made::Entry(writer.commit()?)),
+                    Target::File(path) => Ok(Made::File(path)),
+                });
+                task.end(made);
+                return true;
+            }
+            Some(Owner::ClipJob(id)) => {
+                self.doc.warnings.extend(left_out);
+                let result = if job.progress.cancelled() { Err(anyhow!("cancelled")) } else { result.map(drop) };
+                self.clip_job_rendered(id, result);
+                return true;
+            }
+            None => {}
         }
         let event = match result {
             Ok(info) => E::RenderDone(with_left_out(info, left_out)),

@@ -195,6 +195,13 @@ local record kernel
       error: string
    end
 
+   --- A job on audio clips whose work ended (`paw.api.clip_normalize`,
+   --- `paw.api.clip_glue`): `paw.api.clip_job_apply` lands its result.
+   record ClipJobEnded is Payload
+      job: integer
+      kind: types.ClipJobKind
+   end
+
    --- A render that stopped: its file, and why when it failed.
    record RenderEnd is Payload
       path: string
@@ -285,6 +292,7 @@ local record kernel
    render_cancelled: events.Event<RenderEnd>
    bake_progress: events.Event<BakeProgress>
    bake_rendered: events.Event<BakeRendered>
+   clip_job: events.Event<ClipJobEnded>
    media_missing: events.Event<MediaMissing>
    proc_output: events.Event<ProcOutput>
    files_changed: events.Event<FilesChanged>
@@ -335,6 +343,7 @@ kernel.render_failed = events.event("render.failed")
 kernel.render_cancelled = events.event("render.cancelled")
 kernel.bake_progress = events.event("bake.progress")
 kernel.bake_rendered = events.event("bake.rendered")
+kernel.clip_job = events.event("clip.job")
 kernel.media_missing = events.event("media.missing")
 kernel.proc_output = events.event("proc.output")
 kernel.files_changed = events.event("files.changed")

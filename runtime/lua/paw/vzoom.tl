@@ -25,6 +25,7 @@
 local api = require("paw.api")
 local commands = require("paw.commands")
 local type contracts = require("paw.contracts")
+local selection = require("paw.selection")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 
@@ -94,19 +95,16 @@ local function clamp(v: integer, lo: integer, hi: integer): integer
   return math.max(lo, math.min(hi, v))
 end
 
---- The window of `view` whose zoom is meant: the one being drawn, the
---- focused one, else the one whose state the view has now.
+--- The window of `view` whose zoom is meant: the one being drawn, else
+--- the one whose state the view's table holds (paw/layout.tl): the window
+--- under the pointer during a gesture, else the one that had the keys
+--- last. Else the focused window.
 function M.window(view: string): Window
-  local u = paw.ui
-  local w = u.drawing_win
+  local w = paw.ui.drawing_win
   if w and w.view == view then
     return w
   end
-  w = paw.layout.current()
-  if w and w.view == view then
-    return w
-  end
-  return paw.layout.bound(view) or w
+  return paw.layout.bound(view) or paw.layout.current()
 end
 
 --- The zoom of a window, nil fields where it has none.
@@ -202,7 +200,7 @@ local function chosen_parts(opts: StepOptions): {integer}
   local rows = paw.groups.rows()
   local first, last: integer, integer
   if paw.keymap.mode == "x" then
-    local r = paw.keymap.selection()
+    local r = selection.extent()
     paw.keymap.set_mode("n")
     if r then
       first, last = math.floor(r.r0), math.floor(r.r1)

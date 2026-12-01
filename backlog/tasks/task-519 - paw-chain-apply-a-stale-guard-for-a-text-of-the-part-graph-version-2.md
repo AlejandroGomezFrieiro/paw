@@ -3,10 +3,10 @@ id: TASK-519
 title: >-
   paw chain apply: a stale guard for a part graph text, and a lock of an open
   project
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T21:08:00Z'
-updated_date: '2026-11-30T21:09:00Z'
+updated_date: '2026-12-01T00:17:00Z'
 labels:
   - agent:worker
   - bug
@@ -38,4 +38,12 @@ Found by TASK-460. A text of version 2 has no rev, so paw chain apply of an old 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30 (TASK-460 review): paw chain apply on a project that a running paw has open is a silent clash (the last save wins). Add a lock: paw holds a lock file in the project folder while it is open; paw chain apply (and any other writer from outside) refuses with a clear message naming the process, and a stale lock of a dead process is taken over. Tests: refusal with the folder bytes unchanged; a stale lock.
+
+2026-12-01: worker started.
+
+2026-12-01: stale guard built (rev hash, --force, :graph.import!). The project lock moved to its own ticket (m-18). Short round: skills, generated types.tl, apidoc/luacheck.
+
+2026-12-01: The lock of an open project moved to its own ticket (TASK-530); this ticket covers the stale guard of the part graph text only. Round 2 done (skills, regen). In review.
+
+2026-12-01: review fixes done (lint passes force, programs.md row). Merge queue, after TASK-308.
 <!-- SECTION:NOTES:END -->

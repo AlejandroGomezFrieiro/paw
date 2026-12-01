@@ -136,7 +136,7 @@ local function cells(width, height)
   local at = function(beat, pitch)
     local x = roll.geometry.keys + math.floor((beat - roll.scroll) * roll.geometry.zoom + 0.5)
     local g = roll.geometry
-    local y = g.head + g.map.index[pitch] - g.first
+    local y = g.head + g.map.rows.index[pitch] - g.map.first
     for _, run in ipairs(shot.rows[y + 1] or {}) do
       if x >= run.x and x < run.x + run.w then
         local chars = {}
@@ -344,9 +344,9 @@ test("the pointer chooses, drags and deletes notes in several clips as one step"
     3,
     "a box over beats 2.5 to 3.5 takes the keys' G and two bass notes"
   )
-  local refs = paw.frontend.chosen_refs()
+  local refs = T.chosen_refs()
   eq(#refs, 3, "chosen in both clips")
-  eq(paw.frontend.chosen_text(s.keys.id):match("^3 notes in 2 clips") ~= nil, true, "said in words")
+  eq(paw.frontend.selection().chip, "3 notes 3/3", "said in words")
   -- Drag the keys' G one beat later and two semitones up: the bass notes follow.
   act.drag_notes(s.keys.id, 3, 1, 2)
   api.undo_checkpoint()
@@ -355,7 +355,7 @@ test("the pointer chooses, drags and deletes notes in several clips as one step"
     "60@0+1 64@1+1 69@3+1 | 38@1+1 40@2+1 45@2+1",
     "both clips' notes moved, each in its own clip"
   )
-  eq(#paw.frontend.chosen_refs(), 3, "and are still chosen")
+  eq(#T.chosen_refs(), 3, "and are still chosen")
   paw.undo()
   eq(
     melody(s.keys) .. " | " .. melody(s.bass),
@@ -371,11 +371,11 @@ test("the pointer chooses, drags and deletes notes in several clips as one step"
   paw.undo()
   act.select_note(s.bass.id, 1, "only")
   act.select_note(s.keys.id, 1, "add")
-  eq(#paw.frontend.chosen_refs(), 2, "Shift and a click adds a note of another clip")
+  eq(#T.chosen_refs(), 2, "Shift and a click adds a note of another clip")
   act.set_velocity(s.keys.id, 1, 30)
   eq(s.bass:notes()[1].velocity .. " " .. s.keys:notes()[1].velocity, "30 30", "a velocity reaches the chosen of both")
   act.clear_note_selection()
-  eq(#paw.frontend.chosen_refs(), 0, "let go of all")
+  eq(#T.chosen_refs(), 0, "let go of all")
   -- The window names a bass note by its own clip and place.
   act.drag_notes(s.bass.id, 2, 0, 1)
   eq(melody(s.bass), "36@0+1 44@1+1 40@2+1", "a note of another clip dragged alone")

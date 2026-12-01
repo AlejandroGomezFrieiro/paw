@@ -35,6 +35,9 @@ pub enum Msg {
         mute: bool,
         /// Silenced by another part's solo (see `PartRt::quiet`).
         quiet: bool,
+        /// The part takes one channel: the converter `mono` sums what
+        /// plays into it before its devices.
+        mono: bool,
     },
     InsertDevice {
         slot: DeviceSlot,

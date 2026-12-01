@@ -35,7 +35,7 @@ local record M
     kind: string,
     ax: Axis,
     at: number,
-    chosen?: boolean,
+    member?: string,
     from?: number,
     to?: number,
     colour?: string
@@ -522,7 +522,9 @@ end
 --- A clip on the timeline's plane, as the `clip` role it is. `kind` is
 --- "" or "_cur" (the cursor's) or "_off" (muted). `ax` is the view's axis
 --- and `at` the place on the plane where the clip's box begins (`ax:view`
---- of its start). `from`, `to`: the time of the window's scope, which cuts
+--- of its start). `member` is "member" or "primary" for a clip of the
+--- set of visual mode: its name row is lit (`Visual`, `VisualPrimary`).
+--- `from`, `to`: the time of the window's scope, which cuts
 --- it (`cut_in`, `cut_out`). `colour` is its part's
 --- (`paw.draw.part_colour`), when the caller has it.
 function M.clip_props(
@@ -532,7 +534,7 @@ function M.clip_props(
   kind: string,
   ax: Axis,
   at: number,
-  chosen?: boolean,
+  member?: string,
   from?: number,
   to?: number,
   colour?: string
@@ -561,7 +563,8 @@ function M.clip_props(
     moves = moves(clip, ax, phase),
     cut_in = cut_in,
     cut_out = cut_out,
-    title_style = hues[title_of[kind]],
+    title_style = member == "primary" and "VisualPrimary" or member and "Visual" or hues[title_of[kind]],
+    member = member,
     body_style = hues[body_of[kind]],
     body = clip_body,
     nest = block or nil,
@@ -575,7 +578,7 @@ function M.clip_props(
     props.midi = clip.kind ~= "audio"
     props.muted = clip.muted or nil
     props.current = kind == "_cur" or nil
-    props.chosen = chosen or nil
+    props.chosen = member and true or nil
     props.offline = clip.offline or nil
     props.length = clip.length
     props.repeats = props.repeats or {}

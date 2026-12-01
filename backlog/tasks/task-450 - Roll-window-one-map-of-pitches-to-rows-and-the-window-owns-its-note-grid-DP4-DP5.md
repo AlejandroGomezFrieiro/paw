@@ -3,10 +3,10 @@ id: TASK-450
 title: >-
   Roll window: one map of pitches to rows, and the window owns its note grid
   (DP4, DP5)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T17:52:00Z'
-updated_date: '2026-11-30T09:39:00Z'
+updated_date: '2026-12-01T02:32:00Z'
 labels:
   - agent:builder
   - roll
@@ -48,4 +48,14 @@ Deepening review candidates 4 and 5. Deepening review 2026-11-29: https://claude
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30 PO: not a duplicate of TASK-462 (the moves cache of the roll, in merge). This ticket is the map of pitches to rows and the note grid of the window. Start after TASK-462 merges: both change roll_draw.tl and pianoroll.tl.
+
+2026-12-01: builder started.
+
+2026-12-01: reported; ADR 0106 proposed. Decided: keep paw.vzoom.key_rows as API; a zoom per utau editor window goes to m-18 (with the utau row arithmetic). In review.
+
+2026-12-01: review: merge (one test of a key after a wheel over the other window; unused Map methods). Merge queue after SS1b.
+
+2026-12-01: review fixes done (test of keys after a wheel; no Map:count). Merge queue.
+
+On main in merge d9932d93d4d5 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

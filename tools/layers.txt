@@ -168,6 +168,8 @@ paw.head_kind
 # the language server, and the extensions.
 paw.keymap
 paw.keymap.*
+# The selection of each window: a set of ranges or of objects.
+paw.selection
 # The editors of clips and the subject of the focused one.
 paw.editor
 # The keys and commands of the marks of the song.
@@ -216,6 +218,7 @@ paw.workspace
 paw.roll_draw
 paw.roll_clips
 paw.roll_rows
+paw.roll_window
 paw.mixer_rows
 paw.device_rows
 paw.keybar

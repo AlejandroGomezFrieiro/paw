@@ -26,7 +26,8 @@ A view has the same fields in both frontends, and the graphical window shows a v
 
 | Field | Effect |
 | --- | --- |
-| `render(self, buf, ctx)` | draws the view in cells |
+| `render(self, buf, ctx)` | draws the view in cells. It reads the state of the view and changes none of it |
+| `settle(self, width, height, ctx)` | brings the state of the window in line with what the window can show, before each `render`, with the size of the window: a fit of the zoom to a new clip, or the scroll that keeps the cursor on screen. It's the one step of a draw that changes state |
 | `stamp(self, ctx)` | a text of what `render` reads that no event tells, so that a window without the keyboard keeps its cells while the text stays the same (see [A stamp for each window](#a-stamp-for-each-window)) |
 | `operator_shown(self)` | true when the view draws something else while an operator such as `d` waits for its motion. Without it, paw draws only the status line and the command line after the operator key. |
 | `on_key(self, key)` | gets the keys that have no mapping |
@@ -166,6 +167,7 @@ The widget roles are in this table.
 | `param` | `fraction` (0 to 1), `text` (the value), `bar` (the columns of the slider), `centred`, `steps` |
 | `power` | `on`: a device's power chip |
 | `band` | `off`: the heading of a group of rows, a band in the window and nothing in cells |
+| `selection` | `member`: a range of the set of visual mode, `"member"` or `"primary"`. The terminal lights its cells in `Visual` or `VisualPrimary`, and the window paints a fill |
 
 - `style` is how the terminal draws the role, `tone` is a color of the palette of the graphical window, by name, and `label` is the name of the role for a screen reader.
 - The action of a hit region can be `keys` to type or `cmd` to run, in place of a gesture, and `hint` is what the status line shows for the region.
@@ -201,9 +203,16 @@ local x, y, w, h = roll:cells(1.5, 60, 0.5, 1)                  -- where the ter
 ```
 
 The grid of the piano roll is a plane. Its notes are `note` roles on it,
-with the props `label`, `style`, `color`, `velocity`, `selected`, `cursor`,
-`pending` and `ghost`. Beside it are the roles `keyboard`, `playhead`
+with the props `label`, `style`, `color`, `velocity`, `selected`, `member`,
+`cursor`, `pending` and `ghost`. Beside it are the roles `keyboard`, `playhead`
 (bound to `position`) and `scrollbar`.
+
+A thing in the set of visual mode has the prop `member`: `"member"`, or
+`"primary"` for the primary member of a set of more than one. A `note` and a `clip` have it. The
+terminal draws a member in the highlight group `Visual` and the primary
+member in `VisualPrimary`. A window marks them from the prop, so a view
+that draws things of a set gives each of them the prop and the style. A range of the set (a stretch of time, a block, whole parts or
+pitches) is a `selection` role over its cells, with the same prop.
 
 ## Buffer types
 

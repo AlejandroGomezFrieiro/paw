@@ -17,6 +17,7 @@ local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local selections = require("paw.selection")
 local type Arrange = require("paw.views.arrange")
 local heads = require("paw.heads")
 local type roles = require("paw.roles.arrange")
@@ -24,6 +25,7 @@ local type FrontendModule = require("paw.frontend")
 local type MouseModule = require("paw.mouse")
 local type TempoModule = require("paw.tempo")
 local type RulerModule = require("paw.ruler")
+local type GroupsModule = require("paw.groups")
 local type Buf = contracts.Buf
 local type MouseEvent = contracts.MouseEvent
 local type Row = Arrange.Row
@@ -358,9 +360,9 @@ local function menu_at(self: Arrange, h: Hit, where: contracts.MenuOptions)
       A.menu_target(h.clip.id, grid_at(self, h.tx))
       items = menus.clip(h.clip.id, grid_at(self, h.tx))
     else
-      local sel = paw.keymap.mode == "x" and paw.keymap.selection()
+      local set = paw.keymap.mode == "x" and selections.get()
+      local sel = set and set.family == "ranges" and selections.span(set)
       local in_selection = sel
-        and not sel.clips
         and sel.c0
         and h.beat >= sel.c0
         and h.beat < sel.c1
@@ -395,9 +397,14 @@ end
 
 -- Clips ---------------------------------------------------------------------------
 
+--- The ids of the clips of the set of visual mode, in order.
+local function chosen_clips(): {integer}
+  return selections.chosen("clip")
+end
+
 --- The clips a gesture on clip `id` moves: the chosen ones, if it is one.
 local function grabbed(id: integer): {integer}
-  local ids = paw.frontend.chosen_clips()
+  local ids = chosen_clips()
   for _, other in ipairs(ids) do
     if other == id then
       return ids
@@ -407,7 +414,7 @@ local function grabbed(id: integer): {integer}
 end
 
 local function among_chosen(id: integer): boolean
-  local ids = paw.frontend.chosen_clips()
+  local ids = chosen_clips()
   for _, other in ipairs(ids) do
     if other == id then
       return #ids > 1
@@ -781,6 +788,9 @@ local function press_chip(s: contracts.HeadSubject, e: MouseEvent, flag: string)
     return
   end
   local on = not (api.part_get(id) as {string: boolean})[flag]
+  if paw.groups.is_folder(id) then
+    on = paw.groups.share(id, flag as GroupsModule.Switch) ~= "all"
+  end
   A.set_flag(id, flag, on)
   local row = part_row(view, id)
   if row then

@@ -26,6 +26,24 @@ windows, so they come back when you open it. The same reason makes any
 set of parts a fold, with `zf`, because a fold is a way to show the
 parts and not one of them. See [Folds](../reference/narrowing.md#folds).
 
+## A folder is a group with no strip
+
+Sometimes you want parts together on the screen but not summed: the
+drums of a kit that each go to the master, or the takes of a vocal you
+keep near each other. A folder does that. It is a part whose part graph
+has no head node, so it has no fader, no devices and no place in the
+engine, and its members play where the folder would play. A folder of
+parts sounds the same as the parts with no folder, to the bit.
+Its mute and solo switches set those of its parts, because a musician who
+mutes the drums folder expects to hear no drums.
+
+A folder is still a part, so it saves, copies and undoes like one, and
+`za` folds it. When you want the sum after all, `:group.bus` gives the
+folder a bus, and the folder becomes a group. paw has no command that
+takes the bus away again, because the bus can hold a fader, devices and
+sends that the folder would lose. You take a part out of a group and
+make a folder of the parts instead, and both are steps you can undo.
+
 ## A VCA is a fader without sound
 
 A group sums the sound of its members, but sometimes you want to control

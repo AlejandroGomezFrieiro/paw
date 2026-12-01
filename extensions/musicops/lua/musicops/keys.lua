@@ -47,7 +47,7 @@ function M.apply_to_clip(clip, pick, fn)
     finish = math.max(finish, n.start + n.length)
   end
   if finish > clip.length + EPS then
-    local grid = paw.timegrid.step("note")
+    local grid = paw.editor.step()
     clip.length = math.ceil(finish / grid - EPS) * grid
   end
   clip:set_notes(keep)
@@ -61,18 +61,31 @@ function M.on_drum_part(clip)
   return ok and type(t.meta) == "table" and t.meta.drums ~= nil
 end
 
+--- Call `fn(region, only)` for a selection: once over the span of a set
+--- of things, with `only` the things, so that a chord or a voice is one
+--- group; once for each range of a set of ranges, from the last to the
+--- first.
+function M.on_set(sel, fn)
+  if sel.family == "objects" then
+    return fn(paw.selection.span(sel), paw.selection.notes(sel) or paw.selection.ids(sel))
+  end
+  paw.selection.each(sel, function(region) fn(region) end)
+end
+
 --- Apply `fn(notes, index, start)` to the notes of the MIDI clips that a
 --- region of the arrange view reaches: for whole parts every note,
 --- otherwise the notes that start inside the region. `start` is the
 --- clip's start in the song. Each clip is done on its own; clips that
---- `skip(clip)` names are left as they are.
-function M.apply_arrange(region, fn, skip)
+--- `skip(clip)` names are left as they are, and with `only` (clip ids)
+--- only those clips are done.
+function M.apply_arrange(region, fn, skip, only)
   local index, count = 0, 0
   for _, part in ipairs(edit.arrange.parts(region)) do
     for _, c in ipairs(api.clip_list(part)) do
       local whole = region.kind == "line"
       if
         c.kind == "midi"
+        and (not only or only[c.id])
         and (whole or (c.start < region.c1 - EPS and c.start + c.length > region.c0 + EPS))
         and not (skip and skip(paw.clip(c.id)))
       then
@@ -90,9 +103,11 @@ function M.apply_arrange(region, fn, skip)
 end
 
 --- Apply `fn(notes, index, start)` to what a region of `view` holds,
---- leaving the clips that `skip(clip)` names as they are.
-function M.apply(view, region, fn, skip)
-  if view == "arrange" then return M.apply_arrange(region, fn, skip) end
+--- leaving the clips that `skip(clip)` names as they are. `only` names
+--- the things of a selection: clip ids in the arrange view, else note ids
+--- by clip (`paw.selection.ids`, `paw.selection.notes`).
+function M.apply(view, region, fn, skip, only)
+  if view == "arrange" then return M.apply_arrange(region, fn, skip, only) end
   -- The piano roll may edit several clips at once: each is done on its own,
   -- the region taken in its own beats, so that its notes stay in it.
   local portions = view == "pianoroll" and paw.roll_clips and paw.roll_clips.portions() or {}
@@ -104,7 +119,7 @@ function M.apply(view, region, fn, skip)
         count = count
           + M.apply_to_clip(
             portion.clip,
-            function(n) return edit.roll.inside(n, mine, portion.clip.id) end,
+            function(n) return edit.roll.inside(n, mine, portion.clip.id, only) end,
             function(notes) return fn(notes, i, portion.start) end
           )
       end
@@ -115,7 +130,7 @@ function M.apply(view, region, fn, skip)
   if not clip or (skip and skip(clip)) then return 0 end
   return M.apply_to_clip(
     clip,
-    function(n) return edit.roll.inside(n, region, clip.id) end,
+    function(n) return edit.roll.inside(n, region, clip.id, only) end,
     function(notes) return fn(notes, 1, clip:get().start) end
   )
 end
@@ -133,8 +148,8 @@ M.operators = {}
 function M.operator(lhs, desc, views, fn, pitched)
   M.operators[#M.operators + 1] = { lhs = lhs, desc = desc, views = views, pitched = pitched }
   for _, view in ipairs(views) do
-    keymap.operator(lhs, function(region, ctx)
-      local amount = region.visual and ctx.count or nil
+    keymap.operator(lhs, function(sel, ctx)
+      local amount = ctx.mode == "x" and ctx.count or nil
       local drums = 0
       local skip = pitched
         and function(clip)
@@ -142,12 +157,17 @@ function M.operator(lhs, desc, views, fn, pitched)
           drums = drums + 1
           return true
         end
-      M.apply(
-        view,
-        region,
-        function(notes, index, start) return fn(notes, amount, { index = index, view = view, ctx = ctx, start = start }) end,
-        skip
-      )
+      M.on_set(sel, function(region, only)
+        M.apply(
+          view,
+          region,
+          function(notes, index, start)
+            return fn(notes, amount, { index = index, view = view, ctx = ctx, start = start })
+          end,
+          skip,
+          only
+        )
+      end)
       if drums > 0 then
         paw.notify(
           string.format(
@@ -212,7 +232,7 @@ for lhs, mode in pairs({ gzp = "up", gzP = "down", gzb = "updown", gzB = "played
     function(notes, amount)
       return mo.arpeggiate(notes, {
         mode = mode,
-        step = amount and 1 / amount or opt("arp_step") or paw.timegrid.step("note"),
+        step = amount and 1 / amount or opt("arp_step") or paw.editor.step(),
         gate = opt("arp_gate"),
         tolerance = opt("together"),
       })
@@ -237,7 +257,7 @@ op(
   ALL,
   function(notes, amount, info)
     return mo.quantize(notes, {
-      grid = paw.timegrid.step("note"),
+      grid = paw.editor.step(),
       strength = pct(amount) or opt("strength"),
       swing = opt("swing"),
       offset = info.start,
@@ -250,7 +270,7 @@ op(
   ALL,
   function(notes, amount, info)
     return mo.quantize(notes, {
-      grid = paw.timegrid.step("note"),
+      grid = paw.editor.step(),
       strength = opt("strength"),
       swing = pct(amount) or opt("swing_amount"),
       offset = info.start,
@@ -563,6 +583,13 @@ end
 
 local function call(m, ...)
   if not m then return end
+  if m.operator and m.each then
+    local sel, ctx = ...
+    return paw.selection.each(sel, function(region, member)
+      ctx.member = member
+      m.operator(region, ctx)
+    end)
+  end
   if m.operator then return m.operator(...) end
   if type(m.rhs) == "function" then return m.rhs(...) end
   if type(m.rhs) == "string" then return paw.commands.exec(m.rhs, ...) end
@@ -606,13 +633,17 @@ function M.install_locks()
         mode = "x",
         desc = xorig and xorig.desc,
         musicops = true,
-        operator = function(region, ctx)
-          if not locked() then return call(xorig, region, ctx) end
-          M.apply(
-            view,
-            region,
-            function(notes) return mo.transpose_scale(notes, dir * (ctx.count or 1), scale.current()) end
-          )
+        operator = function(sel, ctx)
+          if not locked() then return call(xorig, sel, ctx) end
+          M.on_set(sel, function(region, only)
+            M.apply(
+              view,
+              region,
+              function(notes) return mo.transpose_scale(notes, dir * (ctx.count or 1), scale.current()) end,
+              nil,
+              only
+            )
+          end)
         end,
       })
     end

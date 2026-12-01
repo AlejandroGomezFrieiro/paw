@@ -14,6 +14,8 @@ local type contracts = require("paw.contracts")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 local timegrid = require("paw.timegrid")
+local editor = require("paw.editor")
+local selection = require("paw.selection")
 
 local paw = host.paw
 local opt = options.opt
@@ -37,6 +39,7 @@ local type Menu = host.Menu
 local type MenuLabel = M.MenuLabel
 local type MixerRows = host.MixerRows
 local type Modal = M.Modal
+local type SelectionSummary = M.SelectionSummary
 local type ParamState = M.ParamState
 local type ProjectState = M.ProjectState
 local type Prompt = host.Prompt
@@ -247,8 +250,28 @@ function M.send_list(part: types.Part): {Send}
   return out
 end
 
+--- The set of the window with the keys, in short, or nil outside visual
+--- mode: what `Modal.selection` holds.
+function M.selection(): SelectionSummary
+  local sel = selection.get()
+  if not sel then
+    return nil
+  end
+  local primary = sel.members[sel.primary]
+  return {
+    view = sel.view,
+    family = sel.family,
+    kind = sel.kind or primary.region.kind,
+    count = #sel.members,
+    primary = sel.primary,
+    chip = selection.chip(sel),
+    span = selection.span(sel),
+    at = primary.region,
+  }
+end
+
 local mode_names: {string: string} = {n = "NORMAL", c = "COMMAND", i = "INSERT", o = "PENDING"}
-local visual_names: {string: string} = {v = "VISUAL", V = "V-LINE", b = "V-BLOCK", clips = "CLIPS"}
+local visual_names: {string: string} = {v = "VISUAL", V = "V-LINE", b = "V-BLOCK"}
 
 --- Where the keyboard is: the mode, what is half typed, the prompt or the
 --- message, the selection, and the cursors of the panels. Small, and sent
@@ -261,7 +284,7 @@ local function modal(): Modal
     mode = keymap.mode,
     pending = keymap.pending(),
     recording = keymap.recording() or "",
-    name = keymap.mode == "x" and keymap.visual and visual_names[keymap.visual.kind]
+    name = keymap.mode == "x" and (visual_names[selection.shape() or ""] or "VISUAL")
       or mode_names[keymap.mode]
       or keymap.mode:upper(),
     focused = ui.focused,
@@ -275,16 +298,12 @@ local function modal(): Modal
     hint = hint,
     -- The shape of the pointer there, if it has one ("resize_h", "resize_v").
     pointer = pointer,
-    selection = keymap.selection(),
+    selection = M.selection(),
     -- A render in the background: { path, fraction, seconds, cancelling, stage }.
     render = api.render_status(),
     -- What `:learn` is waiting to bind a controller to, in words.
     learning = paw.learn and paw.learn.learning and paw.learn.target_name(paw.learn.learning) or nil,
   }
-  -- Chosen clips are told one by one, with the clips (`selected`).
-  if out.selection then
-    out.selection.clips = nil
-  end
   local prompt = ((require as function(string): Cmdline)("paw.views.cmdline")).state()
   if prompt then
     local shown = prompt as PromptState
@@ -700,7 +719,7 @@ function M.state(known: integer): State
     pre_roll = t.pre_roll,
     pre_roll_seconds = t.pre_roll_seconds,
     grid = timegrid.step(),
-    note_grid = timegrid.step("note"),
+    note_grid = editor.step(),
     threads = e.threads,
     xruns = e.xruns,
     -- The engine in a few words: backend, output device, sample rate.
@@ -740,10 +759,8 @@ function M.state(known: integer): State
   out.selected = paw.cursor.part_id() or -1
   out.cursor = paw.cursor.beat
   out.parts, out.clips, out.devices = {}, {}, {}
-  local chosen_set: {integer: boolean} = {}
-  for _, id in ipairs(M.chosen_clips()) do
-    chosen_set[id] = true
-  end
+  local sel = paw.ui.focused == "arrange" and selection.get()
+  local chosen_set = sel and sel.kind == "clip" and selection.ids(sel) or {}
   for i, id in ipairs(ids) do
     local part = api.part_get(id)
     -- What the part's sound goes through, in a few words.
@@ -846,7 +863,6 @@ function M.state(known: integer): State
         -- How many takes it has (1 without others), and which plays.
         takes = takes,
         take = take,
-        -- Chosen with the pointer (`M.chosen_clips`).
         selected = chosen_set[clip.id] or false,
         -- An audio clip's fades, in beats, and its gain in dB.
         fade_in = clip.fade_in,

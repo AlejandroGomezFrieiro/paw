@@ -143,8 +143,32 @@ Visual mode selects first, and an operator or a key then acts on the selection.
 | `]` `[` | Over whole parts (`V`), changes the pan. |
 | `p` | Replaces it with the register. |
 | `o` | Goes to the other end. |
-| `gv` | Selects the last selection again. |
+| `gv` | Selects the last selection again. When some of its clips or notes are gone, it says how many. |
 | `:` | Types a command for the selection. The line starts with `'<,'>`, the name of the last selection. |
+
+### A selection of several members
+
+A selection is a set of members. Each member is a range of `v`, `V` or `Ctrl-v`, or a thing, such as a clip in the arrange view or a note in the piano roll. One member is the primary member, and the status line shows the set when it has more than one member. The keys below change the set and make no undo step:
+
+| Keys | Effect |
+| --- | --- |
+| `m` | On a range that grows, keeps it, so that `v` starts another range. Right after `v`, on a clip or a note, makes a selection of that thing. In a selection of things, adds the thing under the cursor, or takes it out. |
+| `Backspace` | Takes out the primary member. |
+| `,` | Keeps only the primary member. |
+| `]m` `[m` | Go to the next member and to the member before, and make it the primary member. |
+| `K` | Describes the selection and its primary member. |
+| `s` | Selects the things in the selection that a query finds: the notes in each range of the piano roll, the clips in each range of the arrange view, or the notes of each clip of a selection of clips. Press `Enter` with nothing typed to take all of them. The selection becomes a selection of things. |
+| `g/` | Keeps the members that a query finds. A range stays when a thing in it matches, and a clip stays when it or one of its notes matches. |
+| `g!` | Keeps the members that a query does not find. |
+| `Alt-s` | Splits each range at the bar lines. A count gives the bars of each piece: `2 Alt-s` makes pieces of two bars. |
+| `Alt-S` | Splits each range by what you type: `bar` or `2bar`, a note value (`1/8`, `1/8t`), or a pattern of steps (`x.`). |
+| `gv` | Swaps the selection with the one before it. After `s`, `g/`, `g!`, a split or `,`, it gives back the selection as it was, and `gv` again gives back the new one. |
+
+`s`, `g/`, `g!` and `Alt-S` open the command line on their command, so `Tab` completes the names of the fields and `Esc` cancels. The query is the language of [Structural queries](queries.md). A test alone is a test of the things of the view: `vel<40` is `note[vel<40]` in the piano roll, and `name~=pad` is `clip[name~=pad]` in the arrange view. A query that keeps nothing leaves the selection as it was, and the message says so: `no note matches vel<40: the selection stays`.
+
+The lines of a split come from the grid of the window, so they follow the time signature, the swing and the scope. A pattern of steps uses the grid of the window, starts again at each bar line, keeps the cells under an `x` and drops the cells under a `.`: on a grid of 1/8, `.x` keeps the off-beats. On a selection of things, a pattern keeps the members by their order (`x.` keeps every other note), and the other splits refuse.
+
+An operator acts on every member, from the last to the first, and the change is one undo step. Its name has the count, as in `undid Delete 3 clips`. In the arrange view, `Ctrl` and a click, `Shift` and a click, and a box drawn with the pointer choose clips in the same set. The arrange view and the piano roll have these keys. Each window has its own selection, and the windows of one clip in an editor share one selection while `paw.opt.editor_follow` is on.
 
 A selection of `v` or `Ctrl-v` includes the cell under the cursor, in the same way that the selection of Vim includes the character under the cursor. At a grid of one beat, `v15l` selects 16 beats, which are four bars of four beats, and `v15h` from beat 15 selects the same 16 beats. When the cursor is on a note (or a drum hit), the selection includes the whole note. `V` selects whole rows.
 

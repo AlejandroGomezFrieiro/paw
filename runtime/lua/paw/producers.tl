@@ -100,6 +100,7 @@ M.kinds = registry.new(
             tier = spec.tier as string,
             version = spec.version,
             ports = spec.ports as {types.KindPort},
+            converts = spec.converts,
           },
         M.kinds:owner(name)
       )
@@ -128,11 +129,41 @@ local function check_ports(name: string, ports: {contracts.ProducerPort})
       refuse(name, field .. ".type", "is the kind of stream of the port, as midi or audio")
     elseif port.out ~= nil and type(port.out) ~= "boolean" then
       refuse(name, field .. ".out", "is true for an output")
+    elseif port.props ~= nil and type(port.props) ~= "table" then
+      refuse(name, field .. ".props", "is a table of the properties of the stream, as { channels = 1 }")
     end
   end
 end
 
 --- Check `spec` of the kind `name`, field by field, and complete it.
+local CONTROL_KINDS: {string: boolean} = {curve = true, value = true, record = true, phonemes = true}
+local MOVES: {string: boolean} = {bend = true, pressure = true, cc = true}
+
+local function check_controls(name: string, controls: {contracts.ProducerControl})
+  if controls == nil then
+    return
+  end
+  if type(controls) ~= "table" then
+    refuse(name, "controls", "is a list of the values that the producer reads on each note")
+  end
+  for i, c in ipairs(controls) do
+    local at = string.format("controls[%d]", i)
+    if type(c.key) ~= "string" then
+      refuse(name, at .. ".key", "is the name of the control")
+    elseif not CONTROL_KINDS[c.kind as string] then
+      refuse(name, at .. ".kind", "is curve, value, record or phonemes")
+    elseif c.kind == "curve" and not MOVES[c.move as string] then
+      refuse(name, at .. ".move", "is the type of the moves of the note that keep the curve: bend, pressure or cc")
+    elseif c.kind == "curve" and c.move == "cc" and math.type(c.number) ~= "integer" then
+      refuse(name, at .. ".number", "is the number of the controller of the curve")
+    elseif c.kind == "record" and type(c.fields) ~= "table" then
+      refuse(name, at .. ".fields", "is a table of the values of the record by name, with their units")
+    elseif c.kind == "phonemes" and type(c.split) ~= "function" then
+      refuse(name, at .. ".split", "is a function that gives the phonemes of a lyric")
+    end
+  end
+end
+
 local function check(name: string, spec: Kind)
   if not TIERS[spec.tier as string] then
     refuse(name, "tier", "is live, kernel or bake")
@@ -155,8 +186,12 @@ local function check(name: string, spec: Kind)
   elseif spec.tier == "bake" and spec.job == nil then
     refuse(name, "job", "is the function that gives the bake job of a producer of tier bake")
   end
-  if spec.controls ~= nil and type(spec.controls) ~= "table" then
-    refuse(name, "controls", "is a table of the values that the producer reads on each note")
+  check_controls(name, spec.controls)
+  if spec.meta ~= nil and type(spec.meta) ~= "string" then
+    refuse(name, "meta", "is the key of the meta of a note that keeps the controls")
+  end
+  if spec.converts ~= nil and type(spec.converts) ~= "boolean" then
+    refuse(name, "converts", "is true for a converter")
   end
   if spec.head ~= nil and type(spec.head) ~= "string" then
     refuse(name, "head", "is the name of a lane head")

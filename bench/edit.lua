@@ -153,12 +153,13 @@ elseif mode == "notes" then
 elseif mode == "scale" then
   -- n parts, each a synth and a delay playing one 16-bar clip.
   local build_ms, ids = B.time(B.build, { parts = n, kind = "midi", fx = true, bars = 16 })
-  local vol, clipmove, undo, redo = {}, {}, {}, {}
+  local vol, clipmove, note, undo, redo = {}, {}, {}, {}, {}
   for i = 1, 50 do
     local id = ids[(i * 7) % #ids + 1]
     vol[i] = turn(api.part_set, id, "volume", -(i % 12))
     local clip = api.clip_list(id)[1].id
     clipmove[i] = turn(api.clip_set, clip, "start", i % 4)
+    note[i] = turn(api.clip_note_add, clip, { start = i % 16, length = 0.5, pitch = 60 + i % 12, velocity = 90 })
     local t = api.real_ms()
     api.undo()
     paw.flush()
@@ -169,7 +170,7 @@ elseif mode == "scale" then
     redo[i] = api.real_ms() - t
   end
   local add_part = turn(api.part_add, { name = "one more" })
-  local sv, sc, su, sr = B.stats(vol), B.stats(clipmove), B.stats(undo), B.stats(redo)
+  local sv, sc, sn, su, sr = B.stats(vol), B.stats(clipmove), B.stats(note), B.stats(undo), B.stats(redo)
   B.emit({
     workload = "scale",
     parts = n,
@@ -178,6 +179,10 @@ elseif mode == "scale" then
     volume_max_ms = sv.max,
     clip_move_ms = sc.p50,
     clip_move_max_ms = sc.max,
+    note_add_min_ms = sn.min,
+    note_add_ms = sn.p50,
+    note_add_p90_ms = sn.p90,
+    note_add_max_ms = sn.max,
     undo_ms = su.p50,
     undo_max_ms = su.max,
     redo_ms = sr.p50,

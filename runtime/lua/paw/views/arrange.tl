@@ -24,6 +24,7 @@ local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local selections = require("paw.selection")
 local type util_t = require("paw.util")
 local type roles = require("paw.roles.arrange")
 local type DrawModule = require("paw.draw")
@@ -163,7 +164,7 @@ local record Arrange is contracts.ArrangeView
     kind: string,
     ax: Axis,
     at: number,
-    chosen?: boolean,
+    member?: string,
     from?: number,
     to?: number,
     colour?: string
@@ -932,7 +933,7 @@ end
 --- What the timeline of a part's row draws, besides the row itself: is
 --- it the cursor's part, the cursor's clip, the lanes of its automation
 --- whose curve it draws, its hue, the bar lines, the loop, and the clips
---- chosen with the pointer.
+--- of the set of visual mode ("member" or "primary", by id).
 local record RowDraw
   selected: boolean
   cursor_clip: integer
@@ -940,7 +941,7 @@ local record RowDraw
   hue: Hue
   marks: {BeatLine}
   loop: {number, number}
-  chosen: {integer: boolean}
+  chosen: {integer: string}
 end
 
 --- A part's row of the timeline: its ground with the bars and the loop,
@@ -1149,7 +1150,7 @@ function view:draw_lane_row(headers: Buf, timeline: Buf, row: Row, lines: {GridL
     return
   end
   -- A selection on this lane: the stretch of time chosen.
-  local selection = paw.keymap.selection()
+  local selection = selections.extent()
   if selection then
     local x0 = math.max(0, ax:x_of(selection.c0))
     local x1 = math.min(tw, ax:x_of(selection.c1))
@@ -1318,7 +1319,7 @@ ruler_marks.namespace(
     priority = 20,
     styles = {selection = "Visual"},
     source = function(ctx: contracts.RulerContext): {contracts.RulerMark}
-      local selection = paw.keymap.selection()
+      local selection = selections.extent()
       if not selection or selection.kind == "line" or paw.cursor.lane_id() or paw.cursor.take() then
         return {}
       end
@@ -1589,14 +1590,10 @@ end
 
 --- What a window of the arrange view shows besides what events announce
 --- (the screen keeps the window while it is the same): its scroll, the
---- take being made, whether a jump or another window moves its time, the
---- selection of visual mode, and the clips chosen with the pointer.
+--- take being made, whether a jump or another window moves its time, and
+--- the set of visual mode.
 function view:stamp(ctx: contracts.RenderContext): string
-  local selection = paw.keymap.selection()
-  local selected = ""
-  if selection then
-    selected = table.concat({selection.kind, selection.r0, selection.r1, selection.c0, selection.c1} as {string}, ",")
-  end
+  local selected = selections.stamp()
   return table.concat(
     {
       tostring(self.scroll),
@@ -1605,7 +1602,6 @@ function view:stamp(ctx: contracts.RenderContext): string
       tostring(self.seen_jump == paw.keymap.jump_serial),
       tostring(ctx.follower),
       selected,
-      table.concat(paw.frontend.chosen_clips(), ","),
     },
     " "
   )
@@ -1845,7 +1841,7 @@ end
 --- stretch of time selected on it, and the cursor cell.
 local function take_row_cursor(self: Arrange, F: Frame, row: Row)
   F.headers:fill(1, row.y, F.headers.width - 1, 1, nil, "PartHeaderSel")
-  local selection = paw.keymap.selection()
+  local selection = selections.extent()
   if selection and selection.kind ~= "line" and selection.c0 then
     local x0 = math.max(0, F.ax:x_of(selection.c0))
     local x1 = math.min(F.L.tw, F.ax:x_of(selection.c1))
@@ -2026,9 +2022,12 @@ local function draw_rows(self: Arrange, F: Frame)
   recording(self, t)
   self.caret = nil
   local cursor_clip = paw.cursor.clip()
-  local chosen: {integer: boolean} = {}
-  for _, id in ipairs(paw.frontend.chosen_clips()) do
-    chosen[id] = true
+  local set = paw.ui.focused == "arrange" and selections.get()
+  local chosen: {integer: string} = {}
+  if set and set.kind == "clip" then
+    for i, m in ipairs(set.members) do
+      chosen[m.ref.id] = #set.members > 1 and i == set.primary and "primary" or "member"
+    end
   end
   F.covered, F.names_of = {}, {}
   for _, row in ipairs(L.rows) do
@@ -2113,26 +2112,36 @@ local function draw_rows(self: Arrange, F: Frame)
   end
 end
 
---- The selection of visual mode: whole parts, or a stretch of time on some.
-local function draw_selection(F: Frame)
-  local selection = paw.keymap.selection()
-  if not selection or F.cursor_lane or F.cursor_take or F.cursor_source then
-    return
-  end
+--- One range of the selection of visual mode: whole parts, or a stretch
+--- of time on some.
+local function draw_range(F: Frame, selection: contracts.Region, member: string)
   local L = F.L
+  local props: contracts.SelectionProps = {member = member}
   for _, row in ipairs(L.rows) do
     if row.kind == "part" and row.index >= selection.r0 and row.index <= selection.r1 then
       if selection.kind == "line" then
-        F.buf:fill(0, row.y, L.hw - 1, row.h, nil, "Visual")
-        F.lanes:fill(0, row.y, L.tw, row.h, nil, "Visual")
+        F.buf:mark("selection", 0, row.y, L.hw - 1, row.h, props)
+        F.lanes:mark("selection", 0, row.y, L.tw, row.h, props)
       else
         local x0 = math.max(0, F.ax:x_of(selection.c0))
         local x1 = math.min(L.tw, F.ax:x_of(selection.c1))
         if x1 > x0 then
-          F.lanes:fill(x0, row.y, x1 - x0, row.h, nil, "Visual")
+          F.lanes:mark("selection", x0, row.y, x1 - x0, row.h, props)
         end
       end
     end
+  end
+end
+
+--- The selection of visual mode: each of its ranges. A selection of clips
+--- shows on the clips.
+local function draw_selection(F: Frame)
+  local sel = selections.get()
+  if not sel or sel.family ~= "ranges" or F.cursor_lane or F.cursor_take or F.cursor_source then
+    return
+  end
+  for i, member in ipairs(sel.members) do
+    draw_range(F, member.region, #sel.members > 1 and i == sel.primary and "primary" or "member")
   end
 end
 
@@ -2685,4 +2694,66 @@ function view:moving(): boolean
 end
 
 paw.ui.view("arrange", view)
+--- A clip as a member of a selection of clips, by its id.
+local function clip_of(ref: contracts.ObjectRef): types.Clip
+  local ok, c = pcall(api.clip_get, ref.id)
+  return ok and c as types.Clip or nil
+end
+
+selections.kind(
+  "clip",
+  {
+    view = "arrange",
+    noun = "clip",
+    plural = "clips",
+    at = function(): contracts.ObjectRef
+      local c = paw.cursor.clip()
+      return c and {kind = "clip", id = c.id, owner = api.clip_get(c.id).part}
+    end,
+    regions = function(refs: {contracts.ObjectRef}): {contracts.Region}
+      local rows: {integer: integer} = {}
+      for i, id in ipairs(paw.groups.rows()) do
+        rows[id] = i
+      end
+      local out: {contracts.Region} = {}
+      for i, ref in ipairs(refs) do
+        local c = clip_of(ref)
+        local row = c and rows[c.part]
+        if row then
+          out[i] = {
+            view = "arrange", kind = "char", r0 = row, r1 = row, c0 = c.start, c1 = c.start + c.length, made = "object"
+          }
+        end
+      end
+      return out
+    end,
+    inside = function(region: contracts.Region): {contracts.ObjectRef}
+      local rows = paw.groups.rows()
+      local any_time = region.kind == "line" or not region.c0
+      local out: {contracts.ObjectRef} = {}
+      for row = math.floor(math.min(region.r0, region.r1)), math.floor(math.max(region.r0, region.r1)) do
+        local part = rows[row]
+        for _, c in ipairs(part and api.clip_list(part) or {}) do
+          if any_time or (c.start >= region.c0 - 1e-9 and c.start < region.c1 - 1e-9) then
+            out[#out + 1] = {kind = "clip", id = c.id, owner = part}
+          end
+        end
+      end
+      return out
+    end,
+    holds = "note",
+    name = function(ref: contracts.ObjectRef): string
+      local c = clip_of(ref)
+      return c and c.name ~= "" and c.name or "the clip"
+    end,
+    go = function(ref: contracts.ObjectRef)
+      local c = clip_of(ref)
+      if c then
+        paw.cursor.set_part(c.part)
+        paw.cursor.set_beat(c.start)
+      end
+    end,
+  }
+)
+
 return Arrange

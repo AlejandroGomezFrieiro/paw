@@ -420,10 +420,10 @@ test("roll frame: a note added in a folded run of rows shows its row", function(
   open()
   T.keys("zM")
   T.screen(80, 24)
-  eq(roll.geometry.map.list[roll.geometry.map.index[60]].count > 1, true, "C4 is in a gap row")
+  eq(roll.geometry.map.rows.list[roll.geometry.map.rows.index[60]].count > 1, true, "C4 is in a gap row")
   s.verse:add_note({ pitch = 60, start = 8, length = 1, velocity = 90 })
   T.screen(80, 24)
-  eq(roll.geometry.map.list[roll.geometry.map.index[60]].count, 1, "C4 has a row of its own")
+  eq(roll.geometry.map.rows.list[roll.geometry.map.rows.index[60]].count, 1, "C4 has a row of its own")
 end)
 
 test(
@@ -440,7 +440,7 @@ test(
     end
     local step = first_line(4)
     eq(step > first_line(16), true, "the grid on screen is wider than the option's")
-    eq(paw.timegrid.step("note"), step, "the step of the note grid is the window's")
+    eq(paw.editor.step(), step, "the step of the note grid is the window's")
     T.keys("0l")
     eq(roll:beat(), step, "l steps by the grid on screen")
     s.verse:add_note({ pitch = 60, start = 0.6 * step, length = step, velocity = 90 })
@@ -500,7 +500,7 @@ test("roll frame: after zM and a delete of every note, j, k and Enter work on th
   eq(#roll:clip():notes(), 0, "x deleted both notes")
   T.keys("jk")
   T.screen(80, 24)
-  eq(roll.geometry.map.index[roll.pitch] ~= nil, true, "the cursor is on a row that shows")
+  eq(roll.geometry.map.rows.index[roll.pitch] ~= nil, true, "the cursor is on a row that shows")
   T.keys("<CR>")
   T.screen(80, 24)
   eq(#roll:clip():notes(), 1, "Enter draws a note at the cursor")
@@ -1041,4 +1041,179 @@ test("second editor: the roll and the event list side by side, with one cursor, 
   eq(list.pitch .. " " .. list.tick, "76 " .. 4 * TPQ, "the list's cursor on the E5 at 2.1.00")
   T.expect_screen("second-editor-120", 120, 40)
   T.expect_screen("second-editor-80", 80, 24)
+end)
+
+local define_singer = dofile("tests/fixtures/stub_singer.lua")
+
+--- The part Words with the clip Lyrics on its lane Notes, which the stub
+--- singer `voice` reads and keeps in the lane Voice. The notes are
+--- "ku mo ga na ri", the first an E5 at 2.1.00. With `absent`, the stub
+--- is removed after the wires are made: the producer is not loaded.
+local function singer_song(absent)
+  T.start()
+  paw.opt.note_grid, paw.opt.note_zoom = "1/16", 4
+  local remove = define_singer()
+  T.after(remove)
+  local part = paw.add_part({ name = "Words" })
+  local list =
+    notes({ { 76, 4, 0.5, 90 }, { 74, 4.5, 0.5, 90 }, { 72, 5, 1, 90 }, { 74, 6, 0.5, 90 }, { 76, 6.5, 1.5, 90 } })
+  for i, w in ipairs({ "ku", "mo", "ga", "na", "ri" }) do
+    list[i].lyric = w
+  end
+  local clip = part:add_clip({ name = "Lyrics", start = 0, length = 8, notes = list })
+  paw.flush()
+  local applied = api.part_graph_apply(
+    part.id,
+    api.part_graph_text(part.id) .. 'producer voice #p1\n"Notes" -> #p1\n#p1 => "Voice"\n'
+  )
+  eq(applied.refused, false, "the singer applies: " .. applied.message)
+  if absent then remove() end
+  paw.ui.focus("arrange")
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(0)
+  paw.flush()
+  api.undo_checkpoint()
+  open()
+  roll:set(76, 4)
+  T.settle()
+  return part, clip
+end
+
+--- The lyrics of the notes of `clip`, in order of their start.
+local function lyrics(clip)
+  local list = clip:notes()
+  table.sort(list, function(a, b) return a.start < b.start end)
+  local out = {}
+  for i, n in ipairs(list) do
+    out[i] = n.lyric or "-"
+  end
+  return table.concat(out, " ")
+end
+
+--- The data that the notes of `clip` keep for the singer, of the note at `start`.
+local function sung(clip, start)
+  for _, n in ipairs(clip:notes()) do
+    if n.start == start then return n.meta and n.meta.voice or {} end
+  end
+end
+
+test(
+  "singer: the roll names the singer and shows the lyrics, the phonemes and its fields, at 120 by 40 and 80 by 24",
+  function()
+    singer_song()
+    T.expect_screen("singer-120", 120, 40)
+    T.expect_screen("singer-80", 80, 24)
+    local text = T.screen(120, 40)
+    eq(text:find("Words › Lyrics · singer: voice", 1, true) ~= nil, true, "the header names the singer")
+    eq(text:find("ku E5 2.1.00", 1, true) ~= nil, true, "the header says the lyric at the cursor")
+    eq(text:find("ph k u (k 40 ms early)", 1, true) ~= nil, true, "the note line has the phonemes")
+    eq(lanes_text(), "phonemes velocity note producer1 producer2", "the lanes of a sung clip")
+  end
+)
+
+test("singer: \\w types the lyrics from the note at the cursor on, Tab goes on, as one undo step", function()
+  local _, clip = singer_song()
+  T.keys("\\wla<Tab>li<CR>")
+  eq(lyrics(clip), "la li ga na ri", "two lyrics")
+  eq(paw.ui.message.text, "2 lyrics typed", "it says how many")
+  eq(roll:beat(), 4.5, "Tab took the cursor to the next note")
+  T.keys("\\wa b c<CR>")
+  eq(lyrics(clip), "la a b c ri", "words apart by spaces fill the notes in order from the cursor")
+  T.keys("u")
+  eq(lyrics(clip), "la li ga na ri", "one undo step takes the three words back")
+  T.keys("u")
+  eq(lyrics(clip), "ku mo ga na ri", "and one more the first two")
+  T.keys("gg0w")
+  eq(roll:beat(), 4, "on the first note")
+  T.keys("\\wxx<Tab>yy<Esc>")
+  eq(lyrics(clip), "xx mo ga na ri", "Esc drops the lyric being typed")
+end)
+
+test("singer: \\w keeps its note when another edit adds a note to the clip while the prompt is open", function()
+  local _, clip = singer_song()
+  T.keys("\\wla<Tab>")
+  clip:edit_notes({ add = { { pitch = 60, start = 0, length = 1, velocity = 90 } } })
+  api.undo_checkpoint()
+  T.keys("li<CR>")
+  eq(lyrics(clip), "- la li ga na ri", "the lyrics go to the notes of the prompt, not to the new note")
+  T.keys("u")
+  eq(lyrics(clip), "- la mo ga na ri", "the other edit closed the undo step: u takes back the lyric after it")
+end)
+
+test("singer: :note.set sets the lyric and the fields of the singer", function()
+  local _, clip = singer_song()
+  T.keys(":note.set lyric=sa gender=-20<CR>")
+  eq(lyrics(clip), "sa mo ga na ri", "the lyric")
+  eq(sung(clip, 4).gender, -20, "the gender")
+  T.keys(":note.set gender=x<CR>")
+  eq(paw.ui.message.text, "gender: gender is a number", "a bad value says why")
+end)
+
+test("singer: the phoneme row moves, types and gives back a phoneme with ]p [p + - c x", function()
+  local _, clip = singer_song()
+  T.keys("<C-w>j")
+  eq(lanes_text(), ">phonemes velocity note producer1 producer2", "the phoneme row has the keys")
+  T.keys("]p+")
+  eq(paw.ui.message.text, "phoneme u at +5 ms", "+ moves the vowel 5 ms later")
+  eq(sung(clip, 4).phonemes[2].ms, 5, "the note keeps it")
+  T.keys("[p--")
+  eq(paw.ui.message.text, "phoneme k at -50 ms", "[p goes back, - moves the consonant earlier")
+  T.keys("cg<CR>")
+  eq(paw.ui.message.text, "phonemes ph g u (g 50 ms early, u 5 ms late)", "c types the phoneme")
+  T.keys("x")
+  eq(paw.ui.message.text, "phoneme k as voice sings it", "x gives back the producer's phoneme")
+  T.keys("]px")
+  eq(sung(clip, 4).phonemes, nil, "the note keeps nothing when it is as the producer sings it")
+  T.keys("]p]p")
+  eq(paw.ui.message, nil, "]p after the last phoneme of a note goes to the next note")
+  eq(roll:beat(), 4.5, "on the note mo")
+end)
+
+test("singer: the note line switches the vibrato with ~ and steps the gender with +", function()
+  local _, clip = singer_song()
+  T.keys("<C-w>j<C-w>j<C-w>j")
+  eq(lanes_text(), "phonemes velocity >note producer1 producer2", "the note line has the keys")
+  T.keys("6l")
+  eq(paw.ui.message.text, "field vib", "l goes to the vibrato")
+  T.keys("~")
+  eq(paw.ui.message.text, "vib on", "~ switches it on")
+  eq(sung(clip, 4).vib.on, true, "the note keeps it")
+  T.keys("l+")
+  T.keys("+")
+  eq(paw.ui.message.text, "gender 10", "+ steps the gender by 5")
+  T.keys("u")
+  eq(sung(clip, 4).gender, 5, "each step is an undo step")
+end)
+
+test("singer: gR sings the clip again into the lane of its store wire", function()
+  local part = singer_song()
+  T.keys("gR")
+  eq(paw.ui.message.text, "voice sings Voice again", "it says what it does")
+  T.settle()
+  local voice
+  for _, l in ipairs(paw.lanes.clip_lanes(part)) do
+    if l.name == "Voice" then voice = l.id end
+  end
+  eq(#paw.lane_derive.clips(part.id, voice), 1, "the lane Voice has the sung clip")
+end)
+
+test("singer: an absent singer shows its data read-only, and K says why", function()
+  local _, clip = singer_song(true)
+  T.keys(":note.set lyric=ka<CR>")
+  T.keys("<C-w>j+")
+  eq(
+    paw.ui.message.text,
+    "absent: the producer voice is not loaded, and its data on the notes does not change",
+    "a change is refused"
+  )
+  eq(lyrics(clip), "ka mo ga na ri", "the lyric is core data, and changes")
+  T.keys("K")
+  eq(T.screen(120, 40):find("absent: the producer voice", 1, true) ~= nil, true, "K says it is absent")
+  eq(T.screen(120, 40):find("singer: voice, absent", 1, true) ~= nil, true, "the header says it")
+  T.keys("gR")
+  eq(
+    paw.ui.message.text,
+    "absent: the producer voice is not loaded, and its data on the notes does not change",
+    "gR is refused"
+  )
 end)

@@ -73,10 +73,12 @@ local record api
    clip_edits: function(id: integer): {types.AudioEdit}
    clip_edits_clear: function(id: integer): integer
    clip_get: function(id: integer): types.Clip
-   clip_glue: function(ids: {integer}): types.ClipGlued
+   clip_glue: function(ids: {integer}): types.ClipJobAsked
+   clip_job_apply: function(job: integer): types.ClipJobApplied
+   clip_job_cancel: function(job: integer): boolean
    clip_link: function(id: integer): integer
    clip_list: function(part: integer, from?: number, to?: number): {types.Clip}
-   clip_normalize: function(id: integer, level?: number): number
+   clip_normalize: function(id: integer, level?: number): types.ClipJobAsked
    clip_note_add: function(id: integer, note: types.Note): integer
    clip_note_at: function(id: integer, pitch: integer, beat: number): types.Note, integer
    clip_note_remove: function(id: integer, index: integer)

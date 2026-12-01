@@ -18,7 +18,7 @@ use crate::context::{Context, OutsideEnd};
 use crate::diagnostic::{Code, Diagnostic, Span, did_you_mean};
 use crate::print::value_text;
 use crate::schema::{Count, Param, ParamValue, Schema, SplitKind, Tier};
-use crate::tree::{Body, Content, Document, Field, Mods, Node, VERSION_1};
+use crate::tree::{Body, Content, Definition, Document, Field, Keeps, Mods, Node, VERSION_1};
 use crate::value::{Dimension, Number, Reference, Unit, Value};
 
 /// Each problem of `document` under `schema` and `context`, in the order
@@ -30,6 +30,8 @@ pub fn check(document: &Document, schema: &Schema, context: Option<&Context>) ->
         diagnostics: Vec::new(),
         reach: Reach::Before(HashMap::new()),
         position: 0,
+        version_1: document.header.version == VERSION_1,
+        linked: false,
     };
     checker.ids(document);
     if document.header.version == VERSION_1 {
@@ -52,6 +54,10 @@ pub(crate) struct Checker<'s> {
     pub(crate) reach: Reach<'s>,
     /// The place in signal order of the node that the check is at.
     position: usize,
+    /// The text is of version 1, which has no linked splits.
+    version_1: bool,
+    /// The check is in a linked split: a line can have `keeps`.
+    linked: bool,
 }
 
 /// What an `@id` in a field may name.
@@ -150,6 +156,8 @@ impl<'s> Checker<'s> {
                             branch.trivia.span,
                         );
                     }
+                    let params = split.map(|split| split.branch_params.as_slice());
+                    self.keeps(branch.keeps.as_ref(), params);
                     branch.nodes.iter().for_each(|node| self.node(node));
                 }
             }
@@ -166,7 +174,13 @@ impl<'s> Checker<'s> {
         let schema = self.schema;
         let has_body = !node.body.is_empty();
         if let Some(split) = schema.split(&node.kind) {
+            let outer = self.linked;
+            if let Some(link) = &node.link {
+                self.link(link);
+            }
+            self.linked |= node.link.is_some();
             self.fields_at(&node.fields, Some(&split.params), span, position);
+            self.keeps(node.keeps.as_ref(), Some(&split.params));
             let count = match &node.body.content {
                 Content::Branches(branches) => branches.len(),
                 Content::Nodes(_) => 1,
@@ -180,7 +194,12 @@ impl<'s> Checker<'s> {
                 self.error(Code::Branches, span, message);
             }
             self.body(&node.body, Some(split));
+            self.linked = outer;
             return;
+        }
+        if let Some(link) = &node.link {
+            let message = format!("only a split links to a definition, and `{}` is not a split", node.kind);
+            self.error(Code::Linked, link.span.0, message);
         }
         if let Some(kind) = schema.insert(&node.kind) {
             if has_body {
@@ -200,9 +219,11 @@ impl<'s> Checker<'s> {
             }
             let params = (!kind.open_params).then_some(kind.params.as_slice());
             self.fields_at(&node.fields, params, span, position);
+            self.keeps(node.keeps.as_ref(), params);
         } else {
             self.unknown_kind(&node.kind, span);
             self.fields_at(&node.fields, None, span, position);
+            self.keeps(node.keeps.as_ref(), None);
         }
         self.body(&node.body, None);
     }
@@ -262,6 +283,7 @@ impl<'s> Checker<'s> {
                 Some(kind) => {
                     let params = (!kind.open_params).then_some(kind.params.as_slice());
                     self.fields(&modulator.fields, params, span);
+                    self.keeps(modulator.keeps.as_ref(), params);
                 }
                 None => {
                     let kinds = schema.modulators.iter().map(|k| k.kind.as_str());
@@ -296,6 +318,45 @@ impl<'s> Checker<'s> {
                     continue;
                 };
                 self.depth(&link.depth, param, span);
+            }
+        }
+    }
+
+    /// `link "Name"` on a split: a split in a text of version 2 that no
+    /// linked split holds.
+    fn link(&mut self, link: &Definition) {
+        let span = link.span.0;
+        if self.version_1 {
+            self.error(Code::Linked, span, "a linked split needs version 2 of the language: start the text with `chain 2`");
+        } else if self.linked {
+            self.error(Code::Linked, span, "a linked split cannot hold another linked split");
+        }
+    }
+
+    /// `keeps key, key` on a line: the line is in a linked split of a
+    /// text of version 2, and each key is a key that the line can have
+    /// (any key when `params` is none), once.
+    fn keeps(&mut self, keeps: Option<&Keeps>, params: Params<'_>) {
+        let Some(keeps) = keeps else { return };
+        let span = keeps.span.0;
+        if self.version_1 {
+            self.error(Code::Linked, span, "`keeps` needs version 2 of the language: start the text with `chain 2`");
+            return;
+        }
+        if !self.linked {
+            self.error(Code::Linked, span, "`keeps` names the values that an instance of a definition keeps, and this line is in no linked split");
+            return;
+        }
+        let mut seen = HashSet::new();
+        for key in &keeps.keys {
+            if !seen.insert(key.as_str()) {
+                self.error(Code::DuplicateParameter, span, format!("`keeps` names `{key}` twice"));
+            }
+            let Some(params) = params else { continue };
+            if !params.iter().any(|param| &param.key == key) {
+                let keys = params.iter().map(|param| param.key.as_str());
+                let message = format!("`keeps` names no parameter `{key}`{}", did_you_mean(key, keys).unwrap_or_default());
+                self.error(Code::UnknownParameter, span, message);
             }
         }
     }

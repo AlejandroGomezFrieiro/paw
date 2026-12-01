@@ -93,7 +93,8 @@ command("grid", function(ctx)
     if den and den >= 1 and den % 1 == 0 then
       paw.opt[name] = "1/" .. den .. t
     else
-      paw.opt[name] = util.clamp(paw.timegrid.step(which) * ctx.args.by, 1 / 32, 16)
+      local step = note and paw.editor.step() or paw.timegrid.step()
+      paw.opt[name] = util.clamp(step * ctx.args.by, 1 / 32, 16)
     end
   elseif text then
     local value = tonumber(text) or text

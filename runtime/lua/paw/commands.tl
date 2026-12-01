@@ -617,8 +617,9 @@ end
 -- them (`:5,8d`, `:%s/c4/d4/`, `:g/vel<20/d`), and gives the range to a
 -- command defined with `range = true` as `ctx.range`: `{ bars = { first,
 -- last }, from, to }` for time, `from` and `to` in beats of the song, the
--- end not included; `parts` (ids) for parts; `{ selection = true, region
--- }` for `'<,'>`, while `paw.keymap.selection()` returns that region. A
+-- end not included; `parts` (ids) for parts; `{ selection, region }` for
+-- `'<,'>` (the set and its span), while `paw.selection.get()` returns that
+-- set. A
 -- number right before a command without a range is its count: `:3snippet arp`.
 
 --- Split a range from the start of a command line. Returns the range and
@@ -846,11 +847,8 @@ local function starts(text: string, stem: string): boolean
   return text:sub(1, #stem):lower() == stem:lower()
 end
 
---- What could finish a command line: a list of `{ text, label, desc }` with
---- `text` the whole line it would become and `label` the part shown.
----   paw.commands.complete("part.co")   --> { { text = "part.color", label = "part.color", desc = ... } }
-function M.complete(line: string): {Entry}
-  -- Marks after `'`, parts after `t/`, fields in a pattern.
+--- The candidates for `line`, with `range_text` the range typed in front of it.
+local function complete_line(line: string, range_text: string): {Entry}
   local special = paw.ex.complete_range(line) or paw.ex.complete_pattern(line)
   if special then
     return special
@@ -859,7 +857,7 @@ function M.complete(line: string): {Entry}
   local range, after = M.range(line)
   if range and after ~= line then
     local head = line:sub(1, #line - #after)
-    local out = M.complete(after)
+    local out = complete_line(after, head)
     for _, entry in ipairs(out) do
       entry.text = head .. entry.text
     end
@@ -899,7 +897,7 @@ function M.complete(line: string): {Entry}
   for w in before:gmatch("%S+") do
     words_before[#words_before + 1] = w
   end
-  local info: Info = {word = word, index = #words_before + 1, words = words_before, line = line}
+  local info: Info = {word = word, index = #words_before + 1, words = words_before, line = line, range = range_text}
   local head = name .. sep
   local whole, part, inside: {Entry}, {Entry}, {Entry} = {}, {}, {}
   local list, by_word, ranked = candidates(spec, rest, info)
@@ -926,6 +924,13 @@ function M.complete(line: string): {Entry}
     end
   end
   return out
+end
+
+--- What could finish a command line: a list of `{ text, label, desc }` with
+--- `text` the whole line it would become and `label` the part shown.
+---   paw.commands.complete("part.co")   --> { { text = "part.color", label = "part.color", desc = ... } }
+function M.complete(line: string): {Entry}
+  return complete_line(line, nil)
 end
 
 M.define(

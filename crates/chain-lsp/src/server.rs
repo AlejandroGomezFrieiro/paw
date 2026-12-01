@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 
 use chain_syntax::{
-    CompletionKind, Severity, lint_text, complete, definition, format, format_with, hover, parse,
+    CompletionKind, Severity, lint_text, complete, definition, format, format_with, hover, linked_definition,
+    parse,
 };
 use lsp_server::{ErrorCode, Notification, Request, Response};
 use lsp_types::notification::{
@@ -25,6 +26,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::host::Host;
+use crate::links::uri_of;
 use crate::position::{offset, range};
 
 /// The notification of a client that changes [`Host::context`].
@@ -262,7 +264,14 @@ impl Server {
         at: &TextDocumentPositionParams,
     ) -> Result<Option<GotoDefinitionResponse>, (ErrorCode, String)> {
         let text = self.text(&at.text_document.uri)?;
-        Ok(definition(text, offset(text, at.position)).map(|span| {
+        let place = offset(text, at.position);
+        if let Some(name) = linked_definition(text, place) {
+            let found = self.host.links.find(at.text_document.uri.as_str(), &name);
+            return Ok(found.and_then(|path| uri_of(&path).parse::<Uri>().ok()).map(|uri| {
+                GotoDefinitionResponse::Scalar(Location { uri, range: lsp_types::Range::default() })
+            }));
+        }
+        Ok(definition(text, place).map(|span| {
             let location = Location {
                 uri: at.text_document.uri.clone(),
                 range: range(text, span.start, span.end),

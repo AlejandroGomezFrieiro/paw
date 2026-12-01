@@ -82,6 +82,12 @@ local record contracts
     key: string
   end
 
+  --- The props of the role `selection`, a range of the set of visual
+  --- mode: `member` is "member", or "primary" for the primary member.
+  record SelectionProps is MarkProps
+    member: string
+  end
+
   --- One axis of a plane: values of `domain` (`beat`, `pitch`), `from`
   --- at the edge of the area, `per` cells for one unit. It goes to the
   --- scene as it is (`types.SceneAxis`).
@@ -455,13 +461,12 @@ local record contracts
   -- Keys -------------------------------------------------------------------------
 
   --- An area of a view's grid: rows `r0` to `r1`, columns `c0` to `c1`.
-  --- `kind` is `char`, `line` or `block`.
-  --- `visual` when a selection made it, `object` when a text object made
-  --- it, and `clips` the clips chosen one by one in the arrange view (a
-  --- set). `c1` is where the region ends, the end not included: a selection
-  --- ends after the cell of its later end.
-  --- `notes` names the notes of a piano roll text object (`iv`): note ids
-  --- by clip id. An operator then acts on those notes alone.
+  --- `kind` is the shape: `char` a stretch of time on rows, `line` whole
+  --- rows, `block` a rectangle. `c1` is where the region ends, the end not
+  --- included: a selection ends after the cell of its later end. `made`
+  --- tells what made it, so that a view knows if the end is a cell that the
+  --- user put the cursor on (`selection`), the end of a thing (`object`),
+  --- or where a motion landed (nil).
   record Region
     view: string
     kind: string
@@ -469,18 +474,94 @@ local record contracts
     r1: number
     c0: number
     c1: number
-    visual: boolean
-    object: boolean
-    clips: {integer: boolean}
-    notes: {integer: {integer: boolean}}
-    --- The nodes of the devices graph that a region names outright (`im`,
-    --- the devices that the macros of a container move), by id.
-    nodes: {integer: boolean}
+    made: RegionMade
     --- What a text object covers as a scope (`zn{motion}`): `ar` the
     --- region, `ag` the group, `it` the part. Nil for a block.
     scope: Scope
     --- True for the whole of what the view shows (`ie`): `znie` enters nothing.
     entire: boolean
+  end
+
+  --- What made a region: visual mode (`selection`), or a text object
+  --- (`object`). A motion makes a region with no `made`.
+  enum RegionMade
+    "selection"
+    "object"
+  end
+
+  --- What a selection holds: stretches of time and rows (`ranges`), or
+  --- things of one kind (`objects`).
+  enum SelectionFamily
+    "ranges"
+    "objects"
+  end
+
+  --- The shape of a member of a range selection: `char` a stretch of time
+  --- (`v`), `line` whole rows (`V`), `block` a rectangle (`Ctrl-v`).
+  enum MemberShape
+    "char"
+    "line"
+    "block"
+  end
+
+  --- A thing that a selection of objects holds: its kind (`clip`, `note`),
+  --- its id, and the id of what owns it (the clip of a note).
+  record ObjectRef
+    kind: string
+    id: integer
+    owner: integer
+  end
+
+  --- One member of a selection: the region that it covers and, in a
+  --- selection of objects, the thing.
+  record Member
+    region: Region
+    ref: ObjectRef
+  end
+
+  --- A selection: an ordered set of members in one view, with one primary
+  --- member (`primary`, a place in `members`). `members` are in the order of
+  --- the view: by start, then by row. `kind` is the kind of the objects, nil
+  --- for ranges.
+  record Selection
+    view: string
+    family: SelectionFamily
+    kind: string
+    members: {Member}
+    primary: integer
+  end
+
+  --- A kind of object that a selection can hold (`paw.selection.kind`):
+  --- the view whose sets hold it, its words (`noun`, `plural`), the thing
+  --- under the cursor (`at`), where each thing is (`regions`, nil for one
+  --- that is gone), its name in a message (`name`), and a function that
+  --- puts the cursor on it (`go`). `name` and `go` get the region of the
+  --- thing too, when the set placed it: they need not look for it again.
+  --- `stamp`, when there is one, gives a text that changes when the places
+  --- of the things can change: the set places its things again only then.
+  --- Without it, they are placed again after each edit of the project.
+  ---
+  --- The kind of a view is its main kind: a test alone in a query of `s`
+  --- or `g/` names it. `inside(region)` gives the things in a range of the
+  --- view (a thing is in the range that it starts in). `origin()` gives the
+  --- tick of the song at column 0 of the view's ranges (0 when not
+  --- given), and `note_grid` is true when the view splits by the grid of
+  --- the note editors. `holds` names the kind of the things that a thing
+  --- of this kind holds, which `s` takes on a set of objects (`note` in a
+  --- clip).
+  interface SelectionKind
+    view: string
+    noun: string
+    plural: string
+    at: function(): ObjectRef
+    regions: function(refs: {ObjectRef}): {Region}
+    name: function(ref: ObjectRef, region?: Region): string
+    go: function(ref: ObjectRef, region?: Region)
+    stamp: function(): string
+    inside: function(region: Region): {ObjectRef}
+    origin: function(): integer
+    note_grid: boolean
+    holds: string
   end
 
   --- What a function of a key mapping gets: the count typed before it,
@@ -501,6 +582,10 @@ local record contracts
     kind: TextKindInfo
     args: {string}
     target: string
+    --- The selection that an operator acts on: the whole set.
+    selection: Selection
+    --- The member that an operator made with `each = true` acts on now.
+    member: Member
   end
 
   --- A key mapping's function.
@@ -669,6 +754,11 @@ local record contracts
     --- It takes more when it has less, as far as the `min` of the other
     --- windows allows.
     fit_rows: function(self: View, width: integer): integer
+    --- Before each draw of a window of the view, with the size of the
+    --- window: brings the window's state in line with what it can show
+    --- (keeps the cursor on screen, does a fit that waits). The one step of
+    --- a draw that changes state: `render` reads it and changes nothing.
+    settle: function(self: View, width: integer, height: integer, ctx?: RenderContext)
     --- Draws the view in cells.
     render: function(self: View, buf?: Buf, ctx?: RenderContext)
     --- A text of what `render` reads that no event announces, such as
@@ -2158,6 +2248,7 @@ local record contracts
     port: string
     out: boolean
     type: string
+    props: types.StreamProps
   end
 
   --- What the `run` of a producer gets: the content of each input clip as
@@ -2176,22 +2267,73 @@ local record contracts
     progress: function(self: ProducerRun, share: number)
   end
 
+  --- The kind of a control of a producer: a curve over the note, a value,
+  --- a record of values with a switch, or the phonemes of the lyric.
+  enum ProducerControlKind
+    "curve"
+    "value"
+    "record"
+    "phonemes"
+  end
+
+  --- A phoneme of a note: its text, and where it starts, in milliseconds
+  --- from the start of the note (below 0 before it).
+  record Phoneme
+    phoneme: string
+    ms: number
+  end
+
+  --- A value that a producer reads on each note (`controls` of a
+  --- `ProducerKind`). The note keeps it in its `meta`, under the key of
+  --- the producer (`meta` of the kind) and then `key`. `label` names it in
+  --- the editors (`key` when not given), and `unit` gives its unit.
+  --- - A `curve` is a lane of the note (`over` "note"): the own moves of
+  ---   the note of the type `move` (`bend`, `pressure` or `cc` with
+  ---   `number`), so that it goes with the note. `range` is its least and
+  ---   most value in `unit`.
+  --- - A `value` is a number from `range[1]` to `range[2]`, a field of the
+  ---   note line, `step` (1 when not given) for each `+` or `-`, and
+  ---   `default` when the note has none.
+  --- - A `record` is a field of the note line with values by name
+  ---   (`fields`: name to unit) and a switch (`toggle`: the name of the
+  ---   switch, which `~` switches).
+  --- - The `phonemes` are the phoneme row: `split(lyric)` gives the
+  ---   phonemes that the producer sings for a lyric.
+  record ProducerControl
+    key: string
+    kind: ProducerControlKind
+    label: string
+    unit: string
+    range: {number}
+    step: number
+    default: number
+    over: string
+    move: types.ControlType
+    number: integer
+    fields: {string: string}
+    toggle: string
+    split: function(lyric: string): {Phoneme}
+  end
+
   --- A kind of producer (`paw.producers.define`): what makes a derived
   --- take. `tier` says where it runs, `version` (1 when not given) is the
   --- version of what it makes, `ports` its inputs and outputs, `span`
   --- where its output goes for an input (the start and the length in
   --- beats), `run` makes the output of tier kernel from a `ProducerRun`,
   --- `job` makes the bake job of tier bake, `controls` gives the values
-  --- that it reads on each note, and `head` names the lane head that shows
-  --- it.
+  --- that it reads on each note (the roll shows them), `meta` the key of
+  --- the `meta` of a note that keeps them (the name of the producer when
+  --- not given), and `head` names the lane head that shows it.
   record ProducerKind is Kind
     tier: ProducerTier
+    converts: boolean
     version: integer
     ports: {ProducerPort}
     span: function(input: types.TakeContent): number, number
     run: function(run: ProducerRun): types.TakeContent
     job: function(run: ProducerRun): types.Meta
-    controls: {string: types.ParamSchema}
+    controls: {ProducerControl}
+    meta: string
     head: string
   end
 
@@ -2601,9 +2743,9 @@ local record contracts
   --- A range before a command (`paw.ex`): of time (`from` and `to` in
   --- beats of the song, `to` not included, and `bars`, the first and last
   --- bar they touch), of parts (`parts`), or the visual selection
-  --- (`selection`, its `region` and `view`; `pitches` { low, high } when
-  --- it was of some pitches, `clip_ids` when it was of clips chosen one by
-  --- one). `items` are the matches that `:g` hands a command, `clips` the
+  --- (`selection`, the set, with `region` the span of it and `view`;
+  --- `pitches` { low, high } when it was of some pitches, `clip_ids` when
+  --- it was a selection of clips). `items` are the matches that `:g` hands a command, `clips` the
   --- clips that a view's own address named, `single` one plain number (a
   --- count to commands without a range), `text` the range as typed.
   record CommandRange
@@ -2613,7 +2755,7 @@ local record contracts
     parts: {integer}
     part_range: boolean
     whole: boolean
-    selection: boolean
+    selection: Selection
     region: Region
     view: string
     pitches: {integer}
@@ -2640,11 +2782,13 @@ local record contracts
 
   --- Where the word being completed is: `word`, its `index` among the
   --- arguments (from 1), the `words` before it and the whole `line`.
+  --- `range` is the range typed in front of the command (`'<,'>`), or nil.
   record CompleteInfo
     word: string
     index: integer
     words: {string}
     line: string
+    range: string
   end
 
   --- What a function of `complete` may give for each candidate: a table with
@@ -2883,7 +3027,7 @@ local record contracts
     clip: integer
     take: integer
     cursor: EditorCursor
-    selection: Region
+    selection: Selection
   end
 
   --- What `paw.editor.define(name, spec)` takes.

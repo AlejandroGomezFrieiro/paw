@@ -84,7 +84,7 @@ impl Field {
     const ALL: [Field; 8] =
         [Self::Mix, Self::Gain, Self::Values, Self::Pan, Self::Mute, Self::Solo, Self::Zone, Self::Value];
 
-    fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         match self {
             Self::Mix => "mix",
             Self::Gain => "gain",
@@ -97,7 +97,7 @@ impl Field {
         }
     }
 
-    fn of(word: &str) -> Option<Self> {
+    pub(crate) fn of(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|f| f.word() == word)
     }
 }
@@ -120,7 +120,7 @@ pub enum ValueKey {
 
 impl ValueKey {
     /// The node of the definition whose value it is.
-    fn node(&self) -> NodeId {
+    pub(crate) fn node(&self) -> NodeId {
         match self {
             Self::Field { node, .. } => *node,
             Self::Bypass { device } | Self::Param { device, .. } => (*device).into(),

@@ -27,7 +27,7 @@ To give the part the color of the theme again, select `none`.
 To move the part down, press `<A-j>`, and to move it up, press `<A-k>`.
 A count moves it more places, so `3<A-j>` moves it down three parts.
 
-## Group parts into a folder
+## Group parts
 
 1. Put the cursor on the first part of the group.
 2. Press `V`, and then `j` until the selection holds all the parts.
@@ -40,6 +40,11 @@ A count moves it more places, so `3<A-j>` moves it down three parts.
 
 To put one more part into the group, type `:part.into Drums` on that
 part. To take a part out of its group, press `<Space>tG`.
+
+A group has a bus, so its fader and devices act on the sum of its parts.
+To keep the parts together with no bus, type `:group.sum Drums` in step
+3 instead. The parts go into a folder and play where they played before.
+Type `:group.bus` on the folder when you want the bus after all.
 
 To work on one group alone, press `znn` on the group, as
 [How to work on one group of a large project](work-on-one-group.md) shows.

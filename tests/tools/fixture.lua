@@ -54,7 +54,7 @@ local function build(text)
       cursor = { part = part, clip = clip, pitch = item.pitch, beat = item.beat }
     end
   end
-  -- The marked notes are chosen by their places in the clip's own order.
+  local marked_by = {}
   for _, made in ipairs(clips_made) do
     local wanted = {}
     for _, note in ipairs(notes_of[made.id]) do
@@ -65,11 +65,7 @@ local function build(text)
     for _, note in ipairs(notes_of[made.id]) do
       if note.chosen then marked[note.pitch .. "@" .. note.start] = true end
     end
-    local places = {}
-    for place, note in ipairs(made:notes()) do
-      if marked[note.pitch .. "@" .. note.start] then places[place] = true end
-    end
-    if next(places) then paw.frontend.choose_notes(made.id, places) end
+    marked_by[made.id] = marked
   end
   -- A cursor with a pitch is the roll's, on the clip above it; one with no
   -- pitch is the arrange view's, on the part above it.
@@ -84,19 +80,25 @@ local function build(text)
     paw.cursor.set_beat(cursor.beat)
   end
   paw.flush()
+  local refs = {}
+  for _, made in ipairs(clips_made) do
+    for _, note in ipairs(made:notes()) do
+      if marked_by[made.id][note.pitch .. "@" .. note.start] then
+        refs[#refs + 1] = { kind = "note", id = note.id, owner = made.id }
+      end
+    end
+  end
+  if #refs > 0 then paw.frontend.choose("note", refs) end
   api.undo_checkpoint()
   return parts
 end
 
--- The places of the notes that are chosen in `clip`: by the pointer, or by
--- a selection of visual mode that names its notes.
+--- The places of the notes that are chosen in `clip`: the set of visual
+--- mode in the roll.
 local function chosen_places(clip, notes)
   local places = {}
-  for _, place in ipairs(paw.frontend.chosen_notes(clip.id)) do
-    places[place] = true
-  end
-  local selection = paw.ui.focused == "pianoroll" and paw.keymap.selection()
-  local named = selection and selection.notes and selection.notes[clip.id]
+  local by_clip = paw.ui.focused == "pianoroll" and paw.selection.notes(paw.selection.get())
+  local named = by_clip and by_clip[clip.id]
   if named then
     for place, note in ipairs(notes) do
       if named[note.id] then places[place] = true end

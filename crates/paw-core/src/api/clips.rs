@@ -388,13 +388,31 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             };
             to_lua(lua, &edits)
         }
-        // @return number
-        fn clip_normalize(_, sh, (id, level) => (Id, Option<f64>)) {
-            sh.session.borrow_mut().clip_normalize(id, level.unwrap_or(0.0)).lua()
+        // Start a job that brings the loudest sample of an audio clip to `level`
+        // dB (0) by its gain. It returns at once; `clip.job` says when the work
+        // ended, and `clip_job_apply` lands it.
+        // @return types.ClipJobAsked
+        fn clip_normalize(lua, sh, (id, level) => (Id, Option<f64>)) {
+            to_lua(lua, &sh.session.borrow_mut().clip_normalize(id, level.unwrap_or(0.0)).lua()?)
         }
-        // @return types.ClipGlued
+        // Start a job that glues audio clips of one part into one clip that plays a
+        // new file, as `clip_normalize` starts a normalize.
+        // @return types.ClipJobAsked
         fn clip_glue(lua, sh, ids => Vec<Id>) {
             to_lua(lua, &sh.session.borrow_mut().clip_glue(&ids).lua()?)
+        }
+        // Land the result of a clip job that ended, as one edit: `state` is "done",
+        // or "changed" or "gone" when what the result depends on is not as it
+        // was. The file of a glue that lands nowhere goes to `unused/`.
+        // @return types.ClipJobApplied
+        fn clip_job_apply(lua, sh, job => u64) {
+            to_lua(lua, &sh.session.borrow_mut().clip_job_apply(job).lua()?)
+        }
+        // Stop a clip job, or drop the result of one that ended: nothing lands,
+        // and the file of a glue goes to `unused/`. Returns whether it was there.
+        // @return boolean
+        fn clip_job_cancel(_, sh, job => u64) {
+            Ok(sh.session.borrow_mut().clip_job_cancel(job))
         }
         // Warp markers of an audio clip (`session/stretching.rs`), counted from 1.
         // @return integer
