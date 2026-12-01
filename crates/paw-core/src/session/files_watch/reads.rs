@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::model::{ClipContent, Part, Project};
-use crate::session::media;
+use crate::session::{folder, media};
 
 /// What paw does with a file that the project reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -97,7 +97,7 @@ fn part_reads(part: &Part) -> PartReads {
     let folder = part
         .source
         .iter()
-        .flat_map(|dir| [dir.join("part.json"), dir.join("devices.json"), dir.join("devices.chain")]);
+        .flat_map(|dir| [dir.join(folder::PART_FILE), dir.join(folder::DEVICES_FILE), dir.join(folder::CHAIN_FILE)]);
     let clips = part.clips.iter().chain(&part.cues);
     let written = folder
         .chain(part.chain_source.clone())

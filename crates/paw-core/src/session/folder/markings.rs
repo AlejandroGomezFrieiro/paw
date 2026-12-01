@@ -12,7 +12,7 @@ use crate::session::project_files::MemoryFiles;
 /// `p` written as a folder and read back, in memory, with the files.
 fn round_trip(p: &Project) -> (Read, BTreeMap<PathBuf, Vec<u8>>) {
     let dir = std::env::temp_dir().join("paw-markings");
-    let layout = layout(p, &json!({}), None, &dir, &Home::default()).expect("a layout");
+    let layout = layout(p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).expect("a layout");
     let memory = layout.files.iter().map(|(k, v)| (k.clone(), Arc::from(v.as_slice()))).collect();
     let read = read_from(&MemoryFiles::new(&dir, memory), &Home::default(), &dir).expect("read back");
     (read, layout.files)

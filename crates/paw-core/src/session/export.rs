@@ -14,9 +14,8 @@
 use super::*;
 use crate::model::{NestId, Standalone};
 
-use super::folder::{PROJECT_FILE, commit, layout, read_nested};
+use super::folder::{MEDIA_FILE, PROJECT_FILE, SaveFolder, commit, layout, read_nested};
 use super::project_files::DiskFiles;
-use super::media::MEDIA_FILE;
 
 /// What [`Session::scope_export`] takes: a view, as `paw.scope` gives it.
 #[derive(Default, Deserialize)]
@@ -102,7 +101,7 @@ impl Session {
         }
         let (media, missing) = self.media_gather(&mut project, dir)?;
         let transport = serde_json::to_value(Transport::default())?;
-        let mut files = layout(&project, &transport, None, dir, &self.home)?;
+        let mut files = layout(&project, &transport, None, &SaveFolder::new(dir, &self.home))?;
         if !media.is_empty() {
             files.files.insert(MEDIA_FILE.into(), media.to_json());
         }

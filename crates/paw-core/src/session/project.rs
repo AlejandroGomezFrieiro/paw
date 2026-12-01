@@ -4,6 +4,8 @@
 use crate::events::{KernelEvent as E, Loaded, Saved};
 use super::*;
 
+mod as_folder;
+
 impl Session {
     /// The project's fields as a table ([`Document::project_view`]).
     pub(crate) fn project_view(&self) -> ProjectView<'_> {

@@ -28,9 +28,6 @@
 use super::*;
 use crate::model::{Nest, NestId};
 
-/// The file that makes a folder a nest.
-pub(super) const NEST_FILE: &str = "nest.toml";
-
 impl Writer<'_> {
     /// Write every nest: in `nests/` those the song plays, in
     /// `unused/nests/` the others. Returns the folder names in `nests/`, as
@@ -49,7 +46,7 @@ impl Writer<'_> {
         for nest in project.nests.values() {
             if used.contains(&nest.id) && references.contains_key(&nest.id) {
                 let name = unique(&mut names, &file_name(&nest.name), "");
-                self.reference(nest, &Path::new("nests").join(&name))?;
+                self.reference(nest, &Path::new(NESTS_DIR).join(&name))?;
                 listed.push(name);
                 continue;
             }
@@ -58,11 +55,11 @@ impl Writer<'_> {
             }
             let root = if used.contains(&nest.id) {
                 let name = unique(&mut names, &file_name(&nest.name), "");
-                let root = Path::new("nests").join(&name);
+                let root = Path::new(NESTS_DIR).join(&name);
                 listed.push(name);
                 root
             } else {
-                unused_folder(self.dir, nest, &mut unused_names)
+                unused_folder(self.unused_nests, nest, &mut unused_names)
             };
             self.nest(project, nest, &root)?;
         }
@@ -93,7 +90,7 @@ impl Writer<'_> {
         let master = project
             .part(nest.master)
             .with_context(|| format!("the master part of the subproject {}", nest.name))?;
-        self.part(master, &root.join("master"))?;
+        self.part(master, &root.join(MASTER_DIR))?;
         let mut head = serde_json::to_value(nest)?;
         let map = head.as_object_mut().context("a subproject")?;
         map.remove("master");
@@ -110,7 +107,7 @@ impl Writer<'_> {
             .insert(root.join(NEST_FILE), text.into_bytes());
         if !nest.meta.is_empty() {
             self.layout.files.insert(
-                root.join("meta.json"),
+                root.join(META_FILE),
                 pretty(&Value::Object(nest.meta.clone())),
             );
         }
@@ -121,10 +118,42 @@ impl Writer<'_> {
     }
 }
 
+/// The nest folders that are in `unused/nests/` of a project folder: the
+/// id that the `nest.toml` of each gives, by the name of the folder, or
+/// `None` for one that gives no id.
+#[derive(Debug, Default)]
+pub(crate) struct UnusedNests(BTreeMap<String, Option<u64>>);
+
+impl UnusedNests {
+    /// The nest folders in `unused/nests/` of the folder `dir` on the disk.
+    pub(super) fn on_disk(dir: &Path) -> Self {
+        let Ok(entries) = std::fs::read_dir(dir.join(UNUSED_DIR).join(NESTS_DIR)) else {
+            return Self::default();
+        };
+        let folders = entries
+            .flatten()
+            .filter(|entry| entry.path().exists())
+            .filter_map(|entry| Some((entry.file_name().into_string().ok()?, id_in(&entry.path()))));
+        Self(folders.collect())
+    }
+
+    /// Whether a nest with the id `id` can have the folder `name` in
+    /// `unused/nests/`: no folder has that name, or the folder holds that nest.
+    fn can_take(&self, name: &str, id: u64) -> bool {
+        self.0.get(name).is_none_or(|held| *held == Some(id))
+    }
+}
+
+impl FromIterator<(String, Option<u64>)> for UnusedNests {
+    fn from_iter<I: IntoIterator<Item = (String, Option<u64>)>>(folders: I) -> Self {
+        Self(folders.into_iter().collect())
+    }
+}
+
 /// The folder in `unused/nests/` for a nest no clip places: its name, or
 /// the next free one (`Bridge-2`) when a folder of that name holds another
 /// nest, which stays as it is.
-fn unused_folder(dir: &Path, nest: &Nest, taken: &mut BTreeSet<String>) -> PathBuf {
+fn unused_folder(unused: &UnusedNests, nest: &Nest, taken: &mut BTreeSet<String>) -> PathBuf {
     let stem = file_name(&nest.name);
     let mut n = 1;
     loop {
@@ -137,9 +166,8 @@ fn unused_folder(dir: &Path, nest: &Nest, taken: &mut BTreeSet<String>) -> PathB
         if !taken.insert(name.to_lowercase()) {
             continue;
         }
-        let rel = Path::new("unused").join("nests").join(&name);
-        if !dir.join(&rel).exists() || id_in(&dir.join(&rel)) == Some(nest.id.0) {
-            return rel;
+        if unused.can_take(&name, nest.id.0) {
+            return Path::new(UNUSED_DIR).join(NESTS_DIR).join(name);
         }
     }
 }
@@ -196,7 +224,7 @@ pub(super) fn read_heads(
 ) -> Result<Heads> {
     let mut out = Heads::default();
     for name in names {
-        let root = Path::new("nests").join(name);
+        let root = Path::new(NESTS_DIR).join(name);
         let path = dir.join(&root).join(NEST_FILE);
         let bytes = fs.read(&path).with_context(|| format!("reading {}", path.display()))?;
         let text = std::str::from_utf8(&bytes).with_context(|| format!("reading {}", path.display()))?;
@@ -220,7 +248,7 @@ pub(super) fn read_heads(
                 .with_context(|| format!("{}: parts is a list of folder names and of {{ folder, id }} entries", path.display()))?,
             None => Vec::new(),
         };
-        let meta_file = dir.join(&root).join("meta.json");
+        let meta_file = dir.join(&root).join(META_FILE);
         let meta = if fs.exists(&meta_file) {
             read_json(fs, &meta_file)?
         } else {
@@ -233,7 +261,7 @@ pub(super) fn read_heads(
         }
         entries.extend(order.iter().map(|t| PartEntry::of(t, &root, Some(id))));
         entries.push(PartEntry {
-            folder: root.join("master"),
+            folder: root.join(MASTER_DIR),
             outside: false,
             nest: Some(id),
             master: true,
@@ -328,7 +356,7 @@ mod tests {
     }
 
     fn save(p: &Project, dir: &Path) -> Layout {
-        let files = layout(p, &Value::Null, None, dir, &Home::default()).expect("a layout");
+        let files = layout(p, &Value::Null, None, &SaveFolder::on_disk(dir, &Home::default())).expect("a layout");
         commit(dir, &files, None, &crate::session::OwnWrites::default()).expect("saved");
         files
     }
@@ -373,7 +401,7 @@ mod tests {
         }
         let read = read(&Home::default(), &dir).expect("read back");
         read.project.validate().expect("valid when read back");
-        let again = layout(&read.project, &Value::Null, None, &dir, &Home::default()).expect("a layout");
+        let again = layout(&read.project, &Value::Null, None, &SaveFolder::on_disk(&dir, &Home::default())).expect("a layout");
         assert_eq!(first.files, again.files);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -399,6 +427,24 @@ mod tests {
         assert_eq!(id_in(&dir.join("unused/nests/Bridge")), Some(10));
         assert_eq!(id_in(&dir.join("unused/nests/Bridge-2")), Some(40));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_nest_no_clip_places_takes_the_folder_in_unused_that_no_other_nest_holds() {
+        let mut p = song(40);
+        p.part_mut(1).expect("Ballad").clips = Default::default();
+        add_nest(&mut p, 40, "Bridge", Vec::new());
+        let (dir, home) = (Path::new("/a/folder/that/is/not/there"), Home::default());
+        let in_unused = |held: Option<u64>| {
+            let folder = SaveFolder { dir, home: &home, unused_nests: [("Bridge".to_string(), held)].into_iter().collect() };
+            let files = layout(&p, &Value::Null, None, &folder).expect("a layout").files;
+            files.keys().filter(|path| path.ends_with(NEST_FILE)).cloned().collect::<Vec<_>>()
+        };
+        assert_eq!(in_unused(Some(10)), [PathBuf::from("unused/nests/Bridge-2/nest.toml")], "another nest holds Bridge");
+        assert_eq!(in_unused(None), [PathBuf::from("unused/nests/Bridge-2/nest.toml")], "a folder with no nest holds Bridge");
+        assert_eq!(in_unused(Some(40)), [PathBuf::from("unused/nests/Bridge/nest.toml")], "the nest holds its own folder");
+        let empty = layout(&p, &Value::Null, None, &SaveFolder::new(dir, &home)).expect("a layout").files;
+        assert!(empty.contains_key(Path::new("unused/nests/Bridge/nest.toml")), "nothing is in unused");
     }
 
     #[test]
@@ -448,7 +494,7 @@ mod tests {
         assert_eq!(first.files.keys().filter(|f| f.starts_with("nests")).count(), 1, "no copy of it or of the nest inside");
         let back = read(&Home::default(), &dir).expect("read back").project;
         back.validate().expect("valid when read back");
-        assert_eq!(layout(&back, &Value::Null, None, &dir, &Home::default()).expect("a layout").files, first.files);
+        assert_eq!(layout(&back, &Value::Null, None, &SaveFolder::on_disk(&dir, &Home::default())).expect("a layout").files, first.files);
         assert_eq!(back.part(113).map(|t| (t.name.as_str(), t.nest)), Some(("Keys", Some(NestId(111)))), "with the folder's ids from its own");
         // The folder changes: the song plays what it has now.
         let mut changed = ballad();
@@ -500,7 +546,7 @@ mod tests {
         let back = read(&Home::default(), &dir).expect("read back").project;
         back.validate().expect("valid when read back");
         assert_eq!(back.racks.iter().count(), 2, "the folder's definition comes from the folder once");
-        assert_eq!(layout(&back, &Value::Null, None, &dir, &Home::default()).expect("a layout").files, first.files);
+        assert_eq!(layout(&back, &Value::Null, None, &SaveFolder::on_disk(&dir, &Home::default())).expect("a layout").files, first.files);
         for d in [lib, dir] {
             let _ = std::fs::remove_dir_all(&d);
         }
@@ -550,7 +596,7 @@ mod tests {
         back.validate().expect("valid when read back");
         let sections_of = |p: &Project, id: NestId| p.nest(id).map(|n| n.sections.clone());
         assert_eq!(sections_of(&back, id), sections_of(&session.doc.project, id), "the song's copy has the folder's sections");
-        assert_eq!(layout(&back, &Value::Null, None, &dir, &Home::default()).expect("a layout").files, owned.files);
+        assert_eq!(layout(&back, &Value::Null, None, &SaveFolder::on_disk(&dir, &Home::default())).expect("a layout").files, owned.files);
         assert!(session.doc.undo(), "the own is one step");
         assert_eq!(session.doc.project.nest(id).and_then(|n| n.source.as_deref()), Some(lib.as_path()), "it refers to the folder again");
         assert_eq!(save(&session.doc.project, &dir).files, referred.files, "and writes only the reference");
@@ -584,7 +630,7 @@ mod tests {
         let back = read(&Home::default(), &dir).expect("the song opens");
         back.project.validate().expect("valid");
         assert!(back.problems.iter().any(|p| p.contains("it plays nothing until it is there")), "{:?}", back.problems);
-        let again = layout(&back.project, &Value::Null, None, &dir, &Home::default()).expect("a layout");
+        let again = layout(&back.project, &Value::Null, None, &SaveFolder::on_disk(&dir, &Home::default())).expect("a layout");
         assert_eq!(again.files.get(Path::new("nests/Lib/nest.toml")), first.files.get(Path::new("nests/Lib/nest.toml")));
         let _ = std::fs::remove_dir_all(&dir);
     }
