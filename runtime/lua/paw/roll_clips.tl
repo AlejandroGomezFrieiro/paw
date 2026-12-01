@@ -136,6 +136,10 @@ local record M
   type ContextNote = context.Note
   --- The event `roll_clips.changed`: the clips that the piano roll edits changed.
   changed: events.Event<Changed>
+  --- Why the roll does not edit the clip `c` now for a reason of the
+  --- roll, or nil. The look `played` of the modifier stack sets it
+  --- (paw/views/pianoroll_stack.tl).
+  refusal: function(c: types.Clip): string
 end
 M.changed = events.event("roll_clips.changed")
 
@@ -257,10 +261,16 @@ local function derived_reason(c: types.Clip): string
   )
 end
 
---- Why the roll does not edit clip `id` (a derived take plays), or nil.
+--- Why the roll does not edit clip `c`: a derived take plays, or the roll
+--- shows what it plays. Nil when the roll edits it.
+local function refused(c: types.Clip): string
+  return derived_reason(c) or (M.refusal and M.refusal(c))
+end
+
+--- Why the roll does not edit clip `id`, or nil.
 function M.locked_reason(id: integer): string
   local c = midi(id)
-  return c and derived_reason(c)
+  return c and refused(c)
 end
 
 --- The editable clips, the active one first: `{ id, clip, offset, start,
@@ -275,10 +285,11 @@ function M.portions(): {Portion}
   for _, id in ipairs(M.ids()) do
     local c = midi(id)
     local locked = derived_reason(c)
+    local refusal = refused(c)
     local handle = paw.clip(id):shifted(modifiers.shift(c.modifiers))
     out[#out + 1] = {
       id = id,
-      clip = locked and handle:locked(locked) or handle,
+      clip = refusal and handle:locked(refusal) or handle,
       offset = c.start - a.start,
       start = c.start,
       length = c.length,

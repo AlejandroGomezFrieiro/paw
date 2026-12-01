@@ -131,7 +131,8 @@ local record role_props
    --- is a member of the set of visual mode; `cursor`, `ghost` while it is dragged and
    --- `pending` while it is drawn; `bend`, its own pitch bend at its end in
    --- semitones, reached from `bend_at` (0 to 1) of its length; `late` when
-   --- it starts in the second half of its first cell of the terminal.
+   --- it starts in the second half of its first cell of the terminal;
+   --- `dropped` when the modifier stack of its clip drops it.
    record NoteProps is Props
       color: string
       velocity: number
@@ -144,6 +145,7 @@ local record role_props
       bend: number
       bend_at: number
       late: boolean
+      dropped: boolean
    end
 
    --- A piano down a roll: `top` the pitch of its first row, `per` the rows

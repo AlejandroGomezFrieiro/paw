@@ -833,6 +833,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 ## Module paw.editor.velocity
 
 - `paw.editor.velocity.bar(buf, x, rows, level, style)`: A bar from the bottom of `rows` rows of `buf` in column `x`, `level` eighths of a row high.
+- `paw.editor.velocity.tick(buf, x, rows, level, style)`: A tick in column `x` of `rows` rows of `buf`, on the row that holds the top of a bar `level` eighths of a row high.
 
 ## Module paw.events
 
@@ -1816,7 +1817,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.modifiers.describe(m)`: The entry in words, as `transpose +3` or `quantize 1/16 60%`. A kind of an extension gives its own words. A kind that no extension that is loaded defines shows as its name and a `?`, and it waits for its extension.
 - `paw.modifiers.extern(kind)`: The kind of an extension `kind` as defined now, or nil: its words and its main value.
 - `paw.modifiers.find(stack, kind)`: The first entry of `kind` in `stack`, and its place.
-- `paw.modifiers.ghost(c, n, made)`: What a ghost of the MIDI clip `c` is, in words, for `K`: `n` is a note of `M.played`, and `made` its flag there. Gives `made by echo from E5 at 1.2.00` for a note that an entry made, else `moved by quantize from E5 at 1.2.10`, with the entries that changed it.
+- `paw.modifiers.ghost(c, n, made)`: What a ghost of the MIDI clip `c` is, in words, for `K`: `n` is a note of `M.played`, and `made` its flag there. Gives `made by echo from E5 at 1.2.00` for a note that an entry made, else `moved by quantize from E5 at 1.2.10`, with the entries that changed the note that continues the ink note: an entry that makes more notes and keeps it is not named.
 - `paw.modifiers.key(stack)`: The stack as one line of text, which is the same for the same stack, for the key of a cache. It names each value, also of a kind that paw doesn't know.
 - `paw.modifiers.kinds()`: The names of the kinds that are defined now, sorted.
 - `paw.modifiers.label(stack)`: The label of a stack, as `+3 v-10 q16`, with the short form of each entry that is on. A kind that waits for its extension shows as `?`, and more than three entries show as `ƒ4`. Gives nil when no entry is on.
@@ -2337,7 +2338,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.roll_clips.editable(id)`: True if a clip is one of the editable clips.
 - `paw.roll_clips.editable_portions(portions)`: The portions of `portions` that the roll edits: not those that play a derived take.
 - `paw.roll_clips.ids()`: The ids of the editable clips, the active one first, then the others in the order they were added. In a narrowed window, only the clips that its scope shows (the active one always).
-- `paw.roll_clips.locked_reason(id)`: Why the roll does not edit clip `id` (a derived take plays), or nil.
+- `paw.roll_clips.locked_reason(id)`: Why the roll does not edit clip `id`, or nil.
 - `paw.roll_clips.note_at(pitch, beat, portions)`: The note of an editable clip on `pitch` that sounds at roll beat `beat`, the active clip first. Returns the note (in the beats of the roll), its place and its part.
 - `paw.roll_clips.note_in(pitch, beat, portions)`: The note of an editable clip on `pitch` that sounds at roll beat `beat`, the active clip first. Returns the note in the beats of its own clip, its place and its part.
 - `paw.roll_clips.notes(range, portions)`: The notes of the editable clips in the roll's beats, in the order they start (lower pitches first in a chord), each with `clip` (its clip's id), `place` (its place among that clip's notes, for `edit_notes`) and `offset`. With one clip they are that clip's notes in its own order. `range` is as for `Clip:notes`, its beats the roll's.
@@ -2347,6 +2348,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.roll_clips.parts()`: The parts whose notes can show behind the notes of the roll. These are the parts with MIDI clips (of the scope, in a narrowed window), but not the part of the active clip. `{ id, name, color, drums, on }` each. `on` tells if its notes show.
 - `paw.roll_clips.pick()`: `:roll.parts`: a list of the parts near the roll and of their clips. On a part, Enter shows or hides its notes. On a clip, Enter adds it to the editable set or removes it.
 - `paw.roll_clips.portions()`: The editable clips, the active one first: `{ id, clip, offset, start, length, part, name }` each, `clip` a handle (`paw.clip`) whose pitches are those that the clip plays (`Clip:shifted`).
+- `paw.roll_clips.refusal(_)`: Why the roll does not edit a clip now for a reason of the roll, or nil: in the look `played`, it shows what plays and not the notes.
 - `paw.roll_clips.rows()`: Each clip near the roll, as rows for a list. Each shown part is a row (`kind` "part", `on` tells if its notes show). Under it are its MIDI clips in the range of the roll (`kind` "clip", `on` tells if it is editable, `active`). The part of the active clip is first, with its clips.
 - `paw.roll_clips.show_part(id, on)`: Show the notes of a part behind the notes of the roll, or not. nil returns to the value of `paw.opt.roll_context`.
 - `paw.roll_clips.sounding(beat)`: The pitches that sound at roll beat `beat`, in the editable clips and the context, lowest first. The second value is the name of the chord that they make, when `paw.harmony` can tell it. The name comes from the chords that paw has read so far, so right after an edit it can be the name from before the edit.

@@ -144,6 +144,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | `paw.opt.harmony_step` | `0.5` | In beats, and the shortest chord that the harmony reading finds is about two times this value. |
 | `paw.opt.roll_context` | `"all"` | The parts whose notes show behind the clip in the piano roll: `"all"`, `"group"`, `"none"`, or a list of part ids. Drum parts are not in `"all"` and `"group"`. |
 | `paw.opt.roll_context_max` | `4000` | The maximum number of notes that show behind the clip. |
+| `paw.opt.roll_legend` | `"auto"` | When the piano roll shows the legend of what a modifier stack plays under its lanes: `"auto"` the first three times that it opens a clip with ghosts after paw opens the project and after `\m`, `"always"` whenever ghosts show, `"never"`. |
 | `paw.opt.native_dialogs` | `true` | The graphical window opens the file dialogs of the desktop, not the list of the kernel. |
 | `paw.opt.window_cache` | `"auto"` | The graphical window draws a frame again only where it changed, and shows no frame when nothing changed. With `false`, it draws each frame in full, and `"auto"` is the same as `true`. |
 | `paw.opt.window_fps` | `"auto"` | The frames a second that the graphical window draws while the song plays, from 1 to 60. `"auto"` is 30 on a graphics card and 15 on the processor, and keys, the pointer and edits show at once. |

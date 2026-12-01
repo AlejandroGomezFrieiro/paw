@@ -187,6 +187,9 @@ The limits page lists what paw does not do, and the known limits of what it does
     panel beside it.
   - The alternatives of a suggestion show with `Alt-1`…`Alt-9`, not as
     chips to click.
+  - A note that the modifier stack drops has no cross at its end in the
+    graphical window. The ghosts of what plays show in cells, as in the
+    terminal.
   - While you drag a note, the note stays where it was and a copy of it
     follows the pointer.
 - The arrange view of the graphical window is the arrange view of the
