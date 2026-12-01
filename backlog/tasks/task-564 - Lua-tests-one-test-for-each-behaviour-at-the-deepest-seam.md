@@ -4,7 +4,7 @@ title: 'Lua tests: one test for each behaviour at the deepest seam'
 status: In Progress
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
-updated_date: '2026-12-01T17:28:00Z'
+updated_date: '2026-12-01T18:36:00Z'
 labels:
   - agent:worker
   - tests
@@ -37,3 +37,11 @@ Candidate 3 of the review, owner rule: one test per behaviour at the deepest sea
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: partial pass: 4 tests merged into tables, T.write_wav mono replaces 8 WAV writers, 20 files read paw.ext.loaded. The worker found most survey clusters were not duplicates (distinct operations, already loops, guide tests prove their pages). paw._kernel.key stays where paw.keymap.feed does not reach the kernel key path. Review running.
+
+2026-12-01: review: merge. The survey's 60-test estimate was too high: the reviewer agrees the guides, roll, key-rule, device_params and interop clusters check distinct behaviours. Remaining pairs: TASK-575 (m-18).
+<!-- SECTION:NOTES:END -->

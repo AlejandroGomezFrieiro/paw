@@ -1,10 +1,10 @@
 ---
 id: TASK-550
 title: Plugin loads run as jobs of the session
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T11:46:00Z'
-updated_date: '2026-12-01T18:03:00Z'
+updated_date: '2026-12-01T18:46:00Z'
 labels:
   - agent:builder
   - refactor
@@ -39,4 +39,6 @@ DeviceFactory::start (paw-engine) gets a spawner, so that the sandbox factory su
 2026-12-01: one builder takes 550, 551 and 552 as a bundle.
 
 2026-12-01: done on branch task-550-jobs-followups (626fa9b, 0c01c0f): plugin loads are jobs (Spawner), the kernel-thread waits block on an end, a normalize keeps its peak in its handle. Review running.
+
+On main in merge 1d320a7f81f4b (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
