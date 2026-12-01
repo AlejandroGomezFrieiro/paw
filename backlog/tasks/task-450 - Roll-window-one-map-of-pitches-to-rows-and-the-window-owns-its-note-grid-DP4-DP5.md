@@ -3,10 +3,10 @@ id: TASK-450
 title: >-
   Roll window: one map of pitches to rows, and the window owns its note grid
   (DP4, DP5)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T17:52:00Z'
-updated_date: '2026-11-30T09:39:00Z'
+updated_date: '2026-11-30T23:33:00Z'
 labels:
   - agent:builder
   - roll
@@ -48,4 +48,6 @@ Deepening review candidates 4 and 5. Deepening review 2026-11-29: https://claude
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-30 PO: not a duplicate of TASK-462 (the moves cache of the roll, in merge). This ticket is the map of pitches to rows and the note grid of the window. Start after TASK-462 merges: both change roll_draw.tl and pianoroll.tl.
+
+2026-12-01: builder started.
 <!-- SECTION:NOTES:END -->
