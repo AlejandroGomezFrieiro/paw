@@ -214,6 +214,21 @@ test("on a lane row the panel shows the stack of the lane, which plays after the
   eq(#lane_stack(t, lane), 0, "two undo steps")
 end)
 
+test("on a part with one clip lane, the part row off a clip shows the stack of that lane", function()
+  local t, clip = riff()
+  local lane = paw.lanes.clip_lanes(t.id)[1]
+  paw.cursor.set_beat(8)
+  eq(paw.cursor.clip(), nil, "the cursor is on no clip")
+  keys("<Space>ca")
+  keys("velocity<CR>")
+  eq(lane_stack(t, lane)[1].kind, "velocity", "the lane has the entry")
+  eq(#api.clip_get(clip.id).modifiers, 2, "the clip keeps its own")
+  keys("<Space>cs")
+  T.expect_screen("one-lane", W, H, { styles = false })
+  keys("<Esc>u")
+  eq(#lane_stack(t, lane), 0, "one undo step")
+end)
+
 test(":clip.recipe edits the stack as text, and :w sets it as one undo step", function()
   local _, clip = riff()
   keys(":clip.recipe<CR>")

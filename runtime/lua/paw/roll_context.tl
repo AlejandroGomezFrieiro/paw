@@ -89,7 +89,7 @@ local record Portion
   start: number
   length: number
   stamp: integer
-  transpose: integer -- the semitones of the top of its stack (paw.modifiers)
+  played: string -- the key of what it plays through its stacks (paw.modifiers.played_key)
 end
 
 --- A MIDI clip of a part, as the node of the part's clips keeps it.
@@ -98,7 +98,7 @@ local record Placed
   start: number
   length: number
   stamp: integer
-  transpose: integer -- the semitones of the top of its stack (paw.modifiers)
+  played: string -- the key of what it plays through its stacks (paw.modifiers.played_key)
 end
 
 local record M
@@ -259,9 +259,7 @@ local function same_placed(a: {Placed}, b: {Placed}): boolean
   end
   for i = 1, #a do
     local x, y = a[i], b[i]
-    if
-      x.id ~= y.id or x.start ~= y.start or x.length ~= y.length or x.stamp ~= y.stamp or x.transpose ~= y.transpose
-    then
+    if x.id ~= y.id or x.start ~= y.start or x.length ~= y.length or x.stamp ~= y.stamp or x.played ~= y.played then
       return false
     end
   end
@@ -273,10 +271,11 @@ local clips_spec: derived.Spec<integer, {Placed}, boolean> = {
   kind = "family",
   make = function(ctx: derived.Ctx, part: integer): {Placed}
     local out: {Placed} = {}
+    ctx:source("part:" .. part .. ":lanes")
     for _, c in ipairs(ctx:clips(part)) do
       if c.kind == "midi" then
         out[#out + 1] = {
-          id = c.id, start = c.start, length = c.length, stamp = c.stamp, transpose = modifiers.shift(c.modifiers)
+          id = c.id, start = c.start, length = c.length, stamp = c.stamp, played = modifiers.played_key(c.id)
         }
       end
     end
@@ -309,7 +308,7 @@ local function portions(ctx: derived.Ctx, req: Request): {Portion}
             start = c.start,
             length = c.length,
             stamp = c.stamp,
-            transpose = c.transpose,
+            played = c.played,
           }
         end
       end
@@ -331,6 +330,7 @@ local function same_portions(a: {Portion}, b: {Portion}): boolean
       or x.start ~= y.start
       or x.length ~= y.length
       or x.stamp ~= y.stamp
+      or x.played ~= y.played
     then
       return false
     end
@@ -347,16 +347,14 @@ local function notes(req: Request, list: {Portion}): {Note}
   for _, c in ipairs(list) do
     local shift = c.start - req.active.start
     -- Only what the clip lets sound, and only within the span.
-    local found = api.clip_notes(c.id, {from = math.max(0, from - c.start), to = math.min(c.length, to - c.start)})
-    for _, n in ipairs(found) do
+    local range: types.NoteRange = {from = math.max(0, from - c.start), to = math.min(c.length, to - c.start)}
+    for _, n in ipairs(api.clip_played(c.id, range).notes) do
       if #out >= max then
         break
       end
-      -- At the pitch it plays at: the transpose at the top of the clip's stack added.
-      local pitch = n.pitch + c.transpose
-      if n.start >= -EPS and n.start < c.length - EPS and pitch >= 0 and pitch <= 127 then
+      if n.start >= -EPS and n.start < c.length - EPS then
         out[#out + 1] = {
-          pitch = pitch,
+          pitch = n.pitch,
           start = n.start + shift,
           length = math.min(n.length, c.length - n.start),
           velocity = n.velocity,

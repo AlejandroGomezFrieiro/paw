@@ -808,6 +808,35 @@ test("rpp: the master goes out and comes back, whatever its id", function()
   eq(paw.master.mute, true, "the mute")
 end)
 
+test("rpp: a clip with modifiers goes out as the notes it plays, and the report says so", function()
+  local r = load()
+  local dir = project_dir("song.rpp")
+  T.fresh()
+  local t = paw.add_part({ name = "Keys" })
+  local clip = t:add_clip({
+    start = 0,
+    length = 4,
+    notes = { { pitch = 60, start = 0.125, length = 1, velocity = 100 } },
+  })
+  api.clip_set(clip.id, {
+    modifiers = {
+      { kind = "transpose", params = { semitones = 2 } },
+      { kind = "quantize", params = { strength = 1, grid = 1 } },
+    },
+  })
+  paw.flush()
+  local result = r.export(dir .. "/stack.rpp")
+  eq(
+    has_item(result.report, "Modifier stacks (written as the notes they play)", "Keys"),
+    true,
+    "the report names the clip: " .. result.report:text()
+  )
+  T.fresh()
+  r.import(dir .. "/stack.rpp")
+  local n = paw.parts()[1]:clips()[1]:notes()[1]
+  eq({ n.pitch, n.start }, { 62, 0 }, "the note that played: transposed and on the beat")
+end)
+
 test("rpp: the export report names the fields of marks that RPP does not keep", function()
   local r = load()
   local dir = project_dir("song.rpp")

@@ -51,7 +51,8 @@ end
 ---
 --- The panel follows the clip under the cursor of the arrange view, the
 --- clip of the piano roll, or the lane row of the cursor, whose stack runs
---- after the stack of each clip of the lane. `\p` pins it. Each key that
+--- after the stack of each clip of the lane. On a part with one clip lane,
+--- the part row off a clip stands for that lane. `\p` pins it. Each key that
 --- changes the stack is one undo step and says what it did.
 ---
 --- `<leader>cs` shows or hides it, `<leader>ca` adds an entry and
@@ -90,6 +91,16 @@ local function lane_of(part: integer, lane: integer): types.ClipLane
   end
 end
 
+--- The one clip lane of part `part` when it has one and it holds MIDI
+--- clips, else nil. On such a part the lane has no row of its own, so
+--- the part row stands for it.
+local function only_midi_lane(part: integer): types.ClipLane
+  local lanes = paw.lanes.clip_lanes(part)
+  if #lanes == 1 and lanes[1].kind == "midi" then
+    return lanes[1]
+  end
+end
+
 --- The owner of the MIDI clip `id`, or nil and why.
 local function clip_owner(id: integer): Owner, string
   local c = api.clip_get(id)
@@ -118,10 +129,14 @@ M.here = function(): Owner, string
     return lane and {kind = "lane", id = source, part = part} or nil, "no lane at the cursor"
   end
   local clip = paw.cursor.clip()
-  if not clip then
-    return nil, "no clip under the cursor: put it on a MIDI clip, or on a lane row (`:lane.show`)"
+  if clip then
+    return clip_owner(clip.id)
   end
-  return clip_owner(clip.id)
+  local only = part and only_midi_lane(part)
+  if only then
+    return {kind = "lane", id = only.id, part = part}
+  end
+  return nil, "no clip under the cursor: put it on a MIDI clip, or on a lane row (`:lane.show`)"
 end
 
 M.entries = function(owner: Owner): Stack

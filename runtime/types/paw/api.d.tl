@@ -87,6 +87,8 @@ local record api
    clip_notes_edit: function(id: integer, edit: types.NotesEdit)
    clip_notes_reach: function(id: integer): number
    clip_peaks: function(id: integer, n: integer, from?: number, to?: number): {types.Peak}
+   clip_played: function(id: integer, range?: types.NoteRange, ink?: integer): types.Played
+   clip_played_note: function(id: integer, note: integer, ink?: integer): types.PlayedTrace
    clip_remove: function(id: integer)
    clip_render: function(id: integer, count?: integer): types.Rendered
    clip_replace_controls: function(id: integer, range: types.ControlRange, controls: {types.Control})

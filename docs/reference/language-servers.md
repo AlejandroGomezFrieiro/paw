@@ -80,7 +80,7 @@ A location is an address and, optionally, a part of the thing, written `{ uri, s
 
 ### Workspace edits
 
-A workspace edit is a list of changes. paw checks all the changes before it applies any of them, and it applies them as one undo step, and every fix and every edit that a server asks for is a workspace edit.
+A workspace edit is a list of changes. paw checks all the changes before it applies any of them, and it applies them as one undo step, and every fix and every edit that a server asks for is a workspace edit. paw refuses a fix or an edit of a clip whose modifiers change its notes, because the server saw the notes that play and the change goes to the notes as kept. The message asks you to render the modifiers first (`<Space>cA`).
 
 | Change | Effect |
 | --- | --- |
@@ -104,7 +104,7 @@ A server gets subjects, and a subject is a part of the project as plain data, in
 
 | Subject | Document | Contents | With `focus` |
 | --- | --- | --- | --- |
-| `clip` | `paw://clip/7` | The notes in ticks (960 to the beat) with their ids, the part and its devices, the time signature and the bar where the clip starts, the tempo map over the clip, the key, the controller moves, and as `context` the notes of other parts that sound with it. The format is the one that MIDI LSP uses. | the clips open in a piano roll |
+| `clip` | `paw://clip/7` | The notes that the clip plays, through the modifiers of the clip and of its lane, in ticks (960 to the beat), each with the id of the note it comes from, the part and its devices, the time signature and the bar where the clip starts, the tempo map over the clip, the key, the controller moves, and as `context` the notes of other parts that sound with it. The format is the one that MIDI LSP uses. | the clips open in a piano roll |
 | `part` | `paw://part/3` | The fader, pan, mute, solo, output and sends, the devices with the values and ranges of their parameters, and the clips. | the part at a cursor |
 | `mix` | `paw://project#mix` | Each part as above with its address, the master, the tempo and time signatures, the sample rate, the loudness targets, the options of the last render. | |
 | `project` | `paw://project` | A summary: the parts with their number of clips and devices, the marks and regions, the tempo, the length. | |
