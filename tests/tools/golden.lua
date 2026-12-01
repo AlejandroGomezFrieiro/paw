@@ -269,7 +269,7 @@ return function(T)
     local got = golden_text(api.ui_frame_snapshot(width, height), region, opts.styles ~= false)
     if opts.mask_ids then
       got = got:gsub("#(%d+)", function(digits) return "#" .. ("N"):rep(#digits) end)
-      got = got:gsub('rev="?%x+"?', "rev=NNNNNNNN")
+      got = got:gsub('rev="?%x%x%x%x%x%x%x%x"?', "rev=NNNNNNNN")
     end
     local want = read(path)
     if want == got then return end
