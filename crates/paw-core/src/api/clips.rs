@@ -21,7 +21,7 @@ use crate::session::{ClipEdits, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView
 use crate::model::provenance::Freshness;
 
 use super::kind_data::KindOptions;
-use super::typed::{Data, Many, Raw};
+use super::typed::{Data, Last, Many, Raw};
 use super::{LuaResult, from_lua, patch};
 
 /// A size that a script gives in `unit` bytes, in whole bytes. It is refused
@@ -169,16 +169,16 @@ impl JsonSchema for NoteList {
 }
 
 /// What `clip_notes` gives: the notes, and with a range the place of each.
-type NotesFound<'a> = Many<(Vec<&'a Note>, Option<Vec<usize>>)>;
+type NotesFound<'a> = Many<(Vec<&'a Note>, Last<Vec<usize>>)>;
 
 /// The notes of a MIDI clip, or with `range` only those in it and the place
 /// of each in the whole list, from 1.
 fn notes_of(session: &Session, id: Id, range: Option<NoteRange>) -> mlua::Result<NotesFound<'_>> {
     let Some(range) = range else {
-        return Ok(Many((session.doc.clip_notes(id).lua()?.iter().collect(), None)));
+        return Ok(Many((session.doc.clip_notes(id).lua()?.iter().collect(), Last(None))));
     };
     let (places, notes) = session.doc.clip_notes_in(id, &range).lua()?.into_iter().map(|(index, note)| (index + 1, note)).unzip();
-    Ok(Many((notes, Some(places))))
+    Ok(Many((notes, Last(Some(places)))))
 }
 
 /// The moves of a MIDI clip, or with `range` only those in it.

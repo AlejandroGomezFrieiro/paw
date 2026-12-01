@@ -8,7 +8,7 @@
 
 use std::borrow::Cow;
 
-use mlua::{FromLua, IntoLuaMulti, Lua, LuaSerdeExt, Value as LuaValue};
+use mlua::{FromLua, IntoLuaMulti, Lua, LuaSerdeExt, MultiValue, Value as LuaValue};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -41,18 +41,37 @@ impl<T: Serialize + JsonSchema> Returns for T {
 /// value: a list.
 pub(crate) struct Many<T>(pub T);
 
-impl<A: Returns<Out = LuaValue>, B: Returns<Out = LuaValue>> Returns for Many<(A, B)> {
-    type Out = (LuaValue, LuaValue);
+impl<A: Returns, B: Returns> Returns for Many<(A, B)> {
+    type Out = MultiValue;
 
-    fn into_lua_out(self, lua: &Lua) -> mlua::Result<Self::Out> {
+    fn into_lua_out(self, lua: &Lua) -> mlua::Result<MultiValue> {
         let (a, b) = self.0;
-        Ok((a.into_lua_out(lua)?, b.into_lua_out(lua)?))
+        let mut values = a.into_lua_out(lua)?.into_lua_multi(lua)?;
+        values.extend(b.into_lua_out(lua)?.into_lua_multi(lua)?);
+        Ok(values)
     }
 
     fn schemas(generator: &mut SchemaGenerator) -> Vec<Schema> {
         let mut schemas = A::schemas(generator);
         schemas.extend(B::schemas(generator));
         schemas
+    }
+}
+
+/// The last value of a [`Many`] that Lua gets only when it is `Some`:
+/// `return a` in place of `return a, nil`, so `select("#", ...)` counts
+/// one value.
+pub(crate) struct Last<T>(pub Option<T>);
+
+impl<T: Serialize + JsonSchema> Returns for Last<T> {
+    type Out = MultiValue;
+
+    fn into_lua_out(self, lua: &Lua) -> mlua::Result<MultiValue> {
+        self.0.map(|value| to_lua(lua, &value)).transpose()?.into_iter().collect::<MultiValue>().into_lua_multi(lua)
+    }
+
+    fn schemas(generator: &mut SchemaGenerator) -> Vec<Schema> {
+        vec![generator.subschema_for::<Option<T>>()]
     }
 }
 
