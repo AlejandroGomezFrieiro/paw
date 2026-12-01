@@ -3,10 +3,10 @@ id: TASK-312
 title: >-
   The mix as nodes: the part graph with strips, buses, sends, VCA and master;
   compose; arm on lanes; devices.chain (MX)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-30T08:36:00Z'
+updated_date: '2026-12-01T04:22:00Z'
 labels:
   - agent:builder
   - architecture
@@ -62,4 +62,6 @@ Design merged: backlog/docs/designs/mix-as-nodes.md. Page for the owner: https:/
 2026-11-29: the bundle is in progress: MX-1 (312.1) is Done, MX-2 (312.2) is in progress, MX-3 to MX-6 are to do.
 
 2026-11-30: MX-3 done (five partials, ADRs 0070, 0073, 0075, 0076, 0077). MX-4 to MX-6 open.
+
+2026-12-01: all sub-tickets are Done and on main; the bundle is Done.
 <!-- SECTION:NOTES:END -->

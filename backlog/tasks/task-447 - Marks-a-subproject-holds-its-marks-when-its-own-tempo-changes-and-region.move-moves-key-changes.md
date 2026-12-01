@@ -3,9 +3,10 @@ id: TASK-447
 title: >-
   Marks: a subproject holds its marks when its own tempo changes, and
   region.move moves key changes
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29T17:45:00Z'
+updated_date: '2026-12-01T04:22:00Z'
 labels:
   - agent:builder
   - marks
@@ -39,3 +40,9 @@ Follow-ups of marks A. When the tempo of a subproject changes, its marks must ke
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: builder spawned.
+<!-- SECTION:NOTES:END -->
