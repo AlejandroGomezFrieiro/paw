@@ -16,6 +16,7 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local edit = require("paw.edit")
+local groups = require("paw.groups")
 local objects = require("paw.objects")
 local util = require("paw.util")
 local render = require("paw.render")
@@ -249,10 +250,12 @@ end
 --- Render the parts of `ids` to audio, as one clip on a new part below
 --- the last of them, and mute them. The new part plays its sound where the
 --- first part sends its sound. `opts` is as for `paw.bounce.part`, and
---- `opts.tap = "pre"` takes one part only. Returns the new part, or nil
+--- `opts.tap = "pre"` takes one part only. A folder in `ids` stands for
+--- the parts in it. Returns the new part, or nil
 --- when there is nothing to render.
 function M.parts(ids: {integer}, opts?: Options): objects.Part
   opts = opts or {}
+  ids = groups.sounding(ids)
   if #ids == 0 then
     error("no part to bounce", 0)
   end

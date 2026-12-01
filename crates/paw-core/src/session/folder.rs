@@ -3713,6 +3713,52 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_is_saved_and_read_back_as_a_folder_with_no_head() {
+        let mut project = Project::default();
+        let mut drums = Part::new(1);
+        drums.name = "Drums".into();
+        drums.drop_head();
+        let mut kick = Part::new(2);
+        kick.name = "Kick".into();
+        kick.parent = Some(1);
+        project.parts.push(Arc::new(drums));
+        project.parts.push(Arc::new(kick));
+        let dir = scratch("folder-part");
+        let layout = layout(&project, &json!({}), None, &dir, &Home::default()).unwrap();
+        let files: BTreeMap<PathBuf, Arc<[u8]>> = layout.files.into_iter().map(|(k, v)| (k, Arc::from(v))).collect();
+        let read = read_from(&MemoryFiles::new(&dir, files), &Home::default(), &dir).unwrap();
+        assert!(read.problems.is_empty(), "{:?}", read.problems);
+        let part = |name: &str| read.project.all_parts().find(|t| t.name == name).unwrap();
+        assert!(part("Drums").is_folder(), "Drums has no head after the read");
+        assert_eq!(part("Kick").parent, Some(1), "and holds Kick");
+        assert_eq!(canonical(&read.project), canonical(&project));
+    }
+
+    #[test]
+    fn a_folder_in_a_file_opens_without_the_fields_of_a_head_and_the_routes_into_it_and_says_so() {
+        let dir = corpus_dir("mix-3-sends");
+        let mut files = corpus_files(&dir);
+        let path = Path::new("parts").join("Keyboards").join("part.json");
+        let mut value: Value = serde_json::from_slice(&files[&path]).unwrap();
+        value["meta"] = json!({ "folder": true });
+        value["volume"] = json!(-3.0);
+        files.insert(path, Arc::from(serde_json::to_vec(&value).unwrap()));
+        let read = read_from(&MemoryFiles::new(&dir, files), &Home::default(), &dir).unwrap();
+        assert_eq!(
+            read.problems,
+            [
+                "Keyboards is a folder, and a folder has no devices, fader: they are left out",
+                "Lead: a send goes to Keyboards, a folder with no strip to take it: it is left out",
+                "Keys: its output goes to Keyboards, a folder with no strip to take it: it is left out",
+                "Pad: its output goes to Keyboards, a folder with no strip to take it: it is left out",
+            ]
+        );
+        let part = |name: &str| read.project.all_parts().find(|t| t.name == name).unwrap();
+        assert!(part("Keyboards").is_folder(), "Keyboards opens as a folder");
+        assert!(read.project.validate_mix(&[]).is_ok(), "and every edit of the routing can be made");
+    }
+
+    #[test]
     fn a_wire_that_breaks_the_rules_of_the_mix_and_the_strip_fields_of_a_vca_are_left_out_at_load_and_said() {
         let dir = corpus_dir("mix-2-vca");
         let mut files = corpus_files(&dir);

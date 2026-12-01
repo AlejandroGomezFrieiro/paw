@@ -379,6 +379,13 @@ The limits page lists what paw does not do, and the known limits of what it does
   - The parts that `za` shows under a return row find their clips at the
     cursor. Keys that work on a time at the cursor (`i`, `p`, `d` with a
     motion) still work in the time of the song there.
+- Folders:
+  - The mute and solo of a folder set those of its parts. A folder has no
+    arm or input monitor.
+  - No command takes the bus from a group. Take the parts out of the group
+    with `:part.ungroup` and make a folder of them with `:group.sum`.
+  - A subproject saved from a view (`<Space>zw`) keeps a folder as a part
+    with no sound, not as a group.
 - VCAs:
   - No VCA over the own fader of a group, no VCA under a VCA, and no VCA
     gain on the master.

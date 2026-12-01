@@ -257,8 +257,12 @@ local function tree_of(cache: Cache): tree.Tree
   return cache.tree
 end
 
---- Whether a part is a group: its head node is a bus (paw/graph.tl).
+--- Whether a part is a group: its head node is a bus, or it has no head
+--- (a folder, paw/graph.tl).
 local function is_group(t: types.Part): boolean
+  if t.graph and t.graph.head == nil then
+    return true
+  end
   for _, node in ipairs(t.graph and t.graph.nodes or {}) do
     if node.id == t.graph.head then
       return node.role == "bus"

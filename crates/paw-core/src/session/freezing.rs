@@ -335,6 +335,9 @@ impl Session {
     /// What a freeze of part `part` renders and keeps.
     fn part_freeze(&self, project: &Project, part: Id, tail: f64) -> Result<Asked> {
         let t = project.part(part).with_context(|| format!("no part {part} to freeze"))?;
+        if t.is_folder() {
+            bail!("{} is a folder, which plays nothing of its own: freeze the parts in it, or give it a bus with `:group.bus` first", t.name);
+        }
         let kinds: Vec<&str> = t.devices().iter().map(|d| d.kind.as_str()).collect();
         let instrument = t
             .devices()
