@@ -27,6 +27,12 @@ timeline that the window shows: the song, or the subproject that you're
 in. A mark with an uppercase letter is found from any timeline, so `'A`
 in the song enters the subproject of mark `A`.
 
+A held mark of a subproject counts its seconds from the start of the
+subproject, in the tempo of the subproject where its first block plays it.
+When you change the tempo of the subproject (`:nest.time own 90`), or the
+tempo of the song where a subproject follows it, a held mark stays on its
+second and a mark that isn't held stays on its beat.
+
 The automatic marks are places that paw keeps for you. They aren't in
 the project: paw keeps them with the history of the session, in the
 file `shada.json`.
@@ -138,7 +144,7 @@ holds over its time.
 | `]r` `[r`, `:region.next` `:region.prev` | Go to the next region at the level of the innermost region at the cursor, or to the one before. At the top level when the cursor is in no region. These are motions. |
 | `:region.goto Chorus 2/Verse A` | Go to a region by number, name or path. |
 | `:region.rename Bridge` | Rename the region at the cursor. |
-| `:region.move Chorus 2 +8` | Move a region 8 bars later (`-2`: 2 bars earlier) with the regions and marks inside it, in one undo step. With no bars, move it to the cursor. With no name, move the region that the cursor is in. |
+| `:region.move Chorus 2 +8` | Move a region 8 bars later (`-2`: 2 bars earlier) with the regions, marks and key changes inside it, in one undo step. With no bars, move it to the cursor. With no name, move the region that the cursor is in. |
 | `:region.move! Chorus 2 +8` | Move the region alone. |
 | `gX` `<Space>rX`, `:region.remove` | Remove the region that the cursor is in, or the one named: `:region.remove Verse`. Its clips and the marks stay. The regions inside it move up one level. |
 | `:region.remove! Chorus 2` | Remove the region and the regions inside it. The clips and the marks stay. |
@@ -179,7 +185,7 @@ The other cells start with their word: `'a` the letter, `part`, `note`,
 | Right click on the timeline | Put a mark there, or make a region over the selection or the loop. |
 | Click a mark | Go to it. |
 | Double click a mark | Name it. |
-| Drag a mark | Move it. A region takes the regions and marks inside it. |
+| Drag a mark | Move it. A region takes the regions, marks and key changes inside it. |
 | The menu of a mark or region | Rename or remove it. Loop a region. |
 
 ## Lua
@@ -200,7 +206,7 @@ The other cells start with their word: `'a` the letter, `part`, `note`,
 | `paw.regions.list()`, `paw.regions.find("Chorus 2/Verse A")` | All regions, or one by name, number or path. |
 | `paw.regions.set(id, { beat = 24, length = 8 })` | Change a region. |
 | `paw.regions.remove(id)` | Remove a region. `paw.regions.remove(id, true)` also removes the regions inside it. |
-| `paw.regions.move(id, beat)` | Move a region with the regions and marks inside it. `paw.regions.move(id, beat, true)` moves it alone. |
+| `paw.regions.move(id, beat)` | Move a region with the regions, marks and key changes inside it. `paw.regions.move(id, beat, true)` moves it alone. |
 | `paw.regions.around(beat)` | The innermost region at a beat. |
 | `paw.regions.tree()` | The regions at the top level, each a node with `region`, `depth`, `place`, `parent` and `children`. |
 | `paw.regions.walk()` | Each node, in the order of the tree. |

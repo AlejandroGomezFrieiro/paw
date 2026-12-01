@@ -2192,7 +2192,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.regions.find(which)`: A region by its number in the song, its id given as `{ id = n }`, its name, or its path of names (`Chorus 2/Verse A`). Nil if there is none.
 - `paw.regions.label(region)`: What a region is called on screen: its name, or its number in the song.
 - `paw.regions.list()`: Each region, in order of time.
-- `paw.regions.move(id, beat, alone)`: Move a region so that it starts at `beat`. It takes the regions, the marks and the key changes inside it along, in one undo step, unless `alone`. Returns it and how many regions and marks moved with it.
+- `paw.regions.move(id, beat, alone)`: Move a region so that it starts at `beat`. It takes the regions, the marks and the key changes inside it along, in one undo step, unless `alone`. Returns it, how many regions and marks moved with it, and how many key changes.
 - `paw.regions.node(id)`: The node of a region by its id, or nil.
 - `paw.regions.parent(id)`: The region around a region (the smallest that holds it). Nil at the top.
 - `paw.regions.path(beat)`: The regions around a beat, the outermost first. Where two siblings overlap, the one that starts later is taken.
@@ -3329,6 +3329,7 @@ functions of the kernel (`paw.api`, plain data in and out) are at the end.
 - `paw.api.nest_beat(clip, beat)`: The subproject's beat of the song's beat `beat`, for block `clip`.
 - `paw.api.nest_export(id, dir)`: Write a subproject as a project folder of its own at `dir`, a new or empty folder. Its parts become the project's parts and its master the master. A subproject that follows the song's tempo or meter gets the song's from its first block. Its media are copied into `media/`. The song does not change. Returns `path` (the new `project.toml`), `parts`, `media` (the files copied), `missing` and `changes`.
 - `paw.api.nest_get(id, key)`: A subproject as a table: its fields, `parts` (its parts in order, without its master) and `used` (whether the song plays it). With `key`, only that field of its own (`name`, `length`, `master`...): this is quicker.
+- `paw.api.nest_held_seconds(id, beat)`: The seconds from beat 0 of subproject `id` to its beat `beat`, in its tempo as its first block plays it. A mark of the subproject that holds a time keeps these seconds.
 - `paw.api.nest_import(dir)`: Make the project folder `dir` a subproject, as one undo step with the block that places it. The subproject refers to the folder: the song keeps no copy and reads the folder again when it opens. Its parts, its master and the subprojects inside come from the folder. It follows the song's tempo (its own is kept, for `nest.time own`) and keeps the meter of the folder. Its first edit, or `nest_own`, makes it the song's own copy. Nothing places it yet: add a block. Returns its id.
 - `paw.api.nest_list()`: --- nests (subprojects): parts with a timeline of their own --- The ids of the subprojects, in the order they were made.
 - `paw.api.nest_own(id)`: Make subproject `id`, which refers to a project folder, the song's own copy now, as one undo step, with the subprojects that came with it. Returns the folder it referred to, which it keeps as `origin`.

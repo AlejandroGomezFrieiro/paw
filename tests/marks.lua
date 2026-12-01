@@ -295,6 +295,29 @@ test(
 )
 
 test(
+  ":nest.time keeps a held mark of the subproject on its second and the other marks on their beats, in one undo step",
+  function()
+    start()
+    T.after(function() paw.nest.show() end)
+    paw.cursor.set_beat(4)
+    keys(":nest.new Fill 2<CR>")
+    keys(":nest.time own 60<CR>")
+    local sync = paw.marks.add(2, { kind = "sync" })
+    local cue = paw.marks.add(6, { kind = "cue" })
+    api.undo_checkpoint()
+    local function places()
+      local a, b = paw.marks.get(sync.id), paw.marks.get(cue.id)
+      return string.format("%g@%gs %g", a.beat, a.seconds, b.beat)
+    end
+    eq(places(), "2@2s 6", "at 60 bpm, beat 2 is 2 s")
+    keys(":nest.time own 120<CR>")
+    eq(places(), "4@2s 6", "at 120 bpm, 2 s is beat 4, and the cue keeps beat 6")
+    keys("u")
+    eq(places(), "2@2s 6", "one u puts the held mark back")
+  end
+)
+
+test(
   "the automatic marks go to the last change, the selection and the jump, and the project does not change",
   function()
     start()

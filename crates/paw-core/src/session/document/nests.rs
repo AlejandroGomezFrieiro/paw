@@ -416,11 +416,8 @@ mod tests {
     fn a_new_tempo_of_a_nest_keeps_the_seconds_of_its_held_marks_and_the_beats_of_the_others() {
         let mut doc = song_with_bridge(own(120.0));
 
-        doc.nest_set(BRIDGE, "tempo", own(60.0)).expect("a slower tempo");
-        assert_eq!(beats(&doc), [2.0, 6.0], "2 seconds at 60 bpm is beat 2, and the mark with no time stays");
-        doc.checkpoint(ScheduleTime::ZERO, 0.0);
-        assert!(doc.undo());
-        assert_eq!(beats(&doc), [4.0, 6.0], "one undo step puts the mark back");
+        doc.nest_set(BRIDGE, "tempo", own(30.0)).expect("a slower tempo");
+        assert_eq!(beats(&doc), [1.0, 6.0], "2 seconds at 30 bpm is beat 1, and the mark with no time stays");
 
         doc.nest_set(BRIDGE, "tempo", json!({ "mode": "follow" })).expect("the song's tempo");
         assert_eq!(beats(&doc), [2.0, 6.0], "the song plays Bridge at 60 bpm from its block at beat 8");
