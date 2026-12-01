@@ -3,10 +3,10 @@ id: TASK-289
 title: >-
   Devices graph: docs final pass, guides for the three metal chains, tutor
   lesson and GIF (G13)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T11:58:00Z'
-updated_date: '2026-12-01T03:50:00Z'
+updated_date: '2026-12-01T04:21:00Z'
 labels:
   - agent:worker
 milestone: m-16
@@ -58,4 +58,6 @@ PO 2026-11-23 (plan V2 bundles): Bundle G13: also the graph view of GV (TASK-318
 2026-12-01: reported (AC1-5 with evidence in the report: devices-view.md, about-device-graphs.md, six how-tos with tests, tutor lesson 18, GIF, Vale 0). Decided lesson 18 stays. Round 2: TASK-308's model.lua test, the inspector w crash on a branch heading, lane strips and folders in the docs.
 
 2026-12-01: round 2 done: inspector w/b/e on branch rows fixed with a real-key test; lane strips and folders in routing and explanation pages; the TASK-308 model.lua test fixed on its branch. Merge queue after TASK-308.
+
+On main in merge 22e59e69ce27 (2026-12-01), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
