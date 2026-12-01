@@ -16,6 +16,7 @@ local api = require("paw.api")
 local events = require("paw.events")
 local options = require("paw.options")
 local marks = require("paw.keymap.marks")
+local timegrid = require("paw.timegrid")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type SeatsModule = require("paw.seats")
@@ -510,6 +511,43 @@ function M.restore(): Selection, integer
   return sel, gone
 end
 
+--- Keep the cursor of `win` in the open set `open` when it is the view
+--- with the keys, for the set to give it back.
+local function keep_cursor(open: Open)
+  local g = marks.grid()
+  if g and open.view == focused() then
+    open.row, open.col = g.get()
+  end
+end
+
+--- Keep the open set of the window with the keys as the last set of its
+--- place, before a key puts another set in its place: `gv` in visual mode
+--- gives it back.
+function M.remember()
+  local open = current()
+  if open then
+    keep_cursor(open)
+    state.last[state.at] = open
+  end
+end
+
+--- Swap the open set of the window with the keys with the last set of its
+--- place, as `gv` in visual mode does. Gives what `restore` gives, or nil
+--- when there is no last set to swap with.
+function M.exchange(): Selection, integer
+  local open = current()
+  if not open then
+    return nil
+  end
+  keep_cursor(open)
+  local at = state.at
+  local sel, gone = M.restore()
+  if sel then
+    state.last[at] = open
+  end
+  return sel, gone
+end
+
 --- Swap the cursor with the fixed end of the range that grows.
 function M.swap()
   local open, g = current(), marks.grid()
@@ -922,21 +960,180 @@ function M.ranges(regions: {Region}): Selection
   return {view = members[1].region.view, family = "ranges", members = members, primary = #members}
 end
 
---- The set of the things `refs` of the kind `kind`, the last of them the
---- primary member. Nil when none of them is there.
-function M.objects(kind: string, refs: {ObjectRef}): Selection
+--- The set of the things `refs` of the kind `kind`, with `primary` (the
+--- last of `refs` when nil) the primary member. Nil when none of them is
+--- there.
+function M.objects(kind: string, refs: {ObjectRef}, primary?: ObjectRef): Selection
   local spec = M.kinds[kind]
   local members = placed(kind, refs)
   if #members == 0 then
     return nil
   end
   local at = #members
+  primary = primary or refs[#refs]
   for i, m in ipairs(members) do
-    if same_ref(m.ref, refs[#refs]) then
+    if same_ref(m.ref, primary) then
       at = i
     end
   end
   return {view = spec and spec.view, family = "objects", kind = kind, members = members, primary = at}
+end
+
+--- The name of the main kind of `view`: the kind whose sets the view
+--- holds, or nil.
+function M.main(view: string): string
+  for name, spec in pairs(M.kinds) do
+    if spec.view == view then
+      return name
+    end
+  end
+end
+
+--- The members of `sel` that `test(member, index)` keeps, as a set: the
+--- primary member stays when it is kept, else the first kept one is the
+--- primary member. Nil when none is kept.
+function M.keep(sel: Selection, test: function(member: Member, index: integer): boolean): Selection
+  local members: {Member} = {}
+  local primary = 1
+  for i, m in ipairs(sel.members) do
+    if test(m, i) then
+      members[#members + 1] = m
+      if i == sel.primary then
+        primary = #members
+      end
+    end
+  end
+  if #members == 0 then
+    return nil
+  end
+  return {view = sel.view, family = sel.family, kind = sel.kind, members = members, primary = primary}
+end
+
+--- A pattern of steps: `x` keeps a step and `.` drops it.
+local function pattern_of(how: string): string
+  return how:match("^[x%.]+$") and how:find("x", 1, true) and how or nil
+end
+
+--- The ticks where the stretch `from` to `to` is cut by `how` (`bar`,
+--- `2bar`, a note value): the lines of the grid inside it, and every
+--- `n`th bar line for `n` bars, from the first bar line in it.
+local function cuts(how: string, note: boolean, from: integer, to: integer): {integer}, string
+  if how:match("^0+%f[^%d]") or how:match("^%d*/0+%f[^%d]") then
+    return nil, "`" .. how .. "`: a piece needs a length above 0"
+  end
+  local bars = tonumber(how:match("^(%d*)bars?$") or nil) or (how:match("^bars?$") and 1)
+  if bars then
+    local lines = timegrid.window({note = note, setting = "bar"}):lines(from + 1, to)
+    local out: {integer} = {}
+    local on_line = timegrid.window({note = note, setting = "bar"}):floor(from) == from
+    for i, t in ipairs(lines) do
+      local n = on_line and i or i - 1
+      if n % math.floor(bars) == 0 or (not on_line and i == 1) then
+        out[#out + 1] = t
+      end
+    end
+    return out
+  end
+  local ok, g = pcall(timegrid.window, {note = note, setting = how})
+  if not ok or not (g as timegrid.Grid).setting or (g as timegrid.Grid).setting.kind ~= "note" then
+    return nil, "`" .. how .. "`: split by bar, 2bar, a note value (1/8, 1/8t) or a pattern (x.)"
+  end
+  return (g as timegrid.Grid):lines(from + 1, to)
+end
+
+--- The cells of the stretch `from` to `to` that the pattern `pattern`
+--- keeps, on the grid of the window: the pattern starts again at each bar
+--- line.
+local function kept_cells(pattern: string, note: boolean, from: integer, to: integer): {{integer}}
+  local g = timegrid.window({note = note})
+  local bar = timegrid.window({note = note, setting = "bar"})
+  local starts = g:lines(from, to)
+  if starts[1] ~= from then
+    table.insert(starts, 1, from)
+  end
+  local out: {{integer}} = {}
+  for i, t in ipairs(starts) do
+    local step = #g:lines(bar:floor(t), t)
+    local at = step % #pattern + 1
+    if pattern:sub(at, at) == "x" then
+      out[#out + 1] = {t, starts[i + 1] or to}
+    end
+  end
+  return out
+end
+
+--- Split the ranges of `sel` by `how`: `bar`, `2bar` (bars from each bar
+--- line), a note value (`1/8`, `1/8t`: the cells of that grid), or a
+--- pattern of steps (`x.`: the cells of the window's grid that `x` keeps,
+--- from each bar line). The lines come from `paw.timegrid`, so they obey
+--- the meter, the swing and the scope. On a set of objects, a pattern
+--- keeps the members by their order and the rest refuse. Gives the new
+--- set, or nil and why.
+function M.split(sel: Selection, how: string): Selection, string
+  how = (how or ""):match("^%s*(.-)%s*$")
+  local pattern = pattern_of(how)
+  if sel.family == "objects" then
+    if not pattern then
+      local spec = M.kinds[sel.kind]
+      return nil, "split works on ranges; press s first to take the " .. (spec and spec.plural or "things")
+    end
+    return M.keep(
+      sel,
+      function(_: Member, i: integer): boolean local at = (i - 1) % #pattern + 1; return pattern:sub(at, at) == "x" end
+    )
+  end
+  local spec = M.kinds[M.main(sel.view) or ""]
+  local origin = spec and spec.origin and spec.origin() or 0
+  local note = spec and spec.note_grid or false
+  local TPQ = timegrid.TPQ
+  local members: {Member} = {}
+  local primary = 1
+  for i, m in ipairs(sel.members) do
+    local r = m.region
+    if not (r.c0 and r.c1) or r.kind == "line" then
+      return nil,
+        "split works on stretches of time: "
+          .. (#sel.members == 1 and "this range is a whole row" or "these ranges are whole rows")
+    end
+    local from, to = origin + timegrid.tick(r.c0), origin + timegrid.tick(r.c1)
+    local pieces: {{integer}} = {}
+    if pattern then
+      pieces = kept_cells(pattern, note, from, to)
+    else
+      local at, why = cuts(how, note, from, to)
+      if not at then
+        return nil, why
+      end
+      local start = from
+      for _, t in ipairs(at) do
+        pieces[#pieces + 1] = {start, t}
+        start = t
+      end
+      pieces[#pieces + 1] = {start, to}
+    end
+    if i == sel.primary then
+      primary = #members + 1
+    end
+    for _, p in ipairs(pieces) do
+      if p[2] > p[1] then
+        members[#members + 1] = {
+          region = {
+            view = r.view,
+            kind = r.kind,
+            r0 = r.r0,
+            r1 = r.r1,
+            c0 = (p[1] - origin) / TPQ,
+            c1 = (p[2] - origin) / TPQ,
+            made = r.made,
+          },
+        }
+      end
+    end
+  end
+  if #members == 0 then
+    return nil, "the pattern " .. how .. " keeps no step"
+  end
+  return {view = sel.view, family = "ranges", members = members, primary = math.min(primary, #members)}
 end
 
 --- Make `sel` the open set of `win` (the window with the keys when nil).

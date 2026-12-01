@@ -17,6 +17,8 @@ Tree-sitter query or a CSS selector finds nodes in a tree.
 | Command | Effect |
 | --- | --- |
 | `:select` | Chooses what the query finds, where things can be chosen: the notes in the piano roll (each in its clip, the first clip shown), or the clips in the arrange view, as a visual selection. It also lists all of it in the quickfix list. |
+| `:'<,'>select` | Chooses only what the query finds in the selection: the things in each of its ranges, or the notes of each of its clips. A test alone is a test of the things of the view, and nothing typed takes all of them. `s` in visual mode opens this command. |
+| `:selection.keep`, `:selection.keep!` | Keeps the members of the selection that the query finds, or does not (`g/` and `g!` in visual mode). See [A selection of several members](grammar.md#a-selection-of-several-members). |
 | `:query` | Only lists what the query finds in the quickfix list. |
 | `:lquery` | Lists it in the location list of the window. |
 
