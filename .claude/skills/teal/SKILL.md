@@ -22,7 +22,7 @@ The list below is the checklist.
 | What | Where | Edit it? |
 |---|---|---|
 | Runtime modules in Teal | `runtime/lua/paw/**/*.tl` | yes |
-| Kernel records (what crosses `paw.api`) | `runtime/lua/paw/types.tl` | yes, from the Rust that builds each table. The records of the kernel's schema are in `runtime/lua/paw/types/schema.tl` (**no**: `tools/apidoc.lua` writes them from the `schemars` schema of `crates/paw-core/src/api_schema.rs`). The shapes that the schema names by `x-teal` are in `runtime/lua/paw/types/base.tl` (yes). `types.tl` extends both, so each is `types.Name`; inside types.tl write a generated or base type as `types.Name` |
+| Kernel records (what crosses `paw.api`) | `runtime/lua/paw/types.tl` | yes, from the Rust that builds each table. The records of the kernel's schema are in `runtime/lua/paw/types/schema.tl` (**no**: `tools/apidoc.lua` writes them from the `schemars` schema of `crates/paw-core/src/api_schema.rs`). The shapes that the schema names by `x-teal` are in `runtime/lua/paw/types/base.tl` (yes). `types.tl` extends both, so each is `types.Name`; inside types.tl write a generated or base type as `types.Name`. `runtime/lua/paw/types/consts.tl` (**no**: generated from `paw.api.api_consts`, kept in git) |
 | Contracts extensions implement (`View`, `Buftype`, `PartKind`, Role, PickSource<T>, StatusComponent, QueryField, HealthCheck, Manifest…) | `runtime/lua/paw/contracts.tl` (`paw.contracts`) | yes |
 | Kernel event descriptors | `runtime/lua/paw/events/kernel.tl` | **no**: generated |
 | `paw` global, `paw.api`, Lua modules' records, options, role props | `runtime/types/paw.d.tl`, `paw/api.d.tl`, `paw/partial.d.tl`, `paw/opts.d.tl`, `paw/role_props.d.tl`, `paw/untyped.d.tl` | **no**: `tools/apidoc.lua` makes them |
@@ -32,8 +32,12 @@ The list below is the checklist.
 | The compiler, a copy in the tree | `runtime/lua/tl.lua` (Teal 0.24.8) | no |
 | The Lua 5.3 library on LuaJIT | `runtime/lua/compat53/` (lua-compat-5.3 0.14.4, a copy), loaded by `runtime/lua/paw/compat.tl` | compat53: no; compat.tl: yes |
 
-Kernel types come from Rust doc lines: `// @param`, `// @return`, `// @type`
-over each function in `crates/paw-core/src/api/*.rs` and the `*_api.rs` files.
+Kernel types come from Rust. A typed function of `functions!` (today
+`api/clips.rs`) gives its argument and result types through
+`paw.api.api_functions` (schemars), and its `///` doc is its text. The other
+areas still use `// @param`, `// @return`, `// @type` lines until they move.
+Constants that both sides need come from `paw.api.api_consts` into the
+generated `runtime/lua/paw/types/consts.tl` (no edit: change the Rust).
 Serde structs (`#[derive(Serialize/Deserialize)]`) become records. A Lua
 module still in Lua gets signatures through `--- @type function(...)` lines.
 After a change of one of these, make the files again:
@@ -141,7 +145,8 @@ local paw = (_G as {string:Paw}).paw
 
 - Count `any` and `Untyped` entries in `any-allowed.txt` before and after;
   the count only goes down. Remove the entries your port makes unneeded.
-- A loose doc comment is fixed at its source (Rust `// @return`, Lua `--- @type`),
+- A loose doc comment is fixed at its source (the Rust type of a typed
+  function, or its `// @return`; Lua `--- @type`),
   not papered over with `any` in a generator.
 - The `any` that can stay: truly free data (JSON/TOML values, an
   extension's own `meta`), values whose type depends on a key in Lua-only
