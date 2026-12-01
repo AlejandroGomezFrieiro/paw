@@ -51,7 +51,8 @@ equal share of the processor cores as its jobs. Other commands, such as
 Each agent can build and test its own worktree: the test suite builds the
 dev build of the worktree only when its Rust code differs from the main
 checkout ([How to run the tests](run-the-tests.md)). The project hook
-`tools/guard-hook.py` refuses a release build. CI runs the release builds.
+`tools/guard-hook.py` refuses a release build. CI runs the release builds,
+and `bench/build.sh` builds the release paw that the benchmarks measure.
 
 ## Keep the agent in a sandbox
 

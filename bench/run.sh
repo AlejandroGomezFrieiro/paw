@@ -5,7 +5,7 @@
 #
 #   nix develop -c bench/run.sh [name] [quick]
 #
-# Build first:  nix develop -c cargo build --release -p paw-tui
+# Build first:  nix develop -c bench/build.sh
 #               bench/tracktion/build.sh          (optional, for the comparison)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

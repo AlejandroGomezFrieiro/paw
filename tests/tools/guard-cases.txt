@@ -7,3 +7,7 @@
 0	echo "cargo build --release"
 0	grep -n 'x; cargo fmt' y
 0	echo 'unbalanced
+2	( nohup cargo build --release -p paw-tui & )
+2	setsid cargo build -r
+0	bench/build.sh
+0	nix develop -c bench/build.sh -p paw-mcp
