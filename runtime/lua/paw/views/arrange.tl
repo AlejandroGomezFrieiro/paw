@@ -1098,7 +1098,9 @@ local function draw_points(timeline: Buf, ax: Axis, lane: integer, y: integer, l
     if member.ref.owner == lane then
       local x = ax:x_of(member.region.c0)
       if x >= 0 and x < timeline.width then
-        local props: contracts.SelectionProps = {member = #sel.members > 1 and i == sel.primary and "primary" or "member"}
+        local props: contracts.SelectionProps = {
+          member = #sel.members > 1 and i == sel.primary and "primary" or "member"
+        }
         timeline:mark("selection", x, y, 1, lh, props)
       end
     end

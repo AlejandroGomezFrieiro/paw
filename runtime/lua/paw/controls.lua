@@ -19,12 +19,7 @@ local M = {}
 -- of moves at the time the set was made (as the piano roll keeps its
 -- chosen notes).
 local stamps = {}
-paw.seats.keep(
-  "controls.stamps",
-  function() return stamps end,
-  function(s) stamps = s end,
-  function() return {} end
-)
+paw.seats.keep("controls.stamps", function() return stamps end, function(s) stamps = s end, function() return {} end)
 
 local function stamp_of(clip)
   local ok, data = pcall(api.clip_get, clip)

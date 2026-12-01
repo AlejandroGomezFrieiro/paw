@@ -32,9 +32,7 @@ local function bypassed(t)
 end
 
 --- The bus of the example of the design: five devices, two compressors.
-local function bus()
-  return part_with("Bus", { "eq", "compressor", "saturation", "compressor", "limiter" })
-end
+local function bus() return part_with("Bus", { "eq", "compressor", "saturation", "compressor", "limiter" }) end
 
 test("in the devices view m makes a set of nodes apart, and gc bypasses each in one undo step", function()
   T.start()
@@ -105,7 +103,8 @@ end
 
 test("in the mixer m makes a set of strips apart, and gc and + act on each in one undo step", function()
   T.start()
-  local a, b, c = table.unpack(mixer_of_three())
+  local parts = mixer_of_three()
+  local a, b, c = parts[1], parts[2], parts[3]
   keys("vm")
   eq(said(), "added A: 1 part", "v then m on a strip makes a set of its part")
   keys("llm")
@@ -182,24 +181,27 @@ local function roll_with_moves()
   return clip
 end
 
-test("the controller moves chosen with the pointer are the set of the roll: x takes them away in one undo step", function()
-  local clip = roll_with_moves()
-  local id = clip.id
-  paw.frontend.act.select_controls(id, "cc", 1, 0.5, 0, 2.5, 1, "only")
-  local sel = paw.selection.get()
-  eq(sel and sel.kind, "move", "the moves chosen are a set of the kind move")
-  eq(paw.keymap.mode, "x", "in visual mode")
-  eq(paw.controls.chosen(id), { 2, 3 }, "paw.controls.chosen reads the set")
-  keys("+")
-  eq(said(), "this key acts on notes: on a set of controller moves, x and d take them away", "+ refuses")
-  eq(#clip:notes(), 4, "and leaves the notes")
-  keys("gvx")
-  eq(said(), "2 moves taken away", "x takes the members away")
-  eq(#clip:controls(), 2, "two are left")
-  eq(#clip:notes(), 4, "and no note")
-  keys("u")
-  eq(#clip:controls(), 4, "one u brings them back")
-end)
+test(
+  "the controller moves chosen with the pointer are the set of the roll: x takes them away in one undo step",
+  function()
+    local clip = roll_with_moves()
+    local id = clip.id
+    paw.frontend.act.select_controls(id, "cc", 1, 0.5, 0, 2.5, 1, "only")
+    local sel = paw.selection.get()
+    eq(sel and sel.kind, "move", "the moves chosen are a set of the kind move")
+    eq(paw.keymap.mode, "x", "in visual mode")
+    eq(paw.controls.chosen(id), { 2, 3 }, "paw.controls.chosen reads the set")
+    keys("+")
+    eq(said(), "this key acts on notes: on a set of controller moves, x and d take them away", "+ refuses")
+    eq(#clip:notes(), 4, "and leaves the notes")
+    keys("gvx")
+    eq(said(), "2 moves taken away", "x takes the members away")
+    eq(#clip:controls(), 2, "two are left")
+    eq(#clip:notes(), 4, "and no note")
+    keys("u")
+    eq(#clip:controls(), 4, "one u brings them back")
+  end
+)
 
 test("the velocity lane draws the bars of the notes of the set in front", function()
   roll_with_moves()

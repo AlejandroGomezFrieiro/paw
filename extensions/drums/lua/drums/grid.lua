@@ -277,7 +277,13 @@ function view:render(buf, ctx)
   -- The rows: name, then a cell per step. A drag of the pointer shows what
   -- it is about to do before it is done.
   local hits = E.hits(clip, grid, self.scroll, math.min(total, self.scroll + cells))
-  local selection = ctx.focused and paw.selection.extent()
+  local chosen = ctx.focused and paw.selection.get()
+  local selection = chosen and {}
+  if chosen then
+    for i, m in ipairs(chosen.members) do
+      selection[i] = m.region
+    end
+  end
   local drag = self.drag
   for r = 0, body - 1 do
     local index = self.first + r
@@ -316,9 +322,9 @@ function view:render(buf, ctx)
       else
         buf:mark("step", cx, y, CW, 1, { line = line, dark = dark, hit = action })
       end
-      if selection then
-        local in_time = selection.kind == "line" or (pos >= selection.c0 - EPS and pos < selection.c1 - EPS)
-        local in_rows = selection.kind == "char" or (index >= selection.r0 and index <= selection.r1)
+      for _, region in ipairs(selection or {}) do
+        local in_time = region.kind == "line" or (pos >= region.c0 - EPS and pos < region.c1 - EPS)
+        local in_rows = region.kind == "char" or (index >= region.r0 and index <= region.r1)
         if in_time and in_rows then buf:fill(cx + 1, y, CW - 1, 1, nil, "Visual") end
       end
       if on_row and cell == cur and not selection then
@@ -663,6 +669,63 @@ function view:on_mouse(event)
   if event.kind == "scroll_down" then self.first = self.first + 2 end
   api.ui_redraw()
 end
+
+--- The row of the grid that shows `pitch`, or nil.
+local function row_of(pitch)
+  for i, row in ipairs(view:rows()) do
+    if row.note == pitch then return i end
+  end
+end
+
+--- A hit of the grid in a set: a note of the open clip, by its id.
+paw.selection.kind("hit", {
+  view = "drums",
+  noun = "hit",
+  plural = "hits",
+  at = function()
+    local clip, piece = view:clip(), view:piece()
+    if not (clip and piece) then return nil end
+    local c0, c1 = view:cell()
+    for _, n in ipairs(clip:notes({ from = c0 - EPS, to = c1 })) do
+      if n.pitch == piece.note and n.start >= c0 - EPS and n.start < c1 - EPS then
+        return { kind = "hit", id = n.id, owner = clip.id }
+      end
+    end
+  end,
+  regions = function(refs)
+    local clip, cells = view:clip(), view:cells()
+    local out = {}
+    if not (clip and cells) then return out end
+    local wanted = {}
+    for i, ref in ipairs(refs) do
+      if ref.owner == clip.id then wanted[ref.id] = i end
+    end
+    for _, n in ipairs(clip:notes()) do
+      local i, row = wanted[n.id], row_of(n.pitch)
+      if i and row then
+        local beat, width = cells:span(cells:at(n.start))
+        out[i] = { view = "drums", kind = "block", r0 = row, r1 = row, c0 = beat, c1 = beat + width, made = "object" }
+      end
+    end
+    return out
+  end,
+  inside = function(region)
+    local clip = view:clip()
+    local out = {}
+    if not clip then return out end
+    for _, n in ipairs((E.notes(clip, view:rows(), region))) do
+      out[#out + 1] = { kind = "hit", id = n.id, owner = clip.id }
+    end
+    return out
+  end,
+  name = function(_, region)
+    local row = region and view:rows()[region.r0]
+    return (row and row.name or "the hit") .. " at " .. paw.time.format(region and region.c0 or 0)
+  end,
+  go = function(_, region)
+    if region then view:set(region.r0, region.c0) end
+  end,
+})
 
 paw.ui.view("drums", view)
 paw.ui.dock("drums", { side = "bottom", hidden = true })

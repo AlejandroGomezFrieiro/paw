@@ -495,7 +495,9 @@ lmap("<Del>", remove_row, "Delete the row under the cursor")
 lmap("dd", remove_row, "Delete the row under the cursor")
 lmap("a", add_move, "Add a controller move at the time of the row")
 lmap("o", add_move, "Add a controller move at the time of the row")
-lmap("m", toggle_member, "Add the note of the row to the set of the clip, or take it out: gv opens it in the piano roll")
+lmap(
+  "m", toggle_member, "Add the note of the row to the set of the clip, or take it out: gv opens it in the piano roll"
+)
 lmap("q", close, "Close the list, or show what the window showed before")
 
 paw.ui.keybar.set(

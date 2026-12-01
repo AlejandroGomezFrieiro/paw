@@ -467,7 +467,11 @@ function view:render(buf, ctx)
   local geometry = { systems = {}, margin = margin, staff_rows = staff_rows, staves = layout.staves, dense = dense }
   self.geometry = geometry
   local t = api.transport_get()
-  local selection = ctx.focused and paw.selection.extent()
+  local chosen = ctx.focused and paw.selection.get()
+  local regions = {}
+  for i, member in ipairs(chosen and chosen.members or {}) do
+    regions[i] = member.region
+  end
 
   for si, sys in ipairs(rows_out) do
     local top = 1 + (si - 1) * per
@@ -578,8 +582,8 @@ function view:render(buf, ctx)
         )
       end
 
-      -- The selection of visual mode.
-      if selection then
+      -- The selection of visual mode: each of its members.
+      for _, selection in ipairs(regions) do
         local x0 = xt(math.max(selection.c0, m.start))
         local x1 = selection.c1 >= m.start + m.length - EPS and bx or xt(math.min(selection.c1, m.start + m.length))
         if selection.c1 > m.start and selection.c0 < m.start + m.length and x1 > x0 then
@@ -1035,7 +1039,7 @@ function view:render(buf, ctx)
           local under_marks = math.max(last.above(0) + 3, sys.top + geometry.staff_rows)
           self.caret_cell = { x = (ctx.x or 0) + cx, y = (ctx.y or 0) + math.min(h - 1, math.max(1, under_marks)) }
           local style = inserting and "InsertCursor" or "RollCursor"
-          if selection then
+          if chosen then
             buf:fill(cx, R.above(pos), 2, 1, nil, style)
           elseif not under then
             ledgers(buf, G, R, cx, pos, faint)

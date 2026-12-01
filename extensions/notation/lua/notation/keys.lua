@@ -986,6 +986,46 @@ view.grid = {
   end,
 }
 
+--- A note of the score in a set: a note of the clip, by its id. Its region
+--- is its pitch and the time it sounds.
+paw.selection.kind("score_note", {
+  view = "notation",
+  noun = "note",
+  plural = "notes",
+  at = function()
+    local clip, note = view:clip(), view:note()
+    return clip and note and note.id and { kind = "score_note", id = note.id, owner = clip.id } or nil
+  end,
+  regions = function(refs)
+    local clip = view:clip()
+    local out = {}
+    if not clip then return out end
+    local wanted = {}
+    for i, ref in ipairs(refs) do
+      if ref.owner == clip.id then wanted[ref.id] = i end
+    end
+    for _, n in ipairs(clip:notes()) do
+      local i = wanted[n.id]
+      if i then
+        out[i] = {
+          view = "notation",
+          kind = "block",
+          r0 = n.pitch,
+          r1 = n.pitch,
+          c0 = n.start,
+          c1 = n.start + n.length,
+          made = "object",
+        }
+      end
+    end
+    return out
+  end,
+  name = function(_, region) return region and model.name(model.spell(region.r0, (view.key()))) or "the note" end,
+  go = function(_, region)
+    if region then view.grid.set(region.r0, region.c0) end
+  end,
+})
+
 -- How Ex lines (`:'<,'>`, `:.`, `:%s/c4/d4/`) read this view: its beats
 -- count from the start of its clip (of the score, when one is shown; see
 -- `notation.staves` for its staves), and it edits that clip's notes.
